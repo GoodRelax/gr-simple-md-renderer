@@ -84,3 +84,15 @@
 
 ### 試験 ID の重複（F1 の別のレビューの Low 3 で見つけた、F1 の外の物、2026-12-12）
 - [ ] 試験 ID の重複を振り直す: 次の ID は、`src/__tests__` と `e2e` の 2 つ以上の `it` / `test` が名に持つ（数え方: `it(` / `test(` / `it.each(...)(` の名の頭の `AT-...-番号`）。ID ごとに、1 つの試験か、別の番号かを決め、試験仕様の AT の目録と 1 対 1 にする: `AT-BEC-06`, `AT-BEC-09`, `AT-BEC-10`, `AT-BEC-12`, `AT-BEC-15`, `AT-BEC-TS-09`, `AT-BEC-TS-17`, `AT-BEC-TS-19`, `AT-BSM-03`, `AT-BSM-08`, `AT-BSM-14`, `AT-BSM-17`, `AT-BSM-26`, `AT-BSM-27`, `AT-BSM-28`, `AT-CFG-09`, `AT-DG-02`, `AT-DG-03`, `AT-DG-05`, `AT-FA-02`, `AT-FA-06`, `AT-FA-17`, `AT-FT-04`, `AT-HID-07`, `AT-HLP-02`, `AT-HLP-05`, `AT-HLP-06`, `AT-HLP-07`, `AT-HLP-08`, `AT-HLP-10`, `AT-HLP-11`, `AT-HLP-21`, `AT-HLP-24`, `AT-HLP-26`, `AT-IRM-01`, `AT-IRM-04`, `AT-KEY-08`, `AT-LAUNCH-37`, `AT-LAUNCH-39`, `AT-LSM-07`, `AT-MR-13`, `AT-MR-14`, `AT-MR-18`, `AT-PAL-03`, `AT-PAL-10`, `AT-PAL-11`, `AT-PAL-16`, `AT-PAL-18`, `AT-PAL-19`, `AT-PAL-23`, `AT-PAL-31`, `AT-PERF-09`, `AT-PUR-04`, `AT-RNG-54`, `AT-SAVE-09`, `AT-SFR-07`, `AT-SM-43`, `AT-SSM-03`, `AT-SSM-07`, `AT-SSM-09`, `AT-STA-03`, `AT-STA-15`, `AT-STA-18`, `AT-STA-19`, `AT-THM-14`, `AT-THM-18`, `AT-UI-12`, `AT-UI-20`, `AT-UI-46`, `AT-UI-74`, `AT-VER-01`, `AT-VER-02`, `AT-VER-05`
+
+### 段階 E のステートマシンの監査の結果（2026-12-12、今の基準 7015aa4。報告は BOSS の記録 temp/stage-e-stm-audit/report.md）
+- [ ] 仕様 11-b に凡例（`ignore` と `error`）を書き、7 表の `—` の 195 交点を無視・異常・対象外へ仕分ける。コードの表と試験も合わせる（段階 E の候補 5）。
+- [ ] ガードを互いに排他にする。A（11-c）の重なる交点 約 12 と、`else` の無い交点（A、B、G）を直す。または基準の読み替えで「順序つきガード」を認めるかをオーナーに問う（候補 6）。
+- [ ] `RendererOrchestrator._viewState` は仕様 11 章に無い 8 つめの状態。F で `_currentViewState` へ改名し、11-i（3 状態 × 4 出来事の小さい表、図、試験）を足す案を F の計画に入れる（候補 2、3）。
+- [ ] `EditPalette` の長押しタイマー（`setTimeout` を状態の処理の中で作る）を、独立のステートマシンにするか、基準の読み替えで合格とするかを決める（候補 10）。
+- [ ] `EditPalette` の 2 つのステートマシン（B、D）が同名のイベントを同期に受ける。順序に依らないことを仕様の注に書く。状態の更新の順（B は処理の後、D は前）をそろえる（候補 11）。
+- [ ] `DocumentLifecycle` の表を汎用の `dispatch` で動かす。表の `actions` が実行されない飾りになっている。5 クラスの `selectCell` と処理の `for` の複製を `stateTable.js` の共通の処理にまとめる（候補 14。ca-ports と一緒）。
+- [ ] `AT-SSM` に仕様の図と表の一致の試験を足す。仕様 11-e の古い段落（:2183）を消す（候補 21、22）。
+- [ ] （構造。ca-ports の計画へ）(1) `BlockEditController` の入れ子の dispatch を待ち行列に、描画を待つ状態を表に（候補 7、8）。(2) 1 つのイベントを複数のステートマシンが受ける所（`saveRequested`、`documentReplaced` など）を、1 つが受けて別のイベントで動かす形に（候補 12）。(3) コンポーネントをまたぐ同期の直接呼び出しをイベントの経路に（候補 13）。(4) `CodeEditController._saving` と `DocumentLifecycle` の保存中を 1 つの表現に（候補 15）。
+- [ ] 11-h（状態の変数を持たない）の `current〜State` を、前の裁定（Q3）を取り込んだ NA として 5.2 の読み替えに書く（候補 24）。
+- [ ] 試験で網羅を確かめていない点（`AT-BSM` のガードの各枝）を、次のレビューで読んで確かめる。
