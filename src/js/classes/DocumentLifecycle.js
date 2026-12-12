@@ -179,8 +179,9 @@ export default class DocumentLifecycle {
   // ---- 5.14.11: the document is rebuilt ----
 
   /**
-   * A dropped .md file: a new session, and the file's name and handle as the
-   * target. The next save dialog starts in its folder (INV-79).
+   * Summary: a dropped .md file: a new session, and the file's name and handle as the target.
+   * Why: the next save dialog starts in its folder (INV-79), and the bytes read are the baseline of the check before a save (INV-111).
+   * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
    * @param {string} fileText
    * @param {boolean} hasBom
@@ -189,9 +190,10 @@ export default class DocumentLifecycle {
    * @param {object|null} fileHandle
    * @param {boolean} [keepGitHub] - "replace and keep the GitHub link" (SC-28, D6)
    * @param {string|null} [fullPath] - from the launcher (INV-105)
+   * @param {Uint8Array|null} [fileBytes] - the whole file as read
    */
-  openFile(fileText, hasBom, lastModified, fileName, fileHandle, keepGitHub = false, fullPath = null) {
-    this._session = DocumentSession.fromFileText(fileText, hasBom, lastModified, this._newDocumentId());
+  openFile(fileText, hasBom, lastModified, fileName, fileHandle, keepGitHub = false, fullPath = null, fileBytes = null) {
+    this._session = DocumentSession.fromFileText(fileText, hasBom, lastModified, this._newDocumentId(), fileBytes);
     this._location = new DocumentLocation(fileName, fileHandle, fullPath);
     if (!keepGitHub) this._gitHub = null;
     this.fileAccess.noteFile(fileHandle);
@@ -212,14 +214,17 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Reload of a GitHub document: a new session from GitHub; the local target stays.
+   * Summary: Reload of a GitHub document: a new session from GitHub; the local target stays.
+   * Why: the local file is not read or written, so its time and bytes stay the baseline of the next Save (INV-111).
+   * Spec: SC-28, INV-111.
    * @purity non-pure
    * @param {string} fileText - without the BOM
    * @param {boolean} hasBom
    * @param {GitHubLink} link
    */
   reloadGitHub(fileText, hasBom, link) {
-    this._session = DocumentSession.fromFileText(fileText, hasBom, this._session?.baselineLastModified ?? null, this._newDocumentId());
+    const previous = this._session;
+    this._session = DocumentSession.fromFileText(fileText, hasBom, previous?.baselineLastModified ?? null, this._newDocumentId(), previous?.baselineFileBytes ?? null);
     this._gitHub = link;
   }
 
@@ -279,13 +284,13 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Read the target's file. The promise of the file access is returned as it
-   * is (no await here), so the caller's await settles in the same microtask
-   * as the read itself.
+   * Summary: read the target's file (its bytes, text and time).
+   * Why: the promise of the file access is returned as it is (no await here), so the caller's await settles in the same microtask as the read itself.
+   * Spec: INV-21, INV-111.
    * @purity non-pure
    * @param {{location: DocumentLocation}} target - from reloadTarget()
    * @param {(file: File) => void} [check] - before the content is read (INV-18 on Reload)
-   * @returns {Promise<{bytesHead: Uint8Array, text: string, lastModified: number}>}
+   * @returns {Promise<{bytes: Uint8Array, bytesHead: Uint8Array, text: string, lastModified: number}>}
    */
   readFile(target, check) {
     return this.fileAccess.readFile(target.location.fileHandle, check);
@@ -305,10 +310,10 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Reload: a new session from the file read by readFile (BOM and line
-   * ending read again); the target stays.
+   * Summary: Reload: a new session from the file read by readFile (BOM, line ending and baseline bytes read again); the target stays.
+   * Spec: 5.14.11, INV-111.
    * @purity non-pure
-   * @param {{bytesHead: Uint8Array, text: string, lastModified: number}} loaded
+   * @param {{bytes?: Uint8Array, bytesHead: Uint8Array, text: string, lastModified: number}} loaded
    */
   reload(loaded) {
     this._session = DocumentSession.fromFileText(
@@ -316,7 +321,23 @@ export default class DocumentLifecycle {
       hasUtf8Bom(loaded.bytesHead),
       loaded.lastModified,
       this._newDocumentId(),
+      loaded.bytes ?? null,
     );
+  }
+
+  /**
+   * Summary: what the check on the return to the tab reads: the file handle and the baseline bytes of the document, or null.
+   * Why: a save or push in progress, a GitHub document (its Reload reads GitHub) and a document without a handle or baseline bytes are not checked.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
+   */
+  diskTarget() {
+    if (this.isSaving() || this._gitHub) return null;
+    const fileHandle = this._location?.fileHandle ?? null;
+    const baselineBytes = this._session?.baselineFileBytes ?? null;
+    if (!fileHandle || !baselineBytes) return null;
+    return { fileHandle, baselineBytes };
   }
 
   /**

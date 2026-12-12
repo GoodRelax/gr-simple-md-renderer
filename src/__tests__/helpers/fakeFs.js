@@ -107,18 +107,33 @@ export function fakeFileAccess(opts = {}) {
       if (opts.readLastModifiedError) throw opts.readLastModifiedError;
       return opts.lastModified ?? 1000;
     },
+    // Summary: the file on the fake disk (a fake handle's content, read without the handle's own call record); opts.lastModified, when given, is the disk's file time (INV-111).
+    async getFile(handle) {
+      calls.push("getFile");
+      if (opts.getFileError) throw opts.getFileError;
+      if (!handle.state) return handle.getFile();
+      return new File(handle.state.content, handle.name, { lastModified: opts.lastModified ?? handle.state.lastModified });
+    },
+    // Summary: a write also replaces the content of a fake handle, so the next read sees what was written, as on a real disk.
     async writeFile(handle, text) {
       calls.push(`writeFile:${handle.name}`);
       if (opts.writeError) throw opts.writeError;
       this.writes.push({ handle, text });
-      return opts.writtenLastModified ?? 2000;
+      const written = opts.writtenLastModified ?? 2000;
+      if (handle.state) {
+        handle.state.content = [text];
+        handle.state.lastModified = written;
+      }
+      return written;
     },
     async readFile(handle, check = () => {}) {
       calls.push("readFile");
       const file = await handle.getFile();
       check(file); // as MarkdownFileAccess.readFile: before the text is read (INV-18 on Reload)
+      const bytes = new Uint8Array(await file.arrayBuffer());
       return {
-        bytesHead: new Uint8Array(await file.slice(0, 3).arrayBuffer()),
+        bytes,
+        bytesHead: bytes.slice(0, 3),
         text: await file.text(),
         lastModified: file.lastModified,
       };

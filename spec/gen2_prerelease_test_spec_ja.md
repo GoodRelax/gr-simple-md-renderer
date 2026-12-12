@@ -116,6 +116,8 @@
 
 > v2.53 の変更 (2026-12-12、本文の行間 1.6。オーナーの裁定 JGQA 問 L1 = a): 仕様の 5.8.2 (新) に合わせて、AT-THM-24 (`style.css` で、`#preview` が `line-height: 1.6` を 1 か所だけ持ち、`body` は行間を持たず `font-family: sans-serif` のまま、コードビュー・コード編集の欄・アフォーダンステキストは今の値) と、e2e の `theme.e2e.js` の 1 件 (実ブラウザで、`#preview`・見出し・段落・リスト・引用・表のセル・コードブロックの `line-height` が、字の大きさの 1.6 倍のピクセルの値) を足した。PRT-X16 に、本文の行間の確かめ (手順 1・期待結果。PlantUML の未送信のブロック・外部画像の代替表示・印刷のプレビューを含む) を足した。AT-THM-24 は、`#preview` の `line-height` を書く規則が 1 つだけ (画面と印刷を合わせて) であることも確かめる。
 
+> v2.54 の変更 (2026-12-12、保存の前のファイルの変化の知らせ。オーナーの裁定 JGQA 問 F1 = a、問 F2〜F4・F5-2 = a・F6 = b・F7): 仕様の INV-111 (新)・INV-112 (新)・INV-39・INV-25・INV-90 (4)・5.14.7・5.19.6 に合わせて、PRT-W03 を新しい窓 (`saveConflictModal`。題・2 つの時刻・[Overwrite] [Cancel]、初めのフォーカスは [Cancel]) に改め、PRT-W26 (時刻だけの変化では窓を出さない)・PRT-W27 (2 つのタブで同じファイル)・PRT-W28 (タブに戻った時のトーストと [Reload]) を足した。AT の目録に AT-FCC (新。`FileChangeCheck`)・AT-SCD (新。`SaveConflictDialog` と UIController の結線)・AT-DCN (新。`DiskChangeNotice` と UIController の結線) を足し、AT-SES を 01〜12、AT-SAVE を 01〜28、AT-DLC を 01〜27、AT-FA を 01〜20、AT-CDOC を 01〜12、AT-CEC を 01〜59、AT-HLP を 01〜14・20〜27、AT-CFG を 01〜16 にした。e2e の save.e2e.js に、偽のハンドルでドロップした文書の窓・[Cancel]・[Overwrite]・時刻だけの変化・タブに戻った時のトーストを足した。ハンドルの無い保存は、Chromium の保存のダイアログが選んだ既存のファイルを返す前に 0 バイトにするため、比べない (仕様の INV-111 (7)。オーナーの裁定 JGQA 問 F5-2 = a)。追加・改訂したケースの判定は空欄 (未実施)。
+
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
 ---
@@ -2623,16 +2625,21 @@
 
 | 項目 | 詳細 |
 | --- | --- |
-| **前提条件** | `.md` を D&D して編集した。その後、同じファイルを外部のエディタで変更して保存した |
-| **手順** | 1. Save を押し、上書きの確認で Cancel を選ぶ |
-| | 2. もう一度 Save を押し、OK を選ぶ |
-| **期待結果** | - 1 で、"Something outside GRSMD changed this file. Replace it with your version?" の確認が出て、Cancel ではファイルは書き換わらず、`* ` は残る |
-| | - 2 で、GRSMD の内容で上書きされる |
+| **前提条件** | Given 試験者が Chrome で `.md` を D&D して開き、本文を 1 行直した |
+| | And 試験者が同じファイルを外部のエディタで開き、1 行足して保存した |
+| **手順** | When 試験者が Ctrl+S を押す |
+| **期待結果** | Then GRSMD は題 "This file changed after you opened it" の窓を出し、ファイルを書かない |
+| | And 窓は "File time when GRSMD read or saved it: ..." と "File time now: ..." の 2 つの時刻を示し、[Cancel] がフォーカスを持つ |
+| **手順** | When 試験者が Esc を押す (または [Cancel] を押す、窓の外を押す) |
+| **期待結果** | Then 窓が閉じ、ファイルは外部のエディタの内容のままで、`* ` は残り、トーストは出ない |
+| **手順** | When 試験者がもう一度 Ctrl+S を押し、[Overwrite] を押す |
+| **期待結果** | Then GRSMD はファイルを自分の内容で書き、トースト "Saved: <名前>" を出し、`* ` が消える |
+| | And 試験者が続けて 1 行直して Ctrl+S を押すと、窓は出ずに保存される |
 
 | 結果 | Pass / Fail / N/A |
 | --- | --- |
 | 判定 | |
-| 備考 | 要求: INV-39 |
+| 備考 | 要求: INV-39、INV-111 (1)(4)(6)、INV-25 (2026-12-12 に改めた。前は `window.confirm`)。コードの文書でも 1 回行う (`.py` を D&D し、[Edit] で直す。INV-111 (9))。自動では AT-FCC、AT-SAVE-23〜28、AT-SCD、AT-CEC-56〜59、save.e2e.js |
 
 ---
 
@@ -3043,6 +3050,63 @@
 | --- | --- |
 | 判定 | |
 | 備考 | 要求: INV-109、CON-13、CON-14、R5・R10 (BI-25)。JGQA2 の最初に PRT-W24 と共に行う (問 7-7)。試験者は、ここまでの `GRSMD save:` の行を写して、R5 の解析のために BOSS に渡す。自動では AT-STR-01〜09、AT-FA-12〜19、AT-CEC-55、save.e2e.js |
+
+---
+
+### PRT-W26: 時刻だけの変化では窓を出さない (2026-12-12)
+
+| 項目 | 詳細 |
+| --- | --- |
+| **前提条件** | Given 試験者が Chrome で `.md` を D&D して開き、本文を 1 行直した |
+| | And 試験者が PowerShell で `(Get-Item <ファイル>).LastWriteTime = Get-Date` を実行し、時刻だけを変えた |
+| **手順** | When 試験者が Ctrl+S を押す |
+| **期待結果** | Then GRSMD は窓を出さずに保存し、トースト "Saved: <名前>" を出す |
+| **手順** | When 試験者が OneDrive のフォルダのファイルで同じ手順を行う (Chrome と Edge) |
+| **期待結果** | Then GRSMD は窓を出さずに保存する。外部のエディタで中身を変えた時は、PRT-W03 の窓を出す |
+
+| 結果 | Pass / Fail / N/A |
+| --- | --- |
+| 判定 | |
+| 備考 | 要求: INV-111 (2) (オーナーの裁定 JGQA 問 F4 = a)。自動では AT-FCC、AT-SAVE-25、save.e2e.js |
+
+---
+
+### PRT-W27: 2 つのタブで同じファイル (2026-12-12)
+
+| 項目 | 詳細 |
+| --- | --- |
+| **前提条件** | Given 試験者が Chrome のタブ A とタブ B で、同じ `.md` を D&D して開いた |
+| **手順** | When 試験者がタブ B で 1 行直して Ctrl+S を押し、タブ A で別の 1 行を直して Ctrl+S を押す |
+| **期待結果** | Then タブ A は題 "This file changed after you opened it" の窓を出し、ファイルを書かない |
+| **手順** | When 試験者がタブ A で [Cancel] を押し、[Reload] を押して未保存の確認で OK を選ぶ |
+| **期待結果** | Then タブ A はタブ B の内容を出し、次の Ctrl+S では窓を出さない |
+
+| 結果 | Pass / Fail / N/A |
+| --- | --- |
+| 判定 | |
+| 備考 | 要求: INV-111 (1)(6)、INV-21。オーナーの事故の形 (2026-11-13) |
+
+---
+
+### PRT-W28: タブに戻った時の知らせ (2026-12-12)
+
+| 項目 | 詳細 |
+| --- | --- |
+| **前提条件** | Given 試験者が Chrome で `.md` を D&D して開いた |
+| **手順** | When 試験者が別のアプリに切り替え、外部のエディタで同じファイルに 1 行足して保存し、GRSMD のタブに戻る |
+| **期待結果** | Then GRSMD はトースト "This file changed on disk." と [Reload] のボタンを出す |
+| | And 試験者がもう一度別のアプリに切り替えて戻っても、ファイルがそのままなら、トーストは出ない |
+| **手順** | When 試験者がトーストの [Reload] を押す |
+| **期待結果** | Then GRSMD はファイルを読み直し、外部のエディタの内容を出す (未保存なら、先に未保存の確認を出す) |
+| **手順** | When 試験者が PowerShell で時刻だけを変え (PRT-W26)、GRSMD のタブに戻る |
+| **期待結果** | Then GRSMD はトーストを出さない |
+| **手順** | When 試験者が `.py` を D&D して開き、同じく外部で変えてタブに戻る |
+| **期待結果** | Then GRSMD は同じトーストを出し、[Reload] でコードビューを読み直す |
+
+| 結果 | Pass / Fail / N/A |
+| --- | --- |
+| 判定 | |
+| 備考 | 要求: INV-112 (オーナーの裁定 JGQA 問 F6 = b)。自動では AT-DCN、save.e2e.js |
 
 ---
 
@@ -5925,7 +5989,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-WRAP | `splitMarkdownWrapper` と `preprocessInput` (20 / 21: 先頭の空行が多い文書を、空行の数に比例する時間で判定する。22: 規則 1 の空白の範囲 (NBSP・U+3000・`\f`・`\v` を含む、改行以外のすべての空白) を固定する) | INV-38、5.13 | splitMarkdownWrapper.test.js、preprocessInput.test.js | 01〜22 |
 | AT-EOL | 改行コードと BOM の変換 | INV-44、5.14.1 | lineEnding.test.js | 01〜07 |
 | AT-RUN | `trailingRunLength` / `trimTrailingRun` / `trailingRun` (末尾の並びを末尾から数える。線形) | 3.2 (`textTransforms.js`) | trailingRun.test.js | 01〜03 |
-| AT-SES | `DocumentSession` | INV-38、INV-44、INV-55 | DocumentSession.test.js | 01〜11 |
+| AT-SES | `DocumentSession` (12: 基準のファイルのバイト列 `baselineFileBytes`。`fromFileText` で持ち、`withSaved` で書いたバイト列に替え、渡さなければ保つ) | INV-38、INV-44、INV-55、INV-111 (6) (12) | DocumentSession.test.js | 01〜12 |
 | AT-BM | `MarkdownBlockModel` (33: すき間の位置、34: 記録とブロックの共有、35: ブロックの中の長い改行の並びで線形、36: `>` の無い `<` の多い HTML のブロックで、タグの数え方が線形、37: 複数のブロックの挿入の `lastInsertedBlockId` と、1 ブロックでは `insertedBlockId` と同じこと。38〜42: 同じ名前の参照リンクの定義が 2 つある文書 (38: 往復、39: 字句解析の回数、40: 凍らせたリンク、41: 1 ブロックへの戻し、42: でたらめな文書の往復)) | INV-41、INV-42、INV-48、INV-49 (19)、INV-51、INV-52、INV-73 | MarkdownBlockModel.test.js、MarkdownBlockModel.duplicateDefs.test.js (38〜42) | 01〜42 |
 | AT-PTR | `MarkdownBlockModel.planTableReplace` | INV-42、11-c の `canKeepTableId` | MarkdownBlockModel.planTableReplace.test.js | 01〜07 |
 | AT-DIFF | `BlockDiff.diffBlocks` | INV-42 | BlockDiff.test.js | 01〜10 |
@@ -5958,11 +6022,11 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-PSM | 11-d パレットのジェスチャのステートマシン (15 の出来事 × 5 の状態、ガード、ポップオーバー。11: グリップのダブルクリックとダブルタップ (INV-68)。グリップ以外のどこを押しても組が切れる) | 11-d | EditPalette.stateMachine.test.js | (族の名前) と 10・11 |
 | AT-PDS | 11-f パレットの表示とポップオーバーのステートマシン (11 の出来事 × 6 の状態) | 11-f | EditPalette.displayStateMachine.test.js | (族の名前) と 10 |
 | AT-SRCH | 01〜05: `textSearch.js` (01: 通常の文字の記号を正規表現として扱わない。02: フラグ (`m`、[Aa])、不正な式で SyntaxError。03: 空の一致を数えて進む、上限、渡した式を変えない。04: 正規表現の置換を、1 件 (`replaceOne`) とすべて (`replaceAll`) で `String.replace` と比べる (群が 1 つの `$10`、名前付きの群の無い `$<x>`、`` $` ``・`$'`、群 11 個など)。1 件の置換は `^`・後読みが前後の文字を見る。05: `replaceOne` / `replaceAll` (通常の文字は `$` を展開しない、件数。正規表現の件数は 10,000 件を超えても数える))。13: `occurrences` / `countOccurrences` (重ならない出現の位置、空の文字は 0)。06〜10: `DocumentSearch` (06: 入力ごとに探し、止めたら最初へ行く。正規表現は止めたときだけ。不正な式。07: ↓ / ↑ / ボタン、端で回る、選んでいないときの ↑ は最後、押し続けは 1 フレームに 1 回、Enter は何もしない。08: ブロックの枠、原文の n 番目の色付け (大きい表の行)、`scrollTargetTo` で見えている高さの 1/4 の所へ、セルをまたぐ一致は表の行へ。09: 置換は編集モードだけ、`beforeReplace` が偽なら何もしない、Replace は置き換えた文字の後ろへ、All はトースト。10: setMode (初期で閉じて無効、コードビューは置換の段を隠して行を探す)、箱の中の Esc、何も保存しない)。11: `RendererOrchestrator.replaceBody` (Undo / Redo 1 回、変わらないブロックは ID を保つ、同じ本文は何も記録しない)。12: UIController の結線 ((a) `f`、(b) 主 + F は編集モードだけ (ブロック編集欄の中から)、(c) Esc の順、(e) ポップオーバーが開いていれば、検索の箱の中の最初の Esc はポップオーバーだけを閉じる、(d) 置換の前の確定 (`searchReplaceRequested`)・Undo 1 回・検索欄の主 + Z はブラウザ・編集モードに従う置換の可否)。14〜17: `DocumentSearch` (14: 文書が変わっても正規表現を自分からは走らせず、件数の所に "Down: search again"、↓ で探す。通常の文字は探し直す。同じ文字なら何もしない。15: 不正な式は確定と置換の押下の後も `invalid`。16: IME の変換中の ↓ / ↑ / Esc は何もしない。17: Replace の後、描き直しの前に閉じたか条件を変えたら動かず、枠も付けない。18: src/index.html の [↑] / [↓] / [×] の title と aria-label (Enter を書かない)。19: 確定の後の正規表現の Replace は、refresh が走らせなくても、自分で探して置き換え、次へ行く。20〜23: コード編集モード (`setCodeEditor`、編集欄の色、置換は編集欄の Undo 1 回、表示では置換しない)) | INV-80、INV-48、INV-88、5.1、5.11 | textSearch.test.js、DocumentSearch.test.js、RendererOrchestrator.replace.test.js、UIController.search.test.js | 01〜23 |
-| AT-FA | `MarkdownFileAccess` (09: 保存のダイアログの `id` と `startIn`、覚えるファイル。10: コードのファイルの種類 (空の配列なら出さない)。11: バイト列と種類のダウンロード。12〜16: 保存のログ (12: Save as の 4 行と押下からの時間、`startIn`、13: 保存のダイアログの `AbortError` と同期の例外、14: 上書きの権限の行 (`granted`・ほかの状態・例外、`requestPermission` の無いハンドル)、15: 書き込みの失敗の段と、message の名前・パスの置き換え、16: 既定は `console.info` だけで、ストレージと画面に何も残さない、17: ログが投げても、トレースを作れなくても、保存は成功する、18: 新しい開始が、書かずに終わった保存のトレースを置き換える、19: ログから除く名前と、悪い引数は今までどおり reject (15 に close の段の失敗の行も足した)。レビュー 1 回目の指摘 1・3・4・7) | INV-24〜26、INV-79、INV-90、INV-109、CON-13、CON-14 | MarkdownFileAccess.test.js | 01〜19 |
+| AT-FA | `MarkdownFileAccess` (09: 保存のダイアログの `id` と `startIn`、覚えるファイル。10: コードのファイルの種類 (空の配列なら出さない)。11: バイト列と種類のダウンロード。12〜16: 保存のログ (12: Save as の 4 行と押下からの時間、`startIn`、13: 保存のダイアログの `AbortError` と同期の例外、14: 上書きの権限の行 (`granted`・ほかの状態・例外、`requestPermission` の無いハンドル)、15: 書き込みの失敗の段と、message の名前・パスの置き換え、16: 既定は `console.info` だけで、ストレージと画面に何も残さない、17: ログが投げても、トレースを作れなくても、保存は成功する、18: 新しい開始が、書かずに終わった保存のトレースを置き換える、19: ログから除く名前と、悪い引数は今までどおり reject (15 に close の段の失敗の行も足した)。レビュー 1 回目の指摘 1・3・4・7) (20: `getFile` はハンドルの `File` を返し、`NotFoundError` を通す。`readFile` は全部のバイト列 `bytes` も返す。INV-111) | INV-24〜26、INV-79、INV-90、INV-109、CON-13、CON-14 | MarkdownFileAccess.test.js | 01〜20 |
 | AT-STR | `SaveTrace` (保存のログの行。01: R5 の例の行、ok の行、権限の状態、02: 保存のダイアログを使わない上書きの `-`、name と message の無いエラー、03: user agent からのブラウザの名と版 (Edge・Chrome・Opera・Firefox・Safari・iOS の Chrome・Android の Edge)、04: ヘルプの版の日付、05: 拡張子だけの種類、06: message の名前・パス・制御文字・`"`・ASCII の外の字・200 字、07: 後で足した選んだファイルの名前、08: 既定の書き出しは `console.info`、09: 行を作るか出す間の例外は捨て、`silent()` は何も書かない。06 は、空白・引用符を含むパス・UNC・`file:`・相対のパス・`~` を含む message が `<hidden>` になることも見る) | INV-109 | SaveTrace.test.js | 01〜09 |
-| AT-SAVE | `SaveDocument` / `SaveDocumentAs` (21: 保存のダイアログの `AbortError` の `downloadOffer` (その保存の `toFileText`、BOM と CRLF を保つ)、22: 保存先の無い Save の既定の名前、上書きの No と権限の `AbortError` には付けない) | INV-24〜26、INV-33、INV-39、INV-108 | SaveDocument.test.js | 01〜22 |
+| AT-SAVE | `SaveDocument` / `SaveDocumentAs` (21: 保存のダイアログの `AbortError` の `downloadOffer` (その保存の `toFileText`、BOM と CRLF を保つ)、22: 保存先の無い Save の既定の名前、上書きの No と権限の `AbortError` には付けない) (23: 中身が変わっていれば窓、[Cancel] で書かず基準を保つ、24: [Overwrite] で書き、書いたバイト列が新しい基準、25: 時刻だけの変化は聞かずに書く、26: 続けての保存は聞かない (書いた後の時刻が読めなくても)、27: ファイルが無ければ `saveNotFound`、読めなければ `unreadable` の窓、28: Save as は比べずに書き、書いたバイト列を基準にする。INV-111) | INV-24〜26、INV-33、INV-39、INV-108 | SaveDocument.test.js | 01〜28 |
 | AT-SSM | 11-e 保存と push の処理のステートマシン (09: `pushing` の間は文書の置き換えを断り (INV-54)、Save / Save as を無視する) | 11-e、INV-54、INV-96 (4) | UIController.save.test.js | 01〜09 (01 と 02 は 1 つの試験) |
-| AT-DLC | `DocumentLifecycle` (23: ドロップした `.md` を次の保存のダイアログのために覚える (INV-79)。UI を介さない。5.14.11 の行、文書 ID、Reload の読み込みと読む間の変化 (`reloadTarget` / `readFile` / `isStale`。08: `readFile` は中身を読む前の確かめ `check` をそのまま渡す (INV-18 (8)))、保存の順と結果) | 5.14.11、11-e、INV-33、INV-54、INV-55、INV-56、INV-79、INV-108 (20・24。20: `downloadOffer` を結果に渡す、24: 上書きの No は渡さない) | DocumentLifecycle.test.js | 01〜24 |
+| AT-DLC | `DocumentLifecycle` (23: ドロップした `.md` を次の保存のダイアログのために覚える (INV-79)。UI を介さない。5.14.11 の行、文書 ID、Reload の読み込みと読む間の変化 (`reloadTarget` / `readFile` / `isStale`。08: `readFile` は中身を読む前の確かめ `check` をそのまま渡す (INV-18 (8)))、保存の順と結果) (25: `openFile`・`reload` は基準のバイト列を作り、`diskTarget()` はそのハンドルと基準、26: GitHub の文書の Reload と push は手元の基準を保ち、GitHub の文書は `diskTarget()` が null、27: ハンドルか基準の無い文書と保存中は `diskTarget()` が null。INV-111、INV-112) | 5.14.11、11-e、INV-33、INV-54、INV-55、INV-56、INV-79、INV-108 (20・24。20: `downloadOffer` を結果に渡す、24: 上書きの No は渡さない) | DocumentLifecycle.test.js | 01〜27 |
 | AT-UI | `UIController` (結線、未保存、文書の置き換えの順序、同期、パレットのボタン、リンクのボタン。14: Clear (確認、初期状態、OS の配色の `applySystemTheme`)、38: 何も保存しない。70: 大きな本文は確定のたびに `#editor` へ書かず、フォーカス・ドラッグ・保存・描画のときに書く、71: 空の `#editor` を空でない文書へ取り込む前の確認、72: コードビューの #fileInfo の文字、73: キーヒントをスクロール・指の移動・クリック・キーで消し、見張りを外す、74: ドロップしたファイルの振り分け (`.md`・`.markdown`、コードビュー、表に無いファイル (`notAllowed`)、読み解いた文字の U+0000 (ダイアログと確認の前)、5 MB。2026-10-30)) | INV-04 (38)、INV-12・INV-13 (14)、INV-21、INV-22、INV-31、INV-33、INV-45、INV-47、INV-50、INV-52、INV-54〜56、INV-69、FS-03 (72)、FS-03・5.7 (73)、INV-11・INV-17・INV-18・INV-89 (8) (74)、INV-85〜INV-92 (34、75〜106)、INV-108 (65、107〜110)、INV-110 (111) | UIController.document.test.js、UIController.crossUnit.test.js、UIController.editMode.test.js、UIController.save.test.js (65、107、108、110 など)、UIController.palette.test.js、UIController.link.test.js、UIController.handleRender.test.js、UIController.setupFileDrop.test.js、UIController.math.test.js、UIController.editorDeferredSync.test.js (70)、UIController.emptyEditorConfirm.test.js (71)、UIController.formatFileInfo.test.js (72)、UIController.showKeyHint.test.js (73)、UIController.setupFileDrop.test.js (74)、UIController.codeEdit.test.js (75〜83、109)、UIController.formatFileInfo.test.js (84)、UIController.codeEditor.test.js (85〜106)、UIController.imageReload.test.js (111) | 01〜111 (25 は欠番。41 は AT.1 の注。36a〜36j・37a は AT.1 の枝番。68: 行内の数式のボタン (大きなブロックでは無効で、位置を字句解析しない)、69: 数式ボックスのボタン (6 ブロック、何も開かない、Undo 1 回と Redo、最後に開いたブロック、空の文書の空のブロックと、すき間の編集欄)。34: コードの文書の部品が無い構成のコードビュー ([Edit] は無効)。75〜84: コードの文書の結線 (開くダイアログ・ファイル情報の文字コードと改行・未保存・Reload・保存中・Save as・`.md` の開き直し)。85〜98: コード編集モード (パレット・Undo・保存・Esc の順・折りたたみのキー (Mac)・`p`・目次・検索、98: Redo と Find のボタン)。99〜106: レビュー 1 回目の直し (99: Reload が確認の後 (コード編集モードが終わった後) に失敗したとき表示を描き直す、100: 打つ間の未保存の印、101: Mac のキーのヒント、102: UTF-16 の BOM の知らない拡張子、103: 押し続けた折りたたみのキーと IME、104: 編集欄の中の `e` / `p`、105: 主 + Shift + S、106: 打つのが止まったときの目次)。SC-27。65・107〜109: 保存のダイアログの `AbortError` (65: "Not saved." と [Download] のトースト、107: [Download] でダウンロードして `downloadStarted`、未保存のまま、108: 上書きの No では何も出さない、109: コードの文書、110: トーストの中の押下は、開いたブロックを確定しない。INV-108。111: [Reload] の画像の印 (本文・`#editor`・保存の中身に入らない、テーマの切り替えと確定で保つ、2 回目の Reload で新しい印、Reload の後の同意でも付く、別の `.md`・Clear・ペーストで消す、GitHub の文書の Reload、ブロック編集欄の原文に入らない、表のセルの画像は別のセルの確定で印を保ち、画像のセルの原文・表の原文に入らない。INV-110)) |
 | AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索の箱などの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)) | INV-13 (09)、INV-14、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (02) | UIController.shortcuts.test.js、UIController.keyboard.test.js (09) | 01〜09 |
 | AT-DBL | 編集モードでないときのダブルクリック (裁定 AQ3: 08: タッチと空の pointerType のダブルタップでは編集を始めない、13: タッチのダブルタップの後のブラウザの dblclick では何も開かない、15: タッチの押下の後でもマウスのダブルクリックは開く (最後の押下で決める)、16: タッチで [Edit] の後のブロックのタップで開く、17: 初期状態で `#editor` が空のとき、タッチのダブルタップで空の文書を始めない。ペンはタッチと同じ (裁定 AQ13): 18: ペンのダブルタップで編集を始めず、[Edit] の後のペンのタップで開く、19: 初期状態でペンのダブルタップで空の文書を始めない) | INV-29 (16)、INV-31、INV-57 | UIController.doubleClick.test.js | 01〜19 |
@@ -5997,9 +6061,12 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-JFO | `jsonFold.js` (オーナーの例 (01・02)、深い順、一番外、読めない JSON、文字列の中、1 行の JSON、空の組。13: 1 MB (時間は `GRSMD_PERF=1` のときだけ)。14: 畳む組の外の行末の空白を保つ。15: 要素を `, ` でつなぐ (カンマが行頭でも)) | INV-92 | jsonFold.test.js | 01〜15 |
 | AT-COL | `codeOutline.js` (10 の言語、import のまとめ (16)、投げない (17)、1 MB (18。時間は `GRSMD_PERF=1` のときだけ)。11・15・20: `package` は import ではない。19: C# の `#` の行は並びを切らない) | INV-91 | codeOutline.test.js | 01〜20 |
 | AT-CEH | `CodeEditHistory` (1 s の区切り、カーソルの移動、操作、Redo、30 回、差分、時計を渡す (12)。13: 文字を変えなかった打つ手順は止まった後に Undo が無効。14: Undo は手順を始める直前の選択。15: 1 打鍵で文字を比べない。16: 変わった部分を渡された操作は文字を比べず、Undo / Redo は差分を編集欄の `edit` で書き戻す (5 MB で、全体の文字の処理を数える)。17: `textChange` のブロックの比べは 1 字ずつの比べと同じ結果で、5 MB で字の読みが少ない (N1)) | INV-88 | CodeEditHistory.test.js | 01〜17 |
-| AT-CDOC | `CodeDocument` (LF と基準、`keep`、`toBytes`、BOM、書けない行、`withSaved`・`withReloaded`、`singleLineEnding`) | INV-89、INV-90 | CodeDocument.test.js | 01〜11 |
+| AT-CDOC | `CodeDocument` (LF と基準、`keep`、`toBytes`、BOM、書けない行、`withSaved`・`withReloaded`、`singleLineEnding`。12: 基準のファイルのバイト列 `diskBytes` を `fromDecoded`・`withReloaded`・`withSaved` で替え、ほかの `with*` で保つ) | INV-89、INV-90、INV-111 (6) (9) (12) | CodeDocument.test.js | 01〜12 |
 | AT-CFD | `CodeFileDialog` (開くダイアログの部分・選び直し・閉じ方、保存の問い、`textContent`。08: UTF-8 で保存するかの問い (NE-31)) | INV-89、INV-90 (2)(3)、INV-19 | CodeFileDialog.test.js | 01〜08 |
-| AT-CEC | `CodeEditController` (01〜09: 読む・ダイアログ・Reload。10〜25: 保存 (権限・上書き・保存のダイアログ・ダウンロード・文字コードの問いと覚え方・書けない文字・二重の保存・`.md` の開き直し)。26〜34: コード編集モードと折りたたみ (32: 編集欄の折りたたみの後の検索・目次は、打つのが止まったとき。N1)。35〜37: NE-30 と、書けない文字を保存のダイアログの前に調べる。38: Save as で言語が変わると表示を描き直す。39: ダウンロードでも答えを覚える。40: Save as の名前は開いたときの拡張子。41: 表示で開く 1 段は文書ごとに 1 回推し量る。42: 打つ間は未保存を比べない。43: Save as で言語が変わると編集欄もすぐ色付けする。44: UTF-8 のファイルを `.md` にしても UTF-8 のトーストは出ない。45: 保存のダイアログの種類 (拡張子の規則)。46: 保存の後の Undo。21・36・37・47・48: 書けない文字は保存の前に UTF-8 で保存するかを聞き、[Save in UTF-8] で同じ保存を UTF-8 で続ける (NE-31)。49: 200 KB 以上のファイルで編集を始めるとトースト、文書ごとに 1 回 (NE-32)。50: その大きさは今のファイルの大きさで、Save で 200 KB 以上になったら次に入るときに出す (NE-32、レビュー 3 回目の P4)) | INV-85、INV-88〜INV-90、INV-92、INV-108 (15・51〜53。15: 名前の無い拡張子の取り消しは `offerDownload`、51: 選んだ文字コードのバイト列を押したときだけダウンロードし、答えを覚えない、52: 書き込みの `AbortError` は `saveFailed`、53: 上書きの権限の `AbortError` も `saveFailed`、54: 保存先の無い Save の `AbortError` も `offerDownload`)、INV-109 (55: 本物の MarkdownFileAccess を通した Save as の 4 行、`type=.py`、名前なし) | CodeEditController.test.js | 01〜55 |
+| AT-FCC | `FileChangeCheck` (01: 中身が同じなら聞かない、02: 大きさが違えば中身を読まずに `changed`、03: 大きさが同じでバイト列が違えば `changed`、04: 時刻だけ違えば `same`、05: `NotFoundError` を投げる、06: ほかの読みの失敗と基準の無い文書は `unreadable`、07: [Cancel] は偽、08: [Overwrite] の後に版が同じなら真、09: 窓の間に中身が変われば聞き直す、10: 窓に渡す時刻 (不明は null)、11: `sameBytes` と `sameStamp`、12: [Overwrite] の後に時刻だけ動いた (中身は窓の時と同じ) なら聞き直さずに書く。大きさが違った窓でも同じ、13: [Overwrite] の後に同じ大きさで中身が動けば聞き直す) | INV-111 (1)〜(6) | FileChangeCheck.test.js | 01〜13 |
+| AT-SCD | `SaveConflictDialog` と UIController の結線 (01: 変わった時の題・本文・2 つの時刻、02: 読めない時の題と本文、`unknown`、03: [Cancel] にフォーカス、04: [Overwrite] は真、[Cancel]・Esc・外の押下は偽、05: 前の問いは偽で終える、06: `textContent` だけ、07: UIController の `confirmOverwrite` が窓を出し、`window.confirm` を使わない、08: ドロップした `.md` の保存で窓が出て、[Cancel] で書かず `* ` が残る) | INV-111 (1)(4)、INV-25、INV-19 | SaveConflictDialog.test.js、UIController.saveConflict.test.js (07・08) | 01〜08 |
+| AT-DCN | `DiskChangeNotice` と UIController の結線 (01: 変わればトーストを 1 回、02: 同じ版では 2 回目を出さず、また変われば出す、03: 時刻だけ・読めない時は出さない、04: 確かめは 1 度に 1 つ、05: 読む間に文書が替われば捨てる、06: 隠れる時の `visibilitychange` では確かめない、07: UIController の対象 (Markdown・保存中は無し) と [Reload] の押下、08: [Reload] は、トーストを出した時の文書と版でなければ何もしない (保存した後・別のファイルを開いた後)、09: コードビューでは `codeEdit.diskTarget()` を対象にする、10: ペーストした文書は対象が無い) | INV-112 | DiskChangeNotice.test.js、UIController.saveConflict.test.js (07〜10) | 01〜10 |
+| AT-CEC | `CodeEditController` (01〜09: 読む・ダイアログ・Reload。10〜25: 保存 (権限・上書き・保存のダイアログ・ダウンロード・文字コードの問いと覚え方・書けない文字・二重の保存・`.md` の開き直し)。26〜34: コード編集モードと折りたたみ (32: 編集欄の折りたたみの後の検索・目次は、打つのが止まったとき。N1)。35〜37: NE-30 と、書けない文字を保存のダイアログの前に調べる。38: Save as で言語が変わると表示を描き直す。39: ダウンロードでも答えを覚える。40: Save as の名前は開いたときの拡張子。41: 表示で開く 1 段は文書ごとに 1 回推し量る。42: 打つ間は未保存を比べない。43: Save as で言語が変わると編集欄もすぐ色付けする。44: UTF-8 のファイルを `.md` にしても UTF-8 のトーストは出ない。45: 保存のダイアログの種類 (拡張子の規則)。46: 保存の後の Undo。21・36・37・47・48: 書けない文字は保存の前に UTF-8 で保存するかを聞き、[Save in UTF-8] で同じ保存を UTF-8 で続ける (NE-31)。49: 200 KB 以上のファイルで編集を始めるとトースト、文書ごとに 1 回 (NE-32)。50: その大きさは今のファイルの大きさで、Save で 200 KB 以上になったら次に入るときに出す (NE-32、レビュー 3 回目の P4)) (56: 中身が変わっていれば窓、[Cancel] で書かない、57: 時刻だけの変化は聞かない、58: Shift_JIS で書いたバイト列が次の基準で、続けての保存は聞かない。INV-111 (9)、59: 保存中とハンドルの無い文書は `diskTarget()` が null。INV-112 (1)) | INV-85、INV-88〜INV-90、INV-92、INV-108 (15・51〜53。15: 名前の無い拡張子の取り消しは `offerDownload`、51: 選んだ文字コードのバイト列を押したときだけダウンロードし、答えを覚えない、52: 書き込みの `AbortError` は `saveFailed`、53: 上書きの権限の `AbortError` も `saveFailed`、54: 保存先の無い Save の `AbortError` も `offerDownload`)、INV-109 (55: 本物の MarkdownFileAccess を通した Save as の 4 行、`type=.py`、名前なし) | CodeEditController.test.js | 01〜59 |
 | AT-CED | `CodeEditor` (DOM、色付けの間と色なし、行番号、キー (Tab・Enter・Esc・IME・折りたたみのキー・Mac)、自前の Undo、選択と行の位置、色の層の範囲。24: 5 MB の 1 打鍵の処理を数える。25: Undo の選択。26: 押し続けた Undo / Redo。27: Mac の折りたたみのキーに Shift は無し。28: 文字を変えなかった打つ手順で Undo が無効。29: textarea が自分でスクロールしたら広げる。30: 表示の行を最後の行から外す。31: 始めのカーソル。32: 押し続けた折りたたみのキー。33: 5 MB の文字で Tab・Shift+Tab・Undo・Redo は値の全体を入れ替えず、全体の文字の処理をせず、触れる行だけを `setRangeText` で書く。34: `setText` (置換・折りたたみ) は変わった部分だけを書き、比べはブロックで。35: 操作で足した行の場所と、その Undo で戻す場所。36: 打ってすぐの操作は、打つ手順を操作の前の選択で閉じる (N1)。37: 色なしの上限の値。38〜54: 層が 1 打鍵に付いていく (BI-26。48〜50・54 のほかは塊を 1 行にして数える): 38: Enter・改行の上の Backspace・行の貼り付けで、層は新しい行をすぐ持ち、まわりの塊は同じ要素のまま。39: ブロックコメントの中の行は、行の頭で開いている色のまま。40: IME の変換中の字の下線 (CSS Custom Highlight。行は 1 回で色付け。長さ 0 は下線なし) と、止まった後と確定の後。41: Tab・Undo・Redo・操作も変わった行を書く。42: `typedColorMaxChars` を超える行の中の編集は、highlight.js を呼ばずに、色付きの文字に字を書き込む (色を保つ。下線も付く)。Enter で色付きの文字を分け、次の行の頭の Backspace でつなぐ (どちらも highlight.js を呼ばない)。止まると色付けし直す。43: 1 打鍵で色なしの上限を超えたら、層を隠して場所を足す。44: 48 KB の色付きの文字の 1 打鍵は 1 行だけを色付けし、行番号を書かず、layout を読まない。45: 字の類でない `span` (`language-X`・`hljs-params`) の中の行は、その言語で色付けして包む。46: 層が付いていけないとき (塊が無い、操作の前の文字が合わない) は層を隠し、`rangeOf` は止まるまで null。47: 色なしの間は、IME の変換の始まりに選択を読まない。48: 2 行の塊で、塊ごとの書き直し・塊を超えたときの書き直し・塊をまたぐ編集・塊の中の下線。49: 字を書き込んだ長い行と短い行の塊で、短い行の打鍵は、長い行の HTML を層から取り戻して塊を書く。50: 塊の最初でない長い行の頭に打った字は、その行の色付きの文字に入る (前の行の改行の後ろの地の色にしない)。塊をまたぐ Backspace は塊を 1 つにしてつなぐ。51: 長い行の書く場所の文字のノードが無いときは、層を隠す。52: 長い行に書き込んだ文字のノードに端のある検索の色を外す (名前は DocumentSearch の `SEARCH_HIGHLIGHTS`)。53: コメントの中の長い行に書き込んでから短くすると、次の打鍵もコメントの色 (層から取り戻すときに行の文脈を保つ)。54: 塊をつなぐときは、動かす塊に端のある検索の色を外し、残す塊の中だけの色は残す。55: 字の幅の足し算がずれるブラウザの長い行で、字の幅を 1/16 px の倍数にそろえる (打鍵で読まない、止まったときだけ読む、色の無い文字と色なしの文字には付けない、付けたら保つ、`charSpacingPx` の値)、56: 長い行の断片 (打鍵、書き直し、止まったとき、Enter の直後の打鍵、行ごとの塊、色なしへの移行、印刷、終わり、CSS highlights の無いブラウザ、断片を作る・増やす打鍵 (256 字を超える打鍵、513 字目、貼り付け、行をつなぐ Backspace、Enter) は処理の中で色を付ける、編集が触れない行の断片は前の色の有無を保ち、編集の後のフレームが画面の近くを直す (上の行を消す、長い削除)、改行入りの貼り付けが断片の切れ目をまたいでも層と textarea の字が合う、12,000 行の貼り付けでも処理を終え、止まる時が来る)) | INV-85〜INV-88、INV-92 (4)、INV-86 (e) | CodeEditor.test.js | 01〜56 |
 | AT-LLC | `LongLineColors` (INV-86 (e)): 01: 行の HTML から字と色の組を作る、02: 長い行を断片にする (境目の 256 字、断片の 512 字、書記素のクラスタと ZWJ を切らない: サロゲートの組、結合の字、肌の色、国旗 (行の頭の字数を 0〜3 で変える)、キーキャップ、タイ語・デーヴァナーガリーの記号)、03: 編集の後の字句、`data-tokens` の JSON の往復、改行の数、04: 改行で断片の字句を行ごとに分ける (`tokensByLine`。12,000 行を 1 回の走査で)、05: 画面の近くの断片の色 (縦横の余白、スクロールと同じ処理の中、位置を全部読んでから色を付ける)、書き直しで行と順で保つ (問い合わせ `readColoredPlaces` は色を変えない)、編集で生まれた行の断片は色付き、改行で断片を分ける (12,000 行の貼り付け、1 回の呼び出しで入れる)、語の中の断片の切れ目、編集の後のフレーム (1 フレームに 1 回、`stop` で取り消す)、印刷、終わり、06: `::highlight` の色と `.hljs-*` の色が同じ | INV-86 (e) | LongLineColors.test.js | 01〜06 |
 | AT-CEM | 11-h コード編集モードのステートマシン (3 つの出来事 × 2 つの状態のすべての交点、ガード `canEdit`、知らないガード・処理は誤り、仕様の図と表の一致) | 11-h、INV-85 | CodeEditController.stateMachine.test.js | (族の名前) |
@@ -6060,7 +6127,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | hiddenChars.e2e.js | 見えない文字の知らせ (INV-101): `.md` のドロップで 1 回のトーストと並びの前の枠の印 (ラベルは CSS で描き、選んだ文字にラベルが入らない)、コードビューの印と行の高さ、コード編集モードの中に印が無く表示に戻ると出ること、印刷でも印が出て、絵文字と旗には印が無いこと (AT-HID-07・09・11・12) | PRT-AL04、PRT-AL05、PRT-AL06 |
 | externalConsent.e2e.js | 外部画像と PlantUML は、同意の前・拒否の後に通信しない (INV-01、INV-03、INV-19) | PRT-T02、PRT-M02 |
 | imageReload.e2e.js | [Reload] で外部画像を読み直す (INV-110): 試験が立てた 127.0.0.1 のサーバー (ページと画像。ページの CSP は `http:` の画像を同じオリジンからだけ通す) が、1 年の `Cache-Control` の SVG を出す。試験の土台の要求の横取り (route) は HTTP のキャッシュを切るので、この 2 件は横取りの無い自前のコンテキストで流す (ほかのホストへの要求は閉じたポートの proxy へ向けて止め、最後に要求と、コンソールのエラー・ページのエラー・CSP の違反が無いことを確かめる)。偽の保存のダイアログで Save as した後に [Reload] する。(1) 同じ文書: 画像を出した後にサーバーの画像を差し替え、[Reload] すると新しい幅の画像が出て、2 回目の要求は `?grsmd=<数字>` を持ち、`#editor` は書いたままの URL を持つ (Chromium と WebKit)。(2) HTTP のキャッシュ: 1 つ目のページで画像を読んで閉じ、差し替える。2 つ目のページ (新しい文書) では、ブラウザのキャッシュが要求なしに古い画像を出し、[Reload] すると新しい画像が出る (Chromium だけ。Windows の Playwright の WebKit は、新しい文書で画像を取り直し、文書をまたぐ HTTP のキャッシュを持たない (2026-11-13 の実測) ので飛ばす) | PRT-T05 |
-| save.e2e.js | Save as のダウンロードと保存ダイアログ (偽の picker)。INV-108: 保存のダイアログの `AbortError` で "Not saved." と [Download] が出て、本当の押下でダウンロードする。INV-109: 保存の段ごとの 4 行 (`info`、名前・中身なし、画面とストレージに無い) と、`AbortError` の失敗の行 | PRT-W06 (ダウンロード)、PRT-W24・W25 (偽の保存のダイアログ。本物の Edge の失敗は PRT で見る)。偽の picker の試験は、PRT-W05 / W16 などの Save as で選んだファイルへ書き込む経路と同じ (本物の保存ダイアログは自動にできないので、ダイアログそのものは PRT で確かめる) |
+| save.e2e.js | (2026-12-12、INV-111・INV-112) 偽のハンドルでドロップした `.md` の、中身の変化の窓・[Cancel]・[Overwrite]・時刻だけの変化 (窓を出さない)・タブに戻った時のトーストと [Reload]。Save as のダウンロードと保存ダイアログ (偽の picker)。INV-108: 保存のダイアログの `AbortError` で "Not saved." と [Download] が出て、本当の押下でダウンロードする。INV-109: 保存の段ごとの 4 行 (`info`、名前・中身なし、画面とストレージに無い) と、`AbortError` の失敗の行 | PRT-W06 (ダウンロード)、PRT-W24・W25 (偽の保存のダイアログ。本物の Edge の失敗は PRT で見る)。偽の picker の試験は、PRT-W05 / W16 などの Save as で選んだファイルへ書き込む経路と同じ (本物の保存ダイアログは自動にできないので、ダイアログそのものは PRT で確かめる) |
 | theme.e2e.js | 配色 (ライト・ダーク・コードビュー) と印刷の色、印刷に出ないもの。本文の行間 (実ブラウザで字の大きさの 1.6 倍。5.8.2)。OS の配色 (`colorScheme` のダークとライト): 最初の表示と、ライトで描いた後の Clear (INV-12)、初期状態の `.md` のドロップとペースト (INV-08) | PRT-X16、PRT-X19、PRT-V13、PRT-A01、PRT-B01、PRT-C01、PRT-H01 |
 | uiFixes.e2e.js | UI の直し: Esc で反映して Ctrl+Z / Redo、ポップオーバー → ブロック → パレットの Esc の順 (D9)、編集欄の中の Redo はブラウザ (M5)、IME の変換中の Esc (Chromium)、Undo / Redo の単位、表の原文の Enter / Shift+Enter、文字色、すき間からの挿入 (マウスとタッチ)、点線の上のホイールでスクロールし、図の上の Ctrl+ホイールはズームのまま (AT-GAP-03 / 04、裁定 AQ8)、Pixel 7 の上部バーの上ではすき間が反応しない (M1、Chromium)、1 MB でマウスの移動 1 回の処理 (M3。`GRSMD_PERF=1`、Chromium) | PRT-Y01、Y03 (M5 の部分)、Y05〜Y08、PRT-U05 |
 | blockRange.e2e.js | ブロックの範囲: マウスのドラッグで枠と帯 (選択の下)、[削除] / Delete / Backspace、Undo / Redo、Ctrl+C / Ctrl+X と帯の [カット] / [コピー] の原文 (Chromium は本物のクリップボードも)、✓、表・コード・リスト・図を含む範囲、Ctrl+A と Delete (INV-49)、Esc の順、すき間の「+」を出さない、編集モードの外ではブラウザのまま、`#editor` の未描画の変更 (INV-45)、帯の上下の位置 (下に場所の無い段落で必ず上)、ブラウザの `copy` の事象 (メニュー・吹き出しのコピー) も原文、Shift+Delete、タッチのタップ、1 MB の Ctrl+A の後のフレーム (50 ms) と全部の削除の時間 (300 ms)、1 MB でマウスのドラッグが選択を広げる 1 フレームが 4 ms 以内 (INV-74 (性能) (a)、INV-73) (時間の試験はどれも `GRSMD_PERF=1`、Chromium)、帯の上のホイールでプレビューがスクロールし、帯と枠が付いていく (AT-RNG-53。INV-74 (2))。テストの名は確かめる INV-74 の細目を持つ | PRT-Z01〜Z07 |
@@ -6238,6 +6305,9 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | PRT-W23      | 保存と保護 | Markdown 表示中にラッパー付きの文字列へ貼り替える |      |
 | PRT-W24      | 保存と保護 | Edge で Save as が書けなかったときの [Download] |      |
 | PRT-W25      | 保存と保護 | 保存のログ |      |
+| PRT-W26      | 保存と保護 | 時刻だけの変化では窓を出さない |      |
+| PRT-W27      | 保存と保護 | 2 つのタブで同じファイル |      |
+| PRT-W28      | 保存と保護 | タブに戻った時の知らせ |      |
 | PRT-X01      | UI 改善 | セルを開く・移る |      |
 | PRT-X02      | UI 改善 | 原文で開くセル |      |
 | PRT-X03      | UI 改善 | Esc と Undo の単位 |      |

@@ -229,33 +229,47 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     await saving;
   });
 
-  it("AT-UI-29 confirmOverwrite asks with externalChangeConfirm and resolves with the answer", async () => {
+  it("AT-UI-29 (INV-111) without the save conflict modal, confirmOverwrite asks a plain confirm with the modal's title and body, and resolves with the answer", async () => {
     await withDocument();
+    const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.confirmOverwrite("changed")).resolves.toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith(M.externalChangeConfirm);
-    await expect(app.ui.confirmOverwrite("changed")).resolves.toBe(true);
+    await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
+    expect(confirmSpy).toHaveBeenCalledWith(`${C.changedTitle}\n${C.changedBody}`);
+    await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
   });
 
-  it("INV-39 an unknown baseline asks with its own message (not 'changed outside')", async () => {
+  it("INV-111 a file that can't be read asks with its own title and body (not 'changed')", async () => {
     await withDocument();
+    const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.confirmOverwrite("unknown")).resolves.toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith(M.overwriteUnknownConfirm);
-    expect(M.overwriteUnknownConfirm).not.toBe(M.externalChangeConfirm);
-    expect(M.overwriteUnknownConfirm).toMatch(/^[\x20-\x7e]+$/);
+    await expect(app.ui.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
+    expect(confirmSpy).toHaveBeenCalledWith(`${C.unreadableTitle}\n${C.unreadableBody}`);
+    expect(C.unreadableBody).not.toBe(C.changedBody);
+    expect(`${C.unreadableTitle}${C.unreadableBody}${C.changedTitle}${C.changedBody}`).toMatch(/^[\x20-\x7e]+$/);
   });
 
-  it("INV-39 a file changed on disk: Cancel keeps it unsaved, nothing written", async () => {
-    await withDocument({ lastModified: 5555 });
+  it("INV-39, INV-111 a file whose content changed on disk: Cancel keeps it unsaved, nothing written; only the time changed: saved without asking", async () => {
+    const handle = await withDocument();
+    handle.state.content = ["Edited in another app.\n"];
+    handle.state.lastModified = 5555;
     openChanged();
     pointer(document.body, "pointerdown");
     confirmSpy.mockReturnValueOnce(false);
     await app.ui.requestSave();
-    expect(confirmSpy).toHaveBeenCalledWith(M.externalChangeConfirm);
+    expect(confirmSpy).toHaveBeenCalledWith(`${M.saveConflict.changedTitle}\n${M.saveConflict.changedBody}`);
     expect(access.writes).toHaveLength(0);
     expect(isDirtyTitle()).toBe(true);
     expect(showToast).not.toHaveBeenCalled();
+    // Why: Reload takes the other app's version as the baseline; then only the file time changes (OneDrive), and Save asks nothing (INV-111 (2)).
+    await app.ui.handleReload();
+    await settle();
+    handle.state.lastModified = 7777;
+    confirmSpy.mockClear();
+    openChanged("Edited", "Typed after the reload.");
+    pointer(document.body, "pointerdown");
+    await app.ui.requestSave();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(access.writes).toHaveLength(1);
   });
 
   it("AT-UI-06 a download keeps the '* ' and beforeunload still asks", async () => {
@@ -281,7 +295,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     ["download", () => ({ canWrite: false }), () => M.downloadStarted("doc.md"), true],
     ["write failed", () => ({ writeError: domError("NotAllowedError") }), () => M.saveFailed, true],
     ["permission denied", () => ({ permission: Promise.resolve("denied") }), () => M.saveDenied, true],
-    ["file not found", () => ({ readLastModifiedError: domError("NotFoundError") }), () => M.saveNotFound, true],
+    ["file not found", () => ({ getFileError: domError("NotFoundError") }), () => M.saveNotFound, true],
     ["activation lost", () => ({ permission: rejected(domError("SecurityError")) }), () => M.saveActivationLost, true],
   ])("AT-UI-39 %s: toast text; still unsaved: %s", async (_name, makeOpts, message, stillDirty) => {
     await withDocument(makeOpts());
@@ -356,7 +370,8 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
 
   it("AT-UI-108 (INV-108) the overwrite question answered No: no toast at all", async () => {
     confirmSpy.mockReturnValue(false);
-    await withDocument({ lastModified: 5000 });
+    const handle = await withDocument();
+    handle.state.content = ["Changed in another app.\n"]; // Spec: INV-111 (1): only a content change asks
     openChanged();
     pointer(document.body, "pointerdown");
     await app.ui.requestSave();

@@ -513,6 +513,7 @@
                 <code>[Save]</code> : Same as <code>Ctrl+S</code>. When GRSMD knows where the file is, it puts that
                 path on the clipboard: paste it with <code>Ctrl+V</code> as the file name
               </li>
+              <li>Before it saves, GRSMD checks whether another app or tab changed the file. If so, it asks before it overwrites.</li>
               <li>
                 <code>Esc</code> : Apply the open block or cell and close it.
                 With blocks selected, clear the selection first. With nothing open, hide
@@ -660,6 +661,7 @@
               <li>
                 <code>[Save]</code> : <code>Ctrl+S</code> と同じ。GRSMD がファイルの場所を知っているときは、そのパスをクリップボードに入れます。保存の画面のファイル名の欄に <code>Ctrl+V</code> で貼ります
               </li>
+              <li>保存の前に、GRSMD はファイルがほかのアプリやタブで変わったかを確かめます。変わっていれば、上書きの前に聞きます。</li>
               <li>
                 <code>Esc</code> : 開いているブロックやセルを、反映して閉じます。ブロックを選んでいれば、まず選択を解きます。何も開いていなければ、編集パレットを隠します。編集パレットも出ていなければ、検索、目次の順に隠します。コードビューの入力欄の中では入力欄から抜けるだけで、外では [Commands]、検索、目次の順に隠します。
               </li>
@@ -785,6 +787,22 @@
             <button type="button" id="codeSaveOriginalBtn"></button>
             <button type="button" id="codeSaveUtf8Btn">UTF-8</button>
             <button type="button" id="codeSaveCancelBtn">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- The save conflict modal (INV-111): the file changed on disk, or GRSMD can't read it now. -->
+    <div id="saveConflictModal" class="modal code-file-modal save-conflict-modal" role="alertdialog" aria-modal="true" aria-labelledby="saveConflictTitle" aria-describedby="saveConflictBody">
+      <div class="modal-content">
+        <div class="modal-section">
+          <h3 id="saveConflictTitle"></h3>
+          <p id="saveConflictBody"></p>
+          <p id="saveConflictBaselineTime"></p>
+          <p id="saveConflictDiskTime"></p>
+          <div class="code-file-buttons">
+            <button type="button" id="saveConflictOverwriteBtn">Overwrite</button>
+            <button type="button" id="saveConflictCancelBtn">Cancel</button>
           </div>
         </div>
       </div>

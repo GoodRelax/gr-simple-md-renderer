@@ -185,3 +185,130 @@ test("INV-109 the save dialog's AbortError writes the fail line (R5)", async ({ 
   await expect.poll(() => lines.length).toBe(1);
   expect(lines[0]).toMatch(/^GRSMD save: picker fail AbortError "The user aborted a request\." \d+ ms id=yes startIn=(yes|no) type=\.md \S+ build=\d{4}-\d{2}-\d{2}$/);
 });
+
+/**
+ * Summary: a fake disk for INV-111 / INV-112: a dropped file gets an in-memory file handle (getAsFileSystemHandle) whose content and time the test changes as another app would.
+ * Why: a real file and the browser's permission prompt cannot be automated; the fake handle goes through the same path as a dropped file with a handle.
+ * Spec: INV-111, INV-112.
+ */
+function fakeDisk() {
+  window.__e2eDisk = { text: null, lastModified: 1000, writes: 0 };
+  const disk = window.__e2eDisk;
+  window.showSaveFilePicker = async () => {
+    throw new DOMException("The user aborted a request.", "AbortError");
+  };
+  DataTransferItem.prototype.getAsFileSystemHandle = async function () {
+    const file = this.getAsFile();
+    if (disk.text === null) disk.text = await file.text();
+    return {
+      kind: "file",
+      name: file.name,
+      async requestPermission() {
+        return "granted";
+      },
+      async queryPermission() {
+        return "granted";
+      },
+      async getFile() {
+        return new File([disk.text], file.name, { lastModified: disk.lastModified });
+      },
+      async createWritable() {
+        const chunks = [];
+        return {
+          async write(data) {
+            chunks.push(typeof data === "string" ? data : new TextDecoder().decode(data));
+          },
+          async close() {
+            disk.text = chunks.join("");
+            disk.lastModified += 1000;
+            disk.writes += 1;
+          },
+          async abort() {},
+        };
+      },
+    };
+  };
+}
+
+// Summary: the Save shortcut of the page (INV-14): Cmd+S where the page sees an Apple platform (WebKit's Safari device), else Ctrl+S.
+async function saveKey(page) {
+  const apple = await page.evaluate(() => {
+    const platform = navigator.userAgentData?.platform;
+    return platform ? platform === "macOS" : /Mac|iPhone|iPad/.test(navigator.platform);
+  });
+  return apple ? "Meta+s" : "Control+s";
+}
+
+// Summary: another app writes the file: new content (or only a new time when text is null).
+const writeOutside = (page, text) =>
+  page.evaluate((next) => {
+    if (next !== null) window.__e2eDisk.text = next;
+    window.__e2eDisk.lastModified += 60000;
+  }, text);
+
+const disk = (page) => page.evaluate(() => ({ text: window.__e2eDisk.text, writes: window.__e2eDisk.writes }));
+
+test("INV-111 the file changed on disk: Ctrl+S shows the conflict modal (focus on Cancel); Esc writes nothing; Overwrite writes; the next save asks nothing", async ({ page }) => {
+  await page.addInitScript(fakeDisk);
+  await page.goto("/");
+  await dropFile(page, NOTE);
+  await expect(page.locator("#preview h1")).toHaveText("Note");
+  await writeOutside(page, "# Other app\n");
+
+  const modal = page.locator("#saveConflictModal");
+  await page.keyboard.press(await saveKey(page));
+  await expect(modal).toBeVisible();
+  await expect(modal.locator("#saveConflictTitle")).toHaveText("This file changed after you opened it");
+  await expect(modal.locator("#saveConflictBaselineTime")).toContainText("File time when GRSMD read or saved it: ");
+  await expect(modal.locator("#saveConflictDiskTime")).toContainText("File time now: ");
+  await expect(modal.locator("#saveConflictCancelBtn")).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  expect(await disk(page)).toEqual({ text: "# Other app\n", writes: 0 });
+
+  await page.keyboard.press(await saveKey(page));
+  await expect(modal).toBeVisible();
+  await modal.locator("#saveConflictOverwriteBtn").click();
+  await expect(page.locator("#toastContainer")).toContainText("Saved: note.md");
+  expect(await disk(page)).toEqual({ text: NOTE.text, writes: 1 });
+
+  await page.keyboard.press(await saveKey(page));
+  await expect.poll(async () => (await disk(page)).writes).toBe(2);
+  await expect(modal).toBeHidden();
+});
+
+test("INV-111 (2) only the file time changed: Ctrl+S saves without the modal", async ({ page }) => {
+  await page.addInitScript(fakeDisk);
+  await page.goto("/");
+  await dropFile(page, NOTE);
+  await expect(page.locator("#preview h1")).toHaveText("Note");
+  await writeOutside(page, null);
+  await page.keyboard.press(await saveKey(page));
+  await expect(page.locator("#toastContainer")).toContainText("Saved: note.md");
+  await expect(page.locator("#saveConflictModal")).toBeHidden();
+  expect(await disk(page)).toEqual({ text: NOTE.text, writes: 1 });
+});
+
+test("INV-112 back on the tab: a changed file shows This file changed on disk. with [Reload] once; [Reload] reads it; a time change shows nothing", async ({ page }) => {
+  await page.addInitScript(fakeDisk);
+  await page.goto("/");
+  await dropFile(page, NOTE);
+  await expect(page.locator("#preview h1")).toHaveText("Note");
+  await writeOutside(page, "# Changed outside\n");
+
+  const toast = page.locator("#toastContainer .toast-action", { hasText: "This file changed on disk." });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(toast).toHaveCount(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(200);
+  await expect(toast).toHaveCount(1); // Spec: INV-112 (4): the same version is told once
+
+  await toast.getByRole("button", { name: "Reload" }).click();
+  await expect(page.locator("#preview h1")).toHaveText("Changed outside");
+
+  await writeOutside(page, null);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(200);
+  await expect(toast).toHaveCount(0);
+});

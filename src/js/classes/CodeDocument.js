@@ -37,7 +37,7 @@ export default class CodeDocument {
    * @purity pure
    * @param {object} v
    * @param {string} v.fileName
-   * @param {number|null} v.lastModified - null: unknown after a write (the next Save asks, INV-39)
+   * @param {number|null} v.lastModified - null: unknown after a write (shown as "unknown" in the save conflict modal, INV-111)
    * @param {string} v.encoding - one of TEXT_ENCODINGS
    * @param {boolean} v.bom
    * @param {"\r\n"|"\n"|"\r"|"keep"} v.lineEndingMode
@@ -46,6 +46,7 @@ export default class CodeDocument {
    * @param {string} v.savedText - LF text at the last load or save
    * @param {"original"|"utf-8"|null} v.saveEncoding - Save's remembered choice (NE-24)
    * @param {number} [v.fileBytes] - the file's size in bytes: as read, reloaded or last written (NE-32; 0: not known)
+   * @param {Uint8Array|null} [v.diskBytes] - the file's bytes as read, reloaded or last written (INV-111); null: none
    */
   constructor(v) {
     this.fileName = v.fileName;
@@ -58,12 +59,13 @@ export default class CodeDocument {
     this.savedText = v.savedText;
     this.saveEncoding = v.saveEncoding;
     this.fileBytes = v.fileBytes ?? 0;
+    this.diskBytes = v.diskBytes ?? null;
     Object.freeze(this);
   }
 
   /**
-   * A document read from a file: the decoded text is kept with LF line
-   * endings; for "keep" its lines and endings are recorded (applyLineEndings).
+   * Summary: a document read from a file: the decoded text is kept with LF line endings, and for "keep" its lines and endings are recorded (applyLineEndings).
+   * Spec: INV-89, INV-111.
    * @purity pure
    * @param {object} v
    * @param {string} v.fileName
@@ -73,9 +75,10 @@ export default class CodeDocument {
    * @param {boolean} v.bom
    * @param {"\r\n"|"\n"|"\r"|"keep"} v.lineEndingMode
    * @param {number} [v.fileBytes] - the file's size in bytes
+   * @param {Uint8Array|null} [v.diskBytes] - the bytes read, the baseline of the check before a save
    * @returns {CodeDocument}
    */
-  static fromDecoded({ fileName, lastModified, text, encoding, bom, lineEndingMode, fileBytes = 0 }) {
+  static fromDecoded({ fileName, lastModified, text, encoding, bom, lineEndingMode, fileBytes = 0, diskBytes = null }) {
     const lf = normalizeLineEndings(text);
     return new CodeDocument({
       fileName,
@@ -88,6 +91,7 @@ export default class CodeDocument {
       savedText: lf,
       saveEncoding: null,
       fileBytes,
+      diskBytes,
     });
   }
 
@@ -121,17 +125,17 @@ export default class CodeDocument {
   }
 
   /**
-   * The file read again (Reload): the encoding and the line ending mode
-   * stay; the text, the saved text, the time and (for "keep") the original
-   * lines come from the file.
+   * Summary: the file read again (Reload): the encoding and the line ending mode stay; the text, the saved text, the time, the size, the baseline bytes and (for "keep") the original lines come from the file.
+   * Spec: INV-89 (6), INV-111.
    * @purity pure
    * @param {string} text - decoded with this.encoding, any line endings
    * @param {number} lastModified
    * @param {boolean} bom
    * @param {number} [fileBytes] - the file's size in bytes
+   * @param {Uint8Array|null} [diskBytes] - the bytes read
    * @returns {CodeDocument}
    */
-  withReloaded(text, lastModified, bom, fileBytes = 0) {
+  withReloaded(text, lastModified, bom, fileBytes = 0, diskBytes = null) {
     const lf = normalizeLineEndings(text);
     return new CodeDocument({
       ...this,
@@ -141,24 +145,24 @@ export default class CodeDocument {
       text: lf,
       savedText: lf,
       fileBytes,
+      diskBytes,
     });
   }
 
   /**
-   * The document after a successful write of savedText. The text typed
-   * meanwhile stays (it is unsaved then). Written in another encoding
-   * (UTF-8 chosen, NE-24): the document is UTF-8 from now on, without a
-   * BOM, and Save no longer asks. For "keep" the original lines become the
-   * written ones.
+   * Summary: the document after a successful write of savedText; the text typed meanwhile stays (it is unsaved then).
+   * Why: written in another encoding (UTF-8 chosen, NE-24), the document is UTF-8 from now on, without a BOM, and Save no longer asks; for "keep" the original lines become the written ones; the bytes written are the baseline of the next check (INV-111 (6)).
+   * Spec: INV-90, INV-111.
    * @purity pure
    * @param {string} savedText - the LF text written
    * @param {string} fileName - the name written to
    * @param {number|null} lastModified - of the written file; null when unreadable
    * @param {string} encoding - the encoding written
    * @param {number} fileBytes - the number of bytes written (NE-32: the file's size now)
+   * @param {Uint8Array|null} [diskBytes] - the bytes written
    * @returns {CodeDocument}
    */
-  withSaved(savedText, fileName, lastModified, encoding, fileBytes) {
+  withSaved(savedText, fileName, lastModified, encoding, fileBytes, diskBytes = null) {
     const changed = encoding !== this.encoding;
     const written = this.lineEndingMode === "keep" ? applyLineEndings(savedText, "keep", this.original) : null;
     return new CodeDocument({
@@ -171,6 +175,7 @@ export default class CodeDocument {
       original: written === null ? null : originalOf(written),
       savedText,
       fileBytes,
+      diskBytes,
     });
   }
 

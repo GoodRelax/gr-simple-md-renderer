@@ -34,6 +34,9 @@ import MarkdownFileAccess from "./classes/MarkdownFileAccess.js";
 import SaveDocument from "./classes/SaveDocument.js";
 import SaveDocumentAs from "./classes/SaveDocumentAs.js";
 import DocumentLifecycle from "./classes/DocumentLifecycle.js";
+import FileChangeCheck from "./classes/FileChangeCheck.js";
+import SaveConflictDialog from "./classes/SaveConflictDialog.js";
+import DiskChangeNotice from "./classes/DiskChangeNotice.js";
 import EditPalette from "./classes/EditPalette.js";
 import BlockEditController from "./classes/BlockEditController.js";
 import UIController from "./classes/UIController.js";
@@ -176,6 +179,8 @@ markdownRenderer.setRelativeUrlResolver((value, kind) => {
 const byId = (id) => document.getElementById(id);
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   documents,
+  // Why: the save conflict modal asks before a save overwrites a file that changed on disk (INV-111).
+  saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   createGitHub: (host) =>
     new GitHubController(
       {
@@ -274,6 +279,13 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   createPalette: (host) => new EditPalette(host, { isApple }),
   createBlockEdit: (host) =>
     new BlockEditController(elements.preview, orchestrator, markdownRenderer, scrollManager, host),
+});
+
+// Why: a file changed by another app or tab is told when the user comes back to the tab (INV-112).
+new DiskChangeNotice(window, document, {
+  target: () => ui.diskTarget(),
+  check: new FileChangeCheck(fileAccess),
+  notify: (target) => ui.notifyDiskChanged(target),
 });
 
 // Help: English | Japanese. The first language follows the browser's; the

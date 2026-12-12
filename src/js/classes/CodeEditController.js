@@ -5,6 +5,7 @@ import { inferIndentUnit } from "../indentText.js";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.js";
 import CodeDocument, { singleLineEnding } from "./CodeDocument.js";
 import CodeEditHistory from "./CodeEditHistory.js";
+import FileChangeCheck from "./FileChangeCheck.js";
 import { languageOfFileName } from "./SourceFileRenderer.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
 
@@ -60,24 +61,22 @@ function isMarkdownName(name) {
 }
 
 /**
- * The code document while the code view is shown (UI layer; SC-27): reading
- * a file with the open dialog (INV-89), Reload in its encoding, Save and
- * Save as with the encoding question (INV-90, NE-24), the stop on
- * characters the encoding cannot write, the write through MarkdownFileAccess
- * (permission, overwrite check, save dialog, download; INV-33, INV-39) and
- * the reopen of a file saved as .md in the Markdown view (NE-19).
+ * Summary: the code document while the code view is shown (UI layer): reading a file with the open dialog, Reload in its encoding, Save and Save as with the encoding question, the stop on characters the encoding cannot write, the write through MarkdownFileAccess (permission, content check, save dialog, download) and the reopen of a file saved as .md in the Markdown view.
+ * Spec: SC-27, INV-89, INV-90, INV-33, INV-39, INV-111.
  *
- * Edit mode (INV-85 to INV-88): [Edit] / e makes the whole file one
+ * Spec: INV-85, INV-88 (edit mode): [Edit] / e makes the whole file one
  * CodeEditor; its Undo history lives as long as the document (kept across
  * edit modes, new on open and Reload). The document follows the editor's
  * text at every change, so Save writes it and the unsaved mark follows it.
- * JSON fold (INV-92): in the view the shown text only (not unsaved), in
+ *
+ * Spec: INV-92 (JSON fold): in the view the shown text only (not unsaved), in
  * the editor the text itself, as one undo step.
  *
- * CodeEditHost (the port it calls back, UIController):
+ * Spec: INV-108, INV-111 (CodeEditHost, the port it calls back, UIController):
  *   toast(message), offerDownload({fileName, start()}) (the toast
  *   with [Download] when the save dialog ended with AbortError, INV-108),
- *   confirmOverwrite(reason) -> Promise<boolean> (INV-39),
+ *   confirmOverwrite({reason, baselineTime, diskTime}) -> Promise<boolean>
+ *   (the save conflict modal, INV-111),
  *   codeFileSaved(file, fileHandle, languageChanged) (the file info follows
  *   the written file; languageChanged: Save as gave a name of another language),
  *   reopenAsMarkdown(file, fileHandle) -> Promise (NE-19),
@@ -99,6 +98,7 @@ export default class CodeEditController {
    */
   constructor(fileAccess, dialog, host, editing = {}) {
     this._fileAccess = fileAccess;
+    this._changeCheck = new FileChangeCheck(fileAccess); // Spec: INV-111 (9): the content check before a write in place
     this._dialog = dialog;
     this._host = host;
     this._createEditor = editing.createEditor ?? null;
@@ -504,6 +504,7 @@ export default class CodeEditController {
       bom: detectBom(bytes) === encoding,
       lineEndingMode,
       fileBytes: bytes.length,
+      diskBytes: bytes,
     });
   }
 
@@ -563,7 +564,7 @@ export default class CodeEditController {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const current = this._document;
         if (!current) return decodeAs(bytes, "utf-8");
-        next = current.withReloaded(decodeAs(bytes, current.encoding), file.lastModified, detectBom(bytes) === current.encoding, bytes.length);
+        next = current.withReloaded(decodeAs(bytes, current.encoding), file.lastModified, detectBom(bytes) === current.encoding, bytes.length, bytes);
         return next.text;
       },
       isCurrent: () => generation === this._generation,
@@ -699,7 +700,7 @@ export default class CodeEditController {
     let lastModified;
     try {
       if (inPlace) {
-        if (!(await this._mayOverwrite(started, fileHandle, doc.lastModified))) return null;
+        if (!(await this._mayOverwrite(started, fileHandle, doc))) return null;
       } else {
         try {
           fileHandle = await started;
@@ -725,7 +726,7 @@ export default class CodeEditController {
     const { bytes, encoding } = encoded;
     const savedName = inPlace ? name : fileHandle.name;
     if (generation === this._generation) {
-      const saved = this._document.withSaved(text, savedName, lastModified, encoding, bytes.length);
+      const saved = this._document.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
       // UTF-8 chosen: the document is UTF-8 now, nothing left to remember
       this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
       this._fileHandle = fileHandle;
@@ -810,23 +811,39 @@ export default class CodeEditController {
   }
 
   /**
-   * Save in place: the permission, then the overwrite question when the file
-   * changed since it was read or saved, or that is not known (INV-39).
-   * Errors pass through.
+   * Summary: Save in place: the permission, then the content check that asks with the save conflict modal when the file changed since it was read or saved.
+   * Why: errors pass through (NotFoundError gives the toast saveNotFound in the caller, INV-25).
+   * Spec: INV-90 (4), INV-111 (9).
    * @purity non-pure
    * @param {Promise<string>} permission - started in the press
    * @param {object} fileHandle
-   * @param {number|null} baseline - lastModified at the last load or save; null: unknown
-   * @returns {Promise<boolean>} false: not written (a toast was shown, or the answer was no)
+   * @param {CodeDocument} doc - the document the save started from (its baseline bytes and time)
+   * @returns {Promise<boolean>} false: not written (a toast was shown, or the answer was Cancel)
    */
-  async _mayOverwrite(permission, fileHandle, baseline) {
+  async _mayOverwrite(permission, fileHandle, doc) {
     if ((await permission) !== "granted") {
       this._host.toast(CONFIG.messages.edit.saveDenied);
       return false;
     }
-    const onDisk = await this._fileAccess.readLastModified(fileHandle);
-    if (baseline !== null && onDisk === baseline) return true;
-    return this._host.confirmOverwrite(baseline === null ? "unknown" : "changed");
+    return this._changeCheck.confirmBeforeWrite({
+      fileHandle,
+      baselineBytes: doc.diskBytes,
+      baselineTime: doc.lastModified,
+      confirmer: this._host,
+    });
+  }
+
+  /**
+   * Summary: what the check on the return to the tab reads: the file handle and the baseline bytes of the code document, or null.
+   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
+   */
+  diskTarget() {
+    const baselineBytes = this._document?.diskBytes ?? null;
+    if (this._saving || !this._fileHandle || !baselineBytes) return null;
+    return { fileHandle: this._fileHandle, baselineBytes };
   }
 
   /**

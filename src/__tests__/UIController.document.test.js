@@ -238,7 +238,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-10 drop order: handle (sync) -> read -> confirm -> replace", async () => {
+  it("AT-UI-10 drop order: handle (sync) -> read (the bytes once, INV-111) -> confirm -> replace", async () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -247,8 +247,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
       name: "n.md",
       size: 10,
       lastModified: 1,
-      slice: () => ({ arrayBuffer: async () => (order.push("readHead"), new Uint8Array([35, 32, 78]).buffer) }),
-      text: async () => (order.push("readText"), "# N\n"),
+      arrayBuffer: async () => (order.push("readBytes"), new TextEncoder().encode("# N\n").buffer),
     };
     confirmSpy.mockImplementation(() => (order.push("confirm"), true));
     vi.spyOn(app.orchestrator, "loadMarkdown").mockImplementation(async () => order.push("replace"));
@@ -257,7 +256,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(event.calls).toEqual(["getAsFileSystemHandle"]); // before the first await
 
     await settle();
-    expect(order).toEqual(["readHead", "readText", "confirm", "replace"]);
+    expect(order).toEqual(["readBytes", "confirm", "replace"]);
   });
 
   it.each([

@@ -71,9 +71,10 @@ export async function settle() {
  *   (SC-27) as main.js composes it, with this fake CodeFileDialog
  *   ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the
  *   code editor and the command palette (SC-27) as main.js composes them; the
- *   fake code view then draws the text's lines (#codeViewBody > .code-line)
+ *   fake code view then draws the text's lines (#codeViewBody > .code-line);
+ *   saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks)
  */
-export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false } = {}) {
+export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null } = {}) {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   document.title = BASE_TITLE;
   const elements = createUiElements({ attach: true });
@@ -178,6 +179,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       new UIController(orchestrator, state, elements, scrollEngine, {
         documents,
         isApple,
+        ...(saveConflict ? { saveConflict } : {}),
         ...(clipboard === undefined ? {} : { clipboard }),
         ...(documentIndex ? { documentIndex } : {}),
         ...(searchEl

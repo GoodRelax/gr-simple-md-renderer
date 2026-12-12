@@ -147,7 +147,7 @@
     "kind": 7
   },
   "src/__tests__/CodeEditController.test.js": {
-    "kind": 29
+    "kind": 28
   },
   "src/__tests__/CodeEditHistory.test.js": {
     "kind": 17
@@ -219,7 +219,7 @@
     "kind": 2
   },
   "src/__tests__/MarkdownFileAccess.test.js": {
-    "kind": 21
+    "kind": 20
   },
   "src/__tests__/MarkdownRenderer.blockLex.test.js": {
     "kind": 1
@@ -273,7 +273,7 @@
     "kind": 7
   },
   "src/__tests__/SaveDocument.test.js": {
-    "kind": 2
+    "kind": 1
   },
   "src/__tests__/SaveTrace.test.js": {
     "kind": 3
@@ -544,10 +544,10 @@
     "kind": 11
   },
   "src/js/classes/CodeDocument.js": {
-    "kind": 10
+    "kind": 7
   },
   "src/js/classes/CodeEditController.js": {
-    "kind": 73
+    "kind": 71
   },
   "src/js/classes/CodeEditHistory.js": {
     "kind": 25
@@ -568,7 +568,7 @@
     "kind": 27
   },
   "src/js/classes/DocumentLifecycle.js": {
-    "kind": 29
+    "kind": 25
   },
   "src/js/classes/DocumentLocation.js": {
     "kind": 1
@@ -577,7 +577,7 @@
     "kind": 49
   },
   "src/js/classes/DocumentSession.js": {
-    "kind": 6
+    "kind": 3
   },
   "src/js/classes/EditPalette.js": {
     "kind": 60
@@ -616,7 +616,7 @@
     "kind": 43
   },
   "src/js/classes/MarkdownFileAccess.js": {
-    "kind": 13
+    "kind": 12
   },
   "src/js/classes/MarkdownRenderer.js": {
     "kind": 84
@@ -639,9 +639,6 @@
   "src/js/classes/RendererOrchestrator.js": {
     "kind": 77
   },
-  "src/js/classes/SaveDocument.js": {
-    "kind": 1
-  },
   "src/js/classes/SaveDocumentAs.js": {
     "kind": 5
   },
@@ -661,7 +658,7 @@
     "kind": 111
   },
   "src/js/classes/UIController.js": {
-    "kind": 218
+    "kind": 217
   },
   "src/js/codeOutline.js": {
     "kind": 40

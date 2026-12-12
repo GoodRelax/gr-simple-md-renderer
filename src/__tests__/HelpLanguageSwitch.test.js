@@ -234,6 +234,20 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
       "[Save] : Same as Ctrl+S. When GRSMD knows where the file is, it puts that path on the clipboard: paste it with Ctrl+V as the file name",
     );
   });
+
+  it("AT-HLP-27 INV-111, JGQA F7 = a: More details has the line on the check before a save right after the [Save] line, one line in each language", () => {
+    const modal = guideModal();
+    const lines = {
+      en: "Before it saves, GRSMD checks whether another app or tab changed the file. If so, it asks before it overwrites.",
+      // Why: the Japanese line as the owner ruled it ("before a save, GRSMD checks whether the file changed in another app or tab; if so, it asks before it overwrites")
+      ja: "\u4fdd\u5b58\u306e\u524d\u306b\u3001GRSMD \u306f\u30d5\u30a1\u30a4\u30eb\u304c\u307b\u304b\u306e\u30a2\u30d7\u30ea\u3084\u30bf\u30d6\u3067\u5909\u308f\u3063\u305f\u304b\u3092\u78ba\u304b\u3081\u307e\u3059\u3002\u5909\u308f\u3063\u3066\u3044\u308c\u3070\u3001\u4e0a\u66f8\u304d\u306e\u524d\u306b\u805e\u304d\u307e\u3059\u3002",
+    };
+    for (const lang of ["en", "ja"]) {
+      const items = [...body(modal, lang).querySelectorAll('[data-guide-section="details"] li')];
+      const at = items.findIndex((li) => li.textContent.trim().startsWith("[Save]"));
+      expect(items[at + 1].textContent.replace(/\s+/g, " ").trim(), lang).toBe(lines[lang]);
+    }
+  });
 });
 
 describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-22)", () => {

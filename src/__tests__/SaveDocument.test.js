@@ -20,8 +20,16 @@ function setup(opts = {}) {
   return { access, save, saveAs };
 }
 
+const utf8 = (text) => new TextEncoder().encode(text);
+
+// Summary: a session read from a file whose bytes are the baseline (INV-111); the default matches the default fake handle ("# Doc\n", time 1000).
 function fileSession(text = "# Doc\n", lastModified = 1000, id = 9) {
-  return DocumentSession.fromFileText(text, false, lastModified, id);
+  return DocumentSession.fromFileText(text, false, lastModified, id, utf8(text));
+}
+
+// Summary: a fake handle whose file another app changed: other content, a later time.
+function changedHandle(content = "# Doc, edited in another app\n", lastModified = 1500) {
+  return fakeFileHandle({ name: "doc.md", content: [content], lastModified });
 }
 
 function request(over = {}) {
@@ -51,19 +59,19 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
   });
 
   it("AT-SAVE-02 external change + Cancel -> not written, canceled, same session", async () => {
-    const { access, save } = setup({ lastModified: 1500 });
-    const req = request({ confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(false) } });
+    const { access, save } = setup();
+    const req = request({ handle: changedHandle(), confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(false) } });
     const out = await save.execute(req);
     expect(req.confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
-    expect(req.confirmer.confirmOverwrite).toHaveBeenCalledWith("changed");
+    expect(req.confirmer.confirmOverwrite).toHaveBeenCalledWith({ reason: "changed", baselineTime: 1000, diskTime: 1500 });
     expect(access.writes).toEqual([]);
     expect(out.status).toBe("canceled");
     expect(out.session).toBe(req.session);
   });
 
-  it("AT-SAVE-03 external change + OK -> written, saved", async () => {
-    const { access, save } = setup({ lastModified: 1500 });
-    const out = await save.execute(request());
+  it("AT-SAVE-03 external change + Overwrite -> written, saved", async () => {
+    const { access, save } = setup();
+    const out = await save.execute(request({ handle: changedHandle() }));
     expect(access.writes).toHaveLength(1);
     expect(out.status).toBe("saved");
   });
@@ -78,7 +86,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
   });
 
   it("AT-SAVE-05 the file is gone (NotFoundError) -> failed with saveNotFound", async () => {
-    const { save } = setup({ readLastModifiedError: domError("NotFoundError") });
+    const { save } = setup({ getFileError: domError("NotFoundError") });
     const out = await save.execute(request());
     expect(out).toMatchObject({ status: "failed", message: M.saveNotFound });
   });
@@ -201,7 +209,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(access.calls).toEqual([]);
     perm.resolve("granted");
     await pending;
-    expect(access.calls).toEqual(["readLastModified", "writeFile:doc.md"]);
+    expect(access.calls).toEqual(["getFile", "writeFile:doc.md"]);
   });
 
   it("AT-SAVE-17 a 6 MB body can be saved (no size limit on save)", async () => {
@@ -243,11 +251,11 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
   });
 
   it("AT-SAVE-22 (INV-108) Save without a file: the offer has the default name; the overwrite No and the permission's AbortError offer nothing", async () => {
-    const { save } = setup({ lastModified: 1500 });
+    const { save } = setup();
     const noFile = await save.execute(request({ handle: null, permissionOrPicker: Promise.reject(domError("AbortError")) }));
     expect(noFile.status).toBe("canceled");
     expect(noFile.downloadOffer.fileName).toBe(CONFIG.edit.defaultFileName);
-    const no = await save.execute(request({ confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(false) } }));
+    const no = await save.execute(request({ handle: changedHandle(), confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(false) } }));
     expect(no.status).toBe("canceled");
     expect(no).not.toHaveProperty("downloadOffer");
     const permission = await save.execute(request({ permissionOrPicker: Promise.reject(domError("AbortError")) }));
@@ -256,19 +264,97 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
   });
 
   it("AT-SAVE-20 after a successful save, the next save sees no external change", async () => {
-    const access = fakeFileAccess({ lastModified: 1000, writtenLastModified: 2000 });
-    const save = new SaveDocument(access, M, CONFIG.edit.defaultFileName);
+    const { save } = setup({ writtenLastModified: 2000 });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const first = await save.execute(request({ confirmer }));
-    // The file now reports the time written by the first save.
-    const access2 = fakeFileAccess({ lastModified: 2000 });
-    const save2 = new SaveDocument(access2, M, CONFIG.edit.defaultFileName);
-    await save2.execute(request({ session: first.session, location: first.location, confirmer }));
+    // Why: the fake disk now holds what the first save wrote, with the time 2000.
+    await save.execute(request({ session: first.session, location: first.location, bodyText: "# Doc changed again\n", confirmer }));
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
+  });
+
+  it("AT-SAVE-23 (INV-111 (1)) the content changed on disk: the conflict modal with both times; Cancel writes nothing and keeps the baseline", async () => {
+    const { access, save } = setup();
+    const handle = changedHandle("# Other\n", 7000);
+    const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
+    const req = request({ handle, confirmer });
+    const out = await save.execute(req);
+    expect(confirmer.confirmOverwrite.mock.calls).toEqual([[{ reason: "changed", baselineTime: 1000, diskTime: 7000 }]]);
+    expect(out).toMatchObject({ status: "canceled", message: null });
+    expect(out.session).toBe(req.session);
+    expect(access.writes).toEqual([]);
+    expect(handle.state.content).toEqual(["# Other\n"]);
+  });
+
+  it("AT-SAVE-24 (INV-111 (6)) Overwrite writes; the UTF-8 bytes written (BOM, CRLF, wrapper) are the new baseline", async () => {
+    const { access, save } = setup({ writtenLastModified: 8000 });
+    const original = "```markdown\r\n# T\r\n```\r\n";
+    const session = DocumentSession.fromFileText(original, true, 1000, 3, utf8(BOM + original));
+    const out = await save.execute(request({ handle: changedHandle(), session, bodyText: "# U" }));
+    const written = session.toFileText("# U");
+    expect(written.startsWith(`${BOM}\`\`\`markdown\r\n# U`)).toBe(true);
+    expect(access.writes.map((w) => w.text)).toEqual([written]);
+    expect(out.status).toBe("saved");
+    expect([...out.session.baselineFileBytes]).toEqual([...utf8(written)]);
+    expect([...out.session.baselineFileBytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(out.session.baselineLastModified).toBe(8000);
+  });
+
+  it("AT-SAVE-25 (INV-111 (2)) only the file time changed (OneDrive): written without asking", async () => {
+    const { access, save } = setup();
+    const confirmer = { confirmOverwrite: vi.fn() };
+    const out = await save.execute(request({ handle: fakeFileHandle({ name: "doc.md", content: ["# Doc\n"], lastModified: 99999 }), confirmer }));
+    expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
+    expect(out.status).toBe("saved");
+    expect(access.writes).toHaveLength(1);
+  });
+
+  it("AT-SAVE-26 (INV-111 (6)) saves in a row do not ask, also when the time after a write could not be read", async () => {
+    const { access, save } = setup();
+    const confirmer = { confirmOverwrite: vi.fn() };
+    const handle = fakeFileHandle({ name: "doc.md" });
+    const write = access.writeFile.bind(access);
+    access.writeFile = async (h, text) => {
+      await write(h, text);
+      return null; // Why: the time after the write could not be read
+    };
+    const first = await save.execute(request({ handle, confirmer, bodyText: "# One\n" }));
+    expect(first.session.baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
+    const second = await save.execute(request({ handle, session: first.session, location: first.location, confirmer, bodyText: "# Two\n" }));
+    expect(second.status).toBe("saved");
+    expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
+    expect(handle.state.content).toEqual(["# Two\n"]);
+  });
+
+  it("AT-SAVE-27 (INV-111 (3)) a file that is gone -> saveNotFound; a file that can't be read -> the unreadable modal without a time now", async () => {
+    const gone = setup({ getFileError: domError("NotFoundError") });
+    const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
+    expect(await gone.save.execute(request({ confirmer }))).toMatchObject({ status: "failed", message: M.saveNotFound });
+    expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
+    const locked = setup({ getFileError: domError("NotReadableError") });
+    const out = await locked.save.execute(request({ confirmer }));
+    expect(confirmer.confirmOverwrite.mock.calls).toEqual([[{ reason: "unreadable", baselineTime: 1000, diskTime: null }]]);
+    expect(out.status).toBe("canceled");
+    expect(locked.access.writes).toEqual([]);
+  });
+
+  it("AT-SAVE-28 (INV-111 (7)) Save as and Save without a file compare nothing: the picked file is written and its UTF-8 bytes become the baseline", async () => {
+    const { access, save, saveAs } = setup();
+    const confirmer = { confirmOverwrite: vi.fn() };
+    const picked = fakeFileHandle({ name: "old.md", content: [""] });
+    const out = await saveAs.execute(request({ permissionOrPicker: Promise.resolve(picked), confirmer, bodyText: "# A\n" }));
+    expect(out.status).toBe("saved");
+    expect(access.calls).not.toContain("getFile");
+    expect([...out.session.baselineFileBytes]).toEqual([...utf8("# A\n")]);
+    const pasted = DocumentSession.fromPastedText("# P\n", 4);
+    const noFile = await save.execute(request({ handle: null, session: pasted, permissionOrPicker: Promise.resolve(fakeFileHandle({ name: "p.md" })), confirmer, bodyText: "# P\n" }));
+    expect(noFile.status).toBe("saved");
+    expect(access.calls).not.toContain("getFile");
+    expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
+    expect([...noFile.session.baselineFileBytes]).toEqual([...utf8("# P\n")]);
   });
 });
 
-describe("the file is written but its new lastModified cannot be read (INV-39)", () => {
+describe("the file is written but its new lastModified cannot be read (INV-39, INV-111)", () => {
   it("Save: saved; the baseline is recorded as unknown (not null)", async () => {
     const { access, save } = setup({ lastModified: 1000 });
     access.writeFile = vi.fn(async () => null);
@@ -295,18 +381,19 @@ describe("the file is written but its new lastModified cannot be read (INV-39)",
   it.each([
     [true, "saved", 1],
     [false, "canceled", 0],
-  ])("the next Save with an unknown baseline always asks (answer %s -> %s), even when nothing changed outside", async (answer, status, writes) => {
-    const { access, save } = setup({ lastModified: 1000 });
-    const session = DocumentSession.fromPastedText("# Doc\n", 9).withSaved("# Doc\n", null);
+  ])("the next Save with an unknown baseline time asks only when the content changed, showing the time as unknown (answer %s -> %s)", async (answer, status, writes) => {
+    const { access, save } = setup();
+    const session = DocumentSession.fromPastedText("# Doc\n", 9).withSaved("# Doc\n", null, utf8("# Doc\n"));
+    const same = await save.execute(request({ session, confirmer: { confirmOverwrite: vi.fn() } }));
+    expect(same.status).toBe("saved");
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(answer) };
-    const outcome = await save.execute(request({ session, confirmer }));
-    expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
-    expect(confirmer.confirmOverwrite).toHaveBeenCalledWith("unknown");
+    const outcome = await save.execute(request({ handle: changedHandle("# Else\n", 4000), session, confirmer }));
+    expect(confirmer.confirmOverwrite.mock.calls).toEqual([[{ reason: "changed", baselineTime: null, diskTime: 4000 }]]);
     expect(outcome.status).toBe(status);
-    expect(access.calls.filter((c) => c.startsWith("writeFile"))).toHaveLength(writes);
+    expect(access.calls.filter((c) => c.startsWith("writeFile"))).toHaveLength(1 + writes);
   });
 
-  it("a known baseline that matches the file does not ask (unchanged rule)", async () => {
+  it("a baseline that matches the file does not ask (unchanged rule)", async () => {
     const { save } = setup({ lastModified: 1000 });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const outcome = await save.execute(request({ confirmer }));

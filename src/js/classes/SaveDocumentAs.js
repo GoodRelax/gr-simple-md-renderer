@@ -58,9 +58,11 @@ export default class SaveDocumentAs {
       return this.outcome(request, "failed", this.failureMessage(error));
     }
 
+    // Why: the save dialog empties an existing file it returns, so there is nothing left to compare (INV-111 (7)); the bytes written become the baseline of the next Save.
+    const fileText = request.session.toFileText(request.bodyText);
     let lastModified;
     try {
-      lastModified = await this.fileAccess.writeFile(handle, request.session.toFileText(request.bodyText));
+      lastModified = await this.fileAccess.writeFile(handle, fileText);
     } catch (error) {
       return this.outcome(request, "failed", this.failureMessage(error));
     }
@@ -68,7 +70,7 @@ export default class SaveDocumentAs {
     return {
       status: "saved",
       documentId: request.session.documentId,
-      session: request.session.withSaved(request.bodyText, lastModified),
+      session: request.session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)),
       location,
       message: this.messages.saved(location.fileName),
     };
@@ -103,4 +105,16 @@ export default class SaveDocumentAs {
     if (error?.name === "NotFoundError") return this.messages.saveNotFound;
     return this.messages.saveFailed;
   }
+}
+
+/**
+ * Summary: the bytes a save writes for a file text: its UTF-8 encoding.
+ * Why: a writable stream writes a string as UTF-8 (lone surrogates as U+FFFD, as TextEncoder does), so these bytes are the bytes on the disk and the baseline of the next check.
+ * Spec: INV-111 (6).
+ * @purity pure
+ * @param {string} fileText - the text written (wrapper, line ending and BOM restored)
+ * @returns {Uint8Array}
+ */
+export function utf8BytesOf(fileText) {
+  return new TextEncoder().encode(fileText);
 }

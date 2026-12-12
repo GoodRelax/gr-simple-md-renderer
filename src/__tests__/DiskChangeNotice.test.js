@@ -1,0 +1,99 @@
+import { describe, it, expect, vi } from "vitest";
+import DiskChangeNotice from "../js/classes/DiskChangeNotice.js";
+import { deferred } from "./helpers/fakeFs.js";
+
+// Summary: AT-DCN-01..06 run the check on the return to the tab (INV-112) with fake events and a fake content check.
+
+// Summary: a fake window and document that only keep their listeners, so a test can send focus and visibilitychange.
+function fakeEnv() {
+  const listeners = { focus: [], visibilitychange: [] };
+  const win = { addEventListener: (type, fn) => listeners[type].push(fn) };
+  const doc = { visibilityState: "visible", addEventListener: (type, fn) => listeners[type].push(fn) };
+  const fire = (type) => listeners[type].forEach((fn) => fn());
+  return { win, doc, fire };
+}
+
+const stamp = (size, lastModified) => ({ size, lastModified });
+
+function setup({ seen = { state: "changed", diskTime: 2000, stamp: stamp(9, 2000) } } = {}) {
+  const env = fakeEnv();
+  const target = { fileHandle: { name: "doc.md" }, baselineBytes: new Uint8Array([1, 2, 3]) };
+  const deps = {
+    current: target,
+    target: vi.fn(() => deps.current),
+    check: { inspect: vi.fn(async () => seen) },
+    notify: vi.fn(),
+  };
+  const notice = new DiskChangeNotice(env.win, env.doc, { target: deps.target, check: deps.check, notify: deps.notify });
+  return { env, deps, notice, target };
+}
+
+describe("DiskChangeNotice (INV-112)", () => {
+  it("AT-DCN-01 the content changed: one notice; focus and visibilitychange both start the check", async () => {
+    const t = setup();
+    await t.notice.checkNow();
+    expect(t.deps.check.inspect).toHaveBeenCalledWith(t.target.fileHandle, t.target.baselineBytes);
+    expect(t.deps.notify.mock.calls).toEqual([[t.target]]); // Spec: INV-112 (6): the toast keeps the document it is about
+    t.env.fire("focus");
+    t.env.fire("visibilitychange");
+    await vi.waitFor(() => expect(t.deps.check.inspect).toHaveBeenCalledTimes(2));
+  });
+
+  it("AT-DCN-02 (INV-112 (4)) the same version on disk is told once; a new version is told again", async () => {
+    const t = setup();
+    await t.notice.checkNow();
+    await t.notice.checkNow();
+    expect(t.deps.notify).toHaveBeenCalledTimes(1);
+    t.deps.check.inspect.mockResolvedValue({ state: "changed", diskTime: 3000, stamp: stamp(12, 3000) });
+    await t.notice.checkNow();
+    expect(t.deps.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["only the time changed (same)", async () => ({ state: "same", diskTime: 5000, stamp: stamp(3, 5000) })],
+    ["the file can't be read", async () => ({ state: "unreadable", diskTime: null, stamp: null })],
+    ["the file is gone (NotFoundError)", async () => Promise.reject(new DOMException("gone", "NotFoundError"))],
+  ])("AT-DCN-03 (INV-112 (2)) no notice when %s", async (_name, inspect) => {
+    const t = setup();
+    t.deps.check.inspect.mockImplementation(inspect);
+    await t.notice.checkNow();
+    expect(t.deps.notify).not.toHaveBeenCalled();
+  });
+
+  it("AT-DCN-04 (INV-112 (3)) one check at a time: events during a check are dropped", async () => {
+    const t = setup();
+    const pending = deferred();
+    t.deps.check.inspect.mockReturnValue(pending.promise);
+    const first = t.notice.checkNow();
+    t.env.fire("focus");
+    t.env.fire("visibilitychange");
+    expect(t.deps.check.inspect).toHaveBeenCalledTimes(1);
+    pending.resolve({ state: "changed", diskTime: 2000, stamp: stamp(9, 2000) });
+    await first;
+    expect(t.deps.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["another document opened", (t) => ({ fileHandle: { name: "other.md" }, baselineBytes: new Uint8Array([9]) })],
+    ["a Reload or a save gave new baseline bytes", (t) => ({ fileHandle: t.target.fileHandle, baselineBytes: new Uint8Array([1, 2, 3]) })],
+    ["a save started (no target)", () => null],
+  ])("AT-DCN-05 (INV-112 (5)) the result is dropped when %s during the read", async (_name, next) => {
+    const t = setup();
+    const pending = deferred();
+    t.deps.check.inspect.mockReturnValue(pending.promise);
+    const running = t.notice.checkNow();
+    t.deps.current = next(t);
+    pending.resolve({ state: "changed", diskTime: 2000, stamp: stamp(9, 2000) });
+    await running;
+    expect(t.deps.notify).not.toHaveBeenCalled();
+  });
+
+  it("AT-DCN-06 a tab that turns hidden does not check; no target does not check", async () => {
+    const t = setup();
+    t.env.doc.visibilityState = "hidden";
+    t.env.fire("visibilitychange");
+    t.deps.current = null;
+    await t.notice.checkNow();
+    expect(t.deps.check.inspect).not.toHaveBeenCalled();
+  });
+});

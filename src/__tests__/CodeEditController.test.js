@@ -46,8 +46,8 @@ function file(bytes, name = "a.py", lastModified = 1000) {
   return new File([bytes], name, { lastModified });
 }
 
-/** Read and open a file; the handle is a fake with the shared calls. */
-async function open(bytes, { name = "a.py", handle = fakeFileHandle({ name, calls: access.calls }) } = {}) {
+/** Summary: read and open a file; the handle is a fake with the shared calls whose disk holds the same bytes (INV-111). */
+async function open(bytes, { name = "a.py", handle = fakeFileHandle({ name, calls: access.calls, content: [bytes] }) } = {}) {
   const doc = await ctrl.read(file(bytes, name));
   ctrl.opened(doc, handle);
   return { doc, handle };
@@ -153,7 +153,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(access.calls).toEqual(["startPermissionRequest"]);
     expect(ctrl.isSaving()).toBe(true);
     await saving;
-    expect(access.calls).toEqual(["startPermissionRequest", "readLastModified", "writeFile:a.py"]);
+    expect(access.calls).toEqual(["startPermissionRequest", "getFile", "writeFile:a.py"]);
     expect(access.writes[0].handle).toBe(handle);
     expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8("a\r\nc\r\n")));
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("a.py"));
@@ -163,26 +163,29 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(host.reopenAsMarkdown).not.toHaveBeenCalled();
   });
 
-  it("AT-CEC-11 the file changed on disk: asked first (INV-39); No writes nothing", async () => {
-    access = fakeFileAccess({ lastModified: 5555 });
-    ctrl = new CodeEditController(access, dialog, host);
-    await open(utf8("a\n"));
+  it("AT-CEC-11 the file's content changed on disk: asked first (INV-39, INV-111); Cancel writes nothing", async () => {
+    const { handle } = await open(utf8("a\n"));
+    handle.state.content = [utf8("other\n")];
+    handle.state.lastModified = 5555;
     host.confirmOverwrite.mockResolvedValue(false);
     await ctrl.save();
-    expect(host.confirmOverwrite).toHaveBeenCalledWith("changed");
+    expect(host.confirmOverwrite).toHaveBeenCalledWith({ reason: "changed", baselineTime: 1000, diskTime: 5555 });
     expect(access.writes).toEqual([]);
     expect(host.toast).not.toHaveBeenCalled();
   });
 
-  it("AT-CEC-12 after a write whose time could not be read, the next Save asks 'unknown'", async () => {
+  it("AT-CEC-12 after a write whose time could not be read, the next Save asks only when the content changed, with the time unknown", async () => {
     const write = vi.spyOn(access, "writeFile").mockResolvedValue(null);
-    await open(utf8("a\n"));
+    const { handle } = await open(utf8("a\n"));
     await ctrl.save();
     expect(ctrl.document.lastModified).toBeNull();
-    expect(host.confirmOverwrite).not.toHaveBeenCalled();
     await ctrl.save();
-    expect(host.confirmOverwrite.mock.calls).toEqual([["unknown"]]);
-    expect(write).toHaveBeenCalledTimes(2);
+    expect(host.confirmOverwrite).not.toHaveBeenCalled();
+    handle.state.content = [utf8("other\n")];
+    handle.state.lastModified = 6000;
+    await ctrl.save();
+    expect(host.confirmOverwrite.mock.calls).toEqual([[{ reason: "changed", baselineTime: null, diskTime: 6000 }]]);
+    expect(write).toHaveBeenCalledTimes(3);
   });
 
   it.each([
@@ -320,7 +323,7 @@ describe("CodeEditController: Save (INV-90)", () => {
       return true;
     });
     await ctrl.save();
-    expect(access.calls).toEqual(["askSaveUtf8", "startPermissionRequest", "readLastModified", "writeFile:a.txt"]);
+    expect(access.calls).toEqual(["askSaveUtf8", "startPermissionRequest", "getFile", "writeFile:a.txt"]);
     expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8(`${A}${EMOJI}\n`)));
     expect(host.toast.mock.calls).toEqual([[m.edit.saved("a.txt")]]);
     expect([ctrl.document.encoding, ctrl.isDirty()]).toEqual(["utf-8", false]);
@@ -847,5 +850,62 @@ describe("CodeEditController: review 1 of the save fixes (INV-108, INV-109)", ()
     await ctrl.saveAs();
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("picked.py"));
     expect(lines).toEqual(["picker", "createWritable", "write", "close"].map((step) => `GRSMD save: ${step} ok 0 ms id=yes startIn=no type=.py unknown build=2026-11-01`));
+  });
+});
+
+describe("CodeEditController: the content check before a write in place (INV-111 (9))", () => {
+  it("AT-CEC-56 the content changed on disk: the conflict modal; Cancel writes nothing and keeps it unsaved; Overwrite writes", async () => {
+    const { handle } = await open(utf8("x = 1\n"));
+    ctrl.updateText("x = 2\n");
+    handle.state.content = [utf8("x = 9\n")];
+    handle.state.lastModified = 3000;
+    host.confirmOverwrite.mockResolvedValue(false);
+    await ctrl.save();
+    expect(host.confirmOverwrite.mock.calls).toEqual([[{ reason: "changed", baselineTime: 1000, diskTime: 3000 }]]);
+    expect([access.writes.length, ctrl.isDirty()]).toEqual([0, true]);
+    host.confirmOverwrite.mockResolvedValue(true);
+    await ctrl.save();
+    expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8("x = 2\n")));
+    expect(ctrl.isDirty()).toBe(false);
+  });
+
+  it("AT-CEC-57 (INV-111 (2)) only the file time changed: written without asking", async () => {
+    const { handle } = await open(utf8("x = 1\n"));
+    ctrl.updateText("x = 2\n");
+    handle.state.lastModified = 99999;
+    await ctrl.save();
+    expect(host.confirmOverwrite).not.toHaveBeenCalled();
+    expect(access.writes).toHaveLength(1);
+  });
+
+  it("AT-CEC-58 (INV-111 (6)) the Shift_JIS bytes written are the next baseline: the next Save does not ask; the disk target follows them", async () => {
+    dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
+    const { handle } = await open(sjis(`${A}\r\n`), { name: "a.txt" });
+    expect(bytesOf(ctrl.diskTarget().baselineBytes)).toEqual(bytesOf(sjis(`${A}\r\n`)));
+    expect(ctrl.diskTarget().fileHandle).toBe(handle);
+    ctrl.updateText(`${KAN}\n`);
+    dialog.askSaveEncoding.mockResolvedValue("original");
+    await ctrl.save();
+    expect(bytesOf(ctrl.document.diskBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
+    expect(bytesOf(ctrl.diskTarget().baselineBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
+    ctrl.updateText(`${A}${KAN}\n`);
+    await ctrl.save();
+    expect(host.confirmOverwrite).not.toHaveBeenCalled();
+    expect(access.writes).toHaveLength(2);
+  });
+
+  it("AT-CEC-59 (INV-112 (1)) no disk target while saving, or without a file handle", async () => {
+    await open(utf8("x\n"), { handle: null });
+    expect(ctrl.diskTarget()).toBeNull();
+    const permission = deferred();
+    access = fakeFileAccess({ permission: permission.promise });
+    ctrl = new CodeEditController(access, dialog, host);
+    await open(utf8("x\n"));
+    ctrl.updateText("y\n");
+    const saving = ctrl.save();
+    expect(ctrl.diskTarget()).toBeNull();
+    permission.resolve("granted");
+    await saving;
+    expect(ctrl.diskTarget()).not.toBeNull();
   });
 });

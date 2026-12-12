@@ -98,12 +98,24 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     expect(loaded.lastModified).toBe(4242);
   });
 
+  it("AT-FA-20 (INV-111) readFile also returns all the bytes (BOM kept); getFile returns the handle's file and lets NotFoundError through", async () => {
+    const bytes = withBom(toCrlf("# A\nb\n"));
+    const handle = fakeFileHandle({ content: [bytes], lastModified: 4242 });
+    const access = new MarkdownFileAccess(window);
+    const loaded = await access.readFile(handle);
+    expect([...loaded.bytes]).toEqual([...bytes]);
+    expect([...loaded.bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const file = await access.getFile(handle);
+    expect([file.name, file.lastModified, file.size]).toEqual(["doc.md", 4242, loaded.bytes.length]);
+    await expect(access.getFile(fakeFileHandle({ getFileError: domError("NotFoundError") }))).rejects.toMatchObject({ name: "NotFoundError" });
+  });
+
   it("AT-FT-21 INV-18 (1)(4), INV-21 Reload: readFile gives the file to check before its text is read; a refusal stops the read", async () => {
     const handle = fakeFileHandle({ name: "doc.md", content: ["# A\n"] });
     const seen = [];
-    const text = vi.spyOn(Blob.prototype, "text");
+    const text = vi.spyOn(Blob.prototype, "arrayBuffer");
     await new MarkdownFileAccess(window).readFile(handle, (file) => seen.push([file.name, file.size, text.mock.calls.length]));
-    expect(seen).toEqual([["doc.md", 4, 0]]); // name and size, before any text was read
+    expect(seen).toEqual([["doc.md", 4, 0]]); // Why: the name and size are checked before any content is read
     text.mockClear();
     const refused = new Error("refused");
     await expect(

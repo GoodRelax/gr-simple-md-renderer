@@ -8,9 +8,9 @@ import {
 const BOM = "\uFEFF";
 
 /**
- * baselineLastModified after a write whose new lastModified could not be
- * read: the next Save always asks (INV-39). Not null, which means a document
- * that did not come from a file, and never equal to a file time.
+ * Summary: baselineLastModified after a write whose new lastModified could not be read.
+ * Why: it is not null (a document that did not come from a file) and never equals a file time; the save conflict modal shows it as "unknown" (the content check decides whether to ask).
+ * Spec: INV-111 (4), 5.14.7.
  */
 export const LAST_MODIFIED_UNKNOWN = Symbol("lastModifiedUnknown");
 
@@ -31,6 +31,7 @@ export default class DocumentSession {
    * @param {boolean} v.hasBom
    * @param {string} v.baselineBodyText
    * @param {number|null|symbol} v.baselineLastModified - LAST_MODIFIED_UNKNOWN when unreadable
+   * @param {Uint8Array|null} [v.baselineFileBytes] - the file's bytes at the last load or save (INV-111); null: none
    */
   constructor(v) {
     this.documentId = v.documentId;
@@ -40,20 +41,22 @@ export default class DocumentSession {
     this.hasBom = v.hasBom;
     this.baselineBodyText = v.baselineBodyText;
     this.baselineLastModified = v.baselineLastModified;
+    this.baselineFileBytes = v.baselineFileBytes ?? null;
     Object.freeze(this);
   }
 
   /**
-   * A document read from a file (.md drop or Reload). Spec 5.14.1:
-   * record the line ending, normalize to LF, then split the wrapper.
+   * Summary: a document read from a file (.md drop or Reload): the line ending is recorded, the text normalized to LF, then the wrapper split.
+   * Spec: 5.14.1, INV-111.
    * @purity pure
    * @param {string} fileText - decoded text (File.text() has already removed the BOM)
    * @param {boolean} hasBom - judged from the first bytes of the file
-   * @param {number} lastModified
+   * @param {number|null|symbol} lastModified
    * @param {number} documentId
+   * @param {Uint8Array|null} [fileBytes] - the whole file as read, the baseline of the check before a save
    * @returns {DocumentSession}
    */
-  static fromFileText(fileText, hasBom, lastModified, documentId) {
+  static fromFileText(fileText, hasBom, lastModified, documentId, fileBytes = null) {
     const lineEnding = detectLineEnding(fileText);
     const { prefix, body, suffix } = splitMarkdownWrapper(normalizeLineEndings(fileText));
     return new DocumentSession({
@@ -64,6 +67,7 @@ export default class DocumentSession {
       hasBom,
       baselineBodyText: body,
       baselineLastModified: lastModified,
+      baselineFileBytes: fileBytes,
     });
   }
 
@@ -105,19 +109,21 @@ export default class DocumentSession {
   }
 
   /**
-   * The same document after a successful write. When the new lastModified
-   * could not be read (null), the baseline is recorded as unknown
-   * (LAST_MODIFIED_UNKNOWN), so the next Save asks (INV-39).
+   * Summary: the same document after a successful write (or push), with the written body as its baseline.
+   * Why: a lastModified that could not be read (null) becomes LAST_MODIFIED_UNKNOWN; fileBytes left out keeps the file baseline, as a push writes no local file (INV-96).
+   * Spec: INV-111 (6), 5.14.7.
    * @purity pure
    * @param {string} bodyText - the body that was written
-   * @param {number|null} lastModified - lastModified of the written file, or null
+   * @param {number|null|symbol} lastModified - lastModified of the written file, or null
+   * @param {Uint8Array|null} [fileBytes] - the bytes written to the file
    * @returns {DocumentSession}
    */
-  withSaved(bodyText, lastModified) {
+  withSaved(bodyText, lastModified, fileBytes = this.baselineFileBytes) {
     return new DocumentSession({
       ...this,
       baselineBodyText: bodyText,
       baselineLastModified: lastModified ?? LAST_MODIFIED_UNKNOWN,
+      baselineFileBytes: fileBytes,
     });
   }
 

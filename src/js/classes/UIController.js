@@ -93,6 +93,7 @@ export default class UIController {
 
     // Session, save target and save state (INV-55, 11-e)
     this.documents = services.documents;
+    this._saveConflict = services.saveConflict ?? null; // Spec: INV-111: the SaveConflictDialog, or null (a plain confirm)
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._clipboard = "clipboard" in services ? () => services.clipboard : () => navigator.clipboard;
@@ -663,6 +664,7 @@ export default class UIController {
     let kind;
     let text;
     let hasBom = false;
+    let fileBytes = null;
     let codeDocument = null;
     // INV-18, owner ruling AQ11: size and type before the read, U+0000 in
     // the decoded text, all before any question; a refusal changes nothing
@@ -670,8 +672,10 @@ export default class UIController {
     try {
       kind = checkFileToOpen(file);
       if (kind === "markdown") {
-        hasBom = hasUtf8Bom(new Uint8Array(await file.slice(0, 3).arrayBuffer()));
-        text = checkTextToOpen(await file.text());
+        // Why: the bytes read are the baseline of the check before a save (INV-111); the text is decoded from them as File.text() does (UTF-8, the BOM dropped).
+        fileBytes = new Uint8Array(await file.arrayBuffer());
+        hasBom = hasUtf8Bom(fileBytes.slice(0, 3));
+        text = checkTextToOpen(new TextDecoder("utf-8").decode(fileBytes));
       } else if (this.codeEdit) {
         // INV-89: decoded here; the open dialog asks when it is not UTF-8
         // or mixes line endings. Cancel: nothing changes. A text with
@@ -699,7 +703,7 @@ export default class UIController {
     this.codeEdit?.close(); // the code document is replaced (SC-27)
     if (kind === "markdown") {
       this.blockEdit.dispatch("documentReplaced");
-      this.documents.openFile(text, hasBom, file.lastModified, file.name, fileHandle, keepGitHub, fullPath);
+      this.documents.openFile(text, hasBom, file.lastModified, file.name, fileHandle, keepGitHub, fullPath, fileBytes);
       this.orchestrator.resetExternalImageConsent(); // INV-43
       await this._showOpenedSessionBody(systemTheme());
       return;
@@ -2013,7 +2017,7 @@ export default class UIController {
     return {
       toast: (message) => this._toast(message),
       offerDownload: (offer) => this._offerDownload(offer), // INV-108
-      confirmOverwrite: (reason) => this.confirmOverwrite(reason),
+      confirmOverwrite: (facts) => this.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
       codeFileSaved: (file, fileHandle, languageChanged) => {
         let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
@@ -2074,17 +2078,48 @@ export default class UIController {
   }
 
   /**
-   * OverwriteConfirmPort (INV-39). "changed": the file time differs from the
-   * baseline; "unknown": the baseline could not be read after the last save,
-   * so whether the file changed is not known.
-   * @param {"changed"|"unknown"} reason
-   * @returns {Promise<boolean>}
+   * Summary: OverwriteConfirmPort: ask whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
+   * Why: the save conflict modal shows the two file times and starts on Cancel; without it (a test host) a plain confirm with the same title and body asks.
+   * Spec: INV-111 (1) (4).
+   * @param {{reason: "changed"|"unreadable", baselineTime: number|null, diskTime: number|null}} facts
+   * @returns {Promise<boolean>} true: Overwrite
    * @purity non-pure
    */
-  confirmOverwrite(reason) {
-    const messages = CONFIG.messages.edit;
-    const message = reason === "unknown" ? messages.overwriteUnknownConfirm : messages.externalChangeConfirm;
-    return Promise.resolve(window.confirm(message));
+  confirmOverwrite(facts) {
+    if (this._saveConflict) return this._saveConflict.ask(facts);
+    const m = CONFIG.messages.edit.saveConflict;
+    const unreadable = facts.reason === "unreadable";
+    const lines = unreadable ? [m.unreadableTitle, m.unreadableBody] : [m.changedTitle, m.changedBody];
+    return Promise.resolve(window.confirm(lines.join("\n")));
+  }
+
+  /**
+   * Summary: what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
+   */
+  diskTarget() {
+    if (this.orchestrator.isCodeViewActive()) return this.codeEdit?.diskTarget() ?? null;
+    return this.documents.diskTarget();
+  }
+
+  /**
+   * Summary: tell that the file changed on disk, with a [Reload] button that reloads as the Reload button does, while the document is still the one the toast was shown for.
+   * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
+   * Spec: INV-112 (6).
+   * @purity non-pure
+   * @param {{fileHandle: object, baselineBytes: Uint8Array}} target - the document the check found changed (DiskChangeNotice)
+   */
+  notifyDiskChanged(target) {
+    const m = CONFIG.messages.edit;
+    /** @purity non-pure */
+    const reload = () => {
+      const now = this.diskTarget();
+      if (!now || now.fileHandle !== target.fileHandle || now.baselineBytes !== target.baselineBytes) return;
+      this.handleReload();
+    };
+    showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
   }
 
   /**

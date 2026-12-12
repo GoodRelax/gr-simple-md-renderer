@@ -115,3 +115,18 @@ describe("CodeDocument (INV-89, INV-90; spec 5.19.1)", () => {
     expect(singleLineEnding({ crlf: 0, lf: 0, cr: 0 })).toBe("\n");
   });
 });
+
+describe("AT-CDOC-12 the baseline bytes of the file (INV-111)", () => {
+  it("AT-CDOC-12 fromDecoded, withReloaded and withSaved set diskBytes; withText and withSaveEncoding keep them", () => {
+    const read = new Uint8Array([0x61, 0x0a]);
+    const d = CodeDocument.fromDecoded({ fileName: "a.txt", lastModified: 1, text: "a\n", encoding: "utf-8", bom: false, lineEndingMode: "\n", fileBytes: 2, diskBytes: read });
+    expect(d.diskBytes).toBe(read);
+    expect(d.withText("b\n").diskBytes).toBe(read);
+    expect(d.withSaveEncoding("original").diskBytes).toBe(read);
+    const reread = new Uint8Array([0x62, 0x0a]);
+    expect(d.withReloaded("b\n", 2, false, 2, reread).diskBytes).toBe(reread);
+    const written = new Uint8Array([0x63, 0x0a]);
+    expect(d.withSaved("c\n", "a.txt", 3, "utf-8", 2, written).diskBytes).toBe(written);
+    expect(CodeDocument.fromDecoded({ fileName: "a.txt", lastModified: 1, text: "a", encoding: "utf-8", bom: false, lineEndingMode: "\n" }).diskBytes).toBeNull();
+  });
+});
