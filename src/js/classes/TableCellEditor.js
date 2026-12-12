@@ -141,6 +141,8 @@ export default class TableCellEditor {
     this._lastPosition = null; // the cell closed last: where a table operation acts
     this._parsed = null; // { raw, table }: the session's table as data
     this._composing = false;
+    // Why: The open cell gets its own spellcheck value (or none) back when it closes (CON-17).
+    this._savedSpellcheck = null;
     this.editGeneration = 0; // INV-69: opened, closed, changed
     this._marks = new WeakSet();
     this._fillers = new WeakSet();
@@ -859,9 +861,15 @@ export default class TableCellEditor {
   _setEditable(element, on) {
     if (!on) {
       element.removeAttribute("contenteditable");
+      if (this._savedSpellcheck === null) element.removeAttribute("spellcheck");
+      else element.setAttribute("spellcheck", this._savedSpellcheck);
+      this._savedSpellcheck = null;
       return;
     }
-    // 5.14.12: plaintext-only, or true where the browser does not take it
+    // Why: A browser spell checker can send the typed text to a server (CON-17).
+    this._savedSpellcheck = element.getAttribute("spellcheck");
+    element.setAttribute("spellcheck", "false");
+    // Spec: 5.14.12 - plaintext-only, or true where the browser does not take it.
     try {
       element.contentEditable = "plaintext-only";
     } catch {

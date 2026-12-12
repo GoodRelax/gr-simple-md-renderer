@@ -1014,3 +1014,34 @@ describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => 
     expect(cellEl(1, 0).firstChild).toBe(original);
   });
 });
+
+describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", () => {
+  it("a rendered cell: spellcheck=false while it is open, the attribute gone after Tab commits it", async () => {
+    s = await setupEdit(DOC);
+    const td = openCell(1, 0);
+    expect(td.getAttribute("spellcheck")).toBe("false");
+    keydown(td, "Tab");
+    expect(cellEl(1, 0).hasAttribute("spellcheck")).toBe(false);
+    expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true);
+    expect(cellEl(1, 1).getAttribute("spellcheck")).toBe("false");
+  });
+
+  it("a raw cell: spellcheck=false while it is open, the attribute gone after Escape", async () => {
+    s = await setupEdit("| A | B |\n| --- | --- |\n| $E=mc^2$ | y |\n");
+    const td = openCell(1, 0);
+    expect(td.classList.contains("grsmd-cell-raw")).toBe(true);
+    expect(td.getAttribute("spellcheck")).toBe("false");
+    keydown(td, "Escape");
+    expect(cellEl(1, 0).hasAttribute("spellcheck")).toBe(false);
+  });
+
+  it.each(["true", "false", ""])("a cell that had spellcheck=%j gets that value back when it closes", async (value) => {
+    s = await setupEdit(DOC);
+    cellEl(1, 0).setAttribute("spellcheck", value);
+    const td = openCell(1, 0);
+    expect(td.getAttribute("spellcheck")).toBe("false");
+    keydown(td, "Escape");
+    expect(cellEl(1, 0)).toBe(td);
+    expect(cellEl(1, 0).getAttribute("spellcheck")).toBe(value);
+  });
+});

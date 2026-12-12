@@ -77,6 +77,24 @@ test("a cell with math opens as its text; the table tab opens the source", async
   await expect(page.locator("#preview textarea.md-block-editor")).toHaveValue(/\| \$x\^2\$ \| y \|/);
 });
 
+test("AT-TCE-38 CON-17: #editor and the open cell turn the spell checker off; the cell gets its own value back", async ({ page }) => {
+  await openEditMode(page);
+  await expect(page.locator("#editor")).toHaveAttribute("spellcheck", "false");
+  expect(await page.locator("#editor").evaluate((el) => el.spellcheck)).toBe(false);
+  await cell(page, 1, 0).evaluate((el) => el.setAttribute("spellcheck", "true"));
+  await cell(page, 1, 0).click();
+  await expect(cell(page, 1, 0)).toHaveClass(/grsmd-cell-editing/);
+  await expect(cell(page, 1, 0)).toHaveAttribute("spellcheck", "false");
+  expect(await cell(page, 1, 0).evaluate((el) => el.spellcheck)).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(cell(page, 1, 0)).not.toHaveClass(/grsmd-cell-editing/);
+  await expect(cell(page, 1, 0)).toHaveAttribute("spellcheck", "true");
+  await cell(page, 1, 1).click();
+  await expect(cell(page, 1, 1)).toHaveAttribute("spellcheck", "false");
+  await page.keyboard.press("Escape");
+  await expect(cell(page, 1, 1)).not.toHaveAttribute("spellcheck", /.*/);
+});
+
 // Timing depends on the machine and on the other tests running at the same
 // time: only with GRSMD_PERF=1, as the vitest timing checks
 // (R6 Independence, Q8).
