@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-12T08:40:00Z",
-    "documentUpdatedAt": "2026-12-12T08:40:00Z",
-    "fileSavedAt": "2026-12-12T08:40:00Z",
+    "scheduleDataUpdatedAt": "2026-12-12T09:00:00Z",
+    "documentUpdatedAt": "2026-12-12T09:00:00Z",
+    "fileSavedAt": "2026-12-12T09:00:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -79,7 +79,7 @@
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 146,
+      "revision": 147,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-12T17:40:00"
+      "statusDate": "2026-12-12T18:00:00"
     },
     "calendars": [
       {
@@ -6005,13 +6005,13 @@
       },
       {
         "uid": 145,
-        "name": "🌖 ⑦ gr-scheduler: CR-851 の行レビュー（締め 11-01 18:00）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "name": "🌕 ⑦ gr-scheduler: CR-851 の行レビュー（締め 11-01 18:00）",
+        "start": "2026-12-03T00:00:00",
+        "finish": "2026-12-04T23:59:00",
         "milestone": false,
-        "percentComplete": 0,
+        "percentComplete": 100,
         "deadline": "2026-11-01T18:00:00",
-        "notes": "【オーナーの返事待ち】別のリポジトリ（gr-scheduler）の用事。締め切りは 11-01 18:00。10-29 の知らせのまま（済んだかは聞いていない）。外の依存: gr-scheduler の PMO が持つので、GRSMD の遅れの数から外した（uid 144 と同じ扱い）。日時は仮置きで、予定は正式版のあとに置いた。締め切りの 11-01 18:00 は gr-scheduler 側の期限として残す。【見積もり】PMO が予定の日時を見積もった。 状況は BOSS が持たない（11-06）。gr-scheduler の BOSS に確かめる。 済みかどうか不明（BOSS も分からない。BOSS が B に聞く、12-12）。日時は 12-13 の仮置きのまま。",
+        "notes": "【オーナーの返事待ち】別のリポジトリ（gr-scheduler）の用事。締め切りは 11-01 18:00。10-29 の知らせのまま（済んだかは聞いていない）。外の依存: gr-scheduler の PMO が持つので、GRSMD の遅れの数から外した（uid 144 と同じ扱い）。日時は仮置きで、予定は正式版のあとに置いた。締め切りの 11-01 18:00 は gr-scheduler 側の期限として残す。【見積もり】PMO が予定の日時を見積もった。 状況は BOSS が持たない（11-06）。gr-scheduler の BOSS に確かめる。 済み。根拠: BOSSBOSS の知らせ（12-12）。CR-851 は gr-scheduler の develop に入っている（commit 9fd8cc9de、12-05 18:54。記録 DFC-3710・DFC-3723、12-03 と 12-04 の版で確かめ済み）。PMO は develop に含まれることを git で確かめた。実績の日付は記録の版の日付から取った（時刻は仮置き）。",
         "siblingIndex": 151,
         "grs": {
           "style": {
@@ -6032,7 +6032,9 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
-        }
+        },
+        "actualStart": "2026-12-03T00:00:00",
+        "actualFinish": "2026-12-04T23:59:00"
       },
       {
         "uid": 138,
@@ -15036,6 +15038,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 146: C1（317）は済み（BOSS が CLAUDE.md に 1 行足した）。U1〜U3 は T の main 入り待ちと注に書いた。144・145 は済みか不明のまま。形式を α 版から β 版へ変換した（吹き出しの固定点の予備と引き出し線の形、時間軸の文字の大きさと高さは、β 版に無いので落ちた）。"
+    },
+    {
+      "changedAt": "2026-12-12T09:00:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 147: 145（CR-851 の行レビュー）は済み。CR-851 は gr-scheduler の develop に入っている（9fd8cc9de、記録 DFC-3710・DFC-3723）。144（用語集の問 5-2-3）は済みか不明のまま、12-13 の仮置き。"
     }
   ]
 }
