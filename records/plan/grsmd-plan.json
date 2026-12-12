@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-12T12:30:00Z",
-    "documentUpdatedAt": "2026-12-12T12:30:00Z",
-    "fileSavedAt": "2026-12-12T12:30:00Z",
+    "scheduleDataUpdatedAt": "2026-12-13T00:05:00Z",
+    "documentUpdatedAt": "2026-12-13T00:05:00Z",
+    "fileSavedAt": "2026-12-13T00:05:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 328,
+    "highestIssuedUid": 329,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 150,
+      "revision": 151,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-12T21:30:00"
+      "statusDate": "2026-12-13T09:05:00"
     },
     "calendars": [
       {
@@ -7198,11 +7198,11 @@
       {
         "uid": 172,
         "name": "🌑 ⑤ gr-handoverの実地の試験を「始めてよい」と言う（SUB が答えを読んだ後）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T09:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T09:00:00",
         "milestone": true,
         "percentComplete": 0,
-        "notes": "【オーナーの返事待ち】日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 新しい目標は 17:30（BOSS の知らせ。オーナーの期限。JGQA2 の後）。 期限なし（BOSS の知らせ 11-02）。オーナーの「始めてよい」を待つ。日付は仮置き。 期限なし。日付は仮置き（BOSS の知らせ 11-06）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "notes": "【オーナーの返事待ち】日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 新しい目標は 17:30（BOSS の知らせ。オーナーの期限。JGQA2 の後）。 期限なし（BOSS の知らせ 11-02）。オーナーの「始めてよい」を待つ。日付は仮置き。 期限なし。日付は仮置き（BOSS の知らせ 11-06）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 180,
         "grs": {
           "style": {
@@ -7235,8 +7235,8 @@
       {
         "uid": 173,
         "name": "🌑 実地の試験（BOSS が試験のセッションを始める）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T13:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T13:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "オーナーの決定（2026-10-31）: 実地の試験と settings.json の移し替えは 11-01 17:30 までに、G1〜G4 の邪魔をしない順で行う。PMO は G4 の後（11-01 12:00 から）に置いた。オーナーの「始めてよい」の後。オーナーは 10-31 10:31 に引継スキルの名を gr-handover に決めた（Handover SKILL の GQA 問 1-3 = a、環境変数の頭は GR_HANDOVER_）。BOSS はこの名を移植の SUB に伝えた。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定。今の GRSMD の SUB は今のまま終える）。 172 が 17:30 になったので、この試験は 17:30 以降に動かした（PMO。期限の 17:30 は超える。BOSS に知らせた）。 期限なし（BOSS の知らせ 11-02）。172 が済んでから始める。日付は仮置き。 Remote Control の間は試験のセッションを始められない。オーナーの言葉待ち（BOSS の知らせ 11-07）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は 12-12 に仮置きへ直した（前は過ぎていた）。",
@@ -11938,12 +11938,12 @@
       },
       {
         "uid": 319,
-        "name": "🌑 スペルチェッカー本体（S2〜S5）",
-        "start": "2026-12-13T09:00:00",
+        "name": "🌖 スペルチェッカー本体（S2〜S5）",
+        "start": "2026-12-13T08:55:00",
         "finish": "2026-12-15T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。",
+        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。 12-13 08:55 に着手（SUB「GRSMD: スペルチェッカー本体」local_a693ac0f）。gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB（問 Z1 = a）。",
         "siblingIndex": 304,
         "grs": {
           "style": {
@@ -11984,7 +11984,8 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2026-12-13T08:55:00"
       },
       {
         "uid": 320,
@@ -12250,20 +12251,19 @@
       },
       {
         "uid": 327,
-        "name": "🌖 ㉞ 画面のヘルプと README の「版」を「バージョン」に変えるか決める（段階 F の続き）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "name": "🌕 ㉞ 画面のヘルプと README の「版」を「バージョン」に変えるか決める（段階 F の続き）",
+        "start": "2026-12-12T21:00:00",
+        "finish": "2026-12-13T08:00:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "【オーナーの返事待ち】段階 F（309）は済んだが、画面の「版」（src/index.html のヘルプ）と README の「版」は変えていない。BOSS が JGQA に問う。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "percentComplete": 100,
+        "notes": "【オーナーの返事待ち】段階 F（309）は済んだが、画面の「版」（src/index.html のヘルプ）と README の「版」は変えていない。BOSS が JGQA に問う。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 オーナーが答えた: 問 Z2 = a「バージョンに、開発版は開発ビルドに」。実装は行 329。時刻は仮置き（BOSS の知らせは 12-13 朝）。",
         "siblingIndex": 312,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "yellow"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -12276,24 +12276,25 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
-        }
+        },
+        "actualStart": "2026-12-12T21:00:00",
+        "actualFinish": "2026-12-13T08:00:00"
       },
       {
         "uid": 328,
-        "name": "🌖 ㉟ gzip の上限 1,510 kB を下げるか決める（GitHub 連携のために 2 回上げた値）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "name": "🌕 ㉟ gzip の上限 1,510 kB を下げるか決める（GitHub 連携のために 2 回上げた値）",
+        "start": "2026-12-12T21:30:00",
+        "finish": "2026-12-13T08:00:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "【オーナーの返事待ち】GitHub のコードを外して、Vite の値は 1,497.64 kB（gzip）になった。上限 1,510 kB は GitHub 連携のために 2 回上げた値。BOSS が JGQA に問う。スペルチェッカー本体（319）の辞書は上限 1,610 kB（問 S3）を前提にしており、答えと合わせて決める。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "percentComplete": 100,
+        "notes": "【オーナーの返事待ち】GitHub のコードを外して、Vite の値は 1,497.64 kB（gzip）になった。上限 1,510 kB は GitHub 連携のために 2 回上げた値。BOSS が JGQA に問う。スペルチェッカー本体（319）の辞書は上限 1,610 kB（問 S3）を前提にしており、答えと合わせて決める。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 オーナーが答えた: 問 Z1 = a「スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB」。時刻は仮置き（BOSS の知らせは 12-13 朝）。",
         "siblingIndex": 313,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "yellow"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -12306,6 +12307,45 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
+        },
+        "actualStart": "2026-12-12T21:30:00",
+        "actualFinish": "2026-12-13T08:00:00"
+      },
+      {
+        "uid": 329,
+        "name": "🌑 「版」→「バージョン」、開発版→開発ビルドの実装（index.html のヘルプ・README・tools/release.mjs の検査）",
+        "start": "2026-12-15T18:00:00",
+        "finish": "2026-12-15T21:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "問 Z2 = a。小さい作業。同じ index.html を触るので、スペルチェッカー本体（319）の後に行う。段階 F（309）で変えなかった画面のヘルプの「版」と README の「版」を変え、開発版は開発ビルドにする。tools/release.mjs の検査も合わせる。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 314,
+        "predecessorLinks": [
+          {
+            "predecessorUid": 319,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ],
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
         }
       }
     ],
@@ -14213,7 +14253,7 @@
     "commentBoxes": [
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c2",
-        "text": "★今ここ（12-12 21:30）: 段階 E・F と GitHub コードの除去は済み（gzip 1,497.64 kB）。今すぐできる仕事: D1（308）、スペルチェッカー本体（319）、試験 ID の重複 73 個（325）。U1〜U3 は T の新基準が main に入った後。\nオーナーがすることは、いちばん上のグループ",
+        "text": "★今ここ（12-13 09:05）: スペルチェッカー本体に着手した（12-13 08:55、SUB local_a693ac0f）。D1 と試験 ID の重複 73 個も今すぐできる。U1〜U3 は T の新基準が main に入った後。\nオーナーがすることは、いちばん上のグループ",
         "style": {
           "fill": {
             "color": {
@@ -14249,7 +14289,7 @@
       },
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c1",
-        "text": "★オーナーがすること（12-12 21:30）\n1 gzip の上限 1,510 kB を下げるか（BOSS が JGQA に問う）\n2 画面のヘルプと README の「版」を「バージョン」に変えるか（BOSS が JGQA に問う）\n3 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n4 問 V4（今の ID の形）は T が問う\n5 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
+        "text": "★オーナーがすること（12-13 09:05）\n1 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n2 問 V4（今の ID の形）は T が問う\n3 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
         "style": {
           "fill": {
             "color": {
@@ -15189,6 +15229,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 150: GitHub のコードを外す（243、b8c7336 / 75e4511、gzip 1,497.64 kB）と試しのレポート（244）は済み。gzip の上限 1,510 kB を下げるかのオーナーの行（328）を足した。次の今すぐできる仕事は D1（308）とスペルチェッカー本体（319）。"
+    },
+    {
+      "changedAt": "2026-12-13T00:05:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 151: オーナーの答え Z1（gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB）と Z2（「版」をバージョンに、開発版を開発ビルドに）を入れた（328・327 は済み）。Z2 の実装の行（329）を、スペルチェッカー本体（319）の後に足した。319 は 12-13 08:55 に着手した（SUB local_a693ac0f）。"
     }
   ]
 }
