@@ -1,16 +1,31 @@
 # GRSMD 計画（GRS JSON）
 
-- `grsmd-plan.json` が生きた計画。GoodRelax Scheduler（GRS）の JSON。版は `changeLog` と git の履歴で追う。
+- `grsmd-plan.json` が生きた計画。GoodRelax Scheduler（GRS）の JSON。形式は β 版（`schemaVersionUtc` 2026-11-29）。版は `scheduleData.project.revision` と `changeLogEntries` と git の履歴で追う。
 - 書く者は GRSMD PMO。コミットと push は GRSMD BOSS。
 - 個人名・個人の絶対パス・メール・秘密を入れない（公開リポジトリ）。
 
+## 形式の履歴
+
+- 版 145 までは α 版（`schemaVersion` 2026-10-19）。版 146（2026-12-12）で、gr-scheduler の `tools/grs-json-converter/grs-json-convert.mjs` を使って β 版へ変換した。α 版の版 145 は git の履歴に残る。
+- 変換で落ちた物（変換の知らせ 4 つ）:
+  1. 吹き出し 2 つの「固定点の予備」（`anchorDate` と `anchorTaskGroupId`）。β 版は固定する先だけを持つ。
+  2. 吹き出しの引き出し線の形（`leaderShapeKind`）。
+  3. 時間軸の文字の大きさ（14 px）。β 版は文字の大きさの段から決める。
+  4. 時間軸の高さ（48 px）。同じく段から決める。
+- 計画の中身（タスク・グループ・依存・実績・基準線）は落ちていない。
+
 ## 点検（書くたびに 4 つ）
 
-gr-scheduler の checkout を `<gs>` とする。
+gr-scheduler の checkout を `<gs>` とする（読むだけ。書き換えない）。
 
-1. `node tools/check-plan.cjs <gs>/node_modules/ajv <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`（スキーマと不変条件）
-2. `python -I <gs>/tools/schema-only-writer/validate.py <schema> grsmd-plan.json`
+1. `node tools/check-plan.cjs <gs>/node_modules/ajv <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`（今の schema と構造の確かめ）
+2. `python -I <gs>/tools/schema-only-writer/validate.py <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`
 3. `node tools/delays.cjs grsmd-plan.json`（遅れの数え）
 4. 個人情報の数え（名前・絶対パス・メール・秘密 = 0 件）
 
 `tools/t1count.cjs` は T1 の数え（読むだけ）。
+
+## 決まり
+
+- ベースライン（`baselineTasks`、版 41）は上書きしない。新しくするのは、オーナーか BOSSBOSS が求めた時だけ。
+- 日時が仮置きの行は、注に「日時は仮置き」と書く。
