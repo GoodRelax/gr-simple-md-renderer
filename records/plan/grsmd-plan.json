@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-12T12:00:00Z",
-    "documentUpdatedAt": "2026-12-12T12:00:00Z",
-    "fileSavedAt": "2026-12-12T12:00:00Z",
+    "scheduleDataUpdatedAt": "2026-12-12T12:30:00Z",
+    "documentUpdatedAt": "2026-12-12T12:30:00Z",
+    "fileSavedAt": "2026-12-12T12:30:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 327,
+    "highestIssuedUid": 328,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 149,
+      "revision": 150,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-12T21:00:00"
+      "statusDate": "2026-12-12T21:30:00"
     },
     "calendars": [
       {
@@ -4818,7 +4818,7 @@
         "uid": 126,
         "name": "🌘 ② オーナーの iPad での確認（beta2。中断中。再開の時期はオーナーが決める）",
         "start": "2026-10-31T04:33:00",
-        "finish": "2026-12-15T12:00:00",
+        "finish": "2026-12-14T12:00:00",
         "stop": "2026-10-31T08:52:00",
         "milestone": false,
         "percentComplete": 1,
@@ -6951,8 +6951,8 @@
       {
         "uid": 168,
         "name": "🌑 R2・R4: 実装（main へのリリースの後の版）",
-        "start": "2026-12-20T03:00:00",
-        "finish": "2026-12-20T12:00:00",
+        "start": "2026-12-19T03:00:00",
+        "finish": "2026-12-19T12:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "BI-1〜BI-17 で仕様が決まった。BOSS の裁定（2026-10-31）: R2・R4 は大きめ（R4 は中〜大）なので、BOSS は 11-03 のリリースの後の版に入れる。オーナーがその版を決める。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定。今の GRSMD の SUB は今のまま終える）。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 7 番。 大きな作業の順に入っていない。仮置きの日付が過ぎたので、11-26 の仮置きに動かした（PMO）。順は未決。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -7013,8 +7013,8 @@
       {
         "uid": 193,
         "name": "🌑 R2・R4: レビュー（別の SUB）",
-        "start": "2026-12-20T12:00:00",
-        "finish": "2026-12-20T21:00:00",
+        "start": "2026-12-19T12:00:00",
+        "finish": "2026-12-19T21:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "レビューの SUB が実装を確かめる。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定。今の GRSMD の SUB は今のまま終える）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -8458,20 +8458,19 @@
       },
       {
         "uid": 243,
-        "name": "🌑 GitHub 連携のコードを外す（正式版は出た。今すぐ始められる）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-14T09:00:00",
+        "name": "🌕 GitHub 連携のコードを外す",
+        "start": "2026-12-12T20:35:00",
+        "finish": "2026-12-12T21:10:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "オーナーの答え（問 1 = a）: 正式版では隠し、コードは正式版の後に外す。担当と時期は BOSS が決める。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 担当は正式版の後に BOSS が決める。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 3 番。 取りやめ（BOSS の知らせ 11-06）: 233・236・237 は、GitHub 連携のコードを外すときに捨てると JGQA の PT-4 の 8 番が決めた。226 は D40 で GitHub 編集をやめたので取りやめた。この 4 件は計画から外した（uid は再使用しない）。順は PT-4 の表が正。 PT-4 の 8 番。期限なし。日付は仮置き。 オーナーの答え（問 17 = a）: この作業（PT-4 の 8 番）を、GRWB 連携と生テキスト編集より先に行う（BOSS の知らせ 11-07）。両方とも、計画にはまだ無い。 大きな作業の順の 2 番目（U0 の後）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 【今すぐ始められる】今の基準 7015aa4 のまま。E（307）の後。 【なぜ「正式版の後」か（PMO が注と JGQA から調べた）】オーナーの答え（問 1 = a）: 正式版では GitHub 連携を隠し（D40）、コードは正式版の後に外す。理由の言葉は記録に無いが、正式版（11-01 18:00 の期限）の直前に大きな除去を入れず、危険を避けるためと読める。正式版は出ている（main 公開中）ので、この条件は満たした。順は PT-4 の 8 番、問 E「急がば回れ」の順の 1 番目。",
+        "percentComplete": 100,
+        "notes": "オーナーの答え（問 1 = a）: 正式版では隠し、コードは正式版の後に外す。担当と時期は BOSS が決める。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 担当は正式版の後に BOSS が決める。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 3 番。 取りやめ（BOSS の知らせ 11-06）: 233・236・237 は、GitHub 連携のコードを外すときに捨てると JGQA の PT-4 の 8 番が決めた。226 は D40 で GitHub 編集をやめたので取りやめた。この 4 件は計画から外した（uid は再使用しない）。順は PT-4 の表が正。 PT-4 の 8 番。期限なし。日付は仮置き。 オーナーの答え（問 17 = a）: この作業（PT-4 の 8 番）を、GRWB 連携と生テキスト編集より先に行う（BOSS の知らせ 11-07）。両方とも、計画にはまだ無い。 大きな作業の順の 2 番目（U0 の後）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 【なぜ「正式版の後」か（PMO が注と JGQA から調べた）】オーナーの答え（問 1 = a）: 正式版では GitHub 連携を隠し（D40）、コードは正式版の後に外す。理由の言葉は記録に無いが、正式版（11-01 18:00 の期限）の直前に大きな除去を入れず、危険を避けるためと読める。正式版は出ている（main 公開中）ので、この条件は満たした。順は PT-4 の 8 番、問 E「急がば回れ」の順の 1 番目。 済み（commit b8c7336、merge 75e4511、12-12 21:10）。全件 npm test と e2e 全件 chromium で確かめた。gzip -8.56 kB、Vite の値 1,497.64 kB（上限 1,510 kB）。開始は仮置き。",
         "siblingIndex": 213,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "lightGray"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -8492,24 +8491,25 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2026-12-12T20:35:00",
+        "actualFinish": "2026-12-12T21:10:00"
       },
       {
         "uid": 244,
-        "name": "🌑 GitHub 連携の試しのレポートを書く（develop の spec/reports/。main には入れない）",
-        "start": "2026-12-14T09:00:00",
-        "finish": "2026-12-14T11:00:00",
+        "name": "🌕 GitHub 連携の試しのレポートを書く（develop の spec/reports/。main には入れない）",
+        "start": "2026-12-12T21:10:00",
+        "finish": "2026-12-12T21:20:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "オーナーの答え（問 2 = a）。GitHub 連携の SUB は新しいプロジェクトが決まるまで動かさない（BOSSBOSS の指示）ので、担当と時期は BOSS が決める。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 担当は正式版の後に BOSS が決める。 PT-4 の 8 番。期限なし。日付は仮置き。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "percentComplete": 100,
+        "notes": "オーナーの答え（問 2 = a）。GitHub 連携の SUB は新しいプロジェクトが決まるまで動かさない（BOSSBOSS の指示）ので、担当と時期は BOSS が決める。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 担当は正式版の後に BOSS が決める。 PT-4 の 8 番。期限なし。日付は仮置き。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 済み（spec/reports/github-code-removal-report-ja.md。BOSS の知らせ）。時刻は仮置き。",
         "siblingIndex": 214,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "lightGray"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -8530,7 +8530,9 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2026-12-12T21:10:00",
+        "actualFinish": "2026-12-12T21:20:00"
       },
       {
         "uid": 245,
@@ -8968,8 +8970,8 @@
       {
         "uid": 258,
         "name": "🌑 TypeScript: .js のまま checkJs で誤り 0・strict、続けて全部 .ts",
-        "start": "2026-12-17T18:00:00",
-        "finish": "2026-12-19T03:00:00",
+        "start": "2026-12-16T18:00:00",
+        "finish": "2026-12-18T03:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "オーナーの答え（JGQA、23:51）。問 3-2 は答え待ち。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 5 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 PT-3: オーナーが問 3-2 に a と答えた（BOSS の知らせ。11-01 06:11 までに）。 PT-4 の 9 番。期限なし。日付は仮置き。 NDD への全面移行（284）が .ts ベースへの移行を含む（BOSS の知らせ 11-07）。範囲と順は BOSS の計画を待つ。 大きな作業の順の 5 番目。ca-ports（287）の後に動かした（BOSS の知らせ 11-07）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -9006,8 +9008,8 @@
       {
         "uid": 259,
         "name": "🌑 Index をめくる: 実装",
-        "start": "2026-12-19T03:00:00",
-        "finish": "2026-12-20T03:00:00",
+        "start": "2026-12-18T03:00:00",
+        "finish": "2026-12-19T03:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "仕様が 3 回目のレビューで合格した後に入れる。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 6 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 大きな作業の順に入っていない。仮置きを後ろに動かした（PMO）。順は未決。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -9050,8 +9052,8 @@
       {
         "uid": 260,
         "name": "🌑 GRSMD Relay と R8: 実装",
-        "start": "2026-12-21T00:00:00",
-        "finish": "2026-12-22T09:00:00",
+        "start": "2026-12-20T00:00:00",
+        "finish": "2026-12-21T09:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "Relay の JGQA の章（❓ 2）が決まった後。R8 は Relay に預けた。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 9 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -9145,8 +9147,8 @@
       {
         "uid": 262,
         "name": "🌑 印刷と --- の改ページ: 実装",
-        "start": "2026-12-22T09:00:00",
-        "finish": "2026-12-23T18:00:00",
+        "start": "2026-12-21T09:00:00",
+        "finish": "2026-12-22T18:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "PT-1 の最後（10 番。最低）。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -9793,8 +9795,8 @@
       {
         "uid": 280,
         "name": "🌖 ㉒ 実機で PRT-AJ19 を試す（R11）",
-        "start": "2026-12-15T09:00:00",
-        "finish": "2026-12-15T12:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T12:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "【オーナーの返事待ち】実機の PRT-AJ19 は未（BOSS の知らせ 11-06）。beta5 の後。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 仮置きの日付が過ぎたので、11-09 の仮置きに動かした（PMO）。 実機の PRT-AJ19 は、自動化と長い行の修正（292）の後に行う（PMO の判断）。beta5 は merge 済み。 実機の PRT-AJ19 は、続け方の裁定（293）の後（PMO の判断）。 PRT-AJ19 は 11-13 に develop へ入った。実機の確認は未のまま（BOSS の答え 11-22: 済んだ記録は無い）。次のリリースで、オーナーの動作確認とまとめて行う。",
@@ -9946,8 +9948,8 @@
       {
         "uid": 284,
         "name": "🌑 NDD（Naming Driven Development）への全面移行（仮の親の行）",
-        "start": "2026-12-15T09:00:00",
-        "finish": "2026-12-16T09:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-15T09:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "オーナーの新しい全体の指示（BOSS の知らせ 11-07）: GRSMD と GRWB を NDD へ全面移行する。用語とツールチップを JSON で管理する。両ツール間の API と命名はオーナーがレビューする。.ts ベースへ移す。計画はまだ無い。BOSS が作るので、PMO は仮の親の行だけ足した。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 大きな作業の順の 3 番目（NDD と用語の JSON）。日時は順に合わせて仮置きに動かした（PMO）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -10068,8 +10070,8 @@
       {
         "uid": 287,
         "name": "🌑 feature/ca-ports（DIP、案 2、大きさ 中）",
-        "start": "2026-12-16T09:00:00",
-        "finish": "2026-12-17T18:00:00",
+        "start": "2026-12-15T09:00:00",
+        "finish": "2026-12-16T18:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "オーナーが決めた大きな作業の順の 4 番目（JGQA の問 E = a「急がば回れ。」、BOSS の知らせ 11-07）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -10106,8 +10108,8 @@
       {
         "uid": 288,
         "name": "🌑 GRWB 連携（要求仕様 第 4 版、実装仕様 第 2 版）",
-        "start": "2026-12-19T03:00:00",
-        "finish": "2026-12-21T12:00:00",
+        "start": "2026-12-18T03:00:00",
+        "finish": "2026-12-20T12:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "大きな作業の順の 6 番目（BOSS の知らせ 11-07）。JGQA3 の残り 5 問の答えを待つ。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -10144,8 +10146,8 @@
       {
         "uid": 289,
         "name": "🌑 .md の生テキスト編集",
-        "start": "2026-12-21T12:00:00",
-        "finish": "2026-12-22T21:00:00",
+        "start": "2026-12-20T12:00:00",
+        "finish": "2026-12-21T21:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "大きな作業の順の 7 番目（BOSS の知らせ 11-07）。JGQA の「.md と配布」6 問の答えを待つ。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -10182,8 +10184,8 @@
       {
         "uid": 290,
         "name": "🌑 配布の HTML（問 2 = a: GRSMD の画面に [HTML で書き出す] を足す）",
-        "start": "2026-12-22T21:00:00",
-        "finish": "2026-12-24T06:00:00",
+        "start": "2026-12-21T21:00:00",
+        "finish": "2026-12-23T06:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "大きな作業の順の 8 番目（BOSS の知らせ 11-07）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -10866,11 +10868,11 @@
       {
         "uid": 308,
         "name": "🌑 D1: コメントの一括の直し（TODO.md に行あり）",
-        "start": "2026-12-14T09:00:00",
-        "finish": "2026-12-15T09:00:00",
+        "start": "2026-12-13T09:00:00",
+        "finish": "2026-12-14T09:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "GitHub コードの除去（243）の後（計画の順）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 【今すぐ始められる。ただし注意】今の基準 7015aa4 のまま始められる。T の新しい決まり（Spec: の置き場所、Unimplemented と Provisional）と問 V4（今の ID の形を変えるか。T がオーナーに問う）の答えで、書いた Spec: を後でやり直すおそれがある。",
+        "notes": "GitHub コードの除去（243）の後（計画の順）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 【今すぐ始められる。ただし注意】今の基準 7015aa4 のまま始められる。T の新しい決まり（Spec: の置き場所、Unimplemented と Provisional）と問 V4（今の ID の形を変えるか。T がオーナーに問う）の答えで、書いた Spec: を後でやり直すおそれがある。 243 は済んだので、今すぐ始められる。",
         "siblingIndex": 276,
         "grs": {
           "style": {
@@ -11500,8 +11502,8 @@
       {
         "uid": 85,
         "name": "🌑 前からの揺れ 2 件（あとで・未定）",
-        "start": "2026-12-20T21:00:00",
-        "finish": "2026-12-21T00:00:00",
+        "start": "2026-12-19T21:00:00",
+        "finish": "2026-12-20T00:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "WebKit の editModeScroll の 165 行目（編集モードの出入りで読んでいる位置を保つ）が、負荷の高いときに再試行で通ることがある（120 回に 1 回、1.5 分かかって落ちる）。単体の AT-MR-17 が、負荷の高いときに落ちることがある。オーナーの返事「一旦それはいい」で、あとへ回した。TODO.md の既知の件。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 8 番（まず調べる）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -11576,8 +11578,8 @@
       {
         "uid": 99,
         "name": "🌑 Firefox の e2e の 8 件（あとで・未定）",
-        "start": "2026-12-20T21:00:00",
-        "finish": "2026-12-21T00:00:00",
+        "start": "2026-12-19T21:00:00",
+        "finish": "2026-12-20T00:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "npm run test:e2e:firefox で 8 件が落ちる（タッチのエミュレーション、上部バーのボタンがクリックを遮る、など）。製品の不具合か試験の作りかを分けて直す。TODO.md の既知の件。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 8 番（まず調べる）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -11614,8 +11616,8 @@
       {
         "uid": 100,
         "name": "🌑 テーマの切り替えの途中のビューの一時的なずれ（あとで・未定）",
-        "start": "2026-12-20T21:00:00",
-        "finish": "2026-12-21T00:00:00",
+        "start": "2026-12-19T21:00:00",
+        "finish": "2026-12-20T00:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "テーマの切り替えなど全体の描画の途中、ビューが一時ずれて終わりに戻る（Chromium・WebKit）。描き替えの前に読んでいる位置を覚え、直後に戻せばずれは無くなる。TODO.md の既知の件。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 8 番（まず調べる）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
@@ -11937,11 +11939,11 @@
       {
         "uid": 319,
         "name": "🌑 スペルチェッカー本体（S2〜S5）",
-        "start": "2026-12-14T09:00:00",
-        "finish": "2026-12-16T18:00:00",
+        "start": "2026-12-13T09:00:00",
+        "finish": "2026-12-15T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。",
         "siblingIndex": 304,
         "grs": {
           "style": {
@@ -12018,8 +12020,8 @@
       {
         "uid": 321,
         "name": "🌑 基準の適用 U1〜U3（T 待ち）: 基準の写しと追従・コメントの lint・テスト記録",
-        "start": "2026-12-15T09:00:00",
-        "finish": "2026-12-17T18:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-16T18:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "計画 plan.md の順 U1 → U2 → U3。T の main 入り（gr-sw-maker）を待つ。F1・L1 は今の基準 7015aa4 のまま進めてよかったので、済んだ。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【T 待ち】T（gr-sw-maker）の新しい基準書が main に入り、T が NDD 基準書を公開した後に始める（V1・V3）。それまでは今の基準 7015aa4 のまま進む。日付は仮置き（F の後に置いた）。",
@@ -12056,8 +12058,8 @@
       {
         "uid": 322,
         "name": "🌑 基準の適用 U5: JSON の原本（機械が読む原本）",
-        "start": "2026-12-17T18:00:00",
-        "finish": "2026-12-19T03:00:00",
+        "start": "2026-12-16T18:00:00",
+        "finish": "2026-12-18T03:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "計画 plan.md の U5。D1 と F（309）の後。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【T 待ち】U1（321）の後。E（307）と F（309）の後でもある。",
@@ -12100,8 +12102,8 @@
       {
         "uid": 323,
         "name": "🌑 基準の適用 U6a: 仕様の形（起動役の仕様で試し、本体の機械的な部分へ）",
-        "start": "2026-12-19T03:00:00",
-        "finish": "2026-12-20T12:00:00",
+        "start": "2026-12-18T03:00:00",
+        "finish": "2026-12-19T12:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "計画 plan.md の U6a。本体の仕様 1.18 MB・試験仕様 0.57 MB を 3 つに分ける。まず起動役の仕様（53 KB）で試す。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【T 待ち】U5 の後。",
@@ -12138,8 +12140,8 @@
       {
         "uid": 324,
         "name": "🌑 基準の適用 U6b: ユースケース・UseCase・シナリオ（ca-ports と一緒）",
-        "start": "2026-12-20T12:00:00",
-        "finish": "2026-12-21T21:00:00",
+        "start": "2026-12-19T12:00:00",
+        "finish": "2026-12-20T21:00:00",
         "milestone": false,
         "percentComplete": 0,
         "notes": "計画 plan.md の U6b。ca-ports（287）と一緒に行う。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【T 待ち】U5 の後。",
@@ -12212,8 +12214,8 @@
       {
         "uid": 326,
         "name": "🌑 次の正式版: develop から main へ（オーナーの確かめの段。時期は未定）",
-        "start": "2026-12-15T09:00:00",
-        "finish": "2026-12-15T09:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T09:00:00",
         "milestone": true,
         "percentComplete": 0,
         "notes": "時期が決まっていない。PD1 = a で、iPad の確かめ（126）を「次の正式版のオーナーの確かめ」と一緒に再開すると決まった。その段の行（280 と 126）の先行に置いた。日時は仮置きで、D1（308）の後に置いた。BOSS が決めた時に直す。【見積もり】PMO が予定の日時を見積もった。",
@@ -12255,6 +12257,36 @@
         "percentComplete": 0,
         "notes": "【オーナーの返事待ち】段階 F（309）は済んだが、画面の「版」（src/index.html のヘルプ）と README の「版」は変えていない。BOSS が JGQA に問う。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
         "siblingIndex": 312,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "palette",
+                "name": "yellow"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
+        }
+      },
+      {
+        "uid": 328,
+        "name": "🌖 ㉟ gzip の上限 1,510 kB を下げるか決める（GitHub 連携のために 2 回上げた値）",
+        "start": "2026-12-13T09:00:00",
+        "finish": "2026-12-13T10:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "【オーナーの返事待ち】GitHub のコードを外して、Vite の値は 1,497.64 kB（gzip）になった。上限 1,510 kB は GitHub 連携のために 2 回上げた値。BOSS が JGQA に問う。スペルチェッカー本体（319）の辞書は上限 1,610 kB（問 S3）を前提にしており、答えと合わせて決める。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 313,
         "grs": {
           "style": {
             "taskShape": "rectangle",
@@ -14181,7 +14213,7 @@
     "commentBoxes": [
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c2",
-        "text": "★今ここ（12-12 21:00）: 段階 E と段階 F は済み。次は GitHub のコードを外す（243。正式版は出たので今すぐ可）→ D1 → NDD への移行 → ca-ports → TypeScript。スペルチェッカー本体は 243 の後。試験 ID の重複 73 個は今すぐ可。U1〜U3 は T の新基準が main に入った後。\nオーナーがすることは、いちばん上のグループ",
+        "text": "★今ここ（12-12 21:30）: 段階 E・F と GitHub コードの除去は済み（gzip 1,497.64 kB）。今すぐできる仕事: D1（308）、スペルチェッカー本体（319）、試験 ID の重複 73 個（325）。U1〜U3 は T の新基準が main に入った後。\nオーナーがすることは、いちばん上のグループ",
         "style": {
           "fill": {
             "color": {
@@ -14217,7 +14249,7 @@
       },
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c1",
-        "text": "★オーナーがすること（12-12 21:00）\n1 画面のヘルプと README の「版」を「バージョン」に変えるか（BOSS が JGQA に問う）\n2 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n3 問 V4（今の ID の形）は T が問う\n4 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
+        "text": "★オーナーがすること（12-12 21:30）\n1 gzip の上限 1,510 kB を下げるか（BOSS が JGQA に問う）\n2 画面のヘルプと README の「版」を「バージョン」に変えるか（BOSS が JGQA に問う）\n3 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n4 問 V4（今の ID の形）は T が問う\n5 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
         "style": {
           "fill": {
             "color": {
@@ -15149,6 +15181,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 149: 段階 E（307、直す候補 26 件は 64fc1a5）と段階 F（309、1301a40 / 116e8f9）は済み。F が D1 より先に済んだので、D1 の後の依存を外し、NDD への移行（284）と次の正式版（326）の先行を D1（308）にした。画面の「版」を変えるかのオーナーの行（327）を足した。243 の注に「正式版の後」の理由を書き、名の「正式版の後」を直した。"
+    },
+    {
+      "changedAt": "2026-12-12T12:30:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 150: GitHub のコードを外す（243、b8c7336 / 75e4511、gzip 1,497.64 kB）と試しのレポート（244）は済み。gzip の上限 1,510 kB を下げるかのオーナーの行（328）を足した。次の今すぐできる仕事は D1（308）とスペルチェッカー本体（319）。"
     }
   ]
 }
