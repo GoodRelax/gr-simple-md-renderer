@@ -312,6 +312,20 @@ describe("theme colors in style.css (spec 5.8.1, 5.15.2)", () => {
     }
   });
 
+  it("AT-THM-24 the rendered document has a fixed line height of 1.6, written once on #preview (owner ruling JGQA L1 = a); the font is left to the browser", () => {
+    // Spec: 5.8.2
+    expect(value("#preview", "line-height")).toBe("1.6");
+    // Why: The line height is written once; a second rule for the lone selector #preview (screen or print) would let the two values drift apart.
+    const written = [...rawCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector, body]) => selector.trim() === "#preview" && /(^|[;\s])line-height\s*:/.test(body));
+    expect(written.map(([, selector]) => selector.trim())).toEqual(["#preview"]);
+    expect(value("body", "line-height")).toBeUndefined();
+    expect(value("body", "font-family")).toBe("sans-serif");
+    expect(value("#preview", "font-family")).toBeUndefined();
+    expect(value("#codeViewBody", "line-height")).toBe("1.6");
+    expect(value("#codeEditBody", "line-height")).toBe("1.6");
+    expect(value("#affordanceText", "line-height")).toBe("2");
+  });
+
   it("AT-THM-05 inline code has a ground in both themes, rounded with side padding; no code inside pre", () => {
     const light = declarations("#preview code:not(pre code)");
     expect(light.background).toBe("#818b981f");
