@@ -5,9 +5,9 @@ import { pointer } from "./helpers/editDom.js";
 import { fakePaletteLayout, paletteElements, removePaletteElements, centerOf, positionOf } from "./helpers/paletteLayout.js";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.js";
 
-// Spec 11-d: every cell of the 15 x 5 table. Each cell is reached through the
+// Spec: 11-d. Every cell of the 15 x 5 table. Each cell is reached through the
 // DOM where the DOM can produce the event in that state, and through
-// dispatch() otherwise. The next state is read from paletteGestureState (the
+// dispatch() otherwise. The next state is read from currentPaletteGestureState (the
 // variable the spec names); the effects are seen from outside:
 //   capture / release - pointer capture calls
 //   moved             - the palette moved
@@ -196,7 +196,7 @@ function effectsOf(before, wasMinimized) {
 
 function observedState() {
   if (!palette.isShown()) return END;
-  return palette._paletteGestureState;
+  return palette._currentPaletteGestureState;
 }
 
 const CELLS = Object.entries(TABLE).flatMap(([event, row]) => STATES.map((state) => [event, state, row[state] ?? null]));

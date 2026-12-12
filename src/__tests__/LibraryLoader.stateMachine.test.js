@@ -113,9 +113,9 @@ function loaderIn(state, { shown = false, othersFinal = true, page = "loading", 
   };
   loader.connect(host);
   for (const name of LIBRARY_NAMES) {
-    if (name !== LIB) loader._libraryStates.set(name, (libsFinal ?? othersFinal) ? "ready" : "notArrived");
+    if (name !== LIB) loader._currentLibraryStateByName.set(name, (libsFinal ?? othersFinal) ? "ready" : "notArrived");
   }
-  loader._libraryStates.set(LIB, libsFinal === undefined ? state : libsFinal ? "ready" : "notArrived");
+  loader._currentLibraryStateByName.set(LIB, libsFinal === undefined ? state : libsFinal ? "ready" : "notArrived");
   if (state === "arrived" || state === "ready") boot.provided.set(LIB, LIB_OBJECT);
   if (state === "arrived") {
     const data = doc.createElement("script");
@@ -123,7 +123,7 @@ function loaderIn(state, { shown = false, othersFinal = true, page = "loading", 
     doc.body.append(data);
     boot.data.set(LIB, data);
   }
-  loader._pageStartupState = page;
+  loader._currentPageStartupState = page;
   const trace = [];
   const libraryStep = loader._libraryStep.bind(loader);
   const pageStep = loader._pageStep.bind(loader);
@@ -136,10 +136,10 @@ function loaderIn(state, { shown = false, othersFinal = true, page = "loading", 
     record.to = loader.libraryState(name);
   });
   vi.spyOn(loader, "_pageStep").mockImplementation((event, ...rest) => {
-    const record = { machine: "page", event, from: loader.pageStartupState, actions: [] };
+    const record = { machine: "page", event, from: loader.currentPageStartupState, actions: [] };
     trace.push(record);
     pageStep(event, ...rest);
-    record.to = loader.pageStartupState;
+    record.to = loader.currentPageStartupState;
   });
   vi.spyOn(loader, "_runLibraryAction").mockImplementation((action, ...rest) => {
     trace.at(-1).actions.push(action);
@@ -178,7 +178,7 @@ async function checkLibraryAction(action, { loader, boot, host, idle, trace, err
     case "checkSettled":
       // the other three are ready: the page goes on to answering (the held PlantUML boxes)
       expect(trace.some((t) => t.machine === "page" && t.event === "librariesSettled")).toBe(true);
-      expect(loader.pageStartupState).toBe("answering");
+      expect(loader.currentPageStartupState).toBe("answering");
       expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
       break;
     case "logRunError":
@@ -248,9 +248,9 @@ describe("AT-LSM library state machine (spec 11-g (1), INV-81 (2), owner ruling 
     const { loader, host, trace } = loaderIn("notArrived", { othersFinal: false });
     loader.dispatch(LIB, "parsingEnded");
     expect(trace.map((t) => t.event)).toEqual(["parsingEnded"]);
-    expect(loader.pageStartupState).toBe("loading");
+    expect(loader.currentPageStartupState).toBe("loading");
     for (const name of LIBRARY_NAMES.filter((n) => n !== LIB)) loader.dispatch(name, "parsingEnded");
-    expect(loader.pageStartupState).toBe("answering");
+    expect(loader.currentPageStartupState).toBe("answering");
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
     expect(errors).toHaveBeenCalledTimes(4);
   });
@@ -265,7 +265,7 @@ describe("AT-LSM library state machine (spec 11-g (1), INV-81 (2), owner ruling 
     expect(loader.libraryState("hljs")).toBe("arrived");
     expect(loader.libraryState("katex")).toBe("notArrived");
     expect(loader.libraryState("plantuml")).toBe("notArrived");
-    expect(loader.pageStartupState).toBe("receiving");
+    expect(loader.currentPageStartupState).toBe("receiving");
     expect(loader.peek("mermaid")).toEqual({ dev: true });
     expect(loader.isArrived("hljs")).toBe(true);
     expect(loader.peek("hljs")).toBeNull();
@@ -368,7 +368,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     loader.connect({ runWaitingPlantUml: vi.fn() });
     if (state !== "receiving") {
       loader.dispatchPage("coreStarted", {});
-      loader._pageStartupState = state;
+      loader._currentPageStartupState = state;
     }
     paste("# First");
     paste("# Last");
@@ -379,7 +379,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
       expect(PAGE_TABLE.earlyInputArrived[state]).toBeNull();
       expect(boot.early).toBeNull(); // the receiver's listeners went at coreStarted
     }
-    expect(loader.pageStartupState).toBe(state);
+    expect(loader.currentPageStartupState).toBe(state);
   });
 
   it("AT-LSM-22 (INV-81 (4), review L5) the core never handles earlyInputArrived: dispatchPage refuses it and changes nothing", () => {
@@ -387,7 +387,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(() => loader.dispatchPage("earlyInputArrived", { early: { kind: "paste", text: "x" } })).toThrow(/receiver/);
     expect(boot.early).toBeNull();
     expect(trace[0].actions).toEqual([]);
-    expect(loader.pageStartupState).toBe("receiving");
+    expect(loader.currentPageStartupState).toBe("receiving");
   });
 
   it("AT-LSM-08 (INV-81) the spec's page diagram shows every transition of the code's table (11-b)", () => {
@@ -402,7 +402,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     const host = { isShownWithout: () => false, handToRenderers: vi.fn(), redrawShownWithout: vi.fn(), showFailure: vi.fn(), holdPlantUml: vi.fn(), runPlantUmlStep: vi.fn(), runWaitingPlantUml: vi.fn(), turnHeldPlantUmlToRender: vi.fn() };
     loader.connect(host);
     loader.dispatchPage("coreStarted", {});
-    expect(loader.pageStartupState).toBe("loading");
+    expect(loader.currentPageStartupState).toBe("loading");
     const { arriveData } = await import("./helpers/fakeBoot.js");
     for (const name of LIBRARY_NAMES) arriveData(boot, name, { name });
     // the coreStarted reservation is still the only one
@@ -414,7 +414,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     }
     expect(ran).toEqual([1, 2, 3, 4, 4]); // the last turn finds no arrived library and sends nothing
     expect(host.handToRenderers.mock.calls.map((c) => c[0])).toEqual(LIBRARY_NAMES);
-    expect(loader.pageStartupState).toBe("answering");
+    expect(loader.currentPageStartupState).toBe("answering");
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
     loader.dispatchPage("waitingPlantUmlAnswered"); // the host dealt with the held boxes
     expect(loader.isSettled()).toBe(true);
@@ -442,11 +442,11 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     const loader = new LibraryLoader(boot, doc, { idle: () => {} });
     loader.dispatchPage("coreStarted", {});
     const got = loader.get("plantuml");
-    expect(loader.pageStartupState).toBe("loading");
+    expect(loader.currentPageStartupState).toBe("loading");
     doc.dispatchEvent(new Event("DOMContentLoaded"));
     expect(loader.hasFailed("plantuml")).toBe(true);
     await expect(got).rejects.toThrow(/plantuml could not run/);
-    expect(loader.pageStartupState).toBe("answering"); // no host here answers the held boxes
+    expect(loader.currentPageStartupState).toBe("answering"); // Why: No host here answers the held boxes.
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
@@ -461,7 +461,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     await expect(got).resolves.toBe(LIB_OBJECT); // settleWaiters ran
     expect(loader.libraryState(LIB)).toBe("ready");
     expect(idle).toHaveLength(1); // requestIdleTurn ran
-    expect(loader.pageStartupState).toBe("answering"); // checkSettled ran
+    expect(loader.currentPageStartupState).toBe("answering"); // Why: checkSettled ran and moved the page on.
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
     await expect(loader.dispatch(LIB, "needed", STEP)).resolves.toBe(false); // a rejected redraw resolves as false
     expect(errors.mock.calls.map((c) => c[0])).toEqual(["LibraryHost handToRenderers failed:", "LibraryHost redrawShownWithout failed:", "LibraryHost handToRenderers failed:", "LibraryHost redrawShownWithout failed:"]);

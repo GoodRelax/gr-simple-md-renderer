@@ -180,7 +180,7 @@
     "kind": 2
   },
   "src/__tests__/EditPalette.stateMachine.test.js": {
-    "kind": 16
+    "kind": 15
   },
   "src/__tests__/EditPalette.test.js": {
     "kind": 30
@@ -201,10 +201,10 @@
     "kind": 9
   },
   "src/__tests__/LibraryLoader.stateMachine.test.js": {
-    "kind": 29
+    "kind": 27
   },
   "src/__tests__/LibraryLoader.test.js": {
-    "kind": 25
+    "kind": 24
   },
   "src/__tests__/MarkdownBlockModel.duplicateDefs.test.js": {
     "kind": 4
@@ -321,7 +321,7 @@
     "kind": 6
   },
   "src/__tests__/UIController.gitHub.test.js": {
-    "kind": 6
+    "kind": 5
   },
   "src/__tests__/UIController.handleReload.test.js": {
     "kind": 3
@@ -351,7 +351,7 @@
     "kind": 14
   },
   "src/__tests__/UIController.save.test.js": {
-    "kind": 13
+    "kind": 12
   },
   "src/__tests__/UIController.saveButton.test.js": {
     "kind": 8
@@ -568,7 +568,7 @@
     "kind": 27
   },
   "src/js/classes/DocumentLifecycle.js": {
-    "kind": 25
+    "kind": 24
   },
   "src/js/classes/DocumentLocation.js": {
     "kind": 1
@@ -610,7 +610,7 @@
     "kind": 13
   },
   "src/js/classes/LibraryLoader.js": {
-    "kind": 31
+    "kind": 30
   },
   "src/js/classes/MarkdownBlockModel.js": {
     "kind": 43
@@ -637,7 +637,7 @@
     "kind": 15
   },
   "src/js/classes/RendererOrchestrator.js": {
-    "kind": 77
+    "kind": 76
   },
   "src/js/classes/SaveDocumentAs.js": {
     "kind": 5

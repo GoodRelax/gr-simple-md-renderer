@@ -319,7 +319,7 @@ export default class BlockEditController {
     this.scrollMemento = scrollMemento;
     this.host = host;
     this.createOverlay = createOverlay;
-    this._blockEditState = BROWSING;
+    this._currentBlockEditState = BROWSING;
     this._editor = null; // { textarea, wrapper, blockId, blockType, original, savedNodes, overlay, gap, matched, scrolls, fitted, fittedWidth }
     this._lexers = null; // the orchestrator's text lexers, block lexing cached per text
     this._press = null; // the pointerdown being followed
@@ -348,7 +348,7 @@ export default class BlockEditController {
       isSuppressed: () => this._ranges.hasRange(), // no "+" while blocks are selected (INV-74)
     });
     this._ranges = createRanges({
-      canSelect: () => this._blockEditState === IDLE && !this.isEditing(),
+      canSelect: () => this._currentBlockEditState === IDLE && !this.isEditing(),
       isPaletteNode: (node) => this.host.isPaletteNode(node),
       /** @purity non-pure */
       onRangeChanged: (range) => {
@@ -374,7 +374,7 @@ export default class BlockEditController {
     if (!cells) throw new Error(`Unknown block edit event: ${event}`);
     /** @purity non-pure */
     const isTrue = (guard) => guard.split("&&").every((g) => this._isGuardTrue(g, target));
-    const next = selectCell(cells[this._blockEditState], isTrue);
+    const next = selectCell(cells[this._currentBlockEditState], isTrue);
     if (!next) return undefined;
     // The host defers the palette's button states while a crossing runs (a
     // cell closes before the next one opens, K-1), and gets them once at the
@@ -996,7 +996,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _openEmptyAfterRender() {
-    if (this._blockEditState !== IDLE || this._editor) return;
+    if (this._currentBlockEditState !== IDLE || this._editor) return;
     this._openBlockEditor({ kind: "empty" });
     this._settle(EDITING);
   }
@@ -1075,7 +1075,7 @@ export default class BlockEditController {
    * @param {{opens: "cell"|"source"|"none"}} target
    */
   _openInsertedAfterRender(inserting, target) {
-    if (this._blockEditState !== IDLE || this.isEditing()) return;
+    if (this._currentBlockEditState !== IDLE || this.isEditing()) return;
     if (this.orchestrator.getModel() !== inserting.model || this.host.isEditorChangedSinceRender()) return;
     const id = inserting.blockId;
     if (target.opens === "none") {
@@ -1103,8 +1103,8 @@ export default class BlockEditController {
       this.host.onEditStateChanged();
     }
     const next = (to === EDITING && !this._editor) || (to === CELL && !this._cells.isOpen()) ? IDLE : to;
-    const wasBrowsing = this._blockEditState === BROWSING;
-    this._blockEditState = next;
+    const wasBrowsing = this._currentBlockEditState === BROWSING;
+    this._currentBlockEditState = next;
     if (wasBrowsing && next !== BROWSING) {
       this._gaps.enable();
       this._ranges.enable();
@@ -1597,7 +1597,7 @@ export default class BlockEditController {
     if (isPastActivation(press, { x: e.clientX, y: e.clientY })) return; // a drag, judged at the release only
     const isTap = press.target !== null && this._isSelectionEmpty();
     const target = press.target?.kind === "cell" ? { ...press.target, caret: { ...press.target.caret, x: e.clientX, y: e.clientY } } : press.target;
-    const isEditing = this._blockEditState === EDITING || this._blockEditState === CELL;
+    const isEditing = this._currentBlockEditState === EDITING || this._currentBlockEditState === CELL;
     if (target?.kind === "gap") {
       // INV-73: an open editor or cell is committed (outside); then the line
       // shows where the gap is now

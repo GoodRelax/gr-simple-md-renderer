@@ -167,7 +167,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     while (runIdle()) await flush();
     expect(loaded.map((l) => l[0])).toEqual(["mermaid", "hljs", "katex", "plantuml"]);
     expect(window.runs).toBe(4);
-    expect(loader.pageStartupState).toBe("answering"); // libraries settled; this host answers no held box
+    expect(loader.currentPageStartupState).toBe("answering"); // Why: The libraries settled, and this host answers no held box.
   });
 
   it("AT-FAST-08 idle turns skip a library that failed and go on", async () => {

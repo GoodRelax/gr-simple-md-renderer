@@ -88,7 +88,7 @@ export default class RendererOrchestrator {
     this.scrollManager = scrollManager;
     this.preview = preview;
     this.sourceFileRenderer = sourceFileRenderer;
-    this._viewState = "initial"; // 'initial' | 'markdown' | 'code'
+    this._currentViewState = "initial"; // Spec: 11-i (initial, markdown or code).
     // Block editing state (INV-47, INV-48)
     this._currentModel = null;
     this._renderedModel = null;
@@ -273,7 +273,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _redrawShownWithout(name, step) {
-    if (name === "hljs" && this._viewState === "code") {
+    if (name === "hljs" && this._currentViewState === "code") {
       // the code view was shown plain after its wait (spec 5.17.3): colored now
       const metadata = this.sourceFileRenderer.recolor();
       if (metadata) this._modelChangedListener?.onCodeViewRecolored?.(metadata);
@@ -324,7 +324,7 @@ export default class RendererOrchestrator {
    * @purity semi-pure-mutable
    */
   isPreRenderState() {
-    return this._viewState === "initial";
+    return this._currentViewState === "initial";
   }
 
   /**
@@ -332,7 +332,7 @@ export default class RendererOrchestrator {
    * @purity semi-pure-mutable
    */
   isCodeViewActive() {
-    return this._viewState === "code";
+    return this._currentViewState === "code";
   }
 
   /**
@@ -386,7 +386,7 @@ export default class RendererOrchestrator {
    */
   async loadMarkdown(text, theme, { isReload = false } = {}) {
     this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
-    this._viewState = "markdown";
+    this._currentViewState = "markdown";
     this.state.setMarkdownText(text);
     this.state.setTheme(theme);
     applyTheme(theme);
@@ -420,7 +420,7 @@ export default class RendererOrchestrator {
    */
   startEmptyDocument() {
     this.markdownRenderer.setImageReloadMark(null); // Spec: INV-110 (5).
-    this._viewState = "markdown";
+    this._currentViewState = "markdown";
     this.state.setMarkdownText("");
     return this.renderAll();
   }
@@ -438,7 +438,7 @@ export default class RendererOrchestrator {
    */
   async renderCodeView(file, fileHandle, text) {
     this.clearDocument();
-    this._viewState = "code";
+    this._currentViewState = "code";
     applyTheme(CONFIG.codeView.defaultTheme);
     this.state.setTheme(CONFIG.codeView.defaultTheme);
     const metadata = await this.sourceFileRenderer.render(
@@ -461,7 +461,7 @@ export default class RendererOrchestrator {
    */
   _codeViewIsCurrent() {
     const generation = this._generation;
-    return () => generation === this._generation && this._viewState === "code";
+    return () => generation === this._generation && this._currentViewState === "code";
   }
 
   /**
@@ -497,7 +497,7 @@ export default class RendererOrchestrator {
    */
   clear() {
     this.clearDocument();
-    this._viewState = "initial";
+    this._currentViewState = "initial";
     this.markdownRenderer.resetExternalImageConsent();
     this.markdownRenderer.setImageReloadMark(null); // Spec: INV-110 (5).
     this.sourceFileRenderer.destroy();
@@ -883,7 +883,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   keepReadingPosition(change) {
-    if (this._viewState !== "markdown") {
+    if (this._currentViewState !== "markdown") {
       change();
       return;
     }
