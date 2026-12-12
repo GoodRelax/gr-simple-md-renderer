@@ -294,7 +294,7 @@ describe("theme colors in style.css (spec 5.8.1, 5.15.2)", () => {
     expect(value(selector, property)).toBe(expected);
   });
 
-  it("AT-THM-21 R6: the top bar's buttons have one shape in every browser (6px corners, a 1px frame, no browser look); [?] keeps its own; [Push to GitHub] has no corner of its own", () => {
+  it("AT-THM-21 R6: the top bar's buttons have one shape in every browser (6px corners, a 1px frame, no browser look); [?] keeps its own", () => {
     const buttons = declarations("#controls button");
     expect(buttons["border-radius"]).toBe("6px");
     expect(buttons.appearance).toBe("none");
@@ -302,7 +302,6 @@ describe("theme colors in style.css (spec 5.8.1, 5.15.2)", () => {
     expect(buttons["font-family"]).toBe("inherit");
     const help = declarations("#helpBtn");
     for (const property of ["border-radius", "border", "appearance", "background"]) expect(help[property], property).toBeUndefined();
-    expect(declarations("#controls #gitHubBtn.gh-push")["border-radius"]).toBeUndefined();
   });
 
   it("AT-THM-22 table cells align to the top; the side alignment is the delimiter row's (owner ruling TVA1)", () => {

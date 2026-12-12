@@ -60,8 +60,7 @@ describe("AT-CSP-01 content-security-policy build plugin (INV-20)", () => {
   it("has the expected directives", () => {
     const csp = buildCsp(["AAA="]);
     expect(csp).toContain("default-src 'none'");
-    // the PlantUML server only: GitHub editing is not offered (D40), so
-    // api.github.com cannot be fetched either
+    // Why: the PlantUML server is the only host the page may fetch (CON-14).
     expect(csp).toMatch(/(^|; )connect-src https:\/\/www\.plantuml\.com(;|$)/);
     expect(csp).not.toContain("api.github.com");
     expect(csp).toContain("img-src 'self' data: blob: https://www.plantuml.com https:");

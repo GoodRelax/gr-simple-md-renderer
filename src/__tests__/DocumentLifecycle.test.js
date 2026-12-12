@@ -331,7 +331,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-24 (INV-108) the overwrite question answered Cancel: canceled without a download offer", async () => {
     const { access, documents } = setup();
     const changed = fakeFileHandle({ name: "doc.md", content: ["# Changed in another app\n"], lastModified: 5000 });
-    documents.openFile("# A\n", false, 1000, "doc.md", changed, false, null, utf8("# A\n"));
+    documents.openFile("# A\n", false, 1000, "doc.md", changed, null, utf8("# A\n"));
     const steps = fakeSteps(access.calls);
     steps.confirmer.confirmOverwrite.mockResolvedValue(false);
     await documents.save("saveRequested", steps);
@@ -368,13 +368,11 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 });
 
 describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () => {
-  const link = (name = "g.md") => ({ ref: { fileName: () => name } });
-
   it("AT-DLC-25 openFile and reload make the baseline bytes; the disk target is the handle with them", () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ name: "a.md" });
     const bytes = utf8("# A\n");
-    documents.openFile("# A\n", false, 1000, "a.md", handle, false, null, bytes);
+    documents.openFile("# A\n", false, 1000, "a.md", handle, null, bytes);
     expect(documents.session.baselineFileBytes).toBe(bytes);
     expect(documents.diskTarget()).toEqual({ fileHandle: handle, baselineBytes: bytes });
     const reread = utf8("# B\n");
@@ -383,27 +381,14 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
     expect(documents.diskTarget().baselineBytes).toBe(reread);
   });
 
-  it("AT-DLC-26 the Reload of a GitHub document and a push keep the local baseline (time and bytes); a GitHub document has no disk target", () => {
-    const { documents } = setup();
-    documents.openGitHub("# G\n", false, link());
-    const bytes = utf8("# A\n");
-    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }), true, null, bytes);
-    documents.reloadGitHub("# G2\n", false, link());
-    expect([documents.session.baselineLastModified, documents.session.baselineFileBytes]).toEqual([1000, bytes]);
-    expect(documents.diskTarget()).toBeNull();
-    const started = documents.startPush();
-    expect(documents.finishPush(started, { link: link(), bodyText: "# G3\n" })).toBe(true);
-    expect(documents.session.baselineFileBytes).toBe(bytes);
-  });
-
   it("AT-DLC-27 no disk target without a handle, without baseline bytes, or while saving", () => {
     const { documents } = setup();
     expect(documents.diskTarget()).toBeNull();
-    documents.openFile("# A\n", false, 1000, "a.md", null, false, null, utf8("# A\n"));
+    documents.openFile("# A\n", false, 1000, "a.md", null, null, utf8("# A\n"));
     expect(documents.diskTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle());
     expect(documents.diskTarget()).toBeNull();
-    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle(), false, null, utf8("# A\n"));
+    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle(), null, utf8("# A\n"));
     documents._currentSaveOperationState = "writingFile";
     expect(documents.diskTarget()).toBeNull();
   });

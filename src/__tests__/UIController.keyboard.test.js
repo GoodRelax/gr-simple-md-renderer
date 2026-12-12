@@ -182,6 +182,27 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(reloadSpy).not.toHaveBeenCalled();
   });
 
+  // Spec: INV-14, 5.11.
+  it("bare 'o' does nothing: no dialog or modal opens, no request is sent, the key is not taken", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const ctrl = createController();
+    const ModalController = (await import("../js/classes/ModalController.js")).default;
+    ModalController.show.mockClear();
+    const calls = ["doClear", "handleRender", "handleReload", "toggleEditMode"].filter((name) => typeof ctrl[name] === "function").map((name) => vi.spyOn(ctrl, name));
+    const event = new KeyboardEvent("keydown", { key: "o", bubbles: true, cancelable: true });
+
+    document.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(ModalController.show).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    for (const spy of calls) expect(spy).not.toHaveBeenCalled();
+    expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("bare ArrowDown triggers startScroll when not in pre-render state", () => {
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     createController();

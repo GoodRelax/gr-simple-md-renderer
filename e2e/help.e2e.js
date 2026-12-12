@@ -311,9 +311,6 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
   });
 });
 
-// The GitHub help layer is gone (D40): e2e/gitHub.e2e.js checks that the
-// help shows no GitHub editing (AT-HLP-26).
-
 test.describe("More details on a touch device (HT-3)", () => {
   test.use({ locale: "en-US", hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 

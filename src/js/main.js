@@ -48,9 +48,6 @@ import CodeFileDialog from "./classes/CodeFileDialog.js";
 import CodeEditController from "./classes/CodeEditController.js";
 import CodeEditor from "./classes/CodeEditor.js";
 import CodeCommandPalette from "./classes/CodeCommandPalette.js";
-import GitHubContentsClient from "./classes/GitHubContentsClient.js";
-import GitHubController from "./classes/GitHubController.js";
-import { resolveRelativeUrl } from "./gitHubUrl.js";
 
 // ========================================
 // Initialization
@@ -155,84 +152,11 @@ const codeFileDialog = new CodeFileDialog(
   CONFIG.messages.codeEdit,
   CONFIG.codeEdit.sampleLines,
 );
-// GitHub (SC-28): not offered in the release (D40); otherwise a mouse or
-// trackpad device only (D15, D17), and not inside a frame (a <meta> CSP
-// cannot forbid framing).
-const gitHubEnabled =
-  CONFIG.github.offered && window.matchMedia("(pointer: fine)").matches && window.top === window.self;
-const gitHubFetch = (url, init) => window.fetch(url, init);
-const gitHubClient = new GitHubContentsClient(gitHubFetch, CONFIG.github);
-// The browser keeps the token (owner ruling D25): after a request succeeds,
-// Credential Management asks it to save the token (Chrome and Edge). The
-// saved token comes back through the browser's autofill on the token field
-// (D34); elsewhere the token is pasted.
-const gitHubPasswordStore =
-  typeof window.PasswordCredential === "function" && navigator.credentials
-    ? { store: (id, password) => navigator.credentials.store(new window.PasswordCredential({ id, password })) }
-    : null;
-// relative images and links of a GitHub document resolve as GitHub shows them
-/** @purity semi-pure-mutable */
-markdownRenderer.setRelativeUrlResolver((value, kind) => {
-  const link = documents.gitHub;
-  return link ? resolveRelativeUrl(link.ref, value, kind, CONFIG.github) : null;
-});
 const byId = (id) => document.getElementById(id);
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   documents,
   // Why: the save conflict modal asks before a save overwrites a file that changed on disk (INV-111).
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
-  createGitHub: (host) =>
-    new GitHubController(
-      {
-        button: byId("gitHubBtn"),
-        openDialog: byId("gitHubOpenDialog"),
-        pushDialog: byId("gitHubPushDialog"),
-        reloadDialog: byId("gitHubReloadDialog"),
-        dropDialog: byId("gitHubDropDialog"),
-        open: {
-          form: byId("gitHubOpenForm"),
-          url: byId("gitHubOpenUrl"),
-          fields: byId("gitHubOpenFields"),
-          repo: byId("gitHubOpenRepo"),
-          branch: byId("gitHubOpenBranch"),
-          path: byId("gitHubOpenPath"),
-          token: byId("gitHubOpenToken"),
-          error: byId("gitHubOpenError"),
-          submit: byId("gitHubOpenSubmit"),
-        },
-        push: {
-          form: byId("gitHubPushForm"),
-          visibility: byId("gitHubPushVisibility"),
-          repo: byId("gitHubPushRepo"),
-          branch: byId("gitHubPushBranch"),
-          path: byId("gitHubPushPath"),
-          message: byId("gitHubPushMessage"),
-          token: byId("gitHubPushToken"),
-          error: byId("gitHubPushError"),
-          submit: byId("gitHubPushSubmit"),
-        },
-        reload: {
-          form: byId("gitHubReloadForm"),
-          repo: byId("gitHubReloadRepo"),
-          target: byId("gitHubReloadTarget"),
-          token: byId("gitHubReloadToken"),
-          error: byId("gitHubReloadError"),
-          submit: byId("gitHubReloadSubmit"),
-        },
-        drop: {
-          editing: byId("gitHubDropEditing"),
-          lastCommit: byId("gitHubDropLastCommit"),
-          dropped: byId("gitHubDropDropped"),
-          notes: byId("gitHubDropNotes"),
-          keep: byId("gitHubDropKeep"),
-          stop: byId("gitHubDropStop"),
-          cancel: byId("gitHubDropCancel"),
-        },
-      },
-      gitHubClient,
-      host,
-      { ...CONFIG.github, enabled: gitHubEnabled, passwordStore: gitHubPasswordStore, isApple },
-    ),
   isApple,
   documentIndex,
   // The code editor (INV-85): colored by the code view's highlight.js

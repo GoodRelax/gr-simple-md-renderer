@@ -32,14 +32,11 @@
   "e2e/fixtures.js": {
     "kind": 6
   },
-  "e2e/gitHub.e2e.js": {
-    "kind": 15
-  },
   "e2e/guards.e2e.js": {
     "kind": 2
   },
   "e2e/help.e2e.js": {
-    "kind": 20
+    "kind": 19
   },
   "e2e/hiddenChars.e2e.js": {
     "kind": 7
@@ -188,11 +185,8 @@
   "src/__tests__/ExternalImageGate.test.js": {
     "kind": 3
   },
-  "src/__tests__/GitHubController.test.js": {
-    "kind": 10
-  },
   "src/__tests__/HelpLanguageSwitch.test.js": {
-    "kind": 18
+    "kind": 17
   },
   "src/__tests__/InlineRuns.test.js": {
     "kind": 17
@@ -320,9 +314,6 @@
   "src/__tests__/UIController.emptyEditorConfirm.test.js": {
     "kind": 6
   },
-  "src/__tests__/UIController.gitHub.test.js": {
-    "kind": 5
-  },
   "src/__tests__/UIController.handleReload.test.js": {
     "kind": 3
   },
@@ -381,7 +372,7 @@
     "kind": 5
   },
   "src/__tests__/cspPlugin.test.js": {
-    "kind": 2
+    "kind": 1
   },
   "src/__tests__/fastStartup.build.test.js": {
     "kind": 6
@@ -394,9 +385,6 @@
   },
   "src/__tests__/floatingPlacement.test.js": {
     "kind": 1
-  },
-  "src/__tests__/gitHub.test.js": {
-    "kind": 9
   },
   "src/__tests__/helpers/appStack.js": {
     "kind": 7
@@ -509,9 +497,6 @@
   "src/__tests__/wheelForwarding.test.js": {
     "kind": 5
   },
-  "src/js/base64Text.js": {
-    "kind": 5
-  },
   "src/js/boot.js": {
     "kind": 8
   },
@@ -568,7 +553,7 @@
     "kind": 27
   },
   "src/js/classes/DocumentLifecycle.js": {
-    "kind": 24
+    "kind": 19
   },
   "src/js/classes/DocumentLocation.js": {
     "kind": 1
@@ -587,18 +572,6 @@
   },
   "src/js/classes/FileRefusal.js": {
     "kind": 1
-  },
-  "src/js/classes/GitHubContentsClient.js": {
-    "kind": 10
-  },
-  "src/js/classes/GitHubController.js": {
-    "kind": 30
-  },
-  "src/js/classes/GitHubFileRef.js": {
-    "kind": 3
-  },
-  "src/js/classes/GitHubLink.js": {
-    "kind": 3
   },
   "src/js/classes/HelpLanguageSwitch.js": {
     "kind": 3
@@ -619,7 +592,7 @@
     "kind": 12
   },
   "src/js/classes/MarkdownRenderer.js": {
-    "kind": 84
+    "kind": 81
   },
   "src/js/classes/MarkdownTable.js": {
     "kind": 15
@@ -658,13 +631,13 @@
     "kind": 111
   },
   "src/js/classes/UIController.js": {
-    "kind": 217
+    "kind": 206
   },
   "src/js/codeOutline.js": {
     "kind": 40
   },
   "src/js/config.js": {
-    "kind": 118
+    "kind": 106
   },
   "src/js/earlyInput.js": {
     "kind": 10
@@ -677,9 +650,6 @@
   },
   "src/js/floatingPlacement.js": {
     "kind": 2
-  },
-  "src/js/gitHubUrl.js": {
-    "kind": 8
   },
   "src/js/hiddenCharMarks.js": {
     "kind": 7
@@ -715,7 +685,7 @@
     "kind": 4
   },
   "src/js/main.js": {
-    "kind": 20
+    "kind": 17
   },
   "src/js/sidePanels.js": {
     "kind": 3

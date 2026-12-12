@@ -120,6 +120,8 @@
 
 > v2.55 の変更 (2026-12-12、段階 F: 今の状態の変数の改名と、語「版」→「バージョン」。BOSS の判断): 仕様の 3.3 の 11-i (新。閲覧の種類のステートマシン) に合わせて、AT-VSM (新。`RendererOrchestrator.viewStateMachine.test.js`。12 の交点のすべて、書く値が 3 つの状態だけ、仕様の図と表の一致) を AT の表に足し、番号の無い族とステートマシンの交点の試験の行に加えた。今の状態の変数の改名 (`_current〜State`、getter `currentSaveOperationState`・`currentPageStartupState`、Map `_currentLibraryStateByName`) は試験の参照だけを改め、ケースは変えない。バージョンの意味の「版」を「バージョン」に改めた (33 か所。PRT-L05 の「版」は画面の文字なので残す)。頭のバージョンを 2.55 にした (v2.54 の注を足したときに 2.53 のままだった)。
 
+> v2.56 の変更 (2026-12-12、GitHub 連携のコードを外す。オーナーの裁定 D40、JGQA 問 1 = a・問 2・PT-4 の 8 番): セクション AK (PRT-AK01〜AK12) と結果の表の 12 行を外し、見出しだけを欠番として残す。AT-GH の族と `gitHub.e2e.js` の行と「AT-GH の残り」を外す。AT-SSM は 11-e の 2 つの状態 × 7 の出来事 (14 の交点) にし、09 を外す。AT-DLC-26・AT-STA-21・AT-HID-15 を外す (番号は使い回さない)。AT-HLP-26 を外し、meta の description の検査を AT-HLP-28 (新) に移す。AT-KEY-09 (`UIController.keyboard.test.js`) に、`o` を押しても画面も窓も通信も起きない 1 件を足す (`gitHub.e2e.js` が見ていた所)。AT-STA-02 (`fetch(` は DiagramCopyController の 2 だけ)・AT-STA-23 (GitHub の 2 つの欄を外す)・AT-CSP・AT-UI の説明を直す。
+
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
 ---
@@ -1326,7 +1328,7 @@
 |              | 6. `c` キーでクリア                        |
 |              | 7. `sample-data.md` を D&D                 |
 |              | 8. `sample-data-2.md` を D&D し、[Edit] でパレットを表示して、段落の編集・確定・Undo・Esc での反映・Redo を行い、すき間の点線から段落を 1 つ入れる |
-|              | 9. 上記全操作中と、セクション U〜AL (U / V / W / X / Y / Z / AA / AB / AC / AD / AE / AF / AG / AH / AI / AJ / AK / AL) を実施した後にコンソールを確認 |
+|              | 9. 上記全操作中と、セクション U〜AL (U / V / W / X / Y / Z / AA / AB / AC / AD / AE / AF / AG / AH / AI / AJ / AL) を実施した後にコンソールを確認 |
 | **期待結果** | - JavaScript エラーが表示されない          |
 |              | - CSP 違反が表示されない                   |
 |              | - 保存の段の `GRSMD save:` の行 (Info。INV-109) は、`fail` の行も含めて、エラーに数えない |
@@ -5471,244 +5473,9 @@ SC-27・INV-85〜INV-92、INV-80 (1)(5)(6)、FS-23、仕様 5.19。オーナー�
 
 ---
 
-## セクション AK: GitHub 連携 (2026-10-29)
+## セクション AK: (欠番)
 
-**2026-11-01 の正式版では GitHub 連携を出さない (オーナーの裁定 D40。2026-10-31)。** PRT-AK01〜AK11 は判定を N/A にする (beta3 の手の試験の結果は、方針の GQA の「決まったこと」にある)。正式版では PRT-AK12 だけを行う。
-
-SC-28、INV-93〜INV-100、CON-16 (仕様 5.20)。GitHub の編集のヘルプは FS-25・INV-103 (仕様 5.20.7。PRT-AK10・AK11。どちらも D40 で外した)。オーナーが PC で行う。本物の GitHub での試し (PRT-AK01〜AK04、AK08、AK09) は、本実装の後、beta3 の手で行う試験で行う (裁定 D32)。捨ててよいリポジトリと、そのリポジトリだけの fine-grained の PAT (Contents: Read and write、期限は短く) をオーナーが用意し、オーナーが操作する。Claude は PAT を入れない。
-
----
-
-### PRT-AK01: 本物の GitHub で開いて、直して、push する
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | PC の Chrome または Edge。捨ててよい公開のリポジトリの `.md` と、そのリポジトリだけの fine-grained の PAT |
-| **手順** | 1. [Open GitHub] を押し、Token の欄に PAT を貼り、ファイルの URL (`https://github.com/<owner>/<repo>/blob/<branch>/<path>`) を貼って [Open] を押す |
-|  | 2. 直す |
-|  | 3. Ctrl+S を押す |
-|  | 4. [Push to GitHub] を押し、メッセージを確かめて [Push] を押す |
-|  | 5. GitHub の画面で、そのブランチのコミットを見る |
-| **期待結果** | - 1 で、文書が開き、ボタンが押せない表示の緑の [Push to GitHub] になる |
-|  | - 2 で、[Push to GitHub] が押せるようになる |
-|  | - 3 で、手元に保存され (最初は保存の画面)、GitHub には何も送られない |
-|  | - 4 で、トーストにコミットの短い sha が出て (6 秒)、未保存の印が消え、ボタンは押せない表示に戻る |
-|  | - 5 で、4 のメッセージのコミットがあり、中身が直したとおり |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: SC-28、INV-93〜INV-96。本物の GitHub での最初の試し (D32)。自動では AT-GH-05・06 |
-
----
-
-### PRT-AK02: GitHub 側が先に変わっていたときと、手元の下書きで続ける
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | PRT-AK01 のリポジトリと PAT。GRSMD でファイルを開いている |
-| **手順** | 1. GitHub の Web で、同じファイルを直してコミットする |
-|  | 2. GRSMD で直し、push する |
-|  | 3. Ctrl+S で手元に保存する |
-|  | 4. GitHub の最新バージョンを開き直す |
-|  | 5. 3 で保存したファイルをドロップし、「連携を続けたまま置き換える」を選ぶ |
-|  | 6. push する |
-| **期待結果** | - 2 で、push しなかった旨 (409) と GitHub の文が出て、本文は直したまま残る |
-|  | - 5 で、本文が下書きになり、[Push to GitHub] が押せる |
-|  | - 6 で、コミットされる |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: INV-96 (6)、INV-97、INV-98、5.20.4。自動では AT-GH-05・06 |
-
----
-
-### PRT-AK03: 非公開のリポジトリ
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | 捨ててよい非公開のリポジトリ (相対パスの画像のある `.md`) と、そのリポジトリだけの fine-grained の PAT |
-| **手順** | 1. Token の欄を空にして開く |
-|  | 2. PAT を入れて開く |
-| **期待結果** | - 1 で、404 の文が出て、文書は変わらない |
-|  | - 2 で、開ける。相対パスの画像は見えない (`raw.githubusercontent.com` は非公開のリポジトリを見せない) |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: INV-94 (1)(5)、INV-99、5.20.4 |
-
----
-
-### PRT-AK04: 保護されたブランチへの push
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | 直接の push を許さない保護の規則を付けたブランチの `.md` |
-| **手順** | 1. 開いて直し、push する |
-| **期待結果** | - 1 で、push しなかった旨と GitHub の文が出て、本文・未保存の状態・GitHub のバージョンは変わらない |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: INV-96 (6)、OS-19。返る番号 (409 か 422 か) は未確認。どちらでも失敗の文を出す |
-
----
-
-### PRT-AK05: パスワードマネージャー
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | PC の Chrome と Edge、Firefox、Safari。PRT-AK01 のリポジトリと PAT |
-| **手順** | 1. Chrome で PAT を貼って開く |
-|  | 2. もう一度「Open GitHub」の画面を出し、Token の欄をクリックする |
-|  | 3. Edge で 1・2 を行う |
-|  | 4. Firefox と Safari で、PAT を貼って開く |
-|  | 5. goodrelax.github.io の他のページのパスワードの欄で、このトークンが候補に出るかを見る |
-|  | 6. 後片付けに、ヘルプの消し方 (D30) で、保存したトークンを消す |
-| **期待結果** | - 1 で、成功の後に Chrome が保存を申し出る |
-|  | - 2 で、候補から選ぶとトークンが入る |
-|  | - 3 で、Edge は尋ねずに保存することがある。2 は Chrome と同じ |
-|  | - 4 で、貼って使える |
-|  | - 5 は、結果を備考に書く (V-7) |
-|  | - 6 で、消せる |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: CON-16 (2)、D25・D34。偽の GitHub では 2026-10-29 に確かめた (D27・D31) |
-
----
-
-### PRT-AK06: `file://` で開く
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | ダウンロードした `GRSMD.html` を `file://` で開く (Origin が `null`) |
-| **手順** | 1. PRT-AK01 の 1〜4 を行う |
-|  | 2. パスワードマネージャーの保存と候補を見る |
-| **期待結果** | - 1 で、開けて push できるかを備考に書く |
-|  | - 2 で、パスワードマネージャーが働くかを備考に書く (V-6) |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: SC-28、CON-16 |
-
----
-
-### PRT-AK07: iPad では出さない
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | iPad の Safari。ベータ版 (grsmd-beta.html) |
-| **手順** | 1. GRSMD を開く |
-|  | 2. キーボードを付けて `o` を押す |
-|  | 3. トラックパッド付きのキーボードを付けて開き直す |
-| **期待結果** | - 1 で、[Open GitHub] が出ない |
-|  | - 2 で、何も起きない |
-|  | - 3 で、出るかどうかを備考に書く (D17 の確かめ) |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: INV-100。自動では gitHub.e2e.js (タッチの端末とフレームの中で [Open GitHub] が出ない)。実機の iPad の見え方は、この項目で見る |
-
----
-
-### PRT-AK08: 相対パスの画像とリンク
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | 公開のリポジトリの `.md` に `![](img/a.png)` と `[次](b.md)` がある |
-| **手順** | 1. GitHub から開く |
-|  | 2. 画像の代わりの表示を押して同意する |
-|  | 3. 直して未保存にし、リンクを押す |
-| **期待結果** | - 1 で、画像はクリックで読む代わりの表示になり、ホストは `raw.githubusercontent.com`。リンクの行き先は `github.com` のそのファイルのページ |
-|  | - 2 で、画像が出る |
-|  | - 3 で、未保存の確認が出る |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: INV-99、INV-19 (D21)。自動では AT-GH-02 |
-
----
-
-### PRT-AK09: ベータ版で行う
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | PC。ベータ版 (`grsmd-beta.html`) |
-| **手順** | 1. PRT-AK01 を行う |
-| **期待結果** | - 1 で、PRT-AK01 と同じ |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: SC-28 |
-
----
-
-### PRT-AK10: ヘルプだけを見て GitHub 連携を使う
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | PC の Chrome と Edge。ベータ版 (`grsmd-beta.html`)。PRT-AK01 の捨ててよいリポジトリ。PAT はまだ作っていない |
-| **手順** | 1. [?] を押し、ダウンロードの枠の下の「How to Edit and Commit Files on GitHub」/「GitHubのファイルを編集しコミットする方法」を押す |
-|  | 2. 層の手順と図の番号 (1〜19) だけを見て、トークンを作り、ファイルを開き、直して push する |
-|  | 3. 層の「保存したトークンを消す」/「Delete a saved token」に従って、Chrome と Edge で保存したトークンを消す |
-|  | 4. Esc を 2 回押す |
-|  | 5. [Dark] にして、もう一度層を開く |
-| **期待結果** | - 1 で、ヘルプの上に層が、ヘルプと同じ言語で、先頭から開く。冒頭にいつの GitHub の画面かが年と月まで書いてある |
-|  | - 2 で、図の番号の順に押していけば push まで済む。GitHub の画面が図と違う所 (月・ボタンの名前・保存の吹き出しの見た目) を備考に書く (GHH-1・GHH-4) |
-|  | - 3 で、消せる。英 "(TBD)"・日「（仮）」の付いたメニューの名前が実機と合うかを備考に書く (合えば印を外す。GHH-8) |
-|  | - 4 で、1 回目に層だけが閉じてフォーカスが入口へ、2 回目にヘルプが閉じてフォーカスが [?] へ戻る |
-|  | - 5 で、図も暗い配色になり、文字と線が読める |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: FS-25、INV-103、SC-28。ヘルプが先で、オーナーはヘルプだけを見て使う (使い勝手の試しを兼ねる。GHH-5)。自動の試験 (AT-HLP-15〜18) は D40 で外した |
-
----
-
-### PRT-AK11: iPad ではヘルプの入口も出さない
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | iPad の Safari。ベータ版 (`grsmd-beta.html`) |
-| **手順** | 1. [?] を押す |
-|  | 2. Japanese を押す |
-| **期待結果** | - 1 で、ダウンロードの枠の下に GitHub の編集のヘルプの入口が無い |
-|  | - 2 で、日本語の本文にも無い |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: FS-25、INV-103 (3)、INV-100。自動の試験 (AT-HLP-19) は D40 で外した |
-
----
-
-### PRT-AK12: 正式版では GitHub 連携を出さない
-
-| 項目 | 詳細 |
-| --- | --- |
-| **前提条件** | PC の Chrome と Edge (マウスかトラックパッド)。正式版のビルド (`docs/index.html`) |
-| **手順** | 1. GRSMD を開き、テキストを貼って表示する |
-|  | 2. プレビューをクリックしてから `o` を押す |
-|  | 3. [?] を押し、English と Japanese の両方で本文を見て、「More Details」/「詳しい使い方」も開いて見る |
-|  | 4. 開発者ツールで `<meta http-equiv="Content-Security-Policy">` の `connect-src` を見る |
-| **期待結果** | - 1 で、上部バーに [Open GitHub] が無く、キーのヒントに `[O] GitHub;` が無い |
-|  | - 2 で、何も起きない (画面が出ない) |
-|  | - 3 で、どちらの言語にも、`[Open GitHub]` の行・GitHub 連携の行・GitHub の編集のヘルプの入口が無い |
-|  | - 4 で、`connect-src` は PlantUML のサーバー (`https://www.plantuml.com`) だけで、`api.github.com` が無い |
-
-| 結果 | Pass / Fail / N/A |
-| --- | --- |
-| 判定 | |
-| 備考 | 要求: SC-28、INV-100、INV-103、INV-20、CON-12、FS-24「正式版 (D40)」。自動では gitHub.e2e.js (PRT-AK12 (1)〜(4))、AT-HLP-26、AT-STA-21、AT-CSP-01 |
+**2026-12-12 に外した (オーナーの裁定 D40、JGQA PT-4)。** PRT-AK01〜AK12 は番号を使い回さない。
 
 ---
 
@@ -6027,9 +5794,9 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-FA | `MarkdownFileAccess` (09: 保存のダイアログの `id` と `startIn`、覚えるファイル。10: コードのファイルの種類 (空の配列なら出さない)。11: バイト列と種類のダウンロード。12〜16: 保存のログ (12: Save as の 4 行と押下からの時間、`startIn`、13: 保存のダイアログの `AbortError` と同期の例外、14: 上書きの権限の行 (`granted`・ほかの状態・例外、`requestPermission` の無いハンドル)、15: 書き込みの失敗の段と、message の名前・パスの置き換え、16: 既定は `console.info` だけで、ストレージと画面に何も残さない、17: ログが投げても、トレースを作れなくても、保存は成功する、18: 新しい開始が、書かずに終わった保存のトレースを置き換える、19: ログから除く名前と、悪い引数は今までどおり reject (15 に close の段の失敗の行も足した)。レビュー 1 回目の指摘 1・3・4・7) (20: `getFile` はハンドルの `File` を返し、`NotFoundError` を通す。`readFile` は全部のバイト列 `bytes` も返す。INV-111) | INV-24〜26、INV-79、INV-90、INV-109、CON-13、CON-14 | MarkdownFileAccess.test.js | 01〜20 |
 | AT-STR | `SaveTrace` (保存のログの行。01: R5 の例の行、ok の行、権限の状態、02: 保存のダイアログを使わない上書きの `-`、name と message の無いエラー、03: user agent からのブラウザの名とバージョン (Edge・Chrome・Opera・Firefox・Safari・iOS の Chrome・Android の Edge)、04: ヘルプのバージョンの日付、05: 拡張子だけの種類、06: message の名前・パス・制御文字・`"`・ASCII の外の字・200 字、07: 後で足した選んだファイルの名前、08: 既定の書き出しは `console.info`、09: 行を作るか出す間の例外は捨て、`silent()` は何も書かない。06 は、空白・引用符を含むパス・UNC・`file:`・相対のパス・`~` を含む message が `<hidden>` になることも見る) | INV-109 | SaveTrace.test.js | 01〜09 |
 | AT-SAVE | `SaveDocument` / `SaveDocumentAs` (21: 保存のダイアログの `AbortError` の `downloadOffer` (その保存の `toFileText`、BOM と CRLF を保つ)、22: 保存先の無い Save の既定の名前、上書きの No と権限の `AbortError` には付けない) (23: 中身が変わっていれば窓、[Cancel] で書かず基準を保つ、24: [Overwrite] で書き、書いたバイト列が新しい基準、25: 時刻だけの変化は聞かずに書く、26: 続けての保存は聞かない (書いた後の時刻が読めなくても)、27: ファイルが無ければ `saveNotFound`、読めなければ `unreadable` の窓、28: Save as は比べずに書き、書いたバイト列を基準にする。INV-111) | INV-24〜26、INV-33、INV-39、INV-108 | SaveDocument.test.js | 01〜28 |
-| AT-SSM | 11-e 保存と push の処理のステートマシン (09: `pushing` の間は文書の置き換えを断り (INV-54)、Save / Save as を無視する) | 11-e、INV-54、INV-96 (4) | UIController.save.test.js | 01〜09 (01 と 02 は 1 つの試験) |
-| AT-DLC | `DocumentLifecycle` (23: ドロップした `.md` を次の保存のダイアログのために覚える (INV-79)。UI を介さない。5.14.11 の行、文書 ID、Reload の読み込みと読む間の変化 (`reloadTarget` / `readFile` / `isStale`。08: `readFile` は中身を読む前の確かめ `check` をそのまま渡す (INV-18 (8)))、保存の順と結果) (25: `openFile`・`reload` は基準のバイト列を作り、`diskTarget()` はそのハンドルと基準、26: GitHub の文書の Reload と push は手元の基準を保ち、GitHub の文書は `diskTarget()` が null、27: ハンドルか基準の無い文書と保存中は `diskTarget()` が null。INV-111、INV-112) | 5.14.11、11-e、INV-33、INV-54、INV-55、INV-56、INV-79、INV-108 (20・24。20: `downloadOffer` を結果に渡す、24: 上書きの No は渡さない) | DocumentLifecycle.test.js | 01〜27 |
-| AT-UI | `UIController` (結線、未保存、文書の置き換えの順序、同期、パレットのボタン、リンクのボタン。14: Clear (確認、初期状態、OS の配色の `applySystemTheme`)、38: 何も保存しない。70: 大きな本文は確定のたびに `#editor` へ書かず、フォーカス・ドラッグ・保存・描画のときに書く、71: 空の `#editor` を空でない文書へ取り込む前の確認、72: コードビューの #fileInfo の文字、73: キーヒントをスクロール・指の移動・クリック・キーで消し、見張りを外す、74: ドロップしたファイルの振り分け (`.md`・`.markdown`、コードビュー、表に無いファイル (`notAllowed`)、読み解いた文字の U+0000 (ダイアログと確認の前)、5 MB。2026-10-30)) | INV-04 (38)、INV-12・INV-13 (14)、INV-21、INV-22、INV-31、INV-33、INV-45、INV-47、INV-50、INV-52、INV-54〜56、INV-69、FS-03 (72)、FS-03・5.7 (73)、INV-11・INV-17・INV-18・INV-89 (8) (74)、INV-85〜INV-92 (34、75〜106)、INV-108 (65、107〜110)、INV-110 (111) | UIController.document.test.js、UIController.crossUnit.test.js、UIController.editMode.test.js、UIController.save.test.js (65、107、108、110 など)、UIController.palette.test.js、UIController.link.test.js、UIController.handleRender.test.js、UIController.setupFileDrop.test.js、UIController.math.test.js、UIController.editorDeferredSync.test.js (70)、UIController.emptyEditorConfirm.test.js (71)、UIController.formatFileInfo.test.js (72)、UIController.showKeyHint.test.js (73)、UIController.setupFileDrop.test.js (74)、UIController.codeEdit.test.js (75〜83、109)、UIController.formatFileInfo.test.js (84)、UIController.codeEditor.test.js (85〜106)、UIController.imageReload.test.js (111) | 01〜111 (25 は欠番。41 は AT.1 の注。36a〜36j・37a は AT.1 の枝番。68: 行内の数式のボタン (大きなブロックでは無効で、位置を字句解析しない)、69: 数式ボックスのボタン (6 ブロック、何も開かない、Undo 1 回と Redo、最後に開いたブロック、空の文書の空のブロックと、すき間の編集欄)。34: コードの文書の部品が無い構成のコードビュー ([Edit] は無効)。75〜84: コードの文書の結線 (開くダイアログ・ファイル情報の文字コードと改行・未保存・Reload・保存中・Save as・`.md` の開き直し)。85〜98: コード編集モード (パレット・Undo・保存・Esc の順・折りたたみのキー (Mac)・`p`・目次・検索、98: Redo と Find のボタン)。99〜106: レビュー 1 回目の直し (99: Reload が確認の後 (コード編集モードが終わった後) に失敗したとき表示を描き直す、100: 打つ間の未保存の印、101: Mac のキーのヒント、102: UTF-16 の BOM の知らない拡張子、103: 押し続けた折りたたみのキーと IME、104: 編集欄の中の `e` / `p`、105: 主 + Shift + S、106: 打つのが止まったときの目次)。SC-27。65・107〜109: 保存のダイアログの `AbortError` (65: "Not saved." と [Download] のトースト、107: [Download] でダウンロードして `downloadStarted`、未保存のまま、108: 上書きの No では何も出さない、109: コードの文書、110: トーストの中の押下は、開いたブロックを確定しない。INV-108。111: [Reload] の画像の印 (本文・`#editor`・保存の中身に入らない、テーマの切り替えと確定で保つ、2 回目の Reload で新しい印、Reload の後の同意でも付く、別の `.md`・Clear・ペーストで消す、GitHub の文書の Reload、ブロック編集欄の原文に入らない、表のセルの画像は別のセルの確定で印を保ち、画像のセルの原文・表の原文に入らない。INV-110)) |
+| AT-SSM | 11-e 保存の処理のステートマシン (09 は 2026-12-12 に `pushing` と一緒に外した。番号は使い回さない) | 11-e、INV-54 | UIController.save.test.js | 01〜08 (01 と 02 は 1 つの試験) |
+| AT-DLC | `DocumentLifecycle` (23: ドロップした `.md` を次の保存のダイアログのために覚える (INV-79)。UI を介さない。5.14.11 の行、文書 ID、Reload の読み込みと読む間の変化 (`reloadTarget` / `readFile` / `isStale`。08: `readFile` は中身を読む前の確かめ `check` をそのまま渡す (INV-18 (8)))、保存の順と結果) (25: `openFile`・`reload` は基準のバイト列を作り、`diskTarget()` はそのハンドルと基準、26: 2026-12-12 に外した (番号は使い回さない)、27: ハンドルか基準の無い文書と保存中は `diskTarget()` が null。INV-111、INV-112) | 5.14.11、11-e、INV-33、INV-54、INV-55、INV-56、INV-79、INV-108 (20・24。20: `downloadOffer` を結果に渡す、24: 上書きの No は渡さない) | DocumentLifecycle.test.js | 01〜27 |
+| AT-UI | `UIController` (結線、未保存、文書の置き換えの順序、同期、パレットのボタン、リンクのボタン。14: Clear (確認、初期状態、OS の配色の `applySystemTheme`)、38: 何も保存しない。70: 大きな本文は確定のたびに `#editor` へ書かず、フォーカス・ドラッグ・保存・描画のときに書く、71: 空の `#editor` を空でない文書へ取り込む前の確認、72: コードビューの #fileInfo の文字、73: キーヒントをスクロール・指の移動・クリック・キーで消し、見張りを外す、74: ドロップしたファイルの振り分け (`.md`・`.markdown`、コードビュー、表に無いファイル (`notAllowed`)、読み解いた文字の U+0000 (ダイアログと確認の前)、5 MB。2026-10-30)) | INV-04 (38)、INV-12・INV-13 (14)、INV-21、INV-22、INV-31、INV-33、INV-45、INV-47、INV-50、INV-52、INV-54〜56、INV-69、FS-03 (72)、FS-03・5.7 (73)、INV-11・INV-17・INV-18・INV-89 (8) (74)、INV-85〜INV-92 (34、75〜106)、INV-108 (65、107〜110)、INV-110 (111) | UIController.document.test.js、UIController.crossUnit.test.js、UIController.editMode.test.js、UIController.save.test.js (65、107、108、110 など)、UIController.palette.test.js、UIController.link.test.js、UIController.handleRender.test.js、UIController.setupFileDrop.test.js、UIController.math.test.js、UIController.editorDeferredSync.test.js (70)、UIController.emptyEditorConfirm.test.js (71)、UIController.formatFileInfo.test.js (72)、UIController.showKeyHint.test.js (73)、UIController.setupFileDrop.test.js (74)、UIController.codeEdit.test.js (75〜83、109)、UIController.formatFileInfo.test.js (84)、UIController.codeEditor.test.js (85〜106)、UIController.imageReload.test.js (111) | 01〜111 (25 は欠番。41 は AT.1 の注。36a〜36j・37a は AT.1 の枝番。68: 行内の数式のボタン (大きなブロックでは無効で、位置を字句解析しない)、69: 数式ボックスのボタン (6 ブロック、何も開かない、Undo 1 回と Redo、最後に開いたブロック、空の文書の空のブロックと、すき間の編集欄)。34: コードの文書の部品が無い構成のコードビュー ([Edit] は無効)。75〜84: コードの文書の結線 (開くダイアログ・ファイル情報の文字コードと改行・未保存・Reload・保存中・Save as・`.md` の開き直し)。85〜98: コード編集モード (パレット・Undo・保存・Esc の順・折りたたみのキー (Mac)・`p`・目次・検索、98: Redo と Find のボタン)。99〜106: レビュー 1 回目の直し (99: Reload が確認の後 (コード編集モードが終わった後) に失敗したとき表示を描き直す、100: 打つ間の未保存の印、101: Mac のキーのヒント、102: UTF-16 の BOM の知らない拡張子、103: 押し続けた折りたたみのキーと IME、104: 編集欄の中の `e` / `p`、105: 主 + Shift + S、106: 打つのが止まったときの目次)。SC-27。65・107〜109: 保存のダイアログの `AbortError` (65: "Not saved." と [Download] のトースト、107: [Download] でダウンロードして `downloadStarted`、未保存のまま、108: 上書きの No では何も出さない、109: コードの文書、110: トーストの中の押下は、開いたブロックを確定しない。INV-108。111: [Reload] の画像の印 (本文・`#editor`・保存の中身に入らない、テーマの切り替えと確定で保つ、2 回目の Reload で新しい印、Reload の後の同意でも付く、別の `.md`・Clear・ペーストで消す、ブロック編集欄の原文に入らない、表のセルの画像は別のセルの確定で印を保ち、画像のセルの原文・表の原文に入らない。INV-110)) |
 | AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索の箱などの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)) | INV-13 (09)、INV-14、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (02) | UIController.shortcuts.test.js、UIController.keyboard.test.js (09) | 01〜09 |
 | AT-DBL | 編集モードでないときのダブルクリック (裁定 AQ3: 08: タッチと空の pointerType のダブルタップでは編集を始めない、13: タッチのダブルタップの後のブラウザの dblclick では何も開かない、15: タッチの押下の後でもマウスのダブルクリックは開く (最後の押下で決める)、16: タッチで [Edit] の後のブロックのタップで開く、17: 初期状態で `#editor` が空のとき、タッチのダブルタップで空の文書を始めない。ペンはタッチと同じ (裁定 AQ13): 18: ペンのダブルタップで編集を始めず、[Edit] の後のペンのタップで開く、19: 初期状態でペンのダブルタップで空の文書を始めない) | INV-29 (16)、INV-31、INV-57 | UIController.doubleClick.test.js | 01〜19 |
 | AT-PAN | `DiagramPanController` (図のパンの終わり 01〜03、始まりは閾値を超えたとき (5px ちょうどでは始まらない。`utils.isPastActivation`) 04)。04 の閾値の決まりそのもの (INV-29・INV-68・INV-74 (2)・3.5 の図のパンに共通) は utils.test.js の `isPastActivation` の試験。05: パンを作るのは `pointer: fine` かつ `any-pointer: coarse` でないときだけ、ズームとコピーは `pointer: fine` のとき (`utils.diagramControllersFor`。`main.js` が使う) | INV-16 (05)、INV-16b (05)、FS-09、INV-29、INV-68、INV-74 | DiagramPanController.test.js、utils.test.js (`isPastActivation`、05) | 01〜05 |
@@ -6044,15 +5811,15 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-SRCSET | `srcset.js` の `srcsetCandidates` (01: URL の中のコンマは URL に残る (`https://h/a,b.png 1x`)、02: 候補は記述子の後のコンマか URL の末尾のコンマで終わる、03: コンマを含む `data:` の URL は 1 つ、括弧の中のコンマは記述子に残る、04: 空と、空白とコンマだけの値は候補を持たない、05: 括弧は最初の `)` で閉じ、その後のコンマで候補が終わる (`data:` と `blob:` の細工した形)、06: 分けるのは ASCII の空白だけで、U+00A0 と U+3000 は URL に入る) | INV-19、INV-110 (4) | srcset.test.js | 01〜06 |
 | AT-MMD | `MermaidRenderer.initializeMermaid` (ラベルの画像を落とす、init の指示で設定を変えられない、テーマの対応) | CON-12 | MermaidRenderer.test.js | 01 |
 | AT-DCC | `DiagramCopyController` (01: コピーのバーは足された図の入れ物だけに付ける。プレビュー全体を探し直さず、2 つ目のバーを付けない。02: 許した PlantUML の図の Copy SVG / PNG は、その図の `/svg/` と `/png/` を取りに行き、確認を出さない (INV-02 の唯一の例外)) | FS-09、INV-02 (02) | DiagramCopyController.observer.test.js | 01〜02 |
-| AT-CSP | CSP のビルドのプラグイン (script の hash、meta の置き場所、`<script src>` があればビルドを失敗させる、指示の値。`connect-src` は PlantUML のサーバーだけで、`api.github.com` が無い (D40)) | INV-20、INV-06、INV-07 | cspPlugin.test.js | 01 |
+| AT-CSP | CSP のビルドのプラグイン (script の hash、meta の置き場所、`<script src>` があればビルドを失敗させる、指示の値。`connect-src` は PlantUML のサーバーだけ) | INV-20、INV-06、INV-07 | cspPlugin.test.js | 01 |
 | AT-CFG | `CONFIG.edit` と文言 (01: 合意した値。グリップのダブルタップの `paletteDoubleTapMs` (INV-68) はあり、プレビューのダブルタップの値は無い (AQ3)。05: `keyHints.markdown` と `keyHints.code` の `[E] Edit;`、`code` の `[I] Index;`・`[P] Commands;`・折りたたみのキー。SC-27。Mac の `keyHints.codeApple` は AT-UI-101。10: 初期画面の 4 行が同じ長さで、3 行目が表にある種類のファイル ("Drop a text/code file" と "known types"。INV-18)、4 行目が編集の始め方 ("touch or pen: [Edit], tap")。裁定 AQ4・AQ13。11: ファイルのドロップの設定 (5 MB と文言)、12: `EXT_TO_HLJS` (生成した `FILE_TYPES` から作る)、13: `BINARY_EXTENSIONS` が無く、`markdownExtensions` と `EXT_TO_HLJS` が `FILE_TYPES` から作られる (D29、AQ9。中の `it` は AT-FT-04)、14: `FILE_SYSTEM_HANDLE_SUPPORTED`、15: INV-108 のトーストの文言と出す時間) | 5.2、CON-06、INV-92 (4) (05)、FS-16 (10)、INV-11・INV-18・CON-08 (11)、INV-18・INV-102・5.3 (12)、INV-18・INV-102・5.4 (13)、INV-15 (14)、INV-108 (15) | config.edit.test.js、UIController.editMode.test.js、config.test.js (09〜14) | 01〜15 |
 | AT-TC | 文字色の span の安全 | INV-66 | security.textColor.test.js | 01〜02 |
 | AT-THM | 配色 (Primer) と印刷の色、highlight.js のテーマの CSS を読まないこと。01・02 に上部バーのボタン (R6。フォーカスの輪を含む) と編集中の [Edit] (R1) の色、21: 上部バーのボタンの形 (角の丸み 6px、`appearance: none`。[?] は今のまま。R6)、22: 表のセルは縦の上寄せで、横の寄せは決めない (TVA1)、23: コードの色分けの規則は太字と斜体を持たない (問 M8)、24: 本文 `#preview` の行間は 1.6 を 1 か所だけ書き、`body` は書かず、コードビューなどは今の値 (問 L1) | 5.8.1、5.8.2、5.15.2、5.1 | themeColors.test.js、hljsThemePlugin.test.js | 01〜24 |
-| AT-STA | `src/js` と `src/css` の静的な検査 (01: ストレージの API を使わない。03 (b): `src/index.html` の日本語のヘルプの外は ASCII。コードの編集の新しいファイルも対象で、`CodeDocument`・`textEncoding.js`・`indentText.js`・`jsonFold.js`・`codeOutline.js`・`CodeEditHistory` は Entity の検査 (05) の対象。20: 試験のファイル (`src/__tests__` と `e2e` の `.js`) も ASCII だけ (G5。レビュー 1 回目の L9、調整役の裁定 Q6)。21: `CONFIG.github.offered` が偽で、`main.js` の `gitHubEnabled` を止める (D40)。22: 上部バーの [Light] と [Dark]。23: `src/index.html` の文を打つ欄のスペル検査を切る (CON-17)) | CON-06、CON-13、CON-14、CON-15、INV-04 (01)、INV-20、INV-53、INV-55、INV-62、INV-70、OS-13、G5、INV-100・D40 (21)、CON-17 (23) | staticChecks.test.js、MarkdownRenderer.purifyConfig.test.js (13) | 01〜23 |
+| AT-STA | `src/js` と `src/css` の静的な検査 (01: ストレージの API を使わない。03 (b): `src/index.html` の日本語のヘルプの外は ASCII。コードの編集の新しいファイルも対象で、`CodeDocument`・`textEncoding.js`・`indentText.js`・`jsonFold.js`・`codeOutline.js`・`CodeEditHistory` は Entity の検査 (05) の対象。20: 試験のファイル (`src/__tests__` と `e2e` の `.js`) も ASCII だけ (G5。レビュー 1 回目の L9、調整役の裁定 Q6)。21: 2026-12-12 に外した (番号は使い回さない)。22: 上部バーの [Light] と [Dark]。23: `src/index.html` の文を打つ欄のスペル検査を切る (CON-17)) | CON-06、CON-13、CON-14、CON-15、INV-04 (01)、INV-20、INV-53、INV-55、INV-62、INV-70、OS-13、G5、CON-17 (23) | staticChecks.test.js、MarkdownRenderer.purifyConfig.test.js (13) | 01〜23 |
 | AT-PUR | `@purity` の検査 (01: `src/js` の全関数の付与率 100%、02: 検査の自己試験、03: 値を語として丸ごと比べる。`semi-pure-immutable`・`semi-pure-mutable` は通り、改名前の 2 つの値・`semi-pure-ab`・`semi-pure-`・`semi-pure-immutable-x` は落ちる、04: git が追跡するテキストのファイルに改名前の値が 0 件 (除外: AT-PUR-03 の表。自己試験: 表の後の旧値を本当の行の番号で報告する)) | CON-15、5.16.2 | purityTags.test.js | 01〜04 |
 | AT-CMT | R3 コメントの lint (01: 種類で始まる (JSDoc の型のタグと `@purity` を種類に数え、タグの後に字か `-` が続く語を数えない。道具の指示 `@vitest-environment` の行を外し、残りの行を判じる。中身の無いコメントは違反にしない)、02: ASCII (英語の近似)、03: `Spec` は ID (接頭辞 INV・CON・SC・FS・OS・AT・PRT) か節の番号を 1 つ以上引き、どれも 3 つの仕様に在る (`UTF-8` などの語は ID に数えない。AT の ID は、族がこの表に在れば在ると見る)、04: `Summary` は 3 文以下で、2 文以上なら `Temporary` を持つ、05: `Temporary` は `Until:` を持つ、06: `src/js` の `@purity` (AT-PUR-01 の検査)、07: 文字列・テンプレート・正規表現・先頭の `#!` の行の外のコメントを取り出し、隣の行の `//` を 1 本にまとめる、08: ratchet の関数 (増えと減りを落とす。`update` は数を下げるだけで、JSON が無いと断る。`create` は JSON が無いときだけ今の数を書く)、09: `src`・`tools`・`e2e` の `.js`・`.mjs` (`src/js/fileTypes.js` を除く) で、項目ごとの違反の数が ratchet の数の JSON と同じ) | R3 コメント（種類）・（Spec）・（Summary）・（Temporary）、R7 `@purity` タグ、5.16.3 | commentKinds.test.js | 01〜09 |
 | AT-PERF | 性能と計算量の上限 (11: 1 MB の文書の 30 件の Undo の記録のメモリ、12: 1 MB の範囲の削除の時間、13: 範囲の削除の Undo の記録のメモリ、14: 目次を出したままの確定・Undo の後の作り直しの時間。jsdom に大きな文書が残ると遅くなるので別のファイル) | INV-42、INV-48、INV-51、INV-74、INV-77 | performance.inplaceEdit.test.js、performance.index.test.js | 01〜14 |
-| AT-HLP | ヘルプ: 言語のトグル (`HelpLanguageSwitch`)、ヘルプの HTML (節の並びと数、ダウンロードのリンク、バージョンの置き場所、閉じるボタン、新しい名前)、モーダルを開いている間のキーと Esc、本物の × (AT-HLP-09)、開くときと閉じるときのフォーカス (AT-HLP-10)、Tab / Shift+Tab をモーダルの中で回す (AT-HLP-11)、閉じ方によらず `onHide` を呼ぶ (AT-HLP-13。INV-89 のダイアログ) (`ModalController`)、「Details」/「詳細」の [Edit] の行の次の編集の始め方の行と初期画面の 4 行目 (AT-HLP-12。e2e の help.e2e.js。オーナーの裁定 AQ4)、「Details」/「詳細」のコードビューの行の 200 KB 以上のファイルの 1 文 (AT-HLP-14。英日。NE-32・NE-33)、「Details」/「詳細」の [Save] の行 (英日。Ctrl+V があり、起動役の名が無い。AT-HLP-20。PL-23)。2026-10-31 (HT-1〜HT-4) から、12・14・20 の細かい行は詳しい使い方の窓 (`guideModal`) の中で確かめる。15〜19 (GitHub の編集のヘルプの層) は D40 で外した (番号は使い回さない)。短いヘルプ: 基本的な使い方の 4 行、ボタンとキーの 11 行と最後の入口のボタン、プライバシーの 5 行と送り先の名、ライセンスだけが閉じた `<details>` で見出しが `<summary>` (AT-HLP-21)、窓の題名の行・英日の本文・3 つの節 (英日で同じ数の行)・前の細かい文・リンクと画像と図が無いこと (AT-HLP-22)、窓がヘルプの上に開いている間は窓だけがキーを受け、Esc の 1 回目で窓 (フォーカスは入口)、2 回目でヘルプ (フォーカスは [?]) が閉じる (AT-HLP-23。`ModalController`)、入口で窓がヘルプの言語で先頭から開き、Esc の 2 段、タッチの端末でも入口が出て開く (AT-HLP-24。e2e)、ライセンスの見出しのクリックと Enter で開き、ヘルプは開いたまま (AT-HLP-25。e2e)、GitHub の編集のヘルプの層・入口・図が無く、ヘルプと窓の英日の本文に GitHub 連携の文が無く、meta の description が GitHub への送信を書かない (AT-HLP-26。D40。e2e の gitHub.e2e.js でも PC で見る) | SC-16、FS-10、CON-03、CON-12、INV-89 (13)、INV-85・NE-32 (14)、5.1、5.11、INV-57 (12)、INV-29 (12)、INV-105 (20)、INV-75 (21・25)、HT-1・HT-3・HT-4 (21〜25)、INV-103・D40 (26) | HelpLanguageSwitch.test.js、ModalController.test.js、`e2e/help.e2e.js` (12・24・25)、`e2e/gitHub.e2e.js` (26) | 01〜14、20〜26 |
+| AT-HLP | ヘルプ: 言語のトグル (`HelpLanguageSwitch`)、ヘルプの HTML (節の並びと数、ダウンロードのリンク、バージョンの置き場所、閉じるボタン、新しい名前)、モーダルを開いている間のキーと Esc、本物の × (AT-HLP-09)、開くときと閉じるときのフォーカス (AT-HLP-10)、Tab / Shift+Tab をモーダルの中で回す (AT-HLP-11)、閉じ方によらず `onHide` を呼ぶ (AT-HLP-13。INV-89 のダイアログ) (`ModalController`)、「Details」/「詳細」の [Edit] の行の次の編集の始め方の行と初期画面の 4 行目 (AT-HLP-12。e2e の help.e2e.js。オーナーの裁定 AQ4)、「Details」/「詳細」のコードビューの行の 200 KB 以上のファイルの 1 文 (AT-HLP-14。英日。NE-32・NE-33)、「Details」/「詳細」の [Save] の行 (英日。Ctrl+V があり、起動役の名が無い。AT-HLP-20。PL-23)。2026-10-31 (HT-1〜HT-4) から、12・14・20 の細かい行は詳しい使い方の窓 (`guideModal`) の中で確かめる。15・16・18・19 (GitHub の編集のヘルプの層) は D40 で外した (番号は使い回さない。17 は重なったモーダルの試験として `ModalController.test.js` に残る)。短いヘルプ: 基本的な使い方の 4 行、ボタンとキーの 11 行と最後の入口のボタン、プライバシーの 5 行と送り先の名、ライセンスだけが閉じた `<details>` で見出しが `<summary>` (AT-HLP-21)、窓の題名の行・英日の本文・3 つの節 (英日で同じ数の行)・前の細かい文・リンクと画像と図が無いこと (AT-HLP-22)、窓がヘルプの上に開いている間は窓だけがキーを受け、Esc の 1 回目で窓 (フォーカスは入口)、2 回目でヘルプ (フォーカスは [?]) が閉じる (AT-HLP-23。`ModalController`)、入口で窓がヘルプの言語で先頭から開き、Esc の 2 段、タッチの端末でも入口が出て開く (AT-HLP-24。e2e)、ライセンスの見出しのクリックと Enter で開き、ヘルプは開いたまま (AT-HLP-25。e2e)、詳しい使い方の窓で、保存の前の確かめの行が [Save] の行のすぐ後に英日 1 行ずつある (AT-HLP-27。INV-111、JGQA F7)、meta の description が、PlantUML と外部の画像を許したときのほかは何も送らないと書く (AT-HLP-28。2026-12-12)。26 (GitHub の編集のヘルプの層と文が無いこと) は 2026-12-12 に外した (番号は使い回さない) | SC-16、FS-10、CON-03、CON-12、INV-89 (13)、INV-85・NE-32 (14)、5.1、5.11、INV-57 (12)、INV-29 (12)、INV-105 (20)、INV-75 (21・25)、HT-1・HT-3・HT-4 (21〜25)、INV-111 (27)、CON-12 (28) | HelpLanguageSwitch.test.js、ModalController.test.js、`e2e/help.e2e.js` (12・24・25) | 01〜14、17、20〜25、27、28 |
 | AT-VER | バージョンの規則 (仕様 1.7): バージョンを持つもののそろい、ビルドの書き込み (M1)、形の変換、規則の置き場所、`build:release` | 1.7 | versions.test.js | 01〜05 |
 | AT-FAST | 高速起動: ライブラリの読み込み (`LibraryLoader`)、受け口 (`boot.js`)、届く前の表示と描き直し、待つレンダラー、配布ファイルの並びと CSP、実際のビルド (30: 単一ファイルの並びでないものは失敗、38: 外部の import の検査はライブラリのコードも見る)、早い入力の受け継ぎ。25・26・47・48・52・56・57 はオーナーの裁定 AQ7 で改めた (PlantUML は 4 つのライブラリが決まるのを待つ。前の送り直し `"repeat"` は無い)。58: 11-g のガード `isShownWithout` の問い合わせ (数式・コードの色・Mermaid の枠) が、届く前の表示がある間は真で、ライブラリが動いた後は偽。文書が自分で書いた枠は数えない。59: コードビューの highlight.js の待ちが 2 つ重なっても、先に終わった方が待ちを消さない、60・61: 受け口の `arrive` は、読み込みの途中でページが足した要素 (mermaid のツールチップ) を飛ばして最初の `<script>` を候補にし、前の別の塊は代わりにしない | INV-81、INV-20、INV-06 (30)、INV-07 (38)、INV-02 (52・56・57)、INV-81 (2) (60・61) | LibraryLoader.test.js、fastStartup.render.test.js、fastStartup.build.test.js、UIController.earlyInput.test.js | 01〜61 |
 | AT-LSM | 起動とライブラリのステートマシン (仕様 11-g): ライブラリの表のすべての交点 (6 × 4 = 24、ガードの枝で 25。02)、ページの表のすべての交点 (6 × 4 = 24、2 つのガードの枝で 26。07。`earlyInputArrived` の行は受け口 `installBoot` で確かめる)、表の大きさ (01・06)、はじめの状態の 3 つの枝 (04)、仕様の 2 つの図と表の一致 (05・08)、answering に入るのが 1 回だけ (03・09)、開発サーバー (10)、解析の終わり (11)。描画の側の処理が投げても、ライブラリの表の処理は続き、ページは決まる (20。レビューの L3)、解析の後に作った LibraryLoader はすぐ `parsingEnded` を送る (21。L4)、中核は `earlyInputArrived` を受けない (22。L5)。PlantUML: 4 つのライブラリが決まる前は確認も送信も無く、決まったら描画の列の中で 1 回だけ確認し、確定の図は [Render]、読んでいる位置を保つ (12)、Cancel (13)、エンコーダーが動かない (14)、4 つが決まる前の Clear・別の文書 (15。レビュー 2 回目の N5)、始めから settled で送り直しが無い (16)、e2e で決まる前に確認が無く後に 1 回 (17)、KaTeX が最後に動き、その描き直しが answering の間に待ちの枠の段より先に動いても、確認は 1 回で全部の図に答える (18。OK で全部を送る。19: Cancel で全部が「not sent」)、全体の描画の途中で 4 つが決まっても、その描画と KaTeX の描き直しで確認は 1 回 (23。L1)、決まった時に編集欄が開いていた図は、閉じた時に [Render] (24。M2)、決まった時に待ちの枠が無くても answering から settled に移り、後の図は確認が 1 回出て送られる (25。レビュー 2 回目の N4) | INV-81 (2)(3)(4)、INV-02、INV-03 (13・19)、INV-23 (12・13・24)、オーナーの裁定 AQ2・AQ7、G6 (18・19・23) | LibraryLoader.stateMachine.test.js (01〜11、20〜22)、fastStartup.render.test.js (12〜16、18、19、23〜25)、`e2e/fastStartup.e2e.js` (17) | 01〜25 |
@@ -6074,16 +5841,13 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-CEM | 11-h コード編集モードのステートマシン (3 つの出来事 × 2 つの状態のすべての交点、ガード `canEdit`、知らないガード・処理は誤り、仕様の図と表の一致) | 11-h、INV-85 | CodeEditController.stateMachine.test.js | (族の名前) |
 | AT-VSM | 11-i 閲覧の種類のステートマシン (4 つの出来事 × 3 つの状態のすべての交点を `RendererOrchestrator` の 4 つのメソッドで通り、状態は `isPreRenderState()` と `isCodeViewActive()` で外から判じる。処理ごとの外から見える結果、`_currentViewState` に書く値が表の 3 つの状態だけ、仕様の表 (次の状態と処理の列) と試験の表の一致、仕様の図と表の一致) | 11-i | RendererOrchestrator.viewStateMachine.test.js | (族の名前) |
 | AT-CCP | `CodeCommandPalette` (箱の名前とボタン、開閉とフォーカス、命令で閉じない、Esc・外の押下、無効、リスナー) | INV-92 (5) | CodeCommandPalette.test.js | 01〜07 |
-| AT-GH | GitHub 連携: URL の分解 (01: ブランチの `/`、% の符号、断る形)、相対パスの解決 (02: 画像・リンク・最上位・上へ出すぎ・直さない形)、PAT の形 (03。D12)、Base64 と UTF-8 の往復 (04: 日本語・BOM・CRLF・大きいもの、NUL と壊れた UTF-8)、`GitHubContentsClient` (05: URL・ヘッダー・固定のオリジン・PAT が URL と文に出ない・5.20.4 の各失敗の文 (403・`retry-after`・422・429・`x-ratelimit-reset`・409 の `conflict` の全文)・PUT の中身・409、PUT の通信の失敗と 200 の読めない応答の `pushUnknown` (L1))、`DocumentLifecycle` の連携 (06: 開く・残す・止める・push の間の拒否・成功と失敗、11-e の push の交点 (`pushRequested` / `pushFinished`、`pushing` の間の置き換えと保存。M2))、`GitHubController` の PAT の欄と Push (08: 欄の名前 D35、[Saved] が無い D34、目のボタンの切り替えと閉じる・開くときの戻し D28、入力でエラーの行が消える D37、Push のトーストの 6 秒と送った後の欄 D36)、キーのヒントの `[O] GitHub;` (08: PC だけ。D33)、ボタンと `o` と画面 (09: ボタンの切り替え、`o` の開く・無動作、INV-100 で出さない、画面の中のキーを渡さない、ドロップの 3 択)、GitHub の文書の相対パスの描画 (10: INV-99。書き換えた画像も同意まで読まずに保留する (INV-99 (1)、INV-19。L7))、UIController を通した結線 (11: 開く順 INV-94 (3) (保存中は断る)、Reload INV-97 (読み始めた後に文書が変わったら置き換えない)、ドロップの続ける・止める・やめる INV-98。L7)、パスの安全 (12: 区切りに空・`.`・`..` があれば送らない、PAT は `/repos/<owner>/<repo>/` の外へ出ない。CON-16 (4)。L2)、レビューの直し (13: 画面の中の主 + S は既定を止めて何もしない (INV-58。M3)、画面の `unsafePath` (INV-93 (5)。L2)、閉じた画面の PAT の欄を空にする (CON-16 (2)。L3)) | SC-28、INV-58、INV-93〜INV-100、CON-16、11-e | gitHub.test.js (01〜06、12)、GitHubController.test.js (08〜10、13)、UIController.gitHub.test.js (11) | 01〜06、08〜13 (07 は試作の偽の GitHub。本実装で消した) |
 | AT-FT | ファイルの種類の判定と開くときの確かめ (01: 表のどの行も、拡張子 (大文字を含む) か名前の全体で、行の開き方になる。02: 表に無い種類は `notAllowed` で、断る拡張子の一覧も中身の検査も無い (D29)。03: 5 MB を超えれば種類より先に `tooLarge`。04: `notAllowed` の文言、`BINARY_EXTENSIONS` が無いこと、`markdownExtensions` と `EXT_TO_HLJS` が `FILE_TYPES` から作られること、AQ9 で足した種類の色。05: `containsNul` が、読み解いた文字のどこか (先頭 8 KB より後ろも) の U+0000 を見つける。06: Shift_JIS と読んだ文字に U+0000 があるコードのファイルは、開くダイアログより前に `binaryFile` で断り、何も変わらない。07: 先頭 8 KB より後ろの U+0000 でも断る (表にある `.txt` でも)。08: BOM 付きの UTF-16 の文字に U+0000 があれば、ダイアログより前に断る。09: 開くダイアログで選び直した文字コードで読んだ文字に U+0000 があれば断り、何も変わらない。10: U+0000 を含む `.md` を断る。11: 表に無い種類 (`.png`・`.xyz`・名前 `README`) は、読む前に `notAllowed` で断る。12: `.markdown` は Markdown の表示、`LICENSE` と `.vue` はコードビュー (`.vue` は XML の色)。13: `CodeEditController.read` が、U+0000 のある文字にダイアログより前に `FileRefusal("binaryFile")` を投げ (`fileOpenChecks.js` の `checkTextToOpen`)、ダイアログで選んだ文字コードの文字に U+0000 があっても投げ、BOM 付きの UTF-16LE を UTF-16LE で読めば開ける。14〜16 は e2e (14: `.png`・`.xyz` は alert で断り初期画面のまま、15: `.markdown` は Markdown、`LICENSE` はコードビュー、16: Shift_JIS の `.py` と `.md` の U+0000 は開くダイアログより前に断り、初期画面のまま)。17〜21 は Reload の確かめ (INV-18 (8)。17: Markdown の Reload で 5 MB を超えたファイルは、中身を読まずに `tooLarge` で断る、18: 読む名前が表に無ければ `notAllowed` で断る、19: 読んだ文字に U+0000 があれば `binaryFile` で断り、直した後のファイルは読み直せる。17〜19 は、表示・本文・保存先・未保存の印を変えず、未保存の確認も `reloadFailed` も出さない、20: コードビューの Reload も 5 MB・名前・U+0000 で同じ alert を出し、コードの文書の文字・未保存の状態・ファイル情報を変えない、21: `MarkdownFileAccess.readFile` が中身を読む前に `check(file)` を呼び、投げたら読まない、22: コードビューの Reload はドロップと同じ順 (読んで確かめる → 未保存の確認 → コード編集モードを終える)。コード編集モードの間に 5 MB・名前・U+0000 で断る、読めない、確認で Cancel する、のどれでも、確認より前に止まるか何も変えず、コード編集モードと打った字と未保存の印が続く。OK なら確認の後にコード編集モードが終わる。読む間に別の文書 (`.md`、または編集したコードのファイル) を開けば、Reload は止まり、確認もトーストも出ず、新しい文書はそのまま (INV-21)、23: `SourceFileRenderer.reload` は `readText` が null を返せば何も描かずに null)) | INV-11 (03・17)、INV-18 (17〜22 は (8))、INV-21 (17〜20・22・23)、INV-89 (8) (09・13)、INV-89 (6) (20・22)、INV-102 (04) | fileTypes.test.js (01〜03・05)、config.test.js (04)、UIController.codeEditor.test.js (06〜12)、CodeEditController.test.js (13)、fileDrop.e2e.js (14〜16)、UIController.reloadChecks.test.js (17〜20・22)、MarkdownFileAccess.test.js (21)、SourceFileRenderer.test.js (23) | 01〜23 |
-| AT-HID | 見えない文字の知らせ (01: 対象の字ごとの並びとラベル、02: 隣り合う字は 1 つの並び、名前を空白でつなぐ、03: ZWJ の例外 (絵文字と絵文字の間に 1 つ、U+FE0F と肌の色を挟んでよい) と、例外にならない ZWJ (2 つ続く、端、字の間)、04: 旗の例外 (`gbeng`・`gbsct`・`gbwls` と U+E007F) と、例外にならないタグ文字 (ほかの符号、U+E007F が無い、旗の後ろに続く)、05: タグ文字の文を ASCII に戻し、範囲の外は `?`、文は切らない、06: 文字の先頭の U+FEFF は数えない、07: プレビューの印 (中の空の `span`、`aria-hidden`、`data-label`、元の字はそのまま、図・数式・外部画像の代わりの表示の中と属性には付けない、部分描画 (確定・Undo・Redo) のたびに付く、highlight.js が後から色を付けても残る、付け直しても 1 つの並びに印は 1 つ (コードブロックは色付けのときとブロックの描画のときの 2 度付ける)、Mermaid・PlantUML (`plantuml`・`puml`) のコードの原文には描く前から付けず、図の箱 (`.mermaid`) の中にも付けない (コードブロックの `js` には付く)、本文の先頭の U+FEFF には付けない。e2e: 枠の印の幅、コピーにラベルが入らない)、08: トーストは開くたびに 1 回で文書を描いた後、編集・[Light] / [Dark] では出ない、ペーストで文書を始めたときと早い入力でも出る、絵文字と旗だけなら出ない、最初の文書を描く間に別の文書を開けば、最初の文書のトーストは出ない、09: コードビューの印 (開く・編集した文字・色付けし直しの後も。行の数と文字は変わらない。e2e: 行の高さがそろう)、10: 開くダイアログが先で、Cancel と INV-21 の確認の Cancel ではトーストが出ない、11: コード編集モードの中には印が無く、表示に戻ると出る (e2e)、12: 印は印刷で隠さず、CSS の文字は ASCII、周りの字の色の枠、向きを変える文字から切り離す (`unicode-bidi: isolate`)、13: 表のセルの編集を開くと、そのセルの枠の印を外して WYSIWYG で開き (INV-70 の印だけ)、変えずに閉じても書き換えて閉じても印が戻る。原文に要素が入らない。表の操作で表の全体を描き直しても印が付く (INV-65)、14: Reload (Markdown とコードビュー) でも、読み直した文字の数でトーストが 1 回、描いた後に出る。隠れた字が無ければ出ない。INV-18 (8) で断った Reload では出ない (調整役の裁定 2026-10-30)、15: GitHub から開いたときとその Reload でも、GitHub のトーストの次に出る。隠れた字が無ければ GitHub のトーストだけ (オーナーの裁定 AQ19)、16: `isLowSurrogate` の境 (`0xdbff`・`0xdc00`・`0xdfff`・`0xe000`)) | INV-101、5.21、INV-63・INV-65 (13)、INV-21 と INV-18 (8) (14)、INV-94・INV-97 (15) | hiddenChars.test.js (01〜06・12・16)、hiddenChars.render.test.js (07・09・13)、UIController.hiddenChars.test.js (08・10・14)、UIController.gitHub.test.js (15)、hiddenChars.e2e.js (07・09・11・12) | 01〜16 |
+| AT-HID | 見えない文字の知らせ (01: 対象の字ごとの並びとラベル、02: 隣り合う字は 1 つの並び、名前を空白でつなぐ、03: ZWJ の例外 (絵文字と絵文字の間に 1 つ、U+FE0F と肌の色を挟んでよい) と、例外にならない ZWJ (2 つ続く、端、字の間)、04: 旗の例外 (`gbeng`・`gbsct`・`gbwls` と U+E007F) と、例外にならないタグ文字 (ほかの符号、U+E007F が無い、旗の後ろに続く)、05: タグ文字の文を ASCII に戻し、範囲の外は `?`、文は切らない、06: 文字の先頭の U+FEFF は数えない、07: プレビューの印 (中の空の `span`、`aria-hidden`、`data-label`、元の字はそのまま、図・数式・外部画像の代わりの表示の中と属性には付けない、部分描画 (確定・Undo・Redo) のたびに付く、highlight.js が後から色を付けても残る、付け直しても 1 つの並びに印は 1 つ (コードブロックは色付けのときとブロックの描画のときの 2 度付ける)、Mermaid・PlantUML (`plantuml`・`puml`) のコードの原文には描く前から付けず、図の箱 (`.mermaid`) の中にも付けない (コードブロックの `js` には付く)、本文の先頭の U+FEFF には付けない。e2e: 枠の印の幅、コピーにラベルが入らない)、08: トーストは開くたびに 1 回で文書を描いた後、編集・[Light] / [Dark] では出ない、ペーストで文書を始めたときと早い入力でも出る、絵文字と旗だけなら出ない、最初の文書を描く間に別の文書を開けば、最初の文書のトーストは出ない、09: コードビューの印 (開く・編集した文字・色付けし直しの後も。行の数と文字は変わらない。e2e: 行の高さがそろう)、10: 開くダイアログが先で、Cancel と INV-21 の確認の Cancel ではトーストが出ない、11: コード編集モードの中には印が無く、表示に戻ると出る (e2e)、12: 印は印刷で隠さず、CSS の文字は ASCII、周りの字の色の枠、向きを変える文字から切り離す (`unicode-bidi: isolate`)、13: 表のセルの編集を開くと、そのセルの枠の印を外して WYSIWYG で開き (INV-70 の印だけ)、変えずに閉じても書き換えて閉じても印が戻る。原文に要素が入らない。表の操作で表の全体を描き直しても印が付く (INV-65)、14: Reload (Markdown とコードビュー) でも、読み直した文字の数でトーストが 1 回、描いた後に出る。隠れた字が無ければ出ない。INV-18 (8) で断った Reload では出ない (調整役の裁定 2026-10-30)、15: 2026-12-12 に外した (番号は使い回さない)、16: `isLowSurrogate` の境 (`0xdbff`・`0xdc00`・`0xdfff`・`0xe000`)) | INV-101、5.21、INV-63・INV-65 (13)、INV-21 と INV-18 (8) (14) | hiddenChars.test.js (01〜06・12・16)、hiddenChars.render.test.js (07・09・13)、UIController.hiddenChars.test.js (08・10・14)、hiddenChars.e2e.js (07・09・11・12) | 01〜14、16 |
 | AT-GEN | ファイルの種類の表の生成器 `tools/fileTypes.mjs` (01: 原稿が生成器の検査を通る (行の数、`.md` と `.markdown` が Markdown の行)、02: 検査が、`id` か `match` の重複、欠けた欄・知らない欄、`FT-n` の形でない `id`、形の違う `match` (当たらない大文字の拡張子 `.R`、`.` を含む名前 `a.b`)、知らない `open`、形の違う `hljs` (小文字の英字と数字だけでない)、少なすぎる行の数、配列でない原稿を見つける (INV-102 (3))、03: `src/js/fileTypes.js` が原稿から作ったものと 1 バイトも違わない (`--check` と同じ)、04: 仕様 5.4 の表が同じく 1 バイトも違わない、05: 仕様は印の行の間だけが変わり、改行の形を保ち、印が無い・2 つあると断る、06: モジュールの文字は ASCII で、行ごとに凍結した値) | INV-102 | fileTypes.test.js | 01〜06 |
 | AT-E2EP | `tools/e2ePerf.mjs` と `tools/e2ePerfPinning.mjs` の固定 (01: CPU の情報の読み、02: 最も速いクラスのマスク、03: コアが 1 種類か読めないときはマスクなし、04: 固定したかどうかの出力、05: 本物の道とジャンクションの道で、ツールが `GRSMD_PERF=1` と決まった引数で試験を走らせ終了コードを返す) | INV-86 (性能) | e2ePerf.test.js | 01〜05 |
 | AT-LAUNCH | PowerShell の起動役 (SC-29): 起動役のファイル (01: ASCII だけ、02: ネットワークのコマンドが無い、03: ヘルプ、04: 差し込み口・塊の id・5 MB の上限がビルド・受け口・CONFIG と同じ)、写しの中身と名前 (05)、消すまで待つ (06・14)、消してよい時刻での掃除と警告 (07・17)、ワイルドカードを広げない (08)、大きさの線と空のファイル (09)、`-GrsmdPath` (10)、書く前に止まる誤り (11・12。5 秒より短い待ちを含む)、ブラウザが無い (13)、書けない (15)、`-NoStart` ではブラウザを探さない (16)、横に書くメモ (18・19・33)、git の外 (34)、写しの接頭辞は 1 か所 (35)、クリップボードに触れず [Save] の文を出す (43)、塊を読む規則 (20〜24)、受け口が塊を預かり外す (25〜29)、塊のフルパス (36)、ビルドの差し込み口 (30〜32)、[Save] がフルパスをクリップボードに入れる・保存の後は入れない・無効のとき (37〜39)・ダウンロードのときは押すたびに入れる (45)・クリップボードに書けなくても保存の画面は押下の中で開く (46)、e2e で開く (40: 数式と図、41: コードビュー、42: バイナリを断る、44: [Save]) | SC-29、INV-104、INV-105 | launcher.test.js (Windows PowerShell 5.1 と 7)、launchBlock.test.js、UIController.saveButton.test.js、e2e/launcher.e2e.js (Chromium) | 01〜46 |
 
 AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 の時点で、それは次の 18 ファイルの 97 件 (`it.each` などは 1 件と数える。多くは名前か外側の `describe` に INV や仕様の節を書く): `BlockEditController.gap.test.js` (4)、`BlockEditController.test.js` (8)、`DocumentSession.test.js` (1)、`MarkdownBlockModel.planTableReplace.test.js` (3)、`MarkdownFileAccess.test.js` (4)、`MarkdownRenderer.blocks.test.js` (1)、`MarkdownRenderer.purifyConfig.test.js` (5。設定を 1 度だけ与えることの試験)、`MarkdownTextOps.test.js` (1)、`RendererOrchestrator.edit.test.js` (1)、`RendererOrchestrator.test.js` (14)、`SaveDocument.test.js` (4)、`UIController.editMode.test.js` (9)、`UIController.handleRender.test.js` (6)、`UIController.palette.test.js` (14)、`UIController.save.test.js` (1)、`preprocessInput.test.js` (12)、`stateTable.test.js` (4。ファイルの全部)、`staticChecks.test.js` (5。「style.css for in-place editing」の一部)。族に番号を足すまでは、ここに挙げて残す (監査の Medium 46、監査の直しのレビュー (1 回目) の L32。`SourceFileRenderer.test.js`・`utils.test.js`・`MarkdownRenderer.test.js`・`config.test.js` には番号を足した)。
-
-**AT-GH の残り (SC-28。2026-10-29):** e2e は gitHub.e2e.js (AT.4)。既存の試験の直し (済み): AT-STA-02 (`fetch(` は DiagramCopyController の 2 と main.js の 1)、cspPlugin の `connect-src`。
 
 ### AT.3 個別に定める試験
 
@@ -6101,7 +5865,7 @@ AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 �
 | AT-STA-18 | `src/js` の正規表現 (正規表現の字句と、字句の文字列から作る `RegExp`) に、入れ子の量指定子が無い (ReDoS)。入れ子の量指定子は、繰り返す群 (`*`・`+`、または上限が 2 以上の `{n}`・`{n,}`・`{n,m}`) が、可変の部分 (`*`・`+`・`?`・`{n,}`・m > n の `{n,m}`、または選択の `\|`) を持つもの。例 `(?:\s*\n)*`・`(a+)+`・`(a+){2,8}`・`(?:a?a?)*`・`(?:\s\|\n)*`。遅延の `?` と、群の頭の `(?:`・`(?=`・`(?<name>` などの `?` は量指定子と数えない。線形と確かめたもの (区切りの文字を内側の量指定子が取れず、分け方が 1 通り: 空行の並び 2 件と引用の印 3 件) だけを、理由のコメント付きの一覧で許す。一覧の型は、src/js にあって検査が見つけるものに限る。検査そのものの試験を含む (5.13)。**この検査が見ない形:** 入れ子の無い型が、始まりの位置ごとに長い並びを読み直して 2 乗の時間になるもの (例 `/[ \t]+$/` に、末尾でない長い空白の並び)。分け方の数ではなく、やり直しの回数で遅くなるため、AT-STA-19 が見る |
 | AT-STA-19 | `src/js` の正規表現に、(1) 先頭に錨 (`^`) が無く、1 つの字 (文字・エスケープ・文字の組) を上限なく繰り返す (`*`・`+`・`{n,}`) 所で始まり、その後ろに型が続くもの (例 `/[ \t]+$/`・`/ {2,}$/`・`/\n*$/`・`/(?:^\|[ \t]+)#+[ \t]*$/`。先頭の群は選択の枝ごとに見る。先頭の後ろ読みなどは飛ばす。繰り返す群は AT-STA-18) が無い。長い並びの中のどの位置からも試し、そのたびに並びの残りを読み直すので 2 乗の時間になる (ReDoS)。並びだけの型 (`/\s+/`) はそこで一致するので線形。許す一覧は無い (末尾の並びは `trailingRunLength` などで数える。AT-RUN)。(2) 後ろ読み (`(?<=`・`(?<!`) が無い (Safari 16.4 より前で構文の誤りになり、スクリプト全体が動かない。P-05 の iOS 15+)。検査そのものの試験を含む。**この検査が見ない形:** 字で始まり、後ろの長い並びがその字も取れるもの (例 `MarkdownBlockModel` の `TAG_RE` `/<…[^>]*?(\/?)>/` に、`>` の無い `<` の多い文字列。`<` ごとに残りを全部読む)。2 乗になるかは、並びの前の部分がその並びの中で一致しうるかで決まり (閉じフェンスの `` /\n`{n}\s*$/ `` は `\s` が `\n` を取れるが、`` ` `` が続くので線形)、型の字面だけでは誤りなく分けられないため、静的な検査にしない。`TAG_RE` は最後の `>` より後ろを読まない形に直し、時間の試験 AT-BM-36 で見る |
 | AT-STA-22 | `src/index.html` の上部バーの `renderLight` と `renderDark` のボタンの要素が、字 "Light" と "Dark" だけを持つ (改行なし)。ファイルの中に、"Render" の後に改行 (`<br>`・`<br />`) か空白 (`&nbsp;` を含む) を挟んで "Light" / "Dark" が続く字が無い (SC-08、2026-11-01 のボタンの名前) |
-| AT-STA-23 | `src/index.html` の文を打つ欄 (`textarea`、型が文字の `input` (型なし・`text`・`search`・`url`・`email`・`tel`・`password`)、`contenteditable` の要素。`readonly` の欄を除く) が、どれも `spellcheck="false"` を持つ。`#editor`・`searchInput`・`replaceInput`・`gitHubOpenToken`・`gitHubPushMessage` が数える欄に入ることも確かめる (CON-17) |
+| AT-STA-23 | `src/index.html` の文を打つ欄 (`textarea`、型が文字の `input` (型なし・`text`・`search`・`url`・`email`・`tel`・`password`)、`contenteditable` の要素。`readonly` の欄を除く) が、どれも `spellcheck="false"` を持つ。`#editor`・`searchInput`・`replaceInput` が数える欄に入ることも確かめる (CON-17) |
 | AT-PERF-07 | 1 MB の文書に 1,000 行 × 5 列の表: 中ほどのセル (500 行目) を初めて開くまで、セルの確定から次のセル、書式の適用が、それぞれ `commitBudgetMs` (300 ms) 以内 (INV-51)。表の操作 (行の追加) は、jsdom では DOMPurify が遅いので時間を記録するだけとし、時間の判定は e2e の `tableCell.e2e.js` (Chromium、PRT-X23) で行う (行の追加で作る HTML は小さな表の分の 1 回だけであることを AT-PERF-08 で数える) |
 | AT-PERF-08 | 表の編集の間の 1 回の操作で、表全体の HTML を作らない (INV-47、INV-51) |
 | AT-PERF-09 | 5,000 個のリンクを持つ 250 KB の段落で、書式のポップオーバーを開いたときの 1 フレームのボタンの判定 (行内の数式を含む。大きなブロックなので行内の数式は無効) が予算の中 (INV-51、INV-69)。(b): 字句解析する最大の段落 (`invisibleMarkMaxChars` の手前まで、約 1,000 個のリンク) で、行内の数式の位置の判定を含めて同じ予算の中 (jsdom で 12〜44 ms、2026-10-25) |
@@ -6115,7 +5879,7 @@ AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 �
 | AT-UI-67 | とても大きなブロック (50,000 字を超える) で、押した時点で付けられない書式は文字を変えずに `formatNotApplicable`、外すリンクが無い「リンクを外す」は `linkNotRemovable` をトーストで出す。50,000 字以下ではボタンが無効なので、トーストは出ない (INV-71、オーナーの裁定 Q-f) |
 | AT-HB / AT-HBK | INV-71 の文脈 (リスト・引用・入れ子のコード、(i)〜(xi) の位置) と確定のときの後始末 |
 | AT-BSM / AT-PSM / AT-PDS / AT-CEM / AT-VSM | ステートマシン 11-c / 11-d / 11-f / 11-h / 11-i の表のすべての交点と、仕様の図と表の一致 (`src/__tests__/helpers/specDiagram.js` で仕様の本文の図を読む) |
-| AT-SSM | ステートマシン 11-e の表の 27 の交点 (3 つの状態 × 9 の出来事。2026-10-29 に `pushing` と push の 2 つの出来事を足した) (試験の中に書いた表と `saveOperationStateMachine` の定義の一致。仕様の図は読まない) |
+| AT-SSM | ステートマシン 11-e の表の 14 の交点 (2 つの状態 × 7 の出来事。2026-12-12 に `pushing` と push の 2 つの出来事を外した) (試験の中に書いた表と `saveOperationStateMachine` の定義の一致。仕様の図は読まない) |
 | AT-LSM-01〜08 | ステートマシン 11-g の 2 つの表のすべての交点。試験の中に書いた仕様の表と、`dispatch` / `dispatchPage` で実際に通った遷移 (前の状態・次の状態・行った処理の並び) を比べ (ページの `earlyInputArrived` の行は、受け口 `installBoot` が行うことを、中核の前と後のペーストで確かめる)、処理ごとに外から見える結果 (受け口の口・手が空いた時の予約・`get` の Promise・ログ・データの塊・ページの次の出来事) も確かめる。仕様の図は `specDiagram.js` で読む (11-g は図が 2 つあるので、何番目の図かを渡す) |
 
 ### AT.4 e2e (Playwright)
@@ -6140,7 +5904,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | insertBlock.e2e.js | Insert table / Mermaid の挿入: 空の文書、行の境目で割る位置 (上・下・中・リスト・引用・下線の見出し)、断る場所とトースト (リストの中の表、字下げのコード、引用の中のコード、同意を Cancel にした PlantUML を含む)、行内の書式をまたぐ境目、`\` の改行、割った行の行末の空白、押した直後の打鍵がショートカットにならない、Undo で表だけが消える、挿入の後の最小のスクロール | PRT-V15〜V19 |
 | math.e2e.js | パレットの数式: Text format の 2 段の並び、行内の数式がカーソルに入り Esc で KaTeX が描く、読めないときのトースト、数式ボックスの 3 つの式 (エラー無く描け、何も開かない)・Undo 1 回と Redo、数式のブロックの中で断る | PRT-V21 |
 | toast.e2e.js | 幅 375 px で、トーストが画面の中で折り返す (長いファイル名も折る) | (5.12、オーナーの裁定 R11) |
-| help.e2e.js | ヘルプ: ブラウザの言語 (`en-US` / `ja-JP`) で最初の言語が決まる、トグルで片方だけになり閉じて開いても保つ、ダウンロードのリンクの属性、バージョンが "Development build" と UTC の時刻、開いている間の 1 キーが裏に効かず Esc で閉じる (パレットを出しておき、Esc の後も出たままであること。プロンプトのモーダルも)、開くとフォーカスが中へ移り、Tab / Shift+Tab が中を回り、閉じると [?] へ戻る、トグルと × をキーボードだけで押せる、外への要求が無い、題名の行がスクロールしても上に残る、ヘルプの文字が 12px、クリップボードの許可の開示が日英のプライバシーの章にあり編集の章が無い、何も保存しない (INV-04)、「詳細」の [Edit] の行の次に編集の始め方の行が日英にあり、初期画面に 4 行目がある (AT-HLP-12。オーナーの裁定 AQ4)、詳しい使い方の窓が入口からヘルプの言語で開き、Esc の 2 段で閉じ、タッチの端末でも入口が出る (AT-HLP-24。HT-3)、ライセンスの見出しで章が開く (AT-HLP-25。HT-1)。クリップボードの許可の開示と「詳細」の編集の始め方の行は、詳しい使い方の窓の中で確かめる。GitHub の編集のヘルプの層の試験 (AT-HLP-18・19) は D40 で外した | PRT-A01、PRT-L01、PRT-L03、PRT-L05、PRT-L07、PRT-L08、PRT-L09 |
+| help.e2e.js | ヘルプ: ブラウザの言語 (`en-US` / `ja-JP`) で最初の言語が決まる、トグルで片方だけになり閉じて開いても保つ、ダウンロードのリンクの属性、バージョンが "Development build" と UTC の時刻、開いている間の 1 キーが裏に効かず Esc で閉じる (パレットを出しておき、Esc の後も出たままであること。プロンプトのモーダルも)、開くとフォーカスが中へ移り、Tab / Shift+Tab が中を回り、閉じると [?] へ戻る、トグルと × をキーボードだけで押せる、外への要求が無い、題名の行がスクロールしても上に残る、ヘルプの文字が 12px、クリップボードの許可の開示が日英のプライバシーの章にあり編集の章が無い、何も保存しない (INV-04)、「詳細」の [Edit] の行の次に編集の始め方の行が日英にあり、初期画面に 4 行目がある (AT-HLP-12。オーナーの裁定 AQ4)、詳しい使い方の窓が入口からヘルプの言語で開き、Esc の 2 段で閉じ、タッチの端末でも入口が出る (AT-HLP-24。HT-3)、ライセンスの見出しで章が開く (AT-HLP-25。HT-1)。クリップボードの許可の開示と「詳細」の編集の始め方の行は、詳しい使い方の窓の中で確かめる | PRT-A01、PRT-L01、PRT-L03、PRT-L05、PRT-L07、PRT-L08、PRT-L09 |
 | crossUnit.e2e.js | 単位をまたぐ動き: 変更のあるセルの移動でポップオーバーが開いたまま (K-1)、外部画像の入った HTML の貼り付けと画像のあるセルの編集で通信しない (S-2)、色のセルを残したままの [Dark]、図のコードを開いた後のボタンなしの移動でスクロールしない (U20)、文書の class にアプリの CSS が当たらない・帯のカーソル・数式の大きさ (N2 / N3 / M04)、[?] の長押し (N1。Chromium だけ)、スマートフォンの配置 (N6)、編集モードの出入りでブロックが動かず、つまみが表の真上にある (P1) | PRT-X04、PRT-X08、PRT-X11、PRT-U10、PRT-U20、PRT-Q01、PRT-M04、PRT-V11 (N6) |
 | index.e2e.js | 目次: 右端に浮き 15% 透け、目次自体がスクロールし、押した見出しが上端の 8 px 下、開いたまま、`i`。図を描き終える前の押下が描き終えた後も保たれる (INV-78)。テーマの切り替えの間のホイール 100 px は読んでいる位置に留まり、Shift と本文の外の押下では元の位置に戻る (INV-78)。リサイズで置き直し、開いてもフォーカスは [Index]、Tab / Enter / Space (INV-77 (6)(7))。確定で、目次の見えている項目を同じ所に保ち、変わらない項目を作り直さない (INV-77 (2))。編集欄の確定と Esc の順。ダークの地、印刷に出ない、Clear で無効。試験の名前に要求の ID | PRT-AB01〜AB05、PRT-AB07 |
 | search.e2e.js | 検索と置換: `f` と入力ごとの検索、↓ / ↑、Enter は何もしない、箱の中の Esc、正規表現と不正な式、大きい表の正しい行と右端の列、置換 (編集モードだけ、Replace / All、トースト、Ctrl+Z 1 回、置換欄の Enter)、Esc の順 (パレット → 検索 → 目次)、コードビュー、印刷。時間の試験 (GRSMD_PERF=1。1 MB の 1 キーと ↓ が 4 ms 以下、All が 300 ms 以内)。試験の名前に要求の ID | PRT-AD01〜AD03、AD05、AD08、AD10、AD11 |
@@ -6155,7 +5919,6 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | codeEditorTyping.e2e.js | PRT-AJ19 の手順 (INV-86): `.js` のダークとライト、Enter と Backspace、ブロックコメント、[Light] と [Edit]、`.json` の変換 (Chromium は DevTools protocol と合成の事象、WebKit は合成の事象)、Safari 17.2 より前の模擬 (短い行と長い行)、30 KB の 1 行の色、画面の近くの範囲、開始とジャンプのフレーム、Enter の直後の打鍵、Search と変換、ASCII・タブ・かなの字の位置 (WebKit のかなの 10 px は既知の制限の上限。仕様 5.19.12)、打鍵の途中の字の位置、3,000 字の前後と打鍵で 3,000 字をまたぐ行、48 KB の 1 行、Chromium の CSS の `zoom` (WebKit は既知の制限で `test.fixme`。仕様 5.19.12)、タッチの端末、iPad の横の模擬、256 字をまたぐ打鍵、上の行を消して画面に入る長い行、マウスのホイールのスクロール、長い行への 46,000 行の貼り付け。打鍵とフレームごとの層と色の範囲 (各キーの後に読んだフレームが 1 つ以上あること)、画面の画素を見る。「止まる前」の試験は、Playwright の時計を止めるか、ページの 200 ms の timer を止める (フレームは本物のまま走る) か、各キーで行番号が変わっていないことで、止まる前であることを確かめる。打鍵の時間の試験は全件の実行で走らせず、`npm run test:e2e:perf` (1 並列、`GRSMD_PERF=1`、P コアへ固定 (Chromium の GPU プロセスは外れる)。固定できない機械では、固定しなかったことを出力に書く。仕様 5.19.12) だけで基準を確かめる (キーからフレームの上限は中央値で Chromium 50 ms、WebKit 250 ms。仕様 5.19.12) |
 | codeEditor.e2e.js | コード編集モード: `.json` で `e`・打つ・Tab・主 + Z・Ctrl+Shift+[、表示の Ctrl+← / → (未保存にならない)、`p` のコマンドパレット、目次の JSON のキー、編集中の [All] と主 + Z、Shift_JIS のファイルを `x.md` に Save as (UTF-8 とトーストと Markdown のビュー)、40 KB の色付きのファイルを、ダークとライトで、続けてと 0.3 秒おきに打つ: どの打鍵の後も層が見え、textarea の字が透明で、層の文字が編集欄の文字と同じ。1 打鍵は層の 1〜2 か所だけを書き、行番号を書かない。打った行に highlight.js の色。止まった後に行番号が合い、層の高さが行の数に合う (INV-86、BI-26)。IME の変換中の字が層に下線 (CSS Custom Highlight) 付きで出て、その行は 1 回で色付けし、確定で下線が消える (INV-86 (c)。Chromium だけ: DevTools の `Input.imeSetComposition`)。`.html`・`.vue`・`.svelte` の `<script>`・`<style>` で 0.3 秒おきに打っても、どの打鍵の後もその行に highlight.js の色がある (INV-86 (b))。20 KB の 1 行の JSON で 0.3 秒おきに字・Enter・Backspace を打つと、どの打鍵の後も (その打鍵の処理の中で) 行が色付きのまま字を持ち、止まると打った名前が 1 つの文字列の色になる (INV-86 (b-1)(b-2))。試験の名前に要求の ID | PRT-AJ03〜AJ05、PRT-AJ08、PRT-AJ11〜AJ15、PRT-AJ19 |
 | paletteDoubleClick.e2e.js | パレットのグリップのダブルクリック (INV-68、PD1〜PD3): マウスのダブルクリックで最小化・復活し、グリップの位置・開いた編集欄のフォーカスと選択を保ち、文字を選ばず、ブロックを開かず本文を変えない。移動や長押しの後のクリックをブラウザがダブルクリックと数えても切り替えない。ボタンのダブルクリックでは最小化しない。touch: すばやい 2 回のタップで 1 回だけ切り替え、拡大しない (タップは pointerType touch で届く)。間をあけた 2 回では切り替えない | PRT-AI01、PRT-AI02 |
-| gitHub.e2e.js | **2026-10-31 (D40):** 下の GitHub 連携の 6 件は飛ばす (`test.describe.skip`。正式版では出さない)。タッチの端末で出ない 1 件は残す。PRT-AK12 の 4 件を足した: PC (`pointer: fine`) でも [Open GitHub] が出ず、`o` で 4 つの画面のどれも出ず、偽の GitHub にも外にも要求が無い (1)、キーのヒントに `[O] GitHub;` が無い (2)、英日のヘルプと詳しい使い方の窓に GitHub 連携の文が無い (3。AT-HLP-26)、CSP の `connect-src` が PlantUML のサーバーだけで、`api.github.com` への `fetch` をブラウザが断る (4。CSP の違反の記録を見るので `allowPageProblems`)。develop 4189957 では (1)〜(4) が落ちる。前の中身: GitHub 連携 (SC-28): `api.github.com` への要求は `page.route` の偽の GitHub が答え、本物の GitHub へは 1 件も出ない (外への要求の記録は 0 件)。PAT の欄の名前 `Fine-grained personal access token` が欄の上の行にある (D35)、[Saved] が無い (D34)、目のボタンで伏字と平文が切り替わり、閉じて開き直すと伏字に戻る (D28)、classic のトークンの赤い字が、欄の入力で消える (D37)、開く → 直す → push で `Pushed to GitHub (…)` が 5.9 s の後も出ていて、6.1 s では消える (D36。Playwright の時計 (`page.clock`) で進め、壁の時計では待たない。レビューの L6)、キーのヒントに `[O] GitHub;` (D33)、GitHub の画面の中の主 + S がブラウザの既定 (ページを保存) を止め、何も保存しない (INV-58、仕様 5.20.6。レビューの M3)、[Open GitHub] が PC で出て、フレームの中 (偽のページの iframe) では出ず `o` も効かず、タッチの端末 (`isMobile`) でも出ない (INV-100)。試験の名前は要求の ID (INV-・CON-・PRT-) で始める (レビューの L5)。全 7 件。develop 989a1b0 では 5 件とも落ちる。INV-100 の 2 件は、`#controls button[hidden]` の規則の無い CSS で落ちる (G12) | PRT-AK01、PRT-AK05、PRT-AK07、PRT-AK12 |
 
 ---
 
@@ -6417,18 +6180,6 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | PRT-AJ17      | コードの編集 | 大きいファイルの時間 |      |
 | PRT-AJ18      | コードの編集 | 未保存の保護 |      |
 | PRT-AJ19      | コードの編集 | 打っても字が白くならない (BI-26) |      |
-| PRT-AK01      | GitHub 連携 (N/A。D40) | 本物の GitHub で開く・直す・push |      |
-| PRT-AK02      | GitHub 連携 (N/A。D40) | 先に変わっていた (409) と下書き |      |
-| PRT-AK03      | GitHub 連携 (N/A。D40) | 非公開のリポジトリ |      |
-| PRT-AK04      | GitHub 連携 (N/A。D40) | 保護されたブランチ |      |
-| PRT-AK05      | GitHub 連携 (N/A。D40) | パスワードマネージャー |      |
-| PRT-AK06      | GitHub 連携 (N/A。D40) | file:// |      |
-| PRT-AK07      | GitHub 連携 (N/A。D40) | iPad では出さない |      |
-| PRT-AK08      | GitHub 連携 (N/A。D40) | 相対パスの画像とリンク |      |
-| PRT-AK09      | GitHub 連携 (N/A。D40) | ベータ版 |      |
-| PRT-AK10      | GitHub 連携 (N/A。D40) | ヘルプだけを見て使う |      |
-| PRT-AK11      | GitHub 連携 (N/A。D40) | iPad ではヘルプの入口も出さない |      |
-| PRT-AK12      | GitHub 連携 | 正式版では出さない (D40) |      |
 | PRT-AL01      | 開くファイルと見えない文字 | .markdown を Markdown として開く |      |
 | PRT-AL02      | 開くファイルと見えない文字 | U+0000 の拒否と BOM 付きの UTF-16 |      |
 | PRT-AL03      | 開くファイルと見えない文字 | 足した種類のファイル (AQ9) |      |
