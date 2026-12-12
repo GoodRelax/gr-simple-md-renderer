@@ -336,7 +336,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(access.downloads[0].text).toContain("Changed A.");
     expect(showToast).toHaveBeenCalledWith(M.downloadStarted("doc.md"), TOAST_MS);
     expect(isDirtyTitle()).toBe(true);
-    expect(app.ui.documents.saveOperationState).toBe("idle");
+    expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-UI-110 (INV-108 (4)) a mouse press on [Download] keeps the open block editor, its focus and its selection; a press elsewhere commits", async () => {
@@ -415,14 +415,14 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     const execute = vi.spyOn(app.ui.documents.saveDocument, "execute");
     const executeAs = vi.spyOn(app.ui.documents.saveDocumentAs, "execute");
     press(paletteButton("paletteSave"));
-    expect(app.ui.documents.saveOperationState).toBe("writingFile");
+    expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     press(paletteButton("paletteSave"));
     press(paletteButton("paletteSaveAs"));
     expect(execute).toHaveBeenCalledTimes(1);
     expect(executeAs).not.toHaveBeenCalled();
     permission.resolve("granted");
     await settle();
-    expect(app.ui.documents.saveOperationState).toBe("idle");
+    expect(app.ui.documents.currentSaveOperationState).toBe("idle");
     press(paletteButton("paletteSaveAs"));
     expect(executeAs).toHaveBeenCalledTimes(1);
     await settle();
@@ -435,9 +435,9 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
   ])("%s: writingFile -> idle", async (_name, opts) => {
     await withDocument(opts);
     const saving = app.ui.requestSave();
-    expect(app.ui.documents.saveOperationState).toBe("writingFile");
+    expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     await saving;
-    expect(app.ui.documents.saveOperationState).toBe("idle");
+    expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-SSM-06 saveCanceled: writingFile -> idle, no toast", async () => {
@@ -445,7 +445,7 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     picker.catch(() => {});
     await withDocument({ picker });
     await app.ui.requestSaveAs();
-    expect(app.ui.documents.saveOperationState).toBe("idle");
+    expect(app.ui.documents.currentSaveOperationState).toBe("idle");
     expect(showToast).not.toHaveBeenCalled();
   });
 
@@ -455,7 +455,7 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     const result = app.ui.documents.finishSave({ status: { fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" }[event], documentId: session.documentId, session: { documentId: session.documentId }, location: null, message: "x" });
     expect(result).toBeNull();
     expect(app.ui.documents.session).toBe(session);
-    expect(app.ui.documents.saveOperationState).toBe("idle");
+    expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-SSM-03..06 through the UI: a save outcome that comes in idle shows no toast and changes nothing", async () => {
@@ -470,7 +470,7 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     expect(access.writes).toHaveLength(1); // the file was written, but its outcome came in idle
     expect(showToast).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
-    expect(app.ui.documents.saveOperationState).toBe("idle");
+    expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
   const REPLACES = [
@@ -520,7 +520,7 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     const picker = deferred();
     await withDocument({ picker: picker.promise });
     const saving = app.ui.requestSaveAs();
-    expect(app.ui.documents.saveOperationState).toBe("writingFile");
+    expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     const read = deferred();
     access.readFile = () => read.promise;
     const reloading = app.ui.handleReload();
@@ -549,7 +549,7 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
 
   it.each(REPLACES)("AT-SSM-09 pushing: %s is refused with savingInProgress (INV-54, INV-96 (4))", async (_name, act) => {
     await withDocument();
-    app.ui.documents._saveOperationState = "pushing"; // white box: a push in flight (GitHubController starts it)
+    app.ui.documents._currentSaveOperationState = "pushing"; // Why: A white-box step puts a push in flight (GitHubController starts it in the app).
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
     const model = app.orchestrator.getModel();
     await act();
@@ -557,13 +557,13 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
     expect(app.orchestrator.getModel()).toBe(model);
-    expect(app.ui.documents.saveOperationState).toBe("pushing");
+    expect(app.ui.documents.currentSaveOperationState).toBe("pushing");
   });
 
   it("AT-SSM-09 pushing: Save and Save as are ignored (no execute, no state change)", async () => {
     await withDocument();
     showPalette();
-    app.ui.documents._saveOperationState = "pushing";
+    app.ui.documents._currentSaveOperationState = "pushing";
     const execute = vi.spyOn(app.ui.documents.saveDocument, "execute");
     const executeAs = vi.spyOn(app.ui.documents.saveDocumentAs, "execute");
     press(paletteButton("paletteSave"));
@@ -571,7 +571,7 @@ describe("AT-SSM 11-e save operation (27 cells), with UI stimuli", () => {
     await app.ui.requestSave();
     expect(execute).not.toHaveBeenCalled();
     expect(executeAs).not.toHaveBeenCalled();
-    expect(app.ui.documents.saveOperationState).toBe("pushing");
+    expect(app.ui.documents.currentSaveOperationState).toBe("pushing");
   });
 
   it("AT-SSM-07 idle: a replace is not refused (the save machine is not involved)", async () => {

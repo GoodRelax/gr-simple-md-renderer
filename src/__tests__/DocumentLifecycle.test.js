@@ -49,7 +49,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect(documents.session).toBeNull();
     expect(documents.location).toBeNull();
     expect(documents.hasSession()).toBe(false);
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
     expect(documents.isSaving()).toBe(false);
     expect(documents.fileName()).toBe(NAME);
     expect(documents.isBodyChanged("anything")).toBe(false);
@@ -173,7 +173,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     [
       "the save target changed (a Save as finished; white box: its state)",
       (d) => {
-        d._saveOperationState = "writingFile";
+        d._currentSaveOperationState = "writingFile";
         d.finishSave({ status: "saved", documentId: d.session.documentId, session: d.session, location: { fileName: "x.md" }, message: "m" });
       },
     ],
@@ -199,7 +199,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(access.calls);
     void documents.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart", "startPermissionRequest", "commitEdits:saveRequested", "getBody", "execute"]);
-    expect(documents.saveOperationState).toBe("writingFile");
+    expect(documents.currentSaveOperationState).toBe("writingFile");
     expect(documents.isSaving()).toBe(true);
     const request = execute.mock.calls[0][0];
     expect(request.session).toBe(documents.session);
@@ -232,7 +232,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     await documents.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart", "commitEdits:saveRequested", "getBody", `startDownload:${NAME}`]);
     expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.downloadStarted(NAME) });
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-DLC-14 ignored: no session, or a press while writing; no step is called", () => {
@@ -257,7 +257,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     await documents.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart"]);
     expect(steps.onFinished).not.toHaveBeenCalled();
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-DLC-16 saved: the new session and target for the same document; onFinished(applied, Saved)", async () => {
@@ -274,7 +274,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.session.baselineLastModified).toBe(2000);
     expect(documents.isBodyChanged("# A2\n")).toBe(false);
     expect(documents.location).toBe(location);
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-DLC-17 Save as: the picked file becomes the target", async () => {
@@ -311,7 +311,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     await documents.save("saveRequested", steps);
     expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.saveFailed });
     expect(documents.session).toBe(session);
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-DLC-20 canceled: no message, nothing applied; the save dialog's AbortError passes the download offer on (INV-108)", async () => {
@@ -322,7 +322,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(access.calls);
     await documents.save("saveAsRequested", steps);
     expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: null, downloadOffer: { fileName: NAME, start: expect.any(Function) } });
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
     expect(access.downloads).toEqual([]);
     steps.onFinished.mock.calls[0][0].downloadOffer.start();
     expect(access.downloads).toEqual([{ name: NAME, text: "# Saved\n" }]);
@@ -346,7 +346,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const result = documents.finishSave({ status, documentId: session.documentId, session: { documentId: session.documentId }, location: null, message: "x" });
     expect(result).toBeNull();
     expect(documents.session).toBe(session);
-    expect(documents.saveOperationState).toBe("idle");
+    expect(documents.currentSaveOperationState).toBe("idle");
   });
 
   it("AT-DLC-23 a dropped .md file is noted for the next save dialog's folder (INV-79)", () => {
@@ -362,7 +362,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(saveOperationStateMachine.replaceRequested.idle).toBeNull();
     expect(saveOperationStateMachine.replaceRequested.writingFile.to).toBe("writingFile");
     const { documents } = setup();
-    documents._saveOperationState = "writingFile";
+    documents._currentSaveOperationState = "writingFile";
     expect(documents.isSaving()).toBe(true);
   });
 });
@@ -404,7 +404,7 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle());
     expect(documents.diskTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle(), false, null, utf8("# A\n"));
-    documents._saveOperationState = "writingFile";
+    documents._currentSaveOperationState = "writingFile";
     expect(documents.diskTarget()).toBeNull();
   });
 });

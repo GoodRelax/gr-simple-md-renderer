@@ -324,8 +324,8 @@ export default class EditPalette {
    */
   constructor(host, { isApple = false } = {}) {
     this.host = host;
-    this._paletteGestureState = IDLE;
-    this._paletteDisplayState = HIDDEN;
+    this._currentPaletteGestureState = IDLE;
+    this._currentPaletteDisplayState = HIDDEN;
     this._gesture = null; // { pointerId, button, el, start, offset, pointerType, time }
     this._longPressTimer = 0;
     this._gripTap = null; // the last grip press released as a tap: { pointerType, time, count }
@@ -412,7 +412,7 @@ export default class EditPalette {
    * @returns {boolean}
    */
   isShown() {
-    return this._paletteDisplayState !== HIDDEN;
+    return this._currentPaletteDisplayState !== HIDDEN;
   }
 
   /**
@@ -523,7 +523,7 @@ export default class EditPalette {
    * @returns {boolean}
    */
   isMinimized() {
-    return this._paletteDisplayState === MINIMIZED;
+    return this._currentPaletteDisplayState === MINIMIZED;
   }
 
   /**
@@ -547,11 +547,11 @@ export default class EditPalette {
   dispatch(event, input = {}) {
     const cells = paletteGestureStateMachine[event];
     if (!cells) throw new Error(`Unknown palette gesture event: ${event}`);
-    const next = selectCell(cells[this._paletteGestureState], (guard) => this._isGestureGuardTrue(guard, input));
+    const next = selectCell(cells[this._currentPaletteGestureState], (guard) => this._isGestureGuardTrue(guard, input));
     if (!next) return;
     for (const action of next.actions) this._runAction(action, input);
-    this._paletteGestureState = next.to === END ? IDLE : next.to;
-    if (this._paletteGestureState === IDLE) this._gesture = null;
+    this._currentPaletteGestureState = next.to === END ? IDLE : next.to;
+    if (this._currentPaletteGestureState === IDLE) this._gesture = null;
   }
 
   /**
@@ -563,10 +563,10 @@ export default class EditPalette {
   dispatchDisplay(event, input = {}) {
     const cells = paletteDisplayStateMachine[event];
     if (!cells) throw new Error(`Unknown palette display event: ${event}`);
-    const from = this._paletteDisplayState;
+    const from = this._currentPaletteDisplayState;
     const next = cells[from];
     if (!next) return;
-    this._paletteDisplayState = next.to;
+    this._currentPaletteDisplayState = next.to;
     this._root.hidden = next.to === HIDDEN;
     for (const action of next.actions) this._runDisplayAction(action, { from, to: next.to, input });
     // after the move: the host may set the button states (5.15.5) of the popover
@@ -747,7 +747,7 @@ export default class EditPalette {
    * @purity semi-pure-mutable
    */
   _openPopoverKey() {
-    return this._popoverKeyOf(this._paletteDisplayState);
+    return this._popoverKeyOf(this._currentPaletteDisplayState);
   }
 
   /**
@@ -793,13 +793,13 @@ export default class EditPalette {
    */
   _handlePointerMove(e) {
     const input = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
-    if (this._paletteGestureState === IDLE) {
+    if (this._currentPaletteGestureState === IDLE) {
       this.dispatch("pointerMoved", input);
       return;
     }
     if (e.pointerId !== this._gesture.pointerId) return;
     // Outside the pressed button by coordinates, not pointerleave (capture).
-    const left = this._paletteGestureState === PRESS && !this._isInside(this._gesture.button, e);
+    const left = this._currentPaletteGestureState === PRESS && !this._isInside(this._gesture.button, e);
     this.dispatch(left ? "pointerLeftPressedButton" : "pointerMoved", input);
   }
 
@@ -807,8 +807,8 @@ export default class EditPalette {
    * @purity non-pure
    */
   _handlePointerUp(e) {
-    if (this._paletteGestureState !== IDLE && e.pointerId !== this._gesture.pointerId) return;
-    const inside = this._paletteGestureState === PRESS && this._isInside(this._gesture.button, e);
+    if (this._currentPaletteGestureState !== IDLE && e.pointerId !== this._gesture.pointerId) return;
+    const inside = this._currentPaletteGestureState === PRESS && this._isInside(this._gesture.button, e);
     this.dispatch(inside ? "pointerReleasedInsideButton" : "pointerReleased");
   }
 
@@ -816,7 +816,7 @@ export default class EditPalette {
    * @purity non-pure
    */
   _handlePointerCancel(e) {
-    if (this._paletteGestureState !== IDLE && e.pointerId !== this._gesture.pointerId) return;
+    if (this._currentPaletteGestureState !== IDLE && e.pointerId !== this._gesture.pointerId) return;
     this.dispatch("pointerCanceled");
   }
 

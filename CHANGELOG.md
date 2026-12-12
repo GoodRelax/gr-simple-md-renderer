@@ -66,6 +66,15 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- Review standard: the variables that hold the current state of each state
+  machine are now named `current...State` (for example
+  `_currentBlockEditState`; the getters `currentSaveOperationState` and
+  `currentPageStartupState`), as the state machine naming row of the review
+  standard asks. The view kind of the preview (`initial`, `markdown`,
+  `code`) is now a state machine of its own in the spec (11-i), with a table,
+  a diagram and a test of every cell. Where the spec and the test spec mean
+  a version, they now use the review standard's Japanese word for it; the
+  help and the README keep their word for now. The app does not change.
 - Line spacing: the rendered document now has a fixed line height of 1.6
   times the font size (the value of GitHub's rendered Markdown). It was
   left to the browser ("normal"), which follows the font's own metrics, so

@@ -250,15 +250,15 @@ describe("AT-GH-06 DocumentLifecycle and the GitHub link", () => {
   it("11-e push cells: pushRequested idle -> pushing, refused in writingFile and pushing; pushFinished only in pushing; save outcomes ignored while pushing", async () => {
     const d = setup();
     d.openGitHub("# A\n", false, link);
-    d._saveOperationState = "writingFile";
+    d._currentSaveOperationState = "writingFile";
     expect(d.startPush()).toBeNull(); // pushRequested x writingFile
     expect(d.finishPush({ documentId: d.session.documentId }, null)).toBe(false); // pushFinished x writingFile
-    expect(d.saveOperationState).toBe("writingFile");
-    d._saveOperationState = "idle";
+    expect(d.currentSaveOperationState).toBe("writingFile");
+    d._currentSaveOperationState = "idle";
     expect(d.finishPush({ documentId: d.session.documentId }, null)).toBe(false); // pushFinished x idle
-    expect(d.saveOperationState).toBe("idle");
+    expect(d.currentSaveOperationState).toBe("idle");
     const started = d.startPush(); // pushRequested x idle
-    expect(d.saveOperationState).toBe("pushing");
+    expect(d.currentSaveOperationState).toBe("pushing");
     expect(d.startPush()).toBeNull(); // pushRequested x pushing
     for (const status of ["saved", "downloadStarted", "failed", "canceled"]) {
       expect(d.finishSave({ status, documentId: started.documentId, session: d.session, location: d.location, message: "m" })).toBeNull();
@@ -268,9 +268,9 @@ describe("AT-GH-06 DocumentLifecycle and the GitHub link", () => {
     await d.save("saveAsRequested", { confirmStart: () => true, commitEdits: () => {}, getBody: () => "# A\n", confirmer: null, onFinished: () => {} });
     expect(execute).not.toHaveBeenCalled();
     expect(d.isSaving()).toBe(true); // replaceRequested x pushing
-    expect(d.saveOperationState).toBe("pushing");
+    expect(d.currentSaveOperationState).toBe("pushing");
     expect(d.finishPush(started, null)).toBe(false); // pushFinished x pushing (failed push)
-    expect(d.saveOperationState).toBe("idle");
+    expect(d.currentSaveOperationState).toBe("idle");
     expect(d.isSaving()).toBe(false);
   });
 

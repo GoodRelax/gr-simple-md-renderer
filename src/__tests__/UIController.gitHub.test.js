@@ -90,11 +90,11 @@ describe("AT-GH-11 opening a GitHub document (INV-94 (3))", () => {
   it("is refused while a save runs (INV-54): nothing changes", async () => {
     const { host } = await withGitHubDocument();
     const body = app.orchestrator.getBody();
-    app.ui.documents._saveOperationState = "writingFile"; // white box: a save in flight
+    app.ui.documents._currentSaveOperationState = "writingFile"; // Why: A white-box step puts a save in flight.
     await host.openDocument(opened(`# Other${LF}`));
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
     expect(app.orchestrator.getBody()).toBe(body);
-    app.ui.documents._saveOperationState = "idle";
+    app.ui.documents._currentSaveOperationState = "idle";
   });
 
   it("asks when the document is unsaved; No keeps it", async () => {

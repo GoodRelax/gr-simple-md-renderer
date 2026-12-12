@@ -1,4 +1,4 @@
-// The libraries that run on demand (INV-81 (2), spec 5.17): mermaid,
+// Why: The libraries that run on demand (INV-81 (2), spec 5.17): mermaid,
 // highlight.js, KaTeX and the PlantUML encoder are in the file as data
 // blocks (<script type="text/plain" id="grsmd-lib-NAME">) after the core,
 // each followed by a one-line script that says it has arrived and hands
@@ -10,11 +10,11 @@
 // would stand in for it (INV-81 (5)). A library the page already provides
 // (the dev server imports them) is used as it is.
 //
-// Spec 3.3 11-g: two state machines. One per library (libraryStateMachine,
+// Spec: 3.3, 11-g. Two state machines: one per library (libraryStateMachine,
 // the four libraries share the table) and one for the page
 // (pageStartupStateMachine). They are joined by an event: the library
 // action checkSettled sends librariesSettled to the page. The state is only
-// _libraryStates (one value per library) and _pageStartupState; the
+// _currentLibraryStateByName (one value per library) and _currentPageStartupState; the
 // drawing side is the LibraryHost port (RendererOrchestrator). The actions
 // run inside dispatch() / dispatchPage(); the events they raise are handled
 // after them in the same call, not nested.
@@ -142,8 +142,8 @@ export default class LibraryLoader {
     this.doc = doc;
     this.idle = idle;
     this._host = null;
-    this._libraryStates = new Map(LIBRARY_NAMES.map((name) => [name, initialLibraryState(boot, name)]));
-    this._pageStartupState = RECEIVING;
+    this._currentLibraryStateByName = new Map(LIBRARY_NAMES.map((name) => [name, initialLibraryState(boot, name)]));
+    this._currentPageStartupState = RECEIVING;
     // get(): one promise per library for those who wait (not a state)
     this._waiters = new Map(); // name -> {promise, resolve, reject}
     // requestIdleTurn keeps one reservation at a time (a scheduling handle, not a state)
@@ -172,8 +172,8 @@ export default class LibraryLoader {
    * @returns {string} receiving | loading | answering | settled (spec 11-g (2))
    * @purity semi-pure-mutable
    */
-  get pageStartupState() {
-    return this._pageStartupState;
+  get currentPageStartupState() {
+    return this._currentPageStartupState;
   }
 
   /**
@@ -182,7 +182,7 @@ export default class LibraryLoader {
    * @purity semi-pure-mutable
    */
   isSettled() {
-    return this._pageStartupState === SETTLED;
+    return this._currentPageStartupState === SETTLED;
   }
 
   /**
@@ -191,7 +191,7 @@ export default class LibraryLoader {
    * @purity semi-pure-mutable
    */
   libraryState(name) {
-    return this._libraryStates.get(name);
+    return this._currentLibraryStateByName.get(name);
   }
 
   /**
@@ -201,7 +201,7 @@ export default class LibraryLoader {
    * @purity semi-pure-mutable
    */
   peek(name) {
-    return this._libraryStates.get(name) === READY ? (this.boot.provided.get(name) ?? null) : null;
+    return this._currentLibraryStateByName.get(name) === READY ? (this.boot.provided.get(name) ?? null) : null;
   }
 
   /**
@@ -211,7 +211,7 @@ export default class LibraryLoader {
    * @purity semi-pure-mutable
    */
   isArrived(name) {
-    const state = this._libraryStates.get(name);
+    const state = this._currentLibraryStateByName.get(name);
     return state === ARRIVED || state === READY;
   }
 
@@ -222,7 +222,7 @@ export default class LibraryLoader {
    * @purity semi-pure-mutable
    */
   hasFailed(name) {
-    return this._libraryStates.get(name) === FAILED;
+    return this._currentLibraryStateByName.get(name) === FAILED;
   }
 
   /**
@@ -289,10 +289,10 @@ export default class LibraryLoader {
   _libraryStep(name, event, input, queue, results) {
     const cells = libraryStateMachine[event];
     if (!cells) throw new Error(`Unknown library event: ${event}`);
-    if (!this._libraryStates.has(name)) throw new Error(`Unknown library: ${name}`);
-    const next = selectCell(cells[this._libraryStates.get(name)], (guard) => this._isLibraryGuardTrue(guard, name));
+    if (!this._currentLibraryStateByName.has(name)) throw new Error(`Unknown library: ${name}`);
+    const next = selectCell(cells[this._currentLibraryStateByName.get(name)], (guard) => this._isLibraryGuardTrue(guard, name));
     if (!next) return;
-    this._libraryStates.set(name, next.to);
+    this._currentLibraryStateByName.set(name, next.to);
     for (const action of next.actions) this._runLibraryAction(action, name, input, queue, results);
   }
 
@@ -303,9 +303,9 @@ export default class LibraryLoader {
     const cells = pageStartupStateMachine[event];
     if (!cells) throw new Error(`Unknown page startup event: ${event}`);
     if (RECEIVER_EVENTS.has(event)) throw new Error(`${event} is handled by the receiver (boot.js), not by the core`);
-    const next = selectCell(cells[this._pageStartupState], (guard) => this._isPageGuardTrue(guard, input));
+    const next = selectCell(cells[this._currentPageStartupState], (guard) => this._isPageGuardTrue(guard, input));
     if (!next) return;
-    this._pageStartupState = next.to;
+    this._currentPageStartupState = next.to;
     const context = { early: null };
     for (const action of next.actions) this._runPageAction(action, input, context, results);
   }
@@ -332,7 +332,7 @@ export default class LibraryLoader {
    * @returns {boolean}
    */
   _areLibrariesSettled() {
-    return [...this._libraryStates.values()].every(isFinal);
+    return [...this._currentLibraryStateByName.values()].every(isFinal);
   }
 
   /**
@@ -442,7 +442,7 @@ export default class LibraryLoader {
     /** @purity non-pure */
     this.idle(() => {
       this._idleTurnRequested = false;
-      const name = LIBRARY_NAMES.find((n) => this._libraryStates.get(n) === ARRIVED);
+      const name = LIBRARY_NAMES.find((n) => this._currentLibraryStateByName.get(n) === ARRIVED);
       if (name) this.dispatch(name, "idleTurn");
     });
   }
@@ -477,7 +477,7 @@ export default class LibraryLoader {
   _settleWaiter(name) {
     const waiter = this._waiters.get(name);
     if (!waiter) return;
-    const state = this._libraryStates.get(name);
+    const state = this._currentLibraryStateByName.get(name);
     if (state === READY) waiter.resolve(this.peek(name));
     else if (state === FAILED) waiter.reject(new Error(`Library ${name} could not run`));
   }

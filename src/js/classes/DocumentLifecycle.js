@@ -82,7 +82,7 @@ export default class DocumentLifecycle {
     this._session = null; // DocumentSession
     this._location = null; // DocumentLocation
     this._nextDocumentId = 1;
-    this._saveOperationState = "idle"; // 11-e
+    this._currentSaveOperationState = "idle"; // Spec: 11-e.
     this._gitHub = null; // GitHubLink: the GitHub version beside the local target (SC-28)
   }
 
@@ -136,8 +136,8 @@ export default class DocumentLifecycle {
    * @purity semi-pure-mutable
    * @returns {"idle"|"writingFile"|"pushing"}
    */
-  get saveOperationState() {
-    return this._saveOperationState;
+  get currentSaveOperationState() {
+    return this._currentSaveOperationState;
   }
 
   /**
@@ -173,7 +173,7 @@ export default class DocumentLifecycle {
    * @returns {boolean}
    */
   isSaving() {
-    return saveOperationStateMachine.replaceRequested[this._saveOperationState] !== null;
+    return saveOperationStateMachine.replaceRequested[this._currentSaveOperationState] !== null;
   }
 
   // ---- 5.14.11: the document is rebuilt ----
@@ -245,9 +245,9 @@ export default class DocumentLifecycle {
    * @returns {{documentId: number}|null}
    */
   startPush() {
-    const next = saveOperationStateMachine.pushRequested[this._saveOperationState];
+    const next = saveOperationStateMachine.pushRequested[this._currentSaveOperationState];
     if (!next || !this._session || !this._gitHub) return null;
-    this._saveOperationState = next.to;
+    this._currentSaveOperationState = next.to;
     return { documentId: this._session.documentId };
   }
 
@@ -261,9 +261,9 @@ export default class DocumentLifecycle {
    * @returns {boolean} true when it was applied to the current document
    */
   finishPush(started, pushed) {
-    const next = saveOperationStateMachine.pushFinished[this._saveOperationState];
+    const next = saveOperationStateMachine.pushFinished[this._currentSaveOperationState];
     if (!next) return false;
-    this._saveOperationState = next.to;
+    this._currentSaveOperationState = next.to;
     if (!pushed || !this._session || this._session.documentId !== started.documentId) return false;
     this._session = this._session.withSaved(pushed.bodyText, this._session.baselineLastModified);
     this._gitHub = pushed.link;
@@ -378,14 +378,14 @@ export default class DocumentLifecycle {
    *   canceled by confirmStart); onFinished is not called then
    */
   async save(event, steps) {
-    const next = saveOperationStateMachine[event][this._saveOperationState];
+    const next = saveOperationStateMachine[event][this._currentSaveOperationState];
     if (!next || !this._session) return;
     if (!steps.confirmStart()) return;
     const isSaveAs = event === "saveAsRequested";
     const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
     const permissionOrPicker = this._startSaveAccess(isSaveAs, location);
     steps.commitEdits(event);
-    this._saveOperationState = next.to;
+    this._currentSaveOperationState = next.to;
     const request = {
       session: this._session,
       location,
@@ -414,9 +414,9 @@ export default class DocumentLifecycle {
    */
   finishSave(outcome) {
     const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
-    const next = saveOperationStateMachine[event][this._saveOperationState];
+    const next = saveOperationStateMachine[event][this._currentSaveOperationState];
     if (!next) return null;
-    this._saveOperationState = next.to;
+    this._currentSaveOperationState = next.to;
     let applied = false;
     if (event === "fileWritten" && this._session && outcome.documentId === this._session.documentId) {
       this._session = outcome.session;

@@ -674,11 +674,11 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     await cleared.orchestrator.renderAll();
     expect(cleared.preview.querySelectorAll(".plantuml-loading")).toHaveLength(1);
     cleared.orchestrator.clear(); // the page is still loading
-    expect(cleared.libraries.pageStartupState).toBe("loading");
+    expect(cleared.libraries.currentPageStartupState).toBe("loading");
     expect(cleared.preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
     allArrive(cleared.libraries);
     await settle();
-    expect(cleared.libraries.pageStartupState).toBe("settled");
+    expect(cleared.libraries.currentPageStartupState).toBe("settled");
     expect(confirm).not.toHaveBeenCalled();
 
     const replaced = stack();
@@ -686,11 +686,11 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     await replaced.orchestrator.renderAll();
     expect(replaced.preview.querySelectorAll(".plantuml-loading")).toHaveLength(1);
     await replaced.orchestrator.loadMarkdown("# New\n\nNo diagram.\n", "light");
-    expect(replaced.libraries.pageStartupState).toBe("loading");
+    expect(replaced.libraries.currentPageStartupState).toBe("loading");
     expect(replaced.preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
     allArrive(replaced.libraries);
     await settle();
-    expect(replaced.libraries.pageStartupState).toBe("settled");
+    expect(replaced.libraries.currentPageStartupState).toBe("settled");
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -702,7 +702,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     await orchestrator.renderAll();
     allArrive(libraries);
     await settle();
-    expect(libraries.pageStartupState).toBe("settled");
+    expect(libraries.currentPageStartupState).toBe("settled");
     expect(confirm).not.toHaveBeenCalled();
     await orchestrator.loadMarkdown(PUML("LATER"), "light");
     await settle();

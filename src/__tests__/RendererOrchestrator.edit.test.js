@@ -457,7 +457,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-19 a full render draws by block, asks PlantUML consent, saves and restores the scroll", async () => {
     const t = setup();
     t.state.setMarkdownText("# H\n\nP\n");
-    t.orchestrator._viewState = "markdown";
+    t.orchestrator._currentViewState = "markdown";
     await t.orchestrator.reRender("dark");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");

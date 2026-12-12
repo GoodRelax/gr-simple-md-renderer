@@ -86,7 +86,7 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("clear()", () => {
-    it("resets _viewState to initial", async () => {
+    it("resets _currentViewState to initial", async () => {
       const { orchestrator, state } = createOrchestrator();
       // Move to markdown state first
       state.markdownText = "# test";
@@ -177,7 +177,7 @@ describe("RendererOrchestrator", () => {
 
       // Set up state as if markdown was loaded
       state.markdownText = "# Hello";
-      orchestrator._viewState = "markdown";
+      orchestrator._currentViewState = "markdown";
 
       await orchestrator.reRender("dark");
 
@@ -192,7 +192,7 @@ describe("RendererOrchestrator", () => {
         createOrchestrator();
 
       state.markdownText = "test";
-      orchestrator._viewState = "markdown";
+      orchestrator._currentViewState = "markdown";
 
       await orchestrator.reRender("light");
 
@@ -215,7 +215,7 @@ describe("RendererOrchestrator", () => {
     it("calls sourceFileRenderer.reload(theme)", async () => {
       const { orchestrator, sourceFileRenderer } = createOrchestrator();
 
-      orchestrator._viewState = "code";
+      orchestrator._currentViewState = "code";
 
       await orchestrator.reloadCodeView("light");
 
@@ -226,7 +226,7 @@ describe("RendererOrchestrator", () => {
 
     it("returns metadata from sourceFileRenderer.reload()", async () => {
       const { orchestrator } = createOrchestrator();
-      orchestrator._viewState = "code";
+      orchestrator._currentViewState = "code";
       const result = await orchestrator.reloadCodeView("dark");
       expect(result).toEqual(expect.objectContaining({ fileName: "test.py" }));
     });
@@ -257,7 +257,7 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("loadMarkdown()", () => {
-    it("sets _viewState to markdown", async () => {
+    it("sets _currentViewState to markdown", async () => {
       const { orchestrator } = createOrchestrator();
       await orchestrator.loadMarkdown("# Test", "light");
       expect(orchestrator.isPreRenderState()).toBe(false);
@@ -274,7 +274,7 @@ describe("RendererOrchestrator", () => {
   describe("full renders of an older generation are skipped (5.14.4)", () => {
     it("two full renders queued back to back draw once, and PlantUML asks once", async () => {
       const { orchestrator, state, markdownRenderer, plantumlRenderer } = createOrchestrator();
-      orchestrator._viewState = "markdown";
+      orchestrator._currentViewState = "markdown";
       state.markdownText = "# a";
       const first = orchestrator.renderAll();
       const second = orchestrator.renderAll();

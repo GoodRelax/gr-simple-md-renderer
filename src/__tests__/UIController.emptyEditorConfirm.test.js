@@ -71,7 +71,7 @@ function snapshot() {
   return {
     body: app.orchestrator.getBody(),
     canUndo: app.orchestrator.canUndo(),
-    saveState: app.ui.documents.saveOperationState,
+    saveState: app.ui.documents.currentSaveOperationState,
     session: app.ui.documents.session,
   };
 }
@@ -201,7 +201,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     const permission = deferred();
     access.startPermissionRequest = () => permission.promise;
     const saving = app.ui.requestSave(); // no unrendered #editor change: no question
-    expect(app.ui.documents.saveOperationState).toBe("writingFile");
+    expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     typeInEditor("");
     await app.ui.requestSave();
     expect(confirmCalls()).toHaveLength(0);
