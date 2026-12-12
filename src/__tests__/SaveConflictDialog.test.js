@@ -1,0 +1,106 @@
+import { describe, it, expect, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import SaveConflictDialog from "../js/classes/SaveConflictDialog.js";
+import { CONFIG } from "../js/config.js";
+import { formatDateTime } from "../js/utils.js";
+
+// Summary: AT-SCD-01..06 run the save conflict modal (INV-111) on the real modal of src/index.html.
+
+const here = dirname(fileURLToPath(import.meta.url));
+const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
+const M = CONFIG.messages.edit.saveConflict;
+
+function setup() {
+  const doc = new DOMParser().parseFromString(INDEX_HTML, "text/html");
+  const modal = document.importNode(doc.getElementById("saveConflictModal"), true);
+  document.body.appendChild(modal);
+  const dialog = new SaveConflictDialog(modal, M);
+  const el = (id) => modal.querySelector(`#${id}`);
+  return { dialog, modal, el };
+}
+
+const isOpen = (modal) => modal.style.display === "block";
+const T1 = new Date(2026, 10, 13, 14, 5, 0).getTime();
+const T2 = new Date(2026, 10, 13, 14, 31, 9).getTime();
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("SaveConflictDialog (INV-111)", () => {
+  it("AT-SCD-01 changed: the title, the body and both file times, as the owner ruled (JGQA F2 = a)", async () => {
+    const t = setup();
+    const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
+    expect(isOpen(t.modal)).toBe(true);
+    expect(t.el("saveConflictTitle").textContent).toBe("This file changed after you opened it");
+    expect(t.el("saveConflictBody").textContent).toBe(
+      "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
+    );
+    expect(t.el("saveConflictBaselineTime").textContent).toBe(`File time when GRSMD read or saved it: ${formatDateTime(T1)}`);
+    expect(t.el("saveConflictDiskTime").textContent).toBe(`File time now: ${formatDateTime(T2)}`);
+    expect(formatDateTime(T1)).toBe("2026-11-13 14:05:00");
+    expect(t.el("saveConflictOverwriteBtn").textContent).toBe("Overwrite");
+    expect(t.el("saveConflictCancelBtn").textContent).toBe("Cancel");
+    t.el("saveConflictCancelBtn").click();
+    await expect(asked).resolves.toBe(false);
+  });
+
+  it("AT-SCD-02 unreadable: its own title and body; an unknown time reads unknown", async () => {
+    const t = setup();
+    const asked = t.dialog.ask({ reason: "unreadable", baselineTime: null, diskTime: null });
+    expect(t.el("saveConflictTitle").textContent).toBe("GRSMD can't check this file");
+    expect(t.el("saveConflictBody").textContent).toBe(
+      "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.",
+    );
+    expect(t.el("saveConflictBaselineTime").textContent).toBe("File time when GRSMD read or saved it: unknown");
+    expect(t.el("saveConflictDiskTime").textContent).toBe("File time now: unknown");
+    t.el("saveConflictCancelBtn").click();
+    await asked;
+  });
+
+  it("AT-SCD-03 (JGQA F3 = a) the focus starts on Cancel; the modal is an alertdialog with its title and body", async () => {
+    const t = setup();
+    const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
+    expect(document.activeElement).toBe(t.el("saveConflictCancelBtn"));
+    expect(t.modal.getAttribute("role")).toBe("alertdialog");
+    expect(t.modal.getAttribute("aria-modal")).toBe("true");
+    expect(t.modal.getAttribute("aria-labelledby")).toBe("saveConflictTitle");
+    expect(t.modal.getAttribute("aria-describedby")).toBe("saveConflictBody");
+    t.el("saveConflictCancelBtn").click();
+    await asked;
+  });
+
+  it.each([
+    ["Overwrite", (t) => t.el("saveConflictOverwriteBtn").click(), true],
+    ["Cancel", (t) => t.el("saveConflictCancelBtn").click(), false],
+    ["Esc", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), false],
+    ["a click outside the content", (t) => t.modal.dispatchEvent(new MouseEvent("click", { bubbles: true })), false],
+  ])("AT-SCD-04 %s answers %s and closes the modal", async (_name, act, answer) => {
+    const t = setup();
+    const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
+    act(t);
+    await expect(asked).resolves.toBe(answer);
+    expect(isOpen(t.modal)).toBe(false);
+  });
+
+  it("AT-SCD-05 a question still open is answered false when a new one comes", async () => {
+    const t = setup();
+    const first = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
+    const second = t.dialog.ask({ reason: "unreadable", baselineTime: null, diskTime: null });
+    await expect(first).resolves.toBe(false);
+    t.el("saveConflictOverwriteBtn").click();
+    await expect(second).resolves.toBe(true);
+  });
+
+  it("AT-SCD-06 (INV-19) the text goes in as textContent: no markup in the modal's text parts", async () => {
+    const t = setup();
+    const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
+    for (const id of ["saveConflictTitle", "saveConflictBody", "saveConflictBaselineTime", "saveConflictDiskTime"]) {
+      expect(t.el(id).children, id).toHaveLength(0);
+    }
+    t.el("saveConflictCancelBtn").click();
+    await asked;
+  });
+});

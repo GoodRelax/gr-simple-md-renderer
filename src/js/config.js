@@ -275,10 +275,19 @@ export const CONFIG = {
     },
     edit: {
       unsavedConfirm: "You have unsaved changes. Discard them?",
-      externalChangeConfirm:
-        "Something outside GRSMD changed this file. Replace it with your version?",
-      overwriteUnknownConfirm:
-        "GRSMD can't tell if this file changed since your last save. Replace it with your version?",
+      // Spec: INV-111 (4): the save conflict modal (owner ruling JGQA F2 = a); its buttons are in index.html
+      saveConflict: {
+        changedTitle: "This file changed after you opened it",
+        changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
+        unreadableTitle: "GRSMD can't check this file",
+        unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.",
+        baselineTime: (time) => `File time when GRSMD read or saved it: ${time}`,
+        diskTime: (time) => `File time now: ${time}`,
+        unknownTime: "unknown",
+      },
+      // Spec: INV-112: the file changed while the tab was away (owner ruling JGQA F6 = b)
+      diskChanged: "This file changed on disk.",
+      diskChangedReload: "Reload",
       saved: (name) => `Saved: ${name}`,
       downloadStarted: (name) => `Downloading: ${name}. It's still not saved.`,
       savingInProgress: "Still saving. Try again in a moment.",
@@ -447,6 +456,7 @@ export const CONFIG = {
     // by this id (the app stores nothing)
     savePickerId: "grsmd-markdown",
     saveAbortedToastMs: 10000, // INV-108: the toast with [Download] stays this long
+    diskChangedToastMs: 10000, // Spec: INV-112 (6): the toast with [Reload] stays this long
     commitBudgetMs: 300, // performance target for 1 MB (INV-51), used by tests
     // A longer body is not written into the visible #editor on every commit,
     // undo or insert (laying out 1 MB of textarea text takes ~0.5 s in Chrome).

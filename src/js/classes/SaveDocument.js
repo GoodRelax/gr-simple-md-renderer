@@ -1,12 +1,10 @@
-import SaveDocumentAs from "./SaveDocumentAs.js";
-import { LAST_MODIFIED_UNKNOWN } from "./DocumentSession.js";
+import SaveDocumentAs, { utf8BytesOf } from "./SaveDocumentAs.js";
+import FileChangeCheck from "./FileChangeCheck.js";
 
 /**
- * Save (UseCase, spec 5.14.7): overwrite the document's own file.
- * Order: permission -> lastModified check (INV-39) -> write -> new baseline.
- * Without a file handle or a write API it behaves like Save as.
- * The overwrite question goes through request.confirmer (OverwriteConfirmPort);
- * this class never touches the UI.
+ * Summary: Save (UseCase): overwrite the document's own file in the order permission, content check, write, new baseline.
+ * Why: without a file handle or a write API it behaves like Save as; the overwrite question goes through request.confirmer (OverwriteConfirmPort), so this class never touches the UI.
+ * Spec: 5.14.7, INV-39, INV-111.
  *
  * request.permissionOrPicker is the permission promise when there is a
  * handle, or the save-dialog promise when there is none; the caller starts
@@ -23,6 +21,7 @@ export default class SaveDocument {
     this.fileAccess = fileAccess;
     this.messages = messages;
     this.saveAs = new SaveDocumentAs(fileAccess, messages, defaultFileName);
+    this.changeCheck = new FileChangeCheck(fileAccess);
   }
 
   /**
@@ -44,29 +43,31 @@ export default class SaveDocument {
       return this.saveAs.outcome(request, "failed", this.messages.saveDenied);
     }
 
-    let onDisk;
+    const { session } = request;
+    let mayWrite;
     try {
-      onDisk = await this.fileAccess.readLastModified(handle);
+      mayWrite = await this.changeCheck.confirmBeforeWrite({
+        fileHandle: handle,
+        baselineBytes: session.baselineFileBytes,
+        baselineTime: session.baselineLastModified,
+        confirmer: request.confirmer,
+      });
     } catch (error) {
       return this.saveAs.outcome(request, "failed", this.saveAs.failureMessage(error));
     }
-    const baseline = request.session.baselineLastModified;
-    const isUnknown = baseline === LAST_MODIFIED_UNKNOWN;
-    if (isUnknown || (baseline !== null && onDisk !== baseline)) {
-      const overwrite = await request.confirmer.confirmOverwrite(isUnknown ? "unknown" : "changed");
-      if (!overwrite) return this.saveAs.outcome(request, "canceled", null);
-    }
+    if (!mayWrite) return this.saveAs.outcome(request, "canceled", null);
 
+    const fileText = session.toFileText(request.bodyText);
     let lastModified;
     try {
-      lastModified = await this.fileAccess.writeFile(handle, request.session.toFileText(request.bodyText));
+      lastModified = await this.fileAccess.writeFile(handle, fileText);
     } catch (error) {
       return this.saveAs.outcome(request, "failed", this.saveAs.failureMessage(error));
     }
     return {
       status: "saved",
-      documentId: request.session.documentId,
-      session: request.session.withSaved(request.bodyText, lastModified),
+      documentId: session.documentId,
+      session: session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)),
       location: request.location,
       message: this.messages.saved(request.location.fileName || handle.name),
     };

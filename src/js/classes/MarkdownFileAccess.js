@@ -118,21 +118,31 @@ export default class MarkdownFileAccess {
   }
 
   /**
-   * Read a file for Reload: the first bytes (to judge the BOM), the decoded
-   * text (File.text() drops the BOM) and lastModified. check(file) runs
-   * before anything is read (the open checks by name and size, INV-18 (1)
-   * (4)); what it throws rejects the read.
+   * Summary: read a file for Reload: all its bytes (the baseline of the check before a save), the first bytes (the BOM), the text decoded as File.text() does (UTF-8, the BOM dropped) and lastModified.
+   * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read; the text is decoded from the same bytes, so the text and the baseline bytes are one version of the file.
+   * Spec: INV-18, INV-111 (6).
    * @purity semi-pure-mutable
    * @param {object} fileHandle
    * @param {(file: File) => void} [check]
-   * @returns {Promise<{bytesHead: Uint8Array, text: string, lastModified: number}>}
+   * @returns {Promise<{bytes: Uint8Array, bytesHead: Uint8Array, text: string, lastModified: number}>}
    */
   async readFile(fileHandle, check = () => undefined) {
     const file = await fileHandle.getFile();
     check(file);
-    const bytesHead = new Uint8Array(await file.slice(0, 3).arrayBuffer());
-    const text = await file.text();
-    return { bytesHead, text, lastModified: file.lastModified };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = new TextDecoder("utf-8").decode(bytes);
+    return { bytes, bytesHead: bytes.slice(0, 3), text, lastModified: file.lastModified };
+  }
+
+  /**
+   * Summary: the file a handle points to now (NotFoundError passes through), for the check before a save.
+   * Spec: INV-111, INV-112.
+   * @purity semi-pure-mutable
+   * @param {object} fileHandle
+   * @returns {Promise<File>}
+   */
+  getFile(fileHandle) {
+    return fileHandle.getFile();
   }
 
   /**

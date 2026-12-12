@@ -75,8 +75,6 @@ describe("CONFIG UI texts in plain English", () => {
     expect(CONFIG.fileDrop.messages.notAllowed).toBe("GRSMD can't open this type of file. It opens only known text file types."); // AT-FT-04 INV-18
     expect(M.copy.failed).toBe("Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).");
     expect(M.copy.blocked).toBe("Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).");
-    expect(E.externalChangeConfirm).toBe("Something outside GRSMD changed this file. Replace it with your version?");
-    expect(E.overwriteUnknownConfirm).toBe("GRSMD can't tell if this file changed since your last save. Replace it with your version?");
     expect(E.emptyEditorConfirm).toBe("The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.");
     expect(E.unsavedConfirm).toBe("You have unsaved changes. Discard them?"); // R9: unchanged
     expect(M.plantuml.consent).toBe("Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?");
@@ -195,5 +193,23 @@ describe("AT-CFG-14 INV-15: FILE_SYSTEM_HANDLE_SUPPORTED", () => {
 describe("AT-CFG-09 the palette's modifier key names come from CONFIG (strict review L2)", () => {
   it("Ctrl / Cmd", () => {
     expect(CONFIG.messages.palette.modifier).toEqual({ apple: "Cmd", other: "Ctrl" });
+  });
+});
+
+describe("AT-CFG-16 INV-111 (4), INV-112: the save conflict modal and the disk change toast (owner rulings JGQA F2 = a, F6 = b)", () => {
+  it("AT-CFG-16 the texts as ruled, in plain ASCII; the toast time", () => {
+    const C = CONFIG.messages.edit.saveConflict;
+    expect(C.changedTitle).toBe("This file changed after you opened it");
+    expect(C.changedBody).toBe("Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.");
+    expect(C.unreadableTitle).toBe("GRSMD can't check this file");
+    expect(C.unreadableBody).toBe("GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.");
+    expect(C.baselineTime("2026-11-13 14:05:00")).toBe("File time when GRSMD read or saved it: 2026-11-13 14:05:00");
+    expect(C.diskTime("unknown")).toBe("File time now: unknown");
+    expect(C.unknownTime).toBe("unknown");
+    expect(CONFIG.messages.edit.diskChanged).toBe("This file changed on disk.");
+    expect(CONFIG.messages.edit.diskChangedReload).toBe("Reload");
+    expect(CONFIG.edit.diskChangedToastMs).toBe(10000);
+    expect(CONFIG.messages.edit).not.toHaveProperty("externalChangeConfirm");
+    expect(CONFIG.messages.edit).not.toHaveProperty("overwriteUnknownConfirm");
   });
 });

@@ -355,7 +355,7 @@ describe("UIController.setupFileDrop", () => {
       onTestFinished(() => process.off("unhandledRejection", onUnhandled));
       // reads that end in later tasks, as a browser's do (jsdom's end in microtasks)
       const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 5));
-      const file = { name: "doc.md", size: 7, lastModified: 1000, slice: () => ({ arrayBuffer: () => later(new ArrayBuffer(0)) }), text: () => later("# Hello") };
+      const file = { name: "doc.md", size: 7, lastModified: 1000, arrayBuffer: () => later(new TextEncoder().encode("# Hello").buffer) };
       const event = new Event("drop", { bubbles: true, cancelable: true });
       Object.defineProperty(event, "dataTransfer", {
         value: { files: [file], items: [{ getAsFileSystemHandle: () => Promise.reject(new DOMException("no", "NotAllowedError")) }] },

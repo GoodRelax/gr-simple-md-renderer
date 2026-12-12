@@ -15,7 +15,27 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ## [Unreleased]
 
+### Added
+
+- When you come back to the GRSMD tab and the open file changed on disk,
+  a toast says "This file changed on disk." with a [Reload] button. It
+  does not show when only the file time changed. More Details in the help
+  has one new line on the check before a save.
+
 ### Fixed
+
+- Saving: before Save overwrites a file, GRSMD now reads the file again and
+  compares its content with the content GRSMD read or saved last. When
+  another app or tab changed it, GRSMD stops and shows a window with the
+  two file times and [Overwrite] [Cancel]; the focus starts on [Cancel].
+  Before, GRSMD compared the file time only and asked with the browser's
+  own confirm, and a file that another tab had changed could still be
+  overwritten. When only the file time changed (OneDrive does this) and
+  the content is the same, GRSMD saves without asking. Code files follow
+  the same rule. A Save that goes through the save dialog (Save as, or a
+  document without a file of its own) can't compare: Chrome and Edge empty
+  an existing file you choose there before GRSMD gets it, so the
+  browser's own "replace" question is what protects that file.
 
 - Privacy: the paste box and the table cell you edit now turn the
   browser spell checker off, as the other edit boxes already did. Some
