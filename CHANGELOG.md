@@ -66,6 +66,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- GitHub editing is removed from the code: the release already hid it
+  (owner ruling D40), and now its classes, modules, dialogs, styles,
+  settings and tests are gone, and the spec keeps only the retired IDs.
+  The save state machine (11-e) has two states again (`idle` and
+  `writingFile`). The page sends nothing to GitHub, as before; the app
+  does not change for you.
 - Review standard: the variables that hold the current state of each state
   machine are now named `current...State` (for example
   `_currentBlockEditState`; the getters `currentSaveOperationState` and

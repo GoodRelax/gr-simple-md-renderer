@@ -311,8 +311,7 @@ export function thirdPartyNotices({ moreModules = () => [] } = {}) {
 // img-src allows https: because external images load after the user consents
 // (INV-19) and a <meta> CSP cannot change at runtime. The consent gate is
 // what keeps them from loading earlier; the CSP still blocks http: images,
-// media, frames, plugins, remote fonts and any fetch except to PlantUML
-// (GitHub editing is not offered in the release, D40: no api.github.com).
+// media, frames, plugins, remote fonts and any fetch except to PlantUML.
 const PLANTUML_ORIGIN = new URL(CONFIG.plantuml.serverUrl).origin;
 const SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 

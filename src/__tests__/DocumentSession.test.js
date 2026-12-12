@@ -109,15 +109,15 @@ describe("DocumentSession (Entity, immutable value)", () => {
 });
 
 describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
-  it("AT-SES-12 fromFileText keeps the bytes read; withSaved takes the bytes written, or keeps them when left out (a push); pasted: null", () => {
+  it("AT-SES-12 fromFileText keeps the bytes read; withSaved takes the bytes written, or keeps them when left out; pasted: null", () => {
     const read = new TextEncoder().encode("# A\n");
     const s = DocumentSession.fromFileText("# A\n", false, 1000, 1, read);
     expect(s.baselineFileBytes).toBe(read);
     expect(DocumentSession.fromFileText("# A\n", false, 1000, 1).baselineFileBytes).toBeNull();
     const written = new TextEncoder().encode("# B\n");
     expect(s.withSaved("# B\n", 2000, written).baselineFileBytes).toBe(written);
-    const pushed = s.withSaved("# C\n", s.baselineLastModified);
-    expect([pushed.baselineFileBytes, pushed.baselineLastModified]).toEqual([read, 1000]);
+    const kept = s.withSaved("# C\n", s.baselineLastModified);
+    expect([kept.baselineFileBytes, kept.baselineLastModified]).toEqual([read, 1000]);
     expect(s.withSaved("# B\n", null, written).baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
     expect(DocumentSession.fromPastedText("# P\n", 2).baselineFileBytes).toBeNull();
     expect(Object.isFrozen(s)).toBe(true);

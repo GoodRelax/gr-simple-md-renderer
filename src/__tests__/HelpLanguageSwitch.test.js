@@ -327,34 +327,10 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
   });
 });
 
-describe("no GitHub editing in the help (AT-HLP-26, D40)", () => {
-  const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
-  const doc = () => new DOMParser().parseFromString(INDEX_HTML, "text/html");
-
-  it("AT-HLP-26 D40: the page has no GitHub help layer, no entry to it and no figures of it", () => {
-    const d = doc();
-    expect(d.getElementById("githubHelpModal")).toBeNull();
-    expect(d.querySelectorAll("[data-open-github-help], svg.ghf-defs, svg.ghf")).toHaveLength(0);
-  });
-
-  it("AT-HLP-26 D40: neither the help nor More details names GitHub editing, in either language", () => {
-    const d = doc();
-    for (const id of ["helpModal", "guideModal"]) {
-      for (const lang of ["en", "ja"]) {
-        const words = text(d.getElementById(id).querySelector(`.help-body[lang="${lang}"]`));
-        for (const word of ["api.github.com", "[Open GitHub]", "[Push to GitHub]", "Push", "personal access token"]) {
-          expect(words, `${id} ${lang} ${word}`).not.toContain(word);
-        }
-        // "GitHub renkei" (GitHub editing)
-        expect(words, `${id} ${lang}`).not.toContain("GitHub \u9023\u643a");
-        expect(words, `${id} ${lang}`).not.toMatch(/GitHub editing|from GitHub/);
-      }
-    }
-  });
-
-  it("AT-HLP-26 D40: the page's description promises no GitHub request", () => {
-    const description = doc().querySelector('meta[name="description"]').getAttribute("content");
-    expect(description).not.toMatch(/GitHub/);
+describe("the page's description (AT-HLP-28)", () => {
+  it("AT-HLP-28 the page's description promises no request unless the user allows PlantUML or external images", () => {
+    const doc = new DOMParser().parseFromString(INDEX_HTML, "text/html");
+    const description = doc.querySelector('meta[name="description"]').getAttribute("content");
     expect(description).toContain("unless you explicitly allow PlantUML rendering or external images.");
   });
 });

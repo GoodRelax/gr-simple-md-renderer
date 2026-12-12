@@ -109,8 +109,8 @@ export default class DocumentSession {
   }
 
   /**
-   * Summary: the same document after a successful write (or push), with the written body as its baseline.
-   * Why: a lastModified that could not be read (null) becomes LAST_MODIFIED_UNKNOWN; fileBytes left out keeps the file baseline, as a push writes no local file (INV-96).
+   * Summary: the same document after a successful write, with the written body as its baseline.
+   * Why: a lastModified that could not be read (null) becomes LAST_MODIFIED_UNKNOWN; fileBytes left out keeps the file baseline.
    * Spec: INV-111 (6), 5.14.7.
    * @purity pure
    * @param {string} bodyText - the body that was written

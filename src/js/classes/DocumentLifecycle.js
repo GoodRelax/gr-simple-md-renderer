@@ -5,39 +5,27 @@ import { cell } from "../stateTable.js";
 
 /**
  * Spec 11-e: event -> current state -> cell (null = no change). Only the save
- * or the push in progress is a state; "unsaved" is derived
- * (UIController._isDocumentDirty). A push (SC-28, INV-96 (4)) refuses saves,
- * another push and replaces as a save does (INV-54).
+ * in progress is a state; "unsaved" is derived (UIController._isDocumentDirty).
  */
 export const saveOperationStateMachine = Object.freeze({
   saveRequested: Object.freeze({
     idle: cell("writingFile", ["startPermissionRequest", "commitOpenBlock", "applyEditorText", "runSaveDocument"]),
     writingFile: null,
-    pushing: null,
   }),
   saveAsRequested: Object.freeze({
     idle: cell("writingFile", ["startSavePicker", "commitOpenBlock", "applyEditorText", "runSaveDocumentAs"]),
     writingFile: null,
-    pushing: null,
   }),
   fileWritten: Object.freeze({
     idle: null,
     writingFile: cell("idle", ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"]),
-    pushing: null,
   }),
-  downloadStarted: Object.freeze({ idle: null, writingFile: cell("idle", ["showDownloadStartedToast"]), pushing: null }),
-  writeFailed: Object.freeze({ idle: null, writingFile: cell("idle", ["showErrorToast"]), pushing: null }),
-  saveCanceled: Object.freeze({ idle: null, writingFile: cell("idle", []), pushing: null }),
+  downloadStarted: Object.freeze({ idle: null, writingFile: cell("idle", ["showDownloadStartedToast"]) }),
+  writeFailed: Object.freeze({ idle: null, writingFile: cell("idle", ["showErrorToast"]) }),
+  saveCanceled: Object.freeze({ idle: null, writingFile: cell("idle", []) }),
   replaceRequested: Object.freeze({
     idle: null,
     writingFile: cell("writingFile", ["rejectReplace", "showSavingToast"]),
-    pushing: cell("pushing", ["rejectReplace", "showSavingToast"]),
-  }),
-  pushRequested: Object.freeze({ idle: cell("pushing", ["runPush"]), writingFile: null, pushing: null }),
-  pushFinished: Object.freeze({
-    idle: null,
-    writingFile: null,
-    pushing: cell("idle", ["applyPushIfSameDocument", "refreshDirtyMark", "showPushedToast"]),
   }),
 });
 
@@ -83,7 +71,6 @@ export default class DocumentLifecycle {
     this._location = null; // DocumentLocation
     this._nextDocumentId = 1;
     this._currentSaveOperationState = "idle"; // Spec: 11-e.
-    this._gitHub = null; // GitHubLink: the GitHub version beside the local target (SC-28)
   }
 
   /**
@@ -126,15 +113,7 @@ export default class DocumentLifecycle {
 
   /**
    * @purity semi-pure-mutable
-   * @returns {GitHubLink|null}
-   */
-  get gitHub() {
-    return this._gitHub;
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns {"idle"|"writingFile"|"pushing"}
+   * @returns {"idle"|"writingFile"}
    */
   get currentSaveOperationState() {
     return this._currentSaveOperationState;
@@ -168,7 +147,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * INV-54: a document is not rebuilt while a save or a push is running.
+   * INV-54: a document is not rebuilt while a save is running.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -188,86 +167,13 @@ export default class DocumentLifecycle {
    * @param {number} lastModified
    * @param {string} fileName
    * @param {object|null} fileHandle
-   * @param {boolean} [keepGitHub] - "replace and keep the GitHub link" (SC-28, D6)
    * @param {string|null} [fullPath] - from the launcher (INV-105)
    * @param {Uint8Array|null} [fileBytes] - the whole file as read
    */
-  openFile(fileText, hasBom, lastModified, fileName, fileHandle, keepGitHub = false, fullPath = null, fileBytes = null) {
+  openFile(fileText, hasBom, lastModified, fileName, fileHandle, fullPath = null, fileBytes = null) {
     this._session = DocumentSession.fromFileText(fileText, hasBom, lastModified, this._newDocumentId(), fileBytes);
     this._location = new DocumentLocation(fileName, fileHandle, fullPath);
-    if (!keepGitHub) this._gitHub = null;
     this.fileAccess.noteFile(fileHandle);
-  }
-
-  /**
-   * A file opened from GitHub (SC-28): a new session; the local
-   * target has the file's name and no handle, so the first Save asks where.
-   * @purity non-pure
-   * @param {string} fileText - without the BOM
-   * @param {boolean} hasBom
-   * @param {GitHubLink} link
-   */
-  openGitHub(fileText, hasBom, link) {
-    this._session = DocumentSession.fromFileText(fileText, hasBom, null, this._newDocumentId());
-    this._location = new DocumentLocation(link.ref.fileName(), null);
-    this._gitHub = link;
-  }
-
-  /**
-   * Summary: Reload of a GitHub document: a new session from GitHub; the local target stays.
-   * Why: the local file is not read or written, so its time and bytes stay the baseline of the next Save (INV-111).
-   * Spec: SC-28, INV-111.
-   * @purity non-pure
-   * @param {string} fileText - without the BOM
-   * @param {boolean} hasBom
-   * @param {GitHubLink} link
-   */
-  reloadGitHub(fileText, hasBom, link) {
-    const previous = this._session;
-    this._session = DocumentSession.fromFileText(fileText, hasBom, previous?.baselineLastModified ?? null, this._newDocumentId(), previous?.baselineFileBytes ?? null);
-    this._gitHub = link;
-  }
-
-  /**
-   * The file a push sends: the body with the session's wrapper, line ending and BOM.
-   * @purity semi-pure-mutable
-   * @param {string} bodyText
-   * @returns {string|null} null without a session
-   */
-  fileTextOf(bodyText) {
-    return this._session ? this._session.toFileText(bodyText) : null;
-  }
-
-  /**
-   * A push starts (11-e pushRequested; refused while a save or another
-   * push runs).
-   * @purity non-pure
-   * @returns {{documentId: number}|null}
-   */
-  startPush() {
-    const next = saveOperationStateMachine.pushRequested[this._currentSaveOperationState];
-    if (!next || !this._session || !this._gitHub) return null;
-    this._currentSaveOperationState = next.to;
-    return { documentId: this._session.documentId };
-  }
-
-  /**
-   * A push ended. On success the GitHub link moves to the pushed version and
-   * the unsaved mark drops (D8: either Save or push keeps the text); the
-   * local file time stays the baseline of the next Save (INV-39).
-   * @purity non-pure
-   * @param {{documentId: number}} started - from startPush
-   * @param {{link: GitHubLink, bodyText: string}|null} pushed - null when it failed
-   * @returns {boolean} true when it was applied to the current document
-   */
-  finishPush(started, pushed) {
-    const next = saveOperationStateMachine.pushFinished[this._currentSaveOperationState];
-    if (!next) return false;
-    this._currentSaveOperationState = next.to;
-    if (!pushed || !this._session || this._session.documentId !== started.documentId) return false;
-    this._session = this._session.withSaved(pushed.bodyText, this._session.baselineLastModified);
-    this._gitHub = pushed.link;
-    return true;
   }
 
   /**
@@ -327,13 +233,13 @@ export default class DocumentLifecycle {
 
   /**
    * Summary: what the check on the return to the tab reads: the file handle and the baseline bytes of the document, or null.
-   * Why: a save or push in progress, a GitHub document (its Reload reads GitHub) and a document without a handle or baseline bytes are not checked.
+   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
    */
   diskTarget() {
-    if (this.isSaving() || this._gitHub) return null;
+    if (this.isSaving()) return null;
     const fileHandle = this._location?.fileHandle ?? null;
     const baselineBytes = this._session?.baselineFileBytes ?? null;
     if (!fileHandle || !baselineBytes) return null;
@@ -349,7 +255,6 @@ export default class DocumentLifecycle {
   startPasted(bodyText) {
     this._session = DocumentSession.fromPastedText(bodyText, this._newDocumentId());
     this._location = null;
-    this._gitHub = null;
   }
 
   /**
@@ -359,7 +264,6 @@ export default class DocumentLifecycle {
   close() {
     this._session = null;
     this._location = null;
-    this._gitHub = null;
   }
 
   // ---- 11-e: save ----

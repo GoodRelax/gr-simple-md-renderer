@@ -18,8 +18,6 @@ vi.mock("../js/classes/ModalController.js", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
-import GitHubFileRef from "../js/classes/GitHubFileRef.js";
-import GitHubLink from "../js/classes/GitHubLink.js";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.js";
 import { tap, pointer, keydown } from "./helpers/editDom.js";
 import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.js";
@@ -135,23 +133,6 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
     await app.ui.handleRender("light");
     await settle();
     expect(consentAndReadSources()[0]).toBe(IMAGE);
-  });
-
-  // Spec: INV-110 (1)(5).
-  it("(e) the Reload of a GitHub document marks the image URLs; opening one does not", async () => {
-    app = await setupApp({ fileAccess: fakeFileAccess({}) });
-    app.ui.gitHub = { enabled: true, refresh: vi.fn(), handleKey: vi.fn(), reloadDialog: vi.fn(), askDropChoice: vi.fn() };
-    const host = app.ui._gitHubHost();
-    const ref = new GitHubFileRef("GoodRelax", "sample", "main", "docs/sample.md");
-    const opened = () => ({ link: new GitHubLink({ ref, blobSha: "b1", fileText: DOC, isPrivate: false, lastCommit: null }), text: DOC, hasBom: false });
-
-    await host.openDocument(opened());
-    await settle();
-    expect(consentAndReadSources()[0]).toBe(IMAGE);
-
-    await host.reloadDocument(opened(), app.ui.documents.session.documentId);
-    await settle();
-    expect(imageSources()[0]).toMatch(MARKED);
   });
 
   // Spec: INV-110 (5)(6), INV-62.
