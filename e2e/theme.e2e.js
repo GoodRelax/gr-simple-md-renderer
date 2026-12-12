@@ -325,6 +325,21 @@ test("table cells: a short cell's text starts level with the first line of a lon
   expect(cells.headAlign).not.toBe("left");
 });
 
+test("the rendered document has a line height of 1.6 times the font size, in every kind of block (spec 5.8.2, owner ruling JGQA L1 = a)", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, ["# Heading", "", "A paragraph of text.", "", "- item", "", "> quoted", "", "| a | b |", "|---|---|", "| 1 | 2 |", "", "```js", "const answer = 42;", "```", ""].join("\n"));
+  const lines = await page.evaluate(() => {
+    const ratio = (selector) => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return { selector, lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize) };
+    };
+    return ["#preview", "#preview h1", "#preview p", "#preview li", "#preview blockquote p", "#preview td", "#preview pre code"].map(ratio);
+  });
+  for (const line of lines) {
+    expect(line.lineHeight, line.selector).toBeCloseTo(line.fontSize * 1.6, 1);
+  }
+});
+
 test.describe("the OS color scheme is dark", () => {
   test.use({ colorScheme: "dark" });
 

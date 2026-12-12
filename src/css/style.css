@@ -142,6 +142,11 @@ body.edit-mode #controls #editBtn {
   user-select: none;
 }
 
+/* Why: The rendered document's line height is fixed, so that every PC shows
+   the same spacing: "normal" (the old value) follows the font's own metrics
+   and differs between PCs. 1.6 as GitHub's rendered Markdown; the font stays
+   the browser's sans-serif.
+   Spec: 5.8.2 */
 #preview {
   flex: 1;
   overflow: auto;
@@ -149,6 +154,7 @@ body.edit-mode #controls #editBtn {
   position: relative;
   background-color: #fff;
   color: #1f2328;
+  line-height: 1.6;
 }
 
 #preview a {

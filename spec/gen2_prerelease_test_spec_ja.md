@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.52
+**バージョン:** 2.53
 **日付:** 2026-12-12 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -113,6 +113,8 @@
 > v2.51 の変更 (2026-11-15、コメントの lint。オーナーの裁定 JGQA 問 N1 = b、問 N2、問 N3 = a): 仕様の 5.16.3 (新) に合わせて、AT の目録に AT-CMT (新。`commentKinds.test.js`) を足した。AT-CMT-01〜05 は R3 コメントの機械の 5 項目 (種類・英語・`Spec` の ID・`Summary`・`Temporary`) を、AT-CMT-06 は `@purity` の項目 (AT-PUR-01 の検査を使う) を、AT-CMT-07 はコメントの取り出しを、AT-CMT-08 は ratchet の関数を確かめる。AT-CMT-09 は、`src`・`tools`・`e2e` のどのファイルでも、項目ごとの違反の数が ratchet の数の JSON (`src/__tests__/fixtures/commentBaseline.json`) と同じであることを確かめる。PRT は変えていない。
 
 > v2.52 の変更 (2026-12-12、文を打つ欄のスペル検査を切る。オーナーの裁定 JGQA 問 S1 = a): 仕様の CON-17 (新) に合わせて、AT-STA-23 (`src/index.html` の文を打つ欄 (読むだけの欄を除く) が、どれも `spellcheck="false"` を持つ) と AT-TCE-37 (開いているセルが `spellcheck="false"` を持ち、閉じると開く前の値に戻す (属性の無いセルは無しに戻す)。描画のまま開くセルと原文で開くセル。前の値 `true`・`false`・空の 3 例) と AT-TCE-38 (e2e の `tableCell.e2e.js`。実ブラウザで、`#editor` と開いているセルの `spellcheck` が偽で、閉じたセルが前の値に戻る) と AT-BEC-36 (回帰の守り: 前から切っているブロック編集欄の `textarea` の `spellcheck` が偽のままであることを確かめる。段落と見出し) を足した。AT-STA の番号の範囲を 01〜23 に、AT-TCE を 01〜38 に、AT-BEC を 01〜36 にした。PRT は変えていない。
+
+> v2.53 の変更 (2026-12-12、本文の行間 1.6。オーナーの裁定 JGQA 問 L1 = a): 仕様の 5.8.2 (新) に合わせて、AT-THM-24 (`style.css` で、`#preview` が `line-height: 1.6` を 1 か所だけ持ち、`body` は行間を持たず `font-family: sans-serif` のまま、コードビュー・コード編集の欄・アフォーダンステキストは今の値) と、e2e の `theme.e2e.js` の 1 件 (実ブラウザで、`#preview`・見出し・段落・リスト・引用・表のセル・コードブロックの `line-height` が、字の大きさの 1.6 倍のピクセルの値) を足した。PRT-X16 に、本文の行間の確かめ (手順 1・期待結果。PlantUML の未送信のブロック・外部画像の代替表示・印刷のプレビューを含む) を足した。AT-THM-24 は、`#preview` の `line-height` を書く規則が 1 つだけ (画面と印刷を合わせて) であることも確かめる。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -3404,7 +3406,7 @@
 | 項目 | 詳細 |
 | --- | --- |
 | **前提条件** | PC の Chrome または Edge。`sample-data-2.md` の末尾に `> 引用の段落と [リンク](#x)` を足して表示する (リンク・インラインのコード・引用・表・コードブロック・Mermaid が揃う) |
-| **手順** | 1. `l` でライトにし、DevTools で本文の文字・リンク・`pre` の地・インラインのコードの地・引用・表の枠を確かめる |
+| **手順** | 1. `l` でライトにし、DevTools で本文の文字・リンク・`pre` の地・インラインのコードの地・引用・表の枠と、段落・見出し・リスト・引用・表のセル・コードブロック・PlantUML の未送信のブロック・外部画像の代替表示の `line-height` の算出値 (ピクセル) を確かめる。印刷のプレビュー (手順 5) でも本文の行間が画面と同じ |
 | | 2. `d` でダークにし、1 と同じ部品と、`body` の地、上部バー、ヘルプのモーダル ([?] ボタン。`?` のキーには割り当てが無い)、パレット (`e`)、ブロック編集欄 (段落を開く) を確かめる |
 | | 3. `.py` ファイルを D&D し、コードビューのダークとライト (`l`) で、地・文字・行番号・色分けを確かめる |
 | | 4. 1〜3 で、コードブロックの色分けの見え方と Mermaid の図の背景を目視する |
@@ -3413,6 +3415,7 @@
 | **期待結果** | - 1〜3 の値が、仕様 5.8.1 と 5.15.2 の表のとおり。上部バーとエディターの地は、ライトでは変わらない |
 | | - コードの色分けは、仕様 5.8.1 の色分けの表 (Primer の prettylights) のとおり。主な値: キーワード ライト `#cf222e` / ダーク `#ff7b72`、文字列 `#0a3069` / `#a5d6ff`、コメント `#59636e` / `#9198a1`、関数名 `#6639ba` / `#d2a8ff`。`pre` の地が見え (ライト `#f6f8fa`、ダーク `#151b23`)、色分けの部分だけ別の地にならない。`pre` の中の色の付かない文字は本文と同じ (ライト `#1f2328`、ダーク `#f0f6fc`) |
 | | - インラインのコードに地 (ライト `#818b981f`、ダーク `#656c7633`) と丸い角が付き、`pre` の中のコードには付かない |
+| | - 本文の行間が、段落・見出し・リスト・引用・表のセル・コードブロック・PlantUML の未送信のブロック・外部画像の代替表示のどれも、字の大きさの 1.6 倍 (印刷のプレビューでも同じ) (例: 16px の字なら 25.6px。`normal` ではない。PC が変わっても同じ。仕様 5.8.2。オーナーの裁定 JGQA 問 L1 = a)。字体は変わらない。ブロック編集欄を開いても、行の高さは表示のまま (INV-83) |
 | | - 表で、長いセルの隣の短いセルの字が、長いセルの 1 行目と同じ高さに並ぶ (縦の上寄せ。横の寄せは区切り行のまま。オーナーの裁定 TVA1) |
 | | - Mermaid の図の周りに、ページと違う地が出ない |
 | | - コードブロックの文字の周りの余白が 16px (`pre` の `padding`。中の `code` は 0)。両テーマで同じ |
@@ -3422,7 +3425,7 @@
 | 結果 | Pass / Fail / N/A |
 | --- | --- |
 | 判定 | |
-| 備考 | 要求: 仕様 5.8.1、5.15.2 (オーナーの裁定 2026-10-21。余白・色分け・印刷は 2026-10-22)。値の自動の確認は AT-THM-01〜20 と e2e の `theme.e2e.js` |
+| 備考 | 要求: 仕様 5.8.1、5.15.2 (オーナーの裁定 2026-10-21。余白・色分け・印刷は 2026-10-22)。値の自動の確認は AT-THM-01〜20・24 と e2e の `theme.e2e.js`。本文の行間は仕様 5.8.2 |
 
 ---
 
@@ -5978,7 +5981,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-CSP | CSP のビルドのプラグイン (script の hash、meta の置き場所、`<script src>` があればビルドを失敗させる、指示の値。`connect-src` は PlantUML のサーバーだけで、`api.github.com` が無い (D40)) | INV-20、INV-06、INV-07 | cspPlugin.test.js | 01 |
 | AT-CFG | `CONFIG.edit` と文言 (01: 合意した値。グリップのダブルタップの `paletteDoubleTapMs` (INV-68) はあり、プレビューのダブルタップの値は無い (AQ3)。05: `keyHints.markdown` と `keyHints.code` の `[E] Edit;`、`code` の `[I] Index;`・`[P] Commands;`・折りたたみのキー。SC-27。Mac の `keyHints.codeApple` は AT-UI-101。10: 初期画面の 4 行が同じ長さで、3 行目が表にある種類のファイル ("Drop a text/code file" と "known types"。INV-18)、4 行目が編集の始め方 ("touch or pen: [Edit], tap")。裁定 AQ4・AQ13。11: ファイルのドロップの設定 (5 MB と文言)、12: `EXT_TO_HLJS` (生成した `FILE_TYPES` から作る)、13: `BINARY_EXTENSIONS` が無く、`markdownExtensions` と `EXT_TO_HLJS` が `FILE_TYPES` から作られる (D29、AQ9。中の `it` は AT-FT-04)、14: `FILE_SYSTEM_HANDLE_SUPPORTED`、15: INV-108 のトーストの文言と出す時間) | 5.2、CON-06、INV-92 (4) (05)、FS-16 (10)、INV-11・INV-18・CON-08 (11)、INV-18・INV-102・5.3 (12)、INV-18・INV-102・5.4 (13)、INV-15 (14)、INV-108 (15) | config.edit.test.js、UIController.editMode.test.js、config.test.js (09〜14) | 01〜15 |
 | AT-TC | 文字色の span の安全 | INV-66 | security.textColor.test.js | 01〜02 |
-| AT-THM | 配色 (Primer) と印刷の色、highlight.js のテーマの CSS を読まないこと。01・02 に上部バーのボタン (R6。フォーカスの輪を含む) と編集中の [Edit] (R1) の色、21: 上部バーのボタンの形 (角の丸み 6px、`appearance: none`。[?] は今のまま。R6)、22: 表のセルは縦の上寄せで、横の寄せは決めない (TVA1)、23: コードの色分けの規則は太字と斜体を持たない (問 M8) | 5.8.1、5.15.2、5.1 | themeColors.test.js、hljsThemePlugin.test.js | 01〜23 |
+| AT-THM | 配色 (Primer) と印刷の色、highlight.js のテーマの CSS を読まないこと。01・02 に上部バーのボタン (R6。フォーカスの輪を含む) と編集中の [Edit] (R1) の色、21: 上部バーのボタンの形 (角の丸み 6px、`appearance: none`。[?] は今のまま。R6)、22: 表のセルは縦の上寄せで、横の寄せは決めない (TVA1)、23: コードの色分けの規則は太字と斜体を持たない (問 M8)、24: 本文 `#preview` の行間は 1.6 を 1 か所だけ書き、`body` は書かず、コードビューなどは今の値 (問 L1) | 5.8.1、5.8.2、5.15.2、5.1 | themeColors.test.js、hljsThemePlugin.test.js | 01〜24 |
 | AT-STA | `src/js` と `src/css` の静的な検査 (01: ストレージの API を使わない。03 (b): `src/index.html` の日本語のヘルプの外は ASCII。コードの編集の新しいファイルも対象で、`CodeDocument`・`textEncoding.js`・`indentText.js`・`jsonFold.js`・`codeOutline.js`・`CodeEditHistory` は Entity の検査 (05) の対象。20: 試験のファイル (`src/__tests__` と `e2e` の `.js`) も ASCII だけ (G5。レビュー 1 回目の L9、調整役の裁定 Q6)。21: `CONFIG.github.offered` が偽で、`main.js` の `gitHubEnabled` を止める (D40)。22: 上部バーの [Light] と [Dark]。23: `src/index.html` の文を打つ欄のスペル検査を切る (CON-17)) | CON-06、CON-13、CON-14、CON-15、INV-04 (01)、INV-20、INV-53、INV-55、INV-62、INV-70、OS-13、G5、INV-100・D40 (21)、CON-17 (23) | staticChecks.test.js、MarkdownRenderer.purifyConfig.test.js (13) | 01〜23 |
 | AT-PUR | `@purity` の検査 (01: `src/js` の全関数の付与率 100%、02: 検査の自己試験、03: 値を語として丸ごと比べる。`semi-pure-immutable`・`semi-pure-mutable` は通り、改名前の 2 つの値・`semi-pure-ab`・`semi-pure-`・`semi-pure-immutable-x` は落ちる、04: git が追跡するテキストのファイルに改名前の値が 0 件 (除外: AT-PUR-03 の表。自己試験: 表の後の旧値を本当の行の番号で報告する)) | CON-15、5.16.2 | purityTags.test.js | 01〜04 |
 | AT-CMT | R3 コメントの lint (01: 種類で始まる (JSDoc の型のタグと `@purity` を種類に数え、タグの後に字か `-` が続く語を数えない。道具の指示 `@vitest-environment` の行を外し、残りの行を判じる。中身の無いコメントは違反にしない)、02: ASCII (英語の近似)、03: `Spec` は ID (接頭辞 INV・CON・SC・FS・OS・AT・PRT) か節の番号を 1 つ以上引き、どれも 3 つの仕様に在る (`UTF-8` などの語は ID に数えない。AT の ID は、族がこの表に在れば在ると見る)、04: `Summary` は 3 文以下で、2 文以上なら `Temporary` を持つ、05: `Temporary` は `Until:` を持つ、06: `src/js` の `@purity` (AT-PUR-01 の検査)、07: 文字列・テンプレート・正規表現・先頭の `#!` の行の外のコメントを取り出し、隣の行の `//` を 1 本にまとめる、08: ratchet の関数 (増えと減りを落とす。`update` は数を下げるだけで、JSON が無いと断る。`create` は JSON が無いときだけ今の数を書く)、09: `src`・`tools`・`e2e` の `.js`・`.mjs` (`src/js/fileTypes.js` を除く) で、項目ごとの違反の数が ratchet の数の JSON と同じ) | R3 コメント（種類）・（Spec）・（Summary）・（Temporary）、R7 `@purity` タグ、5.16.3 | commentKinds.test.js | 01〜09 |
@@ -6058,7 +6061,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | externalConsent.e2e.js | 外部画像と PlantUML は、同意の前・拒否の後に通信しない (INV-01、INV-03、INV-19) | PRT-T02、PRT-M02 |
 | imageReload.e2e.js | [Reload] で外部画像を読み直す (INV-110): 試験が立てた 127.0.0.1 のサーバー (ページと画像。ページの CSP は `http:` の画像を同じオリジンからだけ通す) が、1 年の `Cache-Control` の SVG を出す。試験の土台の要求の横取り (route) は HTTP のキャッシュを切るので、この 2 件は横取りの無い自前のコンテキストで流す (ほかのホストへの要求は閉じたポートの proxy へ向けて止め、最後に要求と、コンソールのエラー・ページのエラー・CSP の違反が無いことを確かめる)。偽の保存のダイアログで Save as した後に [Reload] する。(1) 同じ文書: 画像を出した後にサーバーの画像を差し替え、[Reload] すると新しい幅の画像が出て、2 回目の要求は `?grsmd=<数字>` を持ち、`#editor` は書いたままの URL を持つ (Chromium と WebKit)。(2) HTTP のキャッシュ: 1 つ目のページで画像を読んで閉じ、差し替える。2 つ目のページ (新しい文書) では、ブラウザのキャッシュが要求なしに古い画像を出し、[Reload] すると新しい画像が出る (Chromium だけ。Windows の Playwright の WebKit は、新しい文書で画像を取り直し、文書をまたぐ HTTP のキャッシュを持たない (2026-11-13 の実測) ので飛ばす) | PRT-T05 |
 | save.e2e.js | Save as のダウンロードと保存ダイアログ (偽の picker)。INV-108: 保存のダイアログの `AbortError` で "Not saved." と [Download] が出て、本当の押下でダウンロードする。INV-109: 保存の段ごとの 4 行 (`info`、名前・中身なし、画面とストレージに無い) と、`AbortError` の失敗の行 | PRT-W06 (ダウンロード)、PRT-W24・W25 (偽の保存のダイアログ。本物の Edge の失敗は PRT で見る)。偽の picker の試験は、PRT-W05 / W16 などの Save as で選んだファイルへ書き込む経路と同じ (本物の保存ダイアログは自動にできないので、ダイアログそのものは PRT で確かめる) |
-| theme.e2e.js | 配色 (ライト・ダーク・コードビュー) と印刷の色、印刷に出ないもの。OS の配色 (`colorScheme` のダークとライト): 最初の表示と、ライトで描いた後の Clear (INV-12)、初期状態の `.md` のドロップとペースト (INV-08) | PRT-X16、PRT-X19、PRT-V13、PRT-A01、PRT-B01、PRT-C01、PRT-H01 |
+| theme.e2e.js | 配色 (ライト・ダーク・コードビュー) と印刷の色、印刷に出ないもの。本文の行間 (実ブラウザで字の大きさの 1.6 倍。5.8.2)。OS の配色 (`colorScheme` のダークとライト): 最初の表示と、ライトで描いた後の Clear (INV-12)、初期状態の `.md` のドロップとペースト (INV-08) | PRT-X16、PRT-X19、PRT-V13、PRT-A01、PRT-B01、PRT-C01、PRT-H01 |
 | uiFixes.e2e.js | UI の直し: Esc で反映して Ctrl+Z / Redo、ポップオーバー → ブロック → パレットの Esc の順 (D9)、編集欄の中の Redo はブラウザ (M5)、IME の変換中の Esc (Chromium)、Undo / Redo の単位、表の原文の Enter / Shift+Enter、文字色、すき間からの挿入 (マウスとタッチ)、点線の上のホイールでスクロールし、図の上の Ctrl+ホイールはズームのまま (AT-GAP-03 / 04、裁定 AQ8)、Pixel 7 の上部バーの上ではすき間が反応しない (M1、Chromium)、1 MB でマウスの移動 1 回の処理 (M3。`GRSMD_PERF=1`、Chromium) | PRT-Y01、Y03 (M5 の部分)、Y05〜Y08、PRT-U05 |
 | blockRange.e2e.js | ブロックの範囲: マウスのドラッグで枠と帯 (選択の下)、[削除] / Delete / Backspace、Undo / Redo、Ctrl+C / Ctrl+X と帯の [カット] / [コピー] の原文 (Chromium は本物のクリップボードも)、✓、表・コード・リスト・図を含む範囲、Ctrl+A と Delete (INV-49)、Esc の順、すき間の「+」を出さない、編集モードの外ではブラウザのまま、`#editor` の未描画の変更 (INV-45)、帯の上下の位置 (下に場所の無い段落で必ず上)、ブラウザの `copy` の事象 (メニュー・吹き出しのコピー) も原文、Shift+Delete、タッチのタップ、1 MB の Ctrl+A の後のフレーム (50 ms) と全部の削除の時間 (300 ms)、1 MB でマウスのドラッグが選択を広げる 1 フレームが 4 ms 以内 (INV-74 (性能) (a)、INV-73) (時間の試験はどれも `GRSMD_PERF=1`、Chromium)、帯の上のホイールでプレビューがスクロールし、帯と枠が付いていく (AT-RNG-53。INV-74 (2))。テストの名は確かめる INV-74 の細目を持つ | PRT-Z01〜Z07 |
 | tableCell.e2e.js | セルの入力と Tab、Esc (反映)・Shift+Enter・Ctrl+Z、原文のセルと表のつまみ、編集モードの外のダブルクリック、`#editor` と開いているセルのスペル検査が切れ、閉じたセルが前の値に戻る (CON-17。AT-TCE-38)、表の時間の試験 (`GRSMD_PERF=1`、Chromium だけ) | PRT-X01〜03、PRT-X08、PRT-X14、PRT-X21、PRT-X23 |

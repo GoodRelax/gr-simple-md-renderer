@@ -46,6 +46,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- Line spacing: the rendered document now has a fixed line height of 1.6
+  times the font size (the value of GitHub's rendered Markdown). It was
+  left to the browser ("normal"), which follows the font's own metrics, so
+  the same text looked tighter or looser on different PCs. The font stays
+  the browser's sans-serif. The Code View, the code editor and the dialogs
+  keep their own spacing. Text now takes a little more height, so a page
+  is a little longer than before.
 - Code colors: highlighted code (code blocks, the Code View and the code
   editor) shows no bold and no italic; the colors stay the same.
 - Top bar: the **Render Light** and **Render Dark** buttons are now
