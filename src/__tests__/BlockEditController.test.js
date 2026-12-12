@@ -811,3 +811,15 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
     expect(s.editor()).toBeNull();
   });
 });
+
+describe("AT-BEC-36 CON-17: the block editor turns the browser spell checker off", () => {
+  it.each([
+    ["a paragraph", isPara("Hello")],
+    ["a heading", (b) => b.type === "heading"],
+  ])("%s opens a textarea with spellcheck false", async (_name, pred) => {
+    s = await setupEdit(DOC);
+    const { ta } = openBlock(pred);
+    expect(ta).not.toBeNull();
+    expect(ta.spellcheck).toBe(false);
+  });
+});

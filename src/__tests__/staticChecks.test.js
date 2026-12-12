@@ -196,6 +196,22 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(html).not.toMatch(/Render(<br\s*\/?>|\s|&nbsp;)+(Light|Dark)/);
   });
 
+  // Spec: CON-17 - every field of src/index.html where the user types text turns the spell checker off.
+  it("AT-STA-23 every text field of src/index.html has spellcheck=false (CON-17, owner ruling JGQA S1)", () => {
+    const html = readFileSync(resolve(here, "../index.html"), "utf8");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const textTypes = ["", "text", "search", "url", "email", "tel", "password"];
+    const fields = [...doc.querySelectorAll("textarea, input, [contenteditable]")].filter((el) => {
+      if (el.hasAttribute("readonly")) return false;
+      if (el.tagName !== "INPUT") return true;
+      return textTypes.includes((el.getAttribute("type") ?? "").toLowerCase());
+    });
+    const ids = fields.map((el) => el.id);
+    expect(ids).toEqual(expect.arrayContaining(["editor", "searchInput", "replaceInput", "gitHubOpenToken", "gitHubPushMessage"]));
+    const on = fields.filter((el) => el.getAttribute("spellcheck") !== "false").map((el) => el.id || el.outerHTML);
+    expect(on, "text fields without spellcheck=false").toEqual([]);
+  });
+
   it("AT-STA-04 no inline event handler in HTML strings, no setAttribute('on...') (INV-20)", () => {
     for (const f of FILES) {
       const src = read(f);

@@ -17,6 +17,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- Privacy: the paste box and the table cell you edit now turn the
+  browser spell checker off, as the other edit boxes already did. Some
+  browsers can send the text you type to a spell-check server (Microsoft
+  Edge with its default settings), and a page can stop that only by turning
+  the checker off. No browser underlines misspelled words in these boxes now.
+
 - Code editor: in a very long line (a one-line JSON, for example) the
   colored text stayed off the caret by up to 69 px in Chromium browsers
   and by about 30 px in WebKit. Long lines of half-width text now stay
