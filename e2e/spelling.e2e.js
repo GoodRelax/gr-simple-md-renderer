@@ -187,7 +187,7 @@ test("INV-113 (10), INV-80 (6): Esc closes the palette, Find, the spelling windo
   await expect(page.locator("#spellPanel")).toBeHidden();
 });
 
-test("INV-114: a block editor gets wavy lines after a typing pause, none while typing, none in a code block", async ({ page }) => {
+test("INV-114: a block editor gets wavy lines after a typing pause, hides them while typing, none in a code block", async ({ page }) => {
   await renderMarkdown(page, "I recieve it.\n\n```\ncodde wrongg\n```\n");
   await settled(page);
   await page.locator("#editBtn").click();
@@ -198,7 +198,8 @@ test("INV-114: a block editor gets wavy lines after a typing pause, none while t
   await expect.poll(misses).toEqual(["recieve"]);
   await editor.press("End");
   await editor.pressSequentially(" beleive", { delay: 50 });
-  expect(await misses()).not.toContain("beleive");
+  // Spec: INV-114 (2) (JGQA S8 = a). While typing the wavy lines are hidden; the check after the pause draws them.
+  await expect.poll(misses, { timeout: 400 }).toEqual([]);
   await expect.poll(misses).toEqual(["recieve", "beleive"]);
   await page.keyboard.press("Escape");
   await page.locator("#preview pre").first().click();
@@ -269,7 +270,8 @@ test("INV-113 and INV-114 (performance): the first open, a 1 MB list within 1,00
   expect(listMs).toBeLessThan(1000);
   expect(suggestMs).toBeLessThan(50);
 
-  // Spec: 5.22.6. The key time in a paragraph (wavy lines) and in a code block (none), 200 keys each.
+  // Spec: 5.22.6. The key time in a paragraph (wavy lines) and in a code block (none), 200 keys each: only the
+  // synchronous handler (while typing neither editor has a layer, INV-114 (2)).
   // Why: the code block comes last: keys typed at its end break its closing fence, and nothing follows it then.
   const longParagraph = "Some recieve text and more words here. ".repeat(260).trim();
   await renderMarkdown(page, `Some recieve text here.\n\n${longParagraph}\n\n\`\`\`\nsome code here\n\`\`\`\n`);
@@ -325,9 +327,9 @@ test("INV-113 and INV-114 (performance): the first open, a 1 MB list within 1,00
   console.log(`spell_pause_check_frame_gap_ms=${pause.maxGap.toFixed(1)} (editor ${pause.length} characters)`);
 });
 
-// Spec: INV-114 (performance), 5.22.6 (review M3). The time from a key to the frame after the next one in a 10 KB
-// editor: with suspect words the marks layer copies the editor's text on each key; without them there is no layer.
-test("INV-114 (performance): the time from a key to the next frames in a 10 KB editor, with and without suspect words", async ({ page, browserName }) => {
+// Spec: INV-114 (performance), 5.22.6. The time from a key to the frame after the next one in a 10 KB editor, with
+// and without suspect words: while typing neither has a layer (the wavy lines come back after the pause).
+test("INV-114 (performance): the time from a key to the next frames in a 10 KB editor, with and without suspect words", async ({ page }) => {
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
   const withWords = "Some recieve text and more words here. ".repeat(260).trim();
   const plain = "Some plain text and more words here. ".repeat(275).trim();
@@ -364,8 +366,7 @@ test("INV-114 (performance): the time from a key to the next frames in a 10 KB e
   expect(withMarks.length).toBeGreaterThan(10000);
   expect(without.length).toBeGreaterThan(10000);
   console.log(`spell_key_frame_ms_with=${JSON.stringify(withMarks)} spell_key_frame_ms_without=${JSON.stringify(without)}`);
-  // Spec: INV-114 (performance), 5.22.6. The difference of the medians: half a frame (8 ms) in Chromium and Firefox;
-  // 40 ms in WebKit, where the layer's copy of the text takes about two frames a key (30 ms measured 2026-12-13).
-  const limitMs = browserName === "webkit" ? 40 : 8;
-  expect(withMarks.median - without.median).toBeLessThanOrEqual(limitMs);
+  // Spec: INV-114 (performance), 5.22.6. The difference of the medians is at most half a frame (8 ms) in every
+  // browser: while typing the wavy lines are hidden and the layer is not copied (JGQA S8 = a).
+  expect(withMarks.median - without.median).toBeLessThanOrEqual(8);
 });
