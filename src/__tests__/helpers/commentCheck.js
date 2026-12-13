@@ -8,8 +8,8 @@
  * @type {{key: string, rule: string}[]}
  */
 export const COMMENT_ITEMS = [
-  { key: "kind", rule: "R3 Comments (kinds)" },
-  { key: "english", rule: "R3 Comments (kinds)" },
+  { key: "kind", rule: "R3 Comments (Kinds)" },
+  { key: "english", rule: "R3 Comments (Kinds)" },
   { key: "spec-id", rule: "R3 Comments (Spec)" },
   { key: "summary", rule: "R3 Comments (Summary)" },
   { key: "temporary", rule: "R3 Comments (Temporary)" },

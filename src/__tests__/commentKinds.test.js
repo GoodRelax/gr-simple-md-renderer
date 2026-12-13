@@ -68,7 +68,7 @@ const KNOWN_FIXTURE = collectSpecIds([
 const items = (text) => judgeComment(text, KNOWN_FIXTURE).map((v) => v.item);
 
 describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
-  describe("AT-CMT-01 R3 Comments (kinds): a comment starts with a kind", () => {
+  describe("AT-CMT-01 R3 Comments (Kinds): a comment starts with a kind", () => {
     it.each([
       ["Why", "// Why: The API allows 10 calls per second."],
       ["Spec", "// Spec: INV-78."],
@@ -105,7 +105,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     });
   });
 
-  describe("AT-CMT-02 R3 Comments (kinds): a comment is English, read as ASCII", () => {
+  describe("AT-CMT-02 R3 Comments (Kinds): a comment is English, read as ASCII", () => {
     // Why: The test file stays ASCII (AT-STA-20), so the code builds the e-acute character.
     const eAcute = String.fromCharCode(0xe9);
 

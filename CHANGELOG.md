@@ -89,6 +89,18 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- Review standard: GRSMD now follows gr-sw-maker's review standard at
+  commit `93c36d6` (merge `d4ae5fd`, tag `v0.36`, version
+  `20261213T150146Z`). The upstream copy
+  `spec/upstream_review_standards_ja.md` is replaced, and the checklist
+  grows from 90 to 104 rows. A row that breaks the standard is now FAIL
+  even when a ruling explains it (NA means only "does not apply"). A
+  finding is fixed, deferred or accepted; a new ledger
+  `spec/review_findings_ja.md` keeps the deferred and accepted findings
+  (`RVF-<number>`) and maps the rows of the old and new versions. Findings
+  that a change brings are still all fixed. The comment lint names its
+  kind rule `R3 Comments (Kinds)`, the new English row name. The app does
+  not change.
 - Size limit of the built file: gzip 1,510 kB -> 1,610 kB, for the
   spelling dictionary. The build is now about 1,592 kB gzip (about
   1,498 kB before).
