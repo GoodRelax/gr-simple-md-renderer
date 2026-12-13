@@ -331,11 +331,6 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       expect([...LIST_FIXTURE.openItemMentions].sort()).toEqual(["OPI-1", "OPI-2", "OPI-3", "OPI-4", "OPI-5", "OPI-6", "OPI-9"]);
     });
 
-    // Temporary: The spec holds no open item list yet, so this test watches for the first list. Until: Stage U6a puts the list in the spec appendix.
-    it("finds no open item list in the real spec files today", () => {
-      expect(known.openItems.size).toBe(0);
-    });
-
     it.each([
       ["Unimplemented", "// Unimplemented: OPI-1"],
       ["Provisional with a period", "// Provisional: OPI-4."],
