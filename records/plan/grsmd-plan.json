@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-13T06:10:00Z",
-    "documentUpdatedAt": "2026-12-13T06:10:00Z",
-    "fileSavedAt": "2026-12-13T06:10:00Z",
+    "scheduleDataUpdatedAt": "2026-12-13T07:00:00Z",
+    "documentUpdatedAt": "2026-12-13T07:00:00Z",
+    "fileSavedAt": "2026-12-13T07:00:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -79,7 +79,7 @@
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 153,
+      "revision": 154,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-13T15:10:00"
+      "statusDate": "2026-12-13T16:00:00"
     },
     "calendars": [
       {
@@ -12366,20 +12366,19 @@
       },
       {
         "uid": 330,
-        "name": "🌖 ㊱ JGQA 問 S7: スペルチェッカーの波線を残すか決める",
-        "start": "2026-12-14T09:00:00",
-        "finish": "2026-12-14T10:00:00",
+        "name": "🌕 ㊱ JGQA 問 S7: スペルチェッカーの波線を残すか決める",
+        "start": "2026-12-13T14:30:00",
+        "finish": "2026-12-13T15:20:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "【オーナーの返事待ち】スペルチェッカーが develop に入った（12-13）。波線（問 S4 の b の試し）を残すかを問う。BOSS が JGQA に問うた（develop 35fb4c5）。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "percentComplete": 100,
+        "notes": "【オーナーの返事待ち】スペルチェッカーが develop に入った（12-13）。波線（問 S4 の b の試し）を残すかを問う。BOSS が JGQA に問うた（develop 35fb4c5）。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 オーナーが答えた: 問 S7 = a（JGQA 記録 185ef9a、12-13 15:2x）。時刻は概数。開始は仮置き。",
         "siblingIndex": 315,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "yellow"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -12392,24 +12391,25 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
-        }
+        },
+        "actualStart": "2026-12-13T14:30:00",
+        "actualFinish": "2026-12-13T15:20:00"
       },
       {
         "uid": 331,
-        "name": "🌖 ㊲ JGQA 問 S8: 打っている間は波線を隠すか決める",
-        "start": "2026-12-14T09:00:00",
-        "finish": "2026-12-14T10:00:00",
+        "name": "🌕 ㊲ JGQA 問 S8: 打っている間は波線を隠すか決める",
+        "start": "2026-12-13T14:30:00",
+        "finish": "2026-12-13T15:20:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "【オーナーの返事待ち】打っている間は波線を隠すかを問う。S8 = a なら、その変更と測り直し（行 333）が次の作業になる。BOSS が JGQA に問うた（develop 35fb4c5）。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "percentComplete": 100,
+        "notes": "【オーナーの返事待ち】打っている間は波線を隠すかを問う。S8 = a なら、その変更と測り直し（行 333）が次の作業になる。BOSS が JGQA に問うた（develop 35fb4c5）。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 オーナーが答えた: 問 S8 = a（JGQA 記録 185ef9a、12-13 15:2x）。変更は行 332。時刻は概数。開始は仮置き。",
         "siblingIndex": 316,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "yellow"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -12422,16 +12422,18 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
-        }
+        },
+        "actualStart": "2026-12-13T14:30:00",
+        "actualFinish": "2026-12-13T15:20:00"
       },
       {
         "uid": 332,
-        "name": "🌑 S8 の変更: 打っている間は波線を隠す、と打つ速さの測り直し",
-        "start": "2026-12-14T10:00:00",
-        "finish": "2026-12-14T14:00:00",
+        "name": "🌕 S8 の変更: 打っている間は波線を隠す、と打つ速さの測り直し",
+        "start": "2026-12-13T15:30:00",
+        "finish": "2026-12-13T15:51:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "S8 = a の時だけ行う（S8 = b なら取りやめる）。変更の後に、打つ速さへの影響を測り直して BOSS が報告する（問 S4）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "percentComplete": 100,
+        "notes": "S8 = a の時だけ行う（S8 = b なら取りやめる）。変更の後に、打つ速さへの影響を測り直して BOSS が報告する（問 S4）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 済み（実装 15:30 ごろ〜15:40、試験 15:41〜15:51 通過: npm test 4,569・e2e chromium 268・PERF 3 ブラウザー。merge a327c42、push 済み）。時刻は BOSS の知らせの概数。",
         "siblingIndex": 317,
         "grs": {
           "style": {
@@ -12459,7 +12461,9 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2026-12-13T15:30:00",
+        "actualFinish": "2026-12-13T15:51:00"
       }
     ],
     "taskGroups": [
@@ -14366,7 +14370,7 @@
     "commentBoxes": [
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c2",
-        "text": "★今ここ（12-13 15:10）: スペルチェッカーと Z2（バージョン・開発ビルド）は develop に入った。今すぐ始められる仕事は無い: U1〜U3・D1・試験 ID の重複 73 個は T の新基準が main に入るまで待つ（8 代目の判断）。S8 = a なら、波線を隠す変更と測り直し。\nオーナーがすることは、いちばん上のグループ",
+        "text": "★今ここ（12-13 16:00）: スペルチェッカーは波線の変更（S7・S8）まで develop に入った。今すぐ始められる仕事は無い: U1〜U3・D1・試験 ID の重複 73 個は T の新基準が main に入るまで待つ。\nオーナーがすることは、いちばん上のグループ",
         "style": {
           "fill": {
             "color": {
@@ -14402,7 +14406,7 @@
       },
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c1",
-        "text": "★オーナーがすること（12-13 14:30）\n1 JGQA 問 S7（波線を残すか）と S8（打っている間は隠すか）に答える\n2 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n3 問 V4（今の ID の形）は T が問う\n4 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
+        "text": "★オーナーがすること（12-13 16:00）\n1 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n2 問 V4（今の ID の形）は T が問う\n3 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
         "style": {
           "fill": {
             "color": {
@@ -15366,6 +15370,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 153: Z2 の実装（329）は済み（merge d54ba60、12-13 15:00 ごろ）。D1（308）と試験 ID の重複 73 個の振り直し（325）は、T の新基準が main に入るまで始めないと 8 代目が決めたので、T 待ちにし、先行に U1〜U3（321）を置いた。今すぐ始められる仕事は無い。"
+    },
+    {
+      "changedAt": "2026-12-13T07:00:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 154: オーナーの答え S7 = a・S8 = a（185ef9a）を入れた（330・331 は済み）。S8 の変更と測り直し（332）は済み（merge a327c42、全件試験が通過）。今すぐ始められる仕事は無い（T の新基準待ち）。"
     }
   ]
 }
