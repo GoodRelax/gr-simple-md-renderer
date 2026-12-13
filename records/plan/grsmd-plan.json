@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-13T23:00:00Z",
-    "documentUpdatedAt": "2026-12-13T23:00:00Z",
-    "fileSavedAt": "2026-12-13T23:00:00Z",
+    "scheduleDataUpdatedAt": "2026-12-13T22:55:00Z",
+    "documentUpdatedAt": "2026-12-13T22:55:00Z",
+    "fileSavedAt": "2026-12-13T22:55:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 339,
+    "highestIssuedUid": 342,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 156,
+      "revision": 157,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-14T08:00:00"
+      "statusDate": "2026-12-14T07:55:00"
     },
     "calendars": [
       {
@@ -12120,7 +12120,7 @@
         "finish": "2026-12-19T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "計画 plan.md の U6a。本体の仕様 1.18 MB・試験仕様 0.57 MB を 3 つに分ける。まず起動役の仕様（53 KB）で試す。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【T 待ちは解けた】U5 の後。",
+        "notes": "計画 plan.md の U6a。本体の仕様 1.18 MB・試験仕様 0.57 MB を 3 つに分ける。まず起動役の仕様（53 KB）で試す。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【T 待ちは解けた】U5 の後。 12-14: 初めの段（起動役の仕様の試し）は並列 B（行 341）として先に着手した。",
         "siblingIndex": 308,
         "grs": {
           "style": {
@@ -12145,6 +12145,12 @@
         "predecessorLinks": [
           {
             "predecessorUid": 322,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 341,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -12580,7 +12586,7 @@
         "finish": "2027-01-13T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "JGQA B1 = a+c の c（オーナー 16:3x）。別の仕事。時期は未定、優先度は中ほど（オーナーの言葉の写し）。日時は仮置き（今ある行の後ろ）。【見積もり】PMO が予定の日時を見積もった。",
+        "notes": "JGQA B1 = a+c の c（オーナー 16:3x）。別の仕事。時期は未定、優先度は中ほど（オーナーの言葉の写し）。日時は仮置き（今ある行の後ろ）。【見積もり】PMO が予定の日時を見積もった。 12-14: 先に仕様と試験仕様（並列 C、行 342）を書く。",
         "siblingIndex": 321,
         "grs": {
           "style": {
@@ -12600,7 +12606,15 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000017"
-        }
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 342,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
       },
       {
         "uid": 337,
@@ -12687,6 +12701,96 @@
             "lagFormat": 7
           }
         ],
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
+      },
+      {
+        "uid": 340,
+        "name": "🌖 並列 A: 初めての全体のレビューで、台帳に RVF を起こす（spec/review_findings_ja.md だけ）",
+        "start": "2026-12-14T07:50:00",
+        "finish": "2026-12-14T12:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "オーナーの指示（12-14）「PMO と相談して並列でできることはやれ」で、U2（338）と並べて 12-14 07:5x に着手した。触るファイルは spec/review_findings_ja.md だけ。終わりは仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 325,
+        "actualStart": "2026-12-14T07:50:00",
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
+      },
+      {
+        "uid": 341,
+        "name": "🌖 並列 B（U6p）: 起動役の仕様を ANMS v0.36 へ移す試し",
+        "start": "2026-12-14T07:50:00",
+        "finish": "2026-12-14T14:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "オーナーの指示（12-14）で、U2 と並べて 12-14 07:5x に着手した。U6a（323）の初めの段（起動役の仕様 53 KB で試す）。ID・親の列・変更履歴のファイル・章の形の決め方を、小さい文書で固める。終わりは仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 326,
+        "actualStart": "2026-12-14T07:50:00",
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
+      },
+      {
+        "uid": 342,
+        "name": "🌖 並列 C: B1 c の仕様と試験仕様（大きな JSON の近くの行だけ色付け）",
+        "start": "2026-12-14T07:50:00",
+        "finish": "2026-12-14T12:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "オーナーの指示（12-14）で、U2 と並べて 12-14 07:5x に着手した。B1 c（336）の仕様の段。実装（336）はこの後。終わりは仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 327,
+        "actualStart": "2026-12-14T07:50:00",
         "grs": {
           "style": {
             "taskShape": "rectangle",
@@ -14623,7 +14727,7 @@
     "commentBoxes": [
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c2",
-        "text": "★今ここ（12-14 08:00）: T の新基準が入り、U1 は済んだ（e451741）。次は U2（lint）→ U3（テスト記録）→ D1 → 試験 ID の重複 73 個 → TypeScript → Index めくり。β8 は main に入った。\nオーナーがすることは、いちばん上のグループ",
+        "text": "★今ここ（12-14 07:55）: U2（lint の追従）と並べて、3 つの並列の作業を始めた（A 台帳の RVF、B 起動役の仕様を ANMS へ、C B1 c の仕様）。順は U2 → U3 → D1 → 試験 ID の重複 → TypeScript → Index めくり。\nオーナーがすることは、いちばん上のグループ",
         "style": {
           "fill": {
             "color": {
@@ -15647,6 +15751,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 156: β8 の PR #13 は main に入った（337、ce795e4）。T の新しい NDD 基準書と ANMS v0.36 が gr-sw-maker の main に入り（12-14、PR #4）、T 待ちが解けた。U1（321）は済み（e451741）。U2・U3 を別の行に分けた（338・339）。順は U2 → U3 → D1 → 試験 ID の重複 → TypeScript → Index めくり。V8 = a で U6b にユースケース第 2 章を書く作業が入った。"
+    },
+    {
+      "changedAt": "2026-12-13T22:55:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 157: オーナーの指示「PMO と相談して並列でできることはやれ」（12-14）で、U2（338）と並べて 3 つを 07:5x に着手した（A 台帳の RVF = 行 340、B 起動役の仕様を ANMS v0.36 へ = 341、C B1 c の仕様 = 342）。B は U6a（323）の、C は B1 c（336）の先行にした。"
     }
   ]
 }
