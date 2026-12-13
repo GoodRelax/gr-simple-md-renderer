@@ -15,6 +15,7 @@ import {
   countSentences,
   extractComments,
   judgeComment,
+  judgeOpenItemMark,
   literalRanges,
   lowerBaseline,
   maskRanges,
@@ -25,7 +26,7 @@ import {
   specIdExists,
 } from "./helpers/commentCheck.js";
 
-// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-09.
+// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-09, AT-CMT-10.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../..");
@@ -68,12 +69,15 @@ const KNOWN_FIXTURE = collectSpecIds([
 const items = (text) => judgeComment(text, KNOWN_FIXTURE).map((v) => v.item);
 
 describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
-  describe("AT-CMT-01 R3 Comments (Kinds): a comment starts with a kind", () => {
+  describe("AT-CMT-01 R3 Comments (Kinds): a comment starts with a kind on its first content line", () => {
     it.each([
       ["Why", "// Why: The API allows 10 calls per second."],
       ["Spec", "// Spec: INV-78."],
       ["Section", "// Section: rendering"],
       ["Consistency", "// Consistency: the document"],
+      ["Unimplemented", "// Unimplemented: OPI-1"],
+      ["Provisional", "// Provisional: OPI-1"],
+      ["kind on the line after the JSDoc opener, continuation without a kind", "/**\n * Why: The first line\n * goes on here.\n */"],
       ["JSDoc with tags only", "/**\n * Spec: INV-78.\n * @param {number} pos\n * @purity non-pure\n */"],
       ["JSDoc that starts with a tag", "/** @type {number} */"],
       ["JSDoc typedef", "/** @typedef {object} Foo */"],
@@ -100,6 +104,8 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["hyphen after a tool directive", "// @vitest-environment-x node"],
       ["tool directive and plain words on the next line", "// @vitest-environment node\n// plain words"],
       ["section rule", "// ---- regular expressions ----"],
+      ["kind only on a later line of a // comment", "// The first line\n// Why: goes on here."],
+      ["kind only on a later line of a JSDoc", "/**\n * The first line.\n * Why: goes on here.\n */"],
     ])("reports: %s", (_name, text) => {
       expect(items(text)).toContain("kind");
     });
@@ -286,6 +292,12 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       expect(planBaseline("update", null, { "a.js": { kind: 1 } }).error).toMatch(/create/);
     });
 
+    it("names the environment variable that the caller gives in the errors", () => {
+      expect(planBaseline("update", null, {}, "GRSMD_X").error).toMatch(/GRSMD_X=create/);
+      expect(planBaseline("create", baseline, {}, "GRSMD_X").error).toMatch(/GRSMD_X=update/);
+      expect(planBaseline("update", null, {}).error).toMatch(/GRSMD_COMMENT_BASELINE=create/);
+    });
+
     it("create writes the current counts only when no JSON exists", () => {
       expect(planBaseline("create", null, { "b.js": { kind: 2 }, "a.js": { kind: 1, summary: 0 } })).toEqual({ write: { "a.js": { kind: 1 }, "b.js": { kind: 2 } }, error: null });
       expect(planBaseline("create", baseline, { "a.js": { kind: 9 } }).write).toBeNull();
@@ -301,6 +313,53 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
         "a.js": { kind: 2 },
         "b.js": { english: 1 },
       });
+    });
+  });
+
+  describe("AT-CMT-10 R3 Comments (Unimplemented and Provisional): one open item ID that the open item list holds", () => {
+    const LIST_FIXTURE = collectSpecIds([
+      "| ID | Undecided point | Places searched |\n| --- | --- | --- |\n| OPI-1 | a | b |\n| OPI-2 | c | d |\n\nBasis: OPI-3 closed.\n| OPI-9 | not a list row |\n",
+      // Why: The Japanese header of the upstream template, escaped to keep the file ASCII (AT-STA-20).
+      "| ID | \u6c7a\u307e\u3063\u3066\u3044\u306a\u3044\u3053\u3068 | x |\n|:---|:---|:---|\n| OPI-4 | e | f |\n",
+      "| **ID** | **Undecided point** | x |\n| --- | --- | --- |\n| **OPI-5** | g | h |\n",
+      "```text\n| ID | Undecided point | x |\n| --- | --- | --- |\n| OPI-6 | an example in a code block | i |\n```\n",
+    ]);
+    const marks = (text) => judgeComment(text, LIST_FIXTURE).map((v) => v.item);
+
+    it("collects the IDs of the open item lists and every mentioned open item ID", () => {
+      expect([...LIST_FIXTURE.openItems].sort()).toEqual(["OPI-1", "OPI-2", "OPI-4", "OPI-5"]);
+      expect([...LIST_FIXTURE.openItemMentions].sort()).toEqual(["OPI-1", "OPI-2", "OPI-3", "OPI-4", "OPI-5", "OPI-6", "OPI-9"]);
+    });
+
+    // Temporary: The spec holds no open item list yet, so this test watches for the first list. Until: Stage U6a puts the list in the spec appendix.
+    it("finds no open item list in the real spec files today", () => {
+      expect(known.openItems.size).toBe(0);
+    });
+
+    it.each([
+      ["Unimplemented", "// Unimplemented: OPI-1"],
+      ["Provisional with a period", "// Provisional: OPI-4."],
+      ["JSDoc", "/**\n * Provisional: OPI-2\n */"],
+    ])("passes: %s", (_name, text) => {
+      expect(marks(text)).toEqual([]);
+    });
+
+    it.each([
+      ["no ID", "// Provisional: the order is by name", "open-item"],
+      ["two IDs", "// Unimplemented: OPI-1, OPI-2", "open-item"],
+      ["words beside the ID", "// Provisional: OPI-1 sorts by name", "open-item"],
+      ["a period before the ID", "// Unimplemented: .OPI-1", "open-item"],
+      ["periods after the ID", "// Unimplemented: OPI-1 . .", "open-item"],
+      ["an ID that no spec mentions", "// Provisional: OPI-77", "open-item"],
+      ["an ID gone from the list", "// Unimplemented: OPI-3", "closed-open-item"],
+      ["an ID outside a list table", "// Provisional: OPI-9", "closed-open-item"],
+    ])("reports: %s", (_name, text, item) => {
+      expect(marks(text)).toEqual([item]);
+    });
+
+    it("fails any mark while the list is empty, as the real spec files are today", () => {
+      expect(judgeOpenItemMark("OPI-1", { openItems: new Set(), openItemMentions: new Set() }).map((v) => v.item)).toEqual(["open-item"]);
+      expect(judgeOpenItemMark("OPI-1", {}).map((v) => v.item)).toEqual(["open-item"]);
     });
   });
 

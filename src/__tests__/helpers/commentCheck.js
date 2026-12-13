@@ -1,4 +1,4 @@
-// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08.
+// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-10.
 // Why: Other teams copy this core, so it imports nothing and takes an ESTree AST with acorn-style start and end offsets.
 
 // Section: items and rule IDs
@@ -13,11 +13,13 @@ export const COMMENT_ITEMS = [
   { key: "spec-id", rule: "R3 Comments (Spec)" },
   { key: "summary", rule: "R3 Comments (Summary)" },
   { key: "temporary", rule: "R3 Comments (Temporary)" },
+  { key: "open-item", rule: "R3 Comments (Unimplemented and Provisional)" },
+  { key: "closed-open-item", rule: "R3 Comments (Unimplemented and Provisional)" },
   { key: "purity", rule: "R7 `@purity` Tag" },
 ];
 
 // Why: The upstream kinds end with a colon; the JSDoc tags are the GRSMD kinds of the 5.2 reading.
-const WORD_KIND = /^(Why|Spec|Summary|Temporary|Section|Consistency):(?=\s|$)/;
+const WORD_KIND = /^(Why|Spec|Summary|Temporary|Unimplemented|Provisional|Section|Consistency):(?=\s|$)/;
 const JSDOC_KINDS = ["purity", "param", "returns", "throws", "type", "property", "typedef", "template"];
 const TAG_KIND = new RegExp(`^@(${JSDOC_KINDS.join("|")})(?![\\w-])`);
 const INLINE_TAG = new RegExp(`\\s(?=@(?:${JSDOC_KINDS.join("|")})(?![\\w-]))`);
@@ -31,6 +33,14 @@ const SECTION_TOKEN = /(?<![\w.-])(?:\d+(?:\.\d+)+|\d+-[a-z])(?![\w-])/g;
 const SECTION_LINE = /^(?:#{1,6}\s+|\*\*)(\d+(?:\.\d+)*|\d+-[a-z])(?![\w.-])/;
 const AT_FAMILY_ROW = /^\|\s*(AT-[A-Z0-9-]+?)\s*\|/;
 const AT_ID = /^(AT(?:-[A-Z][A-Z0-9]*)+)-\d+[a-z]?$/;
+
+// Why: The 5.2 reading of R3 Comments (Unimplemented and Provisional) numbers the open items OPI-1, OPI-2 and so on.
+const OPEN_ITEM_TOKEN = /(?<![\w-])OPI-\d+(?![\w-])/g;
+const OPEN_ITEM_KINDS = new Set(["Unimplemented", "Provisional"]);
+// Why: The upstream template names the first two columns of the open item list; the files stay ASCII, so the Japanese column name is escaped.
+const OPEN_ITEM_HEADER = /^\|\s*(?:\*\*)?ID(?:\*\*)?\s*\|\s*(?:\*\*)?(?:\u6c7a\u307e\u3063\u3066\u3044\u306a\u3044\u3053\u3068|Undecided point)(?:\*\*)?\s*\|/;
+const OPEN_ITEM_ROW = /^\|\s*(?:\*\*)?(OPI-\d+)(?:\*\*)?\s*\|/;
+const FENCE_LINE = /^\s*(?:`{3,}|~{3,})/;
 
 // Section: comment text
 
@@ -104,19 +114,27 @@ export function countSentences(text) {
 // Section: spec IDs
 
 /**
- * Summary: The function shall collect the spec IDs, the section numbers and the AT families of the spec texts.
+ * Summary: The function shall collect the spec IDs, the section numbers, the AT families, the open item IDs of the open item lists outside code fences and every open item ID that the spec texts mention.
  * @param {string[]} texts the three spec files
- * @returns {{ids: Set<string>, sections: Set<string>, atFamilies: Set<string>}}
+ * @returns {{ids: Set<string>, sections: Set<string>, atFamilies: Set<string>, openItems: Set<string>, openItemMentions: Set<string>}}
  */
 export function collectSpecIds(texts) {
-  const known = { ids: new Set(), sections: new Set(), atFamilies: new Set() };
+  const known = { ids: new Set(), sections: new Set(), atFamilies: new Set(), openItems: new Set(), openItemMentions: new Set() };
   for (const text of texts) {
     for (const match of text.matchAll(ID_TOKEN)) known.ids.add(match[0]);
+    for (const match of text.matchAll(OPEN_ITEM_TOKEN)) known.openItemMentions.add(match[0]);
+    let inOpenItemList = false;
+    let inFence = false;
     for (const line of text.split("\n")) {
+      if (FENCE_LINE.test(line)) inFence = !inFence;
       const section = SECTION_LINE.exec(line);
       if (section) known.sections.add(section[1]);
       const family = AT_FAMILY_ROW.exec(line);
       if (family) known.atFamilies.add(family[1]);
+      if (!inFence && OPEN_ITEM_HEADER.test(line)) inOpenItemList = true;
+      else if (!line.trimStart().startsWith("|")) inOpenItemList = false;
+      const row = inOpenItemList && !inFence ? OPEN_ITEM_ROW.exec(line) : null;
+      if (row) known.openItems.add(row[1]);
     }
   }
   return known;
@@ -144,12 +162,28 @@ export function specIdExists(id, known) {
   return at !== null && known.atFamilies.has(at[1]);
 }
 
+/**
+ * Summary: The function shall return the violations of one Unimplemented or Provisional segment: exactly one open item ID, no other words, and the ID in the open item list.
+ * @param {string} text the segment text after the kind
+ * @param {{openItems?: Set<string>, openItemMentions?: Set<string>}} known from collectSpecIds
+ * @returns {{item: string, reason: string}[]}
+ */
+export function judgeOpenItemMark(text, known) {
+  const ids = [...text.matchAll(OPEN_ITEM_TOKEN)].map((match) => match[0]);
+  if (ids.length !== 1) return [{ item: "open-item", reason: `holds ${ids.length} open item IDs` }];
+  if (!/^OPI-\d+\.?$/.test(text.trim())) return [{ item: "open-item", reason: `holds more than the ID and a final period: "${text.slice(0, 40)}"` }];
+  const [id] = ids;
+  if (known.openItems?.has(id)) return [];
+  if (known.openItemMentions?.has(id)) return [{ item: "closed-open-item", reason: `${id} is gone from the open item list` }];
+  return [{ item: "open-item", reason: `${id} is not in the open item list` }];
+}
+
 // Section: judging one comment
 
 /**
- * Summary: The function shall return one violation per failed item (kind, english, spec-id, summary, temporary) of one comment.
+ * Summary: The function shall return one violation per failed item (kind, english, spec-id, summary, temporary, open-item, closed-open-item) of one comment.
  * @param {string} text the comment source
- * @param {{ids: Set<string>, sections: Set<string>, atFamilies: Set<string>}} known from collectSpecIds
+ * @param {ReturnType<typeof collectSpecIds>} known from collectSpecIds
  * @returns {{item: string, reason: string}[]}
  */
 export function judgeComment(text, known) {
@@ -173,6 +207,7 @@ export function judgeComment(text, known) {
   if (segments.some((segment) => segment.kind === "Temporary" && !/\bUntil:\s*\S/.test(segment.text))) {
     out.push({ item: "temporary", reason: "Temporary has no Until:" });
   }
+  for (const segment of segments.filter((s) => OPEN_ITEM_KINDS.has(s.kind))) out.push(...judgeOpenItemMark(segment.text, known));
   return dedupeByItem(out);
 }
 
@@ -283,6 +318,7 @@ function groupLineComments(raw) {
 // Section: ratchet
 
 /**
+ * Spec: 5.16.3, 5.16.4.
  * @param {{file: string, item: string}[]} violations
  * @returns {Record<string, Record<string, number>>} the count of each item per file
  */
@@ -296,7 +332,7 @@ export function countByFile(violations) {
 }
 
 /**
- * Spec: 5.16.3.
+ * Spec: 5.16.3, 5.16.4.
  * @param {Record<string, Record<string, number>>} baseline
  * @param {Record<string, Record<string, number>>} current
  * @returns {{file: string, item: string, base: number, now: number}[]}
@@ -313,7 +349,7 @@ export function ratchetRises(baseline, current) {
 }
 
 /**
- * Spec: 5.16.3.
+ * Spec: 5.16.3, 5.16.4.
  * @param {Record<string, Record<string, number>>} baseline
  * @param {Record<string, Record<string, number>>} current
  * @returns {{file: string, item: string, base: number, now: number}[]}
@@ -330,7 +366,7 @@ export function ratchetFalls(baseline, current) {
 }
 
 /**
- * Spec: 5.16.3.
+ * Spec: 5.16.3, 5.16.4.
  * @param {Record<string, Record<string, number>>} baseline
  * @param {Record<string, Record<string, number>>} current
  * @returns {Record<string, Record<string, number>>}
@@ -347,18 +383,19 @@ export function lowerBaseline(baseline, current) {
 }
 
 /**
- * Spec: 5.16.3.
- * @param {string | undefined} mode the value of GRSMD_COMMENT_BASELINE: "update", "create" or none
+ * Spec: 5.16.3, 5.16.4.
+ * @param {string | undefined} mode the value of the variable envName: "update", "create" or none
  * @param {Record<string, Record<string, number>> | null} baseline null when the JSON is missing
  * @param {Record<string, Record<string, number>>} current
+ * @param {string} [envName] the environment variable that the error messages name
  * @returns {{write: Record<string, Record<string, number>> | null, error: string | null}}
  */
-export function planBaseline(mode, baseline, current) {
+export function planBaseline(mode, baseline, current, envName = "GRSMD_COMMENT_BASELINE") {
   if (mode === "update") {
-    return baseline === null ? { write: null, error: "update needs the baseline JSON; create it with GRSMD_COMMENT_BASELINE=create" } : { write: lowerBaseline(baseline, current), error: null };
+    return baseline === null ? { write: null, error: `update needs the baseline JSON; create it with ${envName}=create` } : { write: lowerBaseline(baseline, current), error: null };
   }
   if (mode === "create") {
-    return baseline === null ? { write: lowerBaseline(current, current), error: null } : { write: null, error: "create refuses to replace the baseline JSON; lower it with GRSMD_COMMENT_BASELINE=update" };
+    return baseline === null ? { write: lowerBaseline(current, current), error: null } : { write: null, error: `create refuses to replace the baseline JSON; lower it with ${envName}=update` };
   }
   return { write: null, error: null };
 }
