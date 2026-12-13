@@ -180,4 +180,35 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     keydown(document.body, "e"); // the palette hides: no replacing
     expect(app.searchEl.replaceAll.disabled).toBe(true);
   });
+
+  it("(f) INV-80 (5), INV-113 (7): Replace and the spelling suggestions follow the palette however it shows or hides: an empty document, Esc, a double-click, Clear (beta7: only [Edit] did)", async () => {
+    const spell = { setReplaceEnabled: vi.fn(), setMode: vi.fn(), refresh: vi.fn(), isShown: () => false, hide: vi.fn() };
+    app.ui.spellPanel = spell;
+    const spellEnabled = () => spell.setReplaceEnabled.mock.lastCall?.[0];
+
+    await app.ui.toggleEditPalette(); // Summary: [Edit] on an empty #editor: the empty document (11-c emptyDocumentStarted)
+    await settle();
+    expect(app.ui.palette.isShown()).toBe(true);
+    expect(app.blockEditor()).not.toBeNull();
+    expect(app.searchEl.replaceOne.disabled).toBe(false);
+    expect(spellEnabled()).toBe(true);
+
+    keydown(app.blockEditor(), "Escape"); // Summary: the editor closes
+    keydown(document.body, "Escape"); // Summary: the palette hides (11-c escapePressed)
+    expect(app.ui.palette.isShown()).toBe(false);
+    expect(app.searchEl.replaceOne.disabled).toBe(true);
+    expect(spellEnabled()).toBe(false);
+
+    await withFile("doc.md", "# A\n\nsome text\n");
+    const { el } = app.block((b) => b.raw.startsWith("some"));
+    el.firstElementChild.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    expect(app.ui.palette.isShown()).toBe(true);
+    expect(app.searchEl.replaceOne.disabled).toBe(false);
+    expect(spellEnabled()).toBe(true);
+
+    app.ui.doClear(); // Summary: 11-c documentCleared
+    expect(app.ui.palette.isShown()).toBe(false);
+    expect(app.searchEl.replaceOne.disabled).toBe(true);
+    expect(spellEnabled()).toBe(false);
+  });
 });

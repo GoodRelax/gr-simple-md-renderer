@@ -66,6 +66,24 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+// Spec: 5.1 spellBtn. The owner on beta7: [Spelling] was wider than the other buttons; it is a two-line label as
+// [Re-load] is, as wide as the other buttons of the Markdown view and as high.
+// Why: "Spell-" is as wide as "Index" in Chromium and 1.3 px wider in WebKit (2026-12-13); one line "Spelling" was
+// 12 px wider than the widest. 2 px holds the fonts' difference and still fails the one-line label.
+const SPELL_WIDTH_SLACK_PX = 2;
+test("5.1 spellBtn: [Spelling] is a two-line label as wide and as high as the other buttons of the Markdown view (beta7)", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "# Buttons\n\nText.\n");
+  await settled(page);
+  const ids = ["indexBtn", "searchBtn", "spellBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"];
+  const boxes = await page.evaluate((list) => Object.fromEntries(list.map((id) => [id, document.getElementById(id).getBoundingClientRect().toJSON()])), ids);
+  const { spellBtn, ...others } = boxes;
+  expect(spellBtn.width).toBeLessThanOrEqual(Math.max(...Object.values(others).map((b) => b.width)) + SPELL_WIDTH_SLACK_PX);
+  for (const [id, box] of Object.entries(others)) expect(Math.abs(spellBtn.height - box.height), id).toBeLessThanOrEqual(0.5);
+  await expect(page.locator("#spellBtn br")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Spelling", exact: true })).toHaveId("spellBtn");
+});
+
 test("R1 (BI-1, BI-2): [Edit] is green with white text while the Markdown edit mode is on, minimized too, and back after it", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "# Edit\n\nText.\n");
