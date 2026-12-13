@@ -114,6 +114,7 @@ export default class CodeEditController {
     this._editor = null; // the CodeEditor, made at the first edit
     this._displayText = null; // the view's text with JSON folds (INV-92), or null: the document's
     this._toldSlow = false; // NE-32: the large file toast was shown for this document
+    this._toldPlain = false; // Spec: INV-86 (2). Summary: the toast that colors are off was shown for this document.
     this._history = new CodeEditHistory({
       limit: CONFIG.edit.undoMaxSteps,
       pauseMs: CONFIG.codeEdit.undoPauseMs,
@@ -336,6 +337,7 @@ export default class CodeEditController {
           this._toldSlow = true;
           this._host.toast(CONFIG.messages.codeEdit.slowEdit);
         }
+        this._tellPlain();
         break;
       case "showCodePalette":
         this._host.codeEditModeChanged(true);
@@ -357,6 +359,7 @@ export default class CodeEditController {
         this._displayText = null;
         this._viewUnit = null;
         this._toldSlow = false;
+        this._toldPlain = false;
         this._history.reset(input.document?.text ?? "", 0, 0);
         this._setDocument(input.document ?? null);
         break;
@@ -461,8 +464,24 @@ export default class CodeEditController {
         this.updateText(text);
         this._host.codeTextChanged();
       },
-      onTextSettled: () => this._host.codeTextSettled(),
+      /** @purity non-pure */
+      onTextSettled: () => {
+        this._tellPlain();
+        this._host.codeTextSettled();
+      },
     };
+  }
+
+  /**
+   * Spec: INV-86 (2).
+   * Summary: the first time the editor shows the document with no colors (at the start of edit mode or at a pause), one toast a document.
+   * Why: the owner read the white text after a fold as a lost color (JGQA B1 = a); the toast tells the cause, the length.
+   * @purity non-pure
+   */
+  _tellPlain() {
+    if (this._toldPlain || !this._editor?.isPlain) return;
+    this._toldPlain = true;
+    this._host.toast(CONFIG.messages.codeEdit.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
   }
 
   // ---- opening (INV-89) ----
@@ -737,7 +756,10 @@ export default class CodeEditController {
     if (isMarkdownName(savedName) && generation === this._generation) return { file, fileHandle };
     const languageChanged = languageOfFileName(doc.fileName) !== languageOfFileName(savedName);
     if (generation !== this._generation) return null;
-    if (languageChanged) this.editor?.recolor(); // INV-90 (7): the editor's colors follow the new name
+    if (languageChanged) {
+      this.editor?.recolor(); // INV-90 (7): the editor's colors follow the new name
+      this._tellPlain(); // Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2))
+    }
     this._host.codeFileSaved(file, fileHandle, languageChanged);
     return null;
   }

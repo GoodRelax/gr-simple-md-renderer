@@ -177,6 +177,24 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     expect(layer().innerHTML).toBe(coloredLines("short"));
   });
 
+  it("AT-CED-57 (INV-86 (2), JGQA B1 = a) isPlain: true from the start over the limit, false at it; it follows the pause, not the key; false once stopped", () => {
+    vi.useFakeTimers();
+    start("x".repeat(CONFIG.codeEdit.highlightMaxChars));
+    expect(editor.isPlain).toBe(false);
+    type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+    expect(editor.isPlain).toBe(false);
+    vi.advanceTimersByTime(PAUSE);
+    expect(editor.isPlain).toBe(true);
+    type("short");
+    vi.advanceTimersByTime(PAUSE);
+    expect(editor.isPlain).toBe(false);
+    editor.stop();
+    start("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+    expect(editor.isPlain).toBe(true);
+    editor.stop();
+    expect(editor.isPlain).toBe(false);
+  });
+
   it("AT-CED-06 stop: the text edited is returned, the editor leaves the preview, no pause fires after", () => {
     vi.useFakeTimers();
     start("a");

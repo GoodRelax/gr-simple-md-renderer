@@ -178,7 +178,8 @@ function gutterText(count) {
  * the input event) make room under the text at once, and the number of
  * lines gives the height. Should the textarea scroll itself (a line
  * longer, or more lines, than the room made), it is made larger at once
- * and the page scrolls instead.
+ * and the page scrolls instead. isPlain tells the caller (a toast once a
+ * document, INV-86 (2)).
  *
  * Undo and Redo are its own (INV-88): a CodeEditHistory given by the caller
  * (it lives as long as the document). Tab / Shift+Tab, a fold and a replace
@@ -248,6 +249,15 @@ export default class CodeEditor {
    */
   get indentUnit() {
     return this._unit;
+  }
+
+  /**
+   * Spec: INV-86 (2). Summary: true while editing a text the start or the last pause found over CONFIG.codeEdit.highlightMaxChars (no colors).
+   * @purity semi-pure-mutable
+   * @returns {boolean}
+   */
+  get isPlain() {
+    return this._root !== null && this._plain;
   }
 
   /**
