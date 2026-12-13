@@ -1,30 +1,29 @@
 # GRSMD レビュー基準
 
-**日付:** 2026-11-15
+**日付:** 2026-12-14
 
 ## 0. 位置づけと出典
 
-- この文書は、GRSMD のコードレビューの基準の唯一の正とする。機能のブランチを `develop` に入れる前のレビューは、この文書に従う。
+- 本書は、GRSMD のコードレビューの基準の唯一の正とする。機能のブランチを `develop` に入れる前のレビューは、本書に従う。
 - 観点の本体は上流の基準 [upstream_review_standards_ja.md](upstream_review_standards_ja.md) である。
-  - 出典: `GoodRelax/gr-sw-maker` の `process-rules/review-standards-ja.md`、コミット `7015aa4`。
-  - 上流のバージョン: `20261108T161004Z` (上流の冒頭の値。オーナーの裁定 JGQA 問 B1 = a)。
-  - 英語の行の名の出典: 同じリポジトリの `process-rules/review-standards-en.md`、コミット `7015aa4` (上流のバージョンは日本語版と同じ値)。英語版は写さず、7 節の表に行の名だけを書く。
+  - 出典: `GoodRelax/gr-sw-maker` の `process-rules/review-standards-ja.md`、コミット `93c36d6` (main の merge のコミット `d4ae5fd`、タグ `v0.36`)。
+  - 上流のバージョン: `20261213T150146Z` (上流の冒頭の値)。
+  - 英語の行の名の出典: 同じリポジトリの `process-rules/review-standards-en.md`、コミット `93c36d6` (上流のバージョンは日本語版と同じ値)。英語版は写さず、7 節の表に行の名だけを書く。
   - 写しの本文は変えない。
-- この文書に書くのは、GRSMD での使い方だけ。上流の文は写さない。
+- 本書に書くのは、GRSMD での使い方だけ。上流の文は写さない。
   - 上流の行の扱い (そのまま採る / 読み替える / NA)
   - GRSMD 固有の観点 (G1〜G13)
-  - 合格の決まり、試験、報告の形
+  - 合格の決まり、指摘の台帳、試験、報告の形
+- 指摘の台帳は [review_findings_ja.md](review_findings_ja.md) である (オーナーの裁定 JGQA 問 V2 = a)。
 - **行の呼び方:**
-  - 上流の行は、必ず「章 + 観点の名」で呼ぶ (例: 「R3 境界とインデックス」)。番号でも、章だけ (R1〜R8) でも呼ばない (上流は番号をやめた)。仕様やレビューの報告にある裁定の ID (「裁定 R14」など) や、ほかのレビューの指摘の印 (「(R1)」など) は、基準の行とは別のもの。
-  - 観点の名は、上流のチェックリストの「観点」の列と同じ文字で書く (7 節の表)。
-  - 略してよいのは、次の 3 種類の行だけ。
-    - 括弧の中が英語の正式な名の行 (NDD NEIM、R2 の 17 行、R1 要求の記法（EARS: Easy Approach to Requirements Syntax）): 括弧の前の部分で呼ぶ (例: 「NDD NEIM」「R2 SRP」「R1 要求の記法」)。
-    - 括弧の中が上流の節の名か説明だけの行 (NDD の 4 行 (用語集・図と表・用語集と SSOT の形・名前の選び方) と、R2 Naming（設計とコードの命名規約）): 括弧の前の部分で呼ぶ (例: 「NDD 用語集」「R2 Naming」)。
-    - 括弧の中が「行の名。上流の節の名」の行 (R4 ステートマシンの 3 行): 「。」から後を除いて呼ぶ (例: 「R4 ステートマシン（履歴擬似状態）」「R4 ステートマシン（実装）」「R4 ステートマシン（状態遷移表の形）」)。
-  - ほかの括弧つきの行 (SRP（責務文）・SRP（上位の要素）・DRY（1 か所）・DRY（公開面）・デザインパターン（…）・コメント（…）・ステートマシン（…）・構造の分離（…）) は、括弧が同じ名の行を分けるので略さない。
-  - コード・コメント・試験の名前 (英語・ASCII の所。G5) では、上流の英語版のチェックリストの名を使う (例: 「R6 Independence」)。英語の名は 7 節の表にある。略し方は日本語の名と同じ (例: 「R2 Naming」「R4 State Machine (implementation)」)。
+  - 上流の行は、必ず「章 + 観点の名」で呼ぶ (例: 「R3 境界とインデックス」)。番号でも、章だけ (R1〜R8) でも呼ばない (上流は番号をやめた)。仕様やレビューの報告にある裁定の ID (例: 「裁定 R14」) と、ほかのレビューの指摘の印 (例: 「(R1)」) は、基準の行とは別のもの。
+  - 観点の名は、上流のチェックリストの「観点」の列と同じ文字で書く (7 節の表)。上流は付録 A.3 の観点に、章の列「A.3」の行を 1 つ持つ。A.3 の行は「A.3 仕様が決めていない振る舞い」と呼ぶ。
+  - 括弧 (「（」) を持つ行は、最初の括弧の前の部分で呼んでよい (例: 「NDD NEIM」「R1 要求の記法」「R2 Naming」「R2 SRP」「R2 DIP」「R2 CA」「R3 Null Trap」「R4 デッドロック」「R7 純粋側クラスの不変性」)。
+  - ただし、次の行は略さない。括弧が、同じ名で始まる別の行を分けるからである: R2 SRP（クラスの形）、R2 DRY（重複と定数）、R2 デザインパターン（…）、R3 コメント（…）、R4 ステートマシン（…）、R7 構造の分離（…）。「R2 SRP」と「R2 DRY」は、括弧を持つ MUST の行 (SRP（Single Responsibility Principle / 単一責任原則）、DRY（Don't Repeat Yourself / 繰り返しを避ける）) を指す。
+  - コード・コメント・試験の名前 (英語・ASCII の所。G5) では、上流の英語版のチェックリストの名を使う (例: 「R6 Independence」)。英語の名は 7 節の表にある。略し方は日本語の名と同じで、最初の「 (」か「 —」の前の部分で呼んでよい (例: 「R2 Naming」「R2 DIP」「R3 Null Trap」)。略さない行も日本語の名と同じ (例: 「R3 Comments (Kinds)」「R4 State Machine (Implementation)」)。
   - GRSMD 固有の行は G1〜G13 で呼ぶ。仕様 1.3 の目標の ID (G-01〜G-10) とは別のもの。
 - **問いの向き:** どの行も「はい = 良い」の向きで読む。
+- **ID の番号:** 本書と台帳が新しく振る ID (`RVF-<番号>`) は、1 から振り、前に 0 を詰めない (上流の付録 A.5)。今ある ID (例: INV-01、AT-SPW-08、PRT-AJ19) は振り直さない (上流の R1 トレーサビリティ)。
 - **上流が変わったとき:**
   1. 上流を先に直す。
   2. オーナーが調整役に知らせる。
@@ -32,16 +31,17 @@
   4. 追従では、上流の 2 つのバージョンの差分を行ごとに読み、5 節の扱い (そのまま / 読み替え / NA) を決める。
   5. 次をすべて改める。
      - `upstream_review_standards_ja.md`: 本文を新しいバージョンで丸ごと置き換え、冒頭の注 (出典・取った日) を改める
-     - この文書の 0 節の出典 (日本語版と英語版のコミットと、上流のバージョンの値)
+     - 本書の 0 節の出典 (日本語版と英語版のコミットと、上流のバージョンの値)
      - 5 節 (5.1〜5.3 の行の名と扱い、数)
      - 6 節の行の名
-     - 7 節の表 (日本語と英語の行の名、見方)
+     - 7 節の表 (日本語と英語の行の名、Level、対象、見方)
      - 付録 B
+     - 台帳 (`review_findings_ja.md`) の付録の、上流のバージョンどうしの行の対応の表。台帳の行の「チェックリストの行」の名
      - 仕様 (`grsmd_gen2_spec_ja.md`) の改訂の行と、基準の行を名で引いている所
      - 起動役の仕様 (`grsmd_launcher_spec_en.md`) の頭書きの、基準の写しのコミット
      - `TODO.md` と、コード・試験の名前とコメントの中の行の名 (日本語と英語。`R[1-8] ` で検索する)
      - CHANGELOG
-- 各レビューの報告の冒頭に、使った基準のバージョン (この文書を含むコミット) を書く。
+- 各レビューの報告の冒頭に、使った基準のバージョン (本書を含むコミット) を書く。
 
 ---
 
@@ -49,9 +49,12 @@
 
 ### 1.1 重大度
 
-重大度は、直す順と報告の並びを決める。合否には関わらない (どの重大度もすべて直す)。
+重大度は、指摘ごとに許す対応 (1.2)、直す順、報告の並びを決める。
 
-- GRSMD は、上流の重大度の表 (基準の軸と被害の軸) を使わず、下の表で重大度を決める。上流は「プロジェクトの定義とルールがあれば、それに従う」と書く。理由: GRSMD はすべての指摘に基準の 1 行を名指させる (1.2) ので、上流の基準の軸を当てると、Low の指摘が無くなり、G 行の指摘はすべて High になる。GRSMD は Low の指摘を残し、Low も含めてすべて直す (BOSS の決定 2026-11-15)。
+- GRSMD は、上流の「重大度」の節の表を使い、下の「被害で見ると」の表を足す (オーナーの裁定 JGQA 問 V1 改 = c、2026-12-14)。指摘の重大度は、上流の 2 つの軸と下の表のうち、当たる段階で最も高い段階とする。
+  - 上流は「プロジェクトの定義は『基準に照らすと』の軸を下げない」と書く。GRSMD も「基準に照らすと」の軸を下げない: MUST の行の FAIL は High、形式の MUST の 2 行 (R1 文の規則（仕様書の全章）と R3 コメント（種類）) と SHOULD の行の FAIL は Medium。
+  - G1〜G13 の FAIL も、MUST の行の FAIL として High とする。
+- GRSMD の「被害で見ると」の表:
 
 | 重大度 | 目安 |
 | --- | --- |
@@ -60,38 +63,42 @@
 | Medium | ある条件で仕様と違う動き。性能・メモリの数値の目標を外す。試験仕様が書いたとおりに実施できない |
 | Low | 文書のずれ、弱い試験、細部の食い違い |
 
-### 1.2 指摘の閉じ方
+### 1.2 指摘の対応と閉じ方
 
-- **指摘は、Low も含めてすべて直す。** 据置き・受容では閉じない。
-- ただし、**意図して既知の制限として仕様に書く**ことは、直したのと同じ扱いで閉じてよい。
-  - 仕様には、制限の理由・影響・回避の方法を書く。
-  - これには調整役の裁定が要る。
-  - 確かめ直しでは、仕様に書かれていることを確かめる。
 - **指摘は、必ず基準の 1 行を名指す** (例: 「基準の行: R3 境界とインデックス」「基準の行: G7」)。
   - 名指せないものは指摘にしない。報告の「参考」に書く。参考は合否に関わらない。
-- **対象:** 差分と、差分が触れる所を見る。
-  - 差分が触れない既存のコードの古い違反は、指摘にしない。`TODO.md` に無ければ参考に書く。
-  - 差分が既存の違反を広げる (同じ形を写す・呼び出しを増やす) ときは、指摘にする。
+- **対応は上流の付録 A.1 の 3 つ** (修正済み・据置き・受容。オーナーの裁定 JGQA 問 V1 改 = c、2026-12-14) で、重大度ごとに許す対応は上流の「重大度」の節の「許容される対応」に従う。
+- **差分が生んだ指摘:** 差分が足した違反と、差分が広げた既存の違反 (同じ形を写す・呼び出しを増やす) の指摘は、Low も含めてすべて直す (修正済み)。
+  - ただし、**意図して既知の制限として仕様に書く**ことを、受容として閉じてよい。
+    - 仕様には、制限の理由・影響・回避の方法を書く。
+    - 受容には、Medium と Low では調整役の裁定が、High ではオーナーの承認が要る。Critical は受容にしない。
+    - 確かめ直しでは、仕様に書かれていることを確かめる。
+- **前からの違反:** 差分の外にある前からの違反は、行を FAIL にする (上流の総合レビューチェックリストの判定の規則)。
+  - 台帳に同じ行・同じ違反の `RVF` が無ければ、レビュー役は指摘を起こす。
+  - 実装の担当は、Medium と Low を据置きにし、直す期限 (直す段階の merge) を書く。直さないと決めた Medium と Low (例: 裁定で決めた既知の制限) は、調整役の裁定で受容にしてよい。
+  - High は、直すか受容にする。受容には、オーナーが行ごとに承認し、見直す条件 (例: 直す段階の merge) を書く (上流の付録 A.1 の引き継ぎの例)。
+  - 台帳に同じ行・同じ違反の `RVF` があれば、新しい指摘を起こさず、Remark に `RVF` の ID を書いて引き継ぐ。範囲の外に同じ違反が増えたら、新しい指摘を起こす。
+- **ID:** 報告の中の指摘は、重大度の頭文字と番号で呼ぶ (例: H1、M2、L3)。据置きか受容にした指摘は、台帳で `RVF-<番号>` を取り、報告の「対応」の列に `RVF` の ID を書く。`RVF` の番号は、調整役が develop の台帳に行を足す時に振る (枝をまたいで番号が重ならない)。
+- **台帳に書くこと:** 列と、「対応」の列に書くことは、台帳の 1 節のとおり (上流の付録 A.1 の記録の形式)。
 
 ### 1.3 合格の条件
 
 次をすべて満たすとき、合格とする。
 
-1. 指摘が 0 件 (すべて直したか、1.2 の既知の制限として閉じた)。
+1. 差分が生んだ指摘が、すべて修正済みか、1.2 の既知の制限として受容した。
 2. 2 節の試験を、レビュー役が自分で流して、すべて通る。
-3. 7 節のチェックリストの全行に Verdict があり、FAIL が無い。
+3. 7 節のチェックリストの全行に Verdict がある。FAIL の行は、すべて指摘か `RVF` の ID を Remark に持つ。
+4. 上流の「重大度」の節のゲート要求を満たす: Critical はすべて修正済み、High は修正済みかオーナーが承認した受容、Medium と Low はすべてに対応の記録がある。
 
-- **SHOULD の行も、外れていれば FAIL とし、指摘にする** (オーナーの裁定、2026-10-24)。
-  - 直すか、仕様 5.16 に意図した逸脱 (理由と影響) として書いて閉じる。逸脱として閉じるには、調整役の裁定が要る (1.2 の既知の制限と同じ)。
-  - Level (MUST / SHOULD) は、直す順の目安にだけ使う。合否には関わらない。
-- **裁定で閉じた行の Verdict は NA とする** (BOSS の決定 2026-11-15)。逸脱 (仕様 5.16) と既知の制限 (1.2) の両方に当てる。Remark に裁定と仕様の場所を書く。レビュー役は、裁定の無い見送りを NA にしない (上流の「意図的に見送る場合は NA」は、GRSMD では裁定で閉じた行に限る)。
-  - 前からの裁定を 5.2 の読み替えに取り込んだ行 (例: R4 ステートマシン（状態遷移表の形）と仕様 11-b の既知の制限、R1 要求の記法と仕様 5.16 の EARS の意図した逸脱) は、その読み替えで判じる。読み替えのとおりなら PASS とし、毎回 NA にはしない。
-  - 差分が行の対象に触れない時は、NA としてよい。Remark に「当たらない」理由を書く (上流の NA の 1 つ目の意味)。
+- **NA は非該当だけを表す** (上流の判定の規則)。行の観点を GRSMD が持たないときだけ NA とし、Remark に理由を書く。観点に反する成果物は、裁定や理由があっても FAIL にし、理由は 1.2 の対応で扱う。
+- **全体を確かめるレビュー:** 基準を `20261213T150146Z` に合わせた後の初めてのレビューは、差分の外も含めて、全行を製品の全体で確かめ、前からの違反に指摘を起こす (上流の付録 A.1 の引き継ぎ)。上流のバージョンが変わった後の初めてのレビューも同じとする。
+- **差分が触れない行:** 全体を確かめたレビューの後のレビューでは、差分が触れない行の判定を、前のレビューから引き継ぐ。台帳に、行の開いている `RVF` (据置き) か受容の `RVF` があれば、FAIL とし Remark に `RVF` の ID を書く。前の判定が PASS で台帳に `RVF` が無ければ PASS とし、Remark に「差分が触れない。台帳に RVF 無し」と書く。前の判定が NA なら NA のままとする。
+- **SHOULD の行も、外れていれば FAIL** とする (上流の判定の規則。オーナーの裁定 2026-10-24 と同じ)。重大度は 1.1 のとおり Medium である。
 
 ### 1.4 確かめ直しと、オーナーに伝える時
 
-- 確かめ直しの範囲:
-  - 前回のすべての指摘 (直したもの・既知の制限にしたもの)
+- 確かめ直しの範囲 (上流の付録 A.1 の再レビューの手順):
+  - 前回のすべての指摘 (修正済み・据置き・受容)。修正済みは解消を確かめる。受容は、Medium と Low では理由を、High では見直す条件を確かめる。据置きは期限を確かめ、期限を過ぎた指摘を実装の担当の仕分け直しに回す
   - 直しの差分
   - 退行
 - 確かめ直しで新しく見つけたものも、指摘にする。
@@ -99,6 +106,7 @@
 - **回数は、レビュー全体で数える。** 初めのレビューを 1 回目とする。
   - 3 回目の判定でも FAIL のときは、調整役がオーナーに伝え、続け方の裁定を受ける。
   - 直しが新しい指摘を生む連鎖も、これで数える。
+  - 前からの違反の FAIL (1.2。据置きか承認した受容で引き継ぐ行) は、1.4 の回数の FAIL に数えない。
 
 ---
 
@@ -132,6 +140,7 @@
   - 合意書
   - 調整役とオーナーの裁定
   - 実装の報告
+  - 指摘の台帳 (`review_findings_ja.md`)
 - **照らす正の順:** 裁定 > 合意書 > 仕様 (`grsmd_gen2_spec_ja.md`) > 試験仕様 (`gen2_prerelease_test_spec_ja.md`) > 実装の報告。
   - 食い違いを見つけたら、指摘にするか、裁定が要ることとして挙げる。
 - 合意書から読み取れない細部を実装が決めていたら、その決め方を確かめる。合意や仕様に反するなら指摘にする。
@@ -162,116 +171,131 @@
 
 ## 5. 上流の行の扱い
 
-上流のチェックリストは 90 行ある。
+上流のチェックリストは 104 行ある (MUST 76・SHOULD 28)。
 
 | 扱い | 行数 |
 | --- | --- |
-| そのまま採る | 52 |
-| 読み替える | 36 |
-| NA | 2 |
+| そのまま採る | 60 |
+| 読み替える | 43 |
+| NA | 1 |
 
-- Level (MUST / SHOULD) は上流のまま変えない。Level は直す順の目安にだけ使い、SHOULD の行も外れていれば FAIL とする (1.3)。
+- Level (MUST / SHOULD) と対象 (仕様書 / コード / 両方) は上流のまま変えない。Level は重大度を決める (1.1)。
+- 上流の「仕様書の規則」は、GRSMD では仕様 (`grsmd_gen2_spec_ja.md`) と本書をいう。
 
-### 5.1 そのまま採る (52 行)
+### 5.1 そのまま採る (60 行)
 
 上流の本文の基準で、そのまま見る。
 
 | 章 | 行数 | 行 |
 | --- | --- | --- |
-| NDD | 4 | NEIM（Name Explaining Its Meaning / 名は体を表す）、用語集（NDD の基本の考え方）、用語集と SSOT の形（NDD の基本の考え方）、名前の選び方（NDD） |
-| R1 | 3 | 曖昧性の排除、仕様の重複・競合の排除、否定形・受動態の排除 |
-| R2 | 21 | SRP（Single Responsibility Principle / 単一責任原則）、SRP（責務文）、SRP（上位の要素）、OCP（Open-Closed Principle / 開放閉鎖原則）、LSP（Liskov Substitution Principle / リスコフ置換原則）、ISP（Interface Segregation Principle / インターフェース分離原則）、DIP（Dependency Inversion Principle / 依存性逆転原則）、DRY（Don't Repeat Yourself / 繰り返しを避ける）、KISS（Keep It Simple, Stupid / シンプルに保つ）、YAGNI（You Aren't Gonna Need It / 必要になるまで作らない）、SoC（Separation of Concerns / 関心の分離）、SLAP（Single Level of Abstraction Principle / 単一抽象レベル原則）、LoD（Law of Demeter / デメテルの法則 / 最小知識の原則）、CQS（Command-Query Separation / コマンド・クエリ分離）、POLA（Principle of Least Astonishment / 最小驚き原則）、PIE（Program Intently and Expressively / 意図を明確に表現する）、デザインパターン（シングルトン）、DRY（1 か所）、DRY（公開面）、OKPN（One Kind Per Name / 1つの名前に1種類の値）、OMPV（One Meaning Per Value / 1つの値に1つの意味） |
-| R3 | 5 | 境界とインデックス、Null Trap、コメント（Why と言い換え）、コメント（Summary）、コメント（Temporary） |
-| R4 | 4 | ステートマシン（命名）、ステートマシン（状態の定義）、ステートマシン（処理とタイマー）、ステートマシン（故障時） |
-| R5 | 1 | メモリ・リソース |
-| R6 | 2 | 独立性、テストの名前 |
-| R7 | 10 | 純粋性の分類、計算ロジックの純粋性、外部読取の引き上げ、収集と処理の分離、純粋側クラスの不変性、`@purity` タグ、構造の分離（並び順）、構造の分離（状態と計算）、構造の分離（ファイル）、失敗の表現 |
+| NDD | 10 | NEIM（Name Explaining Its Meaning / 名は体を表す）、OKPN（One Kind Per Name / 1つの名前に1種類の値）、OMPV（One Meaning Per Value / 1つの値に1つの意味）、用語集、変わりやすい名前の ID、用語集の英語、機械が読む原本の JSON、名前の候補と確かめ、仮の名前と一括置き換え、改名 |
+| R1 | 7 | 文の規則（仕様書の全章）、曖昧性の排除、受動態の排除、否定形の扱い、仕様の重複・競合の排除、要求の記法（EARS）、ユースケース品質 |
+| R2 | 17 | SRP（Single Responsibility Principle / 単一責任原則）、SRP（クラスの形）、OCP（Open-Closed Principle / 開放閉鎖原則）、LSP（Liskov Substitution Principle / リスコフ置換原則）、ISP（Interface Segregation Principle / インターフェース分離原則）、DIP（Dependency Inversion Principle / 依存性逆転原則）・Testability、DRY（Don't Repeat Yourself / 繰り返しを避ける）、DRY（重複と定数）、SoC（Separation of Concerns / 関心の分離）、SLAP（Single Level of Abstraction Principle / 単一抽象レベル原則）、POLA（Principle of Least Astonishment / 最小驚き原則）、PIE（Program Intently and Expressively / 意図を明確に表現する）、KISS（Keep It Simple, Stupid / シンプルに保つ）、YAGNI（You Aren't Gonna Need It / 必要になるまで作らない）、デザインパターン（シングルトン）、LoD（Law of Demeter / デメテルの法則 / 最小知識の原則）、CQS（Command-Query Separation / コマンド・クエリ分離） |
+| R3 | 4 | 境界とインデックス、コメント（Why と言い換え）、コメント（Temporary）、コメント（Summary） |
+| R4 | 6 | ステートマシン（命名）、ステートマシン（状態の定義）、ステートマシン（履歴擬似状態）、ステートマシン（処理とタイマー）、ステートマシン（状態遷移表の形式）、ステートマシン（故障時） |
+| R5 | 1 | メモリ・リソース（Resource Efficiency） |
+| R6 | 3 | 独立性、テストの名前、Gherkin |
+| R7 | 10 | 純粋性の分類（Pure / Semi-pure-immutable / Semi-pure-mutable / Non-pure）、計算ロジックの純粋性（functional core / imperative shell）、外部読取の引き上げ、収集と処理の分離（Collect-Process Separation / State Transition）、純粋側クラスの不変性（Immutability）、`@purity` タグ、構造の分離（並び順）、構造の分離（状態と計算）、構造の分離（ファイル）、失敗の表現 |
 | R8 | 2 | 秘密情報、依存と OSS |
 
 - R7 の検査は、仕様の CON-15 と 5.16.2 が具体にしている。
-- NDD 用語集: 語「バージョン」は、この文書・仕様・試験仕様・画面のヘルプ・README でそろった (BOSS の決定 2026-11-15、段階 F 2026-12-12、オーナーの裁定 JGQA 問 Z2 = a 2026-12-13)。仕様の用語集の後の語の注が、意味の違う「版」(「日本語版」「ベータ版」「正式版」など) を分ける。
-- R3 コメントの 5 行 (5.1 の 3 行と 5.2 の 2 行) は、製品のコードと、試験のコード (`src/__tests__`、`e2e`) の両方に当てる (オーナーの裁定 JGQA 問 N2)。既存のコメントは、差分が触れる時に直す (オーナーの裁定 JGQA 問 N1 = b。1.2 の対象のとおり)。
+- NDD 用語集: 語「バージョン」は、本書・仕様・試験仕様・画面のヘルプ・README でそろった (BOSS の決定 2026-11-15、段階 F 2026-12-12、オーナーの裁定 JGQA 問 Z2 = a 2026-12-13)。仕様の用語集の後の語の注が、意味の違う「版」(「日本語版」「ベータ版」「正式版」) を分ける。
+- NDD 仮の名前と一括置き換え: オーナーの裁定 JGQA 問 V6 は、用語集の JSON を作るまで、仮の用語で実装を進め、後で一括で置き換えられるようにすると決めた。
+- R1 文の規則（仕様書の全章）: 上流の用語の節は、用語集の語 (例: 「その場編集」) を「指示代名詞」から外す。今の仕様の用語集は「その場編集」の行を持たない。仕様は用語集に「その場編集」を足す (足すまでは、R1 文の規則の FAIL の 1 つとして台帳で追う)。
+- R1 要求の記法（EARS）: 上流の和文の型と条件の語 (「とき」、「場合」は「もし〜場合」と「〜がある場合」「〜が〜の場合」だけ) を、そのまま当てる。仕様 2 章の型 (「〜の場合、システムは〜すること」) と、仕様 5.16 の EARS の意図した逸脱は、前からの違反として FAIL にする (1.2)。
+- R1 ユースケース品質と R6 Gherkin: 上流は「ユースケースが無ければ FAIL にし、NA にしない」と書く。今の仕様はユースケースを持たない (仕様 4 章の FS のシナリオは機能の確かめで、ユースケーステストではない)。前からの違反として FAIL にする (1.2)。2 行は High なので、仕様を新しいひな形 ANMS v0.36 へ移してユースケースを書くまで、オーナーが承認した受容とし、見直す条件をユースケースを書く作業の merge にする (オーナーの裁定 JGQA 問 V8 = a、2026-12-14)。
+- R4 ステートマシン（状態遷移表の形式）: 仕様 11-b の既知の制限 (図と表を 1 つの原稿から作らない) は、前からの違反として FAIL にする (1.2)。
+- 仕様 5.16 の意図した逸脱と例外 (例: CA の行の「意図的逸脱」、CQS の行の「実用的例外」) も、行の観点に反するなら、前からの違反として FAIL にする (1.2)。
+- NDD 機械が読む原本: GRSMD は今、用語集・ID の登録簿・状態遷移表・名前の原本の JSON を持たない。前からの違反として FAIL にする (1.2。JSON を作る段階はオーナーの裁定 JGQA 問 V6 の形で進める)。
+- R3 コメントの 6 行は、製品のコードと、試験のコード (`src/__tests__`、`e2e`) の両方に当てる (オーナーの裁定 JGQA 問 N2)。既存のコメントは、差分が触れる時に直す (オーナーの裁定 JGQA 問 N1 = b)。差分の外の既存の違反は、台帳の `RVF` (据置き) で追う (1.2)。
 
-### 5.2 読み替える (36 行)
+### 5.2 読み替える (43 行)
 
-上流は、仕様のひな形の章番号と、サーバー・DB のある製品を前提に書いている。そこを GRSMD の章と作りに置き換える。基準の中身は変えない。
+上流は、一般の仕様書のひな形と、サーバー・DB のある製品を前提に例を書く。そこを GRSMD の章と作りに置き換える。基準の中身は変えない。
 
 | 行 | 読み替え |
 | --- | --- |
-| NDD 図と表（NDD の基本の考え方） | 要求の ID → INV / CON / SC / FS。図表の ID → 仕様の節の番号と見出し (11-c など)。試験の ID → AT / PRT。各コンポーネントの定義 (責務と公開面) → 仕様 3.2 の表とクラス図。EARS → 仕様 2 章の日本語の型 (R1 要求の記法の読み替えのとおり) |
-| R1 要求構造品質 | `FR-xxx` → GRSMD の ID (INV / CON / SC / FS)。非機能の数値の基準 → INV-51 などの数値の目標 |
-| R1 異常系・準正常系の網羅 | 時間切れ → PlantUML サーバーの応答なし。中断 → IME の変換中、窓の外でボタンを離す。同時の操作 → 保存中の Reload、描画のキュー。権限不足 → 同意を断る、ファイルやクリップボードの許可が無い。データ不整合 → 外での変更 (`lastModified`、INV-39)、重複した参照リンクの定義、列の数が合わない表。資源 → 5 MB の上限、1 MB の文書。境界値 → 空の文書、5 MB ちょうど |
-| R1 完全性の検証 | 「管理者 / 一般 / 外部システム」→ 端末とブラウザ (PC とタッチ、Chromium と WebKit、ダウンロードへのフォールバックを使う Firefox と iOS Safari (PRT-W06)、Mac のキー) と、外部のシステム (保存した Markdown を読む GitHub などのツール、プロンプトを使う AI、PlantUML サーバー) |
-| R1 トレーサビリティ | 目的 = 仕様 1.3。上位の要求 = INV / CON。下位 = FS と 5 章。試験 = AT / PRT。対応表 = 試験仕様の AT の表 |
-| R1 要求の記法（EARS: Easy Approach to Requirements Syntax） | 仕様 2 章の日本語の型 (「〜の場合、システムは〜すること」) を正とする。「1 文に shall 1 つ」→「1 つの要求の文に、求める応答 (『〜こと』または『〜してはならない』) が 1 つ」 |
-| R2 Naming（設計とコードの命名規約） | 品詞・単位の規則は、新しく付ける名前に当てる。今の名前は、NEIM の監査で不適切と判じた名前だけを、ca-ports の作業の中で改める (オーナーの裁定 JGQA 問 N4 = a。前の決定「今のクラス名は変えない」を取り下げた)。層ごとの名の例は、仕様 3.1 の層で読む |
-| R2 CA（Clean Architecture / クリーンアーキテクチャ / レイヤードアーキテクチャ） | 上流の 4 層 → 仕様 3.1 の凡例の 4 層 (Entity・Use Case・Adapter・Framework) と、仕様 5.16 の CA の行 (意図した逸脱を含む)。「Ch5.1」→ 仕様 3.1 |
-| R2 プロンプト工学 | 製品のプロンプト = MCBSMD のひな形 (`config.js`、FS-11)。その出力 = 6 つのバッククォートのラッパー (FS-12、5.13 の `splitMarkdownWrapper`)。置き場 = `config.js`、入出力の形 = 仕様 5.13、試験 = AT-WRAP、バージョン = CHANGELOG、崩れた出力への備え = 両端がそろうときだけラッパーを外し、原文を壊さない (5.13)。ひな形を変える差分では、5.13 の前処理と AT-WRAP を一緒に見る。製品は LLM を呼ばない |
-| R2 最小構成との比較 | 「Ch5.6 の ADR-000」→ 仕様 5.16.1 |
-| R2 デザインパターン（使う条件） | 「最小構成との比較は ADR-000 の決まりに従う」→ 仕様 5.16.1。「文書にある予想される変更」→ 仕様と `TODO.md` に書いた変更 |
-| R2 コンポーネント境界 | 「Ch5.3 の公開面」→ 仕様 3.2 のクラス図の公開のメソッド。`_` で始まるメソッドを、ほかのクラスから呼ばない |
-| R2 キャッシュ方針 | 対象と無効化の契機 → 仕様 3.2 (`cachedBlockHtml`・`markWrittenInPlace`) と 5.14.3・5.14.4 (全体描画で空にする)。採った理由 → 仕様 5.16.1。上流の 4 つの項目 (対象・無効化の契機・許容する陳腐化・同時の失効の挙動) が、仕様の 1 か所にそろって書かれているか |
-| R2 ビルドのバージョン | 仕様 1.7 の規則に照らす。推奨の SemVer は当てはまらない (ほかから依存されるライブラリではない) |
-| R3 エラーハンドリング | 外部 I/O = ファイル (File System Access API・FileReader)、ダウンロード (`blob:`)、クリップボード、PlantUML への送信、外部画像の読み込みの失敗。DB と、それ以外の通信は無い |
+| NDD 機械が読む原本 | GRSMD は製品のコードが約 16,000 行あり、上流の目安 (100 万トークンの窓で約 5,000 行) を超える。ゆえに、上流の行は、用語集・ID の登録簿・状態遷移表・名前の原本を JSON で持つことを求める (今は無い。5.1 の注)。保存・交換するデータの形式 → GRSMD が読み書きする Markdown (外の規格)。仕様は、規格の名とバージョン (marked が従う CommonMark と GFM。仕様の付録 A) を引き、GRSMD が読む側で足す記法 (例: 数式、Mermaid と PlantUML のコードブロック、6 つのバッククォートのラッパー) と外す物だけを書く。UI の文言は英語だけである。ヘルプは長い文書で、上流は言語ごとのファイルを許す。GRSMD のヘルプは `src/index.html` の 1 つのファイルに英と日を持ち、上流の形に合わない (前からの違反。1.2) |
+| NDD 文言 ID | UI の文言 → 画面の部品の名とメッセージ (`config.js` の文言と `src/index.html` の部品の文字。仕様 5.2)。ヘルプの本文は UI の文言の行に当たらない |
+| NDD 命名する人 | 外に出る名前 → 利用者に見せる名前 (画面の部品の名、メッセージ、ヘルプ、README の語、ダウンロードのファイル名の形)。GRSMD は公開 API と保存の形式を持たない。人が決めた記録 → JGQA の問の ID (例: 問 Z2) か調整役の裁定 |
+| R1 要求構造品質 | 要求 → GRSMD の ID (INV / CON / SC / OS) の行。非機能の判定の基準 → 数値の目標 (例: INV-51。`CONFIG` の項目で指してよい)。上位の項目 → 仕様 1.1〜1.3 (目標は G-01〜G-10) |
+| R1 要求の書き方 | 要求の表 → 仕様 2 章の INV / CON / SC / OS の表。設定の表 → `CONFIG` (仕様 5.2)。ユースケースの道の ID → 今は無い (R1 ユースケース品質) |
+| R1 要求の根拠 | 根拠の記録の ID → JGQA の問の ID、調整役の裁定、レビューの指摘 (`RVF-<番号>`) |
+| R1 トレーサビリティ | 目的 = 仕様 1.3。上位の要求 = INV / CON。下位 = FS と 5 章。試験 = AT / PRT。対応表 = 試験仕様の AT の表。`// Spec:` の ID は R3 コメント（Spec）の読み替えのとおり。ユースケースは今の仕様に無い (R1 ユースケース品質) |
+| R1 異常系・準正常系の網羅 | 時間切れ → PlantUML サーバーの応答なし。中断 → IME の変換中、窓の外でボタンを離す。同時の操作 → 保存中の Reload、描画のキュー。権限不足 → 同意を断る、ファイルやクリップボードの許可が無い。データ不整合 → 外での変更 (`lastModified`、INV-39)、重複した参照リンクの定義、列の数が合わない表。資源 → 5 MB の上限、1 MB の文書。重複 → 保存の連打 (Ctrl+S)、同じファイルの重ねたドロップ。境界値 → 空の文書、5 MB ちょうど。故障でユースケースを終えられない時 → 保存の失敗で利用者の文書と編集を残す (G8) |
+| R1 完全性の検証 | 「管理者 / 一般 / 外部システム」→ 端末とブラウザ (PC とタッチ、Chromium と WebKit、ダウンロードへのフォールバックを使う Firefox と iOS Safari (PRT-W06)、Mac のキー) と、外部のシステム (保存した Markdown を読むツール、プロンプトを使う AI、PlantUML サーバー) |
+| R2 Naming（設計とコードの命名規約） | 品詞・真偽の名・単位の規則は、新しく付ける名前に当てる。今の名前は、NEIM の監査で不適切と判じた名前だけを、ca-ports の作業の中で改める (オーナーの裁定 JGQA 問 N4 = a)。直すまでの今の名前の違反は、前からの違反として台帳の `RVF` で追う (1.2)。層ごとの名の例は、仕様 3.1 の層で読む |
+| R2 最小構成との比較（Minimal Comparison） | 「ADR-0」→ 仕様 5.16.1 |
+| R2 CA（Clean Architecture / クリーンアーキテクチャ / レイヤードアーキテクチャ）・Dependency Direction・SDP（Stable Dependencies Principle） | 上流の 4 層と「仕様書のアーキテクチャ方式」→ 仕様 3.1 の凡例の 4 層 (Entity・Use Case・Adapter・Framework) と、仕様 5.16 の CA の行 |
+| R2 コンポーネント境界 | 公開面 → 仕様 3.2 のクラス図の公開のメソッド。`_` で始まるメソッドを、ほかのクラスから呼ばない。要素の一覧 → 仕様 3.2 の表。層の凡例 → 仕様 3.1 |
+| R2 互換性とバージョン（Compatibility） | 保存・交換する形式 → GRSMD が書く .md (外の規格の Markdown)。GRSMD は .md に文字色の `<span style="color: #RRGGBB">` を書き、読み戻すときに、決めた色だけを色として扱う (仕様 5.14.14)。形式のバージョン → GRSMD は .md にバージョンを書かない。古い形式の扱い → 決めた色を変えても、前の文書は書いてあるとおりの色で描き、ダークの置き換えとパレットの操作だけが前の色に効かない (仕様 5.14.14。オーナーの裁定 2026-10-24)。上流の「仕様に書いた読み替えで古い形式を読めるか」の項目に当てて判じる。原文を保つことは G8 で見る。前の基準は、R2 互換性とバージョンを NA とした (オーナーの裁定 2026-10-24)。上流の `20261213T150146Z` は NA を非該当だけに限るので、GRSMD は文字色の span を保存の形式の一部と見て、行を読み替えで判じる |
+| R2 キャッシュ方針 | 対象と無効化の契機 → 仕様 3.2 (`cachedBlockHtml`・`markWrittenInPlace`) と 5.14.3・5.14.4 (全体描画で空にする)。ADR → 仕様 5.16.1。上流の 4 つの項目 (対象・無効化の契機・許容する陳腐化・同時の失効の挙動) が、仕様の 1 か所にそろって書かれているか |
+| R2 ビルドのバージョン | 仕様 1.7 の規則に照らす。ビルドの仕組み → `tools/version.mjs` と `tools/release.mjs` |
+| R2 ビルドのバージョンの形式 | 仕様 1.7 の規則に照らす。SemVer は当てはまらない (ほかの物は GRSMD に依存しない) |
+| R2 デザインパターン（使う条件） | 「最小構成との比較は ADR-0 の規則に従う」→ 仕様 5.16.1。「文書にある予想される変更」→ 仕様と `TODO.md` に書いた変更 |
+| R2 Prompt Engineering | 製品のプロンプト = MCBSMD のひな形 (`config.js`、FS-11)。出力 = 6 つのバッククォートのラッパー (FS-12、5.13 の `splitMarkdownWrapper`)。置き場 = `config.js`、入出力の形 = 仕様 5.13、試験 = AT-WRAP、バージョン = CHANGELOG、崩れた出力への備え = 両端がそろうときだけラッパーを外し、原文を壊さない (5.13)。ひな形を変える差分では、5.13 の前処理と AT-WRAP を一緒に見る。製品は LLM を呼ばない |
+| R3 エラーハンドリング（Error Propagation） | 外部 I/O = ファイル (File System Access API・FileReader)、ダウンロード (`blob:`)、クリップボード、PlantUML への送信、外部画像の読み込みの失敗。DB と、ほかの通信は無い |
 | R3 エラーメッセージ | 利用者へのメッセージ = トースト・確認・alert。文言は `config.js` に置く (仕様 5.2) |
-| R3 防御的プログラミング | 外部からの入力 = ドロップしたファイル、ペースト、Markdown の原文。型アサーション → JS での型の確かめ (`typeof` など) |
-| R3 資源の生存期間 | 言語の機構 → JS の `try / finally`。listener・`requestAnimationFrame`・タイマーの解除、`URL.revokeObjectURL`、`MutationObserver` / `ResizeObserver` の `disconnect`、`AbortController`。書き込みの stream の close |
-| R3 時刻 | 経過時間は単調時計 (`performance.now`) で測る。バージョンの時刻 (仕様 1.7。`package.json`・タグ・CHANGELOG・README・ヘルプ、開発ビルドの HEAD の時刻) は UTC で書き、ローカル時刻を使わない。日付は暦の API で出す (CHANGELOG の見出しの日付はバージョンの UTC の日。1.7.2)。文書の中の時刻は扱わない |
 | R3 ログと観測 | ログ = console だけ。利用者の文書の中身とファイル名を出さない (CON-03) |
-| R3 コメント（種類） | 上流の種類に、GRSMD の種類として JSDoc のタグ (`@param`・`@returns`・`@throws`・`@type`・`@property`・`@typedef`・`@template`) を足す (上流の「ほかの種類を使うなら、先にプロジェクトルールに定める」の定め)。`@purity` は上流の「R7 のコメント」の種類。道具が読む指示のコメント (例: vitest の `// @vitest-environment node`) は、種類の決まりの外に置く (道具が形を決めるので、種類を前に置けない)。機械で判じる項目は、仕様 5.16.3 のコメントの lint (AT-CMT) が見る |
-| R3 コメント（Spec） | `FR-012` → GRSMD の ID (INV / CON / SC / FS / OS) と試験仕様の ID (AT / PRT) か、仕様の節の番号 (`5.14.3`・`11-c` など)。試験のコードも仕様の ID を引く (5.1 の注) |
-| R4 レースコンディション | DB・スレッド → await をまたぐ保存・Reload・描画のキュー |
-| R4 グリッチ | 「Spec Ch5.5」→ 仕様 3.3 (11-c 以降) |
-| R4 ステートマシン（履歴擬似状態。状態の定義） | 「使うなら Verdict を NA とし、Remark に理由を書く」→ 差分が履歴擬似状態を使うなら FAIL とし、指摘にする。調整役の裁定で閉じたら NA とし、Remark に裁定と仕様の場所を書く (1.3)。「R4 ステートマシン（状態の定義）」の「履歴擬似状態の行を NA にした遷移」は、「裁定で NA にした遷移」と読む。今の GRSMD に履歴擬似状態は無い |
-| R4 ステートマシン（複数のステートマシン） | 「コンポーネント (Ch5.3 の公開面を持つ単位)」→ 仕様 3.2 のクラス図の公開のメソッドを持つクラス。ほかは上流のとおり |
-| R4 ステートマシン（状態遷移表と試験） | 図と表は手で別々に書き、仕様の状態遷移表 (3.3 の 11-c 以降) を正とする (仕様 11-b)。図と表は同じ節に置き、節の番号で辿る。コードの表 (`stateTable.js` の補助で作るデータ) も正の表に合わせ、全交点の試験で一致を確かめる。凡例は 11-b に置く。ほかは上流のとおり (G9 と一緒に見る) |
-| R4 ステートマシン（実装。ステートマシンの基本の考え方・命名） | 「確立されたライブラリで作る」→ 依存を足さない (G4)。自前の作りは、状態遷移表をデータ (`stateTable.js` の補助で作る表) として持つ形を正とする。ほかは上流のとおり |
-| R4 ステートマシン（状態遷移表の形。状態遷移表と試験） | 「図と表を 1 つの原稿から生成する」→ 仕様 11-b の既知の制限のとおり (図は表のすべての遷移を載せる。コードの表と仕様の表の一致は、全交点の試験で確かめる)。表の形 (行が出来事、列が今の状態、交点が「→ 次の状態 [ガード] / 処理」) は 11-b のとおり |
-| R5 アルゴリズム・データ構造 | 「Ch4.2 の NFR」→ INV-51 などの数値の目標 |
+| R3 防御的プログラミング | 外部からの入力 = ドロップしたファイル、ペースト、Markdown の原文。型の変換の前の確かめ → JS での型の確かめ (例: `typeof`) |
+| R3 資源の生存期間（Resource Lifecycle） | 言語の機構 → JS の `try / finally`。listener・`requestAnimationFrame`・タイマーの解除、`URL.revokeObjectURL`、`MutationObserver` / `ResizeObserver` の `disconnect`、`AbortController`。書き込みの stream の close |
+| R3 時刻 | 経過時間は単調時計 (`performance.now`) で測る。バージョンの時刻 (仕様 1.7。`package.json`・タグ・CHANGELOG・README・ヘルプ、開発ビルドの HEAD の時刻) は UTC で書き、ローカル時刻を使わない。日付は暦の API で出す (CHANGELOG の見出しの日付はバージョンの UTC の日。1.7.2)。文書の中の時刻は扱わない |
+| R3 Null Trap（null の罠） | GRSMD は自前の保存の形式と公開 API を持たない。GRSMD は、上流の対象に加えて、仕様 3.2 のクラスの公開面の引数と戻り値、`CONFIG` の項目、`data-*` の属性を対象に足す (GRSMD が足す対象。6 節の不具合の例を見るため)。「無い」を null・`undefined`・省略のどれで表すかを、仕様と JSDoc で決め、実装が従うか |
+| R3 Null Trap の書き方 | 対象は R3 Null Trap（null の罠）の読み替えと同じ。言語の勧める方式 → JS の `undefined` か、判別子つきのオブジェクト |
+| R3 コメント（種類） | 上流の種類に、GRSMD の種類として JSDoc のタグ (`@param`・`@returns`・`@throws`・`@type`・`@property`・`@typedef`・`@template`) を足す (上流の「ほかの種類を使うなら、先に仕様書の規則に定める」の定め)。`@purity` は上流の「R7 のコメント」の種類。道具が読む指示のコメント (例: vitest の `// @vitest-environment node`) は、種類の決まりの外に置く (道具が形を決めるので、種類を前に置けない)。機械で判じる項目は、仕様 5.16.3 のコメントの lint (AT-CMT) が見る |
+| R3 コメント（Spec） | `FR-12` → GRSMD の ID (INV / CON / SC / FS / OS) と試験仕様の ID (AT / PRT) か、仕様の節の番号 (例: `5.14.3`・`11-c`)。試験のコードも仕様の ID を引く (5.1 の注) |
+| R3 コメント（Unimplemented と Provisional） | 未決事項の一覧 → 仕様の付録 (今は無い。仕様を新しいひな形 ANMS v0.36 へ移す時に置く)。未決事項の ID → `OPI-<番号>` (上流の例。1 から振る)。オーナーへの問いは JGQA で取り、問いが仕様の未決事項に当たるときは、一覧の「決める人」の列に JGQA の問の ID を書く |
+| R4 レースコンディション（Concurrency Safety） | DB・スレッド → await をまたぐ保存・Reload・描画のキュー |
+| R4 グリッチ（Concurrency Safety） | 仕様書の状態遷移図 → 仕様 3.3 (11-c 以降) |
+| R4 ステートマシン（複数のステートマシン） | コンポーネント (仕様書が公開面を定める単位) → 仕様 3.2 のクラス図の公開のメソッドを持つクラス。ほかは上流のとおり |
+| R4 ステートマシン（状態遷移表とテスト） | 図と表は手で別々に書き、仕様の状態遷移表 (3.3 の 11-c 以降) を正とする (仕様 11-b)。図と表は同じ節に置き、節の番号で辿る。コードの表 (`stateTable.js` の補助で作るデータ) も正の表に合わせ、全交点の試験で一致を確かめる。凡例は 11-b に置く。今の 11-b の凡例は、変化しない交点の `—` だけを持ち、「異常」の書き方を持たない (前からの違反。1.2)。ほかは上流のとおり (G9 と一緒に見る) |
+| R4 ステートマシン（実装） | 「確立されたライブラリで作る」→ GRSMD は依存を足さない (G4) ので、状態遷移表をデータ (`stateTable.js` の補助で作る表) として持つ形で満たす。ほかは上流のとおり |
+| R5 アルゴリズム・データ構造 | 非機能要求 → 数値の目標 (例: INV-51) |
 | R5 データベース・I/O | DB → DOM と CSS の計算: ループの中で layout の読みと書きを交互にしない。読みをまとめ、書きをまとめる (例: TODO.md の F-B2) |
 | R5 ネットワーク・フロントエンド | API の並列化と overfetching は当てはまらない。不要な再描画 (DOM) を見る。遅延ロードとコード分割は、単一ファイルの中での遅延実行として見る |
-| R6 網羅 | 「FR-xxx へのトレース」→ INV / FS へのトレース |
-| R6 Gherkin | 仕様 4 章の FS に当てる。単体と e2e の試験の名前は Given / When / Then でなくてよい。ただし、確かめる要求の ID (AT-xxx と INV / FS) を持つ |
+| R6 網羅 | 確かめる親の ID → INV / FS ほかの仕様の ID (R3 コメント（Spec）の読み替え)。試験の名前の頭の AT の ID も親を辿る手がかりにする |
+| R6 テスト記録と `@manual` | テスト記録の場所 → `test-records/<バージョン>/` (オーナーの裁定 JGQA 問 V5 = a。リリースの前の試験の記録だけ)。自動のテストのツールの報告 → vitest と Playwright の JUnit の XML。人が確かめるテスト → 試験仕様の PRT。今は試験仕様が結果の欄を持つ (前からの違反。テスト記録を仕様から分ける作業で直す) |
 | R8 入力と注入 | SQL は無い。コマンド → `tools/` と `vite.config.js` の `child_process`: 外の値を `execSync` の文字列につながず、`execFileSync` の引数で渡す。HTML → DOMPurify・`escapeHtml`・CSP (G2 と一緒に見る)。パス → ダウンロードのファイル名 |
-| R8 認証と認可 | 認証 → 無い (アカウントが無い)。認可 → ブラウザの許可 (クリップボードの読み取り、File System Access の read / readwrite)。要るときに、要る広さだけ求め (読むだけなら `mode: "read"`)、許可の及ぶ範囲を仕様とヘルプに書く (CON-12) |
+| R8 認証と認可（Least Privilege: Principle of Least Privilege） | 認証 → 無い (アカウントが無い)。認可 → ブラウザの許可 (クリップボードの読み取り、File System Access の read / readwrite)。要るときに、要る広さだけ求め (読むだけなら `mode: "read"`)、許可の及ぶ範囲を仕様とヘルプに書く (CON-12) |
+| A.3 仕様が決めていない振る舞い | 未決事項 → R3 コメント（Unimplemented と Provisional）の読み替えのとおり。人が決めた記録 → JGQA の問の ID か調整役の裁定 |
 
-### 5.3 NA (2 行)
+### 5.3 NA (1 行)
 
-差分がこの前提を崩したら (例: 独自の保存形式を足す、.md に GRSMD だけが分かる印を書いて読み戻す機能を足す、ロックを使う)、NA を外して見る。
+行の観点を GRSMD が持たない (非該当)。差分が前提を崩したら (例: ロックを使う、別のスレッドの処理を足す)、NA を外して見る。
 
 | 行 | 理由 |
 | --- | --- |
-| R2 互換性とバージョン | GRSMD は .md に書いてあるとおりに描く。パレットは決めた 3 色のコードを書くだけで、バージョンを持つ自前の形式は無い。3 色のコードを変えても、前の文書は書いてあるとおりの色で出る (ダークの置き換えとパレットの操作が、前のコードに効かなくなるだけ)。原文を保つことは G8 で見る (オーナーの裁定、2026-10-24) |
-| R4 デッドロック | 単一スレッドで、ロックも DB も無い |
+| R4 デッドロック（Concurrency Safety） | 単一スレッドで、ロックも DB も無い |
 
 ### 5.4 チェックリストの外で、上流から変えるところ
 
 | 上流の部分 | GRSMD での扱い |
 | --- | --- |
 | バージョン (上流の冒頭の値) | 0 節の出典に写す |
-| レビュー指摘対応ルールの重大度別の対応ルール (重大度の表と、許容される対応) | 重大度は 1.1 (理由も 1.1)、閉じ方は 1.2 (すべて直す。据置き・受容は無い。既知の制限として閉じるには裁定が要る)。上流は「プロジェクトの定義とルールがあれば、それに従う」と書く |
-| 総合レビューチェックリストの NA (意図的に見送る場合) | 裁定で閉じた行に限る (1.3、7 節) |
-| 記録要求 (据置き・受容の記録) | 使わない (据置き・受容が無い) |
-| 再レビュー時の動作 | 1.4 |
+| 重大度の節 (2 つの軸と、許容される対応、ゲート要求) | 1.1 (GRSMD の「被害で見ると」の表を足す。「基準に照らすと」の軸は下げない)、1.2、1.3 |
+| フェーズ遷移 | 機能のブランチを develop に入れる時 (1.3 の合格) と、develop を main に入れる時 |
+| 付録 A.1 の流れの「人」 | High の受容の承認はオーナー。Medium と Low の受容の裁定は調整役 (1.2) |
+| 付録 A.1 の記録の形式 (置き場、ID の形式) | 置き場は台帳 `review_findings_ja.md`。報告の中の ID と `RVF` の振り方は 1.2 |
+| 付録 A.1 の再レビューの手順 | 1.4 |
 | ゲートの FAIL で上げる時 | 1.4 (レビュー全体の 3 回目)。上流は `7015aa4` でこの定めをやめた |
-| 役の名前 | レビュアー → レビュー役、担当者 → 実装の担当、進行の管理者 → 調整役 |
-| 設計原則の索引 | 仕様 5.16 を見る |
+| 総合レビューチェックリストの「範囲を名指したレビュー」 | GRSMD の機能のブランチのレビューは、範囲を名指したレビューでなく差分のレビューとする (前からの違反を持つ行は FAIL。1.3) |
+| 総合レビューチェックリストの「設計原則の準拠確認の表」 (SHOULD) | 仕様 5.16 の表。上流のとおり、レビュー役はレビューのたびに表の全行に判定と根拠を書く |
+| 役の名前 | レビュアー → レビュー役、書き手 → 実装の担当、人 → オーナーと調整役 (1.2)、進行の管理者 → 調整役 |
 
 ---
 
 ## 6. 特に見る行 (いつも見る)
 
-次の 7 行は、上流で実際に起きた不具合から足された行である (gr-scheduler で起きた。規則を書いたセッションの答え、2026-10-24)。どのレビューでも頼み文の「特に見る行」に入れ、報告で 1 行ずつ結果を書く。
+上流は、実際に起きた不具合 (gr-scheduler で起きた。規則を書いたセッションの答え、2026-10-24) から、次の 6 行の観点を足した。どのレビューでも頼み文の「特に見る行」に 6 行を入れ、報告で 1 行ずつ結果を書く。上流の `20261213T150146Z` は、前の 7 行のうち DRY（1 か所）と DRY（公開面）を R2 DRY の 1 行にまとめ、SRP（責務文）を R2 SRP にまとめ、OKPN と OMPV を NDD の章へ移した。
 
 | 行 | 元の不具合 | GRSMD で見る所の例 | 確かめ方 |
 | --- | --- | --- | --- |
-| R2 OKPN（One Kind Per Name / 1つの名前に1種類の値） | 色の要素に、明と暗の 2 つの値を 1 つの文字列に詰め、パレットの名も同じ要素に入れた。前のバージョンとの互換が切れた | `CONFIG` の値、`data-*` の属性、関数の引数と戻り値。良い形の例: `CONFIG.edit.textColors` は明と暗を `{light, dark}` に分けている | 差分で足した・変えたデータ要素ごとに、1 つの値に区切り文字 (`/`・`,`・`|` など) で 2 つ以上の値を詰めていないか、種類の違う値 (色とパレットの名など) を同じ名に入れていないかを読む |
-| R2 OMPV（One Meaning Per Value / 1つの値に1つの意味） | 「色が無い」に見える 2 つの値に、逆の意味を持たせた | 特別な値 (`null`・`symbol`・`0`・空文字) に意味を持たせていないか。例: `baselineLastModified` の `null` と `LAST_MODIFIED_UNKNOWN` | 差分の中の `null`・`undefined`・`0`・空文字・`symbol` との比較を検索し、それぞれの値の意味が、仕様か JSDoc に 1 つだけ書かれているかを見る |
-| R3 Null Trap | 同上 (null に「テーマに従う」の意味を持たせた) | 「無い」を null・`undefined`・省略のどれで表すかを、仕様と JSDoc で決めているか | 同上の検索で、省略と null の両方を受ける所が、仕様の決めたとおりに扱っているかを見る |
-| R2 DRY（1 か所） | 同じ責務の写しが 136 群あり、うち 49 群は、同じ入力にすでに違う答えを返していた | 同じ判断 (ブロックの種類、範囲の丸め、改行の扱いなど) を 2 か所に書いていないか | 差分で足した関数ごとに、同じ正規表現・同じ定数・同じ名の判断を `src/js` で検索する。目で見るだけで済ませない |
-| R2 DRY（公開面） | 公開されていない元を知らずに写していた | 補助関数を書く前に、既存の公開面を探したか | `utils.js`・`textTransforms.js`・`textWidth.js`・`MarkdownTextOps`・`InlineRuns`・`MarkdownTable` の公開面を先に見る。ほかのクラスの `_` で始まる関数と同じ処理を写していないかを検索する |
-| R2 SRP（責務文） | 責務の文の「と」の数で判じ、逆の判定が出た | 新しいクラスの責務の文 | 仕様 3.2 の表と 5.16 の SRP の行の責務の文から、手順・範囲・制約の句を除き、句が 1 つ残るかを読む。「と」の数では判じない |
-| R4 ステートマシン（状態の定義） | 状態を複数の真偽で持ち、ありえない組み合わせが生まれた | 編集モード・開いている欄・ブロックの範囲などを、複数の真偽の組で持っていないか (G9 と一緒に見る) | 差分で足した `is…` / `has…` などの真偽のフィールドを検索し、組み合わせて状態を表していないかを見る |
+| NDD OKPN（One Kind Per Name / 1つの名前に1種類の値） | 色の要素に、明と暗の 2 つの値を 1 つの文字列に詰め、パレットの名も同じ要素に入れた。前のバージョンとの互換が切れた | `CONFIG` の値、`data-*` の属性、関数の引数と戻り値。良い形の例: `CONFIG.edit.textColors` は明と暗を `{light, dark}` に分けている | 差分で足した・変えたデータ要素ごとに、1 つの値に区切り文字 (`/`・`,`・`|`) で 2 つ以上の値を詰めていないか、種類の違う値 (例: 色とパレットの名) を同じ名に入れていないかを読む |
+| NDD OMPV（One Meaning Per Value / 1つの値に1つの意味） | 「色が無い」に見える 2 つの値に、逆の意味を持たせた | 特別な値 (`null`・`symbol`・`0`・空文字) に意味を持たせていないか。例: `baselineLastModified` の `null` と `LAST_MODIFIED_UNKNOWN` | 差分の中の `null`・`undefined`・`0`・空文字・`symbol` との比較を検索し、それぞれの値の意味が、仕様か JSDoc に 1 つだけ書かれているかを見る |
+| R3 Null Trap（null の罠） | 同上 (null に「テーマに従う」の意味を持たせた) | 「無い」を null・`undefined`・省略のどれで表すかを、仕様と JSDoc で決めているか (5.2 の読み替え) | 同上の検索で、省略と null の両方を受ける所が、仕様の決めたとおりに扱っているかを見る |
+| R2 DRY（Don't Repeat Yourself / 繰り返しを避ける） | 同じ責務の写しが 136 群あり、うち 49 群は、同じ入力にすでに違う答えを返していた。公開されていない元を知らずに写していた | 同じ判断 (ブロックの種類、範囲の丸め、改行の扱い) を 2 か所に書いていないか。補助関数を書く前に、既存の公開面を探したか | 差分で足した関数ごとに、同じ正規表現・同じ定数・同じ名の判断を `src/js` で検索する。目で見るだけで済ませない。`utils.js`・`textTransforms.js`・`textWidth.js`・`MarkdownTextOps`・`InlineRuns`・`MarkdownTable` の公開面を先に見る。ほかのクラスの `_` で始まる関数と同じ処理を写していないかを検索する |
+| R2 SRP（Single Responsibility Principle / 単一責任原則） | 責務の文の「と」の数で判じ、逆の判定が出た | 新しいクラスの責務の文 | 仕様 3.2 の表と 5.16 の SRP の行の責務の文から、手順・範囲・制約の句を除き、句が 1 つ残るかを読む。「と」の数では判じない |
+| R4 ステートマシン（状態の定義） | 状態を複数の真偽で持ち、ありえない組み合わせが生まれた | 編集モード・開いている欄・ブロックの範囲を、複数の真偽の組で持っていないか (G9 と一緒に見る) | 差分で足した `is…` / `has…` の真偽のフィールドを検索し、組み合わせて状態を表していないかを見る |
 
 ---
 
@@ -279,117 +303,131 @@
 
 - レビュー役は、全行の Verdict (PASS / FAIL / NA) を書く。
   - PASS 以外 (FAIL・NA) は、Remark に理由を書く。
-  - FAIL には必ず指摘を起こす。
-- NA の 2 行は、最初から Verdict と Remark を書いてある。差分が前提を崩したときだけ書き直す。
-- 裁定で閉じた行 (1.2 の既知の制限、1.3 の意図した逸脱) は、Verdict を NA とし、Remark に裁定と仕様の場所を書く (1.3)。前からの裁定を 5.2 の読み替えに取り込んだ行は、読み替えで PASS / FAIL を判じる。差分が行の対象に触れない行は NA とし、Remark に「当たらない」理由を書く。ほかの見送りは NA にしない。
-- 「見方」の列: 「上流」は上流の本文のとおりに見る。「5.2」は 5.2 の読み替えで見る。
+  - FAIL には、指摘を起こすか、台帳の `RVF` の ID を Remark に書いて引き継ぐ (1.2)。
+- NA の 1 行は、最初から Verdict と Remark を書いてある。差分が前提を崩したときだけ書き直す。ほかの行を NA にするのは、行の観点を GRSMD が持たないときだけ (1.3)。
+- 「対象」の列: 行が確かめる成果物 (仕様書 / コード / 両方)。上流のまま。
+- 「見方」の列: 「上流」は上流の本文のとおりに見る。「5.2」は 5.2 の読み替えで見る。「(6 節)」は 6 節の特に見る行。
 - 「英語の名」の列: コード・試験の名前で行を呼ぶときの名 (0 節)。上流の英語版のチェックリストの名と同じ文字。
 
-| 章 | 観点 | 英語の名 | Level | 見方 | Verdict | Remark |
-| --- | --- | --- | :---: | --- | :---: | --- |
-| G | G1 外部への通信は同意だけ | — | MUST | 4 節 | | |
-| G | G2 サニタイズと CSP | — | MUST | 4 節 | | |
-| G | G3 利用者の内容を残さない | — | MUST | 4 節 | | |
-| G | G4 単一ファイル・依存・バックエンド無し | — | MUST | 4 節 | | |
-| G | G5 英語・ASCII | — | MUST | 4 節 | | |
-| G | G6 仕様・合意・裁定のとおり、退行なし | — | MUST | 4 節 | | |
-| G | G7 文書のそろい | — | MUST | 4 節 | | |
-| G | G8 原文を壊さない | — | MUST | 4 節 | | |
-| G | G9 状態遷移表と試験 | — | MUST | 4 節 | | |
-| G | G10 性能とメモリ | — | MUST | 4 節 | | |
-| G | G11 端末と入力 | — | MUST | 4 節 | | |
-| G | G12 試験の強さ | — | MUST | 4 節 | | |
-| G | G13 作りの規約 | — | MUST | 4 節 | | |
-| NDD | NEIM（Name Explaining Its Meaning / 名は体を表す） | NEIM (Name Explaining Its Meaning) | MUST | 上流 | | |
-| NDD | 用語集（NDD の基本の考え方） | Glossary (Basic Ideas of NDD) | MUST | 上流 | | |
-| NDD | 図と表（NDD の基本の考え方） | Diagrams and tables (Basic Ideas of NDD) | MUST | 5.2 | | |
-| NDD | 用語集と SSOT の形（NDD の基本の考え方） | Form of the glossary and the SSOT (Basic Ideas of NDD) | SHOULD | 上流 | | |
-| NDD | 名前の選び方（NDD） | Choosing names (NDD) | MUST | 上流 | | |
-| R1 | 要求構造品質 | Requirements Structural Quality | MUST | 5.2 | | |
-| R1 | 曖昧性の排除 | Elimination of ambiguity | MUST | 上流 | | |
-| R1 | 仕様の重複・競合の排除 | Elimination of specification duplication and conflicts | MUST | 上流 | | |
-| R1 | 異常系・準正常系の網羅 | Coverage of abnormal and semi-normal cases | SHOULD | 5.2 | | |
-| R1 | 完全性の検証 | Completeness verification | SHOULD | 5.2 | | |
-| R1 | 否定形・受動態の排除 | Elimination of negation and passive voice | SHOULD | 上流 | | |
-| R1 | トレーサビリティ | Traceability | MUST | 5.2 | | |
-| R1 | 要求の記法（EARS: Easy Approach to Requirements Syntax） | Requirements notation (EARS: Easy Approach to Requirements Syntax) | MUST | 5.2 | | |
-| R2 | Naming（設計とコードの命名規約） | Naming (naming rules for design and code) | MUST | 5.2 | | |
-| R2 | SRP（Single Responsibility Principle / 単一責任原則） | SRP (Single Responsibility Principle) | MUST | 上流 | | |
-| R2 | SRP（責務文） | SRP (responsibility sentence) | MUST | 上流 (6 節) | | |
-| R2 | SRP（上位の要素） | SRP (higher-level element) | MUST | 上流 | | |
-| R2 | OCP（Open-Closed Principle / 開放閉鎖原則） | OCP (Open-Closed Principle) | SHOULD | 上流 | | |
-| R2 | LSP（Liskov Substitution Principle / リスコフ置換原則） | LSP (Liskov Substitution Principle) | SHOULD | 上流 | | |
-| R2 | ISP（Interface Segregation Principle / インターフェース分離原則） | ISP (Interface Segregation Principle) | SHOULD | 上流 | | |
-| R2 | DIP（Dependency Inversion Principle / 依存性逆転原則） | DIP (Dependency Inversion Principle) | SHOULD | 上流 | | |
-| R2 | DRY（Don't Repeat Yourself / 繰り返しを避ける） | DRY (Don't Repeat Yourself) | SHOULD | 上流 | | |
-| R2 | KISS（Keep It Simple, Stupid / シンプルに保つ） | KISS (Keep It Simple, Stupid) | SHOULD | 上流 | | |
-| R2 | YAGNI（You Aren't Gonna Need It / 必要になるまで作らない） | YAGNI (You Aren't Gonna Need It) | SHOULD | 上流 | | |
-| R2 | SoC（Separation of Concerns / 関心の分離） | SoC (Separation of Concerns) | MUST | 上流 | | |
-| R2 | SLAP（Single Level of Abstraction Principle / 単一抽象レベル原則） | SLAP (Single Level of Abstraction Principle) | MUST | 上流 | | |
-| R2 | LoD（Law of Demeter / デメテルの法則 / 最小知識の原則） | LoD (Law of Demeter / Principle of Least Knowledge) | SHOULD | 上流 | | |
-| R2 | CQS（Command-Query Separation / コマンド・クエリ分離） | CQS (Command-Query Separation) | SHOULD | 上流 | | |
-| R2 | POLA（Principle of Least Astonishment / 最小驚き原則） | POLA (Principle of Least Astonishment) | MUST | 上流 | | |
-| R2 | PIE（Program Intently and Expressively / 意図を明確に表現する） | PIE (Program Intently and Expressively) | MUST | 上流 | | |
-| R2 | CA（Clean Architecture / クリーンアーキテクチャ / レイヤードアーキテクチャ） | CA (Clean Architecture / Layered Architecture) | MUST | 5.2 | | |
-| R2 | プロンプト工学 | Prompt Engineering | SHOULD | 5.2 | | |
-| R2 | 最小構成との比較 | Comparison with the Minimal Configuration | MUST | 5.2 | | |
-| R2 | デザインパターン（使う条件） | Design Patterns (when to use) | SHOULD | 5.2 | | |
-| R2 | デザインパターン（シングルトン） | Design Patterns (singleton) | SHOULD | 上流 | | |
-| R2 | コンポーネント境界 | Component Boundaries | MUST | 5.2 | | |
-| R2 | キャッシュ方針 | Cache Policy | MUST | 5.2 | | |
-| R2 | DRY（1 か所） | DRY (one place) | MUST | 上流 (6 節) | | |
-| R2 | DRY（公開面） | DRY (public face) | MUST | 上流 (6 節) | | |
-| R2 | OKPN（One Kind Per Name / 1つの名前に1種類の値） | OKPN (One Kind Per Name) | MUST | 上流 (6 節) | | |
-| R2 | OMPV（One Meaning Per Value / 1つの値に1つの意味） | OMPV (One Meaning Per Value) | MUST | 上流 (6 節) | | |
-| R2 | 互換性とバージョン | Compatibility and Versions | MUST | NA | NA | 5.3: .md に書いてあるとおりに描き、バージョンを持つ自前の形式が無い |
-| R2 | ビルドのバージョン | Build Versions | MUST | 5.2 | | |
-| R3 | エラーハンドリング | Error Handling | MUST | 5.2 | | |
-| R3 | エラーメッセージ | Error Messages | MUST | 5.2 | | |
-| R3 | 防御的プログラミング | Defensive Programming | MUST | 5.2 | | |
-| R3 | 境界とインデックス | Boundaries and Indexes | MUST | 上流 | | |
-| R3 | 資源の生存期間 | Resource Lifetime | MUST | 5.2 | | |
-| R3 | 時刻 | Time | MUST | 5.2 | | |
-| R3 | Null Trap | Null Trap | MUST | 上流 (6 節) | | |
-| R3 | ログと観測 | Logging and Observability | MUST | 5.2 | | |
-| R3 | コメント（種類） | Comments (kinds) | MUST | 5.2 | | |
-| R3 | コメント（Why と言い換え） | Comments (Why and restating) | MUST | 上流 | | |
-| R3 | コメント（Spec） | Comments (Spec) | MUST | 5.2 | | |
-| R3 | コメント（Summary） | Comments (Summary) | SHOULD | 上流 | | |
-| R3 | コメント（Temporary） | Comments (Temporary) | MUST | 上流 | | |
-| R4 | デッドロック | Deadlock | MUST | NA | NA | 5.3: 単一スレッドで、ロックも DB も無い |
-| R4 | レースコンディション | Race Condition | MUST | 5.2 | | |
-| R4 | グリッチ | Glitch | MUST | 5.2 | | |
-| R4 | ステートマシン（命名） | State Machine (naming) | MUST | 上流 | | |
-| R4 | ステートマシン（状態の定義） | State Machine (defining states) | MUST | 上流 (6 節) | | |
-| R4 | ステートマシン（履歴擬似状態。状態の定義） | State Machine (history pseudostates; defining states) | MUST | 5.2 | | |
-| R4 | ステートマシン（処理とタイマー） | State Machine (actions and timers) | MUST | 上流 | | |
-| R4 | ステートマシン（複数のステートマシン） | State Machine (multiple state machines) | MUST | 5.2 | | |
-| R4 | ステートマシン（状態遷移表と試験） | State Machine (state transition tables and tests) | MUST | 5.2 | | |
-| R4 | ステートマシン（故障時） | State Machine (faults) | MUST | 上流 | | |
-| R4 | ステートマシン（実装。ステートマシンの基本の考え方・命名） | State Machine (implementation; Basic Ideas and Naming of the state machine section) | SHOULD | 5.2 | | |
-| R4 | ステートマシン（状態遷移表の形。状態遷移表と試験） | State Machine (form of the state transition table; State Transition Tables and Tests) | SHOULD | 5.2 | | |
-| R5 | アルゴリズム・データ構造 | Algorithms and Data Structures | MUST | 5.2 | | |
-| R5 | データベース・I/O | Database and I/O | SHOULD | 5.2 | | |
-| R5 | メモリ・リソース | Memory and Resources | MUST | 上流 | | |
-| R5 | ネットワーク・フロントエンド | Network and Frontend | SHOULD | 5.2 | | |
-| R6 | 独立性 | Independence | MUST | 上流 | | |
-| R6 | 網羅 | Coverage | MUST | 5.2 | | |
-| R6 | テストの名前 | Test Names | MUST | 上流 | | |
-| R6 | Gherkin | Gherkin | SHOULD | 5.2 | | |
-| R7 | 純粋性の分類 | Purity Classification | MUST | 上流 | | |
-| R7 | 計算ロジックの純粋性 | Purity of Calculation Logic | MUST | 上流 | | |
-| R7 | 外部読取の引き上げ | Lifting External Reads | SHOULD | 上流 | | |
-| R7 | 収集と処理の分離 | Separation of Collection and Processing | MUST | 上流 | | |
-| R7 | 純粋側クラスの不変性 | Immutability of Pure-Side Classes | MUST | 上流 | | |
-| R7 | `@purity` タグ | `@purity` Tag | MUST | 上流 | | |
-| R7 | 構造の分離（並び順） | Structural Separation (order) | SHOULD | 上流 | | |
-| R7 | 構造の分離（状態と計算） | Structural Separation (state and computation) | SHOULD | 上流 | | |
-| R7 | 構造の分離（ファイル） | Structural Separation (files) | SHOULD | 上流 | | |
-| R7 | 失敗の表現 | Failure Representation | SHOULD | 上流 | | |
-| R8 | 秘密情報 | Secrets | MUST | 上流 | | |
-| R8 | 入力と注入 | Input and Injection | MUST | 5.2 | | |
-| R8 | 認証と認可 | Authentication and Authorization | MUST | 5.2 | | |
-| R8 | 依存と OSS | Dependencies and OSS | MUST | 上流 | | |
+| 章 | 観点 | 英語の名 | Level | 対象 | 見方 | Verdict | Remark |
+| --- | --- | --- | :---: | --- | --- | :---: | --- |
+| G | G1 外部への通信は同意だけ | — | MUST | 両方 | 4 節 | | |
+| G | G2 サニタイズと CSP | — | MUST | 両方 | 4 節 | | |
+| G | G3 利用者の内容を残さない | — | MUST | 両方 | 4 節 | | |
+| G | G4 単一ファイル・依存・バックエンド無し | — | MUST | 両方 | 4 節 | | |
+| G | G5 英語・ASCII | — | MUST | 両方 | 4 節 | | |
+| G | G6 仕様・合意・裁定のとおり、退行なし | — | MUST | 両方 | 4 節 | | |
+| G | G7 文書のそろい | — | MUST | 両方 | 4 節 | | |
+| G | G8 原文を壊さない | — | MUST | 両方 | 4 節 | | |
+| G | G9 状態遷移表と試験 | — | MUST | 両方 | 4 節 | | |
+| G | G10 性能とメモリ | — | MUST | 両方 | 4 節 | | |
+| G | G11 端末と入力 | — | MUST | 両方 | 4 節 | | |
+| G | G12 試験の強さ | — | MUST | 両方 | 4 節 | | |
+| G | G13 作りの規約 | — | MUST | 両方 | 4 節 | | |
+| NDD | NEIM（Name Explaining Its Meaning / 名は体を表す） | NEIM (Name Explaining Its Meaning) | MUST | 両方 | 上流 |  |  |
+| NDD | OKPN（One Kind Per Name / 1つの名前に1種類の値） | OKPN (One Kind Per Name) | MUST | 両方 | 上流 (6 節) |  |  |
+| NDD | OMPV（One Meaning Per Value / 1つの値に1つの意味） | OMPV (One Meaning Per Value) | MUST | 両方 | 上流 (6 節) |  |  |
+| NDD | 用語集 | Glossary | MUST | 仕様書 | 上流 |  |  |
+| NDD | 機械が読む原本 | Machine-readable sources | MUST | 仕様書 | 5.2 |  |  |
+| NDD | 文言 ID | Wording IDs | MUST | 両方 | 5.2 |  |  |
+| NDD | 変わりやすい名前の ID | IDs for names which change often | MUST | 両方 | 上流 |  |  |
+| NDD | 用語集の英語 | Glossary in English | SHOULD | 仕様書 | 上流 |  |  |
+| NDD | 機械が読む原本の JSON | Machine-readable sources in JSON | SHOULD | 仕様書 | 上流 |  |  |
+| NDD | 命名する人 | Who does the naming | MUST | 両方 | 5.2 |  |  |
+| NDD | 名前の候補と確かめ | Name candidates and checks | MUST | 両方 | 上流 |  |  |
+| NDD | 仮の名前と一括置き換え | Provisional names and bulk replacement | MUST | 両方 | 上流 |  |  |
+| NDD | 改名 | Renaming | MUST | 両方 | 上流 |  |  |
+| R1 | 要求構造品質 | Requirements structural quality | MUST | 仕様書 | 5.2 |  |  |
+| R1 | 要求の書き方 | How requirements are written | MUST | 仕様書 | 5.2 |  |  |
+| R1 | 要求の根拠 | Basis of requirements | SHOULD | 仕様書 | 5.2 |  |  |
+| R1 | 文の規則（仕様書の全章） | Sentence rules (all chapters of the spec) | MUST | 仕様書 | 上流 |  |  |
+| R1 | 曖昧性の排除 | Eliminating ambiguity | MUST | 仕様書 | 上流 |  |  |
+| R1 | 受動態の排除 | Eliminating the passive voice | MUST | 仕様書 | 上流 |  |  |
+| R1 | 否定形の扱い | Handling negatives | MUST | 仕様書 | 上流 |  |  |
+| R1 | 仕様の重複・競合の排除 | Eliminating duplication and conflicts in the spec | MUST | 仕様書 | 上流 |  |  |
+| R1 | トレーサビリティ | Traceability | MUST | 両方 | 5.2 |  |  |
+| R1 | 要求の記法（EARS） | Requirements notation (EARS) | MUST | 仕様書 | 上流 |  |  |
+| R1 | 異常系・準正常系の網羅 | Covering abnormal and semi-normal cases | MUST | 仕様書 | 5.2 |  |  |
+| R1 | 完全性の検証 | Checking completeness | MUST | 仕様書 | 5.2 |  |  |
+| R1 | ユースケース品質 | Use Case Quality | MUST | 仕様書 | 上流 |  |  |
+| R2 | Naming（設計とコードの命名規約） | Naming — Naming Rules for Design and Code | MUST | 両方 | 5.2 |  |  |
+| R2 | SRP（Single Responsibility Principle / 単一責任原則） | SRP (Single Responsibility Principle) | MUST | 両方 | 上流 (6 節) |  |  |
+| R2 | SRP（クラスの形） | SRP (class shape) | SHOULD | コード | 上流 |  |  |
+| R2 | OCP（Open-Closed Principle / 開放閉鎖原則） | OCP (Open-Closed Principle) | SHOULD | 両方 | 上流 |  |  |
+| R2 | LSP（Liskov Substitution Principle / リスコフ置換原則） | LSP (Liskov Substitution Principle) | SHOULD | コード | 上流 |  |  |
+| R2 | ISP（Interface Segregation Principle / インターフェース分離原則） | ISP (Interface Segregation Principle) | SHOULD | 両方 | 上流 |  |  |
+| R2 | DIP（Dependency Inversion Principle / 依存性逆転原則）・Testability | DIP (Dependency Inversion Principle) and Testability | SHOULD | 両方 | 上流 |  |  |
+| R2 | DRY（Don't Repeat Yourself / 繰り返しを避ける） | DRY (Don't Repeat Yourself) | MUST | コード | 上流 (6 節) |  |  |
+| R2 | DRY（重複と定数） | DRY (duplication and constants) | SHOULD | コード | 上流 |  |  |
+| R2 | 最小構成との比較（Minimal Comparison） | Comparison with the Minimum Configuration (Minimal Comparison) | MUST | 仕様書 | 5.2 |  |  |
+| R2 | SoC（Separation of Concerns / 関心の分離） | SoC (Separation of Concerns) | MUST | 両方 | 上流 |  |  |
+| R2 | SLAP（Single Level of Abstraction Principle / 単一抽象レベル原則） | SLAP (Single Level of Abstraction Principle) | MUST | コード | 上流 |  |  |
+| R2 | POLA（Principle of Least Astonishment / 最小驚き原則） | POLA (Principle of Least Astonishment) | MUST | コード | 上流 |  |  |
+| R2 | PIE（Program Intently and Expressively / 意図を明確に表現する） | PIE (Program Intently and Expressively) | MUST | コード | 上流 |  |  |
+| R2 | CA（Clean Architecture / クリーンアーキテクチャ / レイヤードアーキテクチャ）・Dependency Direction・SDP（Stable Dependencies Principle） | CA (Clean Architecture / Layered Architecture), Dependency Direction, SDP (Stable Dependencies Principle) | MUST | 両方 | 5.2 |  |  |
+| R2 | コンポーネント境界 | Component Boundaries | MUST | 両方 | 5.2 |  |  |
+| R2 | キャッシュ方針 | Cache Policy | MUST | 両方 | 5.2 |  |  |
+| R2 | 互換性とバージョン（Compatibility） | Compatibility and Versions (Compatibility) | MUST | 両方 | 5.2 |  |  |
+| R2 | ビルドのバージョン | Build Versions | MUST | コード | 5.2 |  |  |
+| R2 | ビルドのバージョンの形式 | Format of build versions | SHOULD | コード | 5.2 |  |  |
+| R2 | KISS（Keep It Simple, Stupid / シンプルに保つ） | KISS (Keep It Simple, Stupid) | SHOULD | コード | 上流 |  |  |
+| R2 | YAGNI（You Aren't Gonna Need It / 必要になるまで作らない） | YAGNI (You Aren't Gonna Need It) | SHOULD | 両方 | 上流 |  |  |
+| R2 | デザインパターン（使う条件） | Design Patterns (conditions of use) | SHOULD | 両方 | 5.2 |  |  |
+| R2 | デザインパターン（シングルトン） | Design Patterns (singletons) | SHOULD | コード | 上流 |  |  |
+| R2 | LoD（Law of Demeter / デメテルの法則 / 最小知識の原則） | LoD (Law of Demeter / Principle of Least Knowledge) | SHOULD | コード | 上流 |  |  |
+| R2 | CQS（Command-Query Separation / コマンド・クエリ分離） | CQS (Command-Query Separation) | SHOULD | コード | 上流 |  |  |
+| R2 | Prompt Engineering | Prompt Engineering | SHOULD | 両方 | 5.2 |  |  |
+| R3 | エラーハンドリング（Error Propagation） | Error Handling (Error Propagation) | MUST | コード | 5.2 |  |  |
+| R3 | エラーメッセージ | Error Messages | MUST | コード | 5.2 |  |  |
+| R3 | ログと観測 | Logging and Observability | MUST | コード | 5.2 |  |  |
+| R3 | 防御的プログラミング | Defensive Programming | MUST | コード | 5.2 |  |  |
+| R3 | 境界とインデックス | Boundaries and Indexes | MUST | コード | 上流 |  |  |
+| R3 | 資源の生存期間（Resource Lifecycle） | Resource Lifetime (Resource Lifecycle) | MUST | コード | 5.2 |  |  |
+| R3 | 時刻 | Time | MUST | コード | 5.2 |  |  |
+| R3 | Null Trap（null の罠） | Null Trap | MUST | 両方 | 5.2 (6 節) |  |  |
+| R3 | Null Trap の書き方 | Null Trap: Writing Data Elements with No Value | SHOULD | 両方 | 5.2 |  |  |
+| R3 | コメント（種類） | Comments (Kinds) | MUST | コード | 5.2 |  |  |
+| R3 | コメント（Why と言い換え） | Comments (Why and restating) | MUST | コード | 上流 |  |  |
+| R3 | コメント（Spec） | Comments (Spec) | MUST | コード | 5.2 |  |  |
+| R3 | コメント（Temporary） | Comments (Temporary) | MUST | コード | 上流 |  |  |
+| R3 | コメント（Unimplemented と Provisional） | Comments (Unimplemented and Provisional) | MUST | 両方 | 5.2 |  |  |
+| R3 | コメント（Summary） | Comments (Summary) | SHOULD | コード | 上流 |  |  |
+| R4 | デッドロック（Concurrency Safety） | Deadlock (Concurrency Safety) | MUST | 両方 | NA | NA | 5.3: 単一スレッドで、ロックも DB も無い |
+| R4 | レースコンディション（Concurrency Safety） | Race Condition (Concurrency Safety) | MUST | 両方 | 5.2 |  |  |
+| R4 | グリッチ（Concurrency Safety） | Glitch (Concurrency Safety) | MUST | 両方 | 5.2 |  |  |
+| R4 | ステートマシン（命名） | State Machine (Naming) | MUST | 両方 | 上流 |  |  |
+| R4 | ステートマシン（状態の定義） | State Machine (Defining States) | MUST | 両方 | 上流 (6 節) |  |  |
+| R4 | ステートマシン（履歴擬似状態） | State Machine (History pseudostates) | MUST | 両方 | 上流 |  |  |
+| R4 | ステートマシン（処理とタイマー） | State Machine (Actions and Timers) | MUST | 両方 | 上流 |  |  |
+| R4 | ステートマシン（複数のステートマシン） | State Machine (Multiple State Machines) | MUST | 両方 | 5.2 |  |  |
+| R4 | ステートマシン（状態遷移表とテスト） | State Machine (State Transition Tables and Tests) | MUST | 両方 | 5.2 |  |  |
+| R4 | ステートマシン（状態遷移表の形式） | State Machine (Format of the State Transition Table) | SHOULD | 仕様書 | 上流 |  |  |
+| R4 | ステートマシン（故障時） | State Machine (Faults) | MUST | 両方 | 上流 |  |  |
+| R4 | ステートマシン（実装） | State Machine (Implementation) | SHOULD | コード | 5.2 |  |  |
+| R5 | アルゴリズム・データ構造 | Algorithms and Data Structures | MUST | 両方 | 5.2 |  |  |
+| R5 | データベース・I/O | Database and I/O | SHOULD | 両方 | 5.2 |  |  |
+| R5 | メモリ・リソース（Resource Efficiency） | Memory and Resources (Resource Efficiency) | MUST | コード | 上流 |  |  |
+| R5 | ネットワーク・フロントエンド | Network and Frontend | SHOULD | コード | 5.2 |  |  |
+| R6 | 独立性 | Independence | MUST | コード | 上流 |  |  |
+| R6 | 網羅 | Coverage | MUST | 両方 | 5.2 |  |  |
+| R6 | テストの名前 | Test names | MUST | コード | 上流 |  |  |
+| R6 | Gherkin | Gherkin | MUST | 仕様書 | 上流 |  |  |
+| R6 | テスト記録と `@manual` | Test records and `@manual` | MUST | 両方 | 5.2 |  |  |
+| R7 | 純粋性の分類（Pure / Semi-pure-immutable / Semi-pure-mutable / Non-pure） | Purity Classification (Pure / Semi-pure-immutable / Semi-pure-mutable / Non-pure) | MUST | コード | 上流 |  |  |
+| R7 | 計算ロジックの純粋性（functional core / imperative shell） | Purity of Calculation Logic (functional core / imperative shell) | MUST | 両方 | 上流 |  |  |
+| R7 | 外部読取の引き上げ | Lifting External Reads | SHOULD | コード | 上流 |  |  |
+| R7 | 収集と処理の分離（Collect-Process Separation / State Transition） | Separation of Collection and Processing (Collect-Process Separation / State Transition) | MUST | 両方 | 上流 |  |  |
+| R7 | 純粋側クラスの不変性（Immutability） | Immutability of Pure-Side Classes (Immutability) | MUST | コード | 上流 |  |  |
+| R7 | `@purity` タグ | `@purity` Tag | MUST | コード | 上流 |  |  |
+| R7 | 構造の分離（並び順） | Structural Separation (order) | SHOULD | コード | 上流 |  |  |
+| R7 | 構造の分離（状態と計算） | Structural Separation (state and calculation) | SHOULD | コード | 上流 |  |  |
+| R7 | 構造の分離（ファイル） | Structural Separation (files) | SHOULD | コード | 上流 |  |  |
+| R7 | 失敗の表現 | Failure Representation | SHOULD | コード | 上流 |  |  |
+| R8 | 秘密情報 | Secrets | MUST | コード | 上流 |  |  |
+| R8 | 入力と注入 | Input and Injection | MUST | コード | 5.2 |  |  |
+| R8 | 認証と認可（Least Privilege: Principle of Least Privilege） | Authentication and Authorization (Least Privilege: Principle of Least Privilege) | MUST | 両方 | 5.2 |  |  |
+| R8 | 依存と OSS | Dependencies and OSS | MUST | コード | 上流 |  |  |
+| A.3 | 仕様が決めていない振る舞い | Behavior the spec does not decide | MUST | 両方 | 5.2 |  |  |
 
 ---
 
@@ -397,20 +435,20 @@
 
 報告は次の順に書く。
 
-1. **対象と基準のバージョン**: worktree・ブランチ・差分の範囲。この文書を含むコミット。何回目のレビューか。
-2. **判定**: 合格 / 不合格。重大度ごとの指摘の数。
+1. **対象と基準のバージョン**: worktree・ブランチ・差分の範囲。本書を含むコミット。何回目のレビューか。
+2. **判定**: 合格 / 不合格。重大度ごとの指摘の数 (差分が生んだ指摘と、前からの違反の指摘を分ける)。
 3. **自分で流した結果**: 2 節の T1〜T6 の表 (数と所要時間)。
 4. **特に見る行**: 6 節の行と、頼み文が足した行の結果を 1 行ずつ。
-5. **指摘**: 重大度の順に、指摘ごとに次を書く。
-   - 基準の行
-   - 場所 (ファイルと行)
+5. **指摘**: 重大度の順に、上流の付録 A.1 の列 (ID / 重大度 / チェックリストの行 / 所 / 内容 / 対応 / 状態) で書く。指摘ごとに次も書く。
    - 起きる場面
    - 確かめ方 (再現・実測)
    - 直し方の案と推奨
-6. **チェックリスト**: 7 節の表に Verdict と Remark を書いたもの。
-7. **確かめて問題が無かったこと**: 主なもの。
-8. **参考**: 基準の行を名指せない気づき。
-9. **裁定が要ること**: 調整役に聞くこと。案と推奨を付ける。
+   - 差分が生んだ指摘か、前からの違反か
+6. **チェックリスト**: 7 節の表に Verdict と Remark を書いたもの。仕様 5.16 の設計原則の表の全行の判定と根拠 (5.4)。
+7. **台帳**: 足す行 (新しい据置き・受容) と、改める行 (修正済みにして閉じる行、期限を過ぎた据置き、見直す条件を満たした受容) の一覧。
+8. **確かめて問題が無かったこと**: 主なもの。
+9. **参考**: 基準の行を名指せない気づき。
+10. **裁定が要ること**: 調整役に聞くこと (オーナーの承認が要る High の受容を含む)。案と推奨を付ける。
 
 ---
 
@@ -426,11 +464,15 @@
 - 合意: <合意書の場所と項目の範囲>
 - 裁定: <裁定の一覧>
 - 実装の報告: <場所>
-- 特に見る行: 基準の 6 節の 7 行と、次の行。
+- 指摘の台帳: spec/review_findings_ja.md (差分が触れない行は、前の判定と台帳の RVF で判定する。基準の 1.3)
+- 全体を確かめるレビューか (基準の 1.3): <はい / いいえ>
+- 特に見る行: 基準の 6 節の 6 行と、次の行。
   - R3 コメント（Why と言い換え）: 差分が足した・改めた `Why` は、理由を述べるか (Yes / No)
   - R3 コメント（Summary）: 差分の `Summary` は要るか。名前・型・本体だけで、正常・準正常・異常の振る舞いを全部言えるなら要らない (Yes / No)
   - R3 コメント（Why と言い換え）: 差分のコメントは、次のコードの言い換えや仕様の写しでないか (Yes / No)
-  - <行の名前>: <この差分で見ること>
+  - R3 コメント（Unimplemented と Provisional）: 差分の止まる選択 (上流の用語の節) に `Provisional` を付けていないか (Yes / No)
+  - NDD 名前の候補と確かめ: 差分が足した内部の名前を、文脈を渡さない AI に名前だけ見せて意図を書かせ、仕様の意図と食い違わないか (上流の付録 A.2 の敵対的レビュー。Yes / No)
+  - <行の名前>: <差分で見ること>
 - 自分で流すもの: 基準の 2 節の T1〜T6。
 - してはいけないこと: ファイルの書き込み (報告のファイル、試験とビルドの出力を除く。ビルドの後の docs/index.html は戻す)、コミット・push・マージ、外部への通信 (同意のダイアログの確かめを除く)。
 - 報告の置き場: <場所>。形は基準の 8 節。書いたら、判定と指摘の要点を調整役に送って待つ。
@@ -456,3 +498,4 @@
 | 2026-11-15 | `7015aa4` | 段階 C (コメントの lint) での BOSS の決定 (2026-11-15) を反映した。5.2 の「R3 コメント（種類）」に、JSDoc のタグ `@typedef`・`@template` と、種類の決まりの外に置く道具の指示のコメント (例: `// @vitest-environment node`) を足し、機械の項目を仕様 5.16.3 の lint (AT-CMT) に結んだ (計画 6.4)。付録 A の「特に見る行」に、AI が Yes / No で判じる R3 コメントの 3 項目 (`Why` が理由を述べるか、`Summary` が要るか、言い換えや写しでないか) を足した。1 回目のレビューの L4 の BOSS の決定 (2026-11-15) で、5.2 の「R3 コメント（Spec）」の ID に試験仕様の ID (AT / PRT) を足した |
 | 2026-12-13 | `7015aa4` | T4 の gzip の上限を 1,510 kB から 1,610 kB に改めた。出典: オーナーの裁定 JGQA 問 S3 = a (中の辞書、上限 1,610 kB) と Z1 = a (スペルチェッカーが入る時に上げる)、2026-12-12。スペルチェッカーの辞書が約 +89 kB を足すため (仕様 5.22) |
 | 2026-12-13 | `7015aa4` | 5.1 の「NDD 用語集」の注を改めた。語「版」と「バージョン」の組の既知の制限を閉じ、NA の扱いを外した。出典: オーナーの裁定 JGQA 問 Z2 = a (画面のヘルプと README も「バージョン」と「開発ビルド」にする)。R3 時刻の行の「開発版」を「開発ビルド」に改めた |
+| 2026-12-14 | `93c36d6` | 上流の追従 (上流のバージョン `20261213T150146Z`、main の merge `d4ae5fd`、タグ `v0.36`)。写しを置き換えた。上流のチェックリストは 90 行から 104 行になった (MUST 76・SHOULD 28。行の対応は台帳の付録)。行の扱いを、そのまま 52・読み替え 36・NA 2 から、そのまま 60・読み替え 43・NA 1 にした。R2 互換性とバージョンを NA から読み替えに移した (上流が NA を非該当だけに限り、文字色の span を保存の形式の一部と見たため)。合格の決まりを上流の新しい決まりに合わせた: NA は非該当だけ (裁定で閉じた行の NA と、差分が触れない行の NA をやめた)、指摘の対応は修正済み・据置き・受容、前からの違反も FAIL にして台帳の `RVF` で追う、重大度は上流の「基準に照らすと」の軸を下げずに GRSMD の被害の表を足す (オーナーの裁定 JGQA 問 V1 改 = c)。R1 ユースケース品質と R6 Gherkin は、ユースケースを書くまでオーナーが承認した受容とする (オーナーの裁定 JGQA 問 V8 = a)。差分が生んだ指摘は、今までどおり Low も含めてすべて直す。指摘の台帳 `review_findings_ja.md` を足した (オーナーの裁定 JGQA 問 V2 = a)。0 節の行の呼び方を新しい名に合わせ、ID の番号の決まりを足した。5.2 の読み替えから、上流の本文が使わなくなった章番号 (「Ch5.x」) と、前の裁定を取り込んだ行の読み替え (R1 要求の記法と仕様 5.16 の EARS の意図した逸脱、R4 ステートマシン（状態遷移表の形式）と仕様 11-b の既知の制限、R4 ステートマシン（履歴擬似状態）の NA) を除き、5.1 の注に前からの違反として書いた。6 節を 6 行にした (DRY の 2 行がまとまり、OKPN と OMPV が NDD へ移った)。5.4 の消えた上流の節の名 (レビュー指摘対応ルール、設計原則の索引、記録要求、再レビュー時の動作) を、重大度の節と付録 A.1 に引き直した。7 節に「対象」の列を足した。付録 A の特に見る行に、R3 コメント（Unimplemented と Provisional）と NDD 名前の候補と確かめの 2 項目を足した。仕様 5.16 の設計原則の表は、上流のとおり全行を判定する。差分が触れない行は、全体を確かめたレビューの判定を引き継ぐ (1.3)。文書を指す語を「この文書」から「本書」に改めた (付録 B の前の行は記録なので改めない) |

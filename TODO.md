@@ -34,8 +34,8 @@
 - [ ] WebKit の e2e のうち、時間の窓に頼る試験が、負荷の高い全件の実行の中で落ちる（R6 独立性）: `paletteDoubleClick.e2e.js:158`（タッチ。grip のダブルタップの後、プレビューへの 1 回のタップでブロックが開かず、2 回とも落ちた。単独の `--repeat-each=3 --retries=0` では通った）と、`codeEditor.e2e.js:324`（INV-86、40 KB のファイルへの打鍵。2 回とも 30 秒の時間切れ。develop `3cac384` の写しでも 2 回とも落ちた）。待ち方か時間の窓の作りを直す
 
 ### 差分の外の気づき（画像の再読み込みと改行の直しのレビューの台帳、2026-11-13）
-- [ ] 画像の台帳 L3（R2 DRY（1 か所））: `ExternalImageGate.js` の SVG の `href` の判定 `value.trim().startsWith("#")` は、Unicode の `trim()` を使う。DOMPurify が値の両端を先に除くので、今は当たらない。`stripUrlEnds`（`src/js/urlEnds.js`）にそろえると、URL の両端の規則が 1 か所になる
-- [x] 画像の台帳 L4（R2 DRY（1 か所））: `gitHubUrl.js` の `resolveRelativeUrl` は、`String(value ?? "").trim()`（Unicode）で相対かを判じる。書き直した URL も外部画像のゲートを通り、GitHub の文書は D40 で出さない道である。`stripUrlEnds` にそろえるか、GitHub のコードを除く作業で一緒に消えるかを確かめる → 2026-12-12 済み: GitHub のコードを外す作業で `gitHubUrl.js` ごと消えた
+- [ ] 画像の台帳 L3（R2 DRY）: `ExternalImageGate.js` の SVG の `href` の判定 `value.trim().startsWith("#")` は、Unicode の `trim()` を使う。DOMPurify が値の両端を先に除くので、今は当たらない。`stripUrlEnds`（`src/js/urlEnds.js`）にそろえると、URL の両端の規則が 1 か所になる
+- [x] 画像の台帳 L4（R2 DRY）: `gitHubUrl.js` の `resolveRelativeUrl` は、`String(value ?? "").trim()`（Unicode）で相対かを判じる。書き直した URL も外部画像のゲートを通り、GitHub の文書は D40 で出さない道である。`stripUrlEnds` にそろえるか、GitHub のコードを除く作業で一緒に消えるかを確かめる → 2026-12-12 済み: GitHub のコードを外す作業で `gitHubUrl.js` ごと消えた
 - [ ] 改行の台帳 L2（R7 純粋性の分類）: `MarkdownTextOps.insertHardBreak`・`stripMeaninglessHardBreaks`・`hardBreakLines` と、`BlockEditController.js` の `moveCells` は、`@purity pure` の札で、モジュールの定数（`PARAGRAPH_LEAVES`、`STRIPPABLE_LEAVES`、`SPACE_CONTENT_BLOCKS`、`QUOTE_MARKS`、状態の名）を読む。不変値の読取なので `semi-pure-immutable` に改めるか、定数を引数で渡す
 - [ ] 改行の台帳 L3（R3 資源の生存期間）: `BlockEditController._insertBlock` は、確定の後の Insert で `this._textLexers()` を呼ぶ。そのため、キャッシュ付きの `lexBlocks` が、確定した文字とそのトークンを次に編集欄を閉じるまで持つ。`_committedText` と同じく、キャッシュの無い `orchestrator.textLexers()` を使う
 - [ ] 改行の台帳 L4（R3 防御的プログラミング）: `> ` を 5 万回並べた 1 行を字句解析すると、marked の入れ子の引用の再帰で `RangeError: Maximum call stack size exceeded` になる（`MarkdownRenderer.lexFull` など。描画も同じ字句解析を通る）。深さの上限か、例外を捕えて利用者に知らせる形を決める
