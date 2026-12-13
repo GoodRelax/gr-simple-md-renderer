@@ -142,6 +142,27 @@ test.describe("touch (review N1)", () => {
   });
 });
 
+// Spec: INV-113 (7), INV-80 (5). The owner's steps on beta7: [Edit] on the empty page starts an empty document (the
+// palette comes through the block editor, not the [Edit] button's own path); a paragraph typed in its editor; the
+// window opened with the editor still open; a suggestion pressed with the mouse. beta7 left the suggestions disabled.
+test("INV-113 (7): in an empty document started by [Edit], with the block editor open, a suggestion pressed with the mouse replaces the word (beta7)", async ({ page }) => {
+  await page.locator("#editBtn").click();
+  const editor = page.locator("textarea.md-block-editor");
+  await expect(editor).toBeFocused();
+  await editor.pressSequentially("appple", { delay: 20 });
+  await page.locator("#spellBtn").click();
+  await expect.poll(() => rows(page)).toEqual(["appple"]);
+  await row(page, "appple").locator(".spell-word").click();
+  const suggestion = row(page, "appple").locator(".spell-suggestion").first();
+  await expect(suggestion).toHaveText("apple");
+  await expect(suggestion).toBeEnabled();
+  await expect(page.locator("#replaceOneBtn")).toBeEnabled();
+  await suggestion.click({ delay: 150 });
+  await expect(page.locator("#preview")).toContainText("apple");
+  await expect(page.locator("#preview")).not.toContainText("appple");
+  await expect.poll(() => rows(page)).toEqual([]);
+});
+
 test("INV-113 (8)(13), CON-03, CON-13: Ignore lasts for the next documents and writes nothing to the browser's storage", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);

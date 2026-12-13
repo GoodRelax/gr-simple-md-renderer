@@ -1454,8 +1454,7 @@ export default class UIController {
   _showPalette() {
     this.orchestrator.keepReadingPosition(() => this.palette.show());
     this.blockEdit.dispatch("paletteShown");
-    this.documentSearch?.setReplaceEnabled(true);
-    this.spellPanel?.setReplaceEnabled(true);
+    this._setReplaceEnabled(true);
     this._refreshDirtyMark();
   }
 
@@ -1467,8 +1466,20 @@ export default class UIController {
     this._endClipboardWait();
     this.blockEdit.dispatch("paletteHidden");
     this.orchestrator.keepReadingPosition(() => this.palette.hide());
-    this.documentSearch?.setReplaceEnabled(false);
-    this.spellPanel?.setReplaceEnabled(false);
+    this._setReplaceEnabled(false);
+  }
+
+  /**
+   * Summary: Find's Replace and the spelling suggestions work while the palette is shown (the edit mode) only.
+   * Spec: INV-80 (5), INV-113 (7).
+   * Why: the palette also shows and hides through the BlockEditHost (a double-click, an empty document, Esc,
+   * Clear, the code view), not only through the [Edit] button; every way calls this.
+   * @param {boolean} isEnabled
+   * @purity non-pure
+   */
+  _setReplaceEnabled(isEnabled) {
+    this.documentSearch?.setReplaceEnabled(isEnabled);
+    this.spellPanel?.setReplaceEnabled(isEnabled);
   }
 
   /**
@@ -1670,11 +1681,16 @@ export default class UIController {
    */
   _blockEditHost() {
     return {
-      showPalette: () => this.orchestrator.keepReadingPosition(() => this.palette.show()),
+      /** @purity non-pure */
+      showPalette: () => {
+        this.orchestrator.keepReadingPosition(() => this.palette.show()); // Why: a double-click or an empty document shows it here
+        this._setReplaceEnabled(true);
+      },
       /** @purity non-pure */
       hidePalette: () => {
         this._endClipboardWait(); // Esc, Clear, the code view (11-c hidePalette)
         this.orchestrator.keepReadingPosition(() => this.palette.hide());
+        this._setReplaceEnabled(false);
       },
       // INV-108 (4): a press on the toast with [Download] is not outside either
       isPaletteNode: (node) => this.palette.contains(node) || isInActionToast(node),

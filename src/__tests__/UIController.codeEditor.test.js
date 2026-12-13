@@ -390,6 +390,21 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
     keydown(document.body, "e");
     expect([app.searchEl.replaceRow.hidden, app.searchEl.replaceOne.disabled]).toEqual([true, true]);
   });
+
+  it("AT-UI-97b INV-80 (5): Replace follows the palette's own paths around the code edit mode (the view switch, Esc, Clear; beta7 fix)", async () => {
+    await start();
+    await drop("# A\n\nsome text\n", "a.md");
+    keydown(document.body, "e"); // Summary: the Markdown edit mode
+    expect(app.searchEl.replaceOne.disabled).toBe(false);
+    await drop("cat dog\n", "a.txt"); // Summary: 11-c viewSwitchedToCode hides the palette
+    expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
+    keydown(document.body, "e"); // Summary: the code edit mode
+    expect(app.searchEl.replaceOne.disabled).toBe(false);
+    keydown(document.body, "Escape"); // Summary: the code edit mode stays (SC-27)
+    expect([app.codeEdit.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
+    app.ui.doClear();
+    expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
+  });
 });
 
 describe("UIController: the open checks of a dropped file (INV-18; owner rulings AQ1, AQ6, AQ9, AQ11)", () => {
