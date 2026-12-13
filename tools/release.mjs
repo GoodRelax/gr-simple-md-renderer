@@ -24,12 +24,12 @@ export const TAG_PREFIX = "Release-";
 export const RELEASE_FILE = "output/release/GRSMD.html";
 
 // README's version lines. The Japanese one is written with escapes so this
-// file stays ASCII: "\u7248" is the word for version, "\u30bf\u30b0" for tag,
-// and \uff08 \uff09 are full-width parentheses.
+// file stays ASCII: "\u30d0\u30fc\u30b8\u30e7\u30f3" is the word for version,
+// "\u30bf\u30b0" for tag, and \uff08 \uff09 are full-width parentheses.
 export const README_POINTER_EN = /^Version rule: .*grsmd_gen2_spec_ja\.md.*1\.7.*$/m;
-export const README_POINTER_JA = /^\u7248\u306e\u898f\u5247: .*grsmd_gen2_spec_ja\.md.*1\.7.*$/m;
+export const README_POINTER_JA = /^\u30d0\u30fc\u30b8\u30e7\u30f3\u306e\u898f\u5247: .*grsmd_gen2_spec_ja\.md.*1\.7.*$/m;
 export const README_VERSION_EN = /^Version `(\d{8}T\d{6}Z)` \(tag `Release-(\d{8}T\d{6}Z)`\)$/m;
-export const README_VERSION_JA = /^\u7248 `(\d{8}T\d{6}Z)`\uff08\u30bf\u30b0 `Release-(\d{8}T\d{6}Z)`\uff09$/m;
+export const README_VERSION_JA = /^\u30d0\u30fc\u30b8\u30e7\u30f3 `(\d{8}T\d{6}Z)`\uff08\u30bf\u30b0 `Release-(\d{8}T\d{6}Z)`\uff09$/m;
 export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/m;
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
 export const RELEASE_BRANCH = "main";
@@ -57,7 +57,7 @@ export function checkReleaseBranch(branch) {
 export function readmeVersionLines(version) {
   return {
     en: `Version \`${version}\` (tag \`${TAG_PREFIX}${version}\`)`,
-    ja: `\u7248 \`${version}\`\uff08\u30bf\u30b0 \`${TAG_PREFIX}${version}\`\uff09`,
+    ja: `\u30d0\u30fc\u30b8\u30e7\u30f3 \`${version}\`\uff08\u30bf\u30b0 \`${TAG_PREFIX}${version}\`\uff09`,
   };
 }
 

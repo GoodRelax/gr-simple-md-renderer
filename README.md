@@ -381,7 +381,7 @@ npm run test:e2e
 - `spec/grsmd_gen2_spec_ja.md` — 仕様書
 - `CHANGELOG.md` — 主な変更点と依存ライブラリのバージョン
 
-版の規則: `spec/grsmd_gen2_spec_ja.md` の 1.7。
+バージョンの規則: `spec/grsmd_gen2_spec_ja.md` の 1.7。
 
 ---
 
@@ -399,7 +399,7 @@ npm run test:e2e
 
 Apache License 2.0。Copyright 2026 GoodRelax。[LICENSE](LICENSE) と [NOTICE](NOTICE) を見てください。
 
-この変更より前に公開した版（2026-11-01 の正式版より前に GitHub Pages に出した版。beta1〜beta3 を含む）は、MIT License のままです。
+この変更より前に公開したバージョン（2026-11-01 の正式版より前に GitHub Pages に出したバージョン。beta1〜beta3 を含む）は、MIT License のままです。
 
 GRSMD は、オープンソースのソフトウェアを同梱しています。その著作権とライセンスの表記は、ビルドした
 `docs/index.html`（とリリースの `GRSMD.html`）の最後のコメントにあり、ヘルプの「ライセンス」の章に一覧があります。

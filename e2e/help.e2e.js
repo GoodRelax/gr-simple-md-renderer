@@ -64,7 +64,7 @@ test.describe("English browser", () => {
     }
     const versionOf = (lang) => body(page, lang).locator(".help-version");
     const ja = (await versionOf("ja").innerText()).replace(/\s+/g, " ").trim();
-    expect(ja).toMatch(/^\u958b\u767a\u7248 \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\uff08UTC\uff09$/);
+    expect(ja).toMatch(/^\u958b\u767a\u30d3\u30eb\u30c9 \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\uff08UTC\uff09$/);
     await langButton(page, "en").click();
     const en = (await versionOf("en").innerText()).replace(/\s+/g, " ").trim();
     expect(en).toMatch(/^Development build \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z \(UTC\)$/);
