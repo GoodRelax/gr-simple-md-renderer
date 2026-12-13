@@ -33,7 +33,9 @@ const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
  * layer. Above maxChars characters, or maxMarks marks, there is no layer
  * (and no marks); with no mark there is none either (it would show only
  * the editor's own background, and its layout costs a frame for a large
- * text such as a long table's source, INV-51).
+ * text such as a long table's source, INV-51). The suspect words' wavy lines
+ * (INV-114 (2)) share the layer; while typing in an editor with no mark,
+ * they are hidden (no layer) until the next setSpellMarks().
  */
 export default class InvisibleCharOverlay {
   /**
@@ -59,7 +61,14 @@ export default class InvisibleCharOverlay {
     // Spec: INV-114 (2). The suspect words to underline, and the text their places are in.
     this._spellText = "";
     this._spellRanges = [];
-    this._onChange = () => this.refresh();
+    // Spec: INV-114 (2). True from a key until the next check (setSpellMarks): meanwhile an editor with no
+    // invisible mark shows no wavy lines (an editor with marks moves them with the text).
+    this._isTyping = false;
+    /** @purity non-pure */
+    this._onChange = () => {
+      this._isTyping = true;
+      this.refresh();
+    };
     this._onResize = () => this._schedule("place");
   }
 
@@ -177,6 +186,7 @@ export default class InvisibleCharOverlay {
   setSpellMarks(text, ranges) {
     this._spellText = text;
     this._spellRanges = [...ranges].sort((a, b) => a.start - b.start);
+    this._isTyping = false;
     this.refresh();
   }
 
@@ -210,6 +220,7 @@ export default class InvisibleCharOverlay {
     if (this._observer) this._observer.disconnect();
     else window.removeEventListener("resize", this._onResize);
     this._observer = null;
+    this._isTyping = false;
     this._removeLayer();
   }
 
@@ -263,10 +274,13 @@ export default class InvisibleCharOverlay {
     this._spellRanges = InvisibleCharOverlay.shiftMarks(this._spellText, value, this._spellRanges);
     this._spellText = value;
     const ranges = this._spellRanges;
-    if ((marks === 0 && ranges.length === 0) || marks > this.maxMarks) {
+    // Spec: INV-114 (2) (owner ruling JGQA S8 = a). While typing, an editor with no invisible mark has no layer:
+    // the wavy lines come back with the check after the pause. WebKit took about two frames a key to copy the text.
+    if ((marks === 0 && (ranges.length === 0 || this._isTyping)) || marks > this.maxMarks) {
       // Why: with no mark the layer would show only the editor's own background, and
-      // laying out a copy of a large text costs a frame (INV-51); with too many,
-      // as many elements as marks, typing would wait for them (INV-70)
+      // laying out a copy of a large text costs a frame (INV-51); while typing that copy
+      // is what made WebKit slow (INV-114 (2)); with too many, as many elements as
+      // marks, typing would wait for them (INV-70)
       this._removeLayer();
       return;
     }

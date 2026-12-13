@@ -28,9 +28,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   a suggestion replaces the word at that place (one Undo takes it back).
   [Ignore] hides a word until you close the tab; nothing is stored. Code,
   HTML, URLs, images, math, identifiers, words all in capitals and words
-  of 3 letters or fewer are not checked. While you edit a text block, words that may be
-  misspelled get a wavy underline when you stop typing (a trial: it stays
-  or goes after the typing-speed report). The dictionary (63,367 US and
+  of 3 letters or fewer are not checked. While you edit a text block,
+  words that may be misspelled get a wavy underline when you stop typing;
+  while you type, the underline is hidden in a block with no hidden
+  character marks (with marks, it moves with the text), so typing stays
+  as fast as in a block without it. The dictionary (63,367 US and
   UK words, a modified version of SCOWL 2017.08.24, rebuilt from
   wordlist-english 1.2.1) is inside the file and runs only when first
   needed; no text is sent anywhere. The help, the README and the

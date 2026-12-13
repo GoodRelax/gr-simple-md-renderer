@@ -61,20 +61,52 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     expect(layer()).toBeNull();
   });
 
-  it("AT-SPO-03 typing moves the marks with the text and drops the one it touched", () => {
+  it("AT-SPO-03 typing moves the marks with the text and drops the one it touched (an editor with an invisible mark keeps its layer)", () => {
     const before = "aaaa wrongg bbbb badd";
     const marks = [{ start: 5, length: 6 }, { start: 17, length: 4 }];
     expect(InvisibleCharOverlay.shiftMarks(before, "XX" + before, marks)).toEqual([{ start: 7, length: 6 }, { start: 19, length: 4 }]);
     expect(InvisibleCharOverlay.shiftMarks(before, before.replace("wrongg", "wrong"), marks)).toEqual([{ start: 16, length: 4 }]);
     expect(InvisibleCharOverlay.shiftMarks(before, before + "!", marks)).toEqual(marks);
-    const { textarea, overlay } = setup(before);
+    const marked = before + "\u00a0";
+    const { textarea, overlay } = setup(marked);
     overlay.attach();
-    overlay.setSpellMarks(before, marks);
+    overlay.setSpellMarks(marked, marks);
     flush();
-    textarea.value = "XX" + before;
+    textarea.value = "XX" + marked;
     textarea.dispatchEvent(new Event("input"));
     flush();
     expect([...layer().querySelectorAll(".spell-miss")].map((s) => s.textContent)).toEqual(["wrongg", "badd"]);
+  });
+
+  it("AT-SPO-08 while typing, an editor with no invisible mark has no layer; the next check draws the wavy lines again (JGQA S8 = a)", () => {
+    const before = "aaaa wrongg bbbb";
+    const { textarea, overlay } = setup(before);
+    overlay.attach();
+    overlay.setSpellMarks(before, [{ start: 5, length: 6 }]);
+    flush();
+    expect(layer().querySelectorAll(".spell-miss")).toHaveLength(1);
+    textarea.value = before + " x";
+    textarea.dispatchEvent(new Event("input"));
+    flush();
+    expect(layer()).toBeNull();
+    textarea.value = before + " xy";
+    textarea.dispatchEvent(new Event("input"));
+    flush();
+    expect(layer()).toBeNull();
+    overlay.setSpellMarks(textarea.value, [{ start: 5, length: 6 }]);
+    flush();
+    expect([...layer().querySelectorAll(".spell-miss")].map((s) => s.textContent)).toEqual(["wrongg"]);
+    // Summary: an invisible mark typed while hidden brings the layer back, the line moved; removing it hides it again.
+    textarea.value = "\u00a0" + textarea.value;
+    textarea.dispatchEvent(new Event("input"));
+    flush();
+    expect([...layer().querySelectorAll(".spell-miss")].map((s) => s.textContent)).toEqual(["wrongg"]);
+    expect(layer().querySelectorAll(".grsmd-invisible")).toHaveLength(1);
+    expect(layer().textContent.indexOf("wrongg")).toBe(6);
+    textarea.value = textarea.value.slice(1);
+    textarea.dispatchEvent(new Event("input"));
+    flush();
+    expect(layer()).toBeNull();
   });
 });
 
@@ -173,5 +205,21 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     s.bec.refreshSpelling();
     await nextFrames();
     expect(marks()).toEqual([]);
+  });
+
+  it("AT-SPO-09 a text edit put in without the browser (no input event) is checked after the pause too", async () => {
+    await setupSpelling("Some text here.\n");
+    open("Some");
+    await new Promise((r) => setTimeout(r, 0));
+    await nextFrames();
+    expect(marks()).toEqual([]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const calls = s.host.spelling.peek.mock.calls.length;
+    s.bec.applyTextEdit({ text: "Some wrongg here.", selStart: 0, selEnd: 0 });
+    vi.advanceTimersByTime(CONFIG.spell.squigglePauseMs);
+    expect(s.host.spelling.peek.mock.calls.length).toBe(calls + 1);
+    vi.useRealTimers();
+    await nextFrames();
+    expect(marks()).toEqual(["wrongg"]);
   });
 });

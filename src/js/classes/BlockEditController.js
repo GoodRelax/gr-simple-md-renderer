@@ -694,7 +694,8 @@ export default class BlockEditController {
    */
   applyTextEdit(edit) {
     if (!this._editor) return;
-    this._replaceText(edit);
+    // Why: a value assigned without the browser fires no input event, so no wavy-line check would follow (INV-114 (1)).
+    if (!this._replaceText(edit)) this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
     this._fitHeight();
   }
 
