@@ -696,9 +696,29 @@ describe("AT-OSS-07 the real bundle: the lists cover it, and taking out any rule
   }, 120_000);
 
   it("taking out the overrides that make a package's notice possible fails", () => {
-    for (const name of ["dompurify", "fastdom", "khroma"]) {
+    for (const name of ["dompurify", "fastdom", "khroma", "wordlist-english"]) {
       const { [name]: _gone, ...rest } = PACKAGE_OVERRIDES;
       expect(noticesOf(snapshot, without("overrides", rest)).problems.length, name).toBeGreaterThan(0);
     }
+  }, 120_000);
+
+  it("AT-OSS-08 the spelling dictionary: its notice has the preface and the whole Copyright, from the JSON ids in lazyModules (INV-115 (3)(4))", () => {
+    const entry = noticesOf(snapshot).entries.find((e) => e.name === "wordlist-english");
+    expect(entry).toBeDefined();
+    expect(entry.versions).toEqual(["1.2.1"]);
+    expect(entry.license).toBe("MIT");
+    const [preface, copyright] = entry.texts;
+    expect(preface).toContain("modified version of SCOWL 2017.08.24");
+    expect(preface).toContain("not under the Apache License 2.0 of GRSMD");
+    const whole = readFileSync(join(root, "node_modules", "wordlist-english", "Copyright"), "utf8").replace(/\r\n?/g, "\n").trim();
+    expect(copyright).toBe(whole);
+    expect(copyright).toContain("Permission to use, copy, modify, distribute and sell these word");
+    expect(copyright).toContain("Geoff Kuenning");
+    // Why: the dictionary module is virtual; only the JSON ids put the package in the notices (trap (b) of 5.22.4)
+    const json = snapshot.modules.filter((m) => /\/node_modules\/wordlist-english\/[a-z]+-words-\d+\.json$/.test(m.id.replace(/\\/g, "/")));
+    expect(json).toHaveLength(15);
+    for (const m of json) expect(m.renderedLength).toBeGreaterThan(0);
+    const withoutJson = { ...snapshot, modules: snapshot.modules.filter((m) => !json.includes(m)) };
+    expect(noticesOf(withoutJson).entries.some((e) => e.name === "wordlist-english")).toBe(false);
   }, 120_000);
 });

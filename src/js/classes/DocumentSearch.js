@@ -38,7 +38,7 @@ const REVEAL_MIN_PX = 8;
  * @param {number} atLeast
  * @returns {Range[]}
  */
-function textRanges(element, text, matchCase, atLeast) {
+export function textRanges(element, text, matchCase, atLeast) {
   if (text === "") return [];
   const nodes = [];
   let joined = "";

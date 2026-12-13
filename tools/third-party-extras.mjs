@@ -12,11 +12,12 @@
 //                                             fails while one is left
 
 /**
- * Packages whose package.json or license files need help. `published` is
+ * Spec: INV-75, INV-115 (4). Packages whose package.json or license files need help. `published` is
  * package.json's license field as it must be for the override to apply: a
  * string, or null when the package has no license field. A different value
  * (an upstream license change) fails the build. Without `texts` the package's
- * own license files are used; `addTexts` are appended.
+ * own license files are used; `addTexts` are appended. `prefaceTexts` (plain
+ * strings) go before the license texts.
  */
 export const PACKAGE_OVERRIDES = {
   dompurify: {
@@ -44,6 +45,19 @@ export const PACKAGE_OVERRIDES = {
       { file: "LICENSE" },
       { file: "THIRD-PARTY-LICENSE", until: "---" },
       { file: "THIRD-PARTY-LICENSE", from: "Copyright (c) 2020 Evan Wallace" },
+    ],
+  },
+  "wordlist-english": {
+    published: "MIT",
+    license: "MIT",
+    note: "word data: SCOWL 2017.08.24 (permissive notices in Copyright)",
+    // Spec: INV-115 (3)(4), 5.22.5. No LICENSE file: Copyright holds the SCOWL
+    // notices, kept whole. The preface says the dictionary is a modified version
+    // and is not under GRSMD's own Apache license.
+    texts: [{ file: "Copyright" }],
+    prefaceTexts: [
+      "The spelling dictionary in this file is a modified version of SCOWL 2017.08.24 (via wordlist-english 1.2.1): possessive forms removed, words limited to the levels 10 to 50 of english, american and british, and packed into stems, suffix flags and front coding.\n" +
+        "The dictionary data is under the SCOWL terms below, not under the Apache License 2.0 of GRSMD.",
     ],
   },
   vite: {

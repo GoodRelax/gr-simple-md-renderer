@@ -50,3 +50,54 @@ for (const c of [
     expect(Math.abs(code.bar - markdown.bar)).toBeLessThanOrEqual(1);
   });
 }
+
+// Spec: INV-113 (11), PRT-AN09. An iPhone (375 x 812): every shown button of the top bar, [Spelling] included,
+// shows whole and inside the page, in the Markdown view and the code view.
+// Why: the page has no viewport meta, so a phone lays it out about 980 px wide and shows it scaled (as on the
+// iPad above); the test checks that layout and fails if a viewport meta makes it 375 px wide. #controls does
+// not wrap, so the right edge and the cut text are the checks that can fail; one row and no overlap guard a
+// later change of that rule.
+test.describe("iPhone (375 x 812)", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+
+  /** Summary: the boxes of the shown top-bar buttons, and the page's layout width. */
+  const buttonBoxes = (page) =>
+    page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      buttons: [...document.querySelectorAll("#controls button, #helpBtn")]
+        .filter((b) => b.offsetParent !== null)
+        .map((b) => {
+          const r = b.getBoundingClientRect();
+          return { id: b.id, left: r.left, right: r.right, top: r.top, scrollWidth: b.scrollWidth, clientWidth: b.clientWidth };
+        }),
+    }));
+
+  /** Summary: each button whole and inside the page, the tops within 1 px, and no button over the next. */
+  const expectOneRowWhole = ({ width, buttons }) => {
+    expect(width).toBeGreaterThan(375);
+    expect(buttons.map((b) => b.id)).toContain("spellBtn");
+    for (const b of buttons) {
+      expect(b.left, b.id).toBeGreaterThanOrEqual(0);
+      expect(b.right, b.id).toBeLessThanOrEqual(width + 0.5);
+      expect(b.scrollWidth, `${b.id}: its text is cut`).toBeLessThanOrEqual(b.clientWidth + 1);
+    }
+    const tops = buttons.map((b) => b.top);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    const sorted = [...buttons].sort((a, b) => a.left - b.left);
+    for (let i = 1; i < sorted.length; i++) expect(sorted[i].left, sorted[i].id).toBeGreaterThanOrEqual(sorted[i - 1].right - 0.5);
+  };
+
+  test("the top bar shows every button whole in one row, [Spelling] included, in the Markdown view and the code view (PRT-AN09)", async ({ page, browserName }) => {
+    await page.goto("/");
+    await renderMarkdown(page, "# Markdown\n\nText.\n");
+    await settled(page);
+    const markdown = await buttonBoxes(page);
+    console.log(`${browserName} iPhone markdown: width ${markdown.width}, ${markdown.buttons.length} buttons, right edge ${Math.max(...markdown.buttons.map((b) => b.right))}`);
+    expectOneRowWhole(markdown);
+    await dropFile(page, { name: "iphone-check.json", text: JSON_TEXT });
+    await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+    const code = await buttonBoxes(page);
+    console.log(`${browserName} iPhone code: width ${code.width}, ${code.buttons.length} buttons, right edge ${Math.max(...code.buttons.map((b) => b.right))}`);
+    expectOneRowWhole(code);
+  });
+});

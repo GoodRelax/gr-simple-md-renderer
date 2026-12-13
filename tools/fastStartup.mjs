@@ -1,4 +1,4 @@
-// Fast startup (INV-81, spec 5.17): the layout of the built single file.
+// Spec: INV-81, 5.17.1. Fast startup: the layout of the built single file.
 // vite-plugin-singlefile puts the whole module script and the CSS in <head>,
 // so nothing shows and nothing works until the file has all arrived. Here
 // the file is laid out so that the page is usable after the first tens of
@@ -14,9 +14,11 @@
 //     loader never looks it up by id: a document's id could stand in)
 //   9 <style>: the KaTeX @font-face rules (fonts as data URIs)
 //  10 the PlantUML encoder, as 6 to 8
+//  11 the spelling dictionary, as 6 to 8; it runs only when first needed
+//     (INV-115 (2), spec 5.22.4)
 // The functions here are pure; vite.config.js runs them on the build output.
 
-import { DATA_ID_PREFIX, LIBRARY_NAMES } from "../src/js/libraryNames.js";
+import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libraryNames.js";
 
 export { DATA_ID_PREFIX };
 
@@ -27,6 +29,12 @@ export { DATA_ID_PREFIX };
 export const LAZY_LIBRARIES = Object.freeze(
   LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js`, sharesDompurify: name === "mermaid" })),
 );
+
+/**
+ * Spec: INV-115 (2), 5.22.4. The data that runs only when first needed, put after
+ * the libraries, with its entry (src/js/lazy/NAME.js).
+ */
+export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js` })));
 
 /** The KaTeX fonts come right after this library. */
 export const FONTS_AFTER = "katex";
@@ -130,11 +138,12 @@ export function splitFontFaces(css) {
  * The built file in the order of the startup (see the top of this file).
  * @purity pure
  * @param {string} html - vite-plugin-singlefile's output
- * @param {{boot: string, libraries: {name: string, code: string}[]}} parts
- *   boot: the receiver's code; libraries: in LAZY_LIBRARIES order
+ * @param {{boot: string, libraries: {name: string, code: string}[], dictionaries?: {name: string, code: string}[]}} parts
+ *   boot: the receiver's code; libraries: in LAZY_LIBRARIES order;
+ *   dictionaries: in LAZY_DICTIONARIES order, after the libraries
  * @returns {string}
  */
-export function layoutForFastStartup(html, { boot, libraries }) {
+export function layoutForFastStartup(html, { boot, libraries, dictionaries = [] }) {
   // The code itself may hold "</head>" or "<body>" (in strings): the parts
   // are found one after the other.
   const scriptStart = html.indexOf('<script type="module"');
@@ -167,6 +176,12 @@ export function layoutForFastStartup(html, { boot, libraries }) {
       `<script>${arrivalNote(name)}</script>`,
     );
     if (name === FONTS_AFTER) tail.push(`<style>${fonts}</style>`);
+  }
+  for (const { name, code } of dictionaries) {
+    tail.push(
+      `<script type="text/plain" id="${DATA_ID_PREFIX}${name}">${escapeScriptData(code, name)}</script>`,
+      `<script>${arrivalNote(name)}</script>`,
+    );
   }
   return `${head}${html.slice(headEnd, bodyEnd)}${tail.join("\n")}\n${html.slice(bodyEnd)}`;
 }

@@ -11,6 +11,10 @@ import { sourceOffsetFor } from "../caretMatching.js";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
 import { isPastActivation } from "../utils.js";
+import { spellWordsOf } from "../spellWords.js";
+
+/** Spec: INV-114 (3). The block editors that get wavy lines: the prose blocks, and those with no type (a gap, an empty document). */
+const SPELL_BLOCK_TYPES = new Set([null, "paragraph", "heading", "list", "blockquote", "table"]);
 
 const BROWSING = "browsingPreview";
 const IDLE = "editModeIdle";
@@ -324,6 +328,7 @@ export default class BlockEditController {
     this._lexers = null; // the orchestrator's text lexers, block lexing cached per text
     this._press = null; // the pointerdown being followed
     this._composing = false;
+    this._spellTimer = 0; // Spec: INV-114 (1). The check after a typing pause (a timeout id), or 0: none.
     this._lastOpenedBlockId = null;
     this._transitionDepth = 0; // 11-c crossings running (nested: INV-45)
     this._insertPlans = new WeakMap(); // blockInsertRequested target -> its plan (INV-52)
@@ -1396,6 +1401,8 @@ export default class BlockEditController {
     textarea.removeEventListener("compositionend", this._onCompositionEnd);
     openEditor.overlay?.detach();
     openEditor.scrolls?.stop();
+    clearTimeout(this._spellTimer);
+    this._spellTimer = 0;
     openEditor.wrapper.replaceChildren(...openEditor.savedNodes);
     openEditor.wrapper.classList.remove("md-block-editing");
     if (openEditor.gap) this.blockLocator.removeGapEditor();
@@ -1543,6 +1550,7 @@ export default class BlockEditController {
     });
     this._editor.overlay = overlay;
     overlay.attach();
+    this._scheduleSpellCheck(0);
   }
 
   // ---- internals: pointer (INV-29, INV-30) ----
@@ -1777,6 +1785,54 @@ export default class BlockEditController {
     this.editGeneration++;
     this._fitKeepingView();
     this.host.onEditorInput();
+    this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
+  }
+
+  /**
+   * Summary: check the open editor's words after a pause (INV-114 (1)); a key only sets the timer again.
+   * @param {number} pauseMs - 0: the first idle turn after the editor opened
+   * @purity non-pure
+   */
+  _scheduleSpellCheck(pauseMs) {
+    const spelling = this.host.spelling;
+    if (!spelling || !this._editor || !SPELL_BLOCK_TYPES.has(this._editor.blockType)) return;
+    clearTimeout(this._spellTimer);
+    /** @purity non-pure */
+    const checkNow = () => {
+      this._spellTimer = 0;
+      this.refreshSpelling();
+    };
+    this._spellTimer = setTimeout(checkNow, pauseMs);
+  }
+
+  /**
+   * Summary: underline the suspect words of the open editor now (after a pause, or after [Ignore]).
+   * Spec: INV-114 (1)(4). Not while an IME composes (its end checks again). The
+   * dictionary runs here the first time, never in the task that opens the editor.
+   * @purity non-pure
+   */
+  refreshSpelling() {
+    const spelling = this.host.spelling;
+    const editor = this._editor;
+    if (!spelling || !editor || !editor.overlay || this._composing || !SPELL_BLOCK_TYPES.has(editor.blockType)) return;
+    const dictionary = spelling.peek();
+    if (!dictionary) {
+      /** @purity non-pure */
+      const again = () => {
+        if (this._editor === editor) this.refreshSpelling();
+      };
+      // Why: a dictionary that cannot run draws no wavy lines (INV-115 (2)); nothing to tell here.
+      /** @purity pure */
+      const noLines = () => {};
+      spelling.load().then(again, noLines);
+      return;
+    }
+    const text = editor.textarea.value;
+    if (text.length > CONFIG.edit.invisibleMarkMaxChars) return;
+    const ranges = spellWordsOf(text, spelling.lex)
+      .filter(({ word }) => !dictionary.isKnown(word, spelling.ignored))
+      .map(({ start, length }) => ({ start, length }));
+    editor.overlay.setSpellMarks(text, ranges);
   }
 
   /**
@@ -1872,6 +1928,7 @@ export default class BlockEditController {
     if (!this._editor) return;
     this._editor.fitted = null;
     this._fitKeepingView();
+    this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
   }
 
   /**

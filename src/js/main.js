@@ -44,6 +44,9 @@ import HelpLanguageSwitch from "./classes/HelpLanguageSwitch.js";
 import ModalController from "./classes/ModalController.js";
 import DocumentIndex from "./classes/DocumentIndex.js";
 import DocumentSearch from "./classes/DocumentSearch.js";
+import SpellPanel from "./classes/SpellPanel.js";
+import { SpellDictionary } from "./spellCheck.js";
+import { unpackDictionary } from "./spellPack.js";
 import CodeFileDialog from "./classes/CodeFileDialog.js";
 import CodeEditController from "./classes/CodeEditController.js";
 import CodeEditor from "./classes/CodeEditor.js";
@@ -62,6 +65,7 @@ const elements = {
   indexPanel: document.getElementById("indexPanel"),
   sidePanels: document.getElementById("sidePanels"),
   searchBtn: document.getElementById("searchBtn"),
+  spellBtn: document.getElementById("spellBtn"),
   commandsBtn: document.getElementById("commandsBtn"),
   renderLightBtn: document.getElementById("renderLight"),
   renderDarkBtn: document.getElementById("renderDark"),
@@ -153,7 +157,25 @@ const codeFileDialog = new CodeFileDialog(
   CONFIG.codeEdit.sampleLines,
 );
 const byId = (id) => document.getElementById(id);
+// Spec: INV-113 (3)(8), INV-115 (2). The spelling dictionary runs when first needed
+// (the window or a block editor) and is unpacked once; the ignored words are
+// kept in memory only, for this tab. The window and the wavy lines share both.
+let spellDictionary = null;
+let spellDictionaryLoad = null;
+const spelling = {
+  ignored: new Set(),
+  lex: (text) => markdownRenderer.lexFull(text),
+  peek: () => spellDictionary,
+  /** @purity non-pure */
+  load: () =>
+    (spellDictionaryLoad ??= libraries.runDictionary().then(({ packed }) => {
+      spellDictionary = new SpellDictionary(unpackDictionary(packed));
+      return spellDictionary;
+    })),
+};
+
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
+  spelling,
   documents,
   // Why: the save conflict modal asks before a save overwrites a file that changed on disk (INV-111).
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
@@ -199,6 +221,26 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       },
       host,
       CONFIG.messages.search,
+    ),
+  createSpell: (host) =>
+    new SpellPanel(
+      {
+        button: elements.spellBtn,
+        column: elements.sidePanels,
+        panel: document.getElementById("spellPanel"),
+        close: document.getElementById("spellClose"),
+        status: document.getElementById("spellStatus"),
+        list: document.getElementById("spellList"),
+      },
+      scrollManager,
+      {
+        getModel: () => orchestrator.getModel(),
+        blockElement: (id) => markdownRenderer.getBlockElement(id),
+        replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
+      },
+      host,
+      CONFIG.messages.spell,
+      CONFIG.spell,
     ),
   createPalette: (host) => new EditPalette(host, { isApple }),
   createBlockEdit: (host) =>

@@ -19,7 +19,7 @@
 // run inside dispatch() / dispatchPage(); the events they raise are handled
 // after them in the same call, not nested.
 
-import { LIBRARY_NAMES } from "../libraryNames.js";
+import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
 
 const NOT_ARRIVED = "notArrived";
@@ -148,11 +148,23 @@ export default class LibraryLoader {
     this._waiters = new Map(); // name -> {promise, resolve, reject}
     // requestIdleTurn keeps one reservation at a time (a scheduling handle, not a state)
     this._idleTurnRequested = false;
+    // Spec: INV-115 (2). runDictionary(): per dictionary name, the promise of its one
+    // run, and the run that waits for its data to arrive ({run, reject}). Promises,
+    // not states: 11-g leaves the dictionary out.
+    this._dictionaryRuns = new Map();
+    this._dictionaryWaits = new Map();
     /** @purity non-pure */
-    boot.onArrive = (name) => this.dispatch(name, "dataArrived");
+    boot.onArrive = (name) => {
+      if (DICTIONARY_NAMES.includes(name)) this._dictionaryArrived(name);
+      else this.dispatch(name, "dataArrived");
+    };
     /** @purity non-pure */
     const parsingEnded = () => {
       for (const name of LIBRARY_NAMES) this.dispatch(name, "parsingEnded");
+      for (const [name, wait] of this._dictionaryWaits) {
+        this._dictionaryWaits.delete(name);
+        wait.reject(new Error(`${name} did not arrive`));
+      }
     };
     // made after the file was parsed: DOMContentLoaded has gone already
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", parsingEnded);
@@ -480,6 +492,49 @@ export default class LibraryLoader {
     const state = this._currentLibraryStateByName.get(name);
     if (state === READY) waiter.resolve(this.peek(name));
     else if (state === FAILED) waiter.reject(new Error(`Library ${name} could not run`));
+  }
+
+  /**
+   * Summary: run a dictionary's data once, when it is first needed, and give what it provides.
+   * Spec: INV-115 (2), 5.22.4. A dictionary is never run early and is not one of
+   * the libraries of 11-g. Before its data has arrived the run waits for it; data
+   * that has not arrived when the file is parsed, or that does not run, fails,
+   * and every later call gives the same failure.
+   * @param {string} [name] - one of DICTIONARY_NAMES
+   * @returns {Promise<object>}
+   * @purity non-pure
+   */
+  runDictionary(name = DICTIONARY_NAMES[0]) {
+    const known = this._dictionaryRuns.get(name);
+    if (known) return known;
+    /** @purity non-pure */
+    const promise = new Promise((resolve, reject) => {
+      /** @purity non-pure */
+      const run = () => {
+        try {
+          resolve(this.boot.provided.get(name) ?? this._runScript(name));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      if (this.boot.provided.has(name) || this.boot.data.has(name)) run();
+      else if (this.doc.readyState !== "loading") reject(new Error(`${name} did not arrive`));
+      else this._dictionaryWaits.set(name, { run, reject });
+    });
+    this._dictionaryRuns.set(name, promise);
+    return promise;
+  }
+
+  /**
+   * Summary: a dictionary's data has arrived; a run that waits for it goes on.
+   * @param {string} name
+   * @purity non-pure
+   */
+  _dictionaryArrived(name) {
+    const wait = this._dictionaryWaits.get(name);
+    if (!wait) return;
+    this._dictionaryWaits.delete(name);
+    wait.run();
   }
 
   /**

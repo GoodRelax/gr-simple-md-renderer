@@ -22,6 +22,20 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   does not show when only the file time changed. More Details in the help
   has one new line on the check before a save.
 
+- Spelling: [Spelling] in the top bar (right of [Find]) shows the English
+  words that may be misspelled, one row per word, under the Find box.
+  Click a row to go to the word and see up to 5 suggestions; in edit mode
+  a suggestion replaces the word at that place (one Undo takes it back).
+  [Ignore] hides a word until you close the tab; nothing is stored. Code,
+  HTML, URLs, images, math, identifiers, words all in capitals and words
+  of 3 letters or fewer are not checked. While you edit a text block, words that may be
+  misspelled get a wavy underline when you stop typing (a trial: it stays
+  or goes after the typing-speed report). The dictionary (63,367 US and
+  UK words, a modified version of SCOWL 2017.08.24, rebuilt from
+  wordlist-english 1.2.1) is inside the file and runs only when first
+  needed; no text is sent anywhere. The help, the README and the
+  third-party notices (the dictionary's notice in full) are updated.
+
 ### Fixed
 
 - Saving: before Save overwrites a file, GRSMD now reads the file again and
@@ -66,6 +80,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- Size limit of the built file: gzip 1,510 kB -> 1,610 kB, for the
+  spelling dictionary. The build is now about 1,592 kB gzip (about
+  1,498 kB before).
+- Dependencies: `wordlist-english` 1.2.1 (exact version), for the
+  spelling dictionary. When it was added, npm also copied
+  `"license": "Apache-2.0"` from package.json into the root entry of
+  package-lock.json; GRSMD's license did not change.
 - GitHub editing is removed from the code: the release already hid it
   (owner ruling D40), and now its classes, modules, dialogs, styles,
   settings and tests are gone, and the spec keeps only the retired IDs.

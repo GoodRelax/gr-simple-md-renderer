@@ -12,3 +12,9 @@ export const DATA_ID_PREFIX = `${APP_ID_PREFIX}lib-`;
 
 /** The libraries that run on demand, in the order they arrive (O2). */
 export const LIBRARY_NAMES = Object.freeze(["mermaid", "hljs", "katex", "plantuml"]);
+
+/**
+ * Spec: INV-115 (2), 5.22.4. The data that runs only when first needed, after the
+ * libraries in the file: never run early, not counted in 11-g.
+ */
+export const DICTIONARY_NAMES = Object.freeze(["spell"]);

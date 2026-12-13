@@ -93,6 +93,7 @@
       <div id="controls">
         <button id="indexBtn" aria-expanded="false" aria-controls="indexPanel" disabled>Index</button>
         <button id="searchBtn" aria-expanded="false" aria-controls="searchPanel" disabled>Find</button>
+        <button id="spellBtn" aria-expanded="false" aria-controls="spellPanel" disabled>Spelling</button>
         <button id="commandsBtn" aria-expanded="false" aria-controls="codeCommandPalette" disabled>Commands</button>
         <button id="renderLight">Light</button>
         <button id="renderDark">Dark</button>
@@ -124,6 +125,14 @@
           <button type="button" id="replaceOneBtn" disabled>Replace</button>
           <button type="button" id="replaceAllBtn" disabled>All</button>
         </div>
+      </div>
+      <div id="spellPanel" role="region" aria-label="Spelling" hidden>
+        <div class="spell-head">
+          <span class="spell-title">Spelling</span>
+          <button type="button" id="spellClose" title="Close (Esc)" aria-label="Close">&times;</button>
+        </div>
+        <p id="spellStatus" aria-live="polite" hidden></p>
+        <ul id="spellList"></ul>
       </div>
       <nav id="indexPanel" aria-label="Index" hidden></nav>
     </div>
@@ -191,6 +200,7 @@
             <ul>
               <li><code>[Index]</code> / <code>I</code> : List of headings</li>
               <li><code>[Find]</code> / <code>F</code> : Find and replace text</li>
+              <li><code>[Spelling]</code> : Check the spelling of English words</li>
               <li><code>[Light]</code> / <code>L</code>, <code>[Dark]</code> / <code>D</code> : Show in light / dark mode</li>
               <li><code>[Reload]</code> / <code>R</code> : Read the file again</li>
               <li><code>[New Tab]</code> / <code>N</code> : Open GRSMD in a new tab</li>
@@ -287,6 +297,7 @@
             <ul>
               <li><code>[Index]</code> / <code>I</code> : 見出しの一覧</li>
               <li><code>[Find]</code> / <code>F</code> : 文字を探す・置き換える</li>
+              <li><code>[Spelling]</code> : 英語の語のつづりを調べる</li>
               <li><code>[Light]</code> / <code>L</code>、<code>[Dark]</code> / <code>D</code> : ライトモード / ダークモードで表示する</li>
               <li><code>[Reload]</code> / <code>R</code> : ファイルを読み直す</li>
               <li><code>[New Tab]</code> / <code>N</code> : 新しいタブで GRSMD を開く</li>
@@ -396,6 +407,16 @@
                 <code>Ctrl+Z</code> undoes). <code>Esc</code> in the box closes it. A slow regular expression (such as
                 nested repeats on a long line) can freeze the page: save before you replace with one.
               </li>
+              <li>
+                <code>[Spelling]</code> : Show or hide a list of English words that may be misspelled,
+                one row per word, under Find. Click a row to go to the word (click again: the next
+                place) and see up to 5 suggestions. In edit mode a suggestion replaces the word at that
+                place (one <code>Ctrl+Z</code> undoes). <code>Ignore</code> hides the word until you close
+                the tab; nothing is stored. Code, HTML, URLs, images, math, words of 3 letters or fewer,
+                words all in capitals (<code>HTML</code>) and names like <code>fooBar</code> are not checked, nor
+                is Japanese. Correct names and technical words can show too: press <code>Ignore</code>.
+                The dictionary (US and UK spelling, based on SCOWL) is inside GRSMD: no text is sent.
+              </li>
               <li><code>[Light]</code> / <code>L</code> : Render / switch to light mode</li>
               <li><code>[Dark]</code> / <code>D</code> : Render / switch to dark mode</li>
               <li><code>[Reload]</code> / <code>R</code> : Reload the current file from disk (Chrome / Edge)</li>
@@ -413,7 +434,8 @@
               <li>
                 <code>Esc</code> : Apply the open block or cell and close it.
                 With blocks selected, clear the selection first. With nothing open, hide
-                the edit palette. With the edit palette hidden, hide Find, then the Index.
+                the edit palette. With the edit palette hidden, hide Find, then Spelling, then the Index.
+                In the Spelling window, Esc closes it at once.
                 Code view: in the text box, Esc only leaves it; outside, it hides [Commands], Find, then the Index.
               </li>
               <li>
@@ -431,6 +453,10 @@
                 Edit mode: in an open block, the second row of the edit palette's Text format
                 adds math. Insert inline math puts a formula at the cursor. Insert math boxes
                 adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
+              </li>
+              <li>
+                Edit mode: in an open text block (not code, math, a diagram or HTML), words that may be
+                misspelled get a wavy underline when the block opens and when you stop typing. Table cells edited in place get none.
               </li>
               <li>
                 Edit mode: double-click the edit palette's grip (<code>::</code>; on a phone or
@@ -546,6 +572,9 @@
               <li>
                 <code>[Find]</code> / <code>F</code> : Markdown の原文（コードビューではファイル）から文字を探します。<code>Aa</code> で大文字と小文字を区別し、<code>.*</code> で正規表現にします。検索欄の <code>&darr;</code> / <code>&uarr;</code> で次 / 前へ移ります。編集モードでは <code>Ctrl+F</code>（Mac は <code>Cmd+F</code>）でも開け、<code>Replace</code> / <code>All</code> で置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。検索欄の <code>Esc</code> で閉じます。時間のかかる正規表現（長い行に当てる、繰り返しの入れ子など）では、ページが固まることがあります。正規表現で置き換える前に保存してください。
               </li>
+              <li>
+                <code>[Spelling]</code> : つづりの怪しい英語の語の一覧を、検索の下に出す・消す（同じ語は 1 行）。行を押すと、その語の所へ行き（もう一度押すと次の所）、候補を 5 つまで出します。編集モードでは、候補を押すと、その所の語を置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。<code>Ignore</code> を押すと、その語をタブを閉じるまで出しません（何も保存しません）。コード・HTML・URL・画像・数式・3 字以下の語・大文字だけの語（<code>HTML</code>）・<code>fooBar</code> の形の名前は調べません。日本語も調べません。正しい名前や専門の語も出ることがあります。そのときは <code>Ignore</code> を押します。辞書（米と英のつづり。SCOWL を元にした物）は GRSMD の中にあり、文はどこにも送りません。
+              </li>
               <li><code>[Light]</code> / <code>L</code> : レンダリング/ライトモード切替</li>
               <li><code>[Dark]</code> / <code>D</code> : レンダリング/ダークモード切替</li>
               <li><code>[Reload]</code> / <code>R</code> : 現在のファイルをディスクからリロード（Chrome / Edge）</li>
@@ -559,7 +588,7 @@
               </li>
               <li>保存の前に、GRSMD はファイルがほかのアプリやタブで変わったかを確かめます。変わっていれば、上書きの前に聞きます。</li>
               <li>
-                <code>Esc</code> : 開いているブロックやセルを、反映して閉じます。ブロックを選んでいれば、まず選択を解きます。何も開いていなければ、編集パレットを隠します。編集パレットも出ていなければ、検索、目次の順に隠します。コードビューの入力欄の中では入力欄から抜けるだけで、外では [Commands]、検索、目次の順に隠します。
+                <code>Esc</code> : 開いているブロックやセルを、反映して閉じます。ブロックを選んでいれば、まず選択を解きます。何も開いていなければ、編集パレットを隠します。編集パレットも出ていなければ、検索、スペルの窓、目次の順に隠します。スペルの窓の中では、Esc ですぐ閉じます。コードビューの入力欄の中では入力欄から抜けるだけで、外では [Commands]、検索、目次の順に隠します。
               </li>
               <li>
                 <code>Ctrl+Z</code> / <code>Ctrl+Y</code>（または <code>Ctrl+Shift+Z</code>）: 編集パレットを表示している間の Undo / Redo（30 回まで。Mac は <code>Cmd+Z</code> / <code>Cmd+Shift+Z</code>）。開いたブロックの中では、Redo はいつも入力のやり直しです。Undo も、ブロックに変更があれば入力の取り消しです。コードビューの編集では、入力欄の中も自前の Undo / Redo です。
@@ -569,6 +598,9 @@
               </li>
               <li>
                 編集モードで、ブロックを開いているとき、編集パレットの Text format の 2 段目で数式を入れられます。Insert inline math は、カーソルの位置に式を入れます。Insert math boxes は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
+              </li>
+              <li>
+                編集モードで、文のブロック（コード・数式・図・HTML 以外）を開いている間、開いた時と、打つのを止めた時に、つづりの怪しい語の下に波線を引きます。表のセルの編集では引きません。
               </li>
               <li>
                 編集モードで、編集パレットのグリップ（<code>::</code>）をダブルクリック（スマートフォンやタブレットではダブルタップ）するか長押しすると、パレットはグリップだけになります。もう一度で元に戻ります。
