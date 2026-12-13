@@ -1,23 +1,18 @@
+**Version:** 20261213T231350Z
+**Template:** ANMS v0.36
+**Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
+
 # GRSMD Launcher (Open-Grsmd.ps1) Specification
-
-**Version:** 0.8
-**Date:** 2026-10-31
-**Status:** Draft for review (branch `feature/ps1-launcher`, from `develop` 30c3ccc)
-**Template:** ANMS v0.34, `process-rules/spec-template-en.md` of `GoodRelax/gr-sw-maker`, commit `b723439` (the `main` of 2026-10-24, read from a local checkout)
-**Review standards:** `process-rules/review-standards-en.md` of the same commit, applied through [grsmd_review_standards_ja.md](grsmd_review_standards_ja.md) (when this spec was reviewed, it pinned the Japanese text at `63e6fdc` in [upstream_review_standards_ja.md](upstream_review_standards_ja.md) and the English row names at `b723439`, the same version read here; from 2026-11-15 it pinned both at `7015aa4`; since 2026-12-14 it pins both at `93c36d6`, upstream version `20261213T150146Z`)
-**Owner rulings:** PL-1 to PL-13 (2026-10-30, Q&A sheet of this branch), PL-14 to PL-18 (2026-10-30, the review's Q&A sheet), PL-19 to PL-23 (2026-10-30, the save-path Q&A sheet). PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5
-**Main spec:** [grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md) (the GRSMD side of this feature is INV-104 and INV-105 there)
-
----
 
 ## Table of Contents
 
 - [1. Foundation](#1-foundation)
-- [2. Requirements](#2-requirements)
-- [3. Architecture](#3-architecture)
-- [4. Specification](#4-specification)
-- [5. Test Strategy](#5-test-strategy)
-- [6. Design Principles Compliance](#6-design-principles-compliance)
+- [2. Use Cases](#2-use-cases)
+- [3. Requirements](#3-requirements)
+- [4. Architecture](#4-architecture)
+- [5. Specification](#5-specification)
+- [6. Test](#6-test)
+- [7. Design Principles Compliance](#7-design-principles-compliance)
 - [Appendix](#appendix)
 
 ---
@@ -26,37 +21,57 @@
 
 ### 1.1 Background
 
-GRSMD is a privacy-first Markdown viewer and editor in one HTML file. A user opens a document by dropping it on the page or pasting its text. A user who works in a terminal, or who has the path of a file at hand, has no way to say "open this file in GRSMD".
-
-### 1.2 Challenges
-
-| ID | Challenge |
+| ID | Text |
 | --- | --- |
-| CH-1 | GRSMD has no entry for a document from outside the page (no URL parameter, no `window.name`, no file argument) |
-| CH-2 | Every way of carrying a document into a browser page must keep the privacy rules of GRSMD: no network, no browser storage, no weaker CSP (main spec CON-03, CON-11, CON-12, INV-20) |
-| CH-3 | A page cannot read a local file by its path (the browser blocks `file:///` reads, and the CSP blocks `fetch`) |
+| BG-1 | GRSMD is a privacy-first Markdown viewer and editor in one HTML file. A user opens a document by dropping it on the page or pasting its text. A user who works in a terminal, or who has the path of a file at hand, has no way to say "open this file in GRSMD". |
 
-### 1.3 Goals
+### 1.2 Purposes
 
-| ID | Goal |
+| ID | Parent ID | Sentence |
+| --- | --- | --- |
+| PUR-1 | — | Let a user open a local file in the GRSMD on the PC from a terminal or a shortcut (provisional: OPI-1) |
+
+### 1.3 Analysis
+
+| ID | Text |
 | --- | --- |
-| GL-1 | One command opens a given file in the GRSMD that the user keeps on the PC: `Open-Grsmd.ps1 <file>` |
-| GL-2 | The file is opened exactly as a dropped file is (same size check, same file classes, same unsaved-change question) |
-| GL-3 | The privacy rules of GRSMD hold: no network, nothing written to browser storage, the CSP unchanged, no new way for a web page to push a document into GRSMD |
-| GL-4 | Saving the edited file back takes few steps although GRSMD has no handle to the file (PL-5) |
+| AN-1 | GRSMD has no entry for a document from outside the page (no URL parameter, no `window.name`, no file argument) |
+| AN-2 | Every way of carrying a document into a browser page must keep the privacy rules of GRSMD: no network, no browser storage, no weaker CSP (main spec CON-03, CON-11, CON-12, INV-20) |
+| AN-3 | A page cannot read a local file by its path (the browser blocks `file:///` reads, and the CSP blocks `fetch`) |
 
-### 1.4 Approach
+### 1.4 Issues
 
-- The user keeps `GRSMD.html` (a GRSMD build) on the PC (PL-1).
-- A PowerShell script `launcher/Open-Grsmd.ps1` (PL-9) writes a temporary copy of `GRSMD.html` into the temp folder `%TEMP%\grsmd-launcher` (PL-14; it replaces the folder next to the script of PL-6, which may be synced to a cloud). In the copy, the **launch slot** (one HTML comment in `<head>`) is replaced by the **launch block**: a `<script type="text/plain">` element that holds the file's name, full path and bytes in Base64. The script opens the copy in a browser (PL-3).
-- The receiver of GRSMD (`src/js/boot.js`, main spec INV-81 (4)) reads the launch block when it starts, removes it from the page, and hands the file to the core as an early drop. The core opens it on the drop path.
-- The launch block never executes, so the CSP and its hashes stay as they are.
-- A launched document is always an early input: it opens while the rest of the page (the on-demand libraries) is still being parsed. This needs the receiver fix of main spec INV-81 (2) (2026-10-30): an element that the page adds at the end of `<body>` during parsing (Mermaid's tooltip) no longer hides a library's data block from its arrival note.
-- GRSMD's [Save] button (main spec INV-105) puts the file's full path from the block on the clipboard when it is pressed, so that the save dialog takes one paste (PL-5, PL-19 to PL-21). The script itself does not touch the clipboard (PL-22).
-- The script keeps the temp folder's full path in `grsmd-launcher-personal-help.md` next to itself, so that the user can find the folder (PL-16 to PL-18).
-- Rejected approaches and the comparison: A.4.
+| ID | Parent ID | Sentence |
+| --- | --- | --- |
+| ISS-1 | PUR-1 | How can a user carry a local file named by the path into the GRSMD on the PC while every privacy rule of GRSMD holds? (provisional: OPI-1) |
 
-### 1.5 Scope
+### 1.5 Challenges
+
+| ID | Parent ID | Sentence |
+| --- | --- | --- |
+| CH-1 | ISS-1 | Give GRSMD an entry for a document from outside the page (provisional: OPI-1) |
+| CH-2 | ISS-1 | Carry the document into the page while keeping every privacy rule of GRSMD (provisional: OPI-1) |
+| CH-3 | ISS-1 | Get the bytes of a local file into the page without a read by path (provisional: OPI-1) |
+| CH-4 | ISS-1 | Let the user save the edited document over the original file without a file handle (provisional: OPI-1) |
+
+### 1.6 Goals
+
+| ID | Parent ID | Sentence |
+| --- | --- | --- |
+| GL-1 | CH-1, CH-3 | One command opens a given file in the GRSMD that the user keeps on the PC: `Open-Grsmd.ps1 <file>`. |
+| GL-2 | CH-1 | GRSMD opens the file exactly as GRSMD opens a dropped file (same size check, same file classes, same unsaved-change question). |
+| GL-3 | CH-2 | The privacy rules of GRSMD hold: no network, nothing in browser storage, the CSP as before, no new way for a web page to push a document into GRSMD. |
+| GL-4 | CH-4 | Saving the edited file back takes few steps although GRSMD has no handle to the file (PL-5). |
+
+### 1.7 Approach
+
+The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L10), and 4.1 gives the overview of the approach. 1.7 holds only the decision on the machine-readable sources.
+
+| ID | Text |
+| --- | --- |
+| APR-1 | The launcher code holds about 375 lines (`launcher/Open-Grsmd.ps1`), and one reading of this spec takes about 20,000 to 30,000 tokens (about 3 % of the window). The window of the AI in use holds about 1,000,000 tokens. The project keeps the glossary and the ID registry of this spec as tables only, and the spec has no state transition table (4.4). The GRSMD BOSS decided on the tables on 2026-12-14 (the first candidate of OPI-2), and the stage U6a of the move to the new standards reviews the decision together with the main spec. |
+
+### 1.8 Scope
 
 **In scope**
 
@@ -80,7 +95,7 @@ GRSMD is a privacy-first Markdown viewer and editor in one HTML file. A user ope
 | OS-L6 | Opening several files at once | One page holds one document (main spec OS-04) |
 | OS-L7 | The launcher in GRSMD's own help ([?]) | PL-15: the launcher is an option outside GRSMD; its help is the script's own (`Get-Help`, FR-L14) and the README only. GRSMD's help has one [Save] line that does not name the launcher (PL-23, main spec INV-105 (7)) |
 
-### 1.6 Constraints
+### 1.9 Constraints
 
 | ID | Constraint |
 | --- | --- |
@@ -90,118 +105,207 @@ GRSMD is a privacy-first Markdown viewer and editor in one HTML file. A user ope
 | CON-L4 | The script is English and ASCII only: code, comments, messages, help (main spec CON-06) |
 | CON-L5 | The script does not change the execution policy, the registry or any setting. It writes only the temporary copy (in the temp folder) and `grsmd-launcher-personal-help.md` next to itself. It does not touch the clipboard (PL-22) |
 | CON-L6 | No new dependency (npm or other). No `npx` in the tests or the tools |
-| CON-L7 | The size limit is the one of GRSMD: 5 MiB = 5,242,880 bytes (main spec CON-08, `CONFIG.fileDrop.maxBytes`) |
+| CON-L7 | The size limit is the one of GRSMD: the "Maximum Target Size" of the 5.1 Configuration table (main spec CON-08, `CONFIG.fileDrop.maxBytes`) |
 
-### 1.7 Limitations
+### 1.10 Limitations
 
 | ID | Limitation | Effect | Way around |
 | --- | --- | --- | --- |
 | L-1 | Ctrl+S cannot write to the original file | Save asks where to save (Chrome, Edge) or downloads (Firefox), as after a drop in Firefox | Press [Save] in GRSMD (it puts the path on the clipboard, main spec INV-105), paste the path as the file name with Ctrl+V, confirm the overwrite. Later saves write to the file. In Firefox, [Save] downloads the file and puts the path on the clipboard at each press: paste it where Firefox asks where to save (when it is set to ask) |
-| L-2 | The temporary copy holds the document on disk until it is removed | The document is in the temp folder for `KeepSeconds` (default 30 s; Ctrl+C deletes it at once). When the window is closed during the wait, the copy stays until a later run after its delete time (FR-L08) | The temp folder is `%TEMP%\grsmd-launcher`, outside synced folders (PL-14). The user can open and empty it |
+| L-2 | The temporary copy holds the document on disk until it is removed | The document is in the temp folder for `KeepSeconds` (5.1; Ctrl+C deletes it at once). When the window is closed during the wait, the copy stays until a later run after its delete time (FR-L08) | The temp folder is `%TEMP%\grsmd-launcher`, outside synced folders (PL-14). The user can open and empty it |
 | L-3 | The tab shows the temporary copy's address | After the copy is removed, the browser's reload (F5) shows "file not found". GRSMD itself keeps working | Run the launcher again |
-| L-4 | The script waits `KeepSeconds` before it ends | The terminal or the shortcut's window stays open for that time (at least 5 s when a browser is started, FR-L18) | `-KeepSeconds` sets the time |
+| L-4 | The script waits `KeepSeconds` before it ends | The terminal or the shortcut's window stays open for that time (at least the "Minimum KeepSeconds With a Browser" of 5.1 when a browser is started, FR-L18) | `-KeepSeconds` sets the time |
 | L-5 | `GRSMD.html` must have the launch slot | An older build is refused (FR-L06) | Use a newer `GRSMD.html` |
 | L-6 | [Save] replaces the clipboard's former content with the path (only before the first save of a launched document) | Windows clipboard history (Win+V), when on, keeps the path | - |
 | L-7 | `grsmd-launcher-personal-help.md` holds the full path of the user's temp folder (it has the user's name) | The file is personal; a copy of the launcher's folder shared with others would show it | Ignored by git (`launcher/grsmd-launcher-personal-help.md`). It holds nothing of the opened files |
 
-### 1.8 Glossary
+### 1.11 Glossary
 
-| Term | Definition |
+The project keeps the glossary as a table (APR-1). The rows from `path` down hold the external identifiers. The terms stay as written until the owner confirms the terms, and every row has an empty ruling record until then. (provisional: OPI-3)
+
+| Key | Term (label) | Definition | Rephrasings to Avoid | Rename History | Ruling Record |
+| --- | --- | --- | --- | --- | --- |
+| launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | — |
+| grsmdHtml | GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) | — | — | — |
+| targetFile | Target file | The file that the user names on the command line | — | — | — |
+| launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | — |
+| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="...">...</script>`: the target file's name, full path and bytes in Base64 (5.3) | — | — | — |
+| temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | — |
+| deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | — |
+| tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | — |
+| receiver | Receiver | `src/js/boot.js`: the small script that runs before the core and keeps an early drop or paste (main spec glossary, INV-81 (4)) | — | — | — |
+| earlyInput | Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) | — | — | — |
+| personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18) | — | — | — |
+| referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | — |
+| path | `-Path` | The parameter that names the target file (5.1) | — | — | — |
+| grsmdPath | `-GrsmdPath` | The parameter that names the GRSMD build to copy (5.1) | — | — | — |
+| browser | `-Browser` | The parameter that chooses the browser (5.1) | — | — | — |
+| keepSeconds | `-KeepSeconds`, `KeepSeconds` | The parameter that sets the wait before the launcher deletes the temporary copy (5.1) | — | — | — |
+| noStart | `-NoStart` | The switch that makes the launcher write the temporary copy without a browser start (5.1) | — | — | — |
+| grsmdLaunchFile | `grsmd-launch-file` | The id of the launch block (5.3) | — | — | — |
+| dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | — |
+| dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | — |
+
+### 1.12 Notation
+
+| ID | Text |
 | --- | --- |
-| Launcher | The script `launcher/Open-Grsmd.ps1` |
-| GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) |
-| Target file | The file that the user names on the command line |
-| Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it |
-| Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="...">...</script>`: the target file's name, full path and bytes in Base64 (4.4) |
-| Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) |
-| Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name |
-| Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive |
-| Receiver | `src/js/boot.js`: the small script that runs before the core and keeps an early drop or paste (main spec glossary, INV-81 (4)) |
-| Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) |
-| Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (4.4, PL-16 to PL-18) |
-| Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 |
-
-### 1.9 Notation
-
-RFC 2119 / RFC 8174: SHALL / MUST = mandatory, SHOULD = recommended, MAY = optional. EARS `shall` means SHALL.
+| NTN-1 | Requirement strength follows RFC 2119. Unlike RFC 8174, the lower-case `shall`, `should`, and `may` in requirement sentences also carry the RFC 2119 meanings. The strength table in Chapter 3 of ANMS maps each EARS keyword to a strength. |
+| NTN-2 | The spec has one language, English. The changelog uses English as well. |
 
 ---
 
-## 2. Requirements
+## 2. Use Cases
 
-### 2.1 Functional Requirements
+### 2.1 Use Cases
 
-Each row has one response. "Before it writes anything" means before the sweep of FR-L08 and before the temporary copy.
+#### UC-1 Open a file in GRSMD (OpenFileInGrsmd)
+
+| Field | Content |
+| -- | ---- |
+| intent | The user opens a local file in the GRSMD on the PC with one command. (provisional: OPI-1) traces: UCF-1 |
+| trigger | When the user starts the launcher with a target file |
+| precondition | — |
+| postcondition | The system holds the target file as a dropped file, together with the full path of the target file. The system has deleted the temporary copy. |
+
+**steps**
+
+1. The user provides the target file to the system.
+2. The system shows the target file in GRSMD as after a drop.
+
+**rejection**
+
+- RJ1 (step 1) If the system finds the target file missing, unreadable, a folder, or over the size limit, or finds `GRSMD.html` missing or without the launch slot, or finds `KeepSeconds` under the floor for a browser start, the system shows the error and ends before the system writes anything.
+- RJ2 (step 1) If the browser that the user names is missing, the system shows the error and ends before the system writes anything.
+- RJ3 (step 1) If the system refuses the target file by the rules of a drop (main spec INV-11, INV-18, INV-21), the system shows the message of the refusal.
+- RJ4 (step 1) If the system fails to decode the target file from the launch block, the system starts GRSMD empty and writes one warning to the console.
+
+#### UC-2 Save the document over the target file (SaveOverTargetFile)
+
+| Field | Content |
+| -- | ---- |
+| intent | The user saves the edited document over the target file. (provisional: OPI-1) traces: UCF-1 |
+| trigger | When the user starts a save of a document that the launcher opened |
+| precondition | The postcondition of UC-1.OK holds. |
+| postcondition | The system has saved the document: to the target file, or as a download where the browser saves by download. |
+
+**steps**
+
+1. The user asks the system to save the document.
+2. The system puts the full path of the target file on the clipboard.
+3. The system asks the user for the place to save.
+4. The user provides the full path as the file name.
+5. The user confirms the overwrite of the target file.
+
+**rejection**
+
+- —
+
+### 2.2 Use Case Flows
+
+#### UCF-1 Open a file and later save the document over the file
+
+traces: GL-1, GL-4
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant S as System
+    U->>S: UC-1 Open a file in GRSMD
+    Note over U,S: The user reads or edits the document, and may end the work here
+    U->>S: UC-2 Save the document over the target file
+```
+
+---
+
+## 3. Requirements
+
+### 3.1 Functional Requirements
+
+Each row has one response. "Before the launcher writes anything" means before the sweep of FR-L08 and before the temporary copy. The number FR-L22 stays retired (withdrawn by PL-22 in version 0.7).
 
 **Launcher**
 
-| ID | EARS | Requirement |
-| --- | --- | --- |
-| FR-L01 | Event-driven | When the user runs the launcher with a target file, the launcher shall open the target file in GRSMD through a temporary copy (FR-L07) in the browser (FR-L09). |
-| FR-L02 | Ubiquitous | The launcher shall resolve the target file path literally (no wildcard expansion), relative to the current directory when it is not absolute. |
-| FR-L03 | Unwanted behavior | If the target file does not exist or is a directory, then the launcher shall end with exit code 1 and the error of 4.3 before it writes anything. |
-| FR-L04 | Unwanted behavior | If the target file is larger than 5,242,880 bytes, then the launcher shall end with exit code 1 and the error of 4.3 before it writes anything. |
-| FR-L17 | Ubiquitous | The launcher shall accept a target file of 0 to 5,242,880 bytes, whatever its content (GRSMD decides on it as on a drop). |
-| FR-L05 | Ubiquitous | The launcher shall take `GRSMD.html` from `-GrsmdPath` when given, else from `GRSMD.html` in the launcher's folder (PL-4). |
-| FR-L19 | Unwanted behavior | If the `GRSMD.html` of FR-L05 does not exist, then the launcher shall end with exit code 1 and the error of 4.3 that names the path it tried, before it writes anything. |
-| FR-L06 | Unwanted behavior | If `GRSMD.html` has no launch slot before its first `</head>`, then the launcher shall end with exit code 1 and the error of 4.3 before it writes anything. |
-| FR-L18 | Unwanted behavior | Where `-NoStart` is not given, if `KeepSeconds` is less than 5, then the launcher shall end with exit code 1 and the error of 4.3 before it writes anything (a browser reads the copy only after `Start-Process` returns). |
-| FR-L16 | Unwanted behavior | Where `-Browser` names a browser and `-NoStart` is not given, if that browser is not registered under `App Paths` (`msedge.exe` / `chrome.exe` / `firefox.exe`, current user first, then the machine), then the launcher shall end with exit code 1 and the error of 4.3 before it writes anything. |
-| FR-L08 | Event-driven | When the checks (FR-L03 to FR-L06, FR-L16, FR-L18, FR-L19) have passed, the launcher shall delete the copies in the temp folder whose delete time (in the name, FR-L07) has passed. |
-| FR-L20 | Unwanted behavior | If a copy of FR-L08 cannot be deleted, then the launcher shall print the warning of 4.3 and go on. |
-| FR-L27 | Event-driven | When the checks have passed, the launcher shall write the personal help (4.4) next to itself, before the sweep of FR-L08. |
-| FR-L28 | State-driven | While the personal help already holds the same text, the launcher shall leave the file as it is. |
-| FR-L29 | Unwanted behavior | If the personal help cannot be written, then the launcher shall print the warning of 4.3 and go on. |
-| FR-L07 | Ubiquitous | The launcher shall write the temporary copy into the temp folder (creating the folder when missing) as the bytes of `GRSMD.html` with the first launch slot replaced by the launch block (4.4), under the name `grsmd-launch-<delete time>-<32 hex>.html`, where the delete time is the UTC time of writing plus `KeepSeconds`, as `yyyyMMddTHHmmssZ`. |
-| FR-L09 | Optional feature | Where `-NoStart` is not given, the launcher shall open the temporary copy with the browser chosen by `-Browser` (PL-7): `Default` = the program associated with `.html`; `Edge` / `Chrome` / `Firefox` = the program of FR-L16, given the copy's `file:///` URL. |
-| FR-L23 | Event-driven | When the browser has been started, the launcher shall print the line "Opened in GRSMD" of 4.3. |
-| FR-L10 | Ubiquitous | The launcher shall put the target file's full path in the launch block (`data-path`, 4.4), for GRSMD's [Save] (main spec INV-105; PL-19, PL-22). |
-| FR-L21 | Event-driven | When the browser has been started, the launcher shall print the [Save] line of 4.3 (PL-22). |
-| FR-L22 | - | Withdrawn (PL-22): the launcher no longer sets the clipboard. |
-| FR-L12 | Optional feature | Where `-NoStart` is given, the launcher shall print the line `Temporary copy: <full path>` of 4.3 instead of starting a browser (used by the tests). |
-| FR-L26 | Ubiquitous | The launcher shall leave the clipboard unchanged (PL-22; before, only with `-NoStart`). |
-| FR-L24 | Event-driven | When the copy is written and the browser started (or, with `-NoStart`, the copy is written), the launcher shall print the waiting line of 4.3. |
-| FR-L11 | Event-driven | When the waiting line has been printed, the launcher shall wait `KeepSeconds` seconds (4.2) before it ends. |
-| FR-L15 | Ubiquitous | The launcher shall delete the temporary copy (or the part of it written) when it ends: after the wait, on an error, and on Ctrl+C (PL-13). A closed window ends the process without this (L-2). |
-| FR-L30 | Event-driven | When the launcher has deleted its own temporary copy (FR-L15: after the wait, on an error, or on Ctrl+C), it shall print the line "Deleted the temporary copy" of 4.3 (owner request 2026-10-30). |
-| FR-L31 | Event-driven | When the launcher has deleted an old copy (FR-L08), it shall print the line "Deleted an old temporary copy" of 4.3 (owner request 2026-10-30). |
-| FR-L25 | Unwanted behavior | If the temporary copy cannot be deleted at the end, then the launcher shall print the warning of 4.3. |
-| FR-L13 | Unwanted behavior | If the temporary copy cannot be written or the browser cannot be started, then the launcher shall end with exit code 1 and the error of 4.3. |
-| FR-L14 | Ubiquitous | The launcher shall carry a comment-based help (`Get-Help Open-Grsmd.ps1 -Full`) with the synopsis, every parameter, examples for a terminal and for a desktop shortcut, the [Save] and Ctrl+V tip (L-1) and the way to run a downloaded script without changing the execution policy (PL-12). |
-
-**GRSMD (receiver and build). The normative text is main spec INV-104 and INV-105; the rows here trace it.**
-
-| ID | EARS | Requirement |
-| --- | --- | --- |
-| FR-G01 | Ubiquitous | The build shall put exactly one launch slot in `<head>`. |
-| FR-G06 | Unwanted behavior | If the built page has no launch slot, more than one, or one outside `<head>`, then the build shall fail. |
-| FR-G02 | Event-driven | When the receiver starts and the page has a launch block (a `<script type="text/plain">` with the id `grsmd-launch-file` whose parent is `<head>`), the receiver shall keep the file it holds as the early input of the kind `drop`, with no file handle. |
-| FR-G03 | Event-driven | When the receiver has read the launch block, it shall remove the block from the page, whether the block was valid or not. |
-| FR-G04 | Unwanted behavior | If the launch block cannot be decoded (not Base64, an empty name, a name or a path that is not UTF-8), then the receiver shall keep no early input from it. |
-| FR-G07 | Unwanted behavior | If the launch block cannot be decoded, then the receiver shall write one warning to the console (`GRSMD: the launch file could not be read.`). |
-| FR-G05 | Event-driven | When the user drops a file or pastes text before the core runs, the receiver shall keep that input instead of the launch file (the last input wins, as now). |
-| FR-G08 | Event-driven | When the launch block has a non-empty `data-path`, the receiver shall hand its decoded full path over with the early drop. |
-| FR-G09 | Event-driven | When [Save] is pressed for a document that has a full path from the launch block and no file to write to yet, GRSMD shall put that path on the clipboard before it starts the save (main spec INV-105). |
-| FR-G10 | Optional feature | Where saving is a download (no API to write a chosen file: Firefox), GRSMD shall keep the document's full path after each save, so that each press of [Save] puts it on the clipboard (main spec INV-105 (3)). |
-
-### 2.2 Non-Functional Requirements
-
-| ID | Category | Requirement | Measured by |
+| ID | Requirement sentence | traces | Basis |
 | --- | --- | --- | --- |
-| NFR-L01 | Performance | A run with `-NoStart -KeepSeconds 0` (the PowerShell start, the checks, Base64, writing and deleting the copy) takes at most 1.0 s for a 100 KiB file and at most 2.0 s for a 5 MiB file on the reference PC, with each of the two PowerShell versions. Way of measuring: for each version and size, one run that is thrown away (PowerShell warm), then 3 runs one after another; the median of the 3 | T-L-PERF (5); measured 2026-10-30 (A.3) |
-| NFR-L02 | Privacy | The launcher contains none of the network names of CON-L1 | Static test (5) |
-| NFR-L03 | Privacy | After a run that is not stopped, the temp folder holds none of that run's copies | Script test (5) |
-| NFR-L04 | Compatibility | The launcher runs on Windows PowerShell 5.1 and PowerShell 7 (Windows 10 and 11) with the same results | Script tests run with both (5) |
-| NFR-L05 | Portability of text | The launcher file is ASCII only (no byte above 0x7E except CR and LF) | Static test (5) |
-| NFR-L06 | Size | The launch slot and its explaining comment add at most 200 bytes to the build. The gzip limit of the build (1,610 kB since the spelling checker, main spec) is unchanged | Build (`npm run build:e2e`: 1,499.78 kB gzip on 2026-10-30) |
+| FR-L01 | When the user runs the launcher with a target file, the launcher shall open the target file in GRSMD through a temporary copy (FR-L07) in the browser (FR-L09). | UC-1.OK | PL-3 |
+| FR-L02 | The launcher shall resolve the target file path literally (no wildcard expansion), starting a relative path from the current directory. | UC-1.OK | — |
+| FR-L03 | If the target file is missing or is a directory, then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ1 | — |
+| FR-L04 | If the target file is larger than the "Maximum Target Size" of the 5.1 Configuration table, then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ1 | — |
+| FR-L17 | The launcher shall accept a target file from 0 bytes up to the "Maximum Target Size" of the 5.1 Configuration table, whatever the content of the target file is (GRSMD decides on the content as on a drop). | UC-1.OK, GL-2 | — |
+| FR-L05 | The launcher shall take `GRSMD.html` from the path of `-GrsmdPath` (5.1; the default is `GRSMD.html` in the folder of the launcher). | UC-1.OK | PL-4 |
+| FR-L19 | If the `GRSMD.html` of FR-L05 is missing, then the launcher shall end with exit code 1 and the error of 5.2 that names the tried path, before the launcher writes anything. | UC-1.RJ1 | — |
+| FR-L06 | If `GRSMD.html` has no launch slot before the first `</head>`, then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ1 | ADR-L4 |
+| FR-L18 | Where the `-NoStart` switch is off, if `KeepSeconds` is less than the "Minimum KeepSeconds With a Browser" of the 5.1 Configuration table, then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ1 | Review 1 (M2) |
+| FR-L16 | Where the `-Browser` setting is `Edge`, `Chrome`, or `Firefox` and the `-NoStart` switch is off, if the named browser has no entry under `App Paths` (`msedge.exe` / `chrome.exe` / `firefox.exe`, current user first, then the machine), then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ2 | PL-7 |
+| FR-L08 | When the checks (FR-L03 to FR-L06, FR-L16, FR-L18, FR-L19) have passed, the launcher shall delete the copies in the temp folder whose delete time (in the name, FR-L07) has passed. | UC-1.OK, GL-3 | PL-13, ADR-L8 |
+| FR-L20 | If the launcher fails to delete a copy of FR-L08, then the launcher shall print the warning of 5.2 without ending the run. | UC-1.OK | — |
+| FR-L27 | When the checks have passed, the launcher shall write the personal help (5.3) next to the launcher, before the sweep of FR-L08. | UC-1.OK | PL-16, PL-17, PL-18 |
+| FR-L28 | While the personal help already holds the same text, the launcher shall keep the personal help unchanged. | UC-1.OK | PL-16, PL-17, PL-18 |
+| FR-L29 | If the launcher fails to write the personal help, then the launcher shall print the warning of 5.2 without ending the run. | UC-1.OK | PL-16, PL-17, PL-18 |
+| FR-L07 | The launcher shall write the temporary copy into the temp folder as the bytes of `GRSMD.html` with the launch block (5.3) in place of the first launch slot, under the name `grsmd-launch-<delete time>-<32 hex>.html`, where the delete time is the UTC time of writing plus `KeepSeconds`, as `yyyyMMddTHHmmssZ`. | UC-1.OK | ADR-L8 |
+| FR-L32 | While the temp folder is missing, when the checks have passed, the launcher shall create the temp folder before the launcher writes the temporary copy (FR-L07). | UC-1.OK | — |
+| FR-L09 | Where the `-NoStart` switch is off, the launcher shall open the temporary copy with the browser that `-Browser` chooses: `Default` = the program that Windows associates with `.html`; `Edge` / `Chrome` / `Firefox` = the program of FR-L16, with the `file:///` URL of the copy. | UC-1.OK | PL-7 |
+| FR-L23 | When the launcher has started the browser, the launcher shall print the line "Opened in GRSMD" of 5.2. | UC-1.OK | — |
+| FR-L10 | The launcher shall put the full path of the target file in the launch block (`data-path`, 5.3), for the [Save] of GRSMD (main spec INV-105). | UC-2.OK | PL-19, PL-22 |
+| FR-L21 | When the launcher has started the browser, the launcher shall print the [Save] line of 5.2. | UC-2.OK | PL-22 |
+| FR-L12 | Where the `-NoStart` switch is on, the launcher shall print the line `Temporary copy: <full path>` of 5.2 instead of starting a browser. | UC-1.OK | — |
+| FR-L26 | The launcher shall leave the clipboard unchanged. | GL-3 | PL-22 |
+| FR-L24 | When the launcher has written the copy and has started the browser or has printed the line of FR-L12, the launcher shall print the waiting line of 5.2. | UC-1.OK | — |
+| FR-L11 | When the launcher has printed the waiting line, the launcher shall wait `KeepSeconds` seconds (5.1) before the launcher ends. | UC-1.OK | PL-6 |
+| FR-L15 | When the launcher ends (after the wait, on an error, or on Ctrl+C), the launcher shall delete the temporary copy (or the written part of the copy) (L-2 covers a closed window). | UC-1.OK, GL-3 | PL-13 |
+| FR-L30 | When the launcher has deleted the temporary copy of the run (FR-L15: after the wait, on an error, or on Ctrl+C), the launcher shall print the line "Deleted the temporary copy" of 5.2. | UC-1.OK | Owner request 2026-10-30 |
+| FR-L31 | When the launcher has deleted an old copy (FR-L08), the launcher shall print the line "Deleted an old temporary copy" of 5.2. | UC-1.OK | Owner request 2026-10-30 |
+| FR-L25 | If the launcher fails to delete the temporary copy at the end, then the launcher shall print the warning of 5.2. | UC-1.OK | — |
+| FR-L13 | If the launcher fails to write the temporary copy or fails to start the browser, then the launcher shall end with exit code 1 and the error of 5.2. | UC-1.OK | — |
+| FR-L14 | The launcher shall carry a comment-based help (`Get-Help Open-Grsmd.ps1 -Full`) with the synopsis, every parameter, examples for a terminal and for a desktop shortcut, the [Save] and Ctrl+V tip (L-1), and the way to run a downloaded script without a change of the execution policy. | UC-1.OK | PL-12 |
+
+**GRSMD (receiver and build). The normative text is main spec INV-104 and INV-105; the rows here trace the main spec.**
+
+| ID | Requirement sentence | traces | Basis |
+| --- | --- | --- | --- |
+| FR-G01 | The build shall put exactly one launch slot in `<head>`. | UC-1.OK | ADR-L4 |
+| FR-G06 | If the built page has no launch slot, more than one launch slot, or a launch slot outside `<head>`, then the build shall fail. | UC-1.OK | ADR-L4 |
+| FR-G02 | When the receiver starts and the page has a launch block (a `<script type="text/plain">` with the id `grsmd-launch-file` whose parent is `<head>`), the receiver shall keep the file of the launch block as the early input of the kind `drop`, with no file handle. | UC-1.OK, GL-2 | ADR-L7 |
+| FR-G03 | When the receiver has read the launch block, the receiver shall remove the launch block from the page, whether the launch block was valid or not. | UC-1.OK, GL-3 | — |
+| FR-G04 | If the receiver fails to decode the launch block (not Base64, an empty name, a name or a path outside UTF-8), then the receiver shall keep no early input from the launch block. | UC-1.RJ4 | ADR-L5 |
+| FR-G07 | If the receiver fails to decode the launch block, then the receiver shall write one warning to the console (`GRSMD: the launch file could not be read.`). | UC-1.RJ4 | — |
+| FR-G05 | When the user drops a file or pastes text before the core runs, the receiver shall keep the dropped file or the pasted text instead of the launch file (the last input wins, as before). | UC-1.OK | — |
+| FR-G08 | When the launch block has a non-empty `data-path`, the receiver shall hand the decoded full path over with the early drop. | UC-2.OK | ADR-L10 |
+| FR-G09 | When the user presses [Save] for a document that has a full path from the launch block and no file to write to yet, GRSMD shall put the full path on the clipboard before GRSMD starts the save (main spec INV-105). | UC-2.OK | ADR-L10 |
+| FR-G11 | If the core refuses the early drop by the rules of a drop, then GRSMD shall show the message of the refusal (main spec INV-11, INV-18, INV-21). | UC-1.RJ3 | ADR-L7 |
+| FR-G10 | While the browser saves by download (no API to write a chosen file: Firefox), GRSMD shall keep the full path of the document after each save, so that each press of [Save] puts the full path on the clipboard (main spec INV-105 (3)). | UC-2.OK | Review 3 (P1) |
+
+### 3.2 Non-Functional Requirements
+
+| ID | Requirement sentence | traces | Basis |
+| --- | --- | --- | --- |
+| NFR-L01 | The launcher shall finish a run with `-NoStart -KeepSeconds 0` (the PowerShell start, the checks, Base64, writing and deleting the copy) on the reference PC with each of the two PowerShell versions within the "Run Time Limit, 100 KiB" of the 5.1 Configuration table for a 100 KiB file and within the "Run Time Limit, 5 MiB" for a 5 MiB file (the median of 3 runs after one warm-up run, as 6.1 describes). | UC-1.OK | — |
+| NFR-L02 | The launcher file shall contain none of the network names of CON-L1. | GL-3 | — |
+| NFR-L03 | When a run ends in any way other than a closed window (the states Done and Failed of 4.4), the launcher shall leave none of the copies of the run in the temp folder. | GL-3 | PL-13 |
+| NFR-L04 | The launcher shall run with the same results on Windows PowerShell 5.1 and on PowerShell 7 (Windows 10 and 11). | UC-1.OK | — |
+| NFR-L05 | The launcher file shall hold only the bytes 0x20 to 0x7E, TAB, LF, and CR. | UC-1.OK | — |
+| NFR-L06 | The build shall grow by at most the "Launch Slot Size Limit" of the 5.1 Configuration table for the launch slot and the explaining comment of the launch slot. | UC-1.OK | — |
+| NFR-L7 | The build with the launch slot shall stay within the "Build Gzip Limit" of the 5.1 Configuration table (the gzip limit of the main spec, unchanged by the launcher). | UC-1.OK | — |
 
 ---
 
-## 3. Architecture
+## 4. Architecture
 
-### 3.1 Architecture Concept
+### 4.1 Architecture Concept
 
 The launcher is a small imperative shell around pure helpers (functional core, imperative shell). On the GRSMD side the change sits in the receiver and the pure rules of early input; the core is unchanged. Layers use the Clean Architecture legend of the template.
+
+Overview of the approach (the decisions: 4.6):
+
+- The user keeps `GRSMD.html` (a GRSMD build) on the PC (PL-1).
+- A PowerShell script `launcher/Open-Grsmd.ps1` (PL-9) writes a temporary copy of `GRSMD.html` into the temp folder `%TEMP%\grsmd-launcher` (PL-14; it replaces the folder next to the script of PL-6, which may be synced to a cloud). In the copy, the **launch slot** (one HTML comment in `<head>`) is replaced by the **launch block**: a `<script type="text/plain">` element that holds the file's name, full path and bytes in Base64. The script opens the copy in a browser (PL-3).
+- The receiver of GRSMD (`src/js/boot.js`, main spec INV-81 (4)) reads the launch block when it starts, removes it from the page, and hands the file to the core as an early drop. The core opens it on the drop path.
+- The launch block never executes, so the CSP and its hashes stay as they are.
+- A launched document is always an early input: it opens while the rest of the page (the on-demand libraries) is still being parsed. This needs the receiver fix of main spec INV-81 (2) (2026-10-30): an element that the page adds at the end of `<body>` during parsing (Mermaid's tooltip) no longer hides a library's data block from its arrival note.
+- GRSMD's [Save] button (main spec INV-105) puts the file's full path from the block on the clipboard when it is pressed, so that the save dialog takes one paste (PL-5, PL-19 to PL-21). The script itself does not touch the clipboard (PL-22).
+- The script keeps the temp folder's full path in `grsmd-launcher-personal-help.md` next to itself, so that the user can find the folder (PL-16 to PL-18).
+- Rejected approaches and the comparison: A.5.
 
 ```mermaid
 graph RL
@@ -217,18 +321,19 @@ graph RL
     classDef framework fill:#87CEEB,stroke:#333,color:#000
 ```
 
-### 3.2 Components
+### 4.2 Components
 
 ```mermaid
 graph LR
-    User["User terminal or shortcut"]:::framework -->|"runs with a file path"| Main["Launcher main flow<br/>Open-Grsmd.ps1"]:::usecase
+    User["User terminal or shortcut"]:::framework -->|"runs with a file path"| Main["OpenFileInGrsmd<br/>Open-Grsmd.ps1 main flow"]:::usecase
     Main -->|"builds the block"| Block["Launch block rules<br/>New-LaunchBlock, Find-LaunchSlot"]:::entity
     Main -->|"reads, writes, deletes"| Fs["File system<br/>GRSMD.html, temp folder"]:::framework
     Main -->|"starts"| Browser["Browser<br/>Default, Edge, Chrome, Firefox"]:::framework
     Browser -->|"loads the copy"| Receiver["Receiver<br/>boot.js"]:::adapter
     Receiver -->|"decodes with"| Rules["Early input rules<br/>earlyInput.js readLaunchBlock"]:::entity
     Receiver -->|"early drop"| Core["GRSMD core<br/>UIController drop path"]:::usecase
-    Core -->|"[Save] puts the path"| Clip["Clipboard"]:::framework
+    Core -->|"[Save] pressed"| Save["SaveOverTargetFile<br/>UIController.saveFromButton"]:::usecase
+    Save -->|"puts the path"| Clip["Clipboard"]:::framework
     Build["Build<br/>vite.config.js launch-slot check"]:::framework -->|"puts one slot in head"| Fs
     classDef entity fill:#FF8C00,stroke:#333,color:#000
     classDef usecase fill:#FFD700,stroke:#333,color:#000
@@ -236,20 +341,21 @@ graph LR
     classDef framework fill:#87CEEB,stroke:#333,color:#000
 ```
 
-| Component | Responsibility | Purity |
-| --- | --- | --- |
-| Launch block rules (in the script) | Turn a file name and bytes into the launch block text; find the launch slot in the bytes of a build | pure |
-| Launcher main flow | Check the inputs, write the copy, start the browser, wait and delete | non-pure |
-| `readLaunchBlock` (`earlyInput.js`) | Turn a launch block element into `{name, path, bytes}` or `null` | semi-pure-immutable (reads the element) |
-| Receiver (`boot.js`) | Take the block at start, remove it, keep the file (and its full path) as the early drop | non-pure |
-| [Save] (`UIController.saveFromButton`) | Put the full path of a launched document on the clipboard before its first save, then save as Ctrl+S does (main spec INV-105) | non-pure |
-| `launchSlotError` (`vite.config.js`) | Say what is wrong with the slot in a built HTML text, or null | pure |
+| Component | Responsibility | Public interface | traces | Purity |
+| --- | --- | --- | --- | --- |
+| OpenFileInGrsmd: the launcher main flow (`Open-Grsmd.ps1`) | Check the inputs, write the copy, start the browser, wait and delete | The command line of 5.1 | UC-1 | non-pure |
+| Launch block rules (in the script) | Turn a file name and bytes into the launch block text; find the launch slot in the bytes of a build | `New-LaunchBlock(Name, FullPath, Bytes)` returns the block text; `Find-LaunchSlot(Html)` returns the byte offset of the slot inside `<head>`, or -1 | FR-L06, FR-L07, FR-L10 | pure |
+| `readLaunchBlock` (`earlyInput.js`) | Turn a launch block element into `{name, path, bytes}` or `null` | `readLaunchBlock(block)`; `isLaunchBlock(element, head)` returns a boolean | FR-G02, FR-G04, FR-G08 | semi-pure-immutable (reads the element) |
+| Receiver (`boot.js`) | Take the block at start, remove it, keep the file (and its full path) as the early drop | `takeEarlyInput()` | FR-G02, FR-G03, FR-G05, FR-G07, FR-G08 | non-pure |
+| GRSMD core (the drop path of `UIController`) | Open the early drop with every check of a drop (main spec INV-11, INV-17, INV-18, INV-21) | The drop path of the main spec | FR-G11 | non-pure |
+| SaveOverTargetFile: [Save] (`UIController.saveFromButton`) | Put the full path of a launched document on the clipboard before its first save, then save as Ctrl+S does (main spec INV-105) | `saveFromButton()` | UC-2 | non-pure |
+| `launchSlotError` (`vite.config.js`) | Say what is wrong with the slot in a built HTML text, or null | `launchSlotError(html)` returns a string or null | FR-G01, FR-G06 | pure |
 
-### 3.3 File Structure
+### 4.3 File Structure
 
 ```text
 launcher/
-  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L31)
+  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L32)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
@@ -265,22 +371,22 @@ src/__tests__/UIController.saveButton.test.js   AT-LAUNCH-37 to 39, 45, 46: [Sav
 e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44: the copy opened in a browser, [Save]
 ```
 
-### 3.4 Domain Model
+### 4.4 Domain Model
 
-**Launch block** (4.4): one element, three values.
+**Launch block** (5.3): one element, three values.
 
-| Value | Where | Type | Meaning |
-| --- | --- | --- | --- |
-| name | attribute `data-name` | Base64 of the UTF-8 bytes of the target file's name (no folder) | The file name the drop path uses (classification by extension, Save as name) |
-| path | attribute `data-path` | Base64 of the UTF-8 bytes of the target file's full path | What [Save] puts on the clipboard (FR-L10, FR-G08, FR-G09) |
-| bytes | element text | Base64 of the target file's bytes | The file's content, unchanged |
+| Value | Where | Type | Meaning | traces |
+| --- | --- | --- | --- | --- |
+| name | attribute `data-name` | Base64 of the UTF-8 bytes of the target file's name (no folder) | The file name the drop path uses (classification by extension, Save as name) | FR-G02 |
+| path | attribute `data-path` | Base64 of the UTF-8 bytes of the target file's full path | What [Save] puts on the clipboard (FR-L10, FR-G08, FR-G09) | FR-L10, FR-G08, FR-G09 |
+| bytes | element text | Base64 of the target file's bytes | The file's content, unchanged | FR-L07, FR-G02 |
 
 **Launcher run** (a straight sequence, no loops back):
 
 ```mermaid
 stateDiagram-v2
     [*] --> Checking : run
-    Checking --> Failed : file, GRSMD html, slot or browser missing, too large, KeepSeconds under 5
+    Checking --> Failed : file, GRSMD html, slot or browser missing, too large, KeepSeconds under the floor
     Checking --> Writing : inputs valid
     Writing --> Failed : cannot write
     Writing --> Starting : old copies swept, copy written
@@ -293,9 +399,23 @@ stateDiagram-v2
     Stopped --> [*] : copy left for the next sweep
 ```
 
+| State | Responsibility | traces |
+| --- | --- | --- |
+| Checking | Read every input before the launcher writes anything | FR-L03, FR-L04, FR-L06, FR-L16, FR-L18, FR-L19 |
+| Writing | Write the personal help, sweep the old copies, write the temporary copy | FR-L07, FR-L08, FR-L27, FR-L32 |
+| Starting | Start the browser, or print the path of the copy with `-NoStart` | FR-L09, FR-L12 |
+| Waiting | Wait `KeepSeconds` | FR-L11, FR-L24 |
+| Done | Delete the temporary copy and end with exit code 0 | FR-L15, FR-L30 |
+| Failed | Print the error and end with exit code 1 | FR-L13, FR-L15 |
+| Stopped | End without the deletion (a closed window); a later run sweeps the copy | FR-L08 |
+
+The launcher run is a straight sequence in one script, and the code holds no state machine for the run. The spec keeps no state transition table (5.x State Management) for the run.
+
 The receiver adds no state: the launch file is one more source of the existing early input (main spec 3.3 11-g, the row `earlyInputArrived` in `receiving`).
 
-### 3.5 Behavior
+### 4.5 Behavior
+
+traces: UC-1, UC-2
 
 ```mermaid
 sequenceDiagram
@@ -320,7 +440,7 @@ sequenceDiagram
     L->>F : after KeepSeconds delete copy
 ```
 
-### 3.6 Decisions
+### 4.6 Decisions
 
 **Compared with the smallest launcher (ADR-L0).** The smallest launcher checks the file, writes the copy, opens it and deletes it after a wait. What was added, and why:
 
@@ -333,7 +453,7 @@ sequenceDiagram
 | The sweep of old copies (FR-L08) | PL-13: a closed window leaves the document on disk | Left copies stay until the user empties the temp folder |
 | The delete time in the name (FR-L07) | Overlapping runs (ADR-L8) | A short run deletes a copy a browser has not read yet |
 | Deletion on an error and on Ctrl+C (FR-L15) | PL-13: the document stays on disk no longer than needed | A stopped run leaves the copy |
-| The 5 s floor with a browser (FR-L18) | Review 1 (M2): the browser reads the copy after `Start-Process` returns | `-KeepSeconds 0` deletes the copy before the browser reads it |
+| The floor of `KeepSeconds` with a browser (FR-L18, 5.1) | Review 1 (M2): the browser reads the copy after `Start-Process` returns | `-KeepSeconds 0` deletes the copy before the browser reads it |
 | `-NoStart` (FR-L12, FR-L26) | The tests run without a browser window | No automatic test of the copy |
 | The personal help (FR-L27 to FR-L29) | PL-16 to PL-18: the temp folder is outside the launcher's folder (PL-14); the user keeps its path where the launcher is | The user must know where `%TEMP%` is |
 
@@ -343,189 +463,76 @@ sequenceDiagram
 | ADR-L0 | Accepted | The smallest launcher that meets GL-1 to GL-3: check the file, write the copy, open it, delete it after a wait | Start from that and add only what a ruling or a failure needs (the table above) | Each added part has its reason | Session, review 1 (L12) |
 | ADR-L1 | Accepted | Pages cannot be fed from the PC without a network request or a web-reachable entry | Use `GRSMD.html` kept on the PC | OS-L3. Updates of GRSMD are the user's (download a newer build) | Owner, PL-1 |
 | ADR-L2 | Accepted | Clipboard hand-over needs a manual paste, loses the name and can stay in clipboard history | Do not use the clipboard for the content | - | Owner, PL-2 |
-| ADR-L3 | Accepted | `window.name` crosses into the next web site in Edge and Chrome when the page does not clear it (measured, A.4) | Temporary copy with a launch slot, replaced by a non-executing launch block | No new input entry, nothing left in the browser, works in every browser. Costs: L-2, L-3 | Owner, PL-3 |
+| ADR-L3 | Accepted | `window.name` crosses into the next web site in Edge and Chrome when the page does not clear it (measured, A.5) | Temporary copy with a launch slot, replaced by a non-executing launch block | No new input entry, nothing left in the browser, works in every browser. Costs: L-2, L-3 | Owner, PL-3 |
 | ADR-L4 | Accepted | The slot must be found without parsing HTML in PowerShell, and an old build must be told apart | A fixed HTML comment, checked once in `<head>` by the build | FR-L06, FR-G01. The comment never reaches the DOM's scripts | Session, under PL-3 |
 | ADR-L5 | Accepted | The content must not end the block early (`</script>`) and the bytes must survive any encoding | Base64 for the bytes and the name | Base64 has no `<`; the decoded bytes are the file's bytes (BOM and line endings kept, main spec INV-38) | Session |
-| ADR-L6 | Accepted | The copy must outlive the browser's first read, and the content must not stay on disk | Wait `KeepSeconds` (30; at least 5 with a browser) in the script, then delete in a `finally` block (also on an error and on Ctrl+C); sweep old copies before writing | L-2, L-4 | Owner, PL-6, PL-13 and PL-14 (the place) |
+| ADR-L6 | Accepted | The copy must outlive the browser's first read, and the content must not stay on disk | Wait `KeepSeconds` (the default and the floor of 5.1) in the script, then delete in a `finally` block (also on an error and on Ctrl+C); sweep old copies before writing | L-2, L-4 | Owner, PL-6, PL-13 and PL-14 (the place) |
 | ADR-L9 | Accepted | With the copies under `%TEMP%` (PL-14), the user may not find them | The launcher writes `grsmd-launcher-personal-help.md` next to itself on each run (only when its text changes): the full path, how to open it, `Get-Help`. Nothing of the opened files | L-7. Ignored by git | Owner, PL-16 to PL-18 |
 | ADR-L8 | Accepted | Runs with different `KeepSeconds` can overlap: a sweep by file age would delete the copy of a run that still waits | Each copy's name carries its own delete time; the sweep deletes only copies whose time has passed | FR-L07, FR-L08. A name without the time (not a copy) is never deleted | Session, review 1 (L1) |
-| ADR-L10 | Accepted | The save dialog cannot be opened at a path (`showSaveFilePicker` takes only a handle or a well-known folder; `suggestedName` is a name), and a path put on the clipboard at launch is lost by any later copy (the owner's manual check) | The launcher passes the full path in the block (`data-path`); GRSMD's [Save] puts it on the clipboard when it is pressed, before the first save (main spec INV-105) | The page holds the full path in memory until the first save (4.4); L-6. The launcher no longer touches the clipboard | Owner, PL-19 to PL-22 |
+| ADR-L10 | Accepted | The save dialog cannot be opened at a path (`showSaveFilePicker` takes only a handle or a well-known folder; `suggestedName` is a name), and a path put on the clipboard at launch is lost by any later copy (the owner's manual check) | The launcher passes the full path in the block (`data-path`); GRSMD's [Save] puts it on the clipboard when it is pressed, before the first save (main spec INV-105) | The page holds the full path in memory until the first save (5.3); L-6. The launcher no longer touches the clipboard | Owner, PL-19 to PL-22 |
 | ADR-L7 | Accepted | The core already opens a dropped file with all its checks | The receiver hands the launch file over as an early drop | GL-2 holds by construction. No second open path | Session |
 
 ---
 
-## 4. Specification
+## 5. Specification
 
-### 4.1 Scenarios
-
-```gherkin
-Feature: Open a file in GRSMD from PowerShell
-
-  Background:
-    Given GRSMD.html with the launch slot is next to Open-Grsmd.ps1
-
-  Rule: A valid file opens as a dropped file
-
-    Scenario: SC-L01 Open a Markdown file (traces: FR-L01, FR-L07, FR-L09, FR-G02, FR-G03)
-      Given the file note.md of 2 KB
-      When the user runs Open-Grsmd.ps1 note.md
-      Then the browser opens a temporary copy in the temp folder
-      And GRSMD shows note.md rendered as after a drop
-      And the page has no element with the id grsmd-launch-file
-      But no network request is made
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L02 Save over the file through [Save] (traces: FR-L10, FR-G08, FR-G09, L-1)
-  Given note.md is open through the launcher in Edge
-  When the user presses [Save] and pastes the clipboard into the file name with Ctrl+V
-  Then the save dialog writes to note.md after the overwrite question
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L03 The copy is removed (traces: FR-L11, FR-L15, NFR-L03)
-  Given the launcher runs with -NoStart and KeepSeconds 3
-  When it has waited 3 s and ended
-  Then the copy was there during the wait
-  And the temp folder holds no copy of that run
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L04 A left copy is swept (traces: FR-L08, FR-L20)
-  Given the temp folder holds a copy whose delete time passed 120 s ago
-  And a copy whose delete time is 10 minutes ahead (a run that still waits)
-  When the user runs the launcher
-  Then the first copy is deleted before the new copy is written
-  But the second copy stays, and so do files with other names
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L05 Errors stop before anything is written (traces: FR-L03, FR-L04, FR-L06, FR-L18, FR-L19)
-  Given one of: the file is missing, the path is a folder, the file has 5,242,881 bytes, GRSMD.html is missing, GRSMD.html has no slot, KeepSeconds is under 5 without -NoStart
-  When the user runs the launcher
-  Then it prints the error of 4.3 and ends with exit code 1
-  But it writes no temporary copy and starts no browser
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L06 A browser that is not installed (traces: FR-L16)
-  Given Firefox is not installed
-  When the user runs the launcher with -Browser Firefox
-  Then it prints "Open-Grsmd: Firefox was not found." and ends with exit code 1
-  And it writes no temporary copy
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L07 Other file kinds follow the drop rules (traces: FR-L01, FR-G02)
-  Given a file app.js and a file image.png
-  When the user opens each through the launcher
-  Then app.js is shown in the code view
-  And image.png is refused by GRSMD with its message for a file type it does not open (main spec INV-18)
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L08 A broken block is dropped (traces: FR-G03, FR-G04)
-  Given a page whose launch block text is not Base64
-  When the receiver starts
-  Then it keeps no early input and removes the block
-  And the console has one warning
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
----
-
-```gherkin
-Scenario: SC-L09 A drop before the core wins (traces: FR-G05)
-  Given a page with a valid launch block
-  When the user drops another file before the core runs
-  Then the core opens the dropped file
-```
-
-**Result:** PASS  CONDITIONAL  FAIL  SKIP
-**Remark:**
-
-### 4.2 Command Line
+### 5.1 Configuration
 
 ```text
 Open-Grsmd.ps1 [-Path] <string> [-GrsmdPath <string>] [-Browser Default|Edge|Chrome|Firefox]
                [-KeepSeconds <0..3600>] [-NoStart]
 ```
 
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `-Path` (position 0, mandatory) | string | - | The target file (FR-L02) |
-| `-GrsmdPath` | string | `GRSMD.html` in the launcher's folder | The GRSMD build to copy (FR-L05) |
-| `-Browser` | `Default`, `Edge`, `Chrome`, `Firefox` | `Default` | The browser (FR-L09) |
-| `-KeepSeconds` | int, 0 to 3600; at least 5 unless `-NoStart` (FR-L18) | 30 | The wait before the copy is deleted (FR-L11); with the time of writing, it makes the copy's delete time (FR-L07) |
-| `-NoStart` | switch | off | Do not start a browser, do not look `-Browser` up (FR-L12, FR-L16) |
+| Name | Type | Default | Range | Meaning |
+| --- | --- | --- | --- | --- |
+| `-Path` (position 0, mandatory) | string | - | - | The target file (FR-L02) |
+| `-GrsmdPath` | string | `GRSMD.html` in the launcher's folder | - | The GRSMD build to copy (FR-L05) |
+| `-Browser` | `Default`, `Edge`, `Chrome`, `Firefox` | `Default` | The four values | The browser (FR-L09) |
+| `-KeepSeconds` | int | 30 | 0 to 3600; at least the "Minimum KeepSeconds With a Browser" unless `-NoStart` (FR-L18) | The wait before the copy is deleted (FR-L11); with the time of writing, it makes the copy's delete time (FR-L07) |
+| `-NoStart` | switch | off | on, off | Do not start a browser, do not look `-Browser` up (FR-L12, FR-L16) |
+| Maximum Target Size | bytes | 5,242,880 (5 MiB; main spec CON-08, `CONFIG.fileDrop.maxBytes`) | Fixed | The largest target file (FR-L04, FR-L17, CON-L7) |
+| Minimum KeepSeconds With a Browser | seconds | 5 | Fixed | The floor of `-KeepSeconds` when a browser starts (FR-L18) |
+| Run Time Limit, 100 KiB | seconds | 1.0 | Fixed | The longest run for a 100 KiB file (NFR-L01) |
+| Run Time Limit, 5 MiB | seconds | 2.0 | Fixed | The longest run for a 5 MiB file (NFR-L01) |
+| Launch Slot Size Limit | bytes | 200 | Fixed | The largest growth of the build for the launch slot and the explaining comment (NFR-L06) |
+| Build Gzip Limit | kB | The gzip limit of the build in the main spec (since the spelling checker) | Fixed | The largest gzip size of the build (NFR-L7) |
 
-Exit codes: 0 = done; 1 = any error of 4.3.
+Exit codes: 0 = done; 1 = any error of 5.2.
 
-### 4.3 Messages
+### 5.2 UI Elements Map
 
-The launcher's own words are English ASCII. A `<reason>` is the system's message, in the language of Windows. Normal lines go to the output stream. Warnings go to the warning stream (PowerShell shows them with its own word for "WARNING", in the language of Windows, and may wrap a long line) and the run goes on. Errors are written as one line to the standard error of the process (`[Console]::Error`, not the PowerShell error stream: `$Error` does not get them) and the run ends with exit code 1.
+The launcher's own words are English ASCII. A `<reason>` is the system's message, in the language of Windows. Normal lines go to the output stream. Warnings go to the warning stream (PowerShell shows them with its own word for "WARNING", in the language of Windows, and may wrap a long line) and the run goes on. Errors are written as one line to the standard error of the process (`[Console]::Error`, not the PowerShell error stream: `$Error` does not get them) and the run ends with exit code 1. The rows hold messages only, so the column of the ruling record stays empty.
 
-| Case | Message |
-| --- | --- |
-| Opened (FR-L23) | `Opened in GRSMD: <full path of the target file>` |
-| Save tip (FR-L21) | `To save over the file, press [Save] in GRSMD and paste the path with Ctrl+V as the file name.` |
-| No start (FR-L12) | `Temporary copy: <full path of the copy>` |
-| Waiting (FR-L24) | `The temporary copy is deleted in <n> s (Ctrl+C deletes it now).` |
-| Copy deleted (FR-L30) | `Deleted the temporary copy: <full path of the copy>` (written straight to the console, so that it shows after Ctrl+C too) |
-| Old copy deleted (FR-L31) | `Deleted an old temporary copy: <full path of the copy>` |
-| Old copy kept (FR-L20, warning) | `Could not delete an old temporary copy: <path>` |
-| Copy kept (FR-L25, warning) | `Could not delete the temporary copy: <path>` |
-| Personal help not written (FR-L29, warning) | `Could not write <path of the personal help>: <reason>` |
-| File missing (FR-L03) | `Open-Grsmd: File not found: <path>` |
-| Folder (FR-L03) | `Open-Grsmd: Not a file: <path>` |
-| Too large (FR-L04) | `Open-Grsmd: The file is larger than 5 MB (<n> bytes): <path>` |
-| Unreadable target | `Open-Grsmd: Cannot read <path>: <reason>` |
-| No GRSMD.html (FR-L19) | `Open-Grsmd: GRSMD.html not found: <path>. Put GRSMD.html next to this script or pass -GrsmdPath.` |
-| KeepSeconds too short (FR-L18) | `Open-Grsmd: -KeepSeconds must be 5 or more when a browser is started (0 to 4 only with -NoStart).` |
-| No slot (FR-L06) | `Open-Grsmd: <path> has no launch slot. Use a newer GRSMD.html.` |
-| Cannot write (FR-L13) | `Open-Grsmd: Cannot write the temporary copy in <folder>: <reason>` |
-| Browser missing (FR-L16) | `Open-Grsmd: <Edge or Chrome or Firefox> was not found.` |
-| Browser failed (FR-L13) | `Open-Grsmd: Cannot start the browser: <reason>` |
-| Receiver warning (FR-G07) | `GRSMD: the launch file could not be read.` (console, in GRSMD) |
+| Wording ID | Screen | Part | Name (`text`) | Ruling Record or Provisional Mark | traces |
+| --- | --- | --- | --- | --- | --- |
+| LMSG-1 | Terminal | Output stream | `Opened in GRSMD: <full path of the target file>` |  | FR-L23 |
+| LMSG-2 | Terminal | Output stream | `To save over the file, press [Save] in GRSMD and paste the path with Ctrl+V as the file name.` |  | FR-L21 |
+| LMSG-3 | Terminal | Output stream | `Temporary copy: <full path of the copy>` |  | FR-L12 |
+| LMSG-4 | Terminal | Output stream | `The temporary copy is deleted in <n> s (Ctrl+C deletes it now).` |  | FR-L24 |
+| LMSG-5 | Terminal | Console, written directly (shows after Ctrl+C too) | `Deleted the temporary copy: <full path of the copy>` |  | FR-L30 |
+| LMSG-6 | Terminal | Output stream | `Deleted an old temporary copy: <full path of the copy>` |  | FR-L31 |
+| LMSG-7 | Terminal | Warning stream | `Could not delete an old temporary copy: <path>` |  | FR-L20 |
+| LMSG-8 | Terminal | Warning stream | `Could not delete the temporary copy: <path>` |  | FR-L25 |
+| LMSG-9 | Terminal | Warning stream | `Could not write <path of the personal help>: <reason>` |  | FR-L29 |
+| LMSG-10 | Terminal | Standard error | `Open-Grsmd: File not found: <path>` |  | FR-L03 |
+| LMSG-11 | Terminal | Standard error | `Open-Grsmd: Not a file: <path>` |  | FR-L03 |
+| LMSG-12 | Terminal | Standard error | `Open-Grsmd: The file is larger than 5 MB (<n> bytes): <path>` |  | FR-L04 |
+| LMSG-13 | Terminal | Standard error | `Open-Grsmd: Cannot read <path>: <reason>` |  | UC-1 |
+| LMSG-14 | Terminal | Standard error | `Open-Grsmd: GRSMD.html not found: <path>. Put GRSMD.html next to this script or pass -GrsmdPath.` |  | FR-L19 |
+| LMSG-15 | Terminal | Standard error | `Open-Grsmd: -KeepSeconds must be 5 or more when a browser is started (0 to 4 only with -NoStart).` |  | FR-L18 |
+| LMSG-16 | Terminal | Standard error | `Open-Grsmd: <path> has no launch slot. Use a newer GRSMD.html.` |  | FR-L06 |
+| LMSG-17 | Terminal | Standard error | `Open-Grsmd: Cannot write the temporary copy in <folder>: <reason>` |  | FR-L13 |
+| LMSG-18 | Terminal | Standard error | `Open-Grsmd: <Edge or Chrome or Firefox> was not found.` |  | FR-L16 |
+| LMSG-19 | Terminal | Standard error | `Open-Grsmd: Cannot start the browser: <reason>` |  | FR-L13 |
+| LMSG-20 | Browser | Console of GRSMD | `GRSMD: the launch file could not be read.` |  | FR-G07 |
 
-### 4.4 Data Formats
+### 5.3 Data Schema
+
+| Format | Where | traces |
+| --- | --- | --- |
+| Launch slot | The build, once, inside `<head>` | FR-G01, FR-G06, FR-L06 |
+| Launch block | The temporary copy, in place of the launch slot | FR-L07, FR-L10, FR-G02, FR-G04, FR-G08 |
+| Personal help | `grsmd-launcher-personal-help.md` next to the launcher | FR-L27 |
 
 **Launch slot** (in the build, once, inside `<head>`):
 
@@ -554,62 +561,158 @@ To open it, paste the path into the address bar of File Explorer.
 How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 ```
 
-### 4.5 Error Handling
+### 5.4 Error Handling
 
-| Error | Detected by | Action | Copy written? |
-| --- | --- | --- | --- |
-| Target missing, folder, too large, unreadable | Launcher, Checking | Message, exit 1 | No |
-| GRSMD.html missing or no slot | Launcher, Checking | Message, exit 1 | No |
-| Named browser not registered | Launcher, Checking | Message, exit 1 | No |
-| `KeepSeconds` under 5 with a browser | Launcher, Checking | Message, exit 1 | No |
-| Temp folder not writable (or a file named `grsmd-launcher` in its place) | Launcher, Writing | Message, exit 1 | No (partial file deleted) |
-| Old copy cannot be deleted | Launcher, Writing | Warning, go on | - |
-| Browser start fails | Launcher, Starting | Delete the copy, message, exit 1 | Deleted |
-| Ctrl+C while waiting | Launcher, Waiting | Delete the copy at once | Deleted |
-| Window closed while waiting | - (the process is ended) | The next run sweeps the copy (FR-L08) | Left (L-2) |
-| Block not decodable | Receiver | Remove block, console warning, start empty | - |
-| File too large, of a type GRSMD does not open, holding U+0000, unsaved changes | GRSMD core (drop path) | As for a drop (main spec INV-11, INV-18, INV-21) | - |
+| Error | Detected by | Action | Copy written? | traces |
+| --- | --- | --- | --- | --- |
+| Target missing, folder, too large, unreadable | Launcher, Checking | Message, exit 1 | No | FR-L03, FR-L04 |
+| GRSMD.html missing or no slot | Launcher, Checking | Message, exit 1 | No | FR-L06, FR-L19 |
+| Named browser not registered | Launcher, Checking | Message, exit 1 | No | FR-L16 |
+| `KeepSeconds` under the "Minimum KeepSeconds With a Browser" (5.1) with a browser | Launcher, Checking | Message, exit 1 | No | FR-L18 |
+| Temp folder not writable (or a file named `grsmd-launcher` in its place) | Launcher, Writing | Message, exit 1 | No (partial file deleted) | FR-L13, FR-L15 |
+| Old copy cannot be deleted | Launcher, Writing | Warning, go on | - | FR-L20 |
+| Browser start fails | Launcher, Starting | Delete the copy, message, exit 1 | Deleted | FR-L13, FR-L15 |
+| Ctrl+C while waiting | Launcher, Waiting | Delete the copy at once | Deleted | FR-L15 |
+| Window closed while waiting | - (the process is ended) | The next run sweeps the copy (FR-L08) | Left (L-2) | FR-L08 |
+| Block not decodable | Receiver | Remove block, console warning, start empty | - | FR-G03, FR-G04, FR-G07 |
+| File too large, of a type GRSMD does not open, holding U+0000, unsaved changes | GRSMD core (drop path) | As for a drop (main spec INV-11, INV-18, INV-21) | - | UC-1, FR-G11 |
 
 ---
 
-## 5. Test Strategy
+## 6. Test
 
-| Test level | Target | Policy | Tool | IDs | Pass criteria |
+### 6.1 Test Strategy
+
+| Test Level | Target | Policy | Tool / Framework | Pass Criteria | IDs |
 | --- | --- | --- | --- | --- | --- |
-| Unit | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08) | Vitest (`npm test`, `src/__tests__/launchBlock.test.js`) | AT-LAUNCH-20 to 32, 36 | All pass |
-| Unit | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts its path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.js`) | AT-LAUNCH-37 to 39, 45, 46 | All pass |
-| Static | The launcher file | ASCII only (NFR-L05); none of the network names of CON-L1 (NFR-L02); the help of FR-L14; the same slot, block id and size limit as the build, the receiver and `CONFIG` (DRY across the two languages); git ignores the personal help and `launcher/GRSMD.html` (L-7); the copy prefix written once, the sweep's name pattern made from it; no clipboard command and the [Save] line (FR-L21, FR-L26) | Vitest (`src/__tests__/launcher.test.js`) | AT-LAUNCH-01 to 04, 34, 35, 43 | All pass |
-| Script (integration) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets `TEMP` and `TMP` of its own (the real temp folder is never touched). Checks: the copy is the build with the slot replaced, its name carries the delete time, and its block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the copy is kept for `KeepSeconds` and then deleted, with the line of FR-L30 (SC-L03); the sweep by delete time, its line (FR-L31) and its warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); each error of SC-L05 with its exact message, exit code 1 and no temp folder; a copy that cannot be written (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox is not registered (skipped otherwise). The personal help: its exact text (and nothing of the opened file), left as it is when unchanged, a warning when it cannot be written, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check was seen to fail on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.js`) | AT-LAUNCH-05 to 19, 33 | All pass on both PowerShell versions |
-| Build | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06) | `npm run build`, `npm run build:e2e` | (the build itself) | The build passes |
-| E2E | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open it by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message; [Save] on a launched file puts its full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | AT-LAUNCH-40 to 42, 44 | All pass |
-| Performance (T-L-PERF) | NFR-L01 | The way of NFR-L01 (one run thrown away, then the median of 3), for 100 KiB and 5 MiB files, with both PowerShell versions, on the reference PC | Manual with `Measure-Command` | T-L-PERF | Within NFR-L01 (A.3) |
-| Manual | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait | By the owner on the reference PC: PRT-AM01 to AM04 of the pre-release test spec (= M-L1 to M-L4) | - | M-L1 to M-L4 | All pass |
+| Use case test | All marks in Chapter 2 | The scenarios of 6.2. The rows below run SC-L01 and SC-L03 to SC-L09; the owner checks SC-L02 (`@manual`) | Vitest, Playwright, the owner | All scenarios passed | SC-L01 to SC-L09 |
+| Unit test | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08) | Vitest (`npm test`, `src/__tests__/launchBlock.test.js`) | All pass | AT-LAUNCH-20 to 32, 36 |
+| Unit test | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts its path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.js`) | All pass | AT-LAUNCH-37 to 39, 45, 46 |
+| Static test | The launcher file | ASCII only (NFR-L05); none of the network names of CON-L1 (NFR-L02); the help of FR-L14; the same slot, block id and size limit as the build, the receiver and `CONFIG` (DRY across the two languages); git ignores the personal help and `launcher/GRSMD.html` (L-7); the copy prefix written once, the sweep's name pattern made from it; no clipboard command and the [Save] line (FR-L21, FR-L26) | Vitest (`src/__tests__/launcher.test.js`) | All pass | AT-LAUNCH-01 to 04, 34, 35, 43 |
+| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets `TEMP` and `TMP` of its own (the real temp folder is never touched). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, its name carries the delete time, and its block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the copy is kept for `KeepSeconds` and then deleted, with the line of FR-L30 (SC-L03); the sweep by delete time, its line (FR-L31) and its warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); each error of SC-L05 with its exact message, exit code 1 and no temp folder; a copy that cannot be written (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox is not registered (skipped otherwise). The personal help: its exact text (and nothing of the opened file), left as it is when unchanged, a warning when it cannot be written, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check was seen to fail on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.js`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33 |
+| Build test | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06); the gzip limit (NFR-L7) | `npm run build`, `npm run build:e2e` | The build passes | (the build itself) |
+| E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open it by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts its full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44 |
+| Performance test (T-L-PERF) | NFR-L01 | For each PowerShell version and each size (100 KiB and 5 MiB), one run that is thrown away (PowerShell warm), then 3 runs one after another; the median of the 3, on the reference PC | Manual with `Measure-Command` | Within NFR-L01 (the measured values up to version 0.8: the earlier changelog, versions 0.1 and 0.2) | T-L-PERF |
+| Manual test (`@manual`) | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait | By the owner on the reference PC: PRT-AM01 to AM04 of the pre-release test spec (= M-L1 to M-L4) | - | All pass | M-L1 to M-L4 |
 
-## 6. Design Principles Compliance
+**Test record:** The project writes the results of the tests before a release in `test-records/<version>/` (JGQA question V5 = a). The results up to version 0.8 of this spec stay in the earlier changelog ([grsmd_launcher_spec_changelog_anms034_en.md](grsmd_launcher_spec_changelog_anms034_en.md)).
 
-| Category | Identifier | Review result |
-| --- | --- | --- |
-| Naming | Naming | Terms of 1.8 are used in code and messages (`launch slot`, `launch block`, `temporary copy`). PowerShell functions use approved verbs |
-| Dependencies | Dependency Direction | The launcher depends only on the build's contract (the slot, 4.4). The receiver depends on the pure rules in `earlyInput.js`, as for drops and pastes |
-| Dependencies | SDP | The contract (4.4) is the most stable part; both the launcher and the receiver depend on it |
-| Simplicity | KISS | No server, no protocol, no new class: one comment, one block, one early drop |
-| Simplicity | YAGNI | No Explorer integration, no multi-file, no Release asset (1.5). Every part added to the smallest launcher has its reason (3.6, ADR-L0) |
-| Simplicity | DRY | One open path in GRSMD (the drop path, ADR-L7). The block id lives in one constant (`earlyInput.js`), the slot in one (`vite.config.js`), the size limit in `CONFIG.fileDrop.maxBytes`; the launcher's copies of the three are checked by AT-LAUNCH-04 |
-| Separation | SoC / SRP | Launcher: hand the file over. Receiver: keep the early input. Core: open it |
-| Separation | SLAP | The launcher's main flow calls one helper per step of 3.4 |
-| SOLID | OCP / LSP / ISP / DIP | Not applicable: no classes or interfaces are added |
-| Coupling | LoD | The receiver reads only its own block element |
-| Coupling | CQS | `readLaunchBlock` only reads; the receiver removes the block in a separate step |
-| Readability | POLA / PIE | The launcher's messages say what happened and what to do next (4.3) |
-| Testability | Testability | `-NoStart` exercises everything but the browser start; the pure parts are tested alone |
-| Purity | Pure / Semi-pure / Non-pure | 3.2 classifies every part; side effects are at the edges |
-| Structure | Collect-Process Separation | The launcher collects all inputs (Checking) before it writes anything |
-| State Transitions | State Transition | 3.4: a straight sequence; the receiver adds no state |
-| Concurrency | Concurrency Safety | Each run has its own random copy name, and each name carries its own delete time: the sweep deletes only copies whose time has passed, so a run with a short wait never deletes the copy of a run that still waits (ADR-L8) |
-| Error Handling | Error Propagation | Every failure ends with a message and exit 1 (4.5); the receiver warns instead of failing silently |
-| Resource Mgmt | Resource Lifecycle | The copy is created and deleted by the same run (FR-L15), or swept by a later run after its delete time (FR-L08) |
-| Immutability | Immutability | The target file and `GRSMD.html` are only read |
-| Efficiency | Resource Efficiency | One 4.3 MB copy per run, deleted after `KeepSeconds` |
+### 6.2 Use Case Tests
+
+```gherkin
+Feature: UC-1 Open a file in GRSMD
+
+  @UC-1.OK @FR-L01 @FR-L07 @FR-L09 @FR-G02 @FR-G03
+  Scenario: SC-L01 Open a Markdown file
+    Given GRSMD.html with the launch slot is next to Open-Grsmd.ps1
+    And the user has the file note.md of 2 KB
+    When the user runs Open-Grsmd.ps1 note.md
+    Then the browser opens a temporary copy in the temp folder
+    And GRSMD shows note.md rendered as after a drop
+    And the page has no element with the id grsmd-launch-file
+    But the system makes no network request
+
+  @UC-1.OK @FR-L11 @FR-L15 @NFR-L03
+  Scenario: SC-L03 The copy is removed
+    Given the launcher runs with -NoStart and KeepSeconds 3
+    When the launcher has waited 3 s and has ended
+    Then the copy was there during the wait
+    And the temp folder holds no copy of the run
+
+  @UC-1.OK @FR-L08 @FR-L20
+  Scenario: SC-L04 A left copy is swept
+    Given the temp folder holds a copy whose delete time passed 120 s ago
+    And the temp folder holds a copy whose delete time is 10 minutes ahead (a run that still waits)
+    When the user runs the launcher
+    Then the launcher deletes the first copy before the launcher writes the new copy
+    But the second copy stays, and so do files with other names
+
+  @UC-1.RJ1 @FR-L03 @FR-L04 @FR-L06 @FR-L18 @FR-L19
+  Scenario: SC-L05 Errors stop before anything is written
+    Given the run has one of the rejected inputs: the file is missing, the path is a folder, the file has 5,242,881 bytes, GRSMD.html is missing, GRSMD.html has no slot, KeepSeconds is under 5 without -NoStart
+    When the user runs the launcher
+    Then the launcher prints the error of 5.2 and ends with exit code 1
+    But the launcher writes no temporary copy and starts no browser
+
+  @UC-1.RJ2 @FR-L16
+  Scenario: SC-L06 A browser that is not installed
+    Given Firefox is not installed
+    When the user runs the launcher with -Browser Firefox
+    Then the launcher prints "Open-Grsmd: Firefox was not found." and ends with exit code 1
+    And the launcher writes no temporary copy
+
+  @UC-1.OK @UC-1.RJ3 @FR-L01 @FR-G02 @FR-G11
+  Scenario: SC-L07 Other file kinds follow the drop rules
+    Given the user has a file app.js and a file image.png
+    When the user opens each through the launcher
+    Then GRSMD shows app.js in the code view
+    And GRSMD refuses image.png with the message for a file type that GRSMD does not open (main spec INV-18)
+
+  @UC-1.RJ4 @FR-G03 @FR-G04
+  Scenario: SC-L08 A broken block is dropped
+    Given a page holds a launch block whose text is not Base64
+    When the receiver starts
+    Then the receiver keeps no early input and removes the block
+    And the console has one warning
+
+  @UC-1.OK @FR-G05
+  Scenario: SC-L09 A drop before the core wins
+    Given a page holds a valid launch block
+    When the user drops another file before the core runs
+    Then the core opens the dropped file
+```
+
+```gherkin
+Feature: UC-2 Save the document over the target file
+
+  @UC-2.OK @FR-L10 @FR-G08 @FR-G09 @manual
+  Scenario: SC-L02 Save over the file through [Save]
+    Given note.md is open through the launcher in Edge
+    When the user presses [Save] and pastes the clipboard into the file name with Ctrl+V
+    Then the save dialog writes to note.md after the overwrite question
+```
+
+---
+
+## 7. Design Principles Compliance
+
+| Category | Identifier | Full Name | Review Perspective | Target | Verdict | Evidence |
+| -------- | -------------------- | ------------------------------------- | -------------------------------------------------------------------------- | ---- | ---- | ---- |
+| Names and Values | NEIM | Name Explaining Its Meaning | Can a reader tell the meaning, function, and responsibility of the target from the name? Does the name match a term of the Glossary (1.11)? (A place which looks up the source of names by a wording ID needs no meaning in the ID.) | Both |  |  |
+| Names and Values | OKPN | One Kind Per Name | Does one name (example: variable, argument, key, API field) take values of only one kind? | Both |  |  |
+| Names and Values | OMPV | One Meaning Per Value | Does one value carry only one meaning (example: no extra meaning on -1 or an empty string)? | Both |  |  |
+| Names and Values | Null Trap | — | Does the design define the handling of an omitted value and the handling of null? | Design |  |  |
+| Naming | NDD | Naming Driven Development | Does each name come only from how well the name fits what the name refers to? | Both |  |  |
+| Dependencies | Dependency Direction | — | Does the dependency direction follow the architecture layers of 4.1? | Both |  |  |
+| Dependencies | SDP | Stable Dependencies Principle | Does each module depend on modules more stable (lower change frequency) than the depending module? | Both |  |  |
+| Simplicity | KISS | Keep It Simple, Stupid | Does the design choose the simplest working solution? | Design |  |  |
+| Simplicity | YAGNI | You Aren't Gonna Need It | Does the code leave out features with no current need, and does the design avoid over-engineering? | Both |  |  |
+| Simplicity | Minimal Comparison | — | Does ADR-0 in 4.6 compare the design against the minimum configuration and give the reason for each addition? | Design |  |  |
+| Simplicity | Design Patterns | — | Does the design use a pattern only when meeting a requirement needs the pattern, with no sign of overuse? | Design |  |  |
+| Simplicity | DRY | Don't Repeat Yourself | Are code, logic, and definitions free of duplication? | Both |  |  |
+| Separation | SoC | Separation of Concerns | Does the design keep UI, business rules, and data access in separate elements? | Design |  |  |
+| Separation | SRP | Single Responsibility Principle | Does each class or module have a single responsibility? | Both |  |  |
+| Separation | SLAP | Single Level of Abstraction Principle | Does each function keep one level of abstraction? | Code |  |  |
+| SOLID | OCP | Open-Closed Principle | Is each module open for extension and closed for modification? | Both |  |  |
+| SOLID | LSP | Liskov Substitution Principle | Does the program still work correctly when a child class replaces the parent class? | Code |  |  |
+| SOLID | ISP | Interface Segregation Principle | Does each interface hold only the methods which the users of the interface need? | Both |  |  |
+| SOLID | DIP | Dependency Inversion Principle | Does the code depend on abstractions rather than concretions? | Code |  |  |
+| Coupling | LoD | Law of Demeter | Does the code use only direct collaborators, without reaching into the internal structure of objects? | Code |  |  |
+| Coupling | CQS | Command-Query Separation | Does the code separate commands from queries? | Code |  |  |
+| Readability | POLA | Principle of Least Astonishment | Does the code behave as the reader expects? | Code |  |  |
+| Readability | PIE | Program Intently and Expressively | Does the code convey the intent clearly? | Code |  |  |
+| Testing | Testability | — | Does the design make unit testing easy? Can a test inject mocks and stubs easily? | Both |  |  |
+| Purity | Pure / Semi-pure-immutable / Semi-pure-mutable / Non-pure | — | Does each function belong to exactly one category: pure, semi-pure-immutable, semi-pure-mutable, or non-pure? Does the code push side effects and external reads outward (functional core / imperative shell)? | Code |  |  |
+| Structure | Collect-Process Separation | Collect, then Process | Within a function or class, does input collection (all reads) finish before processing (transformation), keeping results independent of timing? | Code |  |  |
+| State Transition | State Transition | — | Does the code separate getting the transition condition from executing the transition? | Code |  |  |
+| State Transition | State Machine | — | Does each state machine pair a diagram with a state transition table, name the definition apart from the current state, fire at most one transition per event (except when several state machines share the event and the result is the same in any order), and define the transitions on a fault? | Both |  |  |
+| Concurrency | Concurrency Safety | — | Is the code free of deadlocks, race conditions, and glitches? | Code |  |  |
+| Errors | Error Propagation | — | Does the code propagate and handle errors instead of swallowing errors? | Code |  |  |
+| Resource Management | Resource Lifecycle | — | Does each acquisition of a resource (example: connection, file, memory) pair with a release? | Code |  |  |
+| Immutability | Immutability | — | Does the code keep each value immutable when the value needs no change? | Code |  |  |
+| Data | Compatibility | — | Does each format to store or exchange carry a version and separate compatible changes from incompatible changes? | Both |  |  |
+| Security | Least Privilege | Principle of Least Privilege | Does each process run with only the minimum privileges the process needs? | Both |  |  |
+| Resource Efficiency | Resource Efficiency | — | Does resource use (example: CPU load, memory use, storage wear) stay within the values of the Chapter 3 non-functional requirements? | Code |  |  |
 
 ---
 
@@ -617,29 +720,60 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 
 ### A.1 References
 
-1. GoodRelax/gr-sw-maker, `process-rules/spec-template-en.md`, commit `b723439` (2026-10-24)
-2. GoodRelax/gr-sw-maker, `process-rules/review-standards-en.md`, commit `b723439` (2026-10-24)
-3. [grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md): INV-81 (receiver), INV-104 (launch block), INV-105 ([Save]), CON-03, CON-08, INV-20
+1. GoodRelax/gr-sw-maker, `process-rules/spec-template-en.md`, ANMS v0.36, commit `d4ae5fd` (the `main` of 2026-12-14)
+2. GoodRelax/gr-sw-maker, `process-rules/review-standards-en.md`, applied through [grsmd_review_standards_ja.md](grsmd_review_standards_ja.md). When the spec was reviewed, the spec pinned the Japanese text at `63e6fdc` in [upstream_review_standards_ja.md](upstream_review_standards_ja.md) and the English row names at `b723439`; from 2026-11-15 the spec pinned both at `7015aa4`; since 2026-12-14 the spec pins both at `93c36d6`, upstream version `20261213T150146Z`
+3. [grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md) (the main spec; the GRSMD side of the launcher is INV-104 and INV-105 there): INV-81 (receiver), INV-104 (launch block), INV-105 ([Save]), CON-03, CON-08, INV-20
 4. RFC 4648, The Base16, Base32, and Base64 Data Encodings
 
 ### A.2 Licenses
 
 No dependency is added. The launcher is part of this repository (MIT, `LICENSE`).
 
-### A.3 Changelog
+### A.3 Open Items
 
-| Version | Date | Change |
-| --- | --- | --- |
-| 0.1 | 2026-10-30 | First draft (rulings PL-1 to PL-13). T-L-PERF measured on the reference PC (`-NoStart -KeepSeconds 0`, median of 3): Windows PowerShell 5.1: 100 KiB 413 ms, 5 MiB 450 ms; PowerShell 7.6.9: 100 KiB 777 ms, 5 MiB 1,217 ms (the PowerShell start alone: 266 to 425 ms) |
-| 0.2 | 2026-10-30 | Review 1 (M2, L1 to L4, L8 to L15): at least 5 s with a browser (FR-L18); the delete time in the copy's name and the sweep by it (FR-L07, FR-L08, ADR-L8); one response per requirement (new FR-L15 to FR-L26, FR-G06, FR-G07); the browser is looked up only without `-NoStart` (FR-L16); 4.3 on the standard error and the language of `<reason>`; the comparison with the smallest launcher (3.6, ADR-L0); the way of measuring NFR-L01. T-L-PERF measured again that way (one run thrown away, then the median of 3; output/e2e build, 2026-10-30): Windows PowerShell 5.1: 100 KiB 335 ms, 5 MiB 383 ms; PowerShell 7.6.9: 100 KiB 915 ms, 5 MiB 1,206 ms (all within NFR-L01; PowerShell 7 at 100 KiB is near its 1.0 s line). |
-| 0.3 | 2026-10-30 | Owner rulings PL-14 (the temp folder moves to `%TEMP%\grsmd-launcher`, outside synced folders; review 1, M1) and PL-15 (no launcher text in GRSMD's own help: OS-L7). |
-| 0.4 | 2026-10-30 | Owner rulings PL-16 to PL-18: the personal help `grsmd-launcher-personal-help.md` (FR-L27 to FR-L29, 4.4, ADR-L9, L-7) |
-| 0.5 | 2026-10-30 | Review 2 (N3 to N5): FR-L28 is State-driven; 3.3 names FR-L01 to FR-L29; ADR-L0 points to the table above; the sweep's name pattern is made from the copy prefix (AT-LAUNCH-35) |
-| 0.6 | 2026-10-30 | Owner request after the manual check ("消したら消したメッセージ出せよ。"): the launcher tells each deletion (FR-L30, FR-L31, 4.3) |
-| 0.7 | 2026-10-30 | Owner rulings PL-19 to PL-23 (the save-path Q&A sheet; PL-23: the [Save] line in GRSMD's help, without the launcher's name, OS-L7): the full path goes in the block (`data-path`, FR-L10, FR-G08, 4.4); GRSMD's [Save] puts it on the clipboard (main spec INV-105, ADR-L10); the launcher no longer touches the clipboard (FR-L21, FR-L26, FR-L22 withdrawn, L-1, L-6, 4.3). Review 3 (P1): where saving is a download, [Save] puts the path on the clipboard at each press, with its own tooltip (FR-G08, L-1, AT-LAUNCH-45, 46) |
-| 0.8 | 2026-10-31 | Review 4 (Q1): FR-G08 had three responses; split into FR-G08 (the receiver hands the path over), FR-G09 ([Save] puts it on the clipboard before the first save) and FR-G10 (where saving is a download, at each press), one response per row. FR-G09 and FR-G10 were unused. The references follow (3.3, 3.4, 3.6, 4.1 SC-L02, 4.4, 5) |
+| ID | Undecided point | Places searched | Decider | Provisional handling (first candidate and reasons) | Tests to fix on reversal |
+| --- | --- | --- | --- | --- | --- |
+| OPI-1 | The wording of the Chapter 1 line of reasoning (PUR-1, ISS-1, CH-1 to CH-4) and of the intents of UC-1 and UC-2, and a form of GL-4 that an observation can judge. The AI drafted the sentences in the move to ANMS v0.36 from the earlier text (the earlier 1.1 to 1.3 and the earlier Chapter 2). The earlier CH-1 to CH-3 held facts; the facts moved word for word to AN-1 to AN-3, and CH-1 to CH-3 now hold the matching Challenges on the same topics | This spec (version 0.8), the main spec (SC-29, INV-104, INV-105), the rulings PL-1 to PL-23 as this spec cites the rulings, JGQA question V8 | Owner | The drafted sentences. The Goals keep the meaning of the earlier text (GL-2 now in the active voice), and GL-4 keeps the earlier words "few steps" | None |
+| OPI-3 | The ruling records of the 20 rows of the glossary (1.11). ANMS asks a ruling record on every row of a glossary kept only as a table, and allows a provisional name only in a machine-readable source of names | This spec, JGQA question V6 (the owner confirms the 57 terms of the main spec in one GQA when the project makes the JSON, and keeps the provisional terms until then) | Owner | The terms stay as written. The 20 rows join the one GQA of JGQA question V6 | None |
 
-### A.4 Hand-over Approaches Compared (PL-2, PL-3)
+### A.4 ID Registry
+
+| prefix | standsFor | meaning | section |
+| --- | --- | --- | --- |
+| BG | Background | A fact of the domain | 1.1 |
+| PUR | Purpose | A reason for the project | 1.2 |
+| AN | Analysis | An observation that leads to the Issues | 1.3 |
+| ISS | Issue | The question worth answering | 1.4 |
+| CH | Challenge | What to take on for the Issue | 1.5 |
+| GL | Goal | The state after the Challenge | 1.6 |
+| APR | Approach | A choice that affects the whole launcher | 1.7 |
+| SC-L | Scope, Launcher | An in-scope item (one digit: SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L09) | 1.8, 6.2 |
+| OS-L | Out of Scope, Launcher | An out-of-scope item | 1.8 |
+| CON-L | Constraint, Launcher | A constraint | 1.9 |
+| L | Limitation | A limitation | 1.10 |
+| NTN | Notation | A notation rule | 1.12 |
+| UC | Use Case | A use case | 2.1 |
+| UCF | Use Case Flow | A flow of linked use cases | 2.2 |
+| FR-L | Functional Requirement, Launcher | A functional requirement of the launcher | 3.1 |
+| FR-G | Functional Requirement, GRSMD | A functional requirement of the GRSMD side (receiver, build, [Save]) | 3.1 |
+| NFR-L | Non-Functional Requirement, Launcher | A non-functional requirement | 3.2 |
+| ADR-L | Architecture Decision Record, Launcher | A design decision (ADR-L0 is the comparison with the minimum configuration) | 4.6 |
+| LMSG | Launcher Message | The wording ID of a message | 5.2 |
+| AT-LAUNCH | Automatic Test, Launch | An automatic test | 6.1 (`src/__tests__`, `e2e`) |
+| T-L-PERF | Test, Launcher, Performance | The performance test | 6.1 |
+| M-L | Manual test, Launcher | A manual test (= PRT-AM01 to AM04 of [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) | 6.1 |
+| OPI | Open Item | An undecided point | A.3 |
+| PL | Owner ruling, Launcher | A ruling of the owner (2026-10-30; PL-1 to PL-13: the Q&A sheet of the branch `feature/ps1-launcher`; PL-14 to PL-18: the Q&A sheet of the review; PL-19 to PL-23: the Q&A sheet of the save path). PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5 | Records outside the spec (the Q&A sheets of 2026-10-30) |
+| RVF | Review Finding | A finding of a review | Records outside the spec ([review_findings_ja.md](review_findings_ja.md)) |
+| INV | Invariant | An invariant of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| CON | Constraint | A constraint of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| SC | Scope | An in-scope item of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| OS | Out of Scope | An out-of-scope item of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| PRT | Pre-release Test | A case of the pre-release test spec that this spec cites | Records outside the spec ([gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) |
+| JGQA question | J-team GoodRelax Q&A, question | A question of the owner's Q&A sheet of GRSMD, with the owner's answer (example: V5) | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md` on the branch `develop`) |
+| Review n (letter and number) | Review finding of the launcher branch | A finding of the reviews 1 to 4 of 2026-10-30 and 2026-10-31 (example: Review 1 (M2)); the earlier changelog names the findings | Records outside the spec (the review reports of the branch `feature/ps1-launcher`) |
+
+### A.5 Hand-over Approaches Compared (PL-2, PL-3)
 
 Measured on the reference PC, 2026-10-30, with Playwright on throwaway local pages and a server on 127.0.0.1 only (no outside request):
 
@@ -659,4 +793,3 @@ Measured on the reference PC, 2026-10-30, with Playwright on throwaway local pag
 | Size limit | None | None | 7 MB tested | 7 MB tested |
 
 Rejected before the comparison: the content in the URL (kept in history; about 32,000 characters on a command line), a local server (needs a looser `connect-src`; a backend), browser remote debugging (opens a control port), the page reading a neighbor file (blocked by the browser and the CSP), the clipboard (PL-2).
-

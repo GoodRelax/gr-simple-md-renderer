@@ -100,7 +100,7 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-# The contract with the GRSMD build (spec 4.4, main spec INV-104).
+# The contract with the GRSMD build (spec 5.3, main spec INV-104).
 $LaunchSlot = '<!--grsmd-launch-slot-->'
 $LaunchBlockId = 'grsmd-launch-file'
 $CopyPrefix = 'grsmd-launch-'
@@ -114,12 +114,12 @@ $MinBrowserKeepSeconds = 5
 $MaxBytes = 5242880
 $BrowserExe = @{ Edge = 'msedge.exe'; Chrome = 'chrome.exe'; Firefox = 'firefox.exe' }
 # The note next to this script that keeps the temp folder's full path, so the
-# user can find it (owner rulings PL-16 to PL-18; spec FR-L27, 4.4).
+# user can find it (owner rulings PL-16 to PL-18; spec FR-L27, 5.3).
 $PersonalHelpName = 'grsmd-launcher-personal-help.md'
 
 <#
 .SYNOPSIS
-Ends the run with one error line and exit code 1 (spec 4.3).
+Ends the run with one error line and exit code 1 (spec 5.2).
 @purity non-pure
 #>
 function Stop-Launch([string]$Message) {
@@ -144,7 +144,7 @@ function Find-LaunchSlot([byte[]]$Html) {
 <#
 .SYNOPSIS
 The launch block for a file: its leaf name, its full path (for GRSMD's
-[Save], main spec INV-105) and its bytes, all in Base64 (spec 4.4).
+[Save], main spec INV-105) and its bytes, all in Base64 (spec 5.3).
 @purity pure
 #>
 function New-LaunchBlock([string]$Name, [string]$FullPath, [byte[]]$Bytes) {
@@ -224,7 +224,7 @@ function Remove-OldCopies([string]$Folder) {
 <#
 .SYNOPSIS
 The text of the personal help: the temp folder's full path, how to open it,
-where the usage is. Nothing of the opened file (spec 4.4, PL-18).
+where the usage is. Nothing of the opened file (spec 5.3, PL-18).
 @purity pure
 #>
 function New-PersonalHelp([string]$TempFolder) {
@@ -275,7 +275,7 @@ function Write-LaunchCopy([string]$CopyPath, [byte[]]$Html, [int]$SlotAt, [strin
     }
 }
 
-# --- Checking: every input is read before anything is written (spec 3.4).
+# --- Checking: every input is read before anything is written (spec 4.4).
 
 if (-not $NoStart -and $KeepSeconds -lt $MinBrowserKeepSeconds) {
     Stop-Launch "-KeepSeconds must be $MinBrowserKeepSeconds or more when a browser is started (0 to $($MinBrowserKeepSeconds - 1) only with -NoStart)."

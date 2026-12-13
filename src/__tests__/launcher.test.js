@@ -9,7 +9,7 @@ import { CONFIG } from "../js/config.js";
 import { LAUNCH_BLOCK_ID } from "../js/earlyInput.js";
 
 // The PowerShell launcher (launcher/Open-Grsmd.ps1; spec
-// grsmd_launcher_spec_en.md, chapter 2 and SC-L03 to SC-L06). Each test
+// grsmd_launcher_spec_en.md, chapter 3 and SC-L03 to SC-L06). Each test
 // copies the script into its own temporary folder with a small GRSMD.html,
 // and runs it with -NoStart (no browser, no clipboard) under Windows
 // PowerShell 5.1 and, when installed, PowerShell 7. The execution policy is

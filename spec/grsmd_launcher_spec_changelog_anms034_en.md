@@ -1,0 +1,14 @@
+# GRSMD Launcher Specification: Changelog up to Version 0.8 (ANMS v0.34)
+
+The changelog of [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md) before the move to ANMS v0.36, kept in the original form (the former Appendix A.3). The current changelog is [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md).
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 0.1 | 2026-10-30 | First draft (rulings PL-1 to PL-13). T-L-PERF measured on the reference PC (`-NoStart -KeepSeconds 0`, median of 3): Windows PowerShell 5.1: 100 KiB 413 ms, 5 MiB 450 ms; PowerShell 7.6.9: 100 KiB 777 ms, 5 MiB 1,217 ms (the PowerShell start alone: 266 to 425 ms) |
+| 0.2 | 2026-10-30 | Review 1 (M2, L1 to L4, L8 to L15): at least 5 s with a browser (FR-L18); the delete time in the copy's name and the sweep by it (FR-L07, FR-L08, ADR-L8); one response per requirement (new FR-L15 to FR-L26, FR-G06, FR-G07); the browser is looked up only without `-NoStart` (FR-L16); 4.3 on the standard error and the language of `<reason>`; the comparison with the smallest launcher (3.6, ADR-L0); the way of measuring NFR-L01. T-L-PERF measured again that way (one run thrown away, then the median of 3; output/e2e build, 2026-10-30): Windows PowerShell 5.1: 100 KiB 335 ms, 5 MiB 383 ms; PowerShell 7.6.9: 100 KiB 915 ms, 5 MiB 1,206 ms (all within NFR-L01; PowerShell 7 at 100 KiB is near its 1.0 s line). |
+| 0.3 | 2026-10-30 | Owner rulings PL-14 (the temp folder moves to `%TEMP%\grsmd-launcher`, outside synced folders; review 1, M1) and PL-15 (no launcher text in GRSMD's own help: OS-L7). |
+| 0.4 | 2026-10-30 | Owner rulings PL-16 to PL-18: the personal help `grsmd-launcher-personal-help.md` (FR-L27 to FR-L29, 4.4, ADR-L9, L-7) |
+| 0.5 | 2026-10-30 | Review 2 (N3 to N5): FR-L28 is State-driven; 3.3 names FR-L01 to FR-L29; ADR-L0 points to the table above; the sweep's name pattern is made from the copy prefix (AT-LAUNCH-35) |
+| 0.6 | 2026-10-30 | Owner request after the manual check ("消したら消したメッセージ出せよ。"): the launcher tells each deletion (FR-L30, FR-L31, 4.3) |
+| 0.7 | 2026-10-30 | Owner rulings PL-19 to PL-23 (the save-path Q&A sheet; PL-23: the [Save] line in GRSMD's help, without the launcher's name, OS-L7): the full path goes in the block (`data-path`, FR-L10, FR-G08, 4.4); GRSMD's [Save] puts it on the clipboard (main spec INV-105, ADR-L10); the launcher no longer touches the clipboard (FR-L21, FR-L26, FR-L22 withdrawn, L-1, L-6, 4.3). Review 3 (P1): where saving is a download, [Save] puts the path on the clipboard at each press, with its own tooltip (FR-G08, L-1, AT-LAUNCH-45, 46) |
+| 0.8 | 2026-10-31 | Review 4 (Q1): FR-G08 had three responses; split into FR-G08 (the receiver hands the path over), FR-G09 ([Save] puts it on the clipboard before the first save) and FR-G10 (where saving is a download, at each press), one response per row. FR-G09 and FR-G10 were unused. The references follow (3.3, 3.4, 3.6, 4.1 SC-L02, 4.4, 5) |

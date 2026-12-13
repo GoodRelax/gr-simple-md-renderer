@@ -6753,7 +6753,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | closed-open-item | R3 Comments (Unimplemented and Provisional) | 一覧から消えた ID (一覧の行に無く、3 つの仕様のほかの所 (変更履歴の根拠ほか) に在る ID) を引く `Unimplemented` と `Provisional` を、closed-open-item の違反にする (上流の付録 A.3 の閉じ方は、答えが出たらコメントを `Spec` に書き換える)。lint は、仕様のほかの所に ID が残るときだけ closed-open-item に分け、ID がどこにも残らないときは open-item にする |
 | purity | R7 `@purity` Tag | `src/js` に、5.16.2 の検査 (AT-PUR-01) を使う |
 
-- 未決事項の一覧: lint は、3 つの仕様の表のうち、見出しの行の 1 列目が `ID`、2 列目が「決まっていないこと」(英語の仕様では `Undecided point`) の表を未決事項の一覧と読み、行の 1 列目の `OPI-<番号>` を集める (上流の ANMS のひな形の付録 A.3 の列。太字の `**` は許す。括弧を足した列の名は読まない)。lint は、コードの柵の中の表を一覧と読まない。今の仕様は一覧を持たない (仕様を ANMS v0.36 へ移す段階 U6a で付録に置く)。一覧が空の間、lint は `Unimplemented` と `Provisional` のコメントをすべて違反にする。
+- 未決事項の一覧: lint は、3 つの仕様の表のうち、見出しの行の 1 列目が `ID`、2 列目が「決まっていないこと」(英語の仕様では `Undecided point`) の表を未決事項の一覧と読み、行の 1 列目の `OPI-<番号>` を集める (上流の ANMS のひな形の付録 A.3 の列。太字の `**` は許す。括弧を足した列の名は読まない)。lint は、コードの柵の中の表を一覧と読まない。一覧は今、起動役の仕様の付録 A.3 にだけ在る。この仕様と試験仕様は、仕様を ANMS v0.36 へ移す段階 U6a で付録に一覧を置く。
 - ratchet の数: `src/__tests__/fixtures/commentBaseline.json` が、ファイルごと・項目ごとの違反の数 (ratchet の数) を持つ。JSON に無いファイルと項目の ratchet の数は 0 とする。AT-CMT-09 は、今の違反の数が ratchet の数と 1 つでも違うと落ちる。
   - 今の数が多いとき: 差分が足したコメントを直す。
   - 今の数が少ないとき (BOSS の決定 2026-11-15): 違反を直した差分は、同じ差分の中で、環境変数 `GRSMD_COMMENT_BASELINE=update` を付けて試験を動かし、ratchet の数を下げる。この動かし方は、各項目に今の数と ratchet の数の小さい方を書くので、ratchet の数を上げない。違反の無くなったファイルと、無くなったファイルの行を消す。
