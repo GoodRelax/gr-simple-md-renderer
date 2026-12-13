@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-13T07:00:00Z",
-    "documentUpdatedAt": "2026-12-13T07:00:00Z",
-    "fileSavedAt": "2026-12-13T07:00:00Z",
+    "scheduleDataUpdatedAt": "2026-12-13T08:00:00Z",
+    "documentUpdatedAt": "2026-12-13T08:00:00Z",
+    "fileSavedAt": "2026-12-13T08:00:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 332,
+    "highestIssuedUid": 337,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 154,
+      "revision": 155,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-13T16:00:00"
+      "statusDate": "2026-12-13T17:00:00"
     },
     "calendars": [
       {
@@ -8974,7 +8974,7 @@
         "finish": "2026-12-21T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "オーナーの答え（JGQA、23:51）。問 3-2 は答え待ち。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 5 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 PT-3: オーナーが問 3-2 に a と答えた（BOSS の知らせ。11-01 06:11 までに）。 PT-4 の 9 番。期限なし。日付は仮置き。 NDD への全面移行（284）が .ts ベースへの移行を含む（BOSS の知らせ 11-07）。範囲と順は BOSS の計画を待つ。 大きな作業の順の 5 番目。ca-ports（287）の後に動かした（BOSS の知らせ 11-07）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "notes": "オーナーの答え（JGQA、23:51）。問 3-2 は答え待ち。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 5 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 PT-3: オーナーが問 3-2 に a と答えた（BOSS の知らせ。11-01 06:11 までに）。 PT-4 の 9 番。期限なし。日付は仮置き。 NDD への全面移行（284）が .ts ベースへの移行を含む（BOSS の知らせ 11-07）。範囲と順は BOSS の計画を待つ。 大きな作業の順の 5 番目。ca-ports（287）の後に動かした（BOSS の知らせ 11-07）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 JGQA B2 = b（オーナーのチャット 12-13）: 次の基準書（T）の後に TypeScript へ移り、その後に Index めくり（259）を .ts で作る。ゆえに先行に U1〜U3（321）を足した。",
         "siblingIndex": 227,
         "grs": {
           "style": {
@@ -9002,6 +9002,12 @@
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
+          },
+          {
+            "predecessorUid": 321,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
           }
         ]
       },
@@ -9012,7 +9018,7 @@
         "finish": "2026-12-22T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "仕様が 3 回目のレビューで合格した後に入れる。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 6 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 大きな作業の順に入っていない。仮置きを後ろに動かした（PMO）。順は未決。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "notes": "仕様が 3 回目のレビューで合格した後に入れる。【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 6 番。【見積もり】PMO が予定の日時を見積もった。 SUB のモデル: Opus 5.5・high（既定）。 大きな作業の順に入っていない。仮置きを後ろに動かした（PMO）。順は未決。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 JGQA B2 = b: TypeScript（258）の後に .ts で作る。",
         "siblingIndex": 228,
         "grs": {
           "style": {
@@ -11968,7 +11974,7 @@
               "widthPx": 1
             }
           },
-          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000065"
         },
         "predecessorLinks": [
           {
@@ -12359,7 +12365,7 @@
               "widthPx": 1
             }
           },
-          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000065"
         },
         "actualStart": "2026-12-13T14:30:00",
         "actualFinish": "2026-12-13T15:00:00"
@@ -12452,7 +12458,7 @@
               "widthPx": 1
             }
           },
-          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000065"
         },
         "predecessorLinks": [
           {
@@ -12464,6 +12470,166 @@
         ],
         "actualStart": "2026-12-13T15:30:00",
         "actualFinish": "2026-12-13T15:51:00"
+      },
+      {
+        "uid": 333,
+        "name": "🌕 β7 を main へ（PR #12、オーナーが merge）",
+        "start": "2026-12-13T15:51:00",
+        "finish": "2026-12-13T16:14:00",
+        "milestone": false,
+        "percentComplete": 100,
+        "notes": "PR #12 をオーナーが 12-13 16:14 に merge した。開始は仮置き（332 の試験の後）。",
+        "siblingIndex": 318,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000065"
+        },
+        "actualStart": "2026-12-13T15:51:00",
+        "actualFinish": "2026-12-13T16:14:00",
+        "predecessorLinks": [
+          {
+            "predecessorUid": 332,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 334,
+        "name": "🌕 β7 の不具合: スペルの候補が押せない直しと [Spelling] ボタンを 2 行の札に",
+        "start": "2026-12-13T16:10:00",
+        "finish": "2026-12-13T16:52:00",
+        "milestone": false,
+        "percentComplete": 100,
+        "notes": "β7 でオーナーが見つけた件（JGQA 外）。16:10〜16:52、merge 0d81607、試験 npm test 4,571・e2e 270 通過。",
+        "siblingIndex": 319,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000065"
+        },
+        "actualStart": "2026-12-13T16:10:00",
+        "actualFinish": "2026-12-13T16:52:00"
+      },
+      {
+        "uid": 335,
+        "name": "🌕 B1 a: コードの編集で色が消える時、色なしのトーストで知らせる",
+        "start": "2026-12-13T16:15:00",
+        "finish": "2026-12-13T16:52:00",
+        "milestone": false,
+        "percentComplete": 100,
+        "notes": "JGQA B1 = a+c（オーナー 16:3x）の a。16:15〜16:52、merge ad9c145（コミット 3aef60f）、npm test 4,575・e2e 271 通過。c は行 335。",
+        "siblingIndex": 320,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000065"
+        },
+        "actualStart": "2026-12-13T16:15:00",
+        "actualFinish": "2026-12-13T16:52:00"
+      },
+      {
+        "uid": 336,
+        "name": "🌑 B1 c: 大きな JSON の編集で、画面の近くの行だけ色付けする",
+        "start": "2027-01-12T09:00:00",
+        "finish": "2027-01-13T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "JGQA B1 = a+c の c（オーナー 16:3x）。別の仕事。時期は未定、優先度は中ほど（オーナーの言葉の写し）。日時は仮置き（今ある行の後ろ）。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 321,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000017"
+        }
+      },
+      {
+        "uid": 337,
+        "name": "🌖 ㊳ β8 の PR #13 を merge する",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T09:30:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "【オーナーの merge 待ち】β8 の PR #13（BOSS 8 代目の知らせ 12-13）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 322,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "palette",
+                "name": "yellow"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
+        }
       }
     ],
     "taskGroups": [
@@ -12944,6 +13110,17 @@
         "id": "6b0d0000-0000-4000-8000-000000000023",
         "name": "🌑 NDD への全面移行（GRSMD と GRWB。仮の親の行）",
         "siblingIndex": 16,
+        "style": {
+          "color": {
+            "type": "theme"
+          }
+        }
+      },
+      {
+        "id": "6b0d0000-0000-4000-8000-000000000065",
+        "name": "🌕 12-13 の直し（スペルチェッカー・Z2・β7）",
+        "parentTaskGroupId": "6b0d0000-0000-4000-8000-000000000005",
+        "siblingIndex": 13,
         "style": {
           "color": {
             "type": "theme"
@@ -14370,7 +14547,7 @@
     "commentBoxes": [
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c2",
-        "text": "★今ここ（12-13 16:00）: スペルチェッカーは波線の変更（S7・S8）まで develop に入った。今すぐ始められる仕事は無い: U1〜U3・D1・試験 ID の重複 73 個は T の新基準が main に入るまで待つ。\nオーナーがすることは、いちばん上のグループ",
+        "text": "★今ここ（12-13 17:00）: β7 は main に入った（PR #12、16:14）。スペルチェッカー・Z2・波線の変更・β7 の直し・B1 a は develop に入った。今すぐ始められる仕事は無い: U1〜U3・D1・試験 ID の重複 73 個は T の新基準が main に入るまで待つ。TypeScript → Index めくりは U1〜U3 の後（B2 = b）。\nオーナーがすることは、いちばん上のグループ",
         "style": {
           "fill": {
             "color": {
@@ -14406,7 +14583,7 @@
       },
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c1",
-        "text": "★オーナーがすること（12-13 16:00）\n1 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n2 問 V4（今の ID の形）は T が問う\n3 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
+        "text": "★オーナーがすること（12-13 17:00）\n1 β8 の PR #13 を merge する\n2 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n3 問 V4（今の ID の形）は T が問う\n4 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
         "style": {
           "fill": {
             "color": {
@@ -15378,6 +15555,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 154: オーナーの答え S7 = a・S8 = a（185ef9a）を入れた（330・331 は済み）。S8 の変更と測り直し（332）は済み（merge a327c42、全件試験が通過）。今すぐ始められる仕事は無い（T の新基準待ち）。"
+    },
+    {
+      "changedAt": "2026-12-13T08:00:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 155: 12-13 午後の実績を入れた。β7 を main へ（PR #12、16:14）、β7 の不具合の直し（0d81607）、B1 a の色なしのトースト（ad9c145）は済み。B1 c（大きな JSON の近くの行だけ色付け）を新しい行に足した（時期は未定）。B2 = b: TypeScript（258）の先行に U1〜U3（321）を足した。β8 の PR #13 のオーナーの merge 待ちの行を足した。"
     }
   ]
 }
