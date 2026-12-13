@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "schemaVersionUtc": "2026-11-29T06:07:34Z",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-13T00:05:00Z",
-    "documentUpdatedAt": "2026-12-13T00:05:00Z",
-    "fileSavedAt": "2026-12-13T00:05:00Z",
+    "scheduleDataUpdatedAt": "2026-12-13T05:30:00Z",
+    "documentUpdatedAt": "2026-12-13T05:30:00Z",
+    "fileSavedAt": "2026-12-13T05:30:00Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "ai-conversion"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 329,
+    "highestIssuedUid": 332,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 151,
+      "revision": 152,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-13T09:05:00"
+      "statusDate": "2026-12-13T14:30:00"
     },
     "calendars": [
       {
@@ -5982,11 +5982,11 @@
       {
         "uid": 144,
         "name": "🌖 ⑥ gr-scheduler: 用語集の問 5-2-3（rowId の呼び名）と、問 5 の OK",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "【オーナーの返事待ち】別のリポジトリ（gr-scheduler）の用事。gr-scheduler の BOSS の 10-31 の知らせ。外の依存: gr-scheduler の PMO が持つので、GRSMD の遅れの数から外した（BOSS の指示、10-31 13:5x）。日時は仮置きで、正式版のあとに置いた。【見積もり】PMO が予定の日時を見積もった。 状況は BOSS が持たない（11-06）。gr-scheduler の BOSS に確かめる。 済みかどうか不明（BOSS も分からない。BOSS が B に聞く、12-12）。日時は 12-13 の仮置きのまま。",
+        "notes": "【オーナーの返事待ち】別のリポジトリ（gr-scheduler）の用事。gr-scheduler の BOSS の 10-31 の知らせ。外の依存: gr-scheduler の PMO が持つので、GRSMD の遅れの数から外した（BOSS の指示、10-31 13:5x）。日時は仮置きで、正式版のあとに置いた。【見積もり】PMO が予定の日時を見積もった。 状況は BOSS が持たない（11-06）。gr-scheduler の BOSS に確かめる。 済みかどうか不明（BOSS も分からない。BOSS が B に聞く、12-12）。日時は 12-13 の仮置きのまま。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 150,
         "grs": {
           "style": {
@@ -7051,11 +7051,11 @@
       {
         "uid": 169,
         "name": "🌑 R5: Edge で保存の画面を通ると書けず、何も知らせない（後の仕事の候補）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T12:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "BOSS が 10-31 に足した。Edge 側の不具合の見込み。オーナーは 10:54 に 7 回目の GQA に答え、BI-18（オーナーが Edge .58 で Save as を試す。時期は BOSSBOSS が決める）が決まった。【仮置き】オーナーは順序だけを決めた（2026-10-23）。GRS は日付を持つタスクだけを開くので、PMO が日付と長さを仮に置いた。 R5 は閉じない（正式版の後）。9 回目の GQA で、a 手で試す・b 試さず対策・c 試さず閉じる、を問う。 期限なし・未定（後の仕事の候補）。仮置きの日付が過ぎたので、11-30 の仮置きに動かした（PMO）。 日時は 12-12 に仮置きへ直した（前は過ぎていた）。",
+        "notes": "BOSS が 10-31 に足した。Edge 側の不具合の見込み。オーナーは 10:54 に 7 回目の GQA に答え、BI-18（オーナーが Edge .58 で Save as を試す。時期は BOSSBOSS が決める）が決まった。【仮置き】オーナーは順序だけを決めた（2026-10-23）。GRS は日付を持つタスクだけを開くので、PMO が日付と長さを仮に置いた。 R5 は閉じない（正式版の後）。9 回目の GQA で、a 手で試す・b 試さず対策・c 試さず閉じる、を問う。 期限なし・未定（後の仕事の候補）。仮置きの日付が過ぎたので、11-30 の仮置きに動かした（PMO）。 日時は 12-12 に仮置きへ直した（前は過ぎていた）。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 176,
         "grs": {
           "style": {
@@ -8429,11 +8429,11 @@
       {
         "uid": 242,
         "name": "🌑 ローカルの簡易 GitHub デスクトップ（別のリポジトリ。優先度を下げ、仕様から。扱いは BOSSBOSS）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T11:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T11:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "D40: 一般ユーザー向けのローカルの簡易 GitHub デスクトップを、別のリポジトリで、優先度を下げて仕様から始める（BOSS の知らせ）。扱いは BOSSBOSS が決める。外の依存。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 他のプロジェクトへ移った（BOSS の知らせ、15:40 ごろ）。オーナーが GitHub 連携の検討のセッションを、新しいプロジェクト（一般ユーザー向けの簡易 GitHub デスクトップ）の BOSS に昇格させた。GRSMD の計画の SUB から外れた。この計画では追わない。 期限なし（BOSS の知らせ 11-06）。GRSMD の計画の外で、別プロジェクトの BOSS が持つ。日付は仮置き。",
+        "notes": "D40: 一般ユーザー向けのローカルの簡易 GitHub デスクトップを、別のリポジトリで、優先度を下げて仕様から始める（BOSS の知らせ）。扱いは BOSSBOSS が決める。外の依存。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 他のプロジェクトへ移った（BOSS の知らせ、15:40 ごろ）。オーナーが GitHub 連携の検討のセッションを、新しいプロジェクト（一般ユーザー向けの簡易 GitHub デスクトップ）の BOSS に昇格させた。GRSMD の計画の SUB から外れた。この計画では追わない。 期限なし（BOSS の知らせ 11-06）。GRSMD の計画の外で、別プロジェクトの BOSS が持つ。日付は仮置き。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 212,
         "grs": {
           "style": {
@@ -9463,11 +9463,11 @@
       {
         "uid": 271,
         "name": "🌑 リポジトリの引っ越し（来週、安定してから）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T12:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "BOSS の知らせ: 来週、安定してから行う。調べは SUB repo-rename-study。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 オーナーが問 3 = a と答えた（JGQA 15:34）: 来週、安定してから gr-simple-md へ引っ越す。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "notes": "BOSS の知らせ: 来週、安定してから行う。調べは SUB repo-rename-study。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 オーナーが問 3 = a と答えた（JGQA 15:34）: 来週、安定してから gr-simple-md へ引っ越す。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 239,
         "grs": {
           "style": {
@@ -10222,11 +10222,11 @@
       {
         "uid": 291,
         "name": "🌑 PMO: 負債の週報（T1）と、オーナーが覆した数（T3）を BOSS へ出す（毎週）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "オーナーの裁定を減らす規則の 9.5（BOSS の知らせ 11-07）。T1 = 基準線・暫定の印の数・既知の赤・関数の大きさの超過・マジックナンバーを 1 表にし、先週との差を出す。T3 = AI が決めて後でオーナーが覆した数を種類ごとに数える（10% の値はオーナー未裁定。最初の集計で問う）。日程のしきい値（マイルストーン 1 日以上の遅れ、クリティカルパスの残り 20% 以上の延び、週間の残り 20% 未満）に当たったら、その時点で BOSS へ知らせる。毎週 1 回の仕事で、日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 週間の使用量の残りは 20%（11-08 の実測、リセットは 11-11 18:59 JST。BOSS の知らせ）。しきい値は「20% 未満」なので、まだ当たっていない（ぎりぎり）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "notes": "オーナーの裁定を減らす規則の 9.5（BOSS の知らせ 11-07）。T1 = 基準線・暫定の印の数・既知の赤・関数の大きさの超過・マジックナンバーを 1 表にし、先週との差を出す。T3 = AI が決めて後でオーナーが覆した数を種類ごとに数える（10% の値はオーナー未裁定。最初の集計で問う）。日程のしきい値（マイルストーン 1 日以上の遅れ、クリティカルパスの残り 20% 以上の延び、週間の残り 20% 未満）に当たったら、その時点で BOSS へ知らせる。毎週 1 回の仕事で、日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 週間の使用量の残りは 20%（11-08 の実測、リセットは 11-11 18:59 JST。BOSS の知らせ）。しきい値は「20% 未満」なので、まだ当たっていない（ぎりぎり）。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 259,
         "grs": {
           "style": {
@@ -10937,11 +10937,11 @@
       {
         "uid": 310,
         "name": "🌑 TODO.md に 2 行足す（古い listJs の写し、GRSMD_COMMENT_BASELINE の打ち間違い）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "足す行は 2 つ: staticChecks と purityTags にある古い listJs の写し。GRSMD_COMMENT_BASELINE の打ち間違いの値が、黙って「値なし」になる件（BOSS の引き継ぎ書 11-22）。develop への変更なので、push はオーナーの OK の後。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "notes": "足す行は 2 つ: staticChecks と purityTags にある古い listJs の写し。GRSMD_COMMENT_BASELINE の打ち間違いの値が、黙って「値なし」になる件（BOSS の引き継ぎ書 11-22）。develop への変更なので、push はオーナーの OK の後。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 278,
         "grs": {
           "style": {
@@ -10967,11 +10967,11 @@
       {
         "uid": 311,
         "name": "🌑 K gr-handover の BOSS（4 代目）へ知らせる（workflow が main に入った時、F1 が入った時）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T10:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "知らせは 2 つ。1: 次のリリースで workflow（pr-source-branch.yml）が main に入ったら知らせ、オーナーが apply-source-branch-check.sh を打つ。2: 問 F1 が入ったら知らせる（頼み主は K）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "notes": "知らせは 2 つ。1: 次のリリースで workflow（pr-source-branch.yml）が main に入ったら知らせ、オーナーが apply-source-branch-check.sh を打つ。2: 問 F1 が入ったら知らせる（頼み主は K）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 279,
         "grs": {
           "style": {
@@ -11540,11 +11540,11 @@
       {
         "uid": 222,
         "name": "🌑 AT-PERF-12 が落ちる（全部のブロックを消す。上限 300 ms に対して 334 ms。あとで・未定）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T12:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "develop 3e1126d でも同じく落ちる（BOSS の知らせ、11:55 ごろ）。この PC の件と見る。正式版の後に調べる。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 1 番。 期限なし（BOSS の知らせ 11-06）。PT-4 の 5 番。始める日は未定。日付は仮置き。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。",
+        "notes": "develop 3e1126d でも同じく落ちる（BOSS の知らせ、11:55 ごろ）。この PC の件と見る。正式版の後に調べる。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【並び PT-1】正式版の後の並び（オーナーの答え、JGQA、23:51）: 1 AT-PERF-12 → 2 R7 → 3 GitHub 連携のコードを外す → 4 BI-21 → 5 TypeScript → 6 Index めくり → 7 R2+R4 → 8 揺れ・Firefox の e2e など → 9 Relay+R8 → 10 印刷（最低）。日時は仮置き。これは 1 番。 期限なし（BOSS の知らせ 11-06）。PT-4 の 5 番。始める日は未定。日付は仮置き。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 293,
         "grs": {
           "style": {
@@ -11654,11 +11654,11 @@
       {
         "uid": 155,
         "name": "🌑 コードビューの速さの改善（あとで・未定）",
-        "start": "2026-12-13T09:00:00",
-        "finish": "2026-12-13T12:00:00",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "content-visibility を使う案。develop のコードビューが main より遅い件も含む。beta3 以降、.md 以外の編集の後に行う。5 MB の JSON の調べの中で出た。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 期限なし・未定（あとで）。仮置きの日付が過ぎたので、11-30 の仮置きに動かした（PMO）。",
+        "notes": "content-visibility を使う案。develop のコードビューが main より遅い件も含む。beta3 以降、.md 以外の編集の後に行う。5 MB の JSON の調べの中で出た。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 期限なし・未定（あとで）。仮置きの日付が過ぎたので、11-30 の仮置きに動かした（PMO）。 日時は 12-13 に仮置きへ直した（前は過ぎた）。",
         "siblingIndex": 296,
         "grs": {
           "style": {
@@ -11938,20 +11938,19 @@
       },
       {
         "uid": 319,
-        "name": "🌖 スペルチェッカー本体（S2〜S5）",
+        "name": "🌕 スペルチェッカー本体（S2〜S5）",
         "start": "2026-12-13T08:55:00",
-        "finish": "2026-12-15T18:00:00",
+        "finish": "2026-12-13T14:26:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。 12-13 08:55 に着手（SUB「GRSMD: スペルチェッカー本体」local_a693ac0f）。gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB（問 Z1 = a）。",
+        "percentComplete": 100,
+        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。 12-13 08:55 に着手（SUB「GRSMD: スペルチェッカー本体」local_a693ac0f）。gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB（問 Z1 = a）。 済み（develop へ merge ab362f9、12-13 14:26、push 済み 35fb4c5）。段 1〜4 は 12-13 午前に書き、11:34〜11:39 に試験。段 5 と 3 回のレビューの直しは 12:00〜14:30。14:08〜14:24 に全件試験が通過（npm test 4,567 件、e2e chromium 268）。残りは、波線を残すか（S7）・打っている間は隠すか（S8）のオーナーの答え待ち（行 330・331）。終わりは merge の時刻。",
         "siblingIndex": 304,
         "grs": {
           "style": {
             "taskShape": "rectangle",
             "fill": {
               "color": {
-                "type": "palette",
-                "name": "lightGray"
+                "type": "theme"
               },
               "opacityPercent": 100
             },
@@ -11985,7 +11984,8 @@
             "lagFormat": 7
           }
         ],
-        "actualStart": "2026-12-13T08:55:00"
+        "actualStart": "2026-12-13T08:55:00",
+        "actualFinish": "2026-12-13T14:26:00"
       },
       {
         "uid": 320,
@@ -12314,11 +12314,11 @@
       {
         "uid": 329,
         "name": "🌑 「版」→「バージョン」、開発版→開発ビルドの実装（index.html のヘルプ・README・tools/release.mjs の検査）",
-        "start": "2026-12-15T18:00:00",
-        "finish": "2026-12-15T21:00:00",
+        "start": "2026-12-13T15:00:00",
+        "finish": "2026-12-13T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "問 Z2 = a。小さい作業。同じ index.html を触るので、スペルチェッカー本体（319）の後に行う。段階 F（309）で変えなかった画面のヘルプの「版」と README の「版」を変え、開発版は開発ビルドにする。tools/release.mjs の検査も合わせる。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "notes": "問 Z2 = a。小さい作業。同じ index.html を触るので、スペルチェッカー本体（319）の後に行う。段階 F（309）で変えなかった画面のヘルプの「版」と README の「版」を変え、開発版は開発ビルドにする。tools/release.mjs の検査も合わせる。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 スペルチェッカー本体（319）は 12-13 14:26 に済んだので、次の作業（8 代目）。",
         "siblingIndex": 314,
         "predecessorLinks": [
           {
@@ -12347,6 +12347,103 @@
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
         }
+      },
+      {
+        "uid": 330,
+        "name": "🌖 ㊱ JGQA 問 S7: スペルチェッカーの波線を残すか決める",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T10:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "【オーナーの返事待ち】スペルチェッカーが develop に入った（12-13）。波線（問 S4 の b の試し）を残すかを問う。BOSS が JGQA に問うた（develop 35fb4c5）。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 315,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "palette",
+                "name": "yellow"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
+        }
+      },
+      {
+        "uid": 331,
+        "name": "🌖 ㊲ JGQA 問 S8: 打っている間は波線を隠すか決める",
+        "start": "2026-12-14T09:00:00",
+        "finish": "2026-12-14T10:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "【オーナーの返事待ち】打っている間は波線を隠すかを問う。S8 = a なら、その変更と測り直し（行 333）が次の作業になる。BOSS が JGQA に問うた（develop 35fb4c5）。期限は聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 316,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "palette",
+                "name": "yellow"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000008"
+        }
+      },
+      {
+        "uid": 332,
+        "name": "🌑 S8 の変更: 打っている間は波線を隠す、と打つ速さの測り直し",
+        "start": "2026-12-14T10:00:00",
+        "finish": "2026-12-14T14:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "S8 = a の時だけ行う（S8 = b なら取りやめる）。変更の後に、打つ速さへの影響を測り直して BOSS が報告する（問 S4）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。",
+        "siblingIndex": 317,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 331,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
       }
     ],
     "taskGroups": [
@@ -14253,7 +14350,7 @@
     "commentBoxes": [
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c2",
-        "text": "★今ここ（12-13 09:05）: スペルチェッカー本体に着手した（12-13 08:55、SUB local_a693ac0f）。D1 と試験 ID の重複 73 個も今すぐできる。U1〜U3 は T の新基準が main に入った後。\nオーナーがすることは、いちばん上のグループ",
+        "text": "★今ここ（12-13 14:30）: スペルチェッカーは develop に入った（merge ab362f9）。次は Z2 の実装（329）。D1 と試験 ID の重複 73 個も今すぐできる。S8 = a なら、波線を隠す変更と測り直し。U1〜U3 は T の新基準が main に入った後。\nオーナーがすることは、いちばん上のグループ",
         "style": {
           "fill": {
             "color": {
@@ -14289,7 +14386,7 @@
       },
       {
         "id": "6b0d0000-0000-4000-8000-0000000000c1",
-        "text": "★オーナーがすること（12-13 09:05）\n1 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n2 問 V4（今の ID の形）は T が問う\n3 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
+        "text": "★オーナーがすること（12-13 14:30）\n1 JGQA 問 S7（波線を残すか）と S8（打っている間は隠すか）に答える\n2 次の正式版のオーナーの確かめ（PRT-AJ19 の実機と iPad の残り 4 手順、一緒に再開）\n3 問 V4（今の ID の形）は T が問う\n4 別の用事: gr-scheduler の用語集の問 5-2-3（予定は仮置き。済みか不明）",
         "style": {
           "fill": {
             "color": {
@@ -15237,6 +15334,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 151: オーナーの答え Z1（gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB）と Z2（「版」をバージョンに、開発版を開発ビルドに）を入れた（328・327 は済み）。Z2 の実装の行（329）を、スペルチェッカー本体（319）の後に足した。319 は 12-13 08:55 に着手した（SUB local_a693ac0f）。"
+    },
+    {
+      "changedAt": "2026-12-13T05:30:00Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 152: スペルチェッカー本体（319）は済み（merge ab362f9、12-13 14:26、全件試験が通過）。オーナーの答え待ちの行 330（S7）・331（S8）と、S8 = a の時の変更と測り直しの行 332 を足した。次の作業は Z2 の実装（329）。"
     }
   ]
 }
