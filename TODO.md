@@ -41,7 +41,7 @@
 - [ ] 改行の台帳 L4（R3 防御的プログラミング）: `> ` を 5 万回並べた 1 行を字句解析すると、marked の入れ子の引用の再帰で `RangeError: Maximum call stack size exceeded` になる（`MarkdownRenderer.lexFull` など。描画も同じ字句解析を通る）。深さの上限か、例外を捕えて利用者に知らせる形を決める
 
 ### 用語のそろえ（新しいレビュー基準の段階 B、2026-11-15。BOSS の決定で段階 F に回す）
-- [ ] 語「版」を「バージョン」にそろえる（NDD 用語集）: 上流の基準 `7015aa4` は「版」を「バージョン」に改め、GRSMD の基準 `spec/grsmd_review_standards_ja.md` もそろえた。仕様 `spec/grsmd_gen2_spec_ja.md`（163 か所、97 行）と試験仕様 `spec/gen2_prerelease_test_spec_ja.md`（82 か所）は「版」のまま。「日本語版」「英語版」「開発版」など意味の違う「版」を分けてから、段階 F（NDD と用語 JSON）でそろえる。今は仕様の用語集の後の既知の制限に書いてある。README の「版の規則」の行（`README.md`。`tools/release.mjs` が検査する）と、ヘルプのバージョンの行の「版」と「開発版」（`src/index.html`）は画面に出る語なので、変えるにはオーナーの裁定が要る
+- [x] 語「版」を「バージョン」にそろえる（NDD 用語集）: 上流の基準 `7015aa4` とそれにそろえた GRSMD の基準 `spec/grsmd_review_standards_ja.md` に合わせる作業だった。→ 2026-12-12 済み: 段階 F で、仕様と試験仕様のバージョンの意味の「版」を「バージョン」に改めた（「日本語版」「ベータ版」など意味の違う「版」は残した）。→ 2026-12-13 済み: オーナーの裁定 JGQA 問 Z2 = a で、ヘルプのバージョンの行（`src/index.html`。「バージョン」「開発ビルド」）、README の「バージョンの規則」の行、`tools/release.mjs` の検査をそろえ、仕様の用語集の後の既知の制限を閉じた
 
 ### コメントの lint の範囲（新しいレビュー基準の段階 C、2026-11-15。BOSS の決定で今は広げない）
 - [ ] コメントの lint（`src/__tests__/commentKinds.test.js`、AT-CMT。仕様 5.16.3）は `src/`・`tools/`・`e2e/` の `.js` と `.mjs` だけを見る。ルートの設定（`vite.config.js`・`playwright.config.js`・`playwright.firefox.config.js`）、`src/css`、`src/index.html`、`launcher` の PowerShell に広げるか決める（CSS・HTML・PowerShell はコメントの書き方が違うので、取り出しを別に作る）
