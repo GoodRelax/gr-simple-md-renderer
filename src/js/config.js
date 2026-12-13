@@ -193,6 +193,8 @@ export const CONFIG = {
       saveInUtf8: "Save in UTF-8",
       // NE-32: edit mode started on a file of CONFIG.codeEdit.slowEditBytes or more
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.",
+      // Spec: INV-86 (2). Summary: edit mode shows a text over CONFIG.codeEdit.highlightMaxChars with no colors (kb: that limit / 1024).
+      colorsOff: (kb) => `Colors are off while editing text over ${kb} KB.`,
       fileType: (ext) => `${ext} file`, // the file type name in the save dialog (Save as, NE-8)
       savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // NE-30
       editorLabel: "Code editor", // the aria-label of the editor's textarea (INV-85)

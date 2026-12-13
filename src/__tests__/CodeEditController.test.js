@@ -14,6 +14,7 @@ const A = "\u3042"; // hiragana a
 const KAN = "\u6F22"; // kanji kan
 const EMOJI = "\u{1F600}";
 const m = CONFIG.messages;
+const colorsOff = m.codeEdit.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024); // Spec: INV-86 (2).
 
 const sjis = (text) => encodeText(text, "shift_jis", false).bytes;
 const utf8 = (text) => new TextEncoder().encode(text);
@@ -505,21 +506,22 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     withEditor();
     const big = utf8("x".repeat(CONFIG.codeEdit.slowEditBytes - 2) + A); // the hiragana is 3 bytes: 1 byte over, 1 char under
     await open(big);
+    const slow = () => host.toast.mock.calls.filter(([message]) => message === m.codeEdit.slowEdit).length;
     ctrl.toggleEdit();
-    expect(host.toast.mock.calls).toEqual([[m.codeEdit.slowEdit]]);
+    expect(host.toast.mock.calls).toEqual([[m.codeEdit.slowEdit], [colorsOff]]); // Why: 200 KB of text is always over the plain limit (AT-CEC-60)
     ctrl.toggleEdit();
     ctrl.toggleEdit();
-    expect(host.toast).toHaveBeenCalledTimes(1);
+    expect(slow()).toBe(1);
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(big, "a.py"));
     reload.commit();
     ctrl.toggleEdit();
-    expect(host.toast).toHaveBeenCalledTimes(2);
+    expect(slow()).toBe(2);
     ctrl.toggleEdit();
     await open(utf8("x".repeat(CONFIG.codeEdit.slowEditBytes - 1)));
     ctrl.toggleEdit();
-    expect(host.toast).toHaveBeenCalledTimes(2);
+    expect(slow()).toBe(2);
     expect(m.codeEdit.slowEdit).toBe("This file is 200 KB or larger. Showing and editing it may take time.");
   });
 
@@ -531,9 +533,75 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     await ctrl.save();
     expect(ctrl.document.fileBytes).toBe(CONFIG.codeEdit.slowEditBytes);
     ctrl.toggleEdit();
-    host.toast.mockClear();
+    const told = host.toast.mock.calls.length;
     ctrl.toggleEdit();
-    expect(host.toast.mock.calls).toEqual([[m.codeEdit.slowEdit]]);
+    expect(host.toast.mock.calls[told]).toEqual([m.codeEdit.slowEdit]);
+    // Why: real timers: the colors toast comes at this start, or at a pause during the save; once either way (AT-CEC-60)
+    expect(host.toast.mock.calls.filter(([message]) => message === colorsOff)).toHaveLength(1);
+  });
+
+  it("AT-CEC-60 (INV-86 (2), JGQA B1 = a) edit mode on a text over the plain limit: one toast that colors are off, once a document; at the limit none; a Reload or another file tells again", async () => {
+    withEditor();
+    const over = utf8("x".repeat(CONFIG.codeEdit.highlightMaxChars) + "\n");
+    await open(over);
+    ctrl.toggleEdit();
+    expect(host.toast.mock.calls).toEqual([[colorsOff]]);
+    ctrl.toggleEdit();
+    ctrl.toggleEdit();
+    expect(host.toast).toHaveBeenCalledTimes(1);
+    ctrl.toggleEdit();
+    const reload = ctrl.reloadReader();
+    await reload.readText(file(over, "a.py"));
+    reload.commit();
+    ctrl.toggleEdit();
+    expect(host.toast).toHaveBeenCalledTimes(2);
+    ctrl.toggleEdit();
+    await open(utf8("x".repeat(CONFIG.codeEdit.highlightMaxChars)));
+    ctrl.toggleEdit();
+    expect(host.toast).toHaveBeenCalledTimes(2);
+    expect(colorsOff).toBe("Colors are off while editing text over 48 KB.");
+  });
+
+  it("AT-CEC-61 (INV-86 (2), JGQA B1 = a) a text that goes over the plain limit while editing tells at the pause, before Search and the Index follow; under and over again tells no more", async () => {
+    withEditor();
+    await open(utf8("a\n"));
+    ctrl.toggleEdit();
+    vi.useFakeTimers();
+    try {
+      const order = [];
+      host.toast.mockImplementation(() => order.push("toast"));
+      host.codeTextSettled.mockImplementation(() => order.push("settled"));
+      type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+      expect(host.toast).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(CONFIG.codeEdit.highlightPauseMs);
+      expect(host.toast.mock.calls).toEqual([[colorsOff]]);
+      expect(order).toEqual(["toast", "settled"]);
+      type("short");
+      vi.advanceTimersByTime(CONFIG.codeEdit.highlightPauseMs);
+      type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+      vi.advanceTimersByTime(CONFIG.codeEdit.highlightPauseMs);
+      expect(host.toast).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AT-CEC-62 (INV-86 (2), INV-90 (7)) a Save as that changes the language recolors the editor at once and tells then when the text went over the limit before the pause", async () => {
+    const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
+    access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
+    withEditor();
+    await open(utf8("a\n"), { name: "notes.txt" });
+    ctrl.toggleEdit();
+    vi.useFakeTimers();
+    try {
+      type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+    } finally {
+      vi.useRealTimers(); // Why: the pause's timer is dropped, so only the Save as can do the pause's work
+    }
+    expect(host.toast).not.toHaveBeenCalled();
+    await ctrl.saveAs();
+    expect(ctrl.editor.isPlain).toBe(true);
+    expect(host.toast.mock.calls.filter(([message]) => message === colorsOff)).toHaveLength(1);
   });
 
   it("AT-CEC-27 without an editor factory (or a document), toggleEdit does nothing", async () => {

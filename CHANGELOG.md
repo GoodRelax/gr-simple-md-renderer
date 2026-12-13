@@ -38,6 +38,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   needed; no text is sent anywhere. The help, the README and the
   third-party notices (the dictionary's notice in full) are updated.
 
+- Code editing: when you edit a text over 48 KB, a toast says "Colors are
+  off while editing text over 48 KB." once for each file. Over that size
+  the editor shows the text without colors, so that typing stays fast;
+  before, nothing told you why. Folding a large JSON in edit mode could
+  look like the fold took the colors away. The view (not edit mode) keeps
+  the colors, folded or not.
+
 ### Fixed
 
 - Saving: before Save overwrites a file, GRSMD now reads the file again and

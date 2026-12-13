@@ -126,6 +126,47 @@ test("INV-92 (5): p opens the command palette; its buttons fold and unfold, it s
   await expect(box).toBeHidden();
 });
 
+test("INV-86 (2), INV-92 (2) (JGQA B1 = a): a 100 KB JSON keeps its colors when folded in the view; edit mode shows it plain with one toast that colors are off, a fold there keeps it plain and tells no more; the view is colored again", async ({ page }) => {
+  // Summary: the owner's steps on beta7 (11,476 lines, 350 KB) in small: over the 48 KB plain limit, under the 200 KB toast of NE-32.
+  const tasks = Array.from({ length: 900 }, (_, i) => ({ uid: i, name: `Task ${i}`, links: [{ uid: i + 1, type: "FS" }] }));
+  const json = JSON.stringify({ documentStamp: { at: "2026-08-20" }, scheduleData: { tasks } }, null, 2) + "\n";
+  expect(json.length).toBeGreaterThan(48 * 1024);
+  expect(json.length).toBeLessThan(200 * 1024);
+  await page.goto("/");
+  await drop(page, "plan.json", json);
+  const view = page.locator("#codeViewBody");
+  const colored = view.locator("[class^='hljs-']").first();
+  await expect(colored).toBeAttached();
+  const message = "Colors are off while editing text over 48 KB.";
+  // Why: a toast lives 3 s, so the toasts shown are counted as they come, not as they stay
+  await page.evaluate((text) => {
+    window.colorsOffToasts = 0;
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) if (node.textContent === text) window.colorsOffToasts++;
+    }).observe(document.getElementById("toastContainer"), { childList: true });
+  }, message);
+  const toasts = () => page.evaluate(() => window.colorsOffToasts);
+  await page.locator("#commandsBtn").click();
+  const fold = page.locator("#codeCommandPalette button").nth(0);
+  for (let i = 0; i < 5; i++) await fold.click();
+  await expect(view.locator(".code-line")).toHaveCount(5);
+  await expect(colored).toBeAttached();
+  await page.keyboard.press("Escape");
+  await page.locator("#editBtn").click();
+  await expect(page.locator("#codeEditBody")).toHaveClass(/\bcode-edit-plain\b/);
+  await expect(page.locator("#toastContainer .toast", { hasText: message })).toHaveCount(1);
+  expect(await toasts()).toBe(1);
+  await page.locator("#commandsBtn").click();
+  for (let i = 0; i < 5; i++) await fold.click();
+  await expect(editor(page)).toHaveValue(/^\{\n {2}"documentStamp": \{ "at": "2026-08-20" \},\n {2}"scheduleData": \{ "tasks": \[/);
+  await page.waitForTimeout(500); // Why: the pause after the fold (highlightPauseMs, 200 ms) is where a second toast would come
+  await expect(page.locator("#codeEditBody")).toHaveClass(/\bcode-edit-plain\b/);
+  expect(await toasts()).toBe(1);
+  await page.locator("#editBtn").click(); // Why: a press outside the command palette closes it too (INV-92 (5))
+  await expect(view.locator(".code-line")).toHaveCount(5);
+  await expect(colored).toBeAttached();
+});
+
 test("INV-91 (1)(3): the Index lists the JSON keys and a pick scrolls to its line", async ({ page }) => {
   const members = Array.from({ length: 150 }, (_, i) => `  "key${i}": ${i}`).join(",\n");
   await page.goto("/");
