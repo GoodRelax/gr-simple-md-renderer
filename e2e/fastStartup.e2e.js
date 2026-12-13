@@ -52,8 +52,10 @@ test("INV-81 (2): every library runs once the page is idle, with no CSP violatio
   await expect
     .poll(() => page.evaluate(() => performance.getEntriesByType("mark").filter((m) => m.name.startsWith("grsmd-ran-")).map((m) => m.name)), { timeout: 15000 })
     .toEqual(["grsmd-ran-mermaid", "grsmd-ran-hljs", "grsmd-ran-katex", "grsmd-ran-plantuml"]);
-  // their data blocks have gone; the core came before every library
-  await expect(page.locator('script[type="text/plain"]')).toHaveCount(0);
+  // Spec: INV-81 (2), INV-115 (2). Their data blocks have gone; the core came before every library. The spelling
+  // dictionary is not run early (INV-115 (2)): its block is the only one left.
+  await expect(page.locator('script[type="text/plain"]')).toHaveCount(1);
+  await expect(page.locator('script[type="text/plain"]')).toHaveAttribute("id", "grsmd-lib-spell");
   const core = await markAt(page, "grsmd-core-ready");
   const mermaid = await markAt(page, "grsmd-arrived-mermaid");
   expect(core).toBeLessThan(mermaid);

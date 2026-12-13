@@ -510,9 +510,15 @@ blockquote {
     display: none !important;
   }
 
-  /* Search's marks are not printed (INV-80 (8)) */
-  .search-hit {
+  /* Search's marks are not printed (INV-80 (8)), nor the spelling window's (INV-113 (11)) */
+  .search-hit,
+  .spell-hit {
     outline: none !important;
+  }
+
+  ::highlight(grsmd-spell-current) {
+    background-color: transparent;
+    color: inherit;
   }
 
   ::highlight(grsmd-search),
@@ -1021,6 +1027,7 @@ body.dark #keyHint {
 }
 
 #searchPanel,
+#spellPanel,
 #indexPanel {
   pointer-events: auto;
   box-sizing: border-box;
@@ -1044,6 +1051,8 @@ body.dark #keyHint {
 }
 
 #searchPanel[hidden],
+#spellPanel[hidden],
+#spellStatus[hidden],
 #indexPanel[hidden],
 #replaceRow[hidden] {
   display: none;
@@ -1155,8 +1164,117 @@ body.dark #keyHint {
   font-size: 14px;
 }
 
+/* ============================================================
+   The spelling window (INV-113): under Find, above the Index. Its
+   list scrolls inside it when the column is short.
+   ============================================================ */
+#spellPanel {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.spell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.spell-head button {
+  font-size: 12px;
+  padding: 1px 5px;
+}
+
+#spellStatus {
+  margin: 4px;
+  font-size: 13px;
+}
+
+#spellList {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  min-height: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.spell-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 0;
+}
+
+.spell-word {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+  padding: 1px 5px;
+  background: none;
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.spell-word[aria-pressed="true"] {
+  border-color: #bf8700;
+}
+
+.spell-count {
+  opacity: 0.7;
+}
+
+.spell-ignore,
+.spell-suggestion {
+  font-size: 12px;
+  padding: 1px 5px;
+}
+
+.spell-suggestions {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 0 2px 12px;
+}
+
+.spell-no-suggestions {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* The block of the word gone to, and the word (INV-113 (5)): as Find's current match */
+.spell-hit {
+  outline: 2px solid #bf8700;
+  outline-offset: 2px;
+}
+
+::highlight(grsmd-spell-current) {
+  background-color: #ffa657;
+  color: #1f2328;
+}
+
 @media screen {
+  body.dark .spell-hit {
+    outline-color: #d29922;
+  }
+
+  body.dark ::highlight(grsmd-spell-current) {
+    background-color: #bd561d;
+    color: #f0f6fc;
+  }
+
   body.dark #searchPanel,
+  body.dark #spellPanel,
   body.dark #indexPanel {
     background: rgba(21, 27, 35, 0.85);
     color: #f0f6fc;
@@ -2502,4 +2620,21 @@ div.math-pending {
     border-color: #4493f8;
     color: #4493f8;
   }
+}
+
+/* Spec: INV-114 (2). The suspect words' wavy line in a block editor's layer; the
+   layer's text is transparent, so the line has its own color. */
+.md-invisible-overlay.md-invisible-overlay-spell {
+  overflow: visible;
+}
+
+.spell-miss {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #cf222e;
+  text-decoration-skip-ink: none;
+}
+
+.dark .spell-miss {
+  text-decoration-color: #f85149;
 }

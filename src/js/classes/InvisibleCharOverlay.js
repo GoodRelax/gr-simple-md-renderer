@@ -11,6 +11,10 @@ import { flagTagLength, HIDDEN_CHAR_CLASS_NO_ZWJ } from "../hiddenChars.js";
 // nor the tags of an RGI flag (INV-101 (2) (b)): an emoji stays one glyph.
 const MARKED_RUN = new RegExp(`[\\u00a0\\u2007\\u202f\\u00ad${HIDDEN_CHAR_CLASS_NO_ZWJ}]+`, "gu");
 const OVERLAID_CLASS = "md-block-editor-overlaid";
+// Spec: INV-114 (2). A suspect word's wavy line, and the layer that has some (its
+// overflow shows, so the last line's wavy line is not cut off).
+const SPELL_MISS_CLASS = "spell-miss";
+const SPELL_LAYER_CLASS = "md-invisible-overlay-spell";
 // The text style a block editor can take from its block (INV-83), set on
 // the editor itself: the layer takes the same.
 const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
@@ -52,6 +56,9 @@ export default class InvisibleCharOverlay {
     this._observer = null;
     this._attached = false;
     this._pending = null; // what the asked-for frame does: "draw", or "place" (a size change)
+    // Spec: INV-114 (2). The suspect words to underline, and the text their places are in.
+    this._spellText = "";
+    this._spellRanges = [];
     this._onChange = () => this.refresh();
     this._onResize = () => this._schedule("place");
   }
@@ -97,6 +104,80 @@ export default class InvisibleCharOverlay {
       push(tail, true);
     }
     return out;
+  }
+
+  /**
+   * Summary: the places of marks after the text changed, or dropped where the change touched them.
+   * Spec: INV-114 (1)(2). The text before and after share a start and an end; a
+   * mark in the shared start stays, one in the shared end moves with it, and one
+   * that reaches into the changed stretch is dropped until the next check.
+   * @purity pure
+   * @param {string} before
+   * @param {string} after
+   * @param {Array<{start: number, length: number}>} ranges - sorted
+   * @returns {Array<{start: number, length: number}>}
+   */
+  static shiftMarks(before, after, ranges) {
+    if (before === after || ranges.length === 0) return ranges;
+    let head = 0;
+    const shortest = Math.min(before.length, after.length);
+    while (head < shortest && before[head] === after[head]) head++;
+    let tail = 0;
+    while (tail < shortest - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+    const changedEnd = before.length - tail;
+    const delta = after.length - before.length;
+    const out = [];
+    for (const range of ranges) {
+      if (range.start + range.length <= head) out.push(range);
+      else if (range.start >= changedEnd) out.push({ start: range.start + delta, length: range.length });
+    }
+    return out;
+  }
+
+  /**
+   * Summary: the parts of segments() cut again where suspect words are, each part with its kind.
+   * @purity pure
+   * @param {{text: string, mark: boolean}[]} parts
+   * @param {Array<{start: number, length: number}>} ranges - sorted, not overlapping
+   * @returns {{text: string, kind: "invisible"|"spell"|null}[]}
+   */
+  static withSpellMarks(parts, ranges) {
+    const out = [];
+    let offset = 0;
+    let r = 0;
+    for (const part of parts) {
+      const end = offset + part.text.length;
+      let at = offset;
+      while (at < end) {
+        while (r < ranges.length && ranges[r].start + ranges[r].length <= at) r++;
+        const range = ranges[r];
+        if (part.mark || !range || range.start >= end) {
+          out.push({ text: part.text.slice(at - offset), kind: part.mark ? "invisible" : null });
+          at = end;
+        } else if (range.start > at) {
+          out.push({ text: part.text.slice(at - offset, range.start - offset), kind: null });
+          at = range.start;
+        } else {
+          const stop = Math.min(end, range.start + range.length);
+          out.push({ text: part.text.slice(at - offset, stop - offset), kind: "spell" });
+          at = stop;
+        }
+      }
+      offset = end;
+    }
+    return out;
+  }
+
+  /**
+   * Summary: underline these suspect words of this text (INV-114 (2)); the layer is drawn again in the next frame.
+   * @param {string} text - the editor's text the places are in
+   * @param {Array<{start: number, length: number}>} ranges
+   * @purity non-pure
+   */
+  setSpellMarks(text, ranges) {
+    this._spellText = text;
+    this._spellRanges = [...ranges].sort((a, b) => a.start - b.start);
+    this.refresh();
   }
 
   /**
@@ -175,22 +256,27 @@ export default class InvisibleCharOverlay {
       return;
     }
     const flags = this.lineEndMarks ? this.lineEndMarks(value) : [];
-    const parts = InvisibleCharOverlay.segments(value, flags);
+    const segmented = InvisibleCharOverlay.segments(value, flags);
     let marks = 0;
-    for (const part of parts) if (part.mark) marks++;
-    if (marks === 0 || marks > this.maxMarks) {
-      // none: the layer would show only the editor's own background, and
-      // laying out a copy of a large text costs a frame (INV-51);
-      // too many: as many elements as marks, typing would wait for them (INV-70)
+    for (const part of segmented) if (part.mark) marks++;
+    // Spec: INV-114 (1). Typing moves the suspect words' marks with the text; the next check places them again.
+    this._spellRanges = InvisibleCharOverlay.shiftMarks(this._spellText, value, this._spellRanges);
+    this._spellText = value;
+    const ranges = this._spellRanges;
+    if ((marks === 0 && ranges.length === 0) || marks > this.maxMarks) {
+      // Why: with no mark the layer would show only the editor's own background, and
+      // laying out a copy of a large text costs a frame (INV-51); with too many,
+      // as many elements as marks, typing would wait for them (INV-70)
       this._removeLayer();
       return;
     }
     if (!this._layer) this._createLayer();
+    this._layer.classList.toggle(SPELL_LAYER_CLASS, ranges.length > 0);
     /** @purity non-pure */
-    const nodes = parts.map((part) => {
-      if (!part.mark) return document.createTextNode(part.text);
+    const nodes = InvisibleCharOverlay.withSpellMarks(segmented, ranges).map((part) => {
+      if (part.kind === null) return document.createTextNode(part.text);
       const span = document.createElement("span");
-      span.className = "grsmd-invisible";
+      span.className = part.kind === "spell" ? SPELL_MISS_CLASS : "grsmd-invisible";
       span.textContent = part.text;
       return span;
     });

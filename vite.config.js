@@ -8,7 +8,8 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 import { CONFIG } from "./src/js/config.js";
 import { separatedOf, separatedOfEpochSeconds, stampBuildVersion } from "./tools/version.mjs";
 import { APP_VIRTUAL, collectNotices, formatHelpList, formatNotices, stampNotices, verdictOf } from "./tools/notices.mjs";
-import { DATA_ID_PREFIX, LAZY_LIBRARIES, layoutForFastStartup } from "./tools/fastStartup.mjs";
+import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup } from "./tools/fastStartup.mjs";
+import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, packDictionary, packingError } from "./tools/spellDictionary.mjs";
 
 // Keep only the woff2 source in each @font-face rule, dropping the woff/ttf
 // fallback copies. woff2 is supported by every browser that can run this app
@@ -84,14 +85,51 @@ const sharedDompurify = {
   },
 };
 
+// Spec: INV-115, 5.22.4. The spelling dictionary is a module made at build time
+// from the word lists of wordlist-english (tools/spellDictionary.mjs). Its id
+// does not point into node_modules, so dictionarySources() gives the third-party
+// notices the JSON files it is made of (each with a share of the packed length):
+// without them the notices check would pass and leave the package out.
+export const SPELL_DICTIONARY_ID = "grsmd-spell-dictionary";
+const SPELL_DICTIONARY_RESOLVED = `${APP_VIRTUAL}spell-dictionary`;
+
+export function spellDictionary(projectDir) {
+  const root = join(projectDir, "node_modules", DICTIONARY_PACKAGE);
+  let built = null;
+  const make = () => {
+    if (built) return built;
+    const files = dictionaryFiles().map(({ file, level }) => ({ id: join(root, file).replace(/\\/g, "/"), level }));
+    const levels = collectWords(files.map(({ id, level }) => ({ level, words: JSON.parse(readFileSync(id, "utf8")) })));
+    const packed = packDictionary(levels);
+    const error = packingError(packed, levels);
+    if (error) throw new Error(error);
+    const code = dictionaryModule(packed);
+    const share = Math.max(1, Math.floor(code.length / files.length));
+    built = { code, sources: files.map(({ id }) => ({ id, renderedLength: share })) };
+    return built;
+  };
+  return {
+    plugin: {
+      name: "spell-dictionary",
+      resolveId(source) {
+        return source === SPELL_DICTIONARY_ID ? SPELL_DICTIONARY_RESOLVED : null;
+      },
+      load(id) {
+        return id === SPELL_DICTIONARY_RESOLVED ? make().code : null;
+      },
+    },
+    sources: () => make().sources,
+  };
+}
+
 // One on-demand script built alone: an IIFE, minified, nothing split off.
-async function buildIife(projectDir, entry, sharesDompurify) {
+async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) {
   const result = await viteBuild({
     configFile: false,
     logLevel: "warn",
     root: projectDir,
     publicDir: false,
-    plugins: sharesDompurify ? [sharedDompurify] : [],
+    plugins: [...(sharesDompurify ? [sharedDompurify] : []), ...extraPlugins],
     build: {
       write: false,
       minify: true,
@@ -134,7 +172,15 @@ export function fastStartup() {
         libraries.push({ name, code: built.code });
         lazyModules.push(...built.modules);
       }
-      parts = { boot: boot.code, libraries };
+      const dictionaries = [];
+      const dictionary = spellDictionary(projectDir);
+      for (const { name, entry } of LAZY_DICTIONARIES) {
+        const built = await buildIife(projectDir, entry, false, [dictionary.plugin]);
+        if (hasExternalImport(built.code)) this.error(`External import or "cdnjs" found in ${name}`);
+        dictionaries.push({ name, code: built.code });
+        lazyModules.push(...built.modules, ...dictionary.sources());
+      }
+      parts = { boot: boot.code, libraries, dictionaries };
     },
     renderChunk(_code, chunk) {
       coreModules.push(...Object.keys(chunk.modules));
@@ -424,6 +470,9 @@ export const launchSlot = {
   },
 };
 
+// Why: the dev server's src/js/lazy/dev.js imports the dictionary module too.
+const devSpellDictionary = { ...spellDictionary(import.meta.dirname).plugin, apply: "serve" };
+
 const onDemand = fastStartup();
 
 export default defineConfig({
@@ -443,6 +492,7 @@ export default defineConfig({
   plugins: [
     buildVersion(),
     devLibraries,
+    devSpellDictionary,
     katexStandIn,
     viteSingleFile(),
     onDemand,

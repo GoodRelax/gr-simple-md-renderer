@@ -107,9 +107,11 @@ export default class UIController {
     this._lastPressPointerType = null; // the last press on the preview: a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13)
     this._isEditorHistoryStale = false; // #editor's undo history after a system write (5.7 (6))
     this._isEditorTextStale = false; // #editor not yet given the body after a large commit (INV-47)
+    this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114. The shared spelling service (main.js), or null.
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
     this.documentSearch = services.createSearch ? services.createSearch(this._searchHost()) : null;
+    this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
     this.codeEdit = services.createCodeEdit ? services.createCodeEdit(this._codeEditHost()) : null;
     this.codeCommands = services.createCodeCommands
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command) })
@@ -177,6 +179,7 @@ export default class UIController {
     if (mode !== "code") this.codeEdit?.close(); // the code document goes with the code view (SC-27)
     this._updateCodeTools(mode);
     this.documentSearch?.setMode(mode);
+    this.spellPanel?.setMode(mode);
 
     switch (mode) {
       case "code":
@@ -849,6 +852,7 @@ export default class UIController {
           if (this.codeCommands?.isShown()) this.codeCommands.hide();
           else if (this.palette.isShown() && !this.codeEdit?.isEditing()) this.blockEdit.dispatch("escapePressed");
           else if (this.documentSearch?.isShown()) this.documentSearch.hide();
+          else if (this.spellPanel?.isShown()) this.spellPanel.hide(); // Spec: INV-113 (10). After Find, before the Index.
           else if (this.documentIndex?.isShown()) this.documentIndex.hide();
           break;
       }
@@ -1136,6 +1140,7 @@ export default class UIController {
     this._editorChangedSinceRender = false;
     this._refreshDirtyMark();
     this.documentSearch?.refresh();
+    this.spellPanel?.refresh();
   }
 
   /**
@@ -1450,6 +1455,7 @@ export default class UIController {
     this.orchestrator.keepReadingPosition(() => this.palette.show());
     this.blockEdit.dispatch("paletteShown");
     this.documentSearch?.setReplaceEnabled(true);
+    this.spellPanel?.setReplaceEnabled(true);
     this._refreshDirtyMark();
   }
 
@@ -1462,6 +1468,7 @@ export default class UIController {
     this.blockEdit.dispatch("paletteHidden");
     this.orchestrator.keepReadingPosition(() => this.palette.hide());
     this.documentSearch?.setReplaceEnabled(false);
+    this.spellPanel?.setReplaceEnabled(false);
   }
 
   /**
@@ -1646,6 +1653,18 @@ export default class UIController {
   }
 
   /**
+   * Summary: the port SpellPanel calls back (INV-113): the commit before a replace is Find's (INV-80 (5)).
+   * @purity non-pure
+   */
+  _spellHost() {
+    return {
+      beforeReplace: () => this._searchHost().beforeReplace(),
+      spelling: this._spelling,
+      onIgnoredChanged: () => this.blockEdit.refreshSpelling?.(),
+    };
+  }
+
+  /**
    * BlockEditHost (the port BlockEditController calls back).
    * @purity non-pure
    */
@@ -1660,6 +1679,7 @@ export default class UIController {
       // INV-108 (4): a press on the toast with [Download] is not outside either
       isPaletteNode: (node) => this.palette.contains(node) || isInActionToast(node),
       isEditorChangedSinceRender: () => this._editorChangedSinceRender,
+      spelling: this._spelling, // Spec: INV-114. The wavy lines' words and dictionary, or null.
       renderFromEditor: () => this._renderFromEditorFirst(),
       // typing: the button states once per frame (INV-51)
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),

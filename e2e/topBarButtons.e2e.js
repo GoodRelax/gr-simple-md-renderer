@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"]) {
     const looks = await buttonLooks(page);
     const colors = theme === "dark" ? DARK : LIGHT;
     const { helpBtn, ...buttons } = looks;
-    expect(Object.keys(buttons)).toEqual(expect.arrayContaining(["indexBtn", "searchBtn", "commandsBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"]));
+    expect(Object.keys(buttons)).toEqual(expect.arrayContaining(["indexBtn", "searchBtn", "spellBtn", "commandsBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"]));
     for (const [id, look] of Object.entries(buttons)) {
       expect(look.radius, id).toBe("6px");
       expect(look.frame, id).toBe("1px solid");

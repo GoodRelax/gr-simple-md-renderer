@@ -30,6 +30,7 @@
     "marked": "^18.1.0",
     "marked-katex-extension": "^5.1.13",
     "mermaid": "^11.17.2",
-    "plantuml-encoder": "^1.4.0"
+    "plantuml-encoder": "^1.4.0",
+    "wordlist-english": "1.2.1"
   }
 }

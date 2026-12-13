@@ -148,6 +148,17 @@ export const CONFIG = {
       stale: "Down: search again", // a regular expression after the text changed (INV-80 (3))
       replaced: (count) => `Replaced ${count}.`,
     },
+    // Spec: INV-113 (4)(6)(7)(12). SpellPanel: the status line, the rows' buttons and the suggestions.
+    spell: {
+      loading: "Loading dictionary...",
+      failed: "The dictionary could not be loaded.",
+      none: "No spelling problems found.",
+      more: (shown) => `Showing the first ${shown} words.`,
+      noSuggestions: "No suggestions",
+      editOnly: "Press Edit to replace words.",
+      ignore: "Ignore",
+      count: (times) => `(${times})`, // Spec: INV-113 (4). ASCII only (AT-CFG-09).
+    },
     markdown: {
       parseError: (message) => `Couldn't read this Markdown: ${message}`, // marked threw
     },
@@ -369,6 +380,12 @@ export const CONFIG = {
     maxListedLines: 10, // INV-90: line numbers listed when characters can't be saved
     downloadMimeType: "application/octet-stream", // INV-90: a code file downloaded (no write API)
     slowEditBytes: 200 * 1024, // NE-32: a toast when edit mode starts on a file this large (its bytes)
+  },
+  // Spec: INV-113, INV-114. The spelling checker. Nothing is stored.
+  spell: {
+    maxListed: 500, // Spec: INV-113 (4). Kinds of suspect words in the window.
+    maxSuggestions: 5, // Spec: INV-113 (6).
+    squigglePauseMs: 500, // Spec: INV-114 (1). A typing pause before a block editor is checked.
   },
   // In-place Markdown editing (SC-22 to SC-24)
   edit: {

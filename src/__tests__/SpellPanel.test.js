@@ -1,0 +1,388 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { Marked } from "marked";
+import markedKatex from "marked-katex-extension";
+import SpellPanel, { suspectEntries } from "../js/classes/SpellPanel.js";
+import { SpellDictionary } from "../js/spellCheck.js";
+import { spellWordsOf } from "../js/spellWords.js";
+import { CONFIG } from "../js/config.js";
+
+// Summary: the lexer as the core has it, and a small dictionary.
+const marked = new Marked();
+marked.use(markedKatex({ throwOnError: false }));
+const lex = (text) => marked.lexer(text);
+const WORDS = ["receive", "relieve", "language", "languages", "file", "this", "with", "text", "word", "words", "here", "some"];
+const dictionary = new SpellDictionary(WORDS.map((w) => [w, 0]));
+
+/**
+ * Summary: a window over a fake document whose blocks are its paragraphs (split at blank lines).
+ * @param {string} body
+ * @param {{loaded?: boolean, fails?: boolean}} [options]
+ */
+function setup(body, { loaded = true, fails = false } = {}) {
+  document.body.innerHTML = `
+    <button id="spellBtn" disabled></button>
+    <div id="sidePanels"><div id="spellPanel" hidden><button id="spellClose"></button><p id="spellStatus" hidden></p><ul id="spellList"></ul></div></div>
+    <div id="preview"></div>`;
+  const doc = { body };
+  const blocksOf = () => {
+    const blocks = [];
+    let start = 0;
+    for (const part of doc.body.split("\n\n")) {
+      blocks.push({ id: blocks.length, start, text: part });
+      start += part.length + 2;
+    }
+    return blocks;
+  };
+  const preview = document.getElementById("preview");
+  const draw = () => preview.replaceChildren(...blocksOf().map((b) => Object.assign(document.createElement("p"), { textContent: b.text })));
+  draw();
+  const model = {
+    toBody: () => doc.body,
+    blockIdAt: (offset) => [...blocksOf()].reverse().find((b) => b.start <= offset)?.id ?? null,
+    startOffsetOf: (id) => blocksOf()[id].start,
+  };
+  const documents = {
+    getModel: () => model,
+    blockElement: (id) => preview.children[id] ?? null,
+    replaceBody: vi.fn((text) => {
+      doc.body = text;
+      draw();
+      return Promise.resolve();
+    }),
+  };
+  let ready = loaded ? dictionary : null;
+  let resolveLoad;
+  const spelling = {
+    ignored: new Set(),
+    lex,
+    peek: () => ready,
+    load: vi.fn(() =>
+      fails
+        ? Promise.reject(new Error("no"))
+        : new Promise((resolve) => {
+            resolveLoad = () => {
+              ready = dictionary;
+              resolve(dictionary);
+            };
+          }),
+    ),
+  };
+  const host = { beforeReplace: vi.fn(() => true), spelling, onIgnoredChanged: vi.fn() };
+  const idleTasks = [];
+  const scrollMemento = { shownTop: () => 0, shownRight: () => 800, scrollTargetTo: vi.fn() };
+  const panel = new SpellPanel(
+    {
+      button: document.getElementById("spellBtn"),
+      column: document.getElementById("sidePanels"),
+      panel: document.getElementById("spellPanel"),
+      close: document.getElementById("spellClose"),
+      status: document.getElementById("spellStatus"),
+      list: document.getElementById("spellList"),
+    },
+    scrollMemento,
+    documents,
+    host,
+    CONFIG.messages.spell,
+    CONFIG.spell,
+    { idle: (task) => idleTasks.push(task) },
+  );
+  panel.setMode("markdown");
+  const rows = () => [...document.querySelectorAll(".spell-row")].map((r) => r.querySelector(".spell-word").textContent);
+  const row = (key) => document.querySelector(`.spell-row[data-spell-key="${key}"]`);
+  const runIdle = () => {
+    while (idleTasks.length > 0) idleTasks.shift()();
+  };
+  return { panel, doc, documents, host, spelling, rows, row, runIdle, resolveLoad: () => resolveLoad(), scrollMemento, preview };
+}
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("SpellPanel (INV-113)", () => {
+  it("AT-SPP-01 opens and closes; [Spelling] is on in the Markdown view only", () => {
+    const { panel } = setup("Some text here.");
+    const button = document.getElementById("spellBtn");
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(panel.isShown()).toBe(true);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    button.click();
+    expect(panel.isShown()).toBe(false);
+    panel.open();
+    panel.setMode("code");
+    expect(panel.isShown()).toBe(false);
+    expect(button.disabled).toBe(true);
+    panel.setMode("initial");
+    expect(button.disabled).toBe(true);
+  });
+
+  it("AT-SPP-02 one row per word in lowercase, in the order they first appear, with the count; at most maxListed", () => {
+    const { panel, rows } = setup("Some langauge text.\n\nRecieve this langauge and recieve Langauge here.");
+    panel.open();
+    expect(rows()).toEqual(["langauge (3)", "Recieve (2)"]);
+    const many = Array.from({ length: CONFIG.spell.maxListed + 3 }, (_, i) => `zzq${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10) % 10]}${"abcdefghij"[Math.floor(i / 100) % 10]}`).join(" ");
+    const big = setup(many);
+    big.panel.open();
+    expect(big.rows()).toHaveLength(CONFIG.spell.maxListed);
+    expect(document.getElementById("spellStatus").textContent).toBe(CONFIG.messages.spell.more(CONFIG.spell.maxListed));
+    const clean = setup("Some text here.");
+    clean.panel.open();
+    expect(document.getElementById("spellStatus").textContent).toBe(CONFIG.messages.spell.none);
+  });
+
+  it("AT-SPP-03 a row goes to the next place each press, round to the first, as Find goes", () => {
+    const { panel, row, preview, scrollMemento } = setup("Some langauge text.\n\nThis langauge here.");
+    panel.open();
+    row("langauge").querySelector(".spell-word").click();
+    expect(preview.children[0].classList.contains("spell-hit")).toBe(true);
+    row("langauge").querySelector(".spell-word").click();
+    expect(preview.children[0].classList.contains("spell-hit")).toBe(false);
+    expect(preview.children[1].classList.contains("spell-hit")).toBe(true);
+    row("langauge").querySelector(".spell-word").click();
+    expect(preview.children[0].classList.contains("spell-hit")).toBe(true);
+    expect(scrollMemento.scrollTargetTo).toHaveBeenCalledTimes(3);
+    expect(row("langauge").querySelector(".spell-word").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("AT-SPP-04 suggestions show under the selected row and are on in the edit mode only", () => {
+    const { panel, row } = setup("Some langauge text.");
+    panel.open();
+    row("langauge").querySelector(".spell-word").click();
+    const first = row("langauge").querySelector(".spell-suggestion");
+    expect(first.textContent).toBe("language");
+    expect(first.disabled).toBe(true);
+    expect(first.title).toBe(CONFIG.messages.spell.editOnly);
+    panel.setReplaceEnabled(true);
+    expect(row("langauge").querySelector(".spell-suggestion").disabled).toBe(false);
+    const none = setup("Some qqqqqqqqqq text.");
+    none.panel.open();
+    none.row("qqqqqqqqqq").querySelector(".spell-word").click();
+    expect(none.row("qqqqqqqqqq").querySelector(".spell-no-suggestions").textContent).toBe(CONFIG.messages.spell.noSuggestions);
+  });
+
+  it("AT-SPP-05 a suggestion replaces the place gone to: commit first, one replaceBody, the capital kept; a changed place is not replaced", async () => {
+    const { panel, row, doc, documents, host } = setup("Recieve this.\n\nSome recieve here.");
+    panel.open();
+    panel.setReplaceEnabled(true);
+    row("recieve").querySelector(".spell-word").click();
+    row("recieve").querySelector(".spell-suggestion").click();
+    await flush();
+    expect(host.beforeReplace).toHaveBeenCalledTimes(1);
+    expect(documents.replaceBody).toHaveBeenCalledTimes(1);
+    expect(documents.replaceBody).toHaveBeenCalledWith("Receive this.\n\nSome recieve here.", 0);
+    expect(doc.body).toBe("Receive this.\n\nSome recieve here.");
+    // Why: the same word is still there, so the window went on to it.
+    expect(row("recieve").querySelector(".spell-word").getAttribute("aria-pressed")).toBe("true");
+
+    const changed = setup("Some recieve here.");
+    changed.panel.open();
+    changed.panel.setReplaceEnabled(true);
+    changed.row("recieve").querySelector(".spell-word").click();
+    changed.host.beforeReplace.mockImplementation(() => {
+      changed.doc.body = "Some changed here.";
+      return true;
+    });
+    changed.row("recieve").querySelector(".spell-suggestion").click();
+    expect(changed.documents.replaceBody).not.toHaveBeenCalled();
+    expect(changed.rows()).toEqual(["changed"]);
+  });
+
+  it("AT-SPP-06 Ignore keeps the word in memory only and it stays for the next documents", () => {
+    const storage = vi.spyOn(Storage.prototype, "setItem");
+    const { panel, row, rows, spelling, host } = setup("Firefox text and Firefox here.");
+    panel.open();
+    row("firefox").querySelector(".spell-ignore").click();
+    expect(rows()).toEqual([]);
+    expect(spelling.ignored.has("firefox")).toBe(true);
+    expect(host.onIgnoredChanged).toHaveBeenCalledTimes(1);
+    expect(storage).not.toHaveBeenCalled();
+    expect(document.cookie).toBe("");
+    expect(suspectEntries(spellWordsOf("Firefox here", lex), dictionary, spelling.ignored)).toEqual([]);
+  });
+
+  it("AT-SPP-07 a change is checked again once, when idle, and only while shown", () => {
+    const { panel, doc, rows, runIdle } = setup("Some text here.");
+    panel.refresh();
+    runIdle();
+    panel.open();
+    expect(rows()).toEqual([]);
+    doc.body = "Some wierd text.";
+    panel.refresh();
+    panel.refresh();
+    expect(rows()).toEqual([]);
+    runIdle();
+    expect(rows()).toEqual(["wierd"]);
+    panel.hide();
+    doc.body = "Some wierd and qqqqq text.";
+    panel.refresh();
+    runIdle();
+    expect(rows()).toEqual(["wierd"]);
+  });
+
+  it("AT-SPP-08 Esc inside the window closes it at once and does not reach the page", () => {
+    const { panel } = setup("Some langauge text.");
+    panel.open();
+    const pageKeys = vi.fn();
+    document.addEventListener("keydown", pageKeys);
+    document.querySelector(".spell-word").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(panel.isShown()).toBe(false);
+    expect(pageKeys).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", pageKeys);
+  });
+
+  it("AT-SPP-09 waits for the dictionary, then lists; a dictionary that fails says so", async () => {
+    const waiting = setup("Some langauge text.", { loaded: false });
+    waiting.panel.open();
+    expect(document.getElementById("spellStatus").textContent).toBe(CONFIG.messages.spell.loading);
+    expect(waiting.spelling.load).toHaveBeenCalledTimes(1);
+    waiting.resolveLoad();
+    await flush();
+    expect(waiting.rows()).toEqual(["langauge"]);
+
+    const failing = setup("Some langauge text.", { loaded: false, fails: true });
+    failing.panel.open();
+    await flush();
+    expect(document.getElementById("spellStatus").textContent).toBe(CONFIG.messages.spell.failed);
+  });
+
+  it("AT-SPP-10 a press that commits an editor keeps its row: the check waits until the press ends, and the click acts", () => {
+    const { panel, doc, rows, row, runIdle, scrollMemento } = setup("Some langauge text.\n\nSome words here.");
+    panel.open();
+    const word = row("langauge").querySelector(".spell-word");
+    // Summary: the press commits an editor (the document changes), and the commit asks for a check.
+    word.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    doc.body = "Some langauge text.\n\nSome wordds here.";
+    panel.refresh();
+    runIdle();
+    expect(word.isConnected).toBe(true);
+    expect(rows()).toEqual(["langauge"]);
+    word.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+    word.click();
+    expect(scrollMemento.scrollTargetTo).toHaveBeenCalledTimes(1);
+    // Summary: the click checked the changed document first, then went to the word.
+    expect(rows()).toEqual(["langauge", "wordds"]);
+    expect(row("langauge").querySelector(".spell-suggestion")).not.toBeNull();
+    runIdle();
+    expect(rows()).toEqual(["langauge", "wordds"]);
+  });
+
+  it("AT-SPP-11 after Ignore the focus goes to the row that took its place, else the one before, else [x]", () => {
+    const { panel, row } = setup("Some langauge and wordds and qqqqq text.");
+    panel.open();
+    const ignore = (key) => {
+      const button = row(key).querySelector(".spell-ignore");
+      button.focus();
+      button.click();
+    };
+    ignore("langauge");
+    expect(document.activeElement).toBe(row("wordds").querySelector(".spell-word"));
+    ignore("qqqqq");
+    expect(document.activeElement).toBe(row("wordds").querySelector(".spell-word"));
+    ignore("wordds");
+    expect(document.activeElement).toBe(document.getElementById("spellClose"));
+  });
+
+  it("AT-SPP-12 a tap: the check waits past pointerup until the click; a press with no click ends by a timer; other buttons do not hold it", () => {
+    vi.useFakeTimers();
+    try {
+      const { panel, doc, rows, row, runIdle } = setup("Some langauge text.\n\nSome words here.");
+      panel.open();
+      const word = row("langauge").querySelector(".spell-word");
+      // Summary: touch commits the editor on pointerup, after the window has seen the finger lift.
+      word.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      word.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+      doc.body = "Some langauge text.\n\nSome wordds here.";
+      panel.refresh();
+      runIdle();
+      vi.advanceTimersByTime(300);
+      expect(word.isConnected).toBe(true);
+      expect(rows()).toEqual(["langauge"]);
+      word.click();
+      expect(rows()).toEqual(["langauge", "wordds"]);
+
+      // Summary: no click: the timer ends the press and the check runs.
+      doc.body = "Some langauge text.\n\nSome qqqqq here.";
+      row("langauge").querySelector(".spell-word").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      window.dispatchEvent(new MouseEvent("pointerup", { button: 0 }));
+      panel.refresh();
+      runIdle();
+      expect(rows()).toEqual(["langauge", "wordds"]);
+      vi.advanceTimersByTime(1000);
+      runIdle();
+      expect(rows()).toEqual(["langauge", "qqqqq"]);
+
+      // Summary: a press lifted with no click, then a second press held past the first one's timer: still held.
+      doc.body = "Some langauge text.\n\nSome zzzzz here.";
+      const pressAgain = () => row("langauge").querySelector(".spell-word").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      pressAgain();
+      window.dispatchEvent(new MouseEvent("pointerup", { button: 0 }));
+      vi.advanceTimersByTime(500);
+      pressAgain();
+      vi.advanceTimersByTime(1100);
+      panel.refresh();
+      runIdle();
+      expect(rows()).toEqual(["langauge", "qqqqq"]);
+      window.dispatchEvent(new MouseEvent("pointercancel"));
+      runIdle();
+      expect(rows()).toEqual(["langauge", "zzzzz"]);
+
+      // Summary: a right button press does not hold the check.
+      doc.body = "Some langauge text.";
+      row("langauge").querySelector(".spell-word").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+      panel.refresh();
+      runIdle();
+      expect(rows()).toEqual(["langauge"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AT-SPP-13 Ignore also takes away the rows it makes known (the possessive of the word)", () => {
+    const { panel, row, rows } = setup("Firefox and Firefox's text and wordds.");
+    panel.open();
+    expect(rows()).toEqual(["Firefox", "Firefox's", "wordds"]);
+    row("firefox").querySelector(".spell-ignore").click();
+    expect(rows()).toEqual(["wordds"]);
+
+    // Summary: the possessive's row was selected and gone to: its selection and frame go with it.
+    const selected = setup("Firefox and Firefox's text.");
+    selected.panel.open();
+    selected.row("firefox's").querySelector(".spell-word").click();
+    expect(selected.preview.querySelector(".spell-hit")).not.toBeNull();
+    selected.row("firefox").querySelector(".spell-ignore").click();
+    expect(selected.rows()).toEqual([]);
+    expect(selected.preview.querySelector(".spell-hit")).toBeNull();
+  });
+
+  it("AT-SPP-14 a commit that changed the text before the place still replaces it, moved with the text", async () => {
+    const { panel, row, doc, documents, host } = setup("First text.\n\nSome langauge here.");
+    panel.open();
+    panel.setReplaceEnabled(true);
+    row("langauge").querySelector(".spell-word").click();
+    host.beforeReplace.mockImplementation(() => {
+      doc.body = "First text and more.\n\nSome langauge here.";
+      return true;
+    });
+    row("langauge").querySelector(".spell-suggestion").click();
+    await flush();
+    expect(documents.replaceBody).toHaveBeenCalledWith("First text and more.\n\nSome language here.", 27);
+
+    // Summary: a commit that added letters to the word itself makes another word: nothing is replaced.
+    const touched = setup("Some langauge here.");
+    touched.panel.open();
+    touched.panel.setReplaceEnabled(true);
+    touched.row("langauge").querySelector(".spell-word").click();
+    touched.host.beforeReplace.mockImplementation(() => {
+      touched.doc.body = "Some langauges here.";
+      return true;
+    });
+    touched.row("langauge").querySelector(".spell-suggestion").click();
+    expect(touched.documents.replaceBody).not.toHaveBeenCalled();
+    expect(touched.rows()).toEqual(["langauges"]);
+  });
+});

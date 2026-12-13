@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { contentSecurityPolicy, scriptElementsOf, hasExternalImport } from "../../vite.config.js";
 import {
+  LAZY_DICTIONARIES,
   LAZY_LIBRARIES,
   DATA_ID_PREFIX,
   arrivalNote,
@@ -49,6 +50,7 @@ const SINGLEFILE = [
 const PARTS = {
   boot: "window.__grsmdBoot={}",
   libraries: LAZY_LIBRARIES.map(({ name }) => ({ name, code: `__grsmdBoot.provide("${name}",{s:"</script>"})` })),
+  dictionaries: LAZY_DICTIONARIES.map(({ name }) => ({ name, code: `__grsmdBoot.provide("${name}",{packed:"</script>"})` })),
 };
 
 describe("the startup layout (INV-81 (1), spec 5.17.1)", () => {
@@ -138,12 +140,27 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
   });
 });
 
+describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () => {
+  it("AT-FAST-62 the dictionary's data block and arrival note come after the PlantUML encoder, before the notices", () => {
+    const html = layoutForFastStartup(SINGLEFILE, PARTS);
+    const plantumlNote = html.indexOf(`<script>${arrivalNote("plantuml")}</script>`);
+    const data = html.indexOf(`<script type="text/plain" id="${DATA_ID_PREFIX}spell">`);
+    const note = html.indexOf(`<script>${arrivalNote("spell")}</script>`);
+    expect(plantumlNote).toBeGreaterThan(0);
+    expect(data).toBeGreaterThan(plantumlNote);
+    expect(note).toBeGreaterThan(data);
+    expect(html.indexOf("</body>")).toBeGreaterThan(note);
+    expect(html).toContain('{packed:"<\\/script>"}');
+    expect(layoutForFastStartup(SINGLEFILE, { boot: PARTS.boot, libraries: PARTS.libraries })).not.toContain(`${DATA_ID_PREFIX}spell`);
+  });
+});
+
 describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
   it("AT-FAST-36 every script is hashed: receiver, core, arrival notes and each library's data; JSON-LD and comments are not", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     const policy = csp(html);
     const scripts = scriptElementsOf(html).filter(([attrs]) => !attrs.includes("ld+json"));
-    expect(scripts).toHaveLength(2 + 2 * LAZY_LIBRARIES.length);
+    expect(scripts).toHaveLength(2 + 2 * (LAZY_LIBRARIES.length + LAZY_DICTIONARIES.length));
     for (const [, text] of scripts) expect(policy).toContain(`'sha256-${sha(text)}'`);
     expect(policy).not.toContain(sha('{"a":1}'));
     expect(policy).not.toMatch(/unsafe-eval|strict-dynamic|script-src[^;]*unsafe-inline/);
@@ -183,7 +200,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)[1];
     const scripts = scriptElementsOf(html);
     const data = scripts.filter(([attrs]) => attrs.includes("text/plain"));
-    expect(data.map(([attrs]) => /id="([^"]*)"/.exec(attrs)[1])).toEqual(LAZY_LIBRARIES.map((l) => `${DATA_ID_PREFIX}${l.name}`));
+    expect(data.map(([attrs]) => /id="([^"]*)"/.exec(attrs)[1])).toEqual([...LAZY_LIBRARIES, ...LAZY_DICTIONARIES].map((l) => `${DATA_ID_PREFIX}${l.name}`));
     for (const [attrs, text] of scripts) {
       if (attrs.includes("ld+json")) continue;
       expect(policy, attrs).toContain(`'sha256-${sha(text)}'`);

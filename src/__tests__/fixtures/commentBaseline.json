@@ -24,7 +24,7 @@
     "kind": 7
   },
   "e2e/fastStartup.e2e.js": {
-    "kind": 21
+    "kind": 20
   },
   "e2e/fileDrop.e2e.js": {
     "kind": 6
@@ -580,7 +580,7 @@
     "kind": 65
   },
   "src/js/classes/InvisibleCharOverlay.js": {
-    "kind": 13
+    "kind": 12
   },
   "src/js/classes/LibraryLoader.js": {
     "kind": 30
@@ -715,7 +715,7 @@
     "kind": 5
   },
   "tools/fastStartup.mjs": {
-    "kind": 11
+    "kind": 10
   },
   "tools/fileTypes.mjs": {
     "kind": 17
@@ -727,7 +727,7 @@
     "kind": 10
   },
   "tools/third-party-extras.mjs": {
-    "kind": 30
+    "kind": 29
   },
   "tools/version.mjs": {
     "kind": 9

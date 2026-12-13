@@ -37,6 +37,7 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 - Text color (red, blue, green), and links: paste a URL onto selected text, or remove a link
 - Index of the headings, floating at the right edge: press one to jump to it
 - Search the Markdown source (plain text or a regular expression), and replace one or all in edit mode
+- English spell check: a list of the words that may be misspelled, with suggestions; replace one place at a time in edit mode, and a wavy underline under such words while you edit a text block. The dictionary is inside the file: no text is sent
 - Dark / Light theme rendering
 - Keyboard shortcuts and smooth arrow-key scrolling
 - Diagram zoom (Ctrl+Scroll), pan (drag), and copy as SVG / PNG on PC
@@ -70,6 +71,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    |---|---|---|
    | Index | `I` | Show / hide the headings (h1 to h6) at the right edge; press one to bring it to the top of the view. In Code View: the classes and functions of a file in a language listed above |
    | Find | `F` | Find text in the Markdown source (in Code View: the file) (`Aa` match case, `.*` regular expression; `Down` / `Up` in the box: next / previous). In edit mode `Ctrl+F` opens it too, and Replace / All replace (one Undo) |
+   | Spelling | | Show / hide the English words that may be misspelled, one row per word, under Find. Click a row to go to the word (again: the next place) and see up to 5 suggestions; in edit mode a suggestion replaces the word there (one Undo). Ignore hides a word until the tab is closed (nothing is stored). Code, HTML, URLs, images, math, words of 3 letters or fewer, words all in capitals and names like `fooBar` are not checked |
    | Commands | `P` | In Code View of a JSON file: buttons to fold / unfold one level |
    | Light | `L` | Render / switch to the light theme |
    | Dark | `D` | Render / switch to the dark theme |
@@ -82,7 +84,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    | | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as while a Markdown document or a Code View file is shown (a file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8) |
    | | `Tab` / `Shift+Tab` | In the Code View editor: indent / outdent the selected lines (`Esc` leaves the editor) |
    | | `Ctrl+Left` / `Ctrl+Right` | In Code View of a JSON file: fold / unfold one level (in the editor: `Ctrl+Shift+[` / `Ctrl+Shift+]`) |
-   | | `Esc` | Apply the open block or cell and close it; with blocks selected, clear the selection; with nothing open, hide the edit palette; then Find (in the search box: close it at once); then the Index. In the Code View editor: leave the editor; outside it: the Commands box, then Find, then the Index (edit mode stays) |
+   | | `Esc` | Apply the open block or cell and close it; with blocks selected, clear the selection; with nothing open, hide the edit palette; then Find (in the search box: close it at once); then Spelling (in its window: close it at once); then the Index. In the Code View editor: leave the editor; outside it: the Commands box, then Find, then the Index (edit mode stays) |
    | | `Delete` / `Backspace` | In edit mode, delete the selected blocks, also with `Shift` (one Undo brings them back) |
    | | `Ctrl+X` / `Ctrl+C` | In edit mode with blocks selected, cut / copy their Markdown whole (a menu's Copy copies it too) |
    | | `Ctrl+Z` | Undo while the edit palette is shown, up to 30 changes (in a block you have changed, the browser undoes your typing). Editing in Code View: GRSMD's own Undo, also in the editor (a step ends when you stop typing for 1 s or move the caret) |
@@ -114,6 +116,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 ### Known limitations
 
 - Code editor in Safari (WebKit): far along a very long line with full-width characters (Japanese, for example), the colored text stands off the characters: 8 px at character 29,000 when a tenth of the line is full-width, 78.5 px when most of it is. What you type and save is right. To avoid it, break the long line.
+- Spell check: correct words that are not in the dictionary (names and technical words, such as Firefox or gzip) are listed too; press Ignore. Words of 3 letters or fewer are not checked, so a short typo such as "teh" is not found. Japanese and grammar are not checked.
 
 ---
 
@@ -124,6 +127,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
   - External images (`![](https://...)`): shown as placeholders until you click one and confirm. The consent lasts until `[Clear]` or a new file drop.
 - **Nothing is stored.** Your content is never written to localStorage, sessionStorage, or cookies.
 - **Edits are not stored in the browser either.** They live only in the open page until you save them to a file.
+- **Spell check runs in the page.** The dictionary is part of the file and runs only when first needed. The words checked, the suggestions and the words you ignore are not sent and not stored.
 - **The PowerShell launcher** (Windows) writes the file you open into a temporary copy of `GRSMD.html` in `%TEMP%\grsmd-launcher` (outside synced folders), and deletes it after 30 seconds (a copy left by a closed window is deleted by a later run). The page keeps the file's full path in memory, and [Save] puts it on the clipboard (only until the first save); Windows clipboard history (Win+V), when on, keeps it. It sends nothing over the network.
 - **Clipboard.** The "Paste copied link" button reads the clipboard only when you press it, so the browser may ask you to allow it. When GRSMD is opened from goodrelax.github.io, in Chrome and Edge, once you allow it, other pages on goodrelax.github.io can also read your clipboard without asking. To withdraw it, open the site settings for goodrelax.github.io (the icon at the left of the address bar) and set Clipboard to Ask or Block. Pasting a URL onto selected text with Ctrl+V / Cmd+V makes a link without any permission. Nothing read from the clipboard is sent anywhere.
 - **HTML in Markdown is sanitized** with DOMPurify. Scripts and event handlers are removed. Other remote references (video, audio, CSS `url()`, `<style>`) are removed.
@@ -196,6 +200,11 @@ in a comment at the end of the built `docs/index.html` (and of each release's
 them from `node_modules` (`tools/notices.mjs`, `tools/third-party-extras.mjs`), and from
 `tools/third-party-licenses/` for code whose own package is not installed.
 
+The spelling dictionary is a modified version of SCOWL 2017.08.24, rebuilt for GRSMD from the npm
+package `wordlist-english` 1.2.1 (levels 10 to 50 of english, american and british; possessive forms
+removed; packed). It stays under its own permissive terms, given in full in the notices, not under the
+Apache License 2.0.
+
 
 ---
 ---
@@ -236,6 +245,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 - 文字色（赤・青・緑）と、リンク（選んだ文字に URL を貼る、リンクを外す）
 - 見出しの目次（右端に浮かせて出し、押すとその見出しへ飛ぶ）
 - Markdown の原文の検索（文字または正規表現）と、編集モードでの置換（1 件ずつ、またはすべて）
+- 英語のスペルチェック（つづりの怪しい語の一覧と候補。編集モードで 1 か所ずつ置き換え。文のブロックの編集中は、怪しい語の下に波線）。辞書はファイルの中にあり、文を送らない
 - ダーク / ライトテーマ
 - キーボードショートカットと矢印キーのスムーズスクロール
 - PC: ダイアグラムの Zoom（Ctrl+Scroll）/ Pan（ドラッグ）/ SVG・PNG コピー
@@ -269,6 +279,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    |---|---|---|
    | Index | `I` | 見出し（h1〜h6）の目次を右端に出す / 消す。押した見出しを見えている範囲の上端へ。コードビューでは、上に挙げた言語のファイルのクラスや関数 |
    | Find | `F` | Markdown の原文（コードビューではファイル）から文字を探す（`Aa` で大文字と小文字を区別、`.*` で正規表現。検索欄の `↓` / `↑` で次 / 前）。編集モードでは `Ctrl+F` でも開け、Replace / All で置き換える（Undo 1 回で戻る） |
+   | Spelling | | つづりの怪しい英語の語を、同じ語ごとに 1 行で、検索の下に出す / 消す。行を押すとその語の所へ行き（もう一度で次の所）、候補を 5 つまで出す。編集モードでは、候補でその所の語を置き換える（Undo 1 回で戻る）。Ignore はその語をタブを閉じるまで出さない（何も保存しない）。コード・HTML・URL・画像・数式・3 字以下の語・大文字だけの語・`fooBar` の形の名前は調べない |
    | Commands | `P` | コードビューの JSON のファイルで、1 段畳む / 開くボタンを出す |
    | Light | `L` | レンダリング / ライトテーマに切替 |
    | Dark | `D` | レンダリング / ダークテーマに切替 |
@@ -281,7 +292,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | | `Ctrl+S` / `Ctrl+Shift+S` | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く） |
    | | `Tab` / `Shift+Tab` | コードビューの編集欄で、選んだ行の字下げを深く / 浅く（`Esc` で編集欄から抜ける） |
    | | `Ctrl+←` / `Ctrl+→` | コードビューの JSON のファイルで、1 段畳む / 開く（編集欄の中では `Ctrl+Shift+[` / `Ctrl+Shift+]`） |
-   | | `Esc` | 開いているブロックやセルを反映して閉じる。ブロックを選んでいれば選択を解く。何も開いていなければ編集パレットを隠し、その次は検索を閉じ（検索欄の中ではすぐ閉じる）、その次は目次を消す。コードビューの編集欄の中では編集欄から抜け、外では Commands の箱、検索、目次の順に閉じる（編集は続く） |
+   | | `Esc` | 開いているブロックやセルを反映して閉じる。ブロックを選んでいれば選択を解く。何も開いていなければ編集パレットを隠し、その次は検索を閉じ（検索欄の中ではすぐ閉じる）、その次はスペルの窓を閉じ（窓の中ではすぐ閉じる）、その次は目次を消す。コードビューの編集欄の中では編集欄から抜け、外では Commands の箱、検索、目次の順に閉じる（編集は続く） |
    | | `Delete` / `Backspace` | 編集モードで、選んだブロックを削除（`Shift` を押していても同じ。Undo 1 回で戻る） |
    | | `Ctrl+X` / `Ctrl+C` | 編集モードでブロックを選んでいる間、その Markdown を丸ごとカット / コピー（メニューのコピーも同じ） |
    | | `Ctrl+Z` | 編集パレットを表示している間、元に戻す（30 回まで。変更したブロックの中では、ブラウザが入力を元に戻す）。コードビューの編集では、編集欄の中も GRSMD の Undo（打つのを 1 秒止めるか、カーソルを動かすと区切る） |
@@ -313,6 +324,7 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 ### 既知の制限
 
 - Safari (WebKit) のコードの編集: 全角の字（日本語など）を含むとても長い行の先のほうで、色の付いた字が字からずれます。字の位置 29,000 で、全角が 1 割の行は 8 px、ほとんど全角の行は 78.5 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
+- スペルチェック: 辞書に無い正しい語（名前や専門の語。Firefox、gzip など）も一覧に出ます。Ignore で消します。3 字以下の語は調べないので、「teh」のような短い誤字は出ません。日本語と文法は調べません。
 
 ---
 
@@ -323,6 +335,7 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
   - 外部画像（`![](https://...)`）: クリックして確認するまでプレースホルダーを表示します。同意は `[Clear]` または新しいファイルのドロップまで有効です。
 - **何も保存しません。** 入力内容を localStorage・sessionStorage・Cookie に書き込みません。
 - **編集内容もブラウザに保存しません。** ファイルに保存するまでは、開いているページの中にだけあります。
+- **スペルチェックはページの中で行います。** 辞書はファイルの一部で、初めて要る時にだけ動かします。調べた語・候補・Ignore した語は、送らず、保存もしません。
 - **PowerShell の起動役**（Windows）は、開くファイルを、`%TEMP%\grsmd-launcher`（同期するフォルダの外）にある `GRSMD.html` の一時的な写しに入れ、30 秒後に消します（閉じた窓が残した写しは、後の実行が消します）。ページはファイルのフルパスをメモリにだけ持ち、[Save] がそれをクリップボードに入れます（最初の保存まで）。Windows のクリップボードの履歴（Win+V）が有効なら、そこに残ります。ネットワークには何も送りません。
 - **クリップボード。** 「リンクを貼る」（Paste copied link）のボタンは、押したときだけクリップボードを読むので、ブラウザが許可を求めることがあります。goodrelax.github.io で開いているとき、Chrome と Edge では、一度許可すると、goodrelax.github.io の他のページも確認なしにクリップボードを読めるようになります。取り消すには、アドレスバーの左のアイコンからサイトの設定を開き、「クリップボード」を「確認する」か「ブロック」にします。選んだ文字に URL を Ctrl+V / Cmd+V で貼ってリンクにする方法には、許可が要りません。クリップボードから読んだものは、どこにも送りません。
 - **Markdown 内の HTML は DOMPurify でサニタイズ**します。スクリプトとイベント属性を除去し、その他の外部参照（動画・音声・CSS の `url()`・`<style>`）も除去します。
@@ -392,3 +405,7 @@ GRSMD は、オープンソースのソフトウェアを同梱しています�
 `docs/index.html`（とリリースの `GRSMD.html`）の最後のコメントにあり、ヘルプの「ライセンス」の章に一覧があります。
 ビルドが `node_modules` から集めます（`tools/notices.mjs`、`tools/third-party-extras.mjs`）。パッケージが入っていないコードの文は、
 `tools/third-party-licenses/` から取ります。
+
+スペルチェックの辞書は、SCOWL 2017.08.24 から作り直した改変版です（npm の `wordlist-english` 1.2.1 から、
+english・american・british のレベル 10〜50 を取り、所有格を除き、詰めて作りました）。辞書には元の緩い許諾が
+そのまま当たり（全文は同梱 OSS の表記にあります）、Apache License 2.0 は及びません。

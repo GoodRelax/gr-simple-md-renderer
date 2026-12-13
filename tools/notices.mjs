@@ -836,6 +836,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       problems.push(`${where}: no license text found (add an override to tools/third-party-extras.mjs)`);
       continue;
     }
+    texts = [...(override?.prefaceTexts ?? []), ...texts];
     entries.push({ name, versions: [pkg.version], license, note: override?.note, texts });
   }
 

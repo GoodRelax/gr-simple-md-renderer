@@ -193,7 +193,7 @@ Each row has one response. "Before it writes anything" means before the sweep of
 | NFR-L03 | Privacy | After a run that is not stopped, the temp folder holds none of that run's copies | Script test (5) |
 | NFR-L04 | Compatibility | The launcher runs on Windows PowerShell 5.1 and PowerShell 7 (Windows 10 and 11) with the same results | Script tests run with both (5) |
 | NFR-L05 | Portability of text | The launcher file is ASCII only (no byte above 0x7E except CR and LF) | Static test (5) |
-| NFR-L06 | Size | The launch slot and its explaining comment add at most 200 bytes to the build. The gzip limit of the build (1,510 kB, main spec) is unchanged | Build (`npm run build:e2e`: 1,499.78 kB gzip on 2026-10-30) |
+| NFR-L06 | Size | The launch slot and its explaining comment add at most 200 bytes to the build. The gzip limit of the build (1,610 kB since the spelling checker, main spec) is unchanged | Build (`npm run build:e2e`: 1,499.78 kB gzip on 2026-10-30) |
 
 ---
 
