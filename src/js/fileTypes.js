@@ -6,9 +6,11 @@
 // preview) or "code" (the code view); hljs is the highlight.js language
 // of the code view, or null (no colors).
 
-/** @type {ReadonlyArray<Readonly<{id: string, match: string, open: "markdown"|"code", hljs: string|null}>>} */
+/** @typedef {{id: string, match: string, open: "markdown"|"code", hljs: string|null}} FileType */
+
+/** @type {ReadonlyArray<Readonly<FileType>>} */
 export const FILE_TYPES = Object.freeze(
-  [
+  /** @type {FileType[]} */ ([
     { id: "FT-1", match: ".md", open: "markdown", hljs: "markdown" },
     { id: "FT-2", match: ".markdown", open: "markdown", hljs: "markdown" },
     { id: "FT-3", match: ".py", open: "code", hljs: "python" },
@@ -104,5 +106,5 @@ export const FILE_TYPES = Object.freeze(
     { id: "FT-93", match: ".env", open: "code", hljs: "ini" },
     { id: "FT-94", match: ".properties", open: "code", hljs: "ini" },
     { id: "FT-95", match: "LICENSE", open: "code", hljs: null },
-  ].map((row) => Object.freeze(row)),
+  ]).map((row) => Object.freeze(row)),
 );

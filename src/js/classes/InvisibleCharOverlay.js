@@ -54,12 +54,14 @@ export default class InvisibleCharOverlay {
     this.maxMarks = options.maxMarks ?? Infinity;
     this.lineEndMarks = options.lineEndMarks ?? null;
     this.requestFrame = options.requestFrame ?? nextFrame;
+    /** @type {HTMLDivElement|null} */
     this._layer = null;
     this._observer = null;
     this._attached = false;
     this._pending = null; // what the asked-for frame does: "draw", or "place" (a size change)
     // Spec: INV-114 (2). The suspect words to underline, and the text their places are in.
     this._spellText = "";
+    /** @type {Array<{start: number, length: number}>} */
     this._spellRanges = [];
     // Spec: INV-114 (2). True from a key until the next check (setSpellMarks): meanwhile an editor with no
     // invisible mark shows no wavy lines (an editor with marks moves them with the text).
@@ -81,8 +83,13 @@ export default class InvisibleCharOverlay {
    * @returns {{text: string, mark: boolean}[]}
    */
   static segments(text, lineEndFlags = []) {
+    /** @type {{text: string, mark: boolean}[]} */
     const out = [];
-    /** @purity pure */
+    /**
+     * @purity pure
+     * @param {string} part
+     * @param {boolean} mark
+     */
     const push = (part, mark) => {
       if (part === "") return;
       const last = out[out.length - 1];
@@ -151,6 +158,7 @@ export default class InvisibleCharOverlay {
    * @returns {{text: string, kind: "invisible"|"spell"|null}[]}
    */
   static withSpellMarks(parts, ranges) {
+    /** @type {{text: string, kind: "invisible"|"spell"|null}[]} */
     const out = [];
     let offset = 0;
     let r = 0;
@@ -285,7 +293,7 @@ export default class InvisibleCharOverlay {
       return;
     }
     if (!this._layer) this._createLayer();
-    this._layer.classList.toggle(SPELL_LAYER_CLASS, ranges.length > 0);
+    /** @type {HTMLDivElement} */ (this._layer).classList.toggle(SPELL_LAYER_CLASS, ranges.length > 0);
     /** @purity non-pure */
     const nodes = InvisibleCharOverlay.withSpellMarks(segmented, ranges).map((part) => {
       if (part.kind === null) return document.createTextNode(part.text);
@@ -294,7 +302,7 @@ export default class InvisibleCharOverlay {
       span.textContent = part.text;
       return span;
     });
-    this._layer.replaceChildren(...nodes);
+    /** @type {HTMLDivElement} */ (this._layer).replaceChildren(...nodes);
     this._place();
   }
 
@@ -306,7 +314,9 @@ export default class InvisibleCharOverlay {
     layer.className = "md-invisible-overlay";
     layer.setAttribute("inert", "");
     layer.setAttribute("aria-hidden", "true");
-    for (const prop of MATCHED_PROPS) layer.style[prop] = this.textarea.style[prop];
+    for (const prop of MATCHED_PROPS)
+      /** @type {Record<string, string>} */ (/** @type {unknown} */ (layer.style))[prop] =
+        /** @type {Record<string, string>} */ (/** @type {unknown} */ (this.textarea.style))[prop];
     this.textarea.before(layer);
     this.textarea.classList.add(OVERLAID_CLASS);
     this._layer = layer;
@@ -328,7 +338,7 @@ export default class InvisibleCharOverlay {
    */
   _place() {
     const { textarea } = this;
-    const style = this._layer.style;
+    const style = /** @type {HTMLDivElement} */ (this._layer).style;
     style.top = `${textarea.offsetTop}px`;
     style.left = `${textarea.offsetLeft}px`;
     style.width = `${textarea.offsetWidth}px`;

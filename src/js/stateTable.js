@@ -2,14 +2,20 @@
 // 11-d, 11-e, 11-f, 11-g). Pure: they only build frozen values.
 
 /**
+ * @typedef {Readonly<{to: string, actions: ReadonlyArray<string>, guard?: string}>} Transition
+ * @typedef {Transition|ReadonlyArray<Transition>} TableEntry
+ */
+
+/**
  * One cell of a transition table.
  * @purity pure
  * @param {string} to - next state
  * @param {string[]} actions
  * @param {string} [guard]
- * @returns {Readonly<{to: string, actions: ReadonlyArray<string>, guard?: string}>}
+ * @returns {Transition}
  */
 export function cell(to, actions, guard) {
+  /** @type {{to: string, actions: ReadonlyArray<string>, guard?: string}} */
   const transition = { to, actions: Object.freeze(actions) };
   if (guard) transition.guard = guard;
   return Object.freeze(transition);
@@ -20,10 +26,11 @@ export function cell(to, actions, guard) {
  * states (null = no change).
  * @purity pure
  * @param {string[]} states
- * @param {Array<object|null>} cells
- * @returns {Readonly<object>}
+ * @param {Array<TableEntry|null>} cells
+ * @returns {Readonly<Record<string, TableEntry|null>>}
  */
 export function row(states, cells) {
+  /** @type {Record<string, TableEntry|null>} */
   const byState = {};
   for (let index = 0; index < states.length; index++) byState[states[index]] = cells[index] ?? null;
   return Object.freeze(byState);
@@ -33,8 +40,8 @@ export function row(states, cells) {
  * Guarded alternatives of one cell, tried in order (spec 11-b: guards are
  * evaluated top to bottom). The last one may have no guard ("else").
  * @purity pure
- * @param {...object} cells - made with cell()
- * @returns {ReadonlyArray<object>}
+ * @param {...Transition} cells - made with cell()
+ * @returns {ReadonlyArray<Transition>}
  */
 export function choice(...cells) {
   return Object.freeze(cells);
@@ -44,9 +51,9 @@ export function choice(...cells) {
  * The transition a table entry takes: the first alternative whose guard is
  * true (an alternative without a guard always matches), or null.
  * @purity pure
- * @param {object|ReadonlyArray<object>|null} entry - a cell, a choice() or null
+ * @param {TableEntry|null} entry - a cell, a choice() or null
  * @param {(guard: string) => boolean} isGuardTrue
- * @returns {object|null}
+ * @returns {Transition|null}
  */
 export function selectCell(entry, isGuardTrue) {
   if (!entry) return null;

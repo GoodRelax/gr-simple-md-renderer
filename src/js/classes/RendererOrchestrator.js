@@ -4,6 +4,20 @@ import MarkdownBlockModel from "./MarkdownBlockModel.js";
 import MarkdownTable from "./MarkdownTable.js";
 import BlockCaretMap from "./BlockCaretMap.js";
 
+/** @typedef {import("./ApplicationState.js").default} ApplicationState */
+/** @typedef {import("./MarkdownRenderer.js").default} MarkdownRenderer */
+/** @typedef {import("./MermaidRenderer.js").default} MermaidRenderer */
+/** @typedef {import("./PlantUMLRenderer.js").default} PlantUMLRenderer */
+/** @typedef {import("./ScrollMemento.js").default} ScrollMemento */
+/** @typedef {import("./SourceFileRenderer.js").default} SourceFileRenderer */
+/** @typedef {import("./SourceFileRenderer.js").CodeViewMeta} CodeViewMeta */
+/** @typedef {import("./LibraryLoader.js").default} LibraryLoader */
+/** @typedef {import("./MarkdownBlockModel.js").BlockChange} BlockChange */
+/** @typedef {import("./MarkdownBlockModel.js").TableReplacePlan & {base: MarkdownBlockModel}} TablePlan */
+/** @typedef {{offsetTop: number, line?: {offset: number, sourceOffset: number}}} CapturedAnchor */
+/** @typedef {{scroll: CapturedAnchor|null, blockId: number, found?: {element: Element, place: {count: number, afterSpace: boolean}|null}}} PendingAnchor */
+/** @typedef {{onModelChanged: (change: BlockChange) => void, onBlockSplitFailed: () => void, onCodeViewRecolored?: (metadata: CodeViewMeta) => void}} ModelChangedPort */
+
 // Performance marker for PRT-U25 (spec 5.14.3): from the start of a commit to
 // the DOM swap of its partial render. Only the last measure is kept; nothing
 // leaves the page.
@@ -90,18 +104,28 @@ export default class RendererOrchestrator {
     this.sourceFileRenderer = sourceFileRenderer;
     this._currentViewState = "initial"; // Spec: 11-i (initial, markdown or code).
     // Block editing state (INV-47, INV-48)
+    /** @type {MarkdownBlockModel|null} */
     this._currentModel = null;
+    /** @type {MarkdownBlockModel|null} */
     this._renderedModel = null;
+    /** @type {MarkdownBlockModel[]} */
     this._undoModels = []; // undo record: the models before each unit, oldest first (INV-48)
+    /** @type {MarkdownBlockModel[]} */
     this._redoModels = []; // redo record: the models an undo left, oldest first
+    /** @type {Promise<unknown>} */
     this._renderQueue = Promise.resolve();
     this._generation = 0; // bumped when the document is rebuilt or dropped
+    /** @type {PendingAnchor|null} */
     this._pendingAnchor = null; // { scroll, blockId } of the latest request
+    /** @type {PendingAnchor|null} */
     this._renderingAnchor = null; // the anchor of the partial render in progress
     this._nextBlockId = 1; // app-wide block id counter, never goes back
+    /** @type {ModelChangedPort|null} */
     this._modelChangedListener = null;
+    /** @type {number|null} */
     this._heldBlockId = null; // block with an open editor: its wrapper is kept (Q-d1)
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
+    /** @type {(src: string) => import("marked").TokensList} */
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
   }
@@ -132,12 +156,12 @@ export default class RendererOrchestrator {
   /**
    * 11-g handToRenderers: the four renderers use the library from now on.
    * @param {string} name
-   * @param {object} library
+   * @param {import("../libraryNames.js").Library|null} library
    * @purity non-pure
    */
   handToRenderers(name, library) {
     for (const renderer of [this.markdownRenderer, this.mermaidRenderer, this.plantumlRenderer, this.sourceFileRenderer]) {
-      renderer.useLibrary?.(name, library);
+      /** @type {{useLibrary?: (name: string, library: import("../libraryNames.js").Library|null) => void}} */ (renderer).useLibrary?.(name, library);
     }
   }
 
@@ -301,7 +325,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _redrawMath(step) {
-    const model = this._renderedModel;
+    const model = /** @type {MarkdownBlockModel} */ (this._renderedModel);
     const place = step === "loaded" ? this.scrollManager.captureReadingAnchor() : null;
     const keepRender = step === "loaded" ? this.plantumlRenderer.heldForRender() : null;
     const replaced = this.markdownRenderer.replaceBlocks(model, model, this._heldBlockId);
@@ -370,7 +394,7 @@ export default class RendererOrchestrator {
   // ---- Commands ----
 
   /**
-   * @param {{onModelChanged: Function, onBlockSplitFailed: Function}|null} listener - ModelChangedPort
+   * @param {ModelChangedPort|null} listener - ModelChangedPort
    * @purity non-pure
    */
   setModelChangedListener(listener) {
@@ -388,8 +412,8 @@ export default class RendererOrchestrator {
     this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
     this._currentViewState = "markdown";
     this.state.setMarkdownText(text);
-    this.state.setTheme(theme);
-    applyTheme(theme);
+    this.state.setTheme(/** @type {"dark"|"light"} */ (theme));
+    applyTheme(/** @type {"dark"|"light"} */ (theme));
     await this.renderAll();
   }
 
@@ -439,12 +463,12 @@ export default class RendererOrchestrator {
   async renderCodeView(file, fileHandle, text) {
     this.clearDocument();
     this._currentViewState = "code";
-    applyTheme(CONFIG.codeView.defaultTheme);
-    this.state.setTheme(CONFIG.codeView.defaultTheme);
+    applyTheme(/** @type {"dark"|"light"} */ (CONFIG.codeView.defaultTheme));
+    this.state.setTheme(/** @type {"dark"|"light"} */ (CONFIG.codeView.defaultTheme));
     const metadata = await this.sourceFileRenderer.render(
       file,
       fileHandle,
-      CONFIG.codeView.defaultTheme,
+      /** @type {"dark"|"light"} */ (CONFIG.codeView.defaultTheme),
       this._codeViewIsCurrent(),
       ...(text === undefined ? [] : [text]),
     );
@@ -456,7 +480,7 @@ export default class RendererOrchestrator {
    * Whether the code view asked for now is still the one to show: another
    * file or a Markdown document opened while it read or waited (INV-81 (3),
    * M1) makes it stale.
-   * @returns {Function} () => boolean
+   * @returns {() => boolean} whether the code view is still the current document
    * @purity semi-pure-mutable
    */
   _codeViewIsCurrent() {
@@ -520,7 +544,7 @@ export default class RendererOrchestrator {
    * Returns CodeViewMeta for UIController to update #fileInfo; null when
    * there is no file to reload, or another document was opened meanwhile.
    * @param {'light'|'dark'} theme
-   * @param {Function} [readText] - (file) => Promise of the decoded LF text (INV-89)
+   * @param {(file: File) => Promise<string|null>} [readText] - (file) => Promise of the decoded LF text (INV-89)
    * @returns {Promise<CodeViewMeta|null>}
    * @purity non-pure
    */
@@ -669,8 +693,8 @@ export default class RendererOrchestrator {
    * @purity semi-pure-mutable
    * @param {number} blockId
    * @param {string} newRaw
-   * @param {MarkdownBlockModel} [base]
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null, keptId: boolean, base: MarkdownBlockModel}|null}
+   * @param {MarkdownBlockModel|null} [base]
+   * @returns {TablePlan|null}
    */
   planTableReplace(blockId, newRaw, base = this._currentModel) {
     if (!base) return null;
@@ -688,7 +712,7 @@ export default class RendererOrchestrator {
    * (INV-51). An anchor still pending from an earlier commit stays.
    * @purity non-pure
    * @param {number} blockId - the table block
-   * @param {object|null} change - from planTableReplace()
+   * @param {TablePlan|null} change - from planTableReplace()
    * @returns {Promise<void>} settles when the render is done
    */
   replaceTableBlock(blockId, change) {
@@ -719,7 +743,7 @@ export default class RendererOrchestrator {
     write();
     const model = this._currentModel;
     const index = model ? model.findIndexById(blockId) : -1;
-    if (index >= 0) this.markdownRenderer.markWrittenInPlace(model.getBlocks()[index], model.links);
+    if (index >= 0) this.markdownRenderer.markWrittenInPlace(/** @type {MarkdownBlockModel} */ (model).getBlocks()[index], /** @type {MarkdownBlockModel} */ (model).links);
     return true;
   }
 
@@ -728,15 +752,15 @@ export default class RendererOrchestrator {
    * only (as the model), inline tokens with the document's reference
    * definitions, blocks and inline tokens, and marked.walkTokens.
    * @purity semi-pure-mutable
-   * @returns {{lexBlocks: Function, lexInline: Function, lexFull: Function, walkTokens: Function}}
+   * @returns {{lexBlocks: (src: string) => import("marked").TokensList, lexInline: (src: string) => import("marked").Token[], lexFull: (src: string) => import("marked").TokensList, walkTokens: (tokens: import("marked").Token[]|import("marked").TokensList, fn: (token: import("marked").Token) => void) => void}}
    */
   textLexers() {
     const renderer = this.markdownRenderer;
     return {
       lexBlocks: this._lexer,
-      lexInline: (src) => renderer.lexInline(src, this._currentModel?.links),
-      lexFull: (src) => renderer.lexFull(src),
-      walkTokens: (tokens, fn) => renderer.walkTokens(tokens, fn),
+      lexInline: (/** @type {string} */ src) => renderer.lexInline(src, this._currentModel?.links),
+      lexFull: (/** @type {string} */ src) => renderer.lexFull(src),
+      walkTokens: (/** @type {import("marked").Token[]|import("marked").TokensList} */ tokens, /** @type {(token: import("marked").Token) => void} */ fn) => renderer.walkTokens(tokens, fn),
     };
   }
 
@@ -772,7 +796,7 @@ export default class RendererOrchestrator {
    * that place (INV-46); without scroll, no anchor is taken. removeBefore:
    * characters right before the offset that go in the same change.
    * @param {string} raw
-   * @param {{afterBlockId: number|null}|{offset: number, scroll?: object|null, anchorOffset?: number, removeBefore?: number}} at
+   * @param {{afterBlockId: number|null}|{offset: number, scroll?: CapturedAnchor|null, anchorOffset?: number, removeBefore?: number}} at
    * @returns {{rendering: Promise<void>, blockId: number|null, lastBlockId: number|null}} blockId: the new
    *   block (the first one when raw has more blocks); lastBlockId: its last block
    * @purity non-pure
@@ -808,7 +832,7 @@ export default class RendererOrchestrator {
   undoLastCommit() {
     const current = this._currentModel;
     if (!current || this._undoModels.length === 0) return Promise.resolve();
-    const previous = this._undoModels.pop();
+    const previous = /** @type {MarkdownBlockModel} */ (this._undoModels.pop());
     this._redoModels.push(current.withoutJoinedBody());
     return this._restoreModel(previous);
   }
@@ -823,7 +847,7 @@ export default class RendererOrchestrator {
   redoLastCommit() {
     const current = this._currentModel;
     if (!current || this._redoModels.length === 0) return Promise.resolve();
-    const next = this._redoModels.pop();
+    const next = /** @type {MarkdownBlockModel} */ (this._redoModels.pop());
     this._undoModels.push(current.withoutJoinedBody());
     return this._restoreModel(next);
   }
@@ -889,7 +913,7 @@ export default class RendererOrchestrator {
     }
     const memento = this.scrollManager;
     const saved = memento.captureReadingAnchor();
-    const anchors = [...new Set([this._pendingAnchor, this._renderingAnchor])].filter((a) => a && a.scroll);
+    const anchors = /** @type {Array<PendingAnchor & {scroll: CapturedAnchor}>} */ ([...new Set([this._pendingAnchor, this._renderingAnchor])].filter((a) => a && a.scroll));
     const places = anchors.map((a) => memento.capturePlaceAt(a.scroll.offsetTop));
     change();
     memento.restoreReadingAnchor(saved);
@@ -934,7 +958,7 @@ export default class RendererOrchestrator {
    * @returns {Promise<void>}
    */
   _restoreModel(recorded) {
-    const current = this._currentModel;
+    const current = /** @type {MarkdownBlockModel} */ (this._currentModel);
     const restored = recorded.withNextBlockId(this._nextBlockId);
     const restoredBlocks = restored.getBlocks();
     let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
@@ -959,6 +983,8 @@ export default class RendererOrchestrator {
   /**
    * A new model numbered from the app-wide counter, which then moves on.
    * @purity non-pure
+   * @param {string} body
+   * @returns {MarkdownBlockModel}
    */
   _newModel(body) {
     const model = MarkdownBlockModel.fromBody(body, this._lexer, this._nextBlockId);
@@ -968,6 +994,8 @@ export default class RendererOrchestrator {
 
   /**
    * @purity non-pure
+   * @param {Element|null} element
+   * @returns {CapturedAnchor|null}
    */
   _capture(element) {
     return element ? this.scrollManager.captureAnchor(element) : null;
@@ -979,6 +1007,11 @@ export default class RendererOrchestrator {
    * right after a cell commit brings back that very model, while the cell
    * was written in place, INV-47).
    * @purity non-pure
+   * @param {BlockChange} change
+   * @param {CapturedAnchor|null} scroll
+   * @param {number|null} anchorBlockId
+   * @param {boolean} [force]
+   * @returns {Promise<void>}
    */
   _applyChange(change, scroll, anchorBlockId, force = false) {
     const previous = this._currentModel;
@@ -1010,12 +1043,16 @@ export default class RendererOrchestrator {
    * Run task after the previous render; a failure is logged and the queue
    * goes on (Q11).
    * @purity non-pure
+   * @param {() => unknown} task
+   * @returns {Promise<void>}
    */
   _enqueue(task) {
-    /** @purity non-pure */
-    const run = this._renderQueue.then(task).catch((error) => {
-      console.error("Rendering orchestration error:", error);
-    });
+    const run = /** @type {Promise<void>} */ (this._renderQueue.then(task).catch(
+      /** @purity non-pure */
+      (error) => {
+        console.error("Rendering orchestration error:", error);
+      },
+    ));
     this._renderQueue = run;
     return run;
   }
@@ -1028,6 +1065,7 @@ export default class RendererOrchestrator {
    * draws the same model, and PlantUML asks once.
    * @purity non-pure
    * @param {number} generation
+   * @returns {Promise<void>}
    */
   async _renderFull(generation) {
     if (generation !== this._generation) return;
@@ -1061,6 +1099,9 @@ export default class RendererOrchestrator {
    * answering on (11-g).
    * force: run even when the model did not change (a held block was released).
    * @purity non-pure
+   * @param {number} generation
+   * @param {boolean} [force]
+   * @returns {Promise<void>}
    */
   async _renderPartial(generation, force = false) {
     if (generation !== this._generation) return;
@@ -1099,6 +1140,9 @@ export default class RendererOrchestrator {
 
   /**
    * @purity semi-pure-mutable
+   * @param {MarkdownBlockModel} before
+   * @param {MarkdownBlockModel} target
+   * @param {HTMLElement[]} replaced
    * @returns {boolean}
    */
   _onlyAnchorChanged(before, target, replaced) {
@@ -1111,6 +1155,8 @@ export default class RendererOrchestrator {
   /**
    * Restore the anchor only while the same document is shown (INV-47).
    * @purity non-pure
+   * @param {PendingAnchor|null} anchor
+   * @param {number} generation
    */
   _restoreAnchor(anchor, generation) {
     if (!anchor || generation !== this._generation) return;
@@ -1125,7 +1171,7 @@ export default class RendererOrchestrator {
    * anchor (anchor.found), once per rendered block: the anchor is restored
    * again when the DOM is stable.
    * @purity non-pure
-   * @param {{scroll: object, blockId: number}} anchor
+   * @param {PendingAnchor} anchor
    * @param {Element|null} element
    * @returns {{offsetTop: number}|null}
    */
@@ -1136,7 +1182,7 @@ export default class RendererOrchestrator {
     if (index < 0) return { offsetTop: anchor.scroll.offsetTop };
     if (!element) return anchor.scroll;
     if (anchor.found?.element !== element) {
-      const block = model.getBlocks()[index];
+      const block = /** @type {MarkdownBlockModel} */ (model).getBlocks()[index];
       anchor.found = { element, place: BlockCaretMap.placeOfLine(anchor.scroll.line, element, MarkdownBlockModel.toEditableText(block.raw), block.type) };
     }
     return BlockCaretMap.lineAnchor(anchor.scroll, element, anchor.found.place);

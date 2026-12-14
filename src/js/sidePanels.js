@@ -10,7 +10,7 @@ const EDGE_MARGIN_PX = 8;
  * of the scroll bar), down to the bottom of the window.
  * @purity non-pure
  * @param {HTMLElement} column
- * @param {ScrollMemento} scrollMemento
+ * @param {import("./classes/ScrollMemento.js").default} scrollMemento
  */
 export function placeSidePanels(column, scrollMemento) {
   const top = scrollMemento.shownTop() + EDGE_MARGIN_PX / 2;

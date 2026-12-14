@@ -20,7 +20,7 @@ export default class DiagramZoomController {
       /** @purity non-pure */
       (e) => {
         if (!e.ctrlKey) return;
-        const diagram = this.findDiagramAt(e.target);
+        const diagram = this.findDiagramAt(/** @type {Element} */ (e.target));
         if (!diagram) return;
         e.preventDefault();
         this.zoom(diagram, e.deltaY < 0 ? 1 : -1);
@@ -30,27 +30,27 @@ export default class DiagramZoomController {
 
     /** @purity non-pure */
     this.preview.addEventListener("dblclick", (e) => {
-      const diagram = this.findDiagramAt(e.target);
+      const diagram = this.findDiagramAt(/** @type {Element} */ (e.target));
       if (!diagram) return;
       this.resetZoom(diagram);
     });
   }
 
   /**
-   * @param {EventTarget} target
+   * @param {Element} target
    * @returns {SVGSVGElement|HTMLImageElement|HTMLElement|null}
    * @purity semi-pure-mutable
    */
   findDiagramAt(target) {
     const mermaidContainer = target.closest(".mermaid");
     if (mermaidContainer) {
-      return mermaidContainer.querySelector("svg") ?? mermaidContainer;
+      return mermaidContainer.querySelector("svg") ?? /** @type {HTMLElement} */ (mermaidContainer);
     }
-    return target.closest(".plantuml-diagram");
+    return /** @type {HTMLImageElement|null} */ (target.closest(".plantuml-diagram"));
   }
 
   /**
-   * @param {Element} el
+   * @param {HTMLElement|SVGElement} el
    * @param {number} direction +1 = zoom in, -1 = zoom out
    * @purity non-pure
    */
@@ -72,7 +72,7 @@ export default class DiagramZoomController {
   }
 
   /**
-   * @param {Element} el
+   * @param {HTMLElement|SVGElement} el
    * @purity non-pure
    */
   resetZoom(el) {
@@ -84,7 +84,7 @@ export default class DiagramZoomController {
   }
 
   /**
-   * @param {Element} el
+   * @param {HTMLElement|SVGElement} el
    * @param {number} scale
    * @purity non-pure
    */

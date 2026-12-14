@@ -108,6 +108,7 @@ export const CONFIG = {
         "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?",
       canceled: "PlantUML diagram (not sent)",
       encodingFailed: "Couldn't prepare this PlantUML diagram.",
+      /** @param {number} seconds */
       timeout: (seconds) => `The PlantUML server didn't answer in ${seconds} seconds.`,
       serverError: "Couldn't get the diagram from the PlantUML server.",
       diagramAlt: "PlantUML Diagram", // alt of the server image
@@ -116,6 +117,7 @@ export const CONFIG = {
       // INV-101: the toast at open and on Reload, once, when there is at least one run
       // Some places get no mark (diagram and math sources, link targets, HTML comments),
       // so the text says only those in the text are marked (review L1).
+      /** @param {number} count */
       found: (count) =>
         count === 1
           ? "Hidden characters in 1 place. If it is in the text, it is marked in the view."
@@ -124,6 +126,7 @@ export const CONFIG = {
     externalImage: {
       // CON-12, INV-19: one fixed sentence; the hosts are on the placeholders
       consent: "Is it OK to get images from other sites?",
+      /** @param {string|undefined} alt @param {string} hosts */
       placeholder: (alt, hosts) =>
         `Image from another site${alt ? `: ${alt}` : ""} (${hosts}) - click to show`,
       placeholderTitle: "Click to show images from other sites (asks you first)",
@@ -142,10 +145,12 @@ export const CONFIG = {
       emptyCode: "Nothing to list in this file.", // the code view's Index with no entry (INV-91)
     },
     search: { // DocumentSearch: the count beside the query, and a toast
+      /** @param {number} current @param {number|string} total */
       count: (current, total) => (current > 0 ? `${current} / ${total}` : total),
       none: "No results",
       invalid: "Invalid pattern",
       stale: "Down: search again", // a regular expression after the text changed (INV-80 (3))
+      /** @param {number} count */
       replaced: (count) => `Replaced ${count}.`,
     },
     // Spec: INV-113 (4)(6)(7)(12). SpellPanel: the status line, the rows' buttons and the suggestions.
@@ -153,13 +158,16 @@ export const CONFIG = {
       loading: "Loading dictionary...",
       failed: "The dictionary could not be loaded.",
       none: "No spelling problems found.",
+      /** @param {number} shown */
       more: (shown) => `Showing the first ${shown} words.`,
       noSuggestions: "No suggestions",
       editOnly: "Press Edit to replace words.",
       ignore: "Ignore",
+      /** @param {number} times */
       count: (times) => `(${times})`, // Spec: INV-113 (4). ASCII only (AT-CFG-09).
     },
     markdown: {
+      /** @param {string} message */
       parseError: (message) => `Couldn't read this Markdown: ${message}`, // marked threw
     },
     // Initial state hint in #preview (FS-16). The four steps are padded to
@@ -171,10 +179,14 @@ export const CONFIG = {
       "  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n" +
       "  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ",
     fileInfo: { // #fileInfo of the code view
+      /** @param {number|string} count */
       lines: (count) => `${count} lines`,
+      /** @param {number|string} kb */
       size: (kb) => `${kb} KB`,
+      /** @param {string} when */
       updated: (when) => `Updated: ${when}`,
       // INV-89: the second line also shows the encoding and the line endings
+      /** @param {string} name @param {boolean|undefined} bom */
       encoding: (name, bom) => (bom ? `${name} BOM` : name),
       lineEndings: { "\r\n": "CRLF", "\n": "LF", "\r": "CR", keep: "Mixed (kept)" },
     },
@@ -182,19 +194,27 @@ export const CONFIG = {
     // question and the save stop (INV-90). The fixed labels are in index.html.
     codeEdit: {
       encodingNames: { "utf-8": "UTF-8", shift_jis: "Shift_JIS", "euc-jp": "EUC-JP", "utf-16le": "UTF-16LE", "utf-16be": "UTF-16BE" },
+      /** @param {boolean} has */
       bom: (has) => (has ? "BOM: yes" : "BOM: no"),
+      /** @param {{crlf: number, lf: number, cr: number}} counts */
       lineEndingCounts: (counts) => `CRLF ${counts.crlf}, LF ${counts.lf}, CR ${counts.cr}`,
+      /** @param {string} name */
       saveQuestion: (name) => `This file is in ${name}. Save it in ${name} or in UTF-8?`,
+      /** @param {string} name */
       saveOriginal: (name) => `${name} (original)`,
       // a lone surrogate, which no UTF encoding can write (NE-31 asks for the others)
+      /** @param {string} name @param {string|number} lines */
       unencodable: (name, lines) => `Not saved: ${name} can't write lines ${lines}. Change them.`,
       // NE-31: the save question when the chosen encoding can't write some characters
+      /** @param {string} name @param {string|number} lines */
       unencodableAsk: (name, lines) => `${name} can't write some characters (lines ${lines}). Save in UTF-8?`,
       saveInUtf8: "Save in UTF-8",
       // NE-32: edit mode started on a file of CONFIG.codeEdit.slowEditBytes or more
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.",
       // Spec: INV-86 (2). Summary: edit mode shows a text over CONFIG.codeEdit.highlightMaxChars with no colors (kb: that limit / 1024).
+      /** @param {number} kb */
       colorsOff: (kb) => `Colors are off while editing text over ${kb} KB.`,
+      /** @param {string} ext */
       fileType: (ext) => `${ext} file`, // the file type name in the save dialog (Save as, NE-8)
       savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // NE-30
       editorLabel: "Code editor", // the aria-label of the editor's textarea (INV-85)
@@ -209,7 +229,9 @@ export const CONFIG = {
     codeCommands: {
       title: "Commands",
       modifier: { apple: "Option", other: "Ctrl" },
+      /** @param {string} key */
       fold: (key) => `Fold one level (${key}+Left)`,
+      /** @param {string} key */
       unfold: (key) => `Unfold one level (${key}+Right)`,
     },
     copy: {
@@ -228,14 +250,18 @@ export const CONFIG = {
         changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
         unreadableTitle: "GRSMD can't check this file",
         unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.",
+        /** @param {string} time */
         baselineTime: (time) => `File time when GRSMD read or saved it: ${time}`,
+        /** @param {string} time */
         diskTime: (time) => `File time now: ${time}`,
         unknownTime: "unknown",
       },
       // Spec: INV-112: the file changed while the tab was away (owner ruling JGQA F6 = b)
       diskChanged: "This file changed on disk.",
       diskChangedReload: "Reload",
+      /** @param {string} name */
       saved: (name) => `Saved: ${name}`,
+      /** @param {string} name */
       downloadStarted: (name) => `Downloading: ${name}. It's still not saved.`,
       savingInProgress: "Still saving. Try again in a moment.",
       reloadFailed: "Couldn't reload the file.",
@@ -269,7 +295,9 @@ export const CONFIG = {
       insertNotPossible: "Can't insert here. Try outside this block.", // an insert the block cannot take
       mathNotInsertable: "You can't insert math here.", // inline math that would not read as math there (INV-52)
       gapInsert: "Insert a block here", // the line and "+" between blocks (INV-73)
+      /** @param {string} name */
       statusUnsaved: (name) => `${name} * unsaved`,
+      /** @param {string} name */
       statusSaved: (name) => `${name} - saved`,
     },
     // The tooltip of the top bar's [Save] (INV-105, owner rulings PL-19 to
@@ -278,9 +306,12 @@ export const CONFIG = {
     // cannot write a chosen file (Firefox), so a save downloads it and asks
     // where only when the browser is set to ask.
     saveButton: {
+      /** @param {string} mod */
       title: (mod) => `Save (${mod}+S)`,
+      /** @param {string} mod */
       titleWithPath: (mod) =>
         `Save (${mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with ${mod}+V.`,
+      /** @param {string} mod */
       titleWithPathDownload: (mod) =>
         `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
     },
@@ -289,7 +320,9 @@ export const CONFIG = {
     blockRange: {
       bar: "Selected blocks",
       delete: "Delete blocks (Delete)",
+      /** @param {string} mod */
       cut: (mod) => `Cut blocks (${mod}+X)`,
+      /** @param {string} mod */
       copy: (mod) => `Copy blocks (${mod}+C)`,
       copyFailed: "Couldn't copy the blocks.", // the clipboard refused the write (toast)
       cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // ... so the cut deleted nothing (toast)
@@ -300,11 +333,15 @@ export const CONFIG = {
       modifier: { apple: "Cmd", other: "Ctrl" }, // the primary modifier key in the tooltips (INV-14)
       root: "Edit palette",
       grip: "Move palette (double-click or long press: minimize / restore)", // INV-68
+      /** @param {string} mod */
       bold: (mod) => `Bold (${mod}+B)`,
+      /** @param {string} mod */
       italic: (mod) => `Italic (${mod}+I)`,
       format: "Text format", // the button and its popover
       mermaid: "Insert Mermaid sample",
+      /** @param {string} mod */
       save: (mod) => `Save (${mod}+S)`,
+      /** @param {string} mod */
       saveAs: (mod) => `Save as (${mod}+Shift+S)`,
       insertTable: "Insert table",
       insertRow: "Insert row",
@@ -312,8 +349,11 @@ export const CONFIG = {
       insertColumn: "Insert column",
       columnDelete: "Delete column",
       tableOptions: "Align column", // the button and its popover (R6)
+      /** @param {string} mod */
       undo: (mod) => `Undo (${mod}+Z)`,
+      /** @param {string} mod */
       redo: (mod) => `Redo (${mod}+Shift+Z)`, // the code editor's palette only (NE-2)
+      /** @param {string} mod */
       search: (mod) => `Find (${mod}+F)`, // the code editor's palette only (NE-2)
       mermaidMenu: "Mermaid samples",
       flowchart: "Flowchart",

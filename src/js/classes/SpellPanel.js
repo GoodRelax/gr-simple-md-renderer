@@ -13,6 +13,14 @@ import { lookupForm, matchCase } from "../spellCheck.js";
 import { textRanges } from "./DocumentSearch.js";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.js";
 
+/** @typedef {import("./ScrollMemento.js").default} ScrollMemento */
+/** @typedef {import("../spellCheck.js").SpellDictionary} SpellDictionary */
+/** @typedef {{word: string, start: number, length: number}} SpellPlace */
+/** @typedef {{key: string, word: string, places: SpellPlace[]}} SpellEntry */
+/** @typedef {{button: HTMLButtonElement, column: HTMLElement, panel: HTMLElement, close: HTMLElement, status: HTMLElement, list: HTMLElement}} SpellElements */
+/** @typedef {{getModel: () => import("./MarkdownBlockModel.js").default|null, blockElement: (blockId: number) => HTMLElement|null, replaceBody: (text: string, offset: number) => Promise<void>}} SpellDocuments */
+/** @typedef {{beforeReplace: () => boolean, spelling: {load: () => Promise<SpellDictionary>, peek: () => SpellDictionary|null, lex: (text: string) => import("marked").Token[], ignored: Set<string>}, onIgnoredChanged: () => void}} SpellHost */
+
 /** Spec: INV-113 (5). The CSS highlight of the word gone to (style.css ::highlight). */
 export const SPELL_HIGHLIGHT = "grsmd-spell-current";
 /** Spec: INV-113 (5). Where a word is scrolled to: as Find (INV-80 (4)). */
@@ -45,7 +53,9 @@ const PRESS_END_EVENTS = ["click", "pointercancel", "contextmenu"];
  * @returns {Array<{key: string, word: string, places: Array<{word: string, start: number, length: number}>}>}
  */
 export function suspectEntries(words, dictionary, ignored) {
+  /** @type {Map<string, SpellEntry>} */
   const byKey = new Map();
+  /** @type {Map<string, boolean>} */
   const known = new Map(); // Why: a word is judged once, however often it appears.
   for (const place of words) {
     const key = lookupForm(place.word);
@@ -67,11 +77,11 @@ export function suspectEntries(words, dictionary, ignored) {
 
 export default class SpellPanel {
   /**
-   * @param {object} elements - button, column, panel, close, status, list
+   * @param {SpellElements} elements - button, column, panel, close, status, list
    * @param {ScrollMemento} scrollMemento
-   * @param {object} documents - getModel() (MarkdownBlockModel|null), blockElement(blockId), replaceBody(text, offset) -> Promise
-   * @param {object} host - beforeReplace(): boolean, spelling ({load, peek, lex, ignored}), onIgnoredChanged()
-   * @param {object} messages - CONFIG.messages.spell
+   * @param {SpellDocuments} documents - getModel() (MarkdownBlockModel|null), blockElement(blockId), replaceBody(text, offset) -> Promise
+   * @param {SpellHost} host - beforeReplace(): boolean, spelling ({load, peek, lex, ignored}), onIgnoredChanged()
+   * @param {typeof import("../config.js").CONFIG.messages.spell} messages - CONFIG.messages.spell
    * @param {{maxListed: number, maxSuggestions: number}} limits - CONFIG.spell
    * @param {{idle?: (task: () => void) => void}} [options]
    * @purity non-pure
@@ -86,10 +96,14 @@ export default class SpellPanel {
     this.idle = idle;
     this._mode = "initial";
     this._canReplace = false;
+    /** @type {string|null} */
     this._text = null; // Why: the body the entries were made from, or null: not checked since it changed.
+    /** @type {SpellEntry[]} */
     this._entries = [];
+    /** @type {string|null} */
     this._selected = null; // Summary: the key of the selected row, or null: none.
     this._place = -1; // Summary: the index of the place gone to in the selected entry, or -1: none yet.
+    /** @type {HTMLElement|null} */
     this._hit = null; // Summary: the block marked, or null.
     this._isCheckQueued = false; // Why: one check per idle turn, however many changes come before it.
     this._isPressed = false; // Summary: a pointer is down in the window (from pointerdown to pointerup).
@@ -104,7 +118,7 @@ export default class SpellPanel {
     this.el.button.addEventListener("click", () => (this.isShown() ? this.hide() : this.open()));
     this.el.close.addEventListener("click", () => this.hide());
     /** @purity non-pure */
-    this.el.panel.addEventListener("keydown", (e) => {
+    this.el.panel.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
       if (e.key !== "Escape" || e.isComposing) return;
       // Spec: INV-113 (10). Inside the window Esc closes it at once.
       e.preventDefault();
@@ -134,14 +148,14 @@ export default class SpellPanel {
       this._pressTimer = setTimeout(released, PRESS_CLICK_WAIT_MS);
     };
     /** @purity non-pure */
-    const windowBlurred = (e) => {
+    const windowBlurred = (/** @type {FocusEvent} */ e) => {
       // Why: the editor's own blur (the press takes the focus from it) is not the end of the press.
       if (e.target === window) released();
     };
     /** @purity non-pure */
     this.el.panel.addEventListener(
       "pointerdown",
-      (e) => {
+      (/** @type {PointerEvent} */ e) => {
         if (e.button !== 0) return;
         // Why: a timer left by an earlier press without a click must not end this one.
         clearTimeout(this._pressTimer);
@@ -154,10 +168,10 @@ export default class SpellPanel {
       true,
     );
     /** @purity non-pure */
-    this.el.list.addEventListener("click", (e) => {
-      const button = e.target.closest?.("button");
+    this.el.list.addEventListener("click", (/** @type {MouseEvent} */ e) => {
+      const button = /** @type {HTMLButtonElement|null|undefined} */ (/** @type {Element} */ (e.target).closest?.("button"));
       if (!button || !this.el.list.contains(button)) return;
-      const key = button.closest("[data-spell-key]")?.dataset.spellKey;
+      const key = /** @type {HTMLElement|null} */ (button.closest("[data-spell-key]"))?.dataset.spellKey;
       if (key === undefined) return;
       if (button.classList.contains("spell-word")) {
         // Why: a press that committed an editor left the list one change behind: check first, then go.
@@ -165,7 +179,7 @@ export default class SpellPanel {
         this._goNext(key);
       }
       else if (button.classList.contains("spell-ignore")) this._ignore(key);
-      else if (button.classList.contains("spell-suggestion")) this._replace(key, button.dataset.suggestion);
+      else if (button.classList.contains("spell-suggestion")) this._replace(key, /** @type {string} */ (button.dataset.suggestion));
     });
   }
 
@@ -193,7 +207,7 @@ export default class SpellPanel {
    */
   setReplaceEnabled(canReplace) {
     this._canReplace = canReplace;
-    for (const button of this.el.list.querySelectorAll(".spell-suggestion")) this._setSuggestionState(button);
+    for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (this.el.list.querySelectorAll(".spell-suggestion"))) this._setSuggestionState(button);
   }
 
   /**
@@ -213,7 +227,7 @@ export default class SpellPanel {
   /** @purity non-pure */
   hide() {
     if (!this.isShown()) return;
-    if (this.el.panel.contains(document.activeElement)) document.activeElement.blur();
+    if (this.el.panel.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
     this._clearHit();
     window.removeEventListener("resize", this._onResize);
     this.el.panel.hidden = true;
@@ -286,12 +300,19 @@ export default class SpellPanel {
     this._render();
   }
 
-  /** @returns {object|undefined} @purity semi-pure-immutable */
+  /**
+   * @returns {SpellEntry|undefined}
+   * @purity semi-pure-immutable
+   * @param {string|null} key
+   */
   _entry(key) {
     return this._entries.find((e) => e.key === key);
   }
 
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {string} text
+   */
   _showStatus(text) {
     this.el.status.textContent = text;
     this.el.status.hidden = text === "";
@@ -302,8 +323,8 @@ export default class SpellPanel {
    * @purity non-pure
    */
   _render() {
-    const focusedKey = this.el.list.contains(document.activeElement) ? document.activeElement.closest("[data-spell-key]")?.dataset.spellKey : undefined;
-    const focusedClass = focusedKey === undefined ? null : [...document.activeElement.classList].find((c) => c.startsWith("spell-"));
+    const focusedKey = this.el.list.contains(document.activeElement) ? /** @type {HTMLElement|null} */ (/** @type {Element} */ (document.activeElement).closest("[data-spell-key]"))?.dataset.spellKey : undefined;
+    const focusedClass = focusedKey === undefined ? null : [.../** @type {Element} */ (document.activeElement).classList].find((c) => c.startsWith("spell-"));
     const shown = this._entries.slice(0, this.limits.maxListed);
     if (this._entries.length === 0) this._showStatus(this.messages.none);
     else if (this._entries.length > shown.length) this._showStatus(this.messages.more(shown.length));
@@ -335,14 +356,17 @@ export default class SpellPanel {
     });
     this.el.list.replaceChildren(...rows);
     if (focusedKey !== undefined && focusedClass) {
-      const row = [...this.el.list.children].find((r) => r.dataset.spellKey === focusedKey);
-      row?.querySelector(`.${focusedClass}`)?.focus({ preventScroll: true });
+      const row = /** @type {HTMLElement[]} */ ([...this.el.list.children]).find((r) => r.dataset.spellKey === focusedKey);
+      /** @type {{querySelector: (selectors: string) => HTMLElement|null}|undefined} */ (row)?.querySelector(`.${focusedClass}`)?.focus({ preventScroll: true });
     }
   }
 
   /**
    * Summary: the suggestions under the selected row (INV-113 (6)), or the "no suggestions" line.
    * @purity non-pure
+   * @param {SpellEntry} entry
+   * @param {SpellDictionary} dictionary
+   * @returns {HTMLDivElement}
    */
   _suggestionsOf(entry, dictionary) {
     const box = document.createElement("div");
@@ -367,7 +391,10 @@ export default class SpellPanel {
     return box;
   }
 
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {HTMLButtonElement} button
+   */
   _setSuggestionState(button) {
     button.disabled = !this._canReplace;
     if (this._canReplace) button.removeAttribute("title");
@@ -377,6 +404,7 @@ export default class SpellPanel {
   /**
    * Summary: go to the next place of a word (the first for a newly selected row), round to the first after the last.
    * @purity non-pure
+   * @param {string} key
    */
   _goNext(key) {
     const entry = this._entry(key);
@@ -394,6 +422,7 @@ export default class SpellPanel {
   /**
    * Summary: mark the block of a place, color the word there and scroll to it, as Find does (INV-80 (4)).
    * @purity non-pure
+   * @param {SpellPlace} place
    */
   _go(place) {
     this._clearHit();
@@ -403,12 +432,12 @@ export default class SpellPanel {
     if (!element) return;
     element.classList.add("spell-hit");
     this._hit = element;
-    const before = this._text.slice(model.startOffsetOf(id), place.start);
+    const before = /** @type {string} */ (this._text).slice(/** @type {import("./MarkdownBlockModel.js").default} */ (model).startOffsetOf(/** @type {number} */ (id)), place.start);
     const nth = countOccurrences(before, place.word);
     const current = textRanges(element, place.word, true, nth + 1)[nth] ?? null;
     if (current && typeof Highlight === "function") CSS.highlights.set(SPELL_HIGHLIGHT, new Highlight(current));
     const target = current ?? element;
-    const box = current ? current.startContainer.parentElement : target;
+    const box = /** @type {HTMLElement} */ (current ? current.startContainer.parentElement : target);
     box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     const shown = window.innerHeight - this.scrollMemento.shownTop();
     this.scrollMemento.scrollTargetTo(target, Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown));
@@ -424,6 +453,7 @@ export default class SpellPanel {
   /**
    * Summary: Ignore: the word is not shown again in this tab (INV-113 (8)); nothing is stored.
    * @purity non-pure
+   * @param {string} key
    */
   _ignore(key) {
     this.host.spelling.ignored.add(key);
@@ -447,7 +477,7 @@ export default class SpellPanel {
     // Why: the focused row is gone; the focus goes to the row that took its place (or the one before), not to the page.
     if (hadFocus) {
       const words = this.el.list.querySelectorAll(".spell-word");
-      (words[Math.min(index, words.length - 1)] ?? this.el.close).focus();
+      /** @type {HTMLElement} */ (words[Math.min(index, words.length - 1)] ?? this.el.close).focus();
     }
     this.host.onIgnoredChanged();
   }
@@ -458,6 +488,8 @@ export default class SpellPanel {
    * the place's text replaces nothing and checks again. With no place gone to
    * yet, the press goes to the first place only.
    * @purity non-pure
+   * @param {string} key
+   * @param {string} suggestion
    */
   _replace(key, suggestion) {
     if (!this._canReplace || this._selected !== key) return;
@@ -467,7 +499,7 @@ export default class SpellPanel {
     if (!this.host.beforeReplace()) return;
     const body = this._bodyText();
     // Spec: INV-113 (7). The commit may have changed the text before the place: the place moves with it.
-    const [moved] = InvisibleCharOverlay.shiftMarks(this._text, body, [entry.places[this._place]]);
+    const [moved] = InvisibleCharOverlay.shiftMarks(/** @type {string} */ (this._text), body, [entry.places[this._place]]);
     const place = moved ? { ...entry.places[this._place], start: moved.start } : null;
     // Why: a change that touches the word (recieve -> recieves) leaves its letters but makes another word.
     if (!place || body.slice(place.start, place.start + place.length) !== place.word || isWordChar(body[place.start - 1]) || isWordChar(body[place.start + place.length])) {

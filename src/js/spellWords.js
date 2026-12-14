@@ -123,7 +123,7 @@ function wordsOfProse(text, offset, out) {
 /**
  * Summary: the prose and skipped pieces of a token, in the order of the source.
  * @purity pure
- * @param {object} token - a marked token
+ * @param {import("marked").Tokens.Generic} token - a marked token
  * @param {Array<{prose: boolean, raw: string}>} out
  */
 function piecesOf(token, out) {
@@ -138,7 +138,7 @@ function piecesOf(token, out) {
       out.push({ prose: false, raw });
       return;
     }
-    for (const child of token.tokens ?? []) piecesOf(child, out);
+    for (const child of token.tokens ?? []) piecesOf(/** @type {import("marked").Tokens.Generic} */ (child), out);
     const close = raw.lastIndexOf("]");
     if (close >= 0 && close < raw.length - 1) out.push({ prose: false, raw: raw.slice(close + 1) });
     return;
@@ -153,7 +153,7 @@ function piecesOf(token, out) {
     return;
   }
   if (Array.isArray(token.tokens) && token.tokens.length > 0) {
-    for (const child of token.tokens) piecesOf(child, out);
+    for (const child of token.tokens) piecesOf(/** @type {import("marked").Tokens.Generic} */ (child), out);
     return;
   }
   // Why: a leaf of an unknown kind is skipped, so new token kinds never bring code into the check.
@@ -223,12 +223,13 @@ function locate(source, raw, cursor) {
 /**
  * Summary: the words of one top-level block, at their offsets in the whole text.
  * @purity pure
- * @param {object} token - a top-level marked token
+ * @param {import("marked").Tokens.Generic} token - a top-level marked token
  * @param {string} source - the block's own text
  * @param {number} offset - where the block starts in the whole text
  * @param {Array<{word: string, start: number, length: number}>} out
  */
 function wordsOfBlock(token, source, offset, out) {
+  /** @type {Array<{prose: boolean, raw: string}>} */
   const pieces = [];
   piecesOf(token, pieces);
   let cursor = 0;
@@ -244,10 +245,11 @@ function wordsOfBlock(token, source, offset, out) {
  * Summary: the words to check in a Markdown text, in order, with their places.
  * @purity pure
  * @param {string} text - the body (LF line ends) or a block editor's text
- * @param {(text: string) => object[]} lex - the core's marked lexer with the math tokenizer (block and inline tokens)
+ * @param {(text: string) => import("marked").Token[]} lex - the core's marked lexer with the math tokenizer (block and inline tokens)
  * @returns {Array<{word: string, start: number, length: number}>}
  */
 export function spellWordsOf(text, lex) {
+  /** @type {Array<{word: string, start: number, length: number}>} */
   const out = [];
   let cursor = 0;
   for (const token of lex(text)) {
@@ -257,7 +259,7 @@ export function spellWordsOf(text, lex) {
     if (at < 0 || raw === "") continue;
     cursor = at + raw.length;
     if (SKIPPED_TYPES.has(token.type)) continue;
-    wordsOfBlock(token, raw, at, out);
+    wordsOfBlock(/** @type {import("marked").Tokens.Generic} */ (token), raw, at, out);
   }
   return out;
 }

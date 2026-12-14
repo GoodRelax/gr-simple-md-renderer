@@ -37,6 +37,10 @@ export function wheelScrollDelta(wheel, page) {
  */
 export function isScrollingElement(el) {
   const style = getComputedStyle(el);
+  /**
+   * @purity pure
+   * @param {string} v
+   */
   const scrolls = (v) => v === "auto" || v === "scroll";
   return (
     (scrolls(style.overflowY) && el.scrollHeight > el.clientHeight) ||

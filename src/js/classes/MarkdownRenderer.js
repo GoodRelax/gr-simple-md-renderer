@@ -30,7 +30,13 @@ const NO_HIDDEN_MARKS =
   "code.language-mermaid, code.language-plantuml, code.language-puml, .mermaid, .plantuml-loading, " +
   ".plantuml-pending, .plantuml-wrapper, .plantuml-error, .katex, .math-pending, svg, .external-image-placeholder";
 
+/** @typedef {typeof import("marked").marked} MarkedApi */
+/** @typedef {import("highlight.js").HLJSApi} HljsApi */
+/** @typedef {import("./MarkdownBlockModel.js").MarkdownBlock} MarkdownBlock */
+/** @typedef {import("./MarkdownBlockModel.js").BlockLinks} BlockLinks */
+
 // A model's links object -> its number in the HTML cache keys (never reused).
+/** @type {WeakMap<object, number>} */
 const LINKS_IDS = new WeakMap();
 let nextLinksId = 1;
 
@@ -43,7 +49,7 @@ let nextLinksId = 1;
  * key: a whole definition there costs memory of blocks x definition length
  * (spec 5.14.3).
  * @purity non-pure
- * @param {object} [links] - MarkdownBlockModel.links; none means no definitions
+ * @param {BlockLinks} [links] - MarkdownBlockModel.links; none means no definitions
  * @returns {string}
  */
 function assignLinksId(links) {
@@ -59,11 +65,11 @@ function assignLinksId(links) {
 export default class MarkdownRenderer {
   /**
    * @param {HTMLElement} preview
-   * @param {object} marked
-   * @param {object|null} hljs - null until highlight.js has run (useLibrary, INV-81)
-   * @param {object} purify - DOMPurify (marked has no built-in sanitizer)
+   * @param {MarkedApi} marked
+   * @param {HljsApi|null} hljs - null until highlight.js has run (useLibrary, INV-81)
+   * @param {import("dompurify").DOMPurify} purify - DOMPurify (marked has no built-in sanitizer)
    * @param {ExternalImageGate} [imageGate]
-   * @param {object|null} [math] - the lazyMath of marked's math extension, when KaTeX runs on demand
+   * @param {import("../lazyMath.js").LazyMath|null} [math] - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
   constructor(
@@ -78,11 +84,14 @@ export default class MarkdownRenderer {
     this.marked = marked;
     this.hljs = hljs;
     this.math = math;
+    /** @type {Set<string>} */
     this._missing = new Set(); // libraries a render needed and did not have (INV-81)
     // HTML with a formula shown pending (until KaTeX runs, INV-81 (3)): the
     // cache entries and the wrappers to make again then, chosen by these
     // sets, not by the text (a document may write the same class)
+    /** @type {Set<string>} */
     this._mathPendingHtml = new Set(); // the HTML strings
+    /** @type {Set<number>} */
     this._mathPendingWritten = new Set(); // block ids written in place with one
     this._mathCountAtWrite = 0; // math.pendingCount() at the last markWrittenInPlace
     this._mathCountSeen = 0; // math.pendingCount() at the last takeMissingLibraries
@@ -92,10 +101,10 @@ export default class MarkdownRenderer {
     // Set once: a config passed per call is cloned and parsed again on every
     // call (DOMPurify), which for the ~15,000 blocks of a 1 MB document cost
     // more than the sanitizing itself. The rules are the same.
-    this.purify.setConfig(PURIFY_CONFIG);
+    this.purify.setConfig(/** @type {import("dompurify").Config} */ (PURIFY_CONFIG));
     this.imageGate = imageGate;
     /** @purity non-pure */
-    this.purify.addHook("afterSanitizeAttributes", (node) => {
+    this.purify.addHook("afterSanitizeAttributes", (/** @type {Element} */ node) => {
       // the app keeps these ids for itself (INV-81 (5)): a document's own
       // id like a library's data block id is dropped
       // (the attribute is read: a form's "id" property may be a field of it)
@@ -104,16 +113,27 @@ export default class MarkdownRenderer {
     });
     // Block rendering state. Wrappers are known by reference only (Q1): a
     // user-written class="md-block" or data-block-id is never trusted.
+    /** @type {Map<string, string>} */
     this._htmlCache = new Map(); // key: raw + links signature -> sanitized HTML
+    /** @type {Map<number, HTMLElement>} */
     this._wrapperById = new Map(); // block id -> wrapper element
+    /** @type {Map<number, string>} */
     this._htmlById = new Map(); // block id -> HTML shown in that wrapper
+    /** @type {WeakMap<Element, number>} */
     this._idByWrapper = new WeakMap(); // wrapper element -> block id
+    /** @type {Set<number>} */
     this._staleIds = new Set(); // kept wrappers that show older HTML (Q-d1)
+    /** @type {Map<number, HTMLElement>} */
     this._tabById = new Map(); // table block id -> its "Markdown" tab (INV-29 (b))
+    /** @type {Map<number, string>} */
     this._writtenKeys = new Map(); // held block id -> raw + links written in place (INV-47)
+    /** @type {WeakSet<Element>} */
     this._tabs = new WeakSet(); // the tabs this renderer made
+    /** @type {HTMLElement|null} */
     this._emptyBlock = null;
+    /** @type {{element: HTMLElement, afterBlockId: number|null}|null} */
     this._gap = null; // { element, afterBlockId }: the open gap editor's wrapper (INV-73)
+    /** @type {ReadonlyArray<HTMLElement>|null} */
     this._blockElements = null; // the wrappers in order, made again after the order changes
     this._bodyStartsWithBom = false; // the shown body starts with U+FEFF (not a hidden character there, 5.21.1)
   }
@@ -145,7 +165,7 @@ export default class MarkdownRenderer {
    * two thirds of the lexing of a commit on a 1 MB document).
    * @purity semi-pure-immutable
    * @param {string} src
-   * @returns {object[]} tokens, with tokens.links
+   * @returns {import("marked").TokensList} tokens, with tokens.links
    */
   lex(src) {
     const lexer = new this.marked.Lexer(this.marked.defaults);
@@ -158,8 +178,8 @@ export default class MarkdownRenderer {
    * definitions of the document (links).
    * @purity semi-pure-immutable
    * @param {string} src
-   * @param {object} [links] - MarkdownBlockModel.links
-   * @returns {object[]}
+   * @param {BlockLinks} [links] - MarkdownBlockModel.links
+   * @returns {import("marked").Token[]}
    */
   lexInline(src, links) {
     const lexer = new this.marked.Lexer(this.marked.defaults);
@@ -171,7 +191,7 @@ export default class MarkdownRenderer {
    * Block and inline tokens of one block's text (INV-71 (6)).
    * @purity semi-pure-immutable
    * @param {string} src
-   * @returns {object[]}
+   * @returns {import("marked").TokensList}
    */
   lexFull(src) {
     return new this.marked.Lexer(this.marked.defaults).lex(src);
@@ -180,8 +200,8 @@ export default class MarkdownRenderer {
   /**
    * marked.walkTokens over tokens (INV-71 (6)).
    * @purity semi-pure-immutable
-   * @param {object[]} tokens
-   * @param {(token: object) => void} fn
+   * @param {import("marked").Token[]|import("marked").TokensList} tokens
+   * @param {(token: import("marked").Token) => void} fn
    */
   walkTokens(tokens, fn) {
     this.marked.walkTokens(tokens, fn);
@@ -198,9 +218,9 @@ export default class MarkdownRenderer {
    */
   documentHtml(markdownText) {
     try {
-      return { html: this.purify.sanitize(this.marked.parse(markdownText)), error: null };
+      return { html: this.purify.sanitize(/** @type {string} */ (this.marked.parse(markdownText))), error: null };
     } catch (error) {
-      return { html: this._errorHtml(error), error };
+      return { html: this._errorHtml(/** @type {Error} */ (error)), error: /** @type {Error} */ (error) };
     }
   }
 
@@ -209,7 +229,7 @@ export default class MarkdownRenderer {
    * document's definitions (links), as in a whole-document parse.
    * @purity semi-pure-immutable
    * @param {string} raw
-   * @param {object} links - MarkdownBlockModel.links
+   * @param {BlockLinks} [links] - MarkdownBlockModel.links
    * @returns {{html: string, error: Error|null}}
    */
   blockHtml(raw, links) {
@@ -221,7 +241,7 @@ export default class MarkdownRenderer {
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
       return { html: this.purify.sanitize(this.marked.parser(tokens)), error: null };
     } catch (error) {
-      return { html: this._errorHtml(error), error };
+      return { html: this._errorHtml(/** @type {Error} */ (error)), error: /** @type {Error} */ (error) };
     }
   }
 
@@ -233,7 +253,7 @@ export default class MarkdownRenderer {
    * only: the caller writes it and then runs the image gate on it.
    * @purity semi-pure-immutable
    * @param {string} cellRaw
-   * @param {object} [links] - MarkdownBlockModel.links
+   * @param {BlockLinks} [links] - MarkdownBlockModel.links
    * @returns {string}
    */
   inlineHtml(cellRaw, links) {
@@ -279,7 +299,7 @@ export default class MarkdownRenderer {
    * Full render by block (spec 5.14.4): one div.md-block per block, each
    * filled with its own sanitized HTML. The HTML cache starts empty.
    * @purity non-pure
-   * @param {MarkdownBlockModel} model
+   * @param {import("./MarkdownBlockModel.js").default} model
    */
   renderBlocks(model) {
     this._forgetBlocks();
@@ -304,8 +324,8 @@ export default class MarkdownRenderer {
    * The kept block (an open editor, Q-d1) keeps its wrapper even when its
    * HTML changed; it stays stale until a later call without keepBlockId.
    * @purity non-pure
-   * @param {MarkdownBlockModel} renderedModel - the model now on screen
-   * @param {MarkdownBlockModel} currentModel - the model to show
+   * @param {import("./MarkdownBlockModel.js").default} renderedModel - the model now on screen
+   * @param {import("./MarkdownBlockModel.js").default} currentModel - the model to show
    * @param {number|null} [keepBlockId]
    * @returns {HTMLElement[]}
    */
@@ -313,7 +333,9 @@ export default class MarkdownRenderer {
     void renderedModel; // the wrappers on screen are tracked by id
     this._bodyStartsWithBom = currentModel.toBody?.().charCodeAt(0) === 0xfeff;
     const signature = assignLinksId(currentModel.links);
+    /** @type {HTMLElement[]} */
     const replaced = [];
+    /** @type {HTMLElement[]} */
     const order = [];
     const keep = new Set();
     for (const block of currentModel.getBlocks()) {
@@ -346,11 +368,11 @@ export default class MarkdownRenderer {
       }
       if (!changed) this._staleIds.delete(block.id);
       keep.add(block.id);
-      order.push(el);
+      order.push(/** @type {HTMLElement} */ (el));
     }
     for (const id of [...this._wrapperById.keys()]) {
       if (!keep.has(id)) {
-        this._wrapperById.get(id).remove();
+        /** @type {HTMLElement} */ (this._wrapperById.get(id)).remove();
         this._dropWrapper(id);
       }
     }
@@ -358,7 +380,7 @@ export default class MarkdownRenderer {
 
     if (this._gap) {
       // the open gap editor stays where it was opened (INV-73)
-      const after = this._gap.afterBlockId === null ? -1 : order.indexOf(this._wrapperById.get(this._gap.afterBlockId));
+      const after = this._gap.afterBlockId === null ? -1 : order.indexOf(/** @type {HTMLElement} */ (this._wrapperById.get(this._gap.afterBlockId)));
       order.splice(after < 0 && this._gap.afterBlockId !== null ? order.length : after + 1, 0, this._gap.element);
     }
     if (order.length === 0) {
@@ -387,17 +409,17 @@ export default class MarkdownRenderer {
     let el = node;
     while (el && el.parentNode !== this.preview) el = el.parentNode;
     if (!el) return null;
-    const id = this._idByWrapper.get(el);
+    const id = this._idByWrapper.get(/** @type {Element} */ (el));
     return id === undefined ? null : id;
   }
 
   /**
    * @purity semi-pure-mutable
-   * @param {number} blockId
+   * @param {number|null} blockId
    * @returns {HTMLElement|null} the wrapper on screen for that block
    */
   getBlockElement(blockId) {
-    return this._wrapperById.get(blockId) ?? null;
+    return this._wrapperById.get(/** @type {number} */ (blockId)) ?? null;
   }
 
   /**
@@ -466,7 +488,7 @@ export default class MarkdownRenderer {
   getTableElement(blockId) {
     if (!this._tabById.has(blockId)) return null;
     const wrapper = this._wrapperById.get(blockId);
-    for (const child of wrapper?.children ?? []) if (child.tagName === "TABLE") return child;
+    for (const child of wrapper?.children ?? []) if (child.tagName === "TABLE") return /** @type {HTMLTableElement} */ (child);
     return null;
   }
 
@@ -479,7 +501,7 @@ export default class MarkdownRenderer {
    */
   isTableTab(node) {
     const el = node?.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-    return Boolean(el) && this._tabs.has(el);
+    return Boolean(el) && this._tabs.has(/** @type {Element} */ (el));
   }
 
   /**
@@ -523,7 +545,7 @@ export default class MarkdownRenderer {
    * changes later, the block is drawn as changed.
    * @purity non-pure
    * @param {{id: number, raw: string}} block
-   * @param {object} links - MarkdownBlockModel.links
+   * @param {BlockLinks} links - MarkdownBlockModel.links
    */
   markWrittenInPlace(block, links) {
     // a formula drawn pending since the last mark is in what was written
@@ -540,7 +562,7 @@ export default class MarkdownRenderer {
    * place after a table operation, INV-65).
    * @purity non-pure
    * @param {{raw: string}} block
-   * @param {object} links - MarkdownBlockModel.links
+   * @param {BlockLinks} links - MarkdownBlockModel.links
    * @returns {string}
    */
   cachedBlockHtml(block, links) {
@@ -564,12 +586,12 @@ export default class MarkdownRenderer {
    * math (the HTML that shows a formula pending is made again).
    * @purity non-pure
    * @param {string} name
-   * @param {object} library
+   * @param {import("../libraryNames.js").Library|null} library
    */
   useLibrary(name, library) {
-    if (name === "hljs") this.hljs = library;
+    if (name === "hljs") this.hljs = /** @type {HljsApi} */ (library);
     if (name !== "katex" || !this.math) return;
-    this.math.useKatex(library);
+    this.math.useKatex(/** @type {import("../lazyMath.js").KatexLike} */ (library));
     // the HTML that shows a formula pending is made again (spec 5.17.3)
     for (const [key, html] of [...this._htmlCache]) {
       if (this._mathPendingHtml.has(html)) this._htmlCache.delete(key);
@@ -617,7 +639,7 @@ export default class MarkdownRenderer {
    */
   hasPendingHighlight() {
     if (this.hljs) return false;
-    return [...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)].some((block) => !block.classList.contains("hljs"));
+    return /** @type {HTMLElement[]} */ ([...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)]).some((block) => !block.classList.contains("hljs"));
   }
 
   /**
@@ -627,8 +649,7 @@ export default class MarkdownRenderer {
   highlightPending() {
     if (!this.hljs) return;
     try {
-      /** @purity non-pure */
-      this.preview.querySelectorAll(HIGHLIGHT_SELECTOR).forEach((block) => {
+      /** @type {NodeListOf<HTMLElement>} */ (this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)).forEach(/** @purity non-pure */ (block) => {
         if (!block.classList.contains("hljs")) this._highlight(block);
       });
     } catch (hljsError) {
@@ -640,6 +661,10 @@ export default class MarkdownRenderer {
 
   /**
    * @purity non-pure
+   * @param {{raw: string}} block
+   * @param {BlockLinks} links
+   * @param {string} signature
+   * @returns {string}
    */
   _cachedHtml(block, links, signature) {
     const key = `${block.raw}\u0000${signature}`;
@@ -658,6 +683,8 @@ export default class MarkdownRenderer {
   /**
    * Drop cache keys that the current model does not use (spec 5.14.3).
    * @purity non-pure
+   * @param {import("./MarkdownBlockModel.js").default} model
+   * @param {string} signature
    */
   _pruneCache(model, signature) {
     const live = new Set(model.getBlocks().map((b) => `${b.raw}\u0000${signature}`));
@@ -674,6 +701,9 @@ export default class MarkdownRenderer {
   /**
    * The wrapper is built in code; only its content is sanitized HTML.
    * @purity non-pure
+   * @param {MarkdownBlock} block
+   * @param {string} html
+   * @returns {HTMLElement}
    */
   _createWrapper(block, html) {
     const el = document.createElement("div");
@@ -701,6 +731,8 @@ export default class MarkdownRenderer {
    * (INV-29 (b)). Made in code and known by reference; the class is for the
    * look only. It is shown in edit mode only (style.css).
    * @purity non-pure
+   * @param {HTMLElement} wrapper
+   * @param {number} blockId
    */
   _addTableTab(wrapper, blockId) {
     wrapper.classList.add("md-block-table"); // positions the tab (style.css)
@@ -717,6 +749,9 @@ export default class MarkdownRenderer {
    * "link" for a reference definition, "html" for HTML that shows nothing
    * (only whitespace or comments after sanitizing), null otherwise (INV-41).
    * @purity pure
+   * @param {{type: string}} block
+   * @param {string} html
+   * @returns {"link"|"html"|null}
    */
   _hiddenKind(block, html) {
     if (block.type === "def") return "link";
@@ -736,6 +771,7 @@ export default class MarkdownRenderer {
 
   /**
    * @purity non-pure
+   * @param {number} id
    */
   _dropWrapper(id) {
     const el = this._wrapperById.get(id);
@@ -770,6 +806,7 @@ export default class MarkdownRenderer {
    * Put the elements in this order as the preview's children, moving only
    * the ones that are out of place (kept wrappers are not re-inserted).
    * @purity non-pure
+   * @param {HTMLElement[]} elements
    */
   _placeInOrder(elements) {
     let cursor = this.preview.firstChild;
@@ -795,7 +832,7 @@ export default class MarkdownRenderer {
   _afterInsert(root) {
     this.imageGate.apply(root);
     try {
-      const blocks = root.querySelectorAll(HIGHLIGHT_SELECTOR);
+      const blocks = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(HIGHLIGHT_SELECTOR));
       if (!this.hljs) {
         // colored when highlight.js has run (highlightPending, INV-81)
         if (blocks.length > 0) this._missing.add("hljs");
@@ -827,13 +864,13 @@ export default class MarkdownRenderer {
       return;
     }
     if (!this._hasLanguage(block)) {
-      const detected = this.hljs.highlightAuto(text.slice(0, highlightDetectChars)).language;
+      const detected = /** @type {HljsApi} */ (this.hljs).highlightAuto(text.slice(0, highlightDetectChars)).language;
       block.classList.add(`language-${detected || "plaintext"}`);
     }
     // the code is written again from its text: the marks of code drawn
     // before highlight.js had run go first (no element in it), and come back
     unmarkHiddenChars(block);
-    this.hljs.highlightElement(block);
+    /** @type {HljsApi} */ (this.hljs).highlightElement(block);
     this.markHiddenChars(block);
   }
 
@@ -848,8 +885,8 @@ export default class MarkdownRenderer {
    * @returns {boolean}
    */
   _hasLanguage(block) {
-    const classes = `${block.className} ${block.parentNode?.className ?? ""}`;
+    const classes = `${block.className} ${/** @type {Element|null} */ (block.parentNode)?.className ?? ""}`;
     if (/\blang(?:uage)?-([\w-]+)\b/i.test(classes)) return true;
-    return classes.split(/\s+/).some((name) => /^no-?highlight$/i.test(name) || (name !== "" && Boolean(this.hljs.getLanguage(name))));
+    return classes.split(/\s+/).some((name) => /^no-?highlight$/i.test(name) || (name !== "" && Boolean(/** @type {HljsApi} */ (this.hljs).getLanguage(name))));
   }
 }

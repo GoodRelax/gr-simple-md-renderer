@@ -25,15 +25,15 @@ export default class DiagramCopyController {
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
-        if (node.matches(DIAGRAM_SELECTOR)) this._attachOnce(node);
-        node.querySelectorAll(DIAGRAM_SELECTOR).forEach((container) => this._attachOnce(container));
+        if (/** @type {Element} */ (node).matches(DIAGRAM_SELECTOR)) this._attachOnce(/** @type {Element} */ (node));
+        /** @type {Element} */ (node).querySelectorAll(DIAGRAM_SELECTOR).forEach((container) => this._attachOnce(container));
       }
     }
   }
 
   /**
    * @purity non-pure
-   * @param {HTMLElement} container
+   * @param {Element} container
    */
   _attachOnce(container) {
     const prev = container.previousElementSibling;
@@ -47,7 +47,7 @@ export default class DiagramCopyController {
   }
 
   /**
-   * @param {HTMLElement} container
+   * @param {Element} container
    * @purity non-pure
    */
   attachBar(container) {
@@ -74,7 +74,7 @@ export default class DiagramCopyController {
 
     bar.appendChild(svgBtn);
     bar.appendChild(pngBtn);
-    container.parentElement.insertBefore(bar, container);
+    /** @type {HTMLElement} */ (container.parentElement).insertBefore(bar, container);
   }
 
   /**
@@ -83,7 +83,7 @@ export default class DiagramCopyController {
    * @purity semi-pure-mutable
    */
   inlineSvgStyles(svg) {
-    const clone = svg.cloneNode(true);
+    const clone = /** @type {SVGSVGElement} */ (svg.cloneNode(true));
     const origEls = [...svg.querySelectorAll("*")];
     const cloneEls = [...clone.querySelectorAll("*")];
     const props = [
@@ -117,10 +117,10 @@ export default class DiagramCopyController {
       const cloneFO = cloneFOs[i];
       if (!cloneFO) return;
 
-      const x = parseFloat(origFO.getAttribute("x") || 0);
-      const y = parseFloat(origFO.getAttribute("y") || 0);
-      const w = parseFloat(origFO.getAttribute("width") || 0);
-      const h = parseFloat(origFO.getAttribute("height") || 0);
+      const x = parseFloat(/** @type {string} */ (origFO.getAttribute("x") || 0));
+      const y = parseFloat(/** @type {string} */ (origFO.getAttribute("y") || 0));
+      const w = parseFloat(/** @type {string} */ (origFO.getAttribute("width") || 0));
+      const h = parseFloat(/** @type {string} */ (origFO.getAttribute("height") || 0));
 
       const text = (origFO.textContent || "").trim().replace(/\s+/g, " ");
       if (!text) { cloneFO.remove(); return; }
@@ -158,7 +158,7 @@ export default class DiagramCopyController {
         });
       }
 
-      cloneFO.parentElement.replaceChild(textEl, cloneFO);
+      /** @type {HTMLElement} */ (cloneFO.parentElement).replaceChild(textEl, cloneFO);
     });
   }
 
@@ -188,7 +188,11 @@ export default class DiagramCopyController {
     setTimeout(() => { btn.textContent = reset; }, ms);
   }
 
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {Element} container
+   * @param {HTMLButtonElement} btn
+   */
   async copyAsSvg(container, btn) {
     try {
       let blob;
@@ -198,7 +202,7 @@ export default class DiagramCopyController {
         const svgText = new XMLSerializer().serializeToString(this.prepareSvg(svg));
         blob = new Blob([svgText], { type: "image/svg+xml" });
       } else {
-        const img = container.querySelector("img.plantuml-diagram");
+        const img = /** @type {HTMLImageElement|null} */ (container.querySelector("img.plantuml-diagram"));
         if (!img) return;
         const svgText = await (await fetch(img.src)).text();
         blob = new Blob([svgText], { type: "image/svg+xml" });
@@ -211,7 +215,11 @@ export default class DiagramCopyController {
     }
   }
 
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {Element} container
+   * @param {HTMLButtonElement} btn
+   */
   async copyAsPng(container, btn) {
     try {
       let pngBlob;
@@ -222,8 +230,8 @@ export default class DiagramCopyController {
         const svgText = new XMLSerializer().serializeToString(prepared);
         const url = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml" }));
         const scale = 2;
-        const w = parseFloat(prepared.getAttribute("width")) * scale;
-        const h = parseFloat(prepared.getAttribute("height")) * scale;
+        const w = parseFloat(/** @type {string} */ (prepared.getAttribute("width"))) * scale;
+        const h = parseFloat(/** @type {string} */ (prepared.getAttribute("height"))) * scale;
         const img = new Image();
         /** @purity non-pure */
         await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
@@ -231,12 +239,12 @@ export default class DiagramCopyController {
         const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
-        const ctx = canvas.getContext("2d");
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0);
         pngBlob = await new Promise((res) => canvas.toBlob(res, "image/png"));
       } else {
-        const img = container.querySelector("img.plantuml-diagram");
+        const img = /** @type {HTMLImageElement|null} */ (container.querySelector("img.plantuml-diagram"));
         if (!img) return;
         const pngUrl = img.src.replace("/plantuml/svg/", "/plantuml/png/");
         pngBlob = await (await fetch(pngUrl)).blob();

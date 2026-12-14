@@ -28,7 +28,7 @@ export function isHiddenMark(node) {
  * @returns {Text|null}
  */
 export function firstTextNode(root) {
-  return document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode();
+  return /** @type {Text|null} */ (document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode());
 }
 
 /**
@@ -54,15 +54,20 @@ function createMark(label) {
  * @returns {Text[]}
  */
 function candidateTexts(root, skip) {
-  /** @purity semi-pure-mutable */
+  /**
+   * @purity semi-pure-mutable
+   * @param {Node} node
+   * @returns {number}
+   */
   const accept = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return mayHoldHiddenChars(node.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    if (MARKS.has(node) || (skip && node.matches(skip))) return NodeFilter.FILTER_REJECT;
+    if (node.nodeType === Node.TEXT_NODE) return mayHoldHiddenChars(/** @type {Text} */ (node).data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    if (MARKS.has(node) || (skip && /** @type {Element} */ (node).matches(skip))) return NodeFilter.FILTER_REJECT;
     return NodeFilter.FILTER_SKIP;
   };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: accept });
+  /** @type {Text[]} */
   const texts = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(/** @type {Text} */ (n));
   return texts;
 }
 
@@ -78,8 +83,8 @@ function candidateTexts(root, skip) {
  * @returns {number} the marks put in
  */
 export function markHiddenChars(root, { skip = null, textStart = null } = {}) {
-  if (skip && root.nodeType === Node.ELEMENT_NODE && root.closest(skip)) return 0;
-  if (!mayHoldHiddenChars(root.textContent)) return 0;
+  if (skip && root.nodeType === Node.ELEMENT_NODE && /** @type {Element} */ (root).closest(skip)) return 0;
+  if (!mayHoldHiddenChars(/** @type {string} */ (root.textContent))) return 0;
   let added = 0;
   for (const text of candidateTexts(root, skip)) {
     const runs = findHiddenRuns(text.data, { textStart: text === textStart });
@@ -87,7 +92,7 @@ export function markHiddenChars(root, { skip = null, textStart = null } = {}) {
     for (let i = runs.length - 1; i >= 0; i--) {
       const { start, label } = runs[i];
       if (start === 0 && isHiddenMark(text.previousSibling)) {
-        text.previousSibling.setAttribute("data-label", label);
+        /** @type {Element} */ (text.previousSibling).setAttribute("data-label", label);
         continue;
       }
       const rest = start === 0 ? text : text.splitText(start);

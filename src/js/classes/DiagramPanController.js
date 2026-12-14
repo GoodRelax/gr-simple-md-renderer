@@ -16,7 +16,7 @@ export default class DiagramPanController {
     /** @purity non-pure */
     this.preview.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
-      const container = this.findScrollContainerAt(e.target);
+      const container = this.findScrollContainerAt(/** @type {Element} */ (e.target));
       if (!container) return;
       e.preventDefault();
       this.panState = {
@@ -90,12 +90,12 @@ export default class DiagramPanController {
   }
 
   /**
-   * @param {EventTarget} target
+   * @param {Element} target
    * @returns {HTMLElement|null}
    * @purity semi-pure-mutable
    */
   findScrollContainerAt(target) {
-    return (
+    return /** @type {HTMLElement|null} */ (
       target.closest(".mermaid") ?? target.closest(".plantuml-wrapper")
     );
   }

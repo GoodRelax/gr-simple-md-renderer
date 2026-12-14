@@ -11,9 +11,9 @@ export default class DiskChangeNotice {
    * @param {Window} win - gives the focus event
    * @param {Document} doc - gives the visibilitychange event and visibilityState
    * @param {object} deps
-   * @param {() => ({fileHandle: object, baselineBytes: Uint8Array}|null)} deps.target - the document to check now, or null
-   * @param {{inspect: (fileHandle: object, baselineBytes: Uint8Array) => Promise<object>}} deps.check - FileChangeCheck
-   * @param {(target: {fileHandle: object, baselineBytes: Uint8Array}) => void} deps.notify - shows the toast with [Reload] for this target
+   * @param {() => ({fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}|null)} deps.target - the document to check now, or null
+   * @param {{inspect: (fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array) => Promise<import("./FileChangeCheck.js").InspectResult>}} deps.check - FileChangeCheck
+   * @param {(target: {fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}) => void} deps.notify - shows the toast with [Reload] for this target
    */
   constructor(win, doc, { target, check, notify }) {
     this._doc = doc;
@@ -59,7 +59,7 @@ export default class DiskChangeNotice {
   /**
    * Summary: whether the target read is still the document to check (same handle and same baseline bytes, not saving).
    * @purity semi-pure-mutable
-   * @param {{fileHandle: object, baselineBytes: Uint8Array}} target
+   * @param {{fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}} target
    * @returns {boolean}
    */
   _isCurrent(target) {

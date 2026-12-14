@@ -12,18 +12,25 @@ import { escapeHtml } from "./utils.js";
 export const MATH_PENDING_CLASS = "math-pending";
 
 /**
+ * @typedef {{renderToString(tex: string, options?: import("katex").KatexOptions): string}} KatexLike
+ */
+
+/** @typedef {ReturnType<typeof lazyMath>} LazyMath */
+
+/**
  * The marked extension with drawing that waits for KaTeX.
  * @purity non-pure
- * @param {Function} markedKatex - marked-katex-extension
- * @param {object} options - KaTeX options, as for markedKatex
- * @param {object|null} [katex] - KaTeX, when it is there from the start
- * @returns {{extension: object, useKatex: Function, isReady: Function, pendingCount: Function}}
+ * @param {typeof import("marked-katex-extension").default} markedKatex - marked-katex-extension
+ * @param {import("marked-katex-extension").MarkedKatexOptions} options - KaTeX options, as for markedKatex
+ * @param {KatexLike|null} [katex] - KaTeX, when it is there from the start
+ * @returns {{extension: import("marked").MarkedExtension, useKatex: (library: KatexLike) => void, isReady: () => boolean, pendingCount: () => number}}
  */
 export function lazyMath(markedKatex, options, katex = null) {
+  /** @type {KatexLike|null} */
   let current = katex;
   let pending = 0;
   const extension = markedKatex(options);
-  for (const ext of extension.extensions) {
+  for (const ext of /** @type {Array<{level: string, renderer: (token: import("marked").Tokens.Generic) => string}>} */ (extension.extensions)) {
     const block = ext.level === "block";
     // as marked-katex-extension draws it, with the KaTeX of now
     /** @purity non-pure */
@@ -37,7 +44,7 @@ export function lazyMath(markedKatex, options, katex = null) {
   return {
     extension,
     /**
-     * @param {object} library - KaTeX
+     * @param {KatexLike} library - KaTeX
      * @purity non-pure
      */
     useKatex(library) {

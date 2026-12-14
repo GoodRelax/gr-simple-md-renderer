@@ -17,6 +17,10 @@ import { placeSidePanels } from "../sidePanels.js";
 import { nextFrame, cancelFrame } from "../utils.js";
 import { MATH_PENDING_CLASS } from "../lazyMath.js";
 
+/** @typedef {import("./ScrollMemento.js").default} ScrollMemento */
+/** @typedef {{line: number, level: number, label: string}} OutlineEntry */
+/** @typedef {{entries: () => OutlineEntry[], place: (line: number) => {element: Element, offset: number}|null, picked?: (line: number) => void}} CodeOutline */
+
 /** A heading's tag (h1 to h6), read on the children of a block the renderer made (a user-written .md-block is never a direct child of #preview). */
 const HEADING_TAG = /^H[1-6]$/;
 /** Room between the top of the view and a heading the index scrolled to. */
@@ -31,24 +35,24 @@ const JUMP_MARGIN_PX = 8;
  * @returns {string}
  */
 function headingText(heading) {
-  const copy = heading.cloneNode(true);
+  const copy = /** @type {HTMLElement} */ (heading.cloneNode(true));
   for (const math of copy.querySelectorAll(".katex")) {
     math.replaceWith(math.querySelector("annotation")?.textContent ?? "");
   }
-  for (const math of copy.querySelectorAll(`.${MATH_PENDING_CLASS}[data-tex]`)) {
-    math.replaceWith(math.dataset.tex);
+  for (const math of /** @type {NodeListOf<HTMLElement>} */ (copy.querySelectorAll(`.${MATH_PENDING_CLASS}[data-tex]`))) {
+    math.replaceWith(/** @type {string} */ (math.dataset.tex));
   }
-  return copy.textContent.replace(/\s+/g, " ").trim();
+  return /** @type {string} */ (copy.textContent).replace(/\s+/g, " ").trim();
 }
 
 /**
  * A top-level block of the preview: the renderer's wrapper.
  * @purity semi-pure-immutable
  * @param {Node} node
- * @returns {boolean}
+ * @returns {node is HTMLElement}
  */
 function isBlock(node) {
-  return node.nodeType === Node.ELEMENT_NODE && node.classList.contains("md-block");
+  return node.nodeType === Node.ELEMENT_NODE && /** @type {HTMLElement} */ (node).classList.contains("md-block");
 }
 
 /**
@@ -83,13 +87,20 @@ export default class DocumentIndex {
     this._empty = document.createElement("p"); // shown when there is no heading
     this._empty.className = "index-empty";
     this._empty.textContent = options.emptyText;
+    /** @type {Map<Node, HTMLButtonElement[]>} */
     this._entries = new Map(); // block -> its entries (buttons), for the blocks with headings
+    /** @type {WeakMap<Element, HTMLElement>} */
     this._headingOf = new WeakMap(); // entry -> its heading
+    /** @type {CodeOutline|null} */
     this._code = null; // the code outline (setCodeOutline), or null: the Markdown headings
+    /** @type {WeakMap<Element, number>} */
     this._lineOf = new WeakMap(); // code entry -> its 0-based line
     // the code entries in the panel, in order, and their {level, label}; _codeItems null: none kept (rebuilt whole)
+    /** @type {HTMLButtonElement[]} */
     this._codeButtons = [];
+    /** @type {OutlineEntry[]|null} */
     this._codeItems = null;
+    /** @type {MutationRecord[]} */
     this._records = []; // block changes not yet applied
     this._buildFrame = 0; // the frame that applies them (a nextFrame id), or 0: none asked for
     /** @purity non-pure */
@@ -122,7 +133,7 @@ export default class DocumentIndex {
   /**
    * List a code outline instead of the Markdown headings (INV-91), or the
    * headings again (null). A shown list is built again.
-   * @param {object|null} outline - entries() -> {line, level, label}[] (0-based
+   * @param {CodeOutline|null} outline - entries() -> {line, level, label}[] (0-based
    *   lines); place(line) -> {element, offset}|null: where the line is when the
    *   view does not show it (the editor), offset px below the element's top;
    *   picked(line): an entry was pressed (optional)
@@ -216,11 +227,17 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   _buildCode() {
-    const entries = this._code.entries();
+    const entries = /** @type {CodeOutline} */ (this._code).entries();
     const old = this._codeItems;
     const buttons = this._codeButtons;
+    /** @type {HTMLButtonElement[]} */
     let kept;
     if (old) {
+      /**
+       * @purity semi-pure-immutable
+       * @param {number} i
+       * @param {number} j
+       */
       const sameAt = (i, j) => old[i].level === entries[j].level && old[i].label === entries[j].label;
       const shorter = Math.min(old.length, entries.length);
       let head = 0;
@@ -271,6 +288,7 @@ export default class DocumentIndex {
     this._buildFrame = 0;
     const records = this._records;
     this._records = [];
+    /** @type {Set<HTMLElement>} */
     const added = new Set();
     for (const record of records) {
       for (const node of record.removedNodes) {
@@ -301,8 +319,9 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   _entriesOf(block) {
+    /** @type {HTMLButtonElement[]} */
     const entries = [];
-    for (const heading of block.children) {
+    for (const heading of /** @type {HTMLCollectionOf<HTMLElement>} */ (block.children)) {
       if (!HEADING_TAG.test(heading.tagName)) continue;
       const text = headingText(heading);
       if (!text) continue;
@@ -361,7 +380,7 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   _onEntryClick(e) {
-    const entry = e.target.closest?.(".index-entry");
+    const entry = /** @type {HTMLButtonElement|null} */ (/** @type {Element} */ (e.target).closest?.(".index-entry"));
     if (!entry) return;
     if (this._code) {
       this._jumpToLine(entry);
@@ -386,8 +405,8 @@ export default class DocumentIndex {
     const line = this._lineOf.get(entry);
     if (line === undefined) return;
     const element = this.preview.querySelector("#codeViewBody")?.children[line] ?? null;
-    const place = this._code.place(line) ?? (element ? { element, offset: 0 } : null);
+    const place = /** @type {CodeOutline} */ (this._code).place(line) ?? (element ? { element, offset: 0 } : null);
     if (place) this.scrollMemento.scrollTargetTo(place.element, JUMP_MARGIN_PX - place.offset);
-    this._code.picked?.(line);
+    /** @type {CodeOutline} */ (this._code).picked?.(line);
   }
 }

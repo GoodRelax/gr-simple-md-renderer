@@ -2,6 +2,50 @@ import { CONFIG } from "../config.js";
 import { nextFrame, cancelFrame, isPastActivation } from "../utils.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
 
+/**
+ * @typedef {{id?: string, command: string, arg?: string, popover?: string, label: string, icon: string, stateKey: string|null}} PaletteItem
+ * One button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled).
+ */
+
+/**
+ * @typedef {{command: string, arg: string|undefined, stateKey: string|null, popover: string|null}} PaletteButtonInfo
+ * What a palette button does when it is pressed and released.
+ */
+
+/**
+ * @typedef {{id: string, label: string, openState: string, runEvent: string, items?: PaletteItem[], rows?: PaletteItem[][]}} PopoverDef
+ */
+
+/**
+ * @typedef {{runCommand: (command: string, arg?: string) => void, onPopoverOpened?: (key: string) => void}} EditPaletteHost
+ * What the palette asks of the application (implemented by UIController).
+ */
+
+/**
+ * @typedef {{pointerId?: number, x?: number, y?: number, button?: HTMLElement|null, el?: Element, pointerType?: string, time?: number}} PaletteGestureInput
+ * The input of one 11-d event (a press carries all of it).
+ */
+
+/**
+ * @typedef {{pointerId: number, x: number, y: number, button: HTMLElement|null, el: Element, pointerType: string, time: number}} PaletteGestureFull
+ * The input of a press, as the actions that follow it read it.
+ */
+
+/**
+ * @typedef {{pointerId: number, button: HTMLElement|null, el: Element, start: {x: number, y: number}, offset: {x: number, y: number}|null, pointerType: string, time: number}} PaletteGesture
+ * The pointer gesture being handled.
+ */
+
+/**
+ * @typedef {{pointerType: string, time: number, count: number}} PaletteGripTap
+ * The last grip press released as a tap.
+ */
+
+/**
+ * @typedef {Readonly<Record<string, Readonly<Record<string, import("../stateTable.js").TableEntry|null>>>>} PaletteStateMachine
+ * Event -> current state -> cell.
+ */
+
 // 11-d gesture states
 const IDLE = "idle";
 const PRESS = "pressingButton";
@@ -32,6 +76,7 @@ const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-line
 
 // Icons of spec 5.15.3, inlined in each button (no <use>, no external
 // reference: a user-written id="i-bold" in the preview must not change them).
+/** @type {Record<string, string>} */
 const ICONS = {
   bold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path d="M7 5h5.5a3.5 3.5 0 0 1 0 7H7zM7 12h6.5a3.5 3.5 0 0 1 0 7H7z"/></svg>',
   italic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M11 5h7M6 19h7M15 5l-6 14"/></svg>',
@@ -68,6 +113,7 @@ const ICONS = {
 // Popovers (5.15.1, 11-f). stateKey: the key of setButtonStates(); null = always enabled.
 // A popover of more rows (Text format: the formats, then the math) has rows
 // instead of items.
+/** @type {Record<string, PopoverDef>} */
 const POPOVERS = {
   mermaid: {
     id: "paletteMermaidMenu",
@@ -122,7 +168,7 @@ const POPOVERS = {
  * The labels come from CONFIG.messages.palette.
  * @purity semi-pure-immutable
  * @param {string} mod
- * @returns {Array<Array<object|string>>}
+ * @returns {Array<Array<PaletteItem|"grip">>}
  */
 function paletteRows(mod) {
   return [
@@ -155,7 +201,7 @@ function paletteRows(mod) {
  * @purity semi-pure-immutable
  * @param {{pointerType: string, time: number}|null} lastTap
  * @param {{pointerType: string, time: number}} press
- * @param {object} [limits] - CONFIG.edit
+ * @param {{paletteDoubleTapMs: number}} [limits] - CONFIG.edit
  * @returns {boolean}
  */
 export function isQuickSecondGripTap(lastTap, press, limits = CONFIG.edit) {
@@ -165,9 +211,16 @@ export function isQuickSecondGripTap(lastTap, press, limits = CONFIG.edit) {
 }
 
 const GESTURE_STATES = [IDLE, PRESS, GRIP, DRAG, LONG];
+/**
+ * @purity pure
+ * @param {...(import("../stateTable.js").TableEntry|null)} cells
+ */
 const gesture = (...cells) => row(GESTURE_STATES, cells);
 
-/** Spec 11-d: event -> current state -> cell. "[*]" ends the gesture handling (hidden). */
+/**
+ * Spec 11-d: event -> current state -> cell. "[*]" ends the gesture handling (hidden).
+ * @type {PaletteStateMachine}
+ */
 export const paletteGestureStateMachine = Object.freeze({
   enabledButtonPressed: gesture(cell(PRESS, ["forgetGripTap", "capturePointer"])),
   disabledButtonPressed: gesture(cell(DRAG, ["forgetGripTap", "capturePointer", "rememberOffset"])),
@@ -211,13 +264,32 @@ export const paletteGestureStateMachine = Object.freeze({
 });
 
 const DISPLAY_STATES = [HIDDEN, EXPANDED, MERMAID_OPEN, FORMAT_OPEN, TABLE_OPEN, MINIMIZED];
+/**
+ * @purity pure
+ * @param {...(import("../stateTable.js").TableEntry|null)} cells
+ */
 const display = (...cells) => row(DISPLAY_STATES, cells);
+/**
+ * @purity pure
+ * @param {string} state
+ */
 const toMenu = (state) => cell(state, ["closePopover", "openPopover"]);
+/**
+ * @purity pure
+ * @param {string[]} [actions]
+ */
 const closeMenu = (actions = []) => cell(EXPANDED, ["closePopover", ...actions]);
 const minimize = cell(MINIMIZED, ["closePopover", "keepGripPosition"]);
+/**
+ * @purity pure
+ * @param {string} state
+ */
 const resized = (state) => cell(state, ["clampIntoViewport", "placePopover"]);
 
-/** Spec 11-f: event -> current state -> cell (display, minimize and popovers). */
+/**
+ * Spec 11-f: event -> current state -> cell (display, minimize and popovers).
+ * @type {PaletteStateMachine}
+ */
 export const paletteDisplayStateMachine = Object.freeze({
   paletteShown: display(cell(EXPANDED, ["placeAtBottomRight"])),
   paletteHidden: display(
@@ -255,6 +327,10 @@ export const paletteDisplayStateMachine = Object.freeze({
 
 /**
  * @purity pure
+ * @param {number} value
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
  */
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), Math.max(min, max));
@@ -276,6 +352,9 @@ function isPaletteButtonDisabled(button) {
  * Set an attribute only when its value changes (setButtonStates runs on
  * every selection change).
  * @purity non-pure
+ * @param {Element} el
+ * @param {string} name
+ * @param {string} value
  */
 function setAttributeIfChanged(el, name, value) {
   if (el.getAttribute(name) !== value) el.setAttribute(name, value);
@@ -283,6 +362,10 @@ function setAttributeIfChanged(el, name, value) {
 
 /**
  * @purity non-pure
+ * @param {string|null|undefined} id
+ * @param {string} label
+ * @param {string} iconHtml
+ * @returns {HTMLButtonElement}
  */
 function createButton(id, label, iconHtml) {
   const button = document.createElement("button");
@@ -317,7 +400,7 @@ function createButton(id, label, iconHtml) {
  */
 export default class EditPalette {
   /**
-   * @param {object} host - EditPaletteHost
+   * @param {EditPaletteHost} host
    * @param {{isApple?: boolean}} [platform] - isApple: show Cmd instead of
    *   Ctrl in the tooltips (INV-14 platform test, done by the caller)
    * @purity non-pure
@@ -326,11 +409,16 @@ export default class EditPalette {
     this.host = host;
     this._currentPaletteGestureState = IDLE;
     this._currentPaletteDisplayState = HIDDEN;
+    /** @type {PaletteGesture|null} */
     this._gesture = null; // { pointerId, button, el, start, offset, pointerType, time }
     this._longPressTimer = 0;
+    /** @type {PaletteGripTap|null} */
     this._gripTap = null; // the last grip press released as a tap: { pointerType, time, count }
+    /** @type {Map<HTMLElement, PaletteButtonInfo>} */
     this._buttons = new Map(); // button element -> { command, arg, stateKey, popover }
+    /** @type {Record<string, HTMLElement>} */
     this._openers = {}; // popover key -> its opener button
+    /** @type {Record<string, HTMLElement>} */
     this._popovers = {}; // popover key -> element
 
     const mod = isApple ? L.modifier.apple : L.modifier.other;
@@ -356,14 +444,42 @@ export default class EditPalette {
 
     for (const [key, def] of Object.entries(POPOVERS)) this._popovers[key] = this._buildPopover(def);
 
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerDown = (e) => this._handlePointerDown(e);
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerMove = (e) => this._handlePointerMove(e);
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerUp = (e) => this._handlePointerUp(e);
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerCancel = (e) => this._handlePointerCancel(e);
     this._onPaletteDoubleClick = () => this.dispatch("gripDoubleClicked");
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onDocumentPointerDown = (e) => this._handleDocumentPointerDown(e);
+    /**
+     * @purity non-pure
+     * @param {KeyboardEvent} e
+     */
     this._onDocumentKeyDown = (e) => this._handleDocumentKeyDown(e);
     this._onResize = () => this.dispatchDisplay("viewportResized");
+    /**
+     * @purity non-pure
+     * @param {Event} e
+     */
     this._onContextMenu = (e) => e.preventDefault(); // INV-68: no menu on a touch long press
     for (const el of this._containers()) {
       el.addEventListener("pointerdown", this._onPointerDown);
@@ -400,7 +516,7 @@ export default class EditPalette {
    */
   hide() {
     if (!this.isShown()) return;
-    cancelFrame(this._cornerFrame);
+    cancelFrame(/** @type {number} */ (this._cornerFrame));
     this._cornerFrame = 0;
     this.dispatch("paletteHidden");
     this.dispatchDisplay("paletteHidden");
@@ -439,7 +555,7 @@ export default class EditPalette {
    */
   setButtonStates(states) {
     for (const [button, info] of this._buttons) {
-      const enabled = info.stateKey === null || Boolean(states[info.stateKey]);
+      const enabled = info.stateKey === null || Boolean(/** @type {Record<string, unknown>} */ (states)[info.stateKey]);
       setAttributeIfChanged(button, "aria-disabled", String(!enabled));
       if (info.command === "alignColumn") setAttributeIfChanged(button, "aria-pressed", String(states.alignment === info.arg));
     }
@@ -494,7 +610,7 @@ export default class EditPalette {
     for (const [button, info] of this._buttons) {
       if (this._root.contains(button)) button.hidden = isCode && !CODE_COMMANDS.has(info.command);
     }
-    const undo = [...this._buttons].find(([, info]) => info.command === "undo")[0];
+    const undo = /** @type {[HTMLElement, PaletteButtonInfo]} */ ([...this._buttons].find(([, info]) => info.command === "undo"))[0];
     const rows = this._root.querySelectorAll(":scope > .edit-palette-row");
     if (isCode) {
       rows[0].append(undo, ...this._codeButtons);
@@ -540,16 +656,16 @@ export default class EditPalette {
    * Handle one 11-d event. A "-" cell changes nothing.
    * @purity non-pure
    * @param {string} event
-   * @param {{pointerId?: number, x?: number, y?: number, button?: HTMLElement|null, el?: Element, pointerType?: string, time?: number}} [input]
+   * @param {PaletteGestureInput} [input]
    *   A press (the *Pressed events) always carries pointerType and time
    *   (performance.now()); _handlePointerDown fills them in.
    */
   dispatch(event, input = {}) {
     const cells = paletteGestureStateMachine[event];
     if (!cells) throw new Error(`Unknown palette gesture event: ${event}`);
-    const next = selectCell(cells[this._currentPaletteGestureState], (guard) => this._isGestureGuardTrue(guard, input));
+    const next = selectCell(cells[this._currentPaletteGestureState], (guard) => this._isGestureGuardTrue(guard, /** @type {PaletteGestureFull} */ (input)));
     if (!next) return;
-    for (const action of next.actions) this._runAction(action, input);
+    for (const action of next.actions) this._runAction(action, /** @type {PaletteGestureFull} */ (input));
     this._currentPaletteGestureState = next.to === END ? IDLE : next.to;
     if (this._currentPaletteGestureState === IDLE) this._gesture = null;
   }
@@ -564,7 +680,7 @@ export default class EditPalette {
     const cells = paletteDisplayStateMachine[event];
     if (!cells) throw new Error(`Unknown palette display event: ${event}`);
     const from = this._currentPaletteDisplayState;
-    const next = cells[from];
+    const next = /** @type {import("../stateTable.js").Transition|null} */ (cells[from]);
     if (!next) return;
     this._currentPaletteDisplayState = next.to;
     this._root.hidden = next.to === HIDDEN;
@@ -578,15 +694,18 @@ export default class EditPalette {
 
   /**
    * @purity semi-pure-mutable
+   * @param {string} guard
+   * @param {PaletteGestureFull} input
+   * @returns {boolean}
    */
   _isGestureGuardTrue(guard, input) {
     switch (guard) {
       case "hasMovedBeyondThreshold":
-        return isPastActivation(this._gesture.start, input);
+        return isPastActivation(/** @type {PaletteGesture} */ (this._gesture).start, input);
       case "isPaletteButton":
-        return this._root.contains(this._gesture.button);
+        return this._root.contains(/** @type {PaletteGesture} */ (this._gesture).button);
       case "isQuickSecondGripTap":
-        return isQuickSecondGripTap(this._gripTap, this._gesture);
+        return isQuickSecondGripTap(this._gripTap, /** @type {PaletteGesture} */ (this._gesture));
       case "isSecondMouseGripTap":
         // The browser's dblclick keeps the OS double-click time; it counts
         // only when both presses were mouse taps on the grip (PD2).
@@ -598,6 +717,8 @@ export default class EditPalette {
 
   /**
    * @purity non-pure
+   * @param {string} action
+   * @param {PaletteGestureFull} input
    */
   _runAction(action, input) {
     switch (action) {
@@ -619,11 +740,11 @@ export default class EditPalette {
         break;
       case "rememberOffset": {
         const position = this._position();
-        this._gesture.offset = { x: input.x - position.left, y: input.y - position.top };
+        /** @type {PaletteGesture} */ (this._gesture).offset = { x: input.x - position.left, y: input.y - position.top };
         break;
       }
       case "movePaletteClamped":
-        this._placeAt(input.x - this._gesture.offset.x, input.y - this._gesture.offset.y);
+        this._placeAt(input.x - /** @type {{x: number, y: number}} */ (/** @type {PaletteGesture} */ (this._gesture).offset).x, input.y - /** @type {{x: number, y: number}} */ (/** @type {PaletteGesture} */ (this._gesture).offset).y);
         break;
       case "startLongPressTimer":
         /** @purity non-pure */
@@ -640,7 +761,7 @@ export default class EditPalette {
         this.dispatchDisplay("minimizeToggled");
         break;
       case "rememberGripTap": {
-        const { pointerType, time } = this._gesture;
+        const { pointerType, time } = /** @type {PaletteGesture} */ (this._gesture);
         const count = this._gripTap?.pointerType === pointerType ? this._gripTap.count + 1 : 1;
         this._gripTap = { pointerType, time, count };
         break;
@@ -649,7 +770,7 @@ export default class EditPalette {
         this._gripTap = null;
         break;
       case "runButtonCommand":
-        this._runButton(this._gesture.button);
+        this._runButton(/** @type {HTMLElement} */ (/** @type {PaletteGesture} */ (this._gesture).button));
         break;
       case "releasePointer":
         try {
@@ -674,12 +795,13 @@ export default class EditPalette {
   /**
    * Run what a button does on release inside it (INV-34).
    * @purity non-pure
+   * @param {HTMLElement} button
    */
   _runButton(button) {
     const info = this._buttons.get(button);
     if (!info || isPaletteButtonDisabled(button)) return;
     if (info.command === "openPopover") {
-      this.dispatchDisplay(POPOVERS[info.popover].runEvent);
+      this.dispatchDisplay(POPOVERS[/** @type {string} */ (info.popover)].runEvent);
     } else if (info.popover) {
       this.dispatchDisplay("popoverItemRun", { command: info.command, arg: info.arg });
     } else {
@@ -691,6 +813,8 @@ export default class EditPalette {
 
   /**
    * @purity non-pure
+   * @param {string} action
+   * @param {{from: string, to: string, input: {command?: string, arg?: string}}} args
    */
   _runDisplayAction(action, { from, to, input }) {
     switch (action) {
@@ -707,7 +831,7 @@ export default class EditPalette {
         this._setPopoverOpen(this._popoverKeyOf(to), true);
         break;
       case "placePopover":
-        this._placePopover(this._popovers[this._popoverKeyOf(to)]);
+        this._placePopover(this._popovers[/** @type {string} */ (this._popoverKeyOf(to))]);
         break;
       case "restoreExpandedLayout":
         this._root.classList.remove(MINIMIZED_CLASS);
@@ -715,9 +839,9 @@ export default class EditPalette {
       case "keepGripPosition": {
         // Switch between the minimized and the expanded layout of the next
         // state, then move the palette so that the grip stays where it was.
-        const gripBefore = this._grip.getBoundingClientRect();
+        const gripBefore = /** @type {HTMLElement} */ (this._grip).getBoundingClientRect();
         this._root.classList.toggle(MINIMIZED_CLASS, to === MINIMIZED);
-        const after = this._grip.getBoundingClientRect();
+        const after = /** @type {HTMLElement} */ (this._grip).getBoundingClientRect();
         const position = this._position();
         this._placeAt(position.left + gripBefore.left - after.left, position.top + gripBefore.top - after.top);
         break;
@@ -728,7 +852,7 @@ export default class EditPalette {
         break;
       }
       case "runItemCommand":
-        this.host.runCommand(input.command, input.arg);
+        this.host.runCommand(/** @type {string} */ (input.command), input.arg);
         break;
       default:
         throw new Error(`Unknown palette display action: ${action}`);
@@ -737,6 +861,7 @@ export default class EditPalette {
 
   /**
    * @purity semi-pure-mutable
+   * @param {string} state
    * @returns {string|null} the popover key of a display state
    */
   _popoverKeyOf(state) {
@@ -745,6 +870,7 @@ export default class EditPalette {
 
   /**
    * @purity semi-pure-mutable
+   * @returns {string|null}
    */
   _openPopoverKey() {
     return this._popoverKeyOf(this._currentPaletteDisplayState);
@@ -752,6 +878,8 @@ export default class EditPalette {
 
   /**
    * @purity non-pure
+   * @param {string|null} key
+   * @param {boolean} open
    */
   _setPopoverOpen(key, open) {
     if (!key) return;
@@ -765,6 +893,7 @@ export default class EditPalette {
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handlePointerDown(e) {
     e.preventDefault(); // INV-36: keep the editor's focus and selection
@@ -776,7 +905,7 @@ export default class EditPalette {
       x: e.clientX,
       y: e.clientY,
       button,
-      el: button ?? e.currentTarget,
+      el: /** @type {Element} */ (button ?? e.currentTarget),
       pointerType: e.pointerType || "mouse",
       time: performance.now(),
     };
@@ -784,12 +913,13 @@ export default class EditPalette {
     if (button && !isPaletteButtonDisabled(button)) event = "enabledButtonPressed";
     else if (button) event = inPopover ? "disabledPopoverButtonPressed" : "disabledButtonPressed";
     else if (inPopover) event = "popoverGapPressed";
-    else event = this._grip.contains(e.target) ? "gripPressed" : "gapPressed";
+    else event = /** @type {HTMLElement} */ (this._grip).contains(/** @type {Node|null} */ (e.target)) ? "gripPressed" : "gapPressed";
     this.dispatch(event, input);
   }
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handlePointerMove(e) {
     const input = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
@@ -797,34 +927,37 @@ export default class EditPalette {
       this.dispatch("pointerMoved", input);
       return;
     }
-    if (e.pointerId !== this._gesture.pointerId) return;
+    if (e.pointerId !== /** @type {PaletteGesture} */ (this._gesture).pointerId) return;
     // Outside the pressed button by coordinates, not pointerleave (capture).
-    const left = this._currentPaletteGestureState === PRESS && !this._isInside(this._gesture.button, e);
+    const left = this._currentPaletteGestureState === PRESS && !this._isInside(/** @type {HTMLElement} */ (/** @type {PaletteGesture} */ (this._gesture).button), e);
     this.dispatch(left ? "pointerLeftPressedButton" : "pointerMoved", input);
   }
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handlePointerUp(e) {
-    if (this._currentPaletteGestureState !== IDLE && e.pointerId !== this._gesture.pointerId) return;
-    const inside = this._currentPaletteGestureState === PRESS && this._isInside(this._gesture.button, e);
+    if (this._currentPaletteGestureState !== IDLE && e.pointerId !== /** @type {PaletteGesture} */ (this._gesture).pointerId) return;
+    const inside = this._currentPaletteGestureState === PRESS && this._isInside(/** @type {HTMLElement} */ (/** @type {PaletteGesture} */ (this._gesture).button), e);
     this.dispatch(inside ? "pointerReleasedInsideButton" : "pointerReleased");
   }
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handlePointerCancel(e) {
-    if (this._currentPaletteGestureState !== IDLE && e.pointerId !== this._gesture.pointerId) return;
+    if (this._currentPaletteGestureState !== IDLE && e.pointerId !== /** @type {PaletteGesture} */ (this._gesture).pointerId) return;
     this.dispatch("pointerCanceled");
   }
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handleDocumentPointerDown(e) {
-    if (this.contains(e.target)) return;
+    if (this.contains(/** @type {Node|null} */ (e.target))) return;
     // Both machines: a press anywhere but the grip breaks a grip double tap (INV-68).
     this.dispatch("pointerPressedOutsidePalette");
     this.dispatchDisplay("pointerPressedOutsidePalette");
@@ -835,6 +968,7 @@ export default class EditPalette {
    * (INV-53): not to the editor, the cell or the document shortcuts. Not
    * during IME composition (there Esc cancels the conversion).
    * @purity non-pure
+   * @param {KeyboardEvent} e
    */
   _handleDocumentKeyDown(e) {
     if (e.key !== "Escape" || !this._openPopoverKey()) return;
@@ -847,6 +981,8 @@ export default class EditPalette {
   /**
    * One of this palette's buttons (by reference) holding the node, or null.
    * @purity semi-pure-mutable
+   * @param {EventTarget|null} node
+   * @returns {HTMLButtonElement|null}
    */
   _buttonAt(node) {
     const button = node instanceof Element ? node.closest("button") : null;
@@ -855,6 +991,9 @@ export default class EditPalette {
 
   /**
    * @purity semi-pure-mutable
+   * @param {HTMLElement} el
+   * @param {{clientX: number, clientY: number}} e
+   * @returns {boolean}
    */
   _isInside(el, e) {
     const rect = el.getBoundingClientRect();
@@ -865,6 +1004,7 @@ export default class EditPalette {
 
   /**
    * @purity semi-pure-mutable
+   * @returns {HTMLElement[]}
    */
   _containers() {
     return [this._root, ...Object.values(this._popovers)];
@@ -894,6 +1034,8 @@ export default class EditPalette {
   /**
    * Move the palette, kept inside the viewport; the open popover follows.
    * @purity non-pure
+   * @param {number} left
+   * @param {number} top
    */
   _placeAt(left, top) {
     const rect = this._root.getBoundingClientRect();
@@ -909,6 +1051,7 @@ export default class EditPalette {
   /**
    * Open on the side of the palette that fits (right first), inside the viewport.
    * @purity non-pure
+   * @param {HTMLElement} popover
    */
   _placePopover(popover) {
     const paletteRect = this._root.getBoundingClientRect();
@@ -923,6 +1066,8 @@ export default class EditPalette {
 
   /**
    * @purity non-pure
+   * @param {Array<PaletteItem|"grip">} items
+   * @returns {HTMLElement}
    */
   _buildRow(items) {
     const rowEl = document.createElement("div");
@@ -942,7 +1087,7 @@ export default class EditPalette {
       const button = createButton(item.id, item.label, ICONS[item.icon]);
       this._buttons.set(button, { command: item.command, arg: undefined, stateKey: item.stateKey, popover: null });
       if (item.popover) {
-        this._buttons.get(button).popover = item.popover;
+        /** @type {PaletteButtonInfo} */ (this._buttons.get(button)).popover = item.popover;
         this._openers[item.popover] = button;
         button.insertAdjacentHTML("beforeend", ICONS.submenu);
         // aria-expanded only: aria-haspopup="true" means a menu, and the
@@ -956,6 +1101,8 @@ export default class EditPalette {
 
   /**
    * @purity non-pure
+   * @param {PopoverDef} def
+   * @returns {HTMLElement}
    */
   _buildPopover(def) {
     const popover = document.createElement("div");
@@ -965,9 +1112,9 @@ export default class EditPalette {
     popover.setAttribute("aria-label", def.label);
     popover.style.position = "fixed";
     popover.hidden = true;
-    const key = Object.keys(POPOVERS).find((k) => POPOVERS[k] === def);
+    const key = /** @type {string} */ (Object.keys(POPOVERS).find((k) => POPOVERS[k] === def));
     if (def.rows) popover.classList.add("edit-palette-popover-rows");
-    for (const items of def.rows ?? [def.items]) {
+    for (const items of def.rows ?? [/** @type {PaletteItem[]} */ (def.items)]) {
       let parent = popover;
       if (def.rows) {
         parent = document.createElement("div");

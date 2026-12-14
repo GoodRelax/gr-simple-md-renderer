@@ -218,8 +218,8 @@ export default class ExternalImageGate {
    * @param {ParentNode} [root]
    */
   apply(root = this.preview) {
-    const pending = root.querySelectorAll(
-      `img[${PENDING_SRC}], img[${PENDING_SRCSET}]`,
+    const pending = /** @type {NodeListOf<HTMLImageElement>} */ (
+      root.querySelectorAll(`img[${PENDING_SRC}], img[${PENDING_SRCSET}]`)
     );
     /** @purity non-pure */
     pending.forEach((img) => {
@@ -238,9 +238,9 @@ export default class ExternalImageGate {
    * @purity non-pure
    */
   requestConsent() {
-    const placeholders = [
+    const placeholders = /** @type {HTMLElement[]} */ ([
       ...this.preview.querySelectorAll(`.${PLACEHOLDER_CLASS}`),
-    ];
+    ]);
     if (placeholders.length === 0) return false;
 
     // One fixed sentence (R14); the placeholders name the hosts.
@@ -332,7 +332,7 @@ export default class ExternalImageGate {
     placeholder.tabIndex = 0;
     const alt = img.getAttribute("alt")?.trim();
     placeholder.textContent = CONFIG.messages.externalImage.placeholder(
-      alt,
+      /** @type {string} */ (alt),
       hosts.join(", "),
     );
     placeholder.title = CONFIG.messages.externalImage.placeholderTitle;
@@ -348,7 +348,7 @@ export default class ExternalImageGate {
    */
   _placeholderFrom(target) {
     if (!(target instanceof Element)) return null;
-    const placeholder = target.closest(`.${PLACEHOLDER_CLASS}`);
+    const placeholder = /** @type {HTMLElement|null} */ (target.closest(`.${PLACEHOLDER_CLASS}`));
     return placeholder && this.preview.contains(placeholder)
       ? placeholder
       : null;

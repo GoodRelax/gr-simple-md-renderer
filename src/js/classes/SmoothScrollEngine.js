@@ -5,7 +5,7 @@
  */
 export default class SmoothScrollEngine {
   /**
-   * @param {object} config - CONFIG.scroll reference
+   * @param {{acceleration: number, maxSpeed: number, friction: number}} config - CONFIG.scroll reference
    * @param {HTMLElement} [scrollTarget] - element to scroll (defaults to window)
    * @purity non-pure
    */
@@ -23,6 +23,7 @@ export default class SmoothScrollEngine {
   /**
    * Call on keydown ArrowUp (-1) or ArrowDown (+1)
    * @purity non-pure
+   * @param {number} direction
    */
   startScroll(direction) {
     this._direction = direction;
@@ -57,13 +58,17 @@ export default class SmoothScrollEngine {
   /**
    * Add/remove .scrolling class on scrollTarget to suppress hover flicker
    * @purity non-pure
+   * @param {boolean} active
    */
   _setScrolling(active) {
     if (!this._scrollTarget) return;
     this._scrollTarget.classList.toggle("scrolling", active);
   }
 
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {number} ts
+   */
   _loop(ts) {
     if (this._lastTs !== null) {
       const dt = Math.min(ts - this._lastTs, 50); // cap at 50ms (FR-09)

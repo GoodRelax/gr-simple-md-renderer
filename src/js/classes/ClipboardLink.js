@@ -22,7 +22,7 @@ export default class ClipboardLink {
    * with one of the schemes, at most maxLength long. The checked string is
    * the one written (toDestination).
    * @purity pure
-   * @param {string} text
+   * @param {string|null} text
    * @param {string[]} schemes - CONFIG.edit.linkSchemes ("https:", ...)
    * @param {number} maxLength - CONFIG.edit.maxPastedUrlLength
    * @returns {boolean}
@@ -58,7 +58,7 @@ export default class ClipboardLink {
    * @purity pure
    * @param {string} url
    * @param {boolean} [strictEnds]
-   * @returns {{kind: "link", link: object, url: string, strictEnds: boolean}}
+   * @returns {{kind: "link", link: import("./InlineRuns.js").InlineLink, url: string, strictEnds: boolean}}
    */
   static linkOp(url, strictEnds = false) {
     const text = String(url).trim();
@@ -112,7 +112,7 @@ export default class ClipboardLink {
       return null; // refused (NotAllowedError) or failed
     }
     if (!ClipboardLink.isLinkableUrl(plainText, schemes, maxLength)) return null;
-    const url = plainText.trim();
+    const url = /** @type {string} */ (plainText).trim();
     return { url, text: html ? ClipboardLink.linkTextOf(html, url, parseHtml) : null };
   }
 
@@ -133,7 +133,10 @@ export default class ClipboardLink {
     } catch {
       return null;
     }
-    /** @purity pure */
+    /**
+     * @purity pure
+     * @param {Element} a
+     */
     const isUrl = (a) => ClipboardLink._sameUrl(a.getAttribute("href"), url);
     const anchors = [...doc.querySelectorAll("a[href]")].filter(isUrl);
     if (anchors.length !== 1) return null;
@@ -159,6 +162,7 @@ export default class ClipboardLink {
 
   /**
    * @purity pure
+   * @param {string} s
    */
   static _balanced(s) {
     let depth = 0;
@@ -172,6 +176,8 @@ export default class ClipboardLink {
   /**
    * An href attribute that is url (as written, or as new URL() reads both).
    * @purity pure
+   * @param {unknown} href
+   * @param {string} url
    */
   static _sameUrl(href, url) {
     if (typeof href !== "string") return false;
@@ -187,6 +193,7 @@ export default class ClipboardLink {
   /**
    * An inert document: DOMParser runs no script and loads no image.
    * @purity semi-pure-mutable
+   * @param {string} html
    */
   static _parseHtml(html) {
     return new DOMParser().parseFromString(html, "text/html");

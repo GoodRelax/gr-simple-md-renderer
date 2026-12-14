@@ -68,17 +68,26 @@ export function splitHighlightedLines(html) {
 }
 
 /**
+ * @typedef {object} CodeViewMeta
+ * @property {string} fileName
+ * @property {number} fileSize
+ * @property {number} lineCount
+ * @property {string} language
+ * @property {string} updatedAtStr
+ */
+
+/**
  * Renders non-.md files with syntax highlighting and line numbers.
  * Owns: code body only. UI chrome (fileInfo, keyHint) is managed by UIController.
  * Returns CodeViewMeta for UIController to display.
  */
 export default class SourceFileRenderer {
   /**
-   * @param {object} config  - global CONFIG object
+   * @param {typeof import("../config.js").CONFIG} config  - global CONFIG object
    * @param {HTMLElement} previewEl - #preview element
-   * @param {object|null} hljs - highlight.js (shared with MarkdownRenderer); null: loadHljs gives it
+   * @param {import("highlight.js").HLJSApi|null} hljs - highlight.js (shared with MarkdownRenderer); null: loadHljs gives it
    * @param {boolean} [fileHandleSupported] - a drop gives a file handle (CON-01)
-   * @param {Function|null} [loadHljs] - () => Promise of highlight.js; the code view waits for it
+   * @param {(() => Promise<import("highlight.js").HLJSApi|null>)|null} [loadHljs] - () => Promise of highlight.js; the code view waits for it
    *   (owner ruling 2026-10-25), at most config.codeView.highlightWaitMs (INV-81 (3))
    * @purity non-pure
    */
@@ -103,7 +112,7 @@ export default class SourceFileRenderer {
    * @param {File} file
    * @param {FileSystemFileHandle|null} fileHandle
    * @param {'light'|'dark'} theme
-   * @param {Function} [isCurrent] - () => false when another document was
+   * @param {() => boolean} [isCurrent] - () => false when another document was
    *   opened while the file was read or highlight.js awaited: nothing is shown
    * @param {string} [text] - the decoded LF text (INV-89); not given: file.text()
    * @returns {Promise<CodeViewMeta|null>} null when it is no longer current
@@ -148,7 +157,7 @@ export default class SourceFileRenderer {
     this._file = file;
     this._fileName = file.name;
     this._fileHandle = fileHandle;
-    return { ...this._meta, fileName: file.name, fileSize: file.size, updatedAtStr: formatDateTime(file.lastModified) };
+    return { .../** @type {CodeViewMeta} */ (this._meta), fileName: file.name, fileSize: file.size, updatedAtStr: formatDateTime(file.lastModified) };
   }
 
   /**
@@ -156,8 +165,8 @@ export default class SourceFileRenderer {
    * Shows a toast if fileHandle is unavailable: the browser gives none, or
    * this file came without one (as the Markdown view says, release test N5).
    * @param {'light'|'dark'} theme
-   * @param {Function} [isCurrent] - as for render
-   * @param {Function} [readText] - (file) => Promise of the decoded LF text,
+   * @param {() => boolean} [isCurrent] - as for render
+   * @param {(file: File) => Promise<string|null>} [readText] - (file) => Promise of the decoded LF text,
    *   in the encoding the file was opened with (INV-89); not given: file.text().
    *   It may answer null: the reload stops and nothing is drawn (the caller's
    *   questions after the read, INV-21 (2)-(4))
@@ -259,11 +268,11 @@ export default class SourceFileRenderer {
 
   /**
    * @param {string} name
-   * @param {object} library
+   * @param {import("../libraryNames.js").Library|null} library
    * @purity non-pure
    */
   useLibrary(name, library) {
-    if (name === "hljs") this._hljs = library;
+    if (name === "hljs") this._hljs = /** @type {import("highlight.js").HLJSApi} */ (library);
   }
 
   // ---- private helpers ----
@@ -351,7 +360,7 @@ export default class SourceFileRenderer {
     let highlighted;
     try {
       highlighted = lang
-        ? this._hljs.highlight(text, { language: lang }).value
+        ? /** @type {import("highlight.js").HLJSApi} */ (this._hljs).highlight(text, { language: lang }).value
         : escapeHtml(text);
     } catch (_) {
       lang = null;

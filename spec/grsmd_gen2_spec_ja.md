@@ -157,6 +157,8 @@
 
 **改訂:** 2026-12-14 — **lint を新しいレビュー基準に合わせる (BOSS の決定。レビュー基準の上流の追従の段階 U2)。** 5.16.3 のコメントの lint に、種類 `Unimplemented:` と `Provisional:` と、規則 R3 Comments (Unimplemented and Provisional) の 2 項目 (open-item・closed-open-item) を足し、種類を最初の中身のある行に書く決まりを書く。5.16.4 (新) に、仕様の文の lint (AT-SNT) を書く: 「など」「等」「てはならない」と英語の指示語を、仕様のファイルごと・項目ごとの数の ratchet で止める。今の文は直さない (直しは段階 U6a)。製品の動きは変わらない。
 
+**改訂:** 2026-12-14 — **TypeScript への移行の段 ① を入れる (オーナーの裁定 JGQA「優先度と TypeScript」問 PT-3、BOSS の決定)。** コードは .js のまま、`tsconfig.json` (`allowJs`・`checkJs`・`noEmit`・`strict`) と開発の依存 `typescript` 7.0.2 を足し、`npm run typecheck` が数える `src/js` の型の誤りを 0 件にする。型は JSDoc の注と行の中のキャストで書き、型の無いパッケージと Chromium だけの API の宣言を `src/types/ambient.d.ts` に置く。merge する人は、develop へ merge する前に `npm run typecheck` を回す (付録 A.1)。段 ② (全部を .ts へ一度に移す) は後で行う。1.4 の言語の行とファイルの構成、OS-08、付録 A.1 の開発の依存とスクリプトの表を合わせる。製品の動きは変わらない (`src/js` の変えた .js は、生成した `fileTypes.js` も含めて、どれもコメントと括弧を除いた構文の木が前と同じ)。
+
 ---
 
 ## 目次
@@ -322,7 +324,7 @@
 
 | レイヤー               | 技術                                                 | 備考                                             |
 | ---------------------- | ---------------------------------------------------- | ------------------------------------------------ |
-| 言語                   | JavaScript (ES6+ クラス)                             | 当面TypeScriptは使用しない                       |
+| 言語                   | JavaScript (ES6+ クラス)                             | 型は JSDoc で書き、TypeScript の `checkJs`・`strict` で調べる (段 ①、`npm run typecheck`。型の宣言は `src/types/ambient.d.ts`)。段 ② で .ts に移す (PT-3) |
 | ランタイム             | ブラウザのみ（クライアントサイド SPA）               | バックエンドなし、Node.jsなし                    |
 | Markdownパーサー       | marked.js v18.1.0 (ESM, バンドル)                    | ビルドに内包                                     |
 | ダイアグラム描画       | Mermaid.js v11.17.2 (バンドル)                       | クライアントサイドのみ                           |
@@ -439,6 +441,7 @@ gr-simple-md-renderer/
 │   │       ├── CodeEditController.js
 │   │       ├── FileRefusal.js
 │   │       └── EditPalette.js
+│   ├── types/ambient.d.ts        # declarations for the type check only (npm run typecheck)
 │   └── __tests__/                # unit tests (Vitest + jsdom), helpers/ and fixtures/
 ├── e2e/                          # end-to-end tests (Playwright, *.e2e.js)
 ├── docs/                         # GitHub Pages source (Vite build output)
@@ -464,6 +467,7 @@ gr-simple-md-renderer/
 │                                 # fastStartup.mjs (the layout of the built file, INV-81, 5.17)
 ├── .gitattributes                # keeps tools/third-party-licenses/ byte for byte (-text)
 ├── vite.config.js
+├── tsconfig.json                 # the type check (allowJs, checkJs, noEmit, strict; src/js and src/types)
 ├── playwright.config.js
 ├── playwright.firefox.config.js
 ├── package.json
@@ -529,7 +533,7 @@ gr-simple-md-renderer/
 | OS-05 | (欠番) コードビュー内ページ内検索                             | スコープ外ではない。2026-10-25 に SC-26・INV-80 でスコープ内にした (オーナーの裁定 S3: コードビューでも検索の箱で探す)。ID は使い回さない。元の理由: YAGNI; ブラウザのCtrl+Fで十分 |
 | OS-06 | コードビューでのコード編集 / 修正                             | (2026-10-29 に SC-27・INV-85〜INV-92 でスコープ内にした。オーナーの裁定 NE-1・NE-2: コードビューでも [Edit] でファイル全体を編集する) 元の理由: コードビューは読み取り専用ビューアである。**Markdown の編集は SC-22 によりスコープ内 (2026-10-10 改訂)** |
 | OS-07 | コンテンツによるファイルタイプ検出（マジックバイト全解析）    | 種類は許す種類の表 (ホワイトリスト) で決め、読み解いた文字の U+0000 で断る (INV-18。5.4)。マジックバイトの解析はYAGNI。                                             |
-| OS-08 | TypeScript移行                                                | 将来のフェーズに延期                                                                                                  |
+| OS-08 | (欠番) TypeScript移行                                         | スコープ外ではない。2026-12-14 に 2 段の移行をスコープ内にした (オーナーの裁定 JGQA 問 PT-3)。段 ① は、.js のまま `checkJs`・`strict` で型の誤りを 0 件にする (2026-12-14 に入れた)。段 ② は、全部を .ts へ一度に移す (時期はオーナーが開発に任せた)。ID は使い回さない。元の理由: 将来のフェーズに延期                                                                                                  |
 | OS-09 | プラグインシステム                                            | YAGNI                                                                                                                 |
 | OS-10 | 差分 / 比較ビュー                                             | YAGNI                                                                                                                 |
 | OS-11 | ファイル保存 / エクスポート（クリップボードコピー以外）       | YAGNI。**ただし Markdown の編集内容の明示保存 (SC-24) はスコープ内 (2026-10-10 改訂)**。HTML / PDF 等への書き出しはスコープ外のまま。**コードビューのファイルの保存 (元の文字コード・改行での Save / Save as。SC-27、INV-90) もスコープ内 (2026-10-29)** |
@@ -7366,7 +7370,7 @@ C の仲間の決まり:
 
 2026-07-16より全ライブラリをnpm依存としてViteビルドに内包する (単一ファイル)。実行時のCDN取得およびSRIは廃止。バージョンを変更する場合は機能検証を行うこと (CON-02, CON-10)。外部通信はPlantUMLサーバ (同意付き) と、同意の後の外部画像 (INV-19) のみ。
 
-**開発の依存 (devDependencies。配布物には入らない):** vite、vite-plugin-singlefile、vitest、jsdom、@playwright/test (バージョンは `package.json`)。
+**開発の依存 (devDependencies。配布物には入らない):** vite、vite-plugin-singlefile、vitest、jsdom、@playwright/test、typescript (バージョンは `package.json`。typescript は 7.0.2 に固定する)。
 
 **npm のスクリプト (`package.json`):**
 
@@ -7377,6 +7381,7 @@ C の仲間の決まり:
 | `build:beta` | ベータ版 (5.18) |
 | `preview` | ビルドした物を見る (`vite preview`) |
 | `test` / `test:watch` | 単体テスト (vitest。1 回 / 見張り) |
+| `typecheck` | 型の検査 (`tsc --noEmit -p tsconfig.json`。`strict`。対象は `src/js` と `src/types`。段 ② で、試験・`tools/`・`vite.config.js` を対象に入れる)。develop へ merge するとき、merge する人は `typecheck` を回し、型の誤りが 0 件であることを確かめる |
 | `build:e2e` | e2e 用のビルド (`output/e2e/`) |
 | `test:e2e` / `test:e2e:firefox` | `build:e2e` の後に Playwright (Chromium・WebKit / Firefox の設定) |
 

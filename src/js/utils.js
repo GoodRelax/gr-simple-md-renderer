@@ -27,6 +27,7 @@ export function escapeHtml(str) {
  */
 export function formatDateTime(ms) {
   const d = new Date(ms);
+  /** @type {(n: number) => string} */
   const pad = (n) => String(n).padStart(2, "0");
   return (
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
@@ -41,6 +42,7 @@ export function formatDateTime(ms) {
  * @purity semi-pure-immutable
  */
 export function formatTime(date) {
+  /** @type {(n: number) => string} */
   const pad = (n) => String(n).padStart(2, "0");
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
@@ -103,7 +105,7 @@ export function showActionToast(msg, actionLabel, onAction, durationMs) {
  * @purity semi-pure-mutable
  */
 export function isInActionToast(node) {
-  const el = node?.nodeType === 1 ? node : node?.parentElement;
+  const el = node?.nodeType === 1 ? /** @type {Element} */ (node) : node?.parentElement;
   return Boolean(el?.closest?.(".toast-action"));
 }
 
@@ -152,7 +154,9 @@ export async function waitForDOMStability(
 ) {
   /** @purity non-pure */
   return new Promise((resolve) => {
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let resizeTimer;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timeoutTimer;
 
     /** @purity non-pure */
@@ -274,7 +278,7 @@ export function nextFrame(cb) {
 export function isTypingTarget(el) {
   if (!el) return false;
   if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return true;
-  if (el.isContentEditable) return true;
+  if (/** @type {HTMLElement} */ (el).isContentEditable) return true;
   return typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
 }
 

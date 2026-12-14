@@ -8,6 +8,10 @@ const DELIMITER_CELL = /^:?-+:?$/;
 const OUTER_BLANKS = /^[ \t]+|[ \t]+$/g;
 
 /**
+ * @typedef {{aligns: string[], rows: string[][], extras: string[][]}} TableData
+ */
+
+/**
  * A GFM table as data (spec 5.14.13, INV-61, INV-65). Pure: no DOM, no CONFIG.
  *
  * Table value: { aligns, rows, extras }
@@ -24,7 +28,7 @@ export default class MarkdownTable {
    * row and a delimiter row with the same number of cells).
    * @purity pure
    * @param {string} raw
-   * @returns {{aligns: string[], rows: string[][], extras: string[][]}|null}
+   * @returns {TableData|null}
    */
   static parse(raw) {
     const lines = trimTrailingRun(raw, "\n").split("\n");
@@ -35,7 +39,9 @@ export default class MarkdownTable {
     if (!delimiter.every((c) => DELIMITER_CELL.test(c))) return null;
     const columns = header.length;
     const aligns = delimiter.map((c) => MarkdownTable._alignOf(c));
+    /** @type {string[][]} */
     const rows = [];
+    /** @type {string[][]} */
     const extras = [];
     for (const line of [lines[0], ...lines.slice(2)]) {
       const cells = MarkdownTable._cells(line);
@@ -53,11 +59,17 @@ export default class MarkdownTable {
    * display width (at least 3), the delimiter row made of dashes of that
    * width with the alignment colons. Extra cells follow as they were.
    * @purity pure
-   * @param {{aligns: string[], rows: string[][], extras: string[][]}} table
+   * @param {TableData} table
    * @returns {string}
    */
   static format(table) {
     const widths = table.aligns.map((_, c) => Math.max(3, ...table.rows.map((row) => displayWidth(row[c]))));
+    /**
+     * @purity pure
+     * @param {string[]} cells
+     * @param {string[]} extra
+     * @returns {string}
+     */
     const line = (cells, extra) =>
       `| ${cells.map((cell, c) => cell + " ".repeat(widths[c] - displayWidth(cell))).join(" | ")} |` +
       extra.map((cell) => ` ${cell} |`).join("");
@@ -85,9 +97,9 @@ export default class MarkdownTable {
   /**
    * An empty row under row r (under the header: the first body row; INV-65).
    * @purity pure
-   * @param {object} table
+   * @param {TableData} table
    * @param {number} r
-   * @returns {object}
+   * @returns {TableData}
    */
   static insertRow(table, r) {
     const at = Math.min(Math.max(r, 0), table.rows.length - 1) + 1;
@@ -101,9 +113,9 @@ export default class MarkdownTable {
   /**
    * Remove row r; the header row cannot be removed (D2) -> null.
    * @purity pure
-   * @param {object} table
+   * @param {TableData} table
    * @param {number} r
-   * @returns {object|null}
+   * @returns {TableData|null}
    */
   static deleteRow(table, r) {
     if (r <= 0 || r >= table.rows.length) return null;
@@ -117,9 +129,9 @@ export default class MarkdownTable {
   /**
    * An empty column right of column c, with the default alignment (INV-65).
    * @purity pure
-   * @param {object} table
+   * @param {TableData} table
    * @param {number} c
-   * @returns {object}
+   * @returns {TableData}
    */
   static insertColumn(table, c) {
     const at = Math.min(Math.max(c, 0), table.aligns.length - 1) + 1;
@@ -137,9 +149,9 @@ export default class MarkdownTable {
   /**
    * Remove column c; the only column cannot be removed (D2) -> null.
    * @purity pure
-   * @param {object} table
+   * @param {TableData} table
    * @param {number} c
-   * @returns {object|null}
+   * @returns {TableData|null}
    */
   static deleteColumn(table, c) {
     if (table.aligns.length <= 1 || c < 0 || c >= table.aligns.length) return null;
@@ -153,10 +165,10 @@ export default class MarkdownTable {
   /**
    * The alignment of column c: "left" / "center" / "right" / "none" (INV-65).
    * @purity pure
-   * @param {object} table
+   * @param {TableData} table
    * @param {number} c
    * @param {string} align
-   * @returns {object}
+   * @returns {TableData}
    */
   static setAlignment(table, c, align) {
     const aligns = table.aligns.map((a, i) => (i === c ? align : a));

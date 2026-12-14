@@ -100,6 +100,6 @@ export function codePointWidth(cp) {
  */
 export function displayWidth(text) {
   let width = 0;
-  for (const ch of text) width += codePointWidth(ch.codePointAt(0));
+  for (const ch of text) width += codePointWidth(/** @type {number} */ (ch.codePointAt(0)));
   return width;
 }

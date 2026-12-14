@@ -2,6 +2,10 @@ import DiagramRenderer from "./DiagramRenderer.js";
 import { CONFIG } from "../config.js";
 import { replaceCodeBlock, queryAllIn } from "../utils.js";
 
+/** @typedef {{encode(text: string): string}} PlantUmlEncoder */
+/** @typedef {{code: string, theme: string}} PendingEntry */
+/** @typedef {{code: string, theme: string, later: "consent"|"render"}} WaitingEntry */
+
 const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
 
 /**
@@ -25,7 +29,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * "Loading diagram..." and runWaiting() deals with those boxes once, in
    * answering (its one dialog comes before the page is settled).
    * @param {HTMLElement} preview
-   * @param {object|null} plantumlEncoder - null until the encoder has run (useLibrary)
+   * @param {PlantUmlEncoder|null} plantumlEncoder - null until the encoder has run (useLibrary)
    * @purity non-pure
    */
   constructor(preview, plantumlEncoder) {
@@ -34,9 +38,11 @@ export default class PlantUMLRenderer extends DiagramRenderer {
     this.encoder = plantumlEncoder;
     // Placeholders created here -> { code, theme }. A user-written
     // .plantuml-pending element is not in this map and never sends (INV-23).
+    /** @type {WeakMap<Element, PendingEntry>} */
     this._pending = new WeakMap();
     // Loading boxes made by hold() -> { code, theme, later: "consent" | "render" }.
     // A user-written .plantuml-loading element is not in this map.
+    /** @type {WeakMap<Element, WaitingEntry>} */
     this._waiting = new WeakMap();
   }
 
@@ -59,7 +65,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    */
   async render(theme, root = this.preview, mode = "consent", keepRender = null) {
     try {
-      const blocks = queryAllIn(root, PLANTUML_SELECTOR);
+      const blocks = /** @type {HTMLElement[]} */ (queryAllIn(root, PLANTUML_SELECTOR));
       if (blocks.length === 0) return;
 
       if (!this.encoder) {
@@ -104,7 +110,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * @purity non-pure
    */
   hold(theme, root = this.preview, mode = "consent", keepRender = null) {
-    for (const block of queryAllIn(root, PLANTUML_SELECTOR)) {
+    for (const block of /** @type {HTMLElement[]} */ (queryAllIn(root, PLANTUML_SELECTOR))) {
       const code = block.textContent;
       const later = mode === "placeholder" || isKeptForRender(keepRender, code, theme) ? "render" : "consent";
       const box = document.createElement("div");
@@ -122,11 +128,15 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * @purity semi-pure-mutable
    */
   heldForRender() {
+    /** @type {Map<string, Set<string>>} */
     const kept = new Map();
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {PendingEntry} entry
+     */
     const keep = ({ code, theme }) => {
       if (!kept.has(theme)) kept.set(theme, new Set());
-      kept.get(theme).add(code);
+      /** @type {Set<string>} */ (kept.get(theme)).add(code);
     };
     for (const box of this.preview.querySelectorAll(".plantuml-loading")) {
       const entry = this._waiting.get(box);
@@ -174,9 +184,10 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * @purity non-pure
    */
   _releaseHeld(boxes, consentBoxes) {
+    /** @type {{box: HTMLElement, code: string, theme: string}[]} */
     const asked = [];
     for (const box of boxes) {
-      const { code, theme, later } = this._waiting.get(box);
+      const { code, theme, later } = /** @type {WaitingEntry} */ (this._waiting.get(box));
       this._waiting.delete(box);
       if (!this.encoder) box.replaceWith(this._encodingFailedElement());
       else if (later === "consent" && consentBoxes === "consent") asked.push({ box, code, theme });
@@ -192,7 +203,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * @purity semi-pure-mutable
    */
   _waitingBoxes() {
-    return [...this.preview.querySelectorAll(".plantuml-loading")].filter((box) => this._waiting.has(box));
+    return /** @type {HTMLElement[]} */ ([...this.preview.querySelectorAll(".plantuml-loading")]).filter((box) => this._waiting.has(box));
   }
 
   /**
@@ -208,7 +219,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * @param {string} name
-   * @param {object} library
+   * @param {PlantUmlEncoder} library
    * @purity non-pure
    */
   useLibrary(name, library) {
@@ -219,7 +230,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * Send one diagram whose consent was given, in place of target (a code
    * block, its <pre> goes too, or a box). The only place that makes the
    * server's image.
-   * @param {Element} target
+   * @param {HTMLElement} target
    * @param {string} code
    * @param {string} theme
    * @returns {Promise<boolean>}
@@ -329,7 +340,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * @purity non-pure
    */
   createImage(code) {
-    const encoded = this.encoder.encode(code);
+    const encoded = /** @type {PlantUmlEncoder} */ (this.encoder).encode(code);
     const img = document.createElement("img");
     img.src = `${CONFIG.plantuml.serverUrl}${encoded}`;
     img.alt = CONFIG.messages.plantuml.diagramAlt;

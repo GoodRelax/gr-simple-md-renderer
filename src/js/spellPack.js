@@ -9,6 +9,11 @@
 // character of FLAG_CHARS each, stems separated by a space. ranks: per stem, one
 // digit, its rank group (RANK_GROUPS); a form takes the rank of its stem.
 
+/**
+ * Spec: INV-115 (1), 5.22.2.
+ * @typedef {{stems: string, flags: string, ranks: string}} PackedDictionary
+ */
+
 /** Spec: 5.22.2. The suffixes every stem may take. */
 export const SUFFIXES = Object.freeze([
   "s", "es", "ed", "d", "ing", "er", "ers", "r", "rs", "ly",
@@ -67,8 +72,13 @@ export function rankGroupOf(level) {
 export function unpackDictionary({ stems, flags, ranks }) {
   const flagsOf = flags.split(" ");
   const seen = new Set();
+  /** @type {Array<[string, number]>} */
   const words = [];
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {string} word
+   * @param {number} rank
+   */
   const add = (word, rank) => {
     if (seen.has(word)) return;
     seen.add(word);

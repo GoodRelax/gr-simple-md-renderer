@@ -10,8 +10,8 @@ export default class BlockDiff {
    * when k * m <= maxCells; otherwise its blocks are all treated as new.
    * Only `raw` is compared (a different separatorAfter does not matter).
    * @purity pure
-   * @param {{raw: string}[]} oldBlocks
-   * @param {{raw: string}[]} newBlocks
+   * @param {ReadonlyArray<{raw: string}>} oldBlocks
+   * @param {ReadonlyArray<{raw: string}>} newBlocks
    * @param {number} maxCells - upper bound of the LCS table for the middle range
    * @returns {{oldIndex: number, newIndex: number}[]} ascending in both indexes
    */
@@ -46,6 +46,12 @@ export default class BlockDiff {
   /**
    * LCS of the ranges [o0, o1) and [n0, n1) by raw text.
    * @purity pure
+   * @param {ReadonlyArray<{raw: string}>} oldBlocks
+   * @param {ReadonlyArray<{raw: string}>} newBlocks
+   * @param {number} o0
+   * @param {number} o1
+   * @param {number} n0
+   * @param {number} n1
    * @returns {{oldIndex: number, newIndex: number}[]}
    */
   static _lcs(oldBlocks, newBlocks, o0, o1, n0, n1) {

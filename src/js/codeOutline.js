@@ -196,9 +196,10 @@ function pythonDef(s) {
  * level). Lines in triple-quoted strings are skipped.
  * @purity pure
  * @param {string[]} lines
- * @returns {{line: number, level: number, label: string}[]}
+ * @returns {{line: number, level: 1|2, label: string}[]}
  */
 function pythonOutline(lines) {
+  /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
   let quote = null;
   let inClass = false;
@@ -328,9 +329,10 @@ function jsMethod(code) {
  * methods at the first indent of a top-level class body (level 2).
  * @purity pure
  * @param {string[]} lines
- * @returns {{line: number, level: number, label: string}[]}
+ * @returns {{line: number, level: 1|2, label: string}[]}
  */
 function jsOutline(lines) {
+  /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
   let inComment = false;
   let inClass = false;
@@ -382,9 +384,10 @@ function jsonStringEnd(text, i) {
  * depths as "[i]". Comments (JSONC) are skipped.
  * @purity pure
  * @param {string} text
- * @returns {{line: number, level: number, label: string}[]}
+ * @returns {{line: number, level: 1|2, label: string}[]}
  */
 function jsonOutline(text) {
+  /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
   const stack = []; // per open bracket: {isObject, index}
   let line = 0;
@@ -411,14 +414,14 @@ function jsonOutline(text) {
     if (c === '"') {
       const end = jsonStringEnd(text, i);
       if (listed && top.isObject && text[skipBlanks(text, end + 1)] === ":") {
-        out.push({ line, level: stack.length, label: text.slice(i + 1, end) });
+        out.push({ line, level: /** @type {1|2} */ (stack.length), label: text.slice(i + 1, end) });
       } else if (listed && !top.isObject) {
-        out.push({ line, level: stack.length, label: "[" + top.index + "]" });
+        out.push({ line, level: /** @type {1|2} */ (stack.length), label: "[" + top.index + "]" });
       }
       i = end;
       continue;
     }
-    if (listed && !top.isObject && c !== "]" && c !== ",") out.push({ line, level: stack.length, label: "[" + top.index + "]" });
+    if (listed && !top.isObject && c !== "]" && c !== ",") out.push({ line, level: /** @type {1|2} */ (stack.length), label: "[" + top.index + "]" });
     if (c === "{" || c === "[") stack.push({ isObject: c === "{", index: 0 });
     else if (c === "}" || c === "]") stack.pop();
     else if (c === "," && top !== undefined) top.index++;
@@ -438,6 +441,7 @@ function jsonOutline(text) {
  */
 function yamlKey(line, pos) {
   const c = line[pos];
+  /** @param {number} k */
   const isColon = (k) => line[k] === ":" && (k + 1 === line.length || line[k + 1] === " " || line[k + 1] === "\t");
   if (c === '"' || c === "'") {
     let end = pos + 1;
@@ -459,9 +463,10 @@ function yamlKey(line, pos) {
  * document markers, directives and block scalars (| >) are skipped.
  * @purity pure
  * @param {string[]} lines
- * @returns {{line: number, level: number, label: string}[]}
+ * @returns {{line: number, level: 1|2, label: string}[]}
  */
 function yamlOutline(lines) {
+  /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
   let blockIndent = -1; // the indent of the key whose block scalar is open
   let hasLevel1 = false;
@@ -624,11 +629,13 @@ function functionDeclaration(code, language) {
  * @purity pure
  * @param {string[]} lines
  * @param {string} language
- * @returns {{line: number, level: number, label: string}[]}
+ * @returns {{line: number, level: 1|2, label: string}[]}
  */
 function cFamilyOutline(lines, language) {
+  /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
   const quotes = language === "go" ? "'\"`" : "'\"";
+  /** @type {boolean[]} */
   const scopes = []; // per open brace: true for a type or namespace body
   let hidden = 0; // open braces that are not a type's or a namespace's
   let pendingContainer = false;

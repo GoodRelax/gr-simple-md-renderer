@@ -18,3 +18,13 @@ export const LIBRARY_NAMES = Object.freeze(["mermaid", "hljs", "katex", "plantum
  * libraries in the file: never run early, not counted in 11-g.
  */
 export const DICTIONARY_NAMES = Object.freeze(["spell"]);
+
+/**
+ * Spec: INV-81, INV-115 (2). What the script of each name hands over (boot.js provide).
+ * @typedef {{mermaid: import("mermaid").Mermaid, hljs: import("highlight.js").HLJSApi, katex: import("./lazyMath.js").KatexLike, plantuml: {encode(text: string): string}, spell: {packed: import("./spellPack.js").PackedDictionary}}} LibraryByName
+ */
+
+/**
+ * Spec: INV-81. One of the things a script hands over; the name tells which (LibraryByName).
+ * @typedef {LibraryByName[keyof LibraryByName]} Library
+ */

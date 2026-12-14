@@ -2,10 +2,12 @@ import DiagramRenderer from "./DiagramRenderer.js";
 import { CONFIG } from "../config.js";
 import { replaceCodeBlock, queryAllIn } from "../utils.js";
 
+/** @typedef {import("mermaid").Mermaid} MermaidApi */
+
 export default class MermaidRenderer extends DiagramRenderer {
   /**
    * @param {HTMLElement} preview
-   * @param {object|null} mermaid - null until mermaid has run (useLibrary, INV-81)
+   * @param {MermaidApi|null} mermaid - null until mermaid has run (useLibrary, INV-81)
    * @purity non-pure
    */
   constructor(preview, mermaid) {
@@ -14,13 +16,14 @@ export default class MermaidRenderer extends DiagramRenderer {
     this.mermaid = mermaid;
     // Loading boxes made here -> their diagram source. A user-written
     // .mermaid-loading element is not in this map and is never drawn.
+    /** @type {WeakMap<Element, string|null>} */
     this._loading = new WeakMap();
     this._missing = false;
   }
 
   /**
    * @param {string} name
-   * @param {object} library
+   * @param {MermaidApi} library
    * @purity non-pure
    */
   useLibrary(name, library) {
@@ -56,10 +59,10 @@ export default class MermaidRenderer extends DiagramRenderer {
   async renderLoading(theme) {
     if (!this.mermaid) return;
     try {
-      const containers = [...this.preview.querySelectorAll(".mermaid-loading")].filter((box) => this._loading.has(box));
+      const containers = /** @type {HTMLElement[]} */ ([...this.preview.querySelectorAll(".mermaid-loading")]).filter((box) => this._loading.has(box));
       if (containers.length === 0) return;
       for (const box of containers) {
-        box.textContent = this._loading.get(box);
+        box.textContent = /** @type {string|null} */ (this._loading.get(box));
         box.classList.remove("mermaid-loading");
         this._loading.delete(box);
       }
@@ -89,7 +92,7 @@ export default class MermaidRenderer extends DiagramRenderer {
    */
   async render(theme, root = this.preview) {
     try {
-      const blocks = queryAllIn(root, "code.language-mermaid");
+      const blocks = /** @type {HTMLElement[]} */ (queryAllIn(root, "code.language-mermaid"));
       if (blocks.length === 0) return;
 
       const containers = blocks.map((block) => this.convertCodeBlockToContainer(block));
@@ -111,7 +114,7 @@ export default class MermaidRenderer extends DiagramRenderer {
    * @purity non-pure
    */
   initializeMermaid(theme) {
-    this.mermaid.initialize({
+    /** @type {MermaidApi} */ (this.mermaid).initialize({
       startOnLoad: false,
       theme: theme === "dark" ? "dark" : "default",
       // Labels are inserted (even for text measurement) by mermaid itself, out
@@ -138,7 +141,7 @@ export default class MermaidRenderer extends DiagramRenderer {
    */
   async renderMermaid(containers) {
     try {
-      await this.mermaid.run({
+      await /** @type {MermaidApi} */ (this.mermaid).run({
         nodes: containers,
       });
     } catch (error) {

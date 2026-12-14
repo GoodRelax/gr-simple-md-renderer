@@ -10,6 +10,13 @@ import { placeSidePanels } from "../sidePanels.js";
 import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, replaceAll } from "../textSearch.js";
 import { nextFrame, cancelFrame } from "../utils.js";
 
+/** @typedef {import("./ScrollMemento.js").default} ScrollMemento */
+/** @typedef {{button: HTMLButtonElement, column: HTMLElement, panel: HTMLElement, preview: HTMLElement, input: HTMLInputElement, matchCase: HTMLElement, regex: HTMLElement, count: HTMLElement, prev: HTMLElement, next: HTMLElement, close: HTMLElement, replaceRow: HTMLElement, replaceInput: HTMLInputElement, replaceOne: HTMLButtonElement, replaceAll: HTMLButtonElement}} SearchElements */
+/** @typedef {{getModel: () => import("./MarkdownBlockModel.js").default|null, blockElement: (blockId: number) => HTMLElement|null, replaceBody: (text: string, offset: number) => Promise<void>}} SearchDocuments */
+/** @typedef {{beforeReplace: () => boolean, toast: (message: string) => void}} SearchHost */
+/** @typedef {{text: () => string, select: (start: number, end: number) => void, rangeOf: (start: number, end: number) => Range|null, placeOf: (offset: number) => {element: HTMLElement, offset: number}|null, setText: (text: string, selStart: number, selEnd: number) => void}} SearchCodeEditor */
+/** @typedef {{query: string, isRegex: boolean, matchCase: boolean}} SearchConditions */
+
 /** The most matches counted and visited; Replace all replaces every one. */
 const MAX_MATCHES = 10000;
 /** The most marks put on the text of one block or line (more when the current match is further on). */
@@ -40,18 +47,24 @@ const REVEAL_MIN_PX = 8;
  */
 export function textRanges(element, text, matchCase, atLeast) {
   if (text === "") return [];
+  /** @type {Array<{node: Text, start: number}>} */
   const nodes = [];
   let joined = "";
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    nodes.push({ node, start: joined.length });
-    joined += node.data;
+    nodes.push({ node: /** @type {Text} */ (node), start: joined.length });
+    joined += /** @type {Text} */ (node).data;
   }
   const hay = matchCase ? joined : joined.toLowerCase();
   const needle = matchCase ? text : text.toLowerCase();
   const ranges = [];
   let i = 0;
-  /** @purity non-pure */
+  /**
+   * @purity non-pure
+   * @param {number} offset
+   * @param {boolean} isEnd
+   * @returns {[Text, number]}
+   */
   const point = (offset, isEnd) => {
     while (i + 1 < nodes.length && (isEnd ? nodes[i + 1].start < offset : nodes[i + 1].start <= offset)) i++;
     return [nodes[i].node, offset - nodes[i].start];
@@ -69,15 +82,15 @@ export function textRanges(element, text, matchCase, atLeast) {
 
 export default class DocumentSearch {
   /**
-   * @param {object} elements - button, column, panel, preview, input,
+   * @param {SearchElements} elements - button, column, panel, preview, input,
    *   matchCase, regex, count, prev, next, close, replaceRow, replaceInput,
    *   replaceOne, replaceAll
    * @param {ScrollMemento} scrollMemento - where the view is and how it scrolls
-   * @param {object} documents - getModel() (MarkdownBlockModel|null),
+   * @param {SearchDocuments} documents - getModel() (MarkdownBlockModel|null),
    *   blockElement(blockId), replaceBody(text, offset) -> Promise
-   * @param {object} host - beforeReplace(): boolean (commits the open
+   * @param {SearchHost} host - beforeReplace(): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
-   * @param {object} messages - CONFIG.messages.search
+   * @param {typeof import("../config.js").CONFIG.messages.search} messages - CONFIG.messages.search
    * @purity non-pure
    */
   constructor(elements, scrollMemento, documents, host, messages) {
@@ -87,14 +100,19 @@ export default class DocumentSearch {
     this.host = host;
     this.messages = messages;
     this._mode = "initial";
+    /** @type {SearchCodeEditor|null} */
     this._codeEditor = null; // the code editor while the code view is in edit mode (setCodeEditor)
+    /** @type {RegExp|null} */
     this._pattern = null; // the pattern of the matches, or null: none (an empty query, or an invalid one: _invalid)
     this._invalid = false; // the query is not a valid regular expression
+    /** @type {SearchConditions|null} */
     this._searched = null; // the conditions of the matches ({query, isRegex, matchCase}), or null: not searched for this text
     this._stale = false; // the text changed after a regular expression search, which is not run again by itself (M2)
     this._text = ""; // the text the matches are in
+    /** @type {RegExpExecArray[]} */
     this._matches = [];
     this._current = -1; // the index of the match gone to, or -1: none yet
+    /** @type {HTMLElement|null} */
     this._hit = null; // the block or line marked, or null: none
     this._typingTimer = 0; // the move (or the regular expression search) after typing stops, or 0: none
     this._pendingSteps = 0; // next / previous presses not yet moved to (negative: back)
@@ -140,7 +158,7 @@ export default class DocumentSearch {
     // either field (S7, S12: it is pressed by mistake); Esc closes the panel
     // at once (S11).
     /** @purity non-pure */
-    el.panel.addEventListener("keydown", (e) => {
+    el.panel.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
       if (e.isComposing || e.keyCode === 229) return; // the IME's own keys (choosing, canceling)
       if (e.key === "Escape") {
         e.preventDefault();
@@ -173,7 +191,7 @@ export default class DocumentSearch {
    * The code view's edit mode (SC-27): its text is searched, a match is
    * selected in it, and Replace / Replace all change it (each one undo step
    * of the editor). null: the code view's lines again.
-   * @param {object|null} editor - CodeEditor: text(), select(start, end),
+   * @param {SearchCodeEditor|null} editor - CodeEditor: text(), select(start, end),
    *   rangeOf(start, end) -> Range|null, placeOf(offset) -> {element, offset}|null,
    *   setText(text, selStart, selEnd) (one undo step)
    * @purity non-pure
@@ -222,7 +240,7 @@ export default class DocumentSearch {
   /** @purity non-pure */
   hide() {
     if (!this.isShown()) return;
-    if (this.el.panel.contains(document.activeElement)) document.activeElement.blur();
+    if (this.el.panel.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
     this._cancelPending();
     this._clearHit();
     window.removeEventListener("resize", this._onResize);
@@ -251,7 +269,11 @@ export default class DocumentSearch {
 
   // ---- internals ----
 
-  /** @purity semi-pure-immutable */
+  /**
+   * @purity semi-pure-immutable
+   * @param {HTMLElement} toggle
+   * @returns {boolean}
+   */
   _isOn(toggle) {
     return toggle.getAttribute("aria-pressed") === "true";
   }
@@ -259,7 +281,7 @@ export default class DocumentSearch {
   /**
    * The conditions of a search as the panel reads now.
    * @purity semi-pure-immutable
-   * @returns {{query: string, isRegex: boolean, matchCase: boolean}}
+   * @returns {SearchConditions}
    */
   _conditions() {
     return { query: this.el.input.value, isRegex: this._isOn(this.el.regex), matchCase: this._isOn(this.el.matchCase) };
@@ -267,8 +289,8 @@ export default class DocumentSearch {
 
   /**
    * @purity pure
-   * @param {{query: string, isRegex: boolean, matchCase: boolean}} a
-   * @param {{query: string, isRegex: boolean, matchCase: boolean}} b
+   * @param {SearchConditions} a
+   * @param {SearchConditions} b
    * @returns {boolean}
    */
   static _same(a, b) {
@@ -355,7 +377,7 @@ export default class DocumentSearch {
     else if (this._invalid) count.textContent = this.messages.invalid;
     else if (!this._pattern) count.textContent = "";
     else if (total === 0) count.textContent = this.messages.none;
-    else count.textContent = this.messages.count(this._current + 1, total >= MAX_MATCHES ? `${total}+` : `${total}`);
+    else count.textContent = /** @type {string} */ (this.messages.count(this._current + 1, total >= MAX_MATCHES ? `${total}+` : `${total}`));
   }
 
   /**
@@ -410,6 +432,7 @@ export default class DocumentSearch {
    * view (a wide table also scrolls sideways). A match the rendered text
    * does not read the same goes to its table row, or to the block.
    * @purity non-pure
+   * @param {RegExpExecArray} match
    */
   _go(match) {
     this._clearHit();
@@ -423,6 +446,10 @@ export default class DocumentSearch {
     element.classList.add("search-hit");
     this._hit = element;
     const matchCase = this._isOn(this.el.matchCase);
+    /**
+     * @purity pure
+     * @param {string} text
+     */
     const fold = (text) => (matchCase ? text : text.toLowerCase());
     const before = this._text.slice(start, match.index);
     const nth = countOccurrences(fold(before), fold(match[0]));
@@ -433,7 +460,7 @@ export default class DocumentSearch {
       if (current) CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(current));
     }
     const target = current ?? this._tableRow(element, before) ?? element;
-    const box = current ? current.startContainer.parentElement : target;
+    const box = /** @type {HTMLElement} */ (current ? current.startContainer.parentElement : target);
     box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     const shown = window.innerHeight - this.scrollMemento.shownTop();
     this.scrollMemento.scrollTargetTo(target, Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown));
@@ -444,9 +471,10 @@ export default class DocumentSearch {
    * is), colored on the editor's layer when it holds the text, and its line
    * scrolled to a quarter of the view.
    * @purity non-pure
+   * @param {RegExpExecArray} match
    */
   _goInEditor(match) {
-    const editor = this._codeEditor;
+    const editor = /** @type {SearchCodeEditor} */ (this._codeEditor);
     const end = match.index + match[0].length;
     editor.select(match.index, end);
     const range = editor.rangeOf(match.index, end);
@@ -465,18 +493,20 @@ export default class DocumentSearch {
   /**
    * The block of a match in the Markdown view, and where it starts.
    * @purity semi-pure-immutable
+   * @param {RegExpExecArray} match
    * @returns {{element: HTMLElement, start: number}|null}
    */
   _blockPlace(match) {
     const model = this.documents.getModel();
     const id = model ? model.blockIdAt(match.index) : null;
     const element = id === null ? null : this.documents.blockElement(id);
-    return element ? { element, start: model.startOffsetOf(id) } : null;
+    return element ? { element, start: /** @type {import("./MarkdownBlockModel.js").default} */ (model).startOffsetOf(/** @type {number} */ (id)) } : null;
   }
 
   /**
    * The line of a match in the code view, and where it starts.
    * @purity semi-pure-immutable
+   * @param {RegExpExecArray} match
    * @returns {{element: HTMLElement, start: number}|null}
    */
   _codePlace(match) {
@@ -486,7 +516,7 @@ export default class DocumentSearch {
       line++;
       start = at + 1;
     }
-    const element = this._codeLines()[line];
+    const element = /** @type {HTMLElement|undefined} */ (this._codeLines()[line]);
     return element ? { element, start } : null;
   }
 
@@ -521,6 +551,7 @@ export default class DocumentSearch {
    * replace back. In the code editor the editor's text is replaced, one
    * undo step of the editor.
    * @purity non-pure
+   * @param {boolean} all
    */
   _replace(all) {
     const editor = this._codeEditor;

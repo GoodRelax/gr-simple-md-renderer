@@ -1,6 +1,22 @@
 import DocumentLocation from "./DocumentLocation.js";
 
 /**
+ * @typedef {typeof import("../config.js").CONFIG.messages.edit} EditMessages
+ */
+
+/**
+ * @typedef {{confirmOverwrite: (facts: {reason: "changed"|"unreadable", baselineTime: number|null, diskTime: number|null}) => Promise<boolean>}} OverwriteConfirmPort
+ */
+
+/**
+ * @typedef {{session: import("./DocumentSession.js").default, location: DocumentLocation, bodyText: string, permissionOrPicker: Promise<unknown>|null, confirmer: OverwriteConfirmPort}} SaveRequest
+ */
+
+/**
+ * @typedef {{status: "saved"|"downloadStarted"|"canceled"|"failed", documentId: number, session: import("./DocumentSession.js").default, location: DocumentLocation, message: string|null, downloadOffer?: {fileName: string, start: () => void}}} SaveOutcome
+ */
+
+/**
  * Save as (UseCase, spec 5.14.7): write to a file chosen in the save dialog,
  * or download when the browser cannot write files in place (INV-26).
  * It never touches the UI; the caller shows the outcome.
@@ -18,8 +34,8 @@ import DocumentLocation from "./DocumentLocation.js";
 export default class SaveDocumentAs {
   /**
    * @purity non-pure
-   * @param {MarkdownFileAccess} fileAccess
-   * @param {object} messages - CONFIG.messages.edit
+   * @param {import("./MarkdownFileAccess.js").default} fileAccess
+   * @param {EditMessages} messages - CONFIG.messages.edit
    * @param {string} defaultFileName - CONFIG.edit.defaultFileName
    */
   constructor(fileAccess, messages, defaultFileName) {
@@ -32,8 +48,8 @@ export default class SaveDocumentAs {
    * The download (no write API) starts synchronously, before the first await,
    * so it still runs inside the user activation of the press (INV-33).
    * @purity non-pure
-   * @param {object} request - SaveRequest
-   * @returns {Promise<object>} SaveOutcome
+   * @param {SaveRequest} request
+   * @returns {Promise<SaveOutcome>}
    */
   async execute(request) {
     const name = request.location.fileName || this.defaultFileName;
@@ -44,9 +60,9 @@ export default class SaveDocumentAs {
 
     let handle;
     try {
-      handle = await request.permissionOrPicker;
+      handle = /** @type {FileSystemFileHandle} */ (await request.permissionOrPicker);
     } catch (error) {
-      if (error?.name === "AbortError") {
+      if (/** @type {{name?: string}|null} */ (error)?.name === "AbortError") {
         // INV-108: a cancel and a save the browser did not write (Edge, R5)
         // both end so; the caller offers the download either way
         const text = request.session.toFileText(request.bodyText);
@@ -72,17 +88,17 @@ export default class SaveDocumentAs {
       documentId: request.session.documentId,
       session: request.session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)),
       location,
-      message: this.messages.saved(location.fileName),
+      message: this.messages.saved(/** @type {string} */ (location.fileName)),
     };
   }
 
   /**
    * An outcome that leaves the session and the location as they were.
    * @purity pure
-   * @param {object} request
-   * @param {string} status
+   * @param {SaveRequest} request
+   * @param {SaveOutcome["status"]} status
    * @param {string|null} message
-   * @returns {object} SaveOutcome
+   * @returns {SaveOutcome}
    */
   outcome(request, status, message) {
     return {
@@ -97,12 +113,12 @@ export default class SaveDocumentAs {
   /**
    * Toast text for a failure (INV-25).
    * @purity semi-pure-immutable
-   * @param {Error} error
+   * @param {unknown} error
    * @returns {string}
    */
   failureMessage(error) {
-    if (error?.name === "SecurityError") return this.messages.saveActivationLost;
-    if (error?.name === "NotFoundError") return this.messages.saveNotFound;
+    if (/** @type {{name?: string}|null} */ (error)?.name === "SecurityError") return this.messages.saveActivationLost;
+    if (/** @type {{name?: string}|null} */ (error)?.name === "NotFoundError") return this.messages.saveNotFound;
     return this.messages.saveFailed;
   }
 }

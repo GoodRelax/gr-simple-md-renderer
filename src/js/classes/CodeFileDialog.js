@@ -4,6 +4,12 @@ import { TEXT_ENCODINGS, decodeAs, detectBom, countLineEndings, hasMixedLineEndi
 import { singleLineEnding } from "./CodeDocument.js";
 
 /**
+ * @typedef {{encoding: string, lineEndingMode: "\r\n"|"\n"|"\r"|"keep"}} OpenAnswer
+ * @typedef {{bytes: Uint8Array, counts: {crlf: number, lf: number, cr: number}|null, resolve: (answer: OpenAnswer|null) => void, answer: OpenAnswer|null}} OpenPending
+ * @typedef {{resolve: (answer: "original"|"utf-8"|null) => void, answer: "original"|"utf-8"|null}} SavePending
+ */
+
+/**
  * The questions of a code file (UI): how to open a file that is not
  * valid UTF-8 or mixes line endings (INV-89, NE-15, NE-25), in which
  * encoding to save a file that is not UTF-8 (INV-90, NE-24), and whether to
@@ -18,18 +24,24 @@ export default class CodeFileDialog {
    * @purity non-pure
    * @param {HTMLElement} openModal - #codeOpenModal
    * @param {HTMLElement} saveModal - #codeSaveModal
-   * @param {object} messages - CONFIG.messages.codeEdit
+   * @param {typeof import("../config.js").CONFIG.messages.codeEdit} messages - CONFIG.messages.codeEdit
    * @param {number} sampleLines - CONFIG.codeEdit.sampleLines
    */
   constructor(openModal, saveModal, messages, sampleLines) {
     this._messages = messages;
     this._sampleLines = sampleLines;
-    const find = (modal, id) => modal.querySelector(`#${id}`);
+    /**
+     * @purity semi-pure-immutable
+     * @param {HTMLElement} modal
+     * @param {string} id
+     * @returns {HTMLElement} non-null: every id named here is in src/index.html
+     */
+    const find = (modal, id) => /** @type {HTMLElement} */ (modal.querySelector(`#${id}`));
     this._open = {
       modal: openModal,
       fileName: find(openModal, "codeOpenFileName"),
       encodingBox: find(openModal, "codeOpenEncodingBox"),
-      encoding: find(openModal, "codeOpenEncoding"),
+      encoding: /** @type {HTMLSelectElement} */ (find(openModal, "codeOpenEncoding")),
       bom: find(openModal, "codeOpenBom"),
       preview: find(openModal, "codeOpenPreview"),
       lineCounts: find(openModal, "codeOpenLineCounts"),
@@ -47,7 +59,9 @@ export default class CodeFileDialog {
       utf8: find(saveModal, "codeSaveUtf8Btn"),
       cancel: find(saveModal, "codeSaveCancelBtn"),
     };
+    /** @type {OpenPending|null} */
     this._opening = null; // {bytes, counts, resolve, answer} while the open dialog is shown
+    /** @type {SavePending|null} */
     this._saving = null; // {resolve, answer} while the save question is shown
     this._fillEncodings();
     this._wireOpen();
@@ -63,6 +77,8 @@ export default class CodeFileDialog {
    * @param {string} a.fileName
    * @param {Uint8Array} a.bytes
    * @param {{text: string, encoding: string, bom: boolean, valid: boolean}} a.decoded - decodeFileBytes
+   * @param {{crlf: number, lf: number, cr: number}} [a.counts] - not read here: the counts are made again for the encoding chosen
+   * @param {boolean} [a.mixed] - not read here
    * @returns {Promise<{encoding: string, lineEndingMode: "\r\n"|"\n"|"\r"|"keep"}|null>} null: canceled
    */
   askOpen({ fileName, bytes, decoded }) {
@@ -71,7 +87,10 @@ export default class CodeFileDialog {
     o.fileName.textContent = fileName;
     o.encodingBox.hidden = decoded.valid;
     o.encoding.value = decoded.encoding;
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @type {Promise<OpenAnswer|null>}
+     */
     const asked = new Promise((resolve) => {
       this._opening = { bytes, counts: null, resolve, answer: null };
     });
@@ -124,7 +143,10 @@ export default class CodeFileDialog {
     s.original.hidden = original === null;
     s.original.textContent = original ?? "";
     s.utf8.textContent = utf8;
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @type {Promise<"original"|"utf-8"|null>}
+     */
     const asked = new Promise((resolve) => {
       this._saving = { resolve, answer: null };
     });
@@ -140,7 +162,7 @@ export default class CodeFileDialog {
    * @returns {string}
    */
   _encodingName(encoding) {
-    return this._messages.encodingNames[encoding] ?? encoding;
+    return /** @type {Record<string, string>} */ (this._messages.encodingNames)[encoding] ?? encoding;
   }
 
   /**
@@ -169,7 +191,7 @@ export default class CodeFileDialog {
     o.keep.addEventListener("click", () => this._answerOpen("keep"));
     /** @purity non-pure */
     o.openBtn.addEventListener("click", () => {
-      if (this._opening) this._answerOpen(singleLineEnding(this._opening.counts));
+      if (this._opening) this._answerOpen(singleLineEnding(/** @type {{crlf: number, lf: number, cr: number}} */ (this._opening.counts)));
     });
     /** @purity non-pure */
     o.encoding.addEventListener("change", () => {
@@ -198,8 +220,8 @@ export default class CodeFileDialog {
     const o = this._open;
     const counts = countLineEndings(text);
     const mixed = hasMixedLineEndings(counts);
-    this._opening.counts = counts;
-    o.bom.textContent = this._messages.bom(detectBom(this._opening.bytes) === encoding);
+    /** @type {OpenPending} */ (this._opening).counts = counts;
+    o.bom.textContent = this._messages.bom(detectBom(/** @type {OpenPending} */ (this._opening).bytes) === encoding);
     o.preview.textContent = normalizeLineEndings(text).split("\n", this._sampleLines).join("\n");
     o.lineCounts.textContent = this._messages.lineEndingCounts(counts);
     o.mixedNote.hidden = !mixed;
@@ -220,13 +242,13 @@ export default class CodeFileDialog {
   /**
    * Record the answer, then close: closing settles the question.
    * @purity non-pure
-   * @param {object|null} pending
+   * @param {OpenPending|SavePending|null} pending
    * @param {HTMLElement} modal
-   * @param {*} answer
+   * @param {unknown} answer
    */
   _answer(pending, modal, answer) {
     if (!pending) return;
-    pending.answer = answer;
+    /** @type {{answer: unknown}} */ (pending).answer = answer;
     ModalController.hide(modal);
   }
 
@@ -243,9 +265,9 @@ export default class CodeFileDialog {
 
   /**
    * @purity non-pure
-   * @param {object|null} pending
+   * @param {OpenPending|SavePending|null} pending
    */
   _settle(pending) {
-    if (pending) pending.resolve(pending.answer);
+    if (pending) /** @type {(answer: unknown) => void} */ (pending.resolve)(pending.answer);
   }
 }

@@ -10,11 +10,12 @@ export default class SaveConflictDialog {
   /**
    * @purity non-pure
    * @param {HTMLElement} modal - #saveConflictModal
-   * @param {object} messages - CONFIG.messages.edit.saveConflict
+   * @param {import("./SaveDocumentAs.js").EditMessages["saveConflict"]} messages - CONFIG.messages.edit.saveConflict
    */
   constructor(modal, messages) {
     this._messages = messages;
-    const find = (id) => modal.querySelector(`#${id}`);
+    /** @type {(id: string) => HTMLElement} */
+    const find = (id) => /** @type {HTMLElement} */ (modal.querySelector(`#${id}`));
     this._el = {
       modal,
       title: find("saveConflictTitle"),
@@ -24,6 +25,7 @@ export default class SaveConflictDialog {
       overwrite: find("saveConflictOverwriteBtn"),
       cancel: find("saveConflictCancelBtn"),
     };
+    /** @type {{resolve: (answer: boolean) => void, answer: boolean}|null} */
     this._pending = null; // Summary: {resolve, answer} while the modal is shown, else null.
     ModalController.setupModal(modal, [this._el.cancel], () => this._finish());
     /** @purity non-pure */
@@ -54,7 +56,10 @@ export default class SaveConflictDialog {
     e.body.textContent = unreadable ? m.unreadableBody : m.changedBody;
     e.baselineTime.textContent = m.baselineTime(this._time(baselineTime));
     e.diskTime.textContent = m.diskTime(this._time(diskTime));
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @type {Promise<boolean>}
+     */
     const asked = new Promise((resolve) => {
       this._pending = { resolve, answer: false };
     });
@@ -86,7 +91,7 @@ export default class SaveConflictDialog {
   /**
    * Summary: settle a question with its recorded answer.
    * @purity non-pure
-   * @param {{resolve: Function, answer: boolean}|null} pending
+   * @param {{resolve: (answer: boolean) => void, answer: boolean}|null} pending
    */
   _settle(pending) {
     if (pending) pending.resolve(pending.answer);
