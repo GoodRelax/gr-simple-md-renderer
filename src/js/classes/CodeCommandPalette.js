@@ -23,8 +23,8 @@ export default class CodeCommandPalette {
   /**
    * @param {{button: HTMLButtonElement, box: HTMLElement}} elements - box: the
    *   palette, filled here (fixed, under the button)
-   * @param {object} host - runCommand(command): "fold" / "unfold"
-   * @param {object} labels - CONFIG.messages.codeCommands
+   * @param {{runCommand: (command: string) => void}} host - runCommand(command): "fold" / "unfold"
+   * @param {typeof import("../config.js").CONFIG.messages.codeCommands} labels - CONFIG.messages.codeCommands
    * @param {{isApple?: boolean}} [platform] - isApple: the keys shown are Option, not Ctrl
    * @purity non-pure
    */
@@ -32,6 +32,7 @@ export default class CodeCommandPalette {
     this.button = elements.button;
     this.box = elements.box;
     this.host = host;
+    /** @type {HTMLElement|null} */
     this._returnFocus = null; // the element focused before the box opened
     const key = isApple ? labels.modifier.apple : labels.modifier.other;
     this.box.setAttribute("role", "dialog");
@@ -47,6 +48,7 @@ export default class CodeCommandPalette {
       this.box.append(item);
     }
     this.button.setAttribute("aria-expanded", "false");
+    /** @param {PointerEvent} e */
     this._onOutsidePress = (e) => this._handleOutsidePress(e);
     this._onResize = () => this._place();
     this.button.addEventListener("click", () => this.toggle());
@@ -85,7 +87,7 @@ export default class CodeCommandPalette {
    */
   show() {
     if (this.button.disabled || this.isShown()) return;
-    this._returnFocus = document.activeElement;
+    this._returnFocus = /** @type {HTMLElement|null} */ (document.activeElement);
     this.box.hidden = false;
     this.button.setAttribute("aria-expanded", "true");
     this._place();
@@ -119,8 +121,8 @@ export default class CodeCommandPalette {
    * @purity non-pure
    */
   _handleClick(e) {
-    const item = e.target.closest?.("button.code-command");
-    if (item) this.host.runCommand(item.dataset.command);
+    const item = /** @type {HTMLElement} */ (e.target).closest?.("button.code-command");
+    if (item) this.host.runCommand(/** @type {string} */ (/** @type {HTMLElement} */ (item).dataset.command));
   }
 
   /**
@@ -142,7 +144,7 @@ export default class CodeCommandPalette {
    * @purity non-pure
    */
   _handleOutsidePress(e) {
-    if (this.box.contains(e.target) || this.button.contains(e.target)) return;
+    if (this.box.contains(/** @type {Node|null} */ (e.target)) || this.button.contains(/** @type {Node|null} */ (e.target))) return;
     this.hide();
   }
 

@@ -99,7 +99,7 @@ function codePointBefore(text, end) {
   const low = text.charCodeAt(end - 1);
   if (isLowSurrogate(low) && end >= 2) {
     const high = text.charCodeAt(end - 2);
-    if (high >= 0xd800 && high <= 0xdbff) return text.codePointAt(end - 2);
+    if (high >= 0xd800 && high <= 0xdbff) return /** @type {number} */ (text.codePointAt(end - 2));
   }
   return low;
 }
@@ -123,7 +123,7 @@ function isPictographic(cp) {
  * @returns {boolean}
  */
 function isEmojiJoiner(text, i) {
-  if (i + 1 >= text.length || !isPictographic(text.codePointAt(i + 1))) return false;
+  if (i + 1 >= text.length || !isPictographic(/** @type {number} */ (text.codePointAt(i + 1)))) return false;
   let end = i;
   for (;;) {
     const cp = codePointBefore(text, end);
@@ -166,7 +166,7 @@ export function hiddenRunLabel(codePoints) {
     }
     if (tagText !== null) parts.push(HIDDEN_TEXT_PREFIX + tagText);
     tagText = null;
-    parts.push(HIDDEN_CHAR_NAMES[cp]);
+    parts.push(/** @type {Record<number, string>} */ (HIDDEN_CHAR_NAMES)[cp]);
   }
   if (tagText !== null) parts.push(HIDDEN_TEXT_PREFIX + tagText);
   return parts.join(" ");
@@ -189,7 +189,7 @@ export function findHiddenRuns(text, { textStart = true } = {}) {
   const candidates = new RegExp(CANDIDATE.source, "gu"); // its own lastIndex
   for (let m = candidates.exec(text); m; m = candidates.exec(text)) {
     const i = m.index;
-    const cp = text.codePointAt(i);
+    const cp = /** @type {number} */ (text.codePointAt(i));
     if (cp === BOM && i === 0 && textStart) continue;
     if (cp === ZWJ && isEmojiJoiner(text, i)) continue;
     const flag = isTag(cp) ? flagTagLength(text, i) : 0;

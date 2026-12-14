@@ -13,6 +13,102 @@ import { cell, row, choice, selectCell } from "../stateTable.js";
 import { isPastActivation } from "../utils.js";
 import { spellWordsOf } from "../spellWords.js";
 
+/**
+ * @typedef {{offsetTop: number}|null} PlaceAnchor
+ * The scroll anchor of a block (ScrollMemento.captureAnchor).
+ */
+
+/**
+ * @typedef {{wrapper: Element, anchor: PlaceAnchor}} TappedPlace
+ * A block's element and where its top was on screen.
+ */
+
+/**
+ * @typedef {{count: number, afterSpace: boolean, lineOffset: number, index: number, text: string}} TextPlace
+ * Where a press on a block's text was (BlockCaretMap.pointAt).
+ */
+
+/**
+ * @typedef {{kind: "empty", id?: undefined}} EmptyTarget
+ * The empty document's placeholder block.
+ */
+
+/**
+ * @typedef {{kind: "none", id?: undefined}} NoneTarget
+ * A margin: nothing to open.
+ */
+
+/**
+ * @typedef {{kind: "block", id: number, textPlace?: TextPlace|null, place?: TappedPlace|null, caretLineEnd?: number}} BlockTarget
+ * A tapped block (not a table).
+ */
+
+/**
+ * @typedef {{kind: "cell", id: number, row: number, col: number, caret?: {x: number, y: number, top?: number|null}|null, selectAll?: boolean, place?: TappedPlace|null}} CellTarget
+ * A tapped table cell.
+ */
+
+/**
+ * @typedef {{kind: "tableSource", id: number, place?: TappedPlace|null}} TableSourceTarget
+ * A table's source tab.
+ */
+
+/**
+ * @typedef {{kind: "tableMargin", id: number}} TableMarginTarget
+ * A table's margin: opens nothing.
+ */
+
+/**
+ * @typedef {{kind: "insert", raw: string, opens: "cell"|"source"|"none", id?: undefined}} InsertTarget
+ * A blockInsertRequested payload.
+ */
+
+/**
+ * @typedef {import("./BlockRangeSelection.js").BlockRange & {id?: undefined}} RangeTarget
+ * A block range payload.
+ */
+
+/**
+ * @typedef {{op: import("./TableCellEditor.js").TableOperation, kind?: undefined, id?: undefined}} TableOperationTarget
+ * A tableOperationRequested payload (it has no kind).
+ */
+
+/**
+ * @typedef {EmptyTarget|NoneTarget|BlockTarget|CellTarget|TableSourceTarget|TableMarginTarget|import("./BlockGapInsert.js").GapTarget & {id?: undefined}|InsertTarget|RangeTarget|TableOperationTarget} BlockEditTarget
+ * What an 11-c event is about: a tapped block, cell or gap, a block range,
+ * a table operation or an insert (kind tells which fields are there).
+ */
+
+/**
+ * @typedef {BlockTarget|CellTarget|TableSourceTarget|TableMarginTarget} BlockIdTarget
+ * A target that names a block.
+ */
+
+/**
+ * @typedef {BlockTarget|CellTarget|TableSourceTarget} PlacedTarget
+ * A target whose block place is taken at the press.
+ */
+
+/**
+ * @typedef {{kind: "block", blockId: number|null, generation: number, start: number, end: number}} BlockLinkTarget
+ * What Paste link acts on in a block editor.
+ */
+
+/**
+ * @typedef {{textarea: HTMLTextAreaElement, wrapper: Element, blockId: number|null, blockType: string|null, original: string, savedNodes: ChildNode[], overlay: InvisibleCharOverlay|null, gap: {afterBlockId: number|null}|null, matched: boolean, scrolls: {last: () => number, stop: () => void}|null, fitted: string|null, fittedWidth: number|null}} OpenEditor
+ * The open block editor.
+ */
+
+/**
+ * @typedef {{peek: () => {isKnown: (word: string, ignored?: Set<string>) => boolean}|null, load: () => Promise<unknown>, lex: (text: string) => import("marked").Token[], ignored: Set<string>}} BlockEditSpelling
+ * The spell check of the host (INV-114).
+ */
+
+/**
+ * @typedef {{showPalette: () => void, hidePalette: () => void, isPaletteNode: (node: EventTarget|null) => boolean, isEditorChangedSinceRender: () => boolean, renderFromEditor: () => void, onEditorInput: () => void, onEditStateChanged: () => void, onTransitionEnded?: () => void, showToast: (message: string) => void, writeClipboardNow: (text: string) => boolean, writeClipboardLater: (text: string) => Promise<boolean>, isApple?: boolean, spelling?: BlockEditSpelling|null}} BlockEditHost
+ * What the controller asks of the application (implemented by UIController).
+ */
+
 /** Spec: INV-114 (3). The block editors that get wavy lines: the prose blocks, and those with no type (a gap, an empty document). */
 const SPELL_BLOCK_TYPES = new Set([null, "paragraph", "heading", "list", "blockquote", "table"]);
 
@@ -22,9 +118,11 @@ const EDITING = "editingBlock";
 const CELL = "editingCell";
 
 // The INV-64 moves: to the cell, or (the id not kept) out of the table session.
+/** @type {Record<string, string>} */
 const MOVE_EVENTS = { nextCellRequested: "next", previousCellRequested: "previous", cellBelowRequested: "below" };
 // Taps whose block keeps its place on screen when an editor above it closes
 // first (INV-46), and the actions that open that block or its table.
+/** @type {Set<string|undefined>} */
 const PLACED_KINDS = new Set(["block", "cell", "tableSource"]);
 const OPENING_ACTIONS = new Set(["openBlockEditor", "startTableSession", "openTableSourceWithToast"]);
 // Actions that open or close a cell: the host refreshes the palette after them.
@@ -32,6 +130,7 @@ const CELL_ACTIONS = new Set(["openCell", "commitCell", "discardCell", "endTable
 // The toasts of a block range (config.js) and the 11-c event of each
 // button of its bar (INV-74).
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
+/** @type {Record<string, string>} */
 const RANGE_EVENTS = { delete: "blockRangeDeleteRequested", cut: "blockRangeCutRequested", copy: "blockRangeCopyRequested" };
 // INV-40: a line height of "normal" as a multiple of the font size (about what browsers use)
 const NORMAL_LINE_HEIGHT = 1.2;
@@ -56,6 +155,7 @@ const OPEN_EXCLUDED_SELECTOR = [
 // (the first selector that matches), the element whose margins it takes,
 // and whether it takes its padding too (a code block's). Other types (a
 // table's source, math, a diagram, HTML) keep the monospace (5.14.13).
+/** @type {Record<string, {text: string[], box: string, padding?: boolean}>} */
 const MATCHED_TEXT = {
   paragraph: { text: ["p"], box: "p" },
   heading: { text: ["h1, h2, h3, h4, h5, h6"], box: "h1, h2, h3, h4, h5, h6" },
@@ -68,13 +168,17 @@ const MATCHED_TEXT = {
 const DIAGRAM_SELECTOR = [".mermaid", ".plantuml-wrapper", ".plantuml-diagram", ".plantuml-pending"].join(", ");
 
 const STATES = [BROWSING, IDLE, EDITING, CELL];
+/**
+ * @purity pure
+ * @param {...(import("../stateTable.js").TableEntry|null)} cells
+ */
 const transitions = (...cells) => row(STATES, cells);
 
 /**
  * The two cells of an INV-64 move in editingCell (11-c).
  * @purity pure
  * @param {string} guard - hasNextCell, hasPreviousCell or hasCellBelow
- * @returns {ReadonlyArray<object>}
+ * @returns {ReadonlyArray<import("../stateTable.js").Transition>}
  */
 function moveCells(guard) {
   return choice(
@@ -88,6 +192,7 @@ function moveCells(guard) {
  * in order; "a&&b" is both guards). "enqueueFullRender" is done by the
  * caller (UIController) after dispatch returns; "showToast" is part of
  * host.renderFromEditor() (INV-45).
+ * @type {Readonly<Record<string, Readonly<Record<string, import("../stateTable.js").TableEntry|null>>>>}
  */
 export const blockEditStateMachine = Object.freeze({
   paletteShown: transitions(cell(IDLE, []), null, null, null),
@@ -298,13 +403,13 @@ export const blockEditStateMachine = Object.freeze({
 export default class BlockEditController {
   /**
    * @param {HTMLElement} preview
-   * @param {RendererOrchestrator} orchestrator - model and commits
-   * @param {MarkdownRenderer} blockLocator - block wrappers by reference
-   * @param {ScrollMemento} scrollMemento - anchor on open (INV-46)
-   * @param {object} host - BlockEditHost
-   * @param {(textarea: HTMLTextAreaElement, options: object) => InvisibleCharOverlay} [createOverlay] - INV-70
-   * @param {(gapHost: object) => BlockGapInsert} [createGaps] - INV-73
-   * @param {(rangeHost: object) => BlockRangeSelection} [createRanges] - INV-74
+   * @param {import("./RendererOrchestrator.js").default} orchestrator - model and commits
+   * @param {import("./MarkdownRenderer.js").default} blockLocator - block wrappers by reference
+   * @param {import("./ScrollMemento.js").default} scrollMemento - anchor on open (INV-46)
+   * @param {BlockEditHost} host
+   * @param {(textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay} [createOverlay] - INV-70
+   * @param {(gapHost: {onGapChosen: (target: import("./BlockGapInsert.js").GapTarget) => void, isSuppressed: () => boolean}) => BlockGapInsert} [createGaps] - INV-73
+   * @param {(rangeHost: import("./BlockRangeSelection.js").BlockRangeHost) => BlockRangeSelection} [createRanges] - INV-74
    * @purity non-pure
    */
   constructor(
@@ -324,21 +429,42 @@ export default class BlockEditController {
     this.host = host;
     this.createOverlay = createOverlay;
     this._currentBlockEditState = BROWSING;
+    /** @type {OpenEditor|null} */
     this._editor = null; // { textarea, wrapper, blockId, blockType, original, savedNodes, overlay, gap, matched, scrolls, fitted, fittedWidth }
+    /** @type {ReturnType<import("./RendererOrchestrator.js").default["textLexers"]>|null} */
     this._lexers = null; // the orchestrator's text lexers, block lexing cached per text
+    /** @type {{pointerId: number, x: number, y: number, pointerType: string, outside: boolean, target: BlockEditTarget|null}|null} */
     this._press = null; // the pointerdown being followed
     this._composing = false;
     this._spellTimer = 0; // Spec: INV-114 (1). The check after a typing pause (a timeout id), or 0: none.
+    /** @type {number|null} */
     this._lastOpenedBlockId = null;
     this._transitionDepth = 0; // 11-c crossings running (nested: INV-45)
+    /** @type {WeakMap<object, ReturnType<typeof MarkdownTextOps.planBlockInsert>>} */
     this._insertPlans = new WeakMap(); // blockInsertRequested target -> its plan (INV-52)
     this._insertsPending = 0; // inserts whose opening after the render has not run (owner ruling D5)
     this.editGeneration = 0; // INV-69: the editor opened, closed or changed
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerDown = (e) => this._handlePointerDown(e);
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerUp = (e) => this._handlePointerUp(e);
     this._onPointerCancel = () => this._forgetPress();
+    /**
+     * @purity non-pure
+     * @param {KeyboardEvent} e
+     */
     this._onKeyDown = (e) => this._handleKeyDown(e);
     this._onInput = () => this._handleInput();
+    /**
+     * @purity non-pure
+     * @param {ClipboardEvent} e
+     */
     this._onPaste = (e) => this._handlePaste(e);
     this._onCompositionStart = () => this._setComposing(true);
     this._onCompositionEnd = () => this._handleCompositionEnd();
@@ -349,16 +475,32 @@ export default class BlockEditController {
       { isApple: Boolean(host.isApple) },
     );
     this._gaps = createGaps({
+      /**
+       * @purity non-pure
+       * @param {import("./BlockGapInsert.js").GapTarget} target
+       */
       onGapChosen: (target) => this.dispatch("gapInsertRequested", target),
       isSuppressed: () => this._ranges.hasRange(), // no "+" while blocks are selected (INV-74)
     });
     this._ranges = createRanges({
       canSelect: () => this._currentBlockEditState === IDLE && !this.isEditing(),
+      /**
+       * @purity non-pure
+       * @param {Node} node
+       */
       isPaletteNode: (node) => this.host.isPaletteNode(node),
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {import("./BlockRangeSelection.js").BlockRange|null} range
+       */
       onRangeChanged: (range) => {
         if (range) this._gaps.hide();
       },
+      /**
+       * @purity non-pure
+       * @param {string} kind
+       * @param {import("./BlockRangeSelection.js").BlockRange} range
+       */
       onActionRequested: (kind, range) => this.dispatch(RANGE_EVENTS[kind], range),
     });
   }
@@ -371,13 +513,16 @@ export default class BlockEditController {
    * cell opens after the render).
    * @purity non-pure
    * @param {string} event
-   * @param {{kind: string, id?: number}|null} [target] - the tapped block
+   * @param {BlockEditTarget|null} [target] - the tapped block
    * @returns {Promise<void>|undefined}
    */
   dispatch(event, target = null) {
     const cells = blockEditStateMachine[event];
     if (!cells) throw new Error(`Unknown block edit event: ${event}`);
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {string} guard
+     */
     const isTrue = (guard) => guard.split("&&").every((g) => this._isGuardTrue(g, target));
     const next = selectCell(cells[this._currentBlockEditState], isTrue);
     if (!next) return undefined;
@@ -421,7 +566,7 @@ export default class BlockEditController {
    * {kind: "none"} (a margin, also a table's: edit mode only).
    * @purity semi-pure-mutable
    * @param {MouseEvent} e - the dblclick (of the mouse, 5.14.6; owner ruling AQ13)
-   * @returns {{kind: string, id?: number}|null}
+   * @returns {BlockEditTarget|null}
    */
   doubleClickTarget(e) {
     const node = e.target;
@@ -461,7 +606,7 @@ export default class BlockEditController {
    * {kind: "blockRange", firstId, lastId}, or null (none, not editModeIdle,
    * or the focus in a text entry). Shows nothing.
    * @purity semi-pure-mutable
-   * @returns {{kind: "blockRange", firstId: number, lastId: number}|null}
+   * @returns {import("./BlockRangeSelection.js").BlockRange|null}
    */
   readBlockRange() {
     return this._ranges.readRange();
@@ -530,7 +675,7 @@ export default class BlockEditController {
    */
   getSelectionRange() {
     if (!this._editor) return null;
-    const { textarea } = this._editor;
+    const { textarea } = /** @type {OpenEditor} */ (this._editor);
     return { text: textarea.value, selStart: textarea.selectionStart, selEnd: textarea.selectionEnd };
   }
 
@@ -572,7 +717,7 @@ export default class BlockEditController {
    * the selection and the edit generation; null when none is open. The
    * button compares it by value when the clipboard has been read.
    * @purity semi-pure-mutable
-   * @returns {object|null}
+   * @returns {BlockLinkTarget|ReturnType<import("./TableCellEditor.js").default["linkTarget"]>}
    */
   linkTarget() {
     if (this._cells.isOpen()) return this._cells.linkTarget();
@@ -623,7 +768,7 @@ export default class BlockEditController {
     if (this._cells.isOpen()) return this._cells.pasteLink(url, label);
     const range = this.getSelectionRange();
     if (!range) return false;
-    const op = ClipboardLink.linkOp(url);
+    const op = /** @type {{kind: "link", link: import("./InlineRuns.js").InlineLink, url: string, strictEnds: boolean}} */ (ClipboardLink.linkOp(url));
     const context = this._formatContext();
     const edit =
       range.selStart === range.selEnd
@@ -727,6 +872,7 @@ export default class BlockEditController {
   /**
    * The lexers and palette colors of formatRange and the link operations.
    * @purity non-pure
+   * @returns {{lexBlocks: import("./MarkdownTextOps.js").Lexer, lexInline: import("./MarkdownTextOps.js").Lexer, colors: string[]}}
    */
   _formatContext() {
     const { lexBlocks, lexInline } = this._textLexers();
@@ -745,10 +891,19 @@ export default class BlockEditController {
     // same frame (a link on an empty line, INV-69) does not push it out.
     // The inline lexing the same way: the button states of one frame lex
     // the inline range once (INV-51). The tokens are only read.
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @template T
+     * @param {(src: string) => T} lex
+     * @returns {(src: string) => T}
+     */
     const cached = (lex) => {
+      /** @type {Array<{src: string, tokens: T}>} */
       let cache = [];
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {string} src
+       */
       return (src) => {
         const hit = cache.find((c) => c.src === src);
         if (hit) return hit.tokens;
@@ -764,6 +919,9 @@ export default class BlockEditController {
   /**
    * The 11-c guards.
    * @purity semi-pure-mutable
+   * @param {string} guard
+   * @param {BlockEditTarget|null} target
+   * @returns {boolean}
    */
   _isGuardTrue(guard, target) {
     switch (guard) {
@@ -784,7 +942,7 @@ export default class BlockEditController {
       case "isInSessionTable":
         return target?.kind === "cell" && target.id === this._cells.sessionBlockId();
       case "canKeepTableId":
-        return this._cells.planFor(target?.op ?? null);
+        return this._cells.planFor(/** @type {TableOperationTarget|null} */ (target)?.op ?? null);
       case "hasNextCell":
         return this._cells.neighbour("next") !== null;
       case "hasPreviousCell":
@@ -792,9 +950,9 @@ export default class BlockEditController {
       case "hasCellBelow":
         return this._cells.neighbour("below") !== null;
       case "canApplyTableOperation":
-        return Boolean(target?.op) && this._cells.canApplyOperation(target.op);
+        return Boolean(/** @type {TableOperationTarget|null} */ (target)?.op) && this._cells.canApplyOperation(/** @type {TableOperationTarget} */ (target).op);
       case "canInsertBlock":
-        return this._insertPlan(target).kind !== "refuse";
+        return this._insertPlan(/** @type {InsertTarget} */ (target)).kind !== "refuse";
       case "hasBlockRange":
         return this._ranges.readRange() !== null;
       default:
@@ -804,11 +962,15 @@ export default class BlockEditController {
 
   /**
    * @purity non-pure
+   * @param {import("../stateTable.js").Transition} next
+   * @param {BlockEditTarget|null} target
+   * @param {string} event
+   * @returns {Promise<void>|undefined}
    */
   _run(next, target, event) {
     let resolved = target;
     // The cell an INV-64 move opens, taken before the open cell closes.
-    const move = MOVE_EVENTS[event] ? this._cellTarget(this._cells.neighbour(MOVE_EVENTS[event])) : null;
+    const move = MOVE_EVENTS[event] ? this._cellTarget(this._cells.neighbour(/** @type {"next"|"previous"|"below"} */ (MOVE_EVENTS[event]))) : null;
     let rendering = null;
     let committed = null; // where the committed text is now (commitBlock)
     let inserting = null; // { rendering, blockId, model } of insertBlock
@@ -864,9 +1026,9 @@ export default class BlockEditController {
         case "startTableSession":
           // the tapped table is gone (the commit before changed it): nothing opens
           if (!resolved) break;
-          this._cells.startSession(resolved.id);
-          this._lastOpenedBlockId = resolved.id;
-          this._keepTappedPlace(tapped, resolved.id);
+          this._cells.startSession(/** @type {number} */ (resolved.id));
+          this._lastOpenedBlockId = /** @type {number} */ (resolved.id);
+          this._keepTappedPlace(tapped, /** @type {number} */ (resolved.id));
           break;
         case "endTableSession":
           this._cells.endSession();
@@ -886,7 +1048,7 @@ export default class BlockEditController {
           resolved = move;
           break;
         case "applyTableOperation":
-          resolved = this._cellTarget(this._cells.applyTableOperation(target.op));
+          resolved = this._cellTarget(this._cells.applyTableOperation(/** @type {TableOperationTarget} */ (target).op));
           break;
         case "openTableSourceWithToast":
           // the toast only when the source did open (the table may be gone)
@@ -897,7 +1059,7 @@ export default class BlockEditController {
           this.host.showToast(CONFIG.messages.edit.tableEditEnded);
           break;
         case "insertBlock":
-          inserting = this._insertBlock(target, committed);
+          inserting = this._insertBlock(/** @type {InsertTarget} */ (target), committed);
           break;
         case "showInsertRefusedToast":
           this.host.showToast(CONFIG.messages.edit.insertNotPossible);
@@ -925,7 +1087,7 @@ export default class BlockEditController {
       this._settle(next.to);
       this._insertsPending++;
       return inserting.rendering
-        .then(() => this._openInsertedAfterRender(inserting, target))
+        .then(() => this._openInsertedAfterRender(inserting, /** @type {InsertTarget} */ (target)))
         .catch((error) => console.error("Opening the inserted block failed:", error))
         .finally(() => this._insertsPending--);
     }
@@ -944,7 +1106,7 @@ export default class BlockEditController {
    * navigator.clipboard: the Copy button shows a check once written (U3),
    * or a toast says it failed. Ids no longer in the model: nothing.
    * @purity non-pure
-   * @param {{kind: string, firstId: number, lastId: number}|null} target
+   * @param {BlockEditTarget|null} target
    */
   _copyBlockRange(target) {
     const text = this._readRangeSource(target);
@@ -965,7 +1127,7 @@ export default class BlockEditController {
    * its blocks stay, nothing is written later, and a toast says so
    * (coordinator ruling 2026-10-24).
    * @purity non-pure
-   * @param {{kind: string, firstId: number, lastId: number}|null} target
+   * @param {BlockEditTarget|null} target
    */
   _cutBlockRange(target) {
     const text = this._readRangeSource(target);
@@ -979,7 +1141,7 @@ export default class BlockEditController {
    * with them. The scroll anchor is taken first, while the layout is clean
    * (taking the frame off first would lay the preview out again, INV-51).
    * @purity non-pure
-   * @param {{kind: string, firstId: number, lastId: number}|null} target
+   * @param {BlockEditTarget|null} target
    */
   _deleteBlockRange(target) {
     if (target?.kind === "blockRange") void this.orchestrator.deleteBlocks(target.firstId, target.lastId);
@@ -990,7 +1152,7 @@ export default class BlockEditController {
    * The source of a block range target, or null (no range, or its ids are
    * no longer in the model).
    * @purity semi-pure-mutable
-   * @param {{kind: string, firstId: number, lastId: number}|null} target
+   * @param {BlockEditTarget|null} target
    * @returns {string|null}
    */
   _readRangeSource(target) {
@@ -1011,20 +1173,20 @@ export default class BlockEditController {
    * The plan of an insert in the open editor (INV-52), worked out once per
    * press (the guard, then insertBlock after the commit); kept per target.
    * @purity non-pure
-   * @param {object} target - the blockInsertRequested target
-   * @returns {{kind: string, line?: number}}
+   * @param {InsertTarget} target - the blockInsertRequested target
+   * @returns {ReturnType<typeof MarkdownTextOps.planBlockInsert>}
    */
   _insertPlan(target) {
     let plan = this._insertPlans.get(target);
     if (!plan) {
       let range = this.getSelectionRange();
-      if (range && this._editor.gap) {
+      if (range && /** @type {OpenEditor} */ (this._editor).gap) {
         // planned on the text the gap editor commits (INV-73)
         const { text, lead } = BlockEditController._gapText(range.text);
-        range = { text, selEnd: Math.min(Math.max(range.selEnd - lead, 0), text.length) };
+        range = /** @type {{text: string, selStart: number, selEnd: number}} */ ({ text, selEnd: Math.min(Math.max(range.selEnd - lead, 0), text.length) });
       }
       plan = range
-        ? MarkdownTextOps.planBlockInsert(range.text, range.selEnd, this._editor.blockType, {
+        ? MarkdownTextOps.planBlockInsert(range.text, range.selEnd, /** @type {OpenEditor} */ (this._editor).blockType, {
             ...this._textLexers(),
             maxInlineChars: CONFIG.edit.invisibleMarkMaxChars, // a huge paragraph is not lexed inline (INV-71)
           })
@@ -1044,18 +1206,19 @@ export default class BlockEditController {
    * one, when raw has more blocks: the math boxes) becomes the last opened
    * one. null without a model.
    * @purity non-pure
-   * @param {{raw: string}} target
-   * @param {{start: number, text: string, anchor: object|null}|null} committed
+   * @param {InsertTarget} target
+   * @param {{start: number, text: string, anchor: import("./RendererOrchestrator.js").CapturedAnchor|null}|null} committed
    * @returns {{rendering: Promise<void>, blockId: number, model: MarkdownBlockModel}|null}
    */
   _insertBlock(target, committed) {
     const plan = this._insertPlans.get(target);
+    /** @type {Parameters<import("./RendererOrchestrator.js").default["insertBlock"]>[1]} */
     let at = { afterBlockId: this._lastOpenedBlockId };
     if (committed && plan) {
       const { lexBlocks } = this._textLexers();
       at = {
-        offset: committed.start + MarkdownTextOps.insertOffset(committed.text, plan),
-        removeBefore: MarkdownTextOps.cutLineEndBreak(committed.text, plan, lexBlocks),
+        offset: committed.start + MarkdownTextOps.insertOffset(committed.text, /** @type {{kind: string, line: number}} */ (plan)),
+        removeBefore: MarkdownTextOps.cutLineEndBreak(committed.text, /** @type {{kind: string, line: number}} */ (plan), lexBlocks),
         scroll: committed.anchor,
         anchorOffset: committed.start,
       };
@@ -1063,7 +1226,7 @@ export default class BlockEditController {
     const { rendering, blockId, lastBlockId } = this.orchestrator.insertBlock(target.raw, at);
     if (blockId === null) return null;
     this._lastOpenedBlockId = lastBlockId; // the next insert goes after it (review L5)
-    return { rendering, blockId, model: this.orchestrator.getModel() };
+    return { rendering, blockId, model: /** @type {MarkdownBlockModel} */ (this.orchestrator.getModel()) };
   }
 
   /**
@@ -1078,7 +1241,7 @@ export default class BlockEditController {
    * shows the first inserted block.
    * @purity non-pure
    * @param {{blockId: number, model: MarkdownBlockModel}} inserting
-   * @param {{opens: "cell"|"source"|"none"}} target
+   * @param {InsertTarget} target
    */
   _openInsertedAfterRender(inserting, target) {
     if (this._currentBlockEditState !== IDLE || this.isEditing()) return;
@@ -1090,6 +1253,7 @@ export default class BlockEditController {
     }
     const block = inserting.model.getBlocks()[inserting.model.findIndexById(id)];
     if (block?.type !== (target.opens === "cell" ? "table" : "code")) return;
+    /** @type {BlockEditTarget} */
     const opened =
       target.opens === "cell"
         ? { kind: "cell", id, row: 0, col: 0, caret: null, selectAll: true }
@@ -1102,6 +1266,7 @@ export default class BlockEditController {
    * The next state; an editing cell whose editor could not open stays idle.
    * Entering or leaving edit mode adds or removes the document listeners.
    * @purity non-pure
+   * @param {string} to
    */
   _settle(to) {
     if (to === CELL && !this._cells.isOpen() && this._cells.sessionBlockId() !== null) {
@@ -1135,12 +1300,14 @@ export default class BlockEditController {
    * commits there, INV-30), or else before the actions of the cell run. null
    * when the cell opens no block.
    * @purity semi-pure-mutable
-   * @returns {{wrapper: Element, anchor: object}|null}
+   * @param {import("../stateTable.js").Transition} next
+   * @param {BlockEditTarget|null} target
+   * @returns {TappedPlace|null}
    */
   _tappedPlace(next, target) {
     if (!target || !PLACED_KINDS.has(target.kind)) return null;
     if (!next.actions.some((a) => OPENING_ACTIONS.has(a))) return null;
-    return target.place ?? this._placeOf(target.id);
+    return /** @type {PlacedTarget} */ (target).place ?? this._placeOf(/** @type {PlacedTarget} */ (target).id);
   }
 
   /**
@@ -1148,7 +1315,7 @@ export default class BlockEditController {
    * where it was when it was pressed (an open editor above it closed), and
    * the commit's queued render keeps it there.
    * @purity non-pure
-   * @param {{wrapper: Element, anchor: object}|null} tapped
+   * @param {TappedPlace|null} tapped
    * @param {number} blockId - the table block
    */
   _keepTappedPlace(tapped, blockId) {
@@ -1161,7 +1328,8 @@ export default class BlockEditController {
   /**
    * A block's element and where its top is on screen now.
    * @purity semi-pure-mutable
-   * @returns {{wrapper: Element, anchor: object}|null}
+   * @param {number} blockId
+   * @returns {TappedPlace|null}
    */
   _placeOf(blockId) {
     const wrapper = this.blockLocator.getBlockElement(blockId);
@@ -1171,6 +1339,8 @@ export default class BlockEditController {
   /**
    * The tapped block, if it is still in the current model (INV-30).
    * @purity semi-pure-mutable
+   * @param {BlockEditTarget|null} target
+   * @returns {BlockEditTarget|null}
    */
   _resolve(target) {
     if (target?.kind === "gap") return this._resolveGap(target);
@@ -1186,20 +1356,24 @@ export default class BlockEditController {
    * stay; another gap follows its upper block, or else its lower one (a
    * commit before it may have changed either).
    * @purity semi-pure-mutable
-   * @param {{afterBlockId: number|null, beforeBlockId: number|null}} target
-   * @returns {{kind: "gap", afterBlockId: number|null, beforeBlockId: number|null}|null}
+   * @param {import("./BlockGapInsert.js").GapTarget} target
+   * @returns {import("./BlockGapInsert.js").GapTarget|null}
    */
   _resolveGap(target) {
     const model = this.orchestrator.getModel();
     const blocks = model ? model.getBlocks() : [];
     if (blocks.length === 0) return null;
-    /** @purity semi-pure-mutable */
+    /**
+     * @purity semi-pure-mutable
+     * @param {number} index
+     * @returns {import("./BlockGapInsert.js").GapTarget}
+     */
     const gap = (index) => ({ kind: "gap", afterBlockId: index < 0 ? null : blocks[index].id, beforeBlockId: blocks[index + 1]?.id ?? null });
     if (target.afterBlockId === null) return gap(-1);
-    const after = model.findIndexById(target.afterBlockId);
+    const after = /** @type {MarkdownBlockModel} */ (model).findIndexById(target.afterBlockId);
     if (after >= 0) return gap(after);
     if (target.beforeBlockId === null) return gap(blocks.length - 1);
-    const before = model.findIndexById(target.beforeBlockId);
+    const before = /** @type {MarkdownBlockModel} */ (model).findIndexById(target.beforeBlockId);
     return before >= 0 ? gap(before - 1) : null;
   }
 
@@ -1208,7 +1382,7 @@ export default class BlockEditController {
    * move before it opens (the palette's edit-mode layout, a commit above
    * or in the same table), and the caret point follows it (INV-57, INV-62).
    * @purity semi-pure-mutable
-   * @param {{id: number, row: number, col: number}} target
+   * @param {CellTarget} target
    * @param {MouseEvent|PointerEvent} e
    * @returns {{x: number, y: number, top: number|null}}
    */
@@ -1222,9 +1396,9 @@ export default class BlockEditController {
    * block can move before it opens, and its text is matched to the source
    * when it opens. null off its text.
    * @purity semi-pure-mutable
-   * @param {{id: number}} target
+   * @param {BlockIdTarget} target
    * @param {MouseEvent|PointerEvent} e
-   * @returns {{count: number, afterSpace: boolean, lineOffset: number, index: number, text: string}|null}
+   * @returns {TextPlace|null}
    */
   _textPlaceOf(target, e) {
     const element = this.blockLocator.getBlockElement(target.id);
@@ -1245,7 +1419,7 @@ export default class BlockEditController {
    */
   _matchedTextStyle(wrapper, blockType, isNew) {
     if (isNew) return BlockEditController._pick(getComputedStyle(this.preview), EDITOR_TEXT_PROPS);
-    const spec = MATCHED_TEXT[blockType];
+    const spec = MATCHED_TEXT[/** @type {string} */ (blockType)];
     if (!spec) return null;
     let text = null;
     for (const selector of spec.text) {
@@ -1263,12 +1437,13 @@ export default class BlockEditController {
   /**
    * @purity pure
    * @param {CSSStyleDeclaration} style
-   * @param {string[]} props
+   * @param {ReadonlyArray<string>} props
    * @returns {Object<string, string>}
    */
   static _pick(style, props) {
+    /** @type {Record<string, string>} */
     const out = {};
-    for (const prop of props) out[prop] = style[prop];
+    for (const prop of props) out[prop] = /** @type {Record<string, string>} */ (/** @type {unknown} */ (style))[prop];
     return out;
   }
 
@@ -1291,6 +1466,7 @@ export default class BlockEditController {
    * A cell of the session's table as a target, or null.
    * @purity semi-pure-mutable
    * @param {{row: number, col: number}|null} at
+   * @returns {CellTarget|null}
    */
   _cellTarget(at) {
     const id = this._cells.sessionBlockId();
@@ -1302,8 +1478,8 @@ export default class BlockEditController {
    * tapped: the place the block had before this cell closed another editor;
    * the block goes back there, and a queued render keeps it there.
    * @purity non-pure
-   * @param {{kind: string, id?: number}|null} target
-   * @param {{wrapper: Element, anchor: object}|null} [tapped]
+   * @param {BlockEditTarget|null} target
+   * @param {TappedPlace|null} [tapped]
    */
   _openBlockEditor(target, tapped = null) {
     if (!target || this._editor) return;
@@ -1321,9 +1497,9 @@ export default class BlockEditController {
     } else {
       // a block, a table's tab, or a table opened as its source
       const model = this.orchestrator.getModel();
-      const index = model ? model.findIndexById(target.id) : -1;
+      const index = model ? model.findIndexById(/** @type {number} */ (target.id)) : -1;
       if (index < 0) return;
-      const block = model.getBlocks()[index];
+      const block = /** @type {MarkdownBlockModel} */ (model).getBlocks()[index];
       wrapper = this.blockLocator.getBlockElement(block.id);
       raw = MarkdownBlockModel.toEditableText(block.raw);
       blockId = block.id;
@@ -1334,7 +1510,7 @@ export default class BlockEditController {
     const anchor = tapped && tapped.wrapper === wrapper ? tapped.anchor : this.scrollMemento.captureAnchor(wrapper);
     // INV-83 / INV-84: read from the rendered block before it is taken out
     const textStyle = this._matchedTextStyle(wrapper, blockType, blockId === null);
-    const place = blockId !== null && textStyle && target.textPlace ? target.textPlace : null;
+    const place = blockId !== null && textStyle && /** @type {BlockTarget} */ (target).textPlace ? /** @type {BlockTarget} */ (target).textPlace : null;
     // the block's text as it was at the press (the same unless a commit at
     // that press changed this block too; the caret is then a little off)
     const renderedText = place ? place.text : "";
@@ -1367,9 +1543,9 @@ export default class BlockEditController {
     this._attachOverlay(textarea, blockType);
     textarea.focus({ preventScroll: true });
     let kept = anchor;
-    if (typeof target.caretLineEnd === "number") {
+    if (typeof /** @type {BlockTarget} */ (target).caretLineEnd === "number") {
       // INV-52: the end of a line of the source (a Mermaid diagram's first line)
-      const end = raw.split("\n").slice(0, target.caretLineEnd + 1).join("\n").length;
+      const end = raw.split("\n").slice(0, /** @type {number} */ (/** @type {BlockTarget} */ (target).caretLineEnd) + 1).join("\n").length;
       textarea.setSelectionRange(end, end);
     } else if (place) {
       // INV-84: the caret where the block was pressed, and that line stays
@@ -1377,7 +1553,7 @@ export default class BlockEditController {
       const offset = sourceOffsetFor(raw, renderedText, blockType, place.count, place.afterSpace, place.index);
       textarea.setSelectionRange(offset, offset);
       const line = anchor ? this._editorLineOffset(this._editor, offset) : null;
-      if (line !== null) kept = { offsetTop: anchor.offsetTop + place.lineOffset - line };
+      if (line !== null) kept = { offsetTop: /** @type {{offsetTop: number}} */ (anchor).offsetTop + place.lineOffset - line };
     }
     this.scrollMemento.restoreAnchor(kept, wrapper);
     // after the anchor: the view is where it stays while typing (INV-40)
@@ -1389,7 +1565,7 @@ export default class BlockEditController {
   /**
    * Remove the editor and put the rendered content back.
    * @purity non-pure
-   * @returns {{blockId: number|null, blockType: string|null, text: string, original: string}|null}
+   * @returns {{blockId: number|null, blockType: string|null, text: string, original: string, gap: {afterBlockId: number|null}|null}|null}
    */
   _closeEditor() {
     const openEditor = this._editor;
@@ -1429,7 +1605,7 @@ export default class BlockEditController {
    * committed or kept) and the anchor taken, for an insert that follows
    * (INV-52); null when no editor was open.
    * @purity non-pure
-   * @returns {{start: number, text: string, anchor: object|null}|null}
+   * @returns {{start: number, text: string, anchor: import("./RendererOrchestrator.js").CapturedAnchor|null}|null}
    */
   _commitBlock() {
     // INV-46: the anchor is taken while the editor is still open, when the
@@ -1439,11 +1615,11 @@ export default class BlockEditController {
     const open = this._editor;
     const anchor = open && (open.blockId !== null || open.gap) ? this.scrollMemento.captureAnchor(open.wrapper) : undefined;
     // INV-84: the line of the caret, kept where it is on screen
-    const line = anchor && open.blockId !== null && open.matched ? this._caretLine(open) : null;
+    const line = anchor && /** @type {OpenEditor} */ (open).blockId !== null && /** @type {OpenEditor} */ (open).matched ? this._caretLine(/** @type {OpenEditor} */ (open)) : null;
     const model = this.orchestrator.getModel();
     const closed = this._closeEditor();
     if (!closed) return null;
-    if (closed.gap) return this._commitGap(closed, model, anchor ?? null);
+    if (closed.gap) return this._commitGap(/** @type {{text: string, gap: {afterBlockId: number|null}}} */ (closed), model, anchor ?? null);
     const kept = {
       start: !model ? 0 : closed.blockId === null ? model.toBody().length : model.startOffsetOf(closed.blockId),
       text: closed.blockId === null ? "" : closed.original,
@@ -1452,8 +1628,8 @@ export default class BlockEditController {
     /** Nothing to render: the rendered block is back as it was. @purity non-pure */
     const keepLine = () => {
       if (line) {
-        const place = BlockCaretMap.placeOfLine(line, open.wrapper, closed.original, closed.blockType);
-        this.scrollMemento.restoreAnchor(BlockCaretMap.lineAnchor({ ...anchor, line }, open.wrapper, place), open.wrapper);
+        const place = BlockCaretMap.placeOfLine(line, /** @type {OpenEditor} */ (open).wrapper, closed.original, closed.blockType);
+        this.scrollMemento.restoreAnchor(BlockCaretMap.lineAnchor(/** @type {import("./RendererOrchestrator.js").CapturedAnchor} */ ({ ...anchor, line }), /** @type {OpenEditor} */ (open).wrapper, place), /** @type {OpenEditor} */ (open).wrapper);
       }
       return kept;
     };
@@ -1467,7 +1643,7 @@ export default class BlockEditController {
       // it went in at the end of the (blank) body
       return { ...kept, start: this.orchestrator.getBody().length - text.length, text };
     }
-    void this.orchestrator.commitBlock(closed.blockId, text, line ? { ...anchor, line } : anchor);
+    void this.orchestrator.commitBlock(closed.blockId, text, line ? /** @type {import("./RendererOrchestrator.js").CapturedAnchor} */ ({ ...anchor, line }) : anchor);
     return { ...kept, text };
   }
 
@@ -1493,8 +1669,8 @@ export default class BlockEditController {
    * @purity non-pure
    * @param {{text: string, gap: {afterBlockId: number|null}}} closed
    * @param {MarkdownBlockModel|null} model - the model when it was open
-   * @param {object|null} anchor
-   * @returns {{start: number, text: string, anchor: object|null}}
+   * @param {import("./RendererOrchestrator.js").CapturedAnchor|null} anchor
+   * @returns {{start: number, text: string, anchor: import("./RendererOrchestrator.js").CapturedAnchor|null}}
    */
   _commitGap(closed, model, anchor) {
     const offset = model ? model.gapOffset(closed.gap.afterBlockId) : 0;
@@ -1517,7 +1693,7 @@ export default class BlockEditController {
    * @returns {{text: string, lead: number}}
    */
   static _gapText(value) {
-    const lead = /^(?:[ \t]*\n)*/.exec(value)[0].length;
+    const lead = /** @type {RegExpExecArray} */ (/^(?:[ \t]*\n)*/.exec(value))[0].length;
     return { text: value.slice(lead).trimEnd(), lead };
   }
 
@@ -1540,16 +1716,21 @@ export default class BlockEditController {
    * The marks layer behind the editor (INV-70); line end marks only in the
    * blocks of INV-71.
    * @purity non-pure
+   * @param {HTMLTextAreaElement} textarea
+   * @param {string|null} blockType
    */
   _attachOverlay(textarea, blockType) {
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {string} value
+     */
     const lineEndMarks = (value) => MarkdownTextOps.hardBreakLines(value, this._textLexers().lexBlocks);
     const overlay = this.createOverlay(textarea, {
       maxChars: CONFIG.edit.invisibleMarkMaxChars,
       maxMarks: CONFIG.edit.invisibleMarkMaxMarks,
       lineEndMarks: MarkdownTextOps.usesHardBreaks(blockType) ? lineEndMarks : null,
     });
-    this._editor.overlay = overlay;
+    /** @type {OpenEditor} */ (this._editor).overlay = overlay;
     overlay.attach();
     this._scheduleSpellCheck(0);
   }
@@ -1558,9 +1739,10 @@ export default class BlockEditController {
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handlePointerDown(e) {
-    const node = e.target;
+    const node = /** @type {Node|null} */ (e.target);
     const onGapLine = this._gaps.isLineNode(node);
     if (!onGapLine) this._gaps.hide(); // a touch shows it until the next press
     const inEditor = this._isInEditor(node) || this._cells.containsNode(node);
@@ -1578,13 +1760,13 @@ export default class BlockEditController {
     // The block id (and the cell) and its place on screen are taken now;
     // layout may move before pointerup (a mouse press commits an open
     // editor below).
-    const target = gap ?? ((outside || inSessionTable) && e.button === 0 ? this._targetAt(node) : null);
+    const target = /** @type {BlockEditTarget|null} */ (gap ?? ((outside || inSessionTable) && e.button === 0 ? this._targetAt(node) : null));
     if (target?.kind === "cell") target.caret = this._caretOf(target, e);
     if (target?.kind === "block") target.textPlace = this._textPlaceOf(target, e);
     // INV-46: where the tapped block is before an open editor or cell is
     // committed by this press (nothing moves when none is open)
     const isOpen = this._editor !== null || this._cells.isOpen();
-    if (target && outside && isOpen && PLACED_KINDS.has(target.kind)) target.place = this._placeOf(target.id);
+    if (target && outside && isOpen && PLACED_KINDS.has(target.kind)) /** @type {PlacedTarget} */ (target).place = this._placeOf(/** @type {PlacedTarget} */ (target).id);
     this._press = {
       pointerId: e.pointerId,
       x: e.clientX,
@@ -1598,6 +1780,7 @@ export default class BlockEditController {
 
   /**
    * @purity non-pure
+   * @param {PointerEvent} e
    */
   _handlePointerUp(e) {
     const press = this._press;
@@ -1616,11 +1799,11 @@ export default class BlockEditController {
       return;
     }
     if (isEditing && press.outside && press.pointerType !== "mouse") {
-      this.dispatch(isTap ? this._tapEvent(target, true) : "pointerPressedOutside", target);
+      this.dispatch(isTap ? /** @type {string} */ (this._tapEvent(/** @type {BlockEditTarget} */ (target), true)) : "pointerPressedOutside", target);
       return;
     }
     if (!isTap) return;
-    const event = this._tapEvent(target, false);
+    const event = this._tapEvent(/** @type {BlockEditTarget} */ (target), false);
     if (event) this.dispatch(event, target);
   }
 
@@ -1629,6 +1812,8 @@ export default class BlockEditController {
    * the open editor or cell (it commits there, INV-30). The *WithUnrenderedEditor
    * events come from editModeIdle only (#editor focus ends editing).
    * @purity semi-pure-mutable
+   * @param {BlockEditTarget} target
+   * @param {boolean} whileEditing
    * @returns {string|null}
    */
   _tapEvent(target, whileEditing) {
@@ -1655,7 +1840,8 @@ export default class BlockEditController {
   /**
    * The block a tap on node would open, or null (exclusions of INV-29).
    * @purity semi-pure-mutable
-   * @returns {{kind: string, id?: number}|null}
+   * @param {EventTarget|null} node
+   * @returns {BlockEditTarget|null}
    */
   _targetAt(node) {
     if (!(node instanceof Element) || !this.preview.contains(node) || node === this.preview) return null;
@@ -1675,16 +1861,20 @@ export default class BlockEditController {
   /**
    * Inside the open editor (by reference; its wrapper counts as the editor).
    * @purity semi-pure-mutable
+   * @param {EventTarget|null} node
+   * @returns {boolean}
    */
   _isInEditor(node) {
     const openEditor = this._editor;
-    return openEditor !== null && (node === openEditor.wrapper || openEditor.textarea.contains(node));
+    return openEditor !== null && (node === openEditor.wrapper || openEditor.textarea.contains(/** @type {Node|null} */ (node)));
   }
 
   /**
    * A press on the scroll bar of the preview (or of the page): not "outside",
    * and not a double click on the preview (ScrollMemento owns the check).
    * @purity semi-pure-mutable
+   * @param {MouseEvent} e
+   * @returns {boolean}
    */
   _isScrollbarPress(e) {
     return this.scrollMemento.isScrollbarPress(e);
@@ -1704,6 +1894,7 @@ export default class BlockEditController {
    * Summary: Esc applies and closes; Shift+Enter in a table inserts the line break text and Enter is the browser's newline there (owner ruling B2); Enter / Shift+Enter in a paragraph, list or quote, or in an editor with no type (a gap editor, the empty block), the line break mark; with Ctrl / Alt / Meta, Enter is the browser's in all of them. Tab is left to the browser. Nothing is done during IME composition.
    * Spec: INV-28, INV-27, INV-71, INV-73 (5), INV-53.
    * @purity non-pure
+   * @param {KeyboardEvent} e
    */
   _handleKeyDown(e) {
     if (e.isComposing || e.keyCode === 229 || this._composing) return;
@@ -1712,11 +1903,11 @@ export default class BlockEditController {
       if (!e.repeat) this.dispatch("escapePressed"); // a held Esc acts once (ruling Q-a)
     } else if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey) {
       // with Ctrl / Alt / Meta, Enter is the browser's (INV-27 by owner ruling Q-b, INV-71)
-      if (this._editor.blockType === "table") {
+      if (/** @type {OpenEditor} */ (this._editor).blockType === "table") {
         if (!e.shiftKey) return; // the browser's newline (owner ruling B2)
         e.preventDefault();
         this._insertTableLineBreak();
-      } else if (MarkdownTextOps.usesHardBreaks(this._editor.blockType)) {
+      } else if (MarkdownTextOps.usesHardBreaks(/** @type {OpenEditor} */ (this._editor).blockType)) {
         this._insertHardBreak(e);
       }
     }
@@ -1730,7 +1921,7 @@ export default class BlockEditController {
    */
   _insertHardBreak(e) {
     if (this._isHugeBlock()) return; // the browser's newline (owner ruling 2026-10-23)
-    const { textarea } = this._editor;
+    const { textarea } = /** @type {OpenEditor} */ (this._editor);
     const edit = MarkdownTextOps.insertHardBreak(textarea.value, textarea.selectionStart, textarea.selectionEnd, this._textLexers());
     if (!edit) return;
     e.preventDefault();
@@ -1741,7 +1932,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _insertTableLineBreak() {
-    const { textarea } = this._editor;
+    const { textarea } = /** @type {OpenEditor} */ (this._editor);
     const start = textarea.selectionStart;
     const text = textarea.value.slice(0, start) + textarea.value.slice(textarea.selectionEnd);
     if (!this._replaceText(MarkdownTextOps.insertTextAt(text, start, CONFIG.edit.tableLineBreak))) this._handleInput();
@@ -1757,7 +1948,7 @@ export default class BlockEditController {
    * @returns {boolean} true when the browser inserted it (its input event has run)
    */
   _replaceText(edit) {
-    const { textarea } = this._editor;
+    const { textarea } = /** @type {OpenEditor} */ (this._editor);
     let byBrowser = false;
     if (textarea.value !== edit.text) {
       const range = MarkdownTextOps.changedRange(textarea.value, edit.text);
@@ -1775,7 +1966,7 @@ export default class BlockEditController {
     }
     textarea.setSelectionRange(edit.selStart, edit.selEnd);
     textarea.focus({ preventScroll: true });
-    this._editor.overlay?.refresh(); // an assigned value fires no input event
+    /** @type {OpenEditor} */ (this._editor).overlay?.refresh(); // an assigned value fires no input event
     return byBrowser;
   }
 
@@ -1841,12 +2032,12 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _fitKeepingView() {
-    const { scrolls } = this._editor;
+    const { scrolls } = /** @type {OpenEditor} */ (this._editor);
     // the view before this input: where it was at its last scroll (reading
     // it now would lay out the document once more, G10)
     const before = scrolls ? scrolls.last() : null;
     const now = this._fitHeight(before);
-    if (now) this._keepViewAcrossInput(before, now);
+    if (now) this._keepViewAcrossInput(/** @type {number} */ (before), now);
   }
 
   /**
@@ -1867,7 +2058,7 @@ export default class BlockEditController {
   _keepViewAcrossInput(before, now) {
     const moved = now.at - before;
     if (Math.abs(moved) < 1) return;
-    const { textarea } = this._editor;
+    const { textarea } = /** @type {OpenEditor} */ (this._editor);
     const lineTop = BlockCaretMap.caretOffsetIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
     if (lineTop === null) {
       // the caret's line cannot be measured: only a view pulled back to the
@@ -1900,13 +2091,13 @@ export default class BlockEditController {
    */
   _handlePaste(e) {
     if (!this._editor || this._composing) return;
-    const { textarea } = this._editor;
+    const { textarea } = /** @type {OpenEditor} */ (this._editor);
     const { selectionStart: start, selectionEnd: end } = textarea;
     if (start === end) return;
     const options = ClipboardLink.urlOptions();
     const url = ClipboardLink.urlFromPasteEvent(e, options);
     if (!url || ClipboardLink.isLinkableUrl(textarea.value.slice(start, end), options.schemes, options.maxLength)) return;
-    const edit = MarkdownTextOps.formatRange(textarea.value, start, end, ClipboardLink.linkOp(url, true), this._formatContext());
+    const edit = MarkdownTextOps.formatRange(textarea.value, start, end, /** @type {import("./InlineRuns.js").InlineOp} */ (ClipboardLink.linkOp(url, true)), this._formatContext());
     if (!edit) return;
     e.preventDefault();
     if (!this._replaceText(edit)) this._handleInput();
@@ -1914,6 +2105,7 @@ export default class BlockEditController {
 
   /**
    * @purity non-pure
+   * @param {boolean} isComposing
    */
   _setComposing(isComposing) {
     this._composing = isComposing;
@@ -1952,7 +2144,7 @@ export default class BlockEditController {
    *   of the measure (before the new height), or null when not asked
    */
   _fitHeight(before = null) {
-    const editor = this._editor;
+    const editor = /** @type {OpenEditor} */ (this._editor);
     const { textarea } = editor;
     const text = textarea.value;
     const prev = editor.fitted;

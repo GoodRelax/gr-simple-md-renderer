@@ -2,6 +2,40 @@ import BlockDiff from "./BlockDiff.js";
 import MarkdownTextOps from "./MarkdownTextOps.js";
 import { trailingRun, trimTrailingRun } from "../textTransforms.js";
 
+/**
+ * @typedef {{type: string, raw: string, separatorAfter: string}} RawBlock
+ * A block before it gets an id.
+ */
+
+/**
+ * @typedef {{id: number, type: string, raw: string, separatorAfter: string}} MarkdownBlock
+ * One block of a model: its id, the marked token type, the raw text and the
+ * blank lines that follow it.
+ */
+
+/**
+ * @typedef {import("marked").Links} BlockLinks
+ * Reference link definitions (marked tokens.links).
+ */
+
+/**
+ * @typedef {(src: string) => import("marked").TokensList} BlockLexer
+ * marked.lexer: the top-level tokens of a text, with links.
+ */
+
+/**
+ * @typedef {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null}} BlockChange
+ * The result of a change of a model.
+ */
+
+/**
+ * @typedef {BlockChange & {keptId: boolean}} TableReplacePlan
+ */
+
+/**
+ * @typedef {BlockChange & {insertedBlockId: number|null, lastInsertedBlockId: number|null}} BlockInsertChange
+ */
+
 // HTML elements that never have an end tag: they do not open a nesting level (INV-41).
 const VOID_ELEMENTS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",
@@ -37,11 +71,12 @@ function tagBalance(raw) {
  * separator after the previous block (or the leading text), and an html token
  * whose tags are not closed is merged with the following tokens until they are.
  * @purity pure
- * @param {object[]} tokens - marked.lexer() output
- * @returns {{leading: string, blocks: {type: string, raw: string, separatorAfter: string}[]}}
+ * @param {import("marked").Token[]} tokens - marked.lexer() output
+ * @returns {{leading: string, blocks: RawBlock[]}}
  */
 function tokensToBlocks(tokens) {
   let leading = "";
+  /** @type {RawBlock[]} */
   const blocks = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
@@ -103,8 +138,8 @@ const GAP_WINDOW_MAX = 4096;
  * @purity pure
  * @param {string} body
  * @param {number} pos
- * @param {(src: string) => object[]} lexer
- * @returns {object|null}
+ * @param {BlockLexer} lexer
+ * @returns {import("marked").Token|null}
  */
 function gapToken(body, pos, lexer) {
   const blank = body.slice(pos, pos + GAP_WINDOW_MAX).indexOf("\n\n");
@@ -124,11 +159,12 @@ function gapToken(body, pos, lexer) {
  * @purity pure
  * @param {string} body
  * @param {number} start
- * @param {object[]} part
- * @param {(src: string) => object[]} lexer
- * @returns {{tokens: object[], pos: number}}
+ * @param {import("marked").TokensList} part
+ * @param {BlockLexer} lexer
+ * @returns {{tokens: import("marked").Token[], pos: number}}
  */
 function alignPart(body, start, part, lexer) {
+  /** @type {import("marked").Token[]} */
   const tokens = [];
   let pos = start;
   for (const token of part) {
@@ -165,11 +201,13 @@ function alignPart(body, start, part, lexer) {
  * label wins in links, as in one parse of the whole body.
  * @purity pure
  * @param {string} body
- * @param {(src: string) => object[]} lexer
- * @returns {{tokens: object[], links: object}|null}
+ * @param {BlockLexer} lexer
+ * @returns {{tokens: import("marked").Token[], links: BlockLinks}|null}
  */
 function lexAligned(body, lexer) {
+  /** @type {import("marked").Token[]} */
   let tokens = [];
+  /** @type {BlockLinks} */
   const links = {};
   let pos = 0;
   while (pos < body.length) {
@@ -191,8 +229,8 @@ function lexAligned(body, lexer) {
  * rewritten (INV-41).
  * @purity pure
  * @param {string} body
- * @param {(src: string) => object[]} lexer
- * @returns {{leading: string, blocks: object[], links: object, isWholeDocument: boolean}}
+ * @param {BlockLexer} lexer
+ * @returns {{leading: string, blocks: RawBlock[], links: BlockLinks, isWholeDocument: boolean}}
  */
 function splitBody(body, lexer) {
   let aligned = null;
@@ -214,11 +252,12 @@ function splitBody(body, lexer) {
  * A deep, frozen copy of the reference definitions: no entry is shared
  * with the lexer's own objects.
  * @purity pure
- * @param {object} links
- * @returns {object}
+ * @param {BlockLinks} links
+ * @returns {BlockLinks}
  */
 function freezeLinks(links) {
   if (links && Object.isFrozen(links)) return links; // a model's own (frozen) copy
+  /** @type {BlockLinks} */
   const copy = {};
   // the lexer's strings may be cut from the whole body (ownString)
   for (const [label, link] of Object.entries(links || {})) {
@@ -231,9 +270,9 @@ function freezeLinks(links) {
  * The frozen links of a model when fresh lexer links say the same, else
  * the fresh ones: the models of the undo record share one value (INV-48).
  * @purity pure
- * @param {object} kept - a model's frozen links
- * @param {object} fresh - marked tokens.links
- * @returns {object}
+ * @param {BlockLinks} kept - a model's frozen links
+ * @param {BlockLinks} fresh - marked tokens.links
+ * @returns {BlockLinks}
  */
 function sameLinks(kept, fresh) {
   const keys = Object.keys(fresh || {});
@@ -257,8 +296,9 @@ const SHORT_STRING = 16;
  * from. A raw cut from a new 1 MB body may be a view on that body, and the
  * undo record keeps 30 models (INV-48): each would keep its own body.
  * @purity pure
- * @param {string} s
- * @returns {string}
+ * @template T
+ * @param {T} s
+ * @returns {T}
  */
 function ownString(s) {
   return typeof s !== "string" || s.length < SHORT_STRING ? s : JSON.parse(JSON.stringify(s));
@@ -273,9 +313,9 @@ export default class MarkdownBlockModel {
   /**
    * @purity pure
    * @param {string} leading - blank lines before the first block
-   * @param {{id: number, type: string, raw: string, separatorAfter: string}[]} blocks
+   * @param {ReadonlyArray<Readonly<MarkdownBlock>>} blocks
    * @param {number} nextBlockId
-   * @param {object} links - reference link definitions (marked tokens.links)
+   * @param {BlockLinks} links - reference link definitions (marked tokens.links)
    * @param {boolean} [isWholeDocument] - the body could not be split (one block)
    */
   constructor(leading, blocks, nextBlockId, links, isWholeDocument = false) {
@@ -293,7 +333,7 @@ export default class MarkdownBlockModel {
    * Build a model from a body, numbering blocks from firstBlockId.
    * @purity pure
    * @param {string} bodyText - LF body
-   * @param {(src: string) => object[]} lexer - marked.lexer
+   * @param {BlockLexer} lexer - marked.lexer
    * @param {number} [firstBlockId=1]
    * @returns {MarkdownBlockModel}
    */
@@ -327,7 +367,7 @@ export default class MarkdownBlockModel {
 
   /**
    * @purity pure
-   * @returns {ReadonlyArray<{id: number, type: string, raw: string, separatorAfter: string}>}
+   * @returns {ReadonlyArray<Readonly<MarkdownBlock>>}
    */
   getBlocks() {
     return this._blocks;
@@ -382,9 +422,9 @@ export default class MarkdownBlockModel {
    * The anchor is the first block (INV-46).
    * @purity pure
    * @param {string} bodyText
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @param {number} maxCells
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null}}
+   * @returns {BlockChange}
    */
   withBody(bodyText, lexer, maxCells) {
     const model = this._relex(bodyText, lexer, maxCells);
@@ -399,9 +439,9 @@ export default class MarkdownBlockModel {
    * @purity pure
    * @param {number} blockId
    * @param {string} newRaw - editor text
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @param {number} maxCells
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null}}
+   * @returns {BlockChange}
    */
   replaceBlock(blockId, newRaw, lexer, maxCells) {
     const index = this.findIndexById(blockId);
@@ -423,9 +463,9 @@ export default class MarkdownBlockModel {
    * @purity pure
    * @param {number} blockId
    * @param {string} newRaw - the table's new text
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @param {number} maxCells
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null, keptId: boolean}}
+   * @returns {TableReplacePlan}
    */
   planTableReplace(blockId, newRaw, lexer, maxCells) {
     const index = this.findIndexById(blockId);
@@ -457,9 +497,9 @@ export default class MarkdownBlockModel {
    * @purity pure
    * @param {number|null} blockId
    * @param {string} raw
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @param {number} maxCells
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null, insertedBlockId: number|null, lastInsertedBlockId: number|null}}
+   * @returns {BlockInsertChange}
    */
   insertAfter(blockId, raw, lexer, maxCells) {
     const index = blockId === null ? -1 : this.findIndexById(blockId);
@@ -479,10 +519,10 @@ export default class MarkdownBlockModel {
    * @purity pure
    * @param {number} offset
    * @param {string} raw
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @param {number} maxCells
    * @param {{anchorOffset?: number, removeBefore?: number}} [options]
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null, insertedBlockId: number|null, lastInsertedBlockId: number|null}}
+   * @returns {BlockInsertChange}
    */
   insertAt(offset, raw, lexer, maxCells, { anchorOffset = undefined, removeBefore = 0 } = {}) {
     const body = this.toBody();
@@ -505,9 +545,9 @@ export default class MarkdownBlockModel {
    * @purity pure
    * @param {number} firstId
    * @param {number} lastId
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @param {number} maxCells
-   * @returns {{model: MarkdownBlockModel, isChanged: boolean, anchorBlockId: number|null}}
+   * @returns {BlockChange}
    */
   removeRange(firstId, lastId, lexer, maxCells) {
     const first = this.findIndexById(firstId);
@@ -581,6 +621,8 @@ export default class MarkdownBlockModel {
    * trailing newlines kept); an empty text removes the block and its
    * separator. start: the block's offset.
    * @purity pure
+   * @param {number} index
+   * @param {string} newRaw
    * @returns {{body: string, start: number}}
    */
   _bodyReplacing(index, newRaw) {
@@ -607,7 +649,7 @@ export default class MarkdownBlockModel {
    * @purity pure
    * @param {number} index - a table block
    * @param {string} newRaw - its editor text
-   * @param {(src: string) => object[]} lexer
+   * @param {BlockLexer} lexer
    * @returns {MarkdownBlockModel|null}
    */
   _localTableModel(index, newRaw, lexer) {
@@ -635,8 +677,8 @@ export default class MarkdownBlockModel {
    * block index (a table) against one new table block, else null.
    * @purity pure
    * @param {number} index
-   * @param {{type: string, raw: string}[]} blocks - the new blocks
-   * @returns {object[]|null}
+   * @param {RawBlock[]} blocks - the new blocks
+   * @returns {MarkdownBlock[]|null}
    */
   _keptTableBlocks(index, blocks) {
     const old = this._blocks;
@@ -657,6 +699,8 @@ export default class MarkdownBlockModel {
   /**
    * Start offset of block i in the body (i may be the block count: end of body).
    * @purity pure
+   * @param {number} i
+   * @returns {number}
    */
   _offsetOf(i) {
     let pos = this._leading.length;
@@ -670,6 +714,8 @@ export default class MarkdownBlockModel {
    * Id of the block whose span (raw + separator) holds the offset; the last
    * block when the offset is at the end; null when there are no blocks.
    * @purity pure
+   * @param {number} offset
+   * @returns {number|null}
    */
   _blockIdAt(offset) {
     if (this._blocks.length === 0) return null;
@@ -685,13 +731,17 @@ export default class MarkdownBlockModel {
   /**
    * New model for bodyText; matched blocks keep their ids, others get new ones.
    * @purity pure
+   * @param {string} bodyText
+   * @param {BlockLexer} lexer
+   * @param {number} maxCells
+   * @returns {MarkdownBlockModel}
    */
   _relex(bodyText, lexer, maxCells) {
     const { leading, blocks, links, isWholeDocument } = splitBody(bodyText, lexer);
     const matches = BlockDiff.diffBlocks(this._blocks, blocks, maxCells);
     const keep = new Map(matches.map((m) => [m.newIndex, this._blocks[m.oldIndex].id]));
     let next = this._nextBlockId;
-    const numbered = blocks.map((b, i) => ({ id: keep.has(i) ? keep.get(i) : next++, ...b }));
+    const numbered = blocks.map((b, i) => ({ id: keep.has(i) ? /** @type {number} */ (keep.get(i)) : next++, ...b }));
     return new MarkdownBlockModel(ownString(leading), this._sharedBlocks(numbered), next, sameLinks(this.links, links), isWholeDocument);
   }
 
@@ -701,8 +751,8 @@ export default class MarkdownBlockModel {
    * any other block is its own string (ownString), so the new body is not
    * kept by it.
    * @purity pure
-   * @param {{id: number, type: string, raw: string, separatorAfter: string}[]} numbered
-   * @returns {object[]}
+   * @param {ReadonlyArray<Readonly<MarkdownBlock>>} numbered
+   * @returns {Readonly<MarkdownBlock>[]}
    */
   _sharedBlocks(numbered) {
     const old = new Map(this._blocks.map((b) => [b.id, b]));

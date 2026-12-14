@@ -15,7 +15,16 @@ const BLOCK_CHARS = 256;
  * @returns {number}
  */
 function commonLength(a, b, limit, atEnd) {
+  /**
+   * @param {string} s
+   * @param {number} from
+   * @param {number} size
+   */
   const blockOf = (s, from, size) => (atEnd ? s.slice(s.length - from - size, s.length - from) : s.slice(from, from + size));
+  /**
+   * @param {string} s
+   * @param {number} i
+   */
   const charOf = (s, i) => (atEnd ? s.charCodeAt(s.length - 1 - i) : s.charCodeAt(i));
   let n = 0;
   let hi = limit; // the common part is at most this long
@@ -55,6 +64,12 @@ export function textChange(before, after) {
 }
 
 /**
+ * @typedef {{at: number, removed: string, inserted: string}} TextChange
+ * @typedef {{change?: TextChange, beforeText?: string, afterText?: string, beforeSel: number[], afterSel: number[]}} HistoryStep
+ * @typedef {{beforeText: string, beforeSel: number[], lastTime: number, changed: boolean|null}} OpenStep
+ */
+
+/**
  * Undo and Redo of the code editor (NE-7, NE-18, NE-26): its own history,
  * not the browser's. A typing step lasts until typing pauses for pauseMs
  * or the caret moves; each whole operation (replace, replace all, indent,
@@ -83,6 +98,7 @@ export default class CodeEditHistory {
     this._limit = options.limit ?? 30;
     this._pauseMs = options.pauseMs ?? 1000;
     this._now = options.now;
+    /** @type {(() => number[])|null} */
     this._readSelection = null; // () => [start, end]: the selection now (the editor's)
     this.reset("", 0, 0);
   }
@@ -115,14 +131,19 @@ export default class CodeEditHistory {
    * @param {number} selEnd
    */
   reset(text, selStart, selEnd) {
+    /** @type {string} */
     this._text = text;
+    /** @type {number[]|null} */
     this._sel = [selStart, selEnd];
     // closed steps: {change, beforeSel, afterSel}, or until settle() /
     // undo() {beforeText, afterText, beforeSel, afterSel}
+    /** @type {HistoryStep[]} */
     this._undo = [];
+    /** @type {HistoryStep[]} */
     this._redo = [];
     // the open typing step: {beforeText, beforeSel, lastTime, changed}
     // (changed: null until settle() compares, then true / false)
+    /** @type {OpenStep|null} */
     this._open = null;
   }
 
@@ -158,7 +179,7 @@ export default class CodeEditHistory {
     this._open.lastTime = now;
     this._open.changed = null;
     this._text = text;
-    this._sel = selStart === null ? null : [selStart, selEnd];
+    this._sel = selStart === null ? null : /** @type {number[]} */ ([selStart, selEnd]);
     this._redo = [];
   }
 
@@ -237,7 +258,7 @@ export default class CodeEditHistory {
     while (step && !this._compact(step)) step = this._undo.pop();
     if (!step) return null;
     this._redo.push(step);
-    const { at, removed, inserted } = step.change;
+    const { at, removed, inserted } = /** @type {TextChange} */ (step.change);
     this._text = this._edit(edit, at, inserted, removed);
     this._sel = step.beforeSel;
     return { text: this._text, selStart: step.beforeSel[0], selEnd: step.beforeSel[1] };
@@ -253,7 +274,7 @@ export default class CodeEditHistory {
     const step = this._redo.pop();
     if (!step) return null;
     this._undo.push(step);
-    const { at, removed, inserted } = step.change;
+    const { at, removed, inserted } = /** @type {TextChange} */ (step.change);
     this._text = this._edit(edit, at, removed, inserted);
     this._sel = step.afterSel;
     return { text: this._text, selStart: step.afterSel[0], selEnd: step.afterSel[1] };
@@ -262,7 +283,7 @@ export default class CodeEditHistory {
   /**
    * One edit of an Undo or Redo: by the editor's edit, or on the text kept.
    * @purity non-pure
-   * @param {Function|null} edit
+   * @param {((at: number, removed: string, inserted: string) => string)|null} edit
    * @param {number} at
    * @param {string} removed
    * @param {string} inserted
@@ -300,13 +321,13 @@ export default class CodeEditHistory {
   /**
    * A closed step as its changed part (done once).
    * @purity non-pure
-   * @param {object} step
+   * @param {HistoryStep} step
    * @returns {boolean} false: the step changed nothing
    */
   _compact(step) {
     if (step.change) return true;
     if (step.beforeText === step.afterText) return false;
-    step.change = textChange(step.beforeText, step.afterText);
+    step.change = textChange(/** @type {string} */ (step.beforeText), /** @type {string} */ (step.afterText));
     delete step.beforeText;
     delete step.afterText;
     return true;

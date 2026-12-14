@@ -5,14 +5,17 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), details > summary, [tabindex]:not([tabindex="-1"])';
 
 // The element to give the focus back to when a modal closes (5.11).
+/** @type {WeakMap<HTMLElement, HTMLElement>} */
 const returnFocus = new WeakMap();
 
 // What a modal calls when it closes, however it closes (a button, Esc, a
 // click outside): the code file dialogs answer "canceled" then (INV-89).
+/** @type {WeakMap<HTMLElement, () => void>} */
 const hideListeners = new WeakMap();
 
 // The open modals, the last one on top. Only the top one takes the keys, so
 // Esc closes More details and leaves the help under it open.
+/** @type {HTMLElement[]} */
 const openModals = [];
 
 export default class ModalController {
@@ -25,7 +28,7 @@ export default class ModalController {
    * Space still work on the modal's buttons.
    * @param {HTMLElement} modal
    * @param {HTMLElement[]} closeTriggers
-   * @param {Function|null} [onHide] - called each time the open modal is hidden
+   * @param {(() => void)|null} [onHide] - called each time the open modal is hidden
    * @returns {() => void} removes the key listener
    * @purity non-pure
    */
@@ -37,10 +40,13 @@ export default class ModalController {
     });
     /** @purity non-pure */
     modal.addEventListener("click", (event) => {
-      if (!event.target.closest(".modal-content"))
+      if (!/** @type {Element} */ (event.target).closest(".modal-content"))
         ModalController.hide(modal);
     });
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {KeyboardEvent} event
+     */
     const onKeydown = (event) => {
       if (!ModalController.isOpen(modal) || openModals.at(-1) !== modal) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -64,7 +70,7 @@ export default class ModalController {
    * @purity semi-pure-immutable
    */
   static focusables(modal) {
-    return [...modal.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest("[hidden]"));
+    return /** @type {HTMLElement[]} */ ([...modal.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest("[hidden]")));
   }
 
   /**
@@ -77,7 +83,7 @@ export default class ModalController {
   static moveFocus(modal, step) {
     const list = ModalController.focusables(modal);
     if (list.length === 0) return;
-    const at = list.indexOf(document.activeElement);
+    const at = list.indexOf(/** @type {HTMLElement} */ (document.activeElement));
     const next = at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
     list[next].focus();
   }
@@ -96,15 +102,15 @@ export default class ModalController {
    * language), else to the close button. On hide the focus goes back to
    * opener (default: what had the focus).
    * @param {HTMLElement} modal
-   * @param {HTMLElement} [opener]
+   * @param {Element|null} [opener]
    * @purity non-pure
    */
   static show(modal, opener = document.activeElement) {
-    if (opener && opener !== document.body) returnFocus.set(modal, opener);
+    if (opener && opener !== document.body) returnFocus.set(modal, /** @type {HTMLElement} */ (opener));
     modal.style.display = "block";
     if (!openModals.includes(modal)) openModals.push(modal);
-    const target =
-      modal.querySelector('[aria-pressed="true"]:not([hidden])') ?? modal.querySelector(".close-btn");
+    const target = /** @type {HTMLElement|null} */ (
+      modal.querySelector('[aria-pressed="true"]:not([hidden])') ?? modal.querySelector(".close-btn"));
     target?.focus();
   }
 
@@ -126,7 +132,7 @@ export default class ModalController {
     const focusInside = active === null || active === document.body || modal.contains(active);
     if (focusInside) {
       if (opener && opener.isConnected) opener.focus();
-      else if (modal.contains(active)) active.blur();
+      else if (modal.contains(active)) /** @type {HTMLElement} */ (active).blur();
     }
     if (wasOpen) hideListeners.get(modal)?.();
   }

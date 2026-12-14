@@ -9,6 +9,7 @@ export const CHUNK_CLASS = "code-edit-chunk";
 export const TOKENS_ATTRIBUTE = "data-tokens";
 
 // Why: a CSS highlight paints one color, so the classes that share a color share a group
+/** @type {[string, string[]][]} */
 export const COLOR_GROUPS = [
   ["keyword", ["hljs-doctag", "hljs-keyword", "hljs-template-tag", "hljs-template-variable", "hljs-type", "language_"]],
   ["title", ["hljs-title"]],
@@ -109,6 +110,7 @@ export function editedTokens(tokens, at, removed, inserted) {
  * @returns {number[][][]} the tokens of each line
  */
 export function tokensByLine(tokens, starts, ends) {
+  /** @type {number[][][]} */
   const lines = starts.map(() => []);
   let lineIndex = 0;
   for (const [group, start, end] of tokens) {
@@ -154,7 +156,7 @@ function graphemeReadStart(text, from, floor) {
   let at = from;
   if (at > floor && isLowSurrogate(text.charCodeAt(at))) at--;
   while (at - 2 >= floor) {
-    const before = text.codePointAt(at - 2);
+    const before = /** @type {number} */ (text.codePointAt(at - 2));
     if (before < REGIONAL_INDICATOR_FIRST || before > REGIONAL_INDICATOR_LAST) break;
     at -= 2;
   }
@@ -189,9 +191,9 @@ function chunkEnd(text, start, end, graphemes) {
  */
 function colorGroup(classes) {
   const names = classes.split(" ");
-  if (names.includes("language_")) return GROUP_OF_CLASS.get("language_");
+  if (names.includes("language_")) return /** @type {number} */ (GROUP_OF_CLASS.get("language_"));
   const known = names.find((name) => GROUP_OF_CLASS.has(name));
-  return known === undefined ? null : GROUP_OF_CLASS.get(known);
+  return known === undefined ? null : /** @type {number} */ (GROUP_OF_CLASS.get(known));
 }
 
 /**
@@ -207,7 +209,7 @@ function textRuns(html) {
     if (match.index > at) runs.push({ part: html.slice(at, match.index), group: innermostGroup(openGroups) });
     at = match.index + match[0].length;
     if (match[1] !== undefined) openGroups.push(colorGroup(match[1]));
-    else if (match[2] !== undefined) runs.push({ part: ENTITIES[match[2]], group: innermostGroup(openGroups) });
+    else if (match[2] !== undefined) runs.push({ part: ENTITIES[/** @type {keyof typeof ENTITIES} */ (match[2])], group: innermostGroup(openGroups) });
     else openGroups.pop();
   }
   if (at < html.length) runs.push({ part: html.slice(at), group: innermostGroup(openGroups) });
@@ -222,6 +224,7 @@ function textRuns(html) {
  */
 export function lineTokens(html) {
   const runs = textRuns(html);
+  /** @type {number[][]} */
   const tokens = [];
   let length = 0;
   for (const { part, group } of runs) {

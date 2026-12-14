@@ -219,11 +219,12 @@ function endsLineAt(text, i) {
  */
 function encodeWithTable(text, table) {
   const out = new Uint8Array(text.length * 2);
+  /** @type {number[]} */
   const unencodableLines = [];
   let n = 0;
   let line = 1;
   for (let i = 0; i < text.length; i++) {
-    const cp = text.codePointAt(i);
+    const cp = /** @type {number} */ (text.codePointAt(i));
     if (cp > 0xffff) i++;
     else if (endsLineAt(text, i)) line++;
     const code = table.get(cp);
@@ -246,6 +247,7 @@ function encodeWithTable(text, table) {
  * @returns {number[]}
  */
 function loneSurrogateLines(text) {
+  /** @type {number[]} */
   const lines = [];
   let line = 1;
   for (let i = 0; i < text.length; i++) {
@@ -400,7 +402,7 @@ function majorityEnding(endings) {
  * @purity pure
  * @param {string} lfText
  * @param {"\r\n"|"\n"|"\r"|"keep"} mode
- * @param {{lines: string[], endings: string[]}} [original] - for "keep"
+ * @param {{lines: string[], endings: string[]}} original - for "keep"
  * @returns {string}
  */
 export function applyLineEndings(lfText, mode, original) {

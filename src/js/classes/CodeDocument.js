@@ -164,7 +164,7 @@ export default class CodeDocument {
    */
   withSaved(savedText, fileName, lastModified, encoding, fileBytes, diskBytes = null) {
     const changed = encoding !== this.encoding;
-    const written = this.lineEndingMode === "keep" ? applyLineEndings(savedText, "keep", this.original) : null;
+    const written = this.lineEndingMode === "keep" ? applyLineEndings(savedText, "keep", /** @type {{lines: string[], endings: string[]}} */ (this.original)) : null;
     return new CodeDocument({
       ...this,
       fileName,
@@ -190,7 +190,7 @@ export default class CodeDocument {
    * @returns {{bytes: Uint8Array, unencodableLines: number[]}}
    */
   toBytes(text, encoding) {
-    const final = applyLineEndings(text, this.lineEndingMode, this.original);
+    const final = applyLineEndings(text, this.lineEndingMode, /** @type {{lines: string[], endings: string[]}} */ (this.original));
     return encodeText(final, encoding, encoding === this.encoding ? this.bom : false);
   }
 }

@@ -30,8 +30,8 @@ function readTokens(chunk) {
 function isContinuedInNextChunk(chunk, group, at, length) {
   if (at !== length) return false;
   const next = chunk.nextSibling;
-  if (next?.nodeType !== Node.ELEMENT_NODE || !next.classList.contains(CHUNK_CLASS)) return false;
-  const [firstToken] = readTokens(next);
+  if (next?.nodeType !== Node.ELEMENT_NODE || !/** @type {Element} */ (next).classList.contains(CHUNK_CLASS)) return false;
+  const [firstToken] = readTokens(/** @type {Element} */ (next));
   return firstToken !== undefined && firstToken[0] === group && firstToken[1] === 0;
 }
 
@@ -42,16 +42,17 @@ function isContinuedInNextChunk(chunk, group, at, length) {
  * @returns {{chunk: Element, lineIndex: number, chunkIndex: number}[]}
  */
 function readChunksByLine(elements) {
+  /** @type {{chunk: Element, lineIndex: number, chunkIndex: number}[]} */
   const places = [];
   let lineIndex = 0;
   let chunkIndex = 0;
   for (const block of elements) {
     for (const node of block.childNodes) {
-      if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains(CHUNK_CLASS)) {
-        places.push({ chunk: node, lineIndex, chunkIndex: chunkIndex++ });
+      if (node.nodeType === Node.ELEMENT_NODE && /** @type {Element} */ (node).classList.contains(CHUNK_CLASS)) {
+        places.push({ chunk: /** @type {Element} */ (node), lineIndex, chunkIndex: chunkIndex++ });
         continue;
       }
-      const feeds = lineFeedsIn(node.textContent);
+      const feeds = lineFeedsIn(/** @type {string} */ (node.textContent));
       if (feeds === 0) continue;
       lineIndex += feeds;
       chunkIndex = 0;
@@ -89,7 +90,7 @@ function writeTokens(chunk, tokens) {
  * @param {Element} chunk
  */
 function cutAtLineFeeds(chunk) {
-  const node = chunk.firstChild;
+  const node = /** @type {Text|null} */ (chunk.firstChild);
   if (!node || !node.data.includes("\n")) return;
   const texts = node.data.split("\n");
   const starts = [];
@@ -217,7 +218,7 @@ export default class LongLineColors {
    */
   _color(chunk) {
     if (this._coloredChunks.has(chunk)) return;
-    const node = chunk.firstChild;
+    const node = /** @type {Text|null} */ (chunk.firstChild);
     if (!node) return;
     const ranges = [];
     for (const [group, start, end] of readTokens(chunk)) {

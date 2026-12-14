@@ -13,6 +13,7 @@ const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-line
 
 // Icons as the palette's (spec 5.15.3): inlined in each button, no <use>
 // (a user-written id in the preview must not change them).
+/** @type {Record<string, string>} */
 const ICONS = {
   delete: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>`,
   cut: `<svg viewBox="0 0 24 24" ${STROKE}><circle cx="6.5" cy="17.5" r="3"/><circle cx="17.5" cy="17.5" r="3"/><path d="M8.6 15.4L19 3.5M15.4 15.4L5 3.5"/></svg>`,
@@ -27,6 +28,30 @@ const KINDS = ["delete", "cut", "copy"];
 const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-gap";
 
 /**
+ * @typedef {{kind: "blockRange", firstId: number, lastId: number}} BlockRange
+ * The top-level blocks a selection touches, by id.
+ */
+
+/**
+ * @typedef {{node: Node, offset: number}} SelectionPoint
+ * One end of a selection.
+ */
+
+/**
+ * @typedef {{wrappers: ReadonlyArray<HTMLElement>, first: number, last: number}} RangeIndices
+ * A range as indices into the renderer's list of block wrappers.
+ */
+
+/**
+ * @typedef {RangeIndices & {end: SelectionPoint|null}} FoundRange
+ * A range found from the selection, with the end point the bar goes under.
+ */
+
+/**
+ * @typedef {{canSelect: () => boolean, isPaletteNode: (node: Node) => boolean, onRangeChanged: (range: BlockRange|null) => void, onActionRequested: (kind: string, range: BlockRange) => void}} BlockRangeHost
+ */
+
+/**
  * The node holds something a reader sees: text that is not only white
  * space, or an element (not a table's tab, which is a control).
  * @purity semi-pure-mutable
@@ -35,7 +60,7 @@ const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-ga
  * @returns {boolean}
  */
 function hasContent(node, isTab) {
-  if (node.nodeType === Node.TEXT_NODE) return node.data.trim() !== "";
+  if (node.nodeType === Node.TEXT_NODE) return /** @type {Text} */ (node).data.trim() !== "";
   return node.nodeType === Node.ELEMENT_NODE && !isTab(node);
 }
 
@@ -53,14 +78,14 @@ function hasContent(node, isTab) {
  */
 function isAtEdge(wrapper, container, offset, after, isTab) {
   if (container.nodeType === Node.TEXT_NODE) {
-    const part = after ? container.data.slice(offset) : container.data.slice(0, offset);
+    const part = after ? /** @type {Text} */ (container).data.slice(offset) : /** @type {Text} */ (container).data.slice(0, offset);
     if (part.trim() !== "") return false;
   } else {
     const children = [...container.childNodes];
     const part = after ? children.slice(offset) : children.slice(0, offset);
     if (part.some((child) => hasContent(child, isTab))) return false;
   }
-  for (let node = container; node && node !== wrapper; node = node.parentNode) {
+  for (let node = /** @type {Node|null} */ (container); node && node !== wrapper; node = /** @type {Node|null} */ (node.parentNode)) {
     for (let s = after ? node.nextSibling : node.previousSibling; s; s = after ? s.nextSibling : s.previousSibling) {
       if (hasContent(s, isTab)) return false;
     }
@@ -109,8 +134,8 @@ function isAtEdge(wrapper, container, offset, after, isTab) {
 export default class BlockRangeSelection {
   /**
    * @param {HTMLElement} preview
-   * @param {MarkdownRenderer} blockLocator
-   * @param {object} host
+   * @param {import("./MarkdownRenderer.js").default} blockLocator
+   * @param {BlockRangeHost} host
    * @param {{isApple?: boolean, requestFrame?: (fn: () => void) => void}} [options]
    * @purity non-pure
    */
@@ -122,16 +147,26 @@ export default class BlockRangeSelection {
     this._modifier = options.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
     this._enabled = false;
     this._scheduled = false;
+    /** @type {BlockRange|null} */
     this._range = null; // the range update() last showed: {kind: "blockRange", firstId, lastId} or null
+    /** @type {{wrappers: ReadonlyArray<HTMLElement>, first: number, last: number}|null} */
     this._marked = null; // {wrappers, first, last}: the wrappers with the frame
+    /** @type {HTMLElement|null} */
     this._bar = null; // the element, made on first use
+    /** @type {Record<string, HTMLButtonElement>|null} */
     this._buttons = null; // kind -> button
+    /** @type {{button: HTMLButtonElement, kind: string, range: BlockRange}|null} */
     this._press = null; // { button, kind, range } of a press on the bar
+    /** @type {number|null} */
     this._copiedTimer = null;
     this._isPointerHeld = false; // a mouse drag is making the selection: no bar yet
+    /** @type {{x: number, y: number, isDrag: boolean}|null} */
     this._mousePress = null; // {x, y, isDrag}: a main-button mouse press in the preview, until its mouseup
     this._onChange = () => this._schedule();
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerDown = (e) => {
       this._mousePress = null; // any press ends the last one, whose mouseup may never have come (L1)
       if (e.pointerType !== "mouse" || e.button !== 0 || this.isBarNode(e.target)) return;
@@ -141,7 +176,10 @@ export default class BlockRangeSelection {
     };
     // INV-74 (2), owner ruling S1: no Edge mini menu after a drag that selected in the preview.
     // editModeIdle is read at the release: the press may have closed an open editor (INV-30).
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {MouseEvent} e
+     */
     this._onMouseUp = (e) => {
       const press = this._mousePress;
       this._mousePress = null;
@@ -155,20 +193,37 @@ export default class BlockRangeSelection {
       this._schedule();
     };
     // a release outside the window may never arrive: a move with no button held ends the drag too
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerMove = (e) => {
       if (this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0) this._onPointerUp();
       if (this._mousePress && e.pointerType === "mouse" && this._isDragFrom(this._mousePress, e)) this._mousePress.isDrag = true;
     };
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onBarPress = (e) => this._handleBarPress(e);
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onBarRelease = (e) => this._handleBarRelease(e);
     /** @purity non-pure */
     this._onBarCancel = () => {
       this._press = null;
     };
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {Event} e
+     */
     this._keepSelection = (e) => e.preventDefault(); // a press on the bar keeps the selection and the focus
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {WheelEvent} e
+     */
     this._onBarWheel = (e) => forwardWheel(e, this.preview); // the bar is on the body: the turn goes to the preview
   }
 
@@ -178,7 +233,7 @@ export default class BlockRangeSelection {
    * The range the selection makes now, read again, or null (none, edit
    * mode off or busy, or the focus in a text entry). Shows nothing.
    * @purity semi-pure-mutable
-   * @returns {{kind: "blockRange", firstId: number, lastId: number}|null}
+   * @returns {BlockRange|null}
    */
   readRange() {
     const found = this._findRange();
@@ -197,7 +252,7 @@ export default class BlockRangeSelection {
   /**
    * The node is the bar (or inside it).
    * @purity semi-pure-mutable
-   * @param {Node|null} node
+   * @param {EventTarget|null} node
    * @returns {boolean}
    */
   isBarNode(node) {
@@ -209,7 +264,7 @@ export default class BlockRangeSelection {
    * or null. The one test of "some text is selected in the preview" (the
    * range and the release of a drag use it).
    * @purity semi-pure-mutable
-   * @returns {{start: {node: Node, offset: number}, end: {node: Node, offset: number}}|null}
+   * @returns {{start: SelectionPoint, end: SelectionPoint}|null}
    */
   _previewSelection() {
     const selection = window.getSelection();
@@ -240,7 +295,7 @@ export default class BlockRangeSelection {
   /**
    * The selection as block indices, or null when it makes no range.
    * @purity semi-pure-mutable
-   * @returns {{wrappers: HTMLElement[], first: number, last: number, end: {node: Node, offset: number}|null}|null}
+   * @returns {FoundRange|null}
    */
   _findRange() {
     if (!this._enabled || !this.host.canSelect() || isTypingTarget(document.activeElement)) return null;
@@ -266,14 +321,14 @@ export default class BlockRangeSelection {
   /**
    * The ids of a found range.
    * @purity semi-pure-mutable
-   * @param {{wrappers: HTMLElement[], first: number, last: number}} found
-   * @returns {{kind: "blockRange", firstId: number, lastId: number}}
+   * @param {RangeIndices} found
+   * @returns {BlockRange}
    */
   _readRangeIds(found) {
     return {
       kind: "blockRange",
-      firstId: this.blockLocator.findBlockIdAt(found.wrappers[found.first]),
-      lastId: this.blockLocator.findBlockIdAt(found.wrappers[found.last]),
+      firstId: /** @type {number} */ (this.blockLocator.findBlockIdAt(found.wrappers[found.first])),
+      lastId: /** @type {number} */ (this.blockLocator.findBlockIdAt(found.wrappers[found.last])),
     };
   }
 
@@ -285,7 +340,7 @@ export default class BlockRangeSelection {
    * @returns {boolean}
    */
   _isExcludedEnd(node) {
-    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    const el = /** @type {HTMLElement|null} */ (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
     if (!el) return false;
     if (this.isBarNode(el) || this.host.isPaletteNode(el)) return true;
     return el.isContentEditable === true || el.closest(ENTRY_SELECTOR) !== null;
@@ -296,8 +351,8 @@ export default class BlockRangeSelection {
    * forward and the end backward when it is not in a block, or at the very
    * end (start) of a block (U2: inward); rounded tells that it moved.
    * @purity semi-pure-mutable
-   * @param {HTMLElement[]} wrappers
-   * @param {{node: Node, offset: number}} point
+   * @param {ReadonlyArray<HTMLElement>} wrappers
+   * @param {SelectionPoint} point
    * @param {boolean} isStart
    * @returns {{index: number, rounded: boolean}}
    */
@@ -307,10 +362,14 @@ export default class BlockRangeSelection {
       const child = isStart ? preview.childNodes[point.offset] : preview.childNodes[point.offset - 1];
       return { index: this._findNearestWrapper(wrappers, child ?? null, isStart), rounded: true };
     }
-    let child = point.node;
-    while (child.parentNode !== preview) child = child.parentNode;
+    let child = /** @type {HTMLElement} */ (point.node);
+    while (child.parentNode !== preview) child = /** @type {HTMLElement} */ (child.parentNode);
     const index = wrappers.indexOf(child);
     if (index < 0) return { index: this._findNearestWrapper(wrappers, child, isStart), rounded: true };
+    /**
+     * @purity semi-pure-mutable
+     * @param {Node} node
+     */
     const isTab = (node) => this.blockLocator.isTableTab(node);
     if (isAtEdge(child, point.node, point.offset, isStart, isTab)) return { index: isStart ? index + 1 : index - 1, rounded: true };
     return { index, rounded: false };
@@ -321,7 +380,7 @@ export default class BlockRangeSelection {
    * last at or before it (backward), by a binary search over the wrappers
    * in their order. null child: the end (forward: none) or nothing before.
    * @purity semi-pure-mutable
-   * @param {HTMLElement[]} wrappers
+   * @param {ReadonlyArray<HTMLElement>} wrappers
    * @param {Node|null} child
    * @param {boolean} forward
    * @returns {number} an index; wrappers.length or -1 when there is none
@@ -346,13 +405,16 @@ export default class BlockRangeSelection {
    * screen above and below the viewport (by a binary search over their
    * boxes, in order). Without layout (every box at 0), all of them.
    * @purity semi-pure-mutable
-   * @param {{wrappers: HTMLElement[], first: number, last: number}} found
+   * @param {RangeIndices} found
    * @returns {{first: number, last: number}}
    */
   _findFramedPart(found) {
     const { wrappers } = found;
     const reach = window.innerHeight;
-    /** @purity semi-pure-mutable */
+    /**
+     * @purity semi-pure-mutable
+     * @param {(box: DOMRect) => boolean} test
+     */
     const findFirstWhere = (test) => {
       let lo = found.first;
       let hi = found.last + 1;
@@ -373,7 +435,7 @@ export default class BlockRangeSelection {
    * end was moved to a block edge (or has no box), the bottom of the last
    * block in the range.
    * @purity semi-pure-mutable
-   * @param {{node: Node, offset: number}|null} end
+   * @param {SelectionPoint|null} end
    * @param {HTMLElement} lastWrapper
    * @returns {{x: number, top: number, bottom: number}}
    */
@@ -387,7 +449,7 @@ export default class BlockRangeSelection {
   /**
    * The box of the line at a selection point, or null (no layout, or no box).
    * @purity semi-pure-mutable
-   * @param {{node: Node, offset: number}} point
+   * @param {SelectionPoint} point
    * @returns {DOMRect|null}
    */
   _measurePointRect(point) {
@@ -414,7 +476,7 @@ export default class BlockRangeSelection {
    */
   _findKindAt(node) {
     if (!(node instanceof Node)) return null;
-    return KINDS.find((kind) => this._buttons[kind].contains(node)) ?? null;
+    return KINDS.find((kind) => /** @type {Record<string, HTMLButtonElement>} */ (this._buttons)[kind].contains(node)) ?? null;
   }
 
   // ---- Commands (non-pure) ----
@@ -492,8 +554,8 @@ export default class BlockRangeSelection {
    * @purity non-pure
    */
   showCopied() {
-    const button = this._barElement() && this._buttons.copy;
-    clearTimeout(this._copiedTimer);
+    const button = this._barElement() && /** @type {Record<string, HTMLButtonElement>} */ (this._buttons).copy;
+    clearTimeout(/** @type {number|undefined} */ (this._copiedTimer));
     button.innerHTML = ICONS.check; // static markup from ICONS only
     button.classList.add("is-copied");
     /** @purity non-pure */
@@ -521,7 +583,7 @@ export default class BlockRangeSelection {
    * when the range changed. The layout is read (the bar's place, the
    * framed part) before any class changes.
    * @purity non-pure
-   * @param {{wrappers: HTMLElement[], first: number, last: number, end: object|null}|null} found
+   * @param {FoundRange|null} found
    */
   _apply(found) {
     // while the mouse still drags, the bar would come under it and stop the selection
@@ -539,14 +601,18 @@ export default class BlockRangeSelection {
    * the wrappers that come or go change (a drag grows the range a little
    * each frame, a scroll moves the framed part).
    * @purity non-pure
-   * @param {{wrappers: HTMLElement[], first: number, last: number}|null} next
+   * @param {RangeIndices|null} next
    */
   _mark(next) {
     const old = this._marked;
     if (old && next && old.wrappers === next.wrappers && old.first === next.first && old.last === next.last) return;
     const isSameList = old !== null && next !== null && old.wrappers === next.wrappers;
-    /** @purity pure */
-    const isIn = (part, i) => isSameList && i >= part.first && i <= part.last;
+    /**
+     * @purity pure
+     * @param {{first: number, last: number}|null} part
+     * @param {number} i
+     */
+    const isIn = (part, i) => isSameList && i >= /** @type {{first: number, last: number}} */ (part).first && i <= /** @type {{first: number, last: number}} */ (part).last;
     if (old) for (let i = old.first; i <= old.last; i++) if (!isIn(next, i)) old.wrappers[i].classList.remove(RANGE_CLASS);
     if (next) for (let i = next.first; i <= next.last; i++) if (!isIn(old, i)) next.wrappers[i].classList.add(RANGE_CLASS);
     this._marked = next;
@@ -556,7 +622,7 @@ export default class BlockRangeSelection {
    * The bar under the selection's last line, else above it, always inside
    * the viewport (D10, U4; floatingPlacement.placementNearLine).
    * @purity non-pure
-   * @param {{end: {node: Node, offset: number}|null}} found
+   * @param {{end: SelectionPoint|null}} found
    * @param {HTMLElement} lastWrapper
    */
   _showBar(found, lastWrapper) {
@@ -579,6 +645,7 @@ export default class BlockRangeSelection {
 
   /**
    * @purity non-pure
+   * @returns {HTMLElement}
    */
   _barElement() {
     if (this._bar) return this._bar;
@@ -587,6 +654,7 @@ export default class BlockRangeSelection {
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", RANGE_MESSAGES.bar);
     bar.hidden = true;
+    /** @type {Record<string, string>} */
     const labels = { delete: RANGE_MESSAGES.delete, cut: RANGE_MESSAGES.cut(this._modifier), copy: RANGE_MESSAGES.copy(this._modifier) };
     this._buttons = {};
     for (const kind of KINDS) {
@@ -622,7 +690,7 @@ export default class BlockRangeSelection {
     e.preventDefault();
     const kind = this._findKindAt(e.target);
     const range = kind && e.button === 0 ? this.readRange() : null;
-    this._press = range ? { kind, button: this._buttons[kind], range } : null;
+    this._press = range ? { kind: /** @type {string} */ (kind), button: /** @type {Record<string, HTMLButtonElement>} */ (this._buttons)[/** @type {string} */ (kind)], range } : null;
   }
 
   /**

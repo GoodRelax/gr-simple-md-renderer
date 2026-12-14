@@ -27,16 +27,35 @@ import {
 import { DATA_ID_PREFIX } from "./libraryNames.js";
 
 /**
+ * Spec: INV-81 (4). The last drop or paste made before the core ran.
+ * @typedef {{kind: "drop", file: File, handlePromise: Promise<FileSystemHandle|null>|null, launchPath?: string|null}|{kind: "paste", text: string}} EarlyInput
+ */
+
+/**
+ * Spec: INV-81 (4). The global window.__grsmdBoot.
+ * @typedef {object} GrsmdBoot
+ * @property {Set<string>} arrived - the libraries whose data block is all in
+ * @property {Map<string, Element>} data - name to its data block
+ * @property {Map<string, import("./libraryNames.js").Library>} provided - name to the library its script handed over
+ * @property {Record<string, unknown>} shared - what the core lends the libraries
+ * @property {((name: string) => void)|null} onArrive
+ * @property {EarlyInput|null} early
+ * @property {(name: string, data: Element|null) => void} arrive
+ * @property {(name: string, library: import("./libraryNames.js").Library) => void} provide
+ * @property {() => EarlyInput|null} takeEarlyInput
+ */
+
+/**
  * Whether an element is the data block of the library: a parser-made
  * <script type="text/plain"> with the library's id. The note that calls
  * arrive() comes right after it in the file.
  * @purity semi-pure-immutable
  * @param {Element|null} data
  * @param {string} name
- * @returns {boolean}
+ * @returns {data is HTMLScriptElement}
  */
 function isDataBlock(data, name) {
-  return data?.tagName === "SCRIPT" && data.type === "text/plain" && data.id === `${DATA_ID_PREFIX}${name}`;
+  return data?.tagName === "SCRIPT" && /** @type {HTMLScriptElement} */ (data).type === "text/plain" && data.id === `${DATA_ID_PREFIX}${name}`;
 }
 
 /**
@@ -63,6 +82,7 @@ function nearestScript(element) {
  */
 export function installBoot(win) {
   const doc = win.document;
+  /** @type {GrsmdBoot} */
   const boot = {
     arrived: new Set(),
     data: new Map(), // name -> its data block (by reference: a document's id never stands in, INV-81 (5))
@@ -84,7 +104,7 @@ export function installBoot(win) {
     },
     /**
      * @param {string} name
-     * @param {object} library
+     * @param {import("./libraryNames.js").Library} library
      * @purity non-pure
      */
     provide(name, library) {
@@ -92,7 +112,7 @@ export function installBoot(win) {
     },
     /**
      * The core runs: the listeners here go, and the last input is handed over.
-     * @returns {{kind: "drop", file: File, handlePromise: Promise|null, launchPath?: string|null}|{kind: "paste", text: string}|null}
+     * @returns {EarlyInput|null}
      * @purity non-pure
      */
     takeEarlyInput() {
@@ -130,7 +150,7 @@ export function installBoot(win) {
    * @purity non-pure
    */
   function onPaste(e) {
-    const editor = doc.getElementById("editor");
+    const editor = /** @type {HTMLTextAreaElement|null} */ (doc.getElementById("editor"));
     if (isOtherField(e.target, editor)) return;
     const text = e.clipboardData?.getData("text/plain") ?? "";
     if (!pasteStartsDocument(editor?.value ?? "", text)) return;
@@ -151,7 +171,7 @@ export function installBoot(win) {
  * that cannot be read leaves no early input and one console warning.
  * @purity non-pure
  * @param {Window} win
- * @param {{early: object|null}} boot
+ * @param {{early: EarlyInput|null}} boot
  */
 function takeLaunchBlock(win, boot) {
   const doc = win.document;

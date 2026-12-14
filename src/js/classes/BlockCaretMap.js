@@ -103,11 +103,11 @@ export default class BlockCaretMap {
     if (!found) return null;
     const afterSpace = last < 0 || isSpace(last);
     // the character measured is in the caret's own text node when it can be
-    const data = caret.node.data;
+    const data = /** @type {Text} */ (caret.node).data;
     let at = -1;
     if (!afterSpace && caret.offset > 0) at = caret.offset - 1;
     else for (let i = caret.offset; i < data.length && at < 0; i++) if (!isSpace(data.charCodeAt(i))) at = i;
-    const lineOffset = at >= 0 ? BlockCaretMap._charTop(element, caret.node, at) : BlockCaretMap.lineOffsetOf(element, count, afterSpace);
+    const lineOffset = at >= 0 ? BlockCaretMap._charTop(element, /** @type {Text} */ (caret.node), at) : BlockCaretMap.lineOffsetOf(element, count, afterSpace);
     if (lineOffset === null) return null;
     return { count, afterSpace, lineOffset, index, text: nodes.map((node) => node.data).join("") };
   }
@@ -256,7 +256,9 @@ export default class BlockCaretMap {
    */
   static _measureCopy(style, before, markText, after) {
     const copy = document.createElement("div");
-    for (const prop of MIRROR_PROPS) copy.style[prop] = style[prop];
+    for (const prop of MIRROR_PROPS)
+      /** @type {Record<string, string>} */ (/** @type {unknown} */ (copy.style))[prop] =
+        /** @type {Record<string, string>} */ (/** @type {unknown} */ (style))[prop];
     Object.assign(copy.style, {
       position: "absolute",
       visibility: "hidden",
@@ -293,18 +295,25 @@ export default class BlockCaretMap {
     // elements are visited too, so that a skipped one skips its whole
     // subtree (one check per element, not one per text node)
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      /** @purity semi-pure-mutable */
+      /**
+       * @purity semi-pure-mutable
+       * @param {Node} node
+       * @returns {number}
+       */
       acceptNode: (node) => {
         if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-        return node.matches(SKIP_SELECTOR) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+        return /** @type {Element} */ (node).matches(SKIP_SELECTOR) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
       },
     });
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(/** @type {Text} */ (node));
     return nodes;
   }
 
   /**
    * @purity semi-pure-mutable
+   * @param {Element} element
+   * @param {Text} node
+   * @param {number} index
    * @returns {number|null} the top of one character, from the block's top
    */
   static _charTop(element, node, index) {

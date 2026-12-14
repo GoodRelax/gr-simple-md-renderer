@@ -12,6 +12,12 @@ const SCROLL_SEARCH_MAX_PX = 32;
 const USER_ACTS = ["wheel", "touchmove", "keydown", "pointerdown"];
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
+/**
+ * @typedef {{offsetTop: number}} ScrollAnchor
+ * @typedef {{element: Element, anchor: ScrollAnchor}} ReadingPlace
+ * @typedef {{moving: boolean, place: ReadingPlace|null}} ScrollWatch
+ */
+
 export default class ScrollMemento {
   /**
    * @param {HTMLElement} container
@@ -23,6 +29,7 @@ export default class ScrollMemento {
       "(any-pointer: coarse)",
     ).matches;
     // the watch of a full render (INV-78): {moving, place}, or null: none
+    /** @type {ScrollWatch|null} */
     this._watch = null;
   }
 
@@ -76,7 +83,10 @@ export default class ScrollMemento {
    */
   noteScrolls() {
     let last = this.save();
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {Event} e
+     */
     const onScroll = (e) => {
       if (e.target === this.container || e.target === document) last = this.save();
     };
@@ -113,16 +123,23 @@ export default class ScrollMemento {
    * the capture phase, before any handler can stop them. place() is the last
    * place noted, or null: the user has not moved the view. stop() removes
    * the listeners.
-   * @returns {{place: () => object|null, stop: () => void}}
+   * @returns {{place: () => ReadingPlace|null, stop: () => void}}
    * @purity non-pure
    */
   watchUserMoves() {
+    /** @type {ScrollWatch} */
     const watch = { moving: false, place: null };
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {Event} e
+     */
     const onAct = (e) => {
       if (this._isMove(e)) watch.moving = true;
     };
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {Event} e
+     */
     const onScroll = (e) => {
       if (watch.moving && (e.target === this.container || e.target === document)) watch.place = this.captureReadingAnchor();
     };
@@ -148,8 +165,8 @@ export default class ScrollMemento {
    * @purity semi-pure-mutable
    */
   _isMove(e) {
-    if (e.type === "keydown") return MOVE_KEYS.has(e.key) && !isTypingTarget(e.target);
-    if (e.type === "pointerdown") return this.isScrollbarPress(e);
+    if (e.type === "keydown") return MOVE_KEYS.has(/** @type {KeyboardEvent} */ (e).key) && !isTypingTarget(/** @type {Element|null} */ (e.target));
+    if (e.type === "pointerdown") return this.isScrollbarPress(/** @type {PointerEvent} */ (e));
     return true;
   }
 
@@ -161,7 +178,7 @@ export default class ScrollMemento {
    * @purity semi-pure-mutable
    */
   isScrollbarPress(e) {
-    const el = e.target;
+    const el = /** @type {HTMLElement} */ (e.target);
     if (el !== this.container && el !== document.documentElement) return false;
     return (el.clientWidth > 0 && e.offsetX > el.clientWidth) || (el.clientHeight > 0 && e.offsetY > el.clientHeight);
   }
@@ -198,7 +215,7 @@ export default class ScrollMemento {
    * so is a block that edit mode alone shows (.md-block-hidden,
    * .md-block-empty): it is not there on the other side of the change.
    * null when no child can be the place.
-   * @returns {{element: Element, anchor: {offsetTop: number}}|null}
+   * @returns {ReadingPlace|null}
    * @purity semi-pure-mutable
    */
   captureReadingAnchor() {
@@ -207,7 +224,7 @@ export default class ScrollMemento {
     const block = this.container.children[index];
     const first = ScrollMemento._placeFrom(block.children, 0, block.children.length, true);
     const element = first < block.children.length ? block.children[first] : block;
-    return { element, anchor: this.captureAnchor(element) };
+    return { element, anchor: /** @type {ScrollAnchor} */ (this.captureAnchor(element)) };
   }
 
   /**
@@ -218,7 +235,7 @@ export default class ScrollMemento {
    * itself; in a gap above a place (a band that only
    * edit mode shows, or a margin), the bottom of the place before it.
    * @param {number} top - a top on screen (an anchor's offsetTop)
-   * @returns {{element: Element, anchor: {offsetTop: number}, edge: string}|null}
+   * @returns {(ReadingPlace & {edge: string})|null}
    *   edge "top" or "bottom": which edge of element offsetTop is
    * @purity semi-pure-mutable
    */
@@ -238,14 +255,14 @@ export default class ScrollMemento {
       return { element: block, anchor: { offsetTop: blockTop }, edge: "top" };
     }
     const element = ScrollMemento._childAt(block, top) ?? block;
-    return { element, anchor: this.captureAnchor(element), edge: "top" };
+    return { element, anchor: /** @type {ScrollAnchor} */ (this.captureAnchor(element)), edge: "top" };
   }
 
   /**
    * How far the element of a saved place has moved on screen since it was
    * saved (its top, or its bottom for edge "bottom"); 0 when there is none,
    * or it is gone or no longer shown.
-   * @param {{element: Element, anchor: {offsetTop: number}, edge?: string}|null} saved
+   * @param {(ReadingPlace & {edge?: string})|null} saved
    * @returns {number}
    * @purity semi-pure-mutable
    */
@@ -258,12 +275,12 @@ export default class ScrollMemento {
   /**
    * Back to the place captureReadingAnchor saw (nothing without one, or when
    * that element is gone or no longer shown).
-   * @param {{element: Element, anchor: {offsetTop: number}}|null} saved
+   * @param {ReadingPlace|null} saved
    * @purity non-pure
    */
   restoreReadingAnchor(saved) {
     if (this.movedBy(saved) === 0) return;
-    this.restoreAnchor(saved.anchor, saved.element);
+    this.restoreAnchor(/** @type {ReadingPlace} */ (saved).anchor, /** @type {ReadingPlace} */ (saved).element);
   }
 
   /**
@@ -422,7 +439,7 @@ export default class ScrollMemento {
    * No element or no anchor, or an element without a box (a hidden block
    * outside edit mode reads as top 0): nothing changes (spec 5.14.9).
    * @param {{offsetTop: number}|null} anchor
-   * @param {Element|null} element - found by the caller from anchorBlockId
+   * @param {Element|Range|null} element - found by the caller from anchorBlockId
    * @purity non-pure
    */
   restoreAnchor(anchor, element) {
@@ -453,7 +470,7 @@ export default class ScrollMemento {
    * Where a request lands depends on the request alone (scrollTo goes to a
    * position, not by a distance), so going back to the best request lands
    * where it did.
-   * @param {Element} element
+   * @param {Element|Range} element
    * @param {number} targetTop
    * @param {number} request
    * @purity non-pure
@@ -501,7 +518,7 @@ export default class ScrollMemento {
   /**
    * Scroll the document to y, then how far the element's top is from
    * targetTop (positive: below it).
-   * @param {Element} element
+   * @param {Element|Range} element
    * @param {number} targetTop
    * @param {number} y
    * @returns {number}

@@ -37,6 +37,15 @@ const CHAR_WIDTH_ERROR_PX = 5e-5;
 const CHAR_WIDTH_MARGIN_PX = 1e-5;
 
 /**
+ * @typedef {object} CodeEditorHost
+ * @property {(text: string, language?: string|null) => string|null} highlight
+ * @property {() => boolean} canFold
+ * @property {(direction: "fold"|"unfold") => void} onFold
+ * @property {(text: string) => void} onTextChanged
+ * @property {() => void} onTextSettled
+ */
+
+/**
  * The offset where a line starts (0-based line; past the end: the text's end).
  * @purity pure
  * @param {string} text
@@ -97,9 +106,10 @@ function carriedScope(carried) {
  */
 function rangeIn(root, start, end) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  /** @type {[Text, number]|null} */
   let from = null;
   let at = 0;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+  for (let node = /** @type {Text|null} */ (walker.nextNode()); node; node = /** @type {Text|null} */ (walker.nextNode())) {
     const next = at + node.data.length;
     if (!from && start < next) from = [node, start - at];
     if (from && end <= next) {
@@ -201,7 +211,7 @@ export default class CodeEditor {
   /**
    * @purity non-pure
    * @param {HTMLElement} previewEl - #preview: the editor replaces the view's body there
-   * @param {object} host - CodeEditorHost
+   * @param {CodeEditorHost} host - CodeEditorHost
    * @param {{isApple?: boolean}} [platform] - isApple: Cmd is the primary modifier, the
    *   fold keys are Cmd+Option+[ / ] (INV-14, INV-92)
    */
@@ -209,11 +219,17 @@ export default class CodeEditor {
     this._previewEl = previewEl;
     this._host = host;
     this._isApple = isApple;
+    /** @type {HTMLDivElement|null} */
     this._root = null; // #codeEditBody while editing
+    /** @type {HTMLDivElement|null} */
     this._gutter = null;
+    /** @type {HTMLDivElement|null} */
     this._stack = null;
+    /** @type {HTMLElement|null} */
     this._code = null; // the layer's <code>
+    /** @type {HTMLTextAreaElement|null} */
     this._input = null; // the textarea
+    /** @type {import("./CodeEditHistory.js").default|null} */
     this._history = null;
     this._unit = CONFIG.codeEdit.defaultIndent;
     this._lineCount = 0; // the lines the gutter shows; 0: not written yet
@@ -221,8 +237,11 @@ export default class CodeEditor {
     this._typing = false; // edited since the layer was written whole: its offsets wait for the pause
     this._hidden = false; // the layer could not follow an edit: hidden until the pause (TYPING_CLASS)
     this._shown = ""; // the text the layer holds (colored), line by line
+    /** @type {(string|null)[]} */
     this._lines = []; // a line of the layer: its HTML (its spans closed)
+    /** @type {string[]} */
     this._carried = []; // a line of the layer: the highlight.js tags open at its start
+    /** @type {{el: Element, count: number}[]} */
     this._blocks = []; // the layer's blocks in order: {el, count} (count: its lines)
     this._composing = null; // {start, end}: the IME composition's text, marked on the layer
     this._extraLines = 0; // lines added since the layer was written
@@ -265,20 +284,20 @@ export default class CodeEditor {
    * preview, at the same scroll place (the same line height and top).
    * @purity non-pure
    * @param {string} text - LF text
-   * @param {CodeEditHistory} history - kept by the caller across edit modes
+   * @param {import("./CodeEditHistory.js").default} history - kept by the caller across edit modes
    */
   start(text, history) {
     if (this._root) this.stop();
     this._history = history;
     this._unit = inferIndentUnit(text, CONFIG.codeEdit.defaultIndent);
     this._build();
-    this._colors = LongLineColors.isSupported() ? new LongLineColors(this._code) : null;
-    const input = this._input;
+    this._colors = LongLineColors.isSupported() ? new LongLineColors(/** @type {HTMLElement} */ (this._code)) : null;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     input.value = text;
     this._lineCount = 0;
     const scrollY = window.scrollY;
     releaseCodeView(this._previewEl);
-    this._previewEl.replaceChildren(this._root);
+    this._previewEl.replaceChildren(/** @type {HTMLDivElement} */ (this._root));
     this._writeLayer(text);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
     const caret = lineStartOffset(text, this._firstShownLine());
@@ -297,7 +316,7 @@ export default class CodeEditor {
    */
   stop() {
     if (!this._root) return "";
-    const text = this._input.value;
+    const text = /** @type {HTMLTextAreaElement} */ (this._input).value;
     clearTimeout(this._settleTimer);
     this._settleTimer = 0;
     this._composing = null;
@@ -305,9 +324,9 @@ export default class CodeEditor {
     this._colors?.stop();
     this._colors = null;
     this._hasWidthError = null;
-    this._history.noteCaretMove(); // the typing step ends with the selection now
-    this._history.readSelectionWith(null);
-    this._history.settle();
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove(); // the typing step ends with the selection now
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).readSelectionWith(null);
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).settle();
     window.removeEventListener("beforeprint", this._onBeforePrint);
     window.removeEventListener("afterprint", this._onAfterPrint);
     this._root.remove();
@@ -389,7 +408,7 @@ export default class CodeEditor {
    */
   setText(text, selStart, selEnd) {
     if (!this._root) return;
-    this._operate(textChange(this._input.value, text), selStart, selEnd);
+    this._operate(textChange(/** @type {HTMLTextAreaElement} */ (this._input).value, text), selStart, selEnd);
   }
 
   /**
@@ -413,8 +432,8 @@ export default class CodeEditor {
    */
   select(start, end) {
     if (!this._root) return;
-    this._history.noteSelection(start, end); // first: a typing step ends where its caret is
-    this._input.setSelectionRange(start, end);
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteSelection(start, end); // first: a typing step ends where its caret is
+    /** @type {HTMLTextAreaElement} */ (this._input).setSelectionRange(start, end);
   }
 
   /**
@@ -425,7 +444,7 @@ export default class CodeEditor {
    */
   moveCaretToLine(line) {
     if (!this._root) return;
-    const at = lineStartOffset(this._input.value, line);
+    const at = lineStartOffset(/** @type {HTMLTextAreaElement} */ (this._input).value, line);
     this.select(at, at);
   }
 
@@ -439,7 +458,7 @@ export default class CodeEditor {
   linePlace(line) {
     if (!this._root) return null;
     const { top, lineHeight } = this._metrics();
-    return { element: this._input, offset: top + line * lineHeight };
+    return { element: /** @type {HTMLTextAreaElement} */ (this._input), offset: top + line * lineHeight };
   }
 
   /**
@@ -450,7 +469,7 @@ export default class CodeEditor {
    */
   placeOf(offset) {
     if (!this._root) return null;
-    return this.linePlace(lineOfOffset(this._input.value, offset));
+    return this.linePlace(lineOfOffset(/** @type {HTMLTextAreaElement} */ (this._input).value, offset));
   }
 
   /**
@@ -465,7 +484,7 @@ export default class CodeEditor {
    */
   rangeOf(start, end) {
     if (!this._root || this._plain || this._typing) return null;
-    return rangeIn(this._code, start, end);
+    return rangeIn(/** @type {HTMLElement} */ (this._code), start, end);
   }
 
   // ---- internals ----
@@ -501,7 +520,7 @@ export default class CodeEditor {
     input.addEventListener("input", (e) => this._onInput(e));
     input.addEventListener("keydown", (e) => this._onKeyDown(e));
     input.addEventListener("beforeinput", (e) => this._onBeforeInput(e));
-    input.addEventListener("pointerdown", () => this._history.noteCaretMove());
+    input.addEventListener("pointerdown", () => /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove());
     input.addEventListener("scroll", () => this._onScroll());
     input.addEventListener("compositionstart", () => this._onCompositionStart());
     input.addEventListener("compositionend", () => this._onCompositionEnd());
@@ -518,14 +537,14 @@ export default class CodeEditor {
    * lines touched, found by comparing the text with the layer's; plain:
    * the lines typed make room), and the pause is waited for.
    * @purity non-pure
-   * @param {InputEvent|{data: string}|undefined} e
+   * @param {{data?: string|null, inputType?: string}|undefined} e
    */
   _onInput(e) {
-    const input = this._input;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     const text = input.value;
     const before = this._before;
     this._before = null;
-    this._history.recordTyping(text, null, null, before); // the selection after: read when needed
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).recordTyping(text, null, null, before); // the selection after: read when needed
     if (this._composing && e?.inputType === "insertCompositionText" && typeof e.data === "string") {
       this._composing.end = this._composing.start + e.data.length;
     }
@@ -540,7 +559,7 @@ export default class CodeEditor {
    * its data, a line break, or the piece between the selection before it
    * and the caret after it (a paste or a drop without data). "" when not known.
    * @purity semi-pure-mutable
-   * @param {InputEvent|{data: string}|undefined} e
+   * @param {{data?: string|null, inputType?: string}|undefined} e
    * @param {string} text - the text after the input
    * @param {number[]|null} before - the selection before the input
    * @returns {string}
@@ -550,7 +569,7 @@ export default class CodeEditor {
     if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") return "\n";
     if (typeof e.data === "string") return e.data;
     if (before && typeof e.inputType === "string" && e.inputType.startsWith("insert")) {
-      return text.slice(before[0], Math.max(before[0], this._input.selectionEnd));
+      return text.slice(before[0], Math.max(before[0], /** @type {HTMLTextAreaElement} */ (this._input).selectionEnd));
     }
     return "";
   }
@@ -566,7 +585,7 @@ export default class CodeEditor {
   _addLines(count) {
     if (count === 0) return;
     this._extraLines += count;
-    this._stack.style.setProperty("--code-extra-lines", String(Math.max(0, this._extraLines)));
+    /** @type {HTMLDivElement} */ (this._stack).style.setProperty("--code-extra-lines", String(Math.max(0, this._extraLines)));
   }
 
   /**
@@ -638,10 +657,10 @@ export default class CodeEditor {
     const offset = at - lineStartOffset(this._shown, span.start);
     const block = this._joinBlocks(span);
     const walker = document.createTreeWalker(block.el, NodeFilter.SHOW_TEXT);
-    let node = walker.nextNode();
+    let node = /** @type {Text|null} */ (walker.nextNode());
     let seen = 0;
     while (node && seen + node.data.length <= offset) {
-      const after = walker.nextNode();
+      const after = /** @type {Text|null} */ (walker.nextNode());
       if (seen + node.data.length === offset && (!node.data.endsWith("\n") || !after)) break;
       seen += node.data.length;
       node = after;
@@ -655,7 +674,7 @@ export default class CodeEditor {
     const touched = [node];
     let rest = removed.length - here;
     // Why: writing the node may cut its chunk at the inserted line feeds, and the walker would go into those parts
-    for (let piece = walker.nextNode(); rest > 0 && piece; piece = walker.nextNode()) {
+    for (let piece = /** @type {Text|null} */ (walker.nextNode()); rest > 0 && piece; piece = /** @type {Text|null} */ (walker.nextNode())) {
       const taken = Math.min(rest, piece.data.length);
       piece.data = piece.data.slice(taken);
       this._colors?.noteEdit(piece, 0, taken, 0);
@@ -664,7 +683,7 @@ export default class CodeEditor {
     }
     node.data = node.data.slice(0, local) + inserted + node.data.slice(local + here);
     this._colors?.noteEdit(node, local, here, inserted.length);
-    this._dropSearchMarks((node) => touched.includes(node));
+    this._dropSearchMarks((node) => /** @type {Node[]} */ (touched).includes(node));
     if (rest > 0) return false;
     const lines = lineFeedsIn(inserted) + 1;
     const old = lineFeedsIn(removed) + 1;
@@ -774,7 +793,7 @@ export default class CodeEditor {
   _writeBlocks(span, count, edit) {
     const blocks = this._blocks;
     const size = CONFIG.codeEdit.layerBlockLines;
-    const lines = this._lines.slice(span.start, span.start + count);
+    const lines = /** @type {string[]} */ (this._lines.slice(span.start, span.start + count));
     const block = blocks[span.from];
     const oldElements = blocks.slice(span.from, span.to + 1).map(({ el }) => el);
     const coloredPlaces = this._colors?.readColoredPlaces(oldElements);
@@ -782,7 +801,7 @@ export default class CodeEditor {
     if (span.from === span.to && count <= size && (count === 1 || !lines.some(isChunkedLine))) {
       block.el.innerHTML = blockInnerHtml(lines); // highlight.js output and escaped text only (INV-19)
       block.count = count;
-      this._colors?.putChunks([block.el], coloredPlaces, edit);
+      this._colors?.putChunks([block.el], /** @type {Map<number, Set<number>>} */ (coloredPlaces), edit);
       return;
     }
     const counts = blockCounts(lines, size);
@@ -792,7 +811,7 @@ export default class CodeEditor {
     block.el.before(fresh.content);
     for (let b = span.from; b <= span.to; b++) blocks[b].el.remove();
     blocks.splice(span.from, span.to - span.from + 1, ...written.map((el, i) => ({ el, count: counts[i] })));
-    this._colors?.putChunks(written, coloredPlaces, edit);
+    this._colors?.putChunks(written, /** @type {Map<number, Set<number>>} */ (coloredPlaces), edit);
   }
 
   /**
@@ -836,7 +855,7 @@ export default class CodeEditor {
     this._typing = true;
     if (this._hidden) return;
     this._hidden = true;
-    this._root.classList.add(TYPING_CLASS);
+    /** @type {HTMLDivElement} */ (this._root).classList.add(TYPING_CLASS);
     this._markComposition();
   }
 
@@ -848,7 +867,7 @@ export default class CodeEditor {
    */
   _onCompositionStart() {
     if (this._plain || this._hidden) return;
-    const start = this._input.selectionStart;
+    const start = /** @type {HTMLTextAreaElement} */ (this._input).selectionStart;
     this._composing = { start, end: start };
   }
 
@@ -911,7 +930,7 @@ export default class CodeEditor {
       return;
     }
     const pasted = typeof e.inputType === "string" && e.inputType.startsWith("insertFrom");
-    this._before = pasted || this._history.startsStep() ? [this._input.selectionStart, this._input.selectionEnd] : null;
+    this._before = pasted || /** @type {import("./CodeEditHistory.js").default} */ (this._history).startsStep() ? [/** @type {HTMLTextAreaElement} */ (this._input).selectionStart, /** @type {HTMLTextAreaElement} */ (this._input).selectionEnd] : null;
   }
 
   /**
@@ -925,7 +944,7 @@ export default class CodeEditor {
   _onKeyDown(e) {
     if (e.isComposing || e.keyCode === 229) return;
     if (CARET_KEYS.has(e.key)) {
-      this._history.noteCaretMove();
+      /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove();
       return;
     }
     const direction = this._foldDirection(e);
@@ -950,11 +969,11 @@ export default class CodeEditor {
       this._indent(e.shiftKey);
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      const input = this._input;
+      const input = /** @type {HTMLTextAreaElement} */ (this._input);
       this._insertTyped("\n" + leadingIndentAt(input.value, input.selectionStart));
     } else if (e.key === "Escape") {
       e.preventDefault();
-      this._input.blur(); // NE-5: Tab then moves the focus
+      /** @type {HTMLTextAreaElement} */ (this._input).blur(); // NE-5: Tab then moves the focus
     }
   }
 
@@ -982,7 +1001,7 @@ export default class CodeEditor {
    * @param {boolean} outdent
    */
   _indent(outdent) {
-    const input = this._input;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     const change = indentChange(input.value, input.selectionStart, input.selectionEnd, this._unit, outdent);
     if (change) this._operate(change, change.start, change.end);
   }
@@ -997,12 +1016,12 @@ export default class CodeEditor {
    * @param {number} selEnd
    */
   _operate(change, selStart, selEnd) {
-    const input = this._input;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     const before = [input.selectionStart, input.selectionEnd];
-    this._history.noteCaretMove(); // an open typing step ends with the selection before the edit
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove(); // an open typing step ends with the selection before the edit
     const text = this._writePart(change.at, change.removed, change.inserted);
     input.setSelectionRange(selStart, selEnd);
-    this._history.recordOperation(text, selStart, selEnd, before, change);
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).recordOperation(text, selStart, selEnd, before, change);
     this._edited(change, text);
   }
 
@@ -1015,16 +1034,21 @@ export default class CodeEditor {
    */
   _replay(redo) {
     if (!this._root) return false;
-    let change = null;
-    /** @purity non-pure */
+    let change = /** @type {{at: number, removed: string, inserted: string}|null} */ (null);
+    /**
+     * @purity non-pure
+     * @param {number} at
+     * @param {string} removed
+     * @param {string} inserted
+     */
     const edit = (at, removed, inserted) => {
       change = { at, removed, inserted };
       return this._writePart(at, removed, inserted);
     };
-    const step = redo ? this._history.redo(edit) : this._history.undo(edit);
+    const step = redo ? /** @type {import("./CodeEditHistory.js").default} */ (this._history).redo(edit) : /** @type {import("./CodeEditHistory.js").default} */ (this._history).undo(edit);
     if (!step) return false;
-    this._input.setSelectionRange(step.selStart, step.selEnd);
-    this._edited(change, step.text);
+    /** @type {HTMLTextAreaElement} */ (this._input).setSelectionRange(step.selStart, step.selEnd);
+    this._edited(/** @type {{at: number, removed: string, inserted: string}} */ (change), step.text);
     return true;
   }
 
@@ -1038,7 +1062,7 @@ export default class CodeEditor {
    * @returns {string} the text after it
    */
   _writePart(at, removed, inserted) {
-    const input = this._input;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     input.setRangeText(inserted, at, at + removed.length);
     return input.value;
   }
@@ -1058,7 +1082,7 @@ export default class CodeEditor {
       inserted = false;
     }
     if (inserted) return;
-    const input = this._input;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     this._before = [input.selectionStart, input.selectionEnd];
     input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
     this._onInput({ data: text });
@@ -1091,14 +1115,14 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _onScroll() {
-    const input = this._input;
+    const input = /** @type {HTMLTextAreaElement} */ (this._input);
     if (!input) return;
     const dx = input.scrollLeft;
     const dy = input.scrollTop;
     if (dx === 0 && dy === 0) return;
     const rect = input.getBoundingClientRect();
-    if (dy !== 0) this._stack.style.minHeight = `${input.scrollHeight + GROW_PX}px`;
-    if (dx !== 0) this._stack.style.minWidth = `${input.scrollWidth + GROW_PX}px`;
+    if (dy !== 0) /** @type {HTMLDivElement} */ (this._stack).style.minHeight = `${input.scrollHeight + GROW_PX}px`;
+    if (dx !== 0) /** @type {HTMLDivElement} */ (this._stack).style.minWidth = `${input.scrollWidth + GROW_PX}px`;
     input.scrollTop = 0;
     input.scrollLeft = 0;
     const right = rect.right + dx - window.innerWidth;
@@ -1126,8 +1150,8 @@ export default class CodeEditor {
    */
   _settleNow() {
     if (!this._root) return;
-    this._history.settle();
-    this._writeLayer(this._input.value);
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).settle();
+    this._writeLayer(/** @type {HTMLTextAreaElement} */ (this._input).value);
   }
 
   /**
@@ -1142,29 +1166,29 @@ export default class CodeEditor {
    */
   _writeLayer(text) {
     const plain = text.length > CONFIG.codeEdit.highlightMaxChars;
-    const style = this._stack.style;
+    const style = /** @type {HTMLDivElement} */ (this._stack).style;
     if (plain !== this._plain || this._lineCount === 0) {
       this._plain = plain;
-      this._root.classList.toggle(PLAIN_CLASS, plain);
+      /** @type {HTMLDivElement} */ (this._root).classList.toggle(PLAIN_CLASS, plain);
     }
     const count = lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
       this._lineCount = count;
-      this._gutter.textContent = gutterText(count);
+      /** @type {HTMLDivElement} */ (this._gutter).textContent = gutterText(count);
       style.setProperty("--code-lines", String(count));
     }
     style.removeProperty("--code-extra-lines");
     style.minHeight = "";
     this._extraLines = 0;
     if (plain) {
-      this._root.style.removeProperty("--code-edit-spacing");
+      /** @type {HTMLDivElement} */ (this._root).style.removeProperty("--code-edit-spacing");
       this._colors?.clear();
-      this._code.textContent = "";
+      /** @type {HTMLElement} */ (this._code).textContent = "";
       this._shown = "";
       this._lines = [];
       this._carried = [];
       this._blocks = [];
-      if (style.minWidth === "") style.minWidth = `${this._input.scrollWidth}px`;
+      if (style.minWidth === "") style.minWidth = `${/** @type {HTMLTextAreaElement} */ (this._input).scrollWidth}px`;
     } else {
       const size = CONFIG.codeEdit.layerBlockLines;
       const html = this._host.highlight(text);
@@ -1173,18 +1197,18 @@ export default class CodeEditor {
       const lines = colored.map((line) => this._makeLayerLine(line));
       const counts = blockCounts(lines, size);
       this._colors?.clear();
-      this._code.innerHTML = blocksHtml(lines, counts); // Why: highlight.js output and escaped text only, so no script (INV-19)
+      /** @type {HTMLElement} */ (this._code).innerHTML = blocksHtml(lines, counts); // Why: highlight.js output and escaped text only, so no script (INV-19)
       this._colors?.colorNearScreen();
       this._shown = text;
       this._lines = lines;
       this._carried = carried;
-      this._blocks = [...this._code.children].map((el, i) => ({ el, count: counts[i] }));
+      this._blocks = [.../** @type {HTMLElement} */ (this._code).children].map((el, i) => ({ el, count: counts[i] }));
       style.minWidth = "";
     }
     this._typing = false;
     if (this._hidden) {
       this._hidden = false;
-      this._root.classList.remove(TYPING_CLASS);
+      /** @type {HTMLDivElement} */ (this._root).classList.remove(TYPING_CLASS);
     }
     this._markComposition();
   }
@@ -1204,7 +1228,7 @@ export default class CodeEditor {
       if (!this._hasWidthError) return;
     }
     const spacingPx = charSpacingPx(this._readCharWidthPx(CHAR_SAMPLE_EXACT_CHARS), CONFIG.codeEdit.charWidthStepPx, CHAR_WIDTH_MARGIN_PX);
-    this._root.style.setProperty("--code-edit-spacing", `${spacingPx}px`);
+    /** @type {HTMLDivElement} */ (this._root).style.setProperty("--code-edit-spacing", `${spacingPx}px`);
   }
 
   /**
@@ -1216,7 +1240,7 @@ export default class CodeEditor {
     const sample = document.createElement("span");
     sample.className = CHAR_SAMPLE_CLASS;
     sample.textContent = "0".repeat(length);
-    this._stack.append(sample);
+    /** @type {HTMLDivElement} */ (this._stack).append(sample);
     const width = sample.getBoundingClientRect().width / length;
     sample.remove();
     return width;
@@ -1235,7 +1259,7 @@ export default class CodeEditor {
       this._settleNow();
       this._host.onTextSettled();
     }
-    if (this._plain) this._code.textContent = this._input.value + "\n";
+    if (this._plain) /** @type {HTMLElement} */ (this._code).textContent = /** @type {HTMLTextAreaElement} */ (this._input).value + "\n";
     this._colors?.colorAll();
   }
 
@@ -1244,7 +1268,7 @@ export default class CodeEditor {
    */
   _restoreLayerAfterPrint() {
     if (!this._root) return;
-    if (this._plain) this._code.textContent = "";
+    if (this._plain) /** @type {HTMLElement} */ (this._code).textContent = "";
     this._colors?.colorNearScreen();
   }
 
@@ -1254,7 +1278,7 @@ export default class CodeEditor {
    * @returns {{top: number, lineHeight: number}}
    */
   _metrics() {
-    const style = window.getComputedStyle(this._input);
+    const style = window.getComputedStyle(/** @type {HTMLTextAreaElement} */ (this._input));
     const top = parseFloat(style.paddingTop);
     const lineHeight = parseFloat(style.lineHeight);
     return { top: Number.isFinite(top) ? top : 0, lineHeight: Number.isFinite(lineHeight) ? lineHeight : 0 };
@@ -1270,7 +1294,7 @@ export default class CodeEditor {
     const { top, lineHeight } = this._metrics();
     if (lineHeight <= 0) return 0;
     const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
-    const below = shownTop - this._input.getBoundingClientRect().top - top;
+    const below = shownTop - /** @type {HTMLTextAreaElement} */ (this._input).getBoundingClientRect().top - top;
     return Math.max(0, Math.ceil(below / lineHeight));
   }
 }

@@ -56,7 +56,7 @@ import CodeCommandPalette from "./classes/CodeCommandPalette.js";
 // Initialization
 // ========================================
 
-const elements = {
+const elements = /** @type {import("./classes/UIController.js").UIElements} */ ({
   editor: document.getElementById("editor"),
   fileInfo: document.getElementById("fileInfo"),
   keyHint: document.getElementById("keyHint"),
@@ -80,7 +80,7 @@ const elements = {
   promptModal: document.getElementById("promptModal"),
   promptText: document.getElementById("promptText"),
   copyPromptBtn: document.getElementById("copyPromptBtn"),
-};
+});
 
 // window.__grsmdBoot comes from src/js/boot.js, which runs before the core.
 // mermaid sanitizes its labels with the core's DOMPurify (one copy in the file).
@@ -104,7 +104,7 @@ const markdownRenderer = new MarkdownRenderer(
 const mermaidRenderer = new MermaidRenderer(elements.preview, null);
 // The encoder is handed over when it runs (11-g handToRenderers); the dev
 // server provides it from the start (ready), and nothing else asks for it.
-const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml"));
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, /** @type {import("./classes/PlantUMLRenderer.js").PlantUmlEncoder|null} */ (libraries.peek("plantuml")));
 
 // SourceFileRenderer is owned by RendererOrchestrator
 const sourceFileRenderer = new SourceFileRenderer(
@@ -112,7 +112,7 @@ const sourceFileRenderer = new SourceFileRenderer(
   elements.preview,
   null,
   undefined,
-  () => libraries.get("hljs"),
+  () => /** @type {Promise<import("highlight.js").HLJSApi|null>} */ (libraries.get("hljs")),
 );
 
 const orchestrator = new RendererOrchestrator(
@@ -151,24 +151,30 @@ const documentIndex = new DocumentIndex(
 // The code document of the code view (SC-27): its dialogs (INV-89, INV-90)
 // and its writes through the same file access as the Markdown saves.
 const codeFileDialog = new CodeFileDialog(
-  document.getElementById("codeOpenModal"),
-  document.getElementById("codeSaveModal"),
+  /** @type {HTMLElement} */ (document.getElementById("codeOpenModal")),
+  /** @type {HTMLElement} */ (document.getElementById("codeSaveModal")),
   CONFIG.messages.codeEdit,
   CONFIG.codeEdit.sampleLines,
 );
-const byId = (id) => document.getElementById(id);
+/**
+ * @purity semi-pure-mutable
+ * @param {string} id
+ */
+const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 // Spec: INV-113 (3)(8), INV-115 (2). The spelling dictionary runs when first needed
 // (the window or a block editor) and is unpacked once; the ignored words are
 // kept in memory only, for this tab. The window and the wavy lines share both.
+/** @type {SpellDictionary|null} */
 let spellDictionary = null;
 let spellDictionaryLoad = null;
 const spelling = {
   ignored: new Set(),
+  /** @param {string} text */
   lex: (text) => markdownRenderer.lexFull(text),
   peek: () => spellDictionary,
   /** @purity non-pure */
   load: () =>
-    (spellDictionaryLoad ??= libraries.runDictionary().then(({ packed }) => {
+    (spellDictionaryLoad ??= /** @type {Promise<{packed: Parameters<typeof unpackDictionary>[0]}>} */ (libraries.runDictionary()).then(/** @purity non-pure */ ({ packed }) => {
       spellDictionary = new SpellDictionary(unpackDictionary(packed));
       return spellDictionary;
     })),
@@ -189,7 +195,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
     }),
   createCodeCommands: (host) =>
     new CodeCommandPalette(
-      { button: elements.commandsBtn, box: document.getElementById("codeCommandPalette") },
+      { button: elements.commandsBtn, box: /** @type {HTMLElement} */ (document.getElementById("codeCommandPalette")) },
       host,
       CONFIG.messages.codeCommands,
       { isApple },
@@ -199,24 +205,26 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       {
         button: elements.searchBtn,
         column: elements.sidePanels,
-        panel: document.getElementById("searchPanel"),
+        panel: /** @type {HTMLElement} */ (document.getElementById("searchPanel")),
         preview: elements.preview,
-        input: document.getElementById("searchInput"),
-        matchCase: document.getElementById("searchCase"),
-        regex: document.getElementById("searchRegex"),
-        count: document.getElementById("searchCount"),
-        prev: document.getElementById("searchPrev"),
-        next: document.getElementById("searchNext"),
-        close: document.getElementById("searchClose"),
-        replaceRow: document.getElementById("replaceRow"),
-        replaceInput: document.getElementById("replaceInput"),
-        replaceOne: document.getElementById("replaceOneBtn"),
-        replaceAll: document.getElementById("replaceAllBtn"),
+        input: /** @type {HTMLInputElement} */ (document.getElementById("searchInput")),
+        matchCase: /** @type {HTMLElement} */ (document.getElementById("searchCase")),
+        regex: /** @type {HTMLElement} */ (document.getElementById("searchRegex")),
+        count: /** @type {HTMLElement} */ (document.getElementById("searchCount")),
+        prev: /** @type {HTMLElement} */ (document.getElementById("searchPrev")),
+        next: /** @type {HTMLElement} */ (document.getElementById("searchNext")),
+        close: /** @type {HTMLElement} */ (document.getElementById("searchClose")),
+        replaceRow: /** @type {HTMLElement} */ (document.getElementById("replaceRow")),
+        replaceInput: /** @type {HTMLInputElement} */ (document.getElementById("replaceInput")),
+        replaceOne: /** @type {HTMLButtonElement} */ (document.getElementById("replaceOneBtn")),
+        replaceAll: /** @type {HTMLButtonElement} */ (document.getElementById("replaceAllBtn")),
       },
       scrollManager,
       {
         getModel: () => orchestrator.getModel(),
+        /** @param {number|null} id */
         blockElement: (id) => markdownRenderer.getBlockElement(id),
+        /** @param {string} body @param {number} offset */
         replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
       },
       host,
@@ -227,15 +235,17 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       {
         button: elements.spellBtn,
         column: elements.sidePanels,
-        panel: document.getElementById("spellPanel"),
-        close: document.getElementById("spellClose"),
-        status: document.getElementById("spellStatus"),
-        list: document.getElementById("spellList"),
+        panel: /** @type {HTMLElement} */ (document.getElementById("spellPanel")),
+        close: /** @type {HTMLElement} */ (document.getElementById("spellClose")),
+        status: /** @type {HTMLElement} */ (document.getElementById("spellStatus")),
+        list: /** @type {HTMLElement} */ (document.getElementById("spellList")),
       },
       scrollManager,
       {
         getModel: () => orchestrator.getModel(),
+        /** @param {number|null} id */
         blockElement: (id) => markdownRenderer.getBlockElement(id),
+        /** @param {string} body @param {number} offset */
         replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
       },
       host,

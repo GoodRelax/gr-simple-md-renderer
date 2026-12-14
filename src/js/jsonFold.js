@@ -32,6 +32,7 @@ function stringEnd(text, i) {
  */
 function bracketPairs(text) {
   const pairs = [];
+  /** @type {{open: number, openLine: number, depth: number}[]} */
   const stack = [];
   let line = 0;
   for (let i = 0; i < text.length; i++) {
@@ -40,7 +41,7 @@ function bracketPairs(text) {
     else if (c === "\n") line++;
     else if (c === "{" || c === "[") stack.push({ open: i, openLine: line, depth: stack.length });
     else if ((c === "}" || c === "]") && stack.length > 0) {
-      const p = stack.pop();
+      const p = /** @type {{open: number, openLine: number, depth: number}} */ (stack.pop());
       pairs.push({ open: p.open, close: i, openLine: p.openLine, closeLine: line, depth: p.depth });
     }
   }
@@ -90,7 +91,7 @@ function oneLineMember(member) {
  * is, white space at line ends included.
  * @purity pure
  * @param {string} text - LF text
- * @returns {{text: string, changed: boolean}|{error: "invalid"}}
+ * @returns {{text: string, changed: boolean, error?: undefined}|{error: "invalid", text?: undefined, changed?: undefined}}
  */
 export function foldJsonOnce(text) {
   if (!isValidJson(text)) return { error: "invalid" };
@@ -180,7 +181,7 @@ function lineIndentAt(text, offset) {
  * @purity pure
  * @param {string} text - LF text
  * @param {string} unit - the indent unit, e.g. "  "
- * @returns {{text: string, changed: boolean}|{error: "invalid"}}
+ * @returns {{text: string, changed: boolean, error?: undefined}|{error: "invalid", text?: undefined, changed?: undefined}}
  */
 export function unfoldJsonOnce(text, unit) {
   if (!isValidJson(text)) return { error: "invalid" };

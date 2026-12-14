@@ -13,8 +13,8 @@ import FileChangeCheck from "./FileChangeCheck.js";
 export default class SaveDocument {
   /**
    * @purity non-pure
-   * @param {MarkdownFileAccess} fileAccess
-   * @param {object} messages - CONFIG.messages.edit
+   * @param {import("./MarkdownFileAccess.js").default} fileAccess
+   * @param {import("./SaveDocumentAs.js").EditMessages} messages - CONFIG.messages.edit
    * @param {string} defaultFileName - CONFIG.edit.defaultFileName
    */
   constructor(fileAccess, messages, defaultFileName) {
@@ -26,11 +26,11 @@ export default class SaveDocument {
 
   /**
    * @purity non-pure
-   * @param {object} request - SaveRequest
-   * @returns {Promise<object>} SaveOutcome
+   * @param {import("./SaveDocumentAs.js").SaveRequest} request
+   * @returns {Promise<import("./SaveDocumentAs.js").SaveOutcome>}
    */
   async execute(request) {
-    const handle = request.location.fileHandle;
+    const handle = /** @type {FileSystemFileHandle|null} */ (request.location.fileHandle);
     if (!handle || !this.fileAccess.canWriteInPlace()) return this.saveAs.execute(request);
 
     let permission;

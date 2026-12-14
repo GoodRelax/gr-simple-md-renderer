@@ -12,7 +12,7 @@ export const FILE_SYSTEM_HANDLE_SUPPORTED =
 /**
  * A text field other than the top editor: a paste there is its own.
  * @purity semi-pure-immutable
- * @param {EventTarget|null} target
+ * @param {(EventTarget & {tagName?: string})|null} target
  * @param {HTMLElement|null} editor - the top editor
  * @returns {boolean}
  */
@@ -29,7 +29,7 @@ export function isOtherField(target, editor) {
  * @returns {boolean}
  */
 export function pasteStartsDocument(editorValue, text) {
-  return editorValue.trim() === "" && Boolean(text) && text.trim() !== "";
+  return editorValue.trim() === "" && Boolean(text) && /** @type {string} */ (text).trim() !== "";
 }
 
 /**
@@ -39,7 +39,7 @@ export function pasteStartsDocument(editorValue, text) {
  * @purity non-pure
  * @param {DataTransferItem|undefined} item
  * @param {boolean} supported - FILE_SYSTEM_HANDLE_SUPPORTED
- * @returns {Promise<object|null>|null}
+ * @returns {Promise<FileSystemHandle|null>|null}
  */
 export function dropHandlePromise(item, supported) {
   return supported && typeof item?.getAsFileSystemHandle === "function"
@@ -59,10 +59,10 @@ export const LAUNCH_BLOCK_ID = `${APP_ID_PREFIX}launch-file`;
  * @purity semi-pure-immutable
  * @param {Element|null} element
  * @param {HTMLHeadElement|null} head
- * @returns {boolean}
+ * @returns {element is HTMLScriptElement}
  */
 export function isLaunchBlock(element, head) {
-  return element?.tagName === "SCRIPT" && element.type === "text/plain" && element.id === LAUNCH_BLOCK_ID && element.parentNode === head;
+  return element?.tagName === "SCRIPT" && /** @type {HTMLScriptElement} */ (element).type === "text/plain" && element.id === LAUNCH_BLOCK_ID && element.parentNode === head;
 }
 
 /**
@@ -72,7 +72,7 @@ export function isLaunchBlock(element, head) {
  * data-path (an older launcher) gives the path null.
  * @purity semi-pure-immutable
  * @param {Element} block
- * @returns {{name: string, path: string|null, bytes: Uint8Array}|null}
+ * @returns {{name: string, path: string|null, bytes: Uint8Array<ArrayBuffer>}|null}
  */
 export function readLaunchBlock(block) {
   try {
@@ -100,7 +100,7 @@ function utf8Of(base64) {
  * The bytes of a Base64 text (atob throws on a character outside Base64).
  * @purity pure
  * @param {string} base64
- * @returns {Uint8Array}
+ * @returns {Uint8Array<ArrayBuffer>}
  */
 function base64Bytes(base64) {
   const binary = atob(base64);

@@ -16,7 +16,32 @@ const PICKER_EXTENSION = /^\.[A-Za-z0-9+]{1,15}$/;
 const VIEWING = "viewing";
 const EDITING = "editing";
 const MODE_STATES = [VIEWING, EDITING];
+/**
+ * @purity pure
+ * @param {...(import("../stateTable.js").TableEntry|null)} cells
+ */
 const mode = (...cells) => row(MODE_STATES, cells);
+
+/**
+ * @typedef {object} CodeEditHost
+ * @property {(message: string) => void} toast
+ * @property {(offer: {fileName: string, start: () => void}) => void} offerDownload
+ * @property {(file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => void} codeFileSaved
+ * @property {(file: File, fileHandle: FileSystemFileHandle) => Promise<void>} reopenAsMarkdown
+ * @property {(isEditing: boolean) => void} codeEditModeChanged
+ * @property {(text: string, isEdited: boolean) => void} showCodeText
+ * @property {() => void} codeTextChanged
+ * @property {() => void} codeTextSettled
+ */
+
+/**
+ * @typedef {import("./CodeEditor.js").default} Editor
+ * @typedef {(host: import("./CodeEditor.js").CodeEditorHost) => Editor} CreateEditor
+ * @typedef {object} CodeEditing
+ * @property {CreateEditor} [createEditor]
+ * @property {(text: string, language: string|null) => string|null} [highlight]
+ * @property {() => number} [now]
+ */
 
 /**
  * Spec 11-h: the code edit mode (INV-85). Event -> current state -> cell
@@ -89,10 +114,10 @@ function isMarkdownName(name) {
 export default class CodeEditController {
   /**
    * @purity non-pure
-   * @param {MarkdownFileAccess} fileAccess
-   * @param {CodeFileDialog} dialog
-   * @param {object} host - CodeEditHost
-   * @param {object} [editing] - createEditor(editorHost) -> CodeEditor (without
+   * @param {import("./MarkdownFileAccess.js").default} fileAccess
+   * @param {import("./CodeFileDialog.js").default} dialog
+   * @param {CodeEditHost & import("./SaveDocumentAs.js").OverwriteConfirmPort} host - CodeEditHost
+   * @param {CodeEditing} [editing] - createEditor(editorHost) -> CodeEditor (without
    *   it there is no edit mode); highlight(text, language) -> string|null
    *   (SourceFileRenderer.highlightText); now: the clock of the Undo steps
    */
@@ -103,14 +128,18 @@ export default class CodeEditController {
     this._host = host;
     this._createEditor = editing.createEditor ?? null;
     this._highlight = editing.highlight ?? (() => null);
+    /** @type {CodeDocument|null} */
     this._document = null; // CodeDocument
     this._dirty = null; // unsaved: true / false, or null until compared (isDirty)
     this._openedExtension = ""; // the extension of the file opened, e.g. ".txt" (NE-8)
+    /** @type {string|null} */
     this._viewUnit = null; // the indent unit of an unfold in the view, inferred once a document (L24)
+    /** @type {FileSystemFileHandle|null} */
     this._fileHandle = null; // the file to write in place, or null
     this._fullPath = null; // the file's full path from the launcher (INV-105), or null
     this._generation = 0; // a new document (open, close, reload) since a save started
     this._saving = false; // a save runs, from its encoding question to its end (INV-54)
+    /** @type {import("./CodeEditor.js").default|null} */
     this._editor = null; // the CodeEditor, made at the first edit
     this._displayText = null; // the view's text with JSON folds (INV-92), or null: the document's
     this._toldSlow = false; // NE-32: the large file toast was shown for this document
@@ -247,7 +276,7 @@ export default class CodeEditController {
   /**
    * The editor while editing, else null (Search edits through it, INV-80).
    * @purity semi-pure-mutable
-   * @returns {CodeEditor|null}
+   * @returns {import("./CodeEditor.js").default|null}
    */
   get editor() {
     return this.isEditing() ? this._editor : null;
@@ -260,7 +289,7 @@ export default class CodeEditController {
    * @returns {string}
    */
   shownText() {
-    if (this.isEditing()) return this._editor.text();
+    if (this.isEditing()) return /** @type {Editor} */ (this._editor).text();
     return this._displayText ?? this.currentText();
   }
 
@@ -330,10 +359,10 @@ export default class CodeEditController {
         this._displayText = null;
         break;
       case "startEditor":
-        this._editor ??= this._createEditor(this._editorHost());
-        this._editor.start(this._document.text, this._history);
+        this._editor ??= /** @type {CreateEditor} */ (this._createEditor)(this._editorHost());
+        this._editor.start(/** @type {CodeDocument} */ (this._document).text, this._history);
         // NE-32: a file of slowEditBytes or more (its size now, as the file info shows): one toast a document
-        if (!this._toldSlow && this._document.fileBytes >= CONFIG.codeEdit.slowEditBytes) {
+        if (!this._toldSlow && /** @type {CodeDocument} */ (this._document).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
           this._toldSlow = true;
           this._host.toast(CONFIG.messages.codeEdit.slowEdit);
         }
@@ -343,7 +372,7 @@ export default class CodeEditController {
         this._host.codeEditModeChanged(true);
         break;
       case "stopEditor":
-        run.text = this._editor.stop();
+        run.text = /** @type {Editor} */ (this._editor).stop();
         break;
       case "keepEditedText": // the document keeps it; unsaved stays as it is
         this.updateText(run.text);
@@ -373,7 +402,7 @@ export default class CodeEditController {
    * @returns {boolean}
    */
   canUndo() {
-    return this.isEditing() && this._editor.canUndo();
+    return this.isEditing() && /** @type {Editor} */ (this._editor).canUndo();
   }
 
   /**
@@ -381,7 +410,7 @@ export default class CodeEditController {
    * @returns {boolean}
    */
   canRedo() {
-    return this.isEditing() && this._editor.canRedo();
+    return this.isEditing() && /** @type {Editor} */ (this._editor).canRedo();
   }
 
   /**
@@ -390,7 +419,7 @@ export default class CodeEditController {
    * @returns {boolean} true when a step was undone
    */
   undo() {
-    return this.isEditing() && this._editor.undo();
+    return this.isEditing() && /** @type {Editor} */ (this._editor).undo();
   }
 
   /**
@@ -398,7 +427,7 @@ export default class CodeEditController {
    * @returns {boolean} true when a step was redone
    */
   redo() {
-    return this.isEditing() && this._editor.redo();
+    return this.isEditing() && /** @type {Editor} */ (this._editor).redo();
   }
 
   /**
@@ -428,8 +457,8 @@ export default class CodeEditController {
     }
     if (this.isEditing()) {
       // one undo step; Search and the Index follow at the typing pause (INV-86 (4), N1)
-      const caret = Math.min(this._editor.input.selectionStart, result.text.length);
-      this._editor.setText(result.text, caret, caret);
+      const caret = Math.min(/** @type {HTMLTextAreaElement} */ (/** @type {Editor} */ (this._editor).input).selectionStart, result.text.length);
+      /** @type {Editor} */ (this._editor).setText(result.text, caret, caret);
       return;
     }
     this._displayText = result.text;
@@ -444,15 +473,15 @@ export default class CodeEditController {
    * @returns {string}
    */
   _indentUnit() {
-    if (this.isEditing()) return this._editor.indentUnit;
-    this._viewUnit ??= inferIndentUnit(this._document.text, CONFIG.codeEdit.defaultIndent);
+    if (this.isEditing()) return /** @type {Editor} */ (this._editor).indentUnit;
+    this._viewUnit ??= inferIndentUnit(/** @type {CodeDocument} */ (this._document).text, CONFIG.codeEdit.defaultIndent);
     return this._viewUnit;
   }
 
   /**
    * CodeEditorHost (the port the editor calls back).
    * @purity non-pure
-   * @returns {object}
+   * @returns {import("./CodeEditor.js").CodeEditorHost}
    */
   _editorHost() {
     return {
@@ -505,6 +534,7 @@ export default class CodeEditController {
     const counts = countLineEndings(decoded.text);
     const mixed = hasMixedLineEndings(counts);
     let encoding = decoded.encoding;
+    /** @type {"\r\n"|"\n"|"\r"|"keep"} */
     let lineEndingMode = singleLineEnding(counts);
     let text = decoded.text;
     if (!decoded.valid || mixed) {
@@ -532,7 +562,7 @@ export default class CodeEditController {
    * its folder (INV-79).
    * @purity non-pure
    * @param {CodeDocument} codeDocument
-   * @param {object|null} fileHandle
+   * @param {FileSystemFileHandle|null} fileHandle
    * @param {string|null} [fullPath] - from the launcher (INV-105)
    */
   opened(codeDocument, fileHandle, fullPath = null) {
@@ -576,9 +606,13 @@ export default class CodeEditController {
    */
   reloadReader() {
     const generation = this._generation;
+    /** @type {CodeDocument|null} */
     let next = null;
     return {
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {File} file
+       */
       readText: async (file) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const current = this._document;
@@ -680,10 +714,10 @@ export default class CodeEditController {
    * @param {string} w.encoding
    * @param {number} w.generation - of the document the save started from
    * @param {"original"|"utf-8"|null} w.remember - Save asked: the answer to remember
-   * @returns {Promise<{file: File, fileHandle: object}|null>} a file saved as .md to reopen (NE-19)
+   * @returns {Promise<{file: File, fileHandle: FileSystemFileHandle}|null>} a file saved as .md to reopen (NE-19)
    */
   async _write({ isSaveAs, encoding: asked, generation, remember: answer }) {
-    const doc = this._document;
+    const doc = /** @type {CodeDocument} */ (this._document);
     const text = this.currentText();
     const access = this._fileAccess;
     const name = doc.fileName;
@@ -707,24 +741,25 @@ export default class CodeEditController {
     if (download) {
       access.startDownload(name, encoded.bytes, CONFIG.codeEdit.downloadMimeType);
       // the base (unsaved) stays (INV-26); the answer is kept for the next Save
-      if (remember && generation === this._generation) this._document = this._document.withSaveEncoding(remember);
+      if (remember && generation === this._generation) this._document = /** @type {CodeDocument} */ (this._document).withSaveEncoding(remember);
       this._host.toast(CONFIG.messages.edit.downloadStarted(name));
       this._toastIfMadeUtf8(chosen, encoded.encoding);
       return null;
     }
-    let fileHandle = this._fileHandle;
+    /** @type {FileSystemFileHandle} */
+    let fileHandle = /** @type {FileSystemFileHandle} */ (this._fileHandle);
     const offered = this._offeredName(name);
     // the document's own name is kept out of the save log too (INV-109 (4))
     const started = inPlace ? access.startPermissionRequest(fileHandle) : access.startSavePicker(offered, this._pickerTypes(offered), [name]);
     let lastModified;
     try {
       if (inPlace) {
-        if (!(await this._mayOverwrite(started, fileHandle, doc))) return null;
+        if (!(await this._mayOverwrite(/** @type {Promise<string>} */ (started), fileHandle, doc))) return null;
       } else {
         try {
-          fileHandle = await started;
+          fileHandle = await /** @type {Promise<FileSystemFileHandle>} */ (started);
         } catch (error) {
-          if (error?.name !== "AbortError") throw error;
+          if (/** @type {Error} */ (error)?.name !== "AbortError") throw error;
           // INV-108: a cancel and a save the browser did not write (Edge, R5) both end so
           const { bytes } = encoded;
           /** @purity non-pure */
@@ -745,14 +780,14 @@ export default class CodeEditController {
     const { bytes, encoding } = encoded;
     const savedName = inPlace ? name : fileHandle.name;
     if (generation === this._generation) {
-      const saved = this._document.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
+      const saved = /** @type {CodeDocument} */ (this._document).withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
       // UTF-8 chosen: the document is UTF-8 now, nothing left to remember
       this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
       this._fileHandle = fileHandle;
     }
     this._host.toast(CONFIG.messages.edit.saved(savedName));
     this._toastIfMadeUtf8(chosen, encoding);
-    const file = new File([bytes], savedName, lastModified === null ? {} : { lastModified });
+    const file = new File([/** @type {Uint8Array<ArrayBuffer>} */ (bytes)], savedName, lastModified === null ? {} : { lastModified });
     if (isMarkdownName(savedName) && generation === this._generation) return { file, fileHandle };
     const languageChanged = languageOfFileName(doc.fileName) !== languageOfFileName(savedName);
     if (generation !== this._generation) return null;
@@ -773,7 +808,7 @@ export default class CodeEditController {
    * @param {string} text - LF text
    * @param {string} chosen - the encoding chosen (or known)
    * @param {string} name - the name written to
-   * @returns {{bytes: Uint8Array|null, encoding: string, unencodableLines: number[]|null}}
+   * @returns {{bytes: Uint8Array, encoding: string, unencodableLines: null}|{bytes: null, encoding: string, unencodableLines: number[]}}
    */
   _encode(doc, text, chosen, name) {
     const encoding = isMarkdownName(name) ? "utf-8" : chosen;
@@ -803,7 +838,7 @@ export default class CodeEditController {
    */
   _unencodable({ encoding, unencodableLines }) {
     const m = CONFIG.messages.codeEdit;
-    window.alert(m.unencodable(m.encodingNames[encoding] ?? encoding, this._listed(unencodableLines)));
+    window.alert(m.unencodable(/** @type {Record<string, string>} */ (m.encodingNames)[encoding] ?? encoding, this._listed(unencodableLines)));
     return null;
   }
 
@@ -838,7 +873,7 @@ export default class CodeEditController {
    * Spec: INV-90 (4), INV-111 (9).
    * @purity non-pure
    * @param {Promise<string>} permission - started in the press
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @param {CodeDocument} doc - the document the save started from (its baseline bytes and time)
    * @returns {Promise<boolean>} false: not written (a toast was shown, or the answer was Cancel)
    */
@@ -860,7 +895,7 @@ export default class CodeEditController {
    * Why: a save in progress and a document without a handle or baseline bytes are not checked.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
-   * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
+   * @returns {{fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}|null}
    */
   diskTarget() {
     const baselineBytes = this._document?.diskBytes ?? null;
@@ -873,7 +908,7 @@ export default class CodeEditController {
    * keeps it; "all files" stays offered, so it can be changed (NE-8).
    * @purity semi-pure-immutable
    * @param {string} name
-   * @returns {object[]}
+   * @returns {import("./MarkdownFileAccess.js").SavePickerType[]}
    */
   _pickerTypes(name) {
     const dot = name.lastIndexOf(".");
@@ -897,13 +932,13 @@ export default class CodeEditController {
   /**
    * Toast text for a failure (INV-25), as SaveDocumentAs.
    * @purity semi-pure-immutable
-   * @param {Error} error
+   * @param {unknown} error
    * @returns {string}
    */
   _failureMessage(error) {
     const m = CONFIG.messages.edit;
-    if (error?.name === "SecurityError") return m.saveActivationLost;
-    if (error?.name === "NotFoundError") return m.saveNotFound;
+    if (/** @type {Error|undefined} */ (error)?.name === "SecurityError") return m.saveActivationLost;
+    if (/** @type {Error|undefined} */ (error)?.name === "NotFoundError") return m.saveNotFound;
     return m.saveFailed;
   }
 }

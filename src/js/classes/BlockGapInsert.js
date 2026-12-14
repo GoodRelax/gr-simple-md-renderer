@@ -21,6 +21,21 @@ const CONTROL_SELECTOR = [
 ].join(", ");
 
 /**
+ * @typedef {{kind: "gap", afterBlockId: number|null, beforeBlockId: number|null}} GapTarget
+ * What the host is told when a gap is chosen.
+ */
+
+/**
+ * @typedef {GapTarget & {top: number, bottom: number, line: number}} GapZone
+ * A gap with the vertical zone that reaches it.
+ */
+
+/**
+ * @typedef {GapZone & {left: number, width: number}} GapShown
+ * A gap as gapAt() returns it: the zone and the horizontal extent of the line.
+ */
+
+/**
  * The gaps between the top-level blocks in edit mode (INV-73, owner ruling
  * B1): where a new block can go in. A mouse over a gap shows a dashed line
  * with a "+"; a touch tap on a gap shows it. A click (a tap) on that line
@@ -42,8 +57,8 @@ const CONTROL_SELECTOR = [
 export default class BlockGapInsert {
   /**
    * @param {HTMLElement} preview
-   * @param {MarkdownRenderer} blockLocator - getBlockElements(), findBlockIdAt(), isTableTab()
-   * @param {{onGapChosen: (target: object) => void}} host
+   * @param {import("./MarkdownRenderer.js").default} blockLocator - getBlockElements(), findBlockIdAt(), isTableTab()
+   * @param {{onGapChosen: (target: GapTarget) => void, isSuppressed: () => boolean}} host
    * @param {{requestFrame?: (fn: () => void) => void}} [options] - the mouse is followed once per frame
    * @purity non-pure
    */
@@ -52,17 +67,35 @@ export default class BlockGapInsert {
     this.blockLocator = blockLocator;
     this.host = host;
     this.requestFrame = options.requestFrame ?? nextFrame;
+    /** @type {{x: number, y: number, over: boolean}|null} */
     this._move = null; // the last mouse move not followed yet: {x, y, over}
     this._moveScheduled = false;
+    /** @type {HTMLElement|null} */
     this._line = null; // the element, made on first use
+    /** @type {GapShown|null} */
     this._shown = null; // the target the line shows, or null
     this._pressed = false; // a press began on the line: its click inserts
     this._enabled = false;
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onPointerMove = (e) => this._handlePointerMove(e);
     this._onScroll = () => this.hide();
+    /**
+     * @purity non-pure
+     * @param {MouseEvent} e
+     */
     this._onLineClick = (e) => this._handleLineClick(e);
+    /**
+     * @purity non-pure
+     * @param {WheelEvent} e
+     */
     this._onLineWheel = (e) => this._handleLineWheel(e);
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {PointerEvent} e
+     */
     this._onLinePress = (e) => {
       if (e.button !== 0) return; // only the main button ends in a click
       this._pressed = true;
@@ -117,7 +150,7 @@ export default class BlockGapInsert {
    * @purity semi-pure-mutable
    * @param {number} x
    * @param {number} y
-   * @returns {{kind: "gap", afterBlockId: number|null, beforeBlockId: number|null, top: number, bottom: number, line: number, left: number, width: number}|null}
+   * @returns {GapShown|null}
    */
   gapAt(x, y) {
     if (!this._enabled || this.host.isSuppressed()) return null;
@@ -155,7 +188,7 @@ export default class BlockGapInsert {
   /**
    * Show the line on a gap (a touch tap, or the mouse over it).
    * @purity non-pure
-   * @param {object} target - from gapAt()
+   * @param {GapShown} target - from gapAt()
    */
   show(target) {
     const line = this._lineElement();
@@ -181,7 +214,7 @@ export default class BlockGapInsert {
   /**
    * The gap the line shows, or null.
    * @purity semi-pure-mutable
-   * @returns {object|null}
+   * @returns {GapShown|null}
    */
   shownGap() {
     return this._shown;
@@ -193,7 +226,7 @@ export default class BlockGapInsert {
    * The block wrappers in order, with an open gap editor among them (its id
    * is null: the gaps next to it are not offered).
    * @purity semi-pure-mutable
-   * @returns {HTMLElement[]}
+   * @returns {ReadonlyArray<HTMLElement>}
    */
   _solidElements() {
     const wrappers = this.blockLocator.getBlockElements();
@@ -202,12 +235,16 @@ export default class BlockGapInsert {
     // the renderer's list is shared: a copy with the gap editor in it
     const index = wrappers.findIndex((w) => gapEditor.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
     const at = index < 0 ? wrappers.length : index;
-    return [...wrappers.slice(0, at), gapEditor, ...wrappers.slice(at)];
+    return [...wrappers.slice(0, at), /** @type {HTMLElement} */ (gapEditor), ...wrappers.slice(at)];
   }
 
   /**
    * The zone of the gap k (above element k; k = length: after the last).
    * @purity semi-pure-mutable
+   * @param {ReadonlyArray<HTMLElement>} elements
+   * @param {number} k
+   * @param {DOMRect} area
+   * @returns {GapZone|null}
    */
   _zone(elements, k, area) {
     const hit = CONFIG.edit.gapHitPx;
@@ -218,10 +255,15 @@ export default class BlockGapInsert {
     const b = below?.getBoundingClientRect() ?? null;
     // the room before the first block and after the last one: up to the
     // preview's padding, at least the hit distance
-    const upper = a ? a.bottom : Math.max(area.top, b.top - 2 * hit);
-    const lower = b ? b.top : Math.min(area.bottom, a.bottom + 2 * hit);
+    const upper = a ? a.bottom : Math.max(area.top, /** @type {DOMRect} */ (b).top - 2 * hit);
+    const lower = b ? b.top : Math.min(area.bottom, /** @type {DOMRect} */ (a).bottom + 2 * hit);
     const line = (upper + lower) / 2;
-    const into = (rect, el) => (rect && !el.classList.contains("md-block-editing") ? Math.min(hit / 2, rect.height / 4) : 0);
+    /**
+     * @purity semi-pure-mutable
+     * @param {DOMRect|null} rect
+     * @param {HTMLElement|null} el
+     */
+    const into = (rect, el) => (rect && !(/** @type {HTMLElement} */ (el)).classList.contains("md-block-editing") ? Math.min(hit / 2, rect.height / 4) : 0);
     // the gap itself and gapHitPx above and below its middle line, but into
     // a block no further than into() (INV-73 (1))
     const top = Math.max(Math.min(upper, line - hit), upper - into(a, above));
@@ -239,6 +281,8 @@ export default class BlockGapInsert {
   /**
    * A block wrapper (not the open gap editor).
    * @purity semi-pure-mutable
+   * @param {HTMLElement} el
+   * @returns {boolean}
    */
   _isBlock(el) {
     return this.blockLocator.findBlockIdAt(el) !== null;
@@ -272,12 +316,13 @@ export default class BlockGapInsert {
    * @returns {HTMLElement|null}
    */
   _tableTab(wrapper) {
-    for (const child of wrapper.children) if (this.blockLocator.isTableTab(child)) return child;
+    for (const child of wrapper.children) if (this.blockLocator.isTableTab(child)) return /** @type {HTMLElement} */ (child);
     return null;
   }
 
   /**
    * @purity non-pure
+   * @returns {HTMLElement}
    */
   _lineElement() {
     if (this._line) return this._line;

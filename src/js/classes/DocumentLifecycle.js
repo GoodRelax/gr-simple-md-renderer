@@ -29,6 +29,14 @@ export const saveOperationStateMachine = Object.freeze({
   }),
 });
 
+/**
+ * @typedef {{confirmStart: () => boolean, commitEdits: (event: "saveRequested"|"saveAsRequested") => void, getBody: () => string, confirmer: import("./SaveDocumentAs.js").OverwriteConfirmPort, onFinished: (result: SaveResult) => void}} SaveSteps
+ */
+
+/**
+ * @typedef {{applied: boolean, message: string|null, downloadOffer?: {fileName: string, start: () => void}}} SaveResult
+ */
+
 // SaveOutcome.status -> 11-e event
 const SAVE_EVENT_BY_STATUS = Object.freeze({
   saved: "fileWritten",
@@ -54,11 +62,11 @@ const SAVE_EVENT_BY_STATUS = Object.freeze({
 export default class DocumentLifecycle {
   /**
    * @purity non-pure
-   * @param {MarkdownFileAccess} fileAccess
+   * @param {import("./MarkdownFileAccess.js").default} fileAccess
    * @param {object} deps
-   * @param {SaveDocument} deps.saveDocument
-   * @param {SaveDocumentAs} deps.saveDocumentAs
-   * @param {object} deps.messages - CONFIG.messages.edit
+   * @param {import("./SaveDocument.js").default} deps.saveDocument
+   * @param {import("./SaveDocumentAs.js").default} deps.saveDocumentAs
+   * @param {import("./SaveDocumentAs.js").EditMessages} deps.messages - CONFIG.messages.edit
    * @param {string} deps.defaultFileName - CONFIG.edit.defaultFileName
    */
   constructor(fileAccess, { saveDocument, saveDocumentAs, messages, defaultFileName }) {
@@ -67,9 +75,12 @@ export default class DocumentLifecycle {
     this.saveDocumentAs = saveDocumentAs;
     this._messages = messages;
     this._defaultFileName = defaultFileName;
+    /** @type {DocumentSession|null} */
     this._session = null; // DocumentSession
+    /** @type {DocumentLocation|null} */
     this._location = null; // DocumentLocation
     this._nextDocumentId = 1;
+    /** @type {"idle"|"writingFile"} */
     this._currentSaveOperationState = "idle"; // Spec: 11-e.
   }
 
@@ -166,7 +177,7 @@ export default class DocumentLifecycle {
    * @param {boolean} hasBom
    * @param {number} lastModified
    * @param {string} fileName
-   * @param {object|null} fileHandle
+   * @param {FileSystemFileHandle|null} fileHandle
    * @param {string|null} [fullPath] - from the launcher (INV-105)
    * @param {Uint8Array|null} [fileBytes] - the whole file as read
    */
@@ -199,7 +210,7 @@ export default class DocumentLifecycle {
    * @returns {Promise<{bytes: Uint8Array, bytesHead: Uint8Array, text: string, lastModified: number}>}
    */
   readFile(target, check) {
-    return this.fileAccess.readFile(target.location.fileHandle, check);
+    return this.fileAccess.readFile(/** @type {FileSystemFileHandle} */ (target.location.fileHandle), check);
   }
 
   /**
@@ -236,11 +247,11 @@ export default class DocumentLifecycle {
    * Why: a save in progress and a document without a handle or baseline bytes are not checked.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
-   * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
+   * @returns {{fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}|null}
    */
   diskTarget() {
     if (this.isSaving()) return null;
-    const fileHandle = this._location?.fileHandle ?? null;
+    const fileHandle = /** @type {FileSystemFileHandle|null} */ (this._location?.fileHandle ?? null);
     const baselineBytes = this._session?.baselineFileBytes ?? null;
     if (!fileHandle || !baselineBytes) return null;
     return { fileHandle, baselineBytes };
@@ -276,7 +287,7 @@ export default class DocumentLifecycle {
    * starts inside it). A press while writing, or without a session, is ignored.
    * @purity non-pure
    * @param {"saveRequested"|"saveAsRequested"} event
-   * @param {object} steps - SaveSteps
+   * @param {SaveSteps} steps
    * @returns {Promise<void>} settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
    *   canceled by confirmStart); onFinished is not called then
@@ -289,7 +300,7 @@ export default class DocumentLifecycle {
     const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
     const permissionOrPicker = this._startSaveAccess(isSaveAs, location);
     steps.commitEdits(event);
-    this._currentSaveOperationState = next.to;
+    this._currentSaveOperationState = /** @type {"idle"|"writingFile"} */ (next.to);
     const request = {
       session: this._session,
       location,
@@ -312,15 +323,15 @@ export default class DocumentLifecycle {
    * Apply a SaveOutcome (11-e). The session and the target change only for
    * the document the save started from (INV-54); a failure leaves it unsaved.
    * @purity non-pure
-   * @param {object} outcome - SaveOutcome
-   * @returns {{applied: boolean, message: string|null, downloadOffer?: object}|null} null when
+   * @param {import("./SaveDocumentAs.js").SaveOutcome} outcome
+   * @returns {SaveResult|null} null when
    *   the state has no cell for it; downloadOffer: the save dialog ended with AbortError (INV-108)
    */
   finishSave(outcome) {
     const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
     const next = saveOperationStateMachine[event][this._currentSaveOperationState];
     if (!next) return null;
-    this._currentSaveOperationState = next.to;
+    this._currentSaveOperationState = /** @type {"idle"|"writingFile"} */ (next.to);
     let applied = false;
     if (event === "fileWritten" && this._session && outcome.documentId === this._session.documentId) {
       this._session = outcome.session;
@@ -337,12 +348,12 @@ export default class DocumentLifecycle {
    * @purity non-pure
    * @param {boolean} isSaveAs
    * @param {DocumentLocation} location
-   * @returns {Promise|null}
+   * @returns {Promise<unknown>|null}
    */
   _startSaveAccess(isSaveAs, location) {
     if (!this.fileAccess.canWriteInPlace()) return null;
-    if (!isSaveAs && location.fileHandle) return this.fileAccess.startPermissionRequest(location.fileHandle);
-    return this.fileAccess.startSavePicker(location.fileName);
+    if (!isSaveAs && location.fileHandle) return this.fileAccess.startPermissionRequest(/** @type {FileSystemFileHandle} */ (location.fileHandle));
+    return this.fileAccess.startSavePicker(/** @type {string} */ (location.fileName));
   }
 
   /**

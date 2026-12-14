@@ -7,6 +7,10 @@ import SaveTrace, { typeOf } from "./SaveTrace.js";
 const DOWNLOAD_URL_LIFETIME_MS = 60000;
 
 /**
+ * @typedef {{description?: string, accept: Record<string, string[]>}} SavePickerType
+ */
+
+/**
  * Local file read and write for Markdown documents and code files (Adapter,
  * spec 5.14.7, INV-90).
  * Uses only the File System Access API and blob: downloads: no network
@@ -17,13 +21,15 @@ const DOWNLOAD_URL_LIFETIME_MS = 60000;
 export default class MarkdownFileAccess {
   /**
    * @purity non-pure
-   * @param {{showSaveFilePicker?: Function}} [win] - window (injected for tests)
-   * @param {() => object} [traceEnvironment] - SaveTrace.environment (injected for tests)
+   * @param {{showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>}} [win] - window (injected for tests)
+   * @param {() => import("./SaveTrace.js").SaveTraceEnv} [traceEnvironment] - SaveTrace.environment (injected for tests)
    */
   constructor(win = window, traceEnvironment = SaveTrace.environment) {
     this._win = win;
+    /** @type {FileSystemFileHandle|null} */
     this._lastFile = null; // INV-79: the last file dropped or chosen in this tab (memory only), or null: none yet
     this._traceEnvironment = traceEnvironment;
+    /** @type {WeakMap<object, import("./SaveTrace.js").SaveTraceLike>} */
     this._traces = new WeakMap(); // INV-109: file handle -> the SaveTrace of the save that will write it
   }
 
@@ -31,7 +37,7 @@ export default class MarkdownFileAccess {
    * INV-79: remember where the user's file is, so the next save dialog
    * starts in its folder. Memory only: nothing is stored.
    * @purity non-pure
-   * @param {object|null} fileHandle
+   * @param {FileSystemFileHandle|null} fileHandle
    */
   noteFile(fileHandle) {
     if (fileHandle) this._lastFile = fileHandle;
@@ -50,10 +56,11 @@ export default class MarkdownFileAccess {
    * Start the write-permission request. Call it synchronously inside the
    * press handler, before any await, so the user activation is still valid (INV-33).
    * @purity non-pure
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @returns {Promise<string>} "granted" | "denied" | "prompt"
    */
   startPermissionRequest(fileHandle) {
+    /** @type {import("./SaveTrace.js").SaveTraceLike|null} */
     let trace = null;
     try {
       trace = this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name] });
@@ -62,12 +69,12 @@ export default class MarkdownFileAccess {
       return Promise.resolve(fileHandle.requestPermission({ mode: "readwrite" })).then(
         /** @purity non-pure */
         (state) => {
-          trace.permission(state);
+          /** @type {import("./SaveTrace.js").SaveTraceLike} */ (trace).permission(state);
           return state;
         },
         /** @purity non-pure */
         (error) => {
-          trace.fail("permission", error);
+          /** @type {import("./SaveTrace.js").SaveTraceLike} */ (trace).fail("permission", error);
           throw error;
         },
       );
@@ -84,30 +91,32 @@ export default class MarkdownFileAccess {
    * id (the browser remembers that by itself). The chosen file is noted.
    * @purity non-pure
    * @param {string} suggestedName
-   * @param {object[]} [types] - the file types offered; default: Markdown.
+   * @param {SavePickerType[]} [types] - the file types offered; default: Markdown.
    *   An empty list offers all files only (a code file without an extension)
    * @param {string[]} [otherNames] - more names to keep out of the log (INV-109 (4))
-   * @returns {Promise<object>} the chosen FileSystemFileHandle
+   * @returns {Promise<FileSystemFileHandle>} the chosen FileSystemFileHandle
    */
   startSavePicker(suggestedName, types = [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md"] } }], otherNames = []) {
+    /** @type {import("./SaveTrace.js").SaveTraceLike|null} */
     let trace = null;
     try {
+      /** @type {{id: string, suggestedName: string, types?: SavePickerType[], startIn?: FileSystemFileHandle}} */
       const options = { id: CONFIG.edit.savePickerId, suggestedName };
       if (types.length > 0) options.types = types;
       if (this._lastFile) options.startIn = this._lastFile;
       trace = this._startTrace({ id: Boolean(options.id), startIn: Boolean(options.startIn), type: typeOf(types), names: [suggestedName, ...otherNames] });
-      return Promise.resolve(this._win.showSaveFilePicker(options)).then(
+      return Promise.resolve(/** @type {(options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>} */ (this._win.showSaveFilePicker)(options)).then(
         /** @purity non-pure */
         (handle) => {
-          trace.addName(handle?.name);
-          trace.ok("picker");
-          if (handle && typeof handle === "object") this._traces.set(handle, trace);
+          /** @type {import("./SaveTrace.js").SaveTraceLike} */ (trace).addName(handle?.name);
+          /** @type {import("./SaveTrace.js").SaveTraceLike} */ (trace).ok("picker");
+          if (handle && typeof handle === "object") this._traces.set(handle, /** @type {import("./SaveTrace.js").SaveTraceLike} */ (trace));
           this.noteFile(handle);
           return handle;
         },
         /** @purity non-pure */
         (error) => {
-          trace.fail("picker", error);
+          /** @type {import("./SaveTrace.js").SaveTraceLike} */ (trace).fail("picker", error);
           throw error;
         },
       );
@@ -122,7 +131,7 @@ export default class MarkdownFileAccess {
    * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read; the text is decoded from the same bytes, so the text and the baseline bytes are one version of the file.
    * Spec: INV-18, INV-111 (6).
    * @purity semi-pure-mutable
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @param {(file: File) => void} [check]
    * @returns {Promise<{bytes: Uint8Array, bytesHead: Uint8Array, text: string, lastModified: number}>}
    */
@@ -138,7 +147,7 @@ export default class MarkdownFileAccess {
    * Summary: the file a handle points to now (NotFoundError passes through), for the check before a save.
    * Spec: INV-111, INV-112.
    * @purity semi-pure-mutable
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @returns {Promise<File>}
    */
   getFile(fileHandle) {
@@ -147,7 +156,7 @@ export default class MarkdownFileAccess {
 
   /**
    * @purity semi-pure-mutable
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @returns {Promise<number>} lastModified of the file on disk (NotFoundError passes through)
    */
   async readLastModified(fileHandle) {
@@ -164,7 +173,7 @@ export default class MarkdownFileAccess {
    * INV-109: createWritable, write and close each log a line, in the trace
    * of the save that started this write (a new one without it).
    * @purity non-pure
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @param {string|Uint8Array} data - the text, or the encoded bytes of a code file (INV-90)
    * @returns {Promise<number|null>} lastModified after the write, or null
    */
@@ -173,6 +182,7 @@ export default class MarkdownFileAccess {
       this._traces.get(fileHandle) ??
       this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name] });
     this._traces.delete(fileHandle);
+    /** @type {FileSystemWritableFileStream} */
     let writable;
     try {
       writable = await fileHandle.createWritable();
@@ -183,7 +193,7 @@ export default class MarkdownFileAccess {
     trace.ok("createWritable");
     let step = "write";
     try {
-      await writable.write(data);
+      await writable.write(/** @type {string|Uint8Array<ArrayBuffer>} */ (data));
       trace.ok("write");
       step = "close";
       await writable.close();
@@ -208,8 +218,8 @@ export default class MarkdownFileAccess {
    * INV-109: a new trace; its clock starts now (at the press). When it
    * cannot be made, a silent one: the log never changes the save (INV-109 (6)).
    * @purity non-pure
-   * @param {object} context - see SaveTrace
-   * @returns {SaveTrace|object}
+   * @param {import("./SaveTrace.js").SaveTraceContext} context - see SaveTrace
+   * @returns {import("./SaveTrace.js").SaveTraceLike}
    */
   _startTrace(context) {
     try {
@@ -230,7 +240,7 @@ export default class MarkdownFileAccess {
    * @param {string} [mimeType]
    */
   startDownload(suggestedName, data, mimeType = "text/markdown;charset=utf-8") {
-    const blob = new Blob([data], { type: mimeType });
+    const blob = new Blob([/** @type {BlobPart} */ (data)], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

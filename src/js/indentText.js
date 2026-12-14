@@ -47,13 +47,16 @@ export function inferIndentUnit(text, fallback = "    ") {
     if (run > 0) spaceLines++;
     const spaces = line[run - 1] === "\t" ? -1 : run; // a mix of spaces then a tab: not counted
     if (previous >= 0 && spaces > previous && increases.has(spaces - previous)) {
-      increases.set(spaces - previous, increases.get(spaces - previous) + 1);
+      increases.set(
+        spaces - previous,
+        /** @type {number} */ (increases.get(spaces - previous)) + 1,
+      );
     }
     previous = spaces;
   }
   if (tabLines > spaceLines) return "\t";
   let best = 0;
-  for (const n of INDENT_SIZES) if (increases.get(n) > (best ? increases.get(best) : 0)) best = n;
+  for (const n of INDENT_SIZES) if (/** @type {number} */ (increases.get(n)) > (best ? /** @type {number} */ (increases.get(best)) : 0)) best = n;
   return best ? " ".repeat(best) : fallback;
 }
 
@@ -111,7 +114,11 @@ function applyLineEdits(text, edits, start, end, firstLine) {
     from = e.at + e.remove;
   }
   parts.push(text.slice(from));
-  /** @purity pure */
+  /**
+   * @purity pure
+   * @param {number} pos
+   * @returns {number}
+   */
   const map = (pos) => {
     let delta = 0;
     for (const e of edits) {

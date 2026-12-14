@@ -11,7 +11,7 @@
 const WRAPPER_OPEN_RE = /^(?:[^\S\n]*\n)*(`{3,})markdown\s*\n/i;
 
 /**
- * Split an AI-style ```markdown wrapper off a document (spec 5.13).
+ * Split an AI-style `markdown` wrapper off a document (spec 5.13).
  * The input is LF text. The wrapper is removed only when both the opening
  * fence and a closing fence with the same number of backticks are present.
  * Nothing is trimmed: prefix + body + suffix always equals the input.

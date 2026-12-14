@@ -5,6 +5,18 @@ const MESSAGE_MAX_CHARS = 200;
 const HIDDEN_MESSAGE = "<hidden>"; // INV-109 (4): a message that may hold a path
 
 /**
+ * @typedef {{id: boolean|null, startIn: boolean|null, type: string, names?: (string|undefined)[]}} SaveTraceContext
+ */
+
+/**
+ * @typedef {{addName: (name: string|undefined) => void, ok: (step: string) => void, fail: (step: string, error: unknown) => void, permission: (state: string) => void}} SaveTraceLike
+ */
+
+/**
+ * @typedef {{now: () => number, log: (line: string) => void, userAgent: string, buildDate: string}} SaveTraceEnv
+ */
+
+/**
  * The save log (INV-109): one line per step of a save on the DevTools
  * console only, to find out why a save did not write (R5). A line holds the
  * step, the result, the error's name and message, the time since the press,
@@ -20,16 +32,12 @@ const HIDDEN_MESSAGE = "<hidden>"; // INV-109 (4): a message that may hold a pat
 export default class SaveTrace {
   /**
    * @purity non-pure
-   * @param {object} context
-   * @param {boolean|null} context.id - the save dialog got an id; null: no save dialog (Save in place)
-   * @param {boolean|null} context.startIn - the save dialog got a startIn; null: no save dialog
-   * @param {string} context.type - the file type's extension (".md"), or "none"
-   * @param {string[]} [context.names] - file names to keep out of the messages
-   * @param {object} [env] - SaveTrace.environment() (injected for tests)
+   * @param {SaveTraceContext} context - id: the save dialog got an id (null: no save dialog, Save in place); startIn: the save dialog got a startIn (null: no save dialog); type: the file type's extension (".md"), or "none"; names: file names to keep out of the messages
+   * @param {SaveTraceEnv} [env] - SaveTrace.environment() (injected for tests)
    */
   constructor(context, env = SaveTrace.environment()) {
     this._context = context;
-    this._names = (context.names ?? []).filter(Boolean);
+    this._names = /** @type {string[]} */ ((context.names ?? []).filter(Boolean));
     this._env = env;
     this._startedAt = env.now();
   }
@@ -38,7 +46,7 @@ export default class SaveTrace {
    * A trace that writes nothing: MarkdownFileAccess uses it when a trace
    * cannot be made (INV-109 (6)).
    * @purity pure
-   * @returns {{addName: Function, ok: Function, fail: Function, permission: Function}}
+   * @returns {SaveTraceLike}
    */
   static silent() {
     const nothing = () => undefined;
@@ -64,7 +72,7 @@ export default class SaveTrace {
   /**
    * A file name to keep out of the messages from now on (the chosen file).
    * @purity non-pure
-   * @param {string} name
+   * @param {string|undefined} name
    */
   addName(name) {
     if (name) this._names.push(name);
@@ -81,10 +89,10 @@ export default class SaveTrace {
   /**
    * @purity non-pure
    * @param {string} step
-   * @param {*} error
+   * @param {unknown} error
    */
   fail(step, error) {
-    this._write(() => `${step} fail ${errorNameOf(error)} "${cleanMessage(error?.message, this._names)}"`);
+    this._write(() => `${step} fail ${errorNameOf(error)} "${cleanMessage(/** @type {{message?: unknown}|null|undefined} */ (error)?.message, this._names)}"`);
   }
 
   /**
@@ -107,6 +115,7 @@ export default class SaveTrace {
     try {
       const ms = Math.max(0, Math.round(this._env.now() - this._startedAt));
       const { id, startIn, type } = this._context;
+      /** @type {(value: boolean|null|undefined) => string} */
       const flag = (value) => (value === null ? "-" : value ? "yes" : "no");
       const browser = browserOf(this._env.userAgent);
       this._env.log(`GRSMD save: ${head()} ${ms} ms id=${flag(id)} startIn=${flag(startIn)} type=${type} ${browser} build=${this._env.buildDate}`);
@@ -149,7 +158,7 @@ export function buildDateOf(doc) {
  * The file type's extension for the log: the first extension a save
  * dialog's types offer, or of a file name; "none" without one.
  * @purity pure
- * @param {object[]|string} typesOrName
+ * @param {{accept?: Record<string, string[]>}[]|string} typesOrName
  * @returns {string}
  */
 export function typeOf(typesOrName) {
@@ -163,11 +172,11 @@ export function typeOf(typesOrName) {
 
 /**
  * @purity pure
- * @param {*} error
+ * @param {unknown} error
  * @returns {string} ASCII letters, digits and "_" only
  */
 function errorNameOf(error) {
-  const name = String(error?.name ?? "").replace(/[^A-Za-z0-9_]/g, "");
+  const name = String(/** @type {{name?: unknown}|null|undefined} */ (error)?.name ?? "").replace(/[^A-Za-z0-9_]/g, "");
   return name || "Error";
 }
 
@@ -178,7 +187,7 @@ function errorNameOf(error) {
  * at all, only HIDDEN_MESSAGE (INV-109 (4)); quotes become apostrophes;
  * other characters are \u escapes; at most MESSAGE_MAX_CHARS characters.
  * @purity pure
- * @param {*} message
+ * @param {unknown} message
  * @param {string[]} names
  * @returns {string}
  */

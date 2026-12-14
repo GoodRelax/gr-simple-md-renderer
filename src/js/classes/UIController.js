@@ -11,6 +11,77 @@ import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.js";
 import { countHiddenRuns } from "../hiddenChars.js";
 
 /**
+ * @typedef {import("./RendererOrchestrator.js").default} RendererOrchestrator
+ * @typedef {import("./ApplicationState.js").default} ApplicationState
+ * @typedef {import("./SmoothScrollEngine.js").default} SmoothScrollEngine
+ * @typedef {import("./SourceFileRenderer.js").CodeViewMeta} CodeViewMeta
+ * @typedef {import("./MarkdownBlockModel.js").default} MarkdownBlockModel
+ * @typedef {import("./CodeEditController.js").default} CodeEditController
+ * @typedef {import("./EditPalette.js").default} EditPalette
+ * @typedef {import("./BlockEditController.js").default} BlockEditController
+ * @typedef {import("./DocumentSearch.js").default} DocumentSearch
+ * @typedef {import("./SpellPanel.js").default} SpellPanel
+ * @typedef {import("./CodeCommandPalette.js").default} CodeCommandPalette
+ * @typedef {import("./DocumentIndex.js").default} DocumentIndex
+ * @typedef {import("./DocumentLifecycle.js").default} DocumentLifecycle
+ * @typedef {import("./SaveConflictDialog.js").default} SaveConflictDialog
+ */
+
+/**
+ * Summary: the elements of index.html that UIController wires (main.js looks them up).
+ * @typedef {object} UIElements
+ * @property {HTMLTextAreaElement} editor
+ * @property {HTMLElement} fileInfo
+ * @property {HTMLElement} keyHint
+ * @property {HTMLElement} preview
+ * @property {HTMLButtonElement} indexBtn
+ * @property {HTMLElement} indexPanel
+ * @property {HTMLElement} sidePanels
+ * @property {HTMLButtonElement} searchBtn
+ * @property {HTMLButtonElement} spellBtn
+ * @property {HTMLButtonElement} commandsBtn
+ * @property {HTMLButtonElement} renderLightBtn
+ * @property {HTMLButtonElement} renderDarkBtn
+ * @property {HTMLButtonElement} reloadBtn
+ * @property {HTMLButtonElement} newTabBtn
+ * @property {HTMLButtonElement} editBtn
+ * @property {HTMLButtonElement} saveBtn
+ * @property {HTMLButtonElement} clearBtn
+ * @property {HTMLButtonElement} helpBtn
+ * @property {HTMLElement} helpModal
+ * @property {HTMLElement} guideModal
+ * @property {HTMLElement} promptModal
+ * @property {HTMLTextAreaElement} promptText
+ * @property {HTMLButtonElement} copyPromptBtn
+ */
+
+/**
+ * Summary: the spelling service main.js shares between the window and the block editor.
+ * @typedef {object} SpellingService
+ * @property {Set<string>} ignored
+ * @property {(text: string) => ReturnType<import("./MarkdownRenderer.js").default["lexFull"]>} lex
+ * @property {() => import("../spellCheck.js").SpellDictionary|null} peek
+ * @property {() => Promise<import("../spellCheck.js").SpellDictionary>} load
+ */
+
+/**
+ * Summary: the in-place editing parts main.js composes for UIController.
+ * @typedef {object} UIServices
+ * @property {DocumentLifecycle} documents
+ * @property {SaveConflictDialog} [saveConflict]
+ * @property {DocumentIndex} [documentIndex]
+ * @property {boolean} [isApple]
+ * @property {Clipboard|null} [clipboard]
+ * @property {SpellingService} [spelling]
+ * @property {(host: ReturnType<UIController["_paletteHost"]>) => EditPalette} createPalette
+ * @property {(host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController} createBlockEdit
+ * @property {(host: ReturnType<UIController["_searchHost"]>) => DocumentSearch} [createSearch]
+ * @property {(host: ReturnType<UIController["_spellHost"]>) => SpellPanel} [createSpell]
+ * @property {(host: ReturnType<UIController["_codeEditHost"]>) => CodeEditController} [createCodeEdit]
+ * @property {(host: {runCommand: (command: string) => void}) => CodeCommandPalette} [createCodeCommands]
+ */
+
+/**
  * An Undo or Redo of the browser's editing history.
  * @purity pure
  * @param {InputEvent} e
@@ -35,7 +106,7 @@ function noAction() {}
  */
 function isTextEntry(el) {
   if (!el) return false;
-  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable === true;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || /** @type {HTMLElement} */ (el).isContentEditable === true;
 }
 
 /**
@@ -67,9 +138,9 @@ export default class UIController {
   /**
    * @param {RendererOrchestrator} orchestrator
    * @param {ApplicationState} state
-   * @param {object} elements
+   * @param {UIElements} elements
    * @param {SmoothScrollEngine} scrollEngine
-   * @param {object} services - in-place editing parts (composed in main.js):
+   * @param {UIServices} services - in-place editing parts (composed in main.js):
    *   documents (DocumentLifecycle), createPalette(host) -> EditPalette,
    *   createBlockEdit(host) -> BlockEditController, isApple (Cmd is the
    *   primary shortcut modifier, INV-14), clipboard (what the Paste link
@@ -114,7 +185,7 @@ export default class UIController {
     this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
     this.codeEdit = services.createCodeEdit ? services.createCodeEdit(this._codeEditHost()) : null;
     this.codeCommands = services.createCodeCommands
-      ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command) })
+      ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(/** @type {"fold"|"unfold"} */ (command)) })
       : null;
     this.orchestrator.setModelChangedListener(this);
 
@@ -151,6 +222,11 @@ export default class UIController {
    * @param {string} rawText
    * @returns {string}
    * @purity pure
+   */
+  /**
+   * @purity pure
+   * @param {string} rawText
+   * @returns {string}
    */
   preprocessInput(rawText) {
     return splitMarkdownWrapper(rawText).body;
@@ -226,13 +302,15 @@ export default class UIController {
    * view's, with its folds, or the editor's); an entry goes to its line in
    * the editor (with the caret) or in the view.
    * @purity non-pure
-   * @returns {object}
+   * @returns {{entries: () => ReturnType<typeof buildCodeOutline>, place: (line: number) => {element: HTMLElement, offset: number}|null, picked: (line: number) => void}}
    */
   _codeOutline() {
     return {
-      entries: () => buildCodeOutline(this.codeEdit.shownText(), this.codeEdit.language()),
-      place: (line) => this.codeEdit.editor?.linePlace(line) ?? null,
-      picked: (line) => this.codeEdit.editor?.moveCaretToLine(line),
+      entries: () => buildCodeOutline(/** @type {CodeEditController} */ (this.codeEdit).shownText(), /** @type {CodeEditController} */ (this.codeEdit).language()),
+      /** @param {number} line */
+      place: (line) => /** @type {CodeEditController} */ (this.codeEdit).editor?.linePlace(line) ?? null,
+      /** @param {number} line */
+      picked: (line) => /** @type {CodeEditController} */ (this.codeEdit).editor?.moveCaretToLine(line),
     };
   }
 
@@ -247,7 +325,7 @@ export default class UIController {
     if (!hint) return;
     // the fold keys of a Mac are Option+Left / Right (INV-92, NE-23)
     const key = mode === "code" && this._isApple ? "codeApple" : mode;
-    const text = CONFIG.keyHints[key];
+    const text = /** @type {Record<string, string|undefined>} */ (CONFIG.keyHints)[key];
     if (!text) {
       hint.style.display = "none";
       return;
@@ -263,7 +341,10 @@ export default class UIController {
     // starts synchronously, INV-47). That same event still bubbles to
     // document, so it must not dismiss the hint (PRT-D01).
     const showingEvent = window.event;
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {Event} [e]
+     */
     const dismiss = (e) => {
       if (e && e === showingEvent) return;
       hint.style.opacity = "0";
@@ -286,7 +367,7 @@ export default class UIController {
    * @purity non-pure
    */
   _clearKeyHintDismiss() {
-    clearTimeout(this._keyHintTimer);
+    clearTimeout(/** @type {number} */ (this._keyHintTimer));
     if (this._keyHintDismissHandler) {
       document.removeEventListener("keydown", this._keyHintDismissHandler);
       this.elements.preview.removeEventListener("scroll", this._keyHintDismissHandler);
@@ -300,7 +381,7 @@ export default class UIController {
    * Format CodeViewMeta into a display string for #fileInfo. With the code
    * document's encoding, BOM and line ending mode (INV-89) the second line
    * shows them too.
-   * @param {CodeViewMeta & {encoding?: string, bom?: boolean, lineEndingMode?: string}} metadata
+   * @param {(CodeViewMeta & {encoding?: string, bom?: boolean, lineEndingMode?: string})|undefined} metadata
    * @returns {string}
    * @purity semi-pure-immutable
    */
@@ -312,8 +393,8 @@ export default class UIController {
     const linesStr = text.lines(lineCount.toLocaleString());
     let second = text.updated(updatedAtStr);
     if (encoding) {
-      const name = CONFIG.messages.codeEdit.encodingNames[encoding] ?? encoding;
-      second += `  |  ${text.encoding(name, metadata.bom)}  |  ${text.lineEndings[metadata.lineEndingMode]}`;
+      const name = /** @type {Record<string, string>} */ (CONFIG.messages.codeEdit.encodingNames)[encoding] ?? encoding;
+      second += `  |  ${text.encoding(name, metadata.bom)}  |  ${/** @type {Record<string, string>} */ (text.lineEndings)[/** @type {string} */ (metadata.lineEndingMode)]}`;
     }
     return `${fileName}  |  ${linesStr}  |  ${sizeStr}\n${second}`;
   }
@@ -321,13 +402,13 @@ export default class UIController {
   /**
    * #fileInfo of the code view: the file, and the code document's encoding
    * and line endings (INV-89).
-   * @param {CodeViewMeta} metadata
+   * @param {CodeViewMeta|undefined} metadata
    * @purity non-pure
    */
   _showCodeFileInfo(metadata) {
     if (!this.elements.fileInfo) return;
     const codeInfo = metadata ? this.codeEdit?.fileInfo() : null;
-    this.elements.fileInfo.textContent = this._formatFileInfo(codeInfo ? { ...metadata, ...codeInfo } : metadata);
+    this.elements.fileInfo.textContent = this._formatFileInfo(codeInfo ? { .../** @type {CodeViewMeta} */ (metadata), ...codeInfo } : metadata);
   }
 
   // ---- Affordance management ----
@@ -338,7 +419,7 @@ export default class UIController {
    * @purity non-pure
    */
   _showAffordance() {
-    let el = this.elements.preview.querySelector("#affordanceText");
+    let el = /** @type {HTMLElement|null} */ (this.elements.preview.querySelector("#affordanceText"));
     if (!el) {
       el = document.createElement("div");
       el.id = "affordanceText";
@@ -442,7 +523,7 @@ export default class UIController {
    * @returns {string|null}
    */
   _savePathToOffer() {
-    if (this._isCodeDocumentShown()) return this.codeEdit.pathToOffer;
+    if (this._isCodeDocumentShown()) return /** @type {CodeEditController} */ (this.codeEdit).pathToOffer;
     if (this.orchestrator.isPreRenderState() || this.orchestrator.isCodeViewActive()) return null;
     return this.documents.pathToOffer;
   }
@@ -544,10 +625,14 @@ export default class UIController {
    */
   async _reloadCodeView(theme) {
     const reader = this.codeEdit?.reloadReader() ?? null;
+    /** @type {(file: File) => Promise<string>} */
     const decode = reader ? reader.readText : (file) => file.text();
-    let text = null;
+    let text = /** @type {string|null} */ (null);
     let wasEditing = false;
-    /** @purity non-pure */
+    /**
+     * @purity non-pure
+     * @param {File} file
+     */
     const readText = async (file) => {
       checkFileToOpen(file);
       const read = checkTextToOpen(await decode(file));
@@ -563,7 +648,7 @@ export default class UIController {
     try {
       metadata = await this.orchestrator.reloadCodeView(theme, readText);
     } catch (error) {
-      if (wasEditing) this.codeEdit.showDocumentText(); // the editor left the view empty
+      if (wasEditing) /** @type {CodeEditController} */ (this.codeEdit).showDocumentText(); // the editor left the view empty
       // refused: the alert of a drop; else the file could not be read (N4)
       if (!this._alertRefusal(error)) this._toast(CONFIG.messages.edit.reloadFailed);
       return;
@@ -572,7 +657,7 @@ export default class UIController {
     reader?.commit();
     this.setViewMode("code", metadata);
     this._refreshDirtyMark();
-    this._announceHiddenChars(text);
+    this._announceHiddenChars(/** @type {string} */ (text));
   }
 
   /**
@@ -626,7 +711,7 @@ export default class UIController {
     /** @purity non-pure */
     document.addEventListener("dragover", (e) => {
       e.preventDefault();
-      e.dataTransfer.dropEffect = "copy";
+      /** @type {DataTransfer} */ (e.dataTransfer).dropEffect = "copy";
     });
 
     /** @purity non-pure */
@@ -635,9 +720,9 @@ export default class UIController {
 
       // CON-01: call synchronously before any await (the same rule as
       // before the core ran, earlyInput.js)
-      const handlePromise = dropHandlePromise(e.dataTransfer.items?.[0], FILE_SYSTEM_HANDLE_SUPPORTED);
+      const handlePromise = dropHandlePromise(/** @type {DataTransfer} */ (e.dataTransfer).items?.[0], FILE_SYSTEM_HANDLE_SUPPORTED);
 
-      const file = e.dataTransfer.files[0];
+      const file = /** @type {DataTransfer} */ (e.dataTransfer).files[0];
       if (!file) return;
       await this._handleDroppedFile(file, handlePromise);
     });
@@ -650,7 +735,7 @@ export default class UIController {
    * code view (a code document, decoded with the open dialog when needed,
    * INV-89).
    * @param {File} file
-   * @param {Promise|null} handlePromise - taken before the first await (CON-01)
+   * @param {Promise<FileSystemHandle|null>|null} handlePromise - taken before the first await (CON-01)
    * @param {string|null} [fullPath] - the file's full path, from the launcher
    *   only (INV-105); kept with the document for [Save]
    * @purity non-pure
@@ -684,13 +769,13 @@ export default class UIController {
       if (!this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
       return;
     }
-    const fileHandle = handlePromise ? await handlePromise : null;
+    const fileHandle = /** @type {FileSystemFileHandle|null} */ (handlePromise ? await handlePromise : null);
 
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
     this.codeEdit?.close(); // the code document is replaced (SC-27)
     if (kind === "markdown") {
       this.blockEdit.dispatch("documentReplaced");
-      this.documents.openFile(text, hasBom, file.lastModified, file.name, fileHandle, fullPath, fileBytes);
+      this.documents.openFile(/** @type {string} */ (text), hasBom, file.lastModified, file.name, fileHandle, fullPath, fileBytes);
       this.orchestrator.resetExternalImageConsent(); // INV-43
       await this._showOpenedSessionBody(systemTheme());
       return;
@@ -701,7 +786,7 @@ export default class UIController {
     this._setEditorText(""); // RTC2-07: clear editor before code view
     let rendering;
     if (codeDocument) {
-      this.codeEdit.opened(codeDocument, fileHandle, fullPath);
+      /** @type {CodeEditController} */ (this.codeEdit).opened(codeDocument, fileHandle, fullPath);
       rendering = this.orchestrator.renderCodeView(file, fileHandle, codeDocument.text);
     } else {
       rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
@@ -721,14 +806,14 @@ export default class UIController {
     if (!metadata) return;
     this.setViewMode("code", metadata);
     this.showKeyHint("code");
-    this._announceHiddenChars(codeDocument ? codeDocument.text : text); // INV-101 (3), after the view shows
+    this._announceHiddenChars(codeDocument ? codeDocument.text : /** @type {string} */ (text)); // INV-101 (3), after the view shows
   }
 
   /**
    * The last drop or paste made before the core ran (INV-81 (4), boot.js):
    * handled as if it came now, with the same rules (earlyInput.js; the file
    * handle was asked for inside the drop, CON-01).
-   * @param {{kind: "drop", file: File, handlePromise: Promise|null, launchPath?: string|null}|{kind: "paste", text: string}} early
+   * @param {{kind: "drop", file: File, handlePromise: Promise<FileSystemHandle|null>|null, launchPath?: string|null}|{kind: "paste", text: string}} early
    * @returns {Promise<void>}
    * @purity non-pure
    */
@@ -762,7 +847,7 @@ export default class UIController {
       if (isOtherField(e.target, this.elements.editor)) return;
       // Only auto-render from initial state with empty editor (earlyInput.js)
       if (!this.orchestrator.isPreRenderState()) return;
-      const raw = e.clipboardData.getData("text/plain");
+      const raw = /** @type {DataTransfer} */ (e.clipboardData).getData("text/plain");
       if (!pasteStartsDocument(this.elements.editor.value, raw)) return;
       e.preventDefault();
       await this._startPastedDocument(raw, systemTheme(), true);
@@ -786,7 +871,7 @@ export default class UIController {
       if (this._handlePrimaryShortcut(e)) return;
       // INV-14. The event target counts too: Esc in the block editor closes
       // it, so the focus has already left when the key reaches the document.
-      if (isTypingTarget(document.activeElement) || isTypingTarget(e.target)) return;
+      if (isTypingTarget(document.activeElement) || isTypingTarget(/** @type {Element|null} */ (e.target))) return;
       if (this._handleCodeFoldKey(e)) return; // INV-92: before the modifier guard
       if (e.ctrlKey || e.metaKey || e.altKey) return; // INV-14: modifier guard
       // INV-52: until the inserted block's cell or source opens, a typed
@@ -877,9 +962,9 @@ export default class UIController {
   _handleCodeFoldKey(e) {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
     const held = this._isApple ? e.altKey && !e.ctrlKey && !e.metaKey : e.ctrlKey && !e.altKey && !e.metaKey;
-    if (!held || e.shiftKey || e.isComposing || !this._isCodeDocumentShown() || !this.codeEdit.isJson()) return false;
+    if (!held || e.shiftKey || e.isComposing || !this._isCodeDocumentShown() || !/** @type {CodeEditController} */ (this.codeEdit).isJson()) return false;
     e.preventDefault();
-    if (!e.repeat) this.codeEdit.fold(e.key === "ArrowLeft" ? "fold" : "unfold");
+    if (!e.repeat) /** @type {CodeEditController} */ (this.codeEdit).fold(e.key === "ArrowLeft" ? "fold" : "unfold");
     return true;
   }
 
@@ -890,7 +975,7 @@ export default class UIController {
    */
   _toggleCodeCommands() {
     if (!this._isCodeDocumentShown()) return;
-    if (!this.codeEdit.isJson()) this._toast(CONFIG.messages.codeEdit.foldJsonOnly);
+    if (!/** @type {CodeEditController} */ (this.codeEdit).isJson()) this._toast(CONFIG.messages.codeEdit.foldJsonOnly);
     else this.codeCommands?.toggle();
   }
 
@@ -932,7 +1017,7 @@ export default class UIController {
       // INV-80 (owner ruling S6): in edit mode the primary + F opens Search,
       // also from the block editor; elsewhere the browser's find stays.
       if (!this.palette.isShown() || !this.documentSearch) return null;
-      return () => this.documentSearch.open();
+      return () => /** @type {DocumentSearch} */ (this.documentSearch).open();
     }
     const isRedo = (letter === "z" && e.shiftKey) || (letter === "y" && !e.shiftKey && !this._isApple);
     if ((letter === "z" && !e.shiftKey) || isRedo) {
@@ -942,8 +1027,8 @@ export default class UIController {
         if (isTextEntry(document.activeElement)) return null;
         /** @purity non-pure */
         return () => {
-          if (isRedo) this.codeEdit.redo();
-          else this.codeEdit.undo();
+          if (isRedo) /** @type {CodeEditController} */ (this.codeEdit).redo();
+          else /** @type {CodeEditController} */ (this.codeEdit).undo();
           this._refreshDirtyMark();
         };
       }
@@ -971,7 +1056,7 @@ export default class UIController {
     if ((letter === "c" || letter === "x") && !e.shiftKey) {
       // INV-74 (owner rulings D3, D7): in edit mode with a block range, the
       // blocks' source; otherwise (and in a text entry) the browser's.
-      if (!this.palette.isShown() || isTypingTarget(document.activeElement) || isTypingTarget(e.target)) return null;
+      if (!this.palette.isShown() || isTypingTarget(document.activeElement) || isTypingTarget(/** @type {Element|null} */ (e.target))) return null;
       const range = this.blockEdit.readBlockRange();
       if (!range) return null;
       const event = letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested";
@@ -1063,7 +1148,7 @@ export default class UIController {
    */
   _writeClipboardNow(text) {
     if (this._copyEvent) {
-      this._copyEvent.clipboardData.setData("text/plain", text);
+      /** @type {DataTransfer} */ (this._copyEvent.clipboardData).setData("text/plain", text);
       this._copyEvent.preventDefault();
       return true;
     }
@@ -1325,7 +1410,7 @@ export default class UIController {
   async _showOpenedSessionBody(theme, { isReload = false } = {}) {
     const session = this.documents.session;
     await this._showSessionBody(theme, { isReload });
-    if (this.documents.session === session) this._announceHiddenChars(session.getBodyText());
+    if (this.documents.session === session) this._announceHiddenChars(/** @type {NonNullable<typeof session>} */ (session).getBodyText());
   }
 
   /**
@@ -1438,7 +1523,7 @@ export default class UIController {
    * @purity non-pure
    */
   async _showSessionBody(theme, { isReload = false } = {}) {
-    const body = this.documents.session.getBodyText();
+    const body = /** @type {NonNullable<DocumentLifecycle["session"]>} */ (this.documents.session).getBodyText();
     this._setEditorText(body);
     this._editorChangedSinceRender = false;
     const rendering = this.orchestrator.loadMarkdown(body, theme, { isReload });
@@ -1565,7 +1650,7 @@ export default class UIController {
    * The 5.15.5 table (the keys of EditPalette.setButtonStates). Also the
    * condition of INV-60 for primary + B / I.
    * @purity semi-pure-mutable
-   * @returns {object}
+   * @returns {Record<string, boolean|string|null>}
    */
   _paletteStates() {
     // the code editor's palette: Save, Save as, Undo, Redo and Search (INV-85, NE-2)
@@ -1622,6 +1707,7 @@ export default class UIController {
 
   /**
    * @purity non-pure
+   * @param {string} message
    */
   _toast(message) {
     showToast(message, CONFIG.codeView.toastDurationMs);
@@ -1659,6 +1745,7 @@ export default class UIController {
         if (this._editorChangedSinceRender) this._takeEditorIntoModel(this.state.currentTheme);
         return true;
       },
+      /** @param {string} message */
       toast: (message) => this._toast(message),
     };
   }
@@ -1670,7 +1757,7 @@ export default class UIController {
   _spellHost() {
     return {
       beforeReplace: () => this._searchHost().beforeReplace(),
-      spelling: this._spelling,
+      spelling: /** @type {SpellingService} */ (this._spelling),
       onIgnoredChanged: () => this.blockEdit.refreshSpelling?.(),
     };
   }
@@ -1693,7 +1780,8 @@ export default class UIController {
         this._setReplaceEnabled(false);
       },
       // INV-108 (4): a press on the toast with [Download] is not outside either
-      isPaletteNode: (node) => this.palette.contains(node) || isInActionToast(node),
+      /** @param {EventTarget|null} node */
+      isPaletteNode: (node) => this.palette.contains(/** @type {Node|null} */ (node)) || isInActionToast(/** @type {Node|null} */ (node)),
       isEditorChangedSinceRender: () => this._editorChangedSinceRender,
       spelling: this._spelling, // Spec: INV-114. The wavy lines' words and dictionary, or null.
       renderFromEditor: () => this._renderFromEditorFirst(),
@@ -1701,9 +1789,12 @@ export default class UIController {
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),
       onEditStateChanged: () => this._refreshDirtyMark(),
       onTransitionEnded: () => this._onTransitionEnded(),
+      /** @param {string} message */
       showToast: (message) => this._toast(message),
       isApple: this._isApple, // INV-14: the cell's Redo keys (TableCellEditor), the bar's tooltips
+      /** @param {string} text */
       writeClipboardNow: (text) => this._writeClipboardNow(text), // a block range's source (INV-74)
+      /** @param {string} text */
       writeClipboardLater: (text) => this._writeClipboardLater(text),
     };
   }
@@ -1714,9 +1805,13 @@ export default class UIController {
    */
   _paletteHost() {
     return {
+      /** @param {string} command @param {string} [arg] */
       runCommand: (command, arg) => this._runPaletteCommand(command, arg),
       // the link buttons' states are worked out only while their popover is open (INV-51)
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {string} key
+       */
       onPopoverOpened: (key) => {
         if (key === "format") this._updatePaletteStates();
       },
@@ -1742,7 +1837,7 @@ export default class UIController {
         break;
       case "textColor":
         // INV-66: the light value goes into the source; "none" removes the color
-        this._formatInBlock({ kind: "color", value: CONFIG.edit.textColors[arg]?.light ?? null });
+        this._formatInBlock({ kind: "color", value: /** @type {Record<string, {light: string}|undefined>} */ (CONFIG.edit.textColors)[/** @type {string} */ (arg)]?.light ?? null });
         break;
       case "linkPaste":
         void this._pasteLinkFromClipboard(); // INV-69: started in the button's pointerup
@@ -1785,7 +1880,7 @@ export default class UIController {
         void this._insertBlock(CONFIG.edit.tableTemplate, "cell");
         break;
       case "insertMermaid":
-        void this._insertBlock(CONFIG.edit.mermaidSamples[arg], "source");
+        void this._insertBlock(/** @type {Record<string, string>} */ (CONFIG.edit.mermaidSamples)[/** @type {string} */ (arg)], "source");
         break;
       case "insertInlineMath":
         // INV-52: the result must read as the math and as before; else nothing changes
@@ -1804,7 +1899,7 @@ export default class UIController {
    * INV-65: a row, column or alignment operation on the open cell's table
    * (11-c tableOperationRequested; only while a cell is open).
    * @purity non-pure
-   * @param {{kind: string, value?: string}} op
+   * @param {import("./TableCellEditor.js").TableOperation} op
    */
   _tableOperation(op) {
     if (!this.blockEdit.isEditingCell()) return;
@@ -1816,6 +1911,7 @@ export default class UIController {
    * Change the open editor's text (not a commit; INV-52). edit(range)
    * returns a TextEdit, or null for no change.
    * @purity non-pure
+   * @param {(range: {text: string, selStart: number, selEnd: number}) => Parameters<BlockEditController["applyTextEdit"]>[0]|null} edit
    */
   _editInBlock(edit) {
     const range = this.blockEdit.getSelectionRange();
@@ -1828,7 +1924,7 @@ export default class UIController {
   /**
    * A format on the open editor's selection (not a commit; INV-52).
    * @purity non-pure
-   * @param {{kind: string, value?: string|null}} op
+   * @param {{kind: "color"|"em"|"strong", value?: string|null}} op
    */
   _formatInBlock(op) {
     if (this.blockEdit.formatSelection(op)) this._refreshDirtyMark();
@@ -1893,14 +1989,14 @@ export default class UIController {
    * Two link targets (BlockEditController.linkTarget) are the same: the
    * same block or cell, selection and edit generation.
    * @purity pure
-   * @param {object|null} a
-   * @param {object|null} b
+   * @param {ReturnType<BlockEditController["linkTarget"]>} a
+   * @param {ReturnType<BlockEditController["linkTarget"]>} b
    * @returns {boolean}
    */
   static isSameLinkTarget(a, b) {
     if (!a || !b) return false;
     const keys = ["kind", "blockId", "row", "col", "generation", "start", "end"];
-    return keys.every((k) => a[k] === b[k]);
+    return keys.every((k) => /** @type {Record<string, unknown>} */ (a)[k] === /** @type {Record<string, unknown>} */ (b)[k]);
   }
 
   /**
@@ -1937,7 +2033,7 @@ export default class UIController {
    * @purity non-pure
    */
   requestSave() {
-    if (this._isCodeDocumentShown()) return this.codeEdit.save();
+    if (this._isCodeDocumentShown()) return /** @type {CodeEditController} */ (this.codeEdit).save();
     return this._startSave("saveRequested");
   }
 
@@ -1946,7 +2042,7 @@ export default class UIController {
    * @purity non-pure
    */
   requestSaveAs() {
-    if (this._isCodeDocumentShown()) return this.codeEdit.saveAs();
+    if (this._isCodeDocumentShown()) return /** @type {CodeEditController} */ (this.codeEdit).saveAs();
     return this._startSave("saveAsRequested");
   }
 
@@ -1965,24 +2061,38 @@ export default class UIController {
    */
   _codeEditHost() {
     return {
+      /** @param {string} message */
       toast: (message) => this._toast(message),
+      /** @param {{fileName: string, start: () => void}} offer */
       offerDownload: (offer) => this._offerDownload(offer), // INV-108
+      /** @param {Parameters<UIController["confirmOverwrite"]>[0]} facts */
       confirmOverwrite: (facts) => this.confirmOverwrite(facts), // Spec: INV-111
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {File} file
+       * @param {FileSystemFileHandle} fileHandle
+       * @param {boolean} languageChanged
+       */
       codeFileSaved: (file, fileHandle, languageChanged) => {
         let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
         // the view is colored in the new name's language (the editor follows it itself)
-        if (metadata && languageChanged && !this.codeEdit.isEditing()) {
-          metadata = this.orchestrator.showCodeText(this.codeEdit.shownText()) ?? metadata;
+        if (metadata && languageChanged && !/** @type {CodeEditController} */ (this.codeEdit).isEditing()) {
+          metadata = this.orchestrator.showCodeText(/** @type {CodeEditController} */ (this.codeEdit).shownText()) ?? metadata;
         }
         if (metadata) this._showCodeFileInfo(metadata);
         this._updateCodeTools("code"); // Save as may change the language
         this._refreshDirtyMark();
       },
       // NE-19: a file saved as .md opens in the Markdown view, as a drop
+      /** @param {File} file @param {FileSystemFileHandle|null} fileHandle */
       reopenAsMarkdown: (file, fileHandle) => this._handleDroppedFile(file, Promise.resolve(fileHandle)),
+      /** @param {boolean} isEditing */
       codeEditModeChanged: (isEditing) => this._codeEditModeChanged(isEditing),
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {string} text
+       * @param {boolean} isEdited
+       */
       showCodeText: (text, isEdited) => {
         const metadata = this.orchestrator.showCodeText(text);
         if (metadata && isEdited) this._showCodeFileInfo(metadata);
@@ -2010,7 +2120,7 @@ export default class UIController {
       this.palette.setMode("markdown");
     }
     document.body.classList.toggle("code-edit", isEditing);
-    this.documentSearch?.setCodeEditor(isEditing ? this.codeEdit.editor : null);
+    this.documentSearch?.setCodeEditor(isEditing ? /** @type {CodeEditController} */ (this.codeEdit).editor : null);
     this.documentSearch?.setReplaceEnabled(isEditing);
     this.documentIndex?.refresh();
     this._refreshDirtyMark();
@@ -2047,7 +2157,7 @@ export default class UIController {
    * Summary: what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
-   * @returns {{fileHandle: object, baselineBytes: Uint8Array}|null}
+   * @returns {{fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}|null}
    */
   diskTarget() {
     if (this.orchestrator.isCodeViewActive()) return this.codeEdit?.diskTarget() ?? null;
@@ -2059,7 +2169,7 @@ export default class UIController {
    * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
    * Spec: INV-112 (6).
    * @purity non-pure
-   * @param {{fileHandle: object, baselineBytes: Uint8Array}} target - the document the check found changed (DiskChangeNotice)
+   * @param {{fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}} target - the document the check found changed (DiskChangeNotice)
    */
   notifyDiskChanged(target) {
     const m = CONFIG.messages.edit;
@@ -2091,7 +2201,10 @@ export default class UIController {
     return {
       // (0) INV-56 when #editor is about to be taken in (Cancel: nothing starts)
       confirmStart: () => !this._editorChangedSinceRender || this._confirmEditorIntoDocument(),
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {"saveRequested"|"saveAsRequested"} event
+       */
       commitEdits: (event) => {
         this.blockEdit.dispatch(event); // commits an open editor (11-c)
         if (this._editorChangedSinceRender) this._takeEditorIntoModel(this.state.currentTheme);
@@ -2099,7 +2212,10 @@ export default class UIController {
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,
       // the outcome is shown at once, right after the use case settles (11-e)
-      /** @purity non-pure */
+      /**
+       * @purity non-pure
+       * @param {import("./DocumentLifecycle.js").SaveResult} result
+       */
       onFinished: (result) => {
         if (result.applied) this._refreshDirtyMark();
         if (result.message) this._toast(result.message);
@@ -2172,13 +2288,13 @@ export default class UIController {
 
   /** @purity non-pure */
   setupModals() {
-    const helpCloseBtn =
-      this.elements.helpModal.querySelector(".close-btn");
-    const promptCloseBtn =
-      this.elements.promptModal.querySelector(".prompt-close");
+    const helpCloseBtn = /** @type {HTMLElement} */ (
+      this.elements.helpModal.querySelector(".close-btn"));
+    const promptCloseBtn = /** @type {HTMLElement} */ (
+      this.elements.promptModal.querySelector(".prompt-close"));
     ModalController.setupModal(this.elements.helpModal, [helpCloseBtn]);
     const guide = this.elements.guideModal;
-    ModalController.setupModal(guide, [guide.querySelector(".close-btn")]);
+    ModalController.setupModal(guide, [/** @type {HTMLElement} */ (guide.querySelector(".close-btn"))]);
     ModalController.setupModal(this.elements.promptModal, [
       promptCloseBtn,
     ]);
@@ -2194,7 +2310,7 @@ export default class UIController {
    * @purity non-pure
    */
   startPress(e) {
-    if (e.type === "mousedown" && e.button !== 0) return;
+    if (e.type === "mousedown" && /** @type {MouseEvent} */ (e).button !== 0) return;
     this.isLongPress = false;
     /** @purity non-pure */
     this.longPressTimer = setTimeout(() => {
@@ -2206,7 +2322,7 @@ export default class UIController {
 
   /** @purity non-pure */
   cancelPress() {
-    clearTimeout(this.longPressTimer);
+    clearTimeout(/** @type {number} */ (this.longPressTimer));
   }
 
   /**

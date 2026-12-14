@@ -3,10 +3,14 @@
  * Why: comparing the time only told a time change (OneDrive) as a change and missed writers that keep the time; the bytes tell what a save would lose (owner ruling JGQA F1 = a).
  * Spec: INV-111, 5.14.7.
  */
+/**
+ * @typedef {{state: "same"|"changed"|"unreadable", diskTime: number|null, stamp: {size: number, lastModified: number}|null, bytes: Uint8Array|null}} InspectResult
+ */
+
 export default class FileChangeCheck {
   /**
    * @purity non-pure
-   * @param {{getFile: (fileHandle: object) => Promise<File>}} fileAccess - MarkdownFileAccess
+   * @param {{getFile: (fileHandle: FileSystemFileHandle) => Promise<File>}} fileAccess - MarkdownFileAccess
    */
   constructor(fileAccess) {
     this.fileAccess = fileAccess;
@@ -17,10 +21,10 @@ export default class FileChangeCheck {
    * Why: NotFoundError passes through, so the caller keeps its own toast for a file that is gone (INV-25); any other failure, and a document without baseline bytes, is "unreadable".
    * Spec: INV-111 (1)-(3).
    * @purity non-pure
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @param {Uint8Array|null} baselineBytes
    * @param {{readAll?: boolean}} [options] - readAll: read the content also when the size differs, and return it (the version the modal shows)
-   * @returns {Promise<{state: "same"|"changed"|"unreadable", diskTime: number|null, stamp: {size: number, lastModified: number}|null, bytes: Uint8Array|null}>}
+   * @returns {Promise<InspectResult>}
    * @throws {DOMException} NotFoundError
    */
   async inspect(fileHandle, baselineBytes, { readAll = false } = {}) {
@@ -28,10 +32,11 @@ export default class FileChangeCheck {
     try {
       file = await this.fileAccess.getFile(fileHandle);
     } catch (error) {
-      if (error?.name === "NotFoundError") throw error;
+      if (/** @type {{name?: string}|null} */ (error)?.name === "NotFoundError") throw error;
       return { state: "unreadable", diskTime: null, stamp: null, bytes: null };
     }
     const stamp = { size: file.size, lastModified: file.lastModified };
+    /** @type {(state: InspectResult["state"], bytes?: Uint8Array|null) => InspectResult} */
     const seen = (state, bytes = null) => ({ state, diskTime: file.lastModified, stamp, bytes });
     if (!baselineBytes) return seen("unreadable");
     if (file.size !== baselineBytes.length) return seen("changed", readAll ? await readBytes(file) : null);
@@ -46,10 +51,10 @@ export default class FileChangeCheck {
    * Spec: INV-111 (1)-(5).
    * @purity non-pure
    * @param {object} check
-   * @param {object} check.fileHandle
+   * @param {FileSystemFileHandle} check.fileHandle
    * @param {Uint8Array|null} check.baselineBytes
    * @param {number|null|symbol} check.baselineTime - the file time of the baseline; a symbol (LAST_MODIFIED_UNKNOWN) or null when not known
-   * @param {{confirmOverwrite: (facts: object) => Promise<boolean>}} check.confirmer - OverwriteConfirmPort
+   * @param {import("./SaveDocumentAs.js").OverwriteConfirmPort} check.confirmer - OverwriteConfirmPort
    * @returns {Promise<boolean>} true: write; false: [Cancel]
    * @throws {DOMException} NotFoundError
    */
@@ -69,7 +74,7 @@ export default class FileChangeCheck {
    * Why: NotFoundError passes through; a file that can't be read now counts as unchanged only when it couldn't be read when the modal showed it either.
    * Spec: INV-111 (5).
    * @purity non-pure
-   * @param {object} fileHandle
+   * @param {FileSystemFileHandle} fileHandle
    * @param {{stamp: {size: number, lastModified: number}|null, bytes: Uint8Array|null}} seen - what the modal showed
    * @returns {Promise<boolean>}
    */
@@ -78,7 +83,7 @@ export default class FileChangeCheck {
     try {
       file = await this.fileAccess.getFile(fileHandle);
     } catch (error) {
-      if (error?.name === "NotFoundError") throw error;
+      if (/** @type {{name?: string}|null} */ (error)?.name === "NotFoundError") throw error;
       return seen.stamp === null;
     }
     const stamp = { size: file.size, lastModified: file.lastModified };

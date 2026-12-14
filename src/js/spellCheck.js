@@ -97,6 +97,7 @@ export class SpellDictionary {
    */
   constructor(entries) {
     this._rankByWord = new Map();
+    /** @type {string[][]} */
     this._wordsByLength = [];
     for (const [word, rank] of entries) {
       if (this._rankByWord.has(word)) continue;
@@ -120,7 +121,10 @@ export class SpellDictionary {
   isKnown(word, ignored = new Set()) {
     const form = lookupForm(word);
     // Why: an ignored word counts as a dictionary word, so its possessive and contractions are known too (Firefox's).
-    /** @purity semi-pure-immutable */
+    /**
+     * @purity semi-pure-immutable
+     * @param {string} w
+     */
     const has = (w) => this._rankByWord.has(w) || ignored.has(w);
     if (has(form)) return true;
     if (form.endsWith("'s")) return has(form.slice(0, -2));
