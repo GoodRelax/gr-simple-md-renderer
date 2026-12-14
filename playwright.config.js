@@ -21,6 +21,22 @@ function portForThisCheckout() {
 const PORT = portForThisCheckout();
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
+// Spec: 1.8.1, 1.8.2. The built-in JUnit reporter writes the XML report to the
+// gitignored output/test-results/; a release test run copies it into
+// test-records/<version>/.
+// Why: Playwright fills the hostname attribute with the project name, not the
+// machine name, and writes attachment paths relative to the XML file.
+// Why: The timing run (GRSMD_PERF=1) and the Firefox run write their own files,
+// so they never replace the report of the default full run.
+/**
+ * @param {string} fileStem the start of the XML file name, e.g. "e2e"
+ * @returns {[string, object]} the junit reporter entry of a Playwright config
+ */
+export function junitReporter(fileStem) {
+  const stem = process.env.GRSMD_PERF ? `${fileStem}-perf` : fileStem;
+  return ["junit", { outputFile: `output/test-results/${stem}-junit.xml`, stripANSIControlSequences: true, includeProjectInTestName: true }];
+}
+
 export const firefoxProject = { name: "firefox", use: { ...devices["Desktop Firefox"] } };
 
 export default defineConfig({
@@ -31,7 +47,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: [["list"]],
+  reporter: [["list"], junitReporter("e2e")],
   use: {
     baseURL: BASE_URL,
     headless: true,

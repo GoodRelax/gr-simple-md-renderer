@@ -159,6 +159,8 @@
 
 **改訂:** 2026-12-14 — **機械が読む原本 (段階 U5。上流のレビュー基準の NDD 機械が読む原本と付録 A.6)。** 用語集 (58 語)・ID の登録簿・状態遷移表 (3.3 の 8 つの表) を JSON の原本 `spec/data/glossary.json`・`spec/data/id-registry.json`・`spec/data/state-machines.json` に持ち、道具 `tools/specTables.mjs` が原本を検査し、仕様の表の形で出す (付録 B)。仕様の表を JSON から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行い、それまでは試験 AT-MRO が、仕様の表・図・コードの表と原本の中身が同じであることを確かめる。**ヘルプは言語ごとのファイル** `src/help/help-en.html` (正) と `src/help/help-ja.html` に移し、ビルドが `src/index.html` の印の所へ差し込む (付録 B。画面の見え方は変わらない。BOSS の決定 2026-12-14)。**改名:** 閲覧の種類の状態 `initial` を `unrendered` に改める (付録 A.6 が `initial` を初期の擬似状態に取っておくため。`setViewMode` の値、body の class `view-unrendered`、11-i。BOSS の決定 2026-12-14)。依存の追加はない (付録 A 不変)。
 
+**改訂:** 2026-12-14 — **テストの方針とテスト記録の場所を書く (オーナーの裁定 JGQA 問 V5 = a。レビュー基準の上流の追従の段階 U3)。** 1.8 (新) に、検証方法の表、テスト記録の置き場 `test-records/<バージョン>/` と中身と手順、手のテスト記録の Result (Cucumber の値) を書く。vitest と Playwright は、組み込みの JUnit の reporter で XML を `output/test-results/` に書く。1.7.4 の段 4 に、テスト記録のフォルダーを `git add` に足すことを書き、1.4 のディレクトリ構成に `test-records/` を足す。試験仕様は、結果と判定の欄とテスト結果サマリーをテスト記録へ移し、PRT のケースに `@manual` を付ける (試験仕様 v2.63)。
+
 ---
 
 ## 目次
@@ -171,6 +173,7 @@
    - 1.5 スコープ
    - 1.6 制約事項
    - 1.7 バージョンの規則
+   - 1.8 テストの方針
 2. 不変要件 (EARS)
 3. 構造設計
    - 3.1 コンポーネント図
@@ -446,6 +449,7 @@ gr-simple-md-renderer/
 │   │       └── EditPalette.js
 │   └── __tests__/                # unit tests (Vitest + jsdom), helpers/ and fixtures/
 ├── e2e/                          # end-to-end tests (Playwright, *.e2e.js)
+├── test-records/                 # test records of release tests (1.8.2): <version>/, the manual record template
 ├── docs/                         # GitHub Pages source (Vite build output)
 │   ├── index.html                # single-file release (vite-plugin-singlefile)
 │   ├── grsmd-beta.html           # beta build (npm run build:beta; noindex only, on main. 5.18)
@@ -481,7 +485,7 @@ gr-simple-md-renderer/
 ```
 
 - GitHub Pages のソースディレクトリは `docs/` に設定する（URL変更なし）。
-- ビルドと試験の出力 (`output/`)、作業用の `temp/`、`node_modules/` などは `.gitignore` で管理の外に置く。
+- ビルドと試験の出力 (`output/`。試験の JUnit の XML は `output/test-results/`。1.8.1)、作業用の `temp/`、`node_modules/` などは `.gitignore` で管理の外に置く。
 - `sample-data.*` は `docs/` に配置する。ヘルプモーダル内のリンクが相対パスで参照するため。
 - クラスファイルに番号プレフィックスは付けない（例: `01_Foo.js` は不可）。
 - 描画ライブラリ (mermaid, hljs, katex 等) はnpm依存としてバンドルし (起動を速くするため、中核の後ろに、要るときに動かすデータとして置く。INV-81、5.17)、vite-plugin-singlefile で単一ファイルにインライン化する (2026-07-16改訂)。外部URLインポートは禁止で、出力に残っている場合はビルドを失敗させる (INV-07)。
@@ -607,7 +611,7 @@ gr-simple-md-renderer/
 | 1 | main へのリリースを許可する | オーナー |
 | 2 | develop を main へ合流する | 調整役 (オーナーの許可) |
 | 3 | main の上で `node tools/release.mjs` を回す。今のブランチが main でなければ止まる。作業ツリーに変更があれば止まる。バージョンは今の UTC の秒とし、CHANGELOG のいちばん新しいバージョンより新しくなければ止まる。`package.json`・`package-lock.json`・CHANGELOG・README にバージョンを書き、`npm run build:release` で `docs/index.html` を作り、`output/release/GRSMD.html` に写す (`output/` は git の管理の外)。`docs/index.html` に "Development build" が残る、またはそのバージョンが無ければ止まる。最後に、打つコマンドを出す (自分では打たない) | 調整役 |
-| 4 | 3 が出したコマンドを打つ: コミット、main の push、`git tag Release-…`、タグの push、`gh release create Release-… output/release/GRSMD.html` | オーナー (タグと Release は必ずオーナー) |
+| 4 | 3 が出したコマンドを打つ (コミットの `git add` に、テスト記録の `test-records/<バージョン>/` を足す。1.8.2): コミット、main の push、`git tag Release-…`、タグの push、`gh release create Release-… output/release/GRSMD.html` | オーナー (タグと Release は必ずオーナー) |
 | 5 | main を develop へ合流して develop を push する (バージョンのコミットを develop にも入れる) | 調整役 |
 
 #### 1.7.5 機械と限界
@@ -619,6 +623,52 @@ gr-simple-md-renderer/
 | M3 | `tools/release.mjs` | バージョンを手で打つこと。"Development build" の入った `docs/index.html` をリリースすること。main 以外のブランチ (detached HEAD を含む) で回すこと。ファイルを書いた後に止まったときは、戻し方 (`git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html`) を示す (自分では戻さない) |
 
 形の変換と検査、ヘルプへの書き込みは `tools/version.mjs` に 1 つだけ置き、M1〜M3 が共に使う。**限界:** このリポジトリには CI が無い。M1・M2 は、誰かがビルド・試験を回したときだけ働く。「main で `tools/release.mjs` を回す」は手順で、機械では強制できない。
+
+### 1.8 テストの方針 (2026-12-14 追記。レビュー基準の R6 テスト記録と `@manual`。オーナーの裁定 JGQA 問 V5 = a)
+
+この節は、検証方法とテスト記録の場所を決める。試験仕様 (`spec/gen2_prerelease_test_spec_ja.md`) は、手で行う試験 (PRT) の手順と期待結果と、自動テスト (AT) の一覧を持つ。仕様と試験仕様は、テストの結果を持たない。テスト記録 (仕様と別のファイル) が結果を持つ。
+
+#### 1.8.1 検証方法
+
+| 検証方法 | 道具と実行 | 確かめるもの | ツールの報告 |
+| --- | --- | --- | --- |
+| 単体・結合の試験 (AT) | vitest + jsdom (`npm test`)。試験は `src/__tests__/` に置く | 関数とクラスの振る舞い、コメントと仕様の文の lint (AT-CMT・AT-SNT) | JUnit の XML `output/test-results/vitest-junit.xml` |
+| e2e の試験 (AT) | Playwright。`npm run test:e2e` (Chromium と WebKit)、`npm run test:e2e:firefox` (Firefox) | 組み立てた 1 つのファイルのブラウザでの振る舞い | JUnit の XML `output/test-results/e2e-junit.xml`。Firefox は `e2e-firefox-junit.xml`。時間の試験 (`GRSMD_PERF=1`) は名前に `-perf` を足す |
+| 人の確かめ (PRT) | 試験仕様の PRT。どのケースも `@manual` を持つ | 見た目、使い勝手、実機 (iPhone・iPad)、ブラウザの許可の画面 | 無い。手のテスト記録 (1.8.2) が結果を持つ |
+
+- vitest と Playwright は、組み込みの JUnit の reporter で XML を書く。新しい依存は足さない (G4)。設定は `vite.config.js` の `test` と `playwright.config.js` (Firefox は `playwright.firefox.config.js`) が持つ。
+- どの実行も、XML を `output/test-results/` に書く。`.gitignore` の `output/` が、毎回の実行の XML を管理の外に置く。
+- `@manual` の無いテスト (vitest と Playwright の試験) は、ツールの報告 (上の XML) をテスト記録に持つ。
+
+#### 1.8.2 テスト記録
+
+テスト記録の置き場は `test-records/<バージョン>/` とする (バージョンは 1.7.1 の詰めた形)。リリースの前の試験 (develop から main へ入れる時) の記録だけを置く。
+
+| ファイル | 中身 |
+| --- | --- |
+| `vitest-junit.xml` | `npm test` の全件の JUnit の XML |
+| `e2e-junit.xml` | `npm run test:e2e` の全件の JUnit の XML。Firefox を回した時は `e2e-firefox-junit.xml` も置く |
+| `manual-test-record-ja.md` | PRT の手のテスト記録。試験者は、ひな形 `test-records/manual-test-record-template-ja.md` を写して書く |
+
+手順 (1.7.4 の段と合わせる):
+
+1. 試験者は、リリースの前の試験を develop で回す。全件の実行の XML だけを記録に使う (ファイルを絞った実行も同じ名の XML を書き、前の XML を置き換える)。試験は XML を、試験を回した checkout の `output/test-results/` に書く。試験者は、ひな形の写しを同じフォルダーの `manual-test-record-ja.md` に置いて書く。試験者が手の試験を別の機械で回した時は、試験者が記録のファイルを調整役に渡す。
+2. 1.7.4 の段 3 で `tools/release.mjs` がバージョンを決めた後に、調整役は、試験を回した checkout の `output/test-results/` から、main の checkout の `test-records/<バージョン>/` へ 3 つのファイルを写す (段 3 は作業ツリーの変更で止まるので、写すのは段 3 の後)。
+3. 調整役は、写したファイルの個人の情報 (個人の名、個人の絶対パス、機械の名、メールアドレス、秘密) を数え、0 を確かめる。
+4. オーナーは、段 4 のコミットの `git add` に `test-records/<バージョン>/` を足す。
+
+手のテスト記録の Result は、Cucumber の結果の値のどれか 1 つとする。passed のほかの値には、試験者が Remark に理由を書く。Cucumber の undefined (ステップの定義が無い) と ambiguous (定義が 2 つ以上当たる) は自動のシナリオの値なので、PRT では下の表の意味で使う。
+
+| Result | 試験者が書く時 |
+| --- | --- |
+| passed | 期待結果のすべてを確かめた |
+| failed | 期待結果の 1 つ以上が違った |
+| skipped | ケースを回さなかった (機材が無い、ケースが今のブラウザに当たらない) |
+| pending | ケースを途中で止め、続きを回す |
+| undefined | 手順か期待結果が今のビルドに合わない (試験仕様の直しが要る) |
+| ambiguous | 期待結果が 2 通りに読める (試験仕様の直しが要る) |
+
+XML の個人の情報: vitest の reporter は、属性 `hostname` に機械の名の代わりに `localhost` を書き、コンソールの出力とスタックトレースを書かない。Playwright の reporter は、`hostname` に project の名 (`chromium`・`webkit`・`firefox`) を書き、添付のパスを XML から見た相対のパスで書く。落ちた試験の文 (vitest の `failure` の属性 `message` を含む) は絶対パスを持ちうるので、手順 3 の数えで確かめる。
 
 ---
 
