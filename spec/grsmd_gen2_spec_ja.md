@@ -157,6 +157,8 @@
 
 **改訂:** 2026-12-14 — **lint を新しいレビュー基準に合わせる (BOSS の決定。レビュー基準の上流の追従の段階 U2)。** 5.16.3 のコメントの lint に、種類 `Unimplemented:` と `Provisional:` と、規則 R3 Comments (Unimplemented and Provisional) の 2 項目 (open-item・closed-open-item) を足し、種類を最初の中身のある行に書く決まりを書く。5.16.4 (新) に、仕様の文の lint (AT-SNT) を書く: 「など」「等」「てはならない」と英語の指示語を、仕様のファイルごと・項目ごとの数の ratchet で止める。今の文は直さない (直しは段階 U6a)。製品の動きは変わらない。
 
+**改訂:** 2026-12-14 — **機械が読む原本 (段階 U5。上流のレビュー基準の NDD 機械が読む原本と付録 A.6)。** 用語集 (58 語)・ID の登録簿・状態遷移表 (3.3 の 8 つの表) を JSON の原本 `spec/data/glossary.json`・`spec/data/id-registry.json`・`spec/data/state-machines.json` に持ち、道具 `tools/specTables.mjs` が原本を検査し、仕様の表の形で出す (付録 B)。仕様の表を JSON から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行い、それまでは試験 AT-MRO が、仕様の表・図・コードの表と原本の中身が同じであることを確かめる。**ヘルプは言語ごとのファイル** `src/help/help-en.html` (正) と `src/help/help-ja.html` に移し、ビルドが `src/index.html` の印の所へ差し込む (付録 B。画面の見え方は変わらない。BOSS の決定 2026-12-14)。**改名:** 閲覧の種類の状態 `initial` を `unrendered` に改める (付録 A.6 が `initial` を初期の擬似状態に取っておくため。`setViewMode` の値、body の class `view-unrendered`、11-i。BOSS の決定 2026-12-14)。依存の追加はない (付録 A 不変)。
+
 **改訂:** 2026-12-14 — **TypeScript への移行の段 ① を入れる (オーナーの裁定 JGQA「優先度と TypeScript」問 PT-3、BOSS の決定)。** コードは .js のまま、`tsconfig.json` (`allowJs`・`checkJs`・`noEmit`・`strict`) と開発の依存 `typescript` 7.0.2 を足し、`npm run typecheck` が数える `src/js` の型の誤りを 0 件にする。型は JSDoc の注と行の中のキャストで書き、型の無いパッケージと Chromium だけの API の宣言を `src/types/ambient.d.ts` に置く。merge する人は、develop へ merge する前に `npm run typecheck` を回す (付録 A.1)。段 ② (全部を .ts へ一度に移す) は後で行う。1.4 の言語の行とファイルの構成、OS-08、付録 A.1 の開発の依存とスクリプトの表を合わせる。製品の動きは変わらない (`src/js` の変えた .js は、生成した `fileTypes.js` も含めて、どれもコメントと括弧を除いた構文の木が前と同じ)。
 
 ---
@@ -207,17 +209,20 @@
 付録 A: バンドル依存ライブラリ
    - A.1 直接の依存
    - A.2 同梱 OSS の著作権とライセンスの表記
+付録 B: 機械が読む原本と言語ごとのヘルプ
 
 ---
 
 ## 用語集
+
+原本は `spec/data/glossary.json` (上流のレビュー基準の付録 A.6 の `terms[]`。`key`・`label`・`definition` を英日で持ち、英語を正とする)。下の表と原本の中身は試験 AT-MRO-06 が同じに保ち、表を原本から作るのは段階 U6a で行う (付録 B)。
 
 | 用語                     | 定義                                                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GRSMD                    | GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。                                                                                          |
 | コードビュー (Code View) | 非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。                                                                                        |
 | Markdownプレビュー       | Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。                                                                                              |
-| プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'initial'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。                                                                                              |
+| プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、ガード `hasUnrenderedEditor` と出来事 `blockTappedWithUnrenderedEditor` の「`#editor` に未描画の変更がある」とは別。                                                                                              |
 | fileHandle               | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。                                                                 |
 | SourceFileRenderer       | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。                |
 | CodeViewMeta             | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
@@ -229,7 +234,7 @@
 | RendererOrchestrator     | クラス。レンダラーインスタンスを所有し、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。                                                       |
 | CONFIG                   | `src/js/config.js` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。                                                                                                       |
 | EXT_TO_HLJS              | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。                                                                                                                                            |
-| \_currentViewState              | RendererOrchestrator 内部の状態フラグ。列挙値: 'initial' / 'markdown' / 'code'。                                                                                                                            |
+| \_currentViewState              | RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。                                                                                                                            |
 | 速度＋摩擦モデル         | スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。                                                       |
 | トースト (Toast)         | ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。                                                                                                                   |
 | SRI                      | Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。                                                                                                                    |
@@ -273,7 +278,7 @@
 | 折りたたみ (JSON)        | 何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10) |
 | コマンドパレット         | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
 
-**語「バージョン」 (BOSS の決定 2026-11-15、段階 F 2026-12-12、オーナーの裁定 JGQA 問 Z2 = a 2026-12-13):** レビュー基準 (`spec/grsmd_review_standards_ja.md`)・この仕様・試験仕様 (`spec/gen2_prerelease_test_spec_ja.md`)・画面のヘルプ (`src/index.html`)・README は、バージョンの意味の所を「バージョン」と書く (1.7 の「バージョンの規則」、ヘルプのバージョンの行、README の「バージョンの規則」の行と日本語のバージョンの行)。画面とこの仕様は、開発のビルドを「開発ビルド」と呼ぶ (1.7.2 の表)。「日本語版」「英語版」「ベータ版」「正式版」の「版」は、エディション・ビルドの種類・リリースの意味で、バージョンではないので、そのまま「版」と書く。
+**語「バージョン」 (BOSS の決定 2026-11-15、段階 F 2026-12-12、オーナーの裁定 JGQA 問 Z2 = a 2026-12-13):** レビュー基準 (`spec/grsmd_review_standards_ja.md`)・この仕様・試験仕様 (`spec/gen2_prerelease_test_spec_ja.md`)・画面のヘルプ (`src/help/help-en.html`・`src/help/help-ja.html`。2026-12-13 の時点では `src/index.html`)・README は、バージョンの意味の所を「バージョン」と書く (1.7 の「バージョンの規則」、ヘルプのバージョンの行、README の「バージョンの規則」の行と日本語のバージョンの行)。画面とこの仕様は、開発のビルドを「開発ビルド」と呼ぶ (1.7.2 の表)。「日本語版」「英語版」「ベータ版」「正式版」の「版」は、エディション・ビルドの種類・リリースの意味で、バージョンではないので、そのまま「版」と書く。
 
 ---
 
@@ -636,7 +641,7 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-05  | 常時         | システムはMarkdown、Mermaid、シンタックスハイライト、KaTeX数式をすべてクライアントサイドでレンダリングすること。                                                                                                                                                                                                                                                                                                                                                             |
 | INV-06  | 常時         | 本番成果物はすべてのCSS、JavaScript、HTMLをインラインに含む単一HTMLファイルとすること。                                                                                                                                                                                                                                                                                                                                                                                      |
 | INV-07  | 常時         | システムは実行時にCDNからコードを取得しないこと (全ライブラリはバンドル済み)。ビルド出力に外部URLのimport (`import ... from "https://..."`、`import("https://...")`。動的importはテンプレートリテラルの指定子も含む) または文字列 `cdnjs` が残っている場合、ビルドは失敗すること (遅れて読むライブラリのデータ (INV-81) も調べる) (vite.config.js の `no-external-imports` プラグイン)。2026-07-16以前のSRI要件は廃止。                                                                                                                                                                                  |
-| INV-08  | 状態駆動     | プレレンダー状態 (`_currentViewState === 'initial'`。用語集) において、上の入力欄 (`#editor`) が空のときのペースト、または Markdown のファイル (`.md`・`.markdown`。INV-18) のドロップは、システムテーマで自動レンダリングをトリガーすること (非 `.md` のドロップはコードビューの既定のダーク。FS-03)。                                                                                                                                                                                                                                                                                                                 |
+| INV-08  | 状態駆動     | プレレンダー状態 (`_currentViewState === 'unrendered'`。用語集) において、上の入力欄 (`#editor`) が空のときのペースト、または Markdown のファイル (`.md`・`.markdown`。INV-18) のドロップは、システムテーマで自動レンダリングをトリガーすること (非 `.md` のドロップはコードビューの既定のダーク。FS-03)。                                                                                                                                                                                                                                                                                                                 |
 | INV-09 | イベント駆動 | レンダリングがトリガーされた場合、システムはレンダリングパイプライン完了後にスクロール位置を保存・復元すること。**ブロックの確定・Undo による部分描画では、INV-46 に従う。描画の間に利用者がビューを動かした場合は、INV-78 に従う (利用者が最後に動かした所へ戻す)。** |
 | INV-10  | 異常系       | PlantUML画像が5秒以内にロードできなかった場合、システムはダイアグラムの代わりにタイムアウトエラー要素を表示すること。                                                                                                                                                                                                                                                                                                                                                        |
 | INV-11  | イベント駆動 | ファイルがドロップされた場合、システムはCONFIG.fileDrop.maxBytes (5 MB) に対してファイルサイズを検証し、超過ファイルはアラートで拒否すること。                                                                                                                                                                                                                                                                                                                               |
@@ -661,7 +666,7 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-28 | イベント駆動 | ブロック編集中に Esc が押された場合、IME の変換中でなければ、システムは編集欄の内容を確定して (外側の押下と同じ。INV-30。内容が開いた時点と同じなら確定しない) 編集欄を閉じること (反映して閉じる。オーナーの裁定 D1、2026-10-23)。取り消すには、続けて Undo を 1 回行う (INV-48)。全部消した編集欄を Esc で閉じると、外側の押下と同じくブロックが消える (Undo で戻る。D9)。すき間の空の編集欄は何も変えない (INV-73)。IME の変換中の Esc は処理しないこと (変換の取り消しだけ。次の Esc で反映して閉じる。D2)。 |
 | INV-29 | イベント駆動 | 編集モードの間 (パレットの表示中)、プレビュー上でブロック編集の開始ジェスチャ (5.14.6 の定義: 主ボタンの押下から解放までの移動が `CONFIG.pan.activationThresholdPx` 以下、解放時に選択範囲が空、対象がリンク・ボタン・入力要素・`summary`・`[role=button]`・`.external-image-placeholder`・`.plantuml-pending`・図のコピーボタン・編集パレット・ポップオーバー・ブロック編集欄の内側でない) が行われた場合、システムはそのブロックの編集欄を開くこと。対象のブロック ID は `pointerdown` の時点のポインタの下の要素から取り、`pointerup` ではその ID と移動量・選択範囲だけを判定すること (その間に配置が動いても、押したブロックを開く)。その ID が現在のモデルに無い場合 (描画の待ちの間に残った古い要素など) は開かないこと。編集モードでない間は、プレビューのクリックで編集欄を開かず、既存の操作 (リンク、選択、外部画像の同意、図のパン・ズーム解除・コピー) をそのまま動かすこと。ブロック ID は MarkdownRenderer が作った外枠 (`#preview` の直下の `.md-block`) だけから取り、ブロック編集欄と編集パレット (ポップオーバーを含む) の内側かどうかは要素の参照で判定すること (利用者の HTML に書かれた `class` や `data-block-id` は sanitize を通るので、開くブロックの ID の決定と、編集欄・パレットの内側かどうかの判定 (INV-30 の「外側」と INV-36) に影響させてはならない。上に列挙した除外対象の判定と、INV-14 の `role="toolbar"` のガードは、列挙した要素・class・role のままとする)。ただし、ブロックの種類が `table` のブロック (モデルの種類で判定する。退避の `document` と、生 HTML でまとめたブロックの中の表は含まない) では、(a) 対象が、描画が作った `table` 要素の `rows[r].cells[c]` のいずれか (要素の参照で判定する。入れ子の表の中のセルは含まない) ならそのセルの編集を開き (INV-62)、(b) 対象が、描画が作った表のつまみの要素 (要素の参照で判定する。class では判定しない) なら表の原文の編集欄を開き、(c) それ以外 (表のブロックの余白) では何も開かないこと。開いているセルの内側の押下は、開始ジェスチャとしない (カーソルの移動・選択として扱う)。セルの開始ジェスチャでは、`pointerdown` の時点でブロック ID と行・列 (r, c) を記録し、`pointerup` の時点では、その ID と (r, c) からセルの要素を解決し直すこと。 |
 | INV-30 | イベント駆動 | ブロック編集中に「外側」(ブロック編集欄、編集パレット、パレットのポップオーバー、以外の要素) で、マウスでは `pointerdown` が、タッチとペンでは `pointerdown` から `pointerup` までの移動が `CONFIG.pan.activationThresholdPx` 以下の `pointerup` が起きた場合 (タッチでのスクロールの開始では確定しない)、システムは編集中のブロックを確定すること。ブロック編集中に `#editor` にフォーカスが入った場合 (キーボード操作を含む) も、その時点で確定すること (5.7 (5))。その対象が別のブロックで、INV-29 のジェスチャが成立した場合は、確定の後で、クリックされたブロックをブロック ID でモデル上の位置に解決し直してから、その編集欄を開くこと (確定で消えたブロックなら開かない)。セルの編集中は、「外側」を、表の編集の対象の `table` 要素、編集パレット、ポップオーバー以外とする。同じ表の別のセルの押下は外側としない (`pointerup` の開始ジェスチャで `cellTapped` になる。11-c)。表のブロックの余白と表のつまみの押下は外側とする (W6 / M1)。 |
-| INV-31 | イベント駆動 | 初期状態 (`_currentViewState === 'initial'`) で `#editor.value.trim() === ""` のときに、プレビューがマウスでダブルクリックされた場合 (タッチとペンのダブルタップは扱わない。ペンはタッチと同じ。5.14.6、オーナーの裁定 AQ3・AQ13、2026-10-29)、または [Edit] が押された場合、システムは空の文書を開始し (`startEmptyDocument`)、編集パレットを表示し、空の最初のブロックの編集欄を開いてフォーカスを移し、`_currentViewState` を `"markdown"` にすること。1 回目のクリックで FS-16 により `#editor` へ移ったフォーカスは、ブロック編集欄へ移し直すこと。初期状態で `#editor` が空でないときに [Edit] または `e` が押された場合は、`#editor` の内容をシステムテーマで描画してから編集パレットを表示すること (ダブルクリックは、`#editor` が空のときだけ扱う)。 |
+| INV-31 | イベント駆動 | 初期状態 (`_currentViewState === 'unrendered'`) で `#editor.value.trim() === ""` のときに、プレビューがマウスでダブルクリックされた場合 (タッチとペンのダブルタップは扱わない。ペンはタッチと同じ。5.14.6、オーナーの裁定 AQ3・AQ13、2026-10-29)、または [Edit] が押された場合、システムは空の文書を開始し (`startEmptyDocument`)、編集パレットを表示し、空の最初のブロックの編集欄を開いてフォーカスを移し、`_currentViewState` を `"markdown"` にすること。1 回目のクリックで FS-16 により `#editor` へ移ったフォーカスは、ブロック編集欄へ移し直すこと。初期状態で `#editor` が空でないときに [Edit] または `e` が押された場合は、`#editor` の内容をシステムテーマで描画してから編集パレットを表示すること (ダブルクリックは、`#editor` が空のときだけ扱う)。 |
 | INV-32 | イベント駆動 | 編集パレットを表示する場合、システムは毎回ビューポートの右下 (`CONFIG.edit.paletteMarginPx` の余白) に表示すること。表示中に状態表示の文字が変わってパレットの大きさが変わった場合は、パレットの右下の角の位置を保つこと (空の文書を始めた直後に状態表示が入る場合を含む)。移動後の位置を記憶してはならない (CON-13)。パレットを表示するたびに、最小化していない状態で表示すること (11-f)。 |
 | INV-33 | イベント駆動 | Save または Save as が押された場合、システムは、押下のハンドラの中で同期的に、(0) INV-56 の確認が要る場合はそれを表示し (Cancel なら以降を何も行わない)、(1) 書き込み権限の要求 (`requestPermission`) または保存ダイアログ (`showSaveFilePicker`) を開始し、(2) 開いているブロック編集欄を確定してモデルを更新し (INV-47 によりモデルの更新は同期)、続けて `#editor` に未描画の変更があれば、その内容 (改行の正規化だけを行った文字列。`splitMarkdownWrapper` はかけない。5.14.1) を同期的にモデルに取り込み (Markdown 表示中の `#editor` からの描画と同じ扱い。セッションは変えず、全体描画はキューに入れる)、その後で (3) 権限またはダイアログの結果を待って書き込むこと。書き込み API が無い場合のダウンロードは、(2) に続けて同じハンドラの中で同期的に始めること。描画のキューの完了は待たない。 |
 | INV-34 | イベント駆動 | 編集パレット (ポップオーバーを含む) のボタンが押された場合、システムは押した時点では機能を実行しないこと。押されてから離されるまでの間、ポインタが一度もそのボタンの外に出なかったときに限り、離された時点で機能を実行すること。ブラウザ標準の `click` イベントで機能を実行してはならない。パレットのボタンはキーボードのフォーカスを受けない (INV-53)。パレット本体の無効なボタンの押下は、機能を実行せず、パレットの移動として扱うこと (INV-35)。ポップオーバーの無効なボタンの押下では、何もしないこと。 |
@@ -1882,7 +1887,7 @@ classDiagram
 
 ### 3.3 状態遷移図
 
-**閲覧の種類 (`currentViewState`):** プレビューが何を見せているか (`initial` / `markdown` / `code`) は、11-i のステートマシンで決める (図と表と注は 11-i。2026-12-12 に、ここにあった図を 11-i へ移した)。
+**閲覧の種類 (`currentViewState`):** プレビューが何を見せているか (`unrendered` / `markdown` / `code`) は、11-i のステートマシンで決める (図と表と注は 11-i。2026-12-12 に、ここにあった図を 11-i へ移した)。
 
 **テーマステート:**
 
@@ -1927,6 +1932,8 @@ stateDiagram-v2
 - 理由: 1 つの原稿から図と表を作る仕組みは、別の作業になる。
 - 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
 - 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
+
+**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-i の 8 つの表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする (11-i はコードにデータが無いので、変数 `currentViewState` から `viewStateMachine` とする)。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
 
 **11-c ブロック編集のステートマシン**
 
@@ -2358,33 +2365,33 @@ stateDiagram-v2
 
 **11-i 閲覧の種類のステートマシン (2026-12-12、段階 F。段階 E の監査の候補 2・3)**
 
-プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。読むのは `isPreRenderState()` (`initial` か) と `isCodeViewActive()` (`code` か) だけで、UIController はこの 2 つで分岐する。状態: `initial` (プレレンダー状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `initial` (アプリの起動)。出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、表に定義の名前は無い (コードは表をデータで持たない。下の既知の制限)。
+プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。読むのは `isPreRenderState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) だけで、UIController はこの 2 つで分岐する。状態: `unrendered` (プレレンダー状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、表に定義の名前は無い (コードは表をデータで持たない。下の既知の制限)。
 
 **View kind state machine:**
 
 ```mermaid
 stateDiagram-v2
-    [*] --> initial : appStarted
-    initial --> markdown : markdownLoadRequested
+    [*] --> unrendered : appStarted
+    unrendered --> markdown : markdownLoadRequested
     markdown --> markdown : markdownLoadRequested
     code --> markdown : markdownLoadRequested
-    initial --> markdown : emptyDocumentRequested
+    unrendered --> markdown : emptyDocumentRequested
     markdown --> markdown : emptyDocumentRequested
     code --> markdown : emptyDocumentRequested
-    initial --> code : codeViewRequested
+    unrendered --> code : codeViewRequested
     markdown --> code : codeViewRequested
     code --> code : codeViewRequested
-    initial --> initial : viewClearRequested
-    markdown --> initial : viewClearRequested
-    code --> initial : viewClearRequested
+    unrendered --> unrendered : viewClearRequested
+    markdown --> unrendered : viewClearRequested
+    code --> unrendered : viewClearRequested
 ```
 
-| 出来事 \ 今の状態 | initial | markdown | code |
+| 出来事 \ 今の状態 | unrendered | markdown | code |
 | --- | --- | --- | --- |
 | markdownLoadRequested (`loadMarkdown`。ペーストで描き始める、`.md` のドロップ、初期状態からの `#editor` の描画、Reload で `.md` を読み直す) | → markdown / setReloadMark, keepTextAndTheme, renderAll | → markdown / setReloadMark, keepTextAndTheme, renderAll | → markdown / setReloadMark, keepTextAndTheme, renderAll |
 | emptyDocumentRequested (`startEmptyDocument`。空のプレビューのダブルクリック、[Edit]。INV-31) | → markdown / clearReloadMark, keepEmptyText, renderAll | → markdown / clearReloadMark, keepEmptyText, renderAll | → markdown / clearReloadMark, keepEmptyText, renderAll |
 | codeViewRequested (`renderCodeView`。ファイルの種類の表にある非 `.md` のドロップ) | → code / clearDocument, applyCodeTheme, renderCodeFile, settleCodeView | → code / clearDocument, applyCodeTheme, renderCodeFile, settleCodeView | → code / clearDocument, applyCodeTheme, renderCodeFile, settleCodeView |
-| viewClearRequested (`clear`。`c` / [Clear]) | → initial / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → initial / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → initial / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView |
+| viewClearRequested (`clear`。`c` / [Clear]) | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView |
 
 - 交点は 12 で、`—` は無い。行き先は今の状態に依らず、出来事だけで決まる。ガードは無い。
 - 処理: `setReloadMark` は画像の読み直しの印を決める (Reload なら新しい印、ほかは無し。INV-110)。`clearReloadMark` は印を無しにする (INV-110 (5))。`keepTextAndTheme` は本文とテーマを `ApplicationState` に入れ、テーマを当てる。`keepEmptyText` は空の本文を入れる。`renderAll` は全体の描画 (5.14.4)。`clearDocument` は Markdown の文書を捨てる (モデル、Undo と Redo の記録、待っている部分の描画。世代を進める。INV-47)。`applyCodeTheme` は `CONFIG.codeView.defaultTheme` を当てる (FS-06)。`renderCodeFile` は `SourceFileRenderer.render` でコードビューを描く。`settleCodeView` は、色を付けずに描いたとき highlight.js へ `needed` を送る (11-g)。`resetImageConsent` は外部の画像の同意を取り消す (INV-43)。`destroyCodeView` は `SourceFileRenderer.destroy`。
@@ -3101,7 +3108,7 @@ Feature: キーボードナビゲーション
     Then ページが上方向にスムーズにスクロールする
 
   Scenario: プレレンダー状態での矢印キー
-    Given _currentViewStateが "initial" である
+    Given _currentViewStateが "unrendered" である
     When ユーザーがArrowDownを押す
     Then 何も起こらない (スクロールもエラーもなし)
 
@@ -3183,20 +3190,20 @@ Feature: クリアとリセット
     Then エディタのテキストエリアが空になる
     And プレビューエリアがクリアされる
     And OSのカラースキーム設定が再適用される
-    And setViewMode("initial") が呼ばれアフォーダンステキストが表示される
+    And setViewMode("unrendered") が呼ばれアフォーダンステキストが表示される
     And 編集パレット (ブロック編集欄・セルを含む) が閉じる (11-c の documentCleared)
     And 目次が閉じて [Index] が無効になり、検索の箱が閉じて [Find] が無効になる (INV-77 (5)、INV-80)
-    And _currentViewStateが "initial" になる
+    And _currentViewStateが "unrendered" になる
 
   Scenario: コードビューからクリア
     Given コードビューがアクティブである (_currentViewStateが "code")
     When ユーザーが "c" を押す
     Then コードビューが破棄される (sourceFileRenderer.destroy())
     And エディタのテキストエリアがクリアされる
-    And setViewMode("initial") が呼ばれアフォーダンステキストが表示される
+    And setViewMode("unrendered") が呼ばれアフォーダンステキストが表示される
     And 検索の箱が閉じて [Find] が無効になる (INV-80)
     And テーマがOS設定に戻る
-    And _currentViewStateが "initial" になる
+    And _currentViewStateが "unrendered" になる
 ```
 
 ### FS-08: 新規タブ
@@ -4643,7 +4650,7 @@ Feature: スペルチェッカー
 | ---------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fileInfo`       | div  | `#editor` の直後に配置。`mode=code` 時にファイルメタデータを表示、他モードでは非表示。UIController.setViewMode() が管理。メタデータの 1 行を 1 段で出し、入りきらない分を `…` で切る (CSS `white-space: pre` と `text-overflow: ellipsis`)。上部バーの幅が足りないときも、この欄は折り返さず、上部バーの高さを保つ (iPad 縦の beta2、2026-10-31: 欄が約 40 px に縮み、語ごとに折り返して、上部バーが画面の 4 分の 1 まで伸びた)。iPad 縦で上部バーのボタンが 980 px に収まりきらず [?] が右端で切れる件は、R6 (上部バーのボタンの形をそろえる) で扱う (オーナーの裁定 IPD2、2026-10-31。要求は `helpBtn` の行)。                     |
 | `keyHint`        | div  | `#preview` の直前 (兄弟) に置き、`position: fixed; top: 60px; left: 50%` (上部バーの下の中央) に重ねて表示。ショートカットヒントを表示。消去条件: 5秒経過 / キー押下 / プレビューのスクロール / クリック / タッチの移動 (5.7)。UIController.showKeyHint() が管理。 |
-| `affordanceText` | div  | `_currentViewState === 'initial'` 時に `#preview` 内に表示されるデフォルトヒントテキスト。UIController.setViewMode('initial') で表示。               |
+| `affordanceText` | div  | `_currentViewState === 'unrendered'` 時に `#preview` 内に表示されるデフォルトヒントテキスト。UIController.setViewMode('unrendered') で表示。               |
 | `codeViewBody`   | div  | ハイライト済みコード＋行番号のスクロール可能領域。SourceFileRenderer.\_buildCodeBody() が生成。                                               |
 | `.help-head` (ヘルプ) | div | ヘルプの題名の行: `<h2>GR Simple Markdown</h2>`、言語のトグル (`.help-lang`、`role="group"`、`aria-label="Language"`。`<button type="button" data-help-lang="en">English</button>` と `data-help-lang="ja"` の `Japanese`。押された方が `aria-pressed="true"`)、閉じるボタン (`<button type="button" class="close-btn" aria-label="Close">`)。キーの割り当ては無い (調整役の裁定 D4)。2026-10-23 追加 スクロールしても上に残るよう `position: sticky; top: 0` とし、地の色はモーダルの地を受け継ぐ (B4) |
 | `.help-download` (ヘルプ) | div | 各言語の本文の先頭。`.help-download-btn` (最新の Release の `GRSMD.html` へのリンク。`target="_blank" rel="noopener noreferrer"`、`download` 属性なし。1.7.3)、1 文の説明、バージョンの行 `.help-version[data-build-version]` (`data-build-kind="release"` と `"dev"` の見出しと空の `<time>`。ビルドが片方の見出しを残して時刻を書く。1.7.2)。2026-10-23 追加 |
@@ -5103,7 +5110,7 @@ const CONFIG = {
 
 CONFIGはすべてのマジックナンバーとユーザー向けメッセージを集約する。変更はこのオブジェクトに局所化され、影響範囲を最小化する。
 
-JS が画面に出す文言 (トースト・確認・alert・図とプレビューの中の文字・tooltip・aria-label・初期画面の案内・`#fileInfo`・AI 用プロンプトの本文) は、すべて `config.js` (`CONFIG.messages` と `fileDrop.messages`・`codeView` の 2 つのトースト) に置き、クラスの中に英文を書かない (オーナーの裁定 R15、2026-10-23。AT-STA-15 が検査する)。`console.*` と例外のメッセージは開発者向けなので対象外。`src/index.html` に書いた文字 (上部のボタン、placeholder、ヘルプ、AI 用プロンプトの画面の説明) は HTML に置く。文言は短いふだんの英語とし、短縮形 (it's, can't, couldn't, don't) を ASCII の `'` で書く (R13)。トーストはファイル名を除いて 40 文字以内を目安とする (R11)。外部画像の同意の文 (`messages.externalImage.consent`) は固定の 1 文で、ホスト名の一覧を含めない (R14。ホスト名は代替表示に出す)。
+JS が画面に出す文言 (トースト・確認・alert・図とプレビューの中の文字・tooltip・aria-label・初期画面の案内・`#fileInfo`・AI 用プロンプトの本文) は、すべて `config.js` (`CONFIG.messages` と `fileDrop.messages`・`codeView` の 2 つのトースト) に置き、クラスの中に英文を書かない (オーナーの裁定 R15、2026-10-23。AT-STA-15 が検査する)。`console.*` と例外のメッセージは開発者向けなので対象外。`src/index.html` と `src/help` に書いた文字 (上部のボタン、placeholder、ヘルプ、AI 用プロンプトの画面の説明) は HTML に置く。文言は短いふだんの英語とし、短縮形 (it's, can't, couldn't, don't) を ASCII の `'` で書く (R13)。トーストはファイル名を除いて 40 文字以内を目安とする (R11)。外部画像の同意の文 (`messages.externalImage.consent`) は固定の 1 文で、ホスト名の一覧を含めない (R14。ホスト名は代替表示に出す)。
 
 `MarkdownTextOps` は CONFIG を直接読まない。雛形や `tableLineBreak` は呼び出し側が引数で渡す (R7 外部読取の引き上げ。`MarkdownTextOps` を `pure` に保つ)。
 
@@ -5553,10 +5560,10 @@ class SmoothScrollEngine {
 **RendererOrchestrator ビュー状態:**
 
 ```javascript
-_currentViewState = 'initial'; // 'initial' | 'markdown' | 'code'
+_currentViewState = 'unrendered'; // 'unrendered' | 'markdown' | 'code'
 
 isPreRenderState() {
-  return this._currentViewState === 'initial';
+  return this._currentViewState === 'unrendered';
 }
 
 isCodeViewActive() {
@@ -5566,12 +5573,12 @@ isCodeViewActive() {
 
 **\_currentViewState 更新ポイント:**
 
-| 場所                                                          | 値           |
-| ------------------------------------------------------------- | ------------ |
-| アプリ初期化時                                                | `'initial'`  |
-| `loadMarkdown()` 呼び出し時                                   | `'markdown'` |
-| `renderCodeView()` / `SourceFileRenderer.render()` 呼び出し時 | `'code'`     |
-| `clear()` 呼び出し時                                          | `'initial'`  |
+| 場所                                                          | 値             |
+| ------------------------------------------------------------- | -------------- |
+| アプリ初期化時                                                | `'unrendered'` |
+| `loadMarkdown()` 呼び出し時                                   | `'markdown'`   |
+| `renderCodeView()` / `SourceFileRenderer.render()` 呼び出し時 | `'code'`       |
+| `clear()` 呼び出し時                                          | `'unrendered'` |
 | `startEmptyDocument()` 呼び出し時 (INV-31) | `'markdown'` |
 
 注意: RendererOrchestrator の `_showAffordance()` / `_hideAffordance()` は削除済み。affordance 表示は UIController.setViewMode() が管理する。
@@ -5580,8 +5587,8 @@ isCodeViewActive() {
 
 ```javascript
 setViewMode(mode, metadata) {
-  // Set body class: view-initial / view-markdown / view-code
-  document.body.classList.remove("view-initial", "view-markdown", "view-code");
+  // Set body class: view-unrendered / view-markdown / view-code
+  document.body.classList.remove("view-unrendered", "view-markdown", "view-code");
   document.body.classList.add(`view-${mode}`);
 
   const fileInfo = this.elements.fileInfo;
@@ -5589,7 +5596,7 @@ setViewMode(mode, metadata) {
   const affordance = document.getElementById("affordanceText");
   this.elements.editBtn.disabled = mode === "code"; // OS-06
   this.documentIndex?.setAvailable(mode === "markdown"); // INV-77 (5): hidden and disabled elsewhere
-  this.documentSearch?.setMode(mode); // INV-80: disabled and hidden in "initial"; no replace row in "code"
+  this.documentSearch?.setMode(mode); // INV-80: disabled and hidden in "unrendered"; no replace row in "code"
 
   switch (mode) {
     case "code":
@@ -5605,7 +5612,7 @@ setViewMode(mode, metadata) {
       editor.style.display = "";
       if (affordance) affordance.style.display = "none";
       break;
-    case "initial":
+    case "unrendered":
       fileInfo.style.display = "none";
       editor.readOnly = false;
       editor.style.display = "";
@@ -6021,7 +6028,7 @@ body.view-code[data-theme="dark"] #editor {
 
 ### 5.10 アフォーダンステキスト
 
-`_currentViewState === 'initial'` の場合、`#preview` に `#affordanceText` を表示する:
+`_currentViewState === 'unrendered'` の場合、`#preview` に `#affordanceText` を表示する:
 
 ```
 Get started:
@@ -6056,13 +6063,13 @@ iOS Safariで `#preview` のコンテンツ高さが実質ゼロになりタッ�
 
 **ライフサイクル (UIController.setViewMode() が管理):**
 
-| イベント                        | `#affordanceText` 状態 |
-| ------------------------------- | ---------------------- |
-| `setViewMode('initial')`        | 表示 (display: block)  |
-| `setViewMode('markdown')`       | 非表示 (display: none) |
-| `setViewMode('code', metadata)` | 非表示 (display: none) |
+| イベント                          | `#affordanceText` 状態 |
+| --------------------------------- | ---------------------- |
+| `setViewMode('unrendered')`       | 表示 (display: block)  |
+| `setViewMode('markdown')`         | 非表示 (display: none) |
+| `setViewMode('code', metadata)`   | 非表示 (display: none) |
 
-注意: RendererOrchestrator の `_showAffordance()` / `_hideAffordance()` は廃止。アフォーダンスの表示/非表示は UIController.setViewMode() に一元化。main.js の初期化時は `orchestrator._showAffordance()` の代わりに UIController 初期化内で `setViewMode('initial')` を呼ぶ。
+注意: RendererOrchestrator の `_showAffordance()` / `_hideAffordance()` は廃止。アフォーダンスの表示/非表示は UIController.setViewMode() に一元化。main.js の初期化時は `orchestrator._showAffordance()` の代わりに UIController 初期化内で `setViewMode('unrendered')` を呼ぶ。
 
 ### 5.10.1 Touch Paste Assist (FS-16)
 
@@ -6237,7 +6244,7 @@ _resetToInitial() {
   this._setEditorText("");
   applySystemTheme();
   this._showAffordance();
-  this.setViewMode("initial"); // also closes and disables Index and Search
+  this.setViewMode("unrendered"); // also closes and disables Index and Search
   this._refreshDirtyMark();
 }
 ```
@@ -7167,7 +7174,7 @@ C の仲間の決まり:
 
 #### 5.19.13 ヘルプと README (2026-10-29。レビュー 1 回目の L11)
 
-ヘルプ (`src/index.html` の英日、同じ順。2026-10-31 から、下の行は詳しい使い方の窓 `guideModal` の「Details」/「詳細」にある。HT-3) と README (英日) に、コードビューのことを次のとおり書く。gzip の上限 (NE-29) があるので、ヘルプは短い句だけにする。
+ヘルプ (英日、同じ順。2026-12-14 から `src/help/help-en.html` と `src/help/help-ja.html`。付録 B。2026-10-31 から、下の行は詳しい使い方の窓 `guideModal` の「Details」/「詳細」にある。HT-3) と README (英日) に、コードビューのことを次のとおり書く。gzip の上限 (NE-29) があるので、ヘルプは短い句だけにする。
 
 - [Index] / `I` の行: コードビューではクラスや関数の一覧 (10 の言語)。
 - コードビューの行 (ヘルプ): [Edit] / `E` でファイル全体を編集、Tab / Shift+Tab の字下げ、Enter の字下げ、Esc で入力欄から抜ける。Save は文字コード・BOM・改行を保ち、UTF-8 でなければ保存の文字コードを聞き、書けない字があれば UTF-8 で保存するかを聞く (INV-90 (2)(3)、NE-31)。200 KB 以上のファイルは表示や編集に時間がかかること (編集を始めるときにトーストで知らせる。NE-32) も書く (gzip の上限を 1,490 kB にしたオーナーの裁定 NE-33 で入れた。AT-HLP-14)。Safari では、全角の字を含むとても長い行の先のほうで色が字からずれることと、打った字と保存する文字は正しいこと、回避 (長い行を改行で分ける) も書く (5.19.12 の制限。オーナーの裁定 JGQA 問 M1 = a)。Save as で拡張子を変えられ、`.md` は UTF-8 で Markdown として開き直す。読み方の分からないファイルは開くときに聞く。JSON の折りたたみのキーと [Commands] / `P`。
@@ -7393,7 +7400,7 @@ MIT・ISC・BSD・Apache-2.0・OFL などは、配布物に著作権の表記と
 | --- | --- | --- |
 | `</body>` の直前のコメント | GRSMD 自身の告知 (`OWN_NOTICE`: 著作権の行と Apache License 2.0 の定型の告知) で始まる。続けて、`LICENSE` の全文を持つ項目の節を指す 1 行を書く (その文を持つ項目が無ければ、ここに全文を書く)。その後の `THIRD-PARTY SOFTWARE NOTICES` から、「名前 バージョン (ライセンス)」 (説明の表記。実際の文字は `tools/notices.mjs` の `titleOf` が作る `<name> <version> (<license>)`)の一覧の後に、各パッケージの著作権とライセンスの文を続ける。同じ文 (空白の違いを除く) は 1 回だけ書き、それを持つすべての項目の名前を上に並べる | ビルドのプラグイン `thirdPartyNotices` (`vite.config.js`、関数は `tools/notices.mjs`) |
 | `<meta charset>` と CSP の後 | `<!-- Third-party notices: see the comment at the end of this file. -->` | 同上 |
-| ヘルプの最後の章 (`data-help-section="licenses"`、日英。折りたたみ `<details class="help-fold">` の中。HT-1) | GRSMD 自身のライセンスの 1 文 (裁定 LIC-2)、全文の場所と読み方の 1 段落 (`src/index.html` に書く) と、「名前 バージョン (ライセンス)」 (説明の表記。実際の文字は `tools/notices.mjs` の `titleOf` が作る `<name> <version> (<license>)`)をコンマで並べた一覧 (空の `<p data-third-party-list>` に、ビルドが文字として書く。dev のサーバーでは空) | 同上 |
+| ヘルプの最後の章 (`data-help-section="licenses"`、日英。折りたたみ `<details class="help-fold">` の中。HT-1) | GRSMD 自身のライセンスの 1 文 (裁定 LIC-2)、全文の場所と読み方の 1 段落 (`src/help/help-en.html`・`help-ja.html` に書く。2026-12-13 までは `src/index.html`) と、「名前 バージョン (ライセンス)」 (説明の表記。実際の文字は `tools/notices.mjs` の `titleOf` が作る `<name> <version> (<license>)`)をコンマで並べた一覧 (空の `<p data-third-party-list>` に、ビルドが文字として書く。dev のサーバーでは空) | 同上 |
 
 **数え方:** バンドルのチャンクのモジュール (`renderChunk` の `modules`) のうち、描画されたコードを持つもの (renderedLength が 0 より大きいもの) と CSS を、id の最後の `node_modules/<name>` でパッケージに分ける (入れ子の別のバージョンは別の項目)。これに次を足す。
 
@@ -7428,3 +7435,17 @@ MIT・ISC・BSD・Apache-2.0・OFL などは、配布物に著作権の表記と
 **大きさ:** gzip で約 +15.5 kB (2026-10-25 の実測。develop `d077a24` を取り込み、レビューの 2 回目の N1 を直した後で 1,445.64 kB。その時点の上限は 1,450 kB)。今の上限はレビュー基準 T4 の 1,610 kB (オーナーの裁定 Z1 = a・S3 = a。2026-12-13 のスペルチェッカーから。前は 1,510 kB (D38、2026-10-30)) で、最新の実測は 5.19.12 にある。
 
 **試験:** AT-OSS-01〜07 (`notices.test.js`。07 は本物のビルドの module の一覧で、`EMBEDDED`・`IGNORED_MARKS`・`IGNORED_DEPENDENCIES`・`DIST_RECORDS` の項目を 1 つずつ外すと、どれでも検査が落ちることを確かめる)、e2e の `notices.e2e.js`、PRT-AA01 / AA02。
+
+## 付録 B: 機械が読む原本と言語ごとのヘルプ (2026-12-14、段階 U5)
+
+上流のレビュー基準の NDD「機械が読む原本」(MUST) により、製品のコードが AI のコンテキストの窓の約 1 割を超える GRSMD は、次の原本を仕様書と別のファイルに持つ。キーは付録 A.6 の「JSON のキー」に従い、このプロジェクトが足すキーは `x` で始める。
+
+| 原本 | 置き場 | 中身 | 表を置く節 | 道具と試験 |
+| --- | --- | --- | --- | --- |
+| 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
+| ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-i の 8 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-i (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
+
+- 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。
+- ヘルプの 2 つのファイルは同じ節 (`data-help-section` / `data-guide-section`) を同じ順に持つ (AT-MRO-09)。ビルドの結果は、印の所に各本文をそのまま持つ (バージョンと同梱 OSS の一覧の差し込み口を除く。AT-MRO-10)。分ける前の `src/index.html` と、分けた後に差し込んだ `src/index.html` は、ヘルプの置き場を書いた HTML のコメントの 2 行を除いて同じバイト列である (2026-12-14 に確かめた)。開発サーバー (`npm run dev`) は、ページを読むたびにヘルプのファイルを読むので、ヘルプのファイルを変えたらページを読み直す (自動では読み直さない)。

@@ -99,7 +99,7 @@ export default class DocumentSearch {
     this.documents = documents;
     this.host = host;
     this.messages = messages;
-    this._mode = "initial";
+    this._mode = "unrendered";
     /** @type {SearchCodeEditor|null} */
     this._codeEditor = null; // the code editor while the code view is in edit mode (setCodeEditor)
     /** @type {RegExp|null} */
@@ -176,14 +176,14 @@ export default class DocumentSearch {
   }
 
   /**
-   * @param {'initial'|'markdown'|'code'} mode
+   * @param {'unrendered'|'markdown'|'code'} mode
    * @purity non-pure
    */
   setMode(mode) {
     this._mode = mode;
-    this.el.button.disabled = mode === "initial";
+    this.el.button.disabled = mode === "unrendered";
     this._showReplaceRow();
-    if (mode === "initial") this.hide();
+    if (mode === "unrendered") this.hide();
     else if (this.isShown()) this.refresh();
   }
 

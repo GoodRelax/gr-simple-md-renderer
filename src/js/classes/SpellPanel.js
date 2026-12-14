@@ -94,7 +94,7 @@ export default class SpellPanel {
     this.messages = messages;
     this.limits = limits;
     this.idle = idle;
-    this._mode = "initial";
+    this._mode = "unrendered";
     this._canReplace = false;
     /** @type {string|null} */
     this._text = null; // Why: the body the entries were made from, or null: not checked since it changed.
@@ -190,7 +190,7 @@ export default class SpellPanel {
 
   /**
    * Summary: the view mode; the window is for the Markdown view only (INV-113 (1)(10)).
-   * @param {'initial'|'markdown'|'code'} mode
+   * @param {'unrendered'|'markdown'|'code'} mode
    * @purity non-pure
    */
   setMode(mode) {

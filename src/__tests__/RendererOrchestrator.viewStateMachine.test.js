@@ -19,10 +19,10 @@ import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.js";
 // Spec: 11-i, AT-VSM.
 // Summary: Every cell of the 4 x 3 table is reached through the four methods of RendererOrchestrator, and the state is judged from outside.
 
-const INITIAL = "initial";
+const UNRENDERED = "unrendered";
 const MARKDOWN = "markdown";
 const CODE = "code";
-const STATES = [INITIAL, MARKDOWN, CODE];
+const STATES = [UNRENDERED, MARKDOWN, CODE];
 
 // Why: The code keeps no table as data (the known limit of 11-i), so the spec table is written here and is the one to match.
 const LOAD = ["setReloadMark", "keepTextAndTheme", "renderAll"];
@@ -31,24 +31,24 @@ const CODE_VIEW = ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleC
 const CLEAR = ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"];
 const TABLE = {
   markdownLoadRequested: {
-    [INITIAL]: cell(MARKDOWN, LOAD),
+    [UNRENDERED]: cell(MARKDOWN, LOAD),
     [MARKDOWN]: cell(MARKDOWN, LOAD),
     [CODE]: cell(MARKDOWN, LOAD),
   },
   emptyDocumentRequested: {
-    [INITIAL]: cell(MARKDOWN, EMPTY),
+    [UNRENDERED]: cell(MARKDOWN, EMPTY),
     [MARKDOWN]: cell(MARKDOWN, EMPTY),
     [CODE]: cell(MARKDOWN, EMPTY),
   },
   codeViewRequested: {
-    [INITIAL]: cell(CODE, CODE_VIEW),
+    [UNRENDERED]: cell(CODE, CODE_VIEW),
     [MARKDOWN]: cell(CODE, CODE_VIEW),
     [CODE]: cell(CODE, CODE_VIEW),
   },
   viewClearRequested: {
-    [INITIAL]: cell(INITIAL, CLEAR),
-    [MARKDOWN]: cell(INITIAL, CLEAR),
-    [CODE]: cell(INITIAL, CLEAR),
+    [UNRENDERED]: cell(UNRENDERED, CLEAR),
+    [MARKDOWN]: cell(UNRENDERED, CLEAR),
+    [CODE]: cell(UNRENDERED, CLEAR),
   },
 };
 
@@ -97,7 +97,7 @@ function createOrchestrator() {
  * @returns {string}
  */
 function observedState(orchestrator) {
-  if (orchestrator.isPreRenderState()) return INITIAL;
+  if (orchestrator.isPreRenderState()) return UNRENDERED;
   return orchestrator.isCodeViewActive() ? CODE : MARKDOWN;
 }
 
@@ -163,10 +163,10 @@ function expectActionsRan(made, event, generationBefore) {
 }
 
 describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
-  it("starts in initial (appStarted)", () => {
+  it("starts in unrendered (appStarted)", () => {
     const { orchestrator } = createOrchestrator();
-    expect(observedState(orchestrator)).toBe(INITIAL);
-    expect(orchestrator._currentViewState).toBe(INITIAL);
+    expect(observedState(orchestrator)).toBe(UNRENDERED);
+    expect(orchestrator._currentViewState).toBe(UNRENDERED);
   });
 
   it("covers 12 cells, and the table has no '-'", () => {
@@ -200,7 +200,7 @@ describe("AT-VSM the code writes only the states of the table (11-i)", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(resolve(here, "../js/classes/RendererOrchestrator.js"), "utf8");
     const writes = [...source.matchAll(/this\._currentViewState\s*=(?!=)\s*([^;]+);/g)].map((m) => m[1].trim());
-    expect(writes).toEqual(['"initial"', '"markdown"', '"markdown"', '"code"', '"initial"']);
+    expect(writes).toEqual(['"unrendered"', '"markdown"', '"markdown"', '"code"', '"unrendered"']);
   });
 });
 

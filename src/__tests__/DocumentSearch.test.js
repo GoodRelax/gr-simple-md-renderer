@@ -294,7 +294,7 @@ describe("DocumentSearch (INV-80)", () => {
     await frame();
     expect(marked().textContent).toBe("cat++;");
 
-    search.setMode("initial");
+    search.setMode("unrendered");
     expect(search.isShown()).toBe(false);
     expect(els.button.disabled).toBe(true);
     search.open();

@@ -102,7 +102,7 @@ export default class RendererOrchestrator {
     this.scrollManager = scrollManager;
     this.preview = preview;
     this.sourceFileRenderer = sourceFileRenderer;
-    this._currentViewState = "initial"; // Spec: 11-i (initial, markdown or code).
+    this._currentViewState = "unrendered"; // Spec: 11-i (unrendered, markdown or code).
     // Block editing state (INV-47, INV-48)
     /** @type {MarkdownBlockModel|null} */
     this._currentModel = null;
@@ -348,7 +348,7 @@ export default class RendererOrchestrator {
    * @purity semi-pure-mutable
    */
   isPreRenderState() {
-    return this._currentViewState === "initial";
+    return this._currentViewState === "unrendered";
   }
 
   /**
@@ -516,12 +516,12 @@ export default class RendererOrchestrator {
   /**
    * Destroy code/markdown view and return to initial state.
    * Caller is responsible for clearing the editor textarea,
-   * restoring the system theme, and calling setViewMode('initial').
+   * restoring the system theme, and calling setViewMode('unrendered').
    * @purity non-pure
    */
   clear() {
     this.clearDocument();
-    this._currentViewState = "initial";
+    this._currentViewState = "unrendered";
     this.markdownRenderer.resetExternalImageConsent();
     this.markdownRenderer.setImageReloadMark(null); // Spec: INV-110 (5).
     this.sourceFileRenderer.destroy();

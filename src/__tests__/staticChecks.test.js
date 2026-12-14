@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative } from "node:path";
 import { parseAst } from "vite";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
 // AT-STA: static checks over src/js (test design 3.18). No new dependency:
 // the AST comes from vite's parseAst, like the @purity checker.
@@ -172,8 +173,8 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-03 (b) src/index.html is ASCII only outside the Japanese help (CON-06)", () => {
-    const html = readFileSync(resolve(here, "../index.html"), "utf8");
+  it("AT-STA-03 (b) src/index.html (with the help files put back) is ASCII only outside the Japanese help (CON-06)", () => {
+    const html = readExpandedIndexHtml(resolve(here, "../.."));
     const rest = withoutJapaneseHelp(html);
     expect(rest.length).toBeLessThan(html.length);
     const lines = rest.split("\n").filter((line) => /[^\x00-\x7f]/.test(line));

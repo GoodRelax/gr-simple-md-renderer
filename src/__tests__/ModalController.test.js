@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import ModalController from "../js/classes/ModalController.js";
 import HelpLanguageSwitch from "../js/classes/HelpLanguageSwitch.js";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
 // AT-HLP-07..11: while the help (or the prompt) is open, the app's one-key
 // shortcuts do not act behind it, Esc closes it, the real close button closes
@@ -11,7 +11,8 @@ import HelpLanguageSwitch from "../js/classes/HelpLanguageSwitch.js";
 // inside it (SC-16, FS-10, 5.11).
 
 const here = dirname(fileURLToPath(import.meta.url));
-const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
+// Why: The help lives in src/help (one file per language); the page as the build sees it has it back (AT-MRO-09).
+const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 
 function makeModal() {
   const modal = document.createElement("div");

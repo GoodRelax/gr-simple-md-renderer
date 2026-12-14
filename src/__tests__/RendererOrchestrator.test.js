@@ -86,7 +86,7 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("clear()", () => {
-    it("resets _currentViewState to initial", async () => {
+    it("resets _currentViewState to unrendered", async () => {
       const { orchestrator, state } = createOrchestrator();
       // Move to markdown state first
       state.markdownText = "# test";
