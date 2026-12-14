@@ -508,5 +508,12 @@ export default defineConfig({
     root: ".",
     // Agent worktrees under .claude/ hold copies of the tests; skip them.
     exclude: [...configDefaults.exclude, ".claude/**"],
+    // Spec: 1.8.1, 1.8.2. The built-in JUnit reporter writes the XML report to
+    // the gitignored output/test-results/ next to the console output; a release
+    // test run copies it into test-records/<version>/.
+    // Why: A fixed hostname replaces the machine name, and the file leaves out
+    // console output and stack traces, which can hold absolute paths.
+    reporters: ["default", ["junit", { hostname: "localhost", includeConsoleOutput: false, stackTrace: false }]],
+    outputFile: { junit: "output/test-results/vitest-junit.xml" },
   },
 });
