@@ -55,7 +55,7 @@ test("INV-82 (4), PRT-AF02: the beta has noindex, the production CSP and help, a
 
   await page.goto(BETA);
   await expect(page.locator("#editor")).toBeVisible();
-  await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+  await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
   const robots = page.locator('meta[name="robots"]');
   await expect(robots).toHaveCount(1);
   await expect(robots).toHaveAttribute("content", "noindex");

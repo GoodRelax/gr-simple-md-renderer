@@ -87,7 +87,7 @@ test("AT-FT-14 INV-18 (AQ1, D29): a file of no listed type (.png, .xyz) is refus
   await expect.poll(() => alerts).toEqual([NOT_ALLOWED]);
   await dropFile(page, { name: "notes.xyz", text: "plain text\n" });
   await expect.poll(() => alerts).toEqual([NOT_ALLOWED, NOT_ALLOWED]);
-  await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+  await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
   await expect(page.locator("#affordanceText")).toContainText("Get started:");
 });
 
@@ -113,6 +113,6 @@ test("AT-FT-16 INV-18 (AQ11): a text that holds U+0000 after decoding is refused
   await expect(page.locator("#codeOpenModal")).toBeHidden();
   await dropFile(page, { name: "nul.md", text: "# Title\n\u0000\n" });
   await expect.poll(() => alerts).toEqual([BINARY, BINARY]);
-  await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+  await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
   await expect(page.locator("#affordanceText")).toContainText("Get started:");
 });

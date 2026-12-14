@@ -117,7 +117,7 @@ describe("SpellPanel (INV-113)", () => {
     panel.setMode("code");
     expect(panel.isShown()).toBe(false);
     expect(button.disabled).toBe(true);
-    panel.setMode("initial");
+    panel.setMode("unrendered");
     expect(button.disabled).toBe(true);
   });
 

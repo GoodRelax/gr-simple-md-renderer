@@ -21,6 +21,7 @@ import {
   README_VERSION_JA,
 } from "../../tools/release.mjs";
 import { buildVersionOf } from "../../vite.config.js";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
 // AT-VER-01..05: the version rule (spec 1.7) kept by machines (M1, M2, M3).
 
@@ -108,7 +109,7 @@ describe("versions (AT-VER)", () => {
   });
 
   it("AT-VER-02 the build writes the version into the help's two slots and fails on a wrong help", () => {
-    const html = read("src/index.html");
+    const html = readExpandedIndexHtml(root);
     const dev = stampBuildVersion(html, { kind: "dev", instant: "2026-10-23T04:00:00Z" });
     expect(dev).toContain('<span data-build-kind="dev">Development build</span>');
     expect(dev).not.toContain('data-build-kind="release"');

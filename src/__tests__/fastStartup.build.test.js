@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
 import { contentSecurityPolicy, scriptElementsOf, hasExternalImport } from "../../vite.config.js";
 import {
   LAZY_DICTIONARIES,
@@ -195,6 +196,22 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
       rmSync(outDir, { recursive: true, force: true });
     }
   }, 180_000);
+
+  // Spec: AT-MRO-10.
+  it("AT-MRO-10 the built page holds each help part of src/help as written, at its place (the version and notice slots aside)", () => {
+    const blank = (text) =>
+      text
+        .replace(/\r\n/g, "\n")
+        .replace(/(<p\b[^>]*\bdata-build-version\b[^>]*>)[\s\S]*?(<\/p>)/g, "$1$2")
+        .replace(/(<p\b[^>]*\bdata-third-party-list\b[^>]*>)[\s\S]*?(<\/p>)/g, "$1$2");
+    const page = blank(html);
+    for (const lang of HELP_LANGUAGES) {
+      const parts = helpPartsOf(readFileSync(join(root, helpFileOf(lang)), "utf8").replace(/\r\n/g, "\n"));
+      for (const part of HELP_PARTS) expect(page.split(blank(parts.get(part))), `${lang} ${part}`).toHaveLength(2);
+    }
+    expect(page.indexOf('<div class="help-body" lang="en">')).toBeLessThan(page.indexOf('<div class="help-body" lang="ja" hidden>'));
+    expect(page).not.toMatch(/<!-- help(?:-part)?: /);
+  });
 
   it("has the data blocks in O2 order, each hashed in the CSP, and no module script", () => {
     const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)[1];

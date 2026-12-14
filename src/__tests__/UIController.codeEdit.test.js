@@ -107,7 +107,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect([bodyView(), app.codeEdit.currentText()]).toEqual(["view-code", "b\n"]);
     confirm.mockReturnValue(true);
     app.elements.clearBtn.click();
-    expect([bodyView(), app.codeEdit.hasDocument(), document.title]).toEqual(["view-initial", false, BASE_TITLE]);
+    expect([bodyView(), app.codeEdit.hasDocument(), document.title]).toEqual(["view-unrendered", false, BASE_TITLE]);
   });
 
   it("AT-UI-79 a Markdown drop over an unsaved code document asks first; OK drops the code document", async () => {

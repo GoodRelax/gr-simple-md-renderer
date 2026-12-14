@@ -23,7 +23,7 @@ const RICH_MARKDOWN = [
 test("page loads with its CSP and no errors", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#editor")).toBeVisible();
-  await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+  await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
 
   const csp = await page
     .locator('meta[http-equiv="Content-Security-Policy"]')

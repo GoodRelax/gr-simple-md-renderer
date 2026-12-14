@@ -1,0 +1,666 @@
+{
+  "terms": [
+    {
+      "key": "grsmd",
+      "label": {
+        "en": "GRSMD",
+        "ja": "GRSMD"
+      },
+      "definition": {
+        "en": "Short name of GR Simple Markdown: a client-side Markdown viewer and editor in a single file (index.html). **Former name**: GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer). It was renamed because in-place editing made it more than a display tool (Renderer / Viewer) (owner's instruction, 2026-10-23). The short name GRSMD, the repository name `gr-simple-md-renderer`, the URL, the spec file names and the class names stay.",
+        "ja": "GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。"
+      }
+    },
+    {
+      "key": "codeView",
+      "label": {
+        "en": "Code View",
+        "ja": "コードビュー"
+      },
+      "definition": {
+        "en": "The display mode for non-.md files. It shows source code with syntax highlighting and line numbers. Formal name: Quick Code View.",
+        "ja": "非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。"
+      },
+      "xSpecTerm": "コードビュー (Code View)"
+    },
+    {
+      "key": "markdownPreview",
+      "label": {
+        "en": "Markdown Preview",
+        "ja": "Markdownプレビュー"
+      },
+      "definition": {
+        "en": "The display mode for Markdown. It renders a .md file or pasted Markdown text as HTML through marked.js.",
+        "ja": "Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。"
+      }
+    },
+    {
+      "key": "preRenderState",
+      "label": {
+        "en": "Pre-render State",
+        "ja": "プレレンダー状態"
+      },
+      "definition": {
+        "en": "The first state of the application: nothing is drawn (`_currentViewState === 'unrendered'`). The upper input box (`#editor`) may hold text (a paste draws by itself only when the box is empty, INV-08). The code value `unrendered` means that nothing is drawn in the preview yet; it differs from \"`#editor` has an unrendered change\" of the guard `hasUnrenderedEditor` and the event `blockTappedWithUnrenderedEditor`.",
+        "ja": "アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、ガード `hasUnrenderedEditor` と出来事 `blockTappedWithUnrenderedEditor` の「`#editor` に未描画の変更がある」とは別。"
+      },
+      "renames": [
+        {
+          "from": "initial",
+          "version": "unreleased",
+          "reason": {
+            "en": "The view kind state took the name \"initial\", which the upstream review standard (appendix A.6) keeps for the initial pseudo state of a state machine; the code value of this state became \"unrendered\" (RendererOrchestrator._currentViewState, setViewMode, the body class view-unrendered).",
+            "ja": "閲覧の種類の状態が名 \"initial\" を持ち、上流のレビュー基準 (付録 A.6) がステートマシンの初期の擬似状態に取っておく名とぶつかったため、この状態のコードの値を \"unrendered\" にした (RendererOrchestrator._currentViewState、setViewMode、body の class view-unrendered)。"
+          },
+          "basis": "BOSS decision 2026-12-14 (U5 machine-readable originals)"
+        }
+      ]
+    },
+    {
+      "key": "fileHandle",
+      "label": {
+        "en": "fileHandle",
+        "ja": "fileHandle"
+      },
+      "definition": {
+        "en": "A FileSystemFileHandle instance (Chrome/Edge 86+). It comes from the drop event (CON-01) or from the save dialog (`showSaveFilePicker`, SC-24, INV-79). Reload without a new drop and the overwrite save use it. It is kept in memory only (CON-13).",
+        "ja": "FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。"
+      }
+    },
+    {
+      "key": "sourceFileRenderer",
+      "label": {
+        "en": "SourceFileRenderer",
+        "ja": "SourceFileRenderer"
+      },
+      "definition": {
+        "en": "A JS class that renders the code body of the Code View: syntax highlighting and line numbers. It returns a CodeViewMeta. UIController manages the UI chrome (header, status bar, key hint).",
+        "ja": "JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。"
+      }
+    },
+    {
+      "key": "codeViewMeta",
+      "label": {
+        "en": "CodeViewMeta",
+        "ja": "CodeViewMeta"
+      },
+      "definition": {
+        "en": "A data transfer object (DTO) that SourceFileRenderer returns. It holds fileName, fileSize, lineCount, language and updatedAtStr. updatedAtStr is file.lastModified formatted by formatDateTime().",
+        "ja": "SourceFileRenderer が返すデータ転送オブジェクト (DTO)。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。"
+      }
+    },
+    {
+      "key": "setViewMode",
+      "label": {
+        "en": "setViewMode",
+        "ja": "setViewMode"
+      },
+      "definition": {
+        "en": "A method of UIController. It manages in one place the UI chrome that follows the view state (body classes, #fileInfo, #editor state).",
+        "ja": "UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。"
+      }
+    },
+    {
+      "key": "showKeyHint",
+      "label": {
+        "en": "showKeyHint",
+        "ja": "showKeyHint"
+      },
+      "definition": {
+        "en": "A method of UIController. It shows a shortcut hint in the #keyHint element and fades it out after a set time.",
+        "ja": "UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。"
+      }
+    },
+    {
+      "key": "smoothScrollEngine",
+      "label": {
+        "en": "SmoothScrollEngine",
+        "ja": "SmoothScrollEngine"
+      },
+      "definition": {
+        "en": "A JS class: the keyboard scroll animation with a speed and friction model on requestAnimationFrame. The Markdown view and the Code View both use it.",
+        "ja": "JS クラス。requestAnimationFrame による速度＋摩擦モデルのキーボードスクロールアニメーション。Markdown ビューとコードビューの両方で使う。"
+      }
+    },
+    {
+      "key": "scrollMemento",
+      "label": {
+        "en": "ScrollMemento",
+        "ja": "ScrollMemento"
+      },
+      "definition": {
+        "en": "A class. It saves and restores the scroll position around a redraw of the Markdown (INV-09, INV-46). It watches the user's moves during a full render (`watchUserMoves`, INV-78) and jumps for the Index and the search (`scrollTargetTo`).",
+        "ja": "クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。全体の描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78)、目次と検索で飛ぶ (`scrollTargetTo`)。"
+      }
+    },
+    {
+      "key": "uiController",
+      "label": {
+        "en": "UIController",
+        "ja": "UIController"
+      },
+      "definition": {
+        "en": "A class. It wires all UI events (keyboard, drag and drop, buttons) and hands them to the renderers.",
+        "ja": "クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。"
+      }
+    },
+    {
+      "key": "rendererOrchestrator",
+      "label": {
+        "en": "RendererOrchestrator",
+        "ja": "RendererOrchestrator"
+      },
+      "definition": {
+        "en": "A class. It owns the renderer instances, manages the view state and coordinates the rendering pipeline. It does not change the DOM classList, and it returns a CodeViewMeta.",
+        "ja": "クラス。レンダラーインスタンスを所有し、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。"
+      }
+    },
+    {
+      "key": "config",
+      "label": {
+        "en": "CONFIG",
+        "ja": "CONFIG"
+      },
+      "definition": {
+        "en": "The central settings object declared in `src/js/config.js` (5.2). It gathers every adjustable constant.",
+        "ja": "`src/js/config.js` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。"
+      }
+    },
+    {
+      "key": "extToHljs",
+      "label": {
+        "en": "EXT_TO_HLJS",
+        "ja": "EXT_TO_HLJS"
+      },
+      "definition": {
+        "en": "The lookup table from a file extension to a highlight.js language ID.",
+        "ja": "ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。"
+      }
+    },
+    {
+      "key": "currentViewState",
+      "label": {
+        "en": "_currentViewState",
+        "ja": "_currentViewState"
+      },
+      "definition": {
+        "en": "The internal state flag of RendererOrchestrator. Values: 'unrendered' / 'markdown' / 'code'.",
+        "ja": "RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。"
+      },
+      "xSpecTerm": "\\_currentViewState"
+    },
+    {
+      "key": "speedFrictionModel",
+      "label": {
+        "en": "Speed and Friction Model",
+        "ja": "速度＋摩擦モデル"
+      },
+      "definition": {
+        "en": "The physical model of scrolling. While a key is held, the speed rises up to maxSpeed; after the key is released, a friction factor per frame lowers the speed. 5.6 has the physical parameters.",
+        "ja": "スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。"
+      }
+    },
+    {
+      "key": "toast",
+      "label": {
+        "en": "Toast",
+        "ja": "トースト"
+      },
+      "definition": {
+        "en": "A short notice overlay shown at the top of the viewport (top: 60px) that disappears by itself after a time.",
+        "ja": "ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。"
+      },
+      "xSpecTerm": "トースト (Toast)"
+    },
+    {
+      "key": "sri",
+      "label": {
+        "en": "SRI",
+        "ja": "SRI"
+      },
+      "definition": {
+        "en": "Subresource Integrity: a check by hash that a CDN resource is not tampered with. GRSMD stopped using CDNs on 2026-07-16, so it is not used now (a word kept for reading the revision history).",
+        "ja": "Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。"
+      }
+    },
+    {
+      "key": "block",
+      "label": {
+        "en": "Block",
+        "ja": "ブロック"
+      },
+      "definition": {
+        "en": "The range of one top-level token from lexing the Markdown source with `marked.lexer()` (raw HTML is grouped by the exception of INV-41): a heading, a paragraph, a table, a code fence (Mermaid / PlantUML included), `$$` math, a list (one for the whole list), a quote, a horizontal rule, raw HTML, a reference link definition. A blank line between blocks (a `space` token) is not a block.",
+        "ja": "Markdown の原文を `marked.lexer()` で字句解析したときの最上位トークン 1 つ (生 HTML は INV-41 の例外でまとめる) に対応する範囲。見出し・段落・表・コードフェンス (Mermaid / PlantUML を含む)・`$$` 数式・リスト (全体で 1 つ)・引用・水平線・生 HTML・参照リンク定義。ブロック間の空行 (`space` トークン) はブロックではない"
+      }
+    },
+    {
+      "key": "blockId",
+      "label": {
+        "en": "Block ID",
+        "ja": "ブロック ID"
+      },
+      "definition": {
+        "en": "An integer, unique within the document, that identifies a block. A block whose content a commit did not change keeps its ID (`data-block-id`).",
+        "ja": "ブロックを識別する、文書の中で一意の整数。確定で内容が変わらなかったブロックは ID を引き継ぐ (`data-block-id`)"
+      }
+    },
+    {
+      "key": "editMode",
+      "label": {
+        "en": "Edit Mode",
+        "ja": "編集モード"
+      },
+      "definition": {
+        "en": "The state in which the edit palette is shown. Only then does a click on a block open an editor (INV-29). Editing in the Code View is called the code edit mode (INV-85).",
+        "ja": "編集パレットを表示している状態。この間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85)"
+      }
+    },
+    {
+      "key": "blockEditor",
+      "label": {
+        "en": "Block Editor",
+        "ja": "ブロック編集欄"
+      },
+      "definition": {
+        "en": "The textarea (`.md-block-editor`) shown at the place of a block's rendered result. It edits the source of that block.",
+        "ja": "ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。そのブロックの原文を編集する"
+      }
+    },
+    {
+      "key": "editPalette",
+      "label": {
+        "en": "Edit Palette",
+        "ja": "編集パレット"
+      },
+      "definition": {
+        "en": "The small icon-only control panel (`#editPalette`) shown by [Edit] on the top bar or the `e` key.",
+        "ja": "上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`)"
+      }
+    },
+    {
+      "key": "dirty",
+      "label": {
+        "en": "Unsaved",
+        "ja": "未保存"
+      },
+      "definition": {
+        "en": "A derived value. It is true when there is a session and any of these holds: (a) the committed body text differs from the body text at the last load or save (the baseline); (b) the content of the open block editor differs from the source when it opened; (b') the serialization of the open cell (the change test of INV-62) differs from the serialization when it opened; (c) `#editor` has an unrendered change (`_editorChangedSinceRender` is true, INV-45). It is false when there is no session (after Clear, in the Code View) (INV-21 / INV-55). In the Code View, the text of the code document differing from the text at the last load or save counts as unsaved (INV-85 (5), 2026-10-29).",
+        "ja": "導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`_editorChangedSinceRender` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29)"
+      },
+      "xSpecTerm": "未保存 (dirty)"
+    },
+    {
+      "key": "bodyText",
+      "label": {
+        "en": "Body Text",
+        "ja": "本文"
+      },
+      "definition": {
+        "en": "The source with its line endings normalized to LF and its wrapper removed. The model, the comparisons and the rendering all use the body text.",
+        "ja": "LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う"
+      },
+      "xSpecTerm": "本文 (bodyText)"
+    },
+    {
+      "key": "fileText",
+      "label": {
+        "en": "File Text",
+        "ja": "ファイル文字列"
+      },
+      "definition": {
+        "en": "The string to save: the body text with the wrapper, the line endings and the BOM put back.",
+        "ja": "保存するときの文字列。本文にラッパー・改行コード・BOM を戻したもの"
+      },
+      "xSpecTerm": "ファイル文字列 (fileText)"
+    },
+    {
+      "key": "documentSession",
+      "label": {
+        "en": "DocumentSession",
+        "ja": "DocumentSession"
+      },
+      "definition": {
+        "en": "A JS class (Entity, immutable value). It holds the values of the document being edited: the document ID, the wrapper, the line ending, whether there is a BOM, the baseline body text, the baseline modification time and the baseline file bytes (INV-111). It holds no browser type (fileHandle).",
+        "ja": "JS クラス (Entity、不変の値)。編集中の文書の値を持つ: 文書 ID、ラッパー、改行コード、BOM の有無、基準の本文、基準の更新日時、基準のファイルのバイト列 (INV-111)。ブラウザの型 (fileHandle) は持たない"
+      }
+    },
+    {
+      "key": "documentLocation",
+      "label": {
+        "en": "DocumentLocation",
+        "ja": "DocumentLocation"
+      },
+      "definition": {
+        "en": "A value (UseCase layer) for the save destination: the file name and the fileHandle (either may be missing). DocumentLifecycle holds the one current value (the single source of the save destination, INV-55).",
+        "ja": "値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。DocumentLifecycle が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55)"
+      }
+    },
+    {
+      "key": "documentLifecycle",
+      "label": {
+        "en": "DocumentLifecycle",
+        "ja": "DocumentLifecycle"
+      },
+      "definition": {
+        "en": "A class (UseCase layer) for the life cycle of the document. It holds the current DocumentSession and DocumentLocation, numbers the document IDs, rebuilds the document by the table of 5.14.11, holds the save state machine of 11-e and runs the save, and reads the file for Reload. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
+        "ja": "クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、11-e の保存のステートマシンと保存の実行、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
+      }
+    },
+    {
+      "key": "documentId",
+      "label": {
+        "en": "Document ID",
+        "ja": "文書 ID"
+      },
+      "definition": {
+        "en": "An integer that grows each time the document is rebuilt (`DocumentSession.documentId`). It lets a save result apply only to the same document as when the save began (INV-54).",
+        "ja": "文書を作り直すたびに増える整数 (`DocumentSession.documentId`)。保存の結果を、保存を始めたときと同じ文書にだけ反映するために使う (INV-54)"
+      }
+    },
+    {
+      "key": "tableSession",
+      "label": {
+        "en": "Table Editing",
+        "ja": "表の編集"
+      },
+      "definition": {
+        "en": "The time during which cell editing continues on one top-level table block. It starts with the start gesture of a cell (INV-29 (a), INV-57) and ends with a press outside the table, Esc (which commits), Enter on the last row, the table tab, another block, a gap, a save and so on (11-c). Meanwhile the table keeps its block ID (INV-62) and its outer frame is held (INV-47).",
+        "ja": "最上位の表のブロック 1 つについて、セルの編集を続けている間。開始はセルの開始ジェスチャ (INV-29 の (a)、INV-57)、終了は表の外の押下・Esc (確定する)・最後の行の Enter・表のつまみ・別のブロック・すき間・保存など (11-c)。間は表のブロック ID を保ち (INV-62)、外枠を保持する (INV-47)"
+      },
+      "xSpecTerm": "表の編集 (表のセッション)"
+    },
+    {
+      "key": "cellEditing",
+      "label": {
+        "en": "Cell Editing",
+        "ja": "セルの編集"
+      },
+      "definition": {
+        "en": "The state, within table editing, of editing one cell made `contenteditable` (INV-62 to INV-64).",
+        "ja": "表の編集の中で、セル 1 つを `contenteditable` にして編集している状態 (INV-62〜64)"
+      }
+    },
+    {
+      "key": "cellOpenStyle",
+      "label": {
+        "en": "WYSIWYG Cell / Raw Cell",
+        "ja": "WYSIWYG のセル / 原文のセル"
+      },
+      "definition": {
+        "en": "How a cell opens: edited as it is rendered / edited with the source characters shown in the cell (class `grsmd-cell-raw`, INV-62).",
+        "ja": "セルの開き方。描画されたまま編集するもの / セルの中に原文の文字を出して編集するもの (class `grsmd-cell-raw`。INV-62)"
+      }
+    },
+    {
+      "key": "changeUnit",
+      "label": {
+        "en": "Change Unit",
+        "ja": "変更の単位"
+      },
+      "definition": {
+        "en": "The range that one Undo takes back and one Redo does again (INV-48): a block commit that changed the body text (a commit by Esc included); an insertion of Insert table / a Mermaid template / a math box (for an insertion during block editing, the commit of the editor before it is a separate unit, INV-52); the insertion of the text typed in a gap editor (INV-73; the commit of the editor or cell open before it is a separate unit); a cell commit that changed the body text; a row or column operation and an alignment change of a table (INV-65); the deletion and the cut of a block range (INV-74; one unit for all blocks of the range; a copy makes no unit); a replacement by [Replace] / [All] of the search (INV-80 (5); [All] is one unit for all the replacements).",
+        "ja": "Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [Replace] / [All] による置き換え (INV-80 (5)。[All] は全部の置き換えで 1 つ)"
+      }
+    },
+    {
+      "key": "gap",
+      "label": {
+        "en": "Gap",
+        "ja": "すき間"
+      },
+      "definition": {
+        "en": "In edit mode, a place between top-level blocks (INV-41), before the first block of the document or after its last block. A new block goes in there from the dotted line and the \"+\" (INV-73).",
+        "ja": "編集モードで、最上位のブロック (INV-41) とブロックの間、文書の最初のブロックの前、最後のブロックの後ろ。点線と「+」から新しいブロックを入れる場所 (INV-73)"
+      }
+    },
+    {
+      "key": "blockRange",
+      "label": {
+        "en": "Block Range",
+        "ja": "ブロックの範囲"
+      },
+      "definition": {
+        "en": "In edit mode (editModeIdle), the consecutive run of top-level blocks (INV-41) that the text selection in the preview covers: the blocks that hold the two ends of the selection and the blocks between them. A frame and a band [Delete][Cut][Copy] show it, and it can be deleted, cut or copied at once (INV-74).",
+        "ja": "編集モード (editModeIdle) で、プレビューの文字の選択がかかった最上位のブロック (INV-41) の連続した並び: 選択の両端を含むブロックと、その間のブロック。枠と帯 [削除][カット][コピー] で示し、まとめて削除・カット・コピーできる (INV-74)"
+      },
+      "xSpecTerm": "ブロックの範囲 (ブロックの範囲の選択)"
+    },
+    {
+      "key": "inlineRange",
+      "label": {
+        "en": "Inline Range",
+        "ja": "インラインの範囲"
+      },
+      "definition": {
+        "en": "A range where formatting can apply: the text of a paragraph, a heading or one list item, a paragraph in a quote, or one table cell. Code blocks, math blocks, HTML blocks and reference link definitions are not part of it (INV-67).",
+        "ja": "書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は含まない (INV-67)"
+      }
+    },
+    {
+      "key": "invisibleCharacter",
+      "label": {
+        "en": "Invisible Character",
+        "ja": "見えない文字"
+      },
+      "definition": {
+        "en": "A character that shows as a blank or with zero width and is hard to tell apart in the source. It covers two groups. (a) Those listed in INV-70: the editor and the cells give them a light background mark. (b) Those of INV-101 (1) (tag characters, zero-width characters and direction characters that can hide instructions): GRSMD announces them on opening and marks them in the display (5.21). (b) is not a part of (a) (U+200D (ZWJ) is only in (b)).",
+        "ja": "表示で空白または幅 0 に見え、原文の上で見分けにくい文字。次の 2 つを言う。(a) INV-70 の列挙のもの。編集欄とセルで薄い背景の印を付ける。(b) INV-101 (1) のもの (隠した指示に使われうるタグ文字・幅の無い文字・向きを変える文字)。開くときに知らせ、表示に印を付ける (5.21)。(b) は (a) の一部ではない (U+200D (ZWJ) は (b) にだけある)"
+      }
+    },
+    {
+      "key": "tagCharacter",
+      "label": {
+        "en": "Tag Character",
+        "ja": "タグ文字"
+      },
+      "definition": {
+        "en": "A character from U+E0000 to U+E007F. It shows with zero width. U+E0020 to U+E007E map one to one to ASCII characters, so they can hide text (INV-101).",
+        "ja": "U+E0000〜U+E007F の字。表示では幅 0 で見えない。U+E0020〜U+E007E は ASCII の字に 1 対 1 で当たるので、文を隠せる (INV-101)"
+      }
+    },
+    {
+      "key": "fileTypeTable",
+      "label": {
+        "en": "File Type Table",
+        "ja": "ファイルの種類の表"
+      },
+      "definition": {
+        "en": "The list (whitelist) of the extensions and names of the files that may be opened, with how each one opens and its colors. It is generated from the source `spec/data/file-types.json` and placed in 5.4 (INV-18, INV-102).",
+        "ja": "開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、その開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102)"
+      }
+    },
+    {
+      "key": "minimized",
+      "label": {
+        "en": "Minimized",
+        "ja": "最小化"
+      },
+      "definition": {
+        "en": "The display with the palette reduced to its grip (INV-68, 11-f).",
+        "ja": "パレットをグリップだけにした表示 (INV-68、11-f)"
+      }
+    },
+    {
+      "key": "core",
+      "label": {
+        "en": "Core",
+        "ja": "中核"
+      },
+      "definition": {
+        "en": "The part of the distributed file that runs right after the body. It holds the app (main.js and the classes), marked, DOMPurify and the math lexer (marked-katex-extension), and not the libraries read later (mermaid, highlight.js, KaTeX, the PlantUML encoder) (INV-81, 5.17).",
+        "ja": "配布ファイルの中で、本文の直後に動く部分。アプリ (main.js とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17)"
+      }
+    },
+    {
+      "key": "receiver",
+      "label": {
+        "en": "Receiver",
+        "ja": "受け口"
+      },
+      "definition": {
+        "en": "A small script that runs before the core (`boot.js`, which the build makes from `bootScript.js`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)).",
+        "ja": "中核より前に動く小さなスクリプト (`boot.js`。ビルドが `bootScript.js` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4))"
+      }
+    },
+    {
+      "key": "settled",
+      "label": {
+        "en": "settled",
+        "ja": "settled"
+      },
+      "definition": {
+        "en": "The page state (the last one) in which the four libraries read later are all ready (they ran) or failed (they cannot run) (`librariesSettled`), and the PlantUML diagrams held until then are answered. Before it come receiving (the receiver only), loading (the core runs) and answering (the four are decided; before the held diagrams are answered through the render queue). The PlantUML confirmation and sending happen only after the four are decided (from answering; 11-g, INV-81 (3)).",
+        "ja": "遅れて読む 4 つのライブラリが、全部 ready (動いた) か failed (動かせない) になり (`librariesSettled`)、それまで待たせた PlantUML の図にも答えたページの状態 (終わり)。その前は receiving (受け口だけ)、loading (中核は動いた)、answering (4 つは決まった。待たせた図に描画の列で答える前)。PlantUML の確認と送信は、4 つが決まってから (answering から。11-g、INV-81 (3))"
+      },
+      "xSpecTerm": "settled (ページの起動の状態)"
+    },
+    {
+      "key": "index",
+      "label": {
+        "en": "Index",
+        "ja": "目次"
+      },
+      "definition": {
+        "en": "The list of the document's headings shown by [Index] on the top bar or `i` (`#indexPanel`, SC-25, INV-77).",
+        "ja": "上部バーの [Index] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77)"
+      },
+      "xSpecTerm": "目次 (Index)"
+    },
+    {
+      "key": "searchBox",
+      "label": {
+        "en": "Search Box",
+        "ja": "検索の箱"
+      },
+      "definition": {
+        "en": "The search and replace box shown by [Find] on the top bar, `f`, or main key + F in edit mode (`#searchPanel`, SC-26, INV-80).",
+        "ja": "上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#searchPanel`。SC-26、INV-80)"
+      }
+    },
+    {
+      "key": "spellPanel",
+      "label": {
+        "en": "Spelling Panel",
+        "ja": "スペルの窓"
+      },
+      "definition": {
+        "en": "The window, shown by [Spelling] on the top bar, that lists the suspicious English words (`spellPanel`). It sits below the search box in the right column (`#sidePanels`). It offers a replacement by a suggestion (edit mode only) and [Ignore] (INV-113).",
+        "ja": "上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113)"
+      }
+    },
+    {
+      "key": "suspiciousWord",
+      "label": {
+        "en": "Suspicious Word",
+        "ja": "怪しい語"
+      },
+      "definition": {
+        "en": "An English word that the spell checker examined and that is neither in the dictionary nor in the set of ignored words (INV-113 (3)). It may be a correct technical term or a proper noun.",
+        "ja": "スペルチェッカーが調べた英語の語のうち、辞書にも無視する語の組にも無い語 (INV-113 (3))。正しい専門語・固有名詞も含みうる"
+      }
+    },
+    {
+      "key": "spellDictionary",
+      "label": {
+        "en": "Dictionary",
+        "ja": "辞書"
+      },
+      "definition": {
+        "en": "The list of English words held in the distributed file (63,367 American and British words, from SCOWL). It is data that runs late, made ready the first time it is needed (INV-115).",
+        "ja": "配布ファイルの中に持つ英語の語の一覧 (米英 63,367 語、SCOWL 由来)。遅れて動くデータで、初めて要る時に動かす (INV-115)"
+      },
+      "xSpecTerm": "辞書 (スペル)"
+    },
+    {
+      "key": "betaBuild",
+      "label": {
+        "en": "Beta Build",
+        "ja": "ベータ版"
+      },
+      "definition": {
+        "en": "`docs/grsmd-beta.html`, made by `npm run build:beta`: the same build as production, with only the robots meta set to `noindex` (INV-82, 5.18).",
+        "ja": "`npm run build:beta` で作る `docs/grsmd-beta.html`。本番と同じビルドで、robots の meta だけを `noindex` にしたもの (INV-82、5.18)"
+      }
+    },
+    {
+      "key": "codeDocument",
+      "label": {
+        "en": "Code Document",
+        "ja": "コードの文書"
+      },
+      "definition": {
+        "en": "The value (Entity, immutable) of one non-.md file opened in the Code View. It holds the text with its line endings unified to LF, the baseline text (at the last load or save), the encoding, whether there is a BOM, the line-ending handling and the encoding chosen at Save (INV-89, INV-90, 2026-10-29).",
+        "ja": "コードビューで開いた .md 以外のファイル 1 つの値 (Entity、不変)。LF にそろえた文字、基準の文字 (最後に読み込んだ時点または保存した時点)、文字コード・BOM の有無・改行の扱い、Save で選んだ文字コードを持つ (INV-89、INV-90。2026-10-29)"
+      },
+      "xSpecTerm": "コードの文書 (CodeDocument)"
+    },
+    {
+      "key": "codeEditMode",
+      "label": {
+        "en": "Code Edit Mode",
+        "ja": "コード編集モード"
+      },
+      "definition": {
+        "en": "The time from pressing [Edit] / `e` in the Code View until pressing it again. The whole file is edited in one editor (`#codeEditBody`), and the palette is in its code mode (INV-85; separate from the Markdown \"edit mode\").",
+        "ja": "コードビューで [Edit] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別)"
+      }
+    },
+    {
+      "key": "encoding",
+      "label": {
+        "en": "Encoding",
+        "ja": "文字コード"
+      },
+      "definition": {
+        "en": "The mapping between the bytes of a file and its characters. GRSMD reads and writes UTF-8, Shift_JIS, EUC-JP, UTF-16LE and UTF-16BE (WHATWG names, 5.19.2).",
+        "ja": "ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2)"
+      }
+    },
+    {
+      "key": "mixedLineEndings",
+      "label": {
+        "en": "Mixed Line Endings",
+        "ja": "改行の混在"
+      },
+      "definition": {
+        "en": "A file that holds two or more of CRLF, LF and CR. Only when opening the file, GRSMD asks whether to unify them or keep them (INV-89, NE-16, NE-25). \"Keep\" (`keep`) is in 5.19.3.",
+        "ja": "1 つのファイルに CRLF・LF・CR のうち 2 種類以上があること。開くときにだけ、そろえるか、そのままにするかを聞く (INV-89、NE-16・NE-25)。「そのまま」(`keep`) は 5.19.3"
+      }
+    },
+    {
+      "key": "indentUnit",
+      "label": {
+        "en": "Indent Unit",
+        "ja": "字下げの 1 段"
+      },
+      "definition": {
+        "en": "The indent characters that Tab / Shift+Tab and opening a JSON file add or remove. GRSMD infers it from the file (a tab, or 2, 4 or 8 spaces, INV-87 (1)).",
+        "ja": "Tab / Shift+Tab と JSON を開くときに足し引きする字下げの文字。ファイルから推し量る (タブ、または空白 2・4・8 個。INV-87 (1))"
+      }
+    },
+    {
+      "key": "jsonFold",
+      "label": {
+        "en": "Folding",
+        "ja": "折りたたみ"
+      },
+      "definition": {
+        "en": "Joining a `{ }` / `[ ]` that spans several lines, with its content, into one line (fold), or the reverse (unfold), one level at a time. It is not hiding the content as `{…}` (INV-92, NE-10).",
+        "ja": "何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10)"
+      },
+      "xSpecTerm": "折りたたみ (JSON)"
+    },
+    {
+      "key": "commandPalette",
+      "label": {
+        "en": "Command Palette",
+        "ja": "コマンドパレット"
+      },
+      "definition": {
+        "en": "The small box (`#codeCommandPalette`) shown by [Commands] (`commandsBtn`) on the top bar of the Code View or by `p`. Now it holds only the two commands of JSON folding (INV-92 (5), NE-13).",
+        "ja": "コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13)"
+      }
+    }
+  ]
+}
