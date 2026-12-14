@@ -96,3 +96,6 @@
 - [ ] （構造。ca-ports の計画へ）(1) `BlockEditController` の入れ子の dispatch を待ち行列に、描画を待つ状態を表に（候補 7、8）。(2) 1 つのイベントを複数のステートマシンが受ける所（`saveRequested`、`documentReplaced` など）を、1 つが受けて別のイベントで動かす形に（候補 12）。(3) コンポーネントをまたぐ同期の直接呼び出しをイベントの経路に（候補 13）。(4) `CodeEditController._saving` と `DocumentLifecycle` の保存中を 1 つの表現に（候補 15）。
 - [ ] 11-h（状態の変数を持たない）の `current〜State` を、前の裁定（Q3）を取り込んだ NA として 5.2 の読み替えに書く（候補 24）。
 - [ ] 試験で網羅を確かめていない点（`AT-BSM` のガードの各枝）を、次のレビューで読んで確かめる。
+
+### リリースの手順で書き換えるもの (機械が読む原本、段階 U5、BOSS の決定 2026-12-14)
+- [ ] `spec/data/glossary.json` の `renames[].version` が `"unreleased"` の行を、リリースのバージョン (`YYYYMMDDTHHMMSSZ`) に書き換える (今は `preRenderState` の `initial` → `unrendered` の 1 行)

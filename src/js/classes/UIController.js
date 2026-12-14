@@ -124,7 +124,7 @@ export default class UIController {
 
     // Initialize view: show affordance and set initial view mode
     this._showAffordance();
-    this.setViewMode("initial");
+    this.setViewMode("unrendered");
   }
 
   /** @purity non-pure */
@@ -160,13 +160,13 @@ export default class UIController {
 
   /**
    * Set the application view mode and update UI chrome accordingly.
-   * @param {'initial'|'markdown'|'code'} mode
+   * @param {'unrendered'|'markdown'|'code'} mode
    * @param {CodeViewMeta} [metadata] - required when mode is 'code'
    * @purity non-pure
    */
   setViewMode(mode, metadata) {
-    // Set body class: view-initial / view-markdown / view-code
-    document.body.classList.remove("view-initial", "view-markdown", "view-code");
+    // Set body class: view-unrendered / view-markdown / view-code
+    document.body.classList.remove("view-unrendered", "view-markdown", "view-code");
     document.body.classList.add(`view-${mode}`);
 
     const fileInfo = this.elements.fileInfo;
@@ -175,7 +175,7 @@ export default class UIController {
     // OS-06 as revised by SC-27: the code view is editable with a code document
     this.elements.editBtn.disabled = mode === "code" && !this.codeEdit;
     // [Save] works where Ctrl+S does (INV-58, INV-105)
-    if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "initial" || (mode === "code" && !this.codeEdit);
+    if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered" || (mode === "code" && !this.codeEdit);
     if (mode !== "code") this.codeEdit?.close(); // the code document goes with the code view (SC-27)
     this._updateCodeTools(mode);
     this.documentSearch?.setMode(mode);
@@ -197,7 +197,7 @@ export default class UIController {
         editor.style.display = "";
         if (affordance) affordance.style.display = "none";
         break;
-      case "initial":
+      case "unrendered":
         if (fileInfo) fileInfo.style.display = "none";
         editor.readOnly = false;
         editor.style.display = "";
@@ -210,7 +210,7 @@ export default class UIController {
    * The Index (INV-77; INV-91: the code view of a language with an outline)
    * and the command palette (INV-92: the code view of a JSON file) follow
    * the view and the code document's language.
-   * @param {'initial'|'markdown'|'code'} mode
+   * @param {'unrendered'|'markdown'|'code'} mode
    * @purity non-pure
    */
   _updateCodeTools(mode) {
@@ -239,7 +239,7 @@ export default class UIController {
   /**
    * Show keyboard shortcut hints in #keyHint, then dismiss on
    * timeout (5s), keydown, scroll, or click.
-   * @param {'initial'|'markdown'|'code'} mode
+   * @param {'unrendered'|'markdown'|'code'} mode
    * @purity non-pure
    */
   showKeyHint(mode) {
@@ -590,7 +590,7 @@ export default class UIController {
 
   /**
    * Full clear: destroy view, clear editor, restore system theme,
-   * set view mode to initial. Asks first when unsaved (INV-21).
+   * set view mode to unrendered. Asks first when unsaved (INV-21).
    * @purity non-pure
    */
   doClear() {
@@ -611,7 +611,7 @@ export default class UIController {
     this._setEditorText("");
     applySystemTheme();
     this._showAffordance();
-    this.setViewMode("initial");
+    this.setViewMode("unrendered");
     this._refreshDirtyMark();
   }
 

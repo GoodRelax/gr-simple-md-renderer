@@ -8,6 +8,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 import { CONFIG } from "./src/js/config.js";
 import { separatedOf, separatedOfEpochSeconds, stampBuildVersion } from "./tools/version.mjs";
 import { APP_VIRTUAL, collectNotices, formatHelpList, formatNotices, stampNotices, verdictOf } from "./tools/notices.mjs";
+import { helpFiles } from "./tools/helpFiles.mjs";
 import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup } from "./tools/fastStartup.mjs";
 import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, packDictionary, packingError } from "./tools/spellDictionary.mjs";
 
@@ -490,6 +491,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    helpFiles(import.meta.dirname),
     buildVersion(),
     devLibraries,
     devSpellDictionary,

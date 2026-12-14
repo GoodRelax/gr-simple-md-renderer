@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import HelpLanguageSwitch from "../js/classes/HelpLanguageSwitch.js";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
 // AT-HLP-01..06: the help's English | Japanese switch (SC-16, FS-10, R1) and
 // the help markup in src/index.html (R1, R2, R3).
 
 const here = dirname(fileURLToPath(import.meta.url));
-const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
+// Why: The help lives in src/help (one file per language); the page as the build sees it has it back (AT-MRO-09).
+const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 const DOWNLOAD_URL =
   "https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html";
 

@@ -349,7 +349,7 @@ test.describe("the OS color scheme is dark", () => {
     await renderMarkdown(page, "# Light\n");
     await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
     await page.locator("#clearBtn").click();
-    await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
     await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   });
 
@@ -363,7 +363,7 @@ test.describe("the OS color scheme is dark", () => {
 
   test("INV-08: Markdown pasted in the initial state is rendered dark", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
     await pasteText(page, "# Pasted\n");
     await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
     await expect(page.locator("#preview h1")).toHaveText("Pasted");
@@ -376,7 +376,7 @@ test.describe("the OS color scheme is light", () => {
 
   test("INV-08, INV-12: the first load, a .md drop and a paste after Clear are light", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
     await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
     await dropFile(page, { name: "os-light.md", text: "# Dropped\n", type: "text/markdown" });
     await expect(page.locator("#preview h1")).toHaveText("Dropped");
@@ -384,7 +384,7 @@ test.describe("the OS color scheme is light", () => {
     await page.keyboard.press("d");
     await expect(page.locator("body")).toHaveClass(/\bdark\b/);
     await page.locator("#clearBtn").click();
-    await expect(page.locator("body")).toHaveClass(/\bview-initial\b/);
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
     await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
     await pasteText(page, "# Pasted\n");
     await expect(page.locator("#preview h1")).toHaveText("Pasted");

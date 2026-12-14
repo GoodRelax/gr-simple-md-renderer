@@ -320,7 +320,7 @@ describe("UIController.setupFileDrop", () => {
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Couldn't read this file."));
       expect(mockOrchestrator.clear).toHaveBeenCalled();
-      expect(setView).toHaveBeenLastCalledWith("initial");
+      expect(setView).toHaveBeenLastCalledWith("unrendered");
       expect(setView).not.toHaveBeenCalledWith("code", expect.anything());
     });
 
