@@ -233,7 +233,7 @@ export default class BlockRangeSelection {
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
     const head = selection.getRangeAt(0);
-    const tail = selection.getRangeAt(selection.rangeCount - 1); // Why: Firefox makes one range per table cell.
+    const tail = selection.getRangeAt(selection.rangeCount - 1); // Why: Firefox makes one range per table cell, so the end is in the last range.
     const whole = document.createRange();
     whole.setStart(head.startContainer, head.startOffset);
     whole.setEnd(tail.endContainer, tail.endOffset);
@@ -522,7 +522,7 @@ export default class BlockRangeSelection {
 
   /**
    * Summary: The method shall show the frame and the bar for found (or neither) and tell the host when the range changed.
-   * Why: The layout is read (the bar's place, the framed part) before any class changes.
+   * Why: The layout is read (the bar's place, the framed part) before any class changes, so the new classes cannot shift what is measured.
    * @purity non-pure
    * @param {FoundRange|null} found
    */

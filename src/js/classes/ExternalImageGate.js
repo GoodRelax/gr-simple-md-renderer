@@ -231,7 +231,7 @@ export default class ExternalImageGate {
     ]);
     if (placeholders.length === 0) return false;
 
-    // Why: The sentence is fixed (R14); the placeholders name the hosts.
+    // Why: The sentence is fixed (R14), so the placeholders name the hosts.
     if (!window.confirm(CONFIG.messages.externalImage.consent)) return false;
 
     this._granted = true;
@@ -311,7 +311,7 @@ export default class ExternalImageGate {
     }
     const hosts = [...new Set(urls.filter((u) => !isLocalUrl(u)).map(hostOf))];
 
-    // Why: A span, not a <button>: badges are often wrapped in <a>, and a button
+    // Why: A span, not a <button>, because badges are often wrapped in <a>, and a button
     // inside a link is invalid HTML.
     const placeholder = document.createElement("span");
     placeholder.className = PLACEHOLDER_CLASS;

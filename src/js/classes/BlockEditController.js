@@ -12,6 +12,7 @@ import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
 import { isPastActivation } from "../utils.js";
 import { spellWordsOf } from "../spellWords.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /**
  * @typedef {{offsetTop: number}|null} PlaceAnchor
@@ -168,7 +169,7 @@ function moveCells(guard) {
 
 /**
  * Spec: 11-c, INV-45.
- * Why: The caller (UIController) does "enqueueFullRender" after dispatch returns, and "showToast" is part of host.renderFromEditor().
+ * Why: The caller (UIController) does "enqueueFullRender" after dispatch returns and "showToast" is part of host.renderFromEditor(), so neither is an action here.
  * @type {Readonly<Record<string, Readonly<Record<string, import("../stateTable.js").TableEntry|null>>>>}
  */
 export const blockEditStateMachine = Object.freeze({
@@ -245,7 +246,7 @@ export const blockEditStateMachine = Object.freeze({
     cell(IDLE, ["commitCell", "endTableSession"], "isImeIdle"),
   ),
   // Spec: INV-48 (1).
-  // Why: A changed editor or cell is applied and that unit undone, and Redo brings it back; a commit that made no unit undoes nothing (R1).
+  // Summary: On an undo request, the machine shall apply a changed editor or cell and undo that unit (Redo brings it back), and undo nothing when the commit made no unit (R1).
   undoRequested: transitions(
     null,
     cell(IDLE, ["undoLastUnit"]),
@@ -631,7 +632,7 @@ export default class BlockEditController {
     if (this._cells.isOpen()) return this._cells.canFormatSelection();
     const range = this.getSelectionRange();
     if (!range || range.selStart === range.selEnd) return false;
-    // Why: In a huge block any selection counts and the format checks when pressed (isHugeBlock).
+    // Why: In a huge block (isHugeBlock) any selection counts, so no lexing runs here and the format checks when pressed.
     if (this._isHugeBlock()) return true;
     return MarkdownTextOps.canFormatRange(range.text, range.selStart, range.selEnd, this._textLexers().lexBlocks);
   }
@@ -654,7 +655,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-69.
-   * Why: The button compares it by value when the clipboard has been read.
+   * Summary: The method shall return the link target of the open editor or cell, which the button compares by value once the clipboard has been read.
    * @purity semi-pure-mutable
    * @returns {BlockLinkTarget|ReturnType<import("./TableCellEditor.js").default["linkTarget"]>}
    */
@@ -676,7 +677,7 @@ export default class BlockEditController {
     const range = this.getSelectionRange();
     if (!range) return false;
     if (range.selStart !== range.selEnd) return this.canFormatSelection();
-    if (this._isHugeBlock()) return false; // Why: With a caret in a huge block the place is not lexed.
+    if (this._isHugeBlock()) return false; // Why: With a caret in a huge block the place is not lexed, so the answer is false without lexing.
     return MarkdownTextOps.canInsertLink(range.text, range.selStart, this._formatContext());
   }
 
@@ -1002,7 +1003,7 @@ export default class BlockEditController {
           this._deleteBlockRange(target);
           break;
         default:
-          // Why: showToast is done inside renderFromEditor and enqueueFullRender by the caller.
+          // Why: showToast is done inside renderFromEditor and enqueueFullRender by the caller, so this case does nothing.
           break;
       }
     }
@@ -1013,7 +1014,7 @@ export default class BlockEditController {
       this._insertsPending++;
       return inserting.rendering
         .then(() => this._openInsertedAfterRender(inserting, /** @type {InsertTarget} */ (target)))
-        .catch((error) => console.error("Opening the inserted block failed:", error))
+        .catch((error) => console.error("Opening the inserted block failed:", errorNameForLog(error)))
         .finally(() => this._insertsPending--);
     }
     if (!rendering) {
@@ -1090,7 +1091,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-52.
-   * Why: The plan is worked out once per press (the guard, then insertBlock after the commit) and kept per target.
+   * Why: The plan is worked out once per press (the guard, then insertBlock after the commit) and kept per target, so the guard and insertBlock share it.
    * @purity non-pure
    * @param {InsertTarget} target - the blockInsertRequested target
    * @returns {ReturnType<typeof MarkdownTextOps.planBlockInsert>}
@@ -1140,7 +1141,7 @@ export default class BlockEditController {
     }
     const { rendering, blockId, lastBlockId } = this.orchestrator.insertBlock(target.raw, at);
     if (blockId === null) return null;
-    this._lastOpenedBlockId = lastBlockId; // Why: The next insert goes after it (review L5).
+    this._lastOpenedBlockId = lastBlockId; // Why: The next insert goes after this block, so its id is kept (review L5).
     return { rendering, blockId, model: /** @type {MarkdownBlockModel} */ (this.orchestrator.getModel()) };
   }
 
@@ -1306,8 +1307,8 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-83.
-   * Summary: The method shall return the text style (font, size, weight, line height, margins, and a code block's padding) a block editor takes from the rendered block, or null so that the editor keeps its monospace (style.css).
-   * Why: The style is read before the block's content is taken out; a new block (an empty document, a gap) takes the body text's.
+   * Summary: The method shall return the text style (font, size, weight, line height, margins, and a code block's padding) a block editor takes from the rendered block (the body text's for a new block: an empty document, a gap), or null so that the editor keeps its monospace (style.css).
+   * Why: The style comes from the rendered block, so it is read before the block's content is taken out.
    * @purity semi-pure-mutable
    * @param {Element} wrapper
    * @param {string|null} blockType
@@ -1346,7 +1347,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-84.
-   * Why: caretOffsetIn adds a measuring copy to the page and removes it.
+   * Why: caretOffsetIn adds a measuring copy to the page and removes it, so the method is non-pure.
    * @purity non-pure
    * @param {{textarea: HTMLTextAreaElement, wrapper: Element}} editor
    * @param {number} offset
@@ -1476,7 +1477,7 @@ export default class BlockEditController {
     this._editor = null;
     this._composing = false;
     this.editGeneration++;
-    this._lexers = null; // Why: The kept block lexing goes with the editor.
+    this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
     this.orchestrator.releaseBlock();
     this.host.onEditStateChanged();
     return {
@@ -1496,7 +1497,7 @@ export default class BlockEditController {
    */
   _commitBlock() {
     // Spec: INV-46.
-    // Why: The anchor is taken while the editor is still open and the layout is still clean, and the block's top does not move when its own content changes; taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document).
+    // Why: The anchor is taken while the editor is still open and the layout is still clean, because the block's top does not move when its own content changes, whereas taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document).
     const open = this._editor;
     const anchor = open && (open.blockId !== null || open.gap) ? this.scrollMemento.captureAnchor(open.wrapper) : undefined;
     // Spec: INV-84.
@@ -1565,7 +1566,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-73.
-   * Why: The leading blank lines and trailing white space of a gap editor belong to the gap, not to the block; lead is the length taken off the start.
+   * Summary: The method shall return value without the leading blank lines and trailing white space of a gap editor, which belong to the gap and not to the block, and lead, the length taken off the start.
    * @purity pure
    * @param {string} value
    * @returns {{text: string, lead: number}}
@@ -1626,7 +1627,7 @@ export default class BlockEditController {
     const inPalette = this.host.isPaletteNode(node);
     const onScrollbar = this._isScrollbarPress(e);
     // Spec: INV-30.
-    // Why: While a cell is open, its table is not outside, and a press on another of its cells is a cell tap at pointerup.
+    // Why: While a cell is open, its table is not outside, so a press on another of its cells is a cell tap at pointerup.
     const inSessionTable = !inEditor && this._cells.isInSessionTable(node);
     const outside = !inEditor && !inPalette && !onScrollbar && !inSessionTable;
     // Spec: INV-73.
@@ -1696,7 +1697,7 @@ export default class BlockEditController {
       case "tableSource":
         return `tableSourceTapped${unrendered}`;
       case "tableMargin":
-        return whileEditing ? "pointerPressedOutside" : null; // Why: Rulings W6 / M1 let a table's margin open nothing.
+        return whileEditing ? "pointerPressedOutside" : null; // Why: Rulings W6 / M1 decided that a table's margin opens nothing.
       default:
         return whileEditing ? "otherBlockTapped" : `blockTapped${unrendered}`;
     }
@@ -1741,7 +1742,7 @@ export default class BlockEditController {
   }
 
   /**
-   * Why: A press on the scroll bar is not "outside" and not a double click on the preview; ScrollMemento owns the check.
+   * Why: A press on the scroll bar is neither "outside" nor a double click on the preview, so ScrollMemento owns the check that tells it.
    * @purity semi-pure-mutable
    * @param {MouseEvent} e
    * @returns {boolean}
@@ -1836,7 +1837,7 @@ export default class BlockEditController {
     }
     textarea.setSelectionRange(edit.selStart, edit.selEnd);
     textarea.focus({ preventScroll: true });
-    /** @type {OpenEditor} */ (this._editor).overlay?.refresh(); // Why: An assigned value fires no input event.
+    /** @type {OpenEditor} */ (this._editor).overlay?.refresh(); // Why: An assigned value fires no input event, so the overlay is refreshed by hand.
     return byBrowser;
   }
 

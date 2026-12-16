@@ -6,9 +6,8 @@
 // Why: The range tables are constants made from Unicode 16.0.0 (EastAsianWidth.txt and
 // extracted/DerivedGeneralCategory.txt under https://www.unicode.org/Public/16.0.0/ucd/), downloaded
 // once at development time, so the product never fetches them.
-// Why: Consecutive code points were merged into [first, last] ranges and packed as "gap.length" pairs
+// Summary: Consecutive code points were merged into [first, last] ranges and packed as "gap.length" pairs
 // in base 36, comma separated (gap = first - previous last, the first gap from 0; length = last - first).
-// Why: It is a pure module that imports nothing and reads no global state.
 
 const WIDE_PACKED =
   "3cw.2n,3i3.1,e.1,5b.3,4.0,3.0,ei.1,m.1,r.7,h.b,18.0,b.5,4.0,e.0,9.1,i.1,6.1,9.0,6.0,m.0,8.1,2.0," +

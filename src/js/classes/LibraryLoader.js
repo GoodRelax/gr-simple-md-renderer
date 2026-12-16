@@ -1,26 +1,14 @@
-// Why: The libraries that run on demand (INV-81 (2), spec 5.17): mermaid,
-// highlight.js, KaTeX and the PlantUML encoder are in the file as data
-// blocks (<script type="text/plain" id="grsmd-lib-NAME">) after the core,
-// each followed by a one-line script that says it has arrived and hands
-// the block over by reference (boot.js keeps it). A library runs once: the
-// block's text goes into a new <script> element, whose text the build's CSP
-// allows by its sha256 hash (no unsafe-eval, no unsafe-inline), and the
-// library hands itself over through window.__grsmdBoot.provide. The block
-// is never looked up by its id: a document's element with the same id
-// would stand in for it (INV-81 (5)). A library the page already provides
-// (the dev server imports them) is used as it is.
-//
-// Spec: 3.3, 11-g. Two state machines: one per library (libraryStateMachine,
-// the four libraries share the table) and one for the page
-// (pageStartupStateMachine). They are joined by an event: the library
-// action checkSettled sends librariesSettled to the page. The state is only
-// _currentLibraryStateByName (one value per library) and _currentPageStartupState; the
-// drawing side is the LibraryHost port (RendererOrchestrator). The actions
-// run inside dispatch() / dispatchPage(); the events they raise are handled
-// after them in the same call, not nested.
+// Spec: INV-81 (2), INV-81 (5), 5.17, 3.3, 11-g.
+// Summary: The loader runs each on-demand library (mermaid, highlight.js, KaTeX, the PlantUML encoder) once, through a per-library state machine (libraryStateMachine) and a page state machine (pageStartupStateMachine) that the action checkSettled joins by sending librariesSettled.
+// Why: The data block of a library arrives by reference (boot.js keeps it) and is never looked up by its id, because a document's element with the same id would stand in for it (INV-81 (5)).
+// Why: The block's text goes into a new <script> element, because the build's CSP allows its sha256 hash and has no unsafe-eval or unsafe-inline.
+// Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
+// Why: The events that the actions raise inside dispatch() / dispatchPage() are handled after them in the same call, not nested, so the state is only
+// _currentLibraryStateByName (one value per library) and _currentPageStartupState; the drawing side is the LibraryHost port (RendererOrchestrator).
 
 import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {import("../stateTable.js").Transition} Transition */
 /** @typedef {Readonly<Record<string, import("../stateTable.js").TableEntry|null>>} TransitionRow */
@@ -96,7 +84,7 @@ const RECEIVER_EVENTS = Object.freeze(new Set(["earlyInputArrived"]));
 
 /** Spec: 11-g (2). */
 export const pageStartupStateMachine = /** @type {TransitionTable} */ (Object.freeze({
-  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Why: The receiver does it (RECEIVER_EVENTS), before the core runs.
+  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver does it (RECEIVER_EVENTS), before the core runs.
   coreStarted: page(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
   librariesSettled: page(null, cell(ANSWERING, ["runWaitingPlantUml"])),
   plantUmlStepReached: page(
@@ -416,7 +404,7 @@ export default class LibraryLoader {
         if (this._areLibrariesSettled()) queue.push({ name: null, event: "librariesSettled", input: {} });
         return;
       case "logRunError":
-        console.error(`Library ${name} could not run:`, input.error);
+        console.error(`Library ${name} could not run:`, errorNameForLog(input.error));
         return;
       case "logNotArrived":
         console.error(`Library ${name} did not arrive before the file was parsed.`);
@@ -476,7 +464,7 @@ export default class LibraryLoader {
      * @param {unknown} error
      */
     const failed = (error) => {
-      console.error(`LibraryHost ${action} failed:`, error);
+      console.error(`LibraryHost ${action} failed:`, errorNameForLog(error));
       return false;
     };
     try {

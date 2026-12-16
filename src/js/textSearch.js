@@ -1,5 +1,4 @@
 // Why: Owner ruling 2026-10-25 wants a plain search or a JavaScript regular expression with ^ and $ at each line.
-// Why: It is a pure module that imports nothing and reads no global state.
 
 /**
  * Summary: The function shall return null for an empty query and throw a SyntaxError for an invalid regular expression.

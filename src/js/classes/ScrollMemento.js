@@ -1,13 +1,13 @@
 import { isTypingTarget } from "../utils.js";
 
-// Why: The top bar stays at the top when the document scrolls (style.css, touch).
+// Summary: The top bar stays at the top when the document scrolls (style.css, touch).
 const STICKY_BAR_ID = "topbar";
 // Summary: These bounds say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpan).
 const SCROLL_SEARCH_MIN_PX = 2;
 const SCROLL_SEARCH_MAX_PX = 32;
 // Spec: INV-78.
 // Summary: These events move the view: a wheel turn, a finger moving, a scroll key (not in a text field), a press on the scroll bar.
-// Why: A jump the user asks for (an Index entry, a Search match) goes through scrollTargetTo.
+// Why: A jump the user asks for (an Index entry, a Search match) goes through scrollTargetTo, so none of these events takes part in it.
 const USER_ACTS = ["wheel", "touchmove", "keydown", "pointerdown"];
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -293,7 +293,7 @@ export default class ScrollMemento {
 
   /**
    * Summary: The result is the first child that can be the place and reaches below top, the last such child when all are above it, or -1 when there is none.
-   * Why: Halving over "the next place at or after i reaches below top", which rises with i (the shown children are in order).
+   * Why: The search halves over "the next place at or after i reaches below top", because that test rises with i (the shown children are in order).
    * Why: A scan for the next place stops at the end of the range, so the halving reads each child at most once, and the last scan reads a child once more at most.
    * @param {number} top
    * @returns {number}
@@ -302,7 +302,7 @@ export default class ScrollMemento {
   _placeIndex(top) {
     const children = this.container.children;
     let lo = 0;
-    let hi = children.length; // Why: The test holds at hi (there: no place, or one below top).
+    let hi = children.length; // Why: hi starts past the last child, because the test holds there (no place, or one below top).
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       const at = ScrollMemento._placeFrom(children, mid, hi);
@@ -325,7 +325,7 @@ export default class ScrollMemento {
   static _childAt(block, top) {
     const children = block.children;
     let lo = 0;
-    let hi = children.length; // Why: The test holds at hi (there: none, or one starting below top).
+    let hi = children.length; // Why: hi starts past the last child, because the test holds there (none, or one starting below top).
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       const at = ScrollMemento._placeFrom(children, mid, hi, true);
@@ -351,7 +351,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Why: What is placed out of the flow (the tab of a table, at the top of its block) does not stand for where the content is.
+   * Why: What is placed out of the flow (the tab of a table, at the top of its block) is skipped, because it does not stand for where the content is.
    * @param {Element} child
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -443,7 +443,7 @@ export default class ScrollMemento {
         best = last;
         bestMiss = miss;
       }
-      if (miss * toward < 0) break; // Why: The request is past the aim.
+      if (miss * toward < 0) break; // Why: The loop stops here, because the request is past the aim.
     }
     if (last !== best) window.scrollTo(0, best);
   }

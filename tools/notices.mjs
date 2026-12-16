@@ -642,7 +642,7 @@ export function readInputs({ modules, nodeModules, fs, extras = DEFAULT_EXTRAS }
   const { roots, helperPackages, katexCssRoots } = bundleOf(modules, extras.helpers);
   for (const { id, renderedLength } of modules) {
     const pkg = packageOfModuleId(id);
-    // Why: The key is the "/" path that stage 2 looks up (ids use "\" on Windows).
+    // Why: The key is the "/" path that stage 2 looks up, because ids use "\" on Windows.
     if (pkg && contributes(id, renderedLength) && !pkg.file.endsWith(".css")) text(`${pkg.root}/${pkg.file}`);
   }
   const packageRoots = [...roots.keys(), ...[...helperPackages].map((name) => `${base}/${name}`)];

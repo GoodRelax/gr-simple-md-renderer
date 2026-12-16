@@ -1,5 +1,4 @@
-// Summary: The module shall give the entries of the index panel for a source file (NE-9, NE-20) by line based heuristics per language, never a parser.
-// Why: Python, JavaScript / TypeScript, JSON and YAML have two levels; C, C++, C#, Java and Go have one level (imports, types, functions).
+// Summary: The module shall give the entries of the index panel for a source file (NE-9, NE-20) by line based heuristics per language, never a parser, with two levels for Python, JavaScript / TypeScript, JSON and YAML and one level (imports, types, functions) for C, C++, C#, Java and Go.
 
 const OUTLINE_LANGUAGES = new Set(["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]);
 
@@ -175,8 +174,7 @@ function pythonDef(s) {
 }
 
 /**
- * Why: The class body's first statement gives that level.
- * Why: Lines in triple-quoted strings are skipped.
+ * Summary: The function shall take the level of the members from the class body's first statement and skip lines in triple-quoted strings.
  * @purity pure
  * @param {string[]} lines
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -335,7 +333,7 @@ function jsOutline(lines) {
 // Section: JSON
 
 /**
- * Why: An unclosed string ends at its line.
+ * Summary: The function shall end an unclosed string at its line.
  * @purity pure
  * @param {string} text
  * @param {number} i
@@ -352,8 +350,7 @@ function jsonStringEnd(text, i) {
 }
 
 /**
- * Summary: The function shall list the keys that start a line in an object at depth 1 or 2 (depth 1 = members of the root) and the array elements that start a line at those depths as "[i]".
- * Why: Comments (JSONC) are skipped.
+ * Summary: The function shall list the keys that start a line in an object at depth 1 or 2 (depth 1 = members of the root) and the array elements that start a line at those depths as "[i]", skipping comments (JSONC).
  * @purity pure
  * @param {string} text
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -429,8 +426,7 @@ function yamlKey(line, pos) {
 }
 
 /**
- * Summary: The function shall list the keys with no indent (level 1) and the keys at the next indent under them (level 2), a list item "- key:" counting at its dash.
- * Why: Comments, document markers, directives and block scalars (| >) are skipped.
+ * Summary: The function shall list the keys with no indent (level 1) and the keys at the next indent under them (level 2), a list item "- key:" counting at its dash, and skipping comments, document markers, directives and block scalars (| >).
  * @purity pure
  * @param {string[]} lines
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -543,7 +539,7 @@ function typeDeclaration(code, language) {
 }
 
 /**
- * Why: Go: func name( and func (r T) name(. Others: words with a type (or a modifier) before name(, not a statement (control word first, an assignment, a call on an object).
+ * Summary: The function shall accept for Go func name( and func (r T) name(, and for the other languages words with a type (or a modifier) before name(, not a statement (control word first, an assignment, a call on an object).
  * @purity pure
  * @param {string} code - trimmed, without comments
  * @param {string} language

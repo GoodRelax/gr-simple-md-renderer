@@ -1,6 +1,7 @@
 import DiagramRenderer from "./DiagramRenderer.js";
 import { CONFIG } from "../config.js";
 import { replaceCodeBlock, queryAllIn } from "../utils.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {{encode(text: string): string}} PlantUmlEncoder */
 /** @typedef {{code: string, theme: string}} PendingEntry */
@@ -80,7 +81,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
       }
       await Promise.allSettled(asked.map((block) => this._send(block, block.textContent, theme)));
     } catch (error) {
-      console.error("PlantUML rendering error:", error);
+      console.error("PlantUML rendering error:", errorNameForLog(error));
     }
   }
 
@@ -107,7 +108,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Why: It is read before a KaTeX redraw replaces the blocks of the boxes.
+   * Why: It is read before a KaTeX redraw, because the redraw replaces the blocks of the boxes.
    * @returns {Map<string, Set<string>>} theme -> sources
    * @purity semi-pure-mutable
    */
@@ -135,8 +136,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g, INV-03, INV-23.
-   * Summary: The "consent" boxes get one dialog (OK sends them, Cancel shows "not sent") and the "render" ones become [Render] boxes, and without the encoder every box shows the encoding error with no dialog.
-   * Why: The boxes are taken, the dialog asked and the requests started before the first await.
+   * Summary: The "consent" boxes get one dialog (OK sends them, Cancel shows "not sent") and the "render" ones become [Render] boxes, and without the encoder every box shows the encoding error with no dialog; the boxes are taken, the dialog asked and the requests started before the first await.
    * @returns {Promise<boolean>} false when no held box was there
    * @purity non-pure
    */
@@ -156,7 +156,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   /**
    * Spec: INV-23.
    * Summary: Without the encoder each box shows the encoding error, otherwise a "render" box becomes a [Render] box, and so does a "consent" box when consentBoxes is "render", while with "consent" those boxes are left in place and returned, to be asked about.
-   * Why: It is the one place for runWaiting() and turnHeldToRender().
+   * Why: runWaiting() and turnHeldToRender() share it, so the rules for the boxes are in one place.
    * @param {HTMLElement[]} boxes - from _waitingBoxes()
    * @param {"consent"|"render"} consentBoxes - what the "consent" boxes wait for now
    * @returns {{box: HTMLElement, code: string, theme: string}[]} the boxes still to be asked about
@@ -217,7 +217,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
     try {
       img = this.createImage(this.applyTheme(code, theme));
     } catch (error) {
-      console.error("PlantUML encoding error:", error);
+      console.error("PlantUML encoding error:", errorNameForLog(error));
       replaceCodeBlock(target, this._encodingFailedElement());
       return Promise.resolve(false);
     }
@@ -273,8 +273,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: INV-23, INV-02.
-   * Summary: Cancel keeps the box, and without the encoder (it could not run) the box shows the encoding error, with no dialog.
-   * Why: The dialog and the image request start synchronously, inside the click.
+   * Summary: The dialog and the image request start synchronously, inside the click; Cancel keeps the box, and without the encoder (it could not run) the box shows the encoding error, with no dialog.
    * @param {HTMLElement} placeholder
    * @param {string} [theme]
    * @returns {Promise<boolean>}

@@ -3,6 +3,7 @@ import { CONFIG } from "../config.js";
 import ExternalImageGate from "./ExternalImageGate.js";
 import { APP_ID_PREFIX } from "../libraryNames.js";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 // Why: Without the MathML wrappers KaTeX emits (<semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>), DOMPurify unwraps <annotation> and leaves the raw TeX as stray text inside <math>, which screen readers then read aloud.
 // Why: <annotation> holds text only, and <annotation-xml> (the HTML integration point) stays forbidden.
@@ -222,7 +223,7 @@ export default class MarkdownRenderer {
   /**
    * Spec: INV-62, INV-47.
    * Summary: The method shall return the sanitized HTML of one table cell's text, in which an escaped pipe is a pipe, as marked's tables read a cell.
-   * Why: The inline tokens use the same marked setup (KaTeX included), the document's reference definitions and the same private DOMPurify with its hook, and the caller writes the HTML and then runs the image gate on it.
+   * Why: The inline tokens use the same marked setup (KaTeX included), the document's reference definitions and the same private DOMPurify with its hook, so a cell renders as in the document; the caller writes the HTML and then runs the image gate on it.
    * @purity semi-pure-immutable
    * @param {string} cellRaw
    * @param {BlockLinks} [links] - MarkdownBlockModel.links
@@ -237,7 +238,7 @@ export default class MarkdownRenderer {
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
       return this.purify.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
     } catch (error) {
-      console.error("Markdown parse error:", error);
+      console.error("Markdown parse error:", errorNameForLog(error));
       return escapeHtml(cellRaw);
     }
   }
@@ -260,7 +261,7 @@ export default class MarkdownRenderer {
   async render(markdownText) {
     this._forgetBlocks();
     const { html, error } = this.documentHtml(markdownText);
-    if (error) console.error("Markdown parse error:", error);
+    if (error) console.error("Markdown parse error:", errorNameForLog(error));
     this._bodyStartsWithBom = markdownText.charCodeAt(0) === 0xfeff;
     this.preview.innerHTML = html;
     this._afterInsert(this.preview);
@@ -268,13 +269,13 @@ export default class MarkdownRenderer {
 
   /**
    * Spec: 5.14.4.
-   * Why: The HTML cache starts empty.
+   * Summary: The method shall start with an empty HTML cache and render every block of the model.
    * @purity non-pure
    * @param {import("./MarkdownBlockModel.js").default} model
    */
   renderBlocks(model) {
     this._forgetBlocks();
-    this._bodyStartsWithBom = model.toBody?.().charCodeAt(0) === 0xfeff; // Why: A model made in a test may have no body.
+    this._bodyStartsWithBom = model.toBody?.().charCodeAt(0) === 0xfeff; // Why: A model made in a test may have no body, so toBody is called optionally.
     const signature = assignLinksId(model.links);
     const elements = model
       .getBlocks()
@@ -298,7 +299,7 @@ export default class MarkdownRenderer {
    * @returns {HTMLElement[]}
    */
   replaceBlocks(renderedModel, currentModel, keepBlockId = null) {
-    void renderedModel; // Why: The wrappers on screen are tracked by id.
+    void renderedModel; // Why: renderedModel is unused, because the wrappers on screen are tracked by id.
     this._bodyStartsWithBom = currentModel.toBody?.().charCodeAt(0) === 0xfeff;
     const signature = assignLinksId(currentModel.links);
     /** @type {HTMLElement[]} */
@@ -348,7 +349,7 @@ export default class MarkdownRenderer {
 
     if (this._gap) {
       // Spec: INV-73.
-      // Why: The open gap editor stays where it was opened.
+      // Why: The open gap editor stays where it was opened, so it is spliced back into the new order after its block.
       const after = this._gap.afterBlockId === null ? -1 : order.indexOf(/** @type {HTMLElement} */ (this._wrapperById.get(this._gap.afterBlockId)));
       order.splice(after < 0 && this._gap.afterBlockId !== null ? order.length : after + 1, 0, this._gap.element);
     }
@@ -406,7 +407,7 @@ export default class MarkdownRenderer {
   /**
    * Spec: INV-73.
    * Summary: The method shall put the wrapper of a gap editor in the gap after a block (null: before the first block) and keep it there through partial renders until removeGapEditor().
-   * Why: When the wrapper of afterBlockId is not drawn yet (a commit just before), the gap wrapper goes before the wrapper of nextBlockId.
+   * Why: When the wrapper of afterBlockId is not drawn yet (a commit just before), the gap wrapper goes before the wrapper of nextBlockId, so the gap still has a place.
    * @purity non-pure
    * @param {HTMLElement} element
    * @param {number|null} afterBlockId
@@ -602,7 +603,7 @@ export default class MarkdownRenderer {
         if (!block.classList.contains("hljs")) this._highlight(block);
       });
     } catch (hljsError) {
-      console.error("Syntax highlighting error:", hljsError);
+      console.error("Syntax highlighting error:", errorNameForLog(hljsError));
     }
   }
 
@@ -621,7 +622,7 @@ export default class MarkdownRenderer {
     if (html === undefined) {
       const before = this.math?.pendingCount() ?? 0;
       const result = this.blockHtml(block.raw, links);
-      if (result.error) console.error("Markdown parse error:", result.error);
+      if (result.error) console.error("Markdown parse error:", errorNameForLog(result.error));
       html = result.html;
       this._htmlCache.set(key, html);
       if ((this.math?.pendingCount() ?? 0) > before) this._mathPendingHtml.add(html);
@@ -683,7 +684,7 @@ export default class MarkdownRenderer {
    * @param {number} blockId
    */
   _addTableTab(wrapper, blockId) {
-    wrapper.classList.add("md-block-table"); // Why: The class positions the tab (style.css).
+    wrapper.classList.add("md-block-table"); // Why: The class md-block-table positions the tab in style.css, so the wrapper needs it.
     const tab = document.createElement("span");
     tab.className = "grsmd-table-tab";
     tab.textContent = CONFIG.messages.edit.tableTab;
@@ -786,9 +787,9 @@ export default class MarkdownRenderer {
         blocks.forEach((block) => this._highlight(block));
       }
     } catch (hljsError) {
-      console.error("Syntax highlighting error:", hljsError);
+      console.error("Syntax highlighting error:", errorNameForLog(hljsError));
     }
-    this.markHiddenChars(root); // Why: INV-101 (4) marks run after the colors, which write the code again.
+    this.markHiddenChars(root); // Why: The colors write the code again, so the INV-101 (4) marks run after them.
   }
 
   /**
@@ -802,7 +803,7 @@ export default class MarkdownRenderer {
     const { highlightDetectChars, highlightMaxChars } = CONFIG.rendering;
     const text = block.textContent;
     if (text.length > highlightMaxChars) {
-      block.classList.add("hljs"); // Why: The code color of a highlighted block, with no tokens.
+      block.classList.add("hljs"); // Why: The hljs class gives the code color of a highlighted block, so an over-long block gets that color with no tokens.
       return;
     }
     if (!this._hasLanguage(block)) {

@@ -121,8 +121,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Summary: The method shall return the gap at a point of the viewport, within CONFIG.edit.gapHitPx of its middle or in the gap itself, or null over a table's tab, a control, anything else covering the preview, or while blocks are selected.
-   * Why: Into a block the zone reaches half that distance, a quarter of its height at most, and not into an open editor.
+   * Summary: The method shall return the gap at a point of the viewport, within CONFIG.edit.gapHitPx of its middle (half that distance, a quarter of the block's height at most, into a block, and never into an open editor) or in the gap itself, or null over a table's tab, a control, anything else covering the preview, or while blocks are selected.
    * Why: A gap next to an open gap editor has none, because that editor is the insert.
    * @purity semi-pure-mutable
    * @param {number} x
@@ -224,7 +223,6 @@ export default class BlockGapInsert {
     if ((above && !this._isBlock(above)) || (below && !this._isBlock(below))) return null;
     const a = above?.getBoundingClientRect() ?? null;
     const b = below?.getBoundingClientRect() ?? null;
-    // Why: The room before the first block and after the last one reaches up to the preview's padding, at least the hit distance.
     const upper = a ? a.bottom : Math.max(area.top, /** @type {DOMRect} */ (b).top - 2 * hit);
     const lower = b ? b.top : Math.min(area.bottom, /** @type {DOMRect} */ (a).bottom + 2 * hit);
     const line = (upper + lower) / 2;

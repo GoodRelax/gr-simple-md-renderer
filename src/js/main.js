@@ -1,6 +1,6 @@
 // Section: Vendored libraries
 // Spec: INV-81.
-// Why: The core holds marked, DOMPurify and the math tokenizer; mermaid,
+// Summary: The core holds marked, DOMPurify and the math tokenizer; mermaid,
 // highlight.js, KaTeX and the PlantUML encoder sit in the file after the core
 // and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
 import { marked } from "marked";
@@ -78,7 +78,7 @@ const elements = /** @type {import("./classes/UIController.js").UIElements} */ (
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 });
 
-// Why: window.__grsmdBoot comes from src/js/boot.js, which runs before the core.
+// Summary: window.__grsmdBoot comes from src/js/boot.js, which runs before the core.
 // Why: mermaid sanitizes its labels with the core's DOMPurify, so the file keeps one copy.
 const boot = window.__grsmdBoot;
 boot.shared.dompurify = DOMPurify;
@@ -179,7 +179,7 @@ const spelling = {
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   spelling,
   documents,
-  // Why: the save conflict modal asks before a save overwrites a file that changed on disk (INV-111).
+  // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,
   documentIndex,
@@ -254,7 +254,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
     new BlockEditController(elements.preview, orchestrator, markdownRenderer, scrollManager, host),
 });
 
-// Why: a file changed by another app or tab is told when the user comes back to the tab (INV-112).
+// Spec: INV-112.
 new DiskChangeNotice(window, document, {
   target: () => ui.diskTarget(),
   check: new FileChangeCheck(fileAccess),
@@ -271,7 +271,7 @@ for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
   button.addEventListener("click", () => {
     guideLanguage.setLanguage(helpLanguage.language);
     ModalController.show(elements.guideModal, button);
-    elements.guideModal.scrollTop = 0; // Why: Focusing the switch may scroll.
+    elements.guideModal.scrollTop = 0; // Why: Focusing the switch may scroll the modal, so the top is restored.
   });
 }
 

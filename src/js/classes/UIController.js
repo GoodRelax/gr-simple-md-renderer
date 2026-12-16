@@ -469,7 +469,7 @@ export default class UIController {
       };
       /** @purity non-pure */
       saveBtn.addEventListener("click", () => {
-        // Why: A save gives the document its file, and the pointer may still be over the button.
+        // Why: A save gives the document its file, and the pointer may still be over the button, so the title is refreshed after the save.
         void this.saveFromButton().finally(retitle);
       });
       saveBtn.addEventListener("pointerenter", retitle);
@@ -737,7 +737,7 @@ export default class UIController {
     this.blockEdit.dispatch("viewSwitchedToCode");
     this.documents.close();
     this._editorChangedSinceRender = false;
-    this._setEditorText(""); // Why: RTC2-07: clear the editor before the code view.
+    this._setEditorText(""); // Why: Review RTC2-07 requires the editor to be cleared before the code view, so no old text stays in it.
     let rendering;
     if (codeDocument) {
       /** @type {CodeEditController} */ (this.codeEdit).opened(codeDocument, fileHandle, fullPath);
@@ -879,7 +879,7 @@ export default class UIController {
           // Why: A held Esc acts once, and its repeats do nothing (owner ruling Q-a).
           if (e.repeat) break;
           if (this.orchestrator.isPreRenderState()) break;
-          // Why: Owner rulings 2026-10-25 fix the order: the block editor, the popover, the block range and the palette (11-c), then Search, then the Index.
+          // Why: The owner ruled on 2026-10-25 that Esc acts in this order: the block editor, the popover, the block range and the palette (11-c), then Search, then the Index.
           // Summary: The code view goes the command palette, then Search, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
           if (this.codeCommands?.isShown()) this.codeCommands.hide();
           else if (this.palette.isShown() && !this.codeEdit?.isEditing()) this.blockEdit.dispatch("escapePressed");
@@ -1202,7 +1202,7 @@ export default class UIController {
     });
     // Spec: 5.15.5, INV-51.
     // Summary: Bold / Italic follow the editor's selection, once per frame.
-    // Why: Capture also sees the event when it is fired at the textarea.
+    // Why: The listener uses capture, so it also sees the event when it is fired at the textarea.
     /** @purity non-pure */
     document.addEventListener(
       "selectionchange",
@@ -1239,7 +1239,7 @@ export default class UIController {
 
   /**
    * Summary: The method shall return true when the last press on the preview was the mouse's or there was none (a dblclick without Pointer Events counts as the mouse's).
-   * Why: Touch, a pen (AQ13) and an empty pointer type do not count.
+   * Why: Touch, a pen (AQ13) and an empty pointer type do not count, so the method returns false for them.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -1493,7 +1493,7 @@ export default class UIController {
    */
   _isDocumentDirty(isCodeTyping = false) {
     // Spec: SC-27.
-    // Why: While typing in the code document it is not compared on each key (G10).
+    // Why: While typing in the code document the compare is skipped on each key, so a key does not run it (G10).
     if (this.codeEdit?.isDirty(isCodeTyping)) return true;
     if (!this.documents.hasSession()) return false;
     return (
@@ -1592,15 +1592,15 @@ export default class UIController {
       // Why: The place of inline math is lexed only while the format popover is open, as the links.
       insertInlineMath: isLinkMenuOpen && this.blockEdit.canInsertInlineMath(),
       format: isEditing,
-      insertTable: cell === null, // Why: W7.
+      insertTable: cell === null, // Why: Review W7: no insert while a cell is open, so it is off there.
       insertMermaid: cell === null,
       insertMathBox: cell === null, // Why: As Mermaid (INV-52).
       undo: this.orchestrator.canUndo() || this.blockEdit.hasUncommittedChange(), // Spec: INV-48.
       insertRow: isInTableSource || cell !== null,
       insertColumn: isInTableSource || cell !== null,
-      rowDelete: cell !== null && cell.row > 0, // Why: D2.
+      rowDelete: cell !== null && cell.row > 0, // Why: Review D2 decided this condition.
       columnDelete: cell !== null && cell.columns > 1,
-      tableOptions: cell !== null, // Why: D3 / P4.
+      tableOptions: cell !== null, // Why: Reviews D3 and P4 decided this condition.
       alignment: cell ? cell.alignment : null,
     };
   }
@@ -1687,7 +1687,7 @@ export default class UIController {
     return {
       /** @purity non-pure */
       showPalette: () => {
-        this.orchestrator.keepReadingPosition(() => this.palette.show()); // Why: a double-click or an empty document shows it here
+        this.orchestrator.keepReadingPosition(() => this.palette.show()); // Why: A double-click or an empty document shows the palette here, so the reading position is kept.
         this._setReplaceEnabled(true);
       },
       /** @purity non-pure */
@@ -1857,7 +1857,7 @@ export default class UIController {
 
   /**
    * Spec: INV-69.
-   * Why: The clipboard is read now, inside the button's pointerup (user activation; the browser may ask for its permission).
+   * Why: The clipboard is read now, inside the button's pointerup, because the read needs user activation and the browser may ask for its permission.
    * Summary: The target (the open editor or cell, its selection and edit generation) is noted now and compared when the read has ended, and a changed target changes nothing and is told by a toast, as is a clipboard without a URL or a refused read.
    * Why: One read at a time, so a press while one waits is ignored (the button is off meanwhile).
    * @purity non-pure
@@ -1924,7 +1924,7 @@ export default class UIController {
    * @purity non-pure
    */
   _insertBlock(blockText, opens) {
-    if (this.blockEdit.isEditingCell()) return Promise.resolve(); // Why: W7: not while a cell is open.
+    if (this.blockEdit.isEditingCell()) return Promise.resolve(); // Why: Review W7: an insert is not allowed while a cell is open, so it returns at once.
     if (!this.blockEdit.isEditing() && this._editorChangedSinceRender) {
       this._renderFromEditorFirst();
       return Promise.resolve();

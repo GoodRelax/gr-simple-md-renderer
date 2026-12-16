@@ -16,7 +16,8 @@ export const LAST_MODIFIED_UNKNOWN = Symbol("lastModifiedUnknown");
 
 /**
  * Spec: INV-55.
- * Why: The session holds what is needed to tell "unsaved" and to rebuild the file on save (the wrapper removed on load, the line ending, the BOM, the baseline body), and no browser types, because the fileHandle lives in DocumentLocation.
+ * Summary: The session holds what is needed to tell "unsaved" and to rebuild the file on save (the wrapper removed on load, the line ending, the BOM, the baseline body).
+ * Why: It holds no browser types, because the fileHandle lives in DocumentLocation.
  */
 export default class DocumentSession {
   /**

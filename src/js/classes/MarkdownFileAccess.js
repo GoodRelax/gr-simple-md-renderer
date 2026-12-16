@@ -196,7 +196,7 @@ export default class MarkdownFileAccess {
       try {
         await writable.abort();
       } catch {
-        // Why: The write or close error is the one to report.
+        // Why: The abort error is dropped, because the write or close error is the one to report.
       }
       throw error;
     }
@@ -227,7 +227,7 @@ export default class MarkdownFileAccess {
    * Spec: INV-90, INV-33.
    * Summary: The data is a .md text by default, or the bytes of a code file with their own type.
    * Why: The link is clicked synchronously (inside the press handler), and the URL
-   * is revoked a minute later (DOWNLOAD_URL_LIFETIME_MS), when the browser has read it.
+   * is revoked a minute later (DOWNLOAD_URL_LIFETIME_MS) so that the browser has read it first.
    * @purity non-pure
    * @param {string} suggestedName
    * @param {string|Uint8Array} data

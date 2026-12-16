@@ -26,15 +26,14 @@ const COMPOSING_HIGHLIGHT = "grsmd-code-composing";
 const LANGUAGE_PREFIX = "language-";
 // Summary: GROW_PX is the room added past the text, in px, when the textarea had to scroll itself.
 const GROW_PX = 64;
-// Why: a long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none)
-// Why: the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too
+// Why: A long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none), so the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too.
 const CHAR_SAMPLE_CLASS = "code-edit-char-sample";
 const CHAR_SAMPLE_EXACT_CHARS = 256;
 const CHAR_SAMPLE_SHORT_CHARS = 1024;
 const CHAR_SAMPLE_LONG_CHARS = 4096;
-// Why: over this, a long sample differs from a short one by more than rounding (1/64 px over 1,024 characters); under a zoom of 0.3 rounding passes it, and the spacing goes on in Chromium too, at no harm but its time
+// Why: This is the error limit because over it a long sample differs from a short one by more than rounding (1/64 px over 1,024 characters); under a zoom of 0.3 rounding passes it, and the spacing goes on in Chromium too, at no harm but its time.
 const CHAR_WIDTH_ERROR_PX = 5e-5;
-// Why: under the step by this much, a rounding up stays on the step; 30,000 characters add 0.3 px
+// Why: The width is taken under the step by this much, so a rounding up stays on the step; 30,000 characters add 0.3 px.
 const CHAR_WIDTH_MARGIN_PX = 1e-5;
 
 /**
@@ -157,15 +156,15 @@ function gutterText(count) {
  * Summary: The class is the editing surface of the code view: the whole file in one textarea laid over a highlighted layer, with line numbers, no wrapping and no scroll of its own (the page scrolls as in the view).
  * Why: The layer holds blocks of lines (CONFIG.codeEdit.layerBlockLines a block), because one element a line costs WebKit too much.
  * Why: A key makes again the lines it touched (INV-86, BI-26): the textarea's text stays transparent and the layer stays shown, so the text typed is colored at once.
- * Why: Each line is colored alone: inside a comment or a string of several lines it takes that scope's color; inside another span open at its start (a sub-language of an HTML file, parameters over several lines) it is colored in that span's language and wrapped in the span.
- * Why: In lines longer than CONFIG.codeEdit.typedColorMaxChars, an edit writes its characters, line feeds too, into the lines' colored text (no highlight.js; the pause colors them).
+ * Why: Each line is colored alone, so inside a comment or a string of several lines it takes that scope's color, and inside another span open at its start (a sub-language of an HTML file, parameters over several lines) it is colored in that span's language and wrapped in the span.
+ * Why: In lines longer than CONFIG.codeEdit.typedColorMaxChars a key runs no highlight.js, so an edit writes its characters, line feeds too, into the lines' colored text and the pause colors them.
  * Why: Finding the lines compares the text with the layer's, which only a colored text (at most CONFIG.codeEdit.highlightMaxChars) does; a key writes no gutter and reads no layout.
  * Why: When typing stops for CONFIG.codeEdit.highlightPauseMs (the pause), the whole layer is written again (colored in context) and the gutter follows the number of lines; the IME composition's text is underlined on the layer by a CSS highlight.
- * Why: A text longer than CONFIG.codeEdit.highlightMaxChars is plain: the textarea's text always shows, the layer stays empty (print fills it), a key does no work on the whole text (G10), the lines typed (known from the input event) make room under the text at once, and the number of lines gives the height.
+ * Why: A text longer than CONFIG.codeEdit.highlightMaxChars is plain, so the textarea's text always shows, the layer stays empty (print fills it), a key does no work on the whole text (G10), the lines typed (known from the input event) make room under the text at once, and the number of lines gives the height.
  * Why: Should the textarea scroll itself (a line longer, or more lines, than the room made), it is made larger at once and the page scrolls instead; isPlain tells the caller (a toast once a document, INV-86 (2)).
  * Why: Undo and Redo are its own (INV-88): a CodeEditHistory given by the caller (it lives as long as the document); Tab / Shift+Tab, a fold and a replace are one step each, and typing is one step until it pauses or the caret moves.
  * Why: These operations, Undo and Redo write only the part that changed into the textarea (setRangeText; N1): no assignment of the whole value, and no count or comparison over the whole text (a replace or a fold, given a whole new text, finds the changed part by textChange's block comparison).
- * Why: CodeEditorHost, the port the editor calls back (CodeEditController), has highlight(text, language?) -> string|null (highlight.js HTML in a language, default the file's; null: not colored), canFold() -> boolean (the fold keys are taken: JSON, INV-92), onFold(direction) ("fold" / "unfold" pressed in the editor), onTextChanged(text) (the text changed: typing, Undo, an operation) and onTextSettled() (typing stopped for highlightPauseMs, the pause).
+ * Why: The editor calls back the port CodeEditorHost (CodeEditController), so these meanings hold: highlight(text, language?) -> string|null (highlight.js HTML in a language, default the file's; null: not colored), canFold() -> boolean (the fold keys are taken: JSON, INV-92), onFold(direction) ("fold" / "unfold" pressed in the editor), onTextChanged(text) (the text changed: typing, Undo, an operation) and onTextSettled() (typing stopped for highlightPauseMs, the pause).
  */
 export default class CodeEditor {
   /**
@@ -269,7 +268,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Why: The editor leaves the preview and the caller shows the view.
    * @purity non-pure
    * @returns {string} the text edited
    */
@@ -283,7 +281,7 @@ export default class CodeEditor {
     this._colors?.stop();
     this._colors = null;
     this._hasWidthError = null;
-    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove(); // Why: The typing step ends with the selection now.
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove(); // Summary: The typing step shall end with the selection now.
     /** @type {import("./CodeEditHistory.js").default} */ (this._history).readSelectionWith(null);
     /** @type {import("./CodeEditHistory.js").default} */ (this._history).settle();
     window.removeEventListener("beforeprint", this._onBeforePrint);
@@ -389,7 +387,7 @@ export default class CodeEditor {
    */
   select(start, end) {
     if (!this._root) return;
-    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteSelection(start, end); // Why: First: a typing step ends where its caret is.
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteSelection(start, end); // Summary: First, a typing step shall end where its caret is.
     /** @type {HTMLTextAreaElement} */ (this._input).setSelectionRange(start, end);
   }
 
@@ -490,7 +488,7 @@ export default class CodeEditor {
     const text = input.value;
     const before = this._before;
     this._before = null;
-    /** @type {import("./CodeEditHistory.js").default} */ (this._history).recordTyping(text, null, null, before); // Why: The selection after is read when needed.
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).recordTyping(text, null, null, before); // Why: The selection after is read only when needed, because reading it costs WebKit time that grows with the text.
     if (this._composing && e?.inputType === "insertCompositionText" && typeof e.data === "string") {
       this._composing.end = this._composing.start + e.data.length;
     }
@@ -531,7 +529,7 @@ export default class CodeEditor {
 
   /**
    * Summary: The method shall return whether the layer can follow an edit that leaves this text: it holds the colored text (not plain, not hidden) and the text is not over the plain limit.
-   * Why: The comparison stays within the plain limit.
+   * Why: The layer follows an edit only within the plain limit, so the comparison stays within it.
    * @purity semi-pure-mutable
    * @param {string} text
    * @returns {boolean}
@@ -579,9 +577,9 @@ export default class CodeEditor {
   /**
    * Spec: INV-86 (b-1), (b-2).
    * Summary: The method shall write an edit in long lines, its characters and line feeds too, into the layer's text as it is colored, so the lines keep their colors and no highlight.js runs.
-   * Why: The removed characters are taken out of the text nodes from the place on, and the inserted ones are put into the text node there; blocks the edit spans become one.
-   * Why: The lines' HTML is taken from the layer when a block is written again.
-   * Why: A place at a line's start goes into the text node after the line feed before it.
+   * Why: The edit works on the text nodes, so the removed characters are taken out from the place on, the inserted ones are put into the text node there, and blocks the edit spans become one.
+   * Why: The layer holds the colors, so the lines' HTML is taken from it when a block is written again.
+   * Why: The text node after a line feed starts a line, so a place at a line's start is taken there and an insert lands in that line, not at the end of the line before.
    * @purity non-pure
    * @param {{from: number, to: number, start: number}} span - _blockSpan of the lines
    * @param {number} firstLine - the first line (0-based)
@@ -680,7 +678,7 @@ export default class CodeEditor {
         for (let n = 0; n < count; n++) {
           if (this._lines[start + n] !== null) continue;
           this._lines[start + n] = lines[n];
-          this._carried[start + n] = carried[n] || this._carried[start + n]; // Why: A block cut alone loses the context.
+          this._carried[start + n] = carried[n] || this._carried[start + n]; // Why: A block cut alone loses the context, so an earlier carried value is kept when the new one is empty.
         }
       }
       start += count;
@@ -852,7 +850,7 @@ export default class CodeEditor {
   /**
    * Spec: INV-87, INV-88, INV-92, INV-14 (2).
    * Why: A key taken here is preventDefault-ed, so the document's shortcuts see it handled.
-   * Why: No key acts during IME composition.
+   * Why: Keys during IME composition belong to the IME, so none acts.
    * Why: A held fold, Undo or Redo key acts once, as the shortcuts outside it.
    * @purity non-pure
    * @param {KeyboardEvent} e
@@ -889,7 +887,7 @@ export default class CodeEditor {
       this._insertTyped("\n" + leadingIndentAt(input.value, input.selectionStart));
     } else if (e.key === "Escape") {
       e.preventDefault();
-      /** @type {HTMLTextAreaElement} */ (this._input).blur(); // Why: NE-5: Tab then moves the focus.
+      /** @type {HTMLTextAreaElement} */ (this._input).blur(); // Why: Esc blurs the textarea so that Tab then moves the focus (NE-5).
     }
   }
 
@@ -930,7 +928,7 @@ export default class CodeEditor {
   _operate(change, selStart, selEnd) {
     const input = /** @type {HTMLTextAreaElement} */ (this._input);
     const before = [input.selectionStart, input.selectionEnd];
-    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove(); // Why: An open typing step ends with the selection before the edit.
+    /** @type {import("./CodeEditHistory.js").default} */ (this._history).noteCaretMove(); // Summary: An open typing step shall end with the selection before the edit.
     const text = this._writePart(change.at, change.removed, change.inserted);
     input.setSelectionRange(selStart, selEnd);
     /** @type {import("./CodeEditHistory.js").default} */ (this._history).recordOperation(text, selStart, selEnd, before, change);
@@ -1144,7 +1142,7 @@ export default class CodeEditor {
 
   /**
    * Spec: INV-85 (7).
-   * Why: Print shows the layer: the pause's work now if it waits, and the text in the layer of a plain text.
+   * Why: Print shows the layer, so the pause's work runs now if it waits, and a plain text gets its text in the layer.
    * @purity non-pure
    */
   _fillLayerForPrint() {

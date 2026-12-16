@@ -33,7 +33,7 @@ export default class SmoothScrollEngine {
   }
 
   /**
-   * Why: The inertia decays naturally after keyup.
+   * Why: Only the key flag is cleared, so the inertia decays naturally after keyup.
    * @purity non-pure
    */
   stopScroll() {
@@ -52,7 +52,7 @@ export default class SmoothScrollEngine {
   }
 
   /**
-   * Why: The .scrolling class on scrollTarget suppresses hover flicker.
+   * Why: The .scrolling class is set on scrollTarget so that hover flicker is suppressed.
    * @purity non-pure
    * @param {boolean} active
    */
@@ -67,7 +67,7 @@ export default class SmoothScrollEngine {
    */
   _loop(ts) {
     if (this._lastTs !== null) {
-      const dt = Math.min(ts - this._lastTs, 50); // Why: The step is capped at 50 ms (FR-09).
+      const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms (FR-09).
 
       if (this._keyHeld) {
         this._velocity = Math.min(

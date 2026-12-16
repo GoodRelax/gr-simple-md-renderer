@@ -15,6 +15,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ## [Unreleased]
 
+### Security
+
+- DOMPurify 3.4.16 -> 3.5.1 (fixes the high severity `npm audit` advisory;
+  still deduped with mermaid's copy).
+
 ### Added
 
 - When you come back to the GRSMD tab and the open file changed on disk,

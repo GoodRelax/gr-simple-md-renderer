@@ -29,7 +29,7 @@ const JA = Object.freeze({
   idHead: "| \u982d\u6587\u5b57 | \u8868\u3059\u82f1\u8a9e | \u610f\u5473 | \u4f7f\u3046\u7bc0 |",
 });
 
-// Why: A.6 makes a table made from JSON show ignore and error in its legend.
+// Summary: The legend of a table made from JSON shall explain ignore and error (A.6).
 export const STATE_TABLE_LEGEND = Object.freeze([
   "\u51e1\u4f8b: `\u2192 \u72b6\u614b` \u306f\u6b21\u306e\u72b6\u614b\u3001`[\u30ac\u30fc\u30c9]` \u306f\u4e0a\u304b\u3089\u9806\u306b\u8a66\u3059\u30ac\u30fc\u30c9 (`\u304b\u3064` \u306f\u4e21\u65b9)\u3001`/` \u306e\u5f8c\u306f\u51e6\u7406\u3001`(\u7d42\u4e86)` \u306f\u7d42\u308f\u308a\u3002`ignore` \u306f\u4f55\u3082\u3057\u306a\u3044 (\u7121\u8996)\u3001`error` \u306f\u7570\u5e38\u3068\u3057\u3066\u6271\u3046\u3002",
 ]);
@@ -39,7 +39,7 @@ const PROJECT_KEY = /^x[A-Z][A-Za-z0-9]*$/;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const GUARD = /^(?:else|[a-z]\w*(?:&&[a-z]\w*)*)$/;
 const PREFIX = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*$/;
-// Why: A BCP 47 tag: a language, then optional subtags (e.g. en, ja, en-US, zh-Hans).
+// Summary: A language tag is a BCP 47 tag: a language, then optional subtags (e.g. en, ja, en-US, zh-Hans).
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const VERSION = /^(?:\d{8}T\d{6}Z|unreleased)$/;
 const PSEUDO_STATES = Object.freeze(["initial", "final"]);

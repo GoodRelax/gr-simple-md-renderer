@@ -2,7 +2,6 @@
 // Why: A text can hide an instruction in tag, zero width and direction characters
 // (a prompt for an AI that a reader does not see), so this module finds their runs
 // and labels each run.
-// Why: It is a pure module: it imports nothing and reads no global state.
 
 const TAG_FIRST = 0xe0000;
 const TAG_LAST = 0xe007f;
@@ -50,13 +49,13 @@ const CANDIDATE = new RegExp(`[\\u200d${HIDDEN_CHAR_CLASS_NO_ZWJ}]`, "u");
 const PICTOGRAPHIC = /^\p{Extended_Pictographic}$/u;
 
 // Spec: INV-101 (2) (b).
-// Why: The three RGI flags after U+1F3F4 carry tag codes, each ended by U+E007F.
+// Summary: The three RGI flags after U+1F3F4 carry tag codes, each ended by U+E007F.
 const FLAG_TAG_SEQUENCES = Object.freeze(
   ["gbeng", "gbsct", "gbwls"].map((code) => String.fromCodePoint(...[...code].map((c) => TAG_FIRST + c.charCodeAt(0)), TAG_CANCEL)),
 );
 
 /**
- * Why: A quick test lets a text with no hidden character skip the closer look.
+ * Why: The quick test exists so that a text with no hidden character skips the closer look.
  * @purity pure
  * @param {string} text
  * @returns {boolean}
@@ -110,7 +109,7 @@ function isPictographic(cp) {
 
 /**
  * Spec: INV-101 (2) (a).
- * Why: A U+200D between two emoji has an Extended_Pictographic character before it
+ * Summary: A U+200D between two emoji has an Extended_Pictographic character before it
  * (then U+FE0F and skin tone modifiers, any number) and after it.
  * @purity pure
  * @param {string} text
@@ -176,7 +175,7 @@ export function hiddenRunLabel(codePoints) {
  */
 export function findHiddenRuns(text, { textStart = true } = {}) {
   const runs = [];
-  let run = null; // Why: The run is { start, end, codePoints }.
+  let run = null; // Summary: The run is { start, end, codePoints }.
   const candidates = new RegExp(CANDIDATE.source, "gu"); // Why: Each call needs its own lastIndex.
   for (let m = candidates.exec(text); m; m = candidates.exec(text)) {
     const i = m.index;

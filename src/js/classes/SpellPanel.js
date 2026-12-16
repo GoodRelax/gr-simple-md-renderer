@@ -56,7 +56,7 @@ export function suspectEntries(words, dictionary, ignored) {
   /** @type {Map<string, SpellEntry>} */
   const byKey = new Map();
   /** @type {Map<string, boolean>} */
-  const known = new Map(); // Why: a word is judged once, however often it appears.
+  const known = new Map(); // Why: A word is judged once, so it costs one dictionary lookup however often it appears.
   for (const place of words) {
     const key = lookupForm(place.word);
     let isKnown = known.get(key);
@@ -105,7 +105,7 @@ export default class SpellPanel {
     this._place = -1; // Summary: the index of the place gone to in the selected entry, or -1: none yet.
     /** @type {HTMLElement|null} */
     this._hit = null; // Summary: the block marked, or null.
-    this._isCheckQueued = false; // Why: one check per idle turn, however many changes come before it.
+    this._isCheckQueued = false; // Why: The flag queues one check per idle turn, so many changes before it cost one check.
     this._isPressed = false; // Summary: a pointer is down in the window (from pointerdown to pointerup).
     this._isCheckDeferred = false; // Summary: a check came while pressed; it runs after the press.
     this._pressTimer = 0; // Summary: ends a press whose click does not come (a timeout id), or 0: none.
@@ -139,7 +139,7 @@ export default class SpellPanel {
       this._isPressed = false;
       if (!this._isCheckDeferred) return;
       this._isCheckDeferred = false;
-      // Why: on the click's capture the row's own handler has not run yet; refresh() checks on a later turn, after it.
+      // Why: On the click's capture the row's own handler has not run yet, so refresh() checks on a later turn, after it.
       this.refresh();
     };
     /** @purity non-pure */
@@ -149,7 +149,7 @@ export default class SpellPanel {
     };
     /** @purity non-pure */
     const windowBlurred = (/** @type {FocusEvent} */ e) => {
-      // Why: the editor's own blur (the press takes the focus from it) is not the end of the press.
+      // Why: Only a blur of the window ends the press, because the editor's own blur (the press takes the focus from it) is not its end.
       if (e.target === window) released();
     };
     /** @purity non-pure */
@@ -174,7 +174,7 @@ export default class SpellPanel {
       const key = /** @type {HTMLElement|null} */ (button.closest("[data-spell-key]"))?.dataset.spellKey;
       if (key === undefined) return;
       if (button.classList.contains("spell-word")) {
-        // Why: a press that committed an editor left the list one change behind: check first, then go.
+        // Why: A press that committed an editor left the list one change behind, so it checks first, then goes.
         if (this.host.spelling.peek() && this._bodyText() !== this._text) this._check();
         this._goNext(key);
       }
@@ -474,7 +474,7 @@ export default class SpellPanel {
       this._clearHit();
     }
     this._render();
-    // Why: the focused row is gone; the focus goes to the row that took its place (or the one before), not to the page.
+    // Why: The focused row is gone, so the focus goes to the row that took its place (or the one before), not to the page.
     if (hadFocus) {
       const words = this.el.list.querySelectorAll(".spell-word");
       /** @type {HTMLElement} */ (words[Math.min(index, words.length - 1)] ?? this.el.close).focus();
@@ -501,7 +501,7 @@ export default class SpellPanel {
     // Spec: INV-113 (7). The commit may have changed the text before the place: the place moves with it.
     const [moved] = InvisibleCharOverlay.shiftMarks(/** @type {string} */ (this._text), body, [entry.places[this._place]]);
     const place = moved ? { ...entry.places[this._place], start: moved.start } : null;
-    // Why: a change that touches the word (recieve -> recieves) leaves its letters but makes another word.
+    // Why: A change that touches the word (recieve -> recieves) leaves its letters but makes another word, so the list is checked again.
     if (!place || body.slice(place.start, place.start + place.length) !== place.word || isWordChar(body[place.start - 1]) || isWordChar(body[place.start + place.length])) {
       this._check();
       return;

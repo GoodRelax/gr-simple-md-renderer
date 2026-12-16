@@ -1,5 +1,5 @@
 // Spec: INV-11, INV-18.
-// Why: Owner rulings AQ1, AQ9 and AQ11 check the size and file type by name before a file is read, and U+0000 in its decoded text after.
+// Why: The owner ruled (AQ1, AQ9, AQ11) that the size and file type by name are checked before a file is read, and U+0000 in its decoded text after.
 // Why: A drop and a Reload run the same checks; a refusal is thrown as a FileRefusal, and the caller shows its alert.
 
 import { CONFIG, FILE_TYPE_BY_MATCH } from "./config.js";
@@ -9,7 +9,7 @@ import FileRefusal from "./classes/FileRefusal.js";
 /**
  * Spec: INV-11, INV-18, 5.4.
  * Summary: The function shall return "tooLarge" over the size limit, else "markdown" or "code" by the file type of the lower-case extension and then of the whole name, and "notAllowed" for a file of no listed type.
- * Why: The content is checked after decoding (U+0000, AQ11).
+ * Why: The content is not checked here, because U+0000 is checked after decoding (AQ11).
  * @purity semi-pure-immutable
  * @param {string} fileName
  * @param {number} fileSize

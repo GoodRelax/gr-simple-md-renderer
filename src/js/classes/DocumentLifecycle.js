@@ -1,6 +1,6 @@
 import DocumentSession from "./DocumentSession.js";
 import DocumentLocation from "./DocumentLocation.js";
-import { hasUtf8Bom } from "../textTransforms.js";
+import { errorNameForLog, hasUtf8Bom } from "../textTransforms.js";
 import { cell } from "../stateTable.js";
 
 /**
@@ -159,7 +159,7 @@ export default class DocumentLifecycle {
 
   /**
    * Summary: a dropped .md file: a new session, and the file's name and handle as the target.
-   * Why: the next save dialog starts in its folder (INV-79), and the bytes read are the baseline of the check before a save (INV-111).
+   * Why: The handle is kept so that the next save dialog starts in its folder (INV-79), and the bytes read are kept as the baseline of the check before a save (INV-111).
    * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
    * @param {string} fileText
@@ -296,7 +296,7 @@ export default class DocumentLifecycle {
     try {
       outcome = await (isSaveAs ? this.saveDocumentAs : this.saveDocument).execute(request);
     } catch (error) {
-      console.error("Save error:", error);
+      console.error("Save error:", errorNameForLog(error));
       outcome = this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed);
     }
     const result = this.finishSave(outcome);

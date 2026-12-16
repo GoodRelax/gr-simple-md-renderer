@@ -3,6 +3,7 @@ import { applyTheme, waitForDOMStability } from "../utils.js";
 import MarkdownBlockModel from "./MarkdownBlockModel.js";
 import MarkdownTable from "./MarkdownTable.js";
 import BlockCaretMap from "./BlockCaretMap.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {import("./ApplicationState.js").default} ApplicationState */
 /** @typedef {import("./MarkdownRenderer.js").default} MarkdownRenderer */
@@ -61,7 +62,7 @@ function measureCommit() {
 /**
  * Spec: 5.14.3, INV-47.
  * Summary: The class shall coordinate the full rendering pipeline and own all renderer instances, the view state, the scroll manager and the block model of the Markdown document.
- * Why: The class does not manipulate DOM classList or UI chrome (delegated to UIController).
+ * Why: The class does not manipulate DOM classList or UI chrome, so that work stays delegated to UIController.
  * Why: A commit, insert, undo or redo updates the model synchronously inside the caller's event handler and tells the ModelChangedPort, and only the DOM work goes into one serial render queue.
  * Why: Each render goes from the last rendered model to the model current at that time, and a new document (or none) starts a new generation, so renders and anchors queued for an older generation are dropped.
  */
@@ -212,7 +213,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Why: runWaiting takes every held box and asks before its first await; then the page leaves answering (waitingPlantUmlAnswered).
+   * Summary: The method shall let runWaiting take every held box and ask before its first await, and then the page leaves answering (waitingPlantUmlAnswered).
    * Why: When Clear, another document or the code view took the boxes away, nothing else is done because runWaiting finds none.
    * @purity non-pure
    */
@@ -268,7 +269,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Why: step is "full" or "partial" inside a render (which puts the view back by itself), and "loaded" from the render queue.
+   * Summary: The step is "full" or "partial" inside a render (which puts the view back by itself), and "loaded" from the render queue.
    * @param {string} name
    * @param {"full"|"partial"|"loaded"} step
    * @returns {Promise<boolean>} true when blocks were replaced (the math)
@@ -293,7 +294,7 @@ export default class RendererOrchestrator {
    * Spec: INV-23, INV-02.
    * Summary: The method shall draw again the blocks that show a formula as TeX (KaTeX has run) and their diagrams unless the full render draws them next.
    * Why: PlantUML is never sent again without a dialog (owner ruling AQ7): from the render queue (no one acted) its step asks as a full render does (held while loading or answering, so the one dialog of runWaiting answers them all), and in a partial render it is [Render].
-   * Why: A diagram that waited for [Render] (a commit put it there) still waits for it after the redraw (review N1), and the place being read stays where it is.
+   * Why: A diagram that waited for [Render] (a commit put it there) still waits for it after the redraw, so PlantUML is not sent without a dialog (review N1); the place being read stays where it is.
    * @param {"full"|"partial"|"loaded"} step
    * @returns {Promise<boolean>} true when blocks were replaced
    * @purity non-pure
@@ -449,7 +450,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-81 (3).
    * Summary: The method shall return whether the code view asked for now is still the one to show.
-   * Why: Another file or a Markdown document opened while it read or waited makes it stale (M1).
+   * Why: Another file or a Markdown document opened while it read or waited makes the view stale, so it must not be shown (M1).
    * @returns {() => boolean} whether the code view is still the current document
    * @purity semi-pure-mutable
    */
@@ -484,7 +485,7 @@ export default class RendererOrchestrator {
 
   /**
    * Summary: The method shall destroy the code or markdown view and return to the initial state.
-   * Why: The caller is responsible for clearing the editor textarea, restoring the system theme, and calling setViewMode('unrendered').
+   * Why: The caller clears the editor textarea, restores the system theme and calls setViewMode('unrendered'), so this method does none of them.
    * @purity non-pure
    */
   clear() {
@@ -594,7 +595,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-74, INV-48, INV-46.
    * Summary: The method shall delete the blocks from firstId to lastId as one undoable change, and the block that comes into the place of the first one gone keeps that place on screen.
-   * Why: Ids not in the current model (a newer render or an undo removed them) change nothing.
+   * Why: Ids not in the current model (a newer render or an undo removed them) change nothing, so a stale range does no harm.
    * @param {number} firstId
    * @param {number} lastId
    * @returns {Promise<void>} settles when the render is done
@@ -674,7 +675,7 @@ export default class RendererOrchestrator {
    */
   replaceTableBlock(blockId, change) {
     if (!change || !change.isChanged || change.base !== this._currentModel) return Promise.resolve();
-    void blockId; // Why: The table is identified by the plan (anchorBlockId).
+    void blockId; // Why: blockId is unused, because the table is identified by the plan (anchorBlockId).
     markCommitStart();
     const pending = this._pendingAnchor;
     this._recordUnit(change.base);
@@ -938,7 +939,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-47.
-   * Why: force renders even when the model is the one last rendered: an undo right after a cell commit brings back that very model, while the cell was written in place.
+   * Why: force renders even when the model is the one last rendered, because an undo right after a cell commit brings back that very model while the cell was written in place.
    * @purity non-pure
    * @param {BlockChange} change
    * @param {CapturedAnchor|null} scroll
@@ -972,7 +973,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Why: A failure is logged and the queue goes on (Q11).
+   * Why: A failure is logged and the queue goes on, so one failed task does not stop the queue (Q11).
    * @purity non-pure
    * @param {() => unknown} task
    * @returns {Promise<void>}
@@ -981,7 +982,7 @@ export default class RendererOrchestrator {
     const run = /** @type {Promise<void>} */ (this._renderQueue.then(task).catch(
       /** @purity non-pure */
       (error) => {
-        console.error("Rendering orchestration error:", error);
+        console.error("Rendering orchestration error:", errorNameForLog(error));
       },
     ));
     this._renderQueue = run;
@@ -1023,7 +1024,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: 5.14.3, INV-23, 11-g.
    * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
-   * Why: force runs the render even when the model did not change (a held block was released).
+   * Why: force runs the render even when the model did not change, because a held block was released.
    * @purity non-pure
    * @param {number} generation
    * @param {boolean} [force]
@@ -1044,7 +1045,7 @@ export default class RendererOrchestrator {
     const line = Boolean(this._renderingAnchor?.scroll?.line);
     if (line || !this._onlyAnchorChanged(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
     try {
-      // Why: A block drawn again with its math (settled above) left the page.
+      // Why: A block drawn again with its math (settled above) left the page, so only the connected elements are rendered.
       const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
       if (shown.length > 0) {
         const theme = this.state.currentTheme;

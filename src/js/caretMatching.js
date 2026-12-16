@@ -1,12 +1,9 @@
 // Spec: INV-84.
-// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, to map a place in one to the other and back.
-// Why: What the markup adds (list and quote markers, heading marks, a code fence, emphasis marks, link
-// destinations, HTML tags) is passed over, and a rendered character with no match nearby (an entity, math
-// drawn by KaTeX) is left unmatched.
+// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, to map a place in one to the other and back, passing over what the markup adds (list and quote markers, heading marks, a code fence, emphasis marks, link destinations, HTML tags) and leaving unmatched a rendered character with no match nearby (an entity, math drawn by KaTeX).
 // Why: It is a heuristic: a link destination or a tag it does not see as one can take a few characters, so
 // the caret lands a few characters off, never outside the block.
-// Why: It is a pure module that imports nothing and reads no global state; reading the rendered text and
-// measuring it on screen is BlockCaretMap's.
+// Why: The module imports nothing and reads no global state, so reading the rendered text and measuring it
+// on screen stay in BlockCaretMap.
 
 // Summary: The constant is how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
@@ -14,7 +11,7 @@ const SEARCH_WINDOW = 64;
 const LINE_PREFIX = /^[ \t>]*(?:[-*+][ \t]+|\d{1,9}[.)][ \t]+)?(?:\[[ xX]\][ \t]+)?(?:#{1,6}(?:[ \t]+|$))?/;
 const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/;
 // Summary: The pattern matches a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
-// Why: It has no nested quantifier (AT-STA-18).
+// Why: A nested quantifier could backtrack without bound, so the pattern has none (AT-STA-18).
 const HIDDEN_PARTS = /\]\([^()\s]*(?:\([^()]*\)[^()\s]*)?(?:\s+(?:"[^"]*"|'[^']*'))?\)|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g;
 
 /**
@@ -76,7 +73,7 @@ export function sourceOffsetFor(source, rendered, type, count, afterSpace, index
     const start = afterFence(source);
     if (source.startsWith(rendered.slice(0, index), start)) return start + index;
   }
-  // Why: The characters up to the caret and a few after it are enough to find the next match.
+  // Why: The characters up to the caret and a few after it are enough to find the next match, so the walk stops there.
   const matches = align(source, rendered, type, count + SEARCH_WINDOW);
   if (afterSpace || count === 0) {
     for (let i = count; i < matches.length; i++) if (matches[i] >= 0) return matches[i];

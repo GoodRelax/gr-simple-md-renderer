@@ -69,7 +69,7 @@ function candidateTexts(root, skip) {
 /**
  * Spec: INV-101 (4), 5.21.1.
  * Why: A run that already has its mark keeps it, so this may run again over marked text.
- * Why: skip is a selector of the elements whose text gets no mark (diagrams, math), and textStart is the
+ * Summary: skip is a selector of the elements whose text gets no mark (diagrams, math), and textStart is the
  * text node whose index 0 is the start of the whole text, where a U+FEFF is no hidden character, or null.
  * @purity non-pure
  * @param {Node} root

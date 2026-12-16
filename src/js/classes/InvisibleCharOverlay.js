@@ -29,7 +29,7 @@ const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
  * Why: Above maxChars characters, or maxMarks marks, there is no layer (and no
  * marks), and with no mark there is none either, because it would show only the
  * editor's own background and its layout costs a frame for a large text such as a long table's source.
- * Why: The suspect words' wavy lines share the layer; while typing in an editor
+ * Why: The suspect words' wavy lines share the layer, so while typing in an editor
  * with no mark, they are hidden (no layer) until the next setSpellMarks().
  */
 export default class InvisibleCharOverlay {

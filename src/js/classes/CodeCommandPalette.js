@@ -70,7 +70,6 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Why: A second toggle closes the box with the focus back where it was.
    * @purity non-pure
    */
   toggle() {
@@ -93,7 +92,7 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Why: With restoreFocus (Esc, the toggle) the focus goes back to where it was when the box opened, but after a press outside the focus stays where that press put it.
+   * Why: After a press outside the focus stays where that press put it, so only restoreFocus (Esc, the toggle) sends it back to where it was when the box opened.
    * @param {{restoreFocus?: boolean}} [options]
    * @purity non-pure
    */
@@ -121,7 +120,7 @@ export default class CodeCommandPalette {
 
   /**
    * Why: Esc closes the box and goes no further, so the document's Esc does not run.
-   * Why: Esc during IME composition belongs to the IME.
+   * Why: Esc during IME composition belongs to the IME, so the box ignores it.
    * @param {KeyboardEvent} e
    * @purity non-pure
    */

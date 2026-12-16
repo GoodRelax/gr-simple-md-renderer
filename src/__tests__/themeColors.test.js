@@ -199,7 +199,7 @@ const LIGHT = [
 ];
 
 // Owner ruling 2026-10-21: the light top bar and the #editor grounds (both
-// themes, CONFIG.editorColors) do not change.
+// themes, in style.css) do not change.
 const UNCHANGED = [
   ["#topbar", "background", "#f0f0f0"],
   ["#topbar", "border-bottom", "1px solid #ccc"],

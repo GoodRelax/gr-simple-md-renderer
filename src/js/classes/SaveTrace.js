@@ -21,7 +21,7 @@ const HIDDEN_MESSAGE = "<hidden>"; // Spec: INV-109 (4).
  * Summary: A line holds the step, the result, the error's name and message, the time since the press, whether the save dialog got an id, a startIn and a file type, the browser and the build date, and no path, file name or content (the file type is its extension only).
  * Why: The log is for finding out why a save did not write (R5), so it goes to the DevTools console only: nothing is shown, sent or stored.
  * Why: A failure to make or write a line is dropped, so the log never changes the save.
- * Why: One trace is one save: it starts at the press (the permission request or
+ * Why: One trace is one save, so it starts at the press (the permission request or
  * the save dialog), and MarkdownFileAccess writes its lines.
  */
 export default class SaveTrace {

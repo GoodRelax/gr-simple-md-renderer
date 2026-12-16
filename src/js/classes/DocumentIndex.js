@@ -1,8 +1,8 @@
 // Spec: INV-77, INV-77 (2), INV-91.
-// Why: Owner rulings 2026-10-25.
+// Why: The owner ruled this behavior on 2026-10-25.
 // Why: Only the entries of the top-level blocks that changed are built again while the panel is shown, for performance (INV-77 (2)).
 // Summary: In the code view the entries come from the code outline the caller gives (setCodeOutline), level 1 and 2 entries look like h1 and h2 entries, and a refresh keeps the entries that did not change and makes only the others.
-// Why: A typing pause in a large file changes a few entries, and their lines (N2).
+// Why: A typing pause in a large file changes only a few entries, and their lines, so a refresh keeps the unchanged entries (N2).
 
 import { placeSidePanels } from "../sidePanels.js";
 import { nextFrame, cancelFrame } from "../utils.js";
@@ -175,7 +175,7 @@ export default class DocumentIndex {
     this.button.setAttribute("aria-expanded", "false");
     this.panel.replaceChildren();
     this._entries.clear();
-    this._codeItems = null; // Why: The next build makes them all.
+    this._codeItems = null; // Why: Null here so that the next build makes them all.
   }
 
   /**
@@ -260,7 +260,6 @@ export default class DocumentIndex {
   /**
    * Spec: INV-77 (2).
    * Summary: The entries of the blocks gone are removed, and those of the blocks come are put before the entries of the next block that has some; when every block is new (a full render), the list is built whole.
-   * Why: One commit builds the entries of the blocks it changed, not the whole list.
    * Why: The blocks come are taken from the last up, so the blocks after each already have their entries, and the walk to the next one with entries is short.
    * @purity non-pure
    */

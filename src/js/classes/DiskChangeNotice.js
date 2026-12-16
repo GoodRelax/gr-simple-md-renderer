@@ -30,8 +30,7 @@ export default class DiskChangeNotice {
   }
 
   /**
-   * Summary: check the current document once; the promise settles when the check has ended (for tests and callers that wait).
-   * Why: events that come while a check runs are dropped, and a result is dropped when the document or its baseline changed during the read (INV-112 (3) (5)).
+   * Summary: check the current document once; the promise settles when the check has ended (for tests and callers that wait); events that come while a check runs are dropped, and a result is dropped when the document or its baseline changed during the read (INV-112 (3) (5)).
    * Spec: INV-112.
    * @purity non-pure
    * @returns {Promise<void>}

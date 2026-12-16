@@ -25,7 +25,7 @@ function originalOf(text) {
 
 /**
  * Spec: SC-27, INV-89, INV-90.
- * Why: The class also holds the encoding chosen for Save (NE-24) and no browser types; the file handle stays with CodeEditController.
+ * Why: The class holds the encoding chosen for Save (NE-24) but no browser types, so the file handle stays with CodeEditController.
  */
 export default class CodeDocument {
   /**
@@ -175,7 +175,7 @@ export default class CodeDocument {
   /**
    * Spec: INV-90.
    * Why: The BOM is kept when the text is written in the document's own encoding; UTF-8 chosen for another encoding is written without one.
-   * Why: When unencodableLines (1-based) is not empty, bytes is empty and nothing is saved.
+   * Summary: When unencodableLines (1-based) is not empty, the method shall return empty bytes, so nothing is saved.
    * @purity semi-pure-immutable
    * @param {string} text - LF text
    * @param {string} encoding - the encoding to write

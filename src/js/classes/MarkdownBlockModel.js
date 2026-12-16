@@ -237,7 +237,7 @@ function freezeLinks(links) {
   if (links && Object.isFrozen(links)) return links; // Why: A model's own (frozen) copy needs no new copy.
   /** @type {BlockLinks} */
   const copy = {};
-  // Why: The lexer's strings may be cut from the whole body (ownString).
+  // Why: The lexer's strings may be cut from the whole body, so ownString gives each its own copy.
   for (const [label, link] of Object.entries(links || {})) {
     copy[ownString(label)] = Object.freeze({ href: ownString(link.href), title: ownString(link.title) });
   }
@@ -263,9 +263,10 @@ function sameLinks(kept, fresh) {
   return kept;
 }
 
+// Why: A model is frozen, so its body is joined once, on the first toBody(), and kept here.
 const BODIES = new WeakMap();
 
-// Why: Below this length an engine copies a substring anyway (V8: 13).
+// Why: Below this length an engine copies a substring anyway (V8: 13), so a shorter string needs no own copy.
 const SHORT_STRING = 16;
 
 /**

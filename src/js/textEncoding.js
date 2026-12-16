@@ -36,7 +36,7 @@ export function containsNul(text) {
 
 /**
  * Summary: The function shall decode strictly and return null when the bytes are not valid in the encoding.
- * Why: TextDecoder strips a BOM of its own encoding.
+ * Why: TextDecoder strips a BOM of its own encoding, so the decoded text starts without it.
  * @purity pure
  * @param {Uint8Array} bytes
  * @param {string} encoding
@@ -126,8 +126,8 @@ function decodeOne(decoder, seq) {
 /**
  * Summary: The function shall build the reverse table by decoding every byte sequence in ascending order and keeping the first one per code point, plus the WHATWG encoder's own rules (U+00A5 -> 0x5C, U+203E -> 0x7E, U+2212 as U+FF0D).
  * Why: Shift_JIS skips the leads 0xED-0xEF (NEC-selected IBM extensions, pointers
- * 8272-8835), which the WHATWG encoder does not write.
- * Why: EUC-JP has no 3-byte 0x8F sequences (JIS X 0212), which it does not write either.
+ * 8272-8835), because the WHATWG encoder does not write them.
+ * Why: EUC-JP has no 3-byte 0x8F sequences (JIS X 0212), because the WHATWG encoder does not write them either.
  * @purity pure
  * @param {"shift_jis"|"euc-jp"} encoding
  * @returns {Map<number, number>}
@@ -162,7 +162,7 @@ export function buildReverseTable(encoding) {
 }
 
 /**
- * Why: The table is built on the first call and kept in the module (about 7,000 entries each).
+ * Why: The table is built on the first call and kept in the module, so its entries (about 7,000 each) are not built again.
  * @purity non-pure
  * @param {"shift_jis"|"euc-jp"} encoding
  * @returns {Map<number, number>}
@@ -264,8 +264,7 @@ function encodeUtf16(text, littleEndian, bom) {
 }
 
 /**
- * Summary: The function shall encode final text (line endings applied), add the BOM for utf-8 and utf-16* only, and return no bytes plus the 1-based unencodableLines when a line holds a character the encoding cannot write.
- * Why: The line numbers are those of the LF text the endings were applied to, and the caller does not save when bytes is empty.
+ * Summary: The function shall encode final text (line endings applied), add the BOM for utf-8 and utf-16* only, and return no bytes plus the 1-based unencodableLines when a line holds a character the encoding cannot write; the line numbers are those of the LF text the endings were applied to, and the caller does not save when bytes is empty.
  * Why: The reverse table of Shift_JIS / EUC-JP is built once and kept in the module; the result depends on the arguments only.
  * @purity semi-pure-immutable
  * @param {string} text
@@ -377,7 +376,7 @@ export function applyLineEndings(lfText, mode, original) {
   while (suffix < limit - prefix && lines[lines.length - 1 - suffix] === old[old.length - 1 - suffix]) suffix++;
 
   const parts = [];
-  const shift = old.length - lines.length; // Why: In the suffix, old index = new index + shift.
+  const shift = old.length - lines.length; // Why: The suffix lines are the same from the end, so there old index = new index + shift.
   for (let i = 0; i < lines.length; i++) {
     parts.push(lines[i]);
     if (i === lines.length - 1) break;

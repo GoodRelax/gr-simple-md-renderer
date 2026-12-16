@@ -1,5 +1,5 @@
 // Spec: SC-16, FS-10, CON-03.
-// Why: The help holds an English and a Japanese body (.help-body[lang]), and the buttons ([data-help-lang]) choose which one is shown.
+// Summary: The help holds an English and a Japanese body (.help-body[lang]), and the buttons ([data-help-lang]) choose which one is shown.
 // Why: The first language follows the browser's language, and the choice is kept in this object only (memory), never stored, so a reload starts over.
 
 /** @type {("en"|"ja")[]} */

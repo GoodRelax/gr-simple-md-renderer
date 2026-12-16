@@ -26,17 +26,17 @@ export function inferIndentUnit(text, fallback = "    ") {
   let tabLines = 0;
   let spaceLines = 0;
   const increases = new Map(INDENT_SIZES.map((n) => [n, 0]));
-  let previous = -1; // Why: It holds the leading spaces of the previous non-blank space-indented (or flat) line.
+  let previous = -1; // Summary: It holds the leading spaces of the previous non-blank space-indented (or flat) line.
   for (const line of lines) {
     const run = blankRunLength(line, 0);
-    if (run === line.length) continue; // Why: A blank line counts for nothing.
+    if (run === line.length) continue;
     if (line[0] === "\t") {
       tabLines++;
       previous = -1;
       continue;
     }
     if (run > 0) spaceLines++;
-    const spaces = line[run - 1] === "\t" ? -1 : run; // Why: A mix of spaces then a tab is not counted.
+    const spaces = line[run - 1] === "\t" ? -1 : run; // Summary: A mix of spaces then a tab is not counted.
     if (previous >= 0 && spaces > previous && increases.has(spaces - previous)) {
       increases.set(
         spaces - previous,

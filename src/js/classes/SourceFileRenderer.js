@@ -1,6 +1,7 @@
 import { EXT_TO_HLJS, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.js";
 import { escapeHtml, formatDateTime, applyTheme, showToast } from "../utils.js";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /**
  * Summary: The language comes from the extension, or from the whole name for Dockerfile and the like.
@@ -14,9 +15,9 @@ export function languageOfFileName(fileName) {
 }
 
 /**
- * Why: WebKit takes time growing with the square of the number of lines to
- * remove CSS-counter lines from the first down (a 1 MB file: about 40 s), while
- * from the last up it is linear (M1).
+ * Why: The lines are removed from the last up, because WebKit takes time growing with the
+ * square of the number of lines to remove CSS-counter lines from the first down
+ * (a 1 MB file: about 40 s), while from the last up it is linear (M1).
  * @purity non-pure
  * @param {HTMLElement} previewEl
  */
@@ -191,7 +192,6 @@ export default class SourceFileRenderer {
    */
   recolor() {
     // Spec: SC-27.
-    // Why: The view is drawn again, colored, when edit mode ends.
     if (!this._shown || !this._hljs || !this._previewEl.querySelector("#codeViewBody")) return null;
     const { text, file } = this._shown;
     const scrollTop = window.scrollY;
@@ -318,7 +318,7 @@ export default class SourceFileRenderer {
       const hljs = await Promise.race([this._loadHljs(), limit]);
       if (hljs) this._hljs = hljs;
     } catch (error) {
-      console.error("highlight.js could not be loaded:", error);
+      console.error("highlight.js could not be loaded:", errorNameForLog(error));
     } finally {
       this._hljsWaits--;
       clearTimeout(timer);

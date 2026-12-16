@@ -750,6 +750,24 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect([ctrl.canUndo(), ctrl.undo(), textarea().value, ctrl.isDirty()]).toEqual([true, true, "a\n", true]);
   });
 
+  it("AT-CEC-63 INV-88, R3 Time (RVF-56): without a clock given, the Undo steps are timed by performance.now, not by the wall clock", async () => {
+    preview = document.createElement("div");
+    document.body.append(preview);
+    Object.assign(host, { codeEditModeChanged: vi.fn(), showCodeText: vi.fn(), codeTextChanged: vi.fn(), codeTextSettled: vi.fn() });
+    let mono = 0;
+    const monoClock = vi.spyOn(performance, "now").mockImplementation(() => mono);
+    const wallClock = vi.spyOn(Date, "now").mockReturnValue(0); // Why: A wall clock that stands still would join the two records into one step.
+    ctrl = new CodeEditController(access, dialog, host, { createEditor: (h) => new CodeEditor(preview, h), highlight: () => null });
+    await open(utf8("a\n"));
+    ctrl.toggleEdit();
+    type("ab\n");
+    mono += CONFIG.codeEdit.undoPauseMs;
+    type("abc\n");
+    expect([ctrl.undo(), textarea().value]).toEqual([true, "ab\n"]);
+    monoClock.mockRestore();
+    wallClock.mockRestore();
+  });
+
   it("AT-CEC-34 the language follows the file name (EXT_TO_HLJS); none: plaintext", async () => {
     withEditor();
     expect(ctrl.language()).toBe("plaintext");

@@ -23,17 +23,17 @@ export const PACKAGE_OVERRIDES = {
     published: "(MPL-2.0 OR Apache-2.0)",
     license: "Apache-2.0",
     note: "Apache-2.0 chosen from (MPL-2.0 OR Apache-2.0)",
-    // Why: LICENSE is the Apache-2.0 text; the copyright line is in the dist header.
+    // Why: LICENSE is the Apache-2.0 text, so the copyright line is taken from the dist header.
     addTexts: [{ file: "dist/purify.es.mjs", legal: "@license DOMPurify" }],
   },
   fastdom: {
     published: "MIT",
-    // Why: There is no license file; the README's License section holds the MIT text.
+    // Why: There is no license file, so the README's License section is the source of the MIT text.
     texts: [{ file: "README.md", from: "(The MIT License)" }],
   },
   khroma: {
     published: null,
-    // Why: package.json has no license field; the license file is the MIT text.
+    // Why: package.json has no license field, so the license is set here; the license file is the MIT text.
     license: "MIT",
   },
   rolldown: {
@@ -87,7 +87,7 @@ const BABEL_DESTRUCTURE = "Invalid attempt to destructure non-iterable";
  * Why: For code found through pnpm path comments, `versions` must be the version(s) they name, so it is left out only when the version is not known.
  */
 export const EMBEDDED = [
-  // Why: @mermaid-js/parser bundles its devDependencies with esbuild.
+  // Why: @mermaid-js/parser bundles its devDependencies with esbuild, so they are listed as embedded.
   { name: "langium", versions: ["4.2.1"], license: "MIT", in: [{ host: PARSER, paths: ["langium"] }], texts: [{ saved: "langium-4.2.1/LICENSE" }] },
   { name: "chevrotain", versions: ["11.1.2"], license: "Apache-2.0", in: [{ host: PARSER, paths: ["chevrotain"] }], texts: [{ saved: "chevrotain-11.1.2/LICENSE.txt" }] },
   { name: "@chevrotain/gast", versions: ["11.1.2"], license: "Apache-2.0", in: [{ host: PARSER, paths: ["@chevrotain/gast"] }], texts: [{ saved: "chevrotain-gast-11.1.2/LICENSE.txt" }] },
@@ -128,12 +128,12 @@ export const EMBEDDED = [
     versions: ["4.17.23", "4.18.1"],
     license: "MIT",
     in: [{ host: PARSER, paths: ["lodash-es"], legal: ["Bundled license information:"] }],
-    // Why: The LICENSE of 4.17.23 and 4.18.1 is the same file (byte for byte).
+    // Why: The LICENSE of 4.17.23 and 4.18.1 is the same file (byte for byte), so one text serves both versions.
     texts: [{ file: "lodash-es/LICENSE" }],
   },
-  // Why: mermaid bundles js-yaml with esbuild.
+  // Why: mermaid bundles js-yaml with esbuild, so it is listed as embedded.
   { name: "js-yaml", versions: ["4.3.0"], license: "MIT", in: [{ host: "mermaid", paths: ["js-yaml"] }], texts: [{ saved: "js-yaml-4.3.0/LICENSE" }] },
-  // Why: plantuml-encoder is a browserify bundle that includes pako's deflate.
+  // Why: plantuml-encoder is a browserify bundle that includes pako's deflate, so pako is listed as embedded.
   {
     name: "pako",
     versions: ["1.0.10"],
@@ -156,7 +156,7 @@ export const EMBEDDED = [
   { name: "points-on-curve", versions: ["0.2.0"], license: "MIT", in: [{ host: "roughjs", declared: ["points-on-curve"] }], texts: [{ file: "points-on-curve/LICENSE" }] },
   { name: "points-on-path", versions: ["0.2.1"], license: "MIT", in: [{ host: "roughjs", declared: ["points-on-path"] }], texts: [{ file: "points-on-path/LICENSE" }] },
   { name: "hachure-fill", versions: ["0.5.2"], license: "MIT", in: [{ host: "roughjs", declared: ["hachure-fill"] }], texts: [{ file: "hachure-fill/LICENSE" }] },
-  // Why: cytoscape's rollup bundle includes these.
+  // Why: cytoscape's rollup bundle includes these, so they are listed as embedded.
   { name: "lodash (debounce and others)", license: "MIT", in: [{ host: "cytoscape", contains: ["__lodash_hash_undefined__"] }], texts: [{ file: "lodash-es/LICENSE" }] },
   // Why: heap's LICENSE has no copyright line, so it is shown as published.
   { name: "heap", versions: ["0.2.7"], license: "MIT", in: [{ host: "cytoscape", contains: ["nlargest = function(array, n, cmp)"] }], texts: [{ saved: "heap-0.2.7/LICENSE" }] },
@@ -194,7 +194,7 @@ export const EMBEDDED = [
     in: [{ host: "cytoscape", contains: ["@module glMatrix"] }],
     texts: [{ saved: "gl-matrix-3.4.4/LICENSE.md" }],
   },
-  // Why: @upsetjs/venn.js's rollup bundle carries fmin 0.0.4 (its devDependency,
+  // Why: @upsetjs/venn.js's rollup bundle carries fmin 0.0.4, so it is listed as embedded (its devDependency,
   // with a yarn patch of venn.js's own).
   {
     name: "fmin",
@@ -242,10 +242,9 @@ export const EMBEDDED = [
   {
     name: "@rollup/plugin-commonjs helpers",
     license: "MIT",
-    // Why: In mermaid they come with its bundled js-yaml dist (built with
-    // @rollup/plugin-commonjs 29.0.3) and cytoscape's devDependency is ^28.0.2;
-    // the exact version is not known (spec A.2), and the two LICENSE files are
-    // the same bytes.
+    // Why: The exact version is not known (spec A.2), because in mermaid they come with its bundled
+    // js-yaml dist (built with @rollup/plugin-commonjs 29.0.3) and cytoscape's devDependency is ^28.0.2;
+    // the two LICENSE files are the same bytes.
     in: ["cytoscape", "mermaid"].map((host) => ({ host, contains: ["getDefaultExportFromCjs"] })),
     texts: [{ saved: "rollup-plugin-commonjs-28.0.9/LICENSE" }, { saved: "rollup-plugin-commonjs-29.0.3/LICENSE" }],
   },
@@ -342,7 +341,7 @@ export const DIST_RECORDS = {
   "cytoscape-cose-bilkent@4.1.0": ["webpack runtime"],
   "cytoscape-fcose@2.2.0": ["Babel helpers", "webpack runtime"],
   "dayjs@1.11.21": [],
-  "dompurify@3.4.16": ["Babel helpers"],
+  "dompurify@3.5.1": ["Babel helpers"],
   "es-toolkit@1.49.0": [],
   "fastdom@1.0.12": [],
   "highlight.js@11.12.0": [],

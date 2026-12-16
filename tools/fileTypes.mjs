@@ -1,5 +1,5 @@
 // Spec: 5.4, INV-102.
-// Why: Owner rulings AQ1, AQ5, AQ9 and AQ12 set the file types GRSMD opens.
+// Why: The owner ruled (AQ1, AQ5, AQ9, AQ12) which file types GRSMD opens, so the source lists exactly those.
 // Summary: This file shall make every output from one source, spec/data/file-types.json (one row per entry, in the order written), in one step and never from an output: (1) the table in spec 5.4 between BEGIN_MARKER and END_MARKER, and (2) src/js/fileTypes.js, the constant the app reads (config.js); it needs no dependencies and no network.
 // Why: The tests need no fixture, because they read src/js/fileTypes.js, which (2) keeps equal to the source.
 //
@@ -138,7 +138,7 @@ export function specTableOf(rows) {
     JA.header,
     "| --- | --- | --- | --- | --- |",
     ...rows.map((r) => `| ${r.id} | ${kind(r.match)} | \`${r.match}\` | ${JA[r.open]} | ${hljs(r.hljs)} |`),
-    "", // Why: A blank line ends the table before the end marker.
+    "", // Why: A blank line ends the table, so the table does not run into the end marker.
   ].join("\n");
 }
 
@@ -160,7 +160,7 @@ export function specWithTable(specText, table) {
 }
 
 /**
- * Why: A checkout with core.autocrlf has CRLF files, and the check compares bytes.
+ * Why: A checkout with core.autocrlf has CRLF files and the check compares bytes, so the output takes the line ending of the current file.
  * @param {string} text - LF line endings
  * @param {string|null} current - the file now, or null
  * @returns {string}

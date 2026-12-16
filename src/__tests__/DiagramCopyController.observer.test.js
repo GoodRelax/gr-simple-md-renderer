@@ -109,3 +109,46 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
     delete navigator.clipboard;
   });
 });
+
+describe("AT-DCC-03 R3 Resource Lifecycle (RVF-55): the blob URL of Copy PNG is freed when the image fails to load", () => {
+  it("revokeObjectURL runs for the URL it made, the button says the copy failed, and the console line has no message (CON-03)", async () => {
+    const ctrl = setup(0);
+    const made = [];
+    const freed = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      made.push(`blob:test/${made.length}`);
+      return made.at(-1);
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => freed.push(url));
+    vi.stubGlobal("Image", class {
+      set src(_url) {
+        setTimeout(() => this.onerror(new Error("the image did not load: secret text")), 0);
+      }
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const m = document.createElement("div");
+    m.className = "mermaid";
+    m.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><text>secret text</text></svg>';
+    preview.append(m);
+    const btn = document.createElement("button");
+    await ctrl.copyAsPng(m, btn);
+    expect(made).toHaveLength(1);
+    expect(freed).toEqual(made);
+    expect(btn.textContent).toBe(CONFIG.messages.diagram.copyFailed);
+    expect(logged).toHaveBeenCalledWith("PNG copy failed:", "Error");
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("AT-DCC-04 R3 Resource Lifecycle (RVF-55): dispose() disconnects the observer", () => {
+  it("a container added after dispose() gets no bar", async () => {
+    const ctrl = setup(0);
+    await tick();
+    ctrl.dispose();
+    const m = document.createElement("div");
+    m.className = "mermaid";
+    preview.appendChild(m);
+    await tick();
+    expect(hasBar(m)).toBe(false);
+  });
+});

@@ -58,7 +58,7 @@ export const CONFIG = {
     stabilityTimeout: 1000,
     stabilityDebounce: 50,
     // Spec: 5.8.1.
-    // Why: highlight.js has language patterns that are quadratic in a long block.
+    // Why: highlight.js has language patterns that are quadratic in a long block, so a long block is not highlighted.
     // Summary: A block without a language is detected from its first highlightDetectChars characters, and a block longer than highlightMaxChars is not highlighted (plain text).
     highlightDetectChars: 3072,
     highlightMaxChars: 20480,
@@ -82,9 +82,7 @@ export const CONFIG = {
     activationThresholdPx: 5,
   },
   // Spec: INV-11, INV-18, 5.4.
-  // Summary: The extensions that open in the Markdown preview come from FILE_TYPES.
   fileDrop: {
-    markdownExtensions: FILE_TYPES.filter((t) => t.open === "markdown").map((t) => t.match),
     maxBytes: 5 * 1024 * 1024,
     messages: {
       tooLarge: "This file is too big. The limit is 5 MB.",
@@ -119,7 +117,7 @@ export const CONFIG = {
     },
     externalImage: {
       // Spec: CON-12, INV-19.
-      // Why: The question is one fixed sentence, and the hosts are on the placeholders.
+      // Why: The question is one fixed sentence, so the hosts appear only on the placeholders.
       consent: "Is it OK to get images from other sites?",
       /** @param {string|undefined} alt @param {string} hosts */
       placeholder: (alt, hosts) =>
@@ -167,7 +165,7 @@ export const CONFIG = {
       parseError: (message) => `Couldn't read this Markdown: ${message}`, // Summary: The text shows when marked threw.
     },
     // Spec: FS-16, 5.10.
-    // Why: The four steps are padded to the same length.
+    // Why: The four steps are padded to the same length, so the lines end at the same column.
     startScreen:
       "Get started:\n\n" +
       "  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n" +
@@ -188,7 +186,7 @@ export const CONFIG = {
       lineEndings: { "\r\n": "CRLF", "\n": "LF", "\r": "CR", keep: "Mixed (kept)" },
     },
     // Spec: SC-27, INV-89, INV-90.
-    // Why: The fixed labels are in index.html.
+    // Why: The fixed labels are in index.html, so they are not repeated here.
     codeEdit: {
       encodingNames: { "utf-8": "UTF-8", shift_jis: "Shift_JIS", "euc-jp": "EUC-JP", "utf-16le": "UTF-16LE", "utf-16be": "UTF-16BE" },
       /** @param {boolean} has */
@@ -202,18 +200,18 @@ export const CONFIG = {
       // Why: A lone surrogate is one that no UTF encoding can write, and NE-31 asks for the others.
       /** @param {string} name @param {string|number} lines */
       unencodable: (name, lines) => `Not saved: ${name} can't write lines ${lines}. Change them.`,
-      // Why: NE-31.
+      // Why: The owner ruled so (NE-31).
       /** @param {string} name @param {string|number} lines */
       unencodableAsk: (name, lines) => `${name} can't write some characters (lines ${lines}). Save in UTF-8?`,
       saveInUtf8: "Save in UTF-8",
-      // Why: NE-32.
+      // Why: The owner ruled so (NE-32).
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.",
       // Spec: INV-86 (2). Summary: edit mode shows a text over CONFIG.codeEdit.highlightMaxChars with no colors (kb: that limit / 1024).
       /** @param {number} kb */
       colorsOff: (kb) => `Colors are off while editing text over ${kb} KB.`,
       /** @param {string} ext */
-      fileType: (ext) => `${ext} file`, // Why: NE-8 names the file type in the save dialog.
-      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // Why: NE-30.
+      fileType: (ext) => `${ext} file`, // Why: The save dialog names the file type (NE-8), so the label is built from the extension.
+      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // Why: The owner ruled so (NE-30).
       editorLabel: "Code editor", // Spec: INV-85.
       // Spec: INV-92.
       foldJsonOnly: "Folding works on JSON files.",
@@ -281,7 +279,7 @@ export const CONFIG = {
       plantumlRenderButton: "Render",
       hiddenLinkDefinition: "Hidden link address",
       hiddenHtml: "Hidden HTML",
-      tableTab: "Markdown", // Why: 7.1.
+      tableTab: "Markdown", // Summary: The label of a table block's tab (7.1).
       saveFileType: "Markdown",
       tableSourceTab: "Edit the table as Markdown",
       tableNotCellEditable: "Can't edit by cell. Opened as Markdown.",
@@ -300,8 +298,8 @@ export const CONFIG = {
       statusSaved: (name) => `${name} - saved`,
     },
     // Spec: INV-105.
-    // Why: owner rulings PL-19 to PL-21.
-    // Why: With a path, the launcher opened the file and [Save] puts its full path on the clipboard.
+    // Why: The owner ruled so (PL-19 to PL-21).
+    // Why: With a path, the launcher opened the file, so [Save] puts its full path on the clipboard.
     // Why: In Download, the browser cannot write a chosen file (Firefox), so a save downloads it and asks where only when the browser is set to ask.
     saveButton: {
       /** @param {string} mod */
@@ -362,12 +360,12 @@ export const CONFIG = {
       colorBlue: "Text color: Blue",
       colorGreen: "Text color: Green",
       colorNone: "Remove text color",
-      linkPaste: "Paste copied link", // Why: R5.
+      linkPaste: "Paste copied link", // Why: Review R5 chose this label.
       linkRemove: "Remove link",
       alignLeft: "Align left",
       alignCenter: "Align center",
       alignRight: "Align right",
-      alignNone: "Remove alignment", // Why: R6.
+      alignNone: "Remove alignment", // Why: Review R6 decided this label, so it is fixed here.
       inlineMath: "Insert inline math: Euler's number (Napier's constant)", // Why: owner ruling 2026-10-25.
       mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger",
     },
@@ -386,7 +384,7 @@ export const CONFIG = {
     reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
     reloadNoFileMsg: "No file to reload. Drop a file first.",
     highlightWaitMs: 3000, // Spec: INV-81 (3).
-    // Why: The code view waits this long for highlight.js, then shows the code plain.
+    // Summary: The code view shall wait this long for highlight.js, then show the code plain.
   },
   // Spec: SC-27.
   codeEdit: {
@@ -395,14 +393,13 @@ export const CONFIG = {
     // Why: A longer text is plain while editing; measured on 2026-10-29: the recolor when typing stops, measured back to back in WebKit, takes about 43 ms (JS) and 90 ms to the next frame at 48 KB, and at 96 KB it took 83 to 186 ms (JS), over 100 ms.
     highlightMaxChars: 48 * 1024,
     // Spec: INV-86 (b), 5.19.12.
-    // Why: BI-26: the lines an edit touched, up to this many characters in all, are colored in the key's own handler.
-    // Why: In longer lines the characters, line feeds too, go into their colored text (no highlight.js), and the pause colors them.
+    // Summary: BI-26: the lines an edit touched, up to this many characters in all, are colored in the key's own handler, and in longer lines the characters, line feeds too, go into their colored text (no highlight.js) and the pause colors them.
     typedColorMaxChars: 2 * 1024,
     // Spec: INV-86 (e).
     longLineChars: 256,
-    lineChunkChars: 512, // Why: about 60 boxes in 30 KB; a text node of 30 KB takes WebKit 885 ms a frame
-    chunkMarginXPx: 1500, // Why: a scroll finds chunks this near the screen already colored
-    chunkMarginYPx: 200, // Why: a screen of 300-character lines then holds 924 ranges (measured); more slows WebKit
+    lineChunkChars: 512, // Why: Chunks of this size give about 60 boxes in 30 KB, since one text node of 30 KB takes WebKit 885 ms a frame.
+    chunkMarginXPx: 1500, // Why: Chunks this near the screen are already colored, so a scroll finds them colored.
+    chunkMarginYPx: 200, // Why: A screen of 300-character lines then holds 924 ranges (measured), and more ranges slow WebKit, so the margin stays small.
     // Spec: INV-86 (e).
     // Why: charWidthStepPx is exact in 32-bit floats up to 1,048,576 px, so the sum loses nothing
     snapLineChars: 3000,
@@ -418,7 +415,7 @@ export const CONFIG = {
     sampleLines: 5, // Spec: INV-89.
     maxListedLines: 10, // Spec: INV-90.
     downloadMimeType: "application/octet-stream", // Spec: INV-90.
-    slowEditBytes: 200 * 1024, // Why: NE-32.
+    slowEditBytes: 200 * 1024, // Why: The owner ruled so (NE-32).
   },
   // Spec: INV-113, INV-114. The spelling checker. Nothing is stored.
   spell: {
@@ -433,7 +430,7 @@ export const CONFIG = {
     paletteDoubleTapMs: 500, // Spec: INV-68.
     // Why: A mouse uses the OS double-click time, so this is the maximum time between the presses of a touch / pen double tap on the grip.
     // Spec: INV-66.
-    // Why: The light value is written in the source.
+    // Summary: Each text color holds a light and a dark hex value, and the light value is written in the source.
     textColors: {
       red: { light: "#CF222E", dark: "#F85149" },
       blue: { light: "#0550AE", dark: "#58A6FF" },
@@ -509,18 +506,12 @@ export const CONFIG = {
         "```mermaid\nclassDiagram\n    class Animal {\n        +String name\n        +move() void\n    }\n    class Dog {\n        +bark() void\n    }\n    class Owner {\n        +String name\n    }\n    Animal <|-- Dog : inherits\n    Owner \"1\" --> \"*\" Dog : owns\n```",
     },
   },
-  // Summary: The editor background colors per view mode and theme are driven by CSS through the body class.
-  editorColors: {
-    markdown: { light: "#FFF8F0", dark: "#2D2520" },
-    code:     { light: "#F0F4FF", dark: "#1A1E2E" },
-  },
-  // Summary: The keyboard hint text per view mode.
   keyHints: {
     markdown: "[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;",
     code:     "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);",
     // Spec: INV-92.
     // Why: The owner ruled so (NE-23).
-    // Why: On a Mac the fold keys are Option+Left / Right.
+    // Why: On a Mac the fold keys are Option+Left / Right, so this Apple text names them.
     codeApple: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);",
   },
 };

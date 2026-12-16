@@ -91,7 +91,7 @@ export function showActionToast(msg, actionLabel, onAction, durationMs) {
 
 /**
  * Spec: INV-108 (4).
- * Why: A press inside a toast with a button is no press outside an open block
+ * Why: A press inside a toast with a button is no press outside, so it must not close an open block
  * editor or a block range.
  * @param {Node|null} node
  * @returns {boolean}
@@ -269,7 +269,7 @@ export function isTypingTarget(el) {
 /**
  * Spec: INV-29, INV-68, INV-74 (2).
  * Why: Every tap versus drag (opening a block, the palette's grip, the release
- * of a block range drag, the diagram pan) uses this one rule; each caller
+ * of a block range drag, the diagram pan) uses this one rule, so the rule is in one place; each caller
  * decides whether a move that went past and came back still counts.
  * @purity pure
  * @param {{x: number, y: number}} from - where the press started

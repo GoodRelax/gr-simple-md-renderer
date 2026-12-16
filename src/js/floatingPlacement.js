@@ -1,7 +1,6 @@
 // Spec: INV-74 (2).
-// Why: Owner rulings D10 and U4 put a small floating element right under the line, or above it when there is
+// Why: The owner ruled (D10, U4) that a small floating element goes right under the line, or above it when there is
 // no room under it, and always inside the viewport by a margin, also when the line itself is out of view.
-// Why: It is a pure module that imports nothing and reads no global state.
 
 /**
  * @purity pure

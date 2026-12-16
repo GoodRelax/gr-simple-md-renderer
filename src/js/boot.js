@@ -1,7 +1,7 @@
 // Spec: INV-81 (4), INV-104.
 // Why: The build makes an IIFE of src/js/bootScript.js and puts it right after the markup as a classic
 // script, so it runs while the rest of the file is still arriving.
-// Why: It defines the one global the core and the on-demand libraries share, window.__grsmdBoot, with
+// Summary: The script defines the one global the core and the on-demand libraries share, window.__grsmdBoot, with
 // arrive(name, data) (the script after a library's data block; data is that block, kept by reference),
 // provide(name, lib) (a library's own script), shared (what the core lends the libraries, DOMPurify for
 // mermaid) and takeEarlyInput() (the core takes the last drop or paste made before it ran).
@@ -41,7 +41,6 @@ import { DATA_ID_PREFIX } from "./libraryNames.js";
  */
 
 /**
- * Why: The note that calls arrive() comes right after the block in the file.
  * @purity semi-pure-immutable
  * @param {Element|null} data
  * @param {string} name
@@ -101,7 +100,6 @@ export function installBoot(win) {
       boot.provided.set(name, library);
     },
     /**
-     * Why: When the core runs, the listeners here go and the last input is handed over.
      * @returns {EarlyInput|null}
      * @purity non-pure
      */
@@ -173,6 +171,5 @@ function takeLaunchBlock(win, boot) {
     return;
   }
   // Spec: INV-105.
-  // Why: The full path goes with the file for [Save], and is null when unknown.
   boot.early = { kind: "drop", file: new win.File([launched.bytes], launched.name), handlePromise: null, launchPath: launched.path };
 }

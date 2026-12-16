@@ -559,7 +559,7 @@ export default class EditPalette {
     // Spec: INV-32, PRT-U16.
     // Why: The text can change the size of the shown palette (an empty document
     // gets its status right after show), and the bottom-right corner keeps its margin.
-    // Why: The check runs in the next frame, when the layout is done anyway:
+    // Why: The check runs in the next frame, when the layout is done anyway, because
     // reading it here, inside a commit, forced a layout of the whole preview.
     /** @purity non-pure */
     this._cornerFrame = nextFrame(() => {
@@ -604,7 +604,7 @@ export default class EditPalette {
   }
 
   /**
-   * Why: NE-2: The button is made once and put in the palette by setMode("code").
+   * Summary: The button is made once and put in the palette by setMode("code") (NE-2).
    * @purity non-pure
    * @param {{id: string, command: string, label: string, icon: string, stateKey: string|null}} item
    * @returns {HTMLButtonElement}
@@ -669,7 +669,7 @@ export default class EditPalette {
     this._currentPaletteDisplayState = next.to;
     this._root.hidden = next.to === HIDDEN;
     for (const action of next.actions) this._runDisplayAction(action, { from, to: next.to, input });
-    // Why: After the move the host may set the button states (5.15.5) of the popover.
+    // Spec: 5.15.5.
     const opened = this._popoverKeyOf(next.to);
     if (opened && opened !== this._popoverKeyOf(from)) this.host.onPopoverOpened?.(opened);
   }
@@ -760,7 +760,7 @@ export default class EditPalette {
         try {
           this._gesture?.el.releasePointerCapture?.(this._gesture.pointerId);
         } catch {
-          // Why: The pointer is already released.
+          // Why: The pointer is already released, so there is nothing to release.
         }
         break;
       case "releaseListeners":
@@ -952,7 +952,7 @@ export default class EditPalette {
    * Spec: INV-53.
    * Why: Esc closes the popover only and goes no further: not to the editor,
    * the cell or the document shortcuts.
-   * Why: Not during IME composition, where Esc cancels the conversion.
+   * Why: Esc is left alone during IME composition, because it cancels the conversion there.
    * @purity non-pure
    * @param {KeyboardEvent} e
    */

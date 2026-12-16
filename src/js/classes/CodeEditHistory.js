@@ -65,8 +65,7 @@ export function textChange(before, after) {
 
 /**
  * Spec: INV-88 (3).
- * Summary: The class is the undo and redo history of the code editor (NE-7, NE-18, NE-26), its own, not the browser's.
- * Why: A typing step lasts until typing pauses for pauseMs or the caret moves; each whole operation (replace, replace all, indent, fold) is one step; at most `limit` steps are kept (the oldest dropped); a new record clears Redo; Undo puts back the text and the selection of the moment the step began, Redo the selection after it.
+ * Summary: The class is the undo and redo history of the code editor (NE-7, NE-18, NE-26), its own, not the browser's: a typing step lasts until typing pauses for pauseMs or the caret moves; each whole operation (replace, replace all, indent, fold) is one step; at most `limit` steps are kept (the oldest dropped); a new record clears Redo; Undo puts back the text and the selection of the moment the step began, Redo the selection after it.
  * Why: A key costs no work on the whole text (G10, M1): a typing record keeps the text given (no comparison), and a typing step that ends keeps its texts until settle() (the typing pause) turns it into the changed part (textChange) and drops it when nothing changed; until then canUndo() is true for a step that may have changed nothing, and settle() makes it exact.
  * Why: A key does not read the selection either (WebKit takes time growing with the text for it), so a typing record may leave it unknown (null), and it is read through readSelectionWith's reader when a step needs it.
  */
@@ -148,9 +147,8 @@ export default class CodeEditHistory {
    */
   recordTyping(text, selStart, selEnd, before = null) {
     const now = this._now();
-    // Why: The step the pause ended closes with the selection before this input.
     if (this._open && now - this._open.lastTime >= this._pauseMs) this._closeOpen(before);
-    // Why: The limit is applied when the step closes (every undo closes it first).
+    // Summary: The limit shall be applied when the step closes (every undo closes it first).
     if (!this._open) this._open = { beforeText: this._text, beforeSel: before ?? this._selection(), lastTime: now, changed: null };
     this._open.lastTime = now;
     this._open.changed = null;

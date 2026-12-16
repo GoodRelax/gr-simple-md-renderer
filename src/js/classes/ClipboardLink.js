@@ -98,7 +98,7 @@ export default class ClipboardLink {
         return null;
       }
     } catch {
-      return null; // Why: A refused (NotAllowedError) or failed read is not asked again.
+      return null; // Summary: A refused (NotAllowedError) or failed read is not asked again.
     }
     if (!ClipboardLink.isLinkableUrl(plainText, schemes, maxLength)) return null;
     const url = /** @type {string} */ (plainText).trim();

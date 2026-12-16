@@ -215,7 +215,7 @@ export default class BlockCaretMap {
 
   /**
    * Summary: The method shall lay out a hidden copy of a textarea's text box (style) holding the parts of before, a mark (one character, or a zero-width one for a place), then after, and return where the mark is from the copy's top, the top of the first line and the height of one line.
-   * Why: With "x" before and "x\nx" after the mark, the two lines of the tail give the line height.
+   * Why: The copy holds "x" before and "x\nx" after the mark, so the two lines of the tail give the line height.
    * @purity non-pure
    * @param {CSSStyleDeclaration} style
    * @param {string[]} before
@@ -286,7 +286,7 @@ export default class BlockCaretMap {
     const range = document.createRange();
     range.setStart(node, index);
     range.setEnd(node, index + 1);
-    if (typeof range.getClientRects !== "function") return null; // Why: jsdom has no layout.
+    if (typeof range.getClientRects !== "function") return null; // Why: jsdom has no layout, so there is nothing to measure.
     const rects = range.getClientRects();
     if (rects.length === 0) return null;
     return rects[0].top - element.getBoundingClientRect().top;

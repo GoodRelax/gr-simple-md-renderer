@@ -168,7 +168,8 @@ export default class TableCellEditor {
     /** @type {{raw: string, table: TableData|null}|null} */
     this._parsed = null; // Summary: Holds { raw, table }, the session's table as data.
     this._composing = false;
-    // Why: The open cell gets its own spellcheck value (or none) back when it closes (CON-17).
+    // Spec: CON-17.
+    // Why: The open cell's own spellcheck value (or none) is kept, so the cell gets it back when it closes.
     /** @type {string|null} */
     this._savedSpellcheck = null;
     this.editGeneration = 0; // Spec: INV-69.
@@ -493,7 +494,7 @@ export default class TableCellEditor {
   /**
    * Spec: INV-65, INV-47, INV-51.
    * Summary: The method shall change only the changed rows or cells of the held table element, taking new elements from marked + DOMPurify (blockHtml of a small table with the same alignment) through the image gate and moving the contents of the cells that stay as they are, and return false when the change is not one of these.
-   * Why: A big table is not drawn again; on false the whole table is drawn again.
+   * Why: Patching avoids drawing a big table again, so only on false is the whole table drawn again.
    * @purity non-pure
    * @param {HTMLTableElement} table
    * @param {TableOperation} op
@@ -728,7 +729,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Why: A URL text taken off stays text, also when the cell is written again from its DOM.
+   * Summary: The method shall remove the link of the selection and keep a URL text taken off as text, also when the cell is written again from its DOM.
    * @purity non-pure
    * @returns {boolean} true when it changed
    */
@@ -950,7 +951,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Why: A cell has no line of its own.
+   * Summary: The method shall return the runs of the open cell, which has no line of its own.
    * @purity semi-pure-mutable
    * @returns {InlineRun[]}
    */
@@ -1481,7 +1482,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Why: marked writes the href URI-encoded.
+   * Why: marked writes the href URI-encoded, so the attribute is compared with the encoded href too.
    * @purity pure
    * @param {string|null} attribute
    * @param {string} href

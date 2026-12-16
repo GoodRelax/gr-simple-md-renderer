@@ -111,9 +111,8 @@ function isRightFlanking(before, after) {
 /**
  * Spec: 5.14.14, INV-66, INV-67, INV-72 (a), INV-72 (d), INV-67 (1), INV-67 (2).
  * Why: The class is pure, with no DOM and no CONFIG, so the palette colors come in as an argument.
- * Summary: A run is one character, one code span, one line break, or one piece kept as written (an "atom": inline HTML, an image, math, ...), with text (what it shows), src (its source as written, or null for new text), marks { color, link, del, strong, em } and optional srcFrom, srcTo and top.
- * Why: A link is one object shared by the runs of that link, which holds its notation.
- * Why: Runs with the same format next to each other are one span when written, and the formats nest in the order of LEVELS.
+ * Summary: A run is one character, one code span, one line break, or one piece kept as written (an "atom": inline HTML, an image, math, ...), with text (what it shows), src (its source as written, or null for new text), marks { color, link, del, strong, em } (a link is one object shared by the runs of that link, which holds its notation) and optional srcFrom, srcTo and top.
+ * Why: Runs with the same format next to each other are one span when written, so the formats must nest in the order of LEVELS.
  */
 export default class InlineRuns {
   /**
@@ -515,7 +514,7 @@ export default class InlineRuns {
       out[k].marks.link = /** @type {InlineLink} */ (op.link);
       // Why: A bracket written as it was would close or open the link's text.
       if (out[k].type === "text" && (out[k].src === "[" || out[k].src === "]")) out[k].src = null;
-      // Why: A "(" after such a "]" is written \( by _sourceOf.
+      // Why: A "(" after such a "]" would start a link destination, so _sourceOf writes it as \(.
       if (out[k].type === "text" && out[k].src === "(" && middle[middle.length - 1]?.text === "]") out[k].src = null;
       middle.push(out[k]);
       k++;
@@ -618,7 +617,7 @@ export default class InlineRuns {
     for (let k = from; k < to; k++) {
       const run = out[k];
       if (run.type !== "text" || run.text.length !== 1 || !targets.has(at[k - from])) continue;
-      if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // Why: The run is escaped already.
+      if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // Why: The run is escaped already, so it is not escaped twice.
       run.src = `\\${run.text}`;
     }
   }

@@ -1,5 +1,5 @@
 // Summary: Elements that take the focus by Tab are listed, but those under [hidden] (the help's other language) are left out when the list is made.
-// Why: The summary of a <details> (the help's folded Licenses) opens and closes it.
+// Why: The summary of a <details> (the help's folded Licenses) opens and closes it, so it is listed as a focus target.
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), details > summary, [tabindex]:not([tabindex="-1"])';
 
@@ -106,7 +106,7 @@ export default class ModalController {
 
   /**
    * Why: If the focus was inside the modal (or nowhere), it goes back to the opener, so it is never left in a hidden modal.
-   * Why: A modal that was open calls its onHide (setupModal) last.
+   * Summary: A modal that was open calls its onHide (setupModal) last.
    * @param {HTMLElement} modal
    * @purity non-pure
    */

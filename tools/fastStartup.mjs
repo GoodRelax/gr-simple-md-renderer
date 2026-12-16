@@ -50,7 +50,7 @@ export function arrivalNote(name) {
 
 /**
  * Summary: The function shall return whether the HTML parser ends a script element whose text is this at the end tag that follows it, following the tokenizer's script data states (HTML 13.2.5).
- * Why: After "<!--" the text is escaped, a "<script" there opens the double-escaped state, where the end tag does not end the element, and "-->" goes back to the start.
+ * Why: After "<!--" the text is escaped, so a "<script" there opens the double-escaped state, where the end tag does not end the element, and "-->" goes back to the start.
  * @purity pure
  * @param {string} text
  * @returns {boolean}

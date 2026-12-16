@@ -1,5 +1,5 @@
 // Spec: INV-80, INV-48, INV-88, SC-27.
-// Why: Owner rulings S1 to S14, 2026-10-25.
+// Why: The owner ruled the search behavior in S1 to S14, 2026-10-25.
 // Summary: The Markdown view searches the document's source (the model's body) and the code view the file's text, and replacing is for the edit modes only.
 
 import { placeSidePanels } from "../sidePanels.js";
@@ -22,7 +22,7 @@ const HIGHLIGHT = "grsmd-search";
 const HIGHLIGHT_CURRENT = "grsmd-search-current";
 /**
  * Spec: INV-86 (b).
- * Why: The code editor takes the marks away from text it writes into.
+ * Summary: These are the highlight names that the code editor takes away from text it writes into.
  */
 export const SEARCH_HIGHLIGHTS = Object.freeze([HIGHLIGHT, HIGHLIGHT_CURRENT]);
 /** Why: Typing moves the view to the first match when it stops for this long (G10: a key costs little). */
@@ -554,13 +554,13 @@ export default class DocumentSearch {
     if (this._current < 0) return this._step(1);
     const match = this._matches[this._current];
     const text = replaceOne(this._text, match, this._pattern, template, isRegex);
-    // Why: The next match starts after the replacement (it may match again).
+    // Why: The next match starts after the replacement, because the replacement may match again.
     const after = match.index + text.length - this._text.length + match[0].length;
     /** @purity non-pure */
     void this._replaceText(text, match.index).then(() => {
       // Why: Closed, or another query since the press: nothing more (review L8).
       if (!this.isShown() || !DocumentSearch._same(pressed, this._conditions())) return;
-      // Why: refresh() (the model changed) searched a plain query again by now.
+      // Why: refresh() (the model changed) has searched a plain query again by now, so _run() is skipped when the query is searched and the text equals this._text.
       if (!this._isSearched() || this._documentText() !== this._text) this._run();
       const next = this._matches.findIndex((m) => m.index >= after);
       this._current = (next < 0 ? 0 : next) - 1;

@@ -150,8 +150,7 @@ function lineIndentAt(text, offset) {
 }
 
 /**
- * Summary: The function shall spread out each pair of the smallest depth (the root included) with both brackets on one line and at least one member, the open bracket ending its line, each member on its own line at the indent plus unit with its ",", and the close bracket on its own line at the indent.
- * Why: Several pairs, even on one line, go in one call.
+ * Summary: The function shall spread out each pair of the smallest depth (the root included; several pairs, even on one line, go in one call) with both brackets on one line and at least one member, the open bracket ending its line, each member on its own line at the indent plus unit with its ",", and the close bracket on its own line at the indent.
  * @purity pure
  * @param {string} text - LF text
  * @param {string} unit - the indent unit, e.g. "  "

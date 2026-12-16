@@ -129,7 +129,6 @@ function hasToken(tokens, type, raw) {
 
 /**
  * Summary: The function shall return an ATX heading's text without its closing sequence (the #s at the end with the spaces and tabs around them, when the #s start the text or follow a space or tab), or the text as it is when there is none.
- * Why: The rule is /(?:^|[ \t]+)#+[ \t]*$/, counted from the end.
  * @purity pure
  * @param {string} text
  * @returns {string}
@@ -174,9 +173,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Summary: The method shall insert an empty column right of the caret column on every table line, with the caret at the end of the new cell on the caret line.
+   * Summary: The method shall insert an empty column right of the caret column on every table line, with the caret at the end of the new cell on the caret line and the default alignment in the new column.
    * Why: Cells are split only at pipes without a backslash in front (a pipe inside a code span is a separator, as in marked).
-   * Why: The new alignment is the default.
    * @purity pure
    * @param {string} tableRaw
    * @param {number} caretOffset
@@ -694,9 +692,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-67 (8), INV-51.
-   * Summary: The method shall check that source lexed again reads as the runs meant.
-   * Why: Whole: source is the whole inline range written again, checked against its runs with the rewritten ones (rewritten) in place of [region.from, region.to).
-   * Why: Local (only the runs given, for a button state per frame): source is the rewritten part alone, checked against those runs.
+   * Summary: The method shall check that source lexed again reads as the runs meant: for the whole range, source is the whole inline range written again, checked against its runs with the rewritten ones (rewritten) in place of [region.from, region.to); for the local case (only the runs given, for a button state per frame), source is the rewritten part alone, checked against those runs.
    * @purity pure
    * @param {string} source
    * @param {import("./InlineRuns.js").InlineRun[]|null} localRuns
@@ -881,7 +877,7 @@ export default class MarkdownTextOps {
     if (!/^[ \t]*(?:>[ \t]*)*$/.test(before)) {
       if (!isParagraph(n)) return null;
       if (MarkdownTextOps._opensMath(table, n)) return null;
-      // Why: In or right after the list marks of the line, the text is not paragraph text.
+      // Why: In or right after the list marks of the line, the text is not paragraph text, so no break is inserted there.
       if (s <= lineStart + /** @type {LeafInfo} */ (info[n]).prefix || !inLeaf(/** @type {LeafInfo} */ (info[n]).leaf)) return null;
       if (MarkdownTextOps._cutsInlineSyntax(text, table, n, [s, e], lexers.lexInline)) return null;
       const lineEnd = text.indexOf("\n", s) < 0 ? text.length : text.indexOf("\n", s);
@@ -936,7 +932,7 @@ export default class MarkdownTextOps {
       const joined = MarkdownTextOps._linesByBlock(blocks)
         .map((block) => (SPACE_CONTENT_BLOCKS.has(block.type) ? block.raw : MarkdownTextOps.stripMeaninglessHardBreaks(block.raw, lexFull, walkTokens)))
         .join("");
-      // Why: a block alone does not show what joins it to another block; when the blocks change, the whole text decides (review N1)
+      // Why: a block alone does not show what joins it to another block, so when the blocks change, the whole text decides (review N1)
       const after = /** @type {Lexer} */ (lexBlocks)(joined);
       if (after.length === blocks.length && after.every((block, k) => block.type === blocks[k].type)) return joined;
     }
@@ -963,7 +959,7 @@ export default class MarkdownTextOps {
     const others = [];
     for (const n of candidates) {
       const at = info?.[n];
-      if (at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type))) continue; // Why: Code, HTML, math and unknown leaves are skipped.
+      if (at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type))) continue;
       if (breaksAt(n)) breaking.push(n);
       else others.push(n);
     }
@@ -996,7 +992,7 @@ export default class MarkdownTextOps {
   static hardBreakLines(text, lexBlocks) {
     const lines = text.split("\n");
     const ends = lines.map((line) => MarkdownTextOps.lineBreakSpaceCount(line) > 0);
-    if (!ends.includes(true)) return ends; // Why: Nothing to mark means no lexing.
+    if (!ends.includes(true)) return ends; // Why: Nothing to mark means no lexing, so the lexer is not run.
     const info = MarkdownTextOps._leafLines(text, lexBlocks);
     return ends.map((end, n) => end && PARAGRAPH_LEAVES.has(/** @type {string} */ (info?.[n]?.leaf?.type)));
   }
@@ -1159,8 +1155,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: The method shall return the first and last text line of the item of a list token (starting on line start) whose lines hold line, or null on none (owner ruling D6).
-   * Why: The blank lines after an item's text belong to it.
+   * Summary: The method shall return the first and last text line of the item of a list token (starting on line start, the blank lines after an item's text belonging to it) whose lines hold line, or null on none (owner ruling D6).
    * @purity pure
    * @param {ListTok} list
    * @param {number} start
@@ -1366,7 +1361,7 @@ export default class MarkdownTextOps {
         for (let k = 0; k < own.length && line + k < lines.length; k++) {
           const n = line + k;
           const part = own[k];
-          // Why: marked may leave the spaces at a line end to a space token, and turns the tabs that indent a line into spaces.
+          // Why: marked may leave the spaces at a line end to a space token and turns the tabs that indent a line into spaces, so the line and the token text are compared after trimming.
           const original = trimTrailingRun(lines[n], BLANKS);
           const shown = trimTrailingRun(part, BLANKS).replace(/^[ \t]+/, "");
           info[n] = original.endsWith(shown)
@@ -1405,7 +1400,6 @@ export default class MarkdownTextOps {
 
   /**
    * Summary: The method shall add to cut the offsets a line break must not go to: the inside of a token kept whole, and the inside of the markers of emphasis and of the brackets of a link.
-   * Why: The text between the markers is looked at token by token.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1439,7 +1433,6 @@ export default class MarkdownTextOps {
   /**
    * Spec: INV-69.
    * Summary: The method shall return whether the offset o of an inline range is inside a link's destination or label (after the "]" of its text), or inside a piece kept whole (a code span, an inline HTML tag, an image, inline math, an escape, an entity), at any depth, for the Ctrl+V link (owner ruling F-R3).
-   * Why: Inside a link's text or emphasis, the tokens in it are looked at.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1454,11 +1447,11 @@ export default class MarkdownTextOps {
       pos = to;
       if (!(from < o && o < to)) continue;
       if (token.type === "text") return MarkdownTextOps._cutsTextPart(token.raw, o - from);
-      if (!["link", "strong", "em", "del"].includes(token.type)) return true; // Why: The token is kept whole.
+      if (!["link", "strong", "em", "del"].includes(token.type)) return true; // Why: Any other token is kept whole, so every offset inside it counts as inside.
       const inner = MarkdownTextOps._innerOf(token);
       if (!inner) {
         if (token.type !== "link") return true;
-        // Why: A text with \[ \] (InlineRuns.linkOf maps it) has the destination after its "]".
+        // Why: A text with \[ \] (InlineRuns.linkOf maps it) has the destination after its "]", so o is compared with the end of the mapped text.
         if (token.raw.startsWith("[")) {
           const link = InlineRuns.linkOf(/** @type {import("marked").Tokens.Link} */ (token));
           return !link || o > from + 1 + link.innerSrc.length;
@@ -1562,8 +1555,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-67 (6).
-   * Summary: The method shall return the inline range that holds [selStart, selEnd): {segments: [{from, to}] (its text, one per line, without the list / quote marks), s, e (the selection moved off the marks), inTableCell}.
-   * Why: A newline at either end of the selection is left out.
+   * Summary: The method shall return the inline range that holds [selStart, selEnd): {segments: [{from, to}] (its text, one per line, without the list / quote marks), s, e (the selection moved off the marks, a newline at either end left out), inTableCell}.
    * Why: null when the selection is empty (unless allowEmpty: a caret) or not in one paragraph, heading or table cell.
    * @purity pure
    * @param {string} text
@@ -1598,7 +1590,7 @@ export default class MarkdownTextOps {
       segments = MarkdownTextOps._leafSegments(lines, starts, info, first, a.count, a.leaf);
     }
     if (!segments || segments.length === 0) return null;
-    // Why: A selection end on the marks of a line moves to the text next to it.
+    // Why: A selection end on the marks of a line moves to the text next to it, so the range holds text only.
     const into = segments.find((g) => g.to >= s);
     const outOf = [...segments].reverse().find((g) => g.from <= e);
     if (!into || !outOf) return null;
@@ -1725,7 +1717,7 @@ export default class MarkdownTextOps {
      * @param {Run} run
      */
     const merges = (run) => {
-      if (op.kind === "link" || op.kind === "unlink") return false; // Why: A link is not merged with its neighbours.
+      if (op.kind === "link" || op.kind === "unlink") return false; // Why: A link is not merged with its neighbours, so each link keeps its own notation.
       if (!turnsOn && !always) return false;
       if (op.kind === "color") return Boolean(op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase());
       return Boolean(run.marks[op.kind]);
@@ -1812,8 +1804,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (6).
-   * Summary: The method shall remove the line end spaces of the lines in group when that changes neither the line breaks nor what the tokens hold.
-   * Why: When it does, each half is tried on its own (down to single lines), while the number of lexings is under STRIP_MAX_LEXES.
+   * Summary: The method shall remove the line end spaces of the lines in group when that changes neither the line breaks nor what the tokens hold, and, when removing them all does change one of the two, tries each half on its own (down to single lines) while the number of lexings is under STRIP_MAX_LEXES.
    * @purity pure
    * @param {StripState} state - updated in place (the caller's working value)
    * @param {number[]} group

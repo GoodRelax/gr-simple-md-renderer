@@ -3,14 +3,14 @@
 
 /**
  * Spec: INV-81 (5).
- * Why: A document's own id that starts with this prefix is dropped when it is sanitized.
+ * Summary: A document's own id that starts with this prefix is dropped when it is sanitized.
  */
 export const APP_ID_PREFIX = "grsmd-";
 
 /** Summary: The id of a library's data block is the prefix and the library's name. */
 export const DATA_ID_PREFIX = `${APP_ID_PREFIX}lib-`;
 
-/** Why: The libraries run on demand in the order they arrive (O2). */
+/** Summary: The libraries run on demand in the order they arrive (O2). */
 export const LIBRARY_NAMES = Object.freeze(["mermaid", "hljs", "katex", "plantuml"]);
 
 /**
