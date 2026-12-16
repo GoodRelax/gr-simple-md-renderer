@@ -352,7 +352,7 @@ export const DIST_RECORDS = {
   "cytoscape-cose-bilkent@4.1.0": ["webpack runtime"],
   "cytoscape-fcose@2.2.0": ["Babel helpers", "webpack runtime"],
   "dayjs@1.11.21": [],
-  "dompurify@3.4.16": ["Babel helpers"],
+  "dompurify@3.5.1": ["Babel helpers"],
   "es-toolkit@1.49.0": [],
   "fastdom@1.0.12": [],
   "highlight.js@11.12.0": [],
