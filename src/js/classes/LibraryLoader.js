@@ -21,6 +21,7 @@
 
 import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {import("../stateTable.js").Transition} Transition */
 /** @typedef {Readonly<Record<string, import("../stateTable.js").TableEntry|null>>} TransitionRow */
@@ -434,7 +435,7 @@ export default class LibraryLoader {
         if (this._areLibrariesSettled()) queue.push({ name: null, event: "librariesSettled", input: {} });
         return;
       case "logRunError":
-        console.error(`Library ${name} could not run:`, input.error);
+        console.error(`Library ${name} could not run:`, errorNameForLog(input.error));
         return;
       case "logNotArrived":
         console.error(`Library ${name} did not arrive before the file was parsed.`);
@@ -495,7 +496,7 @@ export default class LibraryLoader {
      * @param {unknown} error
      */
     const failed = (error) => {
-      console.error(`LibraryHost ${action} failed:`, error);
+      console.error(`LibraryHost ${action} failed:`, errorNameForLog(error));
       return false;
     };
     try {

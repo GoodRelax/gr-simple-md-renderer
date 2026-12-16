@@ -123,3 +123,16 @@ export function trailingRun(text, chars) {
 export function hasUtf8Bom(bytes) {
   return bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 }
+
+/**
+ * Summary: The function shall return the name of an error for a console line, without its message.
+ * Why: A message can quote the document (a Mermaid syntax error quotes the bad line), and CON-03 keeps the document out of the console.
+ * Spec: CON-03. The name keeps only letters, digits and "_", as in INV-109 (4).
+ * @purity pure
+ * @param {unknown} error - the thrown value
+ * @returns {string} the error's name; for a value that is not an object, its type; "unknown" when nothing is left
+ */
+export function errorNameForLog(error) {
+  const raw = error !== null && typeof error === "object" && "name" in error ? String(error.name) : typeof error;
+  return raw.replace(/[^A-Za-z0-9_]/g, "").slice(0, 64) || "unknown";
+}

@@ -1,6 +1,7 @@
 import { EXT_TO_HLJS, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.js";
 import { escapeHtml, formatDateTime, applyTheme, showToast } from "../utils.js";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /**
  * The highlight.js language of a file name (EXT_TO_HLJS: its extension, or
@@ -335,7 +336,7 @@ export default class SourceFileRenderer {
       const hljs = await Promise.race([this._loadHljs(), limit]);
       if (hljs) this._hljs = hljs;
     } catch (error) {
-      console.error("highlight.js could not be loaded:", error);
+      console.error("highlight.js could not be loaded:", errorNameForLog(error));
     } finally {
       this._hljsWaits--;
       clearTimeout(timer);

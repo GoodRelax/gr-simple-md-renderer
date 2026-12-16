@@ -3,6 +3,7 @@ import { applyTheme, waitForDOMStability } from "../utils.js";
 import MarkdownBlockModel from "./MarkdownBlockModel.js";
 import MarkdownTable from "./MarkdownTable.js";
 import BlockCaretMap from "./BlockCaretMap.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {import("./ApplicationState.js").default} ApplicationState */
 /** @typedef {import("./MarkdownRenderer.js").default} MarkdownRenderer */
@@ -1050,7 +1051,7 @@ export default class RendererOrchestrator {
     const run = /** @type {Promise<void>} */ (this._renderQueue.then(task).catch(
       /** @purity non-pure */
       (error) => {
-        console.error("Rendering orchestration error:", error);
+        console.error("Rendering orchestration error:", errorNameForLog(error));
       },
     ));
     this._renderQueue = run;

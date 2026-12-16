@@ -167,8 +167,9 @@ describe("AT-CFG-13 INV-18, INV-102 (D29, owner rulings AQ1, AQ9): the file type
     expect(configModule).not.toHaveProperty("BINARY_EXTENSIONS");
   });
 
-  it("AT-FT-04 INV-102 markdownExtensions and EXT_TO_HLJS are made from FILE_TYPES", () => {
-    expect(CONFIG.fileDrop.markdownExtensions).toEqual([".md", ".markdown"]);
+  it("AT-FT-04 INV-102 EXT_TO_HLJS is made from FILE_TYPES; the unused markdownExtensions and editorColors are gone (RVF-48)", () => {
+    expect(CONFIG.fileDrop).not.toHaveProperty("markdownExtensions");
+    expect(CONFIG).not.toHaveProperty("editorColors");
     const colored = FILE_TYPES.filter((t) => t.hljs !== null);
     expect(Object.keys(EXT_TO_HLJS)).toEqual(colored.map((t) => t.match));
     for (const t of colored) expect(EXT_TO_HLJS[t.match], t.match).toBe(t.hljs);

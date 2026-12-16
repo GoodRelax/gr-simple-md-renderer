@@ -72,6 +72,7 @@
     {"prefix": "AT-IRM", "standsFor": "Image Reload Mark", "meaning": {"en": "imageReloadMark.js and urlEnds.js", "ja": "imageReloadMark.js と urlEnds.js"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SRCSET", "standsFor": "srcset", "meaning": {"en": "srcsetCandidates of srcset.js", "ja": "srcset.js の srcsetCandidates"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-MMD", "standsFor": "Mermaid", "meaning": {"en": "MermaidRenderer.initializeMermaid", "ja": "MermaidRenderer.initializeMermaid"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-ELN", "standsFor": "Error Name", "meaning": {"en": "The console lines name an error and leave its message out (errorNameForLog)", "ja": "コンソールの行は例外の名前だけを出す (errorNameForLog)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DCC", "standsFor": "Diagram Copy Controller", "meaning": {"en": "DiagramCopyController", "ja": "DiagramCopyController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CSP", "standsFor": "Content Security Policy", "meaning": {"en": "The CSP build plugin", "ja": "CSP のビルドのプラグイン"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CFG", "standsFor": "Config", "meaning": {"en": "CONFIG.edit and the messages", "ja": "CONFIG.edit と文言"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

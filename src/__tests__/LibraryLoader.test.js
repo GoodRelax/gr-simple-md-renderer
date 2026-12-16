@@ -118,7 +118,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(loader.hasFailed("mermaid")).toBe(true);
     await expect(got).rejects.toThrow(/mermaid could not run/);
     expect(error).toHaveBeenCalledTimes(1);
-    expect(String(error.mock.calls[0][1])).toMatch(/mermaid did not run/);
+    expect(error.mock.calls[0]).toEqual(["Library mermaid could not run:", "Error"]); // Spec: CON-03. The name only (RVF-52).
     loader.dispatch("mermaid", "needed");
     await expect(loader.get("mermaid")).rejects.toThrow(/mermaid could not run/);
     expect(window.tried).toBe(1);
@@ -130,7 +130,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     runNote("plantuml"); // the element before the note is not the block
     await expect(loader.get("plantuml")).rejects.toThrow(/plantuml could not run/);
-    expect(String(error.mock.calls[0][1])).toMatch(/no data block for plantuml/);
+    expect(error.mock.calls[0]).toEqual(["Library plantuml could not run:", "Error"]); // Spec: CON-03. The name only (RVF-52).
     expect(loader.hasFailed("plantuml")).toBe(true);
   });
 

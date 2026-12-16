@@ -3,6 +3,7 @@ import { CONFIG } from "../config.js";
 import ExternalImageGate from "./ExternalImageGate.js";
 import { APP_ID_PREFIX } from "../libraryNames.js";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 // DOMPurify defaults, plus the MathML wrappers KaTeX emits:
 // <semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>.
@@ -265,7 +266,7 @@ export default class MarkdownRenderer {
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
       return this.purify.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
     } catch (error) {
-      console.error("Markdown parse error:", error);
+      console.error("Markdown parse error:", errorNameForLog(error));
       return escapeHtml(cellRaw);
     }
   }
@@ -289,7 +290,7 @@ export default class MarkdownRenderer {
   async render(markdownText) {
     this._forgetBlocks();
     const { html, error } = this.documentHtml(markdownText);
-    if (error) console.error("Markdown parse error:", error);
+    if (error) console.error("Markdown parse error:", errorNameForLog(error));
     this._bodyStartsWithBom = markdownText.charCodeAt(0) === 0xfeff;
     this.preview.innerHTML = html;
     this._afterInsert(this.preview);
@@ -653,7 +654,7 @@ export default class MarkdownRenderer {
         if (!block.classList.contains("hljs")) this._highlight(block);
       });
     } catch (hljsError) {
-      console.error("Syntax highlighting error:", hljsError);
+      console.error("Syntax highlighting error:", errorNameForLog(hljsError));
     }
   }
 
@@ -672,7 +673,7 @@ export default class MarkdownRenderer {
     if (html === undefined) {
       const before = this.math?.pendingCount() ?? 0;
       const result = this.blockHtml(block.raw, links);
-      if (result.error) console.error("Markdown parse error:", result.error);
+      if (result.error) console.error("Markdown parse error:", errorNameForLog(result.error));
       html = result.html;
       this._htmlCache.set(key, html);
       if ((this.math?.pendingCount() ?? 0) > before) this._mathPendingHtml.add(html);
@@ -841,7 +842,7 @@ export default class MarkdownRenderer {
         blocks.forEach((block) => this._highlight(block));
       }
     } catch (hljsError) {
-      console.error("Syntax highlighting error:", hljsError);
+      console.error("Syntax highlighting error:", errorNameForLog(hljsError));
     }
     this.markHiddenChars(root); // INV-101 (4): after the colors, which write the code again
   }

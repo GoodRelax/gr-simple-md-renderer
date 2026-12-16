@@ -12,6 +12,7 @@ import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
 import { isPastActivation } from "../utils.js";
 import { spellWordsOf } from "../spellWords.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /**
  * @typedef {{offsetTop: number}|null} PlaceAnchor
@@ -1088,7 +1089,7 @@ export default class BlockEditController {
       this._insertsPending++;
       return inserting.rendering
         .then(() => this._openInsertedAfterRender(inserting, /** @type {InsertTarget} */ (target)))
-        .catch((error) => console.error("Opening the inserted block failed:", error))
+        .catch((error) => console.error("Opening the inserted block failed:", errorNameForLog(error)))
         .finally(() => this._insertsPending--);
     }
     if (!rendering) {
