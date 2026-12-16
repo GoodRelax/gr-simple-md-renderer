@@ -1,10 +1,8 @@
-// The command palette of the code view (INV-92, NE-13): a small box under
-// the [Commands] button, opened by the button or `p`, with the commands as
-// buttons (for now: fold and unfold one level of a JSON file). It stays
-// open after a command, so a fold can be pressed again; Esc or a press
-// outside closes it. Touch works the same (NE-14).
+// Spec: INV-92.
+// Summary: The palette is a small box under the [Commands] button, opened by the button or `p`, with the commands as buttons (for now: fold and unfold one level of a JSON file), and Esc or a press outside closes it (NE-13, NE-14).
+// Why: It stays open after a command, so a fold can be pressed again.
 
-/** Room between the button and the box, and between the box and the window's edges. */
+/** Summary: GAP_PX is the room between the button and the box, and MARGIN_PX the room between the box and the window's edges. */
 const GAP_PX = 4;
 const MARGIN_PX = 8;
 
@@ -33,7 +31,7 @@ export default class CodeCommandPalette {
     this.box = elements.box;
     this.host = host;
     /** @type {HTMLElement|null} */
-    this._returnFocus = null; // the element focused before the box opened
+    this._returnFocus = null; // Summary: The element focused before the box opened.
     const key = isApple ? labels.modifier.apple : labels.modifier.other;
     this.box.setAttribute("role", "dialog");
     this.box.setAttribute("aria-label", labels.title);
@@ -62,8 +60,7 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * The palette is for the code view of a JSON file; elsewhere the button
-   * is off and the box closes.
+   * Summary: The palette is for the code view of a JSON file; elsewhere the button is off and the box closes.
    * @param {boolean} isAvailable
    * @purity non-pure
    */
@@ -73,7 +70,7 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Open it, or close it with the focus back where it was.
+   * Why: A second toggle closes the box with the focus back where it was.
    * @purity non-pure
    */
   toggle() {
@@ -82,7 +79,6 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Open under the button; the focus goes to the first command.
    * @purity non-pure
    */
   show() {
@@ -97,9 +93,7 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Close. restoreFocus: the focus goes back to where it was when the box
-   * opened (Esc, the toggle), not after a press outside (the focus goes
-   * where that press put it).
+   * Why: With restoreFocus (Esc, the toggle) the focus goes back to where it was when the box opened, but after a press outside the focus stays where that press put it.
    * @param {{restoreFocus?: boolean}} [options]
    * @purity non-pure
    */
@@ -114,7 +108,7 @@ export default class CodeCommandPalette {
     if (restoreFocus && back?.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
    * @param {MouseEvent} e
@@ -126,8 +120,8 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Esc closes the box and goes no further (not to the document's Esc).
-   * Not during IME composition.
+   * Why: Esc closes the box and goes no further, so the document's Esc does not run.
+   * Why: Esc during IME composition belongs to the IME.
    * @param {KeyboardEvent} e
    * @purity non-pure
    */
@@ -138,8 +132,7 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * A press outside the box and its button closes it (the button toggles
-   * it by itself).
+   * Why: The button toggles the box by itself, so a press on it is no outside press.
    * @param {PointerEvent} e
    * @purity non-pure
    */
@@ -149,7 +142,6 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Under the button, its right edge at the button's, inside the window.
    * @purity non-pure
    */
   _place() {

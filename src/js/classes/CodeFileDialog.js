@@ -10,14 +10,9 @@ import { singleLineEnding } from "./CodeDocument.js";
  */
 
 /**
- * The questions of a code file (UI): how to open a file that is not
- * valid UTF-8 or mixes line endings (INV-89, NE-15, NE-25), in which
- * encoding to save a file that is not UTF-8 (INV-90, NE-24), and whether to
- * save in UTF-8 when the chosen encoding can't write some characters
- * (NE-31; the save modal with one answer button). They are
- * modals of index.html run by ModalController; closing one in any other
- * way (Cancel, Esc, a click outside) answers null. File content reaches the
- * page as textContent only (INV-19).
+ * Spec: INV-89, INV-90, INV-19.
+ * Why: The questions are modals of index.html run by ModalController, so closing one in any other way (Cancel, Esc, a click outside) answers null.
+ * Why: File content reaches the page as textContent only (INV-19).
  */
 export default class CodeFileDialog {
   /**
@@ -60,18 +55,17 @@ export default class CodeFileDialog {
       cancel: find(saveModal, "codeSaveCancelBtn"),
     };
     /** @type {OpenPending|null} */
-    this._opening = null; // {bytes, counts, resolve, answer} while the open dialog is shown
+    this._opening = null; // Summary: {bytes, counts, resolve, answer} while the open dialog is shown.
     /** @type {SavePending|null} */
-    this._saving = null; // {resolve, answer} while the save question is shown
+    this._saving = null; // Summary: {resolve, answer} while the save question is shown.
     this._fillEncodings();
     this._wireOpen();
     this._wireSave();
   }
 
   /**
-   * Ask how to open the file (INV-89). The encoding part shows only when
-   * the bytes are not valid UTF-8; the three line ending buttons only when
-   * the endings are mixed (else one Open button).
+   * Spec: INV-89.
+   * Why: The encoding part shows only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
    * @purity non-pure
    * @param {object} a
    * @param {string} a.fileName
@@ -101,7 +95,6 @@ export default class CodeFileDialog {
   }
 
   /**
-   * Ask in which encoding to save a file that is not UTF-8 (NE-24).
    * @purity non-pure
    * @param {string} encoding - the document's encoding
    * @returns {Promise<"original"|"utf-8"|null>} null: canceled
@@ -112,9 +105,6 @@ export default class CodeFileDialog {
   }
 
   /**
-   * Ask whether to save in UTF-8 instead, as the chosen encoding can't
-   * write some characters (NE-31): the same modal, with [Save in UTF-8]
-   * and [Cancel] only.
    * @purity non-pure
    * @param {string} encoding - the encoding chosen
    * @param {string} lines - the 1-based lines, listed
@@ -125,11 +115,9 @@ export default class CodeFileDialog {
     return this._askSave(question, null, this._messages.saveInUtf8).then((answer) => answer === "utf-8");
   }
 
-  // ---- private ----
+  // Section: private
 
   /**
-   * Show the save modal with a question and its buttons; original null:
-   * that button hidden. The focus goes to the first button shown.
    * @purity non-pure
    * @param {string} question
    * @param {string|null} original
@@ -156,7 +144,6 @@ export default class CodeFileDialog {
   }
 
   /**
-   * The display name of an encoding (CONFIG), or the label itself.
    * @purity semi-pure-immutable
    * @param {string} encoding
    * @returns {string}
@@ -166,7 +153,6 @@ export default class CodeFileDialog {
   }
 
   /**
-   * The encoding choices of the open dialog, in TEXT_ENCODINGS order.
    * @purity non-pure
    */
   _fillEncodings() {
@@ -210,8 +196,6 @@ export default class CodeFileDialog {
   }
 
   /**
-   * Show the file as read in an encoding: its BOM, the first lines and the
-   * line ending counts; the buttons follow whether the endings are mixed.
    * @purity non-pure
    * @param {string} encoding
    * @param {string} text - the bytes decoded in that encoding
@@ -240,7 +224,7 @@ export default class CodeFileDialog {
   }
 
   /**
-   * Record the answer, then close: closing settles the question.
+   * Why: Closing the modal settles the question, so the answer is recorded first.
    * @purity non-pure
    * @param {OpenPending|SavePending|null} pending
    * @param {HTMLElement} modal
@@ -253,7 +237,7 @@ export default class CodeFileDialog {
   }
 
   /**
-   * The modal closed: its question gets the recorded answer, or null.
+   * Summary: When the modal closed, the method shall give its question the recorded answer, or null.
    * @purity non-pure
    * @param {"_opening"|"_saving"} key
    */

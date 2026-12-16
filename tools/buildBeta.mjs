@@ -1,14 +1,7 @@
-// Make the beta file from a production build (INV-82; the rule is
-// spec/grsmd_gen2_spec_ja.md section 5.18).
-//
-//     node tools/buildBeta.mjs <production index.html> <.../grsmd-beta.html>
-//
-// npm run build:beta builds production (the same vite build as npm run build,
-// mode "production") into output/beta/, then runs this tool, which writes
-// docs/grsmd-beta.html: that file with only its robots meta set to "noindex"
-// (owner's decision 2026-10-25; no BETA mark and the same help, owner's ruling
-// 2026-10-26). The beta is never built on its own, so its scripts and CSP are
-// those of production by construction; docs/index.html is never written.
+// Spec: INV-82, 5.18.
+// Summary: npm run build:beta builds production (the same vite build as npm run build, mode "production") into output/beta/, then runs this tool (node tools/buildBeta.mjs <production index.html> <.../grsmd-beta.html>), which writes docs/grsmd-beta.html: that file with only its robots meta set to "noindex".
+// Why: The owner decided so on 2026-10-25, with no BETA mark and the same help (owner's ruling 2026-10-26).
+// Why: The beta is never built on its own, so its scripts and CSP are those of production by construction; docs/index.html is never written.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -19,12 +12,11 @@ import { scriptElementsOf } from "../vite.config.js";
 export const BETA_FILE = "grsmd-beta.html";
 export const PRODUCTION_ROBOTS = '<meta name="robots" content="index, follow" />';
 export const BETA_ROBOTS = '<meta name="robots" content="noindex" />';
-// Any robots meta, whatever the order, case or quotes of its attributes.
+// Why: Attribute order, case and quotes vary between builds, so the pattern accepts any of them.
 const ROBOTS_META = /<meta\b[^>]*\bname\s*=\s*["']?robots(?=["'\s/>])[^>]*>/gi;
 
 /**
- * The numbers (from 0) of the lines that differ; two texts of different line
- * counts differ in every line of the longer one.
+ * Summary: Two texts of different line counts differ in every line of the longer one.
  * @param {string} a
  * @param {string} b
  * @returns {number[]}
@@ -42,9 +34,7 @@ export function differingLines(a, b) {
 }
 
 /**
- * The beta of a production file: its one robots meta set to "noindex". Throws
- * unless the file has exactly one robots meta, the production one, and the
- * beta differs from it in that one line only, outside every script.
+ * Summary: The function shall throw unless the file has exactly one robots meta, the production one, and the beta differs from it in that one line only, outside every script.
  * @param {string} html  the production file
  * @returns {string}  the beta file
  * @purity pure
@@ -69,7 +59,6 @@ export function betaHtmlOf(html) {
 }
 
 /**
- * Read the production file and write its beta.
  * @param {string} productionPath
  * @param {string} betaPath  must be named grsmd-beta.html
  * @purity non-pure

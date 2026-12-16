@@ -1,8 +1,8 @@
-// The browser tokens tried in order: Edge and Opera also carry "Chrome/",
-// and Chrome on iOS carries "Safari/", so the more specific ones come first.
+// Why: Edge and Opera also carry "Chrome/", and Chrome on iOS carries "Safari/",
+// so the more specific tokens are tried first.
 const BROWSER_TOKENS = ["EdgA", "EdgiOS", "Edg", "OPR", "FxiOS", "Firefox", "CriOS", "Chrome"];
 const MESSAGE_MAX_CHARS = 200;
-const HIDDEN_MESSAGE = "<hidden>"; // INV-109 (4): a message that may hold a path
+const HIDDEN_MESSAGE = "<hidden>"; // Spec: INV-109 (4).
 
 /**
  * @typedef {{id: boolean|null, startIn: boolean|null, type: string, names?: (string|undefined)[]}} SaveTraceContext
@@ -17,17 +17,12 @@ const HIDDEN_MESSAGE = "<hidden>"; // INV-109 (4): a message that may hold a pat
  */
 
 /**
- * The save log (INV-109): one line per step of a save on the DevTools
- * console only, to find out why a save did not write (R5). A line holds the
- * step, the result, the error's name and message, the time since the press,
- * whether the save dialog got an id, a startIn and a file type, the browser
- * and the build date. It holds no path, no file name and no content (the
- * file type is its extension only). Nothing is shown, sent or stored.
- * A failure to make or write a line is dropped: the log never changes the
- * save (INV-109 (6)).
- *
- * One trace is one save: it starts at the press (the permission request or
- * the save dialog, INV-33) and MarkdownFileAccess writes its lines.
+ * Spec: INV-109, INV-109 (6), INV-33.
+ * Summary: A line holds the step, the result, the error's name and message, the time since the press, whether the save dialog got an id, a startIn and a file type, the browser and the build date, and no path, file name or content (the file type is its extension only).
+ * Why: The log is for finding out why a save did not write (R5), so it goes to the DevTools console only: nothing is shown, sent or stored.
+ * Why: A failure to make or write a line is dropped, so the log never changes the save.
+ * Why: One trace is one save: it starts at the press (the permission request or
+ * the save dialog), and MarkdownFileAccess writes its lines.
  */
 export default class SaveTrace {
   /**
@@ -43,8 +38,8 @@ export default class SaveTrace {
   }
 
   /**
-   * A trace that writes nothing: MarkdownFileAccess uses it when a trace
-   * cannot be made (INV-109 (6)).
+   * Spec: INV-109 (6).
+   * Summary: MarkdownFileAccess uses it when a trace cannot be made.
    * @purity pure
    * @returns {SaveTraceLike}
    */
@@ -54,8 +49,7 @@ export default class SaveTrace {
   }
 
   /**
-   * What a trace reads from the page: the clock, the console, the browser
-   * and the build date (the help's version date, spec 1.7).
+   * Spec: 1.7.
    * @purity semi-pure-mutable
    * @returns {{now: () => number, log: (line: string) => void, userAgent: string, buildDate: string}}
    */
@@ -70,7 +64,7 @@ export default class SaveTrace {
   }
 
   /**
-   * A file name to keep out of the messages from now on (the chosen file).
+   * Summary: The chosen file's name is kept out of the messages from now on.
    * @purity non-pure
    * @param {string|undefined} name
    */
@@ -96,8 +90,7 @@ export default class SaveTrace {
   }
 
   /**
-   * The permission request settled without an error: "granted" is ok, any
-   * other state is a fail with that state.
+   * Summary: "granted" is ok, and any other state is a fail with that state.
    * @purity non-pure
    * @param {string} state
    */
@@ -107,7 +100,7 @@ export default class SaveTrace {
   }
 
   /**
-   * Make and write one line; any error on the way is dropped (INV-109 (6)).
+   * Spec: INV-109 (6).
    * @purity non-pure
    * @param {() => string} head - the step and its result
    */
@@ -120,14 +113,13 @@ export default class SaveTrace {
       const browser = browserOf(this._env.userAgent);
       this._env.log(`GRSMD save: ${head()} ${ms} ms id=${flag(id)} startIn=${flag(startIn)} type=${type} ${browser} build=${this._env.buildDate}`);
     } catch {
-      // the log never changes the save
+      // Why: The log never changes the save.
     }
   }
 }
 
 /**
- * The browser's name and version from the user agent, e.g. "Edg/156.0.4314.58";
- * Safari as "Safari/<Version>"; "unknown" otherwise.
+ * Summary: The result is like "Edg/156.0.4314.58", Safari as "Safari/<Version>", and "unknown" otherwise.
  * @purity pure
  * @param {string} userAgent
  * @returns {string}
@@ -143,8 +135,8 @@ export function browserOf(userAgent) {
 }
 
 /**
- * The build date (YYYY-MM-DD) from the help's version slot (spec 1.7), or
- * "unknown" (the dev server before the slot is stamped, the tests).
+ * Spec: 1.7.
+ * Summary: The result is "unknown" for the dev server before the slot is stamped, and for the tests.
  * @purity semi-pure-mutable
  * @param {Document|undefined} doc
  * @returns {string}
@@ -155,8 +147,7 @@ export function buildDateOf(doc) {
 }
 
 /**
- * The file type's extension for the log: the first extension a save
- * dialog's types offer, or of a file name; "none" without one.
+ * Summary: The extension is the first one a save dialog's types offer, or that of a file name, and "none" without one.
  * @purity pure
  * @param {{accept?: Record<string, string[]>}[]|string} typesOrName
  * @returns {string}
@@ -181,11 +172,8 @@ function errorNameOf(error) {
 }
 
 /**
- * An error message for the log, in ASCII: the file names are replaced; a
- * message that still holds a path character ("\", "/" or "~": any absolute,
- * UNC, file: or relative path, with spaces or quotes or not) is not written
- * at all, only HIDDEN_MESSAGE (INV-109 (4)); quotes become apostrophes;
- * other characters are \u escapes; at most MESSAGE_MAX_CHARS characters.
+ * Spec: INV-109 (4).
+ * Summary: The message is in ASCII with the file names replaced, a message that still holds a path character ("\", "/" or "~") is not written at all, only HIDDEN_MESSAGE, quotes become apostrophes, other characters are \u escapes, and at most MESSAGE_MAX_CHARS characters are kept.
  * @purity pure
  * @param {unknown} message
  * @param {string[]} names

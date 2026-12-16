@@ -1,15 +1,9 @@
-// ========================================
-// Outline of a code text (no DOM, no CONFIG)
-// ========================================
-//
-// The entries of the index panel for a source file (NE-9, NE-20): line
-// based heuristics per language, never a parser. Two levels for Python,
-// JavaScript / TypeScript, JSON and YAML; one level (imports, types,
-// functions) for C, C++, C#, Java and Go.
+// Summary: The module shall give the entries of the index panel for a source file (NE-9, NE-20) by line based heuristics per language, never a parser.
+// Why: Python, JavaScript / TypeScript, JSON and YAML have two levels; C, C++, C#, Java and Go have one level (imports, types, functions).
 
 const OUTLINE_LANGUAGES = new Set(["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]);
 
-// Words that start a statement, not a declaration.
+// Summary: Words that start a statement, not a declaration.
 const CONTROL_WORDS = new Set([
   "if", "for", "while", "switch", "return", "else", "do", "case", "new", "throw", "catch", "try",
   "finally", "goto", "delete", "await", "yield", "using", "typedef", "sizeof", "typeof", "nameof",
@@ -17,13 +11,13 @@ const CONTROL_WORDS = new Set([
   "static_assert", "decltype", "alignof", "function",
 ]);
 
-// Words before a JS / TS declaration at the start of a line.
+// Summary: Words before a JS / TS declaration at the start of a line.
 const JS_PREFIXES = new Set(["export", "default", "async", "declare", "abstract"]);
 
-// Words before a JS / TS method name in a class body (when a name follows).
+// Summary: Words before a JS / TS method name in a class body (when a name follows).
 const JS_METHOD_PREFIXES = new Set(["static", "async", "get", "set", "public", "private", "protected", "readonly", "override", "abstract", "declare", "accessor"]);
 
-// Modifiers before a type declaration in C, C++, C# and Java.
+// Summary: Modifiers before a type declaration in C, C++, C# and Java.
 const TYPE_MODIFIERS = new Set([
   "public", "private", "protected", "internal", "static", "abstract", "final", "sealed", "partial",
   "readonly", "unsafe", "new", "file", "strictfp", "export", "ref", "typedef",
@@ -32,7 +26,6 @@ const TYPE_MODIFIERS = new Set([
 const TYPE_WORDS = new Set(["class", "struct", "interface", "enum", "record", "union"]);
 
 /**
- * True when the language has an outline (hljs ids as in EXT_TO_HLJS).
  * @purity pure
  * @param {string} language
  * @returns {boolean}
@@ -42,7 +35,6 @@ export function hasCodeOutline(language) {
 }
 
 /**
- * True when the char can be part of an identifier ($ and non-ASCII included).
  * @purity pure
  * @param {string|undefined} ch
  * @returns {boolean}
@@ -54,7 +46,6 @@ function isNameChar(ch) {
 }
 
 /**
- * The identifier starting at i ("" when none, or when it starts with a digit).
  * @purity pure
  * @param {string} s
  * @param {number} i
@@ -68,7 +59,6 @@ function nameAt(s, i) {
 }
 
 /**
- * The index of the first char at or after i that is not a space or tab.
  * @purity pure
  * @param {string} s
  * @param {number} i
@@ -80,8 +70,6 @@ function skipBlanks(s, i) {
 }
 
 /**
- * The identifier after the blanks at i, and the index where it ends
- * ("" and the index of the first other char when there is none).
  * @purity pure
  * @param {string} s
  * @param {number} i - where to start
@@ -94,9 +82,7 @@ function wordAt(s, i) {
 }
 
 /**
- * One line of C-like code without its comments (strings kept), its braces
- * outside strings and comments in order, and whether a block comment is
- * still open at its end.
+ * Summary: The function shall return one line of C-like code without its comments (strings kept), its braces outside strings and comments in order, and whether a block comment is still open at its end.
  * @purity pure
  * @param {string} line
  * @param {boolean} inComment - a block comment is open at the line's start
@@ -142,10 +128,9 @@ function scanCodeLine(line, inComment, quotes) {
   return { code: parts.join(""), braces: braces.join(""), inComment: open };
 }
 
-// ---- Python ----
+// Section: Python
 
 /**
- * The triple quote still open at the end of a line ('"""', "'''" or null).
  * @purity pure
  * @param {string} line
  * @param {string|null} quote - open at the line's start
@@ -172,7 +157,6 @@ function tripleQuoteAfter(line, quote) {
 }
 
 /**
- * A Python class or def at the start of s: its label and kind, or null.
  * @purity pure
  * @param {string} s - the line after its indent
  * @returns {{label: string, isClass: boolean}|null}
@@ -191,9 +175,8 @@ function pythonDef(s) {
 }
 
 /**
- * Python: top-level class / def (level 1) and the defs one level inside a
- * top-level class (level 2; the class body's first statement gives that
- * level). Lines in triple-quoted strings are skipped.
+ * Why: The class body's first statement gives that level.
+ * Why: Lines in triple-quoted strings are skipped.
  * @purity pure
  * @param {string[]} lines
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -227,10 +210,9 @@ function pythonOutline(lines) {
   return out;
 }
 
-// ---- JavaScript / TypeScript ----
+// Section: JavaScript / TypeScript
 
 /**
- * The index of the "=" of an assignment at or after i (not "==" or "=>"), or -1.
  * @purity pure
  * @param {string} s
  * @param {number} i
@@ -250,8 +232,6 @@ function assignmentAt(s, i) {
 }
 
 /**
- * True when the right side of an assignment is a function: function ...,
- * async ..., (...) => or name =>.
  * @purity pure
  * @param {string} rhs - trimmed
  * @returns {boolean}
@@ -264,8 +244,6 @@ function isFunctionValue(rhs) {
 }
 
 /**
- * A JS / TS declaration at the start of a line: its label and whether it
- * is a class, or null.
  * @purity pure
  * @param {string} code - the line without comments, starting at column 0
  * @returns {{label: string, isClass: boolean}|null}
@@ -290,7 +268,6 @@ function jsDeclaration(code) {
 }
 
 /**
- * An outline label from a prefix and a name, or null when the name is empty.
  * @purity pure
  * @param {string} prefix
  * @param {string} name
@@ -302,7 +279,6 @@ function named(prefix, name, isClass) {
 }
 
 /**
- * The label of a method line in a JS / TS class body ("f()"), or null.
  * @purity pure
  * @param {string} code - trimmed, without comments
  * @returns {string|null}
@@ -325,8 +301,6 @@ function jsMethod(code) {
 }
 
 /**
- * JavaScript / TypeScript: declarations at column 0 (level 1) and the
- * methods at the first indent of a top-level class body (level 2).
  * @purity pure
  * @param {string[]} lines
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -358,11 +332,10 @@ function jsOutline(lines) {
   return out;
 }
 
-// ---- JSON ----
+// Section: JSON
 
 /**
- * The index of the quote that closes the string opening at i, stopping
- * before a line break (an unclosed string ends at its line).
+ * Why: An unclosed string ends at its line.
  * @purity pure
  * @param {string} text
  * @param {number} i
@@ -379,9 +352,8 @@ function jsonStringEnd(text, i) {
 }
 
 /**
- * JSON: keys that start a line in an object at depth 1 or 2 (depth 1 =
- * members of the root), and array elements that start a line at those
- * depths as "[i]". Comments (JSONC) are skipped.
+ * Summary: The function shall list the keys that start a line in an object at depth 1 or 2 (depth 1 = members of the root) and the array elements that start a line at those depths as "[i]".
+ * Why: Comments (JSONC) are skipped.
  * @purity pure
  * @param {string} text
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -389,7 +361,7 @@ function jsonStringEnd(text, i) {
 function jsonOutline(text) {
   /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
-  const stack = []; // per open bracket: {isObject, index}
+  const stack = []; // Summary: Per open bracket: {isObject, index}.
   let line = 0;
   let lineStart = true;
   for (let i = 0; i < text.length; i++) {
@@ -429,11 +401,10 @@ function jsonOutline(text) {
   return out;
 }
 
-// ---- YAML ----
+// Section: YAML
 
 /**
- * The key of a YAML mapping entry at pos (`key:` then a blank or the line's
- * end; a quoted key too), with where its value starts; or null.
+ * Summary: The function shall return the key of a YAML mapping entry at pos (`key:` then a blank or the line's end; a quoted key too) with where its value starts, or null.
  * @purity pure
  * @param {string} line
  * @param {number} pos
@@ -458,9 +429,8 @@ function yamlKey(line, pos) {
 }
 
 /**
- * YAML: keys with no indent (level 1) and keys at the next indent under
- * them (level 2). A list item "- key:" counts at its dash. Comments,
- * document markers, directives and block scalars (| >) are skipped.
+ * Summary: The function shall list the keys with no indent (level 1) and the keys at the next indent under them (level 2), a list item "- key:" counting at its dash.
+ * Why: Comments, document markers, directives and block scalars (| >) are skipped.
  * @purity pure
  * @param {string[]} lines
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -468,7 +438,7 @@ function yamlKey(line, pos) {
 function yamlOutline(lines) {
   /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
-  let blockIndent = -1; // the indent of the key whose block scalar is open
+  let blockIndent = -1; // Summary: The indent of the key whose block scalar is open.
   let hasLevel1 = false;
   let level2Indent = -1;
   for (let n = 0; n < lines.length; n++) {
@@ -502,14 +472,11 @@ function yamlOutline(lines) {
   return out;
 }
 
-// ---- C, C++, C#, Java, Go ----
+// Section: C, C++, C#, Java, Go
 
 /**
- * How an import-like line counts: 1 (an import line), 0 (neutral: does not
- * break a run and is not counted, e.g. other preprocessor lines, C#
- * directives such as #region / #if / #pragma, Java / Go "package" (not
- * an import, NE-20) or a Go import block's parens), or -1 (not an
- * import).
+ * Summary: The function shall return how an import-like line counts: 1 (an import line), 0 (neutral) or -1 (not an import).
+ * Why: Neutral lines do not break a run and are not counted: other preprocessor lines, C# directives such as #region / #if / #pragma, Java / Go "package" (not an import, NE-20) and a Go import block's parens.
  * @purity pure
  * @param {string} code - trimmed, without comments
  * @param {string} language
@@ -533,8 +500,6 @@ function importWeight(code, language) {
 }
 
 /**
- * The end of a balanced <...> or (...) that opens at i (the index after
- * its close), or the string's length.
  * @purity pure
  * @param {string} s
  * @param {number} i
@@ -552,8 +517,6 @@ function balancedEnd(s, i) {
 }
 
 /**
- * A type declaration line: "class X", "struct X", ... (Go: "type X" for a
- * struct or interface), or null.
  * @purity pure
  * @param {string} code - trimmed, without comments
  * @param {string} language
@@ -580,10 +543,7 @@ function typeDeclaration(code, language) {
 }
 
 /**
- * A function declaration or definition line: "name()", or null.
- * Go: func name( and func (r T) name(. Others: words with a type (or a
- * modifier) before name(, not a statement (control word first, an
- * assignment, a call on an object).
+ * Why: Go: func name( and func (r T) name(. Others: words with a type (or a modifier) before name(, not a statement (control word first, an assignment, a call on an object).
  * @purity pure
  * @param {string} code - trimmed, without comments
  * @param {string} language
@@ -622,10 +582,8 @@ function functionDeclaration(code, language) {
 }
 
 /**
- * C, C++, C#, Java, Go (level 1): runs of import lines as one entry
- * "import (N)", type declarations, and function declarations outside
- * function bodies (braces are followed: a body that is not a type's or a
- * namespace's hides what is in it).
+ * Summary: The function shall list runs of import lines as one entry "import (N)", type declarations, and function declarations outside function bodies (level 1).
+ * Why: Braces are followed, because a body that is not a type's or a namespace's hides what is in it.
  * @purity pure
  * @param {string[]} lines
  * @param {string} language
@@ -636,11 +594,11 @@ function cFamilyOutline(lines, language) {
   const out = [];
   const quotes = language === "go" ? "'\"`" : "'\"";
   /** @type {boolean[]} */
-  const scopes = []; // per open brace: true for a type or namespace body
-  let hidden = 0; // open braces that are not a type's or a namespace's
+  const scopes = []; // Summary: Per open brace: true for a type or namespace body.
+  let hidden = 0; // Summary: Open braces that are not a type's or a namespace's.
   let pendingContainer = false;
   let inComment = false;
-  let goImports = false; // inside Go's import ( ... )
+  let goImports = false; // Summary: True inside Go's import ( ... ).
   let runLine = -1;
   let runCount = 0;
   for (let n = 0; n < lines.length; n++) {
@@ -699,8 +657,7 @@ function cFamilyOutline(lines, language) {
 }
 
 /**
- * Outline entries of a code text, in line order (0-based lines). Any
- * language without an outline gives []. Never throws.
+ * Summary: The function shall return the outline entries of a code text in line order (0-based lines), [] for a language without an outline, and never throw.
  * @purity pure
  * @param {string} text - LF text
  * @param {string} language - hljs id

@@ -1,16 +1,12 @@
 import { countLines, countText, isSpace, renderedPlaceFor } from "../caretMatching.js";
 
-// INV-84: where a place in a rendered block is, read from the DOM: the
-// rendered text as the caret walks it, the caret at a point, the top of a
-// line in the block and in an editor. Matching the rendered text to the
-// source is caretMatching.js (pure); this class reads and measures.
+// Spec: INV-84.
+// Why: Matching the rendered text to the source is caretMatching.js (pure); this class only reads and measures the DOM.
 
-// Text that is not the block's own: KaTeX's MathML copy, a table's tab, a
-// diagram's copy bar, controls and drawings.
+// Summary: The selector shall match text that is not the block's own: KaTeX's MathML copy, a table's tab, a diagram's copy bar, controls and drawings.
 const SKIP_SELECTOR = ".katex-mathml, .grsmd-table-tab, .diagram-copy-bar, button, svg, script, style, textarea";
-// A mark with no width: a place in the measuring copy, not a character.
+// Summary: The constant shall be a mark with no width: a place in the measuring copy, not a character.
 const ZERO_WIDTH = "\u200b";
-// Copied to the measuring copy of an editor: what places its text.
 const MIRROR_PROPS = [
   "boxSizing",
   "width",
@@ -39,7 +35,6 @@ const MIRROR_PROPS = [
 
 export default class BlockCaretMap {
   /**
-   * The text of a rendered block, as the caret walks it.
    * @purity semi-pure-mutable
    * @param {Element} element
    * @returns {string}
@@ -51,8 +46,6 @@ export default class BlockCaretMap {
   }
 
   /**
-   * The caret at a point of the page (caretPositionFromPoint, or WebKit's
-   * caretRangeFromPoint), or null.
    * @purity semi-pure-mutable
    * @param {number} x
    * @param {number} y
@@ -71,10 +64,7 @@ export default class BlockCaretMap {
   }
 
   /**
-   * Where a point is in a rendered block: how many characters that are not
-   * whitespace are before the caret there, whether whitespace is right
-   * before it, and the top of its line from the block's top. null when the
-   * point is not on the block's text.
+   * Summary: The method shall return, for a point in a rendered block, how many non-whitespace characters are before the caret there, whether whitespace is right before it, and the top of its line from the block's top, or null when the point is not on the block's text.
    * @purity semi-pure-mutable
    * @param {Element} element
    * @param {number} x
@@ -87,7 +77,7 @@ export default class BlockCaretMap {
     if (!caret || !element.contains(caret.node) || caret.node.nodeType !== Node.TEXT_NODE) return null;
     let count = 0;
     let index = 0;
-    let last = -1; // the last character before the caret (its code)
+    let last = -1;
     let found = false;
     const nodes = BlockCaretMap._textNodes(element);
     for (const node of nodes) {
@@ -102,7 +92,7 @@ export default class BlockCaretMap {
     }
     if (!found) return null;
     const afterSpace = last < 0 || isSpace(last);
-    // the character measured is in the caret's own text node when it can be
+    // Why: The measured character is in the caret's own text node when it can be.
     const data = /** @type {Text} */ (caret.node).data;
     let at = -1;
     if (!afterSpace && caret.offset > 0) at = caret.offset - 1;
@@ -113,9 +103,7 @@ export default class BlockCaretMap {
   }
 
   /**
-   * The top of the line of a rendered place, from the block's top: the
-   * character the caret is after (afterSpace false), else the one it is
-   * before (the last one at the end). null when there is none.
+   * Summary: The method shall return the top of the line of a rendered place from the block's top, taken at the character the caret is after (afterSpace false), else the one it is before (the last one at the end), or null when there is none.
    * @purity semi-pure-mutable
    * @param {Element} element
    * @param {number} count
@@ -131,7 +119,7 @@ export default class BlockCaretMap {
       const inNode = countText(data, data.length);
       if (inNode === 0) continue;
       if (seen + inNode <= wanted) {
-        // the whole node is before it: only its last character is kept
+        // Why: When the whole node is before the place, only its last character is kept.
         seen += inNode;
         last = node;
         continue;
@@ -149,18 +137,11 @@ export default class BlockCaretMap {
   }
 
   /**
-   * The top of the caret's line in a textarea, from the textarea's top: the
-   * line of the character the caret is after, else of the one it is before
-   * (the last one at the end), as pointAt and lineOffsetOf take it in the
-   * rendered block (a caret at a wrap is then on the same line in both).
-   * When no line wraps (most code), it is counted: the top of the first line
-   * plus the lines before that character, each as high as one line of a
-   * small hidden copy with the same text box. Otherwise the copy holds the
-   * text up to the end of that character's word, the character in a mark
-   * (the text after that word does not move it), and the mark is measured;
-   * when more than maxChars come before the caret, it is not measured (null:
-   * laying out the copy costs as much as the editor itself). The copy is
-   * added to the page for the measure and removed.
+   * Summary: The method shall return the top of the caret's line in a textarea from the textarea's top, taken at the character the caret is after, else the one it is before (the last one at the end), or null when more than maxChars come before the caret.
+   * Why: The same character rule as pointAt and lineOffsetOf puts a caret at a wrap on the same line in the editor and in the rendered block.
+   * Why: When no line wraps (most code), the top is counted from the first line and the line height of a small hidden copy, which is cheap.
+   * Why: Otherwise the hidden copy holds the text up to the end of that character's word with the character in a mark, so that the text after the word does not move the mark.
+   * Why: Beyond maxChars the method returns null because laying out the copy costs as much as the editor itself.
    * @purity non-pure
    * @param {HTMLTextAreaElement} textarea
    * @param {number} offset
@@ -178,7 +159,6 @@ export default class BlockCaretMap {
       return one.firstTop + (countLines(value, at < 0 ? offset : at) - 1) * one.lineHeight;
     }
     if (offset > maxChars) return null;
-    // no character at all: the caret's place itself
     if (at < 0) return BlockCaretMap._measureCopy(style, [value.slice(0, offset)], ZERO_WIDTH, "").markTop;
     let end = at + 1;
     while (end < value.length && !isSpace(value.charCodeAt(end))) end++;
@@ -186,9 +166,7 @@ export default class BlockCaretMap {
   }
 
   /**
-   * The rendered place of a caret line of a commit (INV-84) in the block
-   * rendered after it: line.sourceOffset is the caret in the source. null
-   * when the caret is past the source (the block was cut).
+   * Spec: INV-84.
    * @purity semi-pure-mutable
    * @param {{offset: number, sourceOffset: number}} line
    * @param {Element} element
@@ -202,12 +180,8 @@ export default class BlockCaretMap {
   }
 
   /**
-   * An anchor for a block rendered after a commit (INV-84): the block's top
-   * goes where the line of the caret is then kept where it was in the
-   * editor. anchor.line: {offset: the line's top from the block's top in
-   * the editor, ...}; place: placeOfLine of that line in element. Without a
-   * line or a place, or when the place has no character, the block's top
-   * stays where it was (INV-46).
+   * Spec: INV-84, INV-46.
+   * Summary: The method shall return an anchor that puts the block's top where the caret line keeps its editor position, and shall leave the top where it was without a line or a place or when the place has no character.
    * @purity semi-pure-mutable
    * @param {{offsetTop: number, line?: {offset: number}}|null} anchor
    * @param {Element|null} element
@@ -223,12 +197,10 @@ export default class BlockCaretMap {
     return { offsetTop: anchor.offsetTop + anchor.line.offset - offset };
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
-   * The character whose line is the caret's (see caretOffsetIn): the one
-   * before the caret when it is not whitespace, else the next one that is
-   * not, else the last one that is not; -1 when there is none.
+   * Summary: The method shall return the index of the character whose line is the caret's (see caretOffsetIn): the one before the caret when it is not whitespace, else the next non-whitespace one, else the last one, or -1 when there is none.
    * @purity pure
    * @param {string} value
    * @param {number} offset
@@ -242,11 +214,8 @@ export default class BlockCaretMap {
   }
 
   /**
-   * A hidden copy of a textarea's text box (style), holding the parts of
-   * before, a mark (one character, or a zero-width one for a place), then
-   * after: where the mark is from the copy's top, and with "x" before and
-   * "x\nx" after, the top of the first line and the height of one line.
-   * The copy is added to the page and removed.
+   * Summary: The method shall lay out a hidden copy of a textarea's text box (style) holding the parts of before, a mark (one character, or a zero-width one for a place), then after, and return where the mark is from the copy's top, the top of the first line and the height of one line.
+   * Why: With "x" before and "x\nx" after the mark, the two lines of the tail give the line height.
    * @purity non-pure
    * @param {CSSStyleDeclaration} style
    * @param {string[]} before
@@ -278,22 +247,19 @@ export default class BlockCaretMap {
     const top = copy.getBoundingClientRect().top;
     const markTop = mark.getBoundingClientRect().top - top;
     const rects = tail.getClientRects();
-    // "x\nx" after the mark: its two lines give the line height
     const lineHeight = rects.length > 1 ? rects[rects.length - 1].top - rects[0].top : 0;
     copy.remove();
     return { markTop, firstTop: markTop, lineHeight };
   }
 
   /**
-   * The text nodes of a rendered block, in order, without those of SKIP_SELECTOR.
    * @purity semi-pure-mutable
    * @param {Element} element
    * @returns {Text[]}
    */
   static _textNodes(element) {
     const nodes = [];
-    // elements are visited too, so that a skipped one skips its whole
-    // subtree (one check per element, not one per text node)
+    // Why: Elements are visited too, so that a skipped one skips its whole subtree (one check per element, not one per text node).
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       /**
        * @purity semi-pure-mutable
@@ -320,7 +286,7 @@ export default class BlockCaretMap {
     const range = document.createRange();
     range.setStart(node, index);
     range.setEnd(node, index + 1);
-    if (typeof range.getClientRects !== "function") return null; // no layout (jsdom)
+    if (typeof range.getClientRects !== "function") return null; // Why: jsdom has no layout.
     const rects = range.getClientRects();
     if (rects.length === 0) return null;
     return rects[0].top - element.getBoundingClientRect().top;

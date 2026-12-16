@@ -48,7 +48,7 @@ const ARRIVED = "arrived";
 const READY = "ready";
 const FAILED = "failed";
 
-/** The states of one library (spec 11-g (1)), in the order of the table's columns. */
+/** Spec: 11-g (1). */
 export const LIBRARY_STATES = /** @type {string[]} */ (Object.freeze([NOT_ARRIVED, ARRIVED, READY, FAILED]));
 /**
  * @purity pure
@@ -57,7 +57,7 @@ export const LIBRARY_STATES = /** @type {string[]} */ (Object.freeze([NOT_ARRIVE
  */
 const library = (...cells) => /** @type {TransitionRow} */ (row(LIBRARY_STATES, cells));
 
-/** Spec 11-g (1): event -> current state -> cell (null = no change). */
+/** Spec: 11-g (1). */
 export const libraryStateMachine = /** @type {TransitionTable} */ (Object.freeze({
   dataArrived: library(choice(cell(ARRIVED, ["runLibrary"], "isShownWithout"), cell(ARRIVED, ["requestIdleTurn"]))),
   needed: library(
@@ -77,7 +77,7 @@ const LOADING = "loading";
 const ANSWERING = "answering";
 const SETTLED = "settled";
 
-/** The states of the page (spec 11-g (2)), in the order of the table's columns. */
+/** Spec: 11-g (2). */
 export const PAGE_STARTUP_STATES = /** @type {string[]} */ (Object.freeze([RECEIVING, LOADING, ANSWERING, SETTLED]));
 /**
  * @purity pure
@@ -88,15 +88,15 @@ const page = (...cells) => /** @type {TransitionRow} */ (row(PAGE_STARTUP_STATES
 const CORE_STARTED_ACTIONS = ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"];
 
 /**
- * The events whose cells the receiver (boot.js) handles before the core
- * runs: they are in the table to match the spec; the core never gets them
- * (spec 11-g (2)).
+ * Spec: 11-g (2).
+ * Why: The receiver (boot.js) handles these before the core runs; they are in
+ * the table to match the spec, and the core never gets them.
  */
 const RECEIVER_EVENTS = Object.freeze(new Set(["earlyInputArrived"]));
 
-/** Spec 11-g (2): event -> current state -> cell (null = no change). */
+/** Spec: 11-g (2). */
 export const pageStartupStateMachine = /** @type {TransitionTable} */ (Object.freeze({
-  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // done by the receiver (RECEIVER_EVENTS)
+  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Why: The receiver does it (RECEIVER_EVENTS), before the core runs.
   coreStarted: page(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
   librariesSettled: page(null, cell(ANSWERING, ["runWaitingPlantUml"])),
   plantUmlStepReached: page(
@@ -110,22 +110,20 @@ export const pageStartupStateMachine = /** @type {TransitionTable} */ (Object.fr
 }));
 
 /**
- * The first state of a library (spec 11-g (1), tried in order): the page
- * provides it (the dev server) -> ready; its arrival note came before the
- * loader was made -> arrived; else notArrived.
+ * Spec: 11-g (1).
+ * Summary: The guards are isProvided, then hasArrivedBefore (the arrival note came before the loader was made).
  * @purity semi-pure-immutable
  * @param {{provided: Map<string, Library>, arrived: Set<string>}} boot
  * @param {string} name
  * @returns {string}
  */
 export function initialLibraryState(boot, name) {
-  if (boot.provided.has(name)) return READY; // isProvided
-  if (boot.arrived.has(name)) return ARRIVED; // hasArrivedBefore
+  if (boot.provided.has(name)) return READY;
+  if (boot.arrived.has(name)) return ARRIVED;
   return NOT_ARRIVED;
 }
 
 /**
- * Run a function when the page has nothing else to do.
  * @purity non-pure
  * @param {() => void} task
  */
@@ -144,22 +142,9 @@ function isFinal(state) {
 }
 
 /**
- * LibraryHost (port, spec 11-g): the drawing side, RendererOrchestrator.
- *   isShownWithout(name) -> boolean   the screen shows something drawn without it
- *   handToRenderers(name, library)
- *   redrawShownWithout(name, step)    step "full" / "partial": inside that render
- *                                     step, returns Promise<boolean> (blocks drawn
- *                                     again); null: queued, returns nothing
- *   showFailure(name)
- *   holdPlantUml({theme, root, mode, keepRender})
- *   runPlantUmlStep({theme, root, mode, keepRender}) -> Promise
- *   runWaitingPlantUml()              queued once, returns nothing; when it has
- *                                     dealt with the held boxes it sends
- *                                     waitingPlantUmlAnswered
- *   turnHeldPlantUmlToRender()        held boxes an open editor kept aside
- *                                     become [Render] boxes
- * keepRender: Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
- * A host action that throws is logged; the loader's own actions still run.
+ * Spec: 11-g.
+ * Summary: redrawShownWithout(name, step) with step "full" / "partial" runs inside that render step and returns Promise<boolean> (blocks drawn again), with null it is queued and returns nothing; runWaitingPlantUml() is queued once and sends waitingPlantUmlAnswered when it has dealt with the held boxes; keepRender is a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
+ * Why: A host action that throws is logged, so the loader's own actions still run.
  */
 export default class LibraryLoader {
   /**
@@ -176,14 +161,14 @@ export default class LibraryLoader {
     this._host = null;
     this._currentLibraryStateByName = new Map(LIBRARY_NAMES.map((name) => [name, initialLibraryState(boot, name)]));
     this._currentPageStartupState = RECEIVING;
-    // get(): one promise per library for those who wait (not a state)
+    // Why: get() keeps one promise per library for those who wait; it is not a state.
     /** @type {Map<string, Waiter>} */
-    this._waiters = new Map(); // name -> {promise, resolve, reject}
-    // requestIdleTurn keeps one reservation at a time (a scheduling handle, not a state)
+    this._waiters = new Map();
+    // Why: requestIdleTurn keeps one reservation at a time; it is a scheduling handle, not a state.
     this._idleTurnRequested = false;
-    // Spec: INV-115 (2). runDictionary(): per dictionary name, the promise of its one
-    // run, and the run that waits for its data to arrive ({run, reject}). Promises,
-    // not states: 11-g leaves the dictionary out.
+    // Spec: INV-115 (2).
+    // Summary: runDictionary() keeps, per dictionary name, the promise of its one run and the run that waits for its data to arrive ({run, reject}).
+    // Why: These are promises, not states, because 11-g leaves the dictionary out.
     /** @type {Map<string, Promise<Library>>} */
     this._dictionaryRuns = new Map();
     /** @type {Map<string, {run: () => void, reject: (error: Error) => void}>} */
@@ -201,13 +186,13 @@ export default class LibraryLoader {
         wait.reject(new Error(`${name} did not arrive`));
       }
     };
-    // made after the file was parsed: DOMContentLoaded has gone already
+    // Why: This is made after the file was parsed, so DOMContentLoaded has gone already.
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", parsingEnded);
     else parsingEnded();
   }
 
   /**
-   * The drawing side (RendererOrchestrator). main.js connects it before coreStarted.
+   * Summary: main.js connects it before coreStarted.
    * @param {LibraryHost} host - LibraryHost
    * @purity non-pure
    */
@@ -242,7 +227,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * The library, when it is ready (no waiting, nothing run).
+   * Summary: No waiting happens and nothing runs.
    * @param {string} name
    * @returns {Library|null}
    * @purity semi-pure-mutable
@@ -252,7 +237,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Whether all of the library's data is in the page (arrived or ready).
+   * Summary: All of the library's data is in the page when it has arrived or is ready.
    * @param {string} name
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -263,7 +248,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Whether the library could not run: it never will in this page.
+   * Summary: The library never will run in this page.
    * @param {string} name
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -273,8 +258,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Send needed, and the promise of the library: resolved when it is
-   * ready, rejected when it failed. The same promise for every call.
+   * Summary: The call sends needed, and the same promise for every call is resolved when the library is ready and rejected when it failed.
    * @param {string} name
    * @returns {Promise<Library>}
    * @purity non-pure
@@ -286,9 +270,8 @@ export default class LibraryLoader {
   }
 
   /**
-   * Handle one event of a library's table (11-g (1)). The events the
-   * actions raise (libraryRan / libraryRunFailed, librariesSettled) are
-   * handled after this one, not nested.
+   * Spec: 11-g (1).
+   * Summary: The events the actions raise (libraryRan / libraryRunFailed, librariesSettled) are handled after this one, not nested.
    * @param {string} name
    * @param {string} event
    * @param {{step?: "full"|"partial"|null, library?: Library, error?: Error}} [input]
@@ -300,7 +283,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Handle one event of the page's table (11-g (2)).
+   * Spec: 11-g (2).
    * @param {string} event
    * @param {Partial<PlantUmlStepInput> & {receiveEarlyInput?: (early: import("../boot.js").EarlyInput) => void}} [input]
    * @returns {Promise<boolean>}
@@ -311,10 +294,9 @@ export default class LibraryLoader {
     return this._handle([{ name: null, event, input }]);
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
-   * One transition after another, in the order they were raised.
    * @param {LoaderEvent[]} queue
    * @returns {Promise<boolean>}
    * @purity non-pure
@@ -464,7 +446,7 @@ export default class LibraryLoader {
         this._requestIdleTurn();
         return;
       case "runWaitingPlantUml":
-        this._callHost(action, () => host?.runWaitingPlantUml()); // queued: never awaited here (the caller may be a render step)
+        this._callHost(action, () => host?.runWaitingPlantUml()); // Why: It is queued and never awaited here, because the caller may be a render step.
         return;
       case "holdPlantUml":
         this._callHost(action, () => host?.holdPlantUml(/** @type {PlantUmlStepInput} */ (input)));
@@ -481,9 +463,8 @@ export default class LibraryLoader {
   }
 
   /**
-   * A host action (LibraryHost): a throw or a rejection is logged, and the
-   * loader goes on with its own actions and the events after them, so the
-   * page still reaches settled.
+   * Why: A throw or a rejection of a host action is logged, so the loader goes on
+   * with its own actions and the events after them, and the page still reaches settled.
    * @param {string} action
    * @param {() => unknown} call
    * @returns {Promise<unknown>} what the host returned (false when it failed)
@@ -506,8 +487,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * One idle turn at a time: when the page is idle, the first arrived
-   * library in LIBRARY_NAMES order gets idleTurn (none: nothing is sent).
+   * Summary: One idle turn runs at a time, and the first arrived library in LIBRARY_NAMES order gets idleTurn (none: nothing is sent).
    * @purity non-pure
    */
   _requestIdleTurn() {
@@ -522,8 +502,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * The waiter of get(): made once, settled at once when the library is
-   * already ready or failed.
+   * Summary: The waiter is made once, and settled at once when the library is already ready or failed.
    * @param {string} name
    * @returns {Waiter}
    * @purity non-pure
@@ -543,8 +522,6 @@ export default class LibraryLoader {
   }
 
   /**
-   * settleWaiters: resolve get()'s promise when the library is ready,
-   * reject it when it failed.
    * @param {string} name
    * @purity non-pure
    */
@@ -600,9 +577,9 @@ export default class LibraryLoader {
   }
 
   /**
-   * runLibrary: run a library's data as a script; its data block is dropped
-   * after. The block is the one its arrival note handed over (never found
-   * by id).
+   * Spec: INV-81 (5).
+   * Summary: The data block is dropped after the run.
+   * Why: The block is the one its arrival note handed over, never one found by id.
    * @param {string} name
    * @returns {Library} the library it handed over
    * @throws {Error} no data block, or it did not hand itself over

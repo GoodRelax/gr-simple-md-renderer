@@ -1,14 +1,8 @@
-// ========================================
-// Indentation of a code text (no DOM, no CONFIG)
-// ========================================
-//
-// The indent unit of a file, Tab / Shift+Tab over the selected lines, and
-// the indent that Enter carries to the new line (NE-5).
+// Summary: The module shall give the indent unit of a file, Tab / Shift+Tab over the selected lines, and the indent that Enter carries to the new line (NE-5).
 
 const INDENT_SIZES = [2, 4, 8];
 
 /**
- * The length of the run of spaces and tabs at offset.
  * @purity pure
  * @param {string} text
  * @param {number} offset
@@ -21,10 +15,7 @@ function blankRunLength(text, offset) {
 }
 
 /**
- * The indent unit of a text: "\t" when more indented lines start with a tab
- * than with a space; otherwise the most common positive increase of leading
- * spaces from a non-blank line to the next non-blank line, among 2, 4 and 8
- * (a tie: the smaller). fallback when no indented line gives one.
+ * Summary: The function shall return "\t" when more indented lines start with a tab than with a space, otherwise the most common positive increase of leading spaces between non-blank lines among 2, 4 and 8 (a tie: the smaller), or fallback when no indented line gives one.
  * @purity pure
  * @param {string} text - LF text
  * @param {string} [fallback]
@@ -35,17 +26,17 @@ export function inferIndentUnit(text, fallback = "    ") {
   let tabLines = 0;
   let spaceLines = 0;
   const increases = new Map(INDENT_SIZES.map((n) => [n, 0]));
-  let previous = -1; // leading spaces of the previous non-blank space-indented (or flat) line
+  let previous = -1; // Why: It holds the leading spaces of the previous non-blank space-indented (or flat) line.
   for (const line of lines) {
     const run = blankRunLength(line, 0);
-    if (run === line.length) continue; // blank
+    if (run === line.length) continue; // Why: A blank line counts for nothing.
     if (line[0] === "\t") {
       tabLines++;
       previous = -1;
       continue;
     }
     if (run > 0) spaceLines++;
-    const spaces = line[run - 1] === "\t" ? -1 : run; // a mix of spaces then a tab: not counted
+    const spaces = line[run - 1] === "\t" ? -1 : run; // Why: A mix of spaces then a tab is not counted.
     if (previous >= 0 && spaces > previous && increases.has(spaces - previous)) {
       increases.set(
         spaces - previous,
@@ -61,7 +52,6 @@ export function inferIndentUnit(text, fallback = "    ") {
 }
 
 /**
- * The offset where the line holding offset starts.
  * @purity pure
  * @param {string} text
  * @param {number} offset
@@ -72,10 +62,7 @@ function lineStartOf(text, offset) {
 }
 
 /**
- * The start offsets of the lines touched by [start, end): the line of
- * start through the line of end. A selection that ends at the start of a
- * line (after a line break) does not touch that line; a caret touches its
- * own line.
+ * Summary: The function shall return the start offsets of the lines from the line of start through the line of end, where a selection that ends at the start of a line does not touch that line and a caret touches its own line.
  * @purity pure
  * @param {string} text
  * @param {number} start
@@ -94,10 +81,7 @@ function touchedLineStarts(text, start, end) {
 }
 
 /**
- * Apply edits at line starts and map the selection through them. Each edit
- * removes `remove` chars at `at` and puts `insert` there. A position in a
- * removed part goes to its start; a position at an insert moves with the
- * text after it. When the selection spans lines, start goes to firstLine.
+ * Summary: The function shall apply each edit (remove `remove` chars at `at`, put `insert` there) and map the selection through them, where a position in a removed part goes to its start, a position at an insert moves with the text after it, and start goes to firstLine when the selection spans lines.
  * @purity pure
  * @param {string} text
  * @param {{at: number, remove: number, insert: string}[]} edits - in text order
@@ -136,10 +120,7 @@ function applyLineEdits(text, edits, start, end, firstLine) {
 }
 
 /**
- * Indent the lines touched by [start, end) by one unit (Tab, NE-5). When
- * the range spans lines, empty lines stay empty. The selection stays over
- * the same lines: it starts at the first line's start when it spanned
- * lines; a caret moves with its text.
+ * Summary: The function shall indent the lines touched by [start, end) by one unit (Tab, NE-5), leaving empty lines empty when the range spans lines, and keep the selection over the same lines.
  * @purity pure
  * @param {string} text - LF text
  * @param {number} start
@@ -157,9 +138,7 @@ export function indentLines(text, start, end, unit) {
 }
 
 /**
- * Outdent the lines touched by [start, end) (Shift+Tab, NE-5): each loses
- * one unit, or else one leading tab, or else up to unit.length leading
- * spaces. The selection is kept as indentLines does.
+ * Summary: The function shall outdent the lines touched by [start, end) (Shift+Tab, NE-5), each losing one unit, or else one leading tab, or else up to unit.length leading spaces.
  * @purity pure
  * @param {string} text - LF text
  * @param {number} start
@@ -181,11 +160,8 @@ export function outdentLines(text, start, end, unit) {
 }
 
 /**
- * Tab / Shift+Tab as the change of the touched lines only (N1): the lines
- * from the one holding start to the one holding end are cut out, indented
- * or outdented as indentLines / outdentLines do, and returned as the part
- * that changed; the rest of the text is not read (no work on the whole
- * text). null when nothing changes.
+ * Summary: The function shall cut out the lines from the one holding start to the one holding end, indent or outdent them as indentLines / outdentLines do, and return the part that changed, or null when nothing changes.
+ * Why: Review N1 wants the change of the touched lines only, with no work on the whole text.
  * @purity pure
  * @param {string} text - LF text
  * @param {number} start
@@ -207,8 +183,7 @@ export function indentChange(text, start, end, unit, outdent) {
 }
 
 /**
- * The leading white space of the line holding offset, up to offset (Enter
- * carries it to the new line, NE-5).
+ * Summary: The function shall return the leading white space of the line, up to offset, which Enter carries to the new line (NE-5).
  * @purity pure
  * @param {string} text - LF text
  * @param {number} offset

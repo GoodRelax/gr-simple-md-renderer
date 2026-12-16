@@ -1,16 +1,16 @@
-// The rules for a dropped file, pasted text and the launch file, in one
-// place: the receiver uses them before the core runs (boot.js, INV-81 (4),
-// INV-104) and UIController after.
+// Spec: INV-81 (4), INV-104.
+// Why: The rules for a dropped file, pasted text and the launch file sit in one place because the receiver
+// (boot.js) uses them before the core runs and UIController after.
 
 import { APP_ID_PREFIX } from "./libraryNames.js";
 
-/** A drop gives a file handle (CON-01): Chrome and Edge. */
+/** Spec: CON-01. */
 export const FILE_SYSTEM_HANDLE_SUPPORTED =
   typeof DataTransferItem !== "undefined" &&
   typeof DataTransferItem.prototype.getAsFileSystemHandle === "function";
 
 /**
- * A text field other than the top editor: a paste there is its own.
+ * Why: A paste into a text field other than the top editor is that field's own.
  * @purity semi-pure-immutable
  * @param {(EventTarget & {tagName?: string})|null} target
  * @param {HTMLElement|null} editor - the top editor
@@ -21,8 +21,7 @@ export function isOtherField(target, editor) {
 }
 
 /**
- * Whether pasted text starts a document: the top editor is empty and the
- * text is not blank (the initial view is the caller's to check).
+ * Summary: The function shall return true when the top editor is empty and the text is not blank, and the caller checks the initial view.
  * @purity pure
  * @param {string} editorValue
  * @param {string|null|undefined} text
@@ -33,8 +32,8 @@ export function pasteStartsDocument(editorValue, text) {
 }
 
 /**
- * The file handle of a dropped item, asked for at once, inside the drop
- * (CON-01). A handle that cannot be had is no handle: it is caught here, so
+ * Spec: CON-01.
+ * Why: The handle is asked for at once, inside the drop, and a handle that cannot be had is caught here, so
  * that the awaits before it is used leave no rejection unhandled.
  * @purity non-pure
  * @param {DataTransferItem|undefined} item
@@ -48,14 +47,15 @@ export function dropHandlePromise(item, supported) {
 }
 
 /**
- * The id of the launch block: the file that the PowerShell launcher puts in
- * a copy of the page, in place of the launch slot (INV-104, SC-29).
+ * Spec: INV-104, SC-29.
+ * Why: The PowerShell launcher puts its file in a copy of the page under this id, in place of the launch slot.
  */
 export const LAUNCH_BLOCK_ID = `${APP_ID_PREFIX}launch-file`;
 
 /**
- * Whether an element is the launch block: a <script type="text/plain"> with
- * the launch id, right under <head> (a document never stands in, INV-104 (4)).
+ * Spec: INV-104 (4).
+ * Summary: The function shall return true for a <script type="text/plain"> with the launch id right under <head>.
+ * Why: A document never stands in for the block.
  * @purity semi-pure-immutable
  * @param {Element|null} element
  * @param {HTMLHeadElement|null} head
@@ -66,10 +66,9 @@ export function isLaunchBlock(element, head) {
 }
 
 /**
- * The file in a launch block: its name (data-name), its full path on the PC
- * (data-path, for [Save], INV-105) and its bytes (the text), all Base64;
- * null when one cannot be decoded or the name is empty. A block without
- * data-path (an older launcher) gives the path null.
+ * Spec: INV-105.
+ * Summary: The function shall return the name (data-name), the full path on the PC (data-path, for [Save]) and the bytes (the text), all Base64, or null when one cannot be decoded or the name is empty.
+ * Why: A block without data-path comes from an older launcher and gives the path null.
  * @purity semi-pure-immutable
  * @param {Element} block
  * @returns {{name: string, path: string|null, bytes: Uint8Array<ArrayBuffer>}|null}
@@ -87,7 +86,7 @@ export function readLaunchBlock(block) {
 }
 
 /**
- * The text of Base64-coded UTF-8 (throws on a bad character or bad UTF-8).
+ * Summary: The function shall throw on a bad character or bad UTF-8.
  * @purity pure
  * @param {string} base64
  * @returns {string}
@@ -97,7 +96,7 @@ function utf8Of(base64) {
 }
 
 /**
- * The bytes of a Base64 text (atob throws on a character outside Base64).
+ * Why: atob throws on a character outside Base64.
  * @purity pure
  * @param {string} base64
  * @returns {Uint8Array<ArrayBuffer>}

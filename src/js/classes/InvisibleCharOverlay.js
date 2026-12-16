@@ -3,39 +3,34 @@ import MarkdownTextOps from "./MarkdownTextOps.js";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.js";
 import { flagTagLength, HIDDEN_CHAR_CLASS_NO_ZWJ } from "../hiddenChars.js";
 
-// INV-70: characters that look like a space (U+00A0, U+2007, U+202F), the
-// soft hyphen (U+00AD), and the hidden characters of INV-101 (1) but ZWJ:
-// the zero width characters, the tag characters and the characters that
-// change the text direction (owner ruling AQ10), from the one list in
-// hiddenChars.js. ZWJ (U+200D) and the variation selectors are not here,
-// nor the tags of an RGI flag (INV-101 (2) (b)): an emoji stays one glyph.
+// Spec: INV-70, INV-101 (1), INV-101 (2) (b).
+// Why: Owner ruling AQ10 puts the hidden characters but ZWJ here, from the one list in hiddenChars.js.
+// Summary: The marked characters are those that look like a space (U+00A0, U+2007, U+202F), the soft hyphen (U+00AD), and the hidden characters but ZWJ (the zero width characters, the tag characters and the characters that change the text direction).
+// Why: ZWJ (U+200D), the variation selectors and the tags of an RGI flag are not here, so an emoji stays one glyph.
 const MARKED_RUN = new RegExp(`[\\u00a0\\u2007\\u202f\\u00ad${HIDDEN_CHAR_CLASS_NO_ZWJ}]+`, "gu");
 const OVERLAID_CLASS = "md-block-editor-overlaid";
 // Spec: INV-114 (2). A suspect word's wavy line, and the layer that has some (its
 // overflow shows, so the last line's wavy line is not cut off).
 const SPELL_MISS_CLASS = "spell-miss";
 const SPELL_LAYER_CLASS = "md-invisible-overlay-spell";
-// The text style a block editor can take from its block (INV-83), set on
-// the editor itself: the layer takes the same.
+// Spec: INV-83.
+// Summary: The layer takes the same text style that the block editor takes from its block.
 const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
 
 /**
- * The marks layer behind a block editor (INV-70). A textarea cannot color
- * its characters, so the same text is drawn in a layer right behind it,
- * with the same font, size, padding and wrapping (style.css, and the text
- * style the editor takes from its block, INV-83), and the marked
- * characters get a background there. The layer is built from text nodes
- * and elements only (the user's text is never read as HTML), is inert,
- * hidden from assistive technology, takes no pointer, and its text is
- * transparent. It is drawn in the next frame, and again at most once per
- * frame after an input (the first draw too: opening an editor forces no
- * second layout, INV-51); a change of the editor's size only moves the
- * layer. Above maxChars characters, or maxMarks marks, there is no layer
- * (and no marks); with no mark there is none either (it would show only
- * the editor's own background, and its layout costs a frame for a large
- * text such as a long table's source, INV-51). The suspect words' wavy lines
- * (INV-114 (2)) share the layer; while typing in an editor with no mark,
- * they are hidden (no layer) until the next setSpellMarks().
+ * Spec: INV-70, INV-83, INV-51, INV-114 (2).
+ * Why: A textarea cannot color its characters, so the same text is drawn in a
+ * layer right behind it, with the same font, size, padding and wrapping (style.css,
+ * and the text style the editor takes from its block), and the marked characters get a background there.
+ * Summary: The layer is built from text nodes and elements only (the user's text is never read as HTML), is inert, hidden from assistive technology, takes no pointer, and its text is transparent.
+ * Why: It is drawn in the next frame, and again at most once per frame after an
+ * input (the first draw too), so opening an editor forces no second layout, and
+ * a change of the editor's size only moves the layer.
+ * Why: Above maxChars characters, or maxMarks marks, there is no layer (and no
+ * marks), and with no mark there is none either, because it would show only the
+ * editor's own background and its layout costs a frame for a large text such as a long table's source.
+ * Why: The suspect words' wavy lines share the layer; while typing in an editor
+ * with no mark, they are hidden (no layer) until the next setSpellMarks().
  */
 export default class InvisibleCharOverlay {
   /**
@@ -58,7 +53,7 @@ export default class InvisibleCharOverlay {
     this._layer = null;
     this._observer = null;
     this._attached = false;
-    this._pending = null; // what the asked-for frame does: "draw", or "place" (a size change)
+    this._pending = null; // Summary: What the asked-for frame does: "draw", or "place" (a size change).
     // Spec: INV-114 (2). The suspect words to underline, and the text their places are in.
     this._spellText = "";
     /** @type {Array<{start: number, length: number}>} */
@@ -75,8 +70,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * The parts of text, marked or not; neighbours of the same kind are one
-   * part.
+   * Summary: Neighbours of the same kind are one part.
    * @purity pure
    * @param {string} text
    * @param {boolean[]} lineEndFlags - per line: mark its end spaces (two or more)
@@ -110,7 +104,7 @@ export default class InvisibleCharOverlay {
       let last = 0;
       for (const m of body.matchAll(MARKED_RUN)) {
         push(body.slice(last, m.index), false);
-        // a flag's tags can only start a run: right after U+1F3F4
+        // Why: A flag's tags can only start a run: right after U+1F3F4.
         const flag = flagTagLength(body, m.index);
         push(m[0].slice(0, flag), false);
         push(m[0].slice(flag), true);
@@ -199,9 +193,8 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Draw the layer in the next frame and follow the editor's input and size
-   * (a ResizeObserver on the editor: its width also changes without a
-   * window resize; the window's resize event where there is none).
+   * Summary: The layer follows the editor's input and size (a ResizeObserver on the editor, or the window's resize event where there is none).
+   * Why: The editor's width also changes without a window resize.
    * @purity non-pure
    */
   attach() {
@@ -218,7 +211,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Remove the layer and the listeners; a frame already asked for draws nothing.
+   * Summary: A frame already asked for draws nothing.
    * @purity non-pure
    */
   detach() {
@@ -233,18 +226,17 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Draw again in the next frame (once, however many changes come before it).
+   * Summary: Many changes before the next frame draw once.
    * @purity non-pure
    */
   refresh() {
     this._schedule("draw");
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
-   * Ask for one frame: a draw, or only a placing when the text did not
-   * change (the size did); a draw also places.
+   * Summary: A draw also places, so only a placing is asked for when the text did not change (the size did).
    * @purity non-pure
    * @param {"draw"|"place"} what
    */
@@ -332,8 +324,8 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * The layer covers the editor exactly (the editor's height follows its
-   * content, INV-40, so there is no scroll to follow).
+   * Spec: INV-40.
+   * Why: The editor's height follows its content, so there is no scroll to follow.
    * @purity non-pure
    */
   _place() {

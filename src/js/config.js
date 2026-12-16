@@ -1,11 +1,6 @@
 import { FILE_TYPES } from "./fileTypes.js";
 
-// ========================================
-// Configuration
-// ========================================
-
-// The AI prompt that [?] (long press) offers to copy: the MCBSMD output
-// rules, given to an AI chat as is.
+// Summary: The prompt that [?] (long press) offers to copy holds the MCBSMD output rules, given to an AI chat as is.
 const PROMPT_BODY = `
 ## Output Format
 
@@ -62,10 +57,9 @@ export const CONFIG = {
   rendering: {
     stabilityTimeout: 1000,
     stabilityDebounce: 50,
-    // Code blocks of the Markdown view (5.8.1): highlight.js has language
-    // patterns that are quadratic in a long block. A block without a
-    // language is detected from its first highlightDetectChars characters;
-    // a block longer than highlightMaxChars is not highlighted (plain text).
+    // Spec: 5.8.1.
+    // Why: highlight.js has language patterns that are quadratic in a long block.
+    // Summary: A block without a language is detected from its first highlightDetectChars characters, and a block longer than highlightMaxChars is not highlighted (plain text).
     highlightDetectChars: 3072,
     highlightMaxChars: 20480,
   },
@@ -87,23 +81,23 @@ export const CONFIG = {
   pan: {
     activationThresholdPx: 5,
   },
-  // A dropped file (INV-11, INV-18): the file types that open are FILE_TYPES
-  // (spec 5.4); the extensions that open in the Markdown preview come from it.
+  // Spec: INV-11, INV-18, 5.4.
+  // Summary: The extensions that open in the Markdown preview come from FILE_TYPES.
   fileDrop: {
     markdownExtensions: FILE_TYPES.filter((t) => t.open === "markdown").map((t) => t.match),
     maxBytes: 5 * 1024 * 1024,
     messages: {
       tooLarge: "This file is too big. The limit is 5 MB.",
       readError: "Couldn't read this file.",
-      binaryFile: "GRSMD can only open text files.", // the decoded text holds U+0000 (INV-18)
-      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // not in FILE_TYPES (INV-18)
+      binaryFile: "GRSMD can only open text files.", // Summary: The decoded text holds U+0000 (INV-18)
+      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // Summary: The file is not in FILE_TYPES (INV-18)
     },
   },
-  // Every text the user sees from JS (R15). Toasts and confirms use
-  // contractions with the ASCII apostrophe (R13).
+  // Summary: Every text the user sees from JS is here, and toasts and confirms use contractions with the ASCII apostrophe (R13, R15).
   messages: {
     plantuml: {
-      // CON-04, INV-02: asked with window.confirm before anything is sent
+      // Spec: CON-04, INV-02.
+      // Summary: The text is asked with window.confirm before anything is sent.
       consent:
         "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?",
       canceled: "PlantUML diagram (not sent)",
@@ -111,12 +105,12 @@ export const CONFIG = {
       /** @param {number} seconds */
       timeout: (seconds) => `The PlantUML server didn't answer in ${seconds} seconds.`,
       serverError: "Couldn't get the diagram from the PlantUML server.",
-      diagramAlt: "PlantUML Diagram", // alt of the server image
+      diagramAlt: "PlantUML Diagram", // Summary: The alt text of the server image.
     },
     hiddenChars: {
-      // INV-101: the toast at open and on Reload, once, when there is at least one run
-      // Some places get no mark (diagram and math sources, link targets, HTML comments),
-      // so the text says only those in the text are marked (review L1).
+      // Spec: INV-101.
+      // Summary: The toast shows at open and on Reload, once, when there is at least one run.
+      // Why: Some places get no mark (diagram and math sources, link targets, HTML comments), so the text says only those in the text are marked (review L1).
       /** @param {number} count */
       found: (count) =>
         count === 1
@@ -124,7 +118,8 @@ export const CONFIG = {
           : `Hidden characters in ${count} places. Those in the text are marked in the view.`,
     },
     externalImage: {
-      // CON-12, INV-19: one fixed sentence; the hosts are on the placeholders
+      // Spec: CON-12, INV-19.
+      // Why: The question is one fixed sentence, and the hosts are on the placeholders.
       consent: "Is it OK to get images from other sites?",
       /** @param {string|undefined} alt @param {string} hosts */
       placeholder: (alt, hosts) =>
@@ -132,24 +127,25 @@ export const CONFIG = {
       placeholderTitle: "Click to show images from other sites (asks you first)",
     },
     diagram: {
-      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // Mermaid and PlantUML
-      copySvg: "Copy SVG", // DiagramCopyController buttons
+      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // Summary: The tooltip of Mermaid and PlantUML diagrams.
+      copySvg: "Copy SVG", // Summary: The labels of the DiagramCopyController buttons.
       copyPng: "Copy PNG",
       copied: "Copied!",
       copyFailed: "Failed",
-      loading: "Loading diagram...", // a Mermaid box before mermaid has run (INV-81)
+      loading: "Loading diagram...", // Spec: INV-81.
       loadFailed: "The diagram library could not be loaded.",
     },
     index: {
-      empty: "This document has no headings.", // DocumentIndex with no heading
-      emptyCode: "Nothing to list in this file.", // the code view's Index with no entry (INV-91)
+      empty: "This document has no headings.", // Summary: DocumentIndex shows this text when there is no heading.
+      emptyCode: "Nothing to list in this file.", // Spec: INV-91.
     },
-    search: { // DocumentSearch: the count beside the query, and a toast
+    // Summary: DocumentSearch shows the count beside the query, and a toast.
+    search: {
       /** @param {number} current @param {number|string} total */
       count: (current, total) => (current > 0 ? `${current} / ${total}` : total),
       none: "No results",
       invalid: "Invalid pattern",
-      stale: "Down: search again", // a regular expression after the text changed (INV-80 (3))
+      stale: "Down: search again", // Spec: INV-80 (3).
       /** @param {number} count */
       replaced: (count) => `Replaced ${count}.`,
     },
@@ -168,30 +164,31 @@ export const CONFIG = {
     },
     markdown: {
       /** @param {string} message */
-      parseError: (message) => `Couldn't read this Markdown: ${message}`, // marked threw
+      parseError: (message) => `Couldn't read this Markdown: ${message}`, // Summary: The text shows when marked threw.
     },
-    // Initial state hint in #preview (FS-16). The four steps are padded to
-    // the same length (spec 5.10).
+    // Spec: FS-16, 5.10.
+    // Why: The four steps are padded to the same length.
     startScreen:
       "Get started:\n\n" +
       "  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n" +
       "  2. Drop a .md file          ->  Markdown Preview                     \n" +
       "  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n" +
       "  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ",
-    fileInfo: { // #fileInfo of the code view
+    // Summary: The texts of #fileInfo in the code view.
+    fileInfo: {
       /** @param {number|string} count */
       lines: (count) => `${count} lines`,
       /** @param {number|string} kb */
       size: (kb) => `${kb} KB`,
       /** @param {string} when */
       updated: (when) => `Updated: ${when}`,
-      // INV-89: the second line also shows the encoding and the line endings
+      // Spec: INV-89.
       /** @param {string} name @param {boolean|undefined} bom */
       encoding: (name, bom) => (bom ? `${name} BOM` : name),
       lineEndings: { "\r\n": "CRLF", "\n": "LF", "\r": "CR", keep: "Mixed (kept)" },
     },
-    // Code files (SC-27): the open dialog (INV-89), the save encoding
-    // question and the save stop (INV-90). The fixed labels are in index.html.
+    // Spec: SC-27, INV-89, INV-90.
+    // Why: The fixed labels are in index.html.
     codeEdit: {
       encodingNames: { "utf-8": "UTF-8", shift_jis: "Shift_JIS", "euc-jp": "EUC-JP", "utf-16le": "UTF-16LE", "utf-16be": "UTF-16BE" },
       /** @param {boolean} has */
@@ -202,30 +199,31 @@ export const CONFIG = {
       saveQuestion: (name) => `This file is in ${name}. Save it in ${name} or in UTF-8?`,
       /** @param {string} name */
       saveOriginal: (name) => `${name} (original)`,
-      // a lone surrogate, which no UTF encoding can write (NE-31 asks for the others)
+      // Why: A lone surrogate is one that no UTF encoding can write, and NE-31 asks for the others.
       /** @param {string} name @param {string|number} lines */
       unencodable: (name, lines) => `Not saved: ${name} can't write lines ${lines}. Change them.`,
-      // NE-31: the save question when the chosen encoding can't write some characters
+      // Why: NE-31.
       /** @param {string} name @param {string|number} lines */
       unencodableAsk: (name, lines) => `${name} can't write some characters (lines ${lines}). Save in UTF-8?`,
       saveInUtf8: "Save in UTF-8",
-      // NE-32: edit mode started on a file of CONFIG.codeEdit.slowEditBytes or more
+      // Why: NE-32.
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.",
       // Spec: INV-86 (2). Summary: edit mode shows a text over CONFIG.codeEdit.highlightMaxChars with no colors (kb: that limit / 1024).
       /** @param {number} kb */
       colorsOff: (kb) => `Colors are off while editing text over ${kb} KB.`,
       /** @param {string} ext */
-      fileType: (ext) => `${ext} file`, // the file type name in the save dialog (Save as, NE-8)
-      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // NE-30
-      editorLabel: "Code editor", // the aria-label of the editor's textarea (INV-85)
-      // INV-92: JSON fold and unfold (toasts)
+      fileType: (ext) => `${ext} file`, // Why: NE-8 names the file type in the save dialog.
+      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // Why: NE-30.
+      editorLabel: "Code editor", // Spec: INV-85.
+      // Spec: INV-92.
       foldJsonOnly: "Folding works on JSON files.",
       foldInvalid: "This JSON can't be read, so it wasn't folded.",
       nothingToFold: "Nothing more to fold.",
       nothingToUnfold: "Nothing more to unfold.",
     },
-    // The command palette of the code view (INV-92, NE-13): [Commands] / p.
-    // key is the fold modifier shown: Ctrl, or Option on Apple platforms.
+    // Spec: INV-92.
+    // Why: The owner ruled so (NE-13).
+    // Summary: key is the fold modifier shown: Ctrl, or Option on Apple platforms.
     codeCommands: {
       title: "Commands",
       modifier: { apple: "Option", other: "Ctrl" },
@@ -238,7 +236,8 @@ export const CONFIG = {
       failed: "Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).",
       blocked: "Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).",
     },
-    prompt: { // the AI prompt dialog (long press on [?])
+    // Summary: The texts of the AI prompt dialog (long press on [?]).
+    prompt: {
       copied: "Copied!",
       body: PROMPT_BODY,
     },
@@ -270,11 +269,11 @@ export const CONFIG = {
       saveDenied: "Save not allowed. Your changes are kept.",
       saveNotFound: "Couldn't find the file. Use Save as.",
       saveActivationLost: "Save couldn't start. Press Save again.",
-      // INV-108: the save dialog ended with AbortError (a cancel, or a save
-      // the browser did not write); the toast offers a download
+      // Spec: INV-108.
+      // Why: The save dialog ended with AbortError (a cancel, or a save the browser did not write), so the toast offers a download.
       saveAborted: "Not saved.",
       saveAbortedDownload: "Download",
-      editorRenderedFirst: "Updated from the top box. Try again.", // INV-45: the pressed action did not run
+      editorRenderedFirst: "Updated from the top box. Try again.", // Spec: INV-45.
       blockSplitFailed: "You'll edit this document as one block.",
       emptyEditorConfirm:
         "The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.",
@@ -282,29 +281,28 @@ export const CONFIG = {
       plantumlRenderButton: "Render",
       hiddenLinkDefinition: "Hidden link address",
       hiddenHtml: "Hidden HTML",
-      tableTab: "Markdown", // the tab of a table block (7.1)
-      saveFileType: "Markdown", // the file type name in the save dialog (Save as)
+      tableTab: "Markdown", // Why: 7.1.
+      saveFileType: "Markdown",
       tableSourceTab: "Edit the table as Markdown",
       tableNotCellEditable: "Can't edit by cell. Opened as Markdown.",
       tableEditEnded: "No longer a table. Table editing ended.",
-      noUrlInClipboard: "Couldn't find a copied link.", // INV-69 (also when reading was refused)
-      linkTargetChanged: "The text changed, so no link was added.", // INV-69
-      linkNotPastable: "You can't paste a link here.", // INV-69 (owner ruling F-R2)
-      formatNotApplicable: "You can't use this format here.", // INV-71 huge blocks (owner ruling Q-f)
-      linkNotRemovable: "There's no link to remove here.", // INV-71 huge blocks (as Q-f)
-      insertNotPossible: "Can't insert here. Try outside this block.", // an insert the block cannot take
-      mathNotInsertable: "You can't insert math here.", // inline math that would not read as math there (INV-52)
-      gapInsert: "Insert a block here", // the line and "+" between blocks (INV-73)
+      noUrlInClipboard: "Couldn't find a copied link.", // Spec: INV-69.
+      linkTargetChanged: "The text changed, so no link was added.", // Spec: INV-69.
+      linkNotPastable: "You can't paste a link here.", // Spec: INV-69. Why: owner ruling F-R2.
+      formatNotApplicable: "You can't use this format here.", // Spec: INV-71. Why: owner ruling Q-f.
+      linkNotRemovable: "There's no link to remove here.", // Spec: INV-71. Why: as owner ruling Q-f.
+      insertNotPossible: "Can't insert here. Try outside this block.", // Summary: The text shows when the block cannot take an insert.
+      mathNotInsertable: "You can't insert math here.", // Spec: INV-52.
+      gapInsert: "Insert a block here", // Spec: INV-73.
       /** @param {string} name */
       statusUnsaved: (name) => `${name} * unsaved`,
       /** @param {string} name */
       statusSaved: (name) => `${name} - saved`,
     },
-    // The tooltip of the top bar's [Save] (INV-105, owner rulings PL-19 to
-    // PL-21). mod as in palette. With a path: the launcher opened the file
-    // and [Save] puts its full path on the clipboard. Download: the browser
-    // cannot write a chosen file (Firefox), so a save downloads it and asks
-    // where only when the browser is set to ask.
+    // Spec: INV-105.
+    // Why: owner rulings PL-19 to PL-21.
+    // Why: With a path, the launcher opened the file and [Save] puts its full path on the clipboard.
+    // Why: In Download, the browser cannot write a chosen file (Firefox), so a save downloads it and asks where only when the browser is set to ask.
     saveButton: {
       /** @param {string} mod */
       title: (mod) => `Save (${mod}+S)`,
@@ -315,8 +313,8 @@ export const CONFIG = {
       titleWithPathDownload: (mod) =>
         `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
     },
-    // The bar of a block range (INV-74, owner ruling U1): icons only, these
-    // are their tooltips and aria-labels. mod as in palette.
+    // Spec: INV-74.
+    // Why: owner ruling U1: the bar has icons only, so these are their tooltips and aria-labels.
     blockRange: {
       bar: "Selected blocks",
       delete: "Delete blocks (Delete)",
@@ -324,20 +322,20 @@ export const CONFIG = {
       cut: (mod) => `Cut blocks (${mod}+X)`,
       /** @param {string} mod */
       copy: (mod) => `Copy blocks (${mod}+C)`,
-      copyFailed: "Couldn't copy the blocks.", // the clipboard refused the write (toast)
-      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // ... so the cut deleted nothing (toast)
+      copyFailed: "Couldn't copy the blocks.", // Summary: The toast shows when the clipboard refused the write.
+      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // Summary: The toast shows that the cut deleted nothing.
     },
-    // Tooltips and aria-labels of the edit palette (5.15.3). mod is the
-    // primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
+    // Spec: 5.15.3.
+    // Summary: mod is the primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
     palette: {
-      modifier: { apple: "Cmd", other: "Ctrl" }, // the primary modifier key in the tooltips (INV-14)
+      modifier: { apple: "Cmd", other: "Ctrl" }, // Spec: INV-14.
       root: "Edit palette",
-      grip: "Move palette (double-click or long press: minimize / restore)", // INV-68
+      grip: "Move palette (double-click or long press: minimize / restore)", // Spec: INV-68.
       /** @param {string} mod */
       bold: (mod) => `Bold (${mod}+B)`,
       /** @param {string} mod */
       italic: (mod) => `Italic (${mod}+I)`,
-      format: "Text format", // the button and its popover
+      format: "Text format", // Summary: The label of the button and its popover.
       mermaid: "Insert Mermaid sample",
       /** @param {string} mod */
       save: (mod) => `Save (${mod}+S)`,
@@ -348,13 +346,13 @@ export const CONFIG = {
       rowDelete: "Delete row",
       insertColumn: "Insert column",
       columnDelete: "Delete column",
-      tableOptions: "Align column", // the button and its popover (R6)
+      tableOptions: "Align column", // Summary: The label of the button and its popover (R6).
       /** @param {string} mod */
       undo: (mod) => `Undo (${mod}+Z)`,
       /** @param {string} mod */
-      redo: (mod) => `Redo (${mod}+Shift+Z)`, // the code editor's palette only (NE-2)
+      redo: (mod) => `Redo (${mod}+Shift+Z)`, // Why: NE-2 gives the code editor's palette only.
       /** @param {string} mod */
-      search: (mod) => `Find (${mod}+F)`, // the code editor's palette only (NE-2)
+      search: (mod) => `Find (${mod}+F)`, // Why: NE-2 gives the code editor's palette only.
       mermaidMenu: "Mermaid samples",
       flowchart: "Flowchart",
       sequence: "Sequence diagram",
@@ -364,41 +362,41 @@ export const CONFIG = {
       colorBlue: "Text color: Blue",
       colorGreen: "Text color: Green",
       colorNone: "Remove text color",
-      linkPaste: "Paste copied link", // R5
+      linkPaste: "Paste copied link", // Why: R5.
       linkRemove: "Remove link",
       alignLeft: "Align left",
       alignCenter: "Align center",
       alignRight: "Align right",
-      alignNone: "Remove alignment", // R6
-      inlineMath: "Insert inline math: Euler's number (Napier's constant)", // owner ruling 2026-10-25
+      alignNone: "Remove alignment", // Why: R6.
+      inlineMath: "Insert inline math: Euler's number (Napier's constant)", // Why: owner ruling 2026-10-25.
       mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger",
     },
   },
-  // New: smooth scroll physics parameters
+  // Summary: The smooth scroll physics parameters.
   scroll: {
-    maxSpeed: 0.5,      // px/ms
-    acceleration: 0.001, // px/ms^2
-    friction: 0.5,       // velocity multiplier per 60fps frame
+    maxSpeed: 0.5,      // Summary: Pixels per millisecond.
+    acceleration: 0.001, // Summary: Pixels per millisecond squared.
+    friction: 0.5,       // Summary: The velocity multiplier per 60fps frame.
   },
-  // New: code view settings
+  // Summary: The code view settings.
   codeView: {
     defaultTheme: "dark",
     keyHintDurationMs: 5000,
     toastDurationMs: 3000,
     reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
     reloadNoFileMsg: "No file to reload. Drop a file first.",
-    highlightWaitMs: 3000, // the code view waits this long for highlight.js, then shows the code plain (INV-81 (3))
+    highlightWaitMs: 3000, // Spec: INV-81 (3).
+    // Why: The code view waits this long for highlight.js, then shows the code plain.
   },
-  // Editing non-.md files in the code view (SC-27)
+  // Spec: SC-27.
   codeEdit: {
-    highlightPauseMs: 200, // INV-86: the editor is colored again this long after typing stops
-    // INV-86: a longer text is plain while editing. Measured (2026-10-29, spec 5.19.12): the
-    // recolor when typing stops, measured back to back in WebKit, takes about 43 ms (JS) and
-    // 90 ms to the next frame at 48 KB; at 96 KB it took 83 to 186 ms (JS), over 100 ms
+    highlightPauseMs: 200, // Spec: INV-86.
+    // Spec: INV-86, 5.19.12.
+    // Why: A longer text is plain while editing; measured on 2026-10-29: the recolor when typing stops, measured back to back in WebKit, takes about 43 ms (JS) and 90 ms to the next frame at 48 KB, and at 96 KB it took 83 to 186 ms (JS), over 100 ms.
     highlightMaxChars: 48 * 1024,
-    // INV-86 (b) (BI-26): the lines an edit touched, up to this many characters in all, are
-    // colored in the key's own handler; in longer lines the characters, line feeds too, go into
-    // their colored text (no highlight.js; the pause colors them) (spec 5.19.12)
+    // Spec: INV-86 (b), 5.19.12.
+    // Why: BI-26: the lines an edit touched, up to this many characters in all, are colored in the key's own handler.
+    // Why: In longer lines the characters, line feeds too, go into their colored text (no highlight.js), and the pause colors them.
     typedColorMaxChars: 2 * 1024,
     // Spec: INV-86 (e).
     longLineChars: 256,
@@ -409,19 +407,18 @@ export const CONFIG = {
     // Why: charWidthStepPx is exact in 32-bit floats up to 1,048,576 px, so the sum loses nothing
     snapLineChars: 3000,
     charWidthStepPx: 1 / 16,
-    // INV-86 (a): lines a block of the layer holds. WebKit takes time growing with the
-    // siblings to change one element (about 9 ms among 16,000), so the layer holds blocks,
-    // not one element a line (spec 5.19.12)
+    // Spec: INV-86 (a), 5.19.12.
+    // Why: WebKit takes time growing with the siblings to change one element (about 9 ms among 16,000), so the layer holds blocks, not one element a line.
     layerBlockLines: 64,
-    // INV-86 (b): a line inside one of these highlight.js scopes (open at its start) keeps
-    // that scope's color while typed; inside any other span it is colored by highlight.js
+    // Spec: INV-86 (b).
+    // Summary: A line inside one of these highlight.js scopes (open at its start) keeps that scope's color while typed, and inside any other span highlight.js colors it.
     textScopeClasses: ["hljs-comment", "hljs-string", "hljs-quote", "hljs-doctag", "hljs-regexp", "hljs-meta-string"],
-    undoPauseMs: 1000, // INV-88: a typing step ends after this long without typing
-    defaultIndent: "    ", // INV-87: the indent unit when the file shows none
-    sampleLines: 5, // INV-89: lines shown in the open dialog's preview
-    maxListedLines: 10, // INV-90: line numbers listed when characters can't be saved
-    downloadMimeType: "application/octet-stream", // INV-90: a code file downloaded (no write API)
-    slowEditBytes: 200 * 1024, // NE-32: a toast when edit mode starts on a file this large (its bytes)
+    undoPauseMs: 1000, // Spec: INV-88.
+    defaultIndent: "    ", // Spec: INV-87.
+    sampleLines: 5, // Spec: INV-89.
+    maxListedLines: 10, // Spec: INV-90.
+    downloadMimeType: "application/octet-stream", // Spec: INV-90.
+    slowEditBytes: 200 * 1024, // Why: NE-32.
   },
   // Spec: INV-113, INV-114. The spelling checker. Nothing is stored.
   spell: {
@@ -429,43 +426,44 @@ export const CONFIG = {
     maxSuggestions: 5, // Spec: INV-113 (6).
     squigglePauseMs: 500, // Spec: INV-114 (1). A typing pause before a block editor is checked.
   },
-  // In-place Markdown editing (SC-22 to SC-24)
+  // Spec: SC-22, SC-23, SC-24.
   edit: {
-    paletteMarginPx: 16, // gap from viewport bottom-right (INV-32)
-    paletteLongPressMs: 500, // grip long press toggles minimized (INV-68)
-    paletteDoubleTapMs: 500, // max time between the presses of a touch / pen double tap on the grip (INV-68; a mouse uses the OS double-click time)
-    textColors: { // INV-66; the light value is written in the source
+    paletteMarginPx: 16, // Spec: INV-32.
+    paletteLongPressMs: 500, // Spec: INV-68.
+    paletteDoubleTapMs: 500, // Spec: INV-68.
+    // Why: A mouse uses the OS double-click time, so this is the maximum time between the presses of a touch / pen double tap on the grip.
+    // Spec: INV-66.
+    // Why: The light value is written in the source.
+    textColors: {
       red: { light: "#CF222E", dark: "#F85149" },
       blue: { light: "#0550AE", dark: "#58A6FF" },
       green: { light: "#1A7F37", dark: "#3FB950" },
     },
-    invisibleMarkMaxChars: 50000, // INV-70: no marks layer above this length
-    invisibleMarkMaxMarks: 2000, // INV-70: ... nor above this many marks
-    caretLineMaxChars: 20000, // INV-84: a wrapping text longer than this before the caret keeps the block's top
-    linkSchemes: ["http:", "https:", "mailto:"], // a text that is a link URL (INV-69, INV-72 (a))
-    maxPastedUrlLength: 2048, // INV-69
+    invisibleMarkMaxChars: 50000, // Spec: INV-70.
+    invisibleMarkMaxMarks: 2000, // Spec: INV-70.
+    caretLineMaxChars: 20000, // Spec: INV-84.
+    linkSchemes: ["http:", "https:", "mailto:"], // Spec: INV-69, INV-72 (a).
+    maxPastedUrlLength: 2048, // Spec: INV-69.
     defaultFileName: "untitled.md",
-    // INV-79: the save dialog's id; the browser remembers its last folder
-    // by this id (the app stores nothing)
+    // Spec: INV-79.
+    // Why: The browser remembers its last folder by the save dialog's id, so the app stores nothing.
     savePickerId: "grsmd-markdown",
-    saveAbortedToastMs: 10000, // INV-108: the toast with [Download] stays this long
+    saveAbortedToastMs: 10000, // Spec: INV-108.
     diskChangedToastMs: 10000, // Spec: INV-112 (6): the toast with [Reload] stays this long
-    commitBudgetMs: 300, // performance target for 1 MB (INV-51), used by tests
-    // A longer body is not written into the visible #editor on every commit,
-    // undo or insert (laying out 1 MB of textarea text takes ~0.5 s in Chrome).
-    // It is written before the user can use #editor (INV-47).
+    commitBudgetMs: 300, // Spec: INV-51.
+    // Spec: INV-47.
+    // Why: A longer body is not written into the visible #editor on every commit, undo or insert, because laying out 1 MB of textarea text takes ~0.5 s in Chrome.
     editorSyncMaxChars: 100000,
-    diffMaxCells: 250000, // max LCS table cells for the middle range (INV-42)
-    titleUnsavedPrefix: "* ", // document.title prefix while dirty (INV-50)
-    undoMaxSteps: 30, // Undo and Redo keep this many units each; the oldest goes first (INV-48)
-    gapHitPx: 6, // B1: the insert line shows within this distance of a gap between blocks (INV-73)
-    blockRangeBarGapPx: 6, // INV-74: the bar of a block range is this far below (above) the selection's last line
-    blockRangeBarMarginPx: 8, // INV-74: ... and at least this far inside the viewport
+    diffMaxCells: 250000, // Spec: INV-42.
+    titleUnsavedPrefix: "* ", // Spec: INV-50.
+    undoMaxSteps: 30, // Spec: INV-48.
+    gapHitPx: 6, // Spec: INV-73.
+    blockRangeBarGapPx: 6, // Spec: INV-74.
+    blockRangeBarMarginPx: 8, // Spec: INV-74.
     tableTemplate:
       "| Col1 | Col2 | Col3 |\n|---|---|---|\n|  |  |  |\n|  |  |  |\n|  |  |  |",
-    tableLineBreak: "<br>", // inserted on Shift+Enter inside a table's source (INV-27)
-    // The palette's math (Text format, owner ruling 2026-10-25): inline math at
-    // the caret, and the three math boxes, each under its name, in one insert.
+    tableLineBreak: "<br>", // Spec: INV-27.
+    // Why: owner ruling 2026-10-25: the Text format gives inline math at the caret, and the three math boxes, each under its name, in one insert.
     inlineMathTemplate: String.raw`$e = \lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^{n} = \sum_{k=0}^{\infty} \frac{1}{k!}$`,
     mathBoxesTemplate: [
       "Maxwell's Equations",
@@ -511,35 +509,35 @@ export const CONFIG = {
         "```mermaid\nclassDiagram\n    class Animal {\n        +String name\n        +move() void\n    }\n    class Dog {\n        +bark() void\n    }\n    class Owner {\n        +String name\n    }\n    Animal <|-- Dog : inherits\n    Owner \"1\" --> \"*\" Dog : owns\n```",
     },
   },
-  // Editor background colors per view mode and theme (CSS-driven via body class)
+  // Summary: The editor background colors per view mode and theme are driven by CSS through the body class.
   editorColors: {
     markdown: { light: "#FFF8F0", dark: "#2D2520" },
     code:     { light: "#F0F4FF", dark: "#1A1E2E" },
   },
-  // Keyboard hint text per view mode
+  // Summary: The keyboard hint text per view mode.
   keyHints: {
     markdown: "[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;",
     code:     "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);",
-    // a Mac: the fold keys are Option+Left / Right (INV-92, NE-23)
+    // Spec: INV-92.
+    // Why: The owner ruled so (NE-23).
+    // Why: On a Mac the fold keys are Option+Left / Right.
     codeApple: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);",
   },
 };
 
-// ========================================
-// Constants
-// ========================================
+// Section: Constants
 
-// The file types GRSMD opens (INV-18, INV-102): generated from
-// spec/data/file-types.json by tools/fileTypes.mjs (spec 5.4).
+// Spec: INV-18, INV-102, 5.4.
+// Summary: The list is generated from spec/data/file-types.json by tools/fileTypes.mjs.
 export { FILE_TYPES };
 
-/** Each file type by its match: an extension (lower case) or a whole file name. */
+/** Summary: Each file type by its match: an extension (lower case) or a whole file name. */
 export const FILE_TYPE_BY_MATCH = new Map(FILE_TYPES.map((t) => [t.match, t]));
 
-// The highlight.js language of each match that has one (FR-02, spec 5.3);
-// a file type of no colors is not in it.
+// Spec: FR-02, 5.3.
+// Summary: A file type of no colors is not in the map.
 export const EXT_TO_HLJS = Object.fromEntries(FILE_TYPES.filter((t) => t.hljs !== null).map((t) => [t.match, t.hljs]));
 
-// FileSystemFileHandle availability check (CON-01): the receiver before the
-// core uses it too (earlyInput.js)
+// Spec: CON-01.
+// Summary: The receiver before the core uses it too (earlyInput.js).
 export { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.js";

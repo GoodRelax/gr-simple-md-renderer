@@ -1,14 +1,13 @@
 import { isTypingTarget } from "../utils.js";
 
-// the top bar stays at the top when the document scrolls (style.css, touch)
+// Why: The top bar stays at the top when the document scrolls (style.css, touch).
 const STICKY_BAR_ID = "topbar";
-// bounds of how far past a request the document scroll is tried (CSS px):
-// one screen pixel and one more (see _scrollSearchSpan)
+// Summary: These bounds say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpan).
 const SCROLL_SEARCH_MIN_PX = 2;
 const SCROLL_SEARCH_MAX_PX = 32;
-// INV-78: what moves the view: a wheel turn, a finger moving, a scroll key
-// (not in a text field), a press on the scroll bar. A jump the user asks for
-// (an Index entry, a Search match) goes through scrollTargetTo.
+// Spec: INV-78.
+// Summary: These events move the view: a wheel turn, a finger moving, a scroll key (not in a text field), a press on the scroll bar.
+// Why: A jump the user asks for (an Index entry, a Search match) goes through scrollTargetTo.
 const USER_ACTS = ["wheel", "touchmove", "keydown", "pointerdown"];
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -28,7 +27,7 @@ export default class ScrollMemento {
     this.useDocumentScroll = window.matchMedia(
       "(any-pointer: coarse)",
     ).matches;
-    // the watch of a full render (INV-78): {moving, place}, or null: none
+    // Spec: INV-78.
     /** @type {ScrollWatch|null} */
     this._watch = null;
   }
@@ -44,10 +43,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * Back to a position save() returned. When the document scrolls, a request
-   * can land a step below it (see _scrollDocumentNear): the requests from
-   * pos up to the search span past it are tried until scrollY reads pos, and
-   * the nearest is kept (a request lands by itself, wherever the page was).
+   * Summary: The requests from pos up to the search span past it are tried until scrollY reads pos, and the nearest is kept.
+   * Why: When the document scrolls, a request can land a step below it (see _scrollDocumentNear); a request lands by itself, wherever the page was.
    * @param {number} pos
    * @purity non-pure
    */
@@ -74,10 +71,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * From now on, the position of the view after each of its scrolls, noted
-   * when the browser reports the scroll: last() gives it without laying out
-   * the page (INV-40: the view before an input of a block editor). stop()
-   * removes the listener.
+   * Spec: INV-40.
+   * Summary: last() gives the position without laying out the page.
    * @returns {{last: () => number, stop: () => void}}
    * @purity non-pure
    */
@@ -99,9 +94,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * Whether the view is at its end and above pos: the browser pulled it back
-   * when the document got shorter. Read it while the layout is current (it
-   * then lays out nothing).
+   * Summary: True when the browser pulled the view back because the document got shorter.
+   * Why: It is read while the layout is current, so it then lays out nothing.
    * @param {number} pos - a position save() returned
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -116,13 +110,9 @@ export default class ScrollMemento {
   }
 
   /**
-   * INV-78: from now on, where the user last took the view. After a move
-   * (MOVE_KEYS and USER_ACTS: not Shift, not a press outside the text), each
-   * scroll of the view notes the reader's place (captureReadingAnchor), and
-   * so does a jump the user asked for (scrollTargetTo). The acts are seen in
-   * the capture phase, before any handler can stop them. place() is the last
-   * place noted, or null: the user has not moved the view. stop() removes
-   * the listeners.
+   * Spec: INV-78.
+   * Summary: place() is the last place noted, or null when the user has not moved the view.
+   * Why: The acts are seen in the capture phase, before any handler can stop them.
    * @returns {{place: () => ReadingPlace|null, stop: () => void}}
    * @purity non-pure
    */
@@ -158,8 +148,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * An act that moves the view (INV-78): a wheel turn, a finger moving, a
-   * scroll key outside a text field, a press on the scroll bar.
+   * Spec: INV-78.
    * @param {Event} e
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -171,8 +160,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * A press on the scroll bar of the container (or of the page): not
-   * "outside" for the block editor (INV-30), and a move of the view (INV-78).
+   * Spec: INV-30, INV-78.
    * @param {PointerEvent|MouseEvent} e
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -184,9 +172,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * A jump the user asked for (an Index entry, INV-77 (3); a Search match,
-   * INV-80 (4)): the target's top goes offsetPx below the top of what is
-   * shown. During a full render, it is where the view goes back to (INV-78).
+   * Spec: INV-77 (3), INV-80 (4), INV-78.
+   * Summary: During a full render, the jump target is where the view goes back to.
    * @param {Element|Range} target
    * @param {number} offsetPx
    * @purity non-pure
@@ -197,7 +184,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Where the element's top is in the viewport now (INV-46).
+   * Spec: INV-46.
    * @param {Element|null} element
    * @returns {{offsetTop: number}|null}
    * @purity semi-pure-mutable
@@ -208,13 +195,9 @@ export default class ScrollMemento {
   }
 
   /**
-   * The reader's place: the first child of the container that is shown and
-   * reaches below the top of what is shown, and where the top of its content
-   * is (its first shown element in the flow; a table block's tab is placed
-   * out of it). A child without a box (display: none) is passed over, and
-   * so is a block that edit mode alone shows (.md-block-hidden,
-   * .md-block-empty): it is not there on the other side of the change.
-   * null when no child can be the place.
+   * Summary: The place is the first child that is shown and reaches below the top of what is shown, with the top of its content (its first shown element in the flow), or null.
+   * Why: A table block's tab is placed out of the flow, so it does not stand for where the content is.
+   * Why: A child without a box (display: none) is passed over, and so is a block that edit mode alone shows (.md-block-hidden, .md-block-empty), because it is not there on the other side of the change.
    * @returns {ReadingPlace|null}
    * @purity semi-pure-mutable
    */
@@ -228,12 +211,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * What lies at a given top on screen, to follow an anchor measured before
-   * a change of layout (RendererOrchestrator): inside a place, the last
-   * child of it in the flow and shown that starts at or above that top
-   * (never a table's tab, which is placed out of the flow), or the place
-   * itself; in a gap above a place (a band that only
-   * edit mode shows, or a margin), the bottom of the place before it.
+   * Summary: Inside a place, the result is the last child of it in the flow and shown that starts at or above that top, or the place itself; in a gap above a place (a band that only edit mode shows, or a margin), it is the bottom of the place before it.
+   * Why: A table's tab is never the child, because it is placed out of the flow.
    * @param {number} top - a top on screen (an anchor's offsetTop)
    * @returns {(ReadingPlace & {edge: string})|null}
    *   edge "top" or "bottom": which edge of element offsetTop is
@@ -259,9 +238,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * How far the element of a saved place has moved on screen since it was
-   * saved (its top, or its bottom for edge "bottom"); 0 when there is none,
-   * or it is gone or no longer shown.
+   * Summary: The result is 0 when there is none, or the element is gone or no longer shown.
    * @param {(ReadingPlace & {edge?: string})|null} saved
    * @returns {number}
    * @purity semi-pure-mutable
@@ -273,8 +250,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Back to the place captureReadingAnchor saw (nothing without one, or when
-   * that element is gone or no longer shown).
+   * Summary: Nothing happens without a place, or when that element is gone or no longer shown.
    * @param {ReadingPlace|null} saved
    * @purity non-pure
    */
@@ -284,8 +260,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * The right edge of what is shown: the left of the container's scroll bar,
-   * or, when the document scrolls, the left of the page's.
+   * Summary: The right edge of what is shown is the left of the container's scroll bar, or, when the document scrolls, the left of the page's.
    * @returns {number}
    * @purity semi-pure-mutable
    */
@@ -295,8 +270,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * The top of what is shown: the container's top, or, when the document
-   * scrolls (touch), the bottom of the sticky top bar (0 without one).
+   * Summary: The top of what is shown is the container's top, or, when the document scrolls (touch), the bottom of the sticky top bar (0 without one).
    * @returns {number}
    * @purity semi-pure-mutable
    */
@@ -307,9 +281,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * The bottom of what is shown: the bottom of the container's client area,
-   * or, when the document scrolls (touch), the bottom of the visual viewport
-   * (above an on-screen keyboard; the layout viewport's where there is none).
+   * Summary: The bottom of what is shown is the bottom of the container's client area, or, when the document scrolls (touch), the bottom of the visual viewport (above an on-screen keyboard; the layout viewport's where there is none).
    * @returns {number}
    * @purity semi-pure-mutable
    */
@@ -320,12 +292,9 @@ export default class ScrollMemento {
   }
 
   /**
-   * Index of the first child that can be the place and reaches below top;
-   * the last such child when all are above it; -1 when there is none.
-   * Halving over "the next place at or after i reaches below top", which
-   * rises with i (the shown children are in order). A scan for the next
-   * place stops at the end of the range, so the halving reads each child at
-   * most once, and the last scan reads a child once more at most.
+   * Summary: The result is the first child that can be the place and reaches below top, the last such child when all are above it, or -1 when there is none.
+   * Why: Halving over "the next place at or after i reaches below top", which rises with i (the shown children are in order).
+   * Why: A scan for the next place stops at the end of the range, so the halving reads each child at most once, and the last scan reads a child once more at most.
    * @param {number} top
    * @returns {number}
    * @purity semi-pure-mutable
@@ -333,7 +302,7 @@ export default class ScrollMemento {
   _placeIndex(top) {
     const children = this.container.children;
     let lo = 0;
-    let hi = children.length; // the test holds at hi (there: no place, or one below top)
+    let hi = children.length; // Why: The test holds at hi (there: no place, or one below top).
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       const at = ScrollMemento._placeFrom(children, mid, hi);
@@ -342,15 +311,12 @@ export default class ScrollMemento {
     }
     const at = ScrollMemento._placeFrom(children, lo, children.length);
     if (at < children.length) return at;
-    // everything shown is above the top: lo moved only past places
+    // Why: Everything shown is above the top, so lo moved only past places.
     return lo - 1;
   }
 
   /**
-   * The last child of block in the flow and shown that starts at or above
-   * top; null when there is none. Halving as in _placeIndex (the tops of
-   * such children are in order): a whole-document block can hold every
-   * element of the document.
+   * Why: Halving as in _placeIndex works because the tops of such children are in order; a whole-document block can hold every element of the document.
    * @param {Element} block
    * @param {number} top
    * @returns {Element|null}
@@ -359,20 +325,19 @@ export default class ScrollMemento {
   static _childAt(block, top) {
     const children = block.children;
     let lo = 0;
-    let hi = children.length; // the test holds at hi (there: none, or one starting below top)
+    let hi = children.length; // Why: The test holds at hi (there: none, or one starting below top).
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       const at = ScrollMemento._placeFrom(children, mid, hi, true);
       if (at === hi || children[at].getBoundingClientRect().top > top) hi = mid;
       else lo = at + 1;
     }
-    // lo moved only past children in the flow that start at or above top
+    // Why: lo moved only past children in the flow that start at or above top.
     return lo > 0 ? children[lo - 1] : null;
   }
 
   /**
-   * The first child in [i, end) that can be the reader's place, or, with
-   * inFlow, that is shown and in the flow (end when there is none).
+   * Summary: The result is the first child in [i, end) that can be the reader's place, or, with inFlow, that is shown and in the flow (end when there is none).
    * @param {HTMLCollection} children
    * @param {number} i
    * @param {number} end
@@ -386,9 +351,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Whether an element inside a block is shown and in the flow: what is
-   * placed out of it (the tab of a table, at the top of its block) does not
-   * stand for where the content is.
+   * Why: What is placed out of the flow (the tab of a table, at the top of its block) does not stand for where the content is.
    * @param {Element} child
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -400,8 +363,6 @@ export default class ScrollMemento {
   }
 
   /**
-   * Whether a child of the container can be the reader's place: it has a box
-   * and is not a block only edit mode shows.
    * @param {Element} child
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -412,10 +373,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * The least scroll that brings the element into what is shown (INV-52,
-   * after an insert): none when it is in view; else its nearer edge goes to
-   * that edge of what is shown (its top, when it is taller). Not smooth.
-   * No element, or one without a box: nothing.
+   * Spec: INV-52.
+   * Summary: Nothing moves when the element is in view, else its nearer edge goes to that edge of what is shown (its top, when it is taller), not smooth.
    * @param {Element|null} element
    * @purity non-pure
    */
@@ -435,9 +394,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * Scroll so that the element's top is back where captureAnchor saw it.
-   * No element or no anchor, or an element without a box (a hidden block
-   * outside edit mode reads as top 0): nothing changes (spec 5.14.9).
+   * Spec: 5.14.9.
+   * Summary: Nothing changes for no element or no anchor, or an element without a box (a hidden block outside edit mode reads as top 0).
    * @param {{offsetTop: number}|null} anchor
    * @param {Element|Range|null} element - found by the caller from anchorBlockId
    * @purity non-pure
@@ -454,22 +412,11 @@ export default class ScrollMemento {
   }
 
   /**
-   * Scroll the document so that the element's top is as near targetTop as
-   * the browser can put it. WebKit on a zoomed-out page (no viewport meta)
-   * scrolls by steps (measured in the e2e emulation: one screen pixel, 1 /
-   * the zoom, about 2.5 CSS px, whatever the device pixel ratio), rounding
-   * down, and reads scrollY as a whole number: one request lands below the
-   * aim, and corrections that follow one another (in and out of edit mode,
-   * again and again) would add up. The requests from request up to the
-   * search span past it (toward the aim) are tried, and the one that lands
-   * nearest is kept: within half a step of the aim (nearer cannot be
-   * scrolled to), and back on the same step when the layout comes back, so
-   * nothing adds up.
-   * A browser that lands where asked (Chromium) stops at the first; a
-   * document that cannot scroll that way (at its end) stops there too.
-   * Where a request lands depends on the request alone (scrollTo goes to a
-   * position, not by a distance), so going back to the best request lands
-   * where it did.
+   * Summary: The requests from request up to the search span past it (toward the aim) are tried, and the one that lands nearest is kept.
+   * Why: WebKit on a zoomed-out page (no viewport meta) scrolls by steps (measured in the e2e emulation: one screen pixel, 1 / the zoom, about 2.5 CSS px, whatever the device pixel ratio), rounding down, and reads scrollY as a whole number, so one request lands below the aim, and corrections that follow one another (in and out of edit mode, again and again) would add up.
+   * Why: The nearest request is within half a step of the aim (nearer cannot be scrolled to), and back on the same step when the layout comes back, so nothing adds up.
+   * Why: A browser that lands where asked (Chromium) stops at the first, and a document that cannot scroll that way (at its end) stops there too.
+   * Why: Where a request lands depends on the request alone (scrollTo goes to a position, not by a distance), so going back to the best request lands where it did.
    * @param {Element|Range} element
    * @param {number} targetTop
    * @param {number} request
@@ -482,9 +429,9 @@ export default class ScrollMemento {
     let last = request;
     const toward = bestMiss > 0 ? 1 : -1;
     const span = ScrollMemento._scrollSearchSpan();
-    // nothing moved, and nothing moves a whole span further either: the
-    // document is at its end that way (when the far try does move, the
-    // search below ends on the best try, so the page does not stay there)
+    // Why: Nothing moved, and nothing moves a whole span further either, so the
+    // document is at its end that way (when the far try does move, the search
+    // below ends on the best try, so the page does not stay there).
     if (Math.abs(bestMiss) >= 0.5 && bestMiss === before) {
       last = request + toward * span;
       if (this._missAfterScroll(element, targetTop, last) === before) return;
@@ -496,17 +443,14 @@ export default class ScrollMemento {
         best = last;
         bestMiss = miss;
       }
-      if (miss * toward < 0) break; // past the aim
+      if (miss * toward < 0) break; // Why: The request is past the aim.
     }
     if (last !== best) window.scrollTo(0, best);
   }
 
   /**
-   * How far past a request the document scroll is tried, in CSS px: one
-   * screen pixel (1 / the zoom: the step of WebKit on a zoomed-out page as
-   * measured in the e2e emulation, whatever the device pixel ratio, which
-   * there already holds the zoom) rounded up, and one more for the whole
-   * number scrollY reads, within the bounds.
+   * Summary: One screen pixel (1 / the zoom) rounded up, and one more for the whole number scrollY reads, within the bounds.
+   * Why: One screen pixel is the step of WebKit on a zoomed-out page as measured in the e2e emulation, whatever the device pixel ratio, which there already holds the zoom.
    * @returns {number}
    * @purity semi-pure-mutable
    */
@@ -516,8 +460,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Scroll the document to y, then how far the element's top is from
-   * targetTop (positive: below it).
+   * Summary: The result is positive when the element's top is below targetTop.
    * @param {Element|Range} element
    * @param {number} targetTop
    * @param {number} y

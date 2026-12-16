@@ -1,15 +1,14 @@
-// The hand-made part of the third-party notices (tools/notices.mjs). Each list
-// is checked against the bundle on every build: an unlisted mark, dependency
-// or prebuilt dist, or a listed one that no longer applies, fails the build,
-// so this file has to follow the dependencies. Text sources (never the
-// network):
-//   { file, from?, to?, until?, uncomment? }  lines of a file in node_modules
-//                                             (to: inclusive, until: exclusive)
-//   { saved, from?, to?, until? }             the same, of a file in
+// Summary: This file shall hold the hand-made part of the third-party notices (tools/notices.mjs); a text source (never the network) is one of:
+//   { file, from, to, until, uncomment }     lines of a file in node_modules
+//        (from, to, until, uncomment are optional; to: inclusive, until: exclusive)
+//   { saved, from, to, until }                the same, of a file in
 //                                             tools/third-party-licenses/
 //   { file, legal }                           the legal comment starting so
 //   { pending }                               no text yet: a release build
 //                                             fails while one is left
+// Why: Each list is checked against the bundle on every build: an unlisted mark, dependency
+// or prebuilt dist, or a listed one that no longer applies, fails the build,
+// so this file has to follow the dependencies.
 
 /**
  * Spec: INV-75, INV-115 (4). Packages whose package.json or license files need help. `published` is
@@ -24,22 +23,22 @@ export const PACKAGE_OVERRIDES = {
     published: "(MPL-2.0 OR Apache-2.0)",
     license: "Apache-2.0",
     note: "Apache-2.0 chosen from (MPL-2.0 OR Apache-2.0)",
-    // LICENSE is the Apache-2.0 text; the copyright line is in the dist header.
+    // Why: LICENSE is the Apache-2.0 text; the copyright line is in the dist header.
     addTexts: [{ file: "dist/purify.es.mjs", legal: "@license DOMPurify" }],
   },
   fastdom: {
     published: "MIT",
-    // No license file: the README's License section holds the MIT text.
+    // Why: There is no license file; the README's License section holds the MIT text.
     texts: [{ file: "README.md", from: "(The MIT License)" }],
   },
   khroma: {
     published: null,
-    // package.json has no license field; the license file is the MIT text.
+    // Why: package.json has no license field; the license file is the MIT text.
     license: "MIT",
   },
   rolldown: {
     published: "MIT",
-    // THIRD-PARTY-LICENSE holds rollup's and esbuild's MIT texts, in two
+    // Why: THIRD-PARTY-LICENSE holds rollup's and esbuild's MIT texts, in two
     // parts so that the esbuild helper entry shares the second.
     texts: [
       { file: "LICENSE" },
@@ -62,13 +61,13 @@ export const PACKAGE_OVERRIDES = {
   },
   vite: {
     published: "MIT",
-    // LICENSE.md goes on with the licenses of Vite's own (Node-side) bundled
-    // dependencies, none of which is in the page. Only the core part.
+    // Why: LICENSE.md goes on with the licenses of Vite's own (Node-side) bundled
+    // dependencies, none of which is in the page; only the core part is used.
     texts: [{ file: "LICENSE.md", from: "MIT License", until: "# Licenses of bundled dependencies" }],
   },
 };
 
-/** Code that the bundler adds to the page (virtual modules). */
+/** Summary: Code that the bundler adds to the page (virtual modules). */
 export const BUILD_HELPERS = [
   { id: "\0rolldown/runtime.js", package: "rolldown" },
   { id: "\0vite/modulepreload-polyfill.js", package: "vite" },
@@ -76,25 +75,19 @@ export const BUILD_HELPERS = [
 ];
 
 const CYTOSCAPE = "cytoscape/dist/cytoscape.esm.mjs";
-// The MIT permission and disclaimer, for notices in code that name the
-// copyright holder and "MIT" but do not carry the text.
+// Summary: The MIT permission and disclaimer, for notices in code that name the copyright holder and "MIT" but do not carry the text.
 const MIT_TERMS = { file: "katex/LICENSE", from: "Permission is hereby granted" };
 const PARSER = "@mermaid-js/parser";
-// Babel's class and destructuring helpers, as they appear in each dist.
+// Summary: Babel's class and destructuring helpers, as they appear in each dist.
 const BABEL_CLASS = "Cannot call a class as a function";
 const BABEL_DESTRUCTURE = "Invalid attempt to destructure non-iterable";
 
 /**
- * Third-party code inside a bundled package's dist. Each entry names where it
- * is (`in`: one place per host package) and the marks that show it there:
- * paths / requires / legal (see marksOf in tools/notices.mjs), contains (a
- * text in the host's bundled files) and declared (a dependency the host
- * declares that is not a module, because its dist carries it). For code found
- * through pnpm path comments, `versions` must be the version(s) they name.
- * `versions` is left out when the version is not known.
+ * Summary: Third-party code inside a bundled package's dist; each entry names where it is (`in`: one place per host package) and the marks that show it there: paths / requires / legal (see marksOf in tools/notices.mjs), contains (a text in the host's bundled files) and declared (a dependency the host declares that is not a module, because its dist carries it).
+ * Why: For code found through pnpm path comments, `versions` must be the version(s) they name, so it is left out only when the version is not known.
  */
 export const EMBEDDED = [
-  // @mermaid-js/parser bundles its devDependencies with esbuild.
+  // Why: @mermaid-js/parser bundles its devDependencies with esbuild.
   { name: "langium", versions: ["4.2.1"], license: "MIT", in: [{ host: PARSER, paths: ["langium"] }], texts: [{ saved: "langium-4.2.1/LICENSE" }] },
   { name: "chevrotain", versions: ["11.1.2"], license: "Apache-2.0", in: [{ host: PARSER, paths: ["chevrotain"] }], texts: [{ saved: "chevrotain-11.1.2/LICENSE.txt" }] },
   { name: "@chevrotain/gast", versions: ["11.1.2"], license: "Apache-2.0", in: [{ host: PARSER, paths: ["@chevrotain/gast"] }], texts: [{ saved: "chevrotain-gast-11.1.2/LICENSE.txt" }] },
@@ -135,12 +128,12 @@ export const EMBEDDED = [
     versions: ["4.17.23", "4.18.1"],
     license: "MIT",
     in: [{ host: PARSER, paths: ["lodash-es"], legal: ["Bundled license information:"] }],
-    // The LICENSE of 4.17.23 and 4.18.1 is the same file (byte for byte).
+    // Why: The LICENSE of 4.17.23 and 4.18.1 is the same file (byte for byte).
     texts: [{ file: "lodash-es/LICENSE" }],
   },
-  // mermaid bundles js-yaml with esbuild.
+  // Why: mermaid bundles js-yaml with esbuild.
   { name: "js-yaml", versions: ["4.3.0"], license: "MIT", in: [{ host: "mermaid", paths: ["js-yaml"] }], texts: [{ saved: "js-yaml-4.3.0/LICENSE" }] },
-  // plantuml-encoder is a browserify bundle that includes pako's deflate.
+  // Why: plantuml-encoder is a browserify bundle that includes pako's deflate.
   {
     name: "pako",
     versions: ["1.0.10"],
@@ -156,22 +149,22 @@ export const EMBEDDED = [
       },
     ],
   },
-  // roughjs's bundled/rough.esm.js (rollup + terser) carries its four
-  // dependencies; it has no imports. The versions are the installed ones: the
+  // Why: roughjs's bundled/rough.esm.js (rollup + terser) carries its four
+  // dependencies and has no imports; the versions are the installed ones, because the
   // version roughjs bundled is not known (spec A.2).
   { name: "path-data-parser", versions: ["0.1.0"], license: "MIT", in: [{ host: "roughjs", declared: ["path-data-parser"], contains: ["A:7,a:7,C:6"] }], texts: [{ file: "path-data-parser/LICENSE" }] },
   { name: "points-on-curve", versions: ["0.2.0"], license: "MIT", in: [{ host: "roughjs", declared: ["points-on-curve"] }], texts: [{ file: "points-on-curve/LICENSE" }] },
   { name: "points-on-path", versions: ["0.2.1"], license: "MIT", in: [{ host: "roughjs", declared: ["points-on-path"] }], texts: [{ file: "points-on-path/LICENSE" }] },
   { name: "hachure-fill", versions: ["0.5.2"], license: "MIT", in: [{ host: "roughjs", declared: ["hachure-fill"] }], texts: [{ file: "hachure-fill/LICENSE" }] },
-  // cytoscape's rollup bundle includes these.
+  // Why: cytoscape's rollup bundle includes these.
   { name: "lodash (debounce and others)", license: "MIT", in: [{ host: "cytoscape", contains: ["__lodash_hash_undefined__"] }], texts: [{ file: "lodash-es/LICENSE" }] },
-  // heap's LICENSE has no copyright line; it is shown as published.
+  // Why: heap's LICENSE has no copyright line, so it is shown as published.
   { name: "heap", versions: ["0.2.7"], license: "MIT", in: [{ host: "cytoscape", contains: ["nlargest = function(array, n, cmp)"] }], texts: [{ saved: "heap-0.2.7/LICENSE" }] },
   {
     name: "jQuery event object (adapted)",
     license: "MIT",
     in: [{ host: "cytoscape", legal: ["Event object based on jQuery events"] }],
-    // The jQuery version it was adapted from is not known; jQuery 3.7.1's LICENSE.
+    // Why: The jQuery version it was adapted from is not known, so jQuery 3.7.1's LICENSE is used.
     texts: [{ file: CYTOSCAPE, legal: "Event object based on jQuery events" }, { saved: "jquery-3.7.1/LICENSE.txt" }],
   },
   {
@@ -192,8 +185,8 @@ export const EMBEDDED = [
     in: [{ host: "cytoscape", legal: ["Runge-Kutta spring physics function generator."] }],
     texts: [{ file: CYTOSCAPE, legal: "Runge-Kutta spring physics function generator." }, MIT_TERMS],
   },
-  // cytoscape's WebGL renderer carries gl-matrix (its devDependency,
-  // ^3.4.3). The version it bundled is not known (spec A.2); the LICENSE is
+  // Why: cytoscape's WebGL renderer carries gl-matrix (its devDependency,
+  // ^3.4.3); the version it bundled is not known (spec A.2), so the LICENSE is
   // gl-matrix 3.4.4's.
   {
     name: "gl-matrix",
@@ -201,7 +194,7 @@ export const EMBEDDED = [
     in: [{ host: "cytoscape", contains: ["@module glMatrix"] }],
     texts: [{ saved: "gl-matrix-3.4.4/LICENSE.md" }],
   },
-  // @upsetjs/venn.js's rollup bundle carries fmin 0.0.4 (its devDependency,
+  // Why: @upsetjs/venn.js's rollup bundle carries fmin 0.0.4 (its devDependency,
   // with a yarn patch of venn.js's own).
   {
     name: "fmin",
@@ -210,7 +203,7 @@ export const EMBEDDED = [
     in: [{ host: "@upsetjs/venn.js", contains: ["nonZeroDelta"] }],
     texts: [{ saved: "fmin-0.0.4/LICENSE" }],
   },
-  // Helpers that other tools put into a dist (ruling Q2 and Q-C).
+  // Why: Other tools put these helpers into a dist (ruling Q2 and Q-C).
   {
     name: "Babel helpers",
     license: "MIT",
@@ -225,9 +218,9 @@ export const EMBEDDED = [
   {
     name: "webpack runtime",
     license: "MIT",
-    // The dists were built with webpack 2 (^2.6.1: layout-base, cose-base 1,
+    // Why: The dists were built with webpack 2 (^2.6.1: layout-base, cose-base 1,
     // cytoscape-cose-bilkent) and 5 (^5.36.1 / ^5.37.0: cose-base 2,
-    // cytoscape-fcose); the exact versions are not known (spec A.2). The two
+    // cytoscape-fcose); the exact versions are not known (spec A.2), and the two
     // LICENSE files differ only in line endings.
     in: ["layout-base", "cose-base", "cytoscape-cose-bilkent", "cytoscape-fcose"].map((host) => ({ host, contains: ["__webpack_require__"] })),
     texts: [{ saved: "webpack-2.7.0/LICENSE" }, { saved: "webpack-5.112.2/LICENSE" }],
@@ -236,8 +229,8 @@ export const EMBEDDED = [
     name: "browserify prelude (browser-pack)",
     license: "MIT",
     in: [{ host: "plantuml-encoder", contains: ['"function"==typeof require&&require'] }],
-    // browserify ^16.x uses browser-pack ^6.0.1; the exact version is not
-    // known. Its LICENSE has no copyright line; it is shown as published.
+    // Why: browserify ^16.x uses browser-pack ^6.0.1 and the exact version is not
+    // known; its LICENSE has no copyright line, so it is shown as published.
     texts: [{ saved: "browser-pack-6.1.0/LICENSE" }],
   },
   {
@@ -249,14 +242,14 @@ export const EMBEDDED = [
   {
     name: "@rollup/plugin-commonjs helpers",
     license: "MIT",
-    // In mermaid they come with its bundled js-yaml dist (built with
-    // @rollup/plugin-commonjs 29.0.3); cytoscape's devDependency is ^28.0.2,
-    // the exact version is not known (spec A.2). The two LICENSE files are
+    // Why: In mermaid they come with its bundled js-yaml dist (built with
+    // @rollup/plugin-commonjs 29.0.3) and cytoscape's devDependency is ^28.0.2;
+    // the exact version is not known (spec A.2), and the two LICENSE files are
     // the same bytes.
     in: ["cytoscape", "mermaid"].map((host) => ({ host, contains: ["getDefaultExportFromCjs"] })),
     texts: [{ saved: "rollup-plugin-commonjs-28.0.9/LICENSE" }, { saved: "rollup-plugin-commonjs-29.0.3/LICENSE" }],
   },
-  // layout-base 2.x (under cytoscape-fcose) adopts an SVD from JamaJS and
+  // Why: layout-base 2.x (under cytoscape-fcose) adopts an SVD from JamaJS and
   // carries the Apache-2.0 text with it. That copy differs from the current
   // Apache-2.0 text only in the appendix's placeholder brackets ({} for []),
   // so the license part is the Apache-2.0 text already in the notices.
@@ -276,7 +269,7 @@ export const EMBEDDED = [
   },
 ];
 
-/** Marks that are not third-party code, with the reason. */
+/** Summary: Marks that are not third-party code, each with the reason. */
 export const IGNORED_MARKS = [
   { host: "marked", legal: ["marked v"], why: "marked's own header (its LICENSE is included)" },
   { host: "mermaid", legal: ["Check if previously processed", "Wait for document loaded"], why: "code comments in /*! form, not notices" },
@@ -294,8 +287,7 @@ export const IGNORED_MARKS = [
 ];
 
 /**
- * Dependencies that a bundled package declares but that are not modules of
- * the bundle, and are not inside its dist either, with the reason.
+ * Summary: Dependencies that a bundled package declares but that are not modules of the bundle and are not inside its dist either, each with the reason.
  */
 export const IGNORED_DEPENDENCIES = [
   { host: "mermaid", dependency: "@types/d3", why: "type definitions only" },
@@ -312,10 +304,8 @@ export const IGNORED_DEPENDENCIES = [
 ];
 
 /**
- * What each prebuilt dist in the bundle holds besides its own code, by
- * package@version, as read by a person (2026-10-25): the names of its EMBEDDED
- * entries, or [] for none. A new version needs a new record, so each update
- * of such a package means reading its dist again.
+ * Summary: What each prebuilt dist in the bundle holds besides its own code, by package@version, as read by a person (2026-10-25): the names of its EMBEDDED entries, or [] for none.
+ * Why: A new version needs a new record, so each update of such a package means reading its dist again.
  */
 export const DIST_RECORDS = {
   "@braintree/sanitize-url@7.1.2": [],
@@ -372,7 +362,6 @@ export const DIST_RECORDS = {
 };
 
 /**
- * The SIL Open Font License 1.1 text for the KaTeX fonts: the license part of
- * a font package's LICENSE (nothing of that font is bundled).
+ * Summary: The SIL Open Font License 1.1 text for the KaTeX fonts: the license part of a font package's LICENSE (nothing of that font is bundled).
  */
 export const OFL_TEXT = { saved: "fontsource-inter-5.3.0/LICENSE", from: "SIL OPEN FONT LICENSE Version 1.1" };

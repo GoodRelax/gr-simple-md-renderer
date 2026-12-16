@@ -2,8 +2,8 @@ import { normalizeLineEndings } from "../textTransforms.js";
 import { encodeText, lineEndingsOf, applyLineEndings } from "../textEncoding.js";
 
 /**
- * The line ending of a text that has one kind only (no dialog, or a dialog
- * for the encoding alone): CRLF, LF or CR; LF when it has none (INV-89).
+ * Spec: INV-89.
+ * Summary: The function shall return the line ending of a text that has one kind only (CRLF, LF or CR), and LF when it has none.
  * @purity pure
  * @param {{crlf: number, lf: number, cr: number}} counts - countLineEndings
  * @returns {"\r\n"|"\n"|"\r"}
@@ -15,8 +15,6 @@ export function singleLineEnding(counts) {
 }
 
 /**
- * The lines and endings of a decoded text, for line endings kept as they
- * were ("keep", NE-25).
  * @purity pure
  * @param {string} text - decoded text, any line endings
  * @returns {{lines: string[], endings: string[]}}
@@ -26,11 +24,8 @@ function originalOf(text) {
 }
 
 /**
- * A non-.md file opened in the code view (Entity, immutable value; SC-27,
- * INV-89, INV-90). Holds the LF text, the text at the last load or save,
- * how the file is written back (encoding, BOM, line endings) and the
- * encoding chosen for Save (NE-24). No browser types: the file handle stays
- * with CodeEditController.
+ * Spec: SC-27, INV-89, INV-90.
+ * Why: The class also holds the encoding chosen for Save (NE-24) and no browser types; the file handle stays with CodeEditController.
  */
 export default class CodeDocument {
   /**
@@ -96,7 +91,6 @@ export default class CodeDocument {
   }
 
   /**
-   * True when the text differs from the text at the last load or save.
    * @purity pure
    * @returns {boolean}
    */
@@ -105,7 +99,7 @@ export default class CodeDocument {
   }
 
   /**
-   * The same document with another text (the editor, SC-27).
+   * Spec: SC-27.
    * @purity pure
    * @param {string} text - LF text
    * @returns {CodeDocument}
@@ -115,7 +109,6 @@ export default class CodeDocument {
   }
 
   /**
-   * The same document with Save's encoding choice remembered (NE-24).
    * @purity pure
    * @param {"original"|"utf-8"} choice
    * @returns {CodeDocument}
@@ -180,10 +173,9 @@ export default class CodeDocument {
   }
 
   /**
-   * The bytes to write: the line endings applied (INV-90, NE-25), then the
-   * text encoded. The BOM is kept when written in the document's own
-   * encoding; UTF-8 chosen for another encoding is written without one.
-   * unencodableLines (1-based) not empty: bytes is empty and nothing is saved.
+   * Spec: INV-90.
+   * Why: The BOM is kept when the text is written in the document's own encoding; UTF-8 chosen for another encoding is written without one.
+   * Why: When unencodableLines (1-based) is not empty, bytes is empty and nothing is saved.
    * @purity semi-pure-immutable
    * @param {string} text - LF text
    * @param {string} encoding - the encoding to write

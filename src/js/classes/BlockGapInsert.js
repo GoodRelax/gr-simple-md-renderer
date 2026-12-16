@@ -2,11 +2,11 @@ import { CONFIG } from "../config.js";
 import { nextFrame } from "../utils.js";
 import { forwardWheel } from "../wheelForwarding.js";
 
-// Room left between the end of the line and a table's tab.
+// Summary: The constant shall be the room left between the end of the line and a table's tab.
 const TAB_MARGIN_PX = 8;
 
-// What a press keeps for itself, as the targets a tap never opens (INV-29):
-// the line is not shown over them.
+// Spec: INV-29.
+// Why: A press keeps these targets for itself, so the line is not shown over them.
 const CONTROL_SELECTOR = [
   "a",
   "button",
@@ -22,37 +22,21 @@ const CONTROL_SELECTOR = [
 
 /**
  * @typedef {{kind: "gap", afterBlockId: number|null, beforeBlockId: number|null}} GapTarget
- * What the host is told when a gap is chosen.
  */
 
 /**
  * @typedef {GapTarget & {top: number, bottom: number, line: number}} GapZone
- * A gap with the vertical zone that reaches it.
  */
 
 /**
  * @typedef {GapZone & {left: number, width: number}} GapShown
- * A gap as gapAt() returns it: the zone and the horizontal extent of the line.
  */
 
 /**
- * The gaps between the top-level blocks in edit mode (INV-73, owner ruling
- * B1): where a new block can go in. A mouse over a gap shows a dashed line
- * with a "+"; a touch tap on a gap shows it. A click (a tap) on that line
- * asks for the insert through host.onGapChosen(target). There is a gap
- * before the first block and after the last one too.
- *
- * The line is one element on the body (position: fixed), never in the
- * preview, whose children the renderer owns. It is placed from the blocks'
- * rectangles; the blocks are found by a binary search over the renderer's
- * list of them (made again only when the document changes; a 1 MB document
- * has some 9,000 blocks, INV-51), once per frame at most for the mouse.
- *
- * blockLocator: getBlockElements(), findBlockIdAt(node), isTableTab(node).
- * host: { onGapChosen(target), isSuppressed() } with target {kind: "gap",
- * afterBlockId, beforeBlockId} (null: the start or the end of the
- * document); while isSuppressed() is true (blocks are selected, INV-74) no
- * gap is offered.
+ * Spec: INV-73, INV-51, INV-74.
+ * Why: Owner ruling B1 puts a gap before the first block and after the last one too.
+ * Why: The line is one element on the body (position: fixed), never in the preview, whose children the renderer owns.
+ * Why: The blocks are found by a binary search over the renderer's list, made again only when the document changes, because a 1 MB document has some 9,000 blocks; the mouse is followed once per frame at most.
  */
 export default class BlockGapInsert {
   /**
@@ -68,13 +52,13 @@ export default class BlockGapInsert {
     this.host = host;
     this.requestFrame = options.requestFrame ?? nextFrame;
     /** @type {{x: number, y: number, over: boolean}|null} */
-    this._move = null; // the last mouse move not followed yet: {x, y, over}
+    this._move = null; // Summary: Holds the last mouse move not followed yet: {x, y, over}.
     this._moveScheduled = false;
     /** @type {HTMLElement|null} */
-    this._line = null; // the element, made on first use
+    this._line = null;
     /** @type {GapShown|null} */
-    this._shown = null; // the target the line shows, or null
-    this._pressed = false; // a press began on the line: its click inserts
+    this._shown = null;
+    this._pressed = false; // Summary: Is true when a press began on the line, so its click inserts.
     this._enabled = false;
     /**
      * @purity non-pure
@@ -97,14 +81,13 @@ export default class BlockGapInsert {
      * @param {PointerEvent} e
      */
     this._onLinePress = (e) => {
-      if (e.button !== 0) return; // only the main button ends in a click
+      if (e.button !== 0) return; // Why: Only the main button ends in a click.
       this._pressed = true;
-      this._move = null; // the press keeps the line: a move before it is stale
+      this._move = null; // Why: The press keeps the line, so a move before it is stale.
     };
   }
 
   /**
-   * Edit mode started: follow the mouse.
    * @purity non-pure
    */
   enable() {
@@ -116,7 +99,6 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Edit mode ended: no line, no listeners.
    * @purity non-pure
    */
   disable() {
@@ -130,7 +112,6 @@ export default class BlockGapInsert {
   }
 
   /**
-   * The node is the line (or inside it).
    * @purity semi-pure-mutable
    * @param {Node|null} node
    * @returns {boolean}
@@ -140,13 +121,9 @@ export default class BlockGapInsert {
   }
 
   /**
-   * The gap at a point of the viewport, or null: within CONFIG.edit.gapHitPx
-   * of the middle of a gap, or in the gap itself. Into a block the zone
-   * reaches half that distance, a quarter of its height at most, and not
-   * into an open editor; a gap next to an open gap editor has none (that
-   * editor is the insert). Not over a table's tab, a link, a button or
-   * another control of the preview, nor where something else is over the
-   * preview (the top bar of a touch layout), nor while blocks are selected.
+   * Summary: The method shall return the gap at a point of the viewport, within CONFIG.edit.gapHitPx of its middle or in the gap itself, or null over a table's tab, a control, anything else covering the preview, or while blocks are selected.
+   * Why: Into a block the zone reaches half that distance, a quarter of its height at most, and not into an open editor.
+   * Why: A gap next to an open gap editor has none, because that editor is the insert.
    * @purity semi-pure-mutable
    * @param {number} x
    * @param {number} y
@@ -161,7 +138,6 @@ export default class BlockGapInsert {
     if (x < left || x > right || y < area.top || y > area.bottom) return null;
     const wrappers = this._solidElements();
     if (wrappers.length === 0) return null;
-    // the first element whose top is below y
     let lo = 0;
     let hi = wrappers.length;
     while (lo < hi) {
@@ -169,13 +145,12 @@ export default class BlockGapInsert {
       if (wrappers[mid].getBoundingClientRect().top > y) hi = mid;
       else lo = mid + 1;
     }
-    // the gap above that element, then the one above the element before it
     for (const k of [lo, lo - 1]) {
       if (k < 0 || k > wrappers.length) continue;
       const zone = this._zone(wrappers, k, area);
       if (zone && y >= zone.top && y <= zone.bottom) {
-        // a table's tab sits in the gap above it (INV-29 (b)): the line
-        // stops short of it, and the tab stays the tab's
+        // Spec: INV-29 (b).
+        // Why: A table's tab sits in the gap above it, so the line stops short of it and the tab stays the tab's.
         const tab = k < wrappers.length ? this._tableTab(wrappers[k]) : null;
         const end = tab ? Math.min(right, tab.getBoundingClientRect().left - TAB_MARGIN_PX) : right;
         if (x > end || this._isOverControl(x, y)) return null;
@@ -186,7 +161,6 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Show the line on a gap (a touch tap, or the mouse over it).
    * @purity non-pure
    * @param {GapShown} target - from gapAt()
    */
@@ -208,11 +182,10 @@ export default class BlockGapInsert {
     if (this._line) this._line.hidden = true;
     this._shown = null;
     this._pressed = false;
-    this._move = null; // a move before the hide must not show it again
+    this._move = null; // Why: A move before the hide must not show the line again.
   }
 
   /**
-   * The gap the line shows, or null.
    * @purity semi-pure-mutable
    * @returns {GapShown|null}
    */
@@ -220,11 +193,10 @@ export default class BlockGapInsert {
     return this._shown;
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
-   * The block wrappers in order, with an open gap editor among them (its id
-   * is null: the gaps next to it are not offered).
+   * Summary: The method shall return the block wrappers in order with an open gap editor among them, whose id is null so that the gaps next to it are not offered.
    * @purity semi-pure-mutable
    * @returns {ReadonlyArray<HTMLElement>}
    */
@@ -232,14 +204,13 @@ export default class BlockGapInsert {
     const wrappers = this.blockLocator.getBlockElements();
     const gapEditor = this.preview.querySelector(":scope > .md-block-gap");
     if (!gapEditor) return wrappers;
-    // the renderer's list is shared: a copy with the gap editor in it
+    // Why: The renderer's list is shared, so the result is a copy with the gap editor in it.
     const index = wrappers.findIndex((w) => gapEditor.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
     const at = index < 0 ? wrappers.length : index;
     return [...wrappers.slice(0, at), /** @type {HTMLElement} */ (gapEditor), ...wrappers.slice(at)];
   }
 
   /**
-   * The zone of the gap k (above element k; k = length: after the last).
    * @purity semi-pure-mutable
    * @param {ReadonlyArray<HTMLElement>} elements
    * @param {number} k
@@ -253,8 +224,7 @@ export default class BlockGapInsert {
     if ((above && !this._isBlock(above)) || (below && !this._isBlock(below))) return null;
     const a = above?.getBoundingClientRect() ?? null;
     const b = below?.getBoundingClientRect() ?? null;
-    // the room before the first block and after the last one: up to the
-    // preview's padding, at least the hit distance
+    // Why: The room before the first block and after the last one reaches up to the preview's padding, at least the hit distance.
     const upper = a ? a.bottom : Math.max(area.top, /** @type {DOMRect} */ (b).top - 2 * hit);
     const lower = b ? b.top : Math.min(area.bottom, /** @type {DOMRect} */ (a).bottom + 2 * hit);
     const line = (upper + lower) / 2;
@@ -264,8 +234,7 @@ export default class BlockGapInsert {
      * @param {HTMLElement|null} el
      */
     const into = (rect, el) => (rect && !(/** @type {HTMLElement} */ (el)).classList.contains("md-block-editing") ? Math.min(hit / 2, rect.height / 4) : 0);
-    // the gap itself and gapHitPx above and below its middle line, but into
-    // a block no further than into() (INV-73 (1))
+    // Spec: INV-73 (1).
     const top = Math.max(Math.min(upper, line - hit), upper - into(a, above));
     const bottom = Math.min(Math.max(lower, line + hit), lower + into(b, below));
     return {
@@ -279,7 +248,6 @@ export default class BlockGapInsert {
   }
 
   /**
-   * A block wrapper (not the open gap editor).
    * @purity semi-pure-mutable
    * @param {HTMLElement} el
    * @returns {boolean}
@@ -289,9 +257,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * The topmost element at the point under the line is a control of the
-   * preview (CONTROL_SELECTOR, or a table's tab), or is not in the preview
-   * at all (the top bar over the preview in a touch layout, the palette).
+   * Summary: The method shall return true when the topmost element at the point under the line is a control of the preview (CONTROL_SELECTOR, or a table's tab) or is not in the preview at all (the top bar over the preview in a touch layout, the palette).
    * @purity semi-pure-mutable
    * @param {number} x
    * @param {number} y
@@ -309,8 +275,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * The "Markdown" tab the renderer put on a table block's wrapper, or null
-   * (known by reference: a document's own class is not one).
+   * Why: The tab is known by reference, because a document's own class is not one.
    * @purity semi-pure-mutable
    * @param {HTMLElement} wrapper
    * @returns {HTMLElement|null}
@@ -336,7 +301,7 @@ export default class BlockGapInsert {
     line.appendChild(plus);
     line.addEventListener("pointerdown", this._onLinePress);
     line.addEventListener("click", this._onLineClick);
-    // not passive: the turn is taken over when the preview scrolls (AQ8)
+    // Why: The listener is not passive (AQ8), because the turn is taken over when the preview scrolls.
     line.addEventListener("wheel", this._onLineWheel, { passive: false });
     document.body.appendChild(line);
     this._line = line;
@@ -344,10 +309,8 @@ export default class BlockGapInsert {
   }
 
   /**
-   * The mouse shows the line over a gap and hides it elsewhere, worked out
-   * once per frame for the last move (INV-51). While a button is held (a
-   * press on the line, a selection being made) the line stays as it is, so
-   * the press on it ends in its click.
+   * Spec: INV-51.
+   * Why: While a button is held (a press on the line, a selection being made) the line stays as it is, so the press on it ends in its click.
    * @purity non-pure
    * @param {PointerEvent} e
    */
@@ -374,9 +337,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * A wheel turn over the line (AQ8): passed to the preview when it scrolls
-   * itself (wheelForwarding.forwardWheel). The line hides in every case:
-   * what is under it moves.
+   * Why: The line hides in every case (AQ8), because what is under it moves; the turn goes to the preview through wheelForwarding.forwardWheel when the preview scrolls itself.
    * @purity non-pure
    * @param {WheelEvent} e
    */
@@ -386,9 +347,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * A click whose press began on the line inserts. The click of the touch
-   * tap that showed the line lands on it too (it is there by then): that one
-   * only shows it.
+   * Why: The click of the touch tap that showed the line lands on it too, because it is there by then, and that one only shows it.
    * @purity non-pure
    * @param {MouseEvent} e
    */

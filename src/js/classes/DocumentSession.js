@@ -15,10 +15,8 @@ const BOM = "\uFEFF";
 export const LAST_MODIFIED_UNKNOWN = Symbol("lastModifiedUnknown");
 
 /**
- * The values of the document being edited (Entity, immutable value).
- * Holds what is needed to tell "unsaved" and to rebuild the file on save:
- * the wrapper removed on load, the line ending, the BOM, and the baseline body.
- * It holds no browser types (the fileHandle lives in DocumentLocation, INV-55).
+ * Spec: INV-55.
+ * Why: The session holds what is needed to tell "unsaved" and to rebuild the file on save (the wrapper removed on load, the line ending, the BOM, the baseline body), and no browser types, because the fileHandle lives in DocumentLocation.
  */
 export default class DocumentSession {
   /**
@@ -72,8 +70,7 @@ export default class DocumentSession {
   }
 
   /**
-   * A document that did not come from a file (paste, render from the top
-   * editor in the initial state, empty document). LF, no BOM, no wrapper.
+   * Summary: The method shall make a document that did not come from a file (paste, render from the top editor in the initial state, empty document) with LF, no BOM and no wrapper.
    * @purity pure
    * @param {string} bodyText - LF body, wrapper already removed
    * @param {number} documentId
@@ -128,7 +125,7 @@ export default class DocumentSession {
   }
 
   /**
-   * Build the file text to save: wrapper, line ending and BOM restored (INV-38, INV-44).
+   * Spec: INV-38, INV-44.
    * @purity pure
    * @param {string} bodyText - LF body
    * @returns {string}

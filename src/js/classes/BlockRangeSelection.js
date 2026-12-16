@@ -3,16 +3,13 @@ import { nextFrame, isTypingTarget, isPastActivation } from "../utils.js";
 import { placementNearLine } from "../floatingPlacement.js";
 import { forwardWheel } from "../wheelForwarding.js";
 
-// Tooltips and aria-labels (config.js, owner ruling U1)
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
 
-// The class on the wrappers of the blocks in the range (the frame)
 const RANGE_CLASS = "md-block-range";
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
 
-// Icons as the palette's (spec 5.15.3): inlined in each button, no <use>
-// (a user-written id in the preview must not change them).
+// Why: Icons are inlined in each button as the palette's (spec 5.15.3), with no <use>, because a user-written id in the preview must not change them.
 /** @type {Record<string, string>} */
 const ICONS = {
   delete: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>`,
@@ -23,8 +20,7 @@ const ICONS = {
 
 const KINDS = ["delete", "cut", "copy"];
 
-// Where a selection end is never a block range end (INV-74 (1), ruling U5):
-// an editor, a cell, a gap editor or another text entry.
+// Why: Where a selection end is never a block range end (INV-74 (1), ruling U5): an editor, a cell, a gap editor or another text entry.
 const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-gap";
 
 /**
@@ -52,8 +48,7 @@ const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-ga
  */
 
 /**
- * The node holds something a reader sees: text that is not only white
- * space, or an element (not a table's tab, which is a control).
+ * Summary: The function shall tell whether the node holds something a reader sees: text that is not only white space, or an element other than a table's tab (a control).
  * @purity semi-pure-mutable
  * @param {Node} node
  * @param {(node: Node) => boolean} isTab
@@ -65,9 +60,7 @@ function hasContent(node, isTab) {
 }
 
 /**
- * Nothing a reader sees lies between the start of wrapper and the point
- * (container, offset) (or, with after true, between the point and the end
- * of wrapper): the point is at the very start (end) of the block.
+ * Summary: The function shall tell whether nothing a reader sees lies between the start of wrapper and the point (container, offset), or with after true between the point and the end of wrapper, so the point is at the very start (end) of the block.
  * @purity semi-pure-mutable
  * @param {Element} wrapper
  * @param {Node} container
@@ -94,42 +87,16 @@ function isAtEdge(wrapper, container, offset, after, isTab) {
 }
 
 /**
- * Shows the selection of edit mode as a block range (INV-74, owner rulings
- * D1 to D14): the top-level blocks (INV-41) the text a mouse drag (a touch
- * long press) selects in the preview touches get a frame (a class on their
- * wrappers), and a bar of three buttons (Delete, Cut, Copy) shows right
- * under the selection's last line (above it when there is no room). What
- * the buttons do is not here: a press and release inside the same button
- * (as the palette, INV-34 / INV-36) asks host.onActionRequested(kind,
- * range), and 11-c does it.
- *
- * readRange() reads the selection and changes nothing; update() shows it,
- * once per frame at most (selectionchange, scrolls and resizes are
- * gathered). The ends of the selection go to the block that holds them; an
- * end outside every block (the margins, the space between blocks, or
- * outside the preview: Ctrl+A) goes inward to the next block (U2, U4). An
- * end in an editor, a cell, a gap editor, the bar or the palette, or the
- * focus in a text entry, makes no range (U5). While the mouse button is
- * held (a drag still making the selection) the frame follows but the bar
- * waits for the release. Only the blocks within a screen of the viewport
- * get the frame (it follows the scroll): Ctrl+A on 1 MB frames a screen,
- * not some 24,000 blocks. The release of a mouse drag (it moved past
- * CONFIG.pan.activationThresholdPx) that started in the preview and left a
- * selection there, in editModeIdle at the release, has its default stopped:
- * Edge then shows no mini menu, which would take the next key (Delete) from
- * the page (owner ruling S1, 2026-10-25). A click keeps its default, also
- * on the selected text, where the browser clears the selection on release.
- *
- * The bar is one element on the body (position: fixed), never in the
- * preview, whose children the renderer owns (as BlockGapInsert). A wheel
- * turn over it scrolls the preview as over the preview (as the gap line,
- * AQ8: wheelForwarding.forwardWheel); the bar and the frame follow that
- * scroll as any other.
- *
- * blockLocator: getBlockElements(), findBlockIdAt(node), isTableTab(node).
- * host: { canSelect(), isPaletteNode(node), onRangeChanged(range),
- * onActionRequested(kind, range) } with range {kind: "blockRange",
- * firstId, lastId} and kind "delete" | "cut" | "copy".
+ * Spec: INV-74, INV-41, INV-34, INV-36, 11-c.
+ * Summary: The class shall show the selection of edit mode as a block range: the top-level blocks the text selected in the preview touches get a frame, and a bar of three buttons (Delete, Cut, Copy) shows right under the selection's last line (above it when there is no room).
+ * Why: The buttons do nothing here: a press and release inside the same button (as the palette) asks host.onActionRequested(kind, range), and 11-c does it (owner rulings D1 to D14).
+ * Why: readRange() reads the selection and changes nothing; update() shows it once per frame at most, because selectionchange, scrolls and resizes are gathered.
+ * Why: An end outside every block goes inward to the next block (U2, U4), so the range holds only whole blocks.
+ * Why: The bar under a drag would stop the selection, so the frame follows and the bar waits for the release.
+ * Why: Only the blocks within a screen of the viewport get the frame (it follows the scroll), so Ctrl+A on 1 MB frames a screen, not some 24,000 blocks.
+ * Why: The release of a mouse drag (it moved past CONFIG.pan.activationThresholdPx) that started in the preview and left a selection there, in editModeIdle at the release, has its default stopped, because Edge then shows no mini menu, which would take the next key (Delete) from the page (owner ruling S1, 2026-10-25). A click keeps its default, also on the selected text, where the browser clears the selection on release.
+ * Why: The bar is one element on the body (position: fixed), never in the preview, whose children the renderer owns (as BlockGapInsert).
+ * Why: A wheel turn over the bar scrolls the preview as over the preview (as the gap line, AQ8: wheelForwarding.forwardWheel); the bar and the frame follow that scroll as any other.
  */
 export default class BlockRangeSelection {
   /**
@@ -148,34 +115,34 @@ export default class BlockRangeSelection {
     this._enabled = false;
     this._scheduled = false;
     /** @type {BlockRange|null} */
-    this._range = null; // the range update() last showed: {kind: "blockRange", firstId, lastId} or null
+    this._range = null; // Summary: The range update() last showed: {kind: "blockRange", firstId, lastId} or null.
     /** @type {{wrappers: ReadonlyArray<HTMLElement>, first: number, last: number}|null} */
-    this._marked = null; // {wrappers, first, last}: the wrappers with the frame
+    this._marked = null; // Summary: {wrappers, first, last}: the wrappers with the frame.
     /** @type {HTMLElement|null} */
-    this._bar = null; // the element, made on first use
+    this._bar = null;
     /** @type {Record<string, HTMLButtonElement>|null} */
-    this._buttons = null; // kind -> button
+    this._buttons = null;
     /** @type {{button: HTMLButtonElement, kind: string, range: BlockRange}|null} */
-    this._press = null; // { button, kind, range } of a press on the bar
+    this._press = null; // Summary: { button, kind, range } of a press on the bar.
     /** @type {number|null} */
     this._copiedTimer = null;
-    this._isPointerHeld = false; // a mouse drag is making the selection: no bar yet
+    this._isPointerHeld = false; // Why: The bar waits for the release of a mouse drag that is making the selection.
     /** @type {{x: number, y: number, isDrag: boolean}|null} */
-    this._mousePress = null; // {x, y, isDrag}: a main-button mouse press in the preview, until its mouseup
+    this._mousePress = null; // Summary: {x, y, isDrag}: a main-button mouse press in the preview, until its mouseup.
     this._onChange = () => this._schedule();
     /**
      * @purity non-pure
      * @param {PointerEvent} e
      */
     this._onPointerDown = (e) => {
-      this._mousePress = null; // any press ends the last one, whose mouseup may never have come (L1)
+      this._mousePress = null; // Why: Any press ends the last one, whose mouseup may never have come (L1).
       if (e.pointerType !== "mouse" || e.button !== 0 || this.isBarNode(e.target)) return;
       this._isPointerHeld = true;
       if (e.target instanceof Node && this.preview.contains(e.target)) this._mousePress = { x: e.clientX, y: e.clientY, isDrag: false };
       this._hideBar();
     };
-    // INV-74 (2), owner ruling S1: no Edge mini menu after a drag that selected in the preview.
-    // editModeIdle is read at the release: the press may have closed an open editor (INV-30).
+    // Spec: INV-74 (2), INV-30.
+    // Why: Owner ruling S1: no Edge mini menu after a drag that selected in the preview; editModeIdle is read at the release because the press may have closed an open editor.
     /**
      * @purity non-pure
      * @param {MouseEvent} e
@@ -192,7 +159,7 @@ export default class BlockRangeSelection {
       this._isPointerHeld = false;
       this._schedule();
     };
-    // a release outside the window may never arrive: a move with no button held ends the drag too
+    // Why: A release outside the window may never arrive, so a move with no button held ends the drag too.
     /**
      * @purity non-pure
      * @param {PointerEvent} e
@@ -219,19 +186,18 @@ export default class BlockRangeSelection {
      * @purity non-pure
      * @param {Event} e
      */
-    this._keepSelection = (e) => e.preventDefault(); // a press on the bar keeps the selection and the focus
+    this._keepSelection = (e) => e.preventDefault(); // Why: A press on the bar keeps the selection and the focus.
     /**
      * @purity non-pure
      * @param {WheelEvent} e
      */
-    this._onBarWheel = (e) => forwardWheel(e, this.preview); // the bar is on the body: the turn goes to the preview
+    this._onBarWheel = (e) => forwardWheel(e, this.preview); // Why: The bar is on the body, so the turn goes to the preview.
   }
 
-  // ---- Queries (semi-pure-mutable: they read the selection and the layout, and change nothing) ----
+  // Section: Queries (semi-pure-mutable: they read the selection and the layout, and change nothing)
 
   /**
-   * The range the selection makes now, read again, or null (none, edit
-   * mode off or busy, or the focus in a text entry). Shows nothing.
+   * Summary: The method shall return the range the selection makes now, read again, or null (none, edit mode off or busy, or the focus in a text entry), and show nothing.
    * @purity semi-pure-mutable
    * @returns {BlockRange|null}
    */
@@ -241,7 +207,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * A range is shown (as update() last read it; once per frame).
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -250,7 +215,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The node is the bar (or inside it).
    * @purity semi-pure-mutable
    * @param {EventTarget|null} node
    * @returns {boolean}
@@ -260,9 +224,8 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The ends of the selection when it is not empty and touches the preview,
-   * or null. The one test of "some text is selected in the preview" (the
-   * range and the release of a drag use it).
+   * Why: One test serves the range and the release of a drag, so both agree on "some text is selected in the preview".
+   * Summary: The method shall return the ends of the selection when it is not empty and touches the preview, else null.
    * @purity semi-pure-mutable
    * @returns {{start: SelectionPoint, end: SelectionPoint}|null}
    */
@@ -270,7 +233,7 @@ export default class BlockRangeSelection {
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
     const head = selection.getRangeAt(0);
-    const tail = selection.getRangeAt(selection.rangeCount - 1); // Firefox: one range per table cell
+    const tail = selection.getRangeAt(selection.rangeCount - 1); // Why: Firefox makes one range per table cell.
     const whole = document.createRange();
     whole.setStart(head.startContainer, head.startOffset);
     whole.setEnd(tail.endContainer, tail.endOffset);
@@ -279,10 +242,8 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The press became a drag: the point is past the threshold
-   * (utils.isPastActivation, the rule BlockEditController uses too), or an
-   * earlier move was. Unlike BlockEditController, which looks at the release
-   * only, a move that went past and came back stays a drag here.
+   * Why: Unlike BlockEditController, which looks at the release only, a move that went past the threshold and came back stays a drag here (utils.isPastActivation is the rule BlockEditController uses too).
+   * Summary: The method shall tell whether the press became a drag: the point is past the threshold, or an earlier move was.
    * @purity pure
    * @param {{x: number, y: number, isDrag: boolean}} press
    * @param {{clientX: number, clientY: number}} point
@@ -293,7 +254,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The selection as block indices, or null when it makes no range.
    * @purity semi-pure-mutable
    * @returns {FoundRange|null}
    */
@@ -304,7 +264,7 @@ export default class BlockRangeSelection {
     let { start, end } = ends;
     if (this._isExcludedEnd(start.node) || this._isExcludedEnd(end.node)) return null;
     const preview = this.preview;
-    // only the part in the preview counts (U4: Ctrl+A)
+    // Why: Only the part in the preview counts (U4: Ctrl+A).
     if (!preview.contains(start.node)) start = { node: preview, offset: 0 };
     let isEndInBlock = true;
     if (!preview.contains(end.node)) {
@@ -319,7 +279,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The ids of a found range.
    * @purity semi-pure-mutable
    * @param {RangeIndices} found
    * @returns {BlockRange}
@@ -333,8 +292,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * An end of the selection in an editor, a cell, a gap editor, the bar or
-   * the palette (U5).
    * @purity semi-pure-mutable
    * @param {Node} node
    * @returns {boolean}
@@ -347,9 +304,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The block index one end of the selection stands for. The start goes
-   * forward and the end backward when it is not in a block, or at the very
-   * end (start) of a block (U2: inward); rounded tells that it moved.
+   * Summary: The method shall return the block index one end of the selection stands for, moving the start forward and the end backward when it is not in a block or at the very edge of one (U2: inward), with rounded telling that it moved.
    * @purity semi-pure-mutable
    * @param {ReadonlyArray<HTMLElement>} wrappers
    * @param {SelectionPoint} point
@@ -376,9 +331,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The first wrapper at or after a child of the preview (forward), or the
-   * last at or before it (backward), by a binary search over the wrappers
-   * in their order. null child: the end (forward: none) or nothing before.
+   * Summary: The method shall return, by a binary search over the wrappers in their order, the index of the first wrapper at or after a child of the preview (forward) or the last at or before it (backward), and wrappers.length or -1 when there is none; a null child means the end (forward: none) or nothing before.
    * @purity semi-pure-mutable
    * @param {ReadonlyArray<HTMLElement>} wrappers
    * @param {Node|null} child
@@ -387,7 +340,6 @@ export default class BlockRangeSelection {
    */
   _findNearestWrapper(wrappers, child, forward) {
     if (child === null) return forward ? wrappers.length : -1;
-    // the first wrapper that is the child or comes after it
     let lo = 0;
     let hi = wrappers.length;
     while (lo < hi) {
@@ -401,9 +353,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The part of first..last that gets the frame: the wrappers within one
-   * screen above and below the viewport (by a binary search over their
-   * boxes, in order). Without layout (every box at 0), all of them.
+   * Summary: The method shall return the part of first..last that gets the frame: the wrappers within one screen above and below the viewport (by a binary search over their boxes, in order), and all of them without layout (every box at 0).
    * @purity semi-pure-mutable
    * @param {RangeIndices} found
    * @returns {{first: number, last: number}}
@@ -431,9 +381,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The line the selection ends on: the box of its end point, or, when the
-   * end was moved to a block edge (or has no box), the bottom of the last
-   * block in the range.
+   * Summary: The method shall return the line the selection ends on: the box of its end point, or, when the end was moved to a block edge (or has no box), the bottom of the last block in the range.
    * @purity semi-pure-mutable
    * @param {SelectionPoint|null} end
    * @param {HTMLElement} lastWrapper
@@ -447,7 +395,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The box of the line at a selection point, or null (no layout, or no box).
+   * Summary: The method shall return the box of the line at a selection point, or null (no layout, or no box).
    * @purity semi-pure-mutable
    * @param {SelectionPoint} point
    * @returns {DOMRect|null}
@@ -459,7 +407,7 @@ export default class BlockRangeSelection {
     r.collapse(true);
     let rects = r.getClientRects();
     if (rects.length === 0 && point.node.nodeType === Node.TEXT_NODE && point.offset > 0) {
-      // a collapsed point at a line end may have no box: the character before it
+      // Why: A collapsed point at a line end may have no box, so the character before it gives the box.
       r.setStart(point.node, point.offset - 1);
       r.setEnd(point.node, point.offset);
       rects = r.getClientRects();
@@ -469,7 +417,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The bar's button holding node, as its kind, or null.
    * @purity semi-pure-mutable
    * @param {EventTarget|null} node
    * @returns {string|null}
@@ -479,10 +426,9 @@ export default class BlockRangeSelection {
     return KINDS.find((kind) => /** @type {Record<string, HTMLButtonElement>} */ (this._buttons)[kind].contains(node)) ?? null;
   }
 
-  // ---- Commands (non-pure) ----
+  // Section: Commands (non-pure)
 
   /**
-   * Edit mode started: follow the selection.
    * @purity non-pure
    */
   enable() {
@@ -501,8 +447,8 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Edit mode ended: no frame, no bar, no listeners. The browser's
-   * selection stays (outside edit mode it is the browser's own).
+   * Why: The browser's selection stays after edit mode ended, because outside edit mode it is the browser's own.
+   * Summary: The method shall take away the frame, the bar and the listeners when edit mode ends.
    * @purity non-pure
    */
   disable() {
@@ -523,7 +469,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Read the selection and show (or take away) the frame and the bar.
    * @purity non-pure
    */
   update() {
@@ -531,7 +476,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Forget the range: no frame, no bar (the browser's selection stays).
    * @purity non-pure
    */
   reset() {
@@ -539,7 +483,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Take the selection away too (Esc, a delete, a cut; INV-74 (3)).
+   * Spec: INV-74 (3).
    * @purity non-pure
    */
   clearSelection() {
@@ -548,15 +492,13 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The Copy button shows a check for a moment (D11, U3), as the diagrams'
-   * copy buttons show their message (CONFIG.ui.copyFeedbackDuration). The
-   * bar is made if no frame has shown it yet.
+   * Summary: The method shall show a check on the Copy button for a moment (D11, U3), as the diagrams' copy buttons show their message (CONFIG.ui.copyFeedbackDuration), and make the bar if no frame has shown it yet.
    * @purity non-pure
    */
   showCopied() {
     const button = this._barElement() && /** @type {Record<string, HTMLButtonElement>} */ (this._buttons).copy;
     clearTimeout(/** @type {number|undefined} */ (this._copiedTimer));
-    button.innerHTML = ICONS.check; // static markup from ICONS only
+    button.innerHTML = ICONS.check; // Why: ICONS holds only static markup, so setting innerHTML is safe.
     button.classList.add("is-copied");
     /** @purity non-pure */
     this._copiedTimer = setTimeout(() => {
@@ -579,14 +521,13 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Show the frame and the bar for found (or neither), and tell the host
-   * when the range changed. The layout is read (the bar's place, the
-   * framed part) before any class changes.
+   * Summary: The method shall show the frame and the bar for found (or neither) and tell the host when the range changed.
+   * Why: The layout is read (the bar's place, the framed part) before any class changes.
    * @purity non-pure
    * @param {FoundRange|null} found
    */
   _apply(found) {
-    // while the mouse still drags, the bar would come under it and stop the selection
+    // Why: While the mouse still drags, the bar would come under it and stop the selection.
     if (found && !this._isPointerHeld) this._showBar(found, found.wrappers[found.last]);
     else this._hideBar();
     this._mark(found ? { wrappers: found.wrappers, ...this._findFramedPart(found) } : null);
@@ -597,9 +538,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The frame on wrappers first..last of the list. On the same list only
-   * the wrappers that come or go change (a drag grows the range a little
-   * each frame, a scroll moves the framed part).
+   * Why: On the same list only the wrappers that come or go change, because a drag grows the range a little each frame and a scroll moves the framed part.
    * @purity non-pure
    * @param {RangeIndices|null} next
    */
@@ -619,8 +558,8 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * The bar under the selection's last line, else above it, always inside
-   * the viewport (D10, U4; floatingPlacement.placementNearLine).
+   * Spec: INV-74.
+   * Summary: The method shall place the bar under the selection's last line, else above it, always inside the viewport (D10, U4; floatingPlacement.placementNearLine).
    * @purity non-pure
    * @param {{end: SelectionPoint|null}} found
    * @param {HTMLElement} lastWrapper
@@ -663,8 +602,8 @@ export default class BlockRangeSelection {
       button.className = "grsmd-block-range-btn";
       button.title = labels[kind];
       button.setAttribute("aria-label", labels[kind]);
-      button.tabIndex = -1; // never takes the keyboard focus (as the palette, INV-53)
-      button.innerHTML = ICONS[kind]; // static markup from ICONS only
+      button.tabIndex = -1; // Why: The button never takes the keyboard focus, as the palette (INV-53).
+      button.innerHTML = ICONS[kind]; // Why: ICONS holds only static markup, so setting innerHTML is safe.
       bar.appendChild(button);
       this._buttons[kind] = button;
     }
@@ -673,7 +612,7 @@ export default class BlockRangeSelection {
     bar.addEventListener("touchstart", this._keepSelection, { passive: false });
     bar.addEventListener("pointerup", this._onBarRelease);
     bar.addEventListener("pointercancel", this._onBarCancel);
-    // not passive: the turn is taken over when the preview scrolls (as the gap line, AQ8)
+    // Why: Not passive, because the turn is taken over when the preview scrolls (as the gap line, AQ8).
     bar.addEventListener("wheel", this._onBarWheel, { passive: false });
     document.body.appendChild(bar);
     this._bar = bar;
@@ -681,8 +620,8 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * A press on a button reads the range again (INV-74 (1)) and keeps it
-   * for the release (a touch may take the selection away before it).
+   * Spec: INV-74 (1).
+   * Why: A press on a button reads the range again and keeps it for the release, because a touch may take the selection away before it.
    * @purity non-pure
    * @param {PointerEvent} e
    */
@@ -694,7 +633,6 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Released inside the button it was pressed on: run it.
    * @purity non-pure
    * @param {PointerEvent} e
    */
@@ -702,7 +640,7 @@ export default class BlockRangeSelection {
     const press = this._press;
     this._press = null;
     if (!press) return;
-    // a touch keeps the pressed element as the target: ask where it was released
+    // Why: A touch keeps the pressed element as the target, so the code asks where it was released.
     const over = typeof document.elementFromPoint === "function" ? document.elementFromPoint(e.clientX, e.clientY) : e.target;
     if (!(over instanceof Node) || !press.button.contains(over)) return;
     e.preventDefault();

@@ -1,12 +1,8 @@
-// Below this many chars a common part is compared char by char; above it,
-// in blocks compared as strings (native code), galloping (N1).
+// Why: Below this many chars a common part is compared char by char; above it, in blocks compared as strings (native code), galloping (N1).
 const BLOCK_CHARS = 256;
 
 /**
- * The length of the common part of a and b at their starts (atEnd false)
- * or at their ends (atEnd true), at most limit. Blocks are compared whole,
- * doubling while they match and halving once one does not, so the work is
- * linear in the common part with a small factor (no char loop over it).
+ * Why: Blocks are compared whole, doubling while they match and halving once one does not, so the work is linear in the common part with a small factor (no char loop over it).
  * @purity pure
  * @param {string} a
  * @param {string} b
@@ -27,7 +23,7 @@ function commonLength(a, b, limit, atEnd) {
    */
   const charOf = (s, i) => (atEnd ? s.charCodeAt(s.length - 1 - i) : s.charCodeAt(i));
   let n = 0;
-  let hi = limit; // the common part is at most this long
+  let hi = limit; // Summary: The common part is at most this long.
   let size = BLOCK_CHARS;
   while (hi - n > BLOCK_CHARS) {
     const m = Math.min(size, hi - n);
@@ -44,9 +40,7 @@ function commonLength(a, b, limit, atEnd) {
 }
 
 /**
- * The change between two texts: the common prefix and suffix are left out,
- * so a step stores only the part that changed (linear in the common parts,
- * compared in blocks: N1).
+ * Why: A step stores only the part that changed, linear in the common parts, compared in blocks (N1).
  * @purity pure
  * @param {string} before
  * @param {string} after
@@ -70,21 +64,11 @@ export function textChange(before, after) {
  */
 
 /**
- * Undo and Redo of the code editor (NE-7, NE-18, NE-26): its own history,
- * not the browser's. A typing step lasts until typing pauses for pauseMs
- * or the caret moves; each whole operation (replace, replace all, indent,
- * fold) is one step. At most `limit` steps are kept (the oldest dropped);
- * a new record clears Redo. Undo puts back the text and the selection of
- * the moment the step began (INV-88 (3)); Redo the selection after it.
- *
- * A key costs no work on the whole text (G10, M1): a typing record keeps
- * the text given (no comparison), and a typing step that ends keeps its
- * texts until settle() (the typing pause) turns it into the changed part
- * (textChange) and drops it when nothing changed. Until then canUndo() is
- * true for a step that may have changed nothing; settle() makes it exact.
- * Nor does a key read the selection (WebKit takes time growing with the
- * text for it): a typing record may leave it unknown (null), and it is
- * read through readSelectionWith's reader when a step needs it.
+ * Spec: INV-88 (3).
+ * Summary: The class is the undo and redo history of the code editor (NE-7, NE-18, NE-26), its own, not the browser's.
+ * Why: A typing step lasts until typing pauses for pauseMs or the caret moves; each whole operation (replace, replace all, indent, fold) is one step; at most `limit` steps are kept (the oldest dropped); a new record clears Redo; Undo puts back the text and the selection of the moment the step began, Redo the selection after it.
+ * Why: A key costs no work on the whole text (G10, M1): a typing record keeps the text given (no comparison), and a typing step that ends keeps its texts until settle() (the typing pause) turns it into the changed part (textChange) and drops it when nothing changed; until then canUndo() is true for a step that may have changed nothing, and settle() makes it exact.
+ * Why: A key does not read the selection either (WebKit takes time growing with the text for it), so a typing record may leave it unknown (null), and it is read through readSelectionWith's reader when a step needs it.
  */
 export default class CodeEditHistory {
   /**
@@ -99,13 +83,12 @@ export default class CodeEditHistory {
     this._pauseMs = options.pauseMs ?? 1000;
     this._now = options.now;
     /** @type {(() => number[])|null} */
-    this._readSelection = null; // () => [start, end]: the selection now (the editor's)
+    this._readSelection = null; // Summary: () => [start, end]: the selection now (the editor's).
     this.reset("", 0, 0);
   }
 
   /**
-   * Where the selection is read when a typing record left it unknown
-   * (null: nowhere; then [0, 0]).
+   * Summary: The method shall set where the selection is read when a typing record left it unknown (null: nowhere; then [0, 0]).
    * @purity non-pure
    * @param {(() => number[])|null} read
    */
@@ -114,8 +97,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * True when the next typing record begins a new step (none open, or the
-   * pause passed): its selection before is wanted then.
+   * Why: The selection before the next typing record is wanted only when that record begins a new step (none open, or the pause passed).
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -124,7 +106,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Start over with a text: no Undo, no Redo.
    * @purity non-pure
    * @param {string} text
    * @param {number} selStart
@@ -135,21 +116,18 @@ export default class CodeEditHistory {
     this._text = text;
     /** @type {number[]|null} */
     this._sel = [selStart, selEnd];
-    // closed steps: {change, beforeSel, afterSel}, or until settle() /
-    // undo() {beforeText, afterText, beforeSel, afterSel}
+    // Summary: Closed steps: {change, beforeSel, afterSel}, or until settle() / undo() {beforeText, afterText, beforeSel, afterSel}.
     /** @type {HistoryStep[]} */
     this._undo = [];
     /** @type {HistoryStep[]} */
     this._redo = [];
-    // the open typing step: {beforeText, beforeSel, lastTime, changed}
-    // (changed: null until settle() compares, then true / false)
+    // Summary: The open typing step: {beforeText, beforeSel, lastTime, changed}, where changed is null until settle() compares, then true / false.
     /** @type {OpenStep|null} */
     this._open = null;
   }
 
   /**
-   * The selection now, without typing (the caret placed when editing
-   * starts, a selection made): the next typing step begins from it.
+   * Why: The selection now without typing (the caret placed when editing starts, a selection made) is where the next typing step begins.
    * @purity non-pure
    * @param {number} selStart
    * @param {number} selEnd
@@ -160,9 +138,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Typing: joins the open typing step unless pauseMs passed since its
-   * last record or the caret moved since (noteCaretMove). No comparison of
-   * texts (an input event changes the text).
+   * Why: An input event changes the text, so the texts are not compared.
    * @purity non-pure
    * @param {string} text
    * @param {number|null} selStart - null: not known now (read when needed)
@@ -172,9 +148,9 @@ export default class CodeEditHistory {
    */
   recordTyping(text, selStart, selEnd, before = null) {
     const now = this._now();
-    // the step the pause ended closes with the selection before this input
+    // Why: The step the pause ended closes with the selection before this input.
     if (this._open && now - this._open.lastTime >= this._pauseMs) this._closeOpen(before);
-    // the limit is applied when the step closes (every undo closes it first)
+    // Why: The limit is applied when the step closes (every undo closes it first).
     if (!this._open) this._open = { beforeText: this._text, beforeSel: before ?? this._selection(), lastTime: now, changed: null };
     this._open.lastTime = now;
     this._open.changed = null;
@@ -184,9 +160,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * One whole operation (replace, replace all, indent, fold): its own step.
-   * Given its changed part (the editor knows it), the texts are not
-   * compared (N1: no work on the whole text); else they are (textChange).
+   * Why: Given its changed part (the editor knows it), the texts are not compared (N1: no work on the whole text); else they are (textChange).
    * @purity non-pure
    * @param {string} text - the text after it
    * @param {number} selStart
@@ -209,7 +183,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * The caret moved without typing: the next typing starts a new step.
    * @purity non-pure
    */
   noteCaretMove() {
@@ -217,9 +190,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * The typing pause (the work kept off the keys): the steps closed since
-   * are turned into their changed parts or dropped when nothing changed,
-   * and the open step is compared with the text before it.
+   * Why: The typing pause is the work kept off the keys: the steps closed since are turned into their changed parts or dropped when nothing changed, and the open step is compared with the text before it.
    * @purity non-pure
    */
   settle() {
@@ -244,9 +215,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Undo one step (a step that changed nothing is skipped). The step's
-   * changed part is put back through edit (the editor's textarea: only
-   * that part is written, N1), which gives the text after it.
+   * Why: The step's changed part is put back through edit (the editor's textarea: only that part is written, N1), which gives the text after it.
    * @purity non-pure
    * @param {((at: number, removed: string, inserted: string) => string)|null} [edit] -
    *   the part from at, removed, becomes inserted; null: the edit is made on the text kept here
@@ -265,7 +234,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Redo one step (as undo, forward).
    * @purity non-pure
    * @param {((at: number, removed: string, inserted: string) => string)|null} [edit]
    * @returns {{text: string, selStart: number, selEnd: number}|null} the text and selection after the step
@@ -281,7 +249,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * One edit of an Undo or Redo: by the editor's edit, or on the text kept.
    * @purity non-pure
    * @param {((at: number, removed: string, inserted: string) => string)|null} edit
    * @param {number} at
@@ -294,7 +261,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * The selection last known, read now when a typing record left it unknown.
    * @purity non-pure
    * @returns {number[]}
    */
@@ -304,7 +270,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Close the open typing step; it keeps its texts until settle() or undo().
+   * Why: The closed typing step keeps its texts until settle() or undo().
    * @purity non-pure
    * @param {number[]|null} [afterSel] - the selection after it; null: the last known
    */
@@ -319,7 +285,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * A closed step as its changed part (done once).
    * @purity non-pure
    * @param {HistoryStep} step
    * @returns {boolean} false: the step changed nothing
@@ -334,7 +299,6 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Drop the oldest closed steps beyond max.
    * @purity non-pure
    * @param {number} max
    */

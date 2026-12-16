@@ -1,19 +1,14 @@
-// The receiver that runs before the core (INV-81 (4)). The build makes an
-// IIFE of src/js/bootScript.js and puts it right after the markup, as a
-// classic script, so it runs while the rest of the file is still arriving.
-// It defines the one global the core and the on-demand libraries share,
-// window.__grsmdBoot:
-//   arrive(name, data) - the script after a library's data block: the data is
-//                        all in; data is that block, kept by reference (5)
-//   provide(name, lib) - a library's own script, when it runs
-//   shared             - what the core lends the libraries (DOMPurify for mermaid)
-//   takeEarlyInput()   - the core takes the last drop or paste made before it ran
-// Until the core takes over, a drop never makes the browser open the file
-// (leaving the page), and the last file dropped or text pasted is kept in
-// memory only, for the core to use as if it came now. Nothing is stored.
-// A launch block (the file a PowerShell launcher put in a copy of the page,
-// INV-104) is taken at once as the first such drop, and removed from the page.
-// The rules are the core's own (earlyInput.js).
+// Spec: INV-81 (4), INV-104.
+// Why: The build makes an IIFE of src/js/bootScript.js and puts it right after the markup as a classic
+// script, so it runs while the rest of the file is still arriving.
+// Why: It defines the one global the core and the on-demand libraries share, window.__grsmdBoot, with
+// arrive(name, data) (the script after a library's data block; data is that block, kept by reference),
+// provide(name, lib) (a library's own script), shared (what the core lends the libraries, DOMPurify for
+// mermaid) and takeEarlyInput() (the core takes the last drop or paste made before it ran).
+// Why: Until the core takes over, a drop never makes the browser open the file (leaving the page), and the
+// last file dropped or text pasted is kept in memory only, for the core to use as if it came now.
+// Why: A launch block (the file a PowerShell launcher put in a copy of the page) is taken at once as the
+// first such drop and removed from the page; the rules are the core's own (earlyInput.js).
 
 import {
   FILE_SYSTEM_HANDLE_SUPPORTED,
@@ -46,9 +41,7 @@ import { DATA_ID_PREFIX } from "./libraryNames.js";
  */
 
 /**
- * Whether an element is the data block of the library: a parser-made
- * <script type="text/plain"> with the library's id. The note that calls
- * arrive() comes right after it in the file.
+ * Why: The note that calls arrive() comes right after the block in the file.
  * @purity semi-pure-immutable
  * @param {Element|null} data
  * @param {string} name
@@ -59,11 +52,10 @@ function isDataBlock(data, name) {
 }
 
 /**
- * The nearest <script> at or before an element, among its siblings: the
- * element the note passes is the one right before it, but the page may have
- * put an element at the end of <body> while the file was still arriving
- * (mermaid's tooltip, when a document with a diagram opened early), between
- * a data block and its note. Those are skipped (INV-81 (2)).
+ * Spec: INV-81 (2).
+ * Why: The element the note passes is the one right before it, but the page may have put an element at the end
+ * of <body> while the file was still arriving (mermaid's tooltip, when a document with a diagram opened
+ * early) between a data block and its note, so those are skipped.
  * @purity semi-pure-immutable
  * @param {Element|null} element
  * @returns {Element|null}
@@ -75,8 +67,6 @@ function nearestScript(element) {
 }
 
 /**
- * Put window.__grsmdBoot in place and receive drops and pastes until the
- * core takes over.
  * @purity non-pure
  * @param {Window} win
  */
@@ -85,7 +75,7 @@ export function installBoot(win) {
   /** @type {GrsmdBoot} */
   const boot = {
     arrived: new Set(),
-    data: new Map(), // name -> its data block (by reference: a document's id never stands in, INV-81 (5))
+    data: new Map(), // Why: A name maps to its data block by reference, so a document's id never stands in (INV-81 (5)).
     provided: new Map(),
     shared: {},
     onArrive: null,
@@ -111,7 +101,7 @@ export function installBoot(win) {
       boot.provided.set(name, library);
     },
     /**
-     * The core runs: the listeners here go, and the last input is handed over.
+     * Why: When the core runs, the listeners here go and the last input is handed over.
      * @returns {EarlyInput|null}
      * @purity non-pure
      */
@@ -166,9 +156,8 @@ export function installBoot(win) {
 }
 
 /**
- * The launch block, if the page has one (INV-104): read it, remove it from
- * the page, and keep its file as the early drop (no file handle). A block
- * that cannot be read leaves no early input and one console warning.
+ * Spec: INV-104.
+ * Summary: The function shall read the launch block, remove it from the page, and keep its file as the early drop (no file handle), or leave no early input and one console warning when the block cannot be read.
  * @purity non-pure
  * @param {Window} win
  * @param {{early: EarlyInput|null}} boot
@@ -183,6 +172,7 @@ function takeLaunchBlock(win, boot) {
     console.warn("GRSMD: the launch file could not be read.");
     return;
   }
-  // the full path goes with it, for [Save] (INV-105); null when unknown
+  // Spec: INV-105.
+  // Why: The full path goes with the file for [Save], and is null when unknown.
   boot.early = { kind: "drop", file: new win.File([launched.bytes], launched.name), handlePromise: null, launchPath: launched.path };
 }

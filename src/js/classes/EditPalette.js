@@ -46,7 +46,7 @@ import { cell, row, choice, selectCell } from "../stateTable.js";
  * Event -> current state -> cell.
  */
 
-// 11-d gesture states
+// Spec: 11-d.
 const IDLE = "idle";
 const PRESS = "pressingButton";
 const GRIP = "pressingGrip";
@@ -54,7 +54,7 @@ const DRAG = "draggingPalette";
 const LONG = "longPressHandled";
 const END = "[*]";
 
-// 11-f display states
+// Spec: 11-f.
 const HIDDEN = "hidden";
 const EXPANDED = "expanded";
 const MERMAID_OPEN = "mermaidMenuOpen";
@@ -62,20 +62,22 @@ const FORMAT_OPEN = "formatMenuOpen";
 const TABLE_OPEN = "tableMenuOpen";
 const MINIMIZED = "minimized";
 
-// Tooltips and aria-labels (config.js, R15)
+// Summary: L holds the tooltip and aria-label texts of CONFIG.messages.palette (R15).
 const L = CONFIG.messages.palette;
 
 const POPOVER_GAP_PX = 4;
 const MINIMIZED_CLASS = "edit-palette-minimized";
 const UNSAVED_CLASS = "edit-palette-unsaved";
 const CODE_CLASS = "edit-palette-code";
-// The buttons the code editor's palette keeps (INV-85, NE-2)
+// Spec: INV-85.
+// Why: The owner ruled so (NE-2).
 const CODE_COMMANDS = new Set(["save", "saveAs", "undo", "redo", "search"]);
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
 
-// Icons of spec 5.15.3, inlined in each button (no <use>, no external
-// reference: a user-written id="i-bold" in the preview must not change them).
+// Spec: 5.15.3.
+// Why: Each button inlines its icon (no <use>, no external reference), so a
+// user-written id="i-bold" in the preview cannot change it.
 /** @type {Record<string, string>} */
 const ICONS = {
   bold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path d="M7 5h5.5a3.5 3.5 0 0 1 0 7H7zM7 12h6.5a3.5 3.5 0 0 1 0 7H7z"/></svg>',
@@ -110,9 +112,8 @@ const ICONS = {
   mathBox: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M15.5 8h-7l4 4-4 4h7"/></svg>`,
 };
 
-// Popovers (5.15.1, 11-f). stateKey: the key of setButtonStates(); null = always enabled.
-// A popover of more rows (Text format: the formats, then the math) has rows
-// instead of items.
+// Spec: 5.15.1, 11-f.
+// Summary: stateKey is the key of setButtonStates() and null means always enabled; a popover of more rows (Text format: the formats, then the math) has rows instead of items.
 /** @type {Record<string, PopoverDef>} */
 const POPOVERS = {
   mermaid: {
@@ -142,7 +143,7 @@ const POPOVERS = {
         { id: "paletteLinkRemove", command: "linkRemove", label: L.linkRemove, icon: "linkRemove", stateKey: "linkRemove" },
       ],
       [
-        // owner ruling 2026-10-25: inline math, and the three math boxes in one press
+        // Why: Owner ruling 2026-10-25: inline math, and the three math boxes in one press.
         { id: "paletteInlineMath", command: "insertInlineMath", label: L.inlineMath, icon: "mathInline", stateKey: "insertInlineMath" },
         { id: "paletteMathBox", command: "insertMathBox", label: L.mathBox, icon: "mathBox", stateKey: "insertMathBox" },
       ],
@@ -163,9 +164,8 @@ const POPOVERS = {
 };
 
 /**
- * Palette layout (5.15.1): 7 columns x 2 rows, no separators. mod is the
- * primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms).
- * The labels come from CONFIG.messages.palette.
+ * Spec: 5.15.1.
+ * Summary: mod is the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms).
  * @purity semi-pure-immutable
  * @param {string} mod
  * @returns {Array<Array<PaletteItem|"grip">>}
@@ -194,10 +194,7 @@ function paletteRows(mod) {
 }
 
 /**
- * A touch or pen press on the grip that comes soon enough after the last
- * grip tap of the same pointer type (PD1, PD2): the time between the two
- * presses is at most CONFIG.edit.paletteDoubleTapMs. A mouse is left to the
- * browser's dblclick (the OS double-click time).
+ * Why: A mouse is left to the browser's dblclick (the OS double-click time), ruling PD1, PD2.
  * @purity semi-pure-immutable
  * @param {{pointerType: string, time: number}|null} lastTap
  * @param {{pointerType: string, time: number}} press
@@ -218,7 +215,8 @@ const GESTURE_STATES = [IDLE, PRESS, GRIP, DRAG, LONG];
 const gesture = (...cells) => row(GESTURE_STATES, cells);
 
 /**
- * Spec 11-d: event -> current state -> cell. "[*]" ends the gesture handling (hidden).
+ * Spec: 11-d.
+ * Summary: The cell "[*]" ends the gesture handling (hidden).
  * @type {PaletteStateMachine}
  */
 export const paletteGestureStateMachine = Object.freeze({
@@ -287,7 +285,7 @@ const minimize = cell(MINIMIZED, ["closePopover", "keepGripPosition"]);
 const resized = (state) => cell(state, ["clampIntoViewport", "placePopover"]);
 
 /**
- * Spec 11-f: event -> current state -> cell (display, minimize and popovers).
+ * Spec: 11-f.
  * @type {PaletteStateMachine}
  */
 export const paletteDisplayStateMachine = Object.freeze({
@@ -337,9 +335,9 @@ function clamp(value, min, max) {
 }
 
 /**
- * The button is disabled (aria-disabled, not the disabled attribute: a
- * disabled palette button still gets the pointer events that move the
- * palette, INV-35).
+ * Spec: INV-35.
+ * Why: The state is aria-disabled, not the disabled attribute, because a
+ * disabled palette button still gets the pointer events that move the palette.
  * @purity semi-pure-mutable
  * @param {HTMLElement} button
  * @returns {boolean}
@@ -349,8 +347,8 @@ function isPaletteButtonDisabled(button) {
 }
 
 /**
- * Set an attribute only when its value changes (setButtonStates runs on
- * every selection change).
+ * Why: setButtonStates runs on every selection change, so an attribute is set
+ * only when its value changes.
  * @purity non-pure
  * @param {Element} el
  * @param {string} name
@@ -374,29 +372,17 @@ function createButton(id, label, iconHtml) {
   button.className = "edit-palette-btn";
   button.title = label;
   button.setAttribute("aria-label", label);
-  button.tabIndex = -1; // INV-53: never takes the keyboard focus
-  button.innerHTML = iconHtml; // static markup from ICONS only
+  button.tabIndex = -1; // Spec: INV-53.
+  button.innerHTML = iconHtml; // Why: The markup is static, from ICONS only.
   return button;
 }
 
 /**
- * The edit palette (spec 5.15, 11-d, 11-f): a movable toolbar fixed to the
- * viewport, directly under body, and its three popovers. Buttons run on
- * press-and-release inside the button (never on click); moving away from a
- * palette button drags the palette. A long press or a double click (a
- * double tap on touch and pen) on the grip minimizes it.
- * The palette is pointer only (INV-53). The elements are known by reference
- * only, never looked up by id.
- *
- * host (EditPaletteHost, implemented by UIController):
- *   runCommand(command, arg) - bold, italic, undo, save, saveAs, insertTable,
- *     insertRow, rowDelete, insertColumn, columnDelete, insertMermaid (arg: a
- *     CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none),
- *     linkPaste, linkRemove, alignColumn (left / center / right / none),
- *     insertInlineMath, insertMathBox; redo and search (the code editor's
- *     palette only, NE-2)
- *   onPopoverOpened(key) - optional: a popover (format / mermaid / table)
- *     has just opened (its button states can be set now, 5.15.5)
+ * Spec: 5.15, 11-d, 11-f, INV-53.
+ * Why: Buttons run on press-and-release inside the button (never on click),
+ * and moving away from a palette button drags the palette.
+ * Why: The elements are known by reference only, never looked up by id.
+ * Summary: The host (EditPaletteHost, implemented by UIController) gets runCommand(command, arg) for bold, italic, undo, save, saveAs, insertTable, insertRow, rowDelete, insertColumn, columnDelete, insertMermaid (arg: a CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none), linkPaste, linkRemove, alignColumn (left / center / right / none), insertInlineMath, insertMathBox, redo and search (the code editor's palette only, NE-2), and onPopoverOpened(key) once a popover (format / mermaid / table) has opened (its button states can be set now, 5.15.5).
  */
 export default class EditPalette {
   /**
@@ -410,16 +396,16 @@ export default class EditPalette {
     this._currentPaletteGestureState = IDLE;
     this._currentPaletteDisplayState = HIDDEN;
     /** @type {PaletteGesture|null} */
-    this._gesture = null; // { pointerId, button, el, start, offset, pointerType, time }
+    this._gesture = null;
     this._longPressTimer = 0;
     /** @type {PaletteGripTap|null} */
-    this._gripTap = null; // the last grip press released as a tap: { pointerType, time, count }
+    this._gripTap = null;
     /** @type {Map<HTMLElement, PaletteButtonInfo>} */
-    this._buttons = new Map(); // button element -> { command, arg, stateKey, popover }
+    this._buttons = new Map();
     /** @type {Record<string, HTMLElement>} */
-    this._openers = {}; // popover key -> its opener button
+    this._openers = {}; // Summary: Popover key -> its opener button.
     /** @type {Record<string, HTMLElement>} */
-    this._popovers = {}; // popover key -> element
+    this._popovers = {};
 
     const mod = isApple ? L.modifier.apple : L.modifier.other;
     this._root = document.createElement("div");
@@ -435,8 +421,8 @@ export default class EditPalette {
     this._status.className = "edit-palette-status";
     this._status.setAttribute("aria-live", "polite");
     this._root.appendChild(this._status);
-    // NE-2: Redo and Search are the code editor's only; out of the palette
-    // in Markdown mode, so its layout is as it was (setMode)
+    // Why: NE-2: Redo and Search are the code editor's only, so they stay out of the
+    // palette in Markdown mode and its layout is as it was (setMode).
     this._codeButtons = [
       { id: "paletteRedo", command: "redo", label: L.redo(mod), icon: "redo", stateKey: "redo" },
       { id: "paletteSearch", command: "search", label: L.search(mod), icon: "search", stateKey: null },
@@ -480,28 +466,29 @@ export default class EditPalette {
      * @purity non-pure
      * @param {Event} e
      */
-    this._onContextMenu = (e) => e.preventDefault(); // INV-68: no menu on a touch long press
+    this._onContextMenu = (e) => e.preventDefault(); // Spec: INV-68.
     for (const el of this._containers()) {
       el.addEventListener("pointerdown", this._onPointerDown);
       el.addEventListener("contextmenu", this._onContextMenu);
     }
-    // On the palette, not the grip: the grip press captures the pointer on
-    // the palette, so the browser sends the dblclick there (INV-68).
+    // Spec: INV-68.
+    // Why: The listener sits on the palette, not the grip: the grip press captures
+    // the pointer on the palette, so the browser sends the dblclick there.
     this._root.addEventListener("dblclick", this._onPaletteDoubleClick);
 
     document.body.append(...this._containers());
     this.setButtonStates({});
   }
 
-  // ---- public API (spec 3.2) ----
+  // Section: public API (spec 3.2)
 
   /**
-   * Show at the bottom-right corner, every time, not minimized (INV-32).
+   * Spec: INV-32.
    * @purity non-pure
    */
   show() {
     if (this.isShown()) return;
-    document.body.classList.add("edit-mode"); // CSS: bands and the empty block (INV-41, INV-49)
+    document.body.classList.add("edit-mode"); // Spec: INV-41, INV-49.
     document.addEventListener("pointermove", this._onPointerMove);
     document.addEventListener("pointerup", this._onPointerUp);
     document.addEventListener("pointercancel", this._onPointerCancel);
@@ -532,7 +519,7 @@ export default class EditPalette {
   }
 
   /**
-   * The open popover (format / mermaid / table), or null (11-f).
+   * Spec: 11-f.
    * @purity semi-pure-mutable
    * @returns {string|null}
    */
@@ -541,10 +528,8 @@ export default class EditPalette {
   }
 
   /**
-   * Enable or disable the buttons (spec 5.15.5). A missing key is false; Save,
-   * Save as and the Mermaid samples are always enabled. alignment marks the
-   * pressed alignment button (aria-pressed). An open popover whose opener
-   * becomes disabled closes (11-f openerDisabled).
+   * Spec: 5.15.5, 11-f.
+   * Summary: A missing key is false, Save, Save as and the Mermaid samples are always enabled, alignment marks the pressed alignment button (aria-pressed), and an open popover whose opener becomes disabled closes (11-f openerDisabled).
    * @purity non-pure
    * @param {{bold?: boolean, italic?: boolean, format?: boolean, textColor?: boolean,
    *   linkPaste?: boolean, linkRemove?: boolean, insertTable?: boolean,
@@ -571,11 +556,11 @@ export default class EditPalette {
     if (this._status.textContent === text) return;
     this._status.textContent = text;
     if (!this.isShown() || this._cornerFrame) return;
-    // The text can change the size of the shown palette (an empty document
-    // gets its status right after show). Keep the bottom-right corner, so the
-    // margin of INV-32 stays (PRT-U16). Checked in the next frame, when the
-    // layout is done anyway: reading it here, inside a commit, forced a
-    // layout of the whole preview.
+    // Spec: INV-32, PRT-U16.
+    // Why: The text can change the size of the shown palette (an empty document
+    // gets its status right after show), and the bottom-right corner keeps its margin.
+    // Why: The check runs in the next frame, when the layout is done anyway:
+    // reading it here, inside a commit, forced a layout of the whole preview.
     /** @purity non-pure */
     this._cornerFrame = nextFrame(() => {
       this._cornerFrame = 0;
@@ -584,7 +569,7 @@ export default class EditPalette {
   }
 
   /**
-   * The unsaved mark of the minimized palette (INV-68: a dot on the grip).
+   * Spec: INV-68.
    * @purity non-pure
    * @param {boolean} isUnsaved
    */
@@ -593,11 +578,9 @@ export default class EditPalette {
   }
 
   /**
-   * The palette of the Markdown view, or of the code editor (INV-85, NE-2):
-   * "code" hides every button but the grip, Save, Save as and Undo (Undo
-   * moves up into the first row) and adds Redo and Search, which only the
-   * code mode has; "markdown" takes those two out and shows the others
-   * again. An open popover closes.
+   * Spec: INV-85.
+   * Why: The owner ruled so (NE-2).
+   * Summary: In "code" mode the palette hides every button but the grip, Save, Save as and Undo (Undo moves up into the first row) and adds Redo and Search, which only the code mode has, while "markdown" takes those two out and shows the others again, and an open popover closes.
    * @purity non-pure
    * @param {"markdown"|"code"} mode
    */
@@ -606,7 +589,7 @@ export default class EditPalette {
     if (isCode === this._root.classList.contains(CODE_CLASS)) return;
     if (this._openPopoverKey()) this.dispatchDisplay("popoverEscapePressed");
     this._root.classList.toggle(CODE_CLASS, isCode);
-    // the buttons of the palette itself (a popover's items open from them only)
+    // Why: Only the buttons of the palette itself are hidden; a popover's items open from them only.
     for (const [button, info] of this._buttons) {
       if (this._root.contains(button)) button.hidden = isCode && !CODE_COMMANDS.has(info.command);
     }
@@ -621,8 +604,7 @@ export default class EditPalette {
   }
 
   /**
-   * A button of the code editor's palette only (NE-2): made once, put in
-   * the palette by setMode("code").
+   * Why: NE-2: The button is made once and put in the palette by setMode("code").
    * @purity non-pure
    * @param {{id: string, command: string, label: string, icon: string, stateKey: string|null}} item
    * @returns {HTMLButtonElement}
@@ -634,7 +616,7 @@ export default class EditPalette {
   }
 
   /**
-   * The palette shows the grip only (11-f minimized).
+   * Spec: 11-f.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -643,7 +625,7 @@ export default class EditPalette {
   }
 
   /**
-   * The node is inside the palette or one of its popovers (by reference; INV-36).
+   * Spec: INV-36.
    * @purity semi-pure-mutable
    * @param {Node|null} node
    * @returns {boolean}
@@ -653,7 +635,8 @@ export default class EditPalette {
   }
 
   /**
-   * Handle one 11-d event. A "-" cell changes nothing.
+   * Spec: 11-d.
+   * Summary: A "-" cell changes nothing.
    * @purity non-pure
    * @param {string} event
    * @param {PaletteGestureInput} [input]
@@ -671,7 +654,8 @@ export default class EditPalette {
   }
 
   /**
-   * Handle one 11-f event. A "-" cell changes nothing.
+   * Spec: 11-f.
+   * Summary: A "-" cell changes nothing.
    * @purity non-pure
    * @param {string} event
    * @param {{command?: string, arg?: string}} [input] - the popover item (popoverItemRun)
@@ -685,12 +669,12 @@ export default class EditPalette {
     this._currentPaletteDisplayState = next.to;
     this._root.hidden = next.to === HIDDEN;
     for (const action of next.actions) this._runDisplayAction(action, { from, to: next.to, input });
-    // after the move: the host may set the button states (5.15.5) of the popover
+    // Why: After the move the host may set the button states (5.15.5) of the popover.
     const opened = this._popoverKeyOf(next.to);
     if (opened && opened !== this._popoverKeyOf(from)) this.host.onPopoverOpened?.(opened);
   }
 
-  // ---- internals: 11-d actions and guards ----
+  // Section: 11-d actions and guards
 
   /**
    * @purity semi-pure-mutable
@@ -707,8 +691,8 @@ export default class EditPalette {
       case "isQuickSecondGripTap":
         return isQuickSecondGripTap(this._gripTap, /** @type {PaletteGesture} */ (this._gesture));
       case "isSecondMouseGripTap":
-        // The browser's dblclick keeps the OS double-click time; it counts
-        // only when both presses were mouse taps on the grip (PD2).
+        // Why: The browser's dblclick keeps the OS double-click time, so it counts
+        // only when both presses were mouse taps on the grip (ruling PD2).
         return this._gripTap?.pointerType === "mouse" && this._gripTap.count >= 2;
       default:
         throw new Error(`Unknown palette gesture guard: ${guard}`);
@@ -735,7 +719,7 @@ export default class EditPalette {
         try {
           input.el.setPointerCapture?.(input.pointerId);
         } catch {
-          // An inactive pointer id (synthetic events) cannot be captured.
+          // Why: An inactive pointer id (synthetic events) cannot be captured.
         }
         break;
       case "rememberOffset": {
@@ -776,7 +760,7 @@ export default class EditPalette {
         try {
           this._gesture?.el.releasePointerCapture?.(this._gesture.pointerId);
         } catch {
-          // Already released.
+          // Why: The pointer is already released.
         }
         break;
       case "releaseListeners":
@@ -793,7 +777,7 @@ export default class EditPalette {
   }
 
   /**
-   * Run what a button does on release inside it (INV-34).
+   * Spec: INV-34.
    * @purity non-pure
    * @param {HTMLElement} button
    */
@@ -809,7 +793,7 @@ export default class EditPalette {
     }
   }
 
-  // ---- internals: 11-f actions ----
+  // Section: 11-f actions
 
   /**
    * @purity non-pure
@@ -837,8 +821,8 @@ export default class EditPalette {
         this._root.classList.remove(MINIMIZED_CLASS);
         break;
       case "keepGripPosition": {
-        // Switch between the minimized and the expanded layout of the next
-        // state, then move the palette so that the grip stays where it was.
+        // Why: The layout switches between the minimized and the expanded one of the
+        // next state, then the palette moves so that the grip stays where it was.
         const gripBefore = /** @type {HTMLElement} */ (this._grip).getBoundingClientRect();
         this._root.classList.toggle(MINIMIZED_CLASS, to === MINIMIZED);
         const after = /** @type {HTMLElement} */ (this._grip).getBoundingClientRect();
@@ -889,14 +873,14 @@ export default class EditPalette {
     if (open) this._placePopover(el);
   }
 
-  // ---- internals: pointer (11-d) ----
+  // Section: pointer (11-d)
 
   /**
    * @purity non-pure
    * @param {PointerEvent} e
    */
   _handlePointerDown(e) {
-    e.preventDefault(); // INV-36: keep the editor's focus and selection
+    e.preventDefault(); // Spec: INV-36.
     if (!this.isShown() || e.button !== 0) return;
     const inPopover = e.currentTarget !== this._root;
     const button = this._buttonAt(e.target);
@@ -928,7 +912,7 @@ export default class EditPalette {
       return;
     }
     if (e.pointerId !== /** @type {PaletteGesture} */ (this._gesture).pointerId) return;
-    // Outside the pressed button by coordinates, not pointerleave (capture).
+    // Why: The press is outside the button by coordinates, not by pointerleave, because of the pointer capture.
     const left = this._currentPaletteGestureState === PRESS && !this._isInside(/** @type {HTMLElement} */ (/** @type {PaletteGesture} */ (this._gesture).button), e);
     this.dispatch(left ? "pointerLeftPressedButton" : "pointerMoved", input);
   }
@@ -958,15 +942,17 @@ export default class EditPalette {
    */
   _handleDocumentPointerDown(e) {
     if (this.contains(/** @type {Node|null} */ (e.target))) return;
-    // Both machines: a press anywhere but the grip breaks a grip double tap (INV-68).
+    // Spec: INV-68.
+    // Why: Both machines get the event, because a press anywhere but the grip breaks a grip double tap.
     this.dispatch("pointerPressedOutsidePalette");
     this.dispatchDisplay("pointerPressedOutsidePalette");
   }
 
   /**
-   * Esc while a popover is open closes the popover only, and goes no further
-   * (INV-53): not to the editor, the cell or the document shortcuts. Not
-   * during IME composition (there Esc cancels the conversion).
+   * Spec: INV-53.
+   * Why: Esc closes the popover only and goes no further: not to the editor,
+   * the cell or the document shortcuts.
+   * Why: Not during IME composition, where Esc cancels the conversion.
    * @purity non-pure
    * @param {KeyboardEvent} e
    */
@@ -975,11 +961,10 @@ export default class EditPalette {
     if (e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!e.repeat) this.dispatchDisplay("popoverEscapePressed"); // a held Esc acts once (ruling Q-a)
+    if (!e.repeat) this.dispatchDisplay("popoverEscapePressed"); // Why: A held Esc acts once (ruling Q-a).
   }
 
   /**
-   * One of this palette's buttons (by reference) holding the node, or null.
    * @purity semi-pure-mutable
    * @param {EventTarget|null} node
    * @returns {HTMLButtonElement|null}
@@ -1000,7 +985,8 @@ export default class EditPalette {
     return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
-  // ---- internals: layout (INV-32, INV-37) ----
+  // Section: layout
+  // Spec: INV-32, INV-37.
 
   /**
    * @purity semi-pure-mutable
@@ -1019,8 +1005,7 @@ export default class EditPalette {
   }
 
   /**
-   * Move the palette so that its bottom-right corner is where the last
-   * placement left it, if its size changed since.
+   * Why: The size may have changed since the last placement, so the bottom-right corner is kept where that placement left it.
    * @purity non-pure
    */
   _keepCorner() {
@@ -1032,7 +1017,6 @@ export default class EditPalette {
   }
 
   /**
-   * Move the palette, kept inside the viewport; the open popover follows.
    * @purity non-pure
    * @param {number} left
    * @param {number} top
@@ -1049,7 +1033,6 @@ export default class EditPalette {
   }
 
   /**
-   * Open on the side of the palette that fits (right first), inside the viewport.
    * @purity non-pure
    * @param {HTMLElement} popover
    */
@@ -1062,7 +1045,7 @@ export default class EditPalette {
     popover.style.top = `${clamp(paletteRect.top, 0, window.innerHeight - popoverRect.height)}px`;
   }
 
-  // ---- internals: building ----
+  // Section: building
 
   /**
    * @purity non-pure
@@ -1090,7 +1073,7 @@ export default class EditPalette {
         /** @type {PaletteButtonInfo} */ (this._buttons.get(button)).popover = item.popover;
         this._openers[item.popover] = button;
         button.insertAdjacentHTML("beforeend", ICONS.submenu);
-        // aria-expanded only: aria-haspopup="true" means a menu, and the
+        // Why: Only aria-expanded is set: aria-haspopup="true" means a menu, and the
         // popover is a toolbar.
         button.setAttribute("aria-expanded", "false");
       }
@@ -1108,7 +1091,7 @@ export default class EditPalette {
     const popover = document.createElement("div");
     popover.id = def.id;
     popover.className = "edit-palette-popover";
-    popover.setAttribute("role", "toolbar"); // INV-14 guard applies here too
+    popover.setAttribute("role", "toolbar"); // Spec: INV-14.
     popover.setAttribute("aria-label", def.label);
     popover.style.position = "fixed";
     popover.hidden = true;

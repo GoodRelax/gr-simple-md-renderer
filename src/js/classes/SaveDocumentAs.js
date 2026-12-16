@@ -17,19 +17,10 @@ import DocumentLocation from "./DocumentLocation.js";
  */
 
 /**
- * Save as (UseCase, spec 5.14.7): write to a file chosen in the save dialog,
- * or download when the browser cannot write files in place (INV-26).
- * It never touches the UI; the caller shows the outcome.
- *
- * SaveRequest: { session, location, bodyText, permissionOrPicker, confirmer }.
- * permissionOrPicker is the save-dialog promise, already started by the
- * caller inside the press handler (INV-33).
- *
- * SaveOutcome: { status, documentId, session, location, message,
- * downloadOffer? }, where status is "saved" | "downloadStarted" | "canceled"
- * | "failed". downloadOffer ({ fileName, start() }, INV-108) is set only
- * when the save dialog ended with AbortError: start() downloads the file
- * text of this save instead (call it inside a press, INV-33).
+ * Spec: 5.14.7, INV-26, INV-33, INV-108.
+ * Why: The use case never touches the UI, so the caller shows the outcome.
+ * Why: permissionOrPicker is the save-dialog promise, already started by the caller inside the press handler.
+ * Why: downloadOffer is set only when the save dialog ended with AbortError, and the caller calls its start() inside a press to download the file text of this save instead.
  */
 export default class SaveDocumentAs {
   /**
@@ -45,8 +36,8 @@ export default class SaveDocumentAs {
   }
 
   /**
-   * The download (no write API) starts synchronously, before the first await,
-   * so it still runs inside the user activation of the press (INV-33).
+   * Spec: INV-33.
+   * Why: The download (no write API) starts synchronously, before the first await, so it still runs inside the user activation of the press.
    * @purity non-pure
    * @param {SaveRequest} request
    * @returns {Promise<SaveOutcome>}
@@ -63,8 +54,8 @@ export default class SaveDocumentAs {
       handle = /** @type {FileSystemFileHandle} */ (await request.permissionOrPicker);
     } catch (error) {
       if (/** @type {{name?: string}|null} */ (error)?.name === "AbortError") {
-        // INV-108: a cancel and a save the browser did not write (Edge, R5)
-        // both end so; the caller offers the download either way
+        // Spec: INV-108.
+        // Why: A cancel and a save the browser did not write (Edge, R5) both end so, and the caller offers the download either way.
         const text = request.session.toFileText(request.bodyText);
         /** @purity non-pure */
         const start = () => this.fileAccess.startDownload(name, text);
@@ -93,7 +84,6 @@ export default class SaveDocumentAs {
   }
 
   /**
-   * An outcome that leaves the session and the location as they were.
    * @purity pure
    * @param {SaveRequest} request
    * @param {SaveOutcome["status"]} status
@@ -111,7 +101,7 @@ export default class SaveDocumentAs {
   }
 
   /**
-   * Toast text for a failure (INV-25).
+   * Spec: INV-25.
    * @purity semi-pure-immutable
    * @param {unknown} error
    * @returns {string}

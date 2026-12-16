@@ -1,11 +1,6 @@
 import { CONFIG } from "./config.js";
 
-// ========================================
-// Utility Functions
-// ========================================
-
 /**
- * Escape HTML special characters to prevent injection in innerHTML.
  * @param {string} str
  * @returns {string}
  * @purity pure
@@ -20,7 +15,6 @@ export function escapeHtml(str) {
 }
 
 /**
- * Format a timestamp (milliseconds since epoch) as 'YYYY-MM-DD HH:MM:SS'.
  * @param {number} ms
  * @returns {string}
  * @purity semi-pure-immutable
@@ -36,7 +30,6 @@ export function formatDateTime(ms) {
 }
 
 /**
- * Format a Date object as 'HH:MM:SS'.
  * @param {Date} date
  * @returns {string}
  * @purity semi-pure-immutable
@@ -48,7 +41,6 @@ export function formatTime(date) {
 }
 
 /**
- * Show a transient toast message at the top-center of the viewport.
  * @param {string} msg
  * @param {number} durationMs
  * @purity non-pure
@@ -64,10 +56,10 @@ export function showToast(msg, durationMs) {
 }
 
 /**
- * A toast with one button (INV-108). Pressing the button runs onAction
- * (inside that press, a new user activation) and removes the toast. A mouse
- * press on the button keeps the selection and the focus where they are (an
- * open block editor, a block range; INV-108 (4)), as the range bar does.
+ * Spec: INV-108.
+ * Why: onAction runs inside the click, a new user activation; a mouse press on
+ * the button keeps the selection and the focus where they are (an open block
+ * editor, a block range; INV-108 (4)), as the range bar does.
  * @param {string} msg
  * @param {string} actionLabel
  * @param {() => void} onAction
@@ -86,7 +78,7 @@ export function showActionToast(msg, actionLabel, onAction, durationMs) {
   button.className = "toast-action-btn";
   button.textContent = actionLabel;
   /** @purity non-pure */
-  button.addEventListener("mousedown", (e) => e.preventDefault()); // the click still comes
+  button.addEventListener("mousedown", (e) => e.preventDefault()); // Why: Only the press keeps the focus; the click still comes.
   /** @purity non-pure */
   button.addEventListener("click", () => {
     toast.remove();
@@ -98,8 +90,9 @@ export function showActionToast(msg, actionLabel, onAction, durationMs) {
 }
 
 /**
- * True when the node is inside a toast with a button: a press there is not
- * a press outside an open block editor or a block range (INV-108 (4)).
+ * Spec: INV-108 (4).
+ * Why: A press inside a toast with a button is no press outside an open block
+ * editor or a block range.
  * @param {Node|null} node
  * @returns {boolean}
  * @purity semi-pure-mutable
@@ -110,7 +103,6 @@ export function isInActionToast(node) {
 }
 
 /**
- * Apply or remove the 'dark' class on document.body.
  * @param {'light'|'dark'} theme
  * @purity non-pure
  */
@@ -123,7 +115,6 @@ export function applyTheme(theme) {
 }
 
 /**
- * Read OS/browser color-scheme preference and apply it.
  * @returns {'light'|'dark'}
  * @purity semi-pure-mutable
  */
@@ -134,7 +125,6 @@ export function systemTheme() {
 }
 
 /**
- * Apply the OS/browser color-scheme preference.
  * @purity non-pure
  */
 export function applySystemTheme() {
@@ -142,7 +132,8 @@ export function applySystemTheme() {
 }
 
 /**
- * Wait until the element's size stops changing before restoring scroll position.
+ * Summary: The function shall resolve true once the element's size stays the same for CONFIG.rendering.stabilityDebounce, and false after the timeout.
+ * Why: The caller restores the scroll position only after the layout settles.
  * @param {HTMLElement} element
  * @param {number} timeout
  * @returns {Promise<boolean>}
@@ -192,7 +183,6 @@ export async function waitForDOMStability(
 }
 
 /**
- * All elements matching selector under one root or a list of roots.
  * @param {ParentNode|ParentNode[]} roots
  * @param {string} selector
  * @returns {Element[]}
@@ -204,7 +194,6 @@ export function queryAllIn(roots, selector) {
 }
 
 /**
- * Replace a code block element (and its pre parent if present) with newElement.
  * @param {HTMLElement} block
  * @param {HTMLElement} newElement
  * @purity non-pure
@@ -219,8 +208,7 @@ export function replaceCodeBlock(block, newElement) {
 }
 
 /**
- * The platform whose primary shortcut modifier is Cmd (INV-14): macOS, iOS
- * and iPadOS.
+ * Spec: INV-14.
  * @purity pure
  * @param {{userAgentData?: {platform?: string}, platform?: string}} nav - navigator
  * @returns {boolean}
@@ -232,13 +220,12 @@ export function isApplePlatform(nav) {
 }
 
 /**
- * INV-14 (2): the letter of a primary-modifier shortcut (INV-58 to INV-60),
- * or null. The primary modifier is Cmd alone on Apple platforms and Ctrl
- * alone elsewhere; Alt (also AltGr, which arrives as Ctrl+Alt) and IME
- * composition are never shortcuts. The letter is event.key in lower case;
- * only when that is not a Latin letter (Russian and other layouts) is
- * event.code (KeyS ...) used. A repeat still has its letter: the caller
- * stops its default and runs nothing (owner ruling, 2026-10-21).
+ * Spec: INV-14 (2), INV-58, INV-59, INV-60.
+ * Why: AltGr arrives as Ctrl+Alt, so any Alt press is no shortcut.
+ * Why: Russian and other layouts give no Latin event.key, so event.code (KeyS)
+ * gives the letter there.
+ * Why: A repeat still has its letter, so the caller stops its default and runs
+ * nothing (owner ruling, 2026-10-21).
  * @purity pure
  * @param {{key: string, code?: string, ctrlKey: boolean, metaKey: boolean,
  *   altKey: boolean, isComposing?: boolean, keyCode?: number}} e
@@ -255,9 +242,8 @@ export function shortcutLetter(e, isApple) {
 }
 
 /**
- * Run cb in the next animation frame (a short timer where there is none,
- * e.g. jsdom). Returns the id for cancelFrame: never 0 (frame and timer ids
- * start at 1), so 0 can stand for "none asked for".
+ * Why: jsdom has no requestAnimationFrame, so a short timer stands in there.
+ * Why: Frame and timer ids start at 1, so a caller keeps 0 for "none asked for".
  * @purity non-pure
  * @param {() => void} cb
  * @returns {number}
@@ -267,10 +253,8 @@ export function nextFrame(cb) {
 }
 
 /**
- * INV-14: a key typed into an input, a textarea (the block editor included),
- * a contenteditable element or a role="toolbar" (the edit palette) is not a
- * document shortcut. The role is checked as written (ruling T2). The same
- * focus keeps a block range (INV-74 (1)) from being made.
+ * Spec: INV-14, INV-74 (1).
+ * Why: The role is checked as written (ruling T2).
  * @purity semi-pure-mutable
  * @param {Element|null} el - the focused element
  * @returns {boolean}
@@ -283,12 +267,10 @@ export function isTypingTarget(el) {
 }
 
 /**
- * A press became a drag: the point is more than
- * CONFIG.pan.activationThresholdPx (Euclidean) from where the press started;
- * exactly the threshold is not past it. The one rule of a tap versus a drag
- * (opening a block INV-29, the palette's grip INV-68, the release of a block
- * range drag INV-74 (2), the diagram pan). Whether a move that went past and
- * came back still counts is the caller's to decide.
+ * Spec: INV-29, INV-68, INV-74 (2).
+ * Why: Every tap versus drag (opening a block, the palette's grip, the release
+ * of a block range drag, the diagram pan) uses this one rule; each caller
+ * decides whether a move that went past and came back still counts.
  * @purity pure
  * @param {{x: number, y: number}} from - where the press started
  * @param {{x: number, y: number}} to - where the pointer is now
@@ -299,9 +281,7 @@ export function isPastActivation(from, to) {
 }
 
 /**
- * The diagram controllers to make for the device's pointers: zoom and copy
- * where the main pointer is fine (INV-16); pan only where, in addition, no
- * pointer is coarse (INV-16b: a PC without a touch screen).
+ * Spec: INV-16, INV-16b.
  * @purity pure
  * @param {{fine: boolean, anyCoarse: boolean}} pointers - "(pointer: fine)"
  *   and "(any-pointer: coarse)" matched

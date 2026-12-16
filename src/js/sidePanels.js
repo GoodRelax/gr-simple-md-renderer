@@ -1,13 +1,10 @@
-// The column of floating panels (#sidePanels: Search above the Index) at the
-// right edge of what is shown (INV-77 (6), INV-80 (8)). Where that is comes
-// from ScrollMemento: it knows whether #preview or the page scrolls (FS-15).
+// Spec: INV-77 (6), INV-80 (8), FS-15.
+// Why: ScrollMemento knows whether #preview or the page scrolls, so it tells where the right edge of what is shown is.
 
-/** Least room between the panels and the edges of what is shown. */
+/** Summary: The constant is the least room in pixels between the panels and the edges of what is shown. */
 const EDGE_MARGIN_PX = 8;
 
 /**
- * The column just under the top of what is shown, at its right edge (left
- * of the scroll bar), down to the bottom of the window.
  * @purity non-pure
  * @param {HTMLElement} column
  * @param {import("./classes/ScrollMemento.js").default} scrollMemento

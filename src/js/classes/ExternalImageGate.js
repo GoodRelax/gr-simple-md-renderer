@@ -5,28 +5,26 @@ import { stripUrlEnds } from "../urlEnds.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Only these schemes are guaranteed not to touch the network. Everything else
-// is external: http(s), protocol-relative "//host", and relative paths (the
-// document is pasted or dropped, so a relative path would resolve against the
-// host serving this app, which is a request the author of the .md controls).
-// Spec: INV-19. A local URL starts with data: or blob: after stripUrlEnds (the characters URL parsing strips).
-// Why: URL parsing strips only C0 controls and SPACE; a candidate that starts with U+00A0 or U+3000 is a relative URL
+// Spec: INV-19.
+// Summary: Only these schemes are guaranteed not to touch the network, and a local URL starts with data: or blob: after stripUrlEnds (the characters URL parsing strips).
+// Why: Everything else is external (http(s), protocol-relative "//host", and
+// relative paths), because the document is pasted or dropped, so a relative path
+// would resolve against the host serving this app, which is a request the author
+// of the .md controls.
+// Why: URL parsing strips only C0 controls and SPACE, so a candidate that starts with U+00A0 or U+3000 is a relative URL.
 const LOCAL_URL = /^(?:data|blob):/i;
 
 const PENDING_SRC = "data-external-src";
 const PENDING_SRCSET = "data-external-srcset";
 const PLACEHOLDER_CLASS = "external-image-placeholder";
 
-// Attributes (other than <img src/srcset>) that DOMPurify keeps by default and
-// that make the browser fetch a URL as soon as the element is rendered:
-// <video src/poster>, <audio src>, <source src/srcset>, <track src>,
-// <input type=image src>, <table background>, ... They are removed for good
-// rather than gated: they are rare in Markdown, have no natural placeholder,
-// and media is blocked by the CSP anyway (no media-src).
+// Summary: These are the attributes (other than <img src/srcset>) that DOMPurify keeps by default and that make the browser fetch a URL as soon as the element is rendered (<video src/poster>, <audio src>, <source src/srcset>, <track src>, <input type=image src>, <table background>).
+// Why: They are removed for good rather than gated, because they are rare in
+// Markdown, have no natural placeholder, and media is blocked by the CSP anyway
+// (no media-src).
 const FETCHING_ATTRS = ["src", "srcset", "poster", "background"];
 
-// Attributes parsed as CSS, where url(...) or image-set(...) can fetch a
-// remote resource. Only same-document fragments (url(#id)) and data: survive.
+// Summary: These attributes are parsed as CSS, where url(...) or image-set(...) can fetch a remote resource, and only same-document fragments (url(#id)) and data: survive.
 const CSS_ATTRS = [
   "style",
   "fill",
@@ -41,8 +39,8 @@ const CSS_ATTRS = [
 ];
 // Spec: INV-19. Inside url(...), only CSS whitespace (SPACE, TAB, LF, CR, FF) is skipped; U+00A0 and the like stay in the URL.
 const CSS_URL = /url\([\t\n\f\r ]*(['"]?)[\t\n\f\r ]*([^'")\t\n\f\r ]*)/gi;
-// CSS escapes (u\72l) and string-taking image functions are too easy to
-// smuggle a URL through; any declaration that uses them is dropped.
+// Why: CSS escapes (u\72l) and string-taking image functions are too easy to
+// smuggle a URL through, so any declaration that uses them is dropped.
 const CSS_SUSPICIOUS = /\\|image-set\(|\bimage\(|cross-fade\(|\bsrc\(|@import/i;
 
 /**
@@ -114,16 +112,8 @@ function hostOf(url) {
 }
 
 /**
- * Consent gate for external images in rendered Markdown (CON-12, INV-19).
- *
- * - neutralize(): DOMPurify hook. Moves external <img src/srcset> into
- *   data-external-* attributes and strips every other attribute that would
- *   fetch a remote resource.
- * - apply(): after the sanitized HTML is in the preview, replaces each
- *   pending image with a click-to-load placeholder, or restores it directly
- *   when consent is already active.
- * - Consent is asked with window.confirm (same UI as PlantUML), held in
- *   memory only (INV-04), and revoked on Clear or when a new file is dropped.
+ * Spec: CON-12, INV-19, INV-04.
+ * Summary: neutralize() is the DOMPurify hook, and apply() replaces each pending image with a click-to-load placeholder, or restores it directly when consent is already active, with consent asked by window.confirm (same UI as PlantUML), held in memory only, and revoked on Clear or when a new file is dropped.
  */
 export default class ExternalImageGate {
   /**
@@ -141,7 +131,7 @@ export default class ExternalImageGate {
     /** @purity non-pure */
     preview.addEventListener("click", (e) => {
       if (!this._placeholderFrom(e.target)) return;
-      // The image may sit inside a link (badges): do not follow it.
+      // Why: The image may sit inside a link (badges), and the click must not follow it.
       e.preventDefault();
       this.requestConsent();
     });
@@ -154,7 +144,7 @@ export default class ExternalImageGate {
     });
   }
 
-  // ---- Queries ----
+  // Section: Queries
 
   /**
    * @returns {boolean}
@@ -164,12 +154,12 @@ export default class ExternalImageGate {
     return this._granted;
   }
 
-  // ---- Commands ----
+  // Section: Commands
 
   /**
-   * DOMPurify afterSanitizeAttributes hook. Runs on every element of the
-   * sanitized fragment, before it is inserted into the live document, so no
-   * request can start from the attributes it removes.
+   * Summary: This is the DOMPurify afterSanitizeAttributes hook.
+   * Why: It runs on every element of the sanitized fragment, before it is
+   * inserted into the live document, so no request can start from the attributes it removes.
    * @param {Element} node
    * @purity non-pure
    */
@@ -177,7 +167,7 @@ export default class ExternalImageGate {
     if (node.nodeType !== 1) return;
     const tag = node.nodeName.toLowerCase();
 
-    // Only this class may write these markers; never trust the document's own.
+    // Why: Only this class may write these markers, so the document's own are never trusted.
     node.removeAttribute(PENDING_SRC);
     node.removeAttribute(PENDING_SRCSET);
 
@@ -193,7 +183,7 @@ export default class ExternalImageGate {
       }
     }
 
-    // SVG <image>, <feImage>, ... load their href. Links (<a>) only navigate.
+    // Summary: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
     if (node.namespaceURI === SVG_NS && tag !== "a") {
       for (const name of ["href", "xlink:href"]) {
         const value = node.getAttribute(name);
@@ -211,9 +201,8 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Show placeholders for the pending images under root (the whole preview by
-   * default), or load them right away if consent is active. Call after the
-   * sanitized HTML is set. A partial render passes the replaced block (INV-43).
+   * Spec: INV-43.
+   * Summary: The placeholders show for the pending images under root (the whole preview by default), or load right away if consent is active, and a partial render passes the replaced block.
    * @purity non-pure
    * @param {ParentNode} [root]
    */
@@ -232,8 +221,7 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Ask once for all external images in the current preview. On OK, keep
-   * consent for later renders and load the pending images.
+   * Summary: On OK, consent is kept for later renders and the pending images are loaded.
    * @returns {boolean} true if consent was given
    * @purity non-pure
    */
@@ -243,7 +231,7 @@ export default class ExternalImageGate {
     ]);
     if (placeholders.length === 0) return false;
 
-    // One fixed sentence (R14); the placeholders name the hosts.
+    // Why: The sentence is fixed (R14); the placeholders name the hosts.
     if (!window.confirm(CONFIG.messages.externalImage.consent)) return false;
 
     this._granted = true;
@@ -258,7 +246,6 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Forget consent (Clear, or a different document was loaded).
    * @purity non-pure
    */
   revoke() {
@@ -274,7 +261,7 @@ export default class ExternalImageGate {
     this._reloadMark = mark;
   }
 
-  // ---- Internals ----
+  // Section: Internals
 
   /**
    * @param {Element} img
@@ -324,7 +311,7 @@ export default class ExternalImageGate {
     }
     const hosts = [...new Set(urls.filter((u) => !isLocalUrl(u)).map(hostOf))];
 
-    // A span, not a <button>: badges are often wrapped in <a>, and a button
+    // Why: A span, not a <button>: badges are often wrapped in <a>, and a button
     // inside a link is invalid HTML.
     const placeholder = document.createElement("span");
     placeholder.className = PLACEHOLDER_CLASS;

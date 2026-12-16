@@ -3,8 +3,7 @@ import { escapeHtml, formatDateTime, applyTheme, showToast } from "../utils.js";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
 
 /**
- * The highlight.js language of a file name (EXT_TO_HLJS: its extension, or
- * the whole name for Dockerfile and the like); null when it has none.
+ * Summary: The language comes from the extension, or from the whole name for Dockerfile and the like.
  * @purity semi-pure-immutable
  * @param {string} fileName
  * @returns {string|null}
@@ -15,10 +14,9 @@ export function languageOfFileName(fileName) {
 }
 
 /**
- * Take the code view's body out of the preview, its lines from the last
- * up. WebKit takes time growing with the square of the number of lines to
- * remove CSS-counter lines from the first down (a 1 MB file: about 40 s);
- * from the last up it is linear (M1). Nothing else in the preview changes.
+ * Why: WebKit takes time growing with the square of the number of lines to
+ * remove CSS-counter lines from the first down (a 1 MB file: about 40 s), while
+ * from the last up it is linear (M1).
  * @purity non-pure
  * @param {HTMLElement} previewEl
  */
@@ -29,14 +27,11 @@ export function releaseCodeView(previewEl) {
   body.remove();
 }
 
-// the pieces of highlight.js output that matter for cutting it into lines
 const LINE_CUT = /<span[^>]*>|<\/span>|\n/g;
 
 /**
- * Highlighted HTML (highlight.js output: spans and escaped text) cut into
- * lines: each line closes the spans still open at its end and opens again
- * those open at its start, so one line can be shown or written alone (the
- * code view's lines and the code editor's layer, INV-86).
+ * Spec: INV-86.
+ * Summary: Each line closes the spans still open at its end and opens again those open at its start, so one line can be shown or written alone.
  * @purity pure
  * @param {string} html
  * @returns {{lines: string[], carried: string[]}} carried: the tags open at each line's start
@@ -77,9 +72,7 @@ export function splitHighlightedLines(html) {
  */
 
 /**
- * Renders non-.md files with syntax highlighting and line numbers.
- * Owns: code body only. UI chrome (fileInfo, keyHint) is managed by UIController.
- * Returns CodeViewMeta for UIController to display.
+ * Summary: UI chrome (fileInfo, keyHint) is managed by UIController, so this class owns the code body only.
  */
 export default class SourceFileRenderer {
   /**
@@ -97,18 +90,17 @@ export default class SourceFileRenderer {
     this._previewEl = previewEl;
     this._hljs = hljs;
     this._loadHljs = loadHljs;
-    this._shown = null; // { text, file } of the code shown plain while highlight.js is awaited
-    this._missing = false; // shown plain since the last takeMissingLibraries
-    this._hljsWaits = 0; // how many renders and reloads wait for highlight.js now (they can overlap)
+    this._shown = null; // Summary: { text, file } of the code shown plain while highlight.js is awaited.
+    this._missing = false; // Summary: True when the code was shown plain since the last takeMissingLibraries.
+    this._hljsWaits = 0; // Summary: The renders and reloads that wait for highlight.js now can overlap.
     this._fileHandle = null;
     this._fileName = "";
-    this._file = null; // the File shown (name, size, date), for showText
-    this._meta = null; // CodeViewMeta of the last _show
+    this._file = null;
+    this._meta = null;
     this._lastScrollTop = 0;
   }
 
   /**
-   * Initial render: read file, highlight, build code body, inject into previewEl.
    * @param {File} file
    * @param {FileSystemFileHandle|null} fileHandle
    * @param {'light'|'dark'} theme
@@ -130,8 +122,8 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Show another text of the same file (the edited text, SC-27) where the
-   * view is: the file name, size and date stay, the line count follows.
+   * Spec: SC-27.
+   * Summary: The file name, size and date stay, and the line count follows.
    * @param {string} text - LF text
    * @returns {CodeViewMeta|null} null when no file is shown
    * @purity non-pure
@@ -145,8 +137,7 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * The file was saved (INV-90): Reload reads the written file, and the file
-   * info shows its name, size and date. The view is not drawn again.
+   * Spec: INV-90.
    * @param {File} file - name, size and lastModified of the written file
    * @param {FileSystemFileHandle} fileHandle
    * @returns {CodeViewMeta|null} null when no file is shown
@@ -161,9 +152,7 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Reload from fileHandle preserving scroll position.
-   * Shows a toast if fileHandle is unavailable: the browser gives none, or
-   * this file came without one (as the Markdown view says, release test N5).
+   * Summary: A toast shows when fileHandle is unavailable: the browser gives none, or this file came without one (release test N5).
    * @param {'light'|'dark'} theme
    * @param {() => boolean} [isCurrent] - as for render
    * @param {(file: File) => Promise<string|null>} [readText] - (file) => Promise of the decoded LF text,
@@ -186,7 +175,7 @@ export default class SourceFileRenderer {
     const file = await this._fileHandle.getFile();
     const text = await readText(file);
     if (text === null) return null;
-    this._lastScrollTop = window.scrollY; // after readText: code edit mode may have ended in it
+    this._lastScrollTop = window.scrollY; // Why: Code edit mode may have ended during readText, so the scroll position is read after it.
     await this._hljsReady();
     if (!isCurrent()) return null;
     this._file = file;
@@ -196,14 +185,13 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * The code shown plain (highlight.js came too late) colored now, where
-   * the view is; null when there is nothing to color.
+   * Summary: The result is null when there is nothing to color.
    * @returns {CodeViewMeta|null}
    * @purity non-pure
    */
   recolor() {
-    // not while the editor takes the view's place (SC-27): the view is drawn
-    // again when edit mode ends, colored then
+    // Spec: SC-27.
+    // Why: The view is drawn again, colored, when edit mode ends.
     if (!this._shown || !this._hljs || !this._previewEl.querySelector("#codeViewBody")) return null;
     const { text, file } = this._shown;
     const scrollTop = window.scrollY;
@@ -213,8 +201,7 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Whether the code was shown plain for want of highlight.js since the
-   * last call (INV-81 (3)).
+   * Spec: INV-81 (3).
    * @returns {string[]}
    * @purity non-pure
    */
@@ -225,8 +212,8 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * The text colored by highlight.js for the code editor (INV-86): its HTML,
-   * or null when highlight.js is not there (yet) or has no such language.
+   * Spec: INV-86.
+   * Summary: The result is null when highlight.js is not there (yet) or has no such language.
    * @param {string} text
    * @param {string|null} language - a highlight.js language id
    * @returns {string|null}
@@ -242,8 +229,7 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Whether the code view waits for highlight.js or shows code plain for
-   * want of it (spec 11-g isShownWithout).
+   * Spec: 11-g.
    * @returns {boolean}
    * @purity semi-pure-mutable
    */
@@ -252,7 +238,6 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Clean up: clear previewEl, reset state.
    * @purity non-pure
    */
   destroy() {
@@ -275,10 +260,10 @@ export default class SourceFileRenderer {
     if (name === "hljs") this._hljs = /** @type {import("highlight.js").HLJSApi} */ (library);
   }
 
-  // ---- private helpers ----
+  // Section: private helpers
 
   /**
-   * Show the code body; the theme is kept when it is null (recolor).
+   * Summary: The theme is kept when it is null (recolor).
    * @param {string} text
    * @param {File} file
    * @param {'light'|'dark'|null} theme
@@ -305,24 +290,22 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * The hidden character marks in the code lines just drawn (INV-101 (4)):
-   * every draw (open, Reload, the edited text, the colors that came late).
-   * Not in the code editor (INV-101 (7)): it draws its own layer.
+   * Spec: INV-101 (4), INV-101 (7).
+   * Why: The code editor draws its own layer, so it gets no marks here.
    * @param {string} text - the text drawn
    * @purity non-pure
    */
   _markHiddenChars(text) {
     const body = this._previewEl.querySelector("#codeViewBody");
     if (!body) return;
-    // a U+FEFF at the start of the text is not one (spec 5.21.1)
+    // Spec: 5.21.1.
+    // Summary: A U+FEFF at the start of the text is not marked.
     const textStart = text.charCodeAt(0) === 0xfeff ? firstTextNode(body) : null;
     markHiddenChars(body, { textStart });
   }
 
   /**
-   * highlight.js, once it has run, waited for at most
-   * config.codeView.highlightWaitMs; past that (or when it cannot load) the
-   * code is shown plain and colored when it comes (recolor).
+   * Summary: Past config.codeView.highlightWaitMs (or when highlight.js cannot load) the code is shown plain and colored when it comes (recolor).
    * @purity non-pure
    */
   async _hljsReady() {
@@ -343,19 +326,16 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Build the code body HTML string (no header, status bar, or key hint).
    * @param {string} text
    * @param {File} file
    * @returns {{ html: string, lineCount: number, language: string }}
    * @purity semi-pure-immutable
    */
   _buildCodeBody(text, file) {
-    // Resolve highlight.js language ID
     const mapped = languageOfFileName(file.name);
 
-    // Highlight only languages present in the bundle. Unknown extensions and
-    // languages missing from the bundle are shown as plaintext (no
-    // highlightAuto: it is slow on large files and guesses unreliably).
+    // Why: Unknown extensions and languages missing from the bundle are shown as
+    // plaintext, because highlightAuto is slow on large files and guesses unreliably.
     let lang = mapped && this._hljs?.getLanguage(mapped) ? mapped : null;
     let highlighted;
     try {
@@ -367,7 +347,6 @@ export default class SourceFileRenderer {
       highlighted = escapeHtml(text);
     }
 
-    // Split into lines, properly reopening/closing spans at boundaries
     const lines = this._splitHighlightedLines(highlighted);
 
     const lineHtml = lines
@@ -384,8 +363,6 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Split highlight.js HTML output by newlines, properly closing and
-   * reopening <span> tags at each line boundary so line wrapping is valid.
    * @param {string} html
    * @returns {string[]}
    * @purity pure
@@ -395,7 +372,6 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Apply theme to body and code view background.
    * @param {'light'|'dark'} theme
    * @purity non-pure
    */

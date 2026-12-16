@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.js";
 
 const DIAGRAM_SELECTOR = ".mermaid, .plantuml-wrapper";
-const D = CONFIG.messages.diagram; // button labels and feedback
+const D = CONFIG.messages.diagram;
 
 export default class DiagramCopyController {
   /**
@@ -10,14 +10,12 @@ export default class DiagramCopyController {
    */
   constructor(preview) {
     this.preview = preview;
-    // Only the added nodes are searched: a scan of the whole preview on every
-    // change of a large document (a commit, highlighting) costs ~10 ms.
+    // Why: Only the added nodes are searched, because a scan of the whole preview on every change of a large document (a commit, highlighting) costs ~10 ms.
     this.observer = new MutationObserver((records) => this.attachBarsIn(records));
     this.observer.observe(this.preview, { childList: true, subtree: true });
   }
 
   /**
-   * Attach bars to the diagram containers among and inside the added nodes.
    * @purity non-pure
    * @param {MutationRecord[]} records
    */

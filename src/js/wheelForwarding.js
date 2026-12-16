@@ -1,19 +1,15 @@
-// A wheel turn over a small element on the body (position: fixed) that
-// stands over the preview: the gap line (INV-73) and the block range bar
-// (INV-74). Such an element is not in the preview, so the browser would
-// scroll what is under the body: nothing when the preview scrolls itself
-// (the desktop layout; owner ruling AQ8). The turn is passed to the preview
-// then. When the document scrolls (the touch layout), or with Ctrl (the
-// browser's zoom, as over the preview), it is left to the browser.
+// Spec: INV-73, INV-74.
+// Why: A small element on the body (position: fixed) over the preview, such as the gap line or the block
+// range bar, is not in the preview, so the browser would scroll what is under the body: nothing when the
+// preview scrolls itself (the desktop layout; owner ruling AQ8), and the turn is passed to the preview then.
+// Why: When the document scrolls (the touch layout), or with Ctrl (the browser's zoom, as over the preview),
+// the turn is left to the browser.
 
-// A wheel turn given in lines (WheelEvent.DOM_DELTA_LINE): pixels per line,
-// as Chromium scrolls a line.
+// Summary: A wheel turn given in lines (WheelEvent.DOM_DELTA_LINE) scrolls this many pixels per line, as Chromium does.
 export const WHEEL_LINE_PX = 40;
 
 /**
- * How far a wheel turn scrolls, in pixels: lines and pages turned into
- * pixels (a page across is the scroller's width, a page down its height);
- * Shift turns a vertical turn sideways.
+ * Summary: The function shall return how far a wheel turn scrolls in pixels, with a page across as the scroller's width, a page down as its height, and Shift turning a vertical turn sideways.
  * @purity pure
  * @param {{deltaX: number, deltaY: number, deltaMode: number, shiftKey: boolean}} wheel
  * @param {{width: number, height: number}} page - the pixels of a page (the scroller's clientWidth and clientHeight)
@@ -29,8 +25,6 @@ export function wheelScrollDelta(wheel, page) {
 }
 
 /**
- * The element is a scroll container (overflow auto or scroll) with more
- * content than it shows.
  * @purity semi-pure-mutable
  * @param {HTMLElement} el
  * @returns {boolean}
@@ -49,9 +43,7 @@ export function isScrollingElement(el) {
 }
 
 /**
- * Pass a wheel turn to the scroller when it scrolls itself and Ctrl is not
- * held: the browser's default is taken and the scroller scrolls by the
- * turn. Otherwise nothing is done (the browser keeps the turn).
+ * Summary: When the scroller scrolls itself and Ctrl is not held, the function shall take the browser's default and scroll the scroller by the turn, otherwise leave the turn to the browser.
  * @purity non-pure
  * @param {WheelEvent} e - from a listener added with passive: false
  * @param {HTMLElement} scroller

@@ -14,8 +14,7 @@ export default class MermaidRenderer extends DiagramRenderer {
     super();
     this.preview = preview;
     this.mermaid = mermaid;
-    // Loading boxes made here -> their diagram source. A user-written
-    // .mermaid-loading element is not in this map and is never drawn.
+    // Why: The map holds the loading boxes made here with their diagram source, so a user-written .mermaid-loading element is not in it and is never drawn.
     /** @type {WeakMap<Element, string|null>} */
     this._loading = new WeakMap();
     this._missing = false;
@@ -31,7 +30,8 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * Whether a render since the last call drew loading boxes (INV-81).
+   * Spec: INV-81.
+   * Summary: The method shall return ["mermaid"] once when a render since the last call drew loading boxes, and an empty list otherwise.
    * @returns {string[]}
    * @purity non-pure
    */
@@ -42,8 +42,8 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * Whether the preview shows a loading box made here (spec 11-g
-   * isShownWithout). A user-written .mermaid-loading does not count.
+   * Spec: 11-g.
+   * Summary: A user-written .mermaid-loading does not count as a loading box made here.
    * @returns {boolean}
    * @purity semi-pure-mutable
    */
@@ -52,7 +52,6 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * Draw the loading boxes now that mermaid has run.
    * @param {string} theme
    * @purity non-pure
    */
@@ -74,7 +73,6 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * mermaid could not run: the loading boxes say so.
    * @purity non-pure
    */
   showLoadFailed() {
@@ -84,8 +82,8 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * Convert and draw the Mermaid blocks under root (the whole preview by
-   * default; a partial render passes the replaced blocks, INV-42).
+   * Spec: INV-42.
+   * Summary: The root is the whole preview by default, and a partial render passes the replaced blocks.
    * @param {string} theme
    * @param {ParentNode|ParentNode[]} [root]
    * @purity non-pure
@@ -97,7 +95,7 @@ export default class MermaidRenderer extends DiagramRenderer {
 
       const containers = blocks.map((block) => this.convertCodeBlockToContainer(block));
       if (!this.mermaid) {
-        // drawn when mermaid has run (renderLoading)
+        // Why: renderLoading draws the diagrams when mermaid has run.
         for (const box of containers) this._showLoading(box);
         this._missing = true;
         return;
@@ -117,12 +115,10 @@ export default class MermaidRenderer extends DiagramRenderer {
     /** @type {MermaidApi} */ (this.mermaid).initialize({
       startOnLoad: false,
       theme: theme === "dark" ? "dark" : "default",
-      // Labels are inserted (even for text measurement) by mermaid itself, out
-      // of reach of the external image gate, so <img> in labels is dropped
-      // (CON-12, INV-19). "style" is mermaid's own default.
+      // Spec: CON-12, INV-19.
+      // Why: Mermaid inserts labels itself (even for text measurement), out of reach of the external image gate, so <img> in labels is dropped; "style" is mermaid's own default.
       dompurifyConfig: { FORBID_TAGS: ["style", "img"] },
-      // Mermaid's default secure keys, plus dompurifyConfig so that an
-      // %%{init}%% directive in the document cannot loosen it.
+      // Why: The list holds mermaid's default secure keys plus dompurifyConfig, so that an %%{init}%% directive in the document cannot loosen it.
       secure: [
         "secure",
         "securityLevel",
@@ -150,8 +146,7 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * A diagram box that waits for mermaid: "Loading diagram..." (owner ruling
-   * 2026-10-25); the source is kept for the drawing.
+   * Why: The box shows "Loading diagram..." while it waits for mermaid (owner ruling 2026-10-25), and its source is kept for the drawing.
    * @param {HTMLElement} box
    * @purity non-pure
    */

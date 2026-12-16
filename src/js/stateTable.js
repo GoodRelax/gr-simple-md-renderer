@@ -1,5 +1,5 @@
-// Helpers for the state transition tables kept as data (spec 3.3: 11-c,
-// 11-d, 11-e, 11-f, 11-g). Pure: they only build frozen values.
+// Spec: 3.3, 11-c, 11-d, 11-e, 11-f, 11-g.
+// Why: The helpers are pure because they only build frozen values.
 
 /**
  * @typedef {Readonly<{to: string, actions: ReadonlyArray<string>, guard?: string}>} Transition
@@ -7,7 +7,6 @@
  */
 
 /**
- * One cell of a transition table.
  * @purity pure
  * @param {string} to - next state
  * @param {string[]} actions
@@ -22,8 +21,7 @@ export function cell(to, actions, guard) {
 }
 
 /**
- * One row of a table: the cell for each current state, in the order of
- * states (null = no change).
+ * Summary: The function shall return the cell for each current state in the order of states, where null means no change.
  * @purity pure
  * @param {string[]} states
  * @param {Array<TableEntry|null>} cells
@@ -37,8 +35,8 @@ export function row(states, cells) {
 }
 
 /**
- * Guarded alternatives of one cell, tried in order (spec 11-b: guards are
- * evaluated top to bottom). The last one may have no guard ("else").
+ * Spec: 11-b.
+ * Summary: The last alternative may have no guard ("else").
  * @purity pure
  * @param {...Transition} cells - made with cell()
  * @returns {ReadonlyArray<Transition>}
@@ -48,8 +46,7 @@ export function choice(...cells) {
 }
 
 /**
- * The transition a table entry takes: the first alternative whose guard is
- * true (an alternative without a guard always matches), or null.
+ * Summary: The function shall return the first alternative whose guard is true, where an alternative without a guard always matches, or null.
  * @purity pure
  * @param {TableEntry|null} entry - a cell, a choice() or null
  * @param {(guard: string) => boolean} isGuardTrue

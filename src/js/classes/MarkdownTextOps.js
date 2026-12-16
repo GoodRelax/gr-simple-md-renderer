@@ -1,43 +1,39 @@
 import InlineRuns from "./InlineRuns.js";
 import { trailingRunLength, trimTrailingRun } from "../textTransforms.js";
 
-// Leaf blocks whose text is inline Markdown (the inline ranges, INV-67 (6)).
+// Spec: INV-67 (6).
 const INLINE_LEAVES = new Set(["paragraph", "text", "heading", "table"]);
-// Paragraph text (a top-level paragraph, a list item, a paragraph in a quote).
+// Summary: Paragraph text (a top-level paragraph, a list item, a paragraph in a quote).
 const PARAGRAPH_LEAVES = new Set(["paragraph", "text"]);
-// Leaves whose line end spaces may be removed on commit (INV-71 (6)); in
-// code, HTML or math the spaces are content and are never tried.
+// Spec: INV-71 (6).
+// Why: The leaves' line end spaces may be removed on commit; in code, HTML or math the spaces are content and are never tried.
 const STRIPPABLE_LEAVES = new Set(["paragraph", "text", "heading", "table"]);
 const QUOTE_MARKS = /^[ \t]*(?:>[ \t]*)+/;
-// Runs at the end of a text are counted from the end (trailingRunLength):
-// a pattern like /[ \t]+$/ is quadratic in a long run that is not at the end.
+// Why: Runs at the end of a text are counted from the end (trailingRunLength), because a pattern like /[ \t]+$/ is quadratic in a long run that is not at the end.
 const BLANKS = " \t";
 const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
 const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
 const SPAN_CLOSE = /^<\/span\s*>$/i;
-// INV-52: Insert table / Mermaid / math boxes refuse in an editor opened on these
-// blocks, or with the caret in such a block of the editor text at any depth
-// (top level, a list item, a quote; a table there too: owner ruling D7).
+// Spec: INV-52.
+// Why: Insert table / Mermaid / math boxes refuse in an editor opened on these blocks, or with the caret in such a block of the editor text at any depth (top level, a list item, a quote; a table there too: owner ruling D7).
 const REFUSING_BLOCKS = new Set(["code", "html", "blockKatex", "table"]);
-// Blocks whose line end spaces are content: a cut never takes them away
-// (INV-52, as INV-71 (6) never tries them).
+// Spec: INV-52, INV-71 (6).
+// Why: The line end spaces of these blocks are content, so a cut never takes them away (as INV-71 (6) never tries them).
 const SPACE_CONTENT_BLOCKS = new Set(["code", "html", "blockKatex"]);
-// Inline spans an insert never cuts in two (INV-52, strict review M1): a
-// cut through one would show its marks as text or lose its look.
+// Spec: INV-52.
+// Why: An insert never cuts these inline spans in two (strict review M1), because a cut through one would show its marks as text or lose its look.
 const UNCUT_INLINE = new Set(["strong", "em", "del", "link", "image", "codespan", "inlineKatex"]);
-// Leaves whose inline spans are checked at a cut (paragraph text).
 const CUT_LEAVES = new Set(["paragraph", "text"]);
 const INLINE_TAG = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(\/?)>$/;
-// The blocks that may be cut in two by an insert (INV-52).
+// Spec: INV-52.
 const CUT_BLOCKS = new Set(["paragraph", "list", "blockquote"]);
 // Spec: INV-71, INV-70.
 const HARD_BREAK_TYPES = new Set(["paragraph", "list", "blockquote"]);
-// INV-71 (6) lexes a block at most this many times (INV-51: about 300 ms
-// on a 1,000-line block); the candidates not decided by then stay as they
-// are (what is shown does not change).
+// Spec: INV-71 (6), INV-51.
+// Why: A block is lexed at most this many times (about 300 ms on a 1,000-line block); the candidates not decided by then stay as they are, so what is shown does not change.
 const STRIP_MAX_LEXES = 8;
-// What may follow the closing "$" of inline math (marked-katex-extension's
-// inline rule without nonStandard; the palette's inline math, INV-52).
+// Spec: INV-52.
+// Why: This is what may follow the closing "$" of inline math (marked-katex-extension's inline rule without nonStandard; the palette's inline math).
 const MATH_CLOSE_FOLLOW = /^[\s?!.,:\uff1f\uff01\u3002\uff0c\uff1a]/;
 
 /**
@@ -121,7 +117,6 @@ function rawOf(tokens) {
 }
 
 /**
- * A token of type with this raw is in tokens, at any depth.
  * @purity pure
  * @param {Tok[]} tokens
  * @param {string} type
@@ -133,10 +128,8 @@ function hasToken(tokens, type, raw) {
 }
 
 /**
- * An ATX heading's text without its closing sequence: the #s at the end
- * with the spaces and tabs around them, when the #s start the text or
- * follow a space or tab (as /(?:^|[ \t]+)#+[ \t]*$/, counted from the end).
- * The text as it is when there is none.
+ * Summary: The function shall return an ATX heading's text without its closing sequence (the #s at the end with the spaces and tabs around them, when the #s start the text or follow a space or tab), or the text as it is when there is none.
+ * Why: The rule is /(?:^|[ \t]+)#+[ \t]*$/, counted from the end.
  * @purity pure
  * @param {string} text
  * @returns {string}
@@ -149,28 +142,19 @@ function withoutClosingHashes(text) {
   return before === "" || kept.length < before.length ? kept : text;
 }
 
-// The leaf table of a text (_leafTable), kept by the identity of its block
-// tokens: a lexer that keeps its tokens per text (the block editor's, INV-51)
-// finds it again when the button states ask every frame. Only read; the
-// result is the same as working it out again.
+// Spec: INV-51.
+// Why: The leaf table of a text (_leafTable) is kept by the identity of its block tokens, so a lexer that keeps its tokens per text (the block editor's) finds it again when the button states ask every frame; it is only read, and the result is the same as working it out again.
 /** @type {WeakMap<Tok[], {text: string, table: LeafTable|null}>} */
 const LEAF_TABLES = new WeakMap();
 
 /**
- * Markdown text edits on the block editor's string (spec 5.14.5, INV-52,
- * INV-67, INV-71). Pure: no DOM, no CONFIG (templates, colors and lexers
- * come in as arguments); the only state is LEAF_TABLES, a cache that does
- * not change any result.
- * Every operation returns a TextEdit { text, selStart, selEnd } (or null
- * when it does not apply); planBlockInsert() returns where an insert goes
- * (INV-52), insertOffset() that place as an offset, and
- * cutLineEndBreak() how many characters of a line break go before it.
+ * Spec: 5.14.5, INV-52, INV-67, INV-71.
+ * Summary: The class shall hold the Markdown text edits on the block editor's string, each returning a TextEdit { text, selStart, selEnd } (or null when it does not apply).
+ * Why: The class is pure: no DOM, no CONFIG (templates, colors and lexers come in as arguments); the only state is LEAF_TABLES, a cache that does not change any result.
  */
 export default class MarkdownTextOps {
   /**
-   * Insert an empty row under the caret line of a table. On the header or the
-   * delimiter line, the row goes right under the delimiter (Q6 b).
-   * The caret ends at the end of the new row.
+   * Summary: The method shall insert an empty row under the caret line of a table, right under the delimiter on the header or the delimiter line, with the caret at the end of the new row (Q6 b).
    * @purity pure
    * @param {string} tableRaw
    * @param {number} caretOffset
@@ -190,10 +174,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Insert an empty column right of the caret column, on every table line.
-   * Cells are split only at pipes without a backslash in front (a pipe inside
-   * a code span is a separator, as in marked). New alignment is the default.
-   * The caret ends at the end of the new cell on the caret line.
+   * Summary: The method shall insert an empty column right of the caret column on every table line, with the caret at the end of the new cell on the caret line.
+   * Why: Cells are split only at pipes without a backslash in front (a pipe inside a code span is a separator, as in marked).
+   * Why: The new alignment is the default.
    * @purity pure
    * @param {string} tableRaw
    * @param {number} caretOffset
@@ -236,11 +219,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Insert a block (template) at the caret, adding blank lines before and
-   * after only where they are missing (never three newlines in a row).
-   * At the end of a text that ends with a newline, the block ends with one
-   * too (the file keeps its last newline; UI fixes review L1). The caret
-   * ends at the end of the inserted block (Q6 c).
+   * Summary: The method shall insert a block (template) at the caret, adding blank lines before and after only where they are missing (never three newlines in a row), with the caret at the end of the inserted block (Q6 c).
+   * Why: At the end of a text that ends with a newline, the block ends with one too, so the file keeps its last newline (UI fixes review L1).
    * @purity pure
    * @param {string} text
    * @param {number} caretOffset
@@ -263,27 +243,13 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Where Insert table / Mermaid / math boxes go in an open block editor (INV-52): the
-   * text is cut at a line boundary, after the caret line (before it when
-   * the caret is at the start of the line); a side that would be blank is
-   * not made ("above" / "below"). Only a paragraph, a list or a quote is
-   * cut; a list at the boundary of the top-level item at the caret (after
-   * it; before it when the caret is at the start of its first line. Owner
-   * ruling D6); another block at the caret is not cut: the block goes above
-   * it when the caret is at its start, else below it. "refuse": the editor
-   * is a code, math, HTML or table block, or the caret line is in one at
-   * any depth. Lines are counted, not offsets: marked strips a list's
-   * indent and a quote's marks before it lexes their inside, but keeps the
-   * lines. When the tokens do not hold all the lines (marked drops a
-   * duplicate definition's title line), the lines cannot be counted: below
-   * (owner ruling D8). A cut through an inline span of a paragraph (bold,
-   * italic, strikethrough, a link, an image, a code span, inline math, an
-   * inline HTML tag closed after the cut, or HTML whose own text runs over
-   * the cut, such as a comment) is not made: the block goes below that
-   * paragraph (in a quote, below that paragraph of the quote. Strict review
-   * M1, re-check N3); the paragraph is lexed inline once. A paragraph of
-   * more than maxInlineChars characters is not lexed inline (as the huge
-   * blocks of INV-71): it is cut by line (re-check N2).
+   * Spec: INV-52, INV-71.
+   * Summary: The method shall plan where Insert table / Mermaid / math boxes go in an open block editor: the text is cut at a line boundary, after the caret line (before it when the caret is at the start of the line), and a side that would be blank is not made ("above" / "below").
+   * Why: Only a paragraph, a list or a quote is cut; a list is cut at the boundary of the top-level item at the caret (after it; before it when the caret is at the start of its first line; owner ruling D6); another block at the caret is not cut: the block goes above it when the caret is at its start, else below it.
+   * Why: Lines are counted, not offsets, because marked strips a list's indent and a quote's marks before it lexes their inside, but keeps the lines.
+   * Why: When the tokens do not hold all the lines (marked drops a duplicate definition's title line), the lines cannot be counted, so the block goes below (owner ruling D8).
+   * Why: A cut through an inline span of a paragraph (bold, italic, strikethrough, a link, an image, a code span, inline math, an inline HTML tag closed after the cut, or HTML whose own text runs over the cut, such as a comment) is not made: the block goes below that paragraph (in a quote, below that paragraph of the quote; strict review M1, re-check N3); the paragraph is lexed inline once.
+   * Why: A paragraph of more than maxInlineChars characters is not lexed inline (as the huge blocks of INV-71), so it is cut by line (re-check N2).
    * @purity pure
    * @param {string} text - the editor text
    * @param {number} caret - the selection end
@@ -320,12 +286,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The offset in a committed block text where a planBlockInsert() plan
-   * puts the block. The committed text has the editor's lines (INV-61 and
-   * INV-71 (6) change no line count); its trailing newlines are not in the
-   * block (replaceBlock), so "below" is the end of its last text. A cut is
-   * at the end of the line before it (its line end spaces can go then:
-   * cutLineEndBreak).
+   * Spec: INV-61, INV-71 (6).
+   * Why: The committed text has the editor's lines (INV-61 and INV-71 (6) change no line count); its trailing newlines are not in the block (replaceBlock), so "below" is the end of its last text.
+   * Why: A cut is at the end of the line before it, so its line end spaces can go then (cutLineEndBreak).
    * @purity pure
    * @param {string} text - the committed text
    * @param {{kind: string, line: number}} plan
@@ -339,20 +302,11 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * How many characters at the end of the line before a cut stop making a
-   * line break once the block is cut there (INV-71 (6), INV-52): two spaces
-   * or more, or else a backslash (an odd run of them: an even run is
-   * escaped backslashes, text; strict review L1). At the end of the text
-   * before the cut neither makes a line break, so it goes, unless that
-   * line is in code, HTML or math (at any depth), where it is content. The
-   * backslash goes only when it was a line break: the lines on both sides
-   * of the cut are in one paragraph (at the end of a block, such as a list
-   * item, a paragraph before a blank line or a heading, it is shown as
-   * text and stays. Re-check N1). Only that last line is judged (an
-   * earlier line may keep meaningless spaces of its own: an editor closed
-   * unchanged is not stripped), with one block lexing of the whole text (a
-   * block cut short would not read as its kind; no inline lexing, INV-51).
-   * 0 when nothing goes.
+   * Spec: INV-71 (6), INV-52, INV-51.
+   * Summary: The method shall return how many characters at the end of the line before a cut stop making a line break once the block is cut there (0 when nothing goes): two spaces or more, or else a backslash (an odd run of them; an even run is escaped backslashes, text; strict review L1).
+   * Why: At the end of the text before the cut neither makes a line break, so it goes, unless that line is in code, HTML or math (at any depth), where it is content.
+   * Why: The backslash goes only when it was a line break: the lines on both sides of the cut are in one paragraph (at the end of a block, such as a list item, a paragraph before a blank line or a heading, it is shown as text and stays; re-check N1).
+   * Why: Only that last line is judged (an earlier line may keep meaningless spaces of its own: an editor closed unchanged is not stripped), with one block lexing of the whole text (a block cut short would not read as its kind; no inline lexing).
    * @purity pure
    * @param {string} text - the committed text
    * @param {{kind: string, line: number}} plan
@@ -373,7 +327,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Insert plain text at the caret (used for <br> in tables, INV-27).
+   * Spec: INV-27.
    * @purity pure
    * @param {string} text
    * @param {number} caretOffset
@@ -387,9 +341,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The one range that differs between two texts: replacing before[start, end)
-   * with text gives after (only this range goes through the browser's
-   * undoable insertText, INV-52).
+   * Spec: INV-52.
+   * Why: Only this range goes through the browser's undoable insertText.
    * @purity pure
    * @param {string} before
    * @param {string} after
@@ -409,15 +362,10 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Bold / Italic / text color / a link on the selection (INV-66, INV-67
-   * (6)(7), INV-69). The inline range that holds the selection is lexed;
-   * only its top-level tokens the selection touches (and a formatted token
-   * right next to them) are written again (InlineRuns); the rest of the
-   * text is not changed. The rewrite is lexed again and must show what was
-   * meant (INV-67 (8)). null when it does not apply (no inline range,
-   * nothing selected, nothing would change; with op.strictEnds, the Ctrl+V
-   * link, an end inside a code span, an inline HTML tag or a link
-   * destination or label).
+   * Spec: INV-66, INV-67 (6)(7), INV-69, INV-67 (8).
+   * Summary: The method shall apply Bold / Italic / text color / a link to the selection, and return null when it does not apply (no inline range, nothing selected, nothing would change; with op.strictEnds, the Ctrl+V link, an end inside a code span, an inline HTML tag or a link destination or label).
+   * Why: The inline range that holds the selection is lexed; only its top-level tokens the selection touches (and a formatted token right next to them) are written again (InlineRuns); the rest of the text is not changed.
+   * Why: The rewrite is lexed again and must show what was meant.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -439,14 +387,10 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * INV-69 (b): a new link at the caret, with label as its text (escaped,
-   * INV-72 (d); in a table row the destination's pipes are \|); the label
-   * is selected. Owner ruling F-R1: only with the caret in the text of one
-   * inline range (not on the marks of a line), and not inside a code span,
-   * an inline HTML tag, a link, an image, inline math, an entity, an
-   * escape or the markers of emphasis. Only the tokens at the caret are
-   * written again; the result is lexed again and must read as meant
-   * (INV-67 (8)). null when it does not apply.
+   * Spec: INV-69 (b), INV-72 (d), INV-67 (8).
+   * Summary: The method shall insert a new link at the caret with label as its text (escaped; in a table row the destination's pipes are \|) and select the label, or return null when it does not apply.
+   * Why: Owner ruling F-R1: only with the caret in the text of one inline range (not on the marks of a line), and not inside a code span, an inline HTML tag, a link, an image, inline math, an entity, an escape or the markers of emphasis.
+   * Why: Only the tokens at the caret are written again; the result is lexed again and must read as meant.
    * @purity pure
    * @param {string} text
    * @param {number} caret
@@ -462,7 +406,7 @@ export default class MarkdownTextOps {
     if (!place.lexed) return MarkdownTextOps._insertLinkOnBlankLine(text, c, label, link, context);
     const { lexed, offset: o } = place;
     const { segments, inline, tokens, runs, colors } = lexed;
-    // the top-level tokens at the caret (a palette color span with its content is one group)
+    // Summary: The top-level tokens at the caret (a palette color span with its content is one group).
     const groupStart = MarkdownTextOps._tokenGroups(tokens, colors);
     let ta = -1;
     let tb = -1;
@@ -497,14 +441,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Where an inline piece (a link, inline math) can go in at the caret c
-   * (owner ruling F-R1): {lexed, offset} with c in the text of one inline
-   * range (offset: c in its own text), not on the marks of a line, not
-   * outside a table row's pipes, and not inside a code span, an inline HTML
-   * tag, a link, an image, inline math, an entity, an escape or the markers
-   * of emphasis; {lexed: null} on a line with only spaces that is in no
-   * block (an empty editor, or an empty line between blocks), where the
-   * piece starts a paragraph (_paragraphOnBlankLine); else null.
+   * Summary: The method shall return where an inline piece (a link, inline math) can go in at the caret c: {lexed, offset} with c in the text of one inline range (offset: c in its own text), not on the marks of a line, not outside a table row's pipes, and not inside a code span, an inline HTML tag, a link, an image, inline math, an entity, an escape or the markers of emphasis, or {lexed: null} on a line with only spaces that is in no block (an empty editor, or an empty line between blocks), where the piece starts a paragraph (_paragraphOnBlankLine), else null.
+   * Why: Owner ruling F-R1.
    * @purity pure
    * @param {string} text
    * @param {number} c
@@ -528,11 +466,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * paragraph put on the blank line of the caret c (a place of
-   * _inlineInsertPlace with no inline range) as a paragraph of its own: the
-   * line's spaces go (four would make a code block); a blank line is kept
-   * on each side that has a block. {text, at} (at: where paragraph starts),
-   * or null when the result does not add just that paragraph.
+   * Summary: The method shall put paragraph on the blank line of the caret c (a place of _inlineInsertPlace with no inline range) as a paragraph of its own and return {text, at} (at: where paragraph starts), or null when the result does not add just that paragraph.
+   * Why: The line's spaces go (four would make a code block); a blank line is kept on each side that has a block.
    * @purity pure
    * @param {string} text
    * @param {number} c
@@ -552,7 +487,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * insertLink on a blank line in no block: the link starts a paragraph.
    * @purity pure
    * @param {string} text
    * @param {number} c
@@ -574,9 +508,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * A caret on a table row before its leading pipe or after its trailing
-   * one (outside every cell: text there would be a cell too many, or the
-   * row's first cell).
+   * Why: A caret on a table row before its leading pipe or after its trailing one is outside every cell: text there would be a cell too many, or the row's first cell.
    * @purity pure
    * @param {string} text
    * @param {number} c
@@ -595,9 +527,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * next has the blocks of text and one more paragraph whose source is
-   * paragraph, the others as they were (the blank lines between blocks
-   * aside).
    * @purity pure
    * @param {string} text
    * @param {string} next
@@ -620,8 +549,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * 5.15.5 Paste link with no selection: insertLink would put a link at
-   * the caret (owner ruling F-R1).
+   * Spec: 5.15.5.
+   * Summary: The method shall return whether Paste link with no selection can run: insertLink would put a link at the caret (owner ruling F-R1).
    * @purity pure
    * @param {string} text
    * @param {number} caret
@@ -633,18 +562,11 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The palette's inline math (INV-52, owner ruling 2026-10-25): math (a
-   * "$...$" template) goes in at the caret, where a link could go in (owner
-   * ruling F-R1), or as a paragraph of its own on a line with only spaces
-   * that is in no block. A space goes before it unless a space or the start
-   * of the inline range is there, and after it unless a space, one of
-   * ?!.,: (half or full width) or the end is there (marked-katex-extension
-   * reads "$...$" as math only so). The inner edges of emphasis count as
-   * the start and the end (marked lexes its inside on its own: "**Note
-   * $...$**"; review L1). The result is lexed again: the
-   * template must be one inline math token and the rest must read as
-   * before (INV-67 (8)). The caret ends right after the math. null when it
-   * does not apply.
+   * Spec: INV-52, INV-67 (8).
+   * Summary: The method shall insert the palette's inline math at the caret, where a link could go in (owner ruling F-R1), or as a paragraph of its own on a line with only spaces that is in no block, with the caret right after the math, and return null when it does not apply (owner ruling 2026-10-25).
+   * Why: A space goes before it unless a space or the start of the inline range is there, and after it unless a space, one of ?!.,: (half or full width) or the end is there, because marked-katex-extension reads "$...$" as math only so.
+   * Why: The inner edges of emphasis count as the start and the end, because marked lexes its inside on its own ("**Note $...$**"; review L1).
+   * Why: The result is lexed again: the template must be one inline math token and the rest must read as before.
    * @purity pure
    * @param {string} text
    * @param {number} caret
@@ -668,7 +590,7 @@ export default class MarkdownTextOps {
     const next = before + lead + math + trail + after;
     const check = context.lexInline(next);
     if (rawOf(check) !== next || !hasToken(check, "inlineKatex", math)) return null;
-    // the inserted runs (spaces and the math atom) aside, the runs read as before
+    // Summary: The inserted runs (spaces and the math atom) aside, the runs read as before.
     const added = math.length + lead.length + trail.length;
     const now = /** @type {Run[]} */ (InlineRuns.fromTokens(/** @type {import("marked").Token[]} */ (check), { colors }));
     const atom = now.filter((r) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " "));
@@ -679,10 +601,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The Insert inline math button (5.15.5): the caret is where
-   * insertInlineMath could put math. Only the place is checked (one inline
-   * lexing, as Paste link: INV-51); the reading of the result is checked
-   * when pressed.
+   * Spec: 5.15.5, INV-51.
+   * Why: Only the place is checked (one inline lexing, as Paste link); the reading of the result is checked when pressed.
    * @purity pure
    * @param {string} text
    * @param {number} caret
@@ -694,8 +614,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * insertInlineMath on a blank line in no block: the math is a paragraph
-   * of its own. null when it would not read so.
+   * Summary: The method shall run insertInlineMath on a blank line in no block, so the math is a paragraph of its own, and return null when it would not read so.
    * @purity pure
    * @param {string} text
    * @param {number} c
@@ -713,10 +632,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The offset o (a place of _inlineInsertPlace) is right inside the
-   * markers of emphasis (strong, em, del; at any depth): at the start of
-   * its inside (start) or at the end (end). marked lexes that inside on its
-   * own, so those edges are the start and the end of an inline text there.
+   * Summary: The method shall return whether the offset o (a place of _inlineInsertPlace) is right inside the markers of emphasis (strong, em, del; at any depth): at the start of its inside (start) or at the end (end).
+   * Why: marked lexes that inside on its own, so those edges are the start and the end of an inline text there.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -739,10 +656,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * INV-69 Remove link: every link the selection touches, or the link the
-   * caret is on (its text, edges included, or anywhere in its source),
-   * comes off; its text and other formats stay, written so that marked
-   * does not make it an autolink again. null when there is none.
+   * Spec: INV-69.
+   * Summary: The method shall remove every link the selection touches, or the link the caret is on (its text, edges included, or anywhere in its source), keeping its text and other formats, and return null when there is none.
+   * Why: The text is written so that marked does not make it an autolink again.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -760,8 +676,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * 5.15.5 Remove link: the selection touches a link, or the caret is on
-   * one (as removeLink). Only the inline range is lexed (INV-51).
+   * Spec: 5.15.5, INV-51.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -772,17 +687,16 @@ export default class MarkdownTextOps {
   static canRemoveLink(text, selStart, selEnd, context) {
     const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, context.lexBlocks, selStart === selEnd);
     if (!range) return false;
-    // no link can be written without one of these: no inline lexing then
+    // Why: No link can be written without one of these, so no inline lexing is needed then.
     if (!range.segments.some((g) => /[[<:@]|www\./i.test(text.slice(g.from, g.to)))) return false;
     return MarkdownTextOps.removeLink(text, selStart, selEnd, { ...context, localCheck: true }) !== null;
   }
 
   /**
-   * INV-67 (8): source lexed again reads as the runs meant. Whole: source is
-   * the whole inline range written again, checked against its runs with
-   * the rewritten ones (rewritten) in place of [region.from, region.to).
-   * Local (only the runs given, for a button state per frame, INV-51):
-   * source is the rewritten part alone, checked against those runs.
+   * Spec: INV-67 (8), INV-51.
+   * Summary: The method shall check that source lexed again reads as the runs meant.
+   * Why: Whole: source is the whole inline range written again, checked against its runs with the rewritten ones (rewritten) in place of [region.from, region.to).
+   * Why: Local (only the runs given, for a button state per frame): source is the rewritten part alone, checked against those runs.
    * @purity pure
    * @param {string} source
    * @param {import("./InlineRuns.js").InlineRun[]|null} localRuns
@@ -799,10 +713,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * A new link's region also takes the top-level token right before it
-   * when that ends with a literal "!", "*", "_" or "~" (they are escaped
-   * there; InlineRuns._escapeBeforeLink): written as they are, a "!" would
-   * make the link an image and the others could close emphasis.
+   * Why: A new link's region also takes the top-level token right before it when that ends with a literal "!", "*", "_" or "~" (they are escaped there; InlineRuns._escapeBeforeLink), because written as they are, a "!" would make the link an image and the others could close emphasis.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {Run[]} runs
@@ -820,9 +731,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Taking a link off: the region also takes the text tokens right before
-   * and after it (the text of the link and its neighbours could make an
-   * autolink together: "[www](u).example"; InlineRuns escapes them).
+   * Why: Taking a link off, the region also takes the text tokens right before and after it, because the text of the link and its neighbours could make an autolink together ("[www](u).example"; InlineRuns escapes them).
    * @purity pure
    * @param {Tok[]} tokens
    * @param {Run[]} runs
@@ -850,8 +759,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The inline range of a selection (or of a caret, with allowEmpty)
-   * lexed: {range, segments, inline, tokens, runs, colors}, or null.
+   * Summary: The method shall return the lexed inline range of a selection (or of a caret, with allowEmpty): {range, segments, inline, tokens, runs, colors}, or null.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -872,7 +780,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * formatRange on the picked runs of a lexed range.
    * @purity pure
    * @param {string} text
    * @param {Lexed} lexed
@@ -884,9 +791,8 @@ export default class MarkdownTextOps {
   static _rewritePicked(text, lexed, picked, op, context) {
     const { range, segments, inline, tokens, runs, colors } = lexed;
     const work = { text, segments, inline, runs, picked, op, colors, inTableCell: range.inTableCell, lexInline: context.lexInline, localCheck: Boolean(context.localCheck) };
-    // First without a neighbour the format does not merge with (its
-    // notation stays, INV-67 (7)); when that cannot be written so that
-    // marked reads it as meant, with the neighbours that have the format.
+    // Spec: INV-67 (7).
+    // Why: First without a neighbour the format does not merge with (its notation stays); when that cannot be written so that marked reads it as meant, with the neighbours that have the format.
     let strict = MarkdownTextOps._regionOf(tokens, runs, picked, colors, op, false);
     if (op.kind === "link") strict = MarkdownTextOps._widenBeforeLink(tokens, runs, strict, colors);
     if (op.kind === "unlink") strict = MarkdownTextOps._widenAroundUnlink(tokens, runs, strict, colors);
@@ -898,8 +804,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * formatRange on one region: apply, write, check against marked
-   * (INV-67 (8)), and put the inline range back into the text.
+   * Spec: INV-67 (8).
    * @purity pure
    * @param {RewriteWork} work
    * @param {Region} region
@@ -914,9 +819,8 @@ export default class MarkdownTextOps {
     const next = inline.slice(0, region.srcFrom) + layout.text + inline.slice(region.srcTo);
     if (next === inline) return null;
     if (!MarkdownTextOps._readsAsMeant(work.localCheck ? layout.text : next, work.localCheck ? result.runs : null, work, region, result.runs)) return null;
-    // The selection: the characters that got the format (inside the
-    // markers; the punctuation and spaces left out by INV-67 (4)(5) are not
-    // selected), so that the same button takes it off again (5.14.14).
+    // Spec: INV-67 (4)(5), 5.14.14.
+    // Why: The selection is the characters that got the format (inside the markers; the punctuation and spaces left out are not selected), so that the same button takes it off again.
     let from = result.from;
     let to = result.to;
     if (op.kind !== "color" && result.runs.slice(from, to).some((r) => r.marks[/** @type {keyof import("./InlineRuns.js").InlineMarks} */ (op.kind)])) {
@@ -929,8 +833,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The selection is in one inline range (5.15.5: Bold / Italic / colors).
-   * Only the blocks are lexed.
+   * Spec: 5.15.5.
+   * Why: Bold / Italic / colors need the selection in one inline range; only the blocks are lexed.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -943,15 +847,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Enter / Shift+Enter in a paragraph, list or quote block (INV-71 (1)-(5)):
-   * the selection is replaced; on a line of paragraph text with text before
-   * the caret, two spaces and a newline (and the line's quote marks) go in;
-   * with only spaces or quote marks before the caret, a newline goes in and
-   * the line break mark of the line before is removed (a paragraph break).
-   * List item marks are not added. null: a normal newline (code, HTML, math,
-   * a heading, or a line that is not paragraph text; inside a code span, an
-   * inline HTML tag, inline math or other inline syntax, owner ruling
-   * 2026-10-22).
+   * Spec: INV-71 (1)-(5).
+   * Summary: The method shall handle Enter / Shift+Enter in a paragraph, list or quote block: the selection is replaced; on a line of paragraph text with text before the caret, two spaces and a newline (and the line's quote marks) go in; with only spaces or quote marks before the caret, a newline goes in and the line break mark of the line before is removed (a paragraph break).
+   * Why: null means a normal newline (code, HTML, math, a heading, or a line that is not paragraph text; inside a code span, an inline HTML tag, inline math or other inline syntax, owner ruling 2026-10-22).
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -973,7 +871,7 @@ export default class MarkdownTextOps {
      * @param {number} k
      */
     const isParagraph = (k) => k >= 0 && PARAGRAPH_LEAVES.has(/** @type {string} */ (info[k]?.leaf?.type));
-    // The selection's end must be in the same paragraph as its start.
+    // Why: The selection's end must be in the same paragraph as its start.
     const ne = MarkdownTextOps._lineAt(table.starts, e);
     /**
      * @purity pure
@@ -983,7 +881,7 @@ export default class MarkdownTextOps {
     if (!/^[ \t]*(?:>[ \t]*)*$/.test(before)) {
       if (!isParagraph(n)) return null;
       if (MarkdownTextOps._opensMath(table, n)) return null;
-      // in or right after the list marks of the line: not paragraph text
+      // Why: In or right after the list marks of the line, the text is not paragraph text.
       if (s <= lineStart + /** @type {LeafInfo} */ (info[n]).prefix || !inLeaf(/** @type {LeafInfo} */ (info[n]).leaf)) return null;
       if (MarkdownTextOps._cutsInlineSyntax(text, table, n, [s, e], lexers.lexInline)) return null;
       const lineEnd = text.indexOf("\n", s) < 0 ? text.length : text.indexOf("\n", s);
@@ -995,8 +893,8 @@ export default class MarkdownTextOps {
     if (!(isParagraph(n) || (!here?.leaf && isParagraph(n - 1)))) return null;
     if (!inLeaf(isParagraph(n) ? /** @type {LeafInfo} */ (here).leaf : /** @type {LeafInfo} */ (info[n - 1]).leaf)) return null;
     if (MarkdownTextOps._opensMath(table, isParagraph(n) ? n : n - 1)) return null;
-    // At the start of a paragraph line: the line break of the line before
-    // may be inside a code span or an attribute value (INV-71 (1) (i)-(xi)).
+    // Spec: INV-71 (1).
+    // Why: At the start of a paragraph line, the line break of the line before may be inside a code span or an attribute value.
     if (isParagraph(n) && MarkdownTextOps._cutsInlineSyntax(text, table, n, [s, e], lexers.lexInline)) return null;
     const inQuote = Boolean(here?.quote || info[n - 1]?.quote);
     let head = text.slice(0, s);
@@ -1012,11 +910,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * INV-71 (6), on commit of a paragraph, list or quote block: each line
-   * end of two or more spaces is removed when removing it changes neither
-   * the number of line breaks (br) nor what the tokens hold (the type and
-   * the plain attributes of every token but text and space, the text of a
-   * token with children aside). Only raw is lexed.
+   * Spec: INV-71 (6).
+   * Summary: The method shall remove each line end of two or more spaces, on commit of a paragraph, list or quote block, when removing it changes neither the number of line breaks (br) nor what the tokens hold (the type and the plain attributes of every token but text and space, the text of a token with children aside).
    * @purity pure
    * @param {string} raw
    * @param {Lexer} lexFull - blocks and inline tokens
@@ -1047,10 +942,9 @@ export default class MarkdownTextOps {
     }
     const tokens = lexFull(raw);
     const state = { text: raw, shape: MarkdownTextOps._tokenShape(tokens, walkTokens), lexes: 1 };
-    // A line of paragraph text that is not the last line of its paragraph
-    // is expected to make a line break; the others are expected not to.
-    // Each group is tried at once and halved only when that fails, so a
-    // usual block is lexed two or three times (INV-51).
+    // Spec: INV-51.
+    // Why: A line of paragraph text that is not the last line of its paragraph is expected to make a line break; the others are expected not to.
+    // Why: Each group is tried at once and halved only when that fails, so a usual block is lexed two or three times.
     const info = MarkdownTextOps._leafLines(raw, () => tokens);
     /**
      * @purity pure
@@ -1061,7 +955,7 @@ export default class MarkdownTextOps {
       /** @type {LeafInfo[]} */ (info)[n].index < /** @type {LeafInfo[]} */ (info)[n].count - 1;
     // Why: the kept $ / $$ lines are counted as develop counts them: all of them in the first check (each line of end spaces makes a break), the ones expected to break in the second; a guess of which kept line breaks failed in a setext heading and without the per-line table (review N3, N7)
     const keptBreaks = fenced.filter(breaksAt).length;
-    // Every candidate makes a line break: none can go.
+    // Why: Every candidate makes a line break, so none can go.
     if (state.shape.spaceBreaks === candidates.length + fenced.length) return raw;
     /** @type {number[]} */
     const breaking = [];
@@ -1069,7 +963,7 @@ export default class MarkdownTextOps {
     const others = [];
     for (const n of candidates) {
       const at = info?.[n];
-      if (at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type))) continue; // code, HTML, math, unknown
+      if (at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type))) continue; // Why: Code, HTML, math and unknown leaves are skipped.
       if (breaksAt(n)) breaking.push(n);
       else others.push(n);
     }
@@ -1079,9 +973,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The spaces of a line break mark at the end of text (INV-71, INV-70):
-   * their number when there are two or more, else 0. Counted from the end
-   * (trailingRunLength), so linear in a long run of spaces.
+   * Spec: INV-71, INV-70.
+   * Summary: The method shall return the number of spaces of a line break mark at the end of text when there are two or more, else 0.
+   * Why: They are counted from the end (trailingRunLength), so the work is linear in a long run of spaces.
    * @purity pure
    * @param {string} text - one line
    * @returns {number}
@@ -1092,8 +986,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Per line: whether it ends with a line break mark (two or more spaces)
-   * in paragraph text (the marks of INV-70; not in code, HTML, math).
+   * Spec: INV-70.
+   * Summary: The method shall return, per line, whether it ends with a line break mark (two or more spaces) in paragraph text, not in code, HTML or math.
    * @purity pure
    * @param {string} text
    * @param {Lexer} lexBlocks
@@ -1102,12 +996,12 @@ export default class MarkdownTextOps {
   static hardBreakLines(text, lexBlocks) {
     const lines = text.split("\n");
     const ends = lines.map((line) => MarkdownTextOps.lineBreakSpaceCount(line) > 0);
-    if (!ends.includes(true)) return ends; // nothing to mark: no lexing
+    if (!ends.includes(true)) return ends; // Why: Nothing to mark means no lexing.
     const info = MarkdownTextOps._leafLines(text, lexBlocks);
     return ends.map((end, n) => end && PARAGRAPH_LEAVES.has(/** @type {string} */ (info?.[n]?.leaf?.type)));
   }
 
-  // ---- helpers (pure) ----
+  // Section: helpers (pure)
 
   /**
    * Spec: INV-71 (1).
@@ -1187,11 +1081,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The top-level block token on a line of the lexed text, with its first
-   * and last line, and whether the line refuses an insert (INV-52): the
-   * token is one of types (REFUSING_BLOCKS by default), or the line is in
-   * one of them nested inside it. top is null on a blank line between
-   * blocks.
+   * Spec: INV-52.
+   * Summary: The method shall return the top-level block token on a line of the lexed text, with its first and last line, and whether the line refuses an insert: the token is one of types (REFUSING_BLOCKS by default), or the line is in one of them nested inside it.
    * @purity pure
    * @param {Tok[]} tokens - lexBlocks output
    * @param {number} line
@@ -1212,9 +1103,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The paragraph leaf (at the top or in a quote, at any depth) whose lines
-   * hold both sides of a cut before line cut, with its first and last
-   * line; null when the cut is not inside one (INV-52, strict review M1).
+   * Spec: INV-52.
+   * Summary: The method shall return the paragraph leaf (at the top or in a quote, at any depth) whose lines hold both sides of a cut before line cut, with its first and last line, or null when the cut is not inside one (strict review M1).
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start - the line the tokens start on
@@ -1236,10 +1126,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * An inline span of the lexed paragraph text runs across the start of
-   * line cut (counted in the text): an UNCUT_INLINE token, an html token
-   * whose own text runs across it (a comment, a tag with a line break), or
-   * an inline HTML tag opened before it and closed on it or after (INV-52).
+   * Spec: INV-52.
+   * Summary: The method shall return whether an inline span of the lexed paragraph text runs across the start of line cut (counted in the text): an UNCUT_INLINE token, an html token whose own text runs across it (a comment, a tag with a line break), or an inline HTML tag opened before it and closed on it or after.
    * @purity pure
    * @param {Tok[]} tokens - inline tokens of the paragraph text
    * @param {number} cut
@@ -1270,9 +1158,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The first and last text line of the item of a list token (starting on
-   * line start) whose lines hold line; null on none (INV-52, owner ruling
-   * D6). The blank lines after an item's text belong to it.
+   * Spec: INV-52.
+   * Summary: The method shall return the first and last text line of the item of a list token (starting on line start) whose lines hold line, or null on none (owner ruling D6).
+   * Why: The blank lines after an item's text belong to it.
    * @purity pure
    * @param {ListTok} list
    * @param {number} start
@@ -1292,10 +1180,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The line is in a block of types (code, math, HTML, a table) inside a
-   * list or a quote token that starts on line start (at any depth). A list
-   * item's tokens and a quote's tokens are lexed from their text without
-   * the indent or the marks, line for line (INV-52).
+   * Spec: INV-52.
+   * Summary: The method shall return whether the line is in a block of types (code, math, HTML, a table) inside a list or a quote token that starts on line start (at any depth).
+   * Why: A list item's tokens and a quote's tokens are lexed from their text without the indent or the marks, line for line.
    * @purity pure
    * @param {Tok} token
    * @param {number} start
@@ -1320,7 +1207,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * _refusesInside for a list of tokens starting on line start.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1353,7 +1239,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Positions of the pipes that separate cells (not escaped with a backslash).
    * @purity pure
    * @param {string} line
    * @returns {number[]}
@@ -1371,10 +1256,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Split a table line into segments at separating pipes (not escaped with a
-   * backslash; a pipe inside a code span separates too, as in marked). With
-   * outer pipes the first and last segments are the (empty) outside parts.
-   * Shared with MarkdownTable (one rule for cells).
+   * Summary: The method shall split a table line into segments at separating pipes (not escaped with a backslash; a pipe inside a code span separates too, as in marked), with the first and last segments the (empty) outside parts when there are outer pipes.
    * @purity pure
    * @param {string} line
    * @returns {{segments: string[], first: number, last: number}}
@@ -1396,7 +1278,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Rebuild a table line from cells, keeping the outer parts of the original row.
    * @purity pure
    * @param {{segments: string[], first: number, last: number}} row
    * @param {string[]} cells
@@ -1409,11 +1290,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Per line of text: the leaf block it is in ({leaf, index, count, prefix,
-   * quote, list}: index is the line within the leaf, prefix the length of
-   * the list / quote marks in front), or null on a blank line or where the
-   * leaf's lines cannot be found in the text. null when the tokens do not
-   * add up to the text.
+   * Summary: The method shall return, per line of text, the leaf block it is in ({leaf, index, count, prefix, quote, list}: index is the line within the leaf, prefix the length of the list / quote marks in front), or null on a blank line or where the leaf's lines cannot be found in the text, and null altogether when the tokens do not add up to the text.
    * @purity pure
    * @param {string} text
    * @param {Lexer} lexBlocks
@@ -1424,9 +1301,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * _leafLines with the lines of text and where each starts (starts has one
-   * more entry: the end), or null when the tokens do not add up to the
-   * text. Kept per block tokens (LEAF_TABLES).
+   * Summary: The method shall return _leafLines with the lines of text and where each starts (starts has one more entry: the end), or null when the tokens do not add up to the text, kept per block tokens (LEAF_TABLES).
    * @purity pure
    * @param {string} text
    * @param {Lexer} lexBlocks
@@ -1451,8 +1326,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The index of the line that holds offset, from the line starts of
-   * _leafTable (halving).
    * @purity pure
    * @param {number[]} starts
    * @param {number} offset - in [0, text length]
@@ -1460,7 +1333,7 @@ export default class MarkdownTextOps {
    */
   static _lineAt(starts, offset) {
     let lo = 0;
-    let hi = starts.length - 2; // the last line
+    let hi = starts.length - 2; // Summary: The last line.
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
       if (starts[mid] <= offset) lo = mid;
@@ -1493,8 +1366,7 @@ export default class MarkdownTextOps {
         for (let k = 0; k < own.length && line + k < lines.length; k++) {
           const n = line + k;
           const part = own[k];
-          // marked may leave the spaces at a line end to a space token, and
-          // turns the tabs that indent a line into spaces
+          // Why: marked may leave the spaces at a line end to a space token, and turns the tabs that indent a line into spaces.
           const original = trimTrailingRun(lines[n], BLANKS);
           const shown = trimTrailingRun(part, BLANKS).replace(/^[ \t]+/, "");
           info[n] = original.endsWith(shown)
@@ -1507,11 +1379,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Whether one of the offsets cuts inline syntax of the paragraph that
-   * holds line n (INV-71 (1)): inside a code span, an HTML tag, math, an
-   * entity, an escape, a link destination or an autolink, or at the inner
-   * edge of emphasis markers (a break there would undo them). true also when
-   * the paragraph cannot be lexed back to itself.
+   * Spec: INV-71 (1).
+   * Summary: The method shall return whether one of the offsets cuts inline syntax of the paragraph that holds line n: inside a code span, an HTML tag, math, an entity, an escape, a link destination or an autolink, or at the inner edge of emphasis markers (a break there would undo them), and true also when the paragraph cannot be lexed back to itself.
    * @purity pure
    * @param {string} text
    * @param {LeafTable} table
@@ -1535,9 +1404,8 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Add to cut the offsets a line break must not go to: the inside of a
-   * token kept whole, and the inside of the markers of emphasis and of the
-   * brackets of a link (the text between them is looked at token by token).
+   * Summary: The method shall add to cut the offsets a line break must not go to: the inside of a token kept whole, and the inside of the markers of emphasis and of the brackets of a link.
+   * Why: The text between the markers is looked at token by token.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1569,11 +1437,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * INV-69 (iii) for the Ctrl+V link: the offset o of an inline range is
-   * inside a link's destination or label (after the "]" of its text), or
-   * inside a piece kept whole: a code span, an inline HTML tag, an image,
-   * inline math, an escape, an entity (owner ruling F-R3), at any depth.
-   * Inside a link's text or emphasis, the tokens in it are looked at.
+   * Spec: INV-69.
+   * Summary: The method shall return whether the offset o of an inline range is inside a link's destination or label (after the "]" of its text), or inside a piece kept whole (a code span, an inline HTML tag, an image, inline math, an escape, an entity), at any depth, for the Ctrl+V link (owner ruling F-R3).
+   * Why: Inside a link's text or emphasis, the tokens in it are looked at.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1588,19 +1454,19 @@ export default class MarkdownTextOps {
       pos = to;
       if (!(from < o && o < to)) continue;
       if (token.type === "text") return MarkdownTextOps._cutsTextPart(token.raw, o - from);
-      if (!["link", "strong", "em", "del"].includes(token.type)) return true; // kept whole
+      if (!["link", "strong", "em", "del"].includes(token.type)) return true; // Why: The token is kept whole.
       const inner = MarkdownTextOps._innerOf(token);
       if (!inner) {
         if (token.type !== "link") return true;
-        // a text with \[ \] (InlineRuns.linkOf maps it): after its "]" is the destination
+        // Why: A text with \[ \] (InlineRuns.linkOf maps it) has the destination after its "]".
         if (token.raw.startsWith("[")) {
           const link = InlineRuns.linkOf(/** @type {import("marked").Tokens.Link} */ (token));
           return !link || o > from + 1 + link.innerSrc.length;
         }
-        return false; // a bare URL or an autolink: its text is characters (the brackets are at its edges)
+        return false; // Why: A bare URL or an autolink has its text as characters (the brackets are at its edges).
       }
       if (token.type === "link" && o > from + inner.to) return true;
-      // on the markers of emphasis: formatRange takes the emphasis as it is
+      // Why: On the markers of emphasis, formatRange takes the emphasis as it is.
       if (o < from + inner.from || o > from + inner.to) return false;
       return MarkdownTextOps._cutsLinkSyntax(/** @type {Tok[]} */ (token.tokens), from + inner.from, o);
     }
@@ -1608,10 +1474,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Owner ruling F-R1 for a new link at the caret: the offset o is inside
-   * any token but plain text and the text between the markers of emphasis
-   * (a link, a code span, an HTML tag, an image, math, an escape, an entity,
-   * or the markers themselves).
+   * Why: Owner ruling F-R1 for a new link at the caret: the offset o is inside any token but plain text and the text between the markers of emphasis (a link, a code span, an HTML tag, an image, math, an escape, an entity, or the markers themselves).
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1635,8 +1498,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The offset k of a text token's source is inside one of its parts (an
-   * entity reference kept whole).
+   * Summary: The method shall return whether the offset k of a text token's source is inside one of its parts (an entity reference kept whole).
    * @purity pure
    * @param {string} raw
    * @param {number} k
@@ -1652,8 +1514,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The source span {from, to} of the link the caret at o is on: inside its
-   * source, or on its text's edges; inside emphasis too. null when none.
+   * Summary: The method shall return the source span {from, to} of the link the caret at o is on (inside its source, or on its text's edges; inside emphasis too), or null when none.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {number} start
@@ -1682,8 +1543,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Where the child tokens of emphasis or a bracketed link are in its
-   * source ({from, to}, relative), or null for a token kept whole.
+   * Summary: The method shall return where the child tokens of emphasis or a bracketed link are in its source ({from, to}, relative), or null for a token kept whole.
    * @purity pure
    * @param {Tok} token
    * @returns {{from: number, to: number}|null}
@@ -1701,12 +1561,10 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The inline range that holds [selStart, selEnd) (glossary, INV-67 (6)):
-   * {segments: [{from, to}] (its text, one per line, without the list /
-   * quote marks), s, e (the selection moved off the marks), inTableCell}.
-   * A newline at either end of the selection is left out. null when the
-   * selection is empty (unless allowEmpty: a caret) or not in one
-   * paragraph, heading or table cell.
+   * Spec: INV-67 (6).
+   * Summary: The method shall return the inline range that holds [selStart, selEnd): {segments: [{from, to}] (its text, one per line, without the list / quote marks), s, e (the selection moved off the marks), inTableCell}.
+   * Why: A newline at either end of the selection is left out.
+   * Why: null when the selection is empty (unless allowEmpty: a caret) or not in one paragraph, heading or table cell.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -1740,7 +1598,7 @@ export default class MarkdownTextOps {
       segments = MarkdownTextOps._leafSegments(lines, starts, info, first, a.count, a.leaf);
     }
     if (!segments || segments.length === 0) return null;
-    // A selection end on the marks of a line moves to the text next to it.
+    // Why: A selection end on the marks of a line moves to the text next to it.
     const into = segments.find((g) => g.to >= s);
     const outOf = [...segments].reverse().find((g) => g.from <= e);
     if (!into || !outOf) return null;
@@ -1751,7 +1609,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The lines of a paragraph leaf, without their marks.
    * @purity pure
    * @param {string[]} lines
    * @param {number[]} starts
@@ -1773,8 +1630,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * An ATX heading's text without the # marks; a setext heading's lines
-   * without the underline.
    * @purity pure
    * @param {string[]} lines
    * @param {number[]} starts
@@ -1795,8 +1650,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The cell of a table line that holds [s, e), without the spaces and
-   * tabs around its text; null across cells.
+   * Summary: The method shall return the cell of a table line that holds [s, e), without the spaces and tabs around its text, or null across cells.
    * @purity pure
    * @param {string} line
    * @param {number} lineStart
@@ -1830,8 +1684,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * An offset of the text in an inline range's own text (segments joined
-   * with "\n").
    * @purity pure
    * @param {Seg[]} segments
    * @param {number} offset
@@ -1847,13 +1699,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The runs and the source range written again: the top-level tokens the
-   * picked runs come from (a palette color span with its content is one
-   * group), and the group right before or after them when the picked runs
-   * start or end that group and the run next to them has the format being
-   * put on (so that the two merge, INV-67 (2)). Other neighbours keep
-   * their notation (INV-67 (7)); with always, a neighbour that has the
-   * format is taken also when the format comes off.
+   * Spec: INV-67 (2), INV-67 (7).
+   * Summary: The method shall return the runs and the source range written again: the top-level tokens the picked runs come from (a palette color span with its content is one group), and the group right before or after them when the picked runs start or end that group and the run next to them has the format being put on (so that the two merge).
+   * Why: Other neighbours keep their notation; with always, a neighbour that has the format is taken also when the format comes off.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {Run[]} runs
@@ -1869,8 +1717,7 @@ export default class MarkdownTextOps {
     for (let k = tokens.length - 1; k >= 0; k--) {
       groupEnd[k] = k + 1 < tokens.length && groupStart[k + 1] === groupStart[k] ? groupEnd[k + 1] : k;
     }
-    // Bold / Italic merge only when they go on (not every selected
-    // character has them already); a color only when it is set.
+    // Why: Bold / Italic merge only when they go on (not every selected character has them already); a color only when it is set.
     const shown = runs.slice(picked.from, picked.to).filter((r) => !InlineRuns.isBlank(r));
     const turnsOn = op.kind === "color" ? Boolean(op.value) : !shown.every((r) => r.marks[/** @type {keyof import("./InlineRuns.js").InlineMarks} */ (op.kind)]);
     /**
@@ -1878,7 +1725,7 @@ export default class MarkdownTextOps {
      * @param {Run} run
      */
     const merges = (run) => {
-      if (op.kind === "link" || op.kind === "unlink") return false; // a link is not merged with its neighbours
+      if (op.kind === "link" || op.kind === "unlink") return false; // Why: A link is not merged with its neighbours.
       if (!turnsOn && !always) return false;
       if (op.kind === "color") return Boolean(op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase());
       return Boolean(run.marks[op.kind]);
@@ -1899,9 +1746,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * For each top-level token, the index of the first token of its group:
-   * the tokens from a palette color span's opening tag to its closing tag
-   * are one group.
+   * Summary: The method shall return, for each top-level token, the index of the first token of its group, where the tokens from a palette color span's opening tag to its closing tag are one group.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {string[]} colors
@@ -1927,9 +1772,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Put an inline range's new text back into its lines (the list / quote
-   * marks between them stay) and map the selection to the new text.
-   * null when the line count changed.
+   * Summary: The method shall put an inline range's new text back into its lines (the list / quote marks between them stay), map the selection to the new text, and return null when the line count changed.
    * @purity pure
    * @param {string} text
    * @param {Seg[]} segments
@@ -1968,10 +1811,9 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Remove the line end spaces of the lines in group when that changes
-   * neither the line breaks nor what the tokens hold (INV-71 (6)); when it
-   * does, try each half on its own (down to single lines), while the
-   * number of lexings is under STRIP_MAX_LEXES.
+   * Spec: INV-71 (6).
+   * Summary: The method shall remove the line end spaces of the lines in group when that changes neither the line breaks nor what the tokens hold.
+   * Why: When it does, each half is tried on its own (down to single lines), while the number of lexings is under STRIP_MAX_LEXES.
    * @purity pure
    * @param {StripState} state - updated in place (the caller's working value)
    * @param {number[]} group
@@ -1985,7 +1827,7 @@ export default class MarkdownTextOps {
     for (const n of group) lines[n] = trimTrailingRun(lines[n], " ");
     const next = lines.join("\n");
     const shape = MarkdownTextOps._tokenShape(lexFull(next), walkTokens);
-    // the kind of each break counts too: a backslash before the spaces must not become a backslash break
+    // Why: The kind of each break counts too: a backslash before the spaces must not become a backslash break.
     const same =
       shape.breaks === state.shape.breaks && shape.spaceBreaks === state.shape.spaceBreaks && shape.signature === state.shape.signature;
     if (same) {
@@ -2000,7 +1842,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * The line breaks and what the tokens hold, for INV-71 (6).
+   * Spec: INV-71 (6).
    * @purity pure
    * @param {Tok[]} tokens
    * @param {(tokens: Tok[], fn: (token: Tok) => void) => void} walkTokens

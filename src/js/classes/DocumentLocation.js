@@ -1,7 +1,6 @@
 /**
- * Where the document is saved (UseCase-layer value, immutable). INV-55:
- * DocumentLifecycle holds exactly one current value; nothing else keeps a fileHandle.
- * The fileHandle is an opaque reference here; Entities never use it.
+ * Spec: INV-55.
+ * Why: DocumentLifecycle holds exactly one current value and nothing else keeps a fileHandle, which is an opaque reference here that Entities never use.
  */
 export default class DocumentLocation {
   /**

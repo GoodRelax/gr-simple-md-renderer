@@ -1,29 +1,24 @@
-// INV-84: where a place in a block's rendered text is in the block's
-// source, and back. The rendered text is matched to the source character by
-// character, whitespace left out: what the markup adds (list and quote
-// markers, heading marks, a code fence, emphasis marks, link destinations,
-// HTML tags) is passed over, and a rendered character with no match nearby
-// (an entity, math drawn by KaTeX) is left unmatched. A heuristic: a link
-// destination or a tag it does not see as one can take a few characters;
-// the caret then lands a few characters off, never outside the block.
-// Pure module: it imports nothing and reads no global state. Reading the
-// rendered text and measuring it on screen is BlockCaretMap's.
+// Spec: INV-84.
+// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, to map a place in one to the other and back.
+// Why: What the markup adds (list and quote markers, heading marks, a code fence, emphasis marks, link
+// destinations, HTML tags) is passed over, and a rendered character with no match nearby (an entity, math
+// drawn by KaTeX) is left unmatched.
+// Why: It is a heuristic: a link destination or a tag it does not see as one can take a few characters, so
+// the caret lands a few characters off, never outside the block.
+// Why: It is a pure module that imports nothing and reads no global state; reading the rendered text and
+// measuring it on screen is BlockCaretMap's.
 
-// How far past the last match a rendered character is looked for.
+// Summary: The constant is how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
-// What starts a line of the source and is not rendered as text: indent,
-// quote markers, a list marker, a task box, heading marks.
+// Summary: The pattern matches what starts a line of the source and is not rendered as text (indent, quote markers, a list marker, a task box, heading marks).
 const LINE_PREFIX = /^[ \t>]*(?:[-*+][ \t]+|\d{1,9}[.)][ \t]+)?(?:\[[ xX]\][ \t]+)?(?:#{1,6}(?:[ \t]+|$))?/;
 const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/;
-// A link's destination (from its "(" to its ")"; one pair of parentheses
-// inside it, and a quoted title), and an HTML tag (not an autolink, whose
-// text is shown). No nested quantifier (AT-STA-18).
+// Summary: The pattern matches a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
+// Why: It has no nested quantifier (AT-STA-18).
 const HIDDEN_PARTS = /\]\([^()\s]*(?:\([^()]*\)[^()\s]*)?(?:\s+(?:"[^"]*"|'[^']*'))?\)|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g;
 
 /**
- * For each character of rendered that is not whitespace, the index of the
- * source character it matches, or -1. It stops after maxCount characters,
- * or at the first match at or past stopAt (included).
+ * Summary: The function shall return, for each non-whitespace character of rendered, the index of the source character it matches or -1, stopping after maxCount characters or at the first match at or past stopAt (included).
  * @purity pure
  * @param {string} source - the block's source (as the editor shows it)
  * @param {string} rendered - the block's rendered text
@@ -64,10 +59,7 @@ export function align(source, rendered, type, maxCount = Infinity, stopAt = Infi
 }
 
 /**
- * The source offset for a caret in the rendered text: count characters
- * that are not whitespace are before it; afterSpace: whitespace (or the
- * start) is right before it, so it goes before the next character, else
- * right after the one before (outside the markup between them).
+ * Summary: The function shall return the source offset for a caret with count non-whitespace characters before it, placed before the next character when afterSpace is true, else right after the one before (outside the markup between them).
  * @purity pure
  * @param {string} source
  * @param {string} rendered
@@ -84,7 +76,7 @@ export function sourceOffsetFor(source, rendered, type, count, afterSpace, index
     const start = afterFence(source);
     if (source.startsWith(rendered.slice(0, index), start)) return start + index;
   }
-  // the characters up to the caret, and a few after it to find the next match
+  // Why: The characters up to the caret and a few after it are enough to find the next match.
   const matches = align(source, rendered, type, count + SEARCH_WINDOW);
   if (afterSpace || count === 0) {
     for (let i = count; i < matches.length; i++) if (matches[i] >= 0) return matches[i];
@@ -94,10 +86,7 @@ export function sourceOffsetFor(source, rendered, type, count, afterSpace, index
 }
 
 /**
- * The rendered place for a source offset: how many rendered characters
- * that are not whitespace come before it, and whether it is right after
- * one of them (false) or before the next (true: the offset is not right
- * after a matched character).
+ * Summary: The function shall return how many non-whitespace rendered characters come before the offset, and afterSpace true when the offset is not right after a matched character.
  * @purity pure
  * @param {string} source
  * @param {string} rendered
@@ -126,7 +115,7 @@ export function renderedPlaceFor(source, rendered, type, offset) {
 }
 
 /**
- * Whitespace as /\s/ sees it (by its code, to keep long texts fast).
+ * Why: Testing the code instead of a pattern keeps long texts fast.
  * @purity pure
  * @param {number} code
  * @returns {boolean}
@@ -178,7 +167,7 @@ export function lineFeedsIn(text) {
 function hiddenMask(source) {
   const mask = new Uint8Array(source.length);
   for (const m of source.matchAll(HIDDEN_PARTS)) {
-    // a link's "]" is shown text's end: only from its "(" on
+    // Why: A link's "]" is the end of the shown text, so only the part from its "(" on is hidden.
     const start = m[0][0] === "]" ? m.index + 1 : m.index;
     mask.fill(1, start, m.index + m[0].length);
   }

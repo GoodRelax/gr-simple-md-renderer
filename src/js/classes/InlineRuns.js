@@ -1,23 +1,24 @@
-// The formats of the normal form, from the outside in (INV-67 (1)).
+// Spec: INV-67 (1).
+// Summary: The formats of the normal form, from the outside in.
 /** @type {Array<"color"|"link"|"del"|"strong"|"em">} */
 const LEVELS = ["color", "link", "del", "strong", "em"];
 const DELIMITERS = Object.freeze({ del: "~~", strong: "**", em: "*" });
 const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
 const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
 const SPAN_CLOSE = /^<\/span\s*>$/i;
-// CommonMark 0.31.2 delimiter runs, as marked 18 tests them: [\s\p{P}\p{S}]
+// Summary: CommonMark 0.31.2 delimiter runs, as marked 18 tests them: [\s\p{P}\p{S}].
 const WHITESPACE = /\s/u;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
-// INV-72 (d): escaped in text written without a source
-// emphasis delimiters written as plain text (_escapeBeforeLink)
+// Spec: INV-72 (d).
+// Summary: The characters escaped in text written without a source, and the emphasis delimiters written as plain text (_escapeBeforeLink).
 const LITERAL_DELIMITERS = new Set(["*", "_", "~"]);
 const ESCAPED_CHARS = new Set(["\\", "`", "*", "_", "[", "]", "<", "|", "~", "$", "&"]);
 const NO_MARKS = Object.freeze({ color: null, link: null, del: false, strong: false, em: false });
-// An entity or numeric character reference is one run (never split).
+// Why: An entity or numeric character reference is one run, so it is never split.
 const ENTITY = /&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/g;
-// An inline HTML tag that opens or closes an element (not a void element,
-// not self-closing): markers never cut an element in two (INV-67 (6)).
+// Spec: INV-67 (6).
+// Why: An inline HTML tag that opens or closes an element (not a void element, not self-closing) is matched so that markers never cut an element in two.
 const HTML_TAG = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])/;
 const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 
@@ -86,7 +87,6 @@ function lastChar(s) {
 }
 
 /**
- * A delimiter run can open: CommonMark left-flanking ("" is a line edge).
  * @purity pure
  * @param {string} before
  * @param {string} after
@@ -98,7 +98,6 @@ function isLeftFlanking(before, after) {
 }
 
 /**
- * A delimiter run can close: CommonMark right-flanking.
  * @purity pure
  * @param {string} before
  * @param {string} after
@@ -110,26 +109,15 @@ function isRightFlanking(before, after) {
 }
 
 /**
- * The inline format as runs (spec 5.14.14, INV-66 / 67 / 72). Pure: no DOM,
- * no CONFIG (the palette colors come in as an argument).
- *
- * A run is one character, one code span, one line break, or one piece kept
- * as written (an "atom": inline HTML, an image, math, ...):
- *   { type: "text" | "code" | "br" | "atom", text, src, marks, srcFrom?, srcTo?, top? }
- *   text  - what it shows (a code span's content; "" for a line break;
- *           the source for an atom)
- *   src   - its source as written, or null for new text (then it is
- *           written with the escapes of INV-72 (d))
- *   marks - { color, link, del, strong, em }; a link is one object shared
- *           by the runs of that link (its notation, INV-72 (a))
- * Runs with the same format next to each other are one span when written
- * (INV-67 (2)); the formats nest in the order of LEVELS (INV-67 (1)).
+ * Spec: 5.14.14, INV-66, INV-67, INV-72 (a), INV-72 (d), INV-67 (1), INV-67 (2).
+ * Why: The class is pure, with no DOM and no CONFIG, so the palette colors come in as an argument.
+ * Summary: A run is one character, one code span, one line break, or one piece kept as written (an "atom": inline HTML, an image, math, ...), with text (what it shows), src (its source as written, or null for new text), marks { color, link, del, strong, em } and optional srcFrom, srcTo and top.
+ * Why: A link is one object shared by the runs of that link, which holds its notation.
+ * Why: Runs with the same format next to each other are one span when written, and the formats nest in the order of LEVELS.
  */
 export default class InlineRuns {
   /**
-   * Runs from marked inline tokens. srcFrom / srcTo are the source offsets
-   * (from options.offset); top is the index of the top-level token.
-   * A color span is a color only for a palette color (options.colors).
+   * Summary: The method shall return runs from marked inline tokens, with srcFrom / srcTo as source offsets (from options.offset) and top as the index of the top-level token; a color span is a color only for a palette color (options.colors).
    * @purity pure
    * @param {import("marked").Token[]} tokens
    * @param {{colors?: string[], offset?: number}} [options]
@@ -144,13 +132,9 @@ export default class InlineRuns {
   }
 
   /**
-   * Runs from a copy of a table cell's DOM (TableCellEditor.snapshotNodes;
-   * INV-62, INV-63). Only the allowed elements are formats: strong / em /
-   * del, a code span, a line break, a link that was there when the cell
-   * opened (node.link: its index in linkInfo, INV-72 (a)), and a span whose
-   * style is exactly a palette color (options.colors). A "mark" node (the
-   * INV-70 marks) only holds text. Any other element gives its text only.
-   * All runs are new text (src null): they are written in the normal form.
+   * Spec: INV-62, INV-63, INV-72 (a), INV-70.
+   * Summary: The method shall return runs from a copy of a table cell's DOM (TableCellEditor.snapshotNodes), taking as formats only strong / em / del, a code span, a line break, a link that was there when the cell opened (node.link: its index in linkInfo) and a span whose style is exactly a palette color (options.colors); a "mark" node only holds text, and any other element gives its text only.
+   * Why: All runs are new text (src null), so they are written in the normal form.
    * @purity pure
    * @param {InlineNode[]} tree - {kind: "text", text} | {kind: "br"} |
    *   {kind: "strong"|"em"|"del"|"code"|"a"|"span"|"mark"|"other", children, link?, style?}
@@ -167,8 +151,8 @@ export default class InlineRuns {
   }
 
   /**
-   * A link token's notation (INV-72 (a)): {kind, href, title, innerFrom,
-   * innerSrc, ...}, or null when its text cannot be found in its source.
+   * Spec: INV-72 (a).
+   * Summary: The method shall return a link token's notation {kind, href, title, innerFrom, innerSrc, ...}, or null when its text cannot be found in its source.
    * @purity pure
    * @param {import("marked").Tokens.Link} token
    * @returns {InlineLink|null}
@@ -178,9 +162,8 @@ export default class InlineRuns {
   }
 
   /**
-   * The links of inline tokens in source order (they are the a elements
-   * of the rendered HTML in the same order), each with its notation
-   * (INV-72 (a)); null for a link whose notation is not known.
+   * Spec: INV-72 (a).
+   * Summary: The method shall return the links of inline tokens in source order (the a elements of the rendered HTML in the same order), each with its notation, or null for a link whose notation is not known.
    * @purity pure
    * @param {import("marked").Token[]} tokens
    * @returns {Array<InlineLink|null>}
@@ -196,12 +179,8 @@ export default class InlineRuns {
   }
 
   /**
-   * Bold / Italic / text color / a link over [start, end) of the shown text
-   * (a line break counts 0). null when the range holds no run, or only
-   * spaces for Bold / Italic, or no link to take off. Taking a link off
-   * also works at a caret (start === end): the link the caret is on, its
-   * edges included (INV-69). op.strictEnds (the Ctrl+V link): null when an
-   * end is inside a code span or another piece kept whole.
+   * Spec: INV-69, INV-67 (6).
+   * Summary: The method shall apply Bold / Italic / text color / a link over [start, end) of the shown text (a line break counts 0), and return null when the range holds no run, only spaces for Bold / Italic, or no link to take off; taking a link off also works at a caret (start === end), and with op.strictEnds (the Ctrl+V link) the result is null when an end is inside a code span or another piece kept whole.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} start
@@ -233,8 +212,7 @@ export default class InlineRuns {
   }
 
   /**
-   * The selection [start, end) touches a link, or the caret (start === end)
-   * is on one, its edges included (5.15.5: Remove link).
+   * Spec: 5.15.5.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} start
@@ -249,8 +227,8 @@ export default class InlineRuns {
   }
 
   /**
-   * An inline link [text](destination) made by INV-69; its href is what
-   * marked reads from the destination (without the angle brackets).
+   * Spec: INV-69.
+   * Summary: The method shall make an inline link [text](destination) whose href is what marked reads from the destination (without the angle brackets).
    * @purity pure
    * @param {string} destination - ClipboardLink.toDestination
    * @returns {InlineLink} a link of the runs (as InlineRuns._linkOf makes them)
@@ -261,12 +239,10 @@ export default class InlineRuns {
   }
 
   /**
-   * A new link before run index i (no selection, INV-69 (b), owner ruling
-   * F-R1): its text is label; it has the other formats of the run before it
-   * (or after it). A "!" right before it is written \! (else it would make
-   * an image) and a lone backslash is doubled. null when the label is empty,
-   * or i is not a place a link can go (inside a link, or not a run
-   * boundary). start / end: the label in the shown text.
+   * Spec: INV-69 (b).
+   * Summary: The method shall make a new link before run index i with label as its text and the other formats of the run before it (or after it), and return null when the label is empty or i is not a place a link can go (inside a link, or not a run boundary).
+   * Why: Owner ruling F-R1: the link needs no selection.
+   * Why: A "!" right before it is written \! (else it would make an image) and a lone backslash is doubled.
    * @purity pure
    * @param {InlineRun[]} runs - not changed
    * @param {number} i
@@ -301,8 +277,7 @@ export default class InlineRuns {
   }
 
   /**
-   * A new link can go before run index i (owner ruling F-R1): i is a run
-   * boundary, and not inside a link (the runs on both sides of one link).
+   * Summary: The method shall tell whether a new link can go before run index i: i is a run boundary, and not inside a link (owner ruling F-R1).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} i
@@ -315,10 +290,8 @@ export default class InlineRuns {
   }
 
   /**
-   * The run index where the shown offset at falls between two runs, a line
-   * break counting brWidth (1: a caret in a cell's DOM, unambiguous at a line
-   * start); -1 when at is inside a run (a code span or another piece kept
-   * whole).
+   * Summary: The method shall return the run index where the shown offset at falls between two runs, or -1 when at is inside a run (a code span or another piece kept whole).
+   * Why: A line break counts brWidth (1: a caret in a cell's DOM, unambiguous at a line start).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} at
@@ -336,15 +309,9 @@ export default class InlineRuns {
   }
 
   /**
-   * apply() on the runs [from, to) by index (the block editor's path).
-   * INV-67: (6) a link is taken whole (code spans and atoms are one run);
-   * (3) Bold / Italic come off when every selected character has them, else
-   * go on the whole range; (4) spaces at the ends go outside the markers;
-   * (5) an end whose markers would not work is dropped from the range.
-   * A link (op.link) goes on the whole range, in place of any link there;
-   * a bare URL or an autolink in it gives its text up for op.url (INV-69).
-   * Taking links off (unlink) keeps their text, written so that marked does
-   * not make it an autolink again.
+   * Spec: INV-67, INV-67 (6), INV-67 (3), INV-67 (4), INV-67 (5), INV-69.
+   * Summary: The method shall put a link (op.link) on the whole range, in place of any link there, with a bare URL or an autolink in it giving its text up for op.url.
+   * Why: Taking links off (unlink) keeps their text, written so that marked does not make it an autolink again.
    * @purity pure
    * @param {InlineRun[]} runs - not changed
    * @param {number} from
@@ -374,9 +341,8 @@ export default class InlineRuns {
   }
 
   /**
-   * INV-67 (6): the range [from, to) grown so that it holds a link whole
-   * and both tags of an inline HTML element it touches (a code span, an
-   * atom and an entity are one run already).
+   * Spec: INV-67 (6).
+   * Summary: The method shall return the range [from, to) grown so that it holds a link whole and both tags of an inline HTML element it touches.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} from
@@ -407,7 +373,7 @@ export default class InlineRuns {
   }
 
   /**
-   * The runs in the normal form (INV-67 (1), INV-72).
+   * Spec: INV-67 (1), INV-72.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {InlineContext} [options] - inTableCell, isLinkableUrl(text)
@@ -418,8 +384,7 @@ export default class InlineRuns {
   }
 
   /**
-   * serialize() with where each run was written (unitFrom / unitTo) and
-   * the emphasis markers ({kind, from, to, open, close, length}).
+   * Spec: INV-69.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {InlineContext} [options] - also literalUrls: texts taken off a link
@@ -435,8 +400,8 @@ export default class InlineRuns {
   }
 
   /**
-   * What marked shows of the runs, without how it is written: used to check
-   * a rewrite against marked (INV-67 (8)).
+   * Spec: INV-67 (8).
+   * Summary: The method shall return what marked shows of the runs, without how it is written, to check a rewrite against marked.
    * @purity pure
    * @param {InlineRun[]} runs
    * @returns {Array<Array<string|boolean|null>>}
@@ -459,7 +424,6 @@ export default class InlineRuns {
   }
 
   /**
-   * The runs a source selection [srcFrom, srcTo) touches (fromTokens runs).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} srcFrom
@@ -478,10 +442,9 @@ export default class InlineRuns {
     return from < 0 ? null : { from, to };
   }
 
-  // ---- helpers (pure) ----
+  // Section: helpers (pure)
 
   /**
-   * Run k is touched by [start, end) (a run of no width when it is inside).
    * @purity pure
    * @param {number[]} offsets
    * @param {number} k
@@ -496,7 +459,6 @@ export default class InlineRuns {
   }
 
   /**
-   * The shown offset x is inside a run (not at its edges).
    * @purity pure
    * @param {number[]} offsets
    * @param {number} x
@@ -508,8 +470,7 @@ export default class InlineRuns {
   }
 
   /**
-   * The run of a link the caret at c is on (inside it, else the run that
-   * ends at c, else the one that starts at c), or -1.
+   * Summary: The method shall return the run of a link the caret at c is on (inside it, else the run that ends at c, else the one that starts at c), or -1.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number[]} offsets
@@ -528,8 +489,7 @@ export default class InlineRuns {
   }
 
   /**
-   * INV-69: op.link on out[i, j); the runs of a bare URL or an autolink
-   * there become op.url's characters.
+   * Spec: INV-69.
    * @purity pure
    * @param {InlineRun[]} out - copies owned by the caller
    * @param {number} i
@@ -553,9 +513,9 @@ export default class InlineRuns {
         continue;
       }
       out[k].marks.link = /** @type {InlineLink} */ (op.link);
-      // a bracket written as it was would close or open the link's text
+      // Why: A bracket written as it was would close or open the link's text.
       if (out[k].type === "text" && (out[k].src === "[" || out[k].src === "]")) out[k].src = null;
-      // "(" after such a "]": written \( by _sourceOf
+      // Why: A "(" after such a "]" is written \( by _sourceOf.
       if (out[k].type === "text" && out[k].src === "(" && middle[middle.length - 1]?.text === "]") out[k].src = null;
       middle.push(out[k]);
       k++;
@@ -567,11 +527,8 @@ export default class InlineRuns {
   }
 
   /**
-   * The runs written right before a new link at index i (INV-69, INV-72
-   * (d)): a "!" there would make it an image, and literal "*" "_" "~"
-   * there could close emphasis once a "[" follows them; written as they
-   * were, they are escaped (\! \* \_ \~). Runs without source are
-   * escaped by _sourceOf.
+   * Spec: INV-69, INV-72 (d).
+   * Why: A "!" right before a new link would make it an image, and literal "*" "_" "~" there could close emphasis once a "[" follows them, so they are written as they were but escaped (\! \* \_ \~); runs without source are escaped by _sourceOf.
    * @purity pure
    * @param {InlineRun[]} out - copies owned by the caller, changed in place
    * @param {number} i
@@ -586,8 +543,8 @@ export default class InlineRuns {
   }
 
   /**
-   * INV-69: the links of out[i, j) come off; the text of each is written
-   * so that it is no autolink. null when there is no link there.
+   * Spec: INV-69.
+   * Summary: The method shall take the links of out[i, j) off, writing the text of each so that it is no autolink, and return null when there is no link there.
    * @purity pure
    * @param {InlineRun[]} out - copies owned by the caller
    * @param {number} i
@@ -606,7 +563,7 @@ export default class InlineRuns {
       }
       let e = k;
       while (e < j && out[e].marks.link === link) out[e++].marks.link = null;
-      // with the text right next to it: "www" + ".example", "a" + "@b.example"
+      // Why: The text right next to it can join it into an autolink: "www" + ".example", "a" + "@b.example".
       const around = InlineRuns.textAround(out, k, e);
       InlineRuns._breakAutolinks(out, around.from, around.to);
       any = true;
@@ -618,8 +575,7 @@ export default class InlineRuns {
   }
 
   /**
-   * runs[from, to) grown over the text runs next to it that are in no link
-   * and are no white space: the word an autolink of marked could take.
+   * Summary: The method shall return runs[from, to) grown over the text runs next to it that are in no link and are no white space: the word an autolink of marked could take.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} from
@@ -641,9 +597,8 @@ export default class InlineRuns {
   }
 
   /**
-   * Escape what would make out[from, to) an autolink of marked (GFM): the
-   * colon of a scheme, the dot of every "www.", and "@" (as \:, \. and \@;
-   * marked makes "www." an autolink after any character).
+   * Summary: The method shall escape what would make out[from, to) an autolink of marked (GFM): the colon of a scheme, the dot of every "www." and "@" (each written with a leading backslash).
+   * Why: marked makes "www." an autolink after any character, so every "www." is escaped.
    * @purity pure
    * @param {InlineRun[]} out - copies owned by the caller, changed in place
    * @param {number} from
@@ -663,14 +618,13 @@ export default class InlineRuns {
     for (let k = from; k < to; k++) {
       const run = out[k];
       if (run.type !== "text" || run.text.length !== 1 || !targets.has(at[k - from])) continue;
-      if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // escaped already
+      if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // Why: The run is escaped already.
       run.src = `\\${run.text}`;
     }
   }
 
   /**
-   * Copies of runs where each literal URL text standing outside a link is
-   * written so that it is no autolink (layout's literalUrls).
+   * Summary: The method shall return copies of runs where each literal URL text standing outside a link is written so that it is no autolink (layout's literalUrls).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {string[]} literals
@@ -707,7 +661,6 @@ export default class InlineRuns {
   }
 
   /**
-   * One level of tokens into runs; color spans of this level are paired.
    * @purity pure
    * @param {import("marked").Token[]} tokens
    * @param {number} start
@@ -771,8 +724,7 @@ export default class InlineRuns {
           if (link && !link.textMap) {
             InlineRuns._collect(/** @type {import("marked").Tokens.Link} */ (token).tokens, from + link.innerFrom, { ...marks, link }, colors, runs, at);
           } else {
-            // marked reads the text with \[ \] as brackets: its tokens are
-            // placed on the text without those backslashes, mapped back here
+            // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
             /** @type {InlineRun[]} */
             const inner = [];
             if (link) InlineRuns._collect(/** @type {import("marked").Tokens.Link} */ (token).tokens, 0, { ...marks, link }, colors, inner, at);
@@ -801,8 +753,6 @@ export default class InlineRuns {
   }
 
   /**
-   * fromNodes() of one level; textOnly: inside an element that is not a
-   * format, where only the text counts.
    * @purity pure
    * @param {InlineNode[]} nodes
    * @param {InlineMarks} marks
@@ -831,8 +781,8 @@ export default class InlineRuns {
   }
 
   /**
-   * The marks inside a format node, or null for a node that only gives its
-   * text (INV-63).
+   * Spec: INV-63.
+   * Summary: The method shall return the marks inside a format node, or null for a node that only gives its text.
    * @purity pure
    * @param {InlineNode} node
    * @param {InlineMarks} marks
@@ -862,7 +812,6 @@ export default class InlineRuns {
   }
 
   /**
-   * The text of nodes (a code span's content).
    * @purity pure
    * @param {InlineNode[]} nodes
    * @returns {string}
@@ -877,7 +826,6 @@ export default class InlineRuns {
   }
 
   /**
-   * A text token's runs: one per code point, an entity reference whole.
    * @purity pure
    * @param {string} raw
    * @returns {string[]}
@@ -894,9 +842,8 @@ export default class InlineRuns {
   }
 
   /**
-   * For each run, the index of the run with the other tag of its inline
-   * HTML element, or -1 (tags are matched by name; an unclosed tag inside
-   * a pair is dropped, as an HTML parser does).
+   * Summary: The method shall return, for each run, the index of the run with the other tag of its inline HTML element, or -1.
+   * Why: Tags are matched by name, and an unclosed tag inside a pair is dropped, as an HTML parser does.
    * @purity pure
    * @param {InlineRun[]} runs
    * @returns {number[]}
@@ -922,8 +869,7 @@ export default class InlineRuns {
   }
 
   /**
-   * A span tag of inline HTML: {kind: "color", value} for a palette color,
-   * {kind: "open"}, {kind: "close"}, or null.
+   * Summary: The method shall return {kind: "color", value} for a span tag of inline HTML with a palette color, {kind: "open"}, {kind: "close"}, or null.
    * @purity pure
    * @param {string} raw
    * @param {string[]} colors
@@ -937,8 +883,7 @@ export default class InlineRuns {
   }
 
   /**
-   * The runs between a palette color span's tags get its color (an inner
-   * span wins); the two tags are removed. Other spans stay atoms.
+   * Summary: The method shall give the runs between a palette color span's tags its color (an inner span wins) and remove the two tags; other spans stay atoms.
    * @purity pure
    * @param {InlineRun[]} runs - changed in place (runs being built)
    * @param {InlineSpan[]} spans
@@ -968,8 +913,7 @@ export default class InlineRuns {
   }
 
   /**
-   * A link token's notation (INV-72 (a)), or null when its text cannot be
-   * found in its source.
+   * Spec: INV-72 (a).
    * @purity pure
    * @param {import("marked").Tokens.Link} token
    * @returns {InlineLink|null}
@@ -983,7 +927,7 @@ export default class InlineRuns {
     if (raw.startsWith("<")) return raw === `<${inner}>` ? { kind: "autolink", innerFrom: 1, ...base } : null;
     if (!raw.startsWith("[")) return raw === inner ? { kind: "bare", innerFrom: 0, ...base } : null;
     if (raw.slice(1, 1 + inner.length) !== inner || raw[1 + inner.length] !== "]") {
-      // the text has \[ or \], which marked reads as brackets before lexing it
+      // Why: The text has \[ or \], which marked reads as brackets before lexing it.
       const textMap = InlineRuns._escapedTextMap(raw, inner);
       if (!textMap) return null;
       base.innerSrc = raw.slice(1, 1 + textMap[inner.length]);
@@ -997,9 +941,7 @@ export default class InlineRuns {
   }
 
   /**
-   * Where each offset of a link's text as marked lexed it (its \[ \] read
-   * as brackets) is in the link's source text (raw from index 1): an array
-   * of inner.length + 1 offsets, or null when the source does not read so.
+   * Summary: The method shall return, for each offset of a link's text as marked lexed it (its \[ \] read as brackets), where it is in the link's source text (raw from index 1): an array of inner.length + 1 offsets, or null when the source does not read so.
    * @purity pure
    * @param {string} raw - the link token's source
    * @param {string} inner - its text as marked lexed it
@@ -1018,10 +960,7 @@ export default class InlineRuns {
   }
 
   /**
-   * The runs of a link's text collected at 0 on the text marked lexed, put
-   * back on the source (link.textMap): each text run gets its source (a
-   * bracket is written \[ or \] again); null when any other run would
-   * cover a backslash marked took off (the link is then kept whole).
+   * Summary: The method shall put the runs of a link's text, collected at 0 on the text marked lexed, back on the source (link.textMap), giving each text run its source (a bracket is written \[ or \] again), and return null when any other run would cover a backslash marked took off; the link is then kept whole.
    * @purity pure
    * @param {InlineRun[]} inner - runs owned by the caller, changed in place
    * @param {InlineLink} link
@@ -1052,7 +991,7 @@ export default class InlineRuns {
   }
 
   /**
-   * A space or a line break (not inside markers, INV-67 (4)).
+   * Spec: INV-67 (4).
    * @purity pure
    * @param {InlineRun} run
    * @returns {boolean}
@@ -1062,8 +1001,7 @@ export default class InlineRuns {
   }
 
   /**
-   * INV-67 (4)(5): take one run off a marker at a time until every marker
-   * has no space at its ends and works where it is written.
+   * Spec: INV-67 (4), INV-67 (5).
    * @purity pure
    * @param {InlineRun[]} runs - copies owned by the caller, changed in place
    * @param {InlineContext} context
@@ -1096,8 +1034,6 @@ export default class InlineRuns {
   }
 
   /**
-   * Whether the run of "*" around text[at, at + length) is flanking on the
-   * needed side; the text around the runs comes from context.
    * @purity pure
    * @param {string} text
    * @param {number} at
@@ -1126,7 +1062,6 @@ export default class InlineRuns {
   }
 
   /**
-   * Write runs [from, to) for LEVELS[level] and the levels inside it.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} from
@@ -1172,12 +1107,8 @@ export default class InlineRuns {
   }
 
   /**
-   * A link in its notation (INV-72 (a)): an inline or full reference link
-   * keeps its destination or label; a collapsed or shortcut reference, an
-   * autolink and a bare URL keep their form while their text is written as
-   * before; otherwise the text becomes the label ([text][label]) or the
-   * link an inline link ([text](href)). A new URL text keeps the form of an
-   * autolink or a bare URL when options.isLinkableUrl(text) is true.
+   * Spec: INV-72 (a).
+   * Summary: The method shall write a link in its notation: an inline or full reference link keeps its destination or label, a collapsed or shortcut reference, an autolink and a bare URL keep their form while their text is written as before, and otherwise the text becomes the label ([text][label]) or the link an inline link ([text](href)); a new URL text keeps the form of an autolink or a bare URL when options.isLinkableUrl(text) is true.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} i
@@ -1190,8 +1121,7 @@ export default class InlineRuns {
   static _writeLink(runs, i, j, link, level, options, out) {
     const inner = InlineRuns._emptyLayout(runs.length);
     InlineRuns._writeLevel(runs, i, j, level + 1, options, inner);
-    // In a table cell the notation came from the cell with its \| read as |
-    // (as marked reads a cell): every pipe of it is written \| again.
+    // Why: In a table cell the notation came from the cell with its \| read as | (as marked reads a cell), so every pipe of it is written \| again.
     /**
      * @purity pure
      * @param {string} text
@@ -1236,8 +1166,6 @@ export default class InlineRuns {
   }
 
   /**
-   * Runs [i, j) written as their shown text (a URL text, no escapes but
-   * the pipes of a table cell).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} i
@@ -1256,8 +1184,8 @@ export default class InlineRuns {
   }
 
   /**
-   * In a table cell (options.inTableCell), each pipe not escaped by a
-   * backslash is written \| (INV-69, INV-72 (d)); elsewhere the text as it is.
+   * Spec: INV-69, INV-72 (d).
+   * Summary: The method shall, in a table cell (options.inTableCell), write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
    * @purity pure
    * @param {string} text
    * @param {InlineContext} options
@@ -1294,8 +1222,7 @@ export default class InlineRuns {
   }
 
   /**
-   * A link destination; <...> when it has a space, a parenthesis or an
-   * angle bracket.
+   * Summary: The method shall return a link destination, in <...> when it has a space, a parenthesis or an angle bracket.
    * @purity pure
    * @param {string} href
    * @returns {string}
@@ -1318,7 +1245,7 @@ export default class InlineRuns {
   }
 
   /**
-   * How one run is written: its source, or new text with INV-72 (d).
+   * Spec: INV-72 (d).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} i
@@ -1330,10 +1257,9 @@ export default class InlineRuns {
     if (run.src !== null && run.src !== undefined) return run.src;
     switch (run.type) {
       case "text":
-        // "!" right before a link's "[" would make it an image
+        // Why: A "!" right before a link's "[" would make it an image.
         if (run.text === "!" && runs[i + 1]?.marks.link && runs[i + 1].marks.link !== run.marks.link) return "\\!";
-        // in a link's text marked reads \[ \] as brackets before lexing it:
-        // "\[x\](y)" would be a link inside the link, so "(" after "]" is \(
+        // Why: In a link's text marked reads \[ \] as brackets before lexing it, so "\[x\](y)" would be a link inside the link, and "(" after "]" is written \(.
         if (run.text === "(" && run.marks.link && runs[i - 1]?.type === "text" && runs[i - 1].text === "]" && runs[i - 1].marks.link === run.marks.link) return "\\(";
         return InlineRuns._escapeChar(run.text, runs[i - 1], runs[i + 1]);
       case "code":
@@ -1346,8 +1272,8 @@ export default class InlineRuns {
   }
 
   /**
-   * INV-72 (d): a backslash before a character that would be syntax; "_"
-   * inside a word stays as it is.
+   * Spec: INV-72 (d).
+   * Summary: The method shall return a backslash before a character that would be syntax, and leave "_" inside a word as it is.
    * @purity pure
    * @param {string} ch
    * @param {InlineRun|undefined} previous
@@ -1364,9 +1290,7 @@ export default class InlineRuns {
   }
 
   /**
-   * A code span: a fence longer than any backtick run inside, with a space
-   * inside each fence when the content starts or ends with a backtick, or
-   * with a space at both ends.
+   * Summary: The method shall return a code span with a fence longer than any backtick run inside, and a space inside each fence when the content starts or ends with a backtick, or has a space at both ends.
    * @purity pure
    * @param {string} content
    * @returns {string}
