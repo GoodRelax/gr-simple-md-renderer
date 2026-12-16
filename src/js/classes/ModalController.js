@@ -1,31 +1,26 @@
-// Elements that take the focus by Tab. Those under [hidden] (the help's
-// other language) are left out when the list is made. The summary of a
-// <details> (the help's folded Licenses) opens and closes it.
+// Summary: Elements that take the focus by Tab are listed, but those under [hidden] (the help's other language) are left out when the list is made.
+// Why: The summary of a <details> (the help's folded Licenses) opens and closes it, so it is listed as a focus target.
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), details > summary, [tabindex]:not([tabindex="-1"])';
 
-// The element to give the focus back to when a modal closes (5.11).
+// Spec: 5.11.
+// Summary: The map holds the element to give the focus back to when a modal closes.
 /** @type {WeakMap<HTMLElement, HTMLElement>} */
 const returnFocus = new WeakMap();
 
-// What a modal calls when it closes, however it closes (a button, Esc, a
-// click outside): the code file dialogs answer "canceled" then (INV-89).
+// Spec: INV-89.
+// Summary: A modal calls its listener when it closes, however it closes (a button, Esc, a click outside), and the code file dialogs answer "canceled" then.
 /** @type {WeakMap<HTMLElement, () => void>} */
 const hideListeners = new WeakMap();
 
-// The open modals, the last one on top. Only the top one takes the keys, so
-// Esc closes More details and leaves the help under it open.
+// Why: Only the top of the open modals (the last one) takes the keys, so Esc closes More details and leaves the help under it open.
 /** @type {HTMLElement[]} */
 const openModals = [];
 
 export default class ModalController {
   /**
-   * Close on the close controls and on a click outside the content. While the
-   * modal is open, Esc closes it, a key without Ctrl / Cmd / Alt does not
-   * reach the app's one-key shortcuts behind it (the listener runs in the
-   * capture phase on document, before them), and Tab / Shift+Tab go round
-   * the modal's own controls. Other keys keep their default, so Enter and
-   * Space still work on the modal's buttons.
+   * Summary: While the modal is open, the method shall close it on Esc, the close controls and a click outside the content, keep a key without Ctrl / Cmd / Alt from the app's one-key shortcuts, and make Tab / Shift+Tab go round the modal's own controls.
+   * Why: The listener runs in the capture phase on document, before the shortcuts, and other keys keep their default so Enter and Space still work on the modal's buttons.
    * @param {HTMLElement} modal
    * @param {HTMLElement[]} closeTriggers
    * @param {(() => void)|null} [onHide] - called each time the open modal is hidden
@@ -64,7 +59,6 @@ export default class ModalController {
   }
 
   /**
-   * The modal's controls that Tab can reach, in document order.
    * @param {HTMLElement} modal
    * @returns {HTMLElement[]}
    * @purity semi-pure-immutable
@@ -74,8 +68,6 @@ export default class ModalController {
   }
 
   /**
-   * Move the focus to the next (+1) or previous (-1) control, going round;
-   * from outside the modal, to the first (or the last).
    * @param {HTMLElement} modal
    * @param {1|-1} step
    * @purity non-pure
@@ -98,9 +90,7 @@ export default class ModalController {
   }
 
   /**
-   * Show the modal and move the focus in: to the pressed button (the help's
-   * language), else to the close button. On hide the focus goes back to
-   * opener (default: what had the focus).
+   * Summary: The method shall show the modal and move the focus to the pressed button (the help's language), else to the close button, and on hide give the focus back to opener (default: what had the focus).
    * @param {HTMLElement} modal
    * @param {Element|null} [opener]
    * @purity non-pure
@@ -115,9 +105,8 @@ export default class ModalController {
   }
 
   /**
-   * Hide the modal. If the focus was inside it (or nowhere), give it back to
-   * the opener, so it is never left in a hidden modal. A modal that was
-   * open calls its onHide (setupModal) last.
+   * Why: If the focus was inside the modal (or nowhere), it goes back to the opener, so it is never left in a hidden modal.
+   * Summary: A modal that was open calls its onHide (setupModal) last.
    * @param {HTMLElement} modal
    * @purity non-pure
    */

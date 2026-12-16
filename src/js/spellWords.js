@@ -20,7 +20,7 @@ const SKIPPED_CHUNK = /[0-9_/\\@]|:\/\/|[A-Za-z]\.[A-Za-z]/;
 
 /**
  * Spec: INV-113 (2). A run of ASCII letters and apostrophes; wordsOfRun() takes the words out of it.
- * Why: one plain run, not a nested quantifier (AT-STA-18, AT-STA-19: no backtracking).
+ * Why: One plain run, not a nested quantifier, so there is no backtracking (AT-STA-18, AT-STA-19).
  */
 const LETTER_RUN = /[A-Za-z'\u2019]+/g;
 
@@ -69,7 +69,7 @@ function isLatinBeyondAscii(c) {
   return (code >= 0x300 && code <= 0x36f) || (code >= 0x1e00 && code <= 0x1eff);
 }
 
-/** Why: an HTML entity (&nbsp;, &#8217;) is markup, not a word; it is blanked out first. */
+/** Why: An HTML entity (&nbsp;, &#8217;) is markup, not a word, so it is blanked out first. */
 const ENTITY = /&#?[A-Za-z0-9]+;/g;
 
 /**
@@ -133,7 +133,7 @@ function piecesOf(token, out) {
   }
   if (token.type === "link") {
     const raw = token.raw ?? "";
-    // Why: an autolink (<https://...>) or a bare URL is all destination.
+    // Why: An autolink (<https://...>) or a bare URL is all destination, so it is no prose.
     if (raw.startsWith("<") || raw === token.href || raw === token.text) {
       out.push({ prose: false, raw });
       return;

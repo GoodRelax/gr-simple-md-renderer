@@ -1,26 +1,19 @@
 import { CONFIG } from "../config.js";
 import InlineRuns from "./InlineRuns.js";
 
-// INV-69: characters a URL to link must not hold (new URL() would drop or
-// encode them, so what is checked would not be what is written): C0 controls
-// (the tab too), DEL, C1 controls, any white space (\s: NBSP, the line and
-// paragraph separators...), the soft hyphen, the bidirectional controls
-// (U+061C, U+200E / 200F, U+202A to 202E, U+2066 to 2069), the deprecated
-// format characters (U+206A to 206F), U+180E, the zero width characters
-// (U+200B to 200D, U+2060 to 2064) and U+FEFF.
+// Spec: INV-69.
+// Summary: The characters are C0 controls (the tab too), DEL, C1 controls, any white space (\s), the soft hyphen, the bidirectional controls (U+061C, U+200E / 200F, U+202A to 202E, U+2066 to 2069), the deprecated format characters (U+206A to 206F), U+180E, the zero width characters (U+200B to 200D, U+2060 to 2064) and U+FEFF.
+// Why: new URL() would drop or encode them, so what is checked would not be what is written.
 const NOT_IN_URL = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]|\s/;
 
 /**
- * Links from the clipboard (INV-69) and the URL condition they share with
- * the link notation of a table cell (INV-72 (a)). The clipboard is read
- * inside the browser only; nothing is fetched (no page title, ruling V2).
+ * Spec: INV-69, INV-72 (a).
+ * Why: The clipboard is read inside the browser only, and nothing is fetched (no page title, ruling V2).
  */
 export default class ClipboardLink {
   /**
-   * The URL condition of INV-69: without the spaces around it, no control,
-   * white space or invisible character (NOT_IN_URL), that new URL() reads,
-   * with one of the schemes, at most maxLength long. The checked string is
-   * the one written (toDestination).
+   * Spec: INV-69.
+   * Summary: The checked string is the one written (toDestination).
    * @purity pure
    * @param {string|null} text
    * @param {string[]} schemes - CONFIG.edit.linkSchemes ("https:", ...)
@@ -41,7 +34,7 @@ export default class ClipboardLink {
   }
 
   /**
-   * The URL condition's settings (CONFIG.edit.linkSchemes / maxPastedUrlLength).
+   * Summary: The settings are CONFIG.edit.linkSchemes and maxPastedUrlLength.
    * @purity semi-pure-immutable
    * @returns {{schemes: string[], maxLength: number}}
    */
@@ -50,11 +43,8 @@ export default class ClipboardLink {
   }
 
   /**
-   * The format op that puts a link to url on a selection (InlineRuns /
-   * MarkdownTextOps.formatRange): an inline link to toDestination(url);
-   * url is also the new text of a bare URL or an autolink there.
-   * strictEnds: the Ctrl+V link (not inside a code span, an HTML tag or a
-   * link destination; INV-69 (iii)).
+   * Spec: INV-69 (iii).
+   * Summary: The op puts an inline link to toDestination(url) on a selection, url is also the new text of a bare URL or an autolink there, and strictEnds (the Ctrl+V link) keeps out of a code span, an HTML tag and a link destination.
    * @purity pure
    * @param {string} url
    * @param {boolean} [strictEnds]
@@ -66,8 +56,8 @@ export default class ClipboardLink {
   }
 
   /**
-   * The paste's URL (INV-69, Ctrl+V / Cmd+V): its text/plain only, read
-   * synchronously (no permission); null when that is not a URL.
+   * Spec: INV-69.
+   * Summary: Only its text/plain is read, synchronously (no permission), and the result is null when that is not a URL.
    * @purity semi-pure-mutable
    * @param {ClipboardEvent|null} event
    * @param {{schemes: string[], maxLength: number}} options
@@ -81,12 +71,11 @@ export default class ClipboardLink {
   }
 
   /**
-   * The button's read (INV-69): the URL from the clipboard's text/plain and,
-   * when its text/html has exactly one a element with that href, that
-   * element's text. clipboard.read() is used when there is one, else
-   * readText(); a refused or failed read is not asked again. The HTML is
-   * parsed into an inert document (no script runs, no image loads) and only
-   * text is taken from it; it never goes into the page.
+   * Spec: INV-69.
+   * Summary: The URL comes from the clipboard's text/plain and, when its text/html has exactly one a element with that href, that element's text.
+   * Why: clipboard.read() is used when there is one, else readText(), and a refused or failed read is not asked again.
+   * Why: The HTML is parsed into an inert document (no script runs, no image loads)
+   * and only text is taken from it, so it never goes into the page.
    * @purity non-pure
    * @param {Clipboard|null|undefined} clipboard - navigator.clipboard (a fake in tests)
    * @param {{schemes: string[], maxLength: number, parseHtml?: (html: string) => Document}} options
@@ -109,7 +98,7 @@ export default class ClipboardLink {
         return null;
       }
     } catch {
-      return null; // refused (NotAllowedError) or failed
+      return null; // Summary: A refused (NotAllowedError) or failed read is not asked again.
     }
     if (!ClipboardLink.isLinkableUrl(plainText, schemes, maxLength)) return null;
     const url = /** @type {string} */ (plainText).trim();
@@ -117,9 +106,7 @@ export default class ClipboardLink {
   }
 
   /**
-   * The text of the one a element of html whose href is url (newlines as
-   * spaces, without the spaces around it), or null (none, more than one,
-   * or an empty text).
+   * Summary: Newlines are spaces, the spaces around the text are dropped, and the result is null for none, more than one, or an empty text.
    * @purity semi-pure-mutable
    * @param {string} html
    * @param {string} url
@@ -145,11 +132,10 @@ export default class ClipboardLink {
   }
 
   /**
-   * A link destination for the user's URL string (INV-69): not normalized
-   * by new URL(); "\" as %5C; with "<", ">" or unbalanced parentheses it is
-   * written <...> with "<" ">" as %3C %3E. A URL that passed isLinkableUrl
-   * has no white space. In a table cell the pipes are written \| by the
-   * writer (InlineRuns).
+   * Spec: INV-69.
+   * Summary: The destination is not normalized by new URL(), "\" is written as %5C, and with "<", ">" or unbalanced parentheses it is written <...> with "<" ">" as %3C %3E.
+   * Why: A URL that passed isLinkableUrl has no white space, so none is escaped here.
+   * Why: In a table cell the writer (InlineRuns) writes the pipes as \|, so none is escaped here.
    * @purity pure
    * @param {string} url
    * @returns {string}
@@ -174,7 +160,6 @@ export default class ClipboardLink {
   }
 
   /**
-   * An href attribute that is url (as written, or as new URL() reads both).
    * @purity pure
    * @param {unknown} href
    * @param {string} url
@@ -191,7 +176,7 @@ export default class ClipboardLink {
   }
 
   /**
-   * An inert document: DOMParser runs no script and loads no image.
+   * Why: DOMParser runs no script and loads no image, so the document is inert.
    * @purity semi-pure-mutable
    * @param {string} html
    */

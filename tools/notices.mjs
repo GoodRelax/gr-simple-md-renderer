@@ -1,16 +1,6 @@
-// Third-party notices for the built single file (spec appendix A.2). The build
-// plugin thirdPartyNotices (vite.config.js) collects the packages whose code is
-// in the bundle, reads their license texts and writes them into a comment at
-// the end of the HTML, plus a short list into the help. The code that other
-// tools already bundled into a package's dist (and so never shows up as a
-// module) is listed by hand in tools/third-party-extras.mjs; the build checks
-// that list three ways (marks in the bundled files, declared dependencies that
-// are not modules, and a per-version record of what each prebuilt dist holds),
-// so a dependency update cannot add unlisted code silently.
-//
-// Two stages: readInputs reads every file the notices need (non-pure), then
-// noticesOf decides from that snapshot alone (pure). Nothing here touches the
-// network.
+// Summary: The build plugin thirdPartyNotices (vite.config.js) shall write the license texts of the bundled packages into a comment at the end of the HTML, and a short list into the help.
+// Why: Code that other tools already bundled into a package's dist never shows up as a module, so tools/third-party-extras.mjs lists it by hand and the build checks that list three ways (marks in the bundled files, declared dependencies that are not modules, a per-version record of what each prebuilt dist holds); a dependency update cannot add unlisted code silently.
+// Why: Two stages keep reading apart from deciding: readInputs reads every file the notices need (non-pure), then noticesOf decides from that snapshot alone (pure). Nothing here touches the network.
 
 import { escapeHtml } from "../src/js/utils.js";
 import {
@@ -23,7 +13,7 @@ import {
   PACKAGE_OVERRIDES,
 } from "./third-party-extras.mjs";
 
-/** SPDX expressions the bundle may contain. Anything else fails the build. */
+/** Summary: The SPDX expressions the bundle may contain; any other one fails the build. */
 export const ALLOWED_LICENSES = new Set([
   "0BSD",
   "Apache-2.0",
@@ -36,7 +26,7 @@ export const ALLOWED_LICENSES = new Set([
   "Zlib",
 ]);
 
-/** The extras the build uses; tests pass their own. */
+/** Summary: The extras the build uses; tests pass their own. */
 export const DEFAULT_EXTRAS = {
   embedded: EMBEDDED,
   ignored: IGNORED_MARKS,
@@ -49,11 +39,9 @@ export const DEFAULT_EXTRAS = {
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)(\.(md|txt|markdown))?$/i;
 const NODE_MODULES = "/node_modules/";
-/** The prefix of the app's own virtual modules (vite.config.js, fast startup): its own code. */
+/** Summary: The prefix of the app's own virtual modules (vite.config.js, fast startup), whose code is its own. */
 export const APP_VIRTUAL = "\0grsmd-";
-/** Folders that hold built (compiled or bundled) files rather than sources. */
 const PREBUILT_DIRS = ["dist", "build", "bundled", "lib", "esm", "es", "umd", "cjs"];
-/** devDependencies that bundle a package's files into one. */
 const BUNDLERS = ["browserify", "esbuild", "microbundle", "parcel", "rolldown", "rollup", "tsup", "uglify-js", "vite", "webpack"];
 const MARK_KINDS = ["paths", "requires", "legal"];
 
@@ -67,7 +55,6 @@ export function normalizeNewlines(text) {
 }
 
 /**
- * The package name at the start of a path's segments ("@scope/name" or "name").
  * @param {string[]} segments
  * @returns {string}
  * @purity pure
@@ -77,8 +64,7 @@ export function packageNameOf(segments) {
 }
 
 /**
- * The package a module id belongs to: the last node_modules segment wins, so
- * a nested copy (a/node_modules/b) is its own package.
+ * Why: The last node_modules segment wins, so a nested copy (a/node_modules/b) is its own package.
  * @param {string} id  a resolved module id (absolute path, maybe with ?query)
  * @returns {{root: string, name: string, file: string} | null}  file: the path inside the package
  * @purity pure
@@ -102,7 +88,6 @@ export function isLicenseFileName(fileName) {
 }
 
 /**
- * True when the module put code (or CSS) into the bundle.
  * @param {string} id
  * @param {number} renderedLength
  * @returns {boolean}
@@ -117,7 +102,6 @@ const BARE_REQUIRE = /\brequire\(\s*["']([^"'./][^"']*)["']\s*\)/g;
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
 
 /**
- * The first non-empty line of a block comment, without the comment syntax.
  * @param {string} comment
  * @returns {string}
  * @purity pure
@@ -128,12 +112,7 @@ function firstLineOf(comment) {
 }
 
 /**
- * Signs that a bundled file carries code from somewhere else:
- * - paths: bundler path comments (// node_modules/<name>/..., esbuild style)
- * - requires: bare require("<name>") calls (browserify / webpack style)
- * - legal: the first line of each legal comment (/*! ... or one that says
- *   @license or copyright)
- * - versions: "name@version" from pnpm path comments (.pnpm/name@version/)
+ * Summary: The signs are bundler path comments in esbuild style, bare require calls in browserify and webpack style, the first line of each legal comment, and name@version from pnpm path comments.
  * @param {string} source
  * @returns {{paths: string[], requires: string[], legal: string[], versions: string[]}}
  * @purity pure
@@ -145,7 +124,7 @@ export function marksOf(source) {
   const versions = new Set();
   for (const m of source.matchAll(PATH_COMMENT)) {
     paths.add(m[2]);
-    // .pnpm/<name with "+" for "/">@<version>[_<peer>]
+    // Why: pnpm writes "/" as "+" in a folder name (.pnpm/<name>@<version>[_<peer>]), so the name is turned back.
     const pnpm = m[1] ? /^(.+?)@([^_@]+)/.exec(m[1].replace(/\+/g, "/")) : null;
     if (pnpm && pnpm[1] === m[2]) versions.add(`${m[2]}@${pnpm[2]}`);
   }
@@ -157,9 +136,6 @@ export function marksOf(source) {
 }
 
 /**
- * The lines from the first one containing `from` to the first later one
- * containing `to` (inclusive), or up to the line before `until`. Both are
- * optional; a marker that is not found is an error.
  * @param {string} text
  * @param {{from?: string, to?: string, until?: string}} range
  * @returns {string}
@@ -183,8 +159,6 @@ export function excerptOf(text, { from, to, until } = {}) {
 }
 
 /**
- * Remove line-comment and block-comment syntax from each line ("// ", " * ",
- * "/*", "*\/"), keeping the text and its indentation after the marker.
  * @param {string} text
  * @returns {string}
  * @purity pure
@@ -204,8 +178,6 @@ export function uncomment(text) {
 }
 
 /**
- * The legal block comment in `source` whose first line starts with `prefix`,
- * without the comment syntax.
  * @param {string} source
  * @param {string} prefix
  * @returns {string}
@@ -219,8 +191,7 @@ export function legalCommentOf(source, prefix) {
 }
 
 /**
- * The license description (name ID 13, else the copyright, ID 0) of a
- * TrueType font, read from its name table.
+ * Summary: The function shall return the license description (name ID 13, else the copyright, ID 0) of a TrueType font.
  * @param {Uint8Array} bytes
  * @returns {string}
  * @purity pure
@@ -257,8 +228,7 @@ export function fontLicenseOf(bytes) {
 }
 
 /**
- * Throw if the text would end or break the HTML comment it goes into. The
- * text is never changed to fit: a notice must stay as published.
+ * Why: The text is never changed to fit, because a notice must stay as published.
  * @param {string} text
  * @param {string} where  for the message
  * @purity pure
@@ -284,9 +254,7 @@ const RULE = "=".repeat(72);
 const THIN = "-".repeat(72);
 
 /**
- * GRSMD's own notice, at the head of the notices comment (spec appendix A.2,
- * owner ruling LIC-2): the copyright line and the boilerplate notice from the
- * appendix of the Apache License 2.0.
+ * Why: Owner ruling LIC-2 (spec appendix A.2) puts the copyright line and the boilerplate notice from the appendix of the Apache License 2.0 at the head of the notices comment.
  */
 export const OWN_NOTICE = [
   "GR Simple Markdown (GRSMD)",
@@ -306,14 +274,9 @@ export const OWN_NOTICE = [
 ].join("\n");
 
 /**
- * The text of the notices comment: GRSMD's own notice, then a summary line
- * per entry, then each distinct text (a license file, a copyright header)
- * once, under the titles of all entries that carry it; an entry with several
- * texts is under each. Texts that differ only in white space (line wrapping,
- * indentation) count as one; the first entry's copy is shown. GRSMD's own
- * license text (the project's LICENSE) is written once too: when an entry
- * carries the same text, the own notice points to that entry's section;
- * otherwise the full text follows the own notice.
+ * Summary: The function shall return the text of the notices comment: GRSMD's own notice, a summary line per entry, then each distinct text (a license file, a copyright header) once, under the titles of all entries that carry it.
+ * Why: Texts that differ only in white space (line wrapping, indentation) count as one, so that a license wrapped differently by two packages is shown once, from the first entry's copy.
+ * Why: GRSMD's own license text is written once too, so the own notice points to the section of an entry that carries the same text; otherwise the full text follows the own notice.
  * @param {Array<{name: string, versions?: string[], license: string, note?: string, texts: string[]}>} entries
  * @param {string} ownLicense  the project's LICENSE
  * @returns {string}
@@ -323,7 +286,7 @@ export function formatNotices(entries, ownLicense) {
   if (typeof ownLicense !== "string" || !ownLicense.trim()) throw new Error("formatNotices needs the project's LICENSE text");
   const keyOf = (text) => text.replace(/\s+/g, " ");
   const sorted = [...entries].sort((a, b) => titleOf(a).localeCompare(titleOf(b), "en"));
-  const groups = new Map(); // white-space-free key -> {text, list}
+  const groups = new Map(); // Summary: The map from a white-space-free key to {text, list}.
   for (const entry of sorted) {
     for (const part of entry.texts) {
       const text = part.trim();
@@ -358,7 +321,6 @@ export function formatNotices(entries, ownLicense) {
 }
 
 /**
- * The help's short list: "name version (license)" for each entry.
  * @param {Array<{name: string, versions?: string[], license: string}>} entries
  * @returns {string}  HTML text
  * @purity pure
@@ -375,9 +337,7 @@ const LIST_SLOT = /(<p\b[^>]*\bdata-third-party-list\b[^>]*>)([\s\S]*?)(<\/p>)/g
 export const POINTER_COMMENT = "<!-- Third-party notices: see the comment at the end of this file. -->";
 
 /**
- * Write the notices into the built HTML: the list into each of the two help
- * slots (data-third-party-list, one per language), a pointer after
- * <meta charset>, and the full comment on its own lines just before </body>.
+ * Summary: The function shall write the list into each of the two help slots (data-third-party-list, one per language), a pointer after <meta charset>, and the full comment just before </body>.
  * @param {string} html
  * @param {{notices: string, list: string}} parts
  * @returns {string}
@@ -396,7 +356,7 @@ export function stampNotices(html, { notices, list }) {
   if (!charset.test(html)) throw new Error("<meta charset> not found");
   const end = html.lastIndexOf("</body>");
   if (end < 0) throw new Error("</body> not found");
-  // Before the indentation of the </body> line, so </body> keeps it.
+  // Why: The comment goes before the indentation of the </body> line, so </body> keeps it.
   const lineStart = html.lastIndexOf("\n", end - 1) + 1;
   const at = html.slice(lineStart, end).trim() === "" ? lineStart : end;
   const withComment = `${html.slice(0, at)}<!--\n${notices}\n-->\n${html.slice(at)}`;
@@ -406,9 +366,8 @@ export function stampNotices(html, { notices, list }) {
 }
 
 /**
- * A package's license field as package.json has it: a string, null when there
- * is no field, or invalid when it is in another form (the old {type} object or
- * a "licenses" array), which is never guessed at.
+ * Summary: The function shall return a package's license field as a string, null when there is no field, or invalid when it is in another form (the old {type} object or a "licenses" array).
+ * Why: Another form is never guessed at.
  * @param {object} pkg  package.json
  * @returns {{value: string | null} | {invalid: true}}
  * @purity pure
@@ -420,10 +379,8 @@ export function publishedLicenseOf(pkg) {
 }
 
 /**
- * True when the files the bundle loads from a package are built ones (from a
- * dist-like folder, or anything outside src/ of a package that has a bundler
- * among its devDependencies): such a dist may carry other code, so a person
- * must read it and record what it holds (DIST_RECORDS).
+ * Summary: The function shall return true when the files the bundle loads from a package are built ones (from a dist-like folder, or anything outside src/ of a package that has a bundler among its devDependencies).
+ * Why: Such a dist may carry other code, so a person must read it and record what it holds (DIST_RECORDS).
  * @param {object} pkg  package.json
  * @param {string[]} loadedFiles  paths inside the package
  * @returns {boolean}
@@ -436,8 +393,6 @@ export function needsDistRecord(pkg, loadedFiles) {
 }
 
 /**
- * The places of the hand-made rules: one per location of an EMBEDDED entry
- * (with the entry's name and versions), and the ignored marks.
  * @param {object[]} embedded
  * @param {object[]} ignored
  * @returns {object[]}
@@ -465,10 +420,7 @@ function ruleCovers(host, kind, value, rule) {
 }
 
 /**
- * Check the marks found in each bundled package against the hand-made list.
- * Returns the problems: marks no rule covers, and rules (embedded locations
- * and ignored marks) whose marks or `contains` text are no longer found, or
- * whose versions the pnpm path comments contradict.
+ * Summary: The function shall return the problems: marks no rule covers, and rules whose marks or `contains` text are no longer found or whose versions the pnpm path comments contradict.
  * @param {Map<string, {paths: string[], requires: string[], legal: string[], versions?: string[], sources: string[]}>} marksByHost
  *   host package name -> marks and the bundled sources (for `contains`)
  * @param {Set<string>} bundledNames  every bundled package name
@@ -506,7 +458,7 @@ export function checkMarks(marksByHost, bundledNames, { embedded, ignored }) {
         problems.push(`${rule.host} (${label}): "${text}" is no longer found`);
       }
     }
-    // The version(s) the pnpm path comments name must be the listed ones, so
+    // Why: The version(s) the pnpm path comments name must be the listed ones, so
     // a dependency update cannot leave an old saved text behind.
     if (rule.versions === undefined) continue;
     for (const name of rule.paths ?? []) {
@@ -520,10 +472,7 @@ export function checkMarks(marksByHost, bundledNames, { embedded, ignored }) {
 }
 
 /**
- * Check (a) of M1: a dependency a bundled package declares, but that is not a
- * module of the bundle, is either inside the package's dist (an EMBEDDED
- * location with `declared`) or listed with its reason (IGNORED_DEPENDENCIES).
- * Both lists must still apply.
+ * Summary: The function shall check (a) of M1: a dependency that a bundled package declares but that is not a module of the bundle is either inside the package's dist (an EMBEDDED location with `declared`) or listed with its reason (IGNORED_DEPENDENCIES), and both lists must still apply.
  * @param {Array<{name: string, version: string, pkg: object}>} packages  the bundled packages
  * @param {Set<string>} moduleNames  the names of all packages that have a module in the bundle
  * @param {{embedded: object[], ignoredDependencies: object[]}} rules
@@ -555,9 +504,7 @@ export function checkDeclaredDependencies(packages, moduleNames, { embedded, ign
 }
 
 /**
- * Check (b) of M1: every bundled package whose dist is prebuilt (or that an
- * EMBEDDED entry names as a host) has a record for its exact version, and the
- * records of a package name list exactly the EMBEDDED entries inside it.
+ * Summary: The function shall check (b) of M1: every bundled package whose dist is prebuilt (or that an EMBEDDED entry names as a host) has a record for its exact version, and the records of a package name list exactly the EMBEDDED entries inside it.
  * @param {Array<{name: string, version: string, pkg: object, loadedFiles: string[]}>} packages
  * @param {{embedded: object[], distRecords: Object<string, string[]>}} rules
  * @returns {string[]}
@@ -592,8 +539,7 @@ export function checkDistRecords(packages, { embedded, distRecords }) {
 }
 
 /**
- * What the build does with the outcome: any problem is an error; a pending
- * text is an error in a release build and a warning in any other.
+ * Summary: The function shall make any problem an error, and a pending text an error in a release build and a warning in any other.
  * @param {{problems: string[], pending: string[]}} outcome
  * @param {string} mode  Vite's mode ("release" for npm run build:release)
  * @returns {{error: string | null, warning: string | null}}
@@ -607,8 +553,6 @@ export function verdictOf({ problems, pending }, mode) {
 }
 
 /**
- * tools/third-party-licenses/ (texts saved from npm tarballs) of the project
- * whose node_modules is `base`.
  * @param {string} base  the node_modules folder, with "/"
  * @returns {string}
  * @purity pure
@@ -618,8 +562,6 @@ function savedDirOf(base) {
 }
 
 /**
- * The file a text source reads: { saved } from tools/third-party-licenses/,
- * { file } from `dir`; null for { pending }.
  * @param {string} dir
  * @param {object} part
  * @param {string} base  the node_modules folder
@@ -632,9 +574,6 @@ function partPathOf(dir, part, base) {
 }
 
 /**
- * The bundle's packages from its modules: the contributing ones by root (with
- * the files loaded from each), every name that has a module at all, the
- * bundler's helper packages, and the roots whose KaTeX CSS is in.
  * @param {Array<{id: string, renderedLength: number}>} modules
  * @param {object[]} helpers  BUILD_HELPERS
  * @returns {{roots: Map<string, {name: string, files: string[]}>, moduleNames: Set<string>, helperPackages: Set<string>, katexCssRoots: Set<string>, unknownVirtual: string[]}}
@@ -647,7 +586,7 @@ function bundleOf(modules, helpers) {
   const katexCssRoots = new Set();
   const unknownVirtual = [];
   for (const { id, renderedLength } of modules) {
-    if (id.startsWith(APP_VIRTUAL)) continue; // the app's own code
+    if (id.startsWith(APP_VIRTUAL)) continue; // Why: The app's own code needs no notice.
     if (id.startsWith("\0")) {
       if (!contributes(id, renderedLength)) continue;
       const helper = helpers.find((h) => h.id === id);
@@ -656,7 +595,7 @@ function bundleOf(modules, helpers) {
       continue;
     }
     const pkg = packageOfModuleId(id);
-    if (!pkg) continue; // the app's own code
+    if (!pkg) continue; // Why: The app's own code needs no notice.
     moduleNames.add(pkg.name);
     if (!contributes(id, renderedLength)) continue;
     const root = roots.get(pkg.root) ?? { name: pkg.name, files: [] };
@@ -668,8 +607,8 @@ function bundleOf(modules, helpers) {
 }
 
 /**
- * Stage 1 (collection): read every file the notices need, before deciding
- * anything. A file that cannot be read is stored as null; stage 2 reports it.
+ * Summary: Stage 1 (collection) shall read every file the notices need, before deciding anything.
+ * Why: A file that cannot be read is stored as null, and stage 2 reports it.
  * @param {{
  *   modules: Array<{id: string, renderedLength: number}>,
  *   nodeModules: string,
@@ -703,7 +642,7 @@ export function readInputs({ modules, nodeModules, fs, extras = DEFAULT_EXTRAS }
   const { roots, helperPackages, katexCssRoots } = bundleOf(modules, extras.helpers);
   for (const { id, renderedLength } of modules) {
     const pkg = packageOfModuleId(id);
-    // Keyed by the "/" path that stage 2 looks up (ids use "\" on Windows).
+    // Why: The key is the "/" path that stage 2 looks up, because ids use "\" on Windows.
     if (pkg && contributes(id, renderedLength) && !pkg.file.endsWith(".css")) text(`${pkg.root}/${pkg.file}`);
   }
   const packageRoots = [...roots.keys(), ...[...helperPackages].map((name) => `${base}/${name}`)];
@@ -726,8 +665,7 @@ export function readInputs({ modules, nodeModules, fs, extras = DEFAULT_EXTRAS }
 }
 
 /**
- * Stage 2 (processing): the notice entries, the pending texts and the
- * problems, from the snapshot of stage 1 alone.
+ * Summary: Stage 2 (processing) shall decide from the snapshot of stage 1 alone.
  * @param {{modules: object[], base: string, files: Map, dirs: Map, bytes: Map}} snapshot
  * @param {object} [extras]
  * @returns {{entries: object[], pending: string[], problems: string[]}}
@@ -769,7 +707,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
   }
 
   /**
-   * The text of one source part, or null (and a pending note) for { pending }.
+   * Summary: The function shall return the text of one source part, or null (and a pending note) for { pending }.
    * @param {string} dir
    * @param {object} part
    * @param {string} where
@@ -788,7 +726,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
   };
 
   const entries = [];
-  const packages = []; // the bundled packages, for the dependency and dist checks
+  const packages = []; // Why: The dependency and dist checks need the bundled packages.
   const packageRoots = [
     ...[...roots].map(([root, { name, files: loaded }]) => ({ root, name, loaded, helper: false })),
     ...[...helperPackages].map((name) => ({ root: `${base}/${name}`, name, loaded: [], helper: true })),
@@ -871,7 +809,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       problems.push(`KaTeX fonts: ${error.message}`);
       continue;
     }
-    // One notice per font family (each names its Reserved Font Name).
+    // Why: One notice per font family, because each names its Reserved Font Name.
     const fontDir = `${root}/dist/fonts`;
     const fonts = listDir(fontDir).filter((f) => f.endsWith(".ttf")).sort();
     const notices = [];
@@ -913,7 +851,6 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
 }
 
 /**
- * Both stages in one call (the build and the tests).
  * @param {{modules: object[], nodeModules: string, fs: object, extras?: object}} input
  * @returns {{entries: object[], pending: string[], problems: string[]}}
  * @purity non-pure

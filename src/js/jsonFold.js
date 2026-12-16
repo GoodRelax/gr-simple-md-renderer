@@ -1,14 +1,6 @@
-// ========================================
-// JSON fold and unfold, one level at a time (no DOM, no CONFIG)
-// ========================================
-//
-// "Fold" puts a { } or [ ] that spans several lines on one line with its
-// members; "unfold" spreads a one-line { } or [ ] over lines again (NE-10,
-// NE-21, NE-22). Both rewrite the text; the root pair is never folded.
+// Summary: Fold and unfold shall work one level at a time and rewrite the text, and the root pair is never folded (NE-10, NE-21, NE-22).
 
 /**
- * The index of the quote that closes the string opening at i, or the end
- * of the text when the string is not closed. Backslash escapes are skipped.
  * @purity pure
  * @param {string} text
  * @param {number} i - the index of the opening quote
@@ -24,8 +16,7 @@ function stringEnd(text, i) {
 }
 
 /**
- * The bracket pairs of a JSON text, in the order they close. Strings are
- * skipped. Depth: the root value's pair is 0.
+ * Summary: The function shall return the bracket pairs in the order they close, skipping strings, with depth 0 for the root value's pair.
  * @purity pure
  * @param {string} text - LF text
  * @returns {{open: number, close: number, openLine: number, closeLine: number, depth: number}[]}
@@ -49,7 +40,6 @@ function bracketPairs(text) {
 }
 
 /**
- * True when the text is valid JSON.
  * @purity pure
  * @param {string} text
  * @returns {boolean}
@@ -64,8 +54,7 @@ function isValidJson(text) {
 }
 
 /**
- * One member of a pair on one line: its lines trimmed, the empty ones
- * dropped, the rest joined with one space. Text within a line stays.
+ * Summary: The function shall trim the lines of a member, drop the empty ones and join the rest with one space, leaving text within a line as it is.
  * @purity pure
  * @param {string} member - trimmed
  * @returns {string}
@@ -80,15 +69,7 @@ function oneLineMember(member) {
 }
 
 /**
- * Fold one level (NE-22): of the pairs whose brackets are on different
- * lines, those of the greatest depth >= 1 (never the root) are each put on
- * one line. Only the text from each such pair's open bracket to its close
- * bracket changes: it becomes the open bracket, a space, the members
- * joined with ", ", a space and the close bracket (no member: the open
- * bracket, a space and the close bracket). Each member keeps its text; a
- * member over several lines has its lines trimmed, empty ones dropped,
- * and joined with one space. Everything outside those pairs stays as it
- * is, white space at line ends included.
+ * Summary: The function shall put each pair of the greatest depth >= 1 (never the root) whose brackets are on different lines on one line, as the open bracket, a space, the members joined with ", ", a space and the close bracket, and leave everything outside those pairs as it is.
  * @purity pure
  * @param {string} text - LF text
  * @returns {{text: string, changed: boolean, error?: undefined}|{error: "invalid", text?: undefined, changed?: undefined}}
@@ -99,7 +80,7 @@ export function foldJsonOnce(text) {
   if (spread.length === 0) return { text, changed: false };
   let deepest = 0;
   for (const p of spread) if (p.depth > deepest) deepest = p.depth;
-  // pairs of one depth never nest, so they do not overlap
+  // Why: Pairs of one depth never nest, so they do not overlap.
   const chosen = spread.filter((p) => p.depth === deepest).sort((a, b) => a.open - b.open);
 
   const parts = [];
@@ -117,8 +98,7 @@ export function foldJsonOnce(text) {
 }
 
 /**
- * The top-level members between the brackets of a pair, split at commas
- * outside nested pairs and strings, each trimmed (the pair is not empty).
+ * Summary: The function shall return the members between the brackets of a non-empty pair, split at commas outside nested pairs and strings, each trimmed.
  * @purity pure
  * @param {string} text
  * @param {number} open - the index of the open bracket
@@ -144,7 +124,6 @@ function pairMembers(text, open, close) {
 }
 
 /**
- * True when only white space is between the brackets of a pair.
  * @purity pure
  * @param {string} text
  * @param {number} open
@@ -158,7 +137,6 @@ function isEmptyPair(text, open, close) {
 }
 
 /**
- * The spaces and tabs at the start of the line holding offset.
  * @purity pure
  * @param {string} text
  * @param {number} offset
@@ -172,12 +150,7 @@ function lineIndentAt(text, offset) {
 }
 
 /**
- * Unfold one level (NE-22): of the pairs with both brackets on one line and
- * at least one member, those of the smallest depth (the root included) are
- * each spread out. The open bracket stays and ends its line; each member
- * goes on its own line at the line's indent plus unit, with its ","; the
- * close bracket goes on its own line at the line's indent, followed by what
- * followed it. Several pairs (even on one line) go in one call.
+ * Summary: The function shall spread out each pair of the smallest depth (the root included; several pairs, even on one line, go in one call) with both brackets on one line and at least one member, the open bracket ending its line, each member on its own line at the indent plus unit with its ",", and the close bracket on its own line at the indent.
  * @purity pure
  * @param {string} text - LF text
  * @param {string} unit - the indent unit, e.g. "  "

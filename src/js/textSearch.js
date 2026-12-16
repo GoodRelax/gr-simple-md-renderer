@@ -1,10 +1,7 @@
-// Search and replace in a text (owner ruling 2026-10-25): a plain search or
-// a JavaScript regular expression, ^ and $ at each line. Pure module: it
-// imports nothing and reads no global state.
+// Why: Owner ruling 2026-10-25 wants a plain search or a JavaScript regular expression with ^ and $ at each line.
 
 /**
- * The pattern for a query; null for an empty query. Throws a SyntaxError
- * for an invalid regular expression.
+ * Summary: The function shall return null for an empty query and throw a SyntaxError for an invalid regular expression.
  * @purity pure
  * @param {string} query
  * @param {{isRegex: boolean, matchCase: boolean}} options
@@ -17,8 +14,7 @@ export function searchPattern(query, { isRegex, matchCase }) {
 }
 
 /**
- * The matches of pattern in text, in order, at most limit of them. An
- * empty match counts (e.g. ^ at each line) and the search moves on by one.
+ * Summary: The function shall return at most limit matches in order, counting an empty match (e.g. ^ at each line) and moving on by one.
  * @purity pure
  * @param {string} text
  * @param {RegExp} pattern - global
@@ -37,9 +33,7 @@ export function findMatches(text, pattern, limit) {
 }
 
 /**
- * Where needle occurs in hay, in order, not overlapping: the one walk of
- * both the count of the n-th place (countOccurrences) and the search of the
- * rendered text (DocumentSearch), so the two agree.
+ * Why: One walk serves both the count of the n-th place (countOccurrences) and the search of the rendered text (DocumentSearch), so the two agree.
  * @purity pure
  * @param {string} hay
  * @param {string} needle - not empty
@@ -50,8 +44,6 @@ export function* occurrences(hay, needle) {
 }
 
 /**
- * How many times needle occurs (not overlapping) in hay; 0 for an empty
- * needle.
  * @purity pure
  * @param {string} hay
  * @param {string} needle
@@ -65,11 +57,8 @@ export function countOccurrences(hay, needle) {
 }
 
 /**
- * The text with one match replaced. A plain search takes the template as
- * it is (no $ forms); a regular expression's template is expanded by the
- * browser's String.prototype.replace ($$, $&, $`, $', $1 to $99, $<name>,
- * each as it reads them), on the same expression at the match: sticky,
- * from its index, so ^, $ and look-behinds see the text around it.
+ * Summary: The function shall take the template as it is for a plain search and expand it by String.prototype.replace for a regular expression.
+ * Why: The expansion runs on the same expression sticky from the match index, so ^, $ and look-behinds see the text around it.
  * @purity pure
  * @param {string} text
  * @param {RegExpExecArray} match
@@ -86,9 +75,7 @@ export function replaceOne(text, match, pattern, template, isRegex) {
 }
 
 /**
- * The text with every match replaced, and how many (as findMatches counts
- * them, with no limit). A regular expression's template is expanded by
- * String.prototype.replace, a plain one is taken as it is.
+ * Summary: A regular expression's template is expanded by String.prototype.replace, a plain one is taken as it is.
  * @purity pure
  * @param {string} text
  * @param {RegExp} pattern - global

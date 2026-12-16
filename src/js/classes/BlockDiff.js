@@ -1,14 +1,10 @@
 /**
- * Matches two block lists by their source text (spec 5.14.2, INV-42).
- * Stateless: one static, pure function.
+ * Spec: 5.14.2, INV-42.
  */
 export default class BlockDiff {
   /**
-   * Pair old and new blocks whose raw text is equal, keeping order.
-   * (1) Equal blocks at the start and (2) at the end are matched in linear
-   * time. (3) The middle range (k old x m new blocks) is matched by LCS only
-   * when k * m <= maxCells; otherwise its blocks are all treated as new.
-   * Only `raw` is compared (a different separatorAfter does not matter).
+   * Summary: The function shall pair old and new blocks whose raw text is equal, in order, matching the equal head and tail linearly and the middle range by LCS only when k * m <= maxCells (otherwise all its blocks count as new).
+   * Why: Only `raw` is compared, so a different separatorAfter does not matter.
    * @purity pure
    * @param {ReadonlyArray<{raw: string}>} oldBlocks
    * @param {ReadonlyArray<{raw: string}>} newBlocks
@@ -44,7 +40,6 @@ export default class BlockDiff {
   }
 
   /**
-   * LCS of the ranges [o0, o1) and [n0, n1) by raw text.
    * @purity pure
    * @param {ReadonlyArray<{raw: string}>} oldBlocks
    * @param {ReadonlyArray<{raw: string}>} newBlocks
@@ -58,7 +53,7 @@ export default class BlockDiff {
     const k = o1 - o0;
     const m = n1 - n0;
     const width = m + 1;
-    // table[i * width + j] = LCS length of old[o0 + i ..) and new[n0 + j ..)
+    // Summary: table[i * width + j] holds the LCS length of old[o0 + i ..) and new[n0 + j ..).
     const table = new Uint32Array((k + 1) * width);
     for (let i = k - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {

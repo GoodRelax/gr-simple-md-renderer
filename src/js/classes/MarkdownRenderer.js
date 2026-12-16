@@ -5,14 +5,9 @@ import { APP_ID_PREFIX } from "../libraryNames.js";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
 import { errorNameForLog } from "../textTransforms.js";
 
-// DOMPurify defaults, plus the MathML wrappers KaTeX emits:
-// <semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>.
-// Without them DOMPurify unwraps <annotation> and leaves the raw TeX as stray
-// text inside <math>, which screen readers then read aloud. <annotation> holds
-// text only; <annotation-xml> (the HTML integration point) stays forbidden.
-// <style> is forbidden: a stylesheet in the document could fetch remote
-// resources (@import, url()) and restyle the whole app, including the
-// external image placeholders. GitHub drops it too. Frozen to the lists.
+// Why: Without the MathML wrappers KaTeX emits (<semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>), DOMPurify unwraps <annotation> and leaves the raw TeX as stray text inside <math>, which screen readers then read aloud.
+// Why: <annotation> holds text only, and <annotation-xml> (the HTML integration point) stays forbidden.
+// Why: <style> is forbidden because a stylesheet in the document could fetch remote resources (@import, url()) and restyle the whole app, including the external image placeholders; GitHub drops it too.
 export const PURIFY_CONFIG = Object.freeze({
   ADD_TAGS: Object.freeze(["semantics", "annotation"]),
   ADD_ATTR: Object.freeze(["encoding"]),
@@ -22,11 +17,8 @@ export const PURIFY_CONFIG = Object.freeze({
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
 
-// No hidden character marks inside these (INV-101 (4), spec 5.21.4): the
-// source of a diagram (Mermaid, PlantUML) and what is drawn from it, and
-// math (KaTeX, or its source waiting for KaTeX). Their characters count in
-// the toast only. Nor in the placeholder of an image from another site: its
-// text is made from the image's alt, an attribute.
+// Spec: INV-101 (4), 5.21.4.
+// Why: The source of a diagram (Mermaid, PlantUML) and what is drawn from it, and math (KaTeX, or its source waiting for KaTeX), carry no hidden character marks; their characters count in the toast only. The placeholder of an image from another site carries none either, because its text is made from the image's alt, an attribute.
 const NO_HIDDEN_MARKS =
   "code.language-mermaid, code.language-plantuml, code.language-puml, .mermaid, .plantuml-loading, " +
   ".plantuml-pending, .plantuml-wrapper, .plantuml-error, .katex, .math-pending, svg, .external-image-placeholder";
@@ -36,19 +28,15 @@ const NO_HIDDEN_MARKS =
 /** @typedef {import("./MarkdownBlockModel.js").MarkdownBlock} MarkdownBlock */
 /** @typedef {import("./MarkdownBlockModel.js").BlockLinks} BlockLinks */
 
-// A model's links object -> its number in the HTML cache keys (never reused).
+// Why: A model's links object gets a number that is never reused, so the HTML cache keys stay unique.
 /** @type {WeakMap<object, number>} */
 const LINKS_IDS = new WeakMap();
 let nextLinksId = 1;
 
 /**
- * The number of a model's reference link definitions, given on first sight;
- * part of the HTML cache key, so a changed definition re-renders the blocks
- * (INV-42). links is always MarkdownBlockModel.links: it never changes
- * (freezeLinks) and stays the same object while the definitions do
- * (sameLinks), so the number stands for them. Every block carries it in its
- * key: a whole definition there costs memory of blocks x definition length
- * (spec 5.14.3).
+ * Spec: INV-42, 5.14.3.
+ * Why: The number is part of the HTML cache key, so a changed definition re-renders the blocks.
+ * Why: links is always MarkdownBlockModel.links: it never changes (freezeLinks) and stays the same object while the definitions do (sameLinks), so the number stands for them; a whole definition in every block key would cost memory of blocks x definition length.
  * @purity non-pure
  * @param {BlockLinks} [links] - MarkdownBlockModel.links; none means no definitions
  * @returns {string}
@@ -86,61 +74,54 @@ export default class MarkdownRenderer {
     this.hljs = hljs;
     this.math = math;
     /** @type {Set<string>} */
-    this._missing = new Set(); // libraries a render needed and did not have (INV-81)
-    // HTML with a formula shown pending (until KaTeX runs, INV-81 (3)): the
-    // cache entries and the wrappers to make again then, chosen by these
-    // sets, not by the text (a document may write the same class)
+    this._missing = new Set(); // Spec: INV-81.
+    // Spec: INV-81 (3).
+    // Why: Math pending HTML is chosen by these sets, not by the text, because a document may write the same class.
     /** @type {Set<string>} */
-    this._mathPendingHtml = new Set(); // the HTML strings
+    this._mathPendingHtml = new Set();
     /** @type {Set<number>} */
-    this._mathPendingWritten = new Set(); // block ids written in place with one
-    this._mathCountAtWrite = 0; // math.pendingCount() at the last markWrittenInPlace
-    this._mathCountSeen = 0; // math.pendingCount() at the last takeMissingLibraries
-    // Private DOMPurify instance: mermaid sanitizes its labels with the same
-    // bundled DOMPurify, and our hook must not change what mermaid sees.
+    this._mathPendingWritten = new Set();
+    this._mathCountAtWrite = 0; // Summary: math.pendingCount() at the last markWrittenInPlace.
+    this._mathCountSeen = 0; // Summary: math.pendingCount() at the last takeMissingLibraries.
+    // Why: A private DOMPurify instance keeps our hook from changing what mermaid sees, because mermaid sanitizes its labels with the same bundled DOMPurify.
     this.purify = purify(window);
-    // Set once: a config passed per call is cloned and parsed again on every
-    // call (DOMPurify), which for the ~15,000 blocks of a 1 MB document cost
-    // more than the sanitizing itself. The rules are the same.
+    // Why: The configuration is set once, because a config passed per call is cloned and parsed again on every call (DOMPurify), which for the ~15,000 blocks of a 1 MB document cost more than the sanitizing itself.
     this.purify.setConfig(/** @type {import("dompurify").Config} */ (PURIFY_CONFIG));
     this.imageGate = imageGate;
     /** @purity non-pure */
     this.purify.addHook("afterSanitizeAttributes", (/** @type {Element} */ node) => {
-      // the app keeps these ids for itself (INV-81 (5)): a document's own
-      // id like a library's data block id is dropped
-      // (the attribute is read: a form's "id" property may be a field of it)
+      // Spec: INV-81 (5).
+      // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped; the attribute is read because a form's "id" property may be a field of it.
       if (node.getAttribute?.("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
       this.imageGate.neutralize(node); // Spec: INV-19.
     });
-    // Block rendering state. Wrappers are known by reference only (Q1): a
-    // user-written class="md-block" or data-block-id is never trusted.
+    // Why: Wrappers are known by reference only (Q1), because a user-written class="md-block" or data-block-id must never be trusted.
     /** @type {Map<string, string>} */
-    this._htmlCache = new Map(); // key: raw + links signature -> sanitized HTML
+    this._htmlCache = new Map(); // Summary: Key: raw + links signature, value: sanitized HTML.
     /** @type {Map<number, HTMLElement>} */
-    this._wrapperById = new Map(); // block id -> wrapper element
+    this._wrapperById = new Map();
     /** @type {Map<number, string>} */
-    this._htmlById = new Map(); // block id -> HTML shown in that wrapper
+    this._htmlById = new Map();
     /** @type {WeakMap<Element, number>} */
-    this._idByWrapper = new WeakMap(); // wrapper element -> block id
+    this._idByWrapper = new WeakMap();
     /** @type {Set<number>} */
-    this._staleIds = new Set(); // kept wrappers that show older HTML (Q-d1)
+    this._staleIds = new Set(); // Summary: Kept wrappers that show older HTML (Q-d1).
     /** @type {Map<number, HTMLElement>} */
-    this._tabById = new Map(); // table block id -> its "Markdown" tab (INV-29 (b))
+    this._tabById = new Map(); // Spec: INV-29 (b).
     /** @type {Map<number, string>} */
-    this._writtenKeys = new Map(); // held block id -> raw + links written in place (INV-47)
+    this._writtenKeys = new Map(); // Spec: INV-47.
     /** @type {WeakSet<Element>} */
-    this._tabs = new WeakSet(); // the tabs this renderer made
+    this._tabs = new WeakSet();
     /** @type {HTMLElement|null} */
     this._emptyBlock = null;
     /** @type {{element: HTMLElement, afterBlockId: number|null}|null} */
-    this._gap = null; // { element, afterBlockId }: the open gap editor's wrapper (INV-73)
+    this._gap = null; // Spec: INV-73.
     /** @type {ReadonlyArray<HTMLElement>|null} */
-    this._blockElements = null; // the wrappers in order, made again after the order changes
-    this._bodyStartsWithBom = false; // the shown body starts with U+FEFF (not a hidden character there, 5.21.1)
+    this._blockElements = null; // Summary: The wrappers in order, made again after the order changes.
+    this._bodyStartsWithBom = false; // Summary: The shown body starts with U+FEFF, which is not a hidden character there (5.21.1).
   }
 
   /**
-   * Forget external image consent (Clear, or a new document was loaded).
    * @purity non-pure
    */
   resetExternalImageConsent() {
@@ -156,14 +137,11 @@ export default class MarkdownRenderer {
     this.imageGate.setReloadMark(mark);
   }
 
-  // ---- HTML generation (no DOM writes) ----
+  // Section: HTML generation (no DOM writes)
 
   /**
-   * Top-level tokens of a body, with the same marked setup as rendering:
-   * block tokens only. The block model needs the block boundaries and the
-   * link definitions (INV-41); each block's HTML comes from a full lexing of
-   * that block (blockHtml), so the inline pass here was wasted work (about
-   * two thirds of the lexing of a commit on a 1 MB document).
+   * Spec: INV-41.
+   * Why: Block tokens only: each block's HTML comes from a full lexing of that block (blockHtml), so the inline pass here was wasted work (about two thirds of the lexing of a commit on a 1 MB document).
    * @purity semi-pure-immutable
    * @param {string} src
    * @returns {import("marked").TokensList} tokens, with tokens.links
@@ -175,8 +153,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Inline tokens of one inline range (INV-67 (7)), with the reference
-   * definitions of the document (links).
+   * Spec: INV-67 (7).
    * @purity semi-pure-immutable
    * @param {string} src
    * @param {BlockLinks} [links] - MarkdownBlockModel.links
@@ -189,7 +166,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Block and inline tokens of one block's text (INV-71 (6)).
+   * Spec: INV-71 (6).
    * @purity semi-pure-immutable
    * @param {string} src
    * @returns {import("marked").TokensList}
@@ -199,7 +176,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * marked.walkTokens over tokens (INV-71 (6)).
+   * Spec: INV-71 (6).
    * @purity semi-pure-immutable
    * @param {import("marked").Token[]|import("marked").TokensList} tokens
    * @param {(token: import("marked").Token) => void} fn
@@ -209,10 +186,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Sanitized HTML of a whole document (marked.parse + private DOMPurify).
-   * A parse error becomes an escaped error message (the caller logs it).
-   * Generation only: it writes nothing to the page (F-A1). The DOMPurify hook
-   * changes only the nodes of the fragment being sanitized.
+   * Summary: The method shall turn a parse error into an escaped error message (the caller logs it).
+   * Why: Generation only: it writes nothing to the page (F-A1), and the DOMPurify hook changes only the nodes of the fragment being sanitized.
    * @purity semi-pure-immutable
    * @param {string} markdownText
    * @returns {{html: string, error: Error|null}}
@@ -226,8 +201,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Sanitized HTML of one block. Reference links resolve against the whole
-   * document's definitions (links), as in a whole-document parse.
+   * Why: Reference links resolve against the whole document's definitions (links), as in a whole-document parse.
    * @purity semi-pure-immutable
    * @param {string} raw
    * @param {BlockLinks} [links] - MarkdownBlockModel.links
@@ -247,11 +221,9 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Sanitized HTML of one table cell's text (INV-62, INV-47): an escaped
-   * pipe is a pipe, as marked's tables read a cell; the inline tokens use
-   * the same marked setup (KaTeX included) and the document's reference
-   * definitions, and the same private DOMPurify with its hook. Generation
-   * only: the caller writes it and then runs the image gate on it.
+   * Spec: INV-62, INV-47.
+   * Summary: The method shall return the sanitized HTML of one table cell's text, in which an escaped pipe is a pipe, as marked's tables read a cell.
+   * Why: The inline tokens use the same marked setup (KaTeX included), the document's reference definitions and the same private DOMPurify with its hook, so a cell renders as in the document; the caller writes the HTML and then runs the image gate on it.
    * @purity semi-pure-immutable
    * @param {string} cellRaw
    * @param {BlockLinks} [links] - MarkdownBlockModel.links
@@ -280,10 +252,9 @@ export default class MarkdownRenderer {
     return `<pre style="color:red;">${escapeHtml(CONFIG.messages.markdown.parseError(String(error?.message)))}</pre>`;
   }
 
-  // ---- DOM writes ----
+  // Section: DOM writes
 
   /**
-   * Whole-document render into the preview (no block wrappers).
    * @purity non-pure
    * @param {string} markdownText
    */
@@ -297,14 +268,14 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Full render by block (spec 5.14.4): one div.md-block per block, each
-   * filled with its own sanitized HTML. The HTML cache starts empty.
+   * Spec: 5.14.4.
+   * Summary: The method shall start with an empty HTML cache and render every block of the model.
    * @purity non-pure
    * @param {import("./MarkdownBlockModel.js").default} model
    */
   renderBlocks(model) {
     this._forgetBlocks();
-    this._bodyStartsWithBom = model.toBody?.().charCodeAt(0) === 0xfeff; // a model made in a test may have no body
+    this._bodyStartsWithBom = model.toBody?.().charCodeAt(0) === 0xfeff; // Why: A model made in a test may have no body, so toBody is called optionally.
     const signature = assignLinksId(model.links);
     const elements = model
       .getBlocks()
@@ -318,12 +289,9 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Partial render (spec 5.14.3 step 6): wrappers are matched by block id;
-   * a block whose HTML did not change keeps its element (and its diagrams,
-   * zoom state and images). Changed and new blocks get new wrappers; removed
-   * blocks leave the DOM. Returns the new wrappers only.
-   * The kept block (an open editor, Q-d1) keeps its wrapper even when its
-   * HTML changed; it stays stale until a later call without keepBlockId.
+   * Spec: 5.14.3 (step 6).
+   * Summary: The method shall match wrappers by block id, keep the element (and its diagrams, zoom state and images) of a block whose HTML did not change, give changed and new blocks new wrappers, remove the wrappers of removed blocks, and return the new wrappers only.
+   * Why: The kept block (an open editor, Q-d1) keeps its wrapper even when its HTML changed, and stays stale until a later call without keepBlockId.
    * @purity non-pure
    * @param {import("./MarkdownBlockModel.js").default} renderedModel - the model now on screen
    * @param {import("./MarkdownBlockModel.js").default} currentModel - the model to show
@@ -331,7 +299,7 @@ export default class MarkdownRenderer {
    * @returns {HTMLElement[]}
    */
   replaceBlocks(renderedModel, currentModel, keepBlockId = null) {
-    void renderedModel; // the wrappers on screen are tracked by id
+    void renderedModel; // Why: renderedModel is unused, because the wrappers on screen are tracked by id.
     this._bodyStartsWithBom = currentModel.toBody?.().charCodeAt(0) === 0xfeff;
     const signature = assignLinksId(currentModel.links);
     /** @type {HTMLElement[]} */
@@ -344,14 +312,14 @@ export default class MarkdownRenderer {
       const written = this._writtenKeys.get(block.id);
       if (el && written !== undefined) {
         if (written === `${block.raw}\u0000${signature}`) {
-          // written in place for this very text (markWrittenInPlace): it is
-          // current, and its HTML is not made (a big table's, INV-51)
+          // Spec: INV-51.
+          // Why: A block written in place for this very text (markWrittenInPlace) is current, so its HTML is not made (a big table's).
           this._staleIds.delete(block.id);
           keep.add(block.id);
           order.push(el);
           continue;
         }
-        // it shows an older text: compared as changed below
+        // Why: It shows an older text, so the comparison below finds it changed.
         this._writtenKeys.delete(block.id);
         this._htmlById.delete(block.id);
       }
@@ -380,7 +348,8 @@ export default class MarkdownRenderer {
     this._pruneCache(currentModel, signature);
 
     if (this._gap) {
-      // the open gap editor stays where it was opened (INV-73)
+      // Spec: INV-73.
+      // Why: The open gap editor stays where it was opened, so it is spliced back into the new order after its block.
       const after = this._gap.afterBlockId === null ? -1 : order.indexOf(/** @type {HTMLElement} */ (this._wrapperById.get(this._gap.afterBlockId)));
       order.splice(after < 0 && this._gap.afterBlockId !== null ? order.length : after + 1, 0, this._gap.element);
     }
@@ -397,11 +366,9 @@ export default class MarkdownRenderer {
     return replaced;
   }
 
-  // ---- Block identity (Q1): by reference, never by attributes ----
+  // Section: Block identity (Q1): by reference, never by attributes
 
   /**
-   * Id of the block whose renderer-created wrapper (a direct child of the
-   * preview) holds the node, or null.
    * @purity semi-pure-mutable
    * @param {Node|null} node
    * @returns {number|null}
@@ -424,10 +391,9 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The wrappers of the blocks on screen, in their order (the gaps between
-   * them, INV-73). The empty block and an open gap editor are not blocks.
-   * The list is kept until the order changes (a render; or the preview was
-   * written by another view): the mouse asks for it on every frame (INV-51).
+   * Spec: INV-73, INV-51.
+   * Summary: The method shall return the wrappers of the blocks on screen, in their order, without the empty block and an open gap editor.
+   * Why: The list is kept until the order changes (a render; or the preview was written by another view), because the mouse asks for it on every frame.
    * @purity semi-pure-mutable
    * @returns {ReadonlyArray<HTMLElement>}
    */
@@ -439,11 +405,9 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Put the wrapper of a gap editor in the gap after a block (null: before
-   * the first block), and keep it there through partial renders until
-   * removeGapEditor(). The block after it is nextBlockId: when the wrapper
-   * of afterBlockId is not drawn yet (a commit just before), it goes before
-   * that one (INV-73).
+   * Spec: INV-73.
+   * Summary: The method shall put the wrapper of a gap editor in the gap after a block (null: before the first block) and keep it there through partial renders until removeGapEditor().
+   * Why: When the wrapper of afterBlockId is not drawn yet (a commit just before), the gap wrapper goes before the wrapper of nextBlockId, so the gap still has a place.
    * @purity non-pure
    * @param {HTMLElement} element
    * @param {number|null} afterBlockId
@@ -460,7 +424,6 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The gap editor closed: its wrapper leaves the preview.
    * @purity non-pure
    */
   removeGapEditor() {
@@ -469,9 +432,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The empty block shown for an empty document (INV-49), or null. Only the
-   * element this renderer created counts (a user-written .md-block-empty
-   * does not).
+   * Spec: INV-49.
+   * Why: Only the element this renderer created counts, because a user-written .md-block-empty is not the empty block.
    * @purity semi-pure-mutable
    * @returns {HTMLElement|null}
    */
@@ -480,8 +442,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The table element this renderer made for a table block (a direct child
-   * of its wrapper; INV-29, INV-62), or null.
+   * Spec: INV-29, INV-62.
    * @purity semi-pure-mutable
    * @param {number} blockId
    * @returns {HTMLTableElement|null}
@@ -494,8 +455,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The node is (inside) a table tab this renderer made, by reference: a
-   * user-written class="grsmd-table-tab" is not one (INV-29 (b)).
+   * Spec: INV-29 (b).
+   * Why: The tab is found by reference, because a user-written class="grsmd-table-tab" must not count as one.
    * @purity semi-pure-mutable
    * @param {Node|null} node
    * @returns {boolean}
@@ -506,8 +467,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The external image gate on HTML the caller has just written (a held
-   * table's cell or table element; INV-47, INV-43).
+   * Spec: INV-47, INV-43.
    * @purity non-pure
    * @param {HTMLElement} root
    */
@@ -516,9 +476,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Mark the hidden characters in HTML the caller has just written (a held
-   * table's cell or table element, a cell closed unchanged; INV-101 (4)).
-   * Not for an open cell: it shows the INV-70 marks only.
+   * Spec: INV-101 (4).
+   * Why: An open cell shows the INV-70 marks only.
    * @purity non-pure
    * @param {HTMLElement} root
    */
@@ -528,8 +487,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Take the hidden character marks out of root (a cell about to open for
-   * editing: its text and HTML are read without them, INV-63).
+   * Spec: INV-63.
+   * Why: A cell about to open for editing has its text and HTML read without the marks.
    * @purity non-pure
    * @param {HTMLElement} root
    */
@@ -538,18 +497,14 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * A held block was written in place to show the model's block (INV-47
-   * exception): partial renders take its wrapper as showing that block for
-   * as long as its text and the link definitions stay the same, so it is
-   * not drawn again when it is released. Only the text is recorded: the
-   * block's HTML is not made for it (a big table's, INV-51); when the text
-   * changes later, the block is drawn as changed.
+   * Spec: INV-47, INV-51.
+   * Why: Partial renders take the wrapper as showing the block for as long as its text and the link definitions stay the same, so it is not drawn again when it is released; only the text is recorded, because the block's HTML is not made for it (a big table's), and when the text changes later the block is drawn as changed.
    * @purity non-pure
    * @param {{id: number, raw: string}} block
    * @param {BlockLinks} links - MarkdownBlockModel.links
    */
   markWrittenInPlace(block, links) {
-    // a formula drawn pending since the last mark is in what was written
+    // Why: A formula drawn pending since the last mark is in what was written.
     const count = this.math?.pendingCount() ?? 0;
     if (count > this._mathCountAtWrite) this._mathPendingWritten.add(block.id);
     this._mathCountAtWrite = count;
@@ -559,8 +514,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * One block's sanitized HTML through the cache (a table drawn again in
-   * place after a table operation, INV-65).
+   * Spec: INV-65.
    * @purity non-pure
    * @param {{raw: string}} block
    * @param {BlockLinks} links - MarkdownBlockModel.links
@@ -571,7 +525,6 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * A kept block whose wrapper shows older HTML (Q-d1).
    * @purity semi-pure-mutable
    * @param {number} blockId
    * @returns {boolean}
@@ -580,11 +533,10 @@ export default class MarkdownRenderer {
     return this._staleIds.has(blockId);
   }
 
-  // ---- Libraries that run on demand (INV-81) ----
+  // Section: Libraries that run on demand (INV-81)
 
   /**
-   * A library has run: "hljs" colors the code from now on, "katex" draws the
-   * math (the HTML that shows a formula pending is made again).
+   * Summary: The method shall color the code from now on for "hljs" and draw the math for "katex" (the HTML that shows a formula pending is made again).
    * @purity non-pure
    * @param {string} name
    * @param {import("../libraryNames.js").Library|null} library
@@ -593,7 +545,7 @@ export default class MarkdownRenderer {
     if (name === "hljs") this.hljs = /** @type {HljsApi} */ (library);
     if (name !== "katex" || !this.math) return;
     this.math.useKatex(/** @type {import("../lazyMath.js").KatexLike} */ (library));
-    // the HTML that shows a formula pending is made again (spec 5.17.3)
+    // Spec: 5.17.3.
     for (const [key, html] of [...this._htmlCache]) {
       if (this._mathPendingHtml.has(html)) this._htmlCache.delete(key);
     }
@@ -609,7 +561,6 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The libraries the renders since the last call needed and did not have.
    * @purity non-pure
    * @returns {string[]}
    */
@@ -623,8 +574,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Whether HTML that shows a formula waiting for KaTeX is kept (the
-   * preview, the cache or a block written in place): spec 11-g isShownWithout.
+   * Spec: 11-g.
+   * Summary: The method shall tell whether HTML that shows a formula waiting for KaTeX is kept (the preview, the cache or a block written in place), as isShownWithout asks.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -633,8 +584,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Whether the preview shows code drawn before highlight.js had run
-   * (spec 11-g isShownWithout).
+   * Spec: 11-g.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -644,7 +594,6 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Color the code blocks drawn before highlight.js had run.
    * @purity non-pure
    */
   highlightPending() {
@@ -658,7 +607,7 @@ export default class MarkdownRenderer {
     }
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
    * @purity non-pure
@@ -682,7 +631,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Drop cache keys that the current model does not use (spec 5.14.3).
+   * Spec: 5.14.3.
    * @purity non-pure
    * @param {import("./MarkdownBlockModel.js").default} model
    * @param {string} signature
@@ -700,7 +649,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The wrapper is built in code; only its content is sanitized HTML.
+   * Why: The wrapper is built in code and only its content is sanitized HTML, so a document cannot write a wrapper.
    * @purity non-pure
    * @param {MarkdownBlock} block
    * @param {string} html
@@ -728,15 +677,14 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The "Markdown" tab of a table block (7.1): it opens the table's source
-   * (INV-29 (b)). Made in code and known by reference; the class is for the
-   * look only. It is shown in edit mode only (style.css).
+   * Spec: INV-29 (b).
+   * Why: The "Markdown" tab (7.1) is made in code and known by reference, and the class is for the look only; it is shown in edit mode only (style.css).
    * @purity non-pure
    * @param {HTMLElement} wrapper
    * @param {number} blockId
    */
   _addTableTab(wrapper, blockId) {
-    wrapper.classList.add("md-block-table"); // positions the tab (style.css)
+    wrapper.classList.add("md-block-table"); // Why: The class md-block-table positions the tab in style.css, so the wrapper needs it.
     const tab = document.createElement("span");
     tab.className = "grsmd-table-tab";
     tab.textContent = CONFIG.messages.edit.tableTab;
@@ -747,8 +695,8 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * "link" for a reference definition, "html" for HTML that shows nothing
-   * (only whitespace or comments after sanitizing), null otherwise (INV-41).
+   * Spec: INV-41.
+   * Summary: The method shall return "link" for a reference definition, "html" for HTML that shows nothing (only whitespace or comments after sanitizing), and null otherwise.
    * @purity pure
    * @param {{type: string}} block
    * @param {string} html
@@ -761,7 +709,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * The single empty block shown for an empty document (INV-49).
+   * Spec: INV-49.
    * @purity non-pure
    */
   _createEmptyBlock() {
@@ -785,7 +733,6 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Forget all block state (whole-document render, or a new full render).
    * @purity non-pure
    */
   _forgetBlocks() {
@@ -804,8 +751,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Put the elements in this order as the preview's children, moving only
-   * the ones that are out of place (kept wrappers are not re-inserted).
+   * Why: Kept wrappers are not re-inserted, so only the ones that are out of place move.
    * @purity non-pure
    * @param {HTMLElement[]} elements
    */
@@ -826,7 +772,6 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * External image gate and syntax highlighting for newly inserted HTML.
    * @purity non-pure
    * @param {HTMLElement} root
    */
@@ -835,7 +780,7 @@ export default class MarkdownRenderer {
     try {
       const blocks = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(HIGHLIGHT_SELECTOR));
       if (!this.hljs) {
-        // colored when highlight.js has run (highlightPending, INV-81)
+        // Spec: INV-81.
         if (blocks.length > 0) this._missing.add("hljs");
       } else {
         /** @purity non-pure */
@@ -844,16 +789,13 @@ export default class MarkdownRenderer {
     } catch (hljsError) {
       console.error("Syntax highlighting error:", errorNameForLog(hljsError));
     }
-    this.markHiddenChars(root); // INV-101 (4): after the colors, which write the code again
+    this.markHiddenChars(root); // Why: The colors write the code again, so the INV-101 (4) marks run after them.
   }
 
   /**
-   * Highlight one code block (5.8.1). A block longer than
-   * CONFIG.rendering.highlightMaxChars stays plain text: highlight.js has
-   * language patterns that are quadratic in a long block. A block without
-   * a language takes the one detected from its first highlightDetectChars
-   * characters (detection runs every language over the text), and the whole
-   * block is highlighted in it.
+   * Spec: 5.8.1.
+   * Why: A block longer than CONFIG.rendering.highlightMaxChars stays plain text, because highlight.js has language patterns that are quadratic in a long block.
+   * Why: A block without a language takes the one detected from its first highlightDetectChars characters (detection runs every language over the text), and the whole block is highlighted in it.
    * @purity non-pure
    * @param {HTMLElement} block - a code element
    */
@@ -861,26 +803,22 @@ export default class MarkdownRenderer {
     const { highlightDetectChars, highlightMaxChars } = CONFIG.rendering;
     const text = block.textContent;
     if (text.length > highlightMaxChars) {
-      block.classList.add("hljs"); // the code color of a highlighted block, no tokens
+      block.classList.add("hljs"); // Why: The hljs class gives the code color of a highlighted block, so an over-long block gets that color with no tokens.
       return;
     }
     if (!this._hasLanguage(block)) {
       const detected = /** @type {HljsApi} */ (this.hljs).highlightAuto(text.slice(0, highlightDetectChars)).language;
       block.classList.add(`language-${detected || "plaintext"}`);
     }
-    // the code is written again from its text: the marks of code drawn
-    // before highlight.js had run go first (no element in it), and come back
+    // Why: The code is written again from its text, so the marks of code drawn before highlight.js had run go first (no element in it), and come back afterwards.
     unmarkHiddenChars(block);
     /** @type {HljsApi} */ (this.hljs).highlightElement(block);
     this.markHiddenChars(block);
   }
 
   /**
-   * Whether highlight.js takes the block's language (or no-highlight) from
-   * its classes or its pre's, as highlightElement reads them: language-* /
-   * lang-* (the same pattern as its languageDetectRe, so "language--" of a
-   * fence whose info string is "-" is no language), or a class that names
-   * a language.
+   * Summary: The method shall tell whether highlight.js takes the block's language (or no-highlight) from its classes or its pre's, as highlightElement reads them.
+   * Why: language-* / lang-* uses the same pattern as its languageDetectRe, so "language--" of a fence whose info string is "-" is no language.
    * @purity semi-pure-mutable
    * @param {HTMLElement} block
    * @returns {boolean}

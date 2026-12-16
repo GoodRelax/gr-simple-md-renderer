@@ -10,8 +10,6 @@ import { errorNameForLog } from "../textTransforms.js";
 const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
 
 /**
- * Whether a diagram (its source in a theme) is among those that wait for
- * [Render] (keepRender, made by heldForRender()).
  * @purity pure
  * @param {Map<string, Set<string>>|null} keepRender - theme -> sources
  * @param {string} code
@@ -24,11 +22,9 @@ function isKeptForRender(keepRender, code, theme) {
 
 export default class PlantUMLRenderer extends DiagramRenderer {
   /**
-   * PlantUML is drawn only after the four libraries are settled (spec 11-g
-   * answering and settled, INV-81 (3), owner ruling AQ7): the encoder is then
-   * ready or failed, never awaited. Before that (loading), hold() shows
-   * "Loading diagram..." and runWaiting() deals with those boxes once, in
-   * answering (its one dialog comes before the page is settled).
+   * Spec: 11-g, INV-81 (3).
+   * Why: Owner ruling AQ7: the encoder is then ready or failed, never awaited.
+   * Summary: Before that (loading), hold() shows "Loading diagram..." and runWaiting() deals with those boxes once, in answering (its one dialog comes before the page is settled).
    * @param {HTMLElement} preview
    * @param {PlantUmlEncoder|null} plantumlEncoder - null until the encoder has run (useLibrary)
    * @purity non-pure
@@ -37,27 +33,21 @@ export default class PlantUMLRenderer extends DiagramRenderer {
     super();
     this.preview = preview;
     this.encoder = plantumlEncoder;
-    // Placeholders created here -> { code, theme }. A user-written
-    // .plantuml-pending element is not in this map and never sends (INV-23).
+    // Spec: INV-23.
+    // Why: Only the placeholders created here ({ code, theme }) are in this map, so a
+    // user-written .plantuml-pending element is never taken for one and never sends.
     /** @type {WeakMap<Element, PendingEntry>} */
     this._pending = new WeakMap();
-    // Loading boxes made by hold() -> { code, theme, later: "consent" | "render" }.
-    // A user-written .plantuml-loading element is not in this map.
+    // Why: Only the loading boxes made by hold() ({ code, theme, later: "consent" | "render" })
+    // are in this map, so a user-written .plantuml-loading element is not taken for one.
     /** @type {WeakMap<Element, WaitingEntry>} */
     this._waiting = new WeakMap();
   }
 
   /**
-   * Render the PlantUML blocks under root (the whole preview by default);
-   * called after the libraries are settled (11-g runPlantUmlStep: in
-   * answering for a partial render, in settled for any).
-   * mode "consent" (full render): one confirm, then send (INV-02).
-   * mode "placeholder" (partial render after an edit): send nothing and show
-   * a pending box with a [Render] button instead (INV-23).
-   * keepRender: diagrams (heldForRender keys) that wait for [Render] keep
-   * waiting for it in any mode (a KaTeX redraw of a committed block, INV-02).
-   * Without the encoder (it could not run) every block shows the encoding
-   * error, and no dialog is shown.
+   * Spec: INV-02, INV-23, 11-g.
+   * Summary: Mode "consent" (full render) asks one confirm, then sends, and mode "placeholder" (partial render after an edit) sends nothing and shows a pending box with a [Render] button instead, and without the encoder every block shows the encoding error with no dialog.
+   * Why: Diagrams in keepRender keep waiting for [Render] in any mode, because a KaTeX redraw of a committed block must not send them.
    * @param {string} theme
    * @param {ParentNode|ParentNode[]} [root]
    * @param {"consent"|"placeholder"} [mode]
@@ -96,14 +86,9 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Before the held boxes are dealt with (11-g holdPlantUml: loading, and a
-   * "consent" step in answering): each PlantUML block under root shows
-   * "Loading diagram..." (no dialog, nothing sent, not awaited). The box
-   * remembers its source, theme and what comes later: the
-   * dialog ("consent": a full render, or the redraw after KaTeX ran) or a
-   * [Render] box ("placeholder": a partial render, INV-23). A diagram in
-   * keepRender stays a [Render] one (INV-02: the redraw after KaTeX never
-   * turns a committed diagram into one the dialog sends).
+   * Spec: 11-g, INV-23, INV-02.
+   * Summary: Each PlantUML block under root shows "Loading diagram..." (no dialog, nothing sent, not awaited), and the box remembers its source, theme and what comes later: the dialog ("consent") or a [Render] box ("placeholder").
+   * Why: A diagram in keepRender stays a [Render] one, so the redraw after KaTeX never turns a committed diagram into one the dialog sends.
    * @param {string} theme
    * @param {ParentNode|ParentNode[]} [root]
    * @param {"consent"|"placeholder"} [mode]
@@ -123,8 +108,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * The diagrams the held boxes and the [Render] boxes in the preview keep
-   * for [Render]: read before a KaTeX redraw replaces their blocks.
+   * Why: It is read before a KaTeX redraw, because the redraw replaces the blocks of the boxes.
    * @returns {Map<string, Set<string>>} theme -> sources
    * @purity semi-pure-mutable
    */
@@ -151,12 +135,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * The libraries are settled (11-g runWaitingPlantUml, in answering): the
-   * held boxes still in the preview are dealt with once. The "consent" ones
-   * get one dialog: OK sends them, Cancel shows "not sent" (INV-03). The
-   * "render" ones become [Render] boxes (INV-23). Without the encoder, every
-   * box shows the encoding error and no dialog is shown. The boxes are taken,
-   * the dialog asked and the requests started before the first await.
+   * Spec: 11-g, INV-03, INV-23.
+   * Summary: The "consent" boxes get one dialog (OK sends them, Cancel shows "not sent") and the "render" ones become [Render] boxes, and without the encoder every box shows the encoding error with no dialog; the boxes are taken, the dialog asked and the requests started before the first await.
    * @returns {Promise<boolean>} false when no held box was there
    * @purity non-pure
    */
@@ -174,11 +154,9 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Take held boxes out of the wait (the one place for runWaiting() and
-   * turnHeldToRender()). Without the encoder each box shows the encoding
-   * error. Otherwise a "render" box becomes a [Render] box (INV-23), and so
-   * does a "consent" box when consentBoxes is "render"; when it is
-   * "consent", those boxes are left in place and returned, to be asked about.
+   * Spec: INV-23.
+   * Summary: Without the encoder each box shows the encoding error, otherwise a "render" box becomes a [Render] box, and so does a "consent" box when consentBoxes is "render", while with "consent" those boxes are left in place and returned, to be asked about.
+   * Why: runWaiting() and turnHeldToRender() share it, so the rules for the boxes are in one place.
    * @param {HTMLElement[]} boxes - from _waitingBoxes()
    * @param {"consent"|"render"} consentBoxes - what the "consent" boxes wait for now
    * @returns {{box: HTMLElement, code: string, theme: string}[]} the boxes still to be asked about
@@ -198,8 +176,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * The held boxes in the preview (user-written .plantuml-loading elements
-   * are not among them).
+   * Summary: User-written .plantuml-loading elements are not among the held boxes.
    * @returns {HTMLElement[]}
    * @purity semi-pure-mutable
    */
@@ -208,10 +185,9 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * The page is settled and an editor gave its block back (11-g
-   * turnHeldPlantUmlToRender): a held box it had kept aside missed
-   * runWaiting(), so it becomes a [Render] box without a dialog (INV-23).
-   * Without the encoder it shows the encoding error.
+   * Spec: 11-g, INV-23.
+   * Summary: Without the encoder it shows the encoding error.
+   * Why: A held box that an editor had kept aside missed runWaiting(), so it becomes a [Render] box without a dialog.
    * @purity non-pure
    */
   turnHeldToRender() {
@@ -228,9 +204,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Send one diagram whose consent was given, in place of target (a code
-   * block, its <pre> goes too, or a box). The only place that makes the
-   * server's image.
+   * Why: This is the only place that makes the server's image.
+   * Summary: A code block, with its <pre>, or a box is replaced by the diagram.
    * @param {HTMLElement} target
    * @param {string} code
    * @param {string} theme
@@ -267,7 +242,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * The PlantUML consent dialog (CON-04, INV-02).
+   * Spec: CON-04, INV-02.
    * @returns {boolean} true when the user allows sending
    * @purity non-pure
    */
@@ -276,7 +251,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * A pending box for a PlantUML block that was not sent (INV-23).
+   * Spec: INV-23.
    * @param {string} code
    * @param {string} theme
    * @returns {HTMLDivElement}
@@ -297,10 +272,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * [Render] on a pending box: ask with the usual dialog, and send only on OK
-   * (INV-23, INV-02). Cancel keeps the box. The dialog and the image request
-   * start synchronously, inside the click. Without the encoder (it could not
-   * run) the box shows the encoding error, with no dialog.
+   * Spec: INV-23, INV-02.
+   * Summary: The dialog and the image request start synchronously, inside the click; Cancel keeps the box, and without the encoder (it could not run) the box shows the encoding error, with no dialog.
    * @param {HTMLElement} placeholder
    * @param {string} [theme]
    * @returns {Promise<boolean>}

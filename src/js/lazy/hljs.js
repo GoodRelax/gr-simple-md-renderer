@@ -1,4 +1,5 @@
-// On-demand library (INV-81): see mermaid.js. The common languages only (5.8.1).
+// Spec: INV-81, 5.8.1.
+// Why: The common languages only; see mermaid.js for the on-demand pattern.
 import hljs from "highlight.js/lib/common";
 
 globalThis.__grsmdBoot.provide("hljs", hljs);

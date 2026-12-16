@@ -1,5 +1,4 @@
-// The dev server only (vite.config.js, devLibraries): the receiver, and the
-// on-demand libraries provided at once. It runs before main.js.
+// Why: Only the dev server (vite.config.js, devLibraries) runs this file, before main.js, to provide the receiver and the on-demand libraries at once.
 import { installBoot } from "../boot.js";
 import mermaid from "mermaid";
 import hljs from "highlight.js/lib/common";

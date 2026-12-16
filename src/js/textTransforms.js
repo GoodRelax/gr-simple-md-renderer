@@ -1,20 +1,14 @@
-// ========================================
-// Pure text transforms (no DOM, no CONFIG)
-// ========================================
 
-// Leading blank lines, an opening fence of 3+ backticks, the "markdown" tag,
-// optional whitespace, and a newline (spec 5.13 rule 1). Each blank line is
-// white space other than a newline, then the newline: the lines split one
-// way only, so the time is linear in their number. With \s (which holds the
-// newline) in its place, each line doubled the time on a text without the
+// Spec: 5.13.
+// Why: Each blank line is white space other than a newline, then the newline, so the
+// lines split one way only and the time is linear in their number; with \s (which
+// holds the newline) in its place, each line doubled the time on a text without the
 // wrapper (ReDoS).
 const WRAPPER_OPEN_RE = /^(?:[^\S\n]*\n)*(`{3,})markdown\s*\n/i;
 
 /**
- * Split an AI-style `markdown` wrapper off a document (spec 5.13).
- * The input is LF text. The wrapper is removed only when both the opening
- * fence and a closing fence with the same number of backticks are present.
- * Nothing is trimmed: prefix + body + suffix always equals the input.
+ * Spec: 5.13.
+ * Summary: The function shall remove the wrapper only when both the opening fence and a closing fence with the same number of backticks are present, and trim nothing, so prefix + body + suffix always equals the input.
  * @purity pure
  * @param {string} text - LF-normalized text
  * @returns {{prefix: string, body: string, suffix: string}}
@@ -25,13 +19,13 @@ export function splitMarkdownWrapper(text) {
   if (!open) return unchanged;
 
   const fence = open[1];
-  // A newline, exactly the same number of backticks, then only whitespace (rule 2).
+  // Spec: 5.13.
   const close = new RegExp("\\n`{" + fence.length + "}\\s*$").exec(text);
   if (!close) return unchanged;
 
   const prefix = open[0];
   const suffix = close[0];
-  // The two fences must not share characters (rule 4, e.g. an empty wrapper).
+  // Why: The two fences must not share characters, as in an empty wrapper.
   if (prefix.length > close.index) return unchanged;
 
   return {
@@ -42,8 +36,8 @@ export function splitMarkdownWrapper(text) {
 }
 
 /**
- * Line ending to save with (INV-44): the majority of CRLF and LF, where the LF
- * of a CRLF is not counted as LF. A tie, no newline, or a file of lone CRs is LF.
+ * Spec: INV-44.
+ * Summary: The function shall return the majority of CRLF and LF, not counting the LF of a CRLF as LF, and LF for a tie, no newline, or a file of lone CRs.
  * @purity pure
  * @param {string} text - decoded file text, before normalization
  * @returns {"\n"|"\r\n"}
@@ -55,7 +49,7 @@ export function detectLineEnding(text) {
 }
 
 /**
- * Turn CRLF and lone CR into LF (INV-44).
+ * Spec: INV-44.
  * @purity pure
  * @param {string} text
  * @returns {string}
@@ -65,7 +59,6 @@ export function normalizeLineEndings(text) {
 }
 
 /**
- * Turn the LF of LF-normalized text into the given line ending (save path).
  * @purity pure
  * @param {string} lfText
  * @param {"\n"|"\r\n"} lineEnding
@@ -76,11 +69,9 @@ export function convertLineEndings(lfText, lineEnding) {
 }
 
 /**
- * The length of the run of chars at the end of text, counted from the end:
- * linear in the run. In place of a pattern like /[ \t]+$/ or /\n*$/, which
- * reads a long run that is not at the end again from every start in it
- * (quadratic, ReDoS), and of a lookbehind, which Safari before 16.4 cannot
- * parse (P-05).
+ * Why: Counting from the end is linear in the run, where a pattern like /[ \t]+$/ or /\n*$/
+ * reads a long run that is not at the end again from every start in it (quadratic, ReDoS),
+ * and a lookbehind cannot be parsed by Safari before 16.4 (P-05).
  * @purity pure
  * @param {string} text
  * @param {string} chars - the characters of the run, e.g. " \t"
@@ -93,7 +84,6 @@ export function trailingRunLength(text, chars) {
 }
 
 /**
- * text without the run of chars at its end (trailingRunLength).
  * @purity pure
  * @param {string} text
  * @param {string} chars
@@ -104,7 +94,6 @@ export function trimTrailingRun(text, chars) {
 }
 
 /**
- * The run of chars at the end of text (trailingRunLength); "" when none.
  * @purity pure
  * @param {string} text
  * @param {string} chars
@@ -115,7 +104,6 @@ export function trailingRun(text, chars) {
 }
 
 /**
- * True when the bytes start with the UTF-8 BOM (EF BB BF).
  * @purity pure
  * @param {Uint8Array} bytes - the head of the file (at least 3 bytes to be true)
  * @returns {boolean}
@@ -127,7 +115,7 @@ export function hasUtf8Bom(bytes) {
 /**
  * Summary: The function shall return the name of an error for a console line, without its message.
  * Why: A message can quote the document (a Mermaid syntax error quotes the bad line), and CON-03 keeps the document out of the console.
- * Spec: CON-03. The name keeps only letters, digits and "_", as in INV-109 (4).
+ * Spec: CON-03, INV-109 (4).
  * @purity pure
  * @param {unknown} error - the thrown value
  * @returns {string} the error's name; for a value that is not an object, its type; "unknown" when nothing is left

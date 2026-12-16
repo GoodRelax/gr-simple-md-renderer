@@ -23,8 +23,7 @@ import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libra
 export { DATA_ID_PREFIX };
 
 /**
- * The on-demand libraries in the order they are put in the file (O2), with
- * their entries (src/js/lazy/NAME.js). mermaid's "dompurify" is the core's.
+ * Summary: The on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.js); mermaid's "dompurify" is the core's.
  */
 export const LAZY_LIBRARIES = Object.freeze(
   LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js`, sharesDompurify: name === "mermaid" })),
@@ -36,12 +35,11 @@ export const LAZY_LIBRARIES = Object.freeze(
  */
 export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js` })));
 
-/** The KaTeX fonts come right after this library. */
+/** Summary: The KaTeX fonts come right after this library. */
 export const FONTS_AFTER = "katex";
 
 /**
- * The script after a library's data block: the data is all in, and here it
- * is (the element right before the script, made by the parser).
+ * Summary: The function shall return the script after a library's data block, which says the data is all in and hands over the element right before the script (made by the parser).
  * @purity pure
  * @param {string} name
  * @returns {string}
@@ -51,11 +49,8 @@ export function arrivalNote(name) {
 }
 
 /**
- * Whether the HTML parser ends a script element whose text is this at the
- * end tag that follows it. The tokenizer's script data states (HTML 13.2.5)
- * are followed for a text with no "</script" of its own: after "<!--" the
- * text is escaped, a "<script" there opens the double-escaped state, where
- * the end tag does not end the element, and "-->" goes back to the start.
+ * Summary: The function shall return whether the HTML parser ends a script element whose text is this at the end tag that follows it, following the tokenizer's script data states (HTML 13.2.5).
+ * Why: After "<!--" the text is escaped, so a "<script" there opens the double-escaped state, where the end tag does not end the element, and "-->" goes back to the start.
  * @purity pure
  * @param {string} text
  * @returns {boolean}
@@ -64,7 +59,7 @@ export function endsAtItsEndTag(text) {
   const lower = text.toLowerCase();
   let escaped = false;
   let double = false;
-  let dashes = 0; // "-" in a row just before, in an escaped state
+  let dashes = 0; // Summary: The count of "-" in a row just before, in an escaped state.
   for (let i = 0; i < lower.length; i++) {
     const c = lower[i];
     if (!escaped) {
@@ -92,10 +87,8 @@ export function endsAtItsEndTag(text) {
 }
 
 /**
- * A script's code as the text of a <script> element: every "</script" is
- * written "<\/script" (the same code in a string, a template, a regular
- * expression or a comment, where it can only be). Text the parser would not
- * end at the element's end tag fails the build.
+ * Summary: The function shall return a script's code as the text of a <script> element, with every "</script" written "<\/script" (the same code in a string, a template, a regular expression or a comment, where it can only be).
+ * Why: Text the parser would not end at the element's end tag fails the build.
  * @purity pure
  * @param {string} code
  * @param {string} name - for the error
@@ -110,10 +103,8 @@ export function escapeScriptData(code, name) {
 }
 
 /**
- * The module code of the core as a classic script, so that it runs as soon
- * as it is parsed (an inline module script waits for the whole file). The
- * code is a bundle: no import or export is left; import.meta has no
- * meaning outside a module and fails the build.
+ * Why: A classic script runs as soon as it is parsed, while an inline module script waits for the whole file.
+ * Why: The code is a bundle with no import or export left, and import.meta has no meaning outside a module, so it fails the build.
  * @purity pure
  * @param {string} code
  * @returns {string}
@@ -124,7 +115,6 @@ export function classicCore(code) {
 }
 
 /**
- * The CSS without its @font-face rules, and those rules.
  * @purity pure
  * @param {string} css
  * @returns {{css: string, fonts: string}}
@@ -135,7 +125,6 @@ export function splitFontFaces(css) {
 }
 
 /**
- * The built file in the order of the startup (see the top of this file).
  * @purity pure
  * @param {string} html - vite-plugin-singlefile's output
  * @param {{boot: string, libraries: {name: string, code: string}[], dictionaries?: {name: string, code: string}[]}} parts
@@ -144,7 +133,7 @@ export function splitFontFaces(css) {
  * @returns {string}
  */
 export function layoutForFastStartup(html, { boot, libraries, dictionaries = [] }) {
-  // The code itself may hold "</head>" or "<body>" (in strings): the parts
+  // Why: The code itself may hold "</head>" or "<body>" (in strings), so the parts
   // are found one after the other.
   const scriptStart = html.indexOf('<script type="module"');
   const codeStart = html.indexOf(">", scriptStart) + 1;

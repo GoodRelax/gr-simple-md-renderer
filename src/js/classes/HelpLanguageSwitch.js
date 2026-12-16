@@ -1,8 +1,6 @@
-// HelpLanguageSwitch: shows one language of the help modal (SC-16, FS-10).
-// The help holds an English and a Japanese body (.help-body[lang]); the
-// English | Japanese buttons ([data-help-lang]) choose which one is shown.
-// The first language follows the browser's language. The choice is kept in
-// this object only (memory): never stored, so a reload starts over (CON-03).
+// Spec: SC-16, FS-10, CON-03.
+// Summary: The help holds an English and a Japanese body (.help-body[lang]), and the buttons ([data-help-lang]) choose which one is shown.
+// Why: The first language follows the browser's language, and the choice is kept in this object only (memory), never stored, so a reload starts over.
 
 /** @type {("en"|"ja")[]} */
 export const HELP_LANGUAGES = ["en", "ja"];
@@ -34,7 +32,6 @@ export default class HelpLanguageSwitch {
   }
 
   /**
-   * "ja" when the browser's language is Japanese (ja, ja-JP), else "en".
    * @param {string} browserLanguage
    * @returns {"en"|"ja"}
    * @purity pure
@@ -53,7 +50,6 @@ export default class HelpLanguageSwitch {
   }
 
   /**
-   * Show the body of lang and hide the other one.
    * @param {"en"|"ja"} lang
    * @purity non-pure
    */

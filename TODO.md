@@ -45,6 +45,8 @@
 
 ### コメントの lint の範囲（新しいレビュー基準の段階 C、2026-11-15。BOSS の決定で今は広げない）
 - [ ] コメントの lint（`src/__tests__/commentKinds.test.js`、AT-CMT。仕様 5.16.3）は `src/`・`tools/`・`e2e/` の `.js` と `.mjs` だけを見る。ルートの設定（`vite.config.js`・`playwright.config.js`・`playwright.firefox.config.js`）、`src/css`、`src/index.html`、`launcher` の PowerShell に広げるか決める（CSS・HTML・PowerShell はコメントの書き方が違うので、取り出しを別に作る）
+- [ ] 古い `listJs` の写し（計画の段階 D1、2026-12-17）: `src/__tests__/staticChecks.test.js` と `src/__tests__/purityTags.test.js` は、それぞれ自前の `listJs` を持つ。2 つの試験を共通の `src/__tests__/helpers/listFiles.js` の `listFiles` へ移し、写しを消す（R2 DRY（重複と定数））。今は差分が触れる時に移す（`listFiles.js` の `Why`）
+- [ ] ratchet の環境変数の打ち間違い（計画の段階 D1、2026-12-17）: `commentCheck.js` の `planBaseline` は、`update` と `create` のほかの値（例: `GRSMD_COMMENT_BASELINE=updte`）を、黙って「値なし」と同じに扱う。そのため、試験は基準線を書かず、打ち間違いを知らせない。`GRSMD_SPEC_WORDING_BASELINE` も同じ関数を使う。ほかの値で試験を落とし、正しい値を知らせる（R3 防御的プログラミング）
 
 ### コメントの一括の直し D1（新しいレビュー基準の段階 D、オーナーの裁定 JGQA 問 N1 = b）
 - [ ] GitHub のコードを外した後に、製品と tools のコメントを 1 回で R3 コメントの形に直す（計画の段階 D1）。コメントの lint（仕様 5.16.3）の ratchet の数（`src/__tests__/fixtures/commentBaseline.json`、develop `126a2aa` の時点）は kind 3,921 件（`src/js` 2,012、`src/__tests__` 1,405、`e2e` 379、`tools` 125）と summary 1 件（`src/js/classes/BlockEditController.js:1694`。3 文で `Temporary` が無い）。D1 が直すのは製品と tools の分（kind 2,137 件と summary 1 件）。試験のコード（`src/__tests__`・`e2e`）の kind 1,784 件は、差分が触れる時に直す（問 N1 = b、問 N2。一括で直す時期は決まっていない）。直した差分は、同じ差分の中で `GRSMD_COMMENT_BASELINE=update` を付けて試験を動かし、ratchet の数を下げる

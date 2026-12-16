@@ -33,10 +33,11 @@ import { trailingRun, trimTrailingRun } from "../textTransforms.js";
  */
 
 /**
+ * Summary: insertedBlockId is the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block).
  * @typedef {BlockChange & {insertedBlockId: number|null, lastInsertedBlockId: number|null}} BlockInsertChange
  */
 
-// HTML elements that never have an end tag: they do not open a nesting level (INV-41).
+// Spec: INV-41.
 const VOID_ELEMENTS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",
   "link", "meta", "param", "source", "track", "wbr",
@@ -45,17 +46,13 @@ const TAG_RE = /<(\/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(\/?)>/g;
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
 
 /**
- * Net nesting change of the non-void tags in one html token (comments ignored).
  * @purity pure
  * @param {string} raw
  * @returns {number}
  */
 function tagBalance(raw) {
   const text = raw.replace(COMMENT_RE, "");
-  // A tag ends at a ">", so the text after the last ">" holds none. Leaving
-  // it out keeps TAG_RE linear: from each "<" there, [^>]*? read the rest
-  // of the text and then failed (quadratic in a long text of "<" without
-  // ">"). The tags found are the same.
+  // Why: A tag ends at a ">", so the text after the last ">" holds none. Leaving it out keeps TAG_RE linear: from each "<" there, [^>]*? read the rest of the text and then failed (quadratic in a long text of "<" without ">"). The tags found are the same.
   const tags = text.slice(0, text.lastIndexOf(">") + 1);
   let depth = 0;
   for (const m of tags.matchAll(TAG_RE)) {
@@ -67,9 +64,8 @@ function tagBalance(raw) {
 }
 
 /**
- * Turn top-level tokens into blocks (INV-41): space tokens become the
- * separator after the previous block (or the leading text), and an html token
- * whose tags are not closed is merged with the following tokens until they are.
+ * Spec: INV-41.
+ * Summary: The function shall merge an html token whose tags are not closed with the following tokens until they are, and turn space tokens into the separator after the previous block (or the leading text).
  * @purity pure
  * @param {import("marked").Token[]} tokens - marked.lexer() output
  * @returns {{leading: string, blocks: RawBlock[]}}
@@ -94,7 +90,7 @@ function tokensToBlocks(tokens) {
         raw += tokens[i].raw;
         if (tokens[i].type === "html") depth += tagBalance(tokens[i].raw);
       }
-      // Never closed: blank lines merged in at the end belong to the separator.
+      // Why: When an html block is never closed, the blank lines merged in at its end belong to the separator.
       if (i > first && tokens[i].type === "space") {
         const sep = tokens[i].raw;
         blocks.push({ type: t.type, raw: raw.slice(0, raw.length - sep.length), separatorAfter: sep });
@@ -107,8 +103,7 @@ function tokensToBlocks(tokens) {
 }
 
 /**
- * The longest form of a token raw that the body has at pos: the raw itself, or
- * the raw without trailing newlines that are not in the body. null if none.
+ * Summary: The function shall return the longest form of a token raw that the body has at pos (the raw itself, or the raw without trailing newlines that are not in the body), or null if none.
  * @purity pure
  * @param {string} body
  * @param {number} pos
@@ -125,16 +120,11 @@ function rawAt(body, pos, raw) {
   return null;
 }
 
-// A skipped definition ends at the next blank line at the latest (a title
-// cannot contain one). Its gap is lexed on its own from a window up to that
-// blank line; a window that would be longer than this is not used.
+// Why: A skipped definition ends at the next blank line at the latest (a title cannot contain one), so its gap is lexed on its own from a window up to that blank line; a window longer than this is not used.
 const GAP_WINDOW_MAX = 4096;
 
 /**
- * The token that fills a gap at pos: the first token of a short window of the
- * body (up to and including the next blank line), lexed on its own, when it is
- * a reference definition or a blank. null when there is no such window or
- * token.
+ * Summary: The function shall return the first token of a short window of the body (up to and including the next blank line), lexed on its own, when it is a reference definition or a blank, else null.
  * @purity pure
  * @param {string} body
  * @param {number} pos
@@ -152,10 +142,7 @@ function gapToken(body, pos, lexer) {
 }
 
 /**
- * Line up the tokens of one lexing (part, lexed from start) with the body.
- * A gap that marked left (a skipped definition, or the blank after it) is
- * filled with gap tokens, and the tokens of part go on after it. Stops where
- * a gap cannot be filled that way.
+ * Summary: The function shall line up the tokens of one lexing (part, lexed from start) with the body, filling each gap that marked left with gap tokens and going on with the tokens of part after it, and stop where a gap cannot be filled that way.
  * @purity pure
  * @param {string} body
  * @param {number} start
@@ -189,16 +176,10 @@ function alignPart(body, start, part, lexer) {
 }
 
 /**
- * Top-level tokens whose raws join back to the body (INV-41), or null.
- * marked skips a reference definition whose label is already defined
- * (case-insensitive) and adds the newline after it to a neighbouring token,
- * so the raws no longer cover the body. Each such gap is lexed on its own
- * from a short window and becomes a token of its own (one per skipped
- * definition, as marked gives one token per definition); the tokens of the
- * whole-body lexing go on after it, so the body is lexed about once
- * (R5 Algorithms and Data Structures). Only where a gap cannot be filled
- * that way is the rest of the body lexed again. The first definition of a
- * label wins in links, as in one parse of the whole body.
+ * Spec: INV-41, R5.
+ * Why: marked skips a reference definition whose label is already defined (case-insensitive) and adds the newline after it to a neighbouring token, so the raws no longer cover the body.
+ * Why: Each such gap is lexed on its own from a short window and becomes a token of its own (one per skipped definition, as marked gives one token per definition), so the body is lexed about once; only where a gap cannot be filled that way is the rest of the body lexed again.
+ * Why: The first definition of a label wins in links, as in one parse of the whole body.
  * @purity pure
  * @param {string} body
  * @param {BlockLexer} lexer
@@ -224,9 +205,8 @@ function lexAligned(body, lexer) {
 }
 
 /**
- * Split a body into blocks. If the blocks cannot reproduce the body (or the
- * lexer throws), the whole body becomes one block, so the body is never
- * rewritten (INV-41).
+ * Spec: INV-41.
+ * Why: If the blocks cannot reproduce the body (or the lexer throws), the whole body becomes one block, so the body is never rewritten.
  * @purity pure
  * @param {string} body
  * @param {BlockLexer} lexer
@@ -249,17 +229,15 @@ function splitBody(body, lexer) {
 }
 
 /**
- * A deep, frozen copy of the reference definitions: no entry is shared
- * with the lexer's own objects.
  * @purity pure
  * @param {BlockLinks} links
  * @returns {BlockLinks}
  */
 function freezeLinks(links) {
-  if (links && Object.isFrozen(links)) return links; // a model's own (frozen) copy
+  if (links && Object.isFrozen(links)) return links; // Why: A model's own (frozen) copy needs no new copy.
   /** @type {BlockLinks} */
   const copy = {};
-  // the lexer's strings may be cut from the whole body (ownString)
+  // Why: The lexer's strings may be cut from the whole body, so ownString gives each its own copy.
   for (const [label, link] of Object.entries(links || {})) {
     copy[ownString(label)] = Object.freeze({ href: ownString(link.href), title: ownString(link.title) });
   }
@@ -267,8 +245,8 @@ function freezeLinks(links) {
 }
 
 /**
- * The frozen links of a model when fresh lexer links say the same, else
- * the fresh ones: the models of the undo record share one value (INV-48).
+ * Spec: INV-48.
+ * Why: The frozen links of a model are returned when fresh lexer links say the same, so the models of the undo record share one value.
  * @purity pure
  * @param {BlockLinks} kept - a model's frozen links
  * @param {BlockLinks} fresh - marked tokens.links
@@ -285,16 +263,15 @@ function sameLinks(kept, fresh) {
   return kept;
 }
 
-// The body of each model, joined on the first toBody() (the model is frozen).
+// Why: A model is frozen, so its body is joined once, on the first toBody(), and kept here.
 const BODIES = new WeakMap();
 
-// Below this length an engine copies a substring anyway (V8: 13).
+// Why: Below this length an engine copies a substring anyway (V8: 13), so a shorter string needs no own copy.
 const SHORT_STRING = 16;
 
 /**
- * A string equal to s that does not keep alive a larger string it was cut
- * from. A raw cut from a new 1 MB body may be a view on that body, and the
- * undo record keeps 30 models (INV-48): each would keep its own body.
+ * Spec: INV-48.
+ * Why: A raw cut from a new 1 MB body may be a view on that body, and the undo record keeps 30 models, so each would keep its own body alive without a string of its own.
  * @purity pure
  * @template T
  * @param {T} s
@@ -305,9 +282,7 @@ function ownString(s) {
 }
 
 /**
- * Markdown source as a list of blocks (Entity, immutable value; spec 5.14.2).
- * Invariant: toBody() === leading + every (raw + separatorAfter) (INV-41).
- * Block ids are never reused: new blocks take ids from nextBlockId (INV-48).
+ * Spec: 5.14.2, INV-41, INV-48.
  */
 export default class MarkdownBlockModel {
   /**
@@ -320,8 +295,8 @@ export default class MarkdownBlockModel {
    */
   constructor(leading, blocks, nextBlockId, links, isWholeDocument = false) {
     this._leading = leading;
-    // a frozen block is a model's own and is shared as it is (INV-48: the
-    // undo record holds many models of mostly the same blocks)
+    // Spec: INV-48.
+    // Why: A frozen block is a model's own and is shared as it is, because the undo record holds many models of mostly the same blocks.
     this._blocks = Object.freeze(blocks.map((b) => (Object.isFrozen(b) ? b : Object.freeze({ ...b }))));
     this._nextBlockId = nextBlockId;
     this.links = freezeLinks(links);
@@ -330,7 +305,6 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Build a model from a body, numbering blocks from firstBlockId.
    * @purity pure
    * @param {string} bodyText - LF body
    * @param {BlockLexer} lexer - marked.lexer
@@ -345,8 +319,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The text shown in a block editor: the raw without its trailing newlines.
-   * replaceBlock() puts the original trailing newlines back.
+   * Why: The editor shows the raw without its trailing newlines, so replaceBlock() puts the original ones back.
    * @purity pure
    * @param {string} raw
    * @returns {string}
@@ -356,8 +329,8 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The same model as a new value whose body text is not joined yet: what
-   * the undo record keeps (INV-48). The blocks are shared.
+   * Spec: INV-48.
+   * Summary: The method shall return the same model as a new value whose body text is not joined yet, with the blocks shared.
    * @purity pure
    * @returns {MarkdownBlockModel}
    */
@@ -382,8 +355,8 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The same blocks with a next id at least n, so that ids given later never
-   * repeat an id given elsewhere (Undo keeps the app-wide counter, INV-48).
+   * Spec: INV-48.
+   * Why: Ids given later never repeat an id given elsewhere, because Undo keeps the app-wide counter.
    * @purity pure
    * @param {number} n
    * @returns {MarkdownBlockModel}
@@ -403,8 +376,8 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The body text. A model does not change, so the text is joined once
-   * (the unsaved check and the commits ask for it many times, INV-51).
+   * Spec: INV-51.
+   * Why: A model does not change, so the body text is joined once; the unsaved check and the commits ask for it many times.
    * @purity pure
    * @returns {string}
    */
@@ -418,8 +391,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Re-lex a new body and keep the ids of blocks whose raw did not change.
-   * The anchor is the first block (INV-46).
+   * Spec: INV-46.
    * @purity pure
    * @param {string} bodyText
    * @param {BlockLexer} lexer
@@ -433,9 +405,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Replace one block with new text from its editor (trailing newlines of the
-   * old raw are kept). Empty text removes the block and its separator.
-   * Returns isChanged false (and this model) when the body would not change.
+   * Summary: The method shall replace one block with the new text from its editor, keep the trailing newlines of the old raw, remove the block and its separator for an empty text, and return isChanged false (and this model) when the body would not change.
    * @purity pure
    * @param {number} blockId
    * @param {string} newRaw - editor text
@@ -453,13 +423,9 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * replaceBlock() for a table block edited by cell or by a table operation
-   * (INV-42, INV-62): when, after the equal blocks at the start and at the
-   * end are left out (as BlockDiff matches them), one old block (the table)
-   * stands against one new block of type table, the new block keeps the
-   * table's id (keptId true). Otherwise the blocks are matched as usual
-   * (keptId false). Nothing is applied: the plan is the guard of 11-c
-   * (canKeepTableId) and, unchanged, the change the commit applies.
+   * Spec: INV-42, INV-62, 11-c.
+   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, except that when the equal blocks at the start and at the end are left out (as BlockDiff matches them) and one old block (the table) stands against one new table block, the new block keeps the table's id (keptId true).
+   * Why: The plan is only the guard of 11-c (canKeepTableId) and, unchanged, the change the commit applies, so nothing is applied here.
    * @purity pure
    * @param {number} blockId
    * @param {string} newRaw - the table's new text
@@ -491,9 +457,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Insert a block after the given block (or at the end when it is null or
-   * unknown), adding blank lines only where needed (INV-52).
-   * The anchor is the inserted block.
+   * Spec: INV-52.
    * @purity pure
    * @param {number|null} blockId
    * @param {string} raw
@@ -508,14 +472,9 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Insert a block at a body offset (a line end; inside a block it cuts
-   * that block in two), adding blank lines only where needed (INV-52).
-   * removeBefore characters right before the offset go in the same change
-   * (line end spaces that no longer break a line, INV-71 (6)).
-   * insertedBlockId: the inserted block (the first one when raw has more
-   * blocks); lastInsertedBlockId: its last block (the same for one block).
-   * The anchor is the block at anchorOffset in the new model (the inserted
-   * block by default).
+   * Spec: INV-52, INV-71 (6).
+   * Summary: The method shall insert a block at a body offset (a line end; inside a block it cuts that block in two), taking removeBefore characters right before the offset in the same change, with the block at anchorOffset (the inserted block by default) as the anchor.
+   * Why: removeBefore takes line end spaces that no longer break a line in the same change (INV-71 (6)).
    * @purity pure
    * @param {number} offset
    * @param {string} raw
@@ -536,12 +495,9 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Remove the blocks from firstId to lastId (in body order, both kept in
-   * the range) with their separators, as one change (INV-74). The body is
-   * lexed again as for replaceBlock() with an empty text; neighbours may
-   * join (two lists). The anchor is the block that now starts where the
-   * first removed block started. Unknown ids or lastId before firstId:
-   * isChanged false and this model.
+   * Spec: INV-74.
+   * Summary: The method shall remove the blocks from firstId to lastId (both kept in the range) with their separators as one change, anchored at the block that now starts where the first removed block started, and return isChanged false and this model for unknown ids or lastId before firstId.
+   * Why: The body is lexed again as for replaceBlock() with an empty text, so neighbours may join (two lists).
    * @purity pure
    * @param {number} firstId
    * @param {number} lastId
@@ -560,11 +516,8 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The source of the blocks from firstId to lastId (INV-74): the body from
-   * the start of the first to the end of the last one's raw, the blank
-   * lines between them as they are, without the trailing newlines of the
-   * last (as its editor shows it). null for unknown ids or lastId before
-   * firstId.
+   * Spec: INV-74.
+   * Summary: The method shall return the body from the start of the first block to the end of the last block's raw, with the blank lines between as they are and without the trailing newlines of the last (as its editor shows it), or null for unknown ids or lastId before firstId.
    * @purity pure
    * @param {number} firstId
    * @param {number} lastId
@@ -579,9 +532,8 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The body offset of the gap after a block (INV-73): where the next block
-   * starts, the end of the body after the last one; null is the gap before
-   * the first block (after the leading blank lines). An unknown id: the end.
+   * Spec: INV-73.
+   * Summary: The method shall return the body offset where the next block starts after the given block (the end of the body after the last one), the offset after the leading blank lines for null, and the end for an unknown id.
    * @purity pure
    * @param {number|null} afterBlockId
    * @returns {number}
@@ -593,8 +545,6 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The id of the block that holds a body offset (the last block after the
-   * end), or null without blocks.
    * @purity pure
    * @param {number} offset
    * @returns {number|null}
@@ -604,7 +554,6 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The body offset where a block starts, or -1 for an unknown id.
    * @purity pure
    * @param {number} blockId
    * @returns {number}
@@ -614,12 +563,10 @@ export default class MarkdownBlockModel {
     return index < 0 ? -1 : this._offsetOf(index);
   }
 
-  // ---- internals (pure) ----
+  // Section: internals (pure)
 
   /**
-   * The body with block index's raw replaced by an editor text (its
-   * trailing newlines kept); an empty text removes the block and its
-   * separator. start: the block's offset.
+   * Summary: The method shall return the body with block index's raw replaced by an editor text (its trailing newlines kept; an empty text removes the block and its separator) and start, the block's offset.
    * @purity pure
    * @param {number} index
    * @param {string} newRaw
@@ -638,14 +585,9 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * planTableReplace() without lexing the whole body (INV-51): when the
-   * table starts after a blank line (or at the start), and its new text
-   * lexed alone is one table block and nothing else, the whole body would
-   * split the same way: a table's text decides neither where the block
-   * before it ends nor where it ends (the line after it does, and that line
-   * does not change), and it holds no reference definition. The blocks,
-   * the definitions and the ids stay; only the table's raw changes. null
-   * when that does not hold (the whole body is lexed then).
+   * Spec: INV-51.
+   * Summary: The method shall return the model of planTableReplace() without lexing the whole body when the table starts after a blank line (or at the start) and its new text lexed alone is one table block and nothing else, else null.
+   * Why: In that case the whole body would split the same way: a table's text decides neither where the block before it ends nor where it ends (the line after it does, and that line does not change), and it holds no reference definition, so the blocks, the definitions and the ids stay and only the table's raw changes.
    * @purity pure
    * @param {number} index - a table block
    * @param {string} newRaw - its editor text
@@ -673,8 +615,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The new blocks numbered with the old ids when the only difference is
-   * block index (a table) against one new table block, else null.
+   * Summary: The method shall return the new blocks numbered with the old ids when the only difference is block index (a table) against one new table block, else null.
    * @purity pure
    * @param {number} index
    * @param {RawBlock[]} blocks - the new blocks
@@ -697,7 +638,6 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Start offset of block i in the body (i may be the block count: end of body).
    * @purity pure
    * @param {number} i
    * @returns {number}
@@ -711,8 +651,6 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Id of the block whose span (raw + separator) holds the offset; the last
-   * block when the offset is at the end; null when there are no blocks.
    * @purity pure
    * @param {number} offset
    * @returns {number|null}
@@ -729,7 +667,6 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * New model for bodyText; matched blocks keep their ids, others get new ones.
    * @purity pure
    * @param {string} bodyText
    * @param {BlockLexer} lexer
@@ -746,10 +683,8 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * The blocks of a new model from a new body: a block equal to this
-   * model's block of the same id is that very (frozen) block, and the raw of
-   * any other block is its own string (ownString), so the new body is not
-   * kept by it.
+   * Spec: INV-48.
+   * Why: A block equal to this model's block of the same id is that very (frozen) block, and the raw of any other block is its own string (ownString), so the new body is not kept by it.
    * @purity pure
    * @param {ReadonlyArray<Readonly<MarkdownBlock>>} numbered
    * @returns {Readonly<MarkdownBlock>[]}

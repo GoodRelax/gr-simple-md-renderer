@@ -3,7 +3,7 @@ import { ZWJ, isLowSurrogate } from "./hiddenChars.js";
 import { escapeHtml } from "./utils.js";
 
 // Spec: INV-86 (e).
-// Why: the pure core of a long line's colors, apart from the DOM and the ranges of LongLineColors (spec 5.16)
+// Summary: The module shall be the pure core of a long line's colors, apart from the DOM and the ranges of LongLineColors (spec 5.16).
 
 export const CHUNK_CLASS = "code-edit-chunk";
 export const TOKENS_ATTRIBUTE = "data-tokens";
@@ -88,7 +88,7 @@ function offsetAfterEdit(offset, { at, removed, inserted }, isTokenEnd) {
 }
 
 /**
- * Why: a character typed in a token takes that token's color
+ * Summary: The function shall give a character typed in a token that token's color.
  * @purity pure
  * @param {number[][]} tokens - [group, start, end]
  * @param {number} at - the edit's place
@@ -184,7 +184,7 @@ function chunkEnd(text, start, end, graphemes) {
 }
 
 /**
- * Why: "language_" goes first: the rule for .hljs-variable.language_ is the keyword's
+ * Why: "language_" goes first, because the rule for .hljs-variable.language_ is the keyword's.
  * @purity semi-pure-immutable
  * @param {string} classes - the span's class attribute
  * @returns {number|null} null: no color

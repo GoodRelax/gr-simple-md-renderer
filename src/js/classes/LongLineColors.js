@@ -3,8 +3,8 @@ import { lineFeedsIn } from "../caretMatching.js";
 import { CHUNK_CLASS, COLOR_GROUPS, TOKENS_ATTRIBUTE, editedTokens, layerLineHtml, tokensByLine, tokensFromJson, tokensJson } from "../longLineTokens.js";
 
 // Spec: INV-86 (e).
-// Why: a span a token leaves the layer up to 69 px off the textarea's one box in Chromium (spec 5.19.12)
-// Why: ranges only near the screen: over a whole 30 KB line they took 420 ms a frame in Chromium, and 87 of them in one text node 885 ms in WebKit
+// Why: A span a token leaves the layer up to 69 px off the textarea's one box in Chromium (spec 5.19.12), so the colors are ranges, not spans.
+// Why: Ranges are made only near the screen, because over a whole 30 KB line they took 420 ms a frame in Chromium, and 87 of them in one text node 885 ms in WebKit
 
 const HIGHLIGHT_PREFIX = "grsmd-code-";
 
@@ -102,7 +102,7 @@ function cutAtLineFeeds(chunk) {
     at += text.length + 1;
   }
   const tokens = tokensByLine(readTokens(chunk), starts, ends);
-  // Why: one argument however many line feeds: jsdom overflows its stack at 92,000 arguments
+  // Why: One argument however many line feeds, because jsdom overflows its stack at 92,000 arguments.
   const after = document.createDocumentFragment();
   for (let lineIndex = 1; lineIndex < texts.length; lineIndex++) {
     const part = document.createElement("span");
@@ -190,7 +190,7 @@ export default class LongLineColors {
    */
   colorNearScreen() {
     const { chunkMarginXPx: marginXPx, chunkMarginYPx: marginYPx } = CONFIG.codeEdit;
-    const chunks = this._layer.querySelectorAll(`.${CHUNK_CLASS}`); // Why: a list made once: jsdom walks a live one again at each item
+    const chunks = this._layer.querySelectorAll(`.${CHUNK_CLASS}`); // Why: A list is made once, because jsdom walks a live one again at each item.
     const nearFlags = [];
     for (const chunk of chunks) {
       const { left, right, top, bottom } = chunk.getBoundingClientRect();
@@ -252,7 +252,7 @@ export default class LongLineColors {
   _registerHighlight(group) {
     if (this._highlights.has(group)) return;
     const highlight = new Highlight();
-    highlight.priority = -1; // Why: under the Search's marks and the IME's underline
+    highlight.priority = -1; // Why: The priority -1 puts the colors under the Search's marks and the IME's underline, so those stay visible.
     CSS.highlights.set(HIGHLIGHT_PREFIX + COLOR_GROUPS[group][0], highlight);
     this._highlights.set(group, highlight);
   }
@@ -296,7 +296,7 @@ export default class LongLineColors {
     this._uncolor(chunk);
     const oldTokens = readTokens(chunk);
     const tokens = editedTokens(oldTokens, at, removed, inserted);
-    // Why: typed at a cut inside a word, the word goes on in the next chunk
+    // Why: A character typed at a cut inside a word goes on in the next chunk, so the token end moves on by the inserted length.
     const last = tokens.at(-1);
     if (last && last[2] === at && inserted > 0 && removed === 0 && isContinuedInNextChunk(chunk, last[0], at, node.data.length - inserted)) last[2] += inserted;
     writeTokens(chunk, tokens);

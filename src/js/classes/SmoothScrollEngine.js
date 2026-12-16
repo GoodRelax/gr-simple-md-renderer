@@ -1,7 +1,5 @@
 /**
- * Velocity-friction model keyboard scroll animation.
- * Call startScroll(dir) on keydown ArrowUp/Down,
- * stopScroll() on keyup, destroy() on page leave or clear.
+ * Summary: The class shall animate keyboard scrolling by a velocity-friction model, started by startScroll(dir) on keydown ArrowUp/Down, stopped by stopScroll() on keyup, and ended by destroy() on page leave or clear.
  */
 export default class SmoothScrollEngine {
   /**
@@ -13,7 +11,7 @@ export default class SmoothScrollEngine {
     this._cfg = config;
     this._scrollTarget = scrollTarget || null;
     this._velocity = 0;
-    this._direction = 0; // +1: down, -1: up
+    this._direction = 0; // Summary: +1 is down and -1 is up.
     this._keyHeld = false;
     this._rafId = null;
     this._lastTs = null;
@@ -21,7 +19,6 @@ export default class SmoothScrollEngine {
   }
 
   /**
-   * Call on keydown ArrowUp (-1) or ArrowDown (+1)
    * @purity non-pure
    * @param {number} direction
    */
@@ -36,7 +33,7 @@ export default class SmoothScrollEngine {
   }
 
   /**
-   * Call on keyup ArrowUp or ArrowDown; inertia decays naturally
+   * Why: Only the key flag is cleared, so the inertia decays naturally after keyup.
    * @purity non-pure
    */
   stopScroll() {
@@ -44,7 +41,6 @@ export default class SmoothScrollEngine {
   }
 
   /**
-   * Cancel animation and reset state. Call on page leave or Clear.
    * @purity non-pure
    */
   destroy() {
@@ -56,7 +52,7 @@ export default class SmoothScrollEngine {
   }
 
   /**
-   * Add/remove .scrolling class on scrollTarget to suppress hover flicker
+   * Why: The .scrolling class is set on scrollTarget so that hover flicker is suppressed.
    * @purity non-pure
    * @param {boolean} active
    */
@@ -71,7 +67,7 @@ export default class SmoothScrollEngine {
    */
   _loop(ts) {
     if (this._lastTs !== null) {
-      const dt = Math.min(ts - this._lastTs, 50); // cap at 50ms (FR-09)
+      const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms (FR-09).
 
       if (this._keyHeld) {
         this._velocity = Math.min(
@@ -79,7 +75,7 @@ export default class SmoothScrollEngine {
           this._cfg.maxSpeed,
         );
       } else {
-        // Normalise friction to 60fps so behaviour is frame-rate independent
+        // Why: Friction is normalised to 60 fps so behaviour is frame-rate independent.
         this._velocity *= Math.pow(this._cfg.friction, dt / 16.67);
       }
 

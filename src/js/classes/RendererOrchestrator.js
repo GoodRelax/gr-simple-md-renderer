@@ -19,9 +19,8 @@ import { errorNameForLog } from "../textTransforms.js";
 /** @typedef {{scroll: CapturedAnchor|null, blockId: number, found?: {element: Element, place: {count: number, afterSpace: boolean}|null}}} PendingAnchor */
 /** @typedef {{onModelChanged: (change: BlockChange) => void, onBlockSplitFailed: () => void, onCodeViewRecolored?: (metadata: CodeViewMeta) => void}} ModelChangedPort */
 
-// Performance marker for PRT-U25 (spec 5.14.3): from the start of a commit to
-// the DOM swap of its partial render. Only the last measure is kept; nothing
-// leaves the page.
+// Spec: PRT-U25, 5.14.3.
+// Why: The marker runs from the start of a commit to the DOM swap of its partial render; only the last measure is kept and nothing leaves the page.
 const COMMIT_MARK = "grsmd-commit-start";
 const COMMIT_MEASURE = "grsmd-commit";
 
@@ -34,7 +33,7 @@ function canMeasure() {
 }
 
 /**
- * Start (or restart) the commit mark; at most one mark exists.
+ * Summary: The function shall start (or restart) the commit mark, so that at most one mark exists.
  * @purity non-pure
  */
 function markCommitStart() {
@@ -51,7 +50,6 @@ function clearCommitMark() {
 }
 
 /**
- * Replace the last commit measure, if a commit mark is waiting.
  * @purity non-pure
  */
 function measureCommit() {
@@ -62,17 +60,11 @@ function measureCommit() {
 }
 
 /**
- * Coordinates the full rendering pipeline.
- * Owns: all renderer instances, view state, scroll manager, and the block
- * model of the Markdown document (spec 5.14.3).
- * Does NOT manipulate DOM classList or UI chrome (delegated to UIController).
- *
- * In-place editing (INV-47): a commit, insert, undo or redo updates the model
- * synchronously inside the caller's event handler and tells the
- * ModelChangedPort; only the DOM work goes into one serial render queue.
- * Each render goes from the last rendered model to the model current at
- * that time. A new document (or none) starts a new generation: renders and
- * anchors queued for an older generation are dropped.
+ * Spec: 5.14.3, INV-47.
+ * Summary: The class shall coordinate the full rendering pipeline and own all renderer instances, the view state, the scroll manager and the block model of the Markdown document.
+ * Why: The class does not manipulate DOM classList or UI chrome, so that work stays delegated to UIController.
+ * Why: A commit, insert, undo or redo updates the model synchronously inside the caller's event handler and tells the ModelChangedPort, and only the DOM work goes into one serial render queue.
+ * Why: Each render goes from the last rendered model to the model current at that time, and a new document (or none) starts a new generation, so renders and anchors queued for an older generation are dropped.
  */
 export default class RendererOrchestrator {
   /**
@@ -104,39 +96,38 @@ export default class RendererOrchestrator {
     this.preview = preview;
     this.sourceFileRenderer = sourceFileRenderer;
     this._currentViewState = "unrendered"; // Spec: 11-i (unrendered, markdown or code).
-    // Block editing state (INV-47, INV-48)
+    // Spec: INV-47, INV-48.
     /** @type {MarkdownBlockModel|null} */
     this._currentModel = null;
     /** @type {MarkdownBlockModel|null} */
     this._renderedModel = null;
     /** @type {MarkdownBlockModel[]} */
-    this._undoModels = []; // undo record: the models before each unit, oldest first (INV-48)
+    this._undoModels = []; // Summary: Undo record: the models before each unit, oldest first (INV-48).
     /** @type {MarkdownBlockModel[]} */
-    this._redoModels = []; // redo record: the models an undo left, oldest first
+    this._redoModels = []; // Summary: Redo record: the models an undo left, oldest first.
     /** @type {Promise<unknown>} */
     this._renderQueue = Promise.resolve();
-    this._generation = 0; // bumped when the document is rebuilt or dropped
+    this._generation = 0; // Summary: Bumped when the document is rebuilt or dropped.
     /** @type {PendingAnchor|null} */
-    this._pendingAnchor = null; // { scroll, blockId } of the latest request
+    this._pendingAnchor = null; // Summary: { scroll, blockId } of the latest request.
     /** @type {PendingAnchor|null} */
-    this._renderingAnchor = null; // the anchor of the partial render in progress
-    this._nextBlockId = 1; // app-wide block id counter, never goes back
+    this._renderingAnchor = null; // Summary: The anchor of the partial render in progress.
+    this._nextBlockId = 1; // Summary: App-wide block id counter, never goes back.
     /** @type {ModelChangedPort|null} */
     this._modelChangedListener = null;
     /** @type {number|null} */
-    this._heldBlockId = null; // block with an open editor: its wrapper is kept (Q-d1)
+    this._heldBlockId = null; // Why: The block with an open editor keeps its wrapper (Q-d1).
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
     /** @type {(src: string) => import("marked").TokensList} */
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
   }
 
-  // ---- LibraryHost (spec 11-g, INV-81): the drawing side of the library ----
-  // ---- and page startup state machines (LibraryLoader holds the states) ----
+  // Section: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
 
   /**
-   * Whether the screen shows something drawn without the library (11-g
-   * guard isShownWithout), from the marks the renderers made themselves.
+   * Spec: 11-g.
+   * Summary: The method shall tell whether the screen shows something drawn without the library (guard isShownWithout), from the marks the renderers made themselves.
    * @param {string} name
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -150,12 +141,12 @@ export default class RendererOrchestrator {
       case "hljs":
         return this.markdownRenderer.hasPendingHighlight() || Boolean(this.sourceFileRenderer.isWaitingForHljs?.());
       default:
-        return false; // plantuml waits for the four libraries (answering), not for the encoder
+        return false; // Why: PlantUML waits for the four libraries (answering), not for the encoder.
     }
   }
 
   /**
-   * 11-g handToRenderers: the four renderers use the library from now on.
+   * Spec: 11-g.
    * @param {string} name
    * @param {import("../libraryNames.js").Library|null} library
    * @purity non-pure
@@ -167,10 +158,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * 11-g redrawShownWithout: draw again what was drawn without the library.
-   * Inside a render step ("full" / "partial") it is done in that step (no
-   * frame shows it without); otherwise it goes into the render queue and the
-   * place being read stays where it is.
+   * Spec: 11-g.
+   * Summary: The method shall, as redrawShownWithout, draw again what was drawn without the library.
+   * Why: Inside a render step ("full" / "partial") it is done in that step, so no frame shows it without; otherwise it goes into the render queue and the place being read stays where it is.
    * @param {string} name
    * @param {"full"|"partial"|null} step
    * @returns {Promise<boolean>|undefined} in a step: true when blocks were replaced (the math)
@@ -183,10 +173,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * 11-g showFailure: a library that cannot run says so where it can.
-   * mermaid's boxes say so; the math stays TeX and the code plain; PlantUML
-   * shows the encoding error at its step once the four libraries are settled
-   * (answering or settled).
+   * Spec: 11-g.
+   * Summary: The method shall, as showFailure, say where it can that a library cannot run: mermaid's boxes say so, the math stays TeX and the code plain, and PlantUML shows the encoding error at its step once the four libraries are settled (answering or settled).
    * @param {string} name
    * @purity non-pure
    */
@@ -195,9 +183,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * 11-g holdPlantUml: before the held boxes are dealt with (loading, and a
-   * "consent" step in answering), the PlantUML step only shows "Loading
-   * diagram..." (no dialog, nothing sent, not awaited).
+   * Spec: 11-g.
+   * Summary: The method shall, as holdPlantUml, make the PlantUML step only show "Loading diagram..." (no dialog, nothing sent, not awaited) before the held boxes are dealt with (loading, and a "consent" step in answering).
    * @param {{theme: string, root: ParentNode|ParentNode[], mode: "consent"|"placeholder", keepRender?: Map<string, Set<string>>|null}} step
    * @purity non-pure
    */
@@ -206,8 +193,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * 11-g runPlantUmlStep: the PlantUML step as it is when the page is settled
-   * (and a partial render's step in answering).
+   * Spec: 11-g.
    * @param {{theme: string, root: ParentNode|ParentNode[], mode: "consent"|"placeholder", keepRender?: Map<string, Set<string>>|null}} step
    * @returns {Promise<void>}
    * @purity non-pure
@@ -217,9 +203,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * 11-g runWaitingPlantUml: the libraries are settled (answering); the held
-   * PlantUML boxes are dealt with once, in the render queue, and the place
-   * being read stays.
+   * Spec: 11-g.
+   * Summary: The method shall, as runWaitingPlantUml, deal with the held PlantUML boxes once in the render queue when the libraries are settled (answering), and the place being read stays.
    * @purity non-pure
    */
   runWaitingPlantUml() {
@@ -227,10 +212,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * runWaiting takes every held box and asks before its first await; then
-   * the page leaves answering (11-g waitingPlantUmlAnswered). Clear, another
-   * document or the code view took the boxes away: nothing else is done
-   * (runWaiting finds none).
+   * Spec: 11-g.
+   * Summary: The method shall let runWaiting take every held box and ask before its first await, and then the page leaves answering (waitingPlantUmlAnswered).
+   * Why: When Clear, another document or the code view took the boxes away, nothing else is done because runWaiting finds none.
    * @purity non-pure
    */
   async _runWaitingPlantUml() {
@@ -243,8 +227,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * 11-g turnHeldPlantUmlToRender: the page is settled and an editor gave its
-   * block back; a held box it kept aside becomes a [Render] box (INV-23).
+   * Spec: 11-g, INV-23.
+   * Summary: The method shall, as turnHeldPlantUmlToRender, turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
    * @purity non-pure
    */
   turnHeldPlantUmlToRender() {
@@ -252,11 +236,10 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The PlantUML step of a render (11-g plantUmlStepReached): held while
-   * the page is loading (in answering a "consent" step too), run when it is
-   * settled. Without a loader the renderers have their libraries and the
-   * page counts as settled.
-   * keepRender: diagrams that wait for [Render] and keep waiting for it.
+   * Spec: 11-g.
+   * Summary: The method shall run the PlantUML step of a render (plantUmlStepReached): held while the page is loading (in answering a "consent" step too), run when it is settled.
+   * Why: Without a loader the renderers have their libraries and the page counts as settled.
+   * Why: keepRender must hold the diagrams that wait for [Render], so they keep waiting for it.
    * @param {string} theme
    * @param {ParentNode|ParentNode[]} root
    * @param {"consent"|"placeholder"} mode
@@ -270,12 +253,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * After a render step: each library it lacked gets needed (11-g). An
-   * arrived one runs now and is drawn again inside this step (no frame
-   * shows it without); a notArrived one is drawn again when it is ready; a
-   * failed one says so at once. step: "full" (the full render draws the
-   * diagrams of the whole preview next) or "partial". Resolves true when
-   * blocks were drawn again (a block passed to it may have left the page).
+   * Spec: 11-g.
+   * Summary: The method shall, after a render step, give needed to each library it lacked and resolve true when blocks were drawn again (a block passed to it may have left the page).
+   * Why: An arrived library runs now and is drawn again inside this step, so no frame shows the page without it; a notArrived one is drawn again when it is ready, and a failed one says so at once.
    * @param {"full"|"partial"} step
    * @returns {Promise<boolean>}
    * @purity non-pure
@@ -289,9 +269,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Draw again what was drawn without the library. step: "full" or
-   * "partial" inside a render (which puts the view back by itself),
-   * "loaded" from the render queue.
+   * Summary: The step is "full" or "partial" inside a render (which puts the view back by itself), and "loaded" from the render queue.
    * @param {string} name
    * @param {"full"|"partial"|"loaded"} step
    * @returns {Promise<boolean>} true when blocks were replaced (the math)
@@ -299,7 +277,8 @@ export default class RendererOrchestrator {
    */
   async _redrawShownWithout(name, step) {
     if (name === "hljs" && this._currentViewState === "code") {
-      // the code view was shown plain after its wait (spec 5.17.3): colored now
+      // Spec: 5.17.3.
+      // Why: The code view was shown plain after its wait, so it is colored now.
       const metadata = this.sourceFileRenderer.recolor();
       if (metadata) this._modelChangedListener?.onCodeViewRecolored?.(metadata);
       return false;
@@ -312,15 +291,10 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The blocks that show a formula as TeX are drawn again (KaTeX has run).
-   * Their diagrams are drawn here unless the full render draws them next.
-   * PlantUML is never sent again without a dialog (owner ruling AQ7): from
-   * the render queue (no one acted) its step asks as a full render does
-   * (held while loading or answering, so the one dialog of runWaiting
-   * answers them all), in a partial render it is [Render]
-   * (INV-23). A diagram that waited for [Render] (a commit put it there)
-   * still waits for it after the redraw (INV-02, review N1). The place
-   * being read stays where it is.
+   * Spec: INV-23, INV-02.
+   * Summary: The method shall draw again the blocks that show a formula as TeX (KaTeX has run) and their diagrams unless the full render draws them next.
+   * Why: PlantUML is never sent again without a dialog (owner ruling AQ7): from the render queue (no one acted) its step asks as a full render does (held while loading or answering, so the one dialog of runWaiting answers them all), and in a partial render it is [Render].
+   * Why: A diagram that waited for [Render] (a commit put it there) still waits for it after the redraw, so PlantUML is not sent without a dialog (review N1); the place being read stays where it is.
    * @param {"full"|"partial"|"loaded"} step
    * @returns {Promise<boolean>} true when blocks were replaced
    * @purity non-pure
@@ -342,7 +316,7 @@ export default class RendererOrchestrator {
     return true;
   }
 
-  // ---- State queries (CQS: pure queries, no side effects) ----
+  // Section: State queries (CQS: pure queries, no side effects)
 
   /**
    * @returns {boolean}
@@ -392,7 +366,7 @@ export default class RendererOrchestrator {
     return this._redoModels.length > 0;
   }
 
-  // ---- Commands ----
+  // Section: Commands
 
   /**
    * @param {ModelChangedPort|null} listener - ModelChangedPort
@@ -403,7 +377,6 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Load and render a markdown text string.
    * @param {string} text - markdown body
    * @param {string} theme - 'light' | 'dark'
    * @param {{isReload?: boolean}} [options] - Spec: INV-110 (1)(5). isReload: [Reload] read the text again
@@ -430,8 +403,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * A new document from another source: ask again before contacting the
-   * image hosts it names (INV-43). Reload and theme switches keep the consent.
+   * Spec: INV-43.
+   * Why: A new document from another source asks again before contacting the image hosts it names, while a reload and theme switches keep the consent.
    * @purity non-pure
    */
   resetExternalImageConsent() {
@@ -439,7 +412,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Start an empty document in the markdown view (INV-31).
+   * Spec: INV-31.
    * @returns {Promise<void>} settles when the full render is done
    * @purity non-pure
    */
@@ -451,10 +424,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Load a non-.md file into code view.
-   * Forces dark theme on first load (FR-06).
-   * Returns CodeViewMeta for UIController to display in #fileInfo, or null
-   * when another document was opened meanwhile (nothing was shown).
+   * Summary: The method shall load a non-.md file into code view, force the dark theme on first load, and return CodeViewMeta for UIController to display in #fileInfo, or null when another document was opened meanwhile (nothing was shown).
    * @param {File} file
    * @param {FileSystemFileHandle|null} fileHandle
    * @param {string} [text] - the decoded LF text (INV-89); not given: the file is read as UTF-8
@@ -478,9 +448,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Whether the code view asked for now is still the one to show: another
-   * file or a Markdown document opened while it read or waited (INV-81 (3),
-   * M1) makes it stale.
+   * Spec: INV-81 (3).
+   * Summary: The method shall return whether the code view asked for now is still the one to show.
+   * Why: Another file or a Markdown document opened while it read or waited makes the view stale, so it must not be shown (M1).
    * @returns {() => boolean} whether the code view is still the current document
    * @purity semi-pure-mutable
    */
@@ -490,9 +460,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The code view was shown plain (highlight.js did not come within its
-   * wait): needed is sent (11-g); it is colored when highlight.js is ready
-   * (redrawShownWithout, in the render queue).
+   * Spec: 11-g.
+   * Summary: The method shall, when the code view was shown plain (highlight.js did not come within its wait), send needed and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
    * @purity non-pure
    */
   _settleCodeView() {
@@ -501,8 +470,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Drop the Markdown document: no model, no undo or redo record, and queued partial
-   * renders and anchors are discarded. No full render is queued (INV-47).
+   * Spec: INV-47.
+   * Summary: The method shall drop the Markdown document: no model, no undo or redo record, and queued partial renders and anchors are discarded, and no full render is queued.
    * @purity non-pure
    */
   clearDocument() {
@@ -515,9 +484,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Destroy code/markdown view and return to initial state.
-   * Caller is responsible for clearing the editor textarea,
-   * restoring the system theme, and calling setViewMode('unrendered').
+   * Summary: The method shall destroy the code or markdown view and return to the initial state.
+   * Why: The caller clears the editor textarea, restores the system theme and calls setViewMode('unrendered'), so this method does none of them.
    * @purity non-pure
    */
   clear() {
@@ -529,8 +497,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Facade: re-render markdown with a new theme (Sect 5.8).
-   * Called by UIController.handleRender() for markdown view.
+   * Spec: 5.8.
+   * Why: UIController.handleRender() calls this facade for the markdown view.
    * @param {'light'|'dark'} theme
    * @purity non-pure
    */
@@ -541,9 +509,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Facade: reload the current code view with a new theme (Sect 5.8).
-   * Returns CodeViewMeta for UIController to update #fileInfo; null when
-   * there is no file to reload, or another document was opened meanwhile.
+   * Spec: 5.8.
+   * Summary: The method shall reload the current code view with a new theme and return CodeViewMeta for UIController to update #fileInfo, or null when there is no file to reload or another document was opened meanwhile.
    * @param {'light'|'dark'} theme
    * @param {(file: File) => Promise<string|null>} [readText] - (file) => Promise of the decoded LF text (INV-89)
    * @returns {Promise<CodeViewMeta|null>}
@@ -560,8 +527,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Show another text of the code file where the view is (SC-27): the
-   * edited text when edit mode ends.
+   * Spec: SC-27.
+   * Summary: The method shall show another text of the code file where the view is (the edited text when edit mode ends).
    * @param {string} text - LF text
    * @returns {CodeViewMeta|null}
    * @purity non-pure
@@ -571,8 +538,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The code file was saved (INV-90): Reload reads the written file; its
-   * name, size and date are returned for the file info.
+   * Spec: INV-90.
+   * Summary: The method shall, when the code file was saved, make Reload read the written file and return its name, size and date for the file info.
    * @param {File} file
    * @param {FileSystemFileHandle} fileHandle
    * @returns {CodeViewMeta|null}
@@ -583,9 +550,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Full render of state.markdownText (spec 5.14.4). The model is rebuilt
-   * synchronously (new generation, empty undo and redo records); the drawing by block
-   * (PlantUML with its consent dialog) runs in the render queue.
+   * Spec: 5.14.4.
+   * Summary: The method shall do a full render of state.markdownText: the model is rebuilt synchronously (new generation, empty undo and redo records) and the drawing by block (PlantUML with its consent dialog) runs in the render queue.
    * @returns {Promise<void>} settles when the render is done
    * @purity non-pure
    */
@@ -601,8 +567,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Commit the text of one block (spec 5.14.3). An unknown id or an unchanged
-   * text changes nothing (INV-48, AT-ORC-18).
+   * Spec: 5.14.3, INV-48, AT-ORC-18, INV-46, INV-84.
+   * Summary: The method shall commit the text of one block, and an unknown id or an unchanged text changes nothing.
+   * Why: With no anchor given, it is measured here; the caller measured the scroll anchor of the block otherwise, and line (the editor's caret line) is kept instead.
    * @param {number} blockId
    * @param {string} newRaw - editor text
    * @param {{offsetTop: number, line?: {offset: number, sourceOffset: number}}|null} [anchor] - the
@@ -626,10 +593,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Delete the blocks from firstId to lastId as one undoable change
-   * (INV-74, INV-48). The block that comes into the place of the first one
-   * gone keeps that place on screen (INV-46). Ids not in the current model
-   * (a newer render or an undo removed them) change nothing.
+   * Spec: INV-74, INV-48, INV-46.
+   * Summary: The method shall delete the blocks from firstId to lastId as one undoable change, and the block that comes into the place of the first one gone keeps that place on screen.
+   * Why: Ids not in the current model (a newer render or an undo removed them) change nothing, so a stale range does no harm.
    * @param {number} firstId
    * @param {number} lastId
    * @returns {Promise<void>} settles when the render is done
@@ -650,10 +616,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Replace the whole body as one undoable change (search and replace,
-   * INV-80): blocks whose text did not change keep their ids, so the render
-   * is partial (INV-42); the block at offset keeps its place on screen
-   * (INV-46).
+   * Spec: INV-80, INV-42, INV-46.
+   * Summary: The method shall replace the whole body as one undoable change (search and replace), where blocks whose text did not change keep their ids, so the render is partial, and the block at offset keeps its place on screen.
    * @param {string} body
    * @param {number} offset - a body offset in the changed part
    * @returns {Promise<void>} settles when the render is done
@@ -674,8 +638,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The source of the blocks from firstId to lastId (INV-74), or null when
-   * they are not in the current model.
+   * Spec: INV-74.
    * @param {number} firstId
    * @param {number} lastId
    * @returns {string|null}
@@ -686,11 +649,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The change a table block's new text would make (INV-42, INV-62), on
-   * base (the current model by default; a table operation after a cell
-   * commit plans on the cell commit's model). keptId: the table keeps its
-   * id. Nothing is applied (11-c guard canKeepTableId); replaceTableBlock()
-   * applies it unchanged. null without a model.
+   * Spec: INV-42, INV-62, 11-c.
+   * Summary: The method shall return the change a table block's new text would make, on base (the current model by default; a table operation after a cell commit plans on the cell commit's model), or null without a model.
+   * Why: Nothing is applied (guard canKeepTableId); replaceTableBlock() applies it unchanged. keptId means the table keeps its id.
    * @purity semi-pure-mutable
    * @param {number} blockId
    * @param {string} newRaw
@@ -703,14 +664,10 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Apply a planned table change (commitBlock for a table edited by cell or
-   * by a table operation; INV-46 / 47 / 48): one undoable unit, synchronous.
-   * A plan made on another model than the current one changes nothing.
-   * While the table is held, the queued partial render keeps its DOM
-   * (writeHeldInterior writes inside it). No scroll anchor is taken: only
-   * the held table's inside changes, so nothing above it moves (INV-46),
-   * and reading the layout of a big table here costs a layout of it
-   * (INV-51). An anchor still pending from an earlier commit stays.
+   * Spec: INV-46, INV-47, INV-48, INV-51.
+   * Summary: The method shall apply a planned table change (commitBlock for a table edited by cell or by a table operation) as one undoable unit, synchronously, and a plan made on another model than the current one changes nothing.
+   * Why: While the table is held, the queued partial render keeps its DOM (writeHeldInterior writes inside it).
+   * Why: No scroll anchor is taken, because only the held table's inside changes so nothing above it moves, and reading the layout of a big table here costs a layout of it; an anchor still pending from an earlier commit stays.
    * @purity non-pure
    * @param {number} blockId - the table block
    * @param {TablePlan|null} change - from planTableReplace()
@@ -718,7 +675,7 @@ export default class RendererOrchestrator {
    */
   replaceTableBlock(blockId, change) {
     if (!change || !change.isChanged || change.base !== this._currentModel) return Promise.resolve();
-    void blockId; // the table: its id is in the plan (anchorBlockId)
+    void blockId; // Why: blockId is unused, because the table is identified by the plan (anchorBlockId).
     markCommitStart();
     const pending = this._pendingAnchor;
     this._recordUnit(change.base);
@@ -728,12 +685,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * INV-47 exception: write inside the held block only (a cell's children,
-   * or its table element after a table operation), outside the render
-   * queue. write() must put in marked + DOMPurify output (and run the image
-   * gate on it) or the nodes saved when a cell opened. The wrapper, the
-   * order and the other blocks are not touched. Afterwards the block counts
-   * as showing the current model. Not held (or not on screen): nothing.
+   * Spec: INV-47.
+   * Summary: The method shall write inside the held block only (a cell's children, or its table element after a table operation), outside the render queue, and afterwards the block counts as showing the current model; when it is not held (or not on screen), nothing is written.
+   * Why: write() must put in marked + DOMPurify output (and run the image gate on it) or the nodes saved when a cell opened, and the wrapper, the order and the other blocks are not touched.
    * @purity non-pure
    * @param {number} blockId
    * @param {() => void} write
@@ -749,9 +703,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The lexers the block editor's text edits use (INV-67, INV-71): blocks
-   * only (as the model), inline tokens with the document's reference
-   * definitions, blocks and inline tokens, and marked.walkTokens.
+   * Spec: INV-67, INV-71.
+   * Summary: The method shall return the lexers the block editor's text edits use: blocks only (as the model), inline tokens with the document's reference definitions, blocks and inline tokens, and marked.walkTokens.
    * @purity semi-pure-mutable
    * @returns {{lexBlocks: (src: string) => import("marked").TokensList, lexInline: (src: string) => import("marked").Token[], lexFull: (src: string) => import("marked").TokensList, walkTokens: (tokens: import("marked").Token[]|import("marked").TokensList, fn: (token: import("marked").Token) => void) => void}}
    */
@@ -766,8 +719,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The edited text of a table block with its tables aligned (INV-61). The
-   * text is lexed alone, with the same lexer as the model.
+   * Spec: INV-61.
+   * Summary: The method shall return the edited text of a table block with its tables aligned, lexing the text alone with the same lexer as the model.
    * @purity semi-pure-mutable
    * @param {string} text
    * @returns {string}
@@ -777,8 +730,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Insert a block after blockId (or at the end), as one undoable change (INV-52).
-   * The block it was inserted after keeps its place on screen.
+   * Spec: INV-52.
    * @param {number|null} blockId
    * @param {string} raw
    * @returns {Promise<void>}
@@ -789,13 +741,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Insert a block as one undoable change of its own (INV-48, INV-52):
-   * after a block (afterBlockId; null or unknown: at the end; that block
-   * keeps its place on screen), or at a body offset (a line boundary; inside
-   * a block it cuts the block in two). With an offset, scroll is the anchor
-   * the caller measured and the block at anchorOffset in the new model keeps
-   * that place (INV-46); without scroll, no anchor is taken. removeBefore:
-   * characters right before the offset that go in the same change.
+   * Spec: INV-48, INV-52, INV-46.
+   * Summary: The method shall insert a block as one undoable change of its own, after a block (afterBlockId; null or unknown: at the end; that block keeps its place on screen) or at a body offset (a line boundary; inside a block it cuts the block in two).
+   * Why: With an offset, scroll is the anchor the caller measured and the block at anchorOffset in the new model keeps that place; without scroll, no anchor is taken. removeBefore means characters right before the offset that go in the same change.
    * @param {string} raw
    * @param {{afterBlockId: number|null}|{offset: number, scroll?: CapturedAnchor|null, anchorOffset?: number, removeBefore?: number}} at
    * @returns {{rendering: Promise<void>, blockId: number|null, lastBlockId: number|null}} blockId: the new
@@ -825,8 +773,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Undo the last change (INV-48, spec 5.14.9): the model before it comes
-   * back, and the current one goes on the redo record. New ids keep growing.
+   * Spec: INV-48, 5.14.9.
    * @returns {Promise<void>}
    * @purity non-pure
    */
@@ -839,9 +786,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Redo the last undone change (INV-48): the model the last undo left comes
-   * back, and the current one goes on the undo record. New ids keep growing
-   * (R4).
+   * Spec: INV-48, R4.
    * @returns {Promise<void>}
    * @purity non-pure
    */
@@ -854,8 +799,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The block with an open editor keeps its wrapper in partial renders even
-   * when its HTML changed (Q-d1); it is redrawn when released.
+   * Why: The block with an open editor keeps its wrapper in partial renders even when its HTML changed (Q-d1); it is redrawn when released.
    * @param {number} blockId
    * @purity non-pure
    */
@@ -864,9 +808,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The editor closed and gave its block back: a PlantUML box it kept aside
-   * while the page answered the held boxes becomes [Render] (11-g
-   * blockReleased); the held block is redrawn if a render skipped it.
+   * Spec: 11-g.
+   * Summary: The method shall, when the editor closed and gave its block back, turn a PlantUML box it kept aside while the page answered the held boxes into [Render] (blockReleased) and redraw the held block if a render skipped it.
    * @purity non-pure
    */
   releaseBlock() {
@@ -879,11 +822,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The block just opened becomes the anchor of the partial render of the
-   * commit before it, queued or already running (with a mouse the commit
-   * happens at pointerdown, and its render can be waiting for the DOM when
-   * pointerup opens the block): the opened block keeps its place on screen
-   * (INV-46). Without such an anchor nothing changes.
+   * Spec: INV-46.
+   * Summary: The method shall make the block just opened the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
+   * Why: With a mouse the commit happens at pointerdown, and its render can be waiting for the DOM when pointerup opens the block.
    * @param {number} blockId
    * @purity non-pure
    */
@@ -897,13 +838,10 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Run change (edit mode on or off) and keep what the reader is looking at
-   * where it was: edit mode shows the hidden bands and the empty block (the
-   * tables' tabs take no room), and a browser without scroll anchoring would
-   * let the text move (5.1, PRT-X08). Only in the markdown view. The anchor
-   * of a render still to come (a block committed as edit mode is left) was
-   * measured in the layout before the change: it follows its place, or that
-   * render would move the text back (INV-46).
+   * Spec: 5.1, PRT-X08, INV-46.
+   * Summary: The method shall run a change (edit mode on or off) and keep what the reader is looking at where it was, only in the markdown view.
+   * Why: Edit mode shows the hidden bands and the empty block (the tables' tabs take no room), and a browser without scroll anchoring would let the text move.
+   * Why: The anchor of a render still to come (a block committed as edit mode is left) was measured in the layout before the change, so it follows its place, or that render would move the text back.
    * @param {() => void} change
    * @purity non-pure
    */
@@ -924,13 +862,12 @@ export default class RendererOrchestrator {
     }
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
-   * A new change of the model (INV-48): the model before it goes on the undo
-   * record (the oldest beyond CONFIG.edit.undoMaxSteps goes), and the redo
-   * record is emptied. A record keeps no joined body text (1 MB each for a
-   * 1 MB document); it shares the blocks with the models around it.
+   * Spec: INV-48.
+   * Summary: The method shall record a new change of the model: the model before it goes on the undo record (the oldest beyond CONFIG.edit.undoMaxSteps goes) and the redo record is emptied.
+   * Why: A record keeps no joined body text (1 MB each for a 1 MB document); it shares the blocks with the models around it.
    * @purity non-pure
    * @param {MarkdownBlockModel} before
    */
@@ -950,10 +887,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Make a recorded model current again (Undo or Redo), numbered from the
-   * current counter so no id comes back (INV-48), with the partial render of
-   * INV-42. The anchor is the first block that comes back; when only blocks
-   * go, the block that now takes the place of the first one gone (INV-46).
+   * Spec: INV-48, INV-42, INV-46.
+   * Summary: The method shall make a recorded model current again (Undo or Redo), numbered from the current counter so no id comes back, with the partial render.
+   * Why: The anchor is the first block that comes back, and when only blocks go, the block that now takes the place of the first one gone.
    * @purity non-pure
    * @param {MarkdownBlockModel} recorded
    * @returns {Promise<void>}
@@ -982,7 +918,6 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * A new model numbered from the app-wide counter, which then moves on.
    * @purity non-pure
    * @param {string} body
    * @returns {MarkdownBlockModel}
@@ -1003,10 +938,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Make the change current (synchronously), notify, and queue a partial render.
-   * force: render even when the model is the one last rendered (an undo
-   * right after a cell commit brings back that very model, while the cell
-   * was written in place, INV-47).
+   * Spec: INV-47.
+   * Why: force renders even when the model is the one last rendered, because an undo right after a cell commit brings back that very model while the cell was written in place.
    * @purity non-pure
    * @param {BlockChange} change
    * @param {CapturedAnchor|null} scroll
@@ -1027,9 +960,8 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * A body that could not be split into blocks is kept whole and never
-   * rewritten (INV-41); this is logged and told to the user once, when the
-   * model becomes whole.
+   * Spec: INV-41.
+   * Why: A body that could not be split into blocks is kept whole and never rewritten; this is logged and told to the user once, when the model becomes whole.
    * @purity non-pure
    * @param {MarkdownBlockModel|null} previous
    * @param {MarkdownBlockModel} model
@@ -1041,8 +973,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Run task after the previous render; a failure is logged and the queue
-   * goes on (Q11).
+   * Why: A failure is logged and the queue goes on, so one failed task does not stop the queue (Q11).
    * @purity non-pure
    * @param {() => unknown} task
    * @returns {Promise<void>}
@@ -1059,11 +990,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Full render by block, PlantUML with consent (spec 5.14.4, INV-02) when
-   * the page is settled; held while it is loading or answering, so that
-   * runWaiting's one dialog answers it (11-g, INV-81 (3)).
-   * A full render queued for an older generation is skipped: the newer one
-   * draws the same model, and PlantUML asks once.
+   * Spec: 5.14.4, INV-02, INV-81 (3), 11-g.
+   * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that runWaiting's one dialog answers it.
+   * Why: A full render queued for an older generation is skipped: the newer one draws the same model, and PlantUML asks once.
    * @purity non-pure
    * @param {number} generation
    * @returns {Promise<void>}
@@ -1073,9 +1002,8 @@ export default class RendererOrchestrator {
     const model = this._currentModel;
     if (!model) return;
     const scrollTop = this.scrollManager.save();
-    // INV-78: when the user moves the view while the diagrams are drawn (a
-    // wheel, a scroll key, the Index), the view goes back to where they
-    // were reading last; otherwise to scrollTop, as before
+    // Spec: INV-78.
+    // Why: When the user moves the view while the diagrams are drawn (a wheel, a scroll key, the Index), the view goes back to where they were reading last; otherwise to scrollTop, as before.
     const userMoves = this.scrollManager.watchUserMoves();
     try {
       this.markdownRenderer.renderBlocks(model);
@@ -1094,11 +1022,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Partial render from the last rendered model to the current one (spec
-   * 5.14.3 steps 6-8). PlantUML is never sent here: placeholder mode (INV-23),
-   * held as Loading boxes while the page is loading, [Render] boxes from
-   * answering on (11-g).
-   * force: run even when the model did not change (a held block was released).
+   * Spec: 5.14.3, INV-23, 11-g.
+   * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
+   * Why: force runs the render even when the model did not change, because a held block was released.
    * @purity non-pure
    * @param {number} generation
    * @param {boolean} [force]
@@ -1115,15 +1041,11 @@ export default class RendererOrchestrator {
     measureCommit();
     this._renderedModel = target;
     const redrawn = await this._settleLibraries("partial");
-    // Nothing above the anchor block moved when it is the only block that
-    // changed and the number of blocks is the same: its top is where it was,
-    // so the correction can wait for the one after DOM stability (a
-    // correction here forces a layout of the whole preview). A caret line
-    // (INV-84) moves inside the block: corrected now.
+    // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
     const line = Boolean(this._renderingAnchor?.scroll?.line);
     if (line || !this._onlyAnchorChanged(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
     try {
-      // a block drawn again with its math (settled above) left the page
+      // Why: A block drawn again with its math (settled above) left the page, so only the connected elements are rendered.
       const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
       if (shown.length > 0) {
         const theme = this.state.currentTheme;
@@ -1132,7 +1054,7 @@ export default class RendererOrchestrator {
         await this._plantUmlStep(theme, shown, "placeholder");
       }
       await waitForDOMStability(this.preview);
-      // Read again: an editor opened meanwhile may have retargeted it.
+      // Why: An editor opened meanwhile may have retargeted it, so it is read again.
       this._restoreAnchor(this._renderingAnchor, generation);
     } finally {
       this._renderingAnchor = null;
@@ -1154,7 +1076,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Restore the anchor only while the same document is shown (INV-47).
+   * Spec: INV-47.
    * @purity non-pure
    * @param {PendingAnchor|null} anchor
    * @param {number} generation
@@ -1166,11 +1088,9 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * The anchor's scroll, with the caret line of a commit (INV-84) turned
-   * into the block's top: the line is found in the rendered block from the
-   * block's source as the editor shows it. The place found is noted on the
-   * anchor (anchor.found), once per rendered block: the anchor is restored
-   * again when the DOM is stable.
+   * Spec: INV-84.
+   * Summary: The method shall return the anchor's scroll, with the caret line of a commit turned into the block's top: the line is found in the rendered block from the block's source as the editor shows it.
+   * Why: The place found is noted on the anchor (anchor.found), once per rendered block, so the anchor is restored again when the DOM is stable.
    * @purity non-pure
    * @param {PendingAnchor} anchor
    * @param {Element|null} element

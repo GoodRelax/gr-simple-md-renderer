@@ -1,8 +1,7 @@
-// Hidden characters (INV-101, spec 5.21): tag characters, zero width
-// characters and the characters that change the text direction. A text can
-// hide an instruction in them (a prompt for an AI that a reader does not
-// see). This module finds their runs and makes the label of each run.
-// Pure module: it imports nothing and reads no global state.
+// Spec: INV-101, 5.21.
+// Why: A text can hide an instruction in tag, zero width and direction characters
+// (a prompt for an AI that a reader does not see), so this module finds their runs
+// and labels each run.
 
 const TAG_FIRST = 0xe0000;
 const TAG_LAST = 0xe007f;
@@ -14,7 +13,7 @@ const VS16 = 0xfe0f;
 const SKIN_FIRST = 0x1f3fb;
 const SKIN_LAST = 0x1f3ff;
 
-/** The short name of each character that is not a tag character (spec 5.21.2). */
+/** Spec: 5.21.2. */
 export const HIDDEN_CHAR_NAMES = Object.freeze({
   0x200b: "ZWSP",
   0x200c: "ZWNJ",
@@ -34,33 +33,29 @@ export const HIDDEN_CHAR_NAMES = Object.freeze({
   0x200f: "RLM",
 });
 
-/** What a run of tag characters is written after (owner ruling AQ14 a). */
+/** Why: The prefix is the owner's ruling AQ14 a for a run of tag characters. */
 export const HIDDEN_TEXT_PREFIX = "hidden: ";
 
 /**
- * The set of INV-101 (1) but U+200D, as the body of a character class of a
- * regular expression with the u flag: the zero width characters, the
- * characters that change the text direction and the tag characters. These
- * ranges live here only: the marks of a block editor (INV-70,
- * InvisibleCharOverlay) are built from it too. U+200D is apart: it is
- * hidden only outside an emoji (INV-101 (2) (a)), and INV-70 never marks it.
+ * Spec: INV-101 (1), INV-101 (2) (a), INV-70.
+ * Summary: The constant shall hold the set of INV-101 (1) but U+200D as the body of a character class of a regular expression with the u flag.
+ * Why: These ranges live here only, and the marks of a block editor (InvisibleCharOverlay) are built from them too.
+ * Why: U+200D is apart because it is hidden only outside an emoji, and INV-70 never marks it.
  */
 export const HIDDEN_CHAR_CLASS_NO_ZWJ =
   "\\u200b\\u200c\\u2060\\ufeff\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u{E0000}-\\u{E007F}";
 
-// One character of the set
 const CANDIDATE = new RegExp(`[\\u200d${HIDDEN_CHAR_CLASS_NO_ZWJ}]`, "u");
 const PICTOGRAPHIC = /^\p{Extended_Pictographic}$/u;
 
-// The tag codes of the three RGI flags after U+1F3F4 (INV-101 (2) (b)),
-// each ended by U+E007F
+// Spec: INV-101 (2) (b).
+// Summary: The three RGI flags after U+1F3F4 carry tag codes, each ended by U+E007F.
 const FLAG_TAG_SEQUENCES = Object.freeze(
   ["gbeng", "gbsct", "gbwls"].map((code) => String.fromCodePoint(...[...code].map((c) => TAG_FIRST + c.charCodeAt(0)), TAG_CANCEL)),
 );
 
 /**
- * Whether the text may hold a hidden character (a quick test before a
- * closer look).
+ * Why: The quick test exists so that a text with no hidden character skips the closer look.
  * @purity pure
  * @param {string} text
  * @returns {boolean}
@@ -88,7 +83,6 @@ export function isLowSurrogate(code) {
 }
 
 /**
- * The code point that ends at index end (a surrogate pair read whole), or -1.
  * @purity pure
  * @param {string} text
  * @param {number} end
@@ -114,9 +108,9 @@ function isPictographic(cp) {
 }
 
 /**
- * INV-101 (2) (a): the U+200D at index i stands alone between two emoji:
- * before it an Extended_Pictographic character (then U+FE0F and skin tone
- * modifiers, any number), after it an Extended_Pictographic character.
+ * Spec: INV-101 (2) (a).
+ * Summary: A U+200D between two emoji has an Extended_Pictographic character before it
+ * (then U+FE0F and skin tone modifiers, any number) and after it.
  * @purity pure
  * @param {string} text
  * @param {number} i
@@ -133,8 +127,8 @@ function isEmojiJoiner(text, i) {
 }
 
 /**
- * INV-101 (2) (b): the length of the flag tag sequence (gbeng, gbsct or
- * gbwls, then U+E007F) that starts at index i right after U+1F3F4, or 0.
+ * Spec: INV-101 (2) (b).
+ * Summary: The function shall return the length of the flag tag sequence (gbeng, gbsct or gbwls, then U+E007F) that starts at index i right after U+1F3F4, or 0.
  * @purity pure
  * @param {string} text
  * @param {number} i
@@ -147,10 +141,8 @@ export function flagTagLength(text, i) {
 }
 
 /**
- * The label of a run's characters (spec 5.21.2): each stretch of tag
- * characters is "hidden: " and its text (U+E0020..U+E007E as ASCII, other
- * tag characters as "?"), every other character its short name; the parts
- * are joined with one space.
+ * Spec: 5.21.2.
+ * Summary: The function shall label each stretch of tag characters as "hidden: " and its text (U+E0020..U+E007E as ASCII, other tag characters as "?"), every other character by its short name, and join the parts with one space.
  * @purity pure
  * @param {number[]} codePoints
  * @returns {string}
@@ -173,11 +165,9 @@ export function hiddenRunLabel(codePoints) {
 }
 
 /**
- * The runs of hidden characters in text, in one pass from the start
- * (INV-101 (1)(2), spec 5.21.1): neighbouring characters of the set are one
- * run; a character of an exception (an emoji's joiner, an RGI flag's tags)
- * is none and cuts a run. textStart: index 0 is the start of the whole text,
- * where U+FEFF is not one.
+ * Spec: INV-101 (1), INV-101 (2), 5.21.1.
+ * Summary: The function shall return the runs of neighbouring hidden characters in one pass, where a character of an exception (an emoji's joiner, an RGI flag's tags) is none and cuts a run.
+ * Why: textStart marks index 0 as the start of the whole text, where U+FEFF is no hidden character.
  * @purity pure
  * @param {string} text
  * @param {{textStart?: boolean}} [options]
@@ -185,8 +175,8 @@ export function hiddenRunLabel(codePoints) {
  */
 export function findHiddenRuns(text, { textStart = true } = {}) {
   const runs = [];
-  let run = null; // { start, end, codePoints }
-  const candidates = new RegExp(CANDIDATE.source, "gu"); // its own lastIndex
+  let run = null; // Summary: The run is { start, end, codePoints }.
+  const candidates = new RegExp(CANDIDATE.source, "gu"); // Why: Each call needs its own lastIndex.
   for (let m = candidates.exec(text); m; m = candidates.exec(text)) {
     const i = m.index;
     const cp = /** @type {number} */ (text.codePointAt(i));
@@ -209,7 +199,7 @@ export function findHiddenRuns(text, { textStart = true } = {}) {
 }
 
 /**
- * The number of runs in the whole text (the toast at open, INV-101 (3)).
+ * Spec: INV-101 (3).
  * @purity pure
  * @param {string} text
  * @returns {number}

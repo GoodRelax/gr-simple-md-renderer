@@ -1,16 +1,6 @@
-// Write a release's version, build the release file and print the commands
-// the owner runs (M3). The rule -- the forms, where the version is written,
-// on which branch and when this runs -- is spec/grsmd_gen2_spec_ja.md
-// section 1.7 only.
-//
-//     node tools/release.mjs
-//
-// The version is now (UTC, whole seconds). It is written into package.json,
-// both places of package-lock.json, the "## [Unreleased]" heading of
-// CHANGELOG.md (the one without a date) and the two version lines of
-// README.md. Then npm run build:release writes docs/index.html, which is
-// copied to output/release/GRSMD.html. Nothing is committed, tagged, pushed
-// or uploaded: the tool prints those commands.
+// Spec: 1.7.
+// Summary: This tool (node tools/release.mjs) shall write the version (now, UTC, whole seconds) into package.json, both places of package-lock.json, the "## [Unreleased]" heading of CHANGELOG.md (the one without a date) and the two version lines of README.md, build docs/index.html with npm run build:release, copy it to output/release/GRSMD.html and print the commands the owner runs (M3).
+// Why: Nothing is committed, tagged, pushed or uploaded, because the owner runs those commands; the tool prints them.
 
 import { execFileSync, execSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,7 +13,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const TAG_PREFIX = "Release-";
 export const RELEASE_FILE = "output/release/GRSMD.html";
 
-// README's version lines. The Japanese one is written with escapes so this
+// Why: The Japanese README version line is written with escapes so this
 // file stays ASCII: "\u30d0\u30fc\u30b8\u30e7\u30f3" is the word for version,
 // "\u30bf\u30b0" for tag, and \uff08 \uff09 are full-width parentheses.
 export const README_POINTER_EN = /^Version rule: .*grsmd_gen2_spec_ja\.md.*1\.7.*$/m;
@@ -34,11 +24,11 @@ export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
 export const RELEASE_BRANCH = "main";
 export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"];
-/** What to run when the tool stopped after writing (it never undoes files itself). */
+/** Summary: What to run when the tool stopped after writing (it never undoes files itself). */
 export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(" ")}  (then run the tool again)`;
 
 /**
- * A release is made on main only (spec 1.7.4, step 3).
+ * Spec: 1.7.4.
  * @param {string} branch the current branch ("" when detached)
  * @returns {string|null} why not, or null when the branch is right
  * @purity pure
@@ -62,7 +52,6 @@ export function readmeVersionLines(version) {
 }
 
 /**
- * The newest version heading of CHANGELOG.md, or null before the first release.
  * @param {string} text
  * @returns {{version: string, date: string}|null}
  * @purity pure
@@ -73,8 +62,7 @@ export function newestChangelogVersion(text) {
 }
 
 /**
- * package.json or package-lock.json with the package's own version set (after
- * "name"; in the lock also in packages[""]).
+ * Summary: The function shall return package.json or package-lock.json with the package's own version set (after "name"; in the lock also in packages[""]).
  * @param {string} text
  * @param {string} version
  * @param {{lock: boolean}} options
@@ -87,14 +75,13 @@ export function withPackageVersion(text, version, { lock }) {
     return { name, version, ...rest };
   };
   const json = withName(JSON.parse(text));
-  // the spread keeps "" as the first key; the later "" replaces its value
+  // Why: The spread keeps "" as the first key, and the later "" replaces its value.
   if (lock) json.packages = { ...json.packages, "": withName(json.packages[""]) };
   return JSON.stringify(json, null, 2) + "\n";
 }
 
 /**
- * CHANGELOG.md with its "## [Unreleased]" heading (no date) turned into the
- * release's heading. The older "[Unreleased] - date" headings stay.
+ * Summary: The function shall return CHANGELOG.md with its "## [Unreleased]" heading (no date) turned into the release's heading, and the older "[Unreleased] - date" headings stay.
  * @param {string} text
  * @param {string} version
  * @returns {string}
@@ -109,8 +96,6 @@ export function withChangelogRelease(text, version) {
 }
 
 /**
- * README.md with its two version lines set: replaced if there, else put
- * right after the two version-rule pointers.
  * @param {string} text
  * @param {string} version
  * @returns {string}
@@ -131,7 +116,7 @@ export function withReadmeVersion(text, version) {
 }
 
 /**
- * Keep the file's own line ends (the working copy may use CR LF).
+ * Why: The file keeps its own line ends, because the working copy may use CR LF.
  * @purity non-pure
  */
 function rewrite(file, change) {

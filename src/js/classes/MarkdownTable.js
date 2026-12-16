@@ -2,9 +2,8 @@ import MarkdownTextOps from "./MarkdownTextOps.js";
 import { displayWidth } from "../textWidth.js";
 import { trailingRun, trimTrailingRun } from "../textTransforms.js";
 
-// A delimiter cell of a GFM table: dashes with optional colons.
 const DELIMITER_CELL = /^:?-+:?$/;
-// Spaces and tabs only: a cell's ideographic space or no-break space is content.
+// Why: Only spaces and tabs are blank: a cell's ideographic space or no-break space is content.
 const OUTER_BLANKS = /^[ \t]+|[ \t]+$/g;
 
 /**
@@ -12,20 +11,14 @@ const OUTER_BLANKS = /^[ \t]+|[ \t]+$/g;
  */
 
 /**
- * A GFM table as data (spec 5.14.13, INV-61, INV-65). Pure: no DOM, no CONFIG.
- *
- * Table value: { aligns, rows, extras }
- *   aligns - one of "left" / "center" / "right" / "none" per column
- *   rows   - row 0 is the header; every row has exactly aligns.length cells
- *            (cell text as written, without the spaces and tabs around it)
- *   extras - per row, the cells after the header's count, kept as written
- * Cells are split at pipes without a backslash in front, as marked does
+ * Spec: 5.14.13, INV-61, INV-65.
+ * Summary: In the table value, row 0 of rows is the header, every row has exactly aligns.length cells (cell text as written, without the spaces and tabs around it), and extras holds per row the cells after the header's count, as written.
+ * Why: Cells are split at pipes without a backslash in front, as marked does
  * (a pipe inside a code span is a separator too; MarkdownTextOps.splitTableRow).
  */
 export default class MarkdownTable {
   /**
-   * Read a table's raw text, or null when it is not a GFM table (a header
-   * row and a delimiter row with the same number of cells).
+   * Summary: The result is null when the text is not a GFM table (a header row and a delimiter row with the same number of cells).
    * @purity pure
    * @param {string} raw
    * @returns {TableData|null}
@@ -54,10 +47,8 @@ export default class MarkdownTable {
   }
 
   /**
-   * Write a table aligned (INV-61): pipes at both ends, one space around
-   * each cell, every column padded on the right to its widest cell by
-   * display width (at least 3), the delimiter row made of dashes of that
-   * width with the alignment colons. Extra cells follow as they were.
+   * Spec: INV-61.
+   * Summary: Pipes at both ends, one space around each cell, every column padded on the right to its widest cell by display width (at least 3), the delimiter row made of dashes of that width with the alignment colons, and extra cells follow as they were.
    * @purity pure
    * @param {TableData} table
    * @returns {string}
@@ -80,9 +71,9 @@ export default class MarkdownTable {
   }
 
   /**
-   * Align every table block of a text (INV-61: the edited text of a table
-   * block may have become several blocks; only the tables are formatted).
-   * The text is returned unchanged when its tokens do not add up to it.
+   * Spec: INV-61.
+   * Why: The edited text of a table block may have become several blocks, so only the tables are formatted.
+   * Summary: The text is returned unchanged when its tokens do not add up to it.
    * @purity pure
    * @param {string} text
    * @param {(src: string) => {type: string, raw: string}[]} lexer - block lexer
@@ -95,7 +86,8 @@ export default class MarkdownTable {
   }
 
   /**
-   * An empty row under row r (under the header: the first body row; INV-65).
+   * Spec: INV-65.
+   * Summary: Under the header, the empty row is the first body row.
    * @purity pure
    * @param {TableData} table
    * @param {number} r
@@ -111,7 +103,7 @@ export default class MarkdownTable {
   }
 
   /**
-   * Remove row r; the header row cannot be removed (D2) -> null.
+   * Why: The header row cannot be removed (ruling D2), so the result is null.
    * @purity pure
    * @param {TableData} table
    * @param {number} r
@@ -127,7 +119,8 @@ export default class MarkdownTable {
   }
 
   /**
-   * An empty column right of column c, with the default alignment (INV-65).
+   * Spec: INV-65.
+   * Summary: The new column has the default alignment.
    * @purity pure
    * @param {TableData} table
    * @param {number} c
@@ -147,7 +140,7 @@ export default class MarkdownTable {
   }
 
   /**
-   * Remove column c; the only column cannot be removed (D2) -> null.
+   * Why: The only column cannot be removed (ruling D2), so the result is null.
    * @purity pure
    * @param {TableData} table
    * @param {number} c
@@ -163,7 +156,7 @@ export default class MarkdownTable {
   }
 
   /**
-   * The alignment of column c: "left" / "center" / "right" / "none" (INV-65).
+   * Spec: INV-65.
    * @purity pure
    * @param {TableData} table
    * @param {number} c
@@ -176,8 +169,7 @@ export default class MarkdownTable {
   }
 
   /**
-   * A cell's text as a table holds it: without the spaces and tabs around
-   * it (marked trims a cell the same way). An ideographic space or a
+   * Why: Marked trims a cell the same way, and an ideographic space or a
    * no-break space is content and stays.
    * @purity pure
    * @param {string} text
@@ -187,10 +179,10 @@ export default class MarkdownTable {
     return text.replace(OUTER_BLANKS, "");
   }
 
-  // ---- helpers (pure) ----
+  // Section: helpers (pure)
 
   /**
-   * A block token's raw, aligned when it is a table (trailing newlines kept).
+   * Summary: Trailing newlines are kept.
    * @purity pure
    * @param {{type: string, raw: string}} token
    * @returns {string}
@@ -203,7 +195,6 @@ export default class MarkdownTable {
   }
 
   /**
-   * The cells of a table line, without the spaces and tabs around each.
    * @purity pure
    * @param {string} line
    * @returns {string[]}

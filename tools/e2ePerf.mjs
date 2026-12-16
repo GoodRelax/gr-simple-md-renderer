@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { cpuSetsFromText, performanceCoreMask, pinningReport } from "./e2ePerfPinning.mjs";
 
-// Why: GetSystemCpuSetInformation is the one Windows call that gives each logical processor's efficiency class
+// Why: GetSystemCpuSetInformation is the one Windows call that gives each logical processor's efficiency class, so the script reads the P cores through it.
 const READ_CPU_SETS_SCRIPT = `
 Add-Type -TypeDefinition @'
 using System;
@@ -43,7 +43,7 @@ function readCpuSetsText() {
 // Section: non-pure
 
 /**
- * Why: this process, not a "start /affinity" wrapper: the wrapper loses the tests' exit code, and a child takes its parent's affinity
+ * Why: The pin is set on this process, not on a "start /affinity" wrapper, because the wrapper loses the tests' exit code and a child takes its parent's affinity.
  * @purity non-pure
  * @param {string} mask - performanceCoreMask
  * @returns {boolean} the affinity was set

@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const HELP_DIR = "src/help";
-// Why: The original (English) comes first.
+// Why: The original (English) comes first, so the other languages follow it as translations.
 export const HELP_LANGUAGES = Object.freeze(["en", "ja"]);
-// Why: A help file holds the body of the help modal and the body of the More details layer.
+// Summary: A help file shall hold the body of the help modal and the body of the More details layer.
 export const HELP_PARTS = Object.freeze(["modal", "guide"]);
 
 const PART_LINE = /^<!-- help-part: ([a-z]+) -->$/;

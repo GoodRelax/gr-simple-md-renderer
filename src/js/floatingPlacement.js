@@ -1,11 +1,8 @@
-// Where a small floating element goes next to a line of text (INV-74 (2),
-// owner ruling D10, ruling U4): right under the line, or above it when
-// there is no room under it; always inside the viewport by a margin, also
-// when the line itself is out of view. Pure module: it imports nothing and
-// reads no global state.
+// Spec: INV-74 (2).
+// Why: The owner ruled (D10, U4) that a small floating element goes right under the line, or above it when there is
+// no room under it, and always inside the viewport by a margin, also when the line itself is out of view.
 
 /**
- * The top-left corner of an element of the given size near a line.
  * @purity pure
  * @param {{x: number, top: number, bottom: number}} line - the line's box (x: where it ends)
  * @param {{width: number, height: number}} size - the element's size

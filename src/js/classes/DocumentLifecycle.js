@@ -4,8 +4,8 @@ import { errorNameForLog, hasUtf8Bom } from "../textTransforms.js";
 import { cell } from "../stateTable.js";
 
 /**
- * Spec 11-e: event -> current state -> cell (null = no change). Only the save
- * in progress is a state; "unsaved" is derived (UIController._isDocumentDirty).
+ * Spec: 11-e.
+ * Why: Only the save in progress is a state; "unsaved" is derived (UIController._isDocumentDirty).
  */
 export const saveOperationStateMachine = Object.freeze({
   saveRequested: Object.freeze({
@@ -37,7 +37,7 @@ export const saveOperationStateMachine = Object.freeze({
  * @typedef {{applied: boolean, message: string|null, downloadOffer?: {fileName: string, start: () => void}}} SaveResult
  */
 
-// SaveOutcome.status -> 11-e event
+// Spec: 11-e.
 const SAVE_EVENT_BY_STATUS = Object.freeze({
   saved: "fileWritten",
   downloadStarted: "downloadStarted",
@@ -46,18 +46,10 @@ const SAVE_EVENT_BY_STATUS = Object.freeze({
 });
 
 /**
- * The document lifecycle (UseCase, spec 5.14.11 and 11-e): the current
- * DocumentSession and DocumentLocation (INV-55: the only place of the file
- * handle), the document id, and the save operation state. It rebuilds the
- * session and the target by the rows of 5.14.11, reads the file for Reload
- * and runs SaveDocument / SaveDocumentAs. It never touches the UI: the UI
- * steps of a save (INV-56 confirm, commit, toasts) are called back through
- * SaveSteps, and the caller asks the questions of INV-21 itself.
- *
- * SaveSteps: { confirmStart() -> boolean, commitEdits(event), getBody() -> string,
- *   confirmer (OverwriteConfirmPort), onFinished(SaveResult) }.
- * SaveResult: { applied, message }: applied when the outcome replaced the
- * current session (refresh the unsaved mark); message is the toast, or null.
+ * Spec: 5.14.11, 11-e, INV-55, INV-56, INV-21.
+ * Why: It never touches the UI: the UI steps of a save (confirm, commit, toasts)
+ * are called back through SaveSteps, and the caller asks the questions of INV-21 itself.
+ * Summary: SaveResult.applied says the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
  */
 export default class DocumentLifecycle {
   /**
@@ -76,9 +68,9 @@ export default class DocumentLifecycle {
     this._messages = messages;
     this._defaultFileName = defaultFileName;
     /** @type {DocumentSession|null} */
-    this._session = null; // DocumentSession
+    this._session = null;
     /** @type {DocumentLocation|null} */
-    this._location = null; // DocumentLocation
+    this._location = null;
     this._nextDocumentId = 1;
     /** @type {"idle"|"writingFile"} */
     this._currentSaveOperationState = "idle"; // Spec: 11-e.
@@ -101,10 +93,8 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * The full path that [Save] puts on the clipboard (INV-105): known only
-   * for a file the launcher opened, until it is saved to a file (that makes
-   * a new location, with a file handle and no full path). A download keeps
-   * the location, so the path stays. Null otherwise.
+   * Spec: INV-105.
+   * Summary: The path is known only for a file the launcher opened, until it is saved to a file (that makes a new location, with a file handle and no full path), while a download keeps the location and so the path.
    * @purity semi-pure-mutable
    * @returns {string|null}
    */
@@ -113,8 +103,8 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Saving is a download (no API to write a chosen file: Firefox), for the
-   * Markdown and the code documents alike (INV-26, INV-105 (3)).
+   * Spec: INV-26, INV-105 (3).
+   * Why: There is no API to write a chosen file in Firefox, so saving is a download for the Markdown and the code documents alike.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -139,7 +129,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * The body differs from the baseline (last load or save); false without a session.
+   * Summary: The result is false without a session.
    * @purity semi-pure-mutable
    * @param {string} bodyText
    * @returns {boolean}
@@ -149,7 +139,6 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * The name the palette status shows.
    * @purity semi-pure-mutable
    * @returns {string}
    */
@@ -158,7 +147,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * INV-54: a document is not rebuilt while a save is running.
+   * Spec: INV-54.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -166,11 +155,11 @@ export default class DocumentLifecycle {
     return saveOperationStateMachine.replaceRequested[this._currentSaveOperationState] !== null;
   }
 
-  // ---- 5.14.11: the document is rebuilt ----
+  // Section: document rebuilt (5.14.11)
 
   /**
    * Summary: a dropped .md file: a new session, and the file's name and handle as the target.
-   * Why: the next save dialog starts in its folder (INV-79), and the bytes read are the baseline of the check before a save (INV-111).
+   * Why: The handle is kept so that the next save dialog starts in its folder (INV-79), and the bytes read are kept as the baseline of the check before a save (INV-111).
    * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
    * @param {string} fileText
@@ -188,9 +177,8 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * What Reload reads (INV-21 Reload order: read first): the save target and
-   * the current document id, noted before the read; null when there is no
-   * file handle.
+   * Spec: INV-21.
+   * Summary: The save target and the current document id are noted before the read, and the result is null when there is no file handle.
    * @purity semi-pure-mutable
    * @returns {{location: DocumentLocation, documentId: number|undefined}|null}
    */
@@ -214,10 +202,10 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * The document or the save target changed since reloadTarget() (another
-   * drop, Reload, paste, Clear or a Save as finished while the file was
-   * read). Call it synchronously right after the read settles, in the same
-   * step as the replace (INV-21).
+   * Spec: INV-21.
+   * Why: Another drop, Reload, paste, Clear or a Save as may have finished while
+   * the file was read, so the caller calls it synchronously right after the read
+   * settles, in the same step as the replace.
    * @purity semi-pure-mutable
    * @param {{location: DocumentLocation, documentId: number|undefined}} target
    * @returns {boolean}
@@ -258,8 +246,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Paste, a render from #editor in the initial state, or an empty document
-   * (""): a new session, no target.
+   * Summary: Paste, a render from #editor in the initial state, or an empty document ("") starts a new session with no target.
    * @purity non-pure
    * @param {string} bodyText - LF body, wrapper already removed
    */
@@ -269,7 +256,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Clear, or a non-.md drop (code view): no session, no target.
+   * Summary: Clear, or a non-.md drop (code view), leaves no session and no target.
    * @purity non-pure
    */
   close() {
@@ -277,14 +264,11 @@ export default class DocumentLifecycle {
     this._location = null;
   }
 
-  // ---- 11-e: save ----
+  // Section: save (11-e)
 
   /**
-   * Save ("saveRequested") or Save as ("saveAsRequested"). INV-33 order,
-   * synchronous until the use case awaits: (0) steps.confirmStart (the INV-56
-   * confirm; false: nothing starts), (1) start the permission request or the
-   * save dialog, (2) steps.commitEdits, (3) run the use case (a download
-   * starts inside it). A press while writing, or without a session, is ignored.
+   * Spec: INV-33, INV-56, 11-e.
+   * Summary: The steps run in the INV-33 order, synchronous until the use case awaits: (0) steps.confirmStart (false: nothing starts), (1) start the permission request or the save dialog, (2) steps.commitEdits, (3) run the use case (a download starts inside it), and a press while writing, or without a session, is ignored.
    * @purity non-pure
    * @param {"saveRequested"|"saveAsRequested"} event
    * @param {SaveSteps} steps
@@ -320,8 +304,8 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Apply a SaveOutcome (11-e). The session and the target change only for
-   * the document the save started from (INV-54); a failure leaves it unsaved.
+   * Spec: 11-e, INV-54.
+   * Summary: The session and the target change only for the document the save started from, and a failure leaves it unsaved.
    * @purity non-pure
    * @param {import("./SaveDocumentAs.js").SaveOutcome} outcome
    * @returns {SaveResult|null} null when
@@ -343,8 +327,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * The permission request (Save with a target) or the save dialog; null
-   * when the browser cannot write files (download).
+   * Summary: The result is null when the browser cannot write files (download).
    * @purity non-pure
    * @param {boolean} isSaveAs
    * @param {DocumentLocation} location

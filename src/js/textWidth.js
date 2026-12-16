@@ -1,18 +1,13 @@
-// Display width of text in a full-width monospace font (INV-61, spec
-// 5.14.13): East_Asian_Width F / W = 2; General_Category Mn, Me and the
-// zero-width format characters (Cf, except the visible prepended
-// concatenation marks U+0600..U+0605, U+06DD, U+070F, U+0890, U+0891,
-// U+08E2, U+110BD, U+110CD) = 0; everything else (Ambiguous, tab) = 1.
-// A code point in both tables (e.g. U+3099) counts 0.
-//
-// The range tables are constants made from Unicode 16.0.0:
-//   https://www.unicode.org/Public/16.0.0/ucd/EastAsianWidth.txt
-//   https://www.unicode.org/Public/16.0.0/ucd/extracted/DerivedGeneralCategory.txt
-// downloaded once at development time; consecutive code points were merged
-// into [first, last] ranges and packed as "gap.length" pairs in base 36,
-// comma separated (gap = first - previous last, the first gap from 0;
-// length = last - first). The product never fetches them.
-// Pure module: it imports nothing and reads no global state.
+// Spec: INV-61, 5.14.13.
+// Why: The widths are East_Asian_Width F / W = 2; General_Category Mn, Me and the zero-width format
+// characters (Cf, except the visible prepended concatenation marks U+0600..U+0605, U+06DD, U+070F,
+// U+0890, U+0891, U+08E2, U+110BD, U+110CD) = 0; everything else (Ambiguous, tab) = 1; a code point in
+// both tables (e.g. U+3099) counts 0.
+// Why: The range tables are constants made from Unicode 16.0.0 (EastAsianWidth.txt and
+// extracted/DerivedGeneralCategory.txt under https://www.unicode.org/Public/16.0.0/ucd/), downloaded
+// once at development time, so the product never fetches them.
+// Summary: Consecutive code points were merged into [first, last] ranges and packed as "gap.length" pairs
+// in base 36, comma separated (gap = first - previous last, the first gap from 0; length = last - first).
 
 const WIDE_PACKED =
   "3cw.2n,3i3.1,e.1,5b.3,4.0,3.0,ei.1,m.1,r.7,h.b,18.0,b.5,4.0,e.0,9.1,i.1,6.1,9.0,6.0,m.0,8.1,2.0," +
@@ -42,7 +37,6 @@ const ZERO_PACKED =
   "6,2.g,3.6,2.1,2.4,2t.0,4h.6,ag.0,1q.3,e5.3,73.1,kh.6,32.6,gzav.0,v.2n,3l.6n";
 
 /**
- * Unpack "gap.length" base-36 pairs into sorted [first, last] ranges.
  * @purity pure
  * @param {string} packed
  * @returns {ReadonlyArray<ReadonlyArray<number>>}
@@ -63,7 +57,6 @@ const WIDE_RANGES = unpackRanges(WIDE_PACKED);
 const ZERO_RANGES = unpackRanges(ZERO_PACKED);
 
 /**
- * The range list holds the code point (binary search).
  * @purity pure
  * @param {ReadonlyArray<ReadonlyArray<number>>} ranges - sorted [first, last]
  * @param {number} cp
@@ -82,7 +75,6 @@ function inRanges(ranges, cp) {
 }
 
 /**
- * Width of one code point: 0, 1 or 2.
  * @purity pure
  * @param {number} cp
  * @returns {number}
@@ -93,7 +85,7 @@ export function codePointWidth(cp) {
 }
 
 /**
- * Display width of a string (sum over its code points; INV-61).
+ * Spec: INV-61.
  * @purity pure
  * @param {string} text
  * @returns {number}

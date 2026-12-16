@@ -1,18 +1,15 @@
-// The open checks of a file (INV-11, INV-18; owner rulings AQ1, AQ9, AQ11):
-// its size and file type by name before it is read, and U+0000 in its
-// decoded text after. A drop and a Reload run the same checks; a refusal is
-// thrown as a FileRefusal, and the caller shows its alert.
+// Spec: INV-11, INV-18.
+// Why: The owner ruled (AQ1, AQ9, AQ11) that the size and file type by name are checked before a file is read, and U+0000 in its decoded text after.
+// Why: A drop and a Reload run the same checks; a refusal is thrown as a FileRefusal, and the caller shows its alert.
 
 import { CONFIG, FILE_TYPE_BY_MATCH } from "./config.js";
 import { containsNul } from "./textEncoding.js";
 import FileRefusal from "./classes/FileRefusal.js";
 
 /**
- * How a dropped file is handled, decided before anything is read (INV-11,
- * INV-18, owner rulings AQ1, AQ9): over the size limit, "tooLarge"; else
- * the file type (FILE_TYPES, spec 5.4) of its extension (lower case), then
- * of its whole name, says "markdown" or "code"; a file of no listed type is
- * "notAllowed". Its content is checked after decoding (U+0000, AQ11).
+ * Spec: INV-11, INV-18, 5.4.
+ * Summary: The function shall return "tooLarge" over the size limit, else "markdown" or "code" by the file type of the lower-case extension and then of the whole name, and "notAllowed" for a file of no listed type.
+ * Why: The content is not checked here, because U+0000 is checked after decoding (AQ11).
  * @purity semi-pure-immutable
  * @param {string} fileName
  * @param {number} fileSize
@@ -28,8 +25,7 @@ export function classifyDroppedFile(fileName, fileSize) {
 }
 
 /**
- * The open checks before a file is read (INV-11, INV-18 (1)-(4)): its size
- * and its type by name.
+ * Spec: INV-11, INV-18 (1)-(4).
  * @purity semi-pure-immutable
  * @param {{name: string, size: number}} file
  * @returns {"markdown"|"code"} how it opens
@@ -42,7 +38,8 @@ export function checkFileToOpen(file) {
 }
 
 /**
- * The open check on the decoded text (INV-18 (5), owner ruling AQ11).
+ * Spec: INV-18 (5).
+ * Why: Owner ruling AQ11 refuses a text that holds U+0000.
  * @purity pure
  * @param {string} text
  * @returns {string} the text

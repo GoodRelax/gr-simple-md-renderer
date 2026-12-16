@@ -7,9 +7,8 @@ import InvisibleCharOverlay from "./InvisibleCharOverlay.js";
 import MarkdownTable from "./MarkdownTable.js";
 import MarkdownTextOps from "./MarkdownTextOps.js";
 
-// INV-63: the only input types a cell takes; everything else (paragraphs,
-// line breaks, paste, drop, links, formats, history) is stopped. Line breaks
-// are INV-64, paste is the paste event.
+// Spec: INV-63, INV-64.
+// Why: Everything else (paragraphs, line breaks, paste, drop, links, formats, history) is stopped; line breaks are INV-64 and paste is the paste event.
 const ALLOWED_INPUT_TYPES = new Set([
   "insertText",
   "insertCompositionText",
@@ -25,19 +24,14 @@ const ALLOWED_INPUT_TYPES = new Set([
   "deleteByCut",
 ]);
 
-// A footnote reference (GFM): marked does not read it, so it would be text,
-// and a WYSIWYG cell would write it escaped (owner ruling 2026-10-22, X02).
+// Why: A footnote reference (GFM) is not read by marked, so it would be text and a WYSIWYG cell would write it escaped (owner ruling 2026-10-22, X02).
 const FOOTNOTE_REFERENCE = /(?:^|[^\\])(?:\\\\)*\[\^[^\]\s]+\]/;
-// An HTML comment: DOMPurify drops it, so the cell's HTML still matches and
-// a WYSIWYG cell would lose it when written (review CR-2).
+// Why: DOMPurify drops an HTML comment, so the cell's HTML still matches and a WYSIWYG cell would lose the comment when written (review CR-2).
 const HTML_COMMENT = "<!--";
-// The attributes a format element may have to open as rendered in another
-// nesting (X02): any other (a title on strong, a class) would be lost (CR-3).
+// Why: These are the attributes a format element may have to open as rendered in another nesting (X02); any other (a title on strong, a class) would be lost (CR-3).
 /** @type {Record<string, string[]>} */
 const FORMAT_ATTRIBUTES = { a: ["href", "title"], span: ["style"] };
-// The nodes a cell may hold to open as rendered when its HTML is not what
-// the normal form draws (bold, italic, links, palette colors in any nesting,
-// owner ruling 2026-10-22, X02); "mark" and "br" hold no format.
+// Why: A cell may hold these nodes to open as rendered when its HTML is not what the normal form draws (bold, italic, links, palette colors in any nesting, owner ruling 2026-10-22, X02); "mark" and "br" hold no format.
 const FORMAT_KINDS = new Set(["text", "br", "mark", "strong", "em", "a", "span"]);
 
 const EDITING_CLASS = "grsmd-cell-editing";
@@ -81,11 +75,9 @@ const MARK_CLASS = "grsmd-invisible";
  */
 
 /**
- * A copy of a cell's DOM (INV-63, 5.14.12): the kind of each allowed
- * element, the link index of an a element that was there when the cell
- * opened (by reference), a span's style, and the text. Nothing else of the
- * attributes is read. Marks (INV-70) are "mark" nodes; filler line breaks
- * are left out.
+ * Spec: INV-63, 5.14.12, INV-70.
+ * Summary: The function shall copy a cell's DOM as the kind of each allowed element, the link index of an a element that was there when the cell opened (by reference), a span's style, and the text, with marks as "mark" nodes and without filler line breaks.
+ * Why: Nothing else of the attributes is read.
  * @purity semi-pure-mutable
  * @param {Node} root
  * @param {{links: Map<Element, number>, marks: WeakSet<Element>, fillers: WeakSet<Element>}} refs
@@ -139,8 +131,7 @@ export function snapshotNodes(root, refs) {
 }
 
 /**
- * INV-63 for a raw cell: an unescaped pipe is escaped, a newline is <br>;
- * nothing else changes (ruling L2). Reads CONFIG.edit.tableLineBreak.
+ * Spec: INV-63.
  * @purity semi-pure-immutable
  * @param {string} text
  * @returns {string}
@@ -150,15 +141,8 @@ export function fixRawCellText(text) {
 }
 
 /**
- * Table cells edited as they are rendered (INV-62 to INV-65, INV-72;
- * spec 5.14.12). One table session at a time: the table block is held
- * (INV-47), one cell is open at a time. The cell is contenteditable
- * ("plaintext-only", or "true" where that is not taken); this is the only
- * file that sets contentEditable (AT-STA-07). The 11-c state machine of
- * BlockEditController decides what happens; this class does the actions.
- *
- * host: dispatch(event) (11-c events from the cell's keys), onCellInput()
- * (the cell's content or selection changed).
+ * Spec: INV-62, INV-63, INV-64, INV-65, INV-72, 5.14.12, INV-47, AT-STA-07, 11-c.
+ * Why: This is the only file that sets contentEditable ("plaintext-only", or "true" where that is not taken); the 11-c state machine of BlockEditController decides what happens and this class does the actions.
  */
 export default class TableCellEditor {
   /**
@@ -174,20 +158,21 @@ export default class TableCellEditor {
     this.host = host;
     this.isApple = Boolean(options.isApple);
     /** @type {{blockId: number}|null} */
-    this._session = null; // { blockId }
+    this._session = null;
     /** @type {TableCellState|null} */
-    this._cell = null; // the open cell (see openCell)
+    this._cell = null;
     /** @type {TableEditPlan|null} */
-    this._plan = null; // { generation, commit, operation, op } from planFor()
+    this._plan = null; // Summary: Holds { generation, commit, operation, op } from planFor().
     /** @type {{row: number, col: number}|null} */
-    this._lastPosition = null; // the cell closed last: where a table operation acts
+    this._lastPosition = null;
     /** @type {{raw: string, table: TableData|null}|null} */
-    this._parsed = null; // { raw, table }: the session's table as data
+    this._parsed = null; // Summary: Holds { raw, table }, the session's table as data.
     this._composing = false;
-    // Why: The open cell gets its own spellcheck value (or none) back when it closes (CON-17).
+    // Spec: CON-17.
+    // Why: The open cell's own spellcheck value (or none) is kept, so the cell gets it back when it closes.
     /** @type {string|null} */
     this._savedSpellcheck = null;
-    this.editGeneration = 0; // INV-69: opened, closed, changed
+    this.editGeneration = 0; // Spec: INV-69.
     /** @type {WeakSet<Element>} */
     this._marks = new WeakSet();
     /** @type {WeakSet<Element>} */
@@ -207,7 +192,7 @@ export default class TableCellEditor {
     };
   }
 
-  // ---- queries ----
+  // Section: queries
 
   /**
    * @purity semi-pure-mutable
@@ -218,7 +203,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The open cell's element (to scroll it into view, INV-52), or null.
+   * Spec: INV-52.
    * @purity semi-pure-mutable
    * @returns {HTMLElement|null}
    */
@@ -243,7 +228,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The node is inside the open cell (by reference).
    * @purity semi-pure-mutable
    * @param {Node|null} node
    * @returns {boolean}
@@ -253,7 +237,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The node is inside the table element of the session (INV-30).
+   * Spec: INV-30.
    * @purity semi-pure-mutable
    * @param {Node|null} node
    * @returns {boolean}
@@ -265,8 +249,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * INV-62 (1), the guard isCellEditableTable: the rendered table has as
-   * many rows, and each row as many cells, as the table's text.
+   * Spec: INV-62 (1).
+   * Summary: The guard isCellEditableTable shall hold when the rendered table has as many rows, and each row as many cells, as the table's text.
    * @purity semi-pure-mutable
    * @param {number} blockId
    * @returns {boolean}
@@ -282,7 +266,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The open cell's text differs from what it was opened with (INV-62).
+   * Spec: INV-62.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -291,7 +275,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Where the open cell is, and its table: for the palette (5.15.5).
+   * Spec: 5.15.5.
    * @purity semi-pure-mutable
    * @returns {{row: number, col: number, columns: number, alignment: string, kind: string}|null}
    */
@@ -303,7 +287,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The cell an INV-64 move goes to, or null (first and last cell).
+   * Spec: INV-64.
    * @purity semi-pure-mutable
    * @param {"next"|"previous"|"below"} direction
    * @returns {{row: number, col: number}|null}
@@ -321,7 +305,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * INV-65 limits (D2): the header row and the only column stay.
+   * Spec: INV-65.
+   * Why: Owner ruling D2 keeps the header row and the only column.
    * @purity semi-pure-mutable
    * @param {{kind: string}} op
    * @returns {boolean}
@@ -335,9 +320,9 @@ export default class TableCellEditor {
   }
 
   /**
-   * The guard canKeepTableId (11-c): every commit of this crossing (the
-   * open cell's, and the table operation's) keeps the table's id. The plan
-   * is kept for the commit that follows (the text is lexed once).
+   * Spec: 11-c.
+   * Summary: The guard canKeepTableId shall hold when every commit of this crossing (the open cell's and the table operation's) keeps the table's id.
+   * Why: The plan is kept for the commit that follows, so the text is lexed once.
    * @purity non-pure
    * @param {TableOperation|null} [op] - tableOperationRequested
    * @returns {boolean}
@@ -356,10 +341,10 @@ export default class TableCellEditor {
     return (!commit || commit.keptId) && (!operation || operation.keptId);
   }
 
-  // ---- session and cell ----
+  // Section: session and cell
 
   /**
-   * Start a table session: the table block is held (INV-47).
+   * Spec: INV-47.
    * @purity non-pure
    * @param {number} blockId
    */
@@ -369,7 +354,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * End the session: the hold is released (a stale table is drawn again).
+   * Why: The hold is released, so a stale table is drawn again.
    * @purity non-pure
    */
   endSession() {
@@ -377,19 +362,16 @@ export default class TableCellEditor {
     if (this._cell) this._closeDom(true);
     this._session = null;
     this._plan = null;
-    // nothing of this table is kept for the next one (5.15.7)
+    // Spec: 5.15.7.
     this._parsed = null;
     this._lastPosition = null;
     this.orchestrator.releaseBlock();
   }
 
   /**
-   * Open cell (row, col) of the session's table (INV-62): its children are
-   * kept aside, and the cell shows a copy to edit, as rendered (WYSIWYG)
-   * when the cell's HTML and the written-back Markdown both match what is
-   * shown, or else as its text (a raw cell). caret: where the click was.
-   * selectAll: the cell's whole text is selected instead (a table just
-   * inserted, INV-52: typing replaces it).
+   * Spec: INV-62, INV-52.
+   * Summary: The method shall open cell (row, col) of the session's table, keep its children aside, and show a copy to edit as rendered (WYSIWYG) when the cell's HTML and the written-back Markdown both match what is shown, or else as its text (a raw cell).
+   * Why: caret is where the click was; selectAll selects the cell's whole text instead, for a table just inserted, so that typing replaces it.
    * @purity non-pure
    * @param {number} row
    * @param {number} col
@@ -404,14 +386,15 @@ export default class TableCellEditor {
     const element = table?.rows[row]?.cells[col];
     if (!element || !parsed) return false;
     const raw = parsed.rows[row][col];
-    // the cell moved since it was pressed: the point moves with it
+    // Why: The cell moved since it was pressed, so the point moves with it.
     const point = caret && typeof caret.top === "number" ? { x: caret.x, y: caret.y + element.getBoundingClientRect().top - caret.top } : caret;
-    // the hidden character marks go first: the cell is read and compared
-    // without them, and shows the INV-70 marks only (INV-101 (7), INV-63)
+    // Spec: INV-70, INV-101 (7), INV-63.
+    // Why: The hidden character marks go first, so the cell is read and compared without them and shows the INV-70 marks only.
     this.renderer.unmarkHiddenChars?.(element);
     const saved = [...element.childNodes];
     const opened = this._wysiwygCopy(element, raw);
-    // literals: URL texts taken off a link here, kept text when written (INV-69)
+    // Spec: INV-69.
+    // Summary: literals holds URL texts taken off a link here, which stay text when written.
     /** @type {TableCellState} */
     const cell = { row, col, element, saved, raw, kind: opened ? "wysiwyg" : "raw", links: new Map(), linkInfo: [], openedMarkdown: raw, literals: [] };
     if (opened) {
@@ -436,10 +419,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Close the open cell (INV-62): a changed cell is committed with
-   * replaceTableBlock (the plan of planFor() when it is still current) and,
-   * when the table keeps its id, written in place with inlineHtml; an
-   * unchanged cell gets its children back.
+   * Spec: INV-62.
    * @purity non-pure
    * @returns {boolean} true when the text changed
    */
@@ -462,7 +442,7 @@ export default class TableCellEditor {
         () => {
           element.innerHTML = this.renderer.inlineHtml(text, links);
           this.renderer.applyImageGate(element);
-          this.renderer.markHiddenChars?.(element); // INV-101 (4)
+          this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
         },
       );
     }
@@ -470,8 +450,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Drop the open cell without committing (the document is replaced): its
-   * children come back.
+   * Why: The document is replaced, so the cell's children come back without a commit.
    * @purity non-pure
    */
   discardCell() {
@@ -479,18 +458,16 @@ export default class TableCellEditor {
   }
 
   /**
-   * INV-65 after the cell commit of the same crossing: one undoable unit;
-   * when the table keeps its id its table element is drawn again in place
-   * from blockHtml. Returns the cell to open next, or null.
+   * Spec: INV-65.
+   * Summary: The method shall apply the table operation after the cell commit of the same crossing as one undoable unit, draw the table element again in place from blockHtml when the table keeps its id, and return the cell to open next, or null.
    * @purity non-pure
    * @param {TableOperation} op
    * @returns {{row: number, col: number}|null}
    */
   applyTableOperation(op) {
     if (!this._session) return null;
-    // 11-c always plans first (canKeepTableId); the plan is null when the
-    // operation changes nothing (the alignment the column has): the same
-    // cell opens again, and no unit is recorded.
+    // Spec: 11-c.
+    // Why: 11-c always plans first (canKeepTableId); the plan is null when the operation changes nothing (the alignment the column has), so the same cell opens again and no unit is recorded.
     const plan = this._plan && this._plan.op === op ? this._plan.operation : null;
     const from = this._lastPosition;
     this._plan = null;
@@ -509,18 +486,15 @@ export default class TableCellEditor {
       if (!table) return;
       old.replaceWith(table);
       this.renderer.applyImageGate(table);
-      this.renderer.markHiddenChars?.(table); // INV-101 (4)
+      this.renderer.markHiddenChars?.(table); // Spec: INV-101 (4).
     });
     return from ? TableCellEditor.cellAfter(op, from) : null;
   }
 
   /**
-   * INV-65 in place (INV-47 exception, INV-51): only the changed rows or
-   * cells of the held table element change, so a big table is not drawn
-   * again. New elements come from marked + DOMPurify (blockHtml of a small
-   * table with the same alignment) and pass the image gate; the contents of
-   * the cells that stay are moved as they are. false when the change is
-   * not one of these (then the whole table is drawn again).
+   * Spec: INV-65, INV-47, INV-51.
+   * Summary: The method shall change only the changed rows or cells of the held table element, taking new elements from marked + DOMPurify (blockHtml of a small table with the same alignment) through the image gate and moving the contents of the cells that stay as they are, and return false when the change is not one of these.
+   * Why: Patching avoids drawing a big table again, so only on false is the whole table drawn again.
    * @purity non-pure
    * @param {HTMLTableElement} table
    * @param {TableOperation} op
@@ -533,7 +507,7 @@ export default class TableCellEditor {
     const rows = [...table.rows];
     switch (op.kind) {
       case "deleteRow":
-        if (body.rows.length < 2) return false; // marked writes no tbody without a body row
+        if (body.rows.length < 2) return false; // Why: marked writes no tbody without a body row.
         rows[at.row].remove();
         return true;
       case "deleteColumn":
@@ -570,8 +544,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Empty cells as marked + DOMPurify write them: a header cell and a body
-   * cell with alignment align, and a body row of empty cells for aligns.
    * @purity non-pure
    * @param {string} align
    * @param {string[]} [aligns] - for the row
@@ -587,7 +559,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The table element of sanitized HTML, parsed in an inert template.
+   * Why: The HTML is parsed in an inert template, so nothing of it runs.
    * @purity non-pure
    * @param {string} html - marked + DOMPurify output
    * @returns {HTMLTableElement|null}
@@ -599,9 +571,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * INV-29 (a): the (row, col) of the cell of table that holds node, by
-   * reference to table.rows[r].cells[c] (a cell of a table nested inside
-   * is not one; closest("td") is not used), or null.
+   * Spec: INV-29 (a).
+   * Why: A cell of a table nested inside is not one, so closest("td") is not used.
    * @purity semi-pure-mutable
    * @param {HTMLTableElement} table
    * @param {Node|null} node
@@ -617,7 +588,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The cell INV-65 opens after an operation done at (row, col).
+   * Spec: INV-65.
    * @purity pure
    * @param {TableOperation} op
    * @param {{row: number, col: number}} at
@@ -638,11 +609,10 @@ export default class TableCellEditor {
     }
   }
 
-  // ---- formats (INV-66 / 67) ----
+  // Section: formats (INV-66 / 67)
 
   /**
-   * The selection is in the open cell and not empty (5.15.5); in a raw
-   * cell it is also in one inline range (INV-67 (6)).
+   * Spec: 5.15.5, INV-67 (6).
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -655,10 +625,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * Bold / Italic / text color on the cell's selection (INV-66 / 67): a
-   * change of the open cell, not a commit. A WYSIWYG cell is drawn again
-   * from the written Markdown (marked + DOMPurify, INV-47) and checked
-   * against the format runs; a raw cell's text is rewritten (formatRange).
+   * Spec: INV-66, INV-67, INV-47.
+   * Summary: The method shall apply Bold / Italic / text color to the cell's selection as a change of the open cell, not a commit, drawing a WYSIWYG cell again from the written Markdown (marked + DOMPurify) and checking it against the format runs, and rewriting a raw cell's text (formatRange).
    * @purity non-pure
    * @param {InlineOp} op
    * @returns {boolean} true when it changed
@@ -669,12 +637,9 @@ export default class TableCellEditor {
     return /** @type {TableCellState} */ (this._cell).kind === "wysiwyg" ? this._formatWysiwyg(op, range) : this._formatRaw(op, range);
   }
 
-  // ---- links (INV-69) ----
+  // Section: links (INV-69)
 
   /**
-   * What the palette's Paste link acts on: the table, the open cell, the
-   * selection in it (null when it is not in the cell) and the edit
-   * generation; null when no cell is open.
    * @purity semi-pure-mutable
    * @returns {{kind: "cell", blockId: number, row: number, col: number, generation: number, start: number|null, end: number|null}|null}
    */
@@ -693,9 +658,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * 5.15.5 Paste link: a selection that can take a format, or a caret
-   * where a link can go in (owner ruling F-R1: not inside a link, a code
-   * span or another piece kept whole).
+   * Spec: 5.15.5.
+   * Why: Owner ruling F-R1 allows no link inside a link, a code span or another piece kept whole.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -710,11 +674,9 @@ export default class TableCellEditor {
   }
 
   /**
-   * A link written before run index i is read as a link: the word right
-   * before it (its text up to a space, a bare URL too) does not swallow it,
-   * as marked reads "https://a.example/[L](u)" as one bare URL. The word and
-   * a stand-in link are written as insertLinkAt writes them (a "!" before
-   * it as \!).
+   * Summary: The method shall return true when a link written before run index i is read as a link, because the word right before it (its text up to a space, a bare URL too) does not swallow it.
+   * Why: marked reads "https://a.example/[L](u)" as one bare URL.
+   * Why: The word and a stand-in link are written as insertLinkAt writes them (a "!" before it as \!).
    * @purity semi-pure-mutable
    * @param {InlineRun[]} runs
    * @param {number} i
@@ -732,7 +694,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * 5.15.5 Remove link: the caret or the selection is on a link of the cell.
+   * Spec: 5.15.5.
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -744,9 +706,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The palette's Paste link: the selection becomes a link to url; with a
-   * caret a link goes in there, its text label or else url, selected. A
-   * change of the open cell (not a commit).
    * @purity non-pure
    * @param {string} url
    * @param {string|null} label
@@ -757,7 +716,7 @@ export default class TableCellEditor {
     if (!range) return false;
     const op = ClipboardLink.linkOp(url);
     if (range.start !== range.end) return this.applyFormat(op);
-    // the clipboard's link text, or the URL when that text cannot go in as written
+    // Why: The text is the clipboard's link text, or the URL when that text cannot go in as written.
     const texts = label && label !== op.url ? [label, op.url] : [op.url];
     if (/** @type {TableCellState} */ (this._cell).kind === "wysiwyg") {
       const runs = this._runs();
@@ -770,9 +729,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The palette's Remove link: the link at the caret, or every link the
-   * selection touches, comes off; a URL text taken off stays text (also
-   * when the cell is written again from its DOM). A change of the open cell.
+   * Summary: The method shall remove the link of the selection and keep a URL text taken off as text, also when the cell is written again from its DOM.
    * @purity non-pure
    * @returns {boolean} true when it changed
    */
@@ -785,8 +742,7 @@ export default class TableCellEditor {
     const runs = this._runs();
     const result = InlineRuns.apply(runs, range.start, range.end, { kind: "unlink" }, this._serializeOptions());
     if (!result) return false;
-    // each link taken off, with the text next to it (an autolink could take
-    // both: "[www](u).example"): kept text when the cell is written again
+    // Why: Each link taken off is kept as text with the text next to it, because an autolink could take both ("[www](u).example") when the cell is written again.
     const kept = new Set(result.runs.map((r) => r.marks.link).filter(Boolean));
     /** @type {string[]} */
     const removed = [];
@@ -809,16 +765,12 @@ export default class TableCellEditor {
     return false;
   }
 
-  // ---- internals: opening ----
+  // Section: internals: opening
 
   /**
-   * INV-62 (2) and the read-back: the nodes to edit, or null for a raw
-   * cell. A cell with a footnote reference is raw. The read-back is the
-   * HTML of the normal form; a cell of bold, italic, links and palette
-   * colors only may differ in how they nest: then its format runs (each
-   * character's bold, italic, color and link) must be the same as the
-   * normal form's (owner ruling 2026-10-22, X02). The source is written
-   * in the normal form only when the cell is changed.
+   * Spec: INV-62 (2).
+   * Why: The read-back is the HTML of the normal form; a cell of bold, italic, links and palette colors only may differ in how they nest, then its format runs (each character's bold, italic, color and link) must be the same as the normal form's (owner ruling 2026-10-22, X02).
+   * Why: The source is written in the normal form only when the cell is changed.
    * @purity non-pure
    * @param {HTMLElement} element
    * @param {string} raw
@@ -845,8 +797,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The cell holds bold, italic, links and palette colors only, and the
-   * normal form's HTML (html) draws the same format runs (X02).
    * @purity non-pure
    * @param {InlineNode[]} tree - snapshotNodes of the cell
    * @param {InlineRun[]} runs - its format runs
@@ -867,8 +817,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Every element under root has no attribute but the ones FORMAT_ATTRIBUTES
-   * allows for its tag (a link's href and title, a color span's style).
    * @purity semi-pure-mutable
    * @param {ParentNode} root
    * @returns {boolean}
@@ -882,8 +830,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Every node of a snapshot is text, a line break, a mark, strong, em, a
-   * link known by its index, or a span whose style is a palette color.
    * @purity semi-pure-mutable
    * @param {InlineNode[]} tree
    * @param {Array<InlineLink|null>} linkInfo
@@ -904,7 +850,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * HTML as the DOM writes it back, from an inert template (never in the page).
+   * Why: The HTML is read back from an inert template, never from the page.
    * @purity semi-pure-mutable
    * @param {string} html
    * @returns {string}
@@ -957,7 +903,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * The whole text of the cell selected (INV-52).
+   * Spec: INV-52.
    * @purity non-pure
    * @param {HTMLElement} element
    */
@@ -971,7 +917,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The caret at the click (BlockCaretMap.caretAt), or at the end of the cell.
    * @purity non-pure
    * @param {HTMLElement} element
    * @param {{x: number, y: number}|null} point
@@ -991,24 +936,22 @@ export default class TableCellEditor {
     selection.addRange(range);
   }
 
-  // ---- internals: reading and closing ----
+  // Section: internals: reading and closing
 
   /**
-   * The open cell as Markdown: a WYSIWYG cell's format runs written in the
-   * normal form (INV-67, INV-72), a raw cell's text with INV-63's fixes.
+   * Spec: INV-67, INV-72, INV-63.
    * @purity semi-pure-mutable
    * @returns {string}
    */
   _readCell() {
-    // trimmed as the table holds a cell: what is compared, planned and drawn
-    // is what the table's text will have (INV-61, INV-62)
+    // Spec: INV-61, INV-62.
+    // Why: The text is trimmed as the table holds a cell, so what is compared, planned and drawn is what the table's text will have.
     if (/** @type {TableCellState} */ (this._cell).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(this._rawText()));
     return MarkdownTable.trimCell(InlineRuns.serialize(this._runs(), this._serializeOptions()));
   }
 
   /**
-   * The format runs of the open WYSIWYG cell; a newline in a text node is a
-   * line break (a cell has no line of its own).
+   * Summary: The method shall return the runs of the open cell, which has no line of its own.
    * @purity semi-pure-mutable
    * @returns {InlineRun[]}
    */
@@ -1022,7 +965,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * A raw cell's text: line breaks are newlines.
    * @purity semi-pure-mutable
    * @returns {string}
    */
@@ -1045,8 +987,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Leave the cell: editing ends; restore puts the children back as they
-   * were when it opened.
    * @purity non-pure
    * @param {boolean} restore
    */
@@ -1057,8 +997,8 @@ export default class TableCellEditor {
     this._lastPosition = { row: cell.row, col: cell.col };
     const { element } = cell;
     this._listen(element, false);
-    // The caret leaves first: a focused editable cell made not editable
-    // makes the browser lay the table out again at once (INV-51).
+    // Spec: INV-51.
+    // Why: The caret leaves first, because a focused editable cell made not editable makes the browser lay the table out again at once.
     const selection = window.getSelection();
     if (selection?.anchorNode && element.contains(selection.anchorNode)) selection.removeAllRanges();
     if (element.contains(document.activeElement)) element.blur();
@@ -1067,7 +1007,7 @@ export default class TableCellEditor {
     if (element.getAttribute("class") === "") element.removeAttribute("class");
     if (restore) {
       element.replaceChildren(...cell.saved);
-      this.renderer.markHiddenChars?.(element); // taken out when it opened (INV-101 (4))
+      this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
     } else {
       this._unmark(element);
     }
@@ -1075,8 +1015,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The plan for the open cell's commit: the one planFor() made when the
-   * cell did not change since, else a new one.
    * @purity non-pure
    * @returns {{commit: TableReplacePlan|null}}
    */
@@ -1091,7 +1029,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The change of the open cell's commit, or null when it did not change.
    * @purity semi-pure-mutable
    * @returns {TableReplacePlan|null}
    */
@@ -1131,11 +1068,11 @@ export default class TableCellEditor {
     }
   }
 
-  // ---- internals: keys and input (INV-63, INV-64) ----
+  // Section: internals: keys and input (INV-63, INV-64)
 
   /**
-   * INV-64: every key handled here is preventDefault()ed, so the document
-   * shortcuts do not take it (INV-14 (1)).
+   * Spec: INV-64, INV-14 (1).
+   * Why: Every key handled here is preventDefault()ed, so the document shortcuts do not take it.
    * @purity non-pure
    * @param {KeyboardEvent} e
    */
@@ -1152,17 +1089,16 @@ export default class TableCellEditor {
       else this.host.dispatch("cellBelowRequested");
     } else if (e.key === "Escape") {
       e.preventDefault();
-      if (!e.repeat) this.host.dispatch("escapePressed"); // a held Esc acts once (ruling Q-a)
+      if (!e.repeat) this.host.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).
     } else if (this._isRedo(e)) {
-      // INV-59: the browser's Redo never acts in a cell; an unchanged cell
-      // closes and the app redoes, a changed one does nothing (11-c)
+      // Spec: INV-59, 11-c.
+      // Why: The browser's Redo never acts in a cell; an unchanged cell closes and the app redoes, a changed one does nothing.
       e.preventDefault();
       if (!e.repeat) this.host.dispatch("redoRequested");
     }
   }
 
   /**
-   * Primary + Shift + Z, or Ctrl+Y outside Apple platforms.
    * @purity semi-pure-mutable
    * @param {KeyboardEvent} e
    * @returns {boolean}
@@ -1181,9 +1117,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * Paste: first INV-69's link (selected text that is not a URL itself,
-   * the paste's text/plain a URL, the selection where a link can go, not
-   * inside a code span); else text/plain only, newlines as spaces (INV-63).
+   * Spec: INV-69, INV-63.
    * @purity non-pure
    * @param {ClipboardEvent} e
    */
@@ -1195,15 +1129,12 @@ export default class TableCellEditor {
     try {
       if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return;
     } catch {
-      // fall through to the direct insert
     }
     this._insertNodes([document.createTextNode(text)]);
   }
 
   /**
-   * The run index of the caret in the open WYSIWYG cell (a line break
-   * counts 1, so a caret at a line start is after its break); -1 inside a
-   * code span or another piece kept whole.
+   * Why: A line break counts 1, so a caret at a line start is after its break.
    * @purity semi-pure-mutable
    * @returns {number}
    */
@@ -1213,13 +1144,14 @@ export default class TableCellEditor {
   }
 
   /**
-   * INV-69's Ctrl+V link in the open cell (synchronous, no permission).
+   * Spec: INV-69.
+   * Why: The Ctrl+V link in the open cell is synchronous and needs no permission.
    * @purity non-pure
    * @param {ClipboardEvent} e
    * @returns {boolean} true when the selection became a link
    */
   _pasteAsLink(e) {
-    if (this._composing) return false; // as the block editor: not during IME composition
+    if (this._composing) return false; // Why: As in the block editor, nothing acts during IME composition.
     const range = this._selectionOffsets();
     if (!range || range.start === range.end) return false;
     const options = ClipboardLink.urlOptions();
@@ -1231,8 +1163,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * A text drop does not go in; a file drop goes on to the document drop
-   * (INV-63, INV-17).
+   * Spec: INV-63, INV-17.
    * @purity non-pure
    * @param {DragEvent} e
    */
@@ -1242,8 +1173,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * Shift+Enter: a line break at the caret (INV-64). A break at the very
-   * end needs a filler break to show the new line; the filler is not read.
+   * Spec: INV-64.
+   * Why: A break at the very end needs a filler break to show the new line; the filler is not read.
    * @purity non-pure
    */
   _insertLineBreak() {
@@ -1256,8 +1187,7 @@ export default class TableCellEditor {
       const filler = document.createElement("br");
       this._fillers.add(filler);
       br.after(filler);
-      // again now that the line exists: WebKit put the caret before a break
-      // that ended the cell
+      // Why: The caret is set again now that the line exists, because WebKit put it before a break that ended the cell.
       const caret = document.createRange();
       caret.setStartAfter(br);
       caret.collapse(true);
@@ -1267,8 +1197,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Put nodes in place of the selection inside the open cell; the caret
-   * goes after them.
    * @purity non-pure
    * @param {Node[]} nodes
    * @returns {boolean} true when they were put in (a selection in the cell)
@@ -1289,7 +1217,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The cell changed: the marks follow (the caret kept), and the host hears.
    * @purity non-pure
    */
   _changed() {
@@ -1304,11 +1231,10 @@ export default class TableCellEditor {
     this.host.onCellInput();
   }
 
-  // ---- internals: INV-70 marks ----
+  // Section: internals: INV-70 marks
 
   /**
-   * Wrap each run of invisible characters in a mark span (made here,
-   * known by reference; written as text, INV-63).
+   * Spec: INV-63.
    * @purity non-pure
    * @param {Node} root
    */
@@ -1334,7 +1260,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Take the mark spans out, keeping their text.
    * @purity non-pure
    * @param {Element} root
    */
@@ -1346,7 +1271,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * A mark holds other text, or invisible characters stand unmarked.
    * @purity semi-pure-mutable
    * @param {Node} root
    * @returns {boolean}
@@ -1361,12 +1285,9 @@ export default class TableCellEditor {
     return false;
   }
 
-  // ---- internals: selection offsets ----
+  // Section: internals: selection offsets
 
   /**
-   * The selection in the open cell as text offsets (a line break counts
-   * brWidth: 0 for the format runs, 1 for a raw cell and the caret), or
-   * null when it is not inside the cell.
    * @purity semi-pure-mutable
    * @param {number} [brWidth]
    * @returns {{start: number, end: number}|null}
@@ -1383,8 +1304,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The text offset of a DOM position in the open cell (filler breaks
-   * count 0).
    * @purity semi-pure-mutable
    * @param {Node} container
    * @param {number} offset
@@ -1425,7 +1344,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Select [start, end) of the open cell's text.
    * @purity non-pure
    * @param {number} start
    * @param {number} end
@@ -1444,7 +1362,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The DOM position of a text offset in the open cell.
    * @purity semi-pure-mutable
    * @param {number} target
    * @param {number} brWidth
@@ -1478,7 +1395,7 @@ export default class TableCellEditor {
     return found ?? { node: root, offset: root.childNodes.length };
   }
 
-  // ---- internals: formats ----
+  // Section: internals: formats
 
   /**
    * @purity non-pure
@@ -1491,9 +1408,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * Draw the WYSIWYG cell from new format runs (marked + DOMPurify, INV-47)
-   * and check it against them (INV-67 (8)); result.start / end are
-   * selected. Nothing changes when result is null or the check fails.
+   * Spec: INV-47, INV-67 (8).
+   * Summary: The method shall draw the WYSIWYG cell from new format runs (marked + DOMPurify), check it against them, select result.start / end, and change nothing when result is null or the check fails.
    * @purity non-pure
    * @param {{runs: InlineRun[], start: number, end: number}|null} result
    * @returns {boolean} true when it changed
@@ -1519,7 +1435,8 @@ export default class TableCellEditor {
     const links = { map: cell.links, info: [...cell.linkInfo] };
     this._relink(cell, result.runs);
     if (JSON.stringify(InlineRuns.signature(this._runs())) !== JSON.stringify(InlineRuns.signature(result.runs))) {
-      // INV-67 (8): marked reads it otherwise; the cell is as it was
+      // Spec: INV-67 (8).
+      // Why: marked reads the written text otherwise, so the cell stays as it was.
       cell.element.replaceChildren(...before);
       cell.links = links.map;
       cell.linkInfo = links.info;
@@ -1532,9 +1449,8 @@ export default class TableCellEditor {
   }
 
   /**
-   * After a rewrite, the cell's a elements stand for the links of the runs
-   * in order (INV-72 (a)); an a element whose href is not the next link's
-   * (a URL the user typed, which marked made a link) is no link of the runs.
+   * Spec: INV-72 (a).
+   * Summary: The method shall, after a rewrite, make the cell's a elements stand for the links of the runs in order, and treat an a element whose href is not the next link's (a URL the user typed, which marked made a link) as no link of the runs.
    * @purity non-pure
    * @param {TableCellState} cell
    * @param {InlineRun[]} runs
@@ -1551,8 +1467,7 @@ export default class TableCellEditor {
     /** @type {Map<Element, number>} */
     const map = new Map();
     const anchors = [...cell.element.querySelectorAll("a")];
-    // as many a elements as links: by position (an href DOMPurify took off
-    // stays a link); more: the extra ones are URLs the user typed
+    // Why: With as many a elements as links they match by position, so an href DOMPurify took off stays a link; with more, the extra ones are URLs the user typed.
     const byPosition = anchors.length === order.length;
     let next = 0;
     for (const a of anchors) {
@@ -1567,7 +1482,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * An a element's href is the link's (marked writes it URI-encoded).
+   * Why: marked writes the href URI-encoded, so the attribute is compared with the encoded href too.
    * @purity pure
    * @param {string|null} attribute
    * @param {string} href
@@ -1593,8 +1508,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Put a raw cell's new text in (newlines as line breaks) and select
-   * edit.selStart / selEnd. Nothing changes when edit is null.
    * @purity non-pure
    * @param {{text: string, selStart: number, selEnd: number}|null} edit
    * @returns {boolean} true when it changed
@@ -1615,7 +1528,7 @@ export default class TableCellEditor {
     return true;
   }
 
-  // ---- internals: data ----
+  // Section: internals: data
 
   /**
    * @purity semi-pure-mutable
@@ -1626,7 +1539,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * The context of MarkdownTextOps on a raw cell's text.
    * @purity semi-pure-mutable
    */
   _rawContext() {
@@ -1635,9 +1547,7 @@ export default class TableCellEditor {
   }
 
   /**
-   * INV-72 (a), (d): table cell escapes; a changed URL text keeps the form
-   * of an autolink or a bare URL only when it reads back as one; the URL
-   * texts taken off a link in this cell stay text (INV-69).
+   * Spec: INV-72 (a), INV-72 (d), INV-69.
    * @purity semi-pure-mutable
    * @returns {import("./InlineRuns.js").InlineContext}
    */
@@ -1652,8 +1562,8 @@ export default class TableCellEditor {
        * @returns {boolean}
        */
       isLinkableUrl: (text) => {
-        // isLinkableUrl takes no white space, control or invisible character
-        // inside (INV-69); the text is written as it is, so none around it either
+        // Spec: INV-69.
+        // Why: isLinkableUrl takes no white space, control or invisible character inside, and the text is written as it is, so none around it either.
         if (text !== text.trim() || !ClipboardLink.isLinkableUrl(text, CONFIG.edit.linkSchemes, CONFIG.edit.maxPastedUrlLength)) return false;
         const bare = lexInline(text);
         const angle = lexInline(`<${text}>`);
@@ -1673,14 +1583,13 @@ export default class TableCellEditor {
   }
 
   /**
-   * The session's table as data (from the current model), or null.
    * @purity semi-pure-mutable
    * @returns {TableData|null}
    */
   _sessionTable() {
     const block = this._session ? this._block(this._session.blockId) : null;
     if (!block) return null;
-    // parsed once per raw: the guards and the palette ask several times
+    // Why: The table is parsed once per raw, because the guards and the palette ask several times.
     if (this._parsed?.raw !== block.raw) this._parsed = { raw: block.raw, table: MarkdownTable.parse(block.raw) };
     return this._parsed.table;
   }

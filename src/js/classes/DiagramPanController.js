@@ -33,15 +33,13 @@ export default class DiagramPanController {
     document.addEventListener("mousemove", (e) => {
       const s = this.panState;
       if (!s) return;
-      // No button held: the press ended without a mouseup reaching here
-      // (WebKit sends none when the pressed element left the DOM, as when a
-      // click on a diagram opens its code, PRT-U20). A move does not pan.
+      // Why: With no button held the press ended without a mouseup reaching here (WebKit sends none when the pressed element left the DOM, as when a click on a diagram opens its code, PRT-U20), so a move does not pan.
       if ((e.buttons & 1) === 0) {
         this.endPan();
         return;
       }
       if (!s.active) {
-        // past the threshold, the rule that tells a tap from a drag elsewhere too (exactly 5 px does not pan)
+        // Why: The threshold is the rule that tells a tap from a drag elsewhere too, so exactly 5 px does not pan.
         if (!isPastActivation({ x: s.startX, y: s.startY }, { x: e.clientX, y: e.clientY })) return;
         s.active = true;
         this.setCursor(s.container, true);
@@ -58,7 +56,7 @@ export default class DiagramPanController {
       s.lastY = e.clientY;
     });
 
-    // The pointer events end it too: they come where a mouseup may not.
+    // Why: The pointer events end the pan too, because they come where a mouseup may not.
     /** @purity non-pure */
     const end = () => this.endPan();
     document.addEventListener("mouseup", end);
@@ -67,7 +65,6 @@ export default class DiagramPanController {
   }
 
   /**
-   * End the pan, if there is one, and put the cursor back.
    * @purity non-pure
    */
   endPan() {

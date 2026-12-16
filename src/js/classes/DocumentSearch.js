@@ -1,10 +1,6 @@
-// Search and replace (INV-80, owner rulings S1 to S14, 2026-10-25): a panel
-// above the Index at the right edge of the view. The Markdown view searches
-// the document's source (the model's body), the code view the file's text.
-// Replacing is for the edit modes only: the Markdown view's, where one
-// replace, or one replace of all, is one change for Undo (INV-48), and the
-// code editor's (SC-27; setCodeEditor), where it is one undo step of the
-// editor (INV-88) and a match is selected in the editor.
+// Spec: INV-80, INV-48, INV-88, SC-27.
+// Why: The owner ruled the search behavior in S1 to S14, 2026-10-25.
+// Summary: The Markdown view searches the document's source (the model's body) and the code view the file's text, and replacing is for the edit modes only.
 
 import { placeSidePanels } from "../sidePanels.js";
 import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, replaceAll } from "../textSearch.js";
@@ -17,27 +13,28 @@ import { nextFrame, cancelFrame } from "../utils.js";
 /** @typedef {{text: () => string, select: (start: number, end: number) => void, rangeOf: (start: number, end: number) => Range|null, placeOf: (offset: number) => {element: HTMLElement, offset: number}|null, setText: (text: string, selStart: number, selEnd: number) => void}} SearchCodeEditor */
 /** @typedef {{query: string, isRegex: boolean, matchCase: boolean}} SearchConditions */
 
-/** The most matches counted and visited; Replace all replaces every one. */
+/** Summary: The most matches counted and visited; Replace all replaces every one. */
 const MAX_MATCHES = 10000;
-/** The most marks put on the text of one block or line (more when the current match is further on). */
+/** Summary: The most marks put on the text of one block or line (more when the current match is further on). */
 const MAX_MARKS = 100;
-/** The names of the CSS highlights (style.css ::highlight): the other places, and the current one. */
+/** Summary: The names of the CSS highlights (style.css ::highlight): the other places, and the current one. */
 const HIGHLIGHT = "grsmd-search";
 const HIGHLIGHT_CURRENT = "grsmd-search-current";
-/** Both names, for the code editor (it takes the marks away from text it writes into, INV-86 (b)). */
+/**
+ * Spec: INV-86 (b).
+ * Summary: These are the highlight names that the code editor takes away from text it writes into.
+ */
 export const SEARCH_HIGHLIGHTS = Object.freeze([HIGHLIGHT, HIGHLIGHT_CURRENT]);
-/** Typing moves the view to the first match when it stops for this long (G10: a key costs little). */
+/** Why: Typing moves the view to the first match when it stops for this long (G10: a key costs little). */
 export const TYPING_PAUSE_MS = 150;
-/** A regular expression is searched when typing stops for this long (owner ruling S13). */
+/** Why: A regular expression is searched when typing stops for this long (owner ruling S13). */
 export const REGEX_TYPING_PAUSE_MS = 300;
-/** Where a match is scrolled to: a quarter of what is shown down, at least this far below its top. */
+/** Summary: A match is scrolled to a quarter of what is shown down, at least this far below its top. */
 const REVEAL_RATIO = 0.25;
 const REVEAL_MIN_PX = 8;
 
 /**
- * Ranges over the rendered text of element where it reads text, at least
- * atLeast of them when there are. The rendered text may differ from the
- * source (markup), then there is none.
+ * Summary: The result is empty when the rendered text differs from the source (markup).
  * @purity semi-pure-immutable
  * @param {HTMLElement} element
  * @param {string} text
@@ -101,22 +98,22 @@ export default class DocumentSearch {
     this.messages = messages;
     this._mode = "unrendered";
     /** @type {SearchCodeEditor|null} */
-    this._codeEditor = null; // the code editor while the code view is in edit mode (setCodeEditor)
+    this._codeEditor = null; // Summary: The code editor while the code view is in edit mode (setCodeEditor).
     /** @type {RegExp|null} */
-    this._pattern = null; // the pattern of the matches, or null: none (an empty query, or an invalid one: _invalid)
-    this._invalid = false; // the query is not a valid regular expression
+    this._pattern = null; // Summary: The pattern of the matches, or null: none (an empty query, or an invalid one: _invalid).
+    this._invalid = false;
     /** @type {SearchConditions|null} */
-    this._searched = null; // the conditions of the matches ({query, isRegex, matchCase}), or null: not searched for this text
-    this._stale = false; // the text changed after a regular expression search, which is not run again by itself (M2)
-    this._text = ""; // the text the matches are in
+    this._searched = null; // Summary: The conditions of the matches ({query, isRegex, matchCase}), or null: not searched for this text.
+    this._stale = false; // Why: A regular expression search is not run again by itself when the text changes (M2), so the matches are stale.
+    this._text = "";
     /** @type {RegExpExecArray[]} */
     this._matches = [];
-    this._current = -1; // the index of the match gone to, or -1: none yet
+    this._current = -1; // Summary: The index of the match gone to, or -1: none yet.
     /** @type {HTMLElement|null} */
-    this._hit = null; // the block or line marked, or null: none
-    this._typingTimer = 0; // the move (or the regular expression search) after typing stops, or 0: none
-    this._pendingSteps = 0; // next / previous presses not yet moved to (negative: back)
-    this._stepFrame = 0; // the frame that moves (a nextFrame id), or 0: none asked for
+    this._hit = null; // Summary: The block or line marked, or null: none.
+    this._typingTimer = 0; // Summary: The move (or the regular expression search) after typing stops, or 0: none.
+    this._pendingSteps = 0; // Summary: The next / previous presses not yet moved to (negative: back).
+    this._stepFrame = 0; // Summary: The frame that moves (a nextFrame id), or 0: none asked for.
     this._onResize = () => placeSidePanels(this.el.column, this.scrollMemento);
     this._wire();
   }
@@ -138,8 +135,8 @@ export default class DocumentSearch {
         this._search();
       });
     }
-    // A key costs only the search (G10); the view moves when typing stops.
-    // A regular expression is searched only then (owner ruling S13): a slow
+    // Why: A key costs only the search (G10); the view moves when typing stops.
+    // Why: A regular expression is searched only then (owner ruling S13): a slow
     // one does not block each key typed.
     /** @purity non-pure */
     el.input.addEventListener("input", () => {
@@ -154,12 +151,12 @@ export default class DocumentSearch {
       this._showCount();
       this._typingTimer = setTimeout(() => this._step(1), TYPING_PAUSE_MS);
     });
-    // Down / Up: next / previous (owner ruling S7). Enter does nothing in
+    // Why: Down / Up: next / previous (owner ruling S7). Enter does nothing in
     // either field (S7, S12: it is pressed by mistake); Esc closes the panel
     // at once (S11).
     /** @purity non-pure */
     el.panel.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
-      if (e.isComposing || e.keyCode === 229) return; // the IME's own keys (choosing, canceling)
+      if (e.isComposing || e.keyCode === 229) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
       if (e.key === "Escape") {
         e.preventDefault();
         this.hide();
@@ -188,9 +185,8 @@ export default class DocumentSearch {
   }
 
   /**
-   * The code view's edit mode (SC-27): its text is searched, a match is
-   * selected in it, and Replace / Replace all change it (each one undo step
-   * of the editor). null: the code view's lines again.
+   * Spec: SC-27.
+   * Summary: The editor's text is searched, a match is selected in it, and Replace changes it as one undo step of the editor.
    * @param {SearchCodeEditor|null} editor - CodeEditor: text(), select(start, end),
    *   rangeOf(start, end) -> Range|null, placeOf(offset) -> {element, offset}|null,
    *   setText(text, selStart, selEnd) (one undo step)
@@ -203,8 +199,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * The replace row is there where replacing can be: the Markdown view and
-   * the code editor (its controls are on in edit mode only).
+   * Summary: The replace row is shown where replacing can be: the Markdown view and the code editor (its controls are on in edit mode only).
    * @purity non-pure
    */
   _showReplaceRow() {
@@ -212,7 +207,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * Replacing is for the edit mode only (owner ruling 2026-10-25).
+   * Why: Owner ruling 2026-10-25: replacing is for the edit mode only.
    * @param {boolean} canReplace
    * @purity non-pure
    */
@@ -221,7 +216,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * Show the panel, or bring the focus back to it; the query is selected.
    * @purity non-pure
    */
   open() {
@@ -249,11 +243,8 @@ export default class DocumentSearch {
   }
 
   /**
-   * The document changed (a commit, an Undo, a new document): a plain query
-   * is searched again (nothing scrolls). A regular expression is not run by
-   * itself (a slow one would block the page at each commit, M2): its
-   * matches are dropped and the count says Down searches again. An invalid
-   * one stays invalid, whatever the text.
+   * Summary: A regular expression is not run by itself, its matches are dropped and the count says Down searches again.
+   * Why: A slow regular expression would block the page at each commit (M2).
    * @purity non-pure
    */
   refresh() {
@@ -267,7 +258,7 @@ export default class DocumentSearch {
     this._showCount();
   }
 
-  // ---- internals ----
+  // Section: internals
 
   /**
    * @purity semi-pure-immutable
@@ -279,7 +270,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * The conditions of a search as the panel reads now.
    * @purity semi-pure-immutable
    * @returns {SearchConditions}
    */
@@ -298,7 +288,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * The matches are of the conditions as they are now.
    * @purity semi-pure-immutable
    */
   _isSearched() {
@@ -306,7 +295,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * The text searched: the Markdown source, or the code view's lines.
    * @purity semi-pure-immutable
    */
   _documentText() {
@@ -321,7 +309,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * Find the matches of the query as it is now (no scrolling).
    * @purity non-pure
    */
   _run() {
@@ -343,8 +330,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * Search the changed text with the same conditions, keeping the place of
-   * the match gone to.
+   * Summary: The place of the match gone to is kept.
    * @purity non-pure
    */
   _searchAgain() {
@@ -363,7 +349,7 @@ export default class DocumentSearch {
     this._current = -1;
   }
 
-  /** A new query: search and go to the first match. @purity non-pure */
+  /** @purity non-pure */
   _search() {
     if (this._run()) this._step(1);
     else this._showCount();
@@ -381,8 +367,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * A next / previous press: the presses of one frame (a held key repeats)
-   * move the view once (G10).
+   * Why: A held key repeats, so the presses of one frame move the view once (G10).
    * @param {number} direction - 1 or -1
    * @purity non-pure
    */
@@ -408,8 +393,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * Move by steps matches (negative: back), round the ends. With no match
-   * chosen yet, forward starts at the first and back at the last.
+   * Summary: With no match chosen yet, forward starts at the first and back at the last.
    * @param {number} steps
    * @purity non-pure
    */
@@ -425,12 +409,10 @@ export default class DocumentSearch {
   }
 
   /**
-   * Mark the block (or line) of match and color its text where the rendered
-   * text reads the same: the current match in its own color. The match is
-   * the n-th place of its text from where the block (or line) starts, so the
-   * n-th place in the rendered text is the one scrolled to a quarter of the
-   * view (a wide table also scrolls sideways). A match the rendered text
-   * does not read the same goes to its table row, or to the block.
+   * Why: The match is the n-th place of its text from where the block (or line)
+   * starts, so the n-th place in the rendered text is the one scrolled to a
+   * quarter of the view (a wide table also scrolls sideways).
+   * Summary: A match the rendered text does not read the same goes to its table row,\n\1* or to the block.
    * @purity non-pure
    * @param {RegExpExecArray} match
    */
@@ -467,9 +449,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * A match in the code editor: selected there (the focus stays where it
-   * is), colored on the editor's layer when it holds the text, and its line
-   * scrolled to a quarter of the view.
+   * Summary: The focus stays where it is, and the editor's layer is colored when it holds the text.
    * @purity non-pure
    * @param {RegExpExecArray} match
    */
@@ -479,7 +459,7 @@ export default class DocumentSearch {
     editor.select(match.index, end);
     const range = editor.rangeOf(match.index, end);
     if (range && typeof Highlight === "function") CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(range));
-    // sideways: the colored piece holding the match (a long line), not a block of lines
+    // Summary: Sideways, the colored piece holding the match (a long line) scrolls, not a block of lines.
     const piece = range?.startContainer.parentElement;
     if (piece?.tagName === "SPAN" && !piece.classList.contains("code-edit-block")) {
       piece.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -491,7 +471,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * The block of a match in the Markdown view, and where it starts.
    * @purity semi-pure-immutable
    * @param {RegExpExecArray} match
    * @returns {{element: HTMLElement, start: number}|null}
@@ -504,7 +483,6 @@ export default class DocumentSearch {
   }
 
   /**
-   * The line of a match in the code view, and where it starts.
    * @purity semi-pure-immutable
    * @param {RegExpExecArray} match
    * @returns {{element: HTMLElement, start: number}|null}
@@ -521,8 +499,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * The row of a table block for a source line: the header for the first
-   * two lines (the header and the delimiter row), then one row a line.
+   * Summary: The header takes the first two source lines (the header and the delimiter row), then one row a line.
    * @purity semi-pure-immutable
    * @param {HTMLElement} element
    * @param {string} before - the block's source up to the match
@@ -546,10 +523,8 @@ export default class DocumentSearch {
   }
 
   /**
-   * Replace the current match (the first press only finds one), or all.
-   * The open block editor or cell is committed first; one Undo takes the
-   * replace back. In the code editor the editor's text is replaced, one
-   * undo step of the editor.
+   * Summary: The first press only finds a match; in the Markdown view one Undo takes the replace back, and in the code editor it is one undo step of the editor.
+   * Why: The open block editor or cell is committed first, so the replace works on the committed text.
    * @purity non-pure
    * @param {boolean} all
    */
@@ -560,8 +535,8 @@ export default class DocumentSearch {
     const pressed = this._conditions();
     const current = this._isSearched() ? this._current : -1;
     if (!editor && !this.host.beforeReplace()) return;
-    // the commit may have changed the text; a regular expression is then
-    // not searched again by itself (M2), the press searches it
+    // Why: The commit may have changed the text; a regular expression is then
+    // not searched again by itself (M2), so the press searches it.
     if (!this._isSearched() || this._documentText() !== this._text) {
       this._run();
       this._current = Math.min(current, this._matches.length - 1);
@@ -579,13 +554,13 @@ export default class DocumentSearch {
     if (this._current < 0) return this._step(1);
     const match = this._matches[this._current];
     const text = replaceOne(this._text, match, this._pattern, template, isRegex);
-    // the next match starts after the replacement (it may match again)
+    // Why: The next match starts after the replacement, because the replacement may match again.
     const after = match.index + text.length - this._text.length + match[0].length;
     /** @purity non-pure */
     void this._replaceText(text, match.index).then(() => {
-      // closed, or another query since the press: nothing more (review L8)
+      // Why: Closed, or another query since the press: nothing more (review L8).
       if (!this.isShown() || !DocumentSearch._same(pressed, this._conditions())) return;
-      // refresh() (the model changed) searched a plain query again by now
+      // Why: refresh() (the model changed) has searched a plain query again by now, so _run() is skipped when the query is searched and the text equals this._text.
       if (!this._isSearched() || this._documentText() !== this._text) this._run();
       const next = this._matches.findIndex((m) => m.index >= after);
       this._current = (next < 0 ? 0 : next) - 1;
@@ -594,9 +569,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * The text after a replace becomes the document's (the Markdown body, a
-   * full render queued) or the code editor's (one undo step, the caret at
-   * offset).
+   * Summary: The text after a replace becomes the document's (the Markdown body, a full render queued) or the code editor's (one undo step, the caret at offset).
    * @param {string} text
    * @param {number} offset - where the (first) replaced match was
    * @returns {Promise<void>}
