@@ -1,6 +1,7 @@
 import DiagramRenderer from "./DiagramRenderer.js";
 import { CONFIG } from "../config.js";
 import { replaceCodeBlock, queryAllIn } from "../utils.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {{encode(text: string): string}} PlantUmlEncoder */
 /** @typedef {{code: string, theme: string}} PendingEntry */
@@ -90,7 +91,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
       }
       await Promise.allSettled(asked.map((block) => this._send(block, block.textContent, theme)));
     } catch (error) {
-      console.error("PlantUML rendering error:", error);
+      console.error("PlantUML rendering error:", errorNameForLog(error));
     }
   }
 
@@ -241,7 +242,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
     try {
       img = this.createImage(this.applyTheme(code, theme));
     } catch (error) {
-      console.error("PlantUML encoding error:", error);
+      console.error("PlantUML encoding error:", errorNameForLog(error));
       replaceCodeBlock(target, this._encodingFailedElement());
       return Promise.resolve(false);
     }

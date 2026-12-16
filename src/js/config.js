@@ -88,9 +88,8 @@ export const CONFIG = {
     activationThresholdPx: 5,
   },
   // A dropped file (INV-11, INV-18): the file types that open are FILE_TYPES
-  // (spec 5.4); the extensions that open in the Markdown preview come from it.
+  // (spec 5.4).
   fileDrop: {
-    markdownExtensions: FILE_TYPES.filter((t) => t.open === "markdown").map((t) => t.match),
     maxBytes: 5 * 1024 * 1024,
     messages: {
       tooLarge: "This file is too big. The limit is 5 MB.",
@@ -510,11 +509,6 @@ export const CONFIG = {
       class:
         "```mermaid\nclassDiagram\n    class Animal {\n        +String name\n        +move() void\n    }\n    class Dog {\n        +bark() void\n    }\n    class Owner {\n        +String name\n    }\n    Animal <|-- Dog : inherits\n    Owner \"1\" --> \"*\" Dog : owns\n```",
     },
-  },
-  // Editor background colors per view mode and theme (CSS-driven via body class)
-  editorColors: {
-    markdown: { light: "#FFF8F0", dark: "#2D2520" },
-    code:     { light: "#F0F4FF", dark: "#1A1E2E" },
   },
   // Keyboard hint text per view mode
   keyHints: {

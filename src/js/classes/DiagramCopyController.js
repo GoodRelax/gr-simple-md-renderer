@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 const DIAGRAM_SELECTOR = ".mermaid, .plantuml-wrapper";
 const D = CONFIG.messages.diagram; // button labels and feedback
@@ -14,6 +15,15 @@ export default class DiagramCopyController {
     // change of a large document (a commit, highlighting) costs ~10 ms.
     this.observer = new MutationObserver((records) => this.attachBarsIn(records));
     this.observer.observe(this.preview, { childList: true, subtree: true });
+  }
+
+  /**
+   * Summary: The method shall stop watching the preview (the pair of the constructor).
+   * Why: main.js keeps the one controller for the page's life and never calls it; a caller that drops a controller calls it.
+   * @purity non-pure
+   */
+  dispose() {
+    this.observer.disconnect();
   }
 
   /**
@@ -210,7 +220,7 @@ export default class DiagramCopyController {
       await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": blob })]);
       this.showFeedback(btn, D.copied, D.copySvg);
     } catch (err) {
-      console.error("SVG copy failed:", err);
+      console.error("SVG copy failed:", errorNameForLog(err));
       this.showFeedback(btn, D.copyFailed, D.copySvg, CONFIG.ui.copyFeedbackDuration * 4);
     }
   }
@@ -233,9 +243,12 @@ export default class DiagramCopyController {
         const w = parseFloat(/** @type {string} */ (prepared.getAttribute("width"))) * scale;
         const h = parseFloat(/** @type {string} */ (prepared.getAttribute("height"))) * scale;
         const img = new Image();
-        /** @purity non-pure */
-        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-        URL.revokeObjectURL(url);
+        try {
+          /** @purity non-pure */
+          await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+        } finally {
+          URL.revokeObjectURL(url); // Why: An image that fails to load must not keep the blob URL alive.
+        }
         const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
@@ -252,7 +265,7 @@ export default class DiagramCopyController {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
       this.showFeedback(btn, D.copied, D.copyPng);
     } catch (err) {
-      console.error("PNG copy failed:", err);
+      console.error("PNG copy failed:", errorNameForLog(err));
       this.showFeedback(btn, D.copyFailed, D.copyPng, CONFIG.ui.copyFeedbackDuration * 4);
     }
   }

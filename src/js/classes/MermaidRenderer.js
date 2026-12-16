@@ -1,6 +1,7 @@
 import DiagramRenderer from "./DiagramRenderer.js";
 import { CONFIG } from "../config.js";
 import { replaceCodeBlock, queryAllIn } from "../utils.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 /** @typedef {import("mermaid").Mermaid} MermaidApi */
 
@@ -69,7 +70,7 @@ export default class MermaidRenderer extends DiagramRenderer {
       this.initializeMermaid(theme);
       await this.renderMermaid(containers);
     } catch (error) {
-      console.error("Mermaid rendering error:", error);
+      console.error("Mermaid rendering error:", errorNameForLog(error));
     }
   }
 
@@ -105,7 +106,7 @@ export default class MermaidRenderer extends DiagramRenderer {
       this.initializeMermaid(theme);
       await this.renderMermaid(containers);
     } catch (error) {
-      console.error("Mermaid rendering error:", error);
+      console.error("Mermaid rendering error:", errorNameForLog(error));
     }
   }
 
@@ -145,7 +146,7 @@ export default class MermaidRenderer extends DiagramRenderer {
         nodes: containers,
       });
     } catch (error) {
-      console.error("Mermaid execution error:", error);
+      console.error("Mermaid execution error:", errorNameForLog(error));
     }
   }
 

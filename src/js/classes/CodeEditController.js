@@ -8,6 +8,7 @@ import CodeEditHistory from "./CodeEditHistory.js";
 import FileChangeCheck from "./FileChangeCheck.js";
 import { languageOfFileName } from "./SourceFileRenderer.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
+import { errorNameForLog } from "../textTransforms.js";
 
 // An extension the save dialog accepts as a file type (NE-8); others are
 // offered as "all files" only.
@@ -147,7 +148,7 @@ export default class CodeEditController {
     this._history = new CodeEditHistory({
       limit: CONFIG.edit.undoMaxSteps,
       pauseMs: CONFIG.codeEdit.undoPauseMs,
-      now: editing.now ?? (() => Date.now()),
+      now: editing.now ?? (() => performance.now()), // Spec: INV-88. Why: A pause is an elapsed time, so a monotonic clock measures it (R3 Time).
     });
   }
 
@@ -675,7 +676,7 @@ export default class CodeEditController {
       }
       reopen = await this._write({ isSaveAs, encoding, generation, remember });
     } catch (error) {
-      console.error("Save error:", error);
+      console.error("Save error:", errorNameForLog(error));
       this._host.toast(CONFIG.messages.edit.saveFailed);
     } finally {
       this._saving = false;

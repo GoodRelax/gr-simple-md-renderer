@@ -1,6 +1,6 @@
 import DocumentSession from "./DocumentSession.js";
 import DocumentLocation from "./DocumentLocation.js";
-import { hasUtf8Bom } from "../textTransforms.js";
+import { errorNameForLog, hasUtf8Bom } from "../textTransforms.js";
 import { cell } from "../stateTable.js";
 
 /**
@@ -312,7 +312,7 @@ export default class DocumentLifecycle {
     try {
       outcome = await (isSaveAs ? this.saveDocumentAs : this.saveDocument).execute(request);
     } catch (error) {
-      console.error("Save error:", error);
+      console.error("Save error:", errorNameForLog(error));
       outcome = this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed);
     }
     const result = this.finishSave(outcome);
