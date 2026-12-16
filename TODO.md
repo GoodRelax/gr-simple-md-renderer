@@ -25,7 +25,7 @@
 - [ ] 性能の試験（`GRSMD_PERF=1`）は、作業フォルダの同期（OneDrive など）や、ほかの重い処理と同時に流すと、AT-PERF-12 などが上限を超えることがある。静かなときに流し直して判断する（同期を止めて 3 回流すと、AT-PERF-12 の中央値は 157.2 / 153.4 / 154.4 ms で、3 回とも通った）
 
 ### 既知の件（目次と検索のレビュー 2026-10-25。どれも develop `c885106` でも同じ）
-- [ ] Firefox の e2e（`npm run test:e2e:firefox`）の 8 件が落ちる: `crossUnit.e2e.js:148`（N6、スマートフォンの配置）、`crossUnit.e2e.js:47`（T-3 (11) S-2、セルへの貼り付け）、`blockRange.e2e.js:380`（INV-74 (4)、ブラウザの `copy`）、`editModeScroll.e2e.js:317` の 4 件と `:337`（タッチ）。タッチのエミュレーション、上部バーのボタンがクリックを遮る、など。製品の不具合か試験の作りかを分けて直す
+- [ ] Firefox の e2e（`npm run test:e2e:firefox`）の 8 件が落ちる: `crossUnit.e2e.js:148`（N6、スマートフォンの配置）、`crossUnit.e2e.js:47`（T-3 (11) S-2、セルへの貼り付け）、`blockRange.e2e.js:380`（INV-74 (4)、ブラウザの `copy`）、`editModeScroll.e2e.js:317` の 4 件と `:337`（タッチ）。タッチのエミュレーション、上部バーのボタンがクリックを遮る、など。製品の不具合か試験の作りかを分けて直す。2026-12-17 の全件の e2e（develop `2cb64c8`）で、ほかに 14 件が落ちると分かった（今日の変更の前の `2aff661` でも同じ理由で落ちる。台帳 RVF-2）: `codeEditorTyping.e2e.js:510`（dark・light）・`:1114`・`:1205`、`editScrollFont.e2e.js:239`、`help.e2e.js:317`（AT-HLP-24）、`theme.e2e.js:364`・`:377`、`topBarButtons.e2e.js:45`（light・dark）、`touchTopBar.e2e.js:35`・`:90`、`typingView.e2e.js:227`（INV-40）、`uiFixes.e2e.js:74`（M5 の Redo）
 - [ ] テーマの切り替えなど全体の描画の途中、ビューが一時ずれる: ブロックを描き替えた直後から約 1 s、読んでいた所から約 1,900 px ずれて見え、図を描き終えた所で一瞬（約 60〜70 ms）約 4,800 px ずれ、終わりに戻る（Chromium・WebKit）。そのずれの間に利用者がスクロールすると、INV-78 のとおり、ずれた所（利用者が見ていた所）に留まる。描き替えの前に読んでいる位置を覚え、描き替えの直後に戻せば、ずれ自体が無くなる
 - [ ] 前からの揺れ: WebKit の `editModeScroll.e2e.js:165`（編集モードの出入りで読んでいる位置を保つ）が、負荷の高いときに再試行で通ることがある。単体の AT-MR-17（`MarkdownRenderer.highlightLimit.test.js`、長いコードブロックの色付けの上限）が、負荷の高いときに落ちることがある
 
