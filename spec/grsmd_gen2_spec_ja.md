@@ -163,6 +163,8 @@
 
 **改訂:** 2026-12-14 — **TypeScript への移行の段 ① を入れる (オーナーの裁定 JGQA「優先度と TypeScript」問 PT-3、BOSS の決定)。** コードは .js のまま、`tsconfig.json` (`allowJs`・`checkJs`・`noEmit`・`strict`) と開発の依存 `typescript` 7.0.2 を足し、`npm run typecheck` が数える `src/js` の型の誤りを 0 件にする。型は JSDoc の注と行の中のキャストで書き、型の無いパッケージと Chromium だけの API の宣言を `src/types/ambient.d.ts` に置く。merge する人は、develop へ merge する前に `npm run typecheck` を回す (付録 A.1)。段 ② (全部を .ts へ一度に移す) は後で行う。1.4 の言語の行とファイルの構成、OS-08、付録 A.1 の開発の依存とスクリプトの表を合わせる。製品の動きは変わらない (`src/js` の変えた .js は、生成した `fileTypes.js` も含めて、どれもコメントと括弧を除いた構文の木が前と同じ)。
 
+**改訂:** 2026-12-17 — **DOMPurify を 3.4.16 から 3.5.1 へ上げる (`npm audit` の high の修正)。** mermaid の範囲 (`^3.3.3`) の中で、1 つのコピーを mermaid と共有したままにする。1.4、CON-02、ライブラリの図、付録 A.1 の版の表を合わせる。サニタイズの規則は変えない。
+
 ---
 
 ## 目次
@@ -339,7 +341,7 @@
 | PlantUMLエンコード     | plantuml-encoder v1.4.0 (バンドル)                   | エンコードのみ。描画は同意付き外部サーバー       |
 | シンタックスハイライト | highlight.js v11.12.0 (バンドル)                     | Markdownコードブロックとコードビューの両方で使用 |
 | 数式描画               | KaTeX v0.18.11 + marked-katex-extension v5.1.13 (バンドル) | LaTeX数式サポート                            |
-| HTMLサニタイズ         | DOMPurify v3.4.16 (バンドル)                         | Markdown出力をDOM挿入前に必ずサニタイズ (OS-14)。MarkdownRenderer の私用のインスタンスには、設定 (`PURIFY_CONFIG`) を `setConfig` で 1 度だけ与える (呼び出しごとに設定を渡すと、DOMPurify が毎回それを複製して解析し、1 MB の文書の約 15,000 ブロックでは、それがサニタイズそのものより重かった。規則は同じ) |
+| HTMLサニタイズ         | DOMPurify v3.5.1 (バンドル)                          | Markdown出力をDOM挿入前に必ずサニタイズ (OS-14)。MarkdownRenderer の私用のインスタンスには、設定 (`PURIFY_CONFIG`) を `setConfig` で 1 度だけ与える (呼び出しごとに設定を渡すと、DOMPurify が毎回それを複製して解析し、1 MB の文書の約 15,000 ブロックでは、それがサニタイズそのものより重かった。規則は同じ) |
 
 **ビルド戦略:**
 
@@ -561,7 +563,7 @@ gr-simple-md-renderer/
 | ID     | 制約                                                                                                                                                                                      |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CON-01 | `DataTransferItem.getAsFileSystemHandle()` はdropイベントハンドラ内で、最初の `await` よりも前に同期的に呼び出す必要がある。返されたPromiseは保存し、後でawaitする。                      |
-| CON-02 | highlight.js 11.12.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.4.16 はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
+| CON-02 | highlight.js 11.12.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1 はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
 | CON-03 | ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存してはならない (CON-13 の編集内容も同じ 6 つ)。                                                                        |
 | CON-04 | 既存のPlantUML同意ダイアログ（window.confirm）を削除またはバイパスしてはならない。注: 4 つのライブラリが全部 ready か failed になるまで確認を遅らせること (INV-81 (3)、11-g の `librariesSettled`) は、バイパスではない (その間は送らない)。確認で許して描いた図の [Copy SVG] / [Copy PNG] が確認なしに図を取り直すことは、INV-02 の例外として許す (オーナーの裁定 AQ7)。 |
 | CON-05 | 本番リリースは単一HTMLファイルでなければならない。マルチファイル構成は開発時（Viteソース）のみ許容され、リリース前に統合すること。                                                        |
@@ -863,7 +865,7 @@ graph TB
         end
         subgraph Bundled_Libs["Bundled Libraries (in the core)"]
             MARKED["marked.js v18.1.0"]
-            PURIFY["DOMPurify v3.4.16"]
+            PURIFY["DOMPurify v3.5.1"]
         end
         subgraph Lazy_Libs["On-demand Libraries (data blocks, src/js/lazy)"]
             MERMAIDJS["mermaid.js v11.17.2"]
@@ -7422,7 +7424,7 @@ C の仲間の決まり:
 | KaTeX                  | 0.18.11    | バンドル (npm, CSS + woff2フォント) |
 | marked-katex-extension | 5.1.13     | バンドル (npm)                    |
 | plantuml-encoder       | 1.4.0      | バンドル (npm)                    |
-| DOMPurify              | 3.4.16     | バンドル (npm、mermaidと同一コピーを共有) |
+| DOMPurify              | 3.5.1      | バンドル (npm、mermaidと同一コピーを共有) |
 | wordlist-english       | 1.2.1      | バンドル (npm。語の一覧の JSON をビルドの時に詰めた辞書だけ。包みのコードは入れない。遅れて動くデータ。INV-115、5.22.2) |
 
 2026-07-16より全ライブラリをnpm依存としてViteビルドに内包する (単一ファイル)。実行時のCDN取得およびSRIは廃止。バージョンを変更する場合は機能検証を行うこと (CON-02, CON-10)。外部通信はPlantUMLサーバ (同意付き) と、同意の後の外部画像 (INV-19) のみ。
