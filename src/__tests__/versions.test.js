@@ -68,12 +68,12 @@ const current = () => ({
 });
 
 describe("versions (AT-VER)", () => {
-  it("AT-VER-01 package.json, package-lock.json (2), CHANGELOG.md's newest version and README.md (2) name the same version, or none does yet", () => {
+  it("AT-VER-01a package.json, package-lock.json (2), CHANGELOG.md's newest version and README.md (2) name the same version, or none does yet", () => {
     const { problems } = checkVersions(current());
     expect(problems).toEqual([]);
   });
 
-  it("AT-VER-01 the check itself: a release written by tools/release.mjs passes; one place left behind fails", () => {
+  it("AT-VER-01b the check itself: a release written by tools/release.mjs passes; one place left behind fails", () => {
     const v = "20261022T013000Z";
     const texts = current();
     const released = {
@@ -96,7 +96,7 @@ describe("versions (AT-VER)", () => {
     ]);
   });
 
-  it("AT-VER-01 tools/release.mjs keeps the files' shape: name first, then version; the lock's packages keep their order", () => {
+  it("AT-VER-01c tools/release.mjs keeps the files' shape: name first, then version; the lock's packages keep their order", () => {
     const v = "20261022T013000Z";
     const pkg = JSON.parse(withPackageVersion(read("package.json"), v, { lock: false }));
     expect(Object.keys(pkg).slice(0, 2)).toEqual(["name", "version"]);
@@ -108,7 +108,7 @@ describe("versions (AT-VER)", () => {
     expect(() => withChangelogRelease("# Changelog\n\n## [Unreleased] - 2026-10-10\n", v)).toThrow(/Unreleased/);
   });
 
-  it("AT-VER-02 the build writes the version into the help's two slots and fails on a wrong help", () => {
+  it("AT-VER-02a the build writes the version into the help's two slots and fails on a wrong help", () => {
     const html = readExpandedIndexHtml(root);
     const dev = stampBuildVersion(html, { kind: "dev", instant: "2026-10-23T04:00:00Z" });
     expect(dev).toContain('<span data-build-kind="dev">Development build</span>');
@@ -132,7 +132,7 @@ describe("versions (AT-VER)", () => {
     expect(() => stampBuildVersion(slot + slot, { kind: "dev", instant: "20261023T040000Z" })).toThrow(/separated/);
   });
 
-  it("AT-VER-02 a release build takes package.json's version; any other build, the HEAD commit's time", () => {
+  it("AT-VER-02b a release build takes package.json's version; any other build, the HEAD commit's time", () => {
     const deps = (version, seconds) => ({ readPackage: () => ({ version }), headEpochSeconds: () => seconds });
     expect(buildVersionOf("release", deps("20261022T013000Z", 0))).toEqual({ kind: "release", instant: "2026-10-22T01:30:00Z" });
     expect(buildVersionOf("production", deps(undefined, 1792728000))).toEqual({ kind: "dev", instant: "2026-10-23T04:00:00Z" });
@@ -146,21 +146,21 @@ describe("versions (AT-VER)", () => {
     ["20261022T013000Z", "2026-10-22T01:30:00Z"],
     ["20240229T235959Z", "2024-02-29T23:59:59Z"],
     ["20270101T000000Z", "2027-01-01T00:00:00Z"],
-  ])("AT-VER-03 %s <-> %s", (compact, separated) => {
+  ])("AT-VER-03a %s <-> %s", (compact, separated) => {
     expect(separatedOf(compact)).toBe(separated);
     expect(compactOf(separated)).toBe(compact);
     expect(isCompact(compact)).toBe(true);
   });
 
   it.each(["20261322T013000Z", "20230229T000000Z", "20261022T246000Z", "20261022T013000", "2026-10-22T01:30:00Z", "", "Release-20261022T013000Z"])(
-    "AT-VER-03 %j is not a compact version",
+    "AT-VER-03b %j is not a compact version",
     (text) => {
       expect(isCompact(text)).toBe(false);
       expect(() => separatedOf(text)).toThrow();
     },
   );
 
-  it("AT-VER-03 a time in seconds becomes the separated form without a fraction", () => {
+  it("AT-VER-03c a time in seconds becomes the separated form without a fraction", () => {
     expect(separatedOfEpochSeconds(0)).toBe("1970-01-01T00:00:00Z");
     expect(separatedOfEpochSeconds(1792728000)).toBe("2026-10-23T04:00:00Z");
     expect(() => separatedOfEpochSeconds(1.5)).toThrow();
@@ -194,7 +194,7 @@ describe("versions (AT-VER)", () => {
     }
   });
 
-  it("AT-VER-05 npm run build:release is a release-mode build", () => {
+  it("AT-VER-05a npm run build:release is a release-mode build", () => {
     const pkg = JSON.parse(read("package.json"));
     expect(pkg.scripts["build:release"]).toBe("vite build --mode release");
     expect(pkg.scripts.build).toBe("vite build");
@@ -206,13 +206,13 @@ describe("versions (AT-VER)", () => {
     ["feature/help-improve", /not on branch "feature\/help-improve"/],
     ["Main", /not on branch "Main"/],
     ["", /not on a detached HEAD/],
-  ])("AT-VER-05 tools/release.mjs runs on main only: %j", (branch, refusal) => {
+  ])("AT-VER-05b tools/release.mjs runs on main only: %j", (branch, refusal) => {
     const why = checkReleaseBranch(branch);
     if (refusal === null) expect(why).toBeNull();
     else expect(why).toMatch(refusal);
   });
 
-  it("AT-VER-05 when tools/release.mjs stops after writing, it says how to restore every file it writes", () => {
+  it("AT-VER-05c when tools/release.mjs stops after writing, it says how to restore every file it writes", () => {
     expect(WRITTEN_FILES).toEqual(["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"]);
     expect(RESTORE_HINT).toBe(
       "restore with: git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html  (then run the tool again)",

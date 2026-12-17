@@ -176,13 +176,13 @@ describe("UIController.preprocessInput", () => {
     ["count mismatch", "```markdown\n# A\n````"],
     ["plain text", "plain"],
     ["empty", ""],
-  ])("AT-WRAP-18 delegates to splitMarkdownWrapper and returns its body (%s)", async (_name, input) => {
+  ])("AT-WRAP-18a delegates to splitMarkdownWrapper and returns its body (%s)", async (_name, input) => {
     const { splitMarkdownWrapper } = await import("../js/textTransforms.js");
     const ctrl = createController();
     expect(ctrl.preprocessInput(input)).toBe(splitMarkdownWrapper(input).body);
   });
 
-  it("AT-WRAP-18 keeps the closing fence of a document that ends with a code block (change 00 (a))", () => {
+  it("AT-WRAP-18b keeps the closing fence of a document that ends with a code block (change 00 (a))", () => {
     const ctrl = createController();
     const input = "# Doc\n\n```js\nx\n```";
     expect(ctrl.preprocessInput(input)).toBe(input);

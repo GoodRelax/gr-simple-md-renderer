@@ -245,7 +245,7 @@ describe("SourceFileRenderer", () => {
   });
 
   describe("reload()", () => {
-    it("AT-SFR-07 (a) FS-04, INV-15: shows toast when fileHandle is null", async () => {
+    it("AT-SFR-07a FS-04, INV-15: shows toast when fileHandle is null", async () => {
       const { renderer, config } = createRenderer();
       renderer._fileHandle = null;
 
@@ -265,7 +265,7 @@ describe("SourceFileRenderer", () => {
       expect(showToastMock).not.toHaveBeenCalledWith(config.codeView.reloadUnavailableMsg, expect.anything());
     });
 
-    it("AT-SFR-07 (b) FS-04, INV-15: does not modify previewEl when fileHandle is null", async () => {
+    it("AT-SFR-07b FS-04, INV-15: does not modify previewEl when fileHandle is null", async () => {
       const { renderer, previewEl } = createRenderer();
       renderer._fileHandle = null;
       previewEl.innerHTML = "<p>original</p>";

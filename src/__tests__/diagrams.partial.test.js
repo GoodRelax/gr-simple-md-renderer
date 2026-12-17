@@ -45,7 +45,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(w.querySelector("code.language-plantuml")).toBeNull();
   });
 
-  it("AT-DG-02 Render asks once; Cancel sends nothing; OK creates the server image", async () => {
+  it("AT-DG-02a Render asks once; Cancel sends nothing; OK creates the server image", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const [w] = blocks(PUML("A -> B"));
     const r = new PlantUMLRenderer(preview, encoder);
@@ -65,7 +65,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(w.querySelector(".plantuml-pending")).toBeNull();
   });
 
-  it("AT-DG-02 renderPending ignores an element it did not create (no user-written pending box)", async () => {
+  it("AT-DG-02b renderPending ignores an element it did not create (no user-written pending box)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const [w] = blocks('<div class="plantuml-pending"><button>Render</button></div>');
     const r = new PlantUMLRenderer(preview, encoder);
@@ -75,7 +75,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(preview.querySelector("img")).toBeNull();
   });
 
-  it("AT-DG-03 consent mode: one confirm for all PlantUML blocks in the root (unchanged behaviour)", async () => {
+  it("AT-DG-03a consent mode: one confirm for all PlantUML blocks in the root (unchanged behaviour)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     blocks(PUML("A -> B"), PUML("C -> D"));
     await Promise.race([new PlantUMLRenderer(preview, encoder).render("light"), Promise.resolve()]);
@@ -83,7 +83,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(preview.querySelectorAll("img.plantuml-diagram")).toHaveLength(2);
   });
 
-  it("AT-DG-03 the consent, the alt text and the tooltip come from CONFIG (R14, R15)", async () => {
+  it("AT-DG-03b the consent, the alt text and the tooltip come from CONFIG (R14, R15)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     blocks(PUML("A -> B"));
     await Promise.race([new PlantUMLRenderer(preview, encoder).render("light"), Promise.resolve()]);
@@ -94,7 +94,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(img.title).toBe(CONFIG.messages.diagram.tooltip);
   });
 
-  it("AT-DG-03 Cancel shows the canceled text in place of each diagram (INV-03)", async () => {
+  it("AT-DG-03c Cancel shows the canceled text in place of each diagram (INV-03)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     blocks(PUML("A -> B"));
     await new PlantUMLRenderer(preview, encoder).render("light");
@@ -110,7 +110,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(preview.querySelectorAll("img")).toHaveLength(1);
   });
 
-  it("AT-DG-05 Mermaid converts and runs only the diagrams inside the root", async () => {
+  it("AT-DG-05a Mermaid converts and runs only the diagrams inside the root", async () => {
     const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
     const [a, b] = blocks(MERMAID("A-->B"), MERMAID("C-->D"));
     await new MermaidRenderer(preview, mermaid).render("light", b);
@@ -122,7 +122,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(nodes[0].title).toBe(CONFIG.messages.diagram.tooltip);
   });
 
-  it("AT-DG-05 Mermaid accepts a list of roots", async () => {
+  it("AT-DG-05b Mermaid accepts a list of roots", async () => {
     const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
     const [a, b, c] = blocks(MERMAID("A-->B"), MERMAID("C-->D"), MERMAID("E-->F"));
     await new MermaidRenderer(preview, mermaid).render("light", [a, c]);

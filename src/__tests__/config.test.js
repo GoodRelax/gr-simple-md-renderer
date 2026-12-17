@@ -34,7 +34,7 @@ describe("CONFIG UI texts in plain English", () => {
   const M = CONFIG.messages;
   const E = M.edit;
 
-  it("AT-CFG-09 toasts (T02-T20)", () => {
+  it("AT-CFG-09a toasts (T02-T20)", () => {
     expect(E.downloadStarted("a.md")).toBe("Downloading: a.md. It's still not saved.");
     expect(E.savingInProgress).toBe("Still saving. Try again in a moment.");
     expect(E.reloadFailed).toBe("Couldn't reload the file.");
@@ -57,7 +57,7 @@ describe("CONFIG UI texts in plain English", () => {
     expect(CONFIG.codeView.reloadNoFileMsg).toBe("No file to reload. Drop a file first.");
   });
 
-  it("AT-CFG-09 a toast is short: 40 characters or less without the file name (R11)", () => {
+  it("AT-CFG-09b a toast is short: 40 characters or less without the file name (R11)", () => {
     const toasts = [
       E.saved(""), E.downloadStarted(""), E.savingInProgress, E.reloadFailed, E.reloadCanceled,
       E.saveFailed, E.saveDenied, E.saveNotFound, E.saveActivationLost, E.editorRenderedFirst,
@@ -68,7 +68,7 @@ describe("CONFIG UI texts in plain English", () => {
     for (const t of toasts) expect(t.length, t).toBeLessThanOrEqual(40);
   });
 
-  it("AT-CFG-09 confirms and alerts (A01-A10)", () => {
+  it("AT-CFG-09c confirms and alerts (A01-A10)", () => {
     expect(CONFIG.fileDrop.messages.tooLarge).toBe("This file is too big. The limit is 5 MB.");
     expect(CONFIG.fileDrop.messages.readError).toBe("Couldn't read this file.");
     expect(CONFIG.fileDrop.messages.binaryFile).toBe("GRSMD can only open text files.");
@@ -81,11 +81,11 @@ describe("CONFIG UI texts in plain English", () => {
     expect(M.externalImage.consent).toBe("Is it OK to get images from other sites?");
   });
 
-  it("AT-CFG-09 the image dialog lists no hosts, so there is no maxHostsInDialog (R14)", () => {
+  it("AT-CFG-09d the image dialog lists no hosts, so there is no maxHostsInDialog (R14)", () => {
     expect(CONFIG).not.toHaveProperty("externalImage");
   });
 
-  it("AT-CFG-09 texts in diagrams and the preview (L01-L10)", () => {
+  it("AT-CFG-09e texts in diagrams and the preview (L01-L10)", () => {
     expect(M.plantuml.canceled).toBe("PlantUML diagram (not sent)");
     expect(M.plantuml.encodingFailed).toBe("Couldn't prepare this PlantUML diagram.");
     expect(M.plantuml.timeout(5)).toBe("The PlantUML server didn't answer in 5 seconds.");
@@ -111,13 +111,13 @@ describe("CONFIG UI texts in plain English", () => {
     expect(steps[2]).toBe("  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)");
   });
 
-  it("AT-CFG-09 palette names (P01-P03, R5, R6)", () => {
+  it("AT-CFG-09f palette names (P01-P03, R5, R6)", () => {
     expect(M.palette.linkPaste).toBe("Paste copied link");
     expect(M.palette.tableOptions).toBe("Align column");
     expect(M.palette.alignNone).toBe("Remove alignment");
   });
 
-  it("AT-CFG-09 every UI text is ASCII (contractions use the ASCII apostrophe)", () => {
+  it("AT-CFG-09g every UI text is ASCII (contractions use the ASCII apostrophe)", () => {
     const texts = [];
     const collect = (v) => {
       if (typeof v === "string") texts.push(v);
@@ -163,11 +163,11 @@ describe("AT-CFG-12 INV-18, spec 5.3: EXT_TO_HLJS", () => {
 });
 
 describe("AT-CFG-13 INV-18, INV-102 (D29, owner rulings AQ1, AQ9): the file types come from FILE_TYPES; no black list", () => {
-  it("AT-FT-04 INV-102 BINARY_EXTENSIONS is gone (D29)", () => {
+  it("AT-FT-04a INV-102 BINARY_EXTENSIONS is gone (D29)", () => {
     expect(configModule).not.toHaveProperty("BINARY_EXTENSIONS");
   });
 
-  it("AT-FT-04 INV-102 EXT_TO_HLJS is made from FILE_TYPES; the unused markdownExtensions and editorColors are gone (RVF-48)", () => {
+  it("AT-FT-04b INV-102 EXT_TO_HLJS is made from FILE_TYPES; the unused markdownExtensions and editorColors are gone (RVF-48)", () => {
     expect(CONFIG.fileDrop).not.toHaveProperty("markdownExtensions");
     expect(CONFIG).not.toHaveProperty("editorColors");
     const colored = FILE_TYPES.filter((t) => t.hljs !== null);
@@ -175,7 +175,7 @@ describe("AT-CFG-13 INV-18, INV-102 (D29, owner rulings AQ1, AQ9): the file type
     for (const t of colored) expect(EXT_TO_HLJS[t.match], t.match).toBe(t.hljs);
   });
 
-  it("AT-FT-04 INV-102 the AQ9 additions: .vue .svelte as XML, .env .properties as INI, the others with no colors", () => {
+  it("AT-FT-04c INV-102 the AQ9 additions: .vue .svelte as XML, .env .properties as INI, the others with no colors", () => {
     expect([EXT_TO_HLJS[".vue"], EXT_TO_HLJS[".svelte"], EXT_TO_HLJS[".env"], EXT_TO_HLJS[".properties"]]).toEqual(["xml", "xml", "ini", "ini"]);
     const byMatch = new Map(FILE_TYPES.map((t) => [t.match, t]));
     for (const m of [".mmd", ".puml", ".plantuml", ".bat", ".cmd", ".rst", ".adoc", ".jsonl", ".gitignore", ".gitattributes", ".editorconfig", "LICENSE"]) {

@@ -809,7 +809,7 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     expect(scrolls.last()).toBe(70);
   });
 
-  it("AT-SM-43 isPulledBackFrom: true only when the view is above pos and at its end", () => {
+  it("AT-SM-43a isPulledBackFrom: true only when the view is above pos and at its end", () => {
     Object.defineProperty(c, "scrollHeight", { value: 600, configurable: true });
     Object.defineProperty(c, "clientHeight", { value: 100, configurable: true });
     const at = (pos) => vi.spyOn(memento, "save").mockReturnValue(pos);
@@ -825,7 +825,7 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     expect(memento.isPulledBackFrom(520)).toBe(false);
   });
 
-  it("AT-SM-43 the document's end when the document scrolls (touch)", () => {
+  it("AT-SM-43b the document's end when the document scrolls (touch)", () => {
     stubMatchMedia(true);
     const touch = new ScrollMemento(c);
     Object.defineProperty(document.documentElement, "scrollHeight", { value: 2000, configurable: true });

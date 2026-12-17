@@ -136,7 +136,7 @@ describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
     expect(r.violations.length === 0).toBe(ok);
   });
 
-  it("AT-PUR-04 no tracked text file holds an old purity value", () => {
+  it("AT-PUR-04a no tracked text file holds an old purity value", () => {
     const hits = [];
     for (const rel of listTracked()) {
       const bytes = readFileSync(join(repoRoot, rel));
@@ -146,7 +146,7 @@ describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
     expect(hits).toEqual([]);
   });
 
-  it("AT-PUR-04 reports an old value after the AT-PUR-03 table at its real line", () => {
+  it("AT-PUR-04b reports an old value after the AT-PUR-03 table at its real line", () => {
     const old = "semi-pure-" + "a";
     const text = [
       "// line 1",

@@ -191,7 +191,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
-  it("AT-PAL-03 7 x 2: the grip and 13 buttons in two rows, no separators; labels and inline SVG only", () => {
+  it("AT-PAL-03a 7 x 2: the grip and 13 buttons in two rows, no separators; labels and inline SVG only", () => {
     const rows = [...root.querySelectorAll(".edit-palette-row")];
     expect(rows).toHaveLength(2);
     const ids = (r) => [...r.children].map((el) => el.id);
@@ -245,7 +245,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
     }
   });
 
-  it("AT-PAL-03 the three popovers: ids, labels and buttons (5.1, 5.15.3)", () => {
+  it("AT-PAL-03b the three popovers: ids, labels and buttons (5.1, 5.15.3)", () => {
     expect(popover.getAttribute("aria-label")).toBe("Mermaid samples");
     expect(formatMenu.getAttribute("aria-label")).toBe("Text format");
     expect(tableMenu.getAttribute("aria-label")).toBe("Align column");
@@ -304,7 +304,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
     }
   });
 
-  it("AT-PAL-03 on Apple platforms the tooltips say Cmd (INV-14 platform test)", () => {
+  it("AT-PAL-03c on Apple platforms the tooltips say Cmd (INV-14 platform test)", () => {
     removePaletteElements();
     palette = new EditPalette(host, { isApple: true });
     ({ root } = paletteElements());
@@ -376,7 +376,7 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     expect(host.runCommand).toHaveBeenCalledWith("bold");
   });
 
-  it("AT-PAL-10 pressing the gap moves from the start; release runs nothing", () => {
+  it("AT-PAL-10a pressing the gap moves from the start; release runs nothing", () => {
     const start = { x: positionOf(root).left + 190, y: positionOf(root).top + 70 };
     const before = positionOf(root);
     pointer(root, "pointerdown", { x: start.x, y: start.y });
@@ -388,7 +388,7 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     expect(host.runCommand).not.toHaveBeenCalled();
   });
 
-  it("AT-PAL-10 pressing the grip moves once the pointer goes beyond the threshold (INV-68); release runs nothing", () => {
+  it("AT-PAL-10b pressing the grip moves once the pointer goes beyond the threshold (INV-68); release runs nothing", () => {
     const start = centerOf(grip());
     const before = positionOf(root);
     const t = CONFIG.pan.activationThresholdPx;
@@ -401,7 +401,7 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     expect(host.runCommand).not.toHaveBeenCalled();
   });
 
-  it("AT-PAL-11 a disabled palette button: pressing it moves the palette from the start (INV-35); nothing runs", () => {
+  it("AT-PAL-11a a disabled palette button: pressing it moves the palette from the start (INV-35); nothing runs", () => {
     palette.setButtonStates({});
     const b = btn("paletteBold");
     expect(off(b)).toBe(true);
@@ -417,7 +417,7 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     expect(positionOf(root)).toEqual({ left: before.left - 100, top: before.top - 100 });
   });
 
-  it("AT-PAL-11 a disabled popover button and the popover gap: nothing runs and nothing moves (INV-34, INV-35)", () => {
+  it("AT-PAL-11b a disabled popover button and the popover gap: nothing runs and nothing moves (INV-34, INV-35)", () => {
     press(btn("paletteFormat"));
     palette.setButtonStates({ ...ALL_ON, textColor: false });
     expect(formatMenu.hidden).toBe(false);
@@ -483,13 +483,13 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     pointer(grip(), "pointerup", { x: 9000, y: 9000 });
   });
 
-  it("AT-PAL-16 a smaller viewport (resize) moves the palette back inside", () => {
+  it("AT-PAL-16a a smaller viewport (resize) moves the palette back inside", () => {
     setViewport(500, 300);
     window.dispatchEvent(new Event("resize"));
     expect(positionOf(root)).toEqual({ left: 500 - PALETTE_SIZE.width, top: 300 - PALETTE_SIZE.height });
   });
 
-  it("AT-PAL-16 a resize keeps an open popover open and inside the viewport (11-f viewportResized)", () => {
+  it("AT-PAL-16b a resize keeps an open popover open and inside the viewport (11-f viewportResized)", () => {
     press(btn("paletteFormat"));
     setViewport(500, 300);
     window.dispatchEvent(new Event("resize"));
@@ -541,7 +541,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     ["a pointerdown outside palette and popover", () => pointer(document.body, "pointerdown")],
     ["hiding the palette", () => palette.hide()],
     ["the opener becoming disabled", () => palette.setButtonStates({ ...ALL_ON, insertMermaid: false })],
-  ])("AT-PAL-18 closes on %s", (_name, act) => {
+  ])("AT-PAL-18a closes on %s", (_name, act) => {
     press(btn("paletteMermaid"));
     expect(popover.hidden).toBe(false);
     expect(btn("paletteMermaid").getAttribute("aria-expanded")).toBe("true");
@@ -550,7 +550,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     expect(btn("paletteMermaid").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("AT-PAL-18 a pointerdown on the palette or the popover keeps it open", () => {
+  it("AT-PAL-18b a pointerdown on the palette or the popover keeps it open", () => {
     press(btn("paletteMermaid"));
     pointer(root, "pointerdown", { x: positionOf(root).left + 190, y: positionOf(root).top + 70 });
     pointer(root, "pointerup", { x: positionOf(root).left + 190, y: positionOf(root).top + 70 });
@@ -559,7 +559,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     expect(popover.hidden).toBe(false);
   });
 
-  it("AT-PAL-18 one popover at a time: another opener switches; a disabled item keeps it open", () => {
+  it("AT-PAL-18c one popover at a time: another opener switches; a disabled item keeps it open", () => {
     press(btn("paletteMermaid"));
     press(btn("paletteFormat"));
     expect(popover.hidden).toBe(true);
@@ -573,7 +573,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     expect(tableMenu.hidden).toBe(true);
   });
 
-  it("AT-PAL-18 Esc in a popover goes no further: not to an editor, not to the document; IME Esc is left alone", () => {
+  it("AT-PAL-18d Esc in a popover goes no further: not to an editor, not to the document; IME Esc is left alone", () => {
     const ta = document.createElement("textarea");
     document.body.appendChild(ta);
     ta.focus();
@@ -599,7 +599,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     ta.remove();
   });
 
-  it("AT-PAL-19 four sample buttons; press and release runs; moving away does nothing (INV-35)", () => {
+  it("AT-PAL-19a four sample buttons; press and release runs; moving away does nothing (INV-35)", () => {
     press(btn("paletteMermaid"));
     const labels = [...popover.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
     expect(labels).toEqual(["Flowchart", "Sequence diagram", "State diagram", "Class diagram"]);
@@ -631,14 +631,14 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     ["sequence", "Sequence diagram"],
     ["state", "State diagram"],
     ["class", "Class diagram"],
-  ])("AT-PAL-19 %s sample key", (key, label) => {
+  ])("AT-PAL-19b %s sample key", (key, label) => {
     expect(Object.keys(CONFIG.edit.mermaidSamples)).toContain(key);
     press(btn("paletteMermaid"));
     press(popBtn(label));
     expect(host.runCommand).toHaveBeenCalledWith("insertMermaid", key);
   });
 
-  it("AT-PAL-19 the format and table items run with their command and argument, and close the popover", () => {
+  it("AT-PAL-19c the format and table items run with their command and argument, and close the popover", () => {
     const cases = [
       ["paletteFormat", formatMenu, "paletteColorRed", ["textColor", "red"]],
       ["paletteFormat", formatMenu, "paletteColorBlue", ["textColor", "blue"]],
@@ -695,7 +695,7 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
     expect(grip().getBoundingClientRect().left).toBe(gripBefore.left);
   });
 
-  it("AT-PAL-31 a short press, or a move beyond the threshold before the time, does not minimize", () => {
+  it("AT-PAL-31a a short press, or a move beyond the threshold before the time, does not minimize", () => {
     press(grip());
     vi.advanceTimersByTime(CONFIG.edit.paletteLongPressMs * 2);
     expect(palette.isMinimized()).toBe(false);
@@ -714,7 +714,7 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
     pointer(grip(), "pointerup", { x: c.x, y: c.y });
   });
 
-  it("AT-PAL-31 only the grip: a long press on a button, a disabled button or the gap does not minimize", () => {
+  it("AT-PAL-31b only the grip: a long press on a button, a disabled button or the gap does not minimize", () => {
     palette.setButtonStates({ ...ALL_ON, bold: false });
     const gap = { x: positionOf(root).left + 228, y: positionOf(root).top + 76 };
     for (const [el, x, y] of [
@@ -841,7 +841,7 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
 });
 
 describe("AT-PAL states, status, life cycle, security", () => {
-  it("AT-PAL-23 setButtonStates: each key enables its buttons only; a missing key is false (5.15.5)", () => {
+  it("AT-PAL-23a setButtonStates: each key enables its buttons only; a missing key is false (5.15.5)", () => {
     palette.show();
     const BUTTONS = {
       bold: ["paletteBold"],
@@ -882,7 +882,7 @@ describe("AT-PAL states, status, life cycle, security", () => {
     }
   });
 
-  it("AT-PAL-23 alignment marks one alignment button with aria-pressed (5.1)", () => {
+  it("AT-PAL-23b alignment marks one alignment button with aria-pressed (5.1)", () => {
     palette.show();
     const ALIGN = { left: "paletteAlignLeft", center: "paletteAlignCenter", right: "paletteAlignRight", none: "paletteAlignNone" };
     for (const [value, id] of Object.entries(ALIGN)) {
@@ -895,7 +895,7 @@ describe("AT-PAL states, status, life cycle, security", () => {
     for (const id of Object.values(ALIGN)) expect(tableMenu.querySelector(`#${id}`).getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("AT-PAL-23 a disabled button runs nothing even through its command path", () => {
+  it("AT-PAL-23c a disabled button runs nothing even through its command path", () => {
     palette.show();
     palette.setButtonStates({});
     for (const id of ["paletteBold", "paletteUndo", "paletteRowDelete"]) press(btn(id));

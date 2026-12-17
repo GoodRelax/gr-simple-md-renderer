@@ -74,7 +74,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     return modal;
   }
 
-  it("AT-HLP-07 while open, a one-key shortcut does not reach the app; with Ctrl / Cmd / Alt it does; closed, all reach it", () => {
+  it("AT-HLP-07a while open, a one-key shortcut does not reach the app; with Ctrl / Cmd / Alt it does; closed, all reach it", () => {
     const modal = setup();
     const seen = appListener();
     ModalController.show(modal);
@@ -90,14 +90,14 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     expect(seen).toEqual(["s", "s", "c", "c"]);
   });
 
-  it("AT-HLP-07 a key the modal stops keeps its default (Enter and Space on its buttons still work)", () => {
+  it("AT-HLP-07b a key the modal stops keeps its default (Enter and Space on its buttons still work)", () => {
     const modal = setup();
     ModalController.show(modal);
     expect(press(modal.querySelector("[data-help-lang]"), "Enter").defaultPrevented).toBe(false);
     expect(press(modal.querySelector("[data-help-lang]"), " ").defaultPrevented).toBe(false);
   });
 
-  it("AT-HLP-08 Esc closes the open modal and does not reach the app (no escapePressed behind it)", () => {
+  it("AT-HLP-08a Esc closes the open modal and does not reach the app (no escapePressed behind it)", () => {
     const modal = setup();
     const seen = appListener();
     ModalController.show(modal);
@@ -111,7 +111,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     expect(seen).toEqual(["Escape"]);
   });
 
-  it("AT-HLP-08 only the open modal reacts; a second modal that is closed stays out of the way", () => {
+  it("AT-HLP-08b only the open modal reacts; a second modal that is closed stays out of the way", () => {
     const help = setup();
     const prompt = setup();
     ModalController.show(prompt);
@@ -129,7 +129,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     }
   });
 
-  it("AT-HLP-10 on open the focus moves to the pressed language button (help) or the close button (prompt); on close it goes back to the opener", () => {
+  it("AT-HLP-10a on open the focus moves to the pressed language button (help) or the close button (prompt); on close it goes back to the opener", () => {
     const helpBtn = pageButton("helpBtn");
     const help = setup(realModal("helpModal"));
     new HelpLanguageSwitch(help, "en-US");
@@ -146,7 +146,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     expect(document.activeElement).toBe(helpBtn);
   });
 
-  it("AT-HLP-10 a click outside the content closes the modal and returns the focus too; no focus is left in the hidden modal", () => {
+  it("AT-HLP-10b a click outside the content closes the modal and returns the focus too; no focus is left in the hidden modal", () => {
     const helpBtn = pageButton("helpBtn");
     const help = setup(realModal("helpModal"));
     new HelpLanguageSwitch(help, "ja-JP");
@@ -158,7 +158,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     expect(document.activeElement).toBe(helpBtn);
   });
 
-  it("AT-HLP-11 Tab and Shift+Tab go round inside the open modal and never reach the page behind it", () => {
+  it("AT-HLP-11a Tab and Shift+Tab go round inside the open modal and never reach the page behind it", () => {
     pageButton("clearBtn");
     const helpBtn = pageButton("helpBtn");
     const help = setup(realModal("helpModal"));
@@ -190,7 +190,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     expect(tab().defaultPrevented).toBe(false);
   });
 
-  it("AT-HLP-11 after switching the language, Tab goes through the shown body only", () => {
+  it("AT-HLP-11b after switching the language, Tab goes through the shown body only", () => {
     const help = setup(realModal("helpModal"));
     const sw = new HelpLanguageSwitch(help, "en-US");
     ModalController.show(help);

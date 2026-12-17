@@ -70,7 +70,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     "sample-data.txt",
     "sample-data-2.md",
     "sample-data-2.txt",
-  ])("AT-MR-02 the joined blocks show the same DOM as a whole-document render (%s)", async (name) => {
+  ])("AT-MR-02a the joined blocks show the same DOM as a whole-document render (%s)", async (name) => {
     const body = loadSampleLf(name);
     renderer.renderBlocks(model(body));
     const other = document.createElement("div");
@@ -81,7 +81,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
   }, HEAVY_TEST_TIMEOUT_MS);
 
   it.each(["html-details.md", "html-div-center.md", "html-hidden.md", "ref-links.md"])(
-    "AT-MR-02 same DOM as a whole-document render for fixture %s",
+    "AT-MR-02b same DOM as a whole-document render for fixture %s",
     async (name) => {
       const body = loadFixtureLf(name);
       renderer.renderBlocks(model(body));
@@ -308,7 +308,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(spy.mock.calls[0][0].textContent.trim()).toBe("c");
   });
 
-  it("AT-MR-13 an empty model shows one empty block (shown only in edit mode by CSS)", () => {
+  it("AT-MR-13a an empty model shows one empty block (shown only in edit mode by CSS)", () => {
     renderer.renderBlocks(model(""));
     expect(preview.children).toHaveLength(1);
     expect(preview.firstElementChild.classList.contains("md-block-empty")).toBe(true);
@@ -322,7 +322,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(preview.firstElementChild.classList.contains("md-block-empty")).toBe(true);
   });
 
-  it("AT-MR-13 getEmptyBlockElement returns the renderer's own empty block only (by reference)", () => {
+  it("AT-MR-13b getEmptyBlockElement returns the renderer's own empty block only (by reference)", () => {
     expect(renderer.getEmptyBlockElement()).toBeNull();
     renderer.renderBlocks(model(""));
     expect(renderer.getEmptyBlockElement()).toBe(preview.firstElementChild);
@@ -336,7 +336,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(renderer.getEmptyBlockElement()).toBeNull();
   });
 
-  it("AT-MR-14 block identity comes only from the renderer's own wrappers (Q1)", () => {
+  it("AT-MR-14a block identity comes only from the renderer's own wrappers (Q1)", () => {
     const m = model(loadFixtureLf("spoof-block-id.md"));
     const paraA = m.getBlocks()[0];
     expect(paraA.id).toBe(1); // the fixture's fake data-block-id="1" points at paragraph A
@@ -358,7 +358,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(renderer.findBlockIdAt(document.body)).toBe(null);
   });
 
-  it("AT-MR-14 the wrapper markup is code, not part of the sanitized string", () => {
+  it("AT-MR-14b the wrapper markup is code, not part of the sanitized string", () => {
     const spy = vi.spyOn(renderer.purify, "sanitize");
     renderer.renderBlocks(model("Para\n"));
     expect(spy.mock.results[0].value).not.toMatch(/md-block|data-block-id/);

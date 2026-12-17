@@ -46,14 +46,14 @@ describe("textSearch (INV-80)", () => {
     ["(b)", "abc", "[$`|$']"],
     ["(?<first>\\w+) (\\w+)?", "John ", "$$-$&-$1-$2-$<first>-$3-$<none>"],
     ["(\\w+)", "a b", "plain $ $<first $"],
-  ])("AT-SRCH-04 (INV-80 (5)) /%s/ in %j with %j: the template is expanded as String.replace does it, for one match and for all", (source, text, template) => {
+  ])("AT-SRCH-04a (INV-80 (5)) /%s/ in %j with %j: the template is expanded as String.replace does it, for one match and for all", (source, text, template) => {
     const pattern = searchPattern(source, regex);
     const [first] = findMatches(text, pattern, 100);
     expect(replaceOne(text, first, pattern, template, true)).toBe(text.replace(new RegExp(source, "im"), template));
     expect(replaceAll(text, pattern, template, true).text).toBe(text.replace(new RegExp(source, "gim"), template));
   });
 
-  it("AT-SRCH-04 (INV-80 (5)) one match is replaced where it is: ^ and a look-behind see the text around it", () => {
+  it("AT-SRCH-04b (INV-80 (5)) one match is replaced where it is: ^ and a look-behind see the text around it", () => {
     const lines = "x\nx";
     const line = searchPattern("^x", regex);
     expect(replaceOne(lines, findMatches(lines, line, 100)[1], line, "y", true)).toBe("x\ny");

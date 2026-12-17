@@ -129,7 +129,7 @@ describe("UIController.setupFileDrop", () => {
     return { event, file };
   }
 
-  it("AT-UI-74 routes .md files to loadMarkdown (INV-17, INV-18 (3))", async () => {
+  it("AT-UI-74a routes .md files to loadMarkdown (INV-17, INV-18 (3))", async () => {
     createController();
 
     const file = new File(["# Hello"], "test.md", { type: "text/markdown" });
@@ -149,7 +149,7 @@ describe("UIController.setupFileDrop", () => {
     });
   });
 
-  it("AT-UI-74 applies preprocessInput to .md file content on D&D (INV-17)", async () => {
+  it("AT-UI-74b applies preprocessInput to .md file content on D&D (INV-17)", async () => {
     createController();
 
     const mdContent = "```markdown\n# Hello\n```";
@@ -174,7 +174,7 @@ describe("UIController.setupFileDrop", () => {
     expect(calledWith).toBeDefined();
   });
 
-  it("AT-UI-74 routes .py files to renderCodeView (INV-18 (3))", async () => {
+  it("AT-UI-74c routes .py files to renderCodeView (INV-18 (3))", async () => {
     createController();
 
     const { event } = createDropEvent("script.py");
@@ -190,7 +190,7 @@ describe("UIController.setupFileDrop", () => {
     });
   });
 
-  it("AT-UI-74 rejects a file of no listed type (.png) with the notAllowed alert (INV-18; D29: no black list)", async () => {
+  it("AT-UI-74d rejects a file of no listed type (.png) with the notAllowed alert (INV-18; D29: no black list)", async () => {
     createController();
 
     const file = new File(["fakecontent"], "image.png", { type: "image/png" });
@@ -213,7 +213,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74 rejects an unknown text extension (.xyz) too: no look at its bytes (INV-18, owner ruling AQ1)", async () => {
+  it("AT-UI-74e rejects an unknown text extension (.xyz) too: no look at its bytes (INV-18, owner ruling AQ1)", async () => {
     createController();
 
     // File with only ASCII content (no null bytes)
@@ -232,7 +232,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74 rejects a listed type (.txt) whose text holds U+0000 as binary (INV-18, owner ruling AQ11)", async () => {
+  it("AT-UI-74f rejects a listed type (.txt) whose text holds U+0000 as binary (INV-18, owner ruling AQ11)", async () => {
     createController();
 
     // File containing a null byte
@@ -257,7 +257,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74 rejects files exceeding 5 MB with alert (INV-11)", async () => {
+  it("AT-UI-74g rejects files exceeding 5 MB with alert (INV-11)", async () => {
     createController();
 
     const bigSize = 6 * 1024 * 1024;
@@ -286,7 +286,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74 accepts Dockerfile (extensionless file matched by name) (INV-18)", async () => {
+  it("AT-UI-74h accepts Dockerfile (extensionless file matched by name) (INV-18)", async () => {
     createController();
 
     const { event } = createDropEvent("Dockerfile");

@@ -192,7 +192,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     expect(access.writes[0].text).toContain("XYZ");
   });
 
-  it("AT-UI-46 (b) markdown view: the saved file keeps the leading markdown fence (no split, T33)", async () => {
+  it("AT-UI-46b markdown view: the saved file keeps the leading markdown fence (no split, T33)", async () => {
     await withDocument({}, loadFixtureLf("example-then-code.md"));
     typeInEditor(app.elements.editor.value.replace(/^Text\n\n/, ""));
     await app.ui.requestSave();
@@ -449,7 +449,7 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"])("AT-SSM-03..06 documents.finishSave(%s) in idle returns null and changes nothing", async (event) => {
+  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"])("AT-SSM-03..06a documents.finishSave(%s) in idle returns null and changes nothing", async (event) => {
     await withDocument();
     const session = app.ui.documents.session;
     const result = app.ui.documents.finishSave({ status: { fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" }[event], documentId: session.documentId, session: { documentId: session.documentId }, location: null, message: "x" });
@@ -458,7 +458,7 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-SSM-03..06 through the UI: a save outcome that comes in idle shows no toast and changes nothing", async () => {
+  it("AT-SSM-03..06b through the UI: a save outcome that comes in idle shows no toast and changes nothing", async () => {
     const permission = deferred();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
@@ -483,7 +483,7 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
     ["Clear", async () => keydown(document.body, "c")],
   ];
 
-  it.each(REPLACES)("AT-SSM-07 writingFile: %s is refused with savingInProgress (INV-54)", async (_name, act) => {
+  it.each(REPLACES)("AT-SSM-07a writingFile: %s is refused with savingInProgress (INV-54)", async (_name, act) => {
     const permission = deferred();
     await withDocument({ permission: permission.promise });
     typeInEditor(app.elements.editor.value + "x\n");
@@ -504,7 +504,7 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
   it.each([
     ["l (theme / render from #editor)", () => keydown(document.body, "l")],
     ["d (theme / render from #editor)", () => keydown(document.body, "d")],
-  ])("AT-SSM-07 writingFile: %s is not refused", async (_name, act) => {
+  ])("AT-SSM-07b writingFile: %s is not refused", async (_name, act) => {
     const permission = deferred();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
@@ -516,7 +516,7 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
     await saving;
   });
 
-  it("AT-SSM-07 writingFile: a Save as that finishes right after Reload read the file still refuses the Reload (INV-54; the read and the checks are one synchronous step)", async () => {
+  it("AT-SSM-07c writingFile: a Save as that finishes right after Reload read the file still refuses the Reload (INV-54; the read and the checks are one synchronous step)", async () => {
     const picker = deferred();
     await withDocument({ picker: picker.promise });
     const saving = app.ui.requestSaveAs();
@@ -547,7 +547,7 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
     await saving;
   });
 
-  it("AT-SSM-07 idle: a replace is not refused (the save machine is not involved)", async () => {
+  it("AT-SSM-07d idle: a replace is not refused (the save machine is not involved)", async () => {
     await withDocument();
     keydown(document.body, "c");
     expect(app.orchestrator.isPreRenderState()).toBe(true);

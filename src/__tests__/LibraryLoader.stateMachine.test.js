@@ -329,7 +329,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(pageCells.length + PAGE_STARTUP_STATES.length).toBe(26); // + the receiver's row
   });
 
-  it.each(pageCells)("AT-LSM-07 (INV-81) %s in %s %s: the cell of the spec table and what its actions do (INV-02: no PlantUML step before the libraries are settled; one batch while answering)", (event, state, _guard, expected, options) => {
+  it.each(pageCells)("AT-LSM-07a (INV-81) %s in %s %s: the cell of the spec table and what its actions do (INV-02: no PlantUML step before the libraries are settled; one batch while answering)", (event, state, _guard, expected, options) => {
     const ctx = loaderIn("notArrived", { page: state, libsFinal: options.libsFinal ?? false });
     const early = { kind: "paste", text: "# Early" };
     ctx.boot.early = early;
@@ -355,7 +355,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
 
   // the receiver's row (11-g (2)): boot.js keeps the last early input
   // until the core takes it at coreStarted; after that it keeps nothing
-  it.each(PAGE_STARTUP_STATES)("AT-LSM-07 (INV-81 (4)) earlyInputArrived in %s: the receiver (installBoot) does the cell of the spec table", (state) => {
+  it.each(PAGE_STARTUP_STATES)("AT-LSM-07b (INV-81 (4)) earlyInputArrived in %s: the receiver (installBoot) does the cell of the spec table", (state) => {
     const { window } = new JSDOM('<!doctype html><html><body><textarea id="editor"></textarea></body></html>');
     installBoot(window);
     const boot = window.__grsmdBoot;

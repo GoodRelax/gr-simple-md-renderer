@@ -125,7 +125,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(machines().map((m) => m.name)).toEqual([...Object.keys(CODE_TABLES), ...TABLE_ONLY_IN_SPEC]);
   });
 
-  it("AT-MRO-02 the glossary checks find a missing or unknown key, a bad key, a missing language, a bad rename, a duplicate key", () => {
+  it("AT-MRO-02a the glossary checks find a missing or unknown key, a bad key, a missing language, a bad rename, a duplicate key", () => {
     const term = (key) => ({ key, label: { en: "Gap", ja: "x" }, definition: { en: "A place.", ja: "y" } });
     const rename = { from: "hole", version: "unreleased", reason: { en: "r", ja: "r" }, basis: "B1" };
     expect(glossaryProblems({ terms: [term("gap")] })).toEqual([]);
@@ -150,7 +150,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(glossaryProblems({ terms: {} })).toEqual(["glossary: terms is not an array"]);
   });
 
-  it("AT-MRO-02 the registry checks find a bad prefix, a word listed twice, an optional key, a missing language", () => {
+  it("AT-MRO-02b the registry checks find a bad prefix, a word listed twice, an optional key, a missing language", () => {
     const row = (prefix) => ({ prefix, standsFor: "Invariant", meaning: { en: "a", ja: "b" }, section: "2" });
     const tag = (word) => ({ tag: word, meaning: { en: "a", ja: "b" }, source: "records" });
     expect(idRegistryProblems({ prefixes: [row("INV"), row("AT-BEC-TS")], xRecordTags: [tag("NE")], xNotIds: ["UTF"] })).toEqual([]);
@@ -163,7 +163,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(idRegistryProblems({ prefixes: [], xNotIds: "UTF" })).toEqual(["registry: xNotIds is not an array"]);
   });
 
-  it("AT-MRO-02 the state machine checks find an uncovered pair, a bad guard order, an unknown state, a pseudo state name, a bad handling, a bad note", () => {
+  it("AT-MRO-02c the state machine checks find an uncovered pair, a bad guard order, an unknown state, a pseudo state name, a bad handling, a bad note", () => {
     const good = () => ({
       name: "doorStateMachine",
       states: ["closed", "open"],
@@ -241,7 +241,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     }
   });
 
-  it("AT-MRO-05 the tool makes each state transition table with the content of the spec table (next states, guards, effects, notes)", () => {
+  it("AT-MRO-05a the tool makes each state transition table with the content of the spec table (next states, guards, effects, notes)", () => {
     for (const m of machines()) {
       const { title, index } = sectionOf(m.xSection);
       const made = contentOf(parseTransitionTable(stateMachineTable(m)));
@@ -249,7 +249,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     }
   });
 
-  it("AT-MRO-05 the made table writes an unhandled pair as ignore or error, the end as the spec's end mark, and joins guards in order", () => {
+  it("AT-MRO-05b the made table writes an unhandled pair as ignore or error, the end as the spec's end mark, and joins guards in order", () => {
     const m = {
       name: "doorStateMachine",
       states: ["closed", "open"],
@@ -275,7 +275,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(STATE_TABLE_LEGEND.join("\n")).toMatch(/`ignore`[^`]+`error`/);
   });
 
-  it("AT-MRO-05 a final state gets no column and may not be a source", () => {
+  it("AT-MRO-05c a final state gets no column and may not be a source", () => {
     const m = {
       name: "lampStateMachine",
       states: ["on", "broken"],
@@ -296,7 +296,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(tableRows(glossaryTable(doc))).toEqual(specGlossaryRows());
   });
 
-  it("AT-MRO-07 every ID prefix that the main spec and the test spec use is in the ID registry, a record tag or a word the registry lists as no ID", () => {
+  it("AT-MRO-07a every ID prefix that the main spec and the test spec use is in the ID registry, a record tag or a word the registry lists as no ID", () => {
     const { doc } = readOriginal(root, "ids");
     const known = new Set([...doc.prefixes.map((r) => r.prefix), ...doc.xRecordTags.map((r) => r.tag), ...doc.xNotIds]);
     const unknown = new Set();
@@ -313,7 +313,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect([...unknown]).toEqual([]);
   });
 
-  it("AT-MRO-07 every prefix and record tag of the registry is used in a spec or in the findings ledger", () => {
+  it("AT-MRO-07b every prefix and record tag of the registry is used in a spec or in the findings ledger", () => {
     const { doc } = readOriginal(root, "ids");
     const text = [...SPECS, "spec/review_findings_ja.md"].map(readText).join("\n");
     const cited = (word) => new RegExp(`(?<![\\w-])${word}-?[A-Z]{0,2}\\d`).test(text);
@@ -323,7 +323,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(unused).toEqual([]);
   });
 
-  it("AT-MRO-07 the AT families of the registry for AT.2 are exactly the families of the test spec AT.2", () => {
+  it("AT-MRO-07c the AT families of the registry for AT.2 are exactly the families of the test spec AT.2", () => {
     const { doc } = readOriginal(root, "ids");
     const text = readText(SPECS[1]);
     const families = text

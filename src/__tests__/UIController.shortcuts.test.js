@@ -302,7 +302,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
   it.each([
     ["Ctrl+Shift+Z", (el) => ctrl(el, "Z", { shiftKey: true })],
     ["Ctrl+Y", (el) => ctrl(el, "y")],
-  ])("AT-KEY-08 %s in edit mode, focus outside: taken; the last undone unit comes back (D5, D7)", async (_name, redo) => {
+  ])("AT-KEY-08a %s in edit mode, focus outside: taken; the last undone unit comes back (D5, D7)", async (_name, redo) => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -315,7 +315,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.canRedo()).toBe(false);
   });
 
-  it("AT-KEY-08 Redo: in a block editor always the browser's, changed or not (ruling M5); with the focus outside, a changed editor does nothing (R2) and an unchanged one closes and redoes", async () => {
+  it("AT-KEY-08b Redo: in a block editor always the browser's, changed or not (ruling M5); with the focus outside, a changed editor does nothing (R2) and an unchanged one closes and redoes", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -346,7 +346,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
   });
 
-  it("AT-KEY-08 Redo is not taken outside edit mode, in #editor, or on Apple with Ctrl+Y; Cmd+Shift+Z is Redo on Apple", async () => {
+  it("AT-KEY-08c Redo is not taken outside edit mode, in #editor, or on Apple with Ctrl+Y; Cmd+Shift+Z is Redo on Apple", async () => {
     await withDocument();
     expect(ctrl(document.body, "y").defaultPrevented).toBe(false); // the palette is hidden (Q3)
     showPalette();
@@ -364,7 +364,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
   });
 
-  it("AT-KEY-08 a held Redo key redoes once", async () => {
+  it("AT-KEY-08d a held Redo key redoes once", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");

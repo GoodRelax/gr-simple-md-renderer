@@ -280,7 +280,7 @@ describe("MarkdownBlockModel.insertAt (INV-52, request 1)", () => {
     ["inside a paragraph", "Line one\nLine two\n\nZ", 9, `Line one\n\n${MORE}\n\nLine two\n\nZ`],
     ["into an empty body", "", 0, MORE],
     ["at the end of a body that ends with a newline", "A\n", 2, `A\n\n${MORE}\n`],
-  ])("AT-BM-37 insertAt of more blocks: insertedBlockId is the first, lastInsertedBlockId the last (%s)", (_n, body, offset, expected) => {
+  ])("AT-BM-37a insertAt of more blocks: insertedBlockId is the first, lastInsertedBlockId the last (%s)", (_n, body, offset, expected) => {
     const change = model(body).insertAt(offset, MORE, lexer, MAX);
     expect(change.model.toBody()).toBe(expected);
     const blocks = change.model.getBlocks();
@@ -292,7 +292,7 @@ describe("MarkdownBlockModel.insertAt (INV-52, request 1)", () => {
     expect(change.anchorBlockId).toBe(first.id);
   });
 
-  it("AT-BM-37 insertAfter of more blocks gives the last one too; one block gives the same id twice", () => {
+  it("AT-BM-37b insertAfter of more blocks gives the last one too; one block gives the same id twice", () => {
     const m = model("A\n\nB");
     const more = m.insertAfter(m.getBlocks()[0].id, "N\n\nM", lexer, MAX);
     expect(more.model.toBody()).toBe("A\n\nN\n\nM\n\nB");

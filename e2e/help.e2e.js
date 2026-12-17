@@ -260,7 +260,7 @@ test.describe("how to start editing (owner rulings AQ4, AQ13, INV-57, INV-29)", 
 test.describe("the short help and More details (HT-1, HT-3)", () => {
   test.use({ locale: "en-US" });
 
-  test("AT-HLP-24 HT-3: the entry opens More details in the help's language; Esc closes it (focus to the entry), then the help (focus to [?])", async ({ page }) => {
+  test("AT-HLP-24a HT-3: the entry opens More details in the help's language; Esc closes it (focus to the entry), then the help (focus to [?])", async ({ page }) => {
     await page.goto("/");
     await openHelp(page);
     await guideEntry(page, "en").click();
@@ -314,7 +314,7 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
 test.describe("More details on a touch device (HT-3)", () => {
   test.use({ locale: "en-US", hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("AT-HLP-24 HT-3: on a phone or iPad the entry to More details is shown and opens it", async ({ page }) => {
+  test("AT-HLP-24b HT-3: on a phone or iPad the entry to More details is shown and opens it", async ({ page }) => {
     await page.goto("/");
     await openHelp(page);
     await expect(guideEntry(page, "en")).toBeVisible();

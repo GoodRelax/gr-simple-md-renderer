@@ -395,18 +395,18 @@ describe("print keeps the light colors (spec 5.8.1, owner ruling 2026-10-22)", (
     'body.dark #preview span[style*="#CF222E" i]',
   ].filter(isPrintable);
 
-  it("AT-THM-18 (check of the check) the list covers the page, the preview, code, the code view and the editor", () => {
+  it("AT-THM-18a (check of the check) the list covers the page, the preview, code, the code view and the editor", () => {
     for (const sel of ["body.dark", ".dark #preview", ".dark pre", "body.dark .hljs-keyword", "body.dark #codeViewBody", ".dark .md-block-editor"]) {
       expect(darkPrintable).toContain(sel);
     }
   });
 
-  it.each([...new Set(darkPrintable)])("AT-THM-18 %s is inside @media screen only", (selector) => {
+  it.each([...new Set(darkPrintable)])("AT-THM-18b %s is inside @media screen only", (selector) => {
     expect(Object.keys(declarations(selector, outsideCss)), "outside @media").toEqual([]);
     expect(Object.keys(declarations(selector, screenCss)).length, "in @media screen").toBeGreaterThan(0);
   });
 
-  it("AT-THM-18 no rule outside @media screen (top level or another @media) uses the dark theme for printable content", () => {
+  it("AT-THM-18c no rule outside @media screen (top level or another @media) uses the dark theme for printable content", () => {
     for (const m of `${outsideCss}\n${otherMediaCss}`.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const selector of m[1].split(",").map((x) => x.trim())) {
         if (/\.dark\b/.test(selector)) expect(isPrintable(selector), selector).toBe(false);
@@ -440,16 +440,16 @@ describe("code highlighting colors (spec 5.8.1, owner ruling 2026-10-22: Primer 
       [group, sel, `body.dark ${sel}`, dark],
     ]),
   );
-  it.each(rows)("AT-THM-14 %s: %s -> { color } (as %s)", (_group, _class, selector, expected) => {
+  it.each(rows)("AT-THM-14a %s: %s -> { color } (as %s)", (_group, _class, selector, expected) => {
     expect(value(selector, "color")).toBe(expected);
   });
 
-  it.each(DIFF_MARKS)("AT-THM-14 diff mark %s: color and ground in both themes", (sel, lc, lb, dc, db) => {
+  it.each(DIFF_MARKS)("AT-THM-14b diff mark %s: color and ground in both themes", (sel, lc, lb, dc, db) => {
     expect(declarations(sel)).toMatchObject({ color: lc, "background-color": lb });
     expect(declarations(`body.dark ${sel}`)).toMatchObject({ color: dc, "background-color": db });
   });
 
-  it("AT-THM-14 the non-color declarations of github.css are left out: no italic, no bold (owner ruling JGQA M8)", () => {
+  it("AT-THM-14c the non-color declarations of github.css are left out: no italic, no bold (owner ruling JGQA M8)", () => {
     // Spec: 5.8.1
     expect(value(".hljs-emphasis", "font-style")).toBeUndefined();
     expect(value(".hljs-strong", "font-weight")).toBeUndefined();

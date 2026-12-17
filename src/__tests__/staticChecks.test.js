@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative } from "node:path";
 import { parseAst } from "vite";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
+import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/testIds.mjs";
 
 // AT-STA: static checks over src/js (test design 3.18). No new dependency:
 // the AST comes from vite's parseAst, like the @purity checker.
@@ -153,7 +154,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(counts).toEqual({ "classes/DiagramCopyController.js": 2 });
   });
 
-  it("AT-STA-03 every file is ASCII only (CON-06)", () => {
+  it("AT-STA-03a every file is ASCII only (CON-06)", () => {
     for (const f of FILES) {
       const bytes = readFileSync(f);
       expect(bytes.some((b) => b > 0x7f), rel(f)).toBe(false);
@@ -173,7 +174,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-03 (b) src/index.html (with the help files put back) is ASCII only outside the Japanese help (CON-06)", () => {
+  it("AT-STA-03b src/index.html (with the help files put back) is ASCII only outside the Japanese help (CON-06)", () => {
     const html = readExpandedIndexHtml(resolve(here, "../.."));
     const rest = withoutJapaneseHelp(html);
     expect(rest.length).toBeLessThan(html.length);
@@ -259,7 +260,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-15 the check below finds prose and skips code, console.* and errors", () => {
+  it("AT-STA-15a the check below finds prose and skips code, console.* and errors", () => {
     const found = (src) => proseLiterals(src).map((p) => p.text);
     expect(found('el.title = "Copy SVG";')).toEqual(["Copy SVG"]);
     expect(found('t("This format cannot be applied here.");')).toEqual(["This format cannot be applied here."]);
@@ -292,7 +293,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(found('el.setAttribute("data-kind", "table");')).toEqual([]);
   });
 
-  it("AT-STA-15 no user-visible English text in src/js outside config.js (R15: all UI strings in CONFIG)", () => {
+  it("AT-STA-15b no user-visible English text in src/js outside config.js (R15: all UI strings in CONFIG)", () => {
     const left = [];
     for (const f of FILES) {
       if (rel(f) === "config.js") continue;
@@ -471,7 +472,7 @@ const LINEAR_NESTED = new Map([
 ]);
 
 describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReDoS)", () => {
-  it("AT-STA-18 the check below finds nested quantifiers and passes plain ones", () => {
+  it("AT-STA-18a the check below finds nested quantifiers and passes plain ones", () => {
     expect(hasNestedQuantifier("^(?:\\s*\\n)*(`{3,})markdown\\s*\\n")).toBe(true);
     expect(hasNestedQuantifier("(a+)+")).toBe(true);
     expect(hasNestedQuantifier("(?:a|b*)*c")).toBe(true);
@@ -508,7 +509,7 @@ describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReD
     ]);
   });
 
-  it("AT-STA-18 every nested quantifier in src/js is one checked to be linear", () => {
+  it("AT-STA-18b every nested quantifier in src/js is one checked to be linear", () => {
     const found = [];
     for (const f of FILES) {
       for (const { pattern, line } of regexPatterns(read(f))) {
@@ -597,7 +598,7 @@ function startsWithRunThenMore(pattern, after = "") {
 }
 
 describe("AT-STA-19 regular expressions in src/js do not start with a run that the rest may reject (ReDoS), and have no lookbehind", () => {
-  it("AT-STA-19 the check below finds a leading run with more after it and passes the others", () => {
+  it("AT-STA-19a the check below finds a leading run with more after it and passes the others", () => {
     for (const p of ["[ \\t]+$", " {2,}$", " +$", "\\n+$", "\\n*$", "\\\\+$", "(?:^|[ \\t]+)#+[ \\t]*$", "(?<! ) +$", "a*?b", "(x+)y"]) {
       expect(startsWithRunThenMore(p), p).toBe(true);
     }
@@ -606,7 +607,7 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
     }
   });
 
-  it("AT-STA-19 no pattern in src/js starts with a run that the rest may reject", () => {
+  it("AT-STA-19b no pattern in src/js starts with a run that the rest may reject", () => {
     const found = [];
     for (const f of FILES) {
       for (const { pattern, line } of regexPatterns(read(f))) if (startsWithRunThenMore(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
@@ -617,7 +618,7 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
   // A lookbehind is a syntax error in Safari before 16.4 (P-05: iOS 15+):
   // one regex literal with it stops the whole script there. (marked tests
   // for it with new RegExp in a try, and does without it.)
-  it("AT-STA-19 no lookbehind in src/js (Safari before 16.4, P-05)", () => {
+  it("AT-STA-19c no lookbehind in src/js (Safari before 16.4, P-05)", () => {
     const found = [];
     for (const f of FILES) {
       for (const { pattern, line } of regexPatterns(read(f))) if (/\(\?<[=!]/.test(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
@@ -809,5 +810,28 @@ describe("style.css: table cells (INV-62, INV-53)", () => {
     expect(ruleBody(print, "#preview > .md-block-table > .grsmd-table-tab")).toMatch(/display:\s*none/);
     expect(ruleBody(print, "#preview td.grsmd-cell-editing")).toMatch(/outline:\s*none/);
     expect(ruleBody(print, "#preview td.grsmd-cell-raw")).toMatch(/background:\s*none/);
+  });
+});
+
+describe("AT-STA-24 no two tests start their names with the same test ID (AT.1)", () => {
+  it("AT-STA-24a the check reads it, test, their modifiers, it.each and template names, skips describe, and finds a shared ID", () => {
+    const src = [
+      'describe("AT-X-01 a group", () => {});',
+      'it("AT-X-01 one", () => {});',
+      'it.each([1])("AT-X-01 %s", () => {});',
+      "test.skip(`AT-X-02a two`, () => {});",
+      'it.skipIf(true)("AT-X-02b three", () => {});',
+      'test.describe("AT-X-02b a group", () => {});',
+      'it("AT-X-03..06a a range", () => {});',
+      'it("no ID", () => {});',
+    ].join("\n");
+    const tests = testIdsOfSource(src);
+    expect(tests.map((t) => [t.id, t.line])).toEqual([["AT-X-01", 2], ["AT-X-01", 3], ["AT-X-02a", 4], ["AT-X-02b", 5], ["AT-X-03..06a", 7]]);
+    expect(duplicateTestIds(tests).map(([id, list]) => [id, list.length])).toEqual([["AT-X-01", 2]]);
+  });
+
+  it("AT-STA-24b no two tests of src/__tests__ and e2e share an ID (the count stays 0)", () => {
+    const shared = duplicateTestIds(testIdsOfRoot(resolve(here, "../.."))).map(([id, list]) => `${id}: ${list.map((t) => `${t.file}:${t.line}`).join(", ")}`);
+    expect(shared).toEqual([]);
   });
 });
