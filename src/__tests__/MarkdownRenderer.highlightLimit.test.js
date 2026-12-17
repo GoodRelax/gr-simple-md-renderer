@@ -70,7 +70,7 @@ describe("AT-MR code block highlighting limits (5.8)", () => {
     expect(code().textContent).toBe(body + "\n");
   });
 
-  it("AT-MR-18 a block without a language: the language is detected from its first characters only, and the whole block is highlighted in it", () => {
+  it("AT-MR-18a a block without a language: the language is detected from its first characters only, and the whole block is highlighted in it", () => {
     const detect = vi.spyOn(hljs, "highlightAuto");
     const body = "def f(x):\n    return x + 1\n".repeat(400); // about 11,000 characters
     show("```\n" + body + "```");
@@ -87,7 +87,7 @@ describe("AT-MR code block highlighting limits (5.8)", () => {
 
   // marked gives the class "language--" to a fence whose info string is "-";
   // highlight.js does not read it as a language (its pattern ends with \b)
-  it("AT-MR-18 a fence whose info string is \"-\" has no language: detected from its first characters only (review M1)", () => {
+  it("AT-MR-18b a fence whose info string is \"-\" has no language: detected from its first characters only (review M1)", () => {
     const detect = vi.spyOn(hljs, "highlightAuto");
     const body = "def f(x):\n    return x + 1\n".repeat(400);
     show("```-\n" + body + "```");
@@ -96,7 +96,7 @@ describe("AT-MR code block highlighting limits (5.8)", () => {
     expect(detect.mock.calls[0][0]).toBe(body.slice(0, 3072));
   });
 
-  it("AT-MR-18 a block without a language that is detected as nothing stays plain text", () => {
+  it("AT-MR-18c a block without a language that is detected as nothing stays plain text", () => {
     show("```\n" + "\u00b7 \u00b7 \u00b7\n" + "```");
     expect(isHighlighted()).toBe(false);
     expect(code().textContent).toBe("\u00b7 \u00b7 \u00b7\n");

@@ -373,7 +373,7 @@ describe("AT-BSM cell details", () => {
     expect(s.editor()).toBeNull();
   });
 
-  it("AT-BSM-03 emptyDocumentStarted opens the editor on the empty first block, focused; typing then committing inserts it", async () => {
+  it("AT-BSM-03a emptyDocumentStarted opens the editor on the empty first block, focused; typing then committing inserts it", async () => {
     s = await setupEdit(null, { editMode: false });
     await s.bec.dispatch("emptyDocumentStarted");
     expect(s.host.shown).toBe(true);
@@ -388,7 +388,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getModel().getBlocks()).toHaveLength(1);
   });
 
-  it("AT-BSM-03 an empty commit on the empty block changes nothing", async () => {
+  it("AT-BSM-03b an empty commit on the empty block changes nothing", async () => {
     s = await setupEdit(null, { editMode: false });
     await s.bec.dispatch("emptyDocumentStarted");
     const insert = vi.spyOn(s.orchestrator, "insertAfter");
@@ -415,7 +415,7 @@ describe("AT-BSM cell details", () => {
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("AT-BSM-08 Esc while editing applies and closes; during IME it does nothing (guard isImeIdle); Undo then takes it back", async () => {
+  it("AT-BSM-08a Esc while editing applies and closes; during IME it does nothing (guard isImeIdle); Undo then takes it back", async () => {
     await inState(E);
     const ta = s.editor();
     ta.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
@@ -431,7 +431,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("AT-BSM-08 Esc in a changed cell applies it and ends the table session (owner ruling D1)", async () => {
+  it("AT-BSM-08b Esc in a changed cell applies it and ends the table session (owner ruling D1)", async () => {
     await inState(C);
     keydown(cellEl(1, 0), "Escape");
     expect(s.bec.isEditing()).toBe(false);
@@ -440,7 +440,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("AT-BSM-08 Esc with everything deleted removes the block, as a press outside; Ctrl+Z brings it back (D9)", async () => {
+  it("AT-BSM-08c Esc with everything deleted removes the block, as a press outside; Ctrl+Z brings it back (D9)", async () => {
     await inState(E);
     s.editor().value = "";
     s.bec.dispatch("escapePressed");
@@ -461,13 +461,13 @@ describe("AT-BSM cell details", () => {
     },
   );
 
-  it("AT-BSM-14 fullRenderRequested while editing commits before it returns (the caller then enqueues the render)", async () => {
+  it("AT-BSM-14d fullRenderRequested while editing commits before it returns (the caller then enqueues the render)", async () => {
     await inState(E);
     s.bec.dispatch("fullRenderRequested");
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
-  it("AT-BSM-17 undoRequested in editingBlock without a change: commitBlock (nothing) then undoLastUnit", async () => {
+  it("AT-BSM-17a undoRequested in editingBlock without a change: commitBlock (nothing) then undoLastUnit", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild);
     s.editor().value = "Hello changed.";
@@ -482,7 +482,7 @@ describe("AT-BSM cell details", () => {
     expect(observedState()).toBe(I);
   });
 
-  it("AT-BSM-17 undoRequested in editingBlock with a change applies it and undoes that unit only; Redo brings it back (INV-48 (1), D3)", async () => {
+  it("AT-BSM-17b undoRequested in editingBlock with a change applies it and undoes that unit only; Redo brings it back (INV-48 (1), D3)", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild);
     s.editor().value = "Hello changed.";
@@ -498,7 +498,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed.").replace("Second para.", "Second changed."));
   });
 
-  it("AT-BSM-17 R1: a change the commit drops (only line end spaces) closes the editor and undoes nothing before it", async () => {
+  it("AT-BSM-17c R1: a change the commit drops (only line end spaces) closes the editor and undoes nothing before it", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild);
     s.editor().value = "Hello changed.";
@@ -513,7 +513,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
-  it("AT-BSM-17 R1 in a cell: a changed cell whose commit makes no unit closes and undoes nothing before it", async () => {
+  it("AT-BSM-17d R1 in a cell: a changed cell whose commit makes no unit closes and undoes nothing before it", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild);
     s.editor().value = "Hello changed.";
@@ -530,7 +530,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
-  it("AT-BSM-28 redoRequested: unchanged editor or cell closes first; a changed one stays and keeps the redo record (R2); #editor changes render instead (R3)", async () => {
+  it("AT-BSM-28a redoRequested: unchanged editor or cell closes first; a changed one stays and keeps the redo record (R2); #editor changes render instead (R3)", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild);
     s.editor().value = "Hello changed.";
@@ -565,7 +565,7 @@ describe("AT-BSM cell details", () => {
     expect(redo).not.toHaveBeenCalled();
   });
 
-  it("AT-BSM-28 a new unit after an undo empties the redo record", async () => {
+  it("AT-BSM-28b a new unit after an undo empties the redo record", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild);
     s.editor().value = "Hello changed.";
@@ -578,7 +578,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.canRedo()).toBe(false);
   });
 
-  it("AT-BSM-17 undoLastUnit with unrendered #editor changes renders from #editor instead (INV-45)", async () => {
+  it("AT-BSM-17e undoLastUnit with unrendered #editor changes renders from #editor instead (INV-45)", async () => {
     await inState(I);
     const undo = vi.spyOn(s.orchestrator, "undoLastCommit");
     s.host.editorChanged = true;
@@ -697,7 +697,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
 describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
   const insertTable = () => ({ kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
 
-  it("AT-BSM-26 refused in a code block: the editor stays open with its text, a toast, no change", async () => {
+  it("AT-BSM-26a refused in a code block: the editor stays open with its text, a toast, no change", async () => {
     s = await setupEdit("```js\nconst a = 1;\n```\n", { editMode: true });
     tap(s.block((b) => b.type === "code").el.firstElementChild);
     const ta = s.editor();
@@ -709,7 +709,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     expect(s.orchestrator.getBody()).toBe("```js\nconst a = 1;\n```\n");
   });
 
-  it("AT-BSM-26 the commit and the insert are two changes; the table cuts the edited paragraph", async () => {
+  it("AT-BSM-26b the commit and the insert are two changes; the table cuts the edited paragraph", async () => {
     s = await setupEdit("Para.\n", { editMode: true });
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild);
     s.editor().value = "Line one\nLine two";
@@ -723,7 +723,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     expect(s.bec.isEditingCell()).toBe(true);
   });
 
-  it("AT-BSM-27 not opened when another tap came before the render (the tapped block stays open)", async () => {
+  it("AT-BSM-27a not opened when another tap came before the render (the tapped block stays open)", async () => {
     s = await setupEdit(DOC, { editMode: true });
     const opening = s.bec.dispatch("blockInsertRequested", insertTable());
     tapSecond();
@@ -732,7 +732,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     expect(s.editor().value).toBe("Second para.");
   });
 
-  it("AT-BSM-27 not opened when the model changed before the render (an Undo)", async () => {
+  it("AT-BSM-27b not opened when the model changed before the render (an Undo)", async () => {
     s = await setupEdit(DOC, { editMode: true });
     const opening = s.bec.dispatch("blockInsertRequested", insertTable());
     s.bec.dispatch("undoRequested");
@@ -741,7 +741,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("AT-BSM-27 a Mermaid sample opens its source, the caret at the end of the diagram's first line, scrolled into view the least", async () => {
+  it("AT-BSM-27c a Mermaid sample opens its source, the caret at the end of the diagram's first line, scrolled into view the least", async () => {
     s = await setupEdit(DOC, { editMode: true });
     const reveal = vi.spyOn(s.scrollMemento, "reveal");
     await s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.mermaidSamples.state, opens: "source" });
@@ -756,7 +756,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
 describe("AT-BSM-26 / 27 inserts after the first review", () => {
   const insertTable = () => ({ kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
 
-  it("AT-BSM-26 the inserted block is the last opened one at once (review L5), and an insert is pending until it opens (D5)", async () => {
+  it("AT-BSM-26c the inserted block is the last opened one at once (review L5), and an insert is pending until it opens (D5)", async () => {
     s = await setupEdit(DOC, { editMode: true });
     expect(s.bec.isInsertPending()).toBe(false);
     const opening = s.bec.dispatch("blockInsertRequested", insertTable());
@@ -768,7 +768,7 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     expect(s.bec.isEditingCell()).toBe(true);
   });
 
-  it("AT-BSM-26 a cut drops the line end spaces that no longer make a line break; Undo brings them back (review L4)", async () => {
+  it("AT-BSM-26d a cut drops the line end spaces that no longer make a line break; Undo brings them back (review L4)", async () => {
     s = await setupEdit("Para.\n", { editMode: true });
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild);
     s.editor().value = "x  \ny";
@@ -780,7 +780,7 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     expect(s.orchestrator.getBody()).toBe("x  \ny\n");
   });
 
-  it("AT-BSM-27 the block to open is not of the inserted kind (a whole-document model): nothing opens (review L2)", async () => {
+  it("AT-BSM-27d the block to open is not of the inserted kind (a whole-document model): nothing opens (review L2)", async () => {
     s = await setupEdit(DOC, { editMode: true });
     const para = s.block((b) => b.raw.startsWith("Hello")).block;
     vi.spyOn(s.orchestrator, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });

@@ -76,7 +76,7 @@ function hoverTitle() {
 }
 
 describe("the [Save] button (INV-105)", () => {
-  it("AT-LAUNCH-37 a launched document: the full path goes to the clipboard, then the save dialog opens with the file name", async () => {
+  it("AT-LAUNCH-37a a launched document: the full path goes to the clipboard, then the save dialog opens with the file name", async () => {
     await start();
     await launch("# A\n", "note.md", FULL_PATH);
     expect(app.elements.saveBtn.disabled).toBe(false);
@@ -87,7 +87,7 @@ describe("the [Save] button (INV-105)", () => {
     expect(access.calls[0]).toBe("startSavePicker:note.md");
   });
 
-  it("AT-LAUNCH-37 after the first save the document has its file: no path, the plain tooltip", async () => {
+  it("AT-LAUNCH-37b after the first save the document has its file: no path, the plain tooltip", async () => {
     await start();
     await launch("# A\n", "note.md", FULL_PATH);
     expect(hoverTitle()).toBe(labels.titleWithPath(MOD));
@@ -106,7 +106,7 @@ describe("the [Save] button (INV-105)", () => {
   it.each([
     ["dropped with a handle", true],
     ["dropped without a handle (no launch path)", false],
-  ])("AT-LAUNCH-38 a document %s: nothing on the clipboard, the plain tooltip", async (_label, withHandle) => {
+  ])("AT-LAUNCH-38a a document %s: nothing on the clipboard, the plain tooltip", async (_label, withHandle) => {
     await start();
     const handle = withHandle ? fakeFileHandle({ name: "doc.md", content: ["# A\n"], calls: access.calls }) : null;
     await drop("# A\n", "doc.md", handle);
@@ -117,7 +117,7 @@ describe("the [Save] button (INV-105)", () => {
     expect(access.calls.length).toBeGreaterThan(0); // it saved as Ctrl+S does
   });
 
-  it("AT-LAUNCH-38 a launched code file: the code document offers the path too", async () => {
+  it("AT-LAUNCH-38b a launched code file: the code document offers the path too", async () => {
     const dialog = { askOpen: vi.fn(async () => null), askSaveEncoding: vi.fn(async () => null) };
     await start({ codeDialog: dialog }, { picker: Promise.resolve(fakeFileHandle({ name: "a.py" })) });
     await launch("x = 1\n", "a.py", CODE_PATH);
@@ -134,7 +134,7 @@ describe("the [Save] button (INV-105)", () => {
     expect(clipboard.writeText).not.toHaveBeenCalled();
   });
 
-  it("AT-LAUNCH-39 the initial view: [Save] is off and a click does nothing", async () => {
+  it("AT-LAUNCH-39a the initial view: [Save] is off and a click does nothing", async () => {
     await start();
     expect(app.elements.saveBtn.disabled).toBe(true);
     await app.ui.saveFromButton();
@@ -142,7 +142,7 @@ describe("the [Save] button (INV-105)", () => {
     expect(access.calls).toEqual([]);
   });
 
-  it("AT-LAUNCH-39 the code view without the code editor: [Save] is off", async () => {
+  it("AT-LAUNCH-39b the code view without the code editor: [Save] is off", async () => {
     await start();
     await launch("x = 1\n", "a.py", CODE_PATH);
     expect(app.elements.saveBtn.disabled).toBe(true);

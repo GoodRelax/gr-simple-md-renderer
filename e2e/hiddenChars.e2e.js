@@ -36,7 +36,7 @@ async function drawnMarks(root) {
   );
 }
 
-test("AT-HID-07 INV-101 (3)(4)(5): a dropped .md shows one toast and a framed mark before each run; copy takes the text only", async ({ page }) => {
+test("AT-HID-07a INV-101 (3)(4)(5): a dropped .md shows one toast and a framed mark before each run; copy takes the text only", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "hidden.md", text: MD });
   await expect(page.locator("#preview h1")).toHaveText("Hidden");

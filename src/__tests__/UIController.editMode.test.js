@@ -119,7 +119,7 @@ describe("AT-UI-19 key guards (INV-14)", () => {
 });
 
 describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
-  it("AT-UI-20 markdown view: e and [Edit] toggle the palette", async () => {
+  it("AT-UI-20a markdown view: e and [Edit] toggle the palette", async () => {
     await withDocument();
     keydown(document.body, "e");
     expect(app.ui.palette.isShown()).toBe(true);
@@ -127,7 +127,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("AT-UI-20 initial, empty #editor: [Edit] starts an empty document with the palette and the editor", async () => {
+  it("AT-UI-20b initial, empty #editor: [Edit] starts an empty document with the palette and the editor", async () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
@@ -137,7 +137,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(document.activeElement).toBe(app.blockEditor());
   });
 
-  it("AT-UI-20 initial, #editor not empty: e renders it with the system theme, then shows the palette", async () => {
+  it("AT-UI-20c initial, #editor not empty: e renders it with the system theme, then shows the palette", async () => {
     app = await setupApp();
     app.elements.editor.value = "# From editor";
     keydown(document.body, "e");
@@ -487,14 +487,14 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.orchestrator.getBody()).toContain("Changed A.");
   });
 
-  it("AT-BSM-03 a double click on the empty initial preview: browsingPreview -> editingBlock", async () => {
+  it("AT-BSM-03c a double click on the empty initial preview: browsingPreview -> editingBlock", async () => {
     app = await setupApp();
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
     expect(state()).toBe("editingBlock");
   });
 
-  it("AT-BSM-08 Esc on the body: editModeIdle -> browsingPreview; editingBlock -> editModeIdle (cancel)", async () => {
+  it("AT-BSM-08d Esc on the body: editModeIdle -> browsingPreview; editingBlock -> editModeIdle (cancel)", async () => {
     await withDocument();
     keydown(document.body, "e");
     openChanged().blur();
@@ -520,7 +520,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(state()).toBe(next);
   });
 
-  it("AT-BSM-14 (a) a mouse press on [Light] commits first, then the full render includes it", async () => {
+  it("AT-BSM-14a a mouse press on [Light] commits first, then the full render includes it", async () => {
     await withDocument();
     openChanged();
     pointer(app.elements.renderLightBtn, "pointerdown");
@@ -530,7 +530,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.preview.textContent).toContain("Changed A.");
   });
 
-  it("AT-BSM-14 (b) focus on the body by blur(), then l: commit and render", async () => {
+  it("AT-BSM-14b focus on the body by blur(), then l: commit and render", async () => {
     await withDocument();
     openChanged().blur();
     keydown(document.body, "l");
@@ -539,7 +539,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.preview.textContent).toContain("Changed A.");
   });
 
-  it("AT-BSM-14 (c) [Dark] focused and pressed by keyboard (click() without pointer events)", async () => {
+  it("AT-BSM-14c [Dark] focused and pressed by keyboard (click() without pointer events)", async () => {
     await withDocument();
     openChanged();
     app.elements.renderDarkBtn.focus();

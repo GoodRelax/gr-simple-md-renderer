@@ -197,7 +197,7 @@ describe("AT-IR apply: text color (INV-66)", () => {
     expect(roundTrip(src)).toBe(src);
   });
 
-  it.each(["#B84F00", "#0072B2", "#007A58"])("AT-IR-23 the former palette color %s is a verbatim piece, not a color (B3)", (old) => {
+  it.each(["#B84F00", "#0072B2", "#007A58"])("AT-IR-23a the former palette color %s is a verbatim piece, not a color (B3)", (old) => {
     const src = `<span style="color: ${old}">x</span>`;
     const runs = runsOf(src);
     expect(runs.some((r) => r.marks.color !== null)).toBe(false);
@@ -236,7 +236,7 @@ describe("AT-IR the normal form (INV-67 (1), (8)): every example of 5.14.14, ren
       "\u65e5\u672c\u8a9e\u300c<strong>\u592a\u5b57</strong>\u300d\u3067\u3059",
     ],
     ["bold code", "`x`", 0, 1, { kind: "strong" }, "**`x`**", "<strong><code>x</code></strong>"],
-  ])("AT-IR-23 %s", (_name, src, start, end, op, markdown, html) => {
+  ])("AT-IR-23b %s", (_name, src, start, end, op, markdown, html) => {
     const out = applied(src, start, end, op);
     expect(out).toBe(markdown);
     expect(render(out)).toBe(html);

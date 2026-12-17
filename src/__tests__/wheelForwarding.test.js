@@ -18,7 +18,7 @@ describe("AT-RNG-54 wheelForwarding (INV-73, INV-74 (2), AQ8)", () => {
     expect(wheelScrollDelta(turn({ deltaX: 30, shiftKey: true }), page)).toEqual({ left: 30, top: 0 });
   });
 
-  it("AT-RNG-54 (INV-74 (2), review L18) wheelScrollDelta: a page across is the page width, a page down the page height (Shift too)", () => {
+  it("AT-RNG-54a (INV-74 (2), review L18) wheelScrollDelta: a page across is the page width, a page down the page height (Shift too)", () => {
     const turn = (init) => ({ deltaX: 0, deltaY: 0, deltaMode: 2, shiftKey: false, ...init });
     const page = { width: 300, height: 400 };
     expect(wheelScrollDelta(turn({ deltaX: 1 }), page)).toEqual({ left: 300, top: 0 });
@@ -26,7 +26,7 @@ describe("AT-RNG-54 wheelForwarding (INV-73, INV-74 (2), AQ8)", () => {
     expect(wheelScrollDelta(turn({ deltaY: 1, shiftKey: true }), page)).toEqual({ left: 300, top: 0 });
   });
 
-  it("AT-RNG-54 (INV-74 (2), review L19) forwardWheel: a scroller that only scrolls sideways (overflow-x, wider content) takes the turn", () => {
+  it("AT-RNG-54b (INV-74 (2), review L19) forwardWheel: a scroller that only scrolls sideways (overflow-x, wider content) takes the turn", () => {
     const scroller = document.createElement("div");
     document.body.appendChild(scroller);
     for (const [name, value] of Object.entries({ clientWidth: 300, scrollWidth: 900, clientHeight: 400, scrollHeight: 400 })) {

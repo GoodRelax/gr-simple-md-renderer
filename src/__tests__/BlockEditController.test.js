@@ -105,7 +105,7 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     [".external-image-placeholder", '<div class="external-image-placeholder"><span>t</span></div>'],
     [".plantuml-pending", '<div class="plantuml-pending"><span>t</span></div>'],
     [".diagram-copy-btn", '<div class="diagram-copy-btn"><span>t</span></div>'],
-  ])("AT-BEC-06 a click inside %s opens nothing", async (_name, html) => {
+  ])("AT-BEC-06a a click inside %s opens nothing", async (_name, html) => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     const holder = document.createElement("div");
@@ -116,14 +116,14 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(s.editor()).toBeNull();
   });
 
-  it.each(["palette", "popover"])("AT-BEC-06 a click on the %s opens nothing", async (which) => {
+  it.each(["palette", "popover"])("AT-BEC-06b a click on the %s opens nothing", async (which) => {
     s = await setupEdit(DOC);
     tap(s.host[which].querySelector("button"));
     expect(s.editor()).toBeNull();
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("AT-BEC-06 a click inside the open editor opens nothing new and does not commit", async () => {
+  it("AT-BEC-06c a click inside the open editor opens nothing new and does not commit", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
@@ -277,7 +277,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     return el;
   }
 
-  it.each(["topbar", "toast"])("AT-BEC-09 mouse pointerdown on the %s commits at once", async (kind) => {
+  it.each(["topbar", "toast"])("AT-BEC-09a mouse pointerdown on the %s commits at once", async (kind) => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -289,7 +289,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     target.remove();
   });
 
-  it("AT-BEC-09 mouse pointerdown on another preview element commits at once", async () => {
+  it("AT-BEC-09b mouse pointerdown on another preview element commits at once", async () => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -298,7 +298,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
   });
 
-  it.each(["touch", "pen"])("AT-BEC-10 %s: pointerdown alone does not commit; a release within 5 px does", async (pointerType) => {
+  it.each(["touch", "pen"])("AT-BEC-10a %s: pointerdown alone does not commit; a release within 5 px does", async (pointerType) => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -313,7 +313,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     target.remove();
   });
 
-  it.each(["touch", "pen"])("AT-BEC-10 %s: a move of 6 px (scrolling) does not commit", async (pointerType) => {
+  it.each(["touch", "pen"])("AT-BEC-10b %s: a move of 6 px (scrolling) does not commit", async (pointerType) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -342,7 +342,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     expect([ta.selectionStart, ta.selectionEnd]).toEqual([1, 4]);
   });
 
-  it.each(["mouse", "touch"])("AT-BEC-12 (%s) editing A, a click on B commits A, then opens B by id", async (pointerType) => {
+  it.each(["mouse", "touch"])("AT-BEC-12a (%s) editing A, a click on B commits A, then opens B by id", async (pointerType) => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
@@ -356,7 +356,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     expect(ta.value).toBe("Second para.");
   });
 
-  it("AT-BEC-12 a block swallowed by A's commit (unclosed fence) does not open", async () => {
+  it("AT-BEC-12b a block swallowed by A's commit (unclosed fence) does not open", async () => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "```js\nx";
@@ -461,7 +461,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(commit).toHaveBeenCalledTimes(1);
   });
 
-  it.each(IME_WAYS)("AT-BEC-15 Esc during IME (%s) does nothing", async (_name, press) => {
+  it.each(IME_WAYS)("AT-BEC-15a Esc during IME (%s) does nothing", async (_name, press) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -470,7 +470,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(ta.value).toBe("Hello changed.");
   });
 
-  it("AT-BEC-15 after compositionend, Esc cancels again", async () => {
+  it("AT-BEC-15b after compositionend, Esc cancels again", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));

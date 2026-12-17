@@ -34,7 +34,7 @@ describe("CONFIG.edit (spec 5.2)", () => {
   });
 
   it.each(["flowchart", "sequence", "state", "class"])(
-    "AT-CFG-03 the %s sample is a mermaid fence whose content parses",
+    "AT-CFG-03a the %s sample is a mermaid fence whose content parses",
     async (key) => {
       const sample = CONFIG.edit.mermaidSamples[key];
       const m = /^```mermaid\n([\s\S]*)\n```$/.exec(sample);
@@ -43,7 +43,7 @@ describe("CONFIG.edit (spec 5.2)", () => {
     },
   );
 
-  it("AT-CFG-03 (check of the check) mermaid.parse rejects broken syntax in this environment", async () => {
+  it("AT-CFG-03b (check of the check) mermaid.parse rejects broken syntax in this environment", async () => {
     await expect(mermaid.parse("flowchart TD\n    A -->|x B")).rejects.toThrow();
   });
 });
@@ -78,11 +78,11 @@ describe("CONFIG.edit text colors and invisible marks (INV-66, INV-70, 5.14.14)"
     Object.entries(CONFIG.edit.textColors).flatMap(([name, c]) =>
       ["light", "dark"].flatMap((theme) => GROUNDS[theme].map((ground) => [name, theme, c[theme], ground])),
     ),
-  )("AT-CFG-07 %s (%s) %s on %s has a contrast of 4.5 or more", (_name, _theme, color, ground) => {
+  )("AT-CFG-07a %s (%s) %s on %s has a contrast of 4.5 or more", (_name, _theme, color, ground) => {
     expect(contrast(color, ground)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("AT-CFG-07 (check of the check) the formula gives 21 for black on white", () => {
+  it("AT-CFG-07b (check of the check) the formula gives 21 for black on white", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
   });
 });

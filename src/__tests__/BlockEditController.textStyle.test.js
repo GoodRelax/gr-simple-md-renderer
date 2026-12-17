@@ -215,7 +215,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(caret).not.toHaveBeenCalled(); // nothing more is laid out
   });
 
-  it("AT-BEC-TS-09 an input that takes text away is measured short; during an IME composition the editor only grows, and its end fits it in full", async () => {
+  it("AT-BEC-TS-09a an input that takes text away is measured short; during an IME composition the editor only grows, and its end fits it in full", async () => {
     linesHigh();
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
@@ -237,7 +237,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(heights).toEqual(["60px", "60px", "auto", "60px"]);
   });
 
-  it("AT-BEC-TS-09 the same text again (a second fit after an edit put in) is not measured short", async () => {
+  it("AT-BEC-TS-09b the same text again (a second fit after an edit put in) is not measured short", async () => {
     linesHigh();
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
@@ -278,21 +278,21 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(restore).toHaveBeenCalledWith(120);
   });
 
-  it("AT-BEC-TS-17 the caret's line would end below what is shown where the view was: back, then the least that shows it", async () => {
+  it("AT-BEC-TS-17a the caret's line would end below what is shown where the view was: back, then the least that shows it", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     // the line would end at 100 + 50 + 280 + 20 = 450, 10 below 440
     expect(movedByInput(ta, { seen: 120, now: 400, lineTop: 50, editorTop: 100, shown: [0, 440] })).toHaveBeenCalledWith(130);
   });
 
-  it("AT-BEC-TS-17 the caret's line would be above what is shown where the view was: back, then the least that shows it", async () => {
+  it("AT-BEC-TS-17b the caret's line would be above what is shown where the view was: back, then the least that shows it", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     // moved up 280: the line would be at 100 + 50 - 280 = -130, 130 above 0
     expect(movedByInput(ta, { seen: 400, now: 120, lineTop: 50, editorTop: 100, shown: [0, 600] })).toHaveBeenCalledWith(270);
   });
 
-  it("AT-BEC-TS-17 the browser moved the view by just that least (a line at the bottom edge): nothing more", async () => {
+  it("AT-BEC-TS-17c the browser moved the view by just that least (a line at the bottom edge): nothing more", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     // moved down 18: the line would end at 370 + 50 + 18 + 20 = 458, 18 below 440
@@ -305,14 +305,14 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(movedByInput(ta, { seen: 120, now: 400, lineTop: null, editorTop: 100, shown: [0, 600] })).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-TS-19 a caret too far to be measured, and the view pulled back to the end while the editor was short: it goes back (ESF-1, ESF-8)", async () => {
+  it("AT-BEC-TS-19a a caret too far to be measured, and the view pulled back to the end while the editor was short: it goes back (ESF-1, ESF-8)", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     // jsdom: the view's end is 0, so 95 (above 120) is at the end
     expect(movedByInput(ta, { seen: 120, now: 95, lineTop: null, editorTop: 100, shown: [0, 600] })).toHaveBeenCalledWith(120);
   });
 
-  it("AT-BEC-TS-19 a caret too far to be measured, and the view above where it was but not at the end: the move stays", async () => {
+  it("AT-BEC-TS-19b a caret too far to be measured, and the view above where it was but not at the end: the move stays", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     Object.defineProperty(s.preview, "scrollHeight", { value: 600, configurable: true });

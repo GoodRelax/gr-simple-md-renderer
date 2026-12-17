@@ -8,7 +8,7 @@ const MARK = "1763000000000";
 
 describe("AT-IRM imageReloadMark (INV-110)", () => {
   // Spec: INV-110 (2).
-  it("AT-IRM-01 (a) marks http: and https: URLs, and a relative URL that resolves to them", () => {
+  it("AT-IRM-01a marks http: and https: URLs, and a relative URL that resolves to them", () => {
     expect(markUrlForReload("https://example.com/a.png", MARK, PAGES)).toBe(`https://example.com/a.png?grsmd=${MARK}`);
     expect(markUrlForReload("http://127.0.0.1:8080/a.png", MARK, PAGES)).toBe(`http://127.0.0.1:8080/a.png?grsmd=${MARK}`);
     expect(markUrlForReload("HTTPS://EXAMPLE.COM/A.PNG", MARK, PAGES)).toBe(`HTTPS://EXAMPLE.COM/A.PNG?grsmd=${MARK}`);
@@ -24,14 +24,14 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
     ["ftp:", "ftp://example.com/a.png"],
     ["javascript:", "javascript:alert(1)"],
     ["a relative URL under file:", "img/a.png"],
-  ])("AT-IRM-01 (b) leaves %s as written", (_, url) => {
+  ])("AT-IRM-01b leaves %s as written", (_, url) => {
     const base = url === "img/a.png" ? LOCAL_FILE : PAGES;
     expect(markUrlForReload(url, MARK, base)).toBe(url);
     expect(isReloadable(url, base)).toBe(false);
   });
 
   // Spec: INV-110 (2).
-  it("AT-IRM-01 (c) leaves a URL that cannot be parsed as written", () => {
+  it("AT-IRM-01c leaves a URL that cannot be parsed as written", () => {
     expect(markUrlForReload("http://[::1", MARK, PAGES)).toBe("http://[::1");
   });
 
@@ -62,7 +62,7 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
     ["percent-encoded name", "https://h/a.png?X%2DAmz%2DSignature=f00"],
     ["name without a value", "https://h/a.png?sig"],
     ["signed, with a fragment", "https://h/a.png?sig=1#top"],
-  ])("AT-IRM-03 (a) leaves a signed URL as written: %s", (_, url) => {
+  ])("AT-IRM-03a leaves a signed URL as written: %s", (_, url) => {
     expect(isSignedUrl(url)).toBe(true);
     expect(markUrlForReload(url, MARK, PAGES)).toBe(url);
   });
@@ -77,13 +77,13 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
     ["sig= in the fragment after a query", "https://h/a.png?x=1#a&sig=2"],
     ["sig= in the path", "https://h/sig=1/a.png"],
     ["a broken percent escape", "https://h/a.png?%E0%A4%A=1"],
-  ])("AT-IRM-03 (b) marks a URL that is not signed: %s", (_, url) => {
+  ])("AT-IRM-03b marks a URL that is not signed: %s", (_, url) => {
     expect(isSignedUrl(url)).toBe(false);
     expect(markUrlForReload(url, MARK, PAGES)).not.toBe(url);
   });
 
   // Spec: INV-110 (4).
-  it("AT-IRM-04 (a) marks each srcset candidate and keeps its descriptor", () => {
+  it("AT-IRM-04a marks each srcset candidate and keeps its descriptor", () => {
     expect(markSrcsetForReload("https://h/a.png 1x, https://h/a@2x.png 2x", MARK, PAGES)).toBe(
       `https://h/a.png?grsmd=${MARK} 1x, https://h/a@2x.png?grsmd=${MARK} 2x`,
     );
@@ -94,7 +94,7 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
   });
 
   // Spec: INV-110 (3)(4).
-  it("AT-IRM-04 (b) leaves signed and non-http candidates as written, and splits as the srcset parser does", () => {
+  it("AT-IRM-04b leaves signed and non-http candidates as written, and splits as the srcset parser does", () => {
     expect(markSrcsetForReload("https://h/a.png?sig=1 1x, https://h/b.png 2x", MARK, PAGES)).toBe(
       `https://h/a.png?sig=1 1x, https://h/b.png?grsmd=${MARK} 2x`,
     );
@@ -107,7 +107,7 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
   });
 
   // Spec: INV-19, INV-110 (2).
-  it("AT-IRM-06 (a) stripUrlEnds strips only C0 controls and SPACE from both ends", () => {
+  it("AT-IRM-06a stripUrlEnds strips only C0 controls and SPACE from both ends", () => {
     expect(stripUrlEnds(" \u000b\t\nhttps://h/a.png \r ")).toBe("https://h/a.png");
     expect(stripUrlEnds("\u00a0https://h/a.png\u3000")).toBe("\u00a0https://h/a.png\u3000");
     expect(stripUrlEnds("\ufeffdata:x\u2028")).toBe("\ufeffdata:x\u2028");
@@ -122,7 +122,7 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
     ["U+3000 after the path", "https://h.example/x.png\u3000"],
     ["U+FEFF before https:", "\ufeffhttps://h.example/a.png"],
     ["SPACE and U+000B around the URL", " \u000bhttps://h.example/a.png "],
-  ])("AT-IRM-06 (b) the mark keeps where the browser sends the image: %s", (_, url) => {
+  ])("AT-IRM-06b the mark keeps where the browser sends the image: %s", (_, url) => {
     const marked = markUrlForReload(url, MARK, PAGES);
     expect(marked).not.toBe(url);
     expect(marked.endsWith(`grsmd=${MARK}`)).toBe(true);

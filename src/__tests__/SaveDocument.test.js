@@ -121,7 +121,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.location.fileName).toBe("chosen.md");
   });
 
-  it("AT-SAVE-09 no write API -> download started synchronously; baseline and location do not change (INV-26)", () => {
+  it("AT-SAVE-09a no write API -> download started synchronously; baseline and location do not change (INV-26)", () => {
     const { access, saveAs } = setup({ canWrite: false });
     const req = request({ location: new DocumentLocation("doc.md", null) });
     const pending = saveAs.execute(req);
@@ -134,7 +134,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     });
   });
 
-  it("AT-SAVE-09 Save (not Save as) also downloads when there is no write API", async () => {
+  it("AT-SAVE-09b Save (not Save as) also downloads when there is no write API", async () => {
     const { access, save } = setup({ canWrite: false });
     const req = request();
     const out = await save.execute(req);

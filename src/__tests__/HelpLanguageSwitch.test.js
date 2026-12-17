@@ -56,7 +56,7 @@ describe("HelpLanguageSwitch (AT-HLP-01..04)", () => {
   it.each([
     ["en-US", "en", "ja"],
     ["ja-JP", "ja", "en"],
-  ])("AT-HLP-02 with %s, only the %s body shows, and its button is pressed", (tag, shown, other) => {
+  ])("AT-HLP-02a with %s, only the %s body shows, and its button is pressed", (tag, shown, other) => {
     const modal = helpModal();
     const sw = new HelpLanguageSwitch(modal, tag);
     expect(sw.language).toBe(shown);
@@ -66,7 +66,7 @@ describe("HelpLanguageSwitch (AT-HLP-01..04)", () => {
     expect(button(modal, other).getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("AT-HLP-02 a press shows the other body only; pressing the shown one again changes nothing", () => {
+  it("AT-HLP-02b a press shows the other body only; pressing the shown one again changes nothing", () => {
     const modal = helpModal();
     const sw = new HelpLanguageSwitch(modal, "en-US");
     button(modal, "ja").click();
@@ -83,7 +83,7 @@ describe("HelpLanguageSwitch (AT-HLP-01..04)", () => {
     expect(body(modal, "ja").hidden).toBe(true);
   });
 
-  it("AT-HLP-02 an unknown language is ignored", () => {
+  it("AT-HLP-02c an unknown language is ignored", () => {
     const modal = helpModal();
     const sw = new HelpLanguageSwitch(modal, "ja");
     sw.setLanguage("fr");
@@ -115,7 +115,7 @@ describe("HelpLanguageSwitch (AT-HLP-01..04)", () => {
 });
 
 describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () => {
-  it("AT-HLP-05 two bodies (en, ja) with the same sections in the same order; English is the default before the script runs", () => {
+  it("AT-HLP-05a two bodies (en, ja) with the same sections in the same order; English is the default before the script runs", () => {
     const modal = helpModal();
     const bodies = [...modal.querySelectorAll(".help-body")];
     expect(bodies.map((b) => b.getAttribute("lang"))).toEqual(["en", "ja"]);
@@ -135,7 +135,7 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(modal.textContent).not.toContain("(Japanese)");
   });
 
-  it("AT-HLP-05 the title row: the new name, the English | Japanese switch, and a close button", () => {
+  it("AT-HLP-05b the title row: the new name, the English | Japanese switch, and a close button", () => {
     const modal = helpModal();
     const head = modal.querySelector(".help-head");
     expect(head.querySelector("h2").textContent.trim()).toBe("GR Simple Markdown");
@@ -151,7 +151,7 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(close.getAttribute("aria-label")).toBe("Close");
   });
 
-  it("AT-HLP-05 the prompt modal's close control is a button too", () => {
+  it("AT-HLP-05c the prompt modal's close control is a button too", () => {
     const doc = new DOMParser().parseFromString(INDEX_HTML, "text/html");
     const close = doc.querySelector("#promptModal .prompt-close");
     expect(close.tagName).toBe("BUTTON");
@@ -159,7 +159,7 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(close.getAttribute("aria-label")).toBe("Close");
   });
 
-  it("AT-HLP-05 each body starts with the download box: the latest release's GRSMD.html, a new tab, no opener or referrer, one version slot", () => {
+  it("AT-HLP-05d each body starts with the download box: the latest release's GRSMD.html, a new tab, no opener or referrer, one version slot", () => {
     const modal = helpModal();
     for (const lang of ["en", "ja"]) {
       const box = body(modal, lang).firstElementChild;
@@ -179,7 +179,7 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(modal.querySelectorAll("[data-build-version]")).toHaveLength(2);
   });
 
-  it("AT-HLP-06 every link in the help opens a new tab without opener or referrer", () => {
+  it("AT-HLP-06a every link in the help opens a new tab without opener or referrer", () => {
     const modal = helpModal();
     const links = [...modal.querySelectorAll("a")];
     expect(links.length).toBe(6); // download x2, samples x2 x2
@@ -189,7 +189,7 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     }
   });
 
-  it("AT-HLP-06 the header logo and the page title carry the new name (R5, R6)", () => {
+  it("AT-HLP-06b the header logo and the page title carry the new name (R5, R6)", () => {
     const doc = new DOMParser().parseFromString(INDEX_HTML, "text/html");
     expect(doc.querySelector("#title").textContent.trim()).toBe("GR Simple Markdown");
     expect(doc.title).toContain("GR Simple Markdown");
@@ -256,7 +256,7 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
   // "kuwashii tsukaikata" (More details; HT-3)
   const JA_ENTRY = "\u8a73\u3057\u3044\u4f7f\u3044\u65b9";
 
-  it("AT-HLP-21 HT-1, HT-4, D40: the short help has 4 ways to start, 12 lines of buttons and keys with the entry to More details last, and 5 privacy lines", () => {
+  it("AT-HLP-21a HT-1, HT-4, D40: the short help has 4 ways to start, 12 lines of buttons and keys with the entry to More details last, and 5 privacy lines", () => {
     const modal = helpModal();
     for (const lang of ["en", "ja"]) {
       const section = (name) => body(modal, lang).querySelector(`[data-help-section="${name}"]`);
@@ -290,7 +290,7 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
     expect(en).toContain("GRSMD sends what you edit outside only when you allow it.");
   });
 
-  it("AT-HLP-21 HT-1: only Licenses is folded: a closed <details> with the heading as its summary, holding the list slot", () => {
+  it("AT-HLP-21b HT-1: only Licenses is folded: a closed <details> with the heading as its summary, holding the list slot", () => {
     const modal = helpModal();
     expect(modal.querySelectorAll("details")).toHaveLength(2);
     for (const lang of ["en", "ja"]) {

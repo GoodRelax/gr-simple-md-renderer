@@ -262,7 +262,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
   it.each([
     ["over 5 MB", () => ({ name: "big.md", size: CONFIG.fileDrop.maxBytes + 1 }), CONFIG.fileDrop.messages.tooLarge],
     ["a file of no listed type", () => ({ name: "x.png", size: 10 }), CONFIG.fileDrop.messages.notAllowed],
-  ])("AT-UI-11 %s is refused before any confirm", async (_name, make, message) => {
+  ])("AT-UI-11a %s is refused before any confirm", async (_name, make, message) => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -274,7 +274,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-11 a listed type whose text holds U+0000 is refused before any confirm (INV-18, AQ11)", async () => {
+  it("AT-UI-11b a listed type whose text holds U+0000 is refused before any confirm (INV-18, AQ11)", async () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -284,7 +284,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-12 (a) Reload reads first; a read failure changes nothing and asks nothing", async () => {
+  it("AT-UI-12a (a) Reload reads first; a read failure changes nothing and asks nothing", async () => {
     app = await setupApp();
     const handle = fakeFileHandle({ name: "doc.md", content: [DOC], getFileError: domError("NotReadableError") });
     await dropMd(DOC, { handle });
@@ -296,7 +296,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.orchestrator.getModel()).toBe(model);
   });
 
-  it("AT-UI-12 (a) the document changed while reading: reloadCanceled, nothing changes", async () => {
+  it("AT-UI-12b (a) the document changed while reading: reloadCanceled, nothing changes", async () => {
     app = await setupApp();
     const gate = deferred();
     const handle = {
@@ -317,7 +317,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.orchestrator.getBody()).toBe("# Other\n");
   });
 
-  it("AT-UI-12 (c)(d) unsaved: Cancel keeps everything; OK replaces with the file (BOM and line endings read again), same save target, consent kept", async () => {
+  it("AT-UI-12c (c)(d) unsaved: Cancel keeps everything; OK replaces with the file (BOM and line endings read again), same save target, consent kept", async () => {
     app = await setupApp();
     const handle = fakeFileHandle({ name: "doc.md", content: [DOC] });
     await dropMd(DOC, { handle });
@@ -540,7 +540,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.ui._editorChangedSinceRender).toBe(true);
   });
 
-  it("AT-UI-46 (a) markdown view: a body that starts with a markdown example and ends with a code block keeps its fences; an initial paste of it is split", async () => {
+  it("AT-UI-46a markdown view: a body that starts with a markdown example and ends with a code block keeps its fences; an initial paste of it is split", async () => {
     app = await setupApp();
     await dropMd(loadFixtureLf("example-then-code.md"));
     expect(app.orchestrator.getBody().startsWith("Text\n")).toBe(true);

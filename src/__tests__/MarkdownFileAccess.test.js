@@ -19,7 +19,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     expect(new MarkdownFileAccess({ showSaveFilePicker: undefined }).canWriteInPlace()).toBe(false);
   });
 
-  it("AT-FA-02 startPermissionRequest calls requestPermission({mode: readwrite}) synchronously (INV-33)", async () => {
+  it("AT-FA-02a startPermissionRequest calls requestPermission({mode: readwrite}) synchronously (INV-33)", async () => {
     const handle = fakeFileHandle();
     const access = new MarkdownFileAccess(window);
     const p = access.startPermissionRequest(handle);
@@ -27,7 +27,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     await expect(p).resolves.toBe("granted");
   });
 
-  it("AT-FA-02 a synchronous throw becomes a rejected promise", async () => {
+  it("AT-FA-02b a synchronous throw becomes a rejected promise", async () => {
     const access = new MarkdownFileAccess(window);
     const handle = {
       requestPermission() {
@@ -133,7 +133,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     await expect(access.readLastModified(gone)).rejects.toMatchObject({ name: "NotFoundError" });
   });
 
-  it("AT-FA-06 writeFile does createWritable -> write -> close and returns the new lastModified", async () => {
+  it("AT-FA-06a writeFile does createWritable -> write -> close and returns the new lastModified", async () => {
     const handle = fakeFileHandle({ lastModified: 1000 });
     const lm = await new MarkdownFileAccess(window).writeFile(handle, "new text");
     expect(handle.calls).toEqual(["createWritable", "write", "close", "getFile"]);
@@ -141,7 +141,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     expect(lm).toBe(2000);
   });
 
-  it("AT-FA-06 a failed write aborts the writable and then throws", async () => {
+  it("AT-FA-06b a failed write aborts the writable and then throws", async () => {
     const handle = fakeFileHandle({ writeError: new Error("disk full") });
     await expect(new MarkdownFileAccess(window).writeFile(handle, "x")).rejects.toThrow("disk full");
     expect(handle.calls).toEqual(["createWritable", "write", "abort"]);
@@ -406,7 +406,7 @@ describe("MarkdownFileAccess: the save log (INV-109)", () => {
 });
 
 describe("MarkdownFileAccess: the save log never changes the save (INV-109 (5)(6), review 1)", () => {
-  it("AT-FA-17 (INV-109 (6)) a console that throws, or a trace that cannot be made: the save dialog, the permission and the write still succeed", async () => {
+  it("AT-FA-17a (INV-109 (6)) a console that throws, or a trace that cannot be made: the save dialog, the permission and the write still succeed", async () => {
     for (const make of [
       () => ({ now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" }),
       () => { throw new Error("no environment"); },
@@ -422,7 +422,7 @@ describe("MarkdownFileAccess: the save log never changes the save (INV-109 (5)(6
     }
   });
 
-  it("AT-FA-17 (INV-109 (6)) Save as through the real file access is saved while the console throws", async () => {
+  it("AT-FA-17b (INV-109 (6)) Save as through the real file access is saved while the console throws", async () => {
     const { default: SaveDocumentAs } = await import("../js/classes/SaveDocumentAs.js");
     const { default: DocumentSession } = await import("../js/classes/DocumentSession.js");
     const { default: DocumentLocation } = await import("../js/classes/DocumentLocation.js");

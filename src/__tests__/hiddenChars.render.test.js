@@ -97,7 +97,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     expect(marksIn(blockOf("Tw"))).toEqual([["ZWSP", ZWSP]]);
   });
 
-  it("AT-HID-07 INV-101 (4): code drawn before highlight.js had run keeps its marks when it is colored, with no element in what highlight.js reads", async () => {
+  it("AT-HID-07b INV-101 (4): code drawn before highlight.js had run keeps its marks when it is colored, with no element in what highlight.js reads", async () => {
     s = await setupEdit(null, { editMode: false });
     const hljs = s.markdownRenderer.hljs;
     s.markdownRenderer.hljs = null;
@@ -125,7 +125,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     expect(s.preview.querySelector("p").firstChild.data.startsWith("\ufeffStart")).toBe(true);
   });
 
-  it("AT-HID-07 INV-101 (4): marking again keeps one mark per run (a code block is marked when colored, then with its block)", async () => {
+  it("AT-HID-07c INV-101 (4): marking again keeps one mark per run (a code block is marked when colored, then with its block)", async () => {
     s = await setupEdit(`\`\`\`js\nconst a${ZWSP} = 1;\n\`\`\`\n\nPara a${ZWSP}b.\n`, { editMode: false });
     expect(s.preview.querySelector("pre code").classList.contains("hljs")).toBe(true);
     expect(marksIn(s.preview.querySelector("pre code"))).toEqual([["ZWSP", ZWSP]]);
@@ -134,7 +134,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     expect(marksIn(para)).toEqual([["ZWSP", ZWSP]]);
   });
 
-  it("AT-HID-07 INV-101 (4), 5.21.4: no mark in the source of a Mermaid or PlantUML diagram before it is drawn, nor in a diagram box", () => {
+  it("AT-HID-07d INV-101 (4), 5.21.4: no mark in the source of a Mermaid or PlantUML diagram before it is drawn, nor in a diagram box", () => {
     const preview = document.createElement("div");
     document.body.appendChild(preview);
     try {

@@ -112,7 +112,7 @@ describe("the words the spelling checker looks at (INV-113 (2))", () => {
     expect(prose[1].start).toBeGreaterThan(text.indexOf("`word`") + 6);
   });
 
-  it("AT-SPW-08 the time grows in proportion to the text (a 1 MB document)", () => {
+  it("AT-SPW-08a the time grows in proportion to the text (a 1 MB document)", () => {
     const part = "A paragraph of plain words with `code` and [links](https://example.com) here.\n\n";
     const small = part.repeat(1000);
     const large = part.repeat(13000);
@@ -127,7 +127,7 @@ describe("the words the spelling checker looks at (INV-113 (2))", () => {
     expect(ratio).toBeLessThan(30);
   });
 
-  it("AT-SPW-08 the time grows in proportion in a long list of two-line items and in a long quote of short paragraphs", () => {
+  it("AT-SPW-08b the time grows in proportion in a long list of two-line items and in a long quote of short paragraphs", () => {
     const time = (text) => {
       const start = performance.now();
       spellWordsOf(text, lex);
