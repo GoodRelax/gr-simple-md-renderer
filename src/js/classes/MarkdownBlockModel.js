@@ -176,9 +176,10 @@ function alignPart(body, start, part, lexer) {
 }
 
 /**
- * Spec: INV-41, R5.
+ * Spec: INV-41.
+ * Summary: The raws of the tokens join back to the body, and null means that no such tokens were found.
  * Why: marked skips a reference definition whose label is already defined (case-insensitive) and adds the newline after it to a neighbouring token, so the raws no longer cover the body.
- * Why: Each such gap is lexed on its own from a short window and becomes a token of its own (one per skipped definition, as marked gives one token per definition), so the body is lexed about once; only where a gap cannot be filled that way is the rest of the body lexed again.
+ * Why: Each such gap is lexed on its own from a short window and becomes a token of its own (one per skipped definition, as marked gives one token per definition), so the body is lexed about once (R5 Algorithms and Data Structures); only where a gap cannot be filled that way is the rest of the body lexed again.
  * Why: The first definition of a label wins in links, as in one parse of the whole body.
  * @purity pure
  * @param {string} body
@@ -330,7 +331,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-48.
-   * Summary: The method shall return the same model as a new value whose body text is not joined yet, with the blocks shared.
+   * Summary: The method shall return the same model as a new value whose body text is not joined yet, for the undo record, with the blocks shared.
    * @purity pure
    * @returns {MarkdownBlockModel}
    */
@@ -356,7 +357,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-48.
-   * Why: Ids given later never repeat an id given elsewhere, because Undo keeps the app-wide counter.
+   * Why: Undo keeps the app-wide counter, so the next id of an older model is raised to at least n and an id given later never repeats one given elsewhere.
    * @purity pure
    * @param {number} n
    * @returns {MarkdownBlockModel}
@@ -424,8 +425,8 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-42, INV-62, 11-c.
-   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, except that when the equal blocks at the start and at the end are left out (as BlockDiff matches them) and one old block (the table) stands against one new table block, the new block keeps the table's id (keptId true).
-   * Why: The plan is only the guard of 11-c (canKeepTableId) and, unchanged, the change the commit applies, so nothing is applied here.
+   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, with keptId true when the new table block keeps the table's id.
+   * Why: The guard of 11-c (canKeepTableId) reads the plan first and the commit then applies the same plan, so nothing is applied here.
    * @purity pure
    * @param {number} blockId
    * @param {string} newRaw - the table's new text
@@ -458,6 +459,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-52.
+   * Summary: A null or unknown blockId inserts at the end of the body.
    * @purity pure
    * @param {number|null} blockId
    * @param {string} raw
@@ -545,6 +547,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
+   * Summary: An offset after the end gives the last block, and null means that the model has no blocks.
    * @purity pure
    * @param {number} offset
    * @returns {number|null}

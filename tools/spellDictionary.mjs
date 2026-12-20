@@ -1,17 +1,20 @@
 // Summary: the spelling dictionary built from the wordlist-english word lists (SCOWL).
-// Spec: INV-115 (1), 5.22.2. The functions here are pure; vite.config.js reads the
-// JSON files and runs them at build time. The format is src/js/spellPack.js.
+// Spec: INV-115 (1), 5.22.2.
+// Summary: The functions here are pure, vite.config.js reads the JSON files and runs them at build time, and the format is in src/js/spellPack.js.
 
 import { FLAG_CHARS, MAX_SHARED_PREFIX, forms, rankGroupOf, unpackDictionary } from "../src/js/spellPack.js";
 
-/** Spec: INV-115 (1). The package the word lists come from. */
+/** Spec: INV-115 (1). */
 export const DICTIONARY_PACKAGE = "wordlist-english";
 
-/** Spec: INV-115 (1). The dialects and SCOWL levels in the dictionary (owner ruling S3 = a). */
+/**
+ * Spec: INV-115 (1).
+ * Why: Owner ruling S3 = a chose these dialects and SCOWL levels.
+ */
 export const DICTIONARY_DIALECTS = Object.freeze(["english", "american", "british"]);
 export const DICTIONARY_LEVELS = Object.freeze([10, 20, 35, 40, 50]);
 
-/** Spec: 5.22.2. The words the dictionary keeps: ASCII lowercase letters and "'". */
+/** Spec: 5.22.2. */
 const KEPT_WORD = /^[a-z']+$/;
 
 /**
@@ -89,7 +92,7 @@ export function packDictionary(levels) {
 
 /**
  * Summary: what is wrong with a packed dictionary against its words, or null.
- * Spec: INV-115 (1). The build fails unless unpacking gives the same set of words.
+ * Spec: INV-115 (1).
  * @purity pure
  * @param {{stems: string, flags: string, ranks: string}} packed
  * @param {Map<string, number>} levels

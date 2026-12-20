@@ -20,8 +20,10 @@ export default class DiskChangeNotice {
     this._target = target;
     this._check = check;
     this._notify = notify;
-    this._running = false; // Spec: INV-112 (3): one check at a time
-    this._told = null; // Spec: INV-112 (4): {baselineBytes, stamp} of the last notice, or null
+    this._running = false; // Spec: INV-112 (3).
+    // Spec: INV-112 (4).
+    // Summary: {baselineBytes, stamp} of the last notice, or null before the first one.
+    this._told = null;
     /** @purity non-pure */
     doc.addEventListener("visibilitychange", () => {
       if (doc.visibilityState === "visible") this.checkNow();
@@ -30,8 +32,8 @@ export default class DiskChangeNotice {
   }
 
   /**
-   * Summary: check the current document once; the promise settles when the check has ended (for tests and callers that wait); events that come while a check runs are dropped, and a result is dropped when the document or its baseline changed during the read (INV-112 (3) (5)).
-   * Spec: INV-112.
+   * Summary: The promise settles when the check has ended, for tests and callers that wait.
+   * Spec: INV-112 (3), INV-112 (5).
    * @purity non-pure
    * @returns {Promise<void>}
    */

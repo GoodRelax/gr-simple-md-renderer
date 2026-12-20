@@ -1,5 +1,4 @@
 // Spec: INV-77, INV-77 (2), INV-91.
-// Why: The owner ruled this behavior on 2026-10-25.
 // Why: Only the entries of the top-level blocks that changed are built again while the panel is shown, for performance (INV-77 (2)).
 // Summary: In the code view the entries come from the code outline the caller gives (setCodeOutline), level 1 and 2 entries look like h1 and h2 entries, and a refresh keeps the entries that did not change and makes only the others.
 // Why: A typing pause in a large file changes only a few entries, and their lines, so a refresh keeps the unchanged entries (N2).
@@ -12,7 +11,7 @@ import { MATH_PENDING_CLASS } from "../lazyMath.js";
 /** @typedef {{line: number, level: number, label: string}} OutlineEntry */
 /** @typedef {{entries: () => OutlineEntry[], place: (line: number) => {element: Element, offset: number}|null, picked?: (line: number) => void}} CodeOutline */
 
-/** Why: A user-written .md-block is never a direct child of #preview, so a heading's tag (h1 to h6) is read on the children of a block the renderer made. */
+/** Why: The tag is read only on the children of a block the renderer made, because a user-written .md-block is never a direct child of #preview. */
 const HEADING_TAG = /^H[1-6]$/;
 /** Summary: Room between the top of the view and a heading the index scrolled to. */
 const JUMP_MARGIN_PX = 8;
@@ -91,7 +90,7 @@ export default class DocumentIndex {
     this._codeItems = null;
     /** @type {MutationRecord[]} */
     this._records = [];
-    this._buildFrame = 0; // Summary: The frame that applies them (a nextFrame id), or 0: none asked for.
+    this._buildFrame = 0; // Summary: The frame that applies the block changes in _records (a nextFrame id), or 0: none asked for.
     /** @purity non-pure */
     this._observer = new MutationObserver((records) => {
       this._records.push(...records);
@@ -110,7 +109,7 @@ export default class DocumentIndex {
 
   /**
    * Spec: INV-91.
-   * Summary: Elsewhere the button is off.
+   * Summary: The button is off in a view without an Index (the code view of a language with no outline).
    * @param {boolean} isAvailable
    * @purity non-pure
    */

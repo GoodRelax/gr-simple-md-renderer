@@ -24,7 +24,7 @@ const PLACEHOLDER_CLASS = "external-image-placeholder";
 // (no media-src).
 const FETCHING_ATTRS = ["src", "srcset", "poster", "background"];
 
-// Summary: These attributes are parsed as CSS, where url(...) or image-set(...) can fetch a remote resource, and only same-document fragments (url(#id)) and data: survive.
+// Summary: These attributes are parsed as CSS, where url(...) or image-set(...) can fetch a remote resource, and only same-document fragments (url(#id)), data: and blob: survive.
 const CSS_ATTRS = [
   "style",
   "fill",
@@ -37,7 +37,7 @@ const CSS_ATTRS = [
   "marker-end",
   "cursor",
 ];
-// Spec: INV-19. Inside url(...), only CSS whitespace (SPACE, TAB, LF, CR, FF) is skipped; U+00A0 and the like stay in the URL.
+// Spec: INV-19.
 const CSS_URL = /url\([\t\n\f\r ]*(['"]?)[\t\n\f\r ]*([^'")\t\n\f\r ]*)/gi;
 // Why: CSS escapes (u\72l) and string-taking image functions are too easy to
 // smuggle a URL through, so any declaration that uses them is dropped.
@@ -52,7 +52,7 @@ function isLocalUrl(value) {
 }
 
 /**
- * Spec: INV-19, INV-110 (4). Candidate URLs of a srcset value, split by the steps of the HTML srcset parser.
+ * Spec: INV-19, INV-110 (4).
  * @param {string} srcset
  * @returns {string[]}
  * @purity pure
@@ -62,7 +62,7 @@ function srcsetUrls(srcset) {
 }
 
 /**
- * Spec: INV-19. Candidate URLs of a srcset value, split at each comma and its spaces (not the HTML steps).
+ * Spec: INV-19.
  * Why: A second reading keeps an external URL held even where srcsetUrls and the browser's parser disagree
  * @param {string} srcset
  * @returns {string[]}
@@ -76,7 +76,7 @@ function approximateSrcsetUrls(srcset) {
 }
 
 /**
- * Spec: INV-19, INV-110 (4). True only when both readings of the srcset value find local URLs alone.
+ * Spec: INV-19, INV-110 (4).
  * @param {string} srcset
  * @returns {boolean}
  * @purity pure
@@ -123,7 +123,7 @@ export default class ExternalImageGate {
   constructor(preview) {
     this.preview = preview;
     this._granted = false;
-    /** Spec: INV-110. The reload mark of the shown document, or null. */
+    /** Summary: The reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
     /** @type {WeakMap<HTMLElement, {img: HTMLImageElement}>} */
     this._held = new WeakMap();
@@ -202,7 +202,7 @@ export default class ExternalImageGate {
 
   /**
    * Spec: INV-43.
-   * Summary: The placeholders show for the pending images under root (the whole preview by default), or load right away if consent is active, and a partial render passes the replaced block.
+   * Summary: The pending images under root (the whole preview by default) become placeholders, or load right away if consent is active, and a partial render passes the replaced block.
    * @purity non-pure
    * @param {ParentNode} [root]
    */
@@ -231,7 +231,7 @@ export default class ExternalImageGate {
     ]);
     if (placeholders.length === 0) return false;
 
-    // Why: The sentence is fixed (R14), so the placeholders name the hosts.
+    // Why: The sentence is fixed (owner ruling R14), so the placeholders name the hosts.
     if (!window.confirm(CONFIG.messages.externalImage.consent)) return false;
 
     this._granted = true;
@@ -253,7 +253,8 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Spec: INV-110 (1)(5). Images loaded from now on carry this mark; null loads them as written.
+   * Spec: INV-110 (1)(5).
+   * Summary: Images loaded from now on carry this mark, and null loads them as written.
    * @purity non-pure
    * @param {string|null} mark
    */

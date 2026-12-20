@@ -104,7 +104,7 @@ export default class DocumentSearch {
     this._invalid = false;
     /** @type {SearchConditions|null} */
     this._searched = null; // Summary: The conditions of the matches ({query, isRegex, matchCase}), or null: not searched for this text.
-    this._stale = false; // Why: A regular expression search is not run again by itself when the text changes (M2), so the matches are stale.
+    this._stale = false; // Summary: True when the text changed after a regular expression search, which is not run again by itself (M2).
     this._text = "";
     /** @type {RegExpExecArray[]} */
     this._matches = [];
@@ -186,7 +186,7 @@ export default class DocumentSearch {
 
   /**
    * Spec: SC-27.
-   * Summary: The editor's text is searched, a match is selected in it, and Replace changes it as one undo step of the editor.
+   * Summary: The editor's text is searched, a match is selected in it, and Replace changes it as one undo step of the editor, until null brings the code view's lines back.
    * @param {SearchCodeEditor|null} editor - CodeEditor: text(), select(start, end),
    *   rangeOf(start, end) -> Range|null, placeOf(offset) -> {element, offset}|null,
    *   setText(text, selStart, selEnd) (one undo step)
@@ -243,7 +243,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * Summary: A regular expression is not run by itself, its matches are dropped and the count says Down searches again.
+   * Summary: After a change of the document, a plain query is searched again without scrolling, while a regular expression is not run by itself, its matches are dropped and the count says Down searches again.
    * Why: A slow regular expression would block the page at each commit (M2).
    * @purity non-pure
    */
@@ -412,7 +412,7 @@ export default class DocumentSearch {
    * Why: The match is the n-th place of its text from where the block (or line)
    * starts, so the n-th place in the rendered text is the one scrolled to a
    * quarter of the view (a wide table also scrolls sideways).
-   * Summary: A match the rendered text does not read the same goes to its table row,\n\1* or to the block.
+   * Summary: A match that the rendered text does not read the same goes to its table row, or to the block.
    * @purity non-pure
    * @param {RegExpExecArray} match
    */
@@ -523,7 +523,7 @@ export default class DocumentSearch {
   }
 
   /**
-   * Summary: The first press only finds a match; in the Markdown view one Undo takes the replace back, and in the code editor it is one undo step of the editor.
+   * Spec: INV-80 (5), INV-88.
    * Why: The open block editor or cell is committed first, so the replace works on the committed text.
    * @purity non-pure
    * @param {boolean} all

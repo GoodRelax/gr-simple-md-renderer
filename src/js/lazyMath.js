@@ -7,6 +7,38 @@
 
 import { escapeHtml } from "./utils.js";
 
+/**
+ * Why: KaTeX calls it for \message and \errmessage, which take one argument and draw nothing.
+ * @param {any} context - KaTeX's macro expander
+ * @returns {string}
+ * @purity non-pure
+ */
+const dropArgument = (context) => {
+  context.consumeArgs(1);
+  return "";
+};
+
+// Spec: CON-03.
+// Why: KaTeX writes the text of a formula to the console: its default strict mode warns about a character that LaTeX does not take in math, and \message, \errmessage and \show print their arguments. These macros take the same arguments and draw the same nothing.
+/** @type {import("katex").KatexOptions} */
+export const KATEX_OPTIONS = Object.freeze({
+  throwOnError: false,
+  strict: "ignore",
+  macros: Object.freeze({
+    "\\message": dropArgument,
+    "\\errmessage": dropArgument,
+    /**
+     * @param {any} context - KaTeX's macro expander
+     * @returns {string}
+     * @purity non-pure
+     */
+    "\\show": (context) => {
+      context.popToken();
+      return "";
+    },
+  }),
+});
+
 /** Summary: The class marks a formula shown as its TeX source until KaTeX runs. */
 export const MATH_PENDING_CLASS = "math-pending";
 
@@ -33,7 +65,8 @@ export function lazyMath(markedKatex, options, katex = null) {
     // Why: The renderer draws as marked-katex-extension does, with the KaTeX of now.
     /** @purity non-pure */
     ext.renderer = (token) => {
-      if (current) return current.renderToString(token.text, { ...options, displayMode: token.displayMode }) + (block ? "\n" : "");
+      // Why: KaTeX writes a \gdef of the formula into the macros object, so each formula gets its own copy.
+      if (current) return current.renderToString(token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
       pending++;
       const tag = block ? "div" : "span";
       return `<${tag} class="${MATH_PENDING_CLASS}" data-tex="${escapeHtml(token.text)}">${escapeHtml(token.raw.trim())}</${tag}>${block ? "\n" : ""}`;

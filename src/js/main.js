@@ -15,7 +15,7 @@ import "katex/dist/katex.min.css";
 // Section: Local imports
 import { CONFIG } from "./config.js";
 import { isApplePlatform, diagramControllersFor } from "./utils.js";
-import { lazyMath } from "./lazyMath.js";
+import { KATEX_OPTIONS, lazyMath } from "./lazyMath.js";
 import LibraryLoader from "./classes/LibraryLoader.js";
 import ApplicationState from "./classes/ApplicationState.js";
 import ScrollMemento from "./classes/ScrollMemento.js";
@@ -84,7 +84,7 @@ const boot = window.__grsmdBoot;
 boot.shared.dompurify = DOMPurify;
 const libraries = new LibraryLoader(boot);
 
-const math = lazyMath(markedKatex, { throwOnError: false });
+const math = lazyMath(markedKatex, KATEX_OPTIONS);
 marked.use(math.extension);
 
 const state = new ApplicationState();
@@ -99,11 +99,10 @@ const markdownRenderer = new MarkdownRenderer(
 );
 const mermaidRenderer = new MermaidRenderer(elements.preview, null);
 // Spec: 11-g.
-// Why: The encoder is handed over when it runs (handToRenderers); the dev server
-// provides it from the start (ready), and nothing else asks for it.
+// Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
+// server provides it before the core, so it is read here too.
 const plantumlRenderer = new PlantUMLRenderer(elements.preview, /** @type {import("./classes/PlantUMLRenderer.js").PlantUmlEncoder|null} */ (libraries.peek("plantuml")));
 
-// Summary: RendererOrchestrator owns SourceFileRenderer.
 const sourceFileRenderer = new SourceFileRenderer(
   CONFIG,
   elements.preview,
@@ -123,11 +122,9 @@ const orchestrator = new RendererOrchestrator(
   libraries,
 );
 
-// Summary: The UIController keyboard handler uses SmoothScrollEngine.
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview);
 
 // Spec: INV-55, 11-e.
-// Summary: The save use cases write through the file access.
 const fileAccess = new MarkdownFileAccess(window);
 const documents = new DocumentLifecycle(fileAccess, {
   saveDocument: new SaveDocument(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
@@ -157,9 +154,8 @@ const codeFileDialog = new CodeFileDialog(
  * @param {string} id
  */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
-// Spec: INV-113 (3)(8), INV-115 (2). The spelling dictionary runs when first needed
-// (the window or a block editor) and is unpacked once; the ignored words are
-// kept in memory only, for this tab. The window and the wavy lines share both.
+// Spec: INV-113 (3)(8), INV-115 (2).
+// Summary: The window and the wavy lines share the ignored words and the dictionary, which is unpacked once.
 /** @type {SpellDictionary|null} */
 let spellDictionary = null;
 let spellDictionaryLoad = null;
@@ -291,9 +287,8 @@ if (diagramControllers.pan) {
 
 // Spec: INV-81, 11-g.
 // Why: The libraries run one by one when the page is idle (owner ruling 2026-10-25).
-// Why: The page is loading until the four libraries are ready or failed; then it
-// answers the held PlantUML boxes (answering, one dialog) and is settled.
-// PlantUML asks and sends only from answering on (AQ7).
+// Why: PlantUML asks and sends only after the four libraries are ready or failed (AQ7), so one
+// dialog answers all the boxes held until then.
 libraries.connect(orchestrator);
 libraries.dispatchPage("coreStarted", { receiveEarlyInput: (early) => ui.receiveEarlyInput(early) });
 performance.mark("grsmd-core-ready");

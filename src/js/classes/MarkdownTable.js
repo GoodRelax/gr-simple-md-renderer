@@ -48,7 +48,6 @@ export default class MarkdownTable {
 
   /**
    * Spec: INV-61.
-   * Summary: Pipes at both ends, one space around each cell, every column padded on the right to its widest cell by display width (at least 3), the delimiter row made of dashes of that width with the alignment colons, and extra cells follow as they were.
    * @purity pure
    * @param {TableData} table
    * @returns {string}

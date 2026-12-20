@@ -1,5 +1,5 @@
 // Spec: 1.7.
-// Summary: This tool (node tools/release.mjs) shall write the version (now, UTC, whole seconds) into package.json, both places of package-lock.json, the "## [Unreleased]" heading of CHANGELOG.md (the one without a date) and the two version lines of README.md, build docs/index.html with npm run build:release, copy it to output/release/GRSMD.html and print the commands the owner runs (M3).
+// Summary: node tools/release.mjs shall write the version (now, UTC, whole seconds) into the files of WRITTEN_FILES, build docs/index.html, copy it to RELEASE_FILE and print the commands the owner runs (M3).
 // Why: Nothing is committed, tagged, pushed or uploaded, because the owner runs those commands; the tool prints them.
 
 import { execFileSync, execSync } from "node:child_process";

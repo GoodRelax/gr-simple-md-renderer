@@ -1,7 +1,7 @@
 # GRSMD Gen2 ソフトウェア仕様書
 
 **バージョン:** Gen2 (製品のバージョンは 1.7 の規則による。最初のリリースより前なので、まだバージョンは無い。前の「Gen2 v0.5」は 1.7 より前の呼び名)
-**日付:** 2026-12-17 (Gen2 v0.5: 2026-03-05)
+**日付:** 2026-12-20 (Gen2 v0.5: 2026-03-05)
 **ステータス:** 統合仕様書 (Spec①②③ 統合 + アーキテクチャレビュー反映 + UI改善 + Reload/テーマ分離 + preprocessInput/トースト修正)
 
 **改訂:** 2026-07-02 — CDN依存を最新安定版へ更新 (marked 17.0.1->18.0.5 / mermaid 11.12.2->11.16.0 / KaTeX 0.16.28->0.17.0 / marked-katex-extension 5.1.6->5.1.10)。plantuml-encoder (1.4.0) と highlight.js (11.11.1) は据置で、plantuml-encoder は jsdelivr /+esm の上流再ビルドに伴いSRIハッシュのみ再計算。あわせてMarkdown表に薄グレー罫線を追加。
@@ -166,6 +166,8 @@
 **改訂:** 2026-12-17 — **DOMPurify を 3.4.16 から 3.5.1 へ上げる (`npm audit` の high の修正)。** mermaid の範囲 (`^3.3.3`) の中で、1 つのコピーを mermaid と共有したままにする。1.4、CON-02、ライブラリの図、付録 A.1 の版の表を合わせる。サニタイズの規則は変えない。
 
 **改訂:** 2026-12-17 — **初めての全体のレビューの小さな指摘を直す (台帳 `spec/review_findings_ja.md` の RVF-3・RVF-48・RVF-52・RVF-55・RVF-56。BOSS の指示)。** RVF-3: CON-02 の一覧に `wordlist-english` 1.2.1 を足し、付録 A.1 と `package.json` にそろえる。RVF-52: CON-03 に、コンソールの行の決まりを足す。システムは、例外の値を名前だけで出し、message を出さない (Mermaid の構文の誤りの message は文書の行を写すため)。名前は `textTransforms.js` の新しい純粋関数 `errorNameForLog` が作る (試験 AT-ELN)。RVF-48: 製品のコードが使わない `CONFIG.fileDrop.markdownExtensions` と `CONFIG.editorColors` を、コード・5.2 の写し・試験から外す。INV-102 (2) から `fileDrop.markdownExtensions` を除き、5.8.1 の配色の文は `#editor` と `#fileInfo` の地を `src/css/style.css` の値で書く。RVF-55: `DiagramCopyController.copyAsPng` は、画像の読み込みが失敗しても blob URL を `finally` で解放する。新しい `dispose()` が `MutationObserver` を外す (main.js はページの間 1 つを持ち続けるので呼ばない。試験 AT-DCC-03・04)。RVF-56: `CodeEditController` は、Undo の手順の区切り (INV-88) を単調時計 `performance.now` で測る (3.2 の `CodeEditHistory` の行。試験 AT-CEC-63)。画面の動きは変わらない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-20 — **文書の文字をコンソールに出さない (正式版の前のレビューの H1。台帳の RVF-52 を開き直して直す)。** 2026-12-17 の直しは GRSMD の書く行だけを見て、ライブラリの書く行を見ていなかった。CON-03 をライブラリの行に広げ、ブラウザ自身が書く行を範囲の外と書く。5.17.2 に止め方を足す: highlight.js の知らない言語のコードブロックほかに `highlightElement` を呼ばない、KaTeX に `KATEX_OPTIONS` を渡す、ビルドが遅れて読むライブラリを何も書かない `console` の中で動かす (mermaid の中の KaTeX も同じ文字を書いていたため)。試験は AT-ELN-03〜09 と AT-FAST-63。画面の見え方は変わらない。依存の追加はない (付録A 不変)。
 
 ---
 
@@ -566,7 +568,7 @@ gr-simple-md-renderer/
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CON-01 | `DataTransferItem.getAsFileSystemHandle()` はdropイベントハンドラ内で、最初の `await` よりも前に同期的に呼び出す必要がある。返されたPromiseは保存し、後でawaitする。                      |
 | CON-02 | highlight.js 11.12.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
-| CON-03 | ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存してはならない (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.js` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。                                                                        |
+| CON-03 | ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存してはならない (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.js` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。システムは、同じ決まりをライブラリ (marked・DOMPurify・highlight.js・KaTeX・mermaid・plantuml-encoder) の書く行にも当てる (5.17.2 の「ライブラリのコンソールの行」。試験 AT-ELN・AT-FAST-63。2026-12-20)。範囲の外: ブラウザ自身が書く行 (例: 利用者が同意した外部画像の読み込みの失敗の行は、画像の URL を持つ) は GRSMD が止められないので、決まりの外に置く。                                                                        |
 | CON-04 | 既存のPlantUML同意ダイアログ（window.confirm）を削除またはバイパスしてはならない。注: 4 つのライブラリが全部 ready か failed になるまで確認を遅らせること (INV-81 (3)、11-g の `librariesSettled`) は、バイパスではない (その間は送らない)。確認で許して描いた図の [Copy SVG] / [Copy PNG] が確認なしに図を取り直すことは、INV-02 の例外として許す (オーナーの裁定 AQ7)。 |
 | CON-05 | 本番リリースは単一HTMLファイルでなければならない。マルチファイル構成は開発時（Viteソース）のみ許容され、リリース前に統合すること。                                                        |
 | CON-06 | すべてのソースコード、UIテキスト、コメント、インラインドキュメントはASCII英語のみとする。例外: [?]ヘルプモーダルと、その上に開く詳しい使い方の窓の日本語の本文（バイリンガル）。(PlantUML同意ダイアログの例外は、2026-10-23 に同意の文を ASCII の 1 文にしたため削除。オーナーの裁定 R14)            |
@@ -6888,6 +6890,9 @@ BOSS の決定 (レビュー基準の上流の追従の段階 U2)。vitest の�
   - `arrive(name, data)`: データの後ろの 1 行のスクリプトが呼ぶ (`performance.mark("grsmd-arrived-<名前>")`)。`data` は直前の要素 (`document.currentScript.previousElementSibling`) で、`type="text/plain"` で名に合う id の `<script>` のときだけ `data` (名 → 要素) に持つ。
   - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。
   - `shared.dompurify`: 中核の DOMPurify。mermaid のビルドでは `dompurify` をこれに向ける (同梱は 1 つ。今までの重複の除き方と同じ)。
+- **ライブラリのコンソールの行 (CON-03。2026-12-20):** ライブラリは、文書の文字を自分でコンソールに書くことがある。次の 2 つで止める。
+  - 呼び方: `MarkdownRenderer` は、highlight.js の知らない言語のコードブロックと、`data-highlighted` を持つコードブロック (HTML で書ける) に `highlightElement` を呼ばない (`highlightElement` は、どちらにも何もせず、要素を丸ごとコンソールに書く)。要素を含むコードブロック (HTML で書ける) は、文字だけにしてから渡す。KaTeX には `lazyMath.js` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は変わらない。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
+  - ビルド: `vite.config.js` は、遅れて読む 4 つのライブラリのスクリプトを、何も書かない `console` の中で動かす (`tools/fastStartup.mjs` の `withSilentConsole`)。mermaid が自分の中に持つ KaTeX・構文解析器・配置のライブラリは、行を止める設定を GRSMD に渡さないため。ライブラリの例外は今までどおり GRSMD に届き、GRSMD は名前だけを書く。開発サーバー (`npm run dev`) はビルドを通らないので、mermaid の中の行だけが残る。
   - `takeEarlyInput()`: 中核が、受け口の預かった入力を受け取る (受け口のリスナーはここで外れる)。
 - `LibraryLoader` (API は 3.2 の表) が、受け口の持つデータの塊の文字を新しい `<script>` に入れて足し、動かす。データの塊を id で探さない (レビューの C1: プレビューは本物の塊より前にあるので、`getElementById` は文書の同じ id の要素を返し、その文字が CSP のハッシュに載った文と同じなら動いた)。データの要素と、足した要素は、動かした後に外す。動いたら `performance.mark("grsmd-ran-<名前>")`。
 - 中核が動き終わったら `performance.mark("grsmd-core-ready")` (性能の試験は、これを「使える」とする)。

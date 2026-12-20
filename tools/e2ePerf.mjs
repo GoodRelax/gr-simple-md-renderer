@@ -1,4 +1,4 @@
-// Spec: INV-86 (performance), PRT-AJ19 step 8.
+// Spec: INV-86, PRT-AJ19, 5.19.12.
 // Why: one worker, no retry, GRSMD_PERF=1: other work on the machine stretches these times, so the whole e2e run skips them
 // Why: on the P cores, because the limits are set for them: on the E cores alone WebKit takes 4.22 to 4.50 ms a key (spec 5.19.12)
 import { spawnSync } from "node:child_process";

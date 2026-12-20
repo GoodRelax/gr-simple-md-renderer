@@ -3,8 +3,7 @@
 // Why: The data block of a library arrives by reference (boot.js keeps it) and is never looked up by its id, because a document's element with the same id would stand in for it (INV-81 (5)).
 // Why: The block's text goes into a new <script> element, because the build's CSP allows its sha256 hash and has no unsafe-eval or unsafe-inline.
 // Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
-// Why: The events that the actions raise inside dispatch() / dispatchPage() are handled after them in the same call, not nested, so the state is only
-// _currentLibraryStateByName (one value per library) and _currentPageStartupState; the drawing side is the LibraryHost port (RendererOrchestrator).
+// Summary: The state is only _currentLibraryStateByName (one value per library) and _currentPageStartupState, and the drawing side is the LibraryHost port (RendererOrchestrator).
 
 import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.js";
 import { cell, row, choice, selectCell } from "../stateTable.js";
@@ -131,7 +130,8 @@ function isFinal(state) {
 
 /**
  * Spec: 11-g.
- * Summary: redrawShownWithout(name, step) with step "full" / "partial" runs inside that render step and returns Promise<boolean> (blocks drawn again), with null it is queued and returns nothing; runWaitingPlantUml() is queued once and sends waitingPlantUmlAnswered when it has dealt with the held boxes; keepRender is a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
+ * Summary: The host's redrawShownWithout(name, step) runs inside the render step "full" / "partial" and returns Promise<boolean> (blocks drawn again), and with null it is queued and returns nothing.
+ * Summary: keepRender is a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
  * Why: A host action that throws is logged, so the loader's own actions still run.
  */
 export default class LibraryLoader {
@@ -174,7 +174,7 @@ export default class LibraryLoader {
         wait.reject(new Error(`${name} did not arrive`));
       }
     };
-    // Why: This is made after the file was parsed, so DOMContentLoaded has gone already.
+    // Why: When the loader is made after the file was parsed, DOMContentLoaded has gone already, so parsingEnded runs at once.
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", parsingEnded);
     else parsingEnded();
   }
@@ -236,7 +236,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: The library never will run in this page.
+   * Summary: A failed library never runs in this page.
    * @param {string} name
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -522,11 +522,8 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: run a dictionary's data once, when it is first needed, and give what it provides.
-   * Spec: INV-115 (2), 5.22.4. A dictionary is never run early and is not one of
-   * the libraries of 11-g. Before its data has arrived the run waits for it; data
-   * that has not arrived when the file is parsed, or that does not run, fails,
-   * and every later call gives the same failure.
+   * Spec: INV-115 (2), 5.22.4.
+   * Summary: A dictionary runs once, when it is first needed, waiting for its data to arrive, and when the data has not arrived by the end of parsing or does not run, this call and every later call give the same failure.
    * @param {string} [name] - one of DICTIONARY_NAMES
    * @returns {Promise<Library>}
    * @purity non-pure
@@ -567,7 +564,7 @@ export default class LibraryLoader {
   /**
    * Spec: INV-81 (5).
    * Summary: The data block is dropped after the run.
-   * Why: The block is the one its arrival note handed over, never one found by id.
+   * Why: A document's element could have the same id, so the block is the one its arrival note handed over, never one found by id.
    * @param {string} name
    * @returns {Library} the library it handed over
    * @throws {Error} no data block, or it did not hand itself over

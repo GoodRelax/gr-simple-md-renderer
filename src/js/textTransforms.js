@@ -8,7 +8,6 @@ const WRAPPER_OPEN_RE = /^(?:[^\S\n]*\n)*(`{3,})markdown\s*\n/i;
 
 /**
  * Spec: 5.13.
- * Summary: The function shall remove the wrapper only when both the opening fence and a closing fence with the same number of backticks are present, and trim nothing, so prefix + body + suffix always equals the input.
  * @purity pure
  * @param {string} text - LF-normalized text
  * @returns {{prefix: string, body: string, suffix: string}}
@@ -37,7 +36,6 @@ export function splitMarkdownWrapper(text) {
 
 /**
  * Spec: INV-44.
- * Summary: The function shall return the majority of CRLF and LF, not counting the LF of a CRLF as LF, and LF for a tie, no newline, or a file of lone CRs.
  * @purity pure
  * @param {string} text - decoded file text, before normalization
  * @returns {"\n"|"\r\n"}
@@ -113,7 +111,6 @@ export function hasUtf8Bom(bytes) {
 }
 
 /**
- * Summary: The function shall return the name of an error for a console line, without its message.
  * Why: A message can quote the document (a Mermaid syntax error quotes the bad line), and CON-03 keeps the document out of the console.
  * Spec: CON-03, INV-109 (4).
  * @purity pure

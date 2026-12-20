@@ -11,7 +11,7 @@ const WHITESPACE = /\s/u;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 // Spec: INV-72 (d).
-// Summary: The characters escaped in text written without a source, and the emphasis delimiters written as plain text (_escapeBeforeLink).
+// Summary: LITERAL_DELIMITERS are the emphasis delimiters that _escapeBeforeLink escapes, and ESCAPED_CHARS are escaped in text written without a source.
 const LITERAL_DELIMITERS = new Set(["*", "_", "~"]);
 const ESCAPED_CHARS = new Set(["\\", "`", "*", "_", "[", "]", "<", "|", "~", "$", "&"]);
 const NO_MARKS = Object.freeze({ color: null, link: null, del: false, strong: false, em: false });
@@ -111,12 +111,11 @@ function isRightFlanking(before, after) {
 /**
  * Spec: 5.14.14, INV-66, INV-67, INV-72 (a), INV-72 (d), INV-67 (1), INV-67 (2).
  * Why: The class is pure, with no DOM and no CONFIG, so the palette colors come in as an argument.
- * Summary: A run is one character, one code span, one line break, or one piece kept as written (an "atom": inline HTML, an image, math, ...), with text (what it shows), src (its source as written, or null for new text), marks { color, link, del, strong, em } (a link is one object shared by the runs of that link, which holds its notation) and optional srcFrom, srcTo and top.
- * Why: Runs with the same format next to each other are one span when written, so the formats must nest in the order of LEVELS.
+ * Summary: In a run, text is what it shows ("" for a line break, the source for an atom) and src is its source as written, or null for new text.
  */
 export default class InlineRuns {
   /**
-   * Summary: The method shall return runs from marked inline tokens, with srcFrom / srcTo as source offsets (from options.offset) and top as the index of the top-level token; a color span is a color only for a palette color (options.colors).
+   * Summary: The method shall return runs from marked inline tokens, with srcFrom / srcTo as source offsets (from options.offset) and top as the index of the top-level token, and read a color span as a color only for a palette color (options.colors).
    * @purity pure
    * @param {import("marked").Token[]} tokens
    * @param {{colors?: string[], offset?: number}} [options]
@@ -132,7 +131,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-62, INV-63, INV-72 (a), INV-70.
-   * Summary: The method shall return runs from a copy of a table cell's DOM (TableCellEditor.snapshotNodes), taking as formats only strong / em / del, a code span, a line break, a link that was there when the cell opened (node.link: its index in linkInfo) and a span whose style is exactly a palette color (options.colors); a "mark" node only holds text, and any other element gives its text only.
+   * Summary: tree is a copy of a table cell's DOM (TableCellEditor.snapshotNodes), and node.link is the index in linkInfo of a link that was there when the cell opened.
    * Why: All runs are new text (src null), so they are written in the normal form.
    * @purity pure
    * @param {InlineNode[]} tree - {kind: "text", text} | {kind: "br"} |
@@ -178,8 +177,8 @@ export default class InlineRuns {
   }
 
   /**
-   * Spec: INV-69, INV-67 (6).
-   * Summary: The method shall apply Bold / Italic / text color / a link over [start, end) of the shown text (a line break counts 0), and return null when the range holds no run, only spaces for Bold / Italic, or no link to take off; taking a link off also works at a caret (start === end), and with op.strictEnds (the Ctrl+V link) the result is null when an end is inside a code span or another piece kept whole.
+   * Spec: INV-69, INV-67 (6), 5.14.15.
+   * Summary: start and end are offsets in the shown text, where a line break counts 0, and null means that the range holds no run, only spaces for Bold / Italic or no link to take off, or that an end is inside a piece kept whole with op.strictEnds (the Ctrl+V link).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} start
@@ -290,7 +289,7 @@ export default class InlineRuns {
 
   /**
    * Summary: The method shall return the run index where the shown offset at falls between two runs, or -1 when at is inside a run (a code span or another piece kept whole).
-   * Why: A line break counts brWidth (1: a caret in a cell's DOM, unambiguous at a line start).
+   * Why: A line break counts brWidth, which is 1 for a caret in a cell's DOM, so that the end of a line and the start of the next are two offsets.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} at
@@ -309,8 +308,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-67, INV-67 (6), INV-67 (3), INV-67 (4), INV-67 (5), INV-69.
-   * Summary: The method shall put a link (op.link) on the whole range, in place of any link there, with a bare URL or an autolink in it giving its text up for op.url.
-   * Why: Taking links off (unlink) keeps their text, written so that marked does not make it an autolink again.
+   * Summary: This is apply() on the runs [from, to) by index (the block editor's path), and a bare URL or an autolink in the range of a new link gives its text up for op.url.
    * @purity pure
    * @param {InlineRun[]} runs - not changed
    * @param {number} from
@@ -384,6 +382,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-69.
+   * Summary: The layout is the text of serialize() with the place of each run in it (unitFrom, unitTo) and the emphasis markers (delimiters).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {InlineContext} [options] - also literalUrls: texts taken off a link
@@ -1033,6 +1032,7 @@ export default class InlineRuns {
   }
 
   /**
+   * Summary: The method shall return whether the run of "*" around text[at, at + length) is flanking on the needed side, with the text around the runs from context.
    * @purity pure
    * @param {string} text
    * @param {number} at
@@ -1106,8 +1106,7 @@ export default class InlineRuns {
   }
 
   /**
-   * Spec: INV-72 (a).
-   * Summary: The method shall write a link in its notation: an inline or full reference link keeps its destination or label, a collapsed or shortcut reference, an autolink and a bare URL keep their form while their text is written as before, and otherwise the text becomes the label ([text][label]) or the link an inline link ([text](href)); a new URL text keeps the form of an autolink or a bare URL when options.isLinkableUrl(text) is true.
+   * Spec: INV-72 (a), 5.14.14.
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} i

@@ -1,40 +1,35 @@
 // Summary: the format of the packed spelling dictionary, shared by the build tool
 // (tools/spellDictionary.mjs packs) and the page (unpackDictionary).
-// Why: it imports nothing and reads no global state, so the build tool and the
+// Why: this module imports nothing and reads no global state, so the build tool and the
 // page run the same code.
-// Spec: INV-115 (1), 5.22.2. A packed dictionary is three strings. stems: the stems
-// in dictionary order, front coded (one letter A-Z for the length of the prefix
-// shared with the stem before, 0-25, then the rest of the stem: lowercase letters
-// and "'"). flags: per stem, the forms of forms(stem) that are words too, one
-// character of FLAG_CHARS each, stems separated by a space. ranks: per stem, one
-// digit, its rank group (RANK_GROUPS); a form takes the rank of its stem.
+// Spec: INV-115 (1), 5.22.2.
 
 /**
  * Spec: INV-115 (1), 5.22.2.
  * @typedef {{stems: string, flags: string, ranks: string}} PackedDictionary
  */
 
-/** Spec: 5.22.2. The suffixes every stem may take. */
+/** Spec: 5.22.2. */
 export const SUFFIXES = Object.freeze([
   "s", "es", "ed", "d", "ing", "er", "ers", "r", "rs", "ly",
   "est", "st", "able", "ness", "ment", "ments", "y", "ion", "ions", "al",
 ]);
 
-/** Spec: 5.22.2. The suffixes that replace a final "e". */
+/** Spec: 5.22.2. */
 export const SUFFIXES_AFTER_E = Object.freeze(["ing", "able", "ion", "ions", "y"]);
 
-/** Spec: 5.22.2. The suffixes that replace a final "y". */
+/** Spec: 5.22.2. */
 export const SUFFIXES_AFTER_Y = Object.freeze(["ies", "ied", "ier", "iest", "ily", "iness"]);
 
-/** Spec: 5.22.2. One character per place in forms(stem). */
+/** Spec: 5.22.2. */
 export const FLAG_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-/** Spec: 5.22.2. The longest shared prefix the front coding writes (A-Z). */
+/** Spec: 5.22.2. */
 export const MAX_SHARED_PREFIX = 25;
 
 /**
- * Spec: 5.22.2. Rank groups, from the SCOWL levels: the highest level of each
- * group. Group 0 is the most common words.
+ * Spec: 5.22.2.
+ * Summary: Each value is the highest SCOWL level of its rank group, and group 0 holds the most common words.
  */
 export const RANK_GROUPS = Object.freeze([20, 35, 50]);
 
@@ -52,7 +47,7 @@ export function forms(stem) {
 }
 
 /**
- * Summary: the rank group of a SCOWL level.
+ * Summary: A level above the highest one gets the last group.
  * @purity pure
  * @param {number} level
  * @returns {number}

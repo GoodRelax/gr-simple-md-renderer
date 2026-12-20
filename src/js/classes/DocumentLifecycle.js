@@ -268,7 +268,7 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-33, INV-56, 11-e.
-   * Summary: The steps run in the INV-33 order, synchronous until the use case awaits: (0) steps.confirmStart (false: nothing starts), (1) start the permission request or the save dialog, (2) steps.commitEdits, (3) run the use case (a download starts inside it), and a press while writing, or without a session, is ignored.
+   * Summary: The steps run in the INV-33 order and synchronously until the use case awaits (a download starts inside the use case), and a press while writing, or without a session, is ignored.
    * @purity non-pure
    * @param {"saveRequested"|"saveAsRequested"} event
    * @param {SaveSteps} steps

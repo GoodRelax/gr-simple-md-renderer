@@ -93,7 +93,7 @@ export default class SourceFileRenderer {
     this._loadHljs = loadHljs;
     this._shown = null; // Summary: { text, file } of the code shown plain while highlight.js is awaited.
     this._missing = false; // Summary: True when the code was shown plain since the last takeMissingLibraries.
-    this._hljsWaits = 0; // Summary: The renders and reloads that wait for highlight.js now can overlap.
+    this._hljsWaits = 0; // Summary: How many renders and reloads wait for highlight.js now (a count, because they can overlap).
     this._fileHandle = null;
     this._fileName = "";
     this._file = null;
@@ -192,6 +192,7 @@ export default class SourceFileRenderer {
    */
   recolor() {
     // Spec: SC-27.
+    // Why: While the editor takes the view's place nothing is colored here, because the view is drawn again, colored, when edit mode ends.
     if (!this._shown || !this._hljs || !this._previewEl.querySelector("#codeViewBody")) return null;
     const { text, file } = this._shown;
     const scrollTop = window.scrollY;

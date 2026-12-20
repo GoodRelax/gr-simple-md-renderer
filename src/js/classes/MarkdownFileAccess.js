@@ -23,10 +23,10 @@ export default class MarkdownFileAccess {
   constructor(win = window, traceEnvironment = SaveTrace.environment) {
     this._win = win;
     /** @type {FileSystemFileHandle|null} */
-    this._lastFile = null; // Spec: INV-79. The last file dropped or chosen in this tab (memory only), or null: none yet.
+    this._lastFile = null; // Summary: The last file dropped or chosen in this tab (memory only, INV-79), or null when there is none yet.
     this._traceEnvironment = traceEnvironment;
     /** @type {WeakMap<object, import("./SaveTrace.js").SaveTraceLike>} */
-    this._traces = new WeakMap(); // Spec: INV-109. File handle -> the SaveTrace of the save that will write it.
+    this._traces = new WeakMap(); // Summary: It maps a file handle to the SaveTrace of the save that will write it (INV-109).
   }
 
   /**

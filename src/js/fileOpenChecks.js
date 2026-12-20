@@ -1,6 +1,6 @@
 // Spec: INV-11, INV-18.
 // Why: The owner ruled (AQ1, AQ9, AQ11) that the size and file type by name are checked before a file is read, and U+0000 in its decoded text after.
-// Why: A drop and a Reload run the same checks; a refusal is thrown as a FileRefusal, and the caller shows its alert.
+// Why: A drop and a Reload run the same checks, so the checks sit here, and a refusal is thrown as a FileRefusal for the caller to show its alert.
 
 import { CONFIG, FILE_TYPE_BY_MATCH } from "./config.js";
 import { containsNul } from "./textEncoding.js";

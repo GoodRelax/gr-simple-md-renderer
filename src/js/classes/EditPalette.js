@@ -62,7 +62,6 @@ const FORMAT_OPEN = "formatMenuOpen";
 const TABLE_OPEN = "tableMenuOpen";
 const MINIMIZED = "minimized";
 
-// Summary: L holds the tooltip and aria-label texts of CONFIG.messages.palette (R15).
 const L = CONFIG.messages.palette;
 
 const POPOVER_GAP_PX = 4;
@@ -70,7 +69,7 @@ const MINIMIZED_CLASS = "edit-palette-minimized";
 const UNSAVED_CLASS = "edit-palette-unsaved";
 const CODE_CLASS = "edit-palette-code";
 // Spec: INV-85.
-// Why: The owner ruled so (NE-2).
+// Why: Owner ruling NE-2 keeps only these buttons in the code editor's palette.
 const CODE_COMMANDS = new Set(["save", "saveAs", "undo", "redo", "search"]);
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
@@ -113,7 +112,7 @@ const ICONS = {
 };
 
 // Spec: 5.15.1, 11-f.
-// Summary: stateKey is the key of setButtonStates() and null means always enabled; a popover of more rows (Text format: the formats, then the math) has rows instead of items.
+// Summary: A popover of more rows (Text format: the formats, then the math) has rows instead of items.
 /** @type {Record<string, PopoverDef>} */
 const POPOVERS = {
   mermaid: {
@@ -379,10 +378,9 @@ function createButton(id, label, iconHtml) {
 
 /**
  * Spec: 5.15, 11-d, 11-f, INV-53.
- * Why: Buttons run on press-and-release inside the button (never on click),
- * and moving away from a palette button drags the palette.
- * Why: The elements are known by reference only, never looked up by id.
- * Summary: The host (EditPaletteHost, implemented by UIController) gets runCommand(command, arg) for bold, italic, undo, save, saveAs, insertTable, insertRow, rowDelete, insertColumn, columnDelete, insertMermaid (arg: a CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none), linkPaste, linkRemove, alignColumn (left / center / right / none), insertInlineMath, insertMathBox, redo and search (the code editor's palette only, NE-2), and onPopoverOpened(key) once a popover (format / mermaid / table) has opened (its button states can be set now, 5.15.5).
+ * Why: The elements are known by reference only, never looked up by id, because the user's HTML in the preview can hold the same id.
+ * Summary: runCommand() gets an arg only for insertMermaid (a CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none) and alignColumn (left / center / right / none).
+ * Summary: onPopoverOpened(key) comes once a popover (format / mermaid / table) is open, so that the host can set its button states.
  */
 export default class EditPalette {
   /**
@@ -529,7 +527,7 @@ export default class EditPalette {
 
   /**
    * Spec: 5.15.5, 11-f.
-   * Summary: A missing key is false, Save, Save as and the Mermaid samples are always enabled, alignment marks the pressed alignment button (aria-pressed), and an open popover whose opener becomes disabled closes (11-f openerDisabled).
+   * Summary: A missing key is false, and alignment marks the pressed alignment button (aria-pressed).
    * @purity non-pure
    * @param {{bold?: boolean, italic?: boolean, format?: boolean, textColor?: boolean,
    *   linkPaste?: boolean, linkRemove?: boolean, insertTable?: boolean,
@@ -578,9 +576,9 @@ export default class EditPalette {
   }
 
   /**
-   * Spec: INV-85.
-   * Why: The owner ruled so (NE-2).
-   * Summary: In "code" mode the palette hides every button but the grip, Save, Save as and Undo (Undo moves up into the first row) and adds Redo and Search, which only the code mode has, while "markdown" takes those two out and shows the others again, and an open popover closes.
+   * Spec: INV-85 (4).
+   * Why: Owner ruling NE-2 decided the buttons of the code editor's palette.
+   * Summary: An open popover closes when the mode changes.
    * @purity non-pure
    * @param {"markdown"|"code"} mode
    */
@@ -589,7 +587,7 @@ export default class EditPalette {
     if (isCode === this._root.classList.contains(CODE_CLASS)) return;
     if (this._openPopoverKey()) this.dispatchDisplay("popoverEscapePressed");
     this._root.classList.toggle(CODE_CLASS, isCode);
-    // Why: Only the buttons of the palette itself are hidden; a popover's items open from them only.
+    // Why: Only the buttons of the palette itself are hidden, because a popover opens from one of them only.
     for (const [button, info] of this._buttons) {
       if (this._root.contains(button)) button.hidden = isCode && !CODE_COMMANDS.has(info.command);
     }
@@ -670,6 +668,7 @@ export default class EditPalette {
     this._root.hidden = next.to === HIDDEN;
     for (const action of next.actions) this._runDisplayAction(action, { from, to: next.to, input });
     // Spec: 5.15.5.
+    // Why: The host is told after the move, because it may set the button states of the open popover.
     const opened = this._popoverKeyOf(next.to);
     if (opened && opened !== this._popoverKeyOf(from)) this.host.onPopoverOpened?.(opened);
   }
@@ -691,8 +690,8 @@ export default class EditPalette {
       case "isQuickSecondGripTap":
         return isQuickSecondGripTap(this._gripTap, /** @type {PaletteGesture} */ (this._gesture));
       case "isSecondMouseGripTap":
-        // Why: The browser's dblclick keeps the OS double-click time, so it counts
-        // only when both presses were mouse taps on the grip (ruling PD2).
+        // Why: The browser's dblclick (the OS double-click time) comes from any part of
+        // the palette, so it counts only when both presses were mouse taps on the grip (ruling PD2).
         return this._gripTap?.pointerType === "mouse" && this._gripTap.count >= 2;
       default:
         throw new Error(`Unknown palette gesture guard: ${guard}`);
@@ -943,15 +942,13 @@ export default class EditPalette {
   _handleDocumentPointerDown(e) {
     if (this.contains(/** @type {Node|null} */ (e.target))) return;
     // Spec: INV-68.
-    // Why: Both machines get the event, because a press anywhere but the grip breaks a grip double tap.
+    // Why: The gesture machine gets the event too, because a press anywhere but the grip breaks a grip double tap.
     this.dispatch("pointerPressedOutsidePalette");
     this.dispatchDisplay("pointerPressedOutsidePalette");
   }
 
   /**
    * Spec: INV-53.
-   * Why: Esc closes the popover only and goes no further: not to the editor,
-   * the cell or the document shortcuts.
    * Why: Esc is left alone during IME composition, because it cancels the conversion there.
    * @purity non-pure
    * @param {KeyboardEvent} e

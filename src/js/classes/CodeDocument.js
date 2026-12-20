@@ -174,7 +174,7 @@ export default class CodeDocument {
 
   /**
    * Spec: INV-90.
-   * Why: The BOM is kept when the text is written in the document's own encoding; UTF-8 chosen for another encoding is written without one.
+   * Summary: The BOM is kept when the text is written in the document's own encoding, and UTF-8 chosen for another encoding is written without one.
    * Summary: When unencodableLines (1-based) is not empty, the method shall return empty bytes, so nothing is saved.
    * @purity semi-pure-immutable
    * @param {string} text - LF text

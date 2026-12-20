@@ -6,6 +6,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import createDOMPurify from "dompurify";
+import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
 import { contentSecurityPolicy, scriptElementsOf, hasExternalImport } from "../../vite.config.js";
@@ -225,6 +227,37 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     }
     expect(html).not.toMatch(/<script type="module"/);
   });
+
+  // Spec: CON-03, AT-FAST-63.
+  // Why: The console of the page is watched while the library scripts of the built file run and draw text that makes KaTeX (the product's and mermaid's own) and highlight.js log.
+  it("AT-FAST-63 CON-03 the libraries of the built page write nothing to the console, whatever the document holds", async () => {
+    const page = new JSDOM(html);
+    const codeOf = (name) => page.window.document.getElementById(`${DATA_ID_PREFIX}${name}`).textContent;
+    const { window } = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
+    const lines = [];
+    for (const method of Object.keys(window.console)) window.console[method] = (...args) => void lines.push([method, ...args]);
+    const given = {};
+    window.__grsmdBoot = { shared: { dompurify: createDOMPurify(window) }, provide: (name, library) => void (given[name] = library) };
+    // Why: jsdom has no layout, and mermaid measures what it draws.
+    window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
+    window.SVGElement.prototype.getComputedTextLength = () => 10;
+    for (const { name } of LAZY_LIBRARIES) window.eval(codeOf(name));
+    expect(Object.keys(given).sort()).toEqual(LAZY_LIBRARIES.map(({ name }) => name).sort());
+
+    expect(given.katex.renderToString("\u79d8\u5bc6 \\message{secret}")).toContain("\u79d8");
+    const code = window.document.createElement("code");
+    code.className = "language-secretlang";
+    code.textContent = "my secret = 1";
+    given.hljs.highlightElement(code);
+    // Why: forceLegacyMathML takes mermaid's KaTeX path in jsdom, which has no MathML.
+    given.mermaid.initialize({ startOnLoad: false, forceLegacyMathML: true });
+    const { svg } = await given.mermaid.render("d1", 'flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B');
+    expect(svg).toContain("\u79d8");
+    expect(given.plantuml.encode("secret")).toBeTruthy();
+    expect(lines).toEqual([]);
+    window.console.info("the watch works");
+    expect(lines).toHaveLength(1);
+  }, 60_000);
 
   it("puts the CSP first, and the core before any library; the core is small", () => {
     const cspAt = html.indexOf('http-equiv="Content-Security-Policy"');

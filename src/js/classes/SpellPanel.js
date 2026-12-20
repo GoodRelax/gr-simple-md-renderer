@@ -1,10 +1,6 @@
 // Summary: the spelling window (INV-113): the document's suspect words, going to them, suggestions, replacing and Ignore.
-// Spec: INV-113, 5.22.1. A panel in the right column (#sidePanels), under Find
-// and above the Index. The words come from spellWords.js and are judged by
-// spellCheck.js; going to a word and coloring it take the path of Find
-// (DocumentSearch: the n-th same text in the block's rendered text). Replacing
-// is for the edit mode only and is one change for Undo (INV-48). The ignored
-// words are kept in memory only, until the tab closes (owner ruling S5 = a).
+// Spec: INV-113, 5.22.1.
+// Why: owner ruling S5 = a: the ignored words are kept in memory only, until the tab closes.
 
 import { placeSidePanels } from "../sidePanels.js";
 import { countOccurrences } from "../textSearch.js";
@@ -21,13 +17,17 @@ import InvisibleCharOverlay from "./InvisibleCharOverlay.js";
 /** @typedef {{getModel: () => import("./MarkdownBlockModel.js").default|null, blockElement: (blockId: number) => HTMLElement|null, replaceBody: (text: string, offset: number) => Promise<void>}} SpellDocuments */
 /** @typedef {{beforeReplace: () => boolean, spelling: {load: () => Promise<SpellDictionary>, peek: () => SpellDictionary|null, lex: (text: string) => import("marked").Token[], ignored: Set<string>}, onIgnoredChanged: () => void}} SpellHost */
 
-/** Spec: INV-113 (5). The CSS highlight of the word gone to (style.css ::highlight). */
+/**
+ * Spec: INV-113 (5).
+ * Summary: The name of the CSS highlight of the word gone to (style.css ::highlight).
+ */
 export const SPELL_HIGHLIGHT = "grsmd-spell-current";
-/** Spec: INV-113 (5). Where a word is scrolled to: as Find (INV-80 (4)). */
+/** Spec: INV-113 (5), INV-80 (4). */
 const REVEAL_RATIO = 0.25;
 const REVEAL_MIN_PX = 8;
 /**
- * Spec: INV-113 (7). How long after a press is lifted its click may still come.
+ * Spec: INV-113 (7).
+ * Summary: How long after a press is lifted its click may still come.
  * Why: a page without a viewport meta waits about 300 ms on a touch screen before the click (a double tap zooms).
  */
 const PRESS_CLICK_WAIT_MS = 1000;
@@ -41,7 +41,10 @@ function isWordChar(c) {
   return c !== undefined && /[A-Za-z'\u2019]/.test(c);
 }
 
-/** Spec: INV-113 (7). What ends a press besides its click: no click comes after these. */
+/**
+ * Spec: INV-113 (7).
+ * Summary: A press ends with its click, or with an event after which no click comes.
+ */
 const PRESS_END_EVENTS = ["click", "pointercancel", "contextmenu"];
 
 /**
@@ -97,7 +100,7 @@ export default class SpellPanel {
     this._mode = "unrendered";
     this._canReplace = false;
     /** @type {string|null} */
-    this._text = null; // Why: the body the entries were made from, or null: not checked since it changed.
+    this._text = null; // Summary: The body the entries were made from, or null when it must be checked again.
     /** @type {SpellEntry[]} */
     this._entries = [];
     /** @type {string|null} */
@@ -120,15 +123,14 @@ export default class SpellPanel {
     /** @purity non-pure */
     this.el.panel.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
       if (e.key !== "Escape" || e.isComposing) return;
-      // Spec: INV-113 (10). Inside the window Esc closes it at once.
+      // Spec: INV-113 (10).
       e.preventDefault();
       e.stopPropagation();
       this.hide();
     });
-    // Spec: INV-113 (7). A press in the window commits an open editor first (with a mouse on pointerdown, with
-    // touch or a pen on pointerup); the check that the commit asks for waits until the press's click has begun, so
-    // the row under the pointer is not rebuilt before its click. A press with no click ends by a timer, a cancel, a
-    // context menu or the window losing the focus.
+    // Spec: INV-113 (7).
+    // Why: A press in the window commits an open editor, and the check that the commit asks for waits until the
+    // press's click has begun, so that the row under the pointer is not rebuilt before its click.
     /** @purity non-pure */
     const released = () => {
       for (const type of PRESS_END_EVENTS) window.removeEventListener(type, released, true);
@@ -211,7 +213,6 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: show the window and check the document.
    * @purity non-pure
    */
   open() {
@@ -466,7 +467,8 @@ export default class SpellPanel {
     const index = this._entries.findIndex((e) => e.key === key);
     const dictionary = this.host.spelling.peek();
     const ignored = this.host.spelling.ignored;
-    // Spec: INV-113 (3)(8). The rows the ignored word makes known go too (its possessive: Firefox's).
+    // Spec: INV-113 (3)(8).
+    // Why: An ignored word makes its possessive known too (Firefox's), so those rows go as well.
     this._entries = this._entries.filter((e) => e.key !== key && !dictionary?.isKnown(e.word, ignored));
     if (this._selected !== null && !this._entry(this._selected)) {
       this._selected = null;
@@ -484,9 +486,7 @@ export default class SpellPanel {
 
   /**
    * Summary: replace the place gone to with a suggestion, one change for Undo (INV-113 (7)).
-   * Spec: INV-113 (7). The open editor is committed first; a commit that changed
-   * the place's text replaces nothing and checks again. With no place gone to
-   * yet, the press goes to the first place only.
+   * Spec: INV-113 (7).
    * @purity non-pure
    * @param {string} key
    * @param {string} suggestion
@@ -498,7 +498,8 @@ export default class SpellPanel {
     if (this._place < 0) return this._goNext(key);
     if (!this.host.beforeReplace()) return;
     const body = this._bodyText();
-    // Spec: INV-113 (7). The commit may have changed the text before the place: the place moves with it.
+    // Spec: INV-113 (7).
+    // Why: The commit may have changed the text before the place, so the place moves with it.
     const [moved] = InvisibleCharOverlay.shiftMarks(/** @type {string} */ (this._text), body, [entry.places[this._place]]);
     const place = moved ? { ...entry.places[this._place], start: moved.start } : null;
     // Why: A change that touches the word (recieve -> recieves) leaves its letters but makes another word, so the list is checked again.

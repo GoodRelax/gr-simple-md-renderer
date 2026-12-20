@@ -2,7 +2,7 @@ import { CONFIG } from "../config.js";
 import InlineRuns from "./InlineRuns.js";
 
 // Spec: INV-69.
-// Summary: The characters are C0 controls (the tab too), DEL, C1 controls, any white space (\s), the soft hyphen, the bidirectional controls (U+061C, U+200E / 200F, U+202A to 202E, U+2066 to 2069), the deprecated format characters (U+206A to 206F), U+180E, the zero width characters (U+200B to 200D, U+2060 to 2064) and U+FEFF.
+// Summary: The characters are the C0 controls (the tab too), DEL, the C1 controls, any white space, the soft hyphen, the bidirectional controls, the deprecated format characters, U+180E, the zero width characters and U+FEFF.
 // Why: new URL() would drop or encode them, so what is checked would not be what is written.
 const NOT_IN_URL = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]|\s/;
 
@@ -34,7 +34,6 @@ export default class ClipboardLink {
   }
 
   /**
-   * Summary: The settings are CONFIG.edit.linkSchemes and maxPastedUrlLength.
    * @purity semi-pure-immutable
    * @returns {{schemes: string[], maxLength: number}}
    */
@@ -73,7 +72,7 @@ export default class ClipboardLink {
   /**
    * Spec: INV-69.
    * Summary: The URL comes from the clipboard's text/plain and, when its text/html has exactly one a element with that href, that element's text.
-   * Why: clipboard.read() is used when there is one, else readText(), and a refused or failed read is not asked again.
+   * Summary: clipboard.read() is used when there is one, else readText(), and a refused or failed read is not asked again.
    * Why: The HTML is parsed into an inert document (no script runs, no image loads)
    * and only text is taken from it, so it never goes into the page.
    * @purity non-pure

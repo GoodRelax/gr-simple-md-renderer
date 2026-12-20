@@ -14,6 +14,9 @@ export const PURIFY_CONFIG = Object.freeze({
   FORBID_TAGS: Object.freeze(["style"]),
 });
 
+// Why: This is highlight.js's own languageDetectRe, so "language--" of a fence whose info string is "-" is no language.
+const LANGUAGE_CLASS_RE = /\blang(?:uage)?-([\w-]+)\b/i;
+
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
 
@@ -80,7 +83,7 @@ export default class MarkdownRenderer {
     /** @type {Set<string>} */
     this._mathPendingHtml = new Set();
     /** @type {Set<number>} */
-    this._mathPendingWritten = new Set();
+    this._mathPendingWritten = new Set(); // Summary: The ids of the blocks written in place with a formula shown pending.
     this._mathCountAtWrite = 0; // Summary: math.pendingCount() at the last markWrittenInPlace.
     this._mathCountSeen = 0; // Summary: math.pendingCount() at the last takeMissingLibraries.
     // Why: A private DOMPurify instance keeps our hook from changing what mermaid sees, because mermaid sanitizes its labels with the same bundled DOMPurify.
@@ -187,7 +190,7 @@ export default class MarkdownRenderer {
 
   /**
    * Summary: The method shall turn a parse error into an escaped error message (the caller logs it).
-   * Why: Generation only: it writes nothing to the page (F-A1), and the DOMPurify hook changes only the nodes of the fragment being sanitized.
+   * Summary: The method only makes HTML and writes nothing to the page (F-A1), and the DOMPurify hook changes only the nodes of the fragment being sanitized.
    * @purity semi-pure-immutable
    * @param {string} markdownText
    * @returns {{html: string, error: Error|null}}
@@ -201,7 +204,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Why: Reference links resolve against the whole document's definitions (links), as in a whole-document parse.
+   * Summary: Reference links resolve against the whole document's definitions (links), as in a whole-document parse.
    * @purity semi-pure-immutable
    * @param {string} raw
    * @param {BlockLinks} [links] - MarkdownBlockModel.links
@@ -477,7 +480,7 @@ export default class MarkdownRenderer {
 
   /**
    * Spec: INV-101 (4).
-   * Why: An open cell shows the INV-70 marks only.
+   * Summary: The root is never an open cell, which shows the INV-70 marks only.
    * @purity non-pure
    * @param {HTMLElement} root
    */
@@ -649,7 +652,7 @@ export default class MarkdownRenderer {
   }
 
   /**
-   * Why: The wrapper is built in code and only its content is sanitized HTML, so a document cannot write a wrapper.
+   * Summary: The wrapper is built in code, and only its content is the sanitized HTML of the document.
    * @purity non-pure
    * @param {MarkdownBlock} block
    * @param {string} html
@@ -812,20 +815,46 @@ export default class MarkdownRenderer {
     }
     // Why: The code is written again from its text, so the marks of code drawn before highlight.js had run go first (no element in it), and come back afterwards.
     unmarkHiddenChars(block);
-    /** @type {HljsApi} */ (this.hljs).highlightElement(block);
+    if (this._canHighlight(block)) {
+      // Spec: CON-03.
+      // Why: highlightElement logs a block that holds elements (raw HTML) and then colors its text alone, so the elements go first.
+      if (block.children.length > 0) block.textContent = text;
+      /** @type {HljsApi} */ (this.hljs).highlightElement(block);
+    }
     this.markHiddenChars(block);
   }
 
   /**
-   * Summary: The method shall tell whether highlight.js takes the block's language (or no-highlight) from its classes or its pre's, as highlightElement reads them.
-   * Why: language-* / lang-* uses the same pattern as its languageDetectRe, so "language--" of a fence whose info string is "-" is no language.
+   * Spec: CON-03.
+   * Why: highlightElement changes nothing in a block of a language it does not know or with data-highlighted (raw HTML can carry it), but it logs the block with its text.
+   * @purity semi-pure-mutable
+   * @param {HTMLElement} block
+   * @returns {boolean}
+   */
+  _canHighlight(block) {
+    const named = LANGUAGE_CLASS_RE.exec(this._classesOf(block));
+    return !block.dataset.highlighted && (named === null || Boolean(/** @type {HljsApi} */ (this.hljs).getLanguage(named[1])));
+  }
+
+  /**
+   * Summary: The classes of the block and of its pre, where highlightElement reads the language.
+   * @purity semi-pure-mutable
+   * @param {HTMLElement} block
+   * @returns {string}
+   */
+  _classesOf(block) {
+    return `${block.className} ${/** @type {Element|null} */ (block.parentNode)?.className ?? ""}`;
+  }
+
+  /**
+   * Summary: The method shall tell whether the block names a language, known to highlight.js or not, or no-highlight.
    * @purity semi-pure-mutable
    * @param {HTMLElement} block
    * @returns {boolean}
    */
   _hasLanguage(block) {
-    const classes = `${block.className} ${/** @type {Element|null} */ (block.parentNode)?.className ?? ""}`;
-    if (/\blang(?:uage)?-([\w-]+)\b/i.test(classes)) return true;
+    const classes = this._classesOf(block);
+    if (LANGUAGE_CLASS_RE.test(classes)) return true;
     return classes.split(/\s+/).some((name) => /^no-?highlight$/i.test(name) || (name !== "" && Boolean(/** @type {HljsApi} */ (this.hljs).getLanguage(name))));
   }
 }

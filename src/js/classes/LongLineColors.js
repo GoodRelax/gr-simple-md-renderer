@@ -296,7 +296,7 @@ export default class LongLineColors {
     this._uncolor(chunk);
     const oldTokens = readTokens(chunk);
     const tokens = editedTokens(oldTokens, at, removed, inserted);
-    // Why: A character typed at a cut inside a word goes on in the next chunk, so the token end moves on by the inserted length.
+    // Why: A word cut in two goes on in the next chunk, so a character typed at the cut belongs to the word and the token end moves on by the inserted length.
     const last = tokens.at(-1);
     if (last && last[2] === at && inserted > 0 && removed === 0 && isContinuedInNextChunk(chunk, last[0], at, node.data.length - inserted)) last[2] += inserted;
     writeTokens(chunk, tokens);

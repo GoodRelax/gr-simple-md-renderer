@@ -1,14 +1,11 @@
 // Spec: INV-81 (4), INV-104.
 // Why: The build makes an IIFE of src/js/bootScript.js and puts it right after the markup as a classic
 // script, so it runs while the rest of the file is still arriving.
-// Summary: The script defines the one global the core and the on-demand libraries share, window.__grsmdBoot, with
-// arrive(name, data) (the script after a library's data block; data is that block, kept by reference),
-// provide(name, lib) (a library's own script), shared (what the core lends the libraries, DOMPurify for
-// mermaid) and takeEarlyInput() (the core takes the last drop or paste made before it ran).
-// Why: Until the core takes over, a drop never makes the browser open the file (leaving the page), and the
+// Summary: The core and the on-demand libraries share one global, window.__grsmdBoot, where the script after a
+// data block calls arrive(name, data), a library's own script calls provide(name, lib), and the core calls
+// takeEarlyInput() for the last drop or paste made before it ran.
+// Summary: Until the core takes over, a drop never makes the browser open the file (leaving the page), and the
 // last file dropped or text pasted is kept in memory only, for the core to use as if it came now.
-// Why: A launch block (the file a PowerShell launcher put in a copy of the page) is taken at once as the
-// first such drop and removed from the page; the rules are the core's own (earlyInput.js).
 
 import {
   FILE_SYSTEM_HANDLE_SUPPORTED,
@@ -22,17 +19,19 @@ import {
 import { DATA_ID_PREFIX } from "./libraryNames.js";
 
 /**
- * Spec: INV-81 (4). The last drop or paste made before the core ran.
+ * Spec: INV-81 (4).
+ * Summary: The last drop or paste made before the core ran.
  * @typedef {{kind: "drop", file: File, handlePromise: Promise<FileSystemHandle|null>|null, launchPath?: string|null}|{kind: "paste", text: string}} EarlyInput
  */
 
 /**
- * Spec: INV-81 (4). The global window.__grsmdBoot.
+ * Spec: INV-81 (4).
+ * Summary: The type of the global window.__grsmdBoot.
  * @typedef {object} GrsmdBoot
  * @property {Set<string>} arrived - the libraries whose data block is all in
  * @property {Map<string, Element>} data - name to its data block
  * @property {Map<string, import("./libraryNames.js").Library>} provided - name to the library its script handed over
- * @property {Record<string, unknown>} shared - what the core lends the libraries
+ * @property {Record<string, unknown>} shared - what the core lends the libraries (DOMPurify for mermaid)
  * @property {((name: string) => void)|null} onArrive
  * @property {EarlyInput|null} early
  * @property {(name: string, data: Element|null) => void} arrive

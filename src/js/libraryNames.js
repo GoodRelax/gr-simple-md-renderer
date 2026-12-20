@@ -10,21 +10,23 @@ export const APP_ID_PREFIX = "grsmd-";
 /** Summary: The id of a library's data block is the prefix and the library's name. */
 export const DATA_ID_PREFIX = `${APP_ID_PREFIX}lib-`;
 
-/** Summary: The libraries run on demand in the order they arrive (O2). */
+/** Summary: The libraries that run on demand are listed in the order they arrive (O2). */
 export const LIBRARY_NAMES = Object.freeze(["mermaid", "hljs", "katex", "plantuml"]);
 
 /**
- * Spec: INV-115 (2), 5.22.4. The data that runs only when first needed, after the
- * libraries in the file: never run early, not counted in 11-g.
+ * Spec: INV-115 (2), 5.22.4.
+ * Why: A dictionary runs only when first needed and is not counted in 11-g, so it is not one of LIBRARY_NAMES.
  */
 export const DICTIONARY_NAMES = Object.freeze(["spell"]);
 
 /**
- * Spec: INV-81, INV-115 (2). What the script of each name hands over (boot.js provide).
+ * Spec: INV-81, INV-115 (2).
+ * Summary: The type maps each name to what its script hands over (boot.js provide).
  * @typedef {{mermaid: import("mermaid").Mermaid, hljs: import("highlight.js").HLJSApi, katex: import("./lazyMath.js").KatexLike, plantuml: {encode(text: string): string}, spell: {packed: import("./spellPack.js").PackedDictionary}}} LibraryByName
  */
 
 /**
- * Spec: INV-81. One of the things a script hands over; the name tells which (LibraryByName).
+ * Spec: INV-81.
+ * Summary: The name of the library tells which of the values it is (LibraryByName).
  * @typedef {LibraryByName[keyof LibraryByName]} Library
  */

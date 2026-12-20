@@ -1,10 +1,8 @@
-/** Spec: INV-110 (4). The ASCII whitespace of the HTML standard: TAB, LF, FF, CR and SPACE. */
+/** Spec: INV-110 (4). */
 const ASCII_WHITESPACE = /[\t\n\f\r ]/;
 
 /**
- * Spec: INV-19, INV-110 (4). The candidates of a srcset value, split by the steps of the HTML srcset parser: a
- * URL is a run of characters other than ASCII whitespace, commas at its end end the candidate, and descriptors
- * run to the next comma outside parentheses, where the first ")" closes the parentheses.
+ * Spec: INV-19, INV-110 (4).
  * @purity pure
  * @param {string} srcset
  * @returns {{url: string, descriptors: string}[]} descriptors is "" when the candidate has none

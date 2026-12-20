@@ -20,7 +20,8 @@ const ICONS = {
 
 const KINDS = ["delete", "cut", "copy"];
 
-// Why: Where a selection end is never a block range end (INV-74 (1), ruling U5): an editor, a cell, a gap editor or another text entry.
+// Spec: INV-74 (1).
+// Summary: A selection end in one of these makes no range (ruling U5): an editor, a cell, a gap editor or another text entry.
 const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-gap";
 
 /**
@@ -88,15 +89,15 @@ function isAtEdge(wrapper, container, offset, after, isTab) {
 
 /**
  * Spec: INV-74, INV-41, INV-34, INV-36, 11-c.
- * Summary: The class shall show the selection of edit mode as a block range: the top-level blocks the text selected in the preview touches get a frame, and a bar of three buttons (Delete, Cut, Copy) shows right under the selection's last line (above it when there is no room).
- * Why: The buttons do nothing here: a press and release inside the same button (as the palette) asks host.onActionRequested(kind, range), and 11-c does it (owner rulings D1 to D14).
- * Why: readRange() reads the selection and changes nothing; update() shows it once per frame at most, because selectionchange, scrolls and resizes are gathered.
- * Why: An end outside every block goes inward to the next block (U2, U4), so the range holds only whole blocks.
+ * Why: Owner rulings D1 to D14 decided the block range.
+ * Summary: The bar's buttons only ask host.onActionRequested(kind, range), and 11-c does the work.
+ * Why: selectionchange, scrolls and resizes can come many times a frame, so they are gathered and update() runs once per frame at most.
+ * Why: An end outside every block goes inward to the next block (U2, U4), so that no more is deleted than the selection shows.
  * Why: The bar under a drag would stop the selection, so the frame follows and the bar waits for the release.
  * Why: Only the blocks within a screen of the viewport get the frame (it follows the scroll), so Ctrl+A on 1 MB frames a screen, not some 24,000 blocks.
  * Why: The release of a mouse drag (it moved past CONFIG.pan.activationThresholdPx) that started in the preview and left a selection there, in editModeIdle at the release, has its default stopped, because Edge then shows no mini menu, which would take the next key (Delete) from the page (owner ruling S1, 2026-10-25). A click keeps its default, also on the selected text, where the browser clears the selection on release.
  * Why: The bar is one element on the body (position: fixed), never in the preview, whose children the renderer owns (as BlockGapInsert).
- * Why: A wheel turn over the bar scrolls the preview as over the preview (as the gap line, AQ8: wheelForwarding.forwardWheel); the bar and the frame follow that scroll as any other.
+ * Why: The bar is outside the preview, so the browser would not scroll the preview on a wheel turn over the bar; forwardWheel does it (as on the gap line, AQ8).
  */
 export default class BlockRangeSelection {
   /**
@@ -242,8 +243,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Why: Unlike BlockEditController, which looks at the release only, a move that went past the threshold and came back stays a drag here (utils.isPastActivation is the rule BlockEditController uses too).
-   * Summary: The method shall tell whether the press became a drag: the point is past the threshold, or an earlier move was.
+   * Summary: The method shall tell whether the press became a drag: the point is past the threshold, or an earlier move was (BlockEditController looks at the release only).
    * @purity pure
    * @param {{x: number, y: number, isDrag: boolean}} press
    * @param {{clientX: number, clientY: number}} point
@@ -331,7 +331,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Summary: The method shall return, by a binary search over the wrappers in their order, the index of the first wrapper at or after a child of the preview (forward) or the last at or before it (backward), and wrappers.length or -1 when there is none; a null child means the end (forward: none) or nothing before.
+   * Summary: The method shall return, by a binary search, the index of the first wrapper at or after a child of the preview (forward) or the last at or before it (backward), where a null child is the end of the preview (forward) or its start (backward).
    * @purity semi-pure-mutable
    * @param {ReadonlyArray<HTMLElement>} wrappers
    * @param {Node|null} child
@@ -522,7 +522,7 @@ export default class BlockRangeSelection {
 
   /**
    * Summary: The method shall show the frame and the bar for found (or neither) and tell the host when the range changed.
-   * Why: The layout is read (the bar's place, the framed part) before any class changes, so the new classes cannot shift what is measured.
+   * Why: The layout is read (the bar's place, the framed part) before any class changes, so that the read does not force the browser to work out the new styles first.
    * @purity non-pure
    * @param {FoundRange|null} found
    */
@@ -558,8 +558,7 @@ export default class BlockRangeSelection {
   }
 
   /**
-   * Spec: INV-74.
-   * Summary: The method shall place the bar under the selection's last line, else above it, always inside the viewport (D10, U4; floatingPlacement.placementNearLine).
+   * Spec: INV-74 (2).
    * @purity non-pure
    * @param {{end: SelectionPoint|null}} found
    * @param {HTMLElement} lastWrapper

@@ -1,5 +1,5 @@
-// Spec: INV-81, 5.17.1. Fast startup: the layout of the built single file.
-// vite-plugin-singlefile puts the whole module script and the CSS in <head>,
+// Spec: INV-81, 5.17.1.
+// Why: vite-plugin-singlefile puts the whole module script and the CSS in <head>,
 // so nothing shows and nothing works until the file has all arrived. Here
 // the file is laid out so that the page is usable after the first tens of
 // kilobytes (order O2, owner decision 2026-10-21):
@@ -30,10 +30,21 @@ export const LAZY_LIBRARIES = Object.freeze(
 );
 
 /**
- * Spec: INV-115 (2), 5.22.4. The data that runs only when first needed, put after
- * the libraries, with its entry (src/js/lazy/NAME.js).
+ * Spec: INV-115 (2), 5.22.4.
+ * Summary: The data that runs only when first needed, put after the libraries, with its entry (src/js/lazy/NAME.js).
  */
 export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js` })));
+
+/**
+ * Spec: CON-03.
+ * Why: The libraries write text of the document to the console (mermaid's own KaTeX, its parser and its layout library too) and not all of them have a setting for it, so each on-demand script runs with a console that writes nothing. An error still reaches GRSMD, which logs its name.
+ * @purity pure
+ * @param {string} code - the script of one library
+ * @returns {string}
+ */
+export function withSilentConsole(code) {
+  return `((console)=>{${code}\n})(new Proxy({},{get:()=>()=>{}}));`;
+}
 
 /** Summary: The KaTeX fonts come right after this library. */
 export const FONTS_AFTER = "katex";
@@ -88,7 +99,7 @@ export function endsAtItsEndTag(text) {
 
 /**
  * Summary: The function shall return a script's code as the text of a <script> element, with every "</script" written "<\/script" (the same code in a string, a template, a regular expression or a comment, where it can only be).
- * Why: Text the parser would not end at the element's end tag fails the build.
+ * Why: Text that the parser would not end at the element's end tag would take the rest of the page with it, so it fails the build.
  * @purity pure
  * @param {string} code
  * @param {string} name - for the error

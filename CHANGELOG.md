@@ -19,6 +19,15 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 - DOMPurify 3.4.16 -> 3.5.1 (fixes the high severity `npm audit` advisory;
   still deduped with mermaid's copy).
+- Privacy: text of your document no longer reaches the browser's developer
+  console. Before, a code block in a language GRSMD does not know, a code
+  block written as raw HTML, and a formula (also one in a Mermaid diagram)
+  with Japanese or other characters that LaTeX does not take in math, or
+  with `\message`, `\errmessage` or `\show`, could write their text there.
+  The text was never sent or stored, and the page looks the same as before.
+- Images from other sites: an image URL written with certain spaces (for
+  example a no-break space at its start) can no longer load without your
+  consent.
 
 ### Added
 
@@ -52,6 +61,18 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- [Reload] now gets the images on web servers again, so you see an image
+  that changed there; before, the browser showed its saved copy. To do so
+  GRSMD adds `grsmd=<time>` to the image address, which the image's server
+  can see. Signed addresses stay as written, and your file does not change.
+- Code editing: the colors no longer flicker with each key you type.
+- Documents with a very long reference link definition (for example an
+  image written into the file as a data URI) no longer take a lot of memory
+  and time to show and edit.
+- Block editing: Enter in a new block (opened from a gap between blocks, or
+  in an empty document) now makes a line break after paragraph text, as it
+  does in any other paragraph. On a line of only `$` or `$$` it adds no
+  spaces, so a math block stays a math block.
 - Saving: before Save overwrites a file, GRSMD now reads the file again and
   compares its content with the content GRSMD read or saved last. When
   another app or tab changed it, GRSMD stops and shows a window with the
@@ -123,11 +144,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   machine are now named `current...State` (for example
   `_currentBlockEditState`; the getters `currentSaveOperationState` and
   `currentPageStartupState`), as the state machine naming row of the review
-  standard asks. The view kind of the preview (`initial`, `markdown`,
+  standard asks. The view kind of the preview (`unrendered`, `markdown`,
   `code`) is now a state machine of its own in the spec (11-i), with a table,
   a diagram and a test of every cell. Where the spec and the test spec mean
-  a version, they now use the review standard's Japanese word for it; the
-  help and the README keep their word for now. The app does not change.
+  a version, they now use the review standard's Japanese word for it, and
+  so do the help and the README. The app does not change.
 - Line spacing: the rendered document now has a fixed line height of 1.6
   times the font size (the value of GitHub's rendered Markdown). It was
   left to the browser ("normal"), which follows the font's own metrics, so
@@ -364,10 +385,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 - Edit files other than `.md` in the code view: **Edit** (or `e`) turns
   the whole file into one editor, with colors and line numbers and no
-  wrapping. While you type, the text shows without colors; 0.2 s after you
-  stop typing, the colors, the line numbers, Search's marks and the unsaved
-  mark follow, so a key does no work on the whole file (GRSMD's own work
-  per key stays under 4 ms in the median). Tab, Shift+Tab, Undo, Redo, a
+  wrapping. While you type, the lines you change keep their colors; 0.2 s
+  after you stop typing, the whole file is colored again and the line
+  numbers, Search's marks and the unsaved mark follow, so a key does no
+  work on the whole file (GRSMD's own work per key stays under 4 ms in
+  the median).
+  Tab, Shift+Tab, Undo, Redo, a
   replace and a fold rewrite only the lines they change. A file over
   48 KB has no colors while you edit it. Files up to the 5 MB load limit
   can be edited; starting to edit a file of 200 KB or more shows a toast

@@ -4,7 +4,7 @@
 export default class BlockDiff {
   /**
    * Summary: The function shall pair old and new blocks whose raw text is equal, in order, matching the equal head and tail linearly and the middle range by LCS only when k * m <= maxCells (otherwise all its blocks count as new).
-   * Why: Only `raw` is compared, so a different separatorAfter does not matter.
+   * Summary: A different separatorAfter does not matter, because only `raw` is compared.
    * @purity pure
    * @param {ReadonlyArray<{raw: string}>} oldBlocks
    * @param {ReadonlyArray<{raw: string}>} newBlocks

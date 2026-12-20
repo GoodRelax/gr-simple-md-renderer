@@ -1,31 +1,26 @@
 // Summary: the words of a Markdown text that the spelling checker looks at, and where they are.
-// Spec: INV-113 (2), 5.22.1. The text is split into tokens by the core's marked
-// (with the math tokenizer); only the text of prose tokens is read. The top-level
-// tokens' raw texts follow one another, so each block's offset is exact. Inside
-// a block, the prose and the skipped tokens are found again in the block's
-// source in their order (line by line where a container took prefixes off), so
-// every word's offset points at the source text itself. Pure module: no import,
-// no global state.
+// Spec: INV-113 (2), 5.22.1.
+// Why: A marked token has no offset, so the prose and the skipped tokens of a block are looked for
+// in the block's source in their order, and every word's offset points at the source text itself.
 
-/** Spec: INV-113 (2). Tokens whose text is never read (and whose children are not either). */
+/** Spec: INV-113 (2). */
 const SKIPPED_TYPES = new Set([
   "code", "codespan", "html", "blockKatex", "inlineKatex", "image", "def", "hr", "space", "br", "escape", "checkbox",
 ]);
 
-/** Spec: INV-113 (2). A run of ASCII printable characters (and the typographic apostrophe): the "chunk". */
+/** Spec: INV-113 (2). */
 const CHUNK = /[!-~\u2019]+/g;
 
-/** Spec: INV-113 (2). A chunk with one of these is an identifier, a path, an address or a URL. */
+/** Spec: INV-113 (2). */
 const SKIPPED_CHUNK = /[0-9_/\\@]|:\/\/|[A-Za-z]\.[A-Za-z]/;
 
 /**
- * Spec: INV-113 (2). A run of ASCII letters and apostrophes; wordsOfRun() takes the words out of it.
- * Why: One plain run, not a nested quantifier, so there is no backtracking (AT-STA-18, AT-STA-19).
+ * Spec: INV-113 (2).
+ * Why: One plain run, which wordsOfRun() splits into words, not a nested quantifier, so there is no backtracking (AT-STA-18, AT-STA-19).
  */
 const LETTER_RUN = /[A-Za-z'\u2019]+/g;
 
 /**
- * Summary: whether a character is an apostrophe (U+0027 or U+2019).
  * @purity pure
  * @param {string|undefined} c
  * @returns {boolean}
@@ -80,7 +75,7 @@ const PARTING_ENTITY =
   /^&(?:nbsp|ensp|emsp|thinsp|quot|ldquo|rdquo|lsquo|ndash|mdash|hellip|#0*(?:32|34|160|8194|8195|8201|8211|8212|8216|8220|8221|8230)|#x0*(?:20|22|a0|2002|2003|2009|2013|2014|2018|201c|201d|2026));$/i;
 
 /**
- * Summary: whether a word is one the checker looks at (not 3 letters or fewer, all capitals, or capitals inside).
+ * Spec: INV-113 (2).
  * @purity pure
  * @param {string} word
  * @returns {boolean}
@@ -92,14 +87,15 @@ export function isCheckedWord(word) {
 }
 
 /**
- * Summary: the checked words of a piece of prose text, at their offsets in it.
+ * Summary: the checked words of a piece of prose text are added to out, at their places in the whole text.
  * @purity pure
  * @param {string} text
  * @param {number} offset - where text starts
  * @param {Array<{word: string, start: number, length: number}>} out
  */
 function wordsOfProse(text, offset, out) {
-  // Spec: INV-113 (2). A chunk that touches a joining entity (M&uuml;ller) is a piece of a word, as one against a letter.
+  // Spec: INV-113 (2).
+  // Why: A chunk that touches a joining entity (M&uuml;ller) is a piece of a word, as one against a letter, so it is skipped.
   const joins = new Set();
   /** @purity semi-pure-mutable */
   const blanked = text.replace(ENTITY, (entity, at) => {
@@ -161,8 +157,8 @@ function piecesOf(token, out) {
 }
 
 /**
- * Spec: INV-113 (2). How far past a cursor a piece is looked for first: the gap before a piece holds only what the
- * lexer took off (markers, prefixes, a table's delimiter row), short next to this.
+ * Summary: How many characters past the cursor a piece is looked for first, besides twice its own length.
+ * Why: The gap before a piece holds only what the lexer took off (markers, prefixes, a table's delimiter row), which is short next to this.
  */
 const NEAR = 1024;
 
@@ -192,9 +188,9 @@ function findNear(source, text, from, isNearOnly = false) {
 }
 
 /**
- * Summary: find a piece again in the source from a cursor, as a list of located parts.
- * Spec: INV-113 (2). A piece that is not in the source as one string (a container
- * took prefixes off its lines) is found line by line; a line not found is left out.
+ * Spec: INV-113 (2).
+ * Summary: A piece is found again in the source from the cursor, and one that is not there as one string (a container
+ * took prefixes off its lines) is found line by line, with a line not found left out.
  * Why: a piece of several lines is looked for whole only near the cursor: in a list item or a quote its lines lost
  * their prefixes, and a whole look to the end of the block for each item made the time grow with the square.
  * @purity pure

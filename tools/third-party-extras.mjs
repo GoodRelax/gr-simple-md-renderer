@@ -1,22 +1,23 @@
-// Summary: This file shall hold the hand-made part of the third-party notices (tools/notices.mjs); a text source (never the network) is one of:
-//   { file, from, to, until, uncomment }     lines of a file in node_modules
-//        (from, to, until, uncomment are optional; to: inclusive, until: exclusive)
-//   { saved, from, to, until }                the same, of a file in
-//                                             tools/third-party-licenses/
-//   { file, legal }                           the legal comment starting so
-//   { pending }                               no text yet: a release build
-//                                             fails while one is left
 // Why: Each list is checked against the bundle on every build: an unlisted mark, dependency
 // or prebuilt dist, or a listed one that no longer applies, fails the build,
 // so this file has to follow the dependencies.
 
 /**
- * Spec: INV-75, INV-115 (4). Packages whose package.json or license files need help. `published` is
- * package.json's license field as it must be for the override to apply: a
- * string, or null when the package has no license field. A different value
- * (an upstream license change) fails the build. Without `texts` the package's
- * own license files are used; `addTexts` are appended. `prefaceTexts` (plain
- * strings) go before the license texts.
+ * @typedef {object} TextSource - where a license text is read from, never the network
+ * @property {string} [file] - a file in node_modules
+ * @property {string} [saved] - a file in tools/third-party-licenses/, in place of file
+ * @property {string} [from] - the first line to take
+ * @property {string} [to] - the last line to take, itself included
+ * @property {string} [until] - the line after the last one to take
+ * @property {boolean} [uncomment] - the comment signs are taken off
+ * @property {string} [legal] - the start of the legal comment of file to take, in place of its lines
+ * @property {string} [pending] - no text yet: a release build fails while one is left
+ */
+
+/**
+ * Spec: INV-75, INV-115 (4).
+ * Summary: `published` is package.json's license field as it must be for the override to apply (null when the package has none), so an upstream license change fails the build.
+ * Summary: Without `texts` the package's own license files are used, `addTexts` are appended, and `prefaceTexts` (plain strings) go before the license texts.
  */
 export const PACKAGE_OVERRIDES = {
   dompurify: {
@@ -50,9 +51,8 @@ export const PACKAGE_OVERRIDES = {
     published: "MIT",
     license: "MIT",
     note: "word data: SCOWL 2017.08.24 (permissive notices in Copyright)",
-    // Spec: INV-115 (3)(4), 5.22.5. No LICENSE file: Copyright holds the SCOWL
-    // notices, kept whole. The preface says the dictionary is a modified version
-    // and is not under GRSMD's own Apache license.
+    // Spec: INV-115 (3)(4), 5.22.5.
+    // Why: The package has no LICENSE file, so its Copyright file, which holds the SCOWL notices, is kept whole.
     texts: [{ file: "Copyright" }],
     prefaceTexts: [
       "The spelling dictionary in this file is a modified version of SCOWL 2017.08.24 (via wordlist-english 1.2.1): possessive forms removed, words limited to the levels 10 to 50 of english, american and british, and packed into stems, suffix flags and front coding.\n" +
@@ -83,8 +83,9 @@ const BABEL_CLASS = "Cannot call a class as a function";
 const BABEL_DESTRUCTURE = "Invalid attempt to destructure non-iterable";
 
 /**
- * Summary: Third-party code inside a bundled package's dist; each entry names where it is (`in`: one place per host package) and the marks that show it there: paths / requires / legal (see marksOf in tools/notices.mjs), contains (a text in the host's bundled files) and declared (a dependency the host declares that is not a module, because its dist carries it).
- * Why: For code found through pnpm path comments, `versions` must be the version(s) they name, so it is left out only when the version is not known.
+ * Summary: Third-party code inside a bundled package's dist, each entry with its places (`in`: one per host package) and the marks that show it there.
+ * Summary: The marks are paths / requires / legal (marksOf in tools/notices.mjs), contains (a text in the host's bundled files) and declared (a dependency the host declares that is not a module, because its dist carries it).
+ * Summary: For code found through pnpm path comments, `versions` must be the version(s) they name, and an entry leaves `versions` out when the version is not known.
  */
 export const EMBEDDED = [
   // Why: @mermaid-js/parser bundles its devDependencies with esbuild, so they are listed as embedded.
@@ -242,9 +243,9 @@ export const EMBEDDED = [
   {
     name: "@rollup/plugin-commonjs helpers",
     license: "MIT",
-    // Why: The exact version is not known (spec A.2), because in mermaid they come with its bundled
-    // js-yaml dist (built with @rollup/plugin-commonjs 29.0.3) and cytoscape's devDependency is ^28.0.2;
-    // the two LICENSE files are the same bytes.
+    // Why: The two hosts use two versions, so both texts are listed (the two LICENSE files are the same bytes):
+    // mermaid's bundled js-yaml dist was built with @rollup/plugin-commonjs 29.0.3, and cytoscape's
+    // devDependency is ^28.0.2, whose exact version is not known (spec A.2).
     in: ["cytoscape", "mermaid"].map((host) => ({ host, contains: ["getDefaultExportFromCjs"] })),
     texts: [{ saved: "rollup-plugin-commonjs-28.0.9/LICENSE" }, { saved: "rollup-plugin-commonjs-29.0.3/LICENSE" }],
   },

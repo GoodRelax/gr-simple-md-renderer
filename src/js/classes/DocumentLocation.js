@@ -1,6 +1,6 @@
 /**
  * Spec: INV-55.
- * Why: DocumentLifecycle holds exactly one current value and nothing else keeps a fileHandle, which is an opaque reference here that Entities never use.
+ * Summary: The value tells where the document is saved, and its fileHandle is an opaque reference that Entities never use.
  */
 export default class DocumentLocation {
   /**

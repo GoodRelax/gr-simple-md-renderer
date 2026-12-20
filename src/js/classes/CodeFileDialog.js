@@ -11,8 +11,8 @@ import { singleLineEnding } from "./CodeDocument.js";
 
 /**
  * Spec: INV-89, INV-90, INV-19.
- * Why: The questions are modals of index.html run by ModalController, so closing one in any other way (Cancel, Esc, a click outside) answers null.
- * Why: File content reaches the page as textContent only (INV-19).
+ * Summary: The questions are modals of index.html run by ModalController, and closing one without an answer button (Cancel, Esc, a click outside) answers null.
+ * Why: File content may hold HTML, so it reaches the page as textContent only (INV-19).
  */
 export default class CodeFileDialog {
   /**
@@ -65,7 +65,7 @@ export default class CodeFileDialog {
 
   /**
    * Spec: INV-89.
-   * Why: The encoding part shows only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
+   * Summary: The encoding part shows only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
    * @purity non-pure
    * @param {object} a
    * @param {string} a.fileName

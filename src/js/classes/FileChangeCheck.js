@@ -109,7 +109,6 @@ async function readBytes(file) {
 }
 
 /**
- * Summary: whether two byte arrays hold the same bytes.
  * @purity pure
  * @param {Uint8Array} a
  * @param {Uint8Array} b

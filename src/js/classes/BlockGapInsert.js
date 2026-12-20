@@ -6,7 +6,7 @@ import { forwardWheel } from "../wheelForwarding.js";
 const TAB_MARGIN_PX = 8;
 
 // Spec: INV-29.
-// Why: A press keeps these targets for itself, so the line is not shown over them.
+// Why: These targets keep a press for themselves, so the line is not shown over them.
 const CONTROL_SELECTOR = [
   "a",
   "button",
@@ -22,6 +22,7 @@ const CONTROL_SELECTOR = [
 
 /**
  * @typedef {{kind: "gap", afterBlockId: number|null, beforeBlockId: number|null}} GapTarget
+ * Summary: A null afterBlockId is the start of the document, and a null beforeBlockId is its end.
  */
 
 /**
@@ -121,7 +122,8 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Summary: The method shall return the gap at a point of the viewport, within CONFIG.edit.gapHitPx of its middle (half that distance, a quarter of the block's height at most, into a block, and never into an open editor) or in the gap itself, or null over a table's tab, a control, anything else covering the preview, or while blocks are selected.
+   * Spec: INV-73 (1).
+   * Summary: The method shall return the gap at a point of the viewport, or null away from every gap, over a table's tab, a control or anything else covering the preview, while blocks are selected, and outside edit mode.
    * Why: A gap next to an open gap editor has none, because that editor is the insert.
    * @purity semi-pure-mutable
    * @param {number} x
@@ -273,7 +275,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Why: The tab is known by reference, because a document's own class is not one.
+   * Why: The tab is known by reference, because an element of the user's document can carry the same class.
    * @purity semi-pure-mutable
    * @param {HTMLElement} wrapper
    * @returns {HTMLElement|null}

@@ -21,6 +21,7 @@ const FACTORIES = new Set(["each", "skipIf", "runIf"]);
 
 /**
  * Summary: The function shall return true when the callee calls a test (it, test, a modifier of them, or the test that a factory such as it.each(...) makes).
+ * @purity pure
  * @param {any} callee
  * @returns {boolean}
  */
@@ -39,6 +40,7 @@ function isTestCallee(callee) {
 
 /**
  * Summary: The function shall return the text of a string literal or of the start of a template literal, or null for any other node.
+ * @purity pure
  * @param {any} node
  * @returns {string | null}
  */
@@ -50,6 +52,7 @@ function nameText(node) {
 
 /**
  * Summary: The function shall visit every node of an AST, depth first.
+ * @purity non-pure
  * @param {any} node
  * @param {(node: any) => void} visit
  */
@@ -65,6 +68,7 @@ function walk(node, visit) {
 
 /**
  * Summary: The function shall return the tests of one source whose names start with a test ID, in the order of the source.
+ * @purity pure
  * @param {string} src
  * @returns {{id: string, name: string, line: number, start: number, end: number}[]} start and end are the offsets of the name literal
  */
@@ -84,6 +88,7 @@ export function testIdsOfSource(src) {
 
 /**
  * Summary: The function shall return the test files under the test folders of the root, sorted by path.
+ * @purity semi-pure-mutable
  * @param {string} root
  * @returns {string[]} paths relative to the root, with forward slashes
  */
@@ -103,6 +108,7 @@ export function listTestFiles(root) {
 
 /**
  * Summary: The function shall return the tests of every test file of the root whose names start with a test ID.
+ * @purity semi-pure-mutable
  * @param {string} root
  * @returns {{file: string, id: string, name: string, line: number, start: number, end: number}[]}
  */
@@ -112,6 +118,7 @@ export function testIdsOfRoot(root) {
 
 /**
  * Summary: The function shall return each ID that two or more tests share, with its tests, sorted by ID.
+ * @purity pure
  * @template {{id: string}} T
  * @param {T[]} tests
  * @returns {[string, T[]][]}

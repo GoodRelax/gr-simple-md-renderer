@@ -67,7 +67,7 @@ export default class SmoothScrollEngine {
    */
   _loop(ts) {
     if (this._lastTs !== null) {
-      const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms (FR-09).
+      const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms.
 
       if (this._keyHeld) {
         this._velocity = Math.min(

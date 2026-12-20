@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const HELP_DIR = "src/help";
-// Why: The original (English) comes first, so the other languages follow it as translations.
+// Summary: The original (English) comes first.
 export const HELP_LANGUAGES = Object.freeze(["en", "ja"]);
 // Summary: A help file shall hold the body of the help modal and the body of the More details layer.
 export const HELP_PARTS = Object.freeze(["modal", "guide"]);
@@ -105,7 +105,6 @@ export function helpFiles(root) {
     transformIndexHtml: {
       order: "pre",
       /**
-       * Summary: The handler shall return the page with the help put back.
        * @param {string} html
        * @returns {string}
        * @purity non-pure

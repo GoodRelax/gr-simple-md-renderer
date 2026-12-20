@@ -89,7 +89,6 @@ export default class SaveConflictDialog {
   }
 
   /**
-   * Summary: settle a question with its recorded answer.
    * @purity non-pure
    * @param {{resolve: (answer: boolean) => void, answer: boolean}|null} pending
    */

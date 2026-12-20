@@ -92,7 +92,7 @@ export default class BlockCaretMap {
     }
     if (!found) return null;
     const afterSpace = last < 0 || isSpace(last);
-    // Why: The measured character is in the caret's own text node when it can be.
+    // Summary: The measured character is in the caret's own text node when it can be.
     const data = /** @type {Text} */ (caret.node).data;
     let at = -1;
     if (!afterSpace && caret.offset > 0) at = caret.offset - 1;
@@ -119,7 +119,7 @@ export default class BlockCaretMap {
       const inNode = countText(data, data.length);
       if (inNode === 0) continue;
       if (seen + inNode <= wanted) {
-        // Why: When the whole node is before the place, only its last character is kept.
+        // Summary: The whole node is before the place, so only its last character can still be needed (a place at the end).
         seen += inNode;
         last = node;
         continue;
@@ -167,6 +167,7 @@ export default class BlockCaretMap {
 
   /**
    * Spec: INV-84.
+   * Summary: The result is null when the caret is past the source (the block was cut).
    * @purity semi-pure-mutable
    * @param {{offset: number, sourceOffset: number}} line
    * @param {Element} element
@@ -181,7 +182,7 @@ export default class BlockCaretMap {
 
   /**
    * Spec: INV-84, INV-46.
-   * Summary: The method shall return an anchor that puts the block's top where the caret line keeps its editor position, and shall leave the top where it was without a line or a place or when the place has no character.
+   * Summary: The method shall return an anchor that puts the block's top where the caret line keeps its editor position (anchor.line.offset: the line's top from the block's top in the editor), and shall leave the top where it was without a line or a place or when the place has no character.
    * @purity semi-pure-mutable
    * @param {{offsetTop: number, line?: {offset: number}}|null} anchor
    * @param {Element|null} element
@@ -215,7 +216,7 @@ export default class BlockCaretMap {
 
   /**
    * Summary: The method shall lay out a hidden copy of a textarea's text box (style) holding the parts of before, a mark (one character, or a zero-width one for a place), then after, and return where the mark is from the copy's top, the top of the first line and the height of one line.
-   * Why: The copy holds "x" before and "x\nx" after the mark, so the two lines of the tail give the line height.
+   * Summary: firstTop and lineHeight hold only for "x" as before and "x\nx" as after, whose two lines give the line height.
    * @purity non-pure
    * @param {CSSStyleDeclaration} style
    * @param {string[]} before

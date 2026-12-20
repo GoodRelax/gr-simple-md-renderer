@@ -608,7 +608,7 @@ function bundleOf(modules, helpers) {
 
 /**
  * Summary: Stage 1 (collection) shall read every file the notices need, before deciding anything.
- * Why: A file that cannot be read is stored as null, and stage 2 reports it.
+ * Summary: A file that cannot be read is stored as null, and stage 2 reports it.
  * @param {{
  *   modules: Array<{id: string, renderedLength: number}>,
  *   nodeModules: string,

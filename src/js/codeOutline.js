@@ -174,7 +174,7 @@ function pythonDef(s) {
 }
 
 /**
- * Summary: The function shall take the level of the members from the class body's first statement and skip lines in triple-quoted strings.
+ * Summary: The function shall list top-level class and def lines (level 1) and the defs at the indent of the first statement of a top-level class body (level 2), skipping lines in triple-quoted strings.
  * @purity pure
  * @param {string[]} lines
  * @returns {{line: number, level: 1|2, label: string}[]}
@@ -333,7 +333,7 @@ function jsOutline(lines) {
 // Section: JSON
 
 /**
- * Summary: The function shall end an unclosed string at its line.
+ * Summary: The function shall return the index of the quote that closes the string opening at i, or for an unclosed string the last index before its line break.
  * @purity pure
  * @param {string} text
  * @param {number} i
@@ -434,7 +434,7 @@ function yamlKey(line, pos) {
 function yamlOutline(lines) {
   /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
-  let blockIndent = -1; // Summary: The indent of the key whose block scalar is open.
+  let blockIndent = -1; // Summary: The indent of the key whose block scalar is open, or -1 when none is.
   let hasLevel1 = false;
   let level2Indent = -1;
   for (let n = 0; n < lines.length; n++) {

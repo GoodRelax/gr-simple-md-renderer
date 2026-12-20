@@ -23,7 +23,7 @@ function isKeptForRender(keepRender, code, theme) {
 export default class PlantUMLRenderer extends DiagramRenderer {
   /**
    * Spec: 11-g, INV-81 (3).
-   * Why: Owner ruling AQ7: the encoder is then ready or failed, never awaited.
+   * Why: PlantUML is drawn only after the four libraries are settled (owner ruling AQ7), so the encoder is then ready or failed, never awaited.
    * Summary: Before that (loading), hold() shows "Loading diagram..." and runWaiting() deals with those boxes once, in answering (its one dialog comes before the page is settled).
    * @param {HTMLElement} preview
    * @param {PlantUmlEncoder|null} plantumlEncoder - null until the encoder has run (useLibrary)
@@ -108,7 +108,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Why: It is read before a KaTeX redraw, because the redraw replaces the blocks of the boxes.
+   * Why: The diagrams that wait for [Render] are read before a KaTeX redraw, because the redraw replaces their blocks.
    * @returns {Map<string, Set<string>>} theme -> sources
    * @purity semi-pure-mutable
    */
@@ -186,8 +186,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g, INV-23.
-   * Summary: Without the encoder it shows the encoding error.
    * Why: A held box that an editor had kept aside missed runWaiting(), so it becomes a [Render] box without a dialog.
+   * Summary: Without the encoder the box shows the encoding error.
    * @purity non-pure
    */
   turnHeldToRender() {
@@ -204,8 +204,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Why: This is the only place that makes the server's image.
-   * Summary: A code block, with its <pre>, or a box is replaced by the diagram.
+   * Why: This is the only place that makes the server's image, so every caller must have the user's consent for the diagram first.
+   * Summary: The diagram replaces target, which is a code block (with its <pre>) or a box.
    * @param {HTMLElement} target
    * @param {string} code
    * @param {string} theme

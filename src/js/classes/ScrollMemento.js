@@ -7,7 +7,7 @@ const SCROLL_SEARCH_MIN_PX = 2;
 const SCROLL_SEARCH_MAX_PX = 32;
 // Spec: INV-78.
 // Summary: These events move the view: a wheel turn, a finger moving, a scroll key (not in a text field), a press on the scroll bar.
-// Why: A jump the user asks for (an Index entry, a Search match) goes through scrollTargetTo, so none of these events takes part in it.
+// Why: The jumps the user asks for (an Index entry, a Search match) are not listed, because scrollTargetTo notes their place itself.
 const USER_ACTS = ["wheel", "touchmove", "keydown", "pointerdown"];
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -28,6 +28,7 @@ export default class ScrollMemento {
       "(any-pointer: coarse)",
     ).matches;
     // Spec: INV-78.
+    // Summary: The watch of a full render, or null when none runs.
     /** @type {ScrollWatch|null} */
     this._watch = null;
   }
@@ -43,8 +44,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * Summary: The requests from pos up to the search span past it are tried until scrollY reads pos, and the nearest is kept.
-   * Why: When the document scrolls, a request can land a step below it (see _scrollDocumentNear); a request lands by itself, wherever the page was.
+   * Summary: When the document scrolls, the requests from pos up to the search span past it are tried until scrollY reads pos, and the nearest is kept.
+   * Why: A request can land a step below pos (see _scrollDocumentNear), and where it lands depends on the request alone, so going back to the nearest one lands where it did.
    * @param {number} pos
    * @purity non-pure
    */
@@ -72,7 +73,7 @@ export default class ScrollMemento {
 
   /**
    * Spec: INV-40.
-   * Summary: last() gives the position without laying out the page.
+   * Summary: From now until stop(), last() gives the position after the view's last scroll, without laying out the page.
    * @returns {{last: () => number, stop: () => void}}
    * @purity non-pure
    */
@@ -95,7 +96,7 @@ export default class ScrollMemento {
 
   /**
    * Summary: True when the browser pulled the view back because the document got shorter.
-   * Why: It is read while the layout is current, so it then lays out nothing.
+   * Why: The caller reads it while the layout is current, so that it lays out nothing.
    * @param {number} pos - a position save() returned
    * @returns {boolean}
    * @purity semi-pure-mutable
@@ -173,7 +174,7 @@ export default class ScrollMemento {
 
   /**
    * Spec: INV-77 (3), INV-80 (4), INV-78.
-   * Summary: During a full render, the jump target is where the view goes back to.
+   * Summary: The target's top goes offsetPx below the top of what is shown, and during a full render that is where the view goes back to.
    * @param {Element|Range} target
    * @param {number} offsetPx
    * @purity non-pure
@@ -211,7 +212,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Summary: Inside a place, the result is the last child of it in the flow and shown that starts at or above that top, or the place itself; in a gap above a place (a band that only edit mode shows, or a margin), it is the bottom of the place before it.
+   * Summary: The result is what lies at top on screen: inside a place, the last child of it in the flow and shown that starts at or above top, or the place itself; in a gap above a place (a band that only edit mode shows, or a margin), the bottom of the place before it.
    * Why: A table's tab is never the child, because it is placed out of the flow.
    * @param {number} top - a top on screen (an anchor's offsetTop)
    * @returns {(ReadingPlace & {edge: string})|null}
@@ -238,7 +239,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Summary: The result is 0 when there is none, or the element is gone or no longer shown.
+   * Summary: The result is how far the element of a saved place has moved on screen since it was saved, or 0 when there is none, or it is gone or no longer shown.
    * @param {(ReadingPlace & {edge?: string})|null} saved
    * @returns {number}
    * @purity semi-pure-mutable
@@ -250,7 +251,7 @@ export default class ScrollMemento {
   }
 
   /**
-   * Summary: Nothing happens without a place, or when that element is gone or no longer shown.
+   * Summary: The view goes back to the place captureReadingAnchor saw, and stays without one or when its element is gone or no longer shown.
    * @param {ReadingPlace|null} saved
    * @purity non-pure
    */
@@ -316,7 +317,8 @@ export default class ScrollMemento {
   }
 
   /**
-   * Why: Halving as in _placeIndex works because the tops of such children are in order; a whole-document block can hold every element of the document.
+   * Summary: The result is the last child of block in the flow and shown that starts at or above top, or null when there is none.
+   * Why: A whole-document block can hold every element of the document, so the search halves as in _placeIndex, which works because the tops of such children are in order.
    * @param {Element} block
    * @param {number} top
    * @returns {Element|null}
@@ -395,7 +397,7 @@ export default class ScrollMemento {
 
   /**
    * Spec: 5.14.9.
-   * Summary: Nothing changes for no element or no anchor, or an element without a box (a hidden block outside edit mode reads as top 0).
+   * Summary: The element's top goes back where captureAnchor saw it, and nothing changes without an element or an anchor, or for an element without a box (a hidden block outside edit mode reads as top 0).
    * @param {{offsetTop: number}|null} anchor
    * @param {Element|Range|null} element - found by the caller from anchorBlockId
    * @purity non-pure

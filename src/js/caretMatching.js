@@ -1,5 +1,5 @@
 // Spec: INV-84.
-// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, to map a place in one to the other and back, passing over what the markup adds (list and quote markers, heading marks, a code fence, emphasis marks, link destinations, HTML tags) and leaving unmatched a rendered character with no match nearby (an entity, math drawn by KaTeX).
+// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, passing over what the markup adds and leaving unmatched (-1) a rendered character with no match nearby (an entity, math drawn by KaTeX).
 // Why: It is a heuristic: a link destination or a tag it does not see as one can take a few characters, so
 // the caret lands a few characters off, never outside the block.
 // Why: The module imports nothing and reads no global state, so reading the rendered text and measuring it
@@ -112,7 +112,7 @@ export function renderedPlaceFor(source, rendered, type, offset) {
 }
 
 /**
- * Why: Testing the code instead of a pattern keeps long texts fast.
+ * Why: Testing the code instead of a pattern keeps long texts fast; the characters are those of /\s/.
  * @purity pure
  * @param {number} code
  * @returns {boolean}

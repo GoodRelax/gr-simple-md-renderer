@@ -103,7 +103,7 @@ export const CONFIG = {
       /** @param {number} seconds */
       timeout: (seconds) => `The PlantUML server didn't answer in ${seconds} seconds.`,
       serverError: "Couldn't get the diagram from the PlantUML server.",
-      diagramAlt: "PlantUML Diagram", // Summary: The alt text of the server image.
+      diagramAlt: "PlantUML Diagram",
     },
     hiddenChars: {
       // Spec: INV-101.
@@ -125,8 +125,8 @@ export const CONFIG = {
       placeholderTitle: "Click to show images from other sites (asks you first)",
     },
     diagram: {
-      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // Summary: The tooltip of Mermaid and PlantUML diagrams.
-      copySvg: "Copy SVG", // Summary: The labels of the DiagramCopyController buttons.
+      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move",
+      copySvg: "Copy SVG",
       copyPng: "Copy PNG",
       copied: "Copied!",
       copyFailed: "Failed",
@@ -134,7 +134,7 @@ export const CONFIG = {
       loadFailed: "The diagram library could not be loaded.",
     },
     index: {
-      empty: "This document has no headings.", // Summary: DocumentIndex shows this text when there is no heading.
+      empty: "This document has no headings.",
       emptyCode: "Nothing to list in this file.", // Spec: INV-91.
     },
     // Summary: DocumentSearch shows the count beside the query, and a toast.
@@ -147,7 +147,7 @@ export const CONFIG = {
       /** @param {number} count */
       replaced: (count) => `Replaced ${count}.`,
     },
-    // Spec: INV-113 (4)(6)(7)(12). SpellPanel: the status line, the rows' buttons and the suggestions.
+    // Spec: INV-113 (4)(6)(7)(12).
     spell: {
       loading: "Loading dictionary...",
       failed: "The dictionary could not be loaded.",
@@ -158,21 +158,20 @@ export const CONFIG = {
       editOnly: "Press Edit to replace words.",
       ignore: "Ignore",
       /** @param {number} times */
-      count: (times) => `(${times})`, // Spec: INV-113 (4). ASCII only (AT-CFG-09).
+      count: (times) => `(${times})`, // Spec: INV-113 (4).
     },
     markdown: {
       /** @param {string} message */
       parseError: (message) => `Couldn't read this Markdown: ${message}`, // Summary: The text shows when marked threw.
     },
     // Spec: FS-16, 5.10.
-    // Why: The four steps are padded to the same length, so the lines end at the same column.
+    // Why: The text is centered, so the four steps are padded to the same length to keep their left edges aligned.
     startScreen:
       "Get started:\n\n" +
       "  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n" +
       "  2. Drop a .md file          ->  Markdown Preview                     \n" +
       "  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n" +
       "  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ",
-    // Summary: The texts of #fileInfo in the code view.
     fileInfo: {
       /** @param {number|string} count */
       lines: (count) => `${count} lines`,
@@ -197,16 +196,17 @@ export const CONFIG = {
       saveQuestion: (name) => `This file is in ${name}. Save it in ${name} or in UTF-8?`,
       /** @param {string} name */
       saveOriginal: (name) => `${name} (original)`,
-      // Why: A lone surrogate is one that no UTF encoding can write, and NE-31 asks for the others.
+      // Why: Only a lone surrogate gets this alert, because no UTF encoding can write it, and for other characters unencodableAsk offers UTF-8 (NE-31).
       /** @param {string} name @param {string|number} lines */
       unencodable: (name, lines) => `Not saved: ${name} can't write lines ${lines}. Change them.`,
-      // Why: The owner ruled so (NE-31).
+      // Why: owner ruling NE-31: offer UTF-8 when the chosen encoding cannot write some characters.
       /** @param {string} name @param {string|number} lines */
       unencodableAsk: (name, lines) => `${name} can't write some characters (lines ${lines}). Save in UTF-8?`,
       saveInUtf8: "Save in UTF-8",
-      // Why: The owner ruled so (NE-32).
+      // Why: owner ruling NE-32: a toast when edit mode starts on a file of CONFIG.codeEdit.slowEditBytes or more.
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.",
-      // Spec: INV-86 (2). Summary: edit mode shows a text over CONFIG.codeEdit.highlightMaxChars with no colors (kb: that limit / 1024).
+      // Spec: INV-86 (2).
+      // Summary: kb is CONFIG.codeEdit.highlightMaxChars / 1024.
       /** @param {number} kb */
       colorsOff: (kb) => `Colors are off while editing text over ${kb} KB.`,
       /** @param {string} ext */
@@ -220,7 +220,7 @@ export const CONFIG = {
       nothingToUnfold: "Nothing more to unfold.",
     },
     // Spec: INV-92.
-    // Why: The owner ruled so (NE-13).
+    // Why: owner ruling NE-13: the code view has a command palette.
     // Summary: key is the fold modifier shown: Ctrl, or Option on Apple platforms.
     codeCommands: {
       title: "Commands",
@@ -241,7 +241,9 @@ export const CONFIG = {
     },
     edit: {
       unsavedConfirm: "You have unsaved changes. Discard them?",
-      // Spec: INV-111 (4): the save conflict modal (owner ruling JGQA F2 = a); its buttons are in index.html
+      // Spec: INV-111 (4).
+      // Why: owner ruling JGQA F2 = a.
+      // Summary: The labels of the modal's buttons are in index.html.
       saveConflict: {
         changedTitle: "This file changed after you opened it",
         changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
@@ -253,7 +255,8 @@ export const CONFIG = {
         diskTime: (time) => `File time now: ${time}`,
         unknownTime: "unknown",
       },
-      // Spec: INV-112: the file changed while the tab was away (owner ruling JGQA F6 = b)
+      // Spec: INV-112.
+      // Why: owner ruling JGQA F6 = b.
       diskChanged: "This file changed on disk.",
       diskChangedReload: "Reload",
       /** @param {string} name */
@@ -279,17 +282,21 @@ export const CONFIG = {
       plantumlRenderButton: "Render",
       hiddenLinkDefinition: "Hidden link address",
       hiddenHtml: "Hidden HTML",
-      tableTab: "Markdown", // Summary: The label of a table block's tab (7.1).
+      tableTab: "Markdown",
       saveFileType: "Markdown",
       tableSourceTab: "Edit the table as Markdown",
       tableNotCellEditable: "Can't edit by cell. Opened as Markdown.",
       tableEditEnded: "No longer a table. Table editing ended.",
       noUrlInClipboard: "Couldn't find a copied link.", // Spec: INV-69.
       linkTargetChanged: "The text changed, so no link was added.", // Spec: INV-69.
-      linkNotPastable: "You can't paste a link here.", // Spec: INV-69. Why: owner ruling F-R2.
-      formatNotApplicable: "You can't use this format here.", // Spec: INV-71. Why: owner ruling Q-f.
-      linkNotRemovable: "There's no link to remove here.", // Spec: INV-71. Why: as owner ruling Q-f.
-      insertNotPossible: "Can't insert here. Try outside this block.", // Summary: The text shows when the block cannot take an insert.
+      // Spec: INV-69.
+      // Why: owner ruling F-R2.
+      linkNotPastable: "You can't paste a link here.",
+      // Spec: INV-71.
+      // Why: owner ruling Q-f: in a huge block these buttons are on without checking, so the press tells why nothing changed.
+      formatNotApplicable: "You can't use this format here.",
+      linkNotRemovable: "There's no link to remove here.",
+      insertNotPossible: "Can't insert here. Try outside this block.",
       mathNotInsertable: "You can't insert math here.", // Spec: INV-52.
       gapInsert: "Insert a block here", // Spec: INV-73.
       /** @param {string} name */
@@ -299,8 +306,8 @@ export const CONFIG = {
     },
     // Spec: INV-105.
     // Why: The owner ruled so (PL-19 to PL-21).
-    // Why: With a path, the launcher opened the file, so [Save] puts its full path on the clipboard.
-    // Why: In Download, the browser cannot write a chosen file (Firefox), so a save downloads it and asks where only when the browser is set to ask.
+    // Summary: titleWithPath is for a file the launcher opened, whose full path [Save] puts on the clipboard.
+    // Why: titleWithPathDownload is for a browser that cannot write a chosen file (Firefox), where a save downloads it and asks where only when the browser is set to ask.
     saveButton: {
       /** @param {string} mod */
       title: (mod) => `Save (${mod}+S)`,
@@ -312,7 +319,7 @@ export const CONFIG = {
         `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
     },
     // Spec: INV-74.
-    // Why: owner ruling U1: the bar has icons only, so these are their tooltips and aria-labels.
+    // Why: coordinator ruling U1: the bar has icons only, so these are their tooltips and aria-labels.
     blockRange: {
       bar: "Selected blocks",
       delete: "Delete blocks (Delete)",
@@ -321,7 +328,7 @@ export const CONFIG = {
       /** @param {string} mod */
       copy: (mod) => `Copy blocks (${mod}+C)`,
       copyFailed: "Couldn't copy the blocks.", // Summary: The toast shows when the clipboard refused the write.
-      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // Summary: The toast shows that the cut deleted nothing.
+      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // Summary: The clipboard refused the write, so the cut deleted nothing.
     },
     // Spec: 5.15.3.
     // Summary: mod is the primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
@@ -344,13 +351,13 @@ export const CONFIG = {
       rowDelete: "Delete row",
       insertColumn: "Insert column",
       columnDelete: "Delete column",
-      tableOptions: "Align column", // Summary: The label of the button and its popover (R6).
+      tableOptions: "Align column", // Summary: The label of the button and its popover (owner ruling R6).
       /** @param {string} mod */
       undo: (mod) => `Undo (${mod}+Z)`,
       /** @param {string} mod */
-      redo: (mod) => `Redo (${mod}+Shift+Z)`, // Why: NE-2 gives the code editor's palette only.
+      redo: (mod) => `Redo (${mod}+Shift+Z)`, // Why: owner ruling NE-2: only the code editing palette shows it.
       /** @param {string} mod */
-      search: (mod) => `Find (${mod}+F)`, // Why: NE-2 gives the code editor's palette only.
+      search: (mod) => `Find (${mod}+F)`, // Why: owner ruling NE-2: only the code editing palette shows it.
       mermaidMenu: "Mermaid samples",
       flowchart: "Flowchart",
       sequence: "Sequence diagram",
@@ -360,23 +367,21 @@ export const CONFIG = {
       colorBlue: "Text color: Blue",
       colorGreen: "Text color: Green",
       colorNone: "Remove text color",
-      linkPaste: "Paste copied link", // Why: Review R5 chose this label.
+      linkPaste: "Paste copied link", // Why: owner ruling R5.
       linkRemove: "Remove link",
       alignLeft: "Align left",
       alignCenter: "Align center",
       alignRight: "Align right",
-      alignNone: "Remove alignment", // Why: Review R6 decided this label, so it is fixed here.
+      alignNone: "Remove alignment", // Why: owner ruling R6.
       inlineMath: "Insert inline math: Euler's number (Napier's constant)", // Why: owner ruling 2026-10-25.
       mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger",
     },
   },
-  // Summary: The smooth scroll physics parameters.
   scroll: {
     maxSpeed: 0.5,      // Summary: Pixels per millisecond.
     acceleration: 0.001, // Summary: Pixels per millisecond squared.
     friction: 0.5,       // Summary: The velocity multiplier per 60fps frame.
   },
-  // Summary: The code view settings.
   codeView: {
     defaultTheme: "dark",
     keyHintDurationMs: 5000,
@@ -384,7 +389,6 @@ export const CONFIG = {
     reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
     reloadNoFileMsg: "No file to reload. Drop a file first.",
     highlightWaitMs: 3000, // Spec: INV-81 (3).
-    // Summary: The code view shall wait this long for highlight.js, then show the code plain.
   },
   // Spec: SC-27.
   codeEdit: {
@@ -393,11 +397,12 @@ export const CONFIG = {
     // Why: A longer text is plain while editing; measured on 2026-10-29: the recolor when typing stops, measured back to back in WebKit, takes about 43 ms (JS) and 90 ms to the next frame at 48 KB, and at 96 KB it took 83 to 186 ms (JS), over 100 ms.
     highlightMaxChars: 48 * 1024,
     // Spec: INV-86 (b), 5.19.12.
-    // Summary: BI-26: the lines an edit touched, up to this many characters in all, are colored in the key's own handler, and in longer lines the characters, line feeds too, go into their colored text (no highlight.js) and the pause colors them.
+    // Why: owner ruling BI-26: typed characters never show without a color.
+    // Summary: The lines an edit touched are colored again in the key's own handler only up to this many characters in all.
     typedColorMaxChars: 2 * 1024,
     // Spec: INV-86 (e).
     longLineChars: 256,
-    lineChunkChars: 512, // Why: Chunks of this size give about 60 boxes in 30 KB, since one text node of 30 KB takes WebKit 885 ms a frame.
+    lineChunkChars: 512, // Why: One text node of 30 KB takes WebKit 885 ms a frame, so a long line is split, and this size gives about 60 boxes in 30 KB.
     chunkMarginXPx: 1500, // Why: Chunks this near the screen are already colored, so a scroll finds them colored.
     chunkMarginYPx: 200, // Why: A screen of 300-character lines then holds 924 ranges (measured), and more ranges slow WebKit, so the margin stays small.
     // Spec: INV-86 (e).
@@ -417,18 +422,19 @@ export const CONFIG = {
     downloadMimeType: "application/octet-stream", // Spec: INV-90.
     slowEditBytes: 200 * 1024, // Why: The owner ruled so (NE-32).
   },
-  // Spec: INV-113, INV-114. The spelling checker. Nothing is stored.
+  // Spec: INV-113, INV-114.
   spell: {
-    maxListed: 500, // Spec: INV-113 (4). Kinds of suspect words in the window.
+    maxListed: 500, // Spec: INV-113 (4).
     maxSuggestions: 5, // Spec: INV-113 (6).
-    squigglePauseMs: 500, // Spec: INV-114 (1). A typing pause before a block editor is checked.
+    squigglePauseMs: 500, // Spec: INV-114 (1).
   },
   // Spec: SC-22, SC-23, SC-24.
   edit: {
     paletteMarginPx: 16, // Spec: INV-32.
     paletteLongPressMs: 500, // Spec: INV-68.
-    paletteDoubleTapMs: 500, // Spec: INV-68.
-    // Why: A mouse uses the OS double-click time, so this is the maximum time between the presses of a touch / pen double tap on the grip.
+    // Spec: INV-68.
+    // Summary: The maximum time between the presses of a touch / pen double tap on the grip (a mouse uses the OS double-click time).
+    paletteDoubleTapMs: 500,
     // Spec: INV-66.
     // Summary: Each text color holds a light and a dark hex value, and the light value is written in the source.
     textColors: {
@@ -446,8 +452,10 @@ export const CONFIG = {
     // Why: The browser remembers its last folder by the save dialog's id, so the app stores nothing.
     savePickerId: "grsmd-markdown",
     saveAbortedToastMs: 10000, // Spec: INV-108.
-    diskChangedToastMs: 10000, // Spec: INV-112 (6): the toast with [Reload] stays this long
-    commitBudgetMs: 300, // Spec: INV-51.
+    diskChangedToastMs: 10000, // Spec: INV-112 (6).
+    // Spec: INV-51.
+    // Summary: Only the performance tests read this target.
+    commitBudgetMs: 300,
     // Spec: INV-47.
     // Why: A longer body is not written into the visible #editor on every commit, undo or insert, because laying out 1 MB of textarea text takes ~0.5 s in Chrome.
     editorSyncMaxChars: 100000,
@@ -525,7 +533,7 @@ export { FILE_TYPES };
 /** Summary: Each file type by its match: an extension (lower case) or a whole file name. */
 export const FILE_TYPE_BY_MATCH = new Map(FILE_TYPES.map((t) => [t.match, t]));
 
-// Spec: FR-02, 5.3.
+// Spec: 5.3.
 // Summary: A file type of no colors is not in the map.
 export const EXT_TO_HLJS = Object.fromEntries(FILE_TYPES.filter((t) => t.hljs !== null).map((t) => [t.match, t.hljs]));
 
