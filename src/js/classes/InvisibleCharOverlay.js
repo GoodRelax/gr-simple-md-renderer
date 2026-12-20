@@ -5,7 +5,7 @@ import { flagTagLength, HIDDEN_CHAR_CLASS_NO_ZWJ } from "../hiddenChars.js";
 
 // Spec: INV-70, INV-101 (1), INV-101 (2) (b).
 // Why: Owner ruling AQ10 puts the hidden characters but ZWJ here, from the one list in hiddenChars.js.
-// Summary: The marked characters are those that look like a space (U+00A0, U+2007, U+202F), the soft hyphen (U+00AD), and the hidden characters but ZWJ (the zero width characters, the tag characters and the characters that change the text direction).
+// Summary: The pattern shall match the characters that look like a space (U+00A0, U+2007, U+202F), the soft hyphen (U+00AD), and the hidden characters but ZWJ (the zero width characters, the tag characters and the characters that change the text direction).
 // Why: ZWJ (U+200D), the variation selectors and the tags of an RGI flag (segments() leaves the tags out) are not marked, so an emoji stays one glyph.
 const MARKED_RUN = new RegExp(`[\\u00a0\\u2007\\u202f\\u00ad${HIDDEN_CHAR_CLASS_NO_ZWJ}]+`, "gu");
 const OVERLAID_CLASS = "md-block-editor-overlaid";
@@ -13,7 +13,7 @@ const OVERLAID_CLASS = "md-block-editor-overlaid";
 const SPELL_MISS_CLASS = "spell-miss";
 const SPELL_LAYER_CLASS = "md-invisible-overlay-spell";
 // Spec: INV-83.
-// Summary: The layer takes the same text style that the block editor takes from its block.
+// Summary: The layer shall take the same text style that the block editor takes from its block.
 const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
 
 /**
@@ -52,14 +52,14 @@ export default class InvisibleCharOverlay {
     this._layer = null;
     this._observer = null;
     this._attached = false;
-    this._pending = null; // Summary: What the asked-for frame does: "draw", or "place" (a size change).
+    this._pending = null; // Summary: The field shall hold what the asked-for frame does, "draw" or "place" (a size change).
     // Spec: INV-114 (2).
-    // Summary: _spellRanges are the places of the suspect words in _spellText.
+    // Summary: _spellRanges shall hold the places of the suspect words in _spellText.
     this._spellText = "";
     /** @type {Array<{start: number, length: number}>} */
     this._spellRanges = [];
     // Spec: INV-114 (2).
-    // Summary: True from a key until the next check (setSpellMarks).
+    // Summary: The field shall be true from a key until the next check (setSpellMarks).
     this._isTyping = false;
     /** @purity non-pure */
     this._onChange = () => {
@@ -70,7 +70,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: Neighbours of the same kind are one part.
+   * Summary: The method shall make one part of neighbours of the same kind.
    * @purity pure
    * @param {string} text
    * @param {boolean[]} lineEndFlags - per line: mark its end spaces (two or more)
@@ -117,7 +117,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: the places of marks after the text changed, or dropped where the change touched them.
+   * Summary: The method shall return the places of marks after the text changed, without those the change touched.
    * Spec: INV-114 (1)(2).
    * @purity pure
    * @param {string} before
@@ -143,7 +143,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: the parts of segments() cut again where suspect words are, each part with its kind.
+   * Summary: The method shall return the parts of segments() cut again where suspect words are, each part with its kind.
    * @purity pure
    * @param {{text: string, mark: boolean}[]} parts
    * @param {Array<{start: number, length: number}>} ranges - sorted, not overlapping
@@ -178,7 +178,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: underline these suspect words of this text (INV-114 (2)); the layer is drawn again in the next frame.
+   * Summary: The method shall underline these suspect words of this text (INV-114 (2)) when the next frame draws the layer again.
    * @param {string} text - the editor's text the places are in
    * @param {Array<{start: number, length: number}>} ranges
    * @purity non-pure
@@ -191,7 +191,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: The layer follows the editor's input and size (a ResizeObserver on the editor, or the window's resize event where there is none).
+   * Summary: The method shall let the layer follow the editor's input and size (a ResizeObserver on the editor, or the window's resize event where there is none).
    * Why: The editor's width also changes without a window resize.
    * @purity non-pure
    */
@@ -209,7 +209,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: A frame already asked for draws nothing.
+   * Summary: After detach(), a frame already asked for shall draw nothing.
    * @purity non-pure
    */
   detach() {
@@ -224,7 +224,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: Many changes before the next frame draw once.
+   * Summary: The method shall draw once for many changes before the next frame.
    * @purity non-pure
    */
   refresh() {
@@ -234,7 +234,7 @@ export default class InvisibleCharOverlay {
   // Section: internals
 
   /**
-   * Summary: A draw also places, so only a placing is asked for when the text did not change (the size did).
+   * Summary: The method shall ask only for a placing when the text did not change (the size did), because a draw also places.
    * @purity non-pure
    * @param {"draw"|"place"} what
    */

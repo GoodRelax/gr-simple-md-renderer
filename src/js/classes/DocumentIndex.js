@@ -1,6 +1,6 @@
 // Spec: INV-77, INV-77 (2), INV-91.
 // Why: Only the entries of the top-level blocks that changed are built again while the panel is shown, for performance (INV-77 (2)).
-// Summary: In the code view the entries come from the code outline the caller gives (setCodeOutline), level 1 and 2 entries look like h1 and h2 entries, and a refresh keeps the entries that did not change and makes only the others.
+// Summary: In the code view the Index shall take its entries from the code outline the caller gives (setCodeOutline), show level 1 and 2 like h1 and h2, and on a refresh make only the entries that changed.
 // Why: A typing pause in a large file changes only a few entries, and their lines, so a refresh keeps the unchanged entries (N2).
 
 import { placeSidePanels } from "../sidePanels.js";
@@ -13,12 +13,12 @@ import { MATH_PENDING_CLASS } from "../lazyMath.js";
 
 /** Why: The tag is read only on the children of a block the renderer made, because a user-written .md-block is never a direct child of #preview. */
 const HEADING_TAG = /^H[1-6]$/;
-/** Summary: Room between the top of the view and a heading the index scrolled to. */
+/** Summary: The constant shall hold the room between the top of the view and a heading the index scrolled to. */
 const JUMP_MARGIN_PX = 8;
 
 /**
  * Spec: INV-81 (3).
- * Summary: Math gives its TeX source (KaTeX keeps it in the annotation; a formula still waiting for KaTeX keeps the same in data-tex), and everything else gives plain text.
+ * Summary: The function shall return math as its TeX source (KaTeX keeps it in the annotation, and a formula still waiting for KaTeX in data-tex) and everything else as plain text.
  * @purity semi-pure-immutable
  * @param {HTMLElement} heading
  * @returns {string}
@@ -44,7 +44,7 @@ function isBlock(node) {
 }
 
 /**
- * Summary: The later sibling comes first.
+ * Summary: The function shall put the later sibling first.
  * @purity semi-pure-immutable
  * @param {Node} a
  * @param {Node} b
@@ -76,21 +76,21 @@ export default class DocumentIndex {
     this._empty.className = "index-empty";
     this._empty.textContent = options.emptyText;
     /** @type {Map<Node, HTMLButtonElement[]>} */
-    this._entries = new Map(); // Summary: Only blocks with headings have entries.
+    this._entries = new Map(); // Summary: The map shall have an entry only for a block with headings.
     /** @type {WeakMap<Element, HTMLElement>} */
     this._headingOf = new WeakMap();
     /** @type {CodeOutline|null} */
-    this._code = null; // Summary: The code outline (setCodeOutline), or null: the Markdown headings.
+    this._code = null; // Summary: The field shall hold the code outline (setCodeOutline), or null for the Markdown headings.
     /** @type {WeakMap<Element, number>} */
-    this._lineOf = new WeakMap(); // Summary: The line is 0-based.
-    // Summary: _codeItems holds the {level, label} of the code entries in the panel, in order, and null means none is kept (rebuilt whole).
+    this._lineOf = new WeakMap(); // Summary: The field shall hold for each entry its 0-based line.
+    // Summary: _codeItems shall hold the {level, label} of the code entries in the panel, in order, or null when none is kept (rebuilt whole).
     /** @type {HTMLButtonElement[]} */
     this._codeButtons = [];
     /** @type {OutlineEntry[]|null} */
     this._codeItems = null;
     /** @type {MutationRecord[]} */
     this._records = [];
-    this._buildFrame = 0; // Summary: The frame that applies the block changes in _records (a nextFrame id), or 0: none asked for.
+    this._buildFrame = 0; // Summary: The field shall hold the frame that applies the block changes in _records (a nextFrame id), or 0 when none is asked for.
     /** @purity non-pure */
     this._observer = new MutationObserver((records) => {
       this._records.push(...records);
@@ -109,7 +109,7 @@ export default class DocumentIndex {
 
   /**
    * Spec: INV-91.
-   * Summary: The button is off in a view without an Index (the code view of a language with no outline).
+   * Summary: In a view without an Index (the code view of a language with no outline), the method shall turn the button off.
    * @param {boolean} isAvailable
    * @purity non-pure
    */
@@ -120,7 +120,7 @@ export default class DocumentIndex {
 
   /**
    * Spec: INV-91.
-   * Summary: A shown list is built again.
+   * Summary: The method shall build a shown list again.
    * @param {CodeOutline|null} outline - entries() -> {line, level, label}[] (0-based
    *   lines); place(line) -> {element, offset}|null: where the line is when the
    *   view does not show it (the editor), offset px below the element's top;
@@ -138,7 +138,7 @@ export default class DocumentIndex {
   }
 
   /**
-   * Summary: Nothing happens for the Markdown headings, because they follow the blocks by themselves.
+   * Summary: The method shall do nothing for the Markdown headings, because they follow the blocks by themselves.
    * @purity non-pure
    */
   refresh() {
@@ -178,7 +178,7 @@ export default class DocumentIndex {
   }
 
   /**
-   * Summary: The panel keeps its own scroll position.
+   * Summary: The method shall keep the panel's own scroll position.
    * @purity non-pure
    */
   _build() {
@@ -205,7 +205,7 @@ export default class DocumentIndex {
 
   /**
    * Spec: INV-91.
-   * Summary: Entries kept from the last build (those before and after the part that changed) stay in the panel and only their lines follow, and the others are made (N2).
+   * Summary: The method shall keep the entries before and after the part that changed in the panel with only their lines following, and make the others (N2).
    * Why: The panel's scroll is not read, so no layout is forced.
    * @purity non-pure
    */
@@ -258,7 +258,7 @@ export default class DocumentIndex {
 
   /**
    * Spec: INV-77 (2).
-   * Summary: The entries of the blocks gone are removed, and those of the blocks come are put before the entries of the next block that has some; when every block is new (a full render), the list is built whole.
+   * Summary: The method shall remove the entries of the blocks gone and put those of the blocks come before the entries of the next block that has some, or build the list whole when every block is new (a full render).
    * Why: The blocks come are taken from the last up, so the blocks after each already have their entries, and the walk to the next one with entries is short.
    * @purity non-pure
    */
@@ -324,7 +324,7 @@ export default class DocumentIndex {
   }
 
   /**
-   * Summary: The result is null at the end.
+   * Summary: The method shall return null when no later block has entries.
    * @param {HTMLElement} block
    * @returns {HTMLButtonElement|null}
    * @purity semi-pure-immutable
@@ -338,7 +338,7 @@ export default class DocumentIndex {
   }
 
   /**
-   * Summary: The empty text shows only when the list has no entry.
+   * Summary: The method shall show the empty text only when the list has no entry.
    * @purity non-pure
    */
   _showEmptyIfNone() {
@@ -373,7 +373,7 @@ export default class DocumentIndex {
 
   /**
    * Spec: INV-91.
-   * Summary: The line goes to the top of the view, in the editor (the outline's place) or in the view (the n-th code line).
+   * Summary: The method shall bring the line to the top of the view, in the editor (the outline's place) or in the view (the n-th code line).
    * @param {HTMLButtonElement} entry
    * @purity non-pure
    */

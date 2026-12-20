@@ -1,8 +1,6 @@
 // Section: Vendored libraries
 // Spec: INV-81.
-// Summary: The core holds marked, DOMPurify and the math tokenizer; mermaid,
-// highlight.js, KaTeX and the PlantUML encoder sit in the file after the core
-// and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
+// Summary: The core shall hold marked, DOMPurify and the math tokenizer, while mermaid, highlight.js, KaTeX and the PlantUML encoder sit in the file after the core and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
 import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import DOMPurify from "dompurify";
@@ -78,7 +76,7 @@ const elements = /** @type {import("./classes/UIController.js").UIElements} */ (
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 });
 
-// Summary: window.__grsmdBoot comes from src/js/boot.js, which runs before the core.
+// Summary: src/js/boot.js shall make window.__grsmdBoot before the core runs.
 // Why: mermaid sanitizes its labels with the core's DOMPurify, so the file keeps one copy.
 const boot = window.__grsmdBoot;
 boot.shared.dompurify = DOMPurify;
@@ -134,7 +132,7 @@ const documents = new DocumentLifecycle(fileAccess, {
 });
 
 // Spec: INV-14.
-// Summary: UIController owns the in-place editing parts and is their host (BlockEditHost, EditPaletteHost).
+// Summary: UIController shall own the in-place editing parts and be their host (BlockEditHost, EditPaletteHost).
 const isApple = isApplePlatform(navigator);
 const documentIndex = new DocumentIndex(
   { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
@@ -142,7 +140,7 @@ const documentIndex = new DocumentIndex(
   { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
 );
 // Spec: SC-27, INV-89, INV-90.
-// Summary: The code view writes through the same file access as the Markdown saves.
+// Summary: The code view shall write through the same file access as the Markdown saves.
 const codeFileDialog = new CodeFileDialog(
   /** @type {HTMLElement} */ (document.getElementById("codeOpenModal")),
   /** @type {HTMLElement} */ (document.getElementById("codeSaveModal")),
@@ -155,7 +153,7 @@ const codeFileDialog = new CodeFileDialog(
  */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 // Spec: INV-113 (3)(8), INV-115 (2).
-// Summary: The window and the wavy lines share the ignored words and the dictionary, which is unpacked once.
+// Summary: The window and the wavy lines shall share the ignored words and the dictionary, which is unpacked once.
 /** @type {SpellDictionary|null} */
 let spellDictionary = null;
 let spellDictionaryLoad = null;
@@ -180,7 +178,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   isApple,
   documentIndex,
   // Spec: INV-85.
-  // Summary: The code editor is colored by the code view's highlight.js.
+  // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>
     new CodeEditController(fileAccess, codeFileDialog, host, {
       createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
@@ -258,9 +256,9 @@ new DiskChangeNotice(window, document, {
 });
 
 // Spec: SC-16.
-// Summary: The first help language follows the browser's, and the choice stays in memory only.
+// Summary: The first help language shall follow the browser's, and the choice stays in memory only.
 const helpLanguage = new HelpLanguageSwitch(elements.helpModal, navigator.language);
-// Summary: The detailed text the short help leaves out (HT-3) opens over the help in the help's language, everywhere.
+// Summary: The detailed text the short help leaves out (HT-3) shall open over the help in the help's language, everywhere.
 const guideLanguage = new HelpLanguageSwitch(elements.guideModal, navigator.language);
 for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
   /** @purity non-pure */
@@ -272,7 +270,7 @@ for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
 }
 
 // Spec: INV-16, INV-16b.
-// Summary: Only fine-pointer (mouse/trackpad) devices get the controllers, and the pan also needs no coarse pointer.
+// Summary: Only fine-pointer (mouse/trackpad) devices shall get the controllers, and the pan also needs no coarse pointer.
 const diagramControllers = diagramControllersFor({
   fine: window.matchMedia("(pointer: fine)").matches,
   anyCoarse: window.matchMedia("(any-pointer: coarse)").matches,

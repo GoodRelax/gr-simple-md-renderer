@@ -92,7 +92,7 @@ import { errorNameForLog } from "../textTransforms.js";
 
 /**
  * Spec: INV-114 (3).
- * Summary: null is an editor with no type (a gap, an empty document).
+ * Summary: In the set, null shall stand for an editor with no type (a gap, an empty document).
  */
 const SPELL_BLOCK_TYPES = new Set([null, "paragraph", "heading", "list", "blockquote", "table"]);
 
@@ -102,7 +102,7 @@ const EDITING = "editingBlock";
 const CELL = "editingCell";
 
 // Spec: INV-64.
-// Summary: Each INV-64 event maps to the direction that TableCellEditor.neighbour() takes.
+// Summary: The map shall turn each INV-64 event into the direction that TableCellEditor.neighbour() takes.
 /** @type {Record<string, string>} */
 const MOVE_EVENTS = { nextCellRequested: "next", previousCellRequested: "previous", cellBelowRequested: "below" };
 // Spec: INV-46.
@@ -136,7 +136,7 @@ const OPEN_EXCLUDED_SELECTOR = [
 
 // Spec: INV-83, 5.14.13.
 // Summary: Each entry shall name the selectors of the rendered element a block editor takes its text style from (the first that matches), the element whose margins it takes, and whether it takes its padding too (a code block's).
-// Summary: A type that is not here (a table's source, math, a diagram, HTML) keeps the monospace.
+// Summary: A block type that is not here (a table's source, math, a diagram, HTML) shall keep the monospace.
 /** @type {Record<string, {text: string[], box: string, padding?: boolean}>} */
 const MATCHED_TEXT = {
   paragraph: { text: ["p"], box: "p" },
@@ -307,7 +307,7 @@ export const blockEditStateMachine = Object.freeze({
     null,
   ),
   // Spec: INV-52.
-  // Summary: While editing, the editor is committed first as a change of its own, then the block goes in where planned, and a place that refuses keeps the editor open and tells why.
+  // Summary: While editing, the machine shall commit the editor first as a change of its own and then put the block in where planned, and a place that refuses keeps the editor open and tells why.
   blockInsertRequested: transitions(
     null,
     cell(IDLE, ["insertBlock"]),
@@ -342,7 +342,7 @@ export const blockEditStateMachine = Object.freeze({
   ),
   blockRangeCopyRequested: transitions(null, cell(IDLE, ["copyBlockRange"]), null, null),
   // Spec: INV-52.
-  // Summary: The event comes once the inserted block has been drawn and nothing else happened meanwhile, and never for the math boxes, which open nothing.
+  // Summary: When the inserted block has been drawn and nothing else happened meanwhile, the caller shall send this event, but never for the math boxes, which open nothing.
   insertedBlockRendered: transitions(
     null,
     choice(
@@ -396,14 +396,14 @@ export default class BlockEditController {
     this._press = null;
     this._composing = false;
     // Spec: INV-114 (1).
-    // Summary: The timeout id of the check after a typing pause, or 0 when none waits.
+    // Summary: The field shall hold the timeout id of the check after a typing pause, or 0 when none waits.
     this._spellTimer = 0;
     /** @type {number|null} */
     this._lastOpenedBlockId = null;
     this._transitionDepth = 0; // Spec: INV-45.
     /** @type {WeakMap<object, ReturnType<typeof MarkdownTextOps.planBlockInsert>>} */
     this._insertPlans = new WeakMap(); // Spec: INV-52.
-    this._insertsPending = 0; // Summary: Counts the inserts whose opening after the render has not run.
+    this._insertsPending = 0; // Summary: The field shall hold the count of the inserts whose opening after the render has not run.
     this.editGeneration = 0; // Spec: INV-69.
     /**
      * @purity non-pure
@@ -516,7 +516,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-57, INV-29.
-   * Summary: The result is null on the scroll bar, inside the INV-29 exclusions and the diagrams (nothing happens), and {kind: "none"} on a margin, also a table's (edit mode only).
+   * Summary: The method shall return null on the scroll bar, inside the INV-29 exclusions and the diagrams (nothing happens), and {kind: "none"} on a margin, also a table's (edit mode only).
    * @purity semi-pure-mutable
    * @param {MouseEvent} e - the dblclick (of the mouse, 5.14.6; owner ruling AQ13)
    * @returns {BlockEditTarget|null}
@@ -715,7 +715,7 @@ export default class BlockEditController {
     const context = this._formatContext();
     const edit =
       range.selStart === range.selEnd
-        ? // Summary: The link text is the clipboard's, or the URL when that text cannot go in as written.
+        ? // Summary: The link shall take the clipboard's text, or the URL when that text cannot go in as written.
           (MarkdownTextOps.insertLink(range.text, range.selStart, label || op.url, op.link, context) ??
           (label && label !== op.url ? MarkdownTextOps.insertLink(range.text, range.selStart, op.url, op.link, context) : null))
         : MarkdownTextOps.formatRange(range.text, range.selStart, range.selEnd, op, context);
@@ -904,7 +904,7 @@ export default class BlockEditController {
     const move = MOVE_EVENTS[event] ? this._cellTarget(this._cells.neighbour(/** @type {"next"|"previous"|"below"} */ (MOVE_EVENTS[event]))) : null;
     let rendering = null;
     let committed = null;
-    let inserting = null; // Summary: Holds { rendering, blockId, model } of insertBlock.
+    let inserting = null; // Summary: The variable shall hold { rendering, blockId, model } of insertBlock.
     const modelBefore = this.orchestrator.getModel();
     // Spec: INV-46, PRT-U07.
     const tapped = this._tappedPlace(next, target);
@@ -1013,7 +1013,7 @@ export default class BlockEditController {
       }
     }
     // Spec: 11-c.
-    // Summary: The host hears that a cell opened or closed before the state moves on.
+    // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
     if (inserting) {
       this._settle(next.to);
@@ -1126,8 +1126,8 @@ export default class BlockEditController {
   /**
    * Spec: INV-52, INV-46.
    * Summary: The method shall put target.raw in as one change of its own, where the plan puts it in the committed text after a commit, else after the last opened block or at the end, make the inserted block (the last one when raw has more blocks) the last opened one, and return null without a model.
-   * Summary: After a commit the plan cuts that block in two and drops the line end spaces that no longer break a line.
-   * Summary: The block at the committed block's start keeps its place: its upper part, or the inserted block when it went above.
+   * Summary: After a commit the plan shall cut that block in two and drop the line end spaces that no longer break a line.
+   * Summary: The block at the committed block's start shall keep its place: its upper part, or the inserted block when it went above.
    * @purity non-pure
    * @param {InsertTarget} target
    * @param {{start: number, text: string, anchor: import("./RendererOrchestrator.js").CapturedAnchor|null}|null} committed
@@ -1154,7 +1154,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-52.
-   * Summary: Nothing opens when something happened since the insert (another state, an open editor or cell, another model, an unrendered #editor change) or when the block is not of the inserted kind (a whole document that could not be split).
+   * Summary: The method shall open nothing when something happened since the insert (another state, an open editor or cell, another model, an unrendered #editor change) or when the block is not of the inserted kind (a whole document that could not be split).
    * Why: The math boxes (opens "none") open nothing so that they are seen drawn, and only get the least scroll that shows the first inserted block.
    * @purity non-pure
    * @param {{blockId: number, model: MarkdownBlockModel}} inserting
@@ -1354,7 +1354,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-84.
-   * Summary: The result is the top of the caret's line from the wrapper's top, or null for a long wrapping text (CONFIG.edit.caretLineMaxChars).
+   * Summary: The method shall return the top of the caret's line from the wrapper's top, or null for a long wrapping text (CONFIG.edit.caretLineMaxChars).
    * Why: caretOffsetIn adds a measuring copy to the page and removes it, so the method is non-pure.
    * @purity non-pure
    * @param {{textarea: HTMLTextAreaElement, wrapper: Element}} editor
@@ -1639,7 +1639,7 @@ export default class BlockEditController {
     const inSessionTable = !inEditor && this._cells.isInSessionTable(node);
     const outside = !inEditor && !inPalette && !onScrollbar && !inSessionTable;
     // Spec: INV-73.
-    // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shows its line at pointerup and opens no block.
+    // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shall show its line at pointerup and open no block.
     const onPreview = node instanceof Node && this.preview.contains(node);
     const gap = outside && onPreview && !onGapLine && e.pointerType !== "mouse" && e.button === 0 ? this._gaps.gapAt(e.clientX, e.clientY) : null;
     // Why: The block id (and the cell) and its place on screen are taken now, because the layout may move before pointerup (a mouse press commits an open editor at the end of this method).
@@ -1691,7 +1691,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-30.
-   * Summary: whileEditing is a touch tap outside the open editor or cell, which commits there.
+   * Summary: whileEditing shall name a touch tap outside the open editor or cell, which commits there.
    * Why: The *WithUnrenderedEditor events come from editModeIdle only, because #editor focus ends editing.
    * @purity semi-pure-mutable
    * @param {BlockEditTarget} target
@@ -1751,7 +1751,7 @@ export default class BlockEditController {
   }
 
   /**
-   * Summary: A press on the scroll bar of the preview or of the page is neither "outside" nor a double click on the preview.
+   * Summary: A press on the scroll bar of the preview or of the page shall be neither "outside" nor a double click on the preview.
    * @purity semi-pure-mutable
    * @param {MouseEvent} e
    * @returns {boolean}
@@ -2031,7 +2031,7 @@ export default class BlockEditController {
   }
 
   /**
-   * Summary: The result is true when after is before with text inserted just before end (the caret after typing or a paste) and nothing taken away.
+   * Summary: The method shall return true when after is before with text inserted just before end (the caret after typing or a paste) and nothing taken away.
    * @purity pure
    * @param {string} before
    * @param {string} after

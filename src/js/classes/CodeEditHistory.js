@@ -23,7 +23,7 @@ function commonLength(a, b, limit, atEnd) {
    */
   const charOf = (s, i) => (atEnd ? s.charCodeAt(s.length - 1 - i) : s.charCodeAt(i));
   let n = 0;
-  let hi = limit; // Summary: The common part is at most this long.
+  let hi = limit; // Summary: The search shall stop at the longest length that the common part can have.
   let size = BLOCK_CHARS;
   while (hi - n > BLOCK_CHARS) {
     const m = Math.min(size, hi - n);
@@ -65,7 +65,7 @@ export function textChange(before, after) {
 
 /**
  * Spec: INV-88.
- * Summary: The class is the code editor's own undo and redo history, not the browser's (NE-7), with one step for a run of typing and one for each whole operation (NE-18, NE-26).
+ * Summary: The class shall be the code editor's own undo and redo history, not the browser's (NE-7), with one step for a run of typing and one for each whole operation (NE-18, NE-26).
  * Why: A key costs no work on the whole text (G10, M1): a typing record keeps the text given (no comparison), and a typing step that ends keeps its texts until settle() (the typing pause) turns it into the changed part (textChange) and drops it when nothing changed; until then canUndo() is true for a step that may have changed nothing, and settle() makes it exact.
  * Why: A key does not read the selection either (WebKit takes time growing with the text for it), so a typing record may leave it unknown (null), and it is read through readSelectionWith's reader when a step needs it.
  */
@@ -82,7 +82,7 @@ export default class CodeEditHistory {
     this._pauseMs = options.pauseMs ?? 1000;
     this._now = options.now;
     /** @type {(() => number[])|null} */
-    this._readSelection = null; // Summary: () => [start, end]: the selection now (the editor's).
+    this._readSelection = null; // Summary: The field shall hold a function that returns the editor's selection now as [start, end].
     this.reset("", 0, 0);
   }
 
@@ -115,12 +115,12 @@ export default class CodeEditHistory {
     this._text = text;
     /** @type {number[]|null} */
     this._sel = [selStart, selEnd];
-    // Summary: Closed steps: {change, beforeSel, afterSel}, or until settle() / undo() {beforeText, afterText, beforeSel, afterSel}.
+    // Summary: The field shall hold the closed steps as {change, beforeSel, afterSel}, or until settle() / undo() as {beforeText, afterText, beforeSel, afterSel}.
     /** @type {HistoryStep[]} */
     this._undo = [];
     /** @type {HistoryStep[]} */
     this._redo = [];
-    // Summary: The open typing step: {beforeText, beforeSel, lastTime, changed}, where changed is null until settle() compares, then true / false.
+    // Summary: The field shall hold the open typing step, {beforeText, beforeSel, lastTime, changed}, where changed is null until settle() compares, then true / false.
     /** @type {OpenStep|null} */
     this._open = null;
   }
@@ -137,7 +137,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Summary: The record joins the open typing step unless pauseMs passed since its last record or the caret moved since (noteCaretMove).
+   * Summary: The method shall join the record to the open typing step unless pauseMs passed since its last record or the caret moved since (noteCaretMove).
    * Why: An input event changes the text, so the texts are not compared.
    * @purity non-pure
    * @param {string} text

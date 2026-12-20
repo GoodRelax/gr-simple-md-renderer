@@ -167,7 +167,9 @@
 
 **改訂:** 2026-12-17 — **初めての全体のレビューの小さな指摘を直す (台帳 `spec/review_findings_ja.md` の RVF-3・RVF-48・RVF-52・RVF-55・RVF-56。BOSS の指示)。** RVF-3: CON-02 の一覧に `wordlist-english` 1.2.1 を足し、付録 A.1 と `package.json` にそろえる。RVF-52: CON-03 に、コンソールの行の決まりを足す。システムは、例外の値を名前だけで出し、message を出さない (Mermaid の構文の誤りの message は文書の行を写すため)。名前は `textTransforms.js` の新しい純粋関数 `errorNameForLog` が作る (試験 AT-ELN)。RVF-48: 製品のコードが使わない `CONFIG.fileDrop.markdownExtensions` と `CONFIG.editorColors` を、コード・5.2 の写し・試験から外す。INV-102 (2) から `fileDrop.markdownExtensions` を除き、5.8.1 の配色の文は `#editor` と `#fileInfo` の地を `src/css/style.css` の値で書く。RVF-55: `DiagramCopyController.copyAsPng` は、画像の読み込みが失敗しても blob URL を `finally` で解放する。新しい `dispose()` が `MutationObserver` を外す (main.js はページの間 1 つを持ち続けるので呼ばない。試験 AT-DCC-03・04)。RVF-56: `CodeEditController` は、Undo の手順の区切り (INV-88) を単調時計 `performance.now` で測る (3.2 の `CodeEditHistory` の行。試験 AT-CEC-63)。画面の動きは変わらない。依存の追加はない (付録A 不変)。
 
-**改訂:** 2026-12-20 — **文書の文字をコンソールに出さない (正式版の前のレビューの H1。台帳の RVF-52 を開き直して直す)。** 2026-12-17 の直しは GRSMD の書く行だけを見て、ライブラリの書く行を見ていなかった。CON-03 をライブラリの行に広げ、ブラウザ自身が書く行を範囲の外と書く。5.17.2 に止め方を足す: highlight.js の知らない言語のコードブロックほかに `highlightElement` を呼ばない、KaTeX に `KATEX_OPTIONS` を渡す、ビルドが遅れて読むライブラリを何も書かない `console` の中で動かす (mermaid の中の KaTeX も同じ文字を書いていたため)。試験は AT-ELN-03〜09 と AT-FAST-63。画面の見え方は変わらない。依存の追加はない (付録A 不変)。
+**改訂:** 2026-12-20 — **文書の文字をコンソールに出さない (正式版の前のレビューの H1。台帳の RVF-52 を開き直して直す)。** 2026-12-17 の直しは GRSMD の書く行だけを見て、ライブラリの書く行を見ていなかった。CON-03 をライブラリの行に広げ、ブラウザ自身が書く行を範囲の外と書く。5.17.2 に止め方を足す: highlight.js の知らない言語と `nohighlight` のコードブロックほかに `highlightElement` を呼ばない、KaTeX に `KATEX_OPTIONS` を渡す、ビルドが遅れて読むライブラリを何も書かない `console` の中で動かす (mermaid の中の KaTeX も同じ文字を書いていたため)。試験は AT-ELN-03〜10 と AT-FAST-63。コードブロックの見え方が前と同じことは、AT-ELN-10 が HTML で書くコードブロックの 1,350 の形で確かめる (確かめ直しの N1: 初めの直しは、`nohighlight` のブロックの中の太字とリンクを画面から落とした)。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-20 — **コメントの lint に `Spec` と `Summary` の形の項目を足す (正式版の前のレビューの確かめ直しの N3・N5)。** 5.16.3 の表に 2 つの項目を足す。spec-text: `Spec` は ID・節の番号・項の印だけを持つ。summary-form: `Summary` は EARS の文 (英語の `shall` を 1 つ) で書く。製品のコードと `tools` の違反は 0 件にし、試験のコードの今の数は ratchet で止める (台帳の RVF-61・RVF-63)。製品の動きは変わらない。
 
 ---
 
@@ -6809,7 +6811,9 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | kind | R3 Comments (Kinds) | 本文の先頭が種類で始まる。種類: `Why:`・`Spec:`・`Summary:`・`Temporary:`・`Unimplemented:`・`Provisional:`・`Section:`・`Consistency:`・`@purity`、GRSMD の種類の JSDoc のタグ (`@param`・`@returns`・`@throws`・`@type`・`@property`・`@typedef`・`@template`。レビュー基準 5.2)。タグの後に字か `-` が続く語 (`@types`・`@type-x`) は種類でない。道具が読む指示のコメントは、種類の決まりの外に置く (レビュー基準 5.2)。lint は `commentCheck.js` の表 `TOOL_DIRECTIVES` (今は `@vitest-environment` だけ) に載せた指示の行を外し、同じコメントの残りの行を判じる。新しい指示を使う差分は、その表に指示を足す |
 | english | R3 Comments (Kinds) | ASCII だけで書く (英語の近似) |
 | spec-id | R3 Comments (Spec) | `Spec` は、ID か節の番号を 1 つ以上引く。ID は接頭辞 INV・CON・SC・FS・OS・AT・PRT の語 (`INV-78`・`AT-PUR-01`・`PRT-AJ19`。レビュー基準 5.2)、節の番号は見出しか太字の行頭の番号 (`5.14.3`・`11-c`)。ほかの語 (`UTF-8`・`D40` など) は ID に数えない。引いた ID と節の番号は、3 つの仕様に在る。AT の ID は、試験仕様の AT の族の表にその族が在れば在ると見る |
+| spec-text | R3 Comments (Spec) | `Spec` は、ID・節の番号・項の印 (`(2)`・`(a)`・`(iii)`・`(b-1)`・`(step 6)`)・つなぎの語 (`and`・`to`) だけを持つ。ほかの種類の文の中に `Spec:` を書かない (例: `@param` の説明) |
 | summary | R3 Comments (Summary) | `Summary` は 3 文以下。2 文以上なら、同じコメントに `Temporary` を持つ |
+| summary-form | R3 Comments (Summary) | `Summary` の文ごとに、主語と、ちょうど 1 つの `shall` と、後ろの動詞を持つ (引用とバッククォートの中は数えない)。`If` で始まる文は `then` を持つ。名詞句 (例: `The index of the match.`) と、`shall` の無い文は違反にする。要らない `Summary` は消す |
 | temporary | R3 Comments (Temporary) | `Temporary` は `Until:` と条件を持つ |
 | open-item | R3 Comments (Unimplemented and Provisional) | `Unimplemented` と `Provisional` は、未決事項の ID (`OPI-<番号>`。レビュー基準 5.2) を 1 つだけ持ち、ID と終わりの `.` のほかの字を持たない。ID は未決事項の一覧に在る。一覧に無く、3 つの仕様のどこにも無い ID は、open-item の違反にする |
 | closed-open-item | R3 Comments (Unimplemented and Provisional) | 一覧から消えた ID (一覧の行に無く、3 つの仕様のほかの所 (変更履歴の根拠ほか) に在る ID) を引く `Unimplemented` と `Provisional` を、closed-open-item の違反にする (上流の付録 A.3 の閉じ方は、答えが出たらコメントを `Spec` に書き換える)。lint は、仕様のほかの所に ID が残るときだけ closed-open-item に分け、ID がどこにも残らないときは open-item にする |
@@ -6822,7 +6826,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
   - JSON が無いとき: 試験は落ちる。`update` は JSON を作らずに落ちる。JSON を初めて作るときだけ、`GRSMD_COMMENT_BASELINE=create` を付けて動かす (BOSS の決定 2026-11-15)。`create` は JSON があると書かずに落ちる。作った JSON は差分で読む。
   - 差分が触れる既存のコメントは、その差分で直す (問 N1 = b、レビュー基準 1.2)。
 - ファイルの改名: ファイルを改名する差分は、同じ差分の中で、JSON のそのファイルの行の名を手で改める (BOSS の決定 2026-11-15)。改めないと、新しい名の ratchet の数は 0 になり、試験が落ちる。
-- 残りの 3 項目 (`Why` が理由を述べるか、`Summary` が要るか、コメントが次のコードの言い換えや仕様の写しでないか) は、レビュー役が差分で判じる (レビュー基準の付録 A の「特に見る行」)。
+- 残りの 3 項目 (`Why` が理由を述べるか、`Summary` が要るか、コメントが次のコードの言い換えや仕様の写しでないか) と、`Summary` の文の主な動詞が 1 つだけかは、レビュー役が差分で判じる (レビュー基準の付録 A の「特に見る行」)。
 - 既知の制限 (BOSS の決定 2026-11-15):
   - AT の ID は族の単位で照らす。理由: 試験仕様の AT.2 の表は族と番号の範囲を並べ、範囲の書き方 (`01〜14、16〜20`、欠番の注) が行ごとに違うので、番号を 1 つずつ機械で読めない。影響: 族の中に無い番号 (例: `AT-PUR-99`) を引く `Spec` も通る。回避: レビュー役が、差分の `Spec` の AT の番号を AT.2 の範囲と AT.3 の行で確かめる。
   - lint は、`Unimplemented` と `Provisional` の上流の項目のうち、ID の形と一覧の照らし合わせだけを見る。止まる選択と仮の決定の使い分け、マークを止めた所の直前に置くこと、ID だけに見える写し、答えの出た ID の使い回し (上流の付録 A.3 の閉じ方の 5) は、レビュー役が差分で確かめる。lint は `.js` と `.mjs` だけを読み、Gherkin のシナリオの `#` のコメントとプロンプトのファイルの `<!-- -->` のマークを読まない。
@@ -6891,7 +6895,7 @@ BOSS の決定 (レビュー基準の上流の追従の段階 U2)。vitest の�
   - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。
   - `shared.dompurify`: 中核の DOMPurify。mermaid のビルドでは `dompurify` をこれに向ける (同梱は 1 つ。今までの重複の除き方と同じ)。
 - **ライブラリのコンソールの行 (CON-03。2026-12-20):** ライブラリは、文書の文字を自分でコンソールに書くことがある。次の 2 つで止める。
-  - 呼び方: `MarkdownRenderer` は、highlight.js の知らない言語のコードブロックと、`data-highlighted` を持つコードブロック (HTML で書ける) に `highlightElement` を呼ばない (`highlightElement` は、どちらにも何もせず、要素を丸ごとコンソールに書く)。要素を含むコードブロック (HTML で書ける) は、文字だけにしてから渡す。KaTeX には `lazyMath.js` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は変わらない。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
+  - 呼び方: `MarkdownRenderer` は、`highlightElement` が何もしない 3 つのコードブロックに、`highlightElement` を呼ばない: highlight.js の知らない言語、`data-highlighted` を持つ物 (HTML で書ける。前の物と合わせて、要素を丸ごとコンソールに書く)、`nohighlight` か `no-highlight` のクラスを持つ物。3 つとも、中の要素 (太字やリンク) を残す。色付けするコードブロックが要素を含むとき (HTML で書ける) は、文字だけにしてから渡す (`highlightElement` も文字だけを色付けする)。KaTeX には `lazyMath.js` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は前と同じである (コードブロックは AT-ELN-10、数式は AT-ELN-07)。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
   - ビルド: `vite.config.js` は、遅れて読む 4 つのライブラリのスクリプトを、何も書かない `console` の中で動かす (`tools/fastStartup.mjs` の `withSilentConsole`)。mermaid が自分の中に持つ KaTeX・構文解析器・配置のライブラリは、行を止める設定を GRSMD に渡さないため。ライブラリの例外は今までどおり GRSMD に届き、GRSMD は名前だけを書く。開発サーバー (`npm run dev`) はビルドを通らないので、mermaid の中の行だけが残る。
   - `takeEarlyInput()`: 中核が、受け口の預かった入力を受け取る (受け口のリスナーはここで外れる)。
 - `LibraryLoader` (API は 3.2 の表) が、受け口の持つデータの塊の文字を新しい `<script>` に入れて足し、動かす。データの塊を id で探さない (レビューの C1: プレビューは本物の塊より前にあるので、`getElementById` は文書の同じ id の要素を返し、その文字が CSP のハッシュに載った文と同じなら動いた)。データの要素と、足した要素は、動かした後に外す。動いたら `performance.mark("grsmd-ran-<名前>")`。

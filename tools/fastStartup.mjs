@@ -23,7 +23,7 @@ import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libra
 export { DATA_ID_PREFIX };
 
 /**
- * Summary: The on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.js); mermaid's "dompurify" is the core's.
+ * Summary: The constant shall hold the on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.js), where mermaid's "dompurify" is the core's.
  */
 export const LAZY_LIBRARIES = Object.freeze(
   LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js`, sharesDompurify: name === "mermaid" })),
@@ -31,7 +31,7 @@ export const LAZY_LIBRARIES = Object.freeze(
 
 /**
  * Spec: INV-115 (2), 5.22.4.
- * Summary: The data that runs only when first needed, put after the libraries, with its entry (src/js/lazy/NAME.js).
+ * Summary: The constant shall hold the data that runs only when first needed, put after the libraries, with its entry (src/js/lazy/NAME.js).
  */
 export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js` })));
 
@@ -46,7 +46,7 @@ export function withSilentConsole(code) {
   return `((console)=>{${code}\n})(new Proxy({},{get:()=>()=>{}}));`;
 }
 
-/** Summary: The KaTeX fonts come right after this library. */
+/** Summary: The KaTeX fonts shall come right after this library. */
 export const FONTS_AFTER = "katex";
 
 /**
@@ -70,7 +70,7 @@ export function endsAtItsEndTag(text) {
   const lower = text.toLowerCase();
   let escaped = false;
   let double = false;
-  let dashes = 0; // Summary: The count of "-" in a row just before, in an escaped state.
+  let dashes = 0; // Summary: The variable shall count the "-" in a row just before, in an escaped state.
   for (let i = 0; i < lower.length; i++) {
     const c = lower[i];
     if (!escaped) {

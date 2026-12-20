@@ -12,13 +12,13 @@ const OUTER_BLANKS = /^[ \t]+|[ \t]+$/g;
 
 /**
  * Spec: 5.14.13, INV-61, INV-65.
- * Summary: In the table value, row 0 of rows is the header, every row has exactly aligns.length cells (cell text as written, without the spaces and tabs around it), and extras holds per row the cells after the header's count, as written.
+ * Summary: In the table value, row 0 of rows shall be the header, every row has exactly aligns.length cells (cell text as written, without the spaces and tabs around it), and extras holds per row the cells after the header's count, as written.
  * Why: Cells are split at pipes without a backslash in front, as marked does
  * (a pipe inside a code span is a separator too; MarkdownTextOps.splitTableRow).
  */
 export default class MarkdownTable {
   /**
-   * Summary: The result is null when the text is not a GFM table (a header row and a delimiter row with the same number of cells).
+   * Summary: The method shall return null when the text is not a GFM table (a header row and a delimiter row with the same number of cells).
    * @purity pure
    * @param {string} raw
    * @returns {TableData|null}
@@ -72,7 +72,7 @@ export default class MarkdownTable {
   /**
    * Spec: INV-61.
    * Why: The edited text of a table block may have become several blocks, so only the tables are formatted.
-   * Summary: The text is returned unchanged when its tokens do not add up to it.
+   * Summary: The method shall return the text unchanged when its tokens do not add up to it.
    * @purity pure
    * @param {string} text
    * @param {(src: string) => {type: string, raw: string}[]} lexer - block lexer
@@ -86,7 +86,7 @@ export default class MarkdownTable {
 
   /**
    * Spec: INV-65.
-   * Summary: Under the header, the empty row is the first body row.
+   * Summary: When r is the header, the method shall make the empty row the first body row.
    * @purity pure
    * @param {TableData} table
    * @param {number} r
@@ -119,7 +119,7 @@ export default class MarkdownTable {
 
   /**
    * Spec: INV-65.
-   * Summary: The new column has the default alignment.
+   * Summary: The method shall give the new column the default alignment.
    * @purity pure
    * @param {TableData} table
    * @param {number} c
@@ -181,7 +181,7 @@ export default class MarkdownTable {
   // Section: helpers (pure)
 
   /**
-   * Summary: Trailing newlines are kept.
+   * Summary: The method shall keep trailing newlines.
    * @purity pure
    * @param {{type: string, raw: string}} token
    * @returns {string}

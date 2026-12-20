@@ -18,7 +18,7 @@ const HIDDEN_MESSAGE = "<hidden>"; // Spec: INV-109 (4).
 
 /**
  * Spec: INV-109, INV-109 (6), INV-33.
- * Summary: A line holds the step, the result, the error's name and message, the time since the press, whether the save dialog got an id, a startIn and a file type, the browser and the build date, and no path, file name or content (the file type is its extension only).
+ * Summary: A line shall hold the step, the result, the error's name and message, the time since the press, whether the save dialog got an id, a startIn and a file type, the browser and the build date, and no path, file name or content (the file type is its extension only).
  * Why: The log is for finding out why a save did not write (R5), so it goes to the DevTools console only: nothing is shown, sent or stored.
  * Why: A failure to make or write a line is dropped, so the log never changes the save.
  * Why: One trace is one save, so it starts at the press (the permission request or
@@ -39,7 +39,7 @@ export default class SaveTrace {
 
   /**
    * Spec: INV-109 (6).
-   * Summary: MarkdownFileAccess uses it when a trace cannot be made.
+   * Summary: MarkdownFileAccess shall use it when a trace cannot be made.
    * @purity pure
    * @returns {SaveTraceLike}
    */
@@ -64,7 +64,7 @@ export default class SaveTrace {
   }
 
   /**
-   * Summary: The chosen file's name is kept out of the messages from now on.
+   * Summary: The method shall keep the chosen file's name out of the messages from now on.
    * @purity non-pure
    * @param {string|undefined} name
    */
@@ -90,7 +90,7 @@ export default class SaveTrace {
   }
 
   /**
-   * Summary: "granted" is ok, and any other state is a fail with that state.
+   * Summary: The method shall log "granted" as ok and any other state as a fail with that state.
    * @purity non-pure
    * @param {string} state
    */
@@ -119,7 +119,7 @@ export default class SaveTrace {
 }
 
 /**
- * Summary: The result is like "Edg/156.0.4314.58", Safari as "Safari/<Version>", and "unknown" otherwise.
+ * Summary: The function shall return a text like "Edg/156.0.4314.58", "Safari/<Version>" for Safari, and "unknown" otherwise.
  * @purity pure
  * @param {string} userAgent
  * @returns {string}
@@ -136,7 +136,7 @@ export function browserOf(userAgent) {
 
 /**
  * Spec: 1.7.
- * Summary: The result is "unknown" for the dev server before the slot is stamped, and for the tests.
+ * Summary: The function shall return "unknown" for the dev server before the slot is stamped, and for the tests.
  * @purity semi-pure-mutable
  * @param {Document|undefined} doc
  * @returns {string}
@@ -147,7 +147,7 @@ export function buildDateOf(doc) {
 }
 
 /**
- * Summary: The extension is the first one a save dialog's types offer, or that of a file name, and "none" without one.
+ * Summary: The function shall return the first extension a save dialog's types offer, or that of a file name, and "none" without one.
  * @purity pure
  * @param {{accept?: Record<string, string[]>}[]|string} typesOrName
  * @returns {string}
@@ -173,7 +173,7 @@ function errorNameOf(error) {
 
 /**
  * Spec: INV-109 (4).
- * Summary: The message is in ASCII with the file names replaced, a message that still holds a path character ("\", "/" or "~") is not written at all, only HIDDEN_MESSAGE, quotes become apostrophes, other characters are \u escapes, and at most MESSAGE_MAX_CHARS characters are kept.
+ * Summary: The function shall write the message in ASCII (\u escapes for other characters, apostrophes for quotes) with the file names replaced and at most MESSAGE_MAX_CHARS characters kept, or only HIDDEN_MESSAGE when it still holds a path character ("\", "/" or "~").
  * @purity pure
  * @param {unknown} message
  * @param {string[]} names

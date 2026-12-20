@@ -4,7 +4,7 @@ import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.js";
 import { errorNameForLog } from "../textTransforms.js";
 
 /**
- * Summary: The language comes from the extension, or from the whole name for Dockerfile and the like.
+ * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
  * @purity semi-pure-immutable
  * @param {string} fileName
  * @returns {string|null}
@@ -32,7 +32,7 @@ const LINE_CUT = /<span[^>]*>|<\/span>|\n/g;
 
 /**
  * Spec: INV-86.
- * Summary: Each line closes the spans still open at its end and opens again those open at its start, so one line can be shown or written alone.
+ * Summary: The function shall close at each line's end the spans still open and open again those open at its start, so one line can be shown or written alone.
  * @purity pure
  * @param {string} html
  * @returns {{lines: string[], carried: string[]}} carried: the tags open at each line's start
@@ -73,7 +73,7 @@ export function splitHighlightedLines(html) {
  */
 
 /**
- * Summary: UI chrome (fileInfo, keyHint) is managed by UIController, so this class owns the code body only.
+ * Summary: The class shall own the code body only, because UIController manages the UI chrome (fileInfo, keyHint).
  */
 export default class SourceFileRenderer {
   /**
@@ -91,9 +91,9 @@ export default class SourceFileRenderer {
     this._previewEl = previewEl;
     this._hljs = hljs;
     this._loadHljs = loadHljs;
-    this._shown = null; // Summary: { text, file } of the code shown plain while highlight.js is awaited.
-    this._missing = false; // Summary: True when the code was shown plain since the last takeMissingLibraries.
-    this._hljsWaits = 0; // Summary: How many renders and reloads wait for highlight.js now (a count, because they can overlap).
+    this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js is awaited.
+    this._missing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
+    this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
     this._fileHandle = null;
     this._fileName = "";
     this._file = null;
@@ -124,7 +124,7 @@ export default class SourceFileRenderer {
 
   /**
    * Spec: SC-27.
-   * Summary: The file name, size and date stay, and the line count follows.
+   * Summary: The method shall keep the file name, size and date, and let the line count follow.
    * @param {string} text - LF text
    * @returns {CodeViewMeta|null} null when no file is shown
    * @purity non-pure
@@ -153,7 +153,7 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Summary: A toast shows when fileHandle is unavailable: the browser gives none, or this file came without one (release test N5).
+   * Summary: When fileHandle is unavailable (the browser gives none, or this file came without one), the method shall show a toast (release test N5).
    * @param {'light'|'dark'} theme
    * @param {() => boolean} [isCurrent] - as for render
    * @param {(file: File) => Promise<string|null>} [readText] - (file) => Promise of the decoded LF text,
@@ -186,7 +186,7 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Summary: The result is null when there is nothing to color.
+   * Summary: The method shall return null when there is nothing to color.
    * @returns {CodeViewMeta|null}
    * @purity non-pure
    */
@@ -214,7 +214,7 @@ export default class SourceFileRenderer {
 
   /**
    * Spec: INV-86.
-   * Summary: The result is null when highlight.js is not there (yet) or has no such language.
+   * Summary: The method shall return null when highlight.js is not there (yet) or has no such language.
    * @param {string} text
    * @param {string|null} language - a highlight.js language id
    * @returns {string|null}
@@ -264,7 +264,7 @@ export default class SourceFileRenderer {
   // Section: private helpers
 
   /**
-   * Summary: The theme is kept when it is null (recolor).
+   * Summary: When theme is null (recolor), the method shall keep the theme.
    * @param {string} text
    * @param {File} file
    * @param {'light'|'dark'|null} theme
@@ -300,13 +300,13 @@ export default class SourceFileRenderer {
     const body = this._previewEl.querySelector("#codeViewBody");
     if (!body) return;
     // Spec: 5.21.1.
-    // Summary: A U+FEFF at the start of the text is not marked.
+    // Summary: The method shall leave a U+FEFF at the start of the text unmarked.
     const textStart = text.charCodeAt(0) === 0xfeff ? firstTextNode(body) : null;
     markHiddenChars(body, { textStart });
   }
 
   /**
-   * Summary: Past config.codeView.highlightWaitMs (or when highlight.js cannot load) the code is shown plain and colored when it comes (recolor).
+   * Summary: Past config.codeView.highlightWaitMs (or when highlight.js cannot load), the view shall show the code plain and color it when highlight.js comes (recolor).
    * @purity non-pure
    */
   async _hljsReady() {

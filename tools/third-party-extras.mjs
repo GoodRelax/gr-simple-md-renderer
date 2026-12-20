@@ -16,8 +16,8 @@
 
 /**
  * Spec: INV-75, INV-115 (4).
- * Summary: `published` is package.json's license field as it must be for the override to apply (null when the package has none), so an upstream license change fails the build.
- * Summary: Without `texts` the package's own license files are used, `addTexts` are appended, and `prefaceTexts` (plain strings) go before the license texts.
+ * Summary: `published` shall be package.json's license field as it must be for the override to apply (null when the package has none), so an upstream license change fails the build.
+ * Summary: Without `texts` the build shall use the package's own license files, while `addTexts` are appended, and `prefaceTexts` (plain strings) go before the license texts.
  */
 export const PACKAGE_OVERRIDES = {
   dompurify: {
@@ -67,7 +67,7 @@ export const PACKAGE_OVERRIDES = {
   },
 };
 
-/** Summary: Code that the bundler adds to the page (virtual modules). */
+/** Summary: The list shall hold the code that the bundler adds to the page (virtual modules). */
 export const BUILD_HELPERS = [
   { id: "\0rolldown/runtime.js", package: "rolldown" },
   { id: "\0vite/modulepreload-polyfill.js", package: "vite" },
@@ -75,17 +75,17 @@ export const BUILD_HELPERS = [
 ];
 
 const CYTOSCAPE = "cytoscape/dist/cytoscape.esm.mjs";
-// Summary: The MIT permission and disclaimer, for notices in code that name the copyright holder and "MIT" but do not carry the text.
+// Summary: The constant shall hold the MIT permission and disclaimer, for notices in code that name the copyright holder and "MIT" but do not carry the text.
 const MIT_TERMS = { file: "katex/LICENSE", from: "Permission is hereby granted" };
 const PARSER = "@mermaid-js/parser";
-// Summary: Babel's class and destructuring helpers, as they appear in each dist.
+// Summary: The constants shall hold a text of Babel's class and destructuring helpers, as they appear in each dist.
 const BABEL_CLASS = "Cannot call a class as a function";
 const BABEL_DESTRUCTURE = "Invalid attempt to destructure non-iterable";
 
 /**
- * Summary: Third-party code inside a bundled package's dist, each entry with its places (`in`: one per host package) and the marks that show it there.
- * Summary: The marks are paths / requires / legal (marksOf in tools/notices.mjs), contains (a text in the host's bundled files) and declared (a dependency the host declares that is not a module, because its dist carries it).
- * Summary: For code found through pnpm path comments, `versions` must be the version(s) they name, and an entry leaves `versions` out when the version is not known.
+ * Summary: The list shall hold the third-party code inside a bundled package's dist, each entry with its places (`in`: one per host package) and the marks that show it there.
+ * Summary: The marks shall be paths / requires / legal (marksOf in tools/notices.mjs), contains (a text in the host's bundled files) and declared (a dependency the host declares that is not a module, because its dist carries it).
+ * Summary: For code found through pnpm path comments, `versions` shall be the version(s) they name, and an entry leaves `versions` out when the version is not known.
  */
 export const EMBEDDED = [
   // Why: @mermaid-js/parser bundles its devDependencies with esbuild, so they are listed as embedded.
@@ -269,7 +269,7 @@ export const EMBEDDED = [
   },
 ];
 
-/** Summary: Marks that are not third-party code, each with the reason. */
+/** Summary: The list shall hold the marks that are not third-party code, each with the reason. */
 export const IGNORED_MARKS = [
   { host: "marked", legal: ["marked v"], why: "marked's own header (its LICENSE is included)" },
   { host: "mermaid", legal: ["Check if previously processed", "Wait for document loaded"], why: "code comments in /*! form, not notices" },
@@ -287,7 +287,7 @@ export const IGNORED_MARKS = [
 ];
 
 /**
- * Summary: Dependencies that a bundled package declares but that are not modules of the bundle and are not inside its dist either, each with the reason.
+ * Summary: The list shall hold the dependencies that a bundled package declares but that are not modules of the bundle and are not inside its dist either, each with the reason.
  */
 export const IGNORED_DEPENDENCIES = [
   { host: "mermaid", dependency: "@types/d3", why: "type definitions only" },
@@ -304,7 +304,7 @@ export const IGNORED_DEPENDENCIES = [
 ];
 
 /**
- * Summary: What each prebuilt dist in the bundle holds besides its own code, by package@version, as read by a person (2026-10-25): the names of its EMBEDDED entries, or [] for none.
+ * Summary: The record shall hold what each prebuilt dist in the bundle holds besides its own code, by package@version, as read by a person (2026-10-25): the names of its EMBEDDED entries, or [] for none.
  * Why: A new version needs a new record, so each update of such a package means reading its dist again.
  */
 export const DIST_RECORDS = {
@@ -362,6 +362,6 @@ export const DIST_RECORDS = {
 };
 
 /**
- * Summary: The SIL Open Font License 1.1 text for the KaTeX fonts: the license part of a font package's LICENSE (nothing of that font is bundled).
+ * Summary: The source shall give the SIL Open Font License 1.1 text for the KaTeX fonts: the license part of a font package's LICENSE (nothing of that font is bundled).
  */
 export const OFL_TEXT = { saved: "fontsource-inter-5.3.0/LICENSE", from: "SIL OPEN FONT LICENSE Version 1.1" };

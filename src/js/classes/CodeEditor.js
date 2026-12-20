@@ -22,9 +22,9 @@ const BLOCK_CLASS = "code-edit-block";
 // Spec: INV-86 (c).
 // Why: The textarea's own mark is transparent with its text, so the layer carries the CSS highlight of the IME composition's text.
 const COMPOSING_HIGHLIGHT = "grsmd-code-composing";
-// Summary: The class of a highlight.js sub-language's span (xml's <script> / <style>) is "language-<id>".
+// Summary: The class of a highlight.js sub-language's span (xml's <script> / <style>) shall be "language-<id>".
 const LANGUAGE_PREFIX = "language-";
-// Summary: GROW_PX is the room added past the text, in px, when the textarea had to scroll itself.
+// Summary: When the textarea had to scroll itself, the editor shall add GROW_PX of room past the text.
 const GROW_PX = 64;
 // Why: A long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none), so the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too.
 const CHAR_SAMPLE_CLASS = "code-edit-char-sample";
@@ -153,12 +153,12 @@ function gutterText(count) {
 
 /**
  * Spec: SC-27, INV-85, INV-86, INV-87, INV-88, INV-92.
- * Summary: The class is the editing surface of the code view: the whole file in one textarea laid over a highlighted layer, with line numbers, no wrapping and no scroll of its own (the page scrolls as in the view).
+ * Summary: The class shall be the editing surface of the code view: the whole file in one textarea laid over a highlighted layer, with line numbers, no wrapping and no scroll of its own (the page scrolls as in the view).
  * Why: The layer holds blocks of lines (CONFIG.codeEdit.layerBlockLines a block), because one element a line costs WebKit too much.
- * Why: A key makes again the lines it touched while the layer stays shown over the transparent text of the textarea, so the text typed is colored at once (BI-26).
+ * Why: A key makes again the lines it touched while the layer stays shown under the textarea, whose text is transparent, so the text typed is colored at once (BI-26).
  * Why: Each line is colored alone, so inside a comment or a string of several lines it takes that scope's color, and inside another span open at its start (a sub-language of an HTML file, parameters over several lines) it is colored in that span's language and wrapped in the span.
  * Why: In lines longer than CONFIG.codeEdit.typedColorMaxChars a key runs no highlight.js, so an edit writes its characters, line feeds too, into the lines' colored text and the pause colors them.
- * Summary: In the port CodeEditorHost (CodeEditController), highlight gives highlight.js HTML in a language (the file's by default) or null when not colored, canFold tells whether the fold keys are taken (JSON), and onTextSettled comes when typing stopped for CONFIG.codeEdit.highlightPauseMs (the pause).
+ * Summary: In the port CodeEditorHost (CodeEditController), highlight shall give highlight.js HTML in a language (the file's by default) or null when not colored, canFold whether the fold keys are taken (JSON), and onTextSettled comes when typing stopped for CONFIG.codeEdit.highlightPauseMs (the pause).
  */
 export default class CodeEditor {
   /**
@@ -173,34 +173,34 @@ export default class CodeEditor {
     this._host = host;
     this._isApple = isApple;
     /** @type {HTMLDivElement|null} */
-    this._root = null; // Summary: #codeEditBody while editing.
+    this._root = null; // Summary: The field shall hold #codeEditBody while editing.
     /** @type {HTMLDivElement|null} */
     this._gutter = null;
     /** @type {HTMLDivElement|null} */
     this._stack = null;
     /** @type {HTMLElement|null} */
-    this._code = null; // Summary: The layer's <code>.
+    this._code = null; // Summary: The field shall hold the layer's <code>.
     /** @type {HTMLTextAreaElement|null} */
     this._input = null;
     /** @type {import("./CodeEditHistory.js").default|null} */
     this._history = null;
     this._unit = CONFIG.codeEdit.defaultIndent;
-    this._lineCount = 0; // Summary: The lines the gutter shows; 0: not written yet.
+    this._lineCount = 0; // Summary: The field shall hold the count of the lines the gutter shows, or 0 when not written yet.
     this._plain = false;
-    this._typing = false; // Summary: Edited since the layer was written whole: its offsets wait for the pause.
-    this._hidden = false; // Summary: The layer could not follow an edit: hidden until the pause (TYPING_CLASS).
-    this._shown = ""; // Summary: The text the layer holds (colored), line by line.
+    this._typing = false; // Summary: The field shall be true when the text was edited since the layer was written whole, so its offsets wait for the pause.
+    this._hidden = false; // Summary: The field shall be true when the layer could not follow an edit and is hidden until the pause (TYPING_CLASS).
+    this._shown = ""; // Summary: The field shall hold the text the layer holds (colored), line by line.
     /** @type {(string|null)[]} */
-    this._lines = []; // Summary: The HTML of each line of the layer (its spans closed), or null when _writeInText wrote the line and it was not taken back yet.
+    this._lines = []; // Summary: The field shall hold the HTML of each line of the layer (its spans closed), or null when _writeInText wrote the line and it was not taken back yet.
     /** @type {string[]} */
-    this._carried = []; // Summary: A line of the layer: the highlight.js tags open at its start.
+    this._carried = []; // Summary: The field shall hold for each line of the layer the highlight.js tags open at its start.
     /** @type {{el: Element, count: number}[]} */
-    this._blocks = []; // Summary: The layer's blocks in order: {el, count} (count: its lines).
-    this._composing = null; // Summary: {start, end}: the IME composition's text, marked on the layer.
-    this._extraLines = 0; // Summary: Lines added since the layer was written.
-    this._before = null; // Summary: The selection at the last beforeinput: where a typing step begins.
-    this._colors = null; // Summary: null when not editing, or when the browser has no CSS highlights (INV-86 (e)).
-    this._hasWidthError = null; // Summary: Whether the browser's character widths add up with an error (INV-86 (e)), or null when not read yet.
+    this._blocks = []; // Summary: The field shall hold the layer's blocks in order as {el, count}, where count is the number of their lines.
+    this._composing = null; // Summary: The field shall hold the place of the IME composition's text that is marked on the layer, as {start, end}.
+    this._extraLines = 0; // Summary: The field shall hold the count of the lines added since the layer was written.
+    this._before = null; // Summary: The field shall hold the selection at the last beforeinput, where a typing step begins.
+    this._colors = null; // Summary: The field shall be null when not editing, or when the browser has no CSS highlights (INV-86 (e)).
+    this._hasWidthError = null; // Summary: The field shall hold whether the browser's character widths add up with an error (INV-86 (e)), or null when not read yet.
     this._settleTimer = 0;
     this._onBeforePrint = () => this._fillLayerForPrint();
     this._onAfterPrint = () => this._restoreLayerAfterPrint();
@@ -225,7 +225,7 @@ export default class CodeEditor {
 
   /**
    * Spec: INV-86 (2).
-   * Summary: true while editing a text the start or the last pause found over CONFIG.codeEdit.highlightMaxChars (no colors).
+   * Summary: The property shall be true while editing a text the start or the last pause found over CONFIG.codeEdit.highlightMaxChars (no colors).
    * @purity semi-pure-mutable
    * @returns {boolean}
    */
@@ -351,7 +351,7 @@ export default class CodeEditor {
   /**
    * Spec: INV-88.
    * Summary: The method shall apply a whole operation (a fold, a replace, a replace of all) as one undo step (NE-18).
-   * Summary: Only the part that changed is written into the textarea (N1).
+   * Summary: The method shall write only the part that changed into the textarea (N1).
    * @purity non-pure
    * @param {string} text
    * @param {number} selStart
@@ -433,7 +433,7 @@ export default class CodeEditor {
   // Section: internals
 
   /**
-   * Summary: The DOM of the editor is #codeEditBody > .code-edit-gutter + .code-edit-stack > (pre.code-edit-layer > code > span.code-edit-block*) + textarea.
+   * Summary: The DOM of the editor shall be #codeEditBody > .code-edit-gutter + .code-edit-stack > (pre.code-edit-layer > code > span.code-edit-block*) + textarea.
    * @purity non-pure
    */
   _build() {

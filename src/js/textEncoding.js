@@ -1,7 +1,7 @@
 // Why: Shift_JIS and EUC-JP are written through a reverse table built from the
 // browser's own TextDecoder, so no table is bundled (NE-24).
 
-/** Summary: The encodings a file can be read and saved in, as WHATWG labels. */
+/** Summary: The constant shall hold the encodings a file can be read and saved in, as WHATWG labels. */
 export const TEXT_ENCODINGS = ["utf-8", "shift_jis", "euc-jp", "utf-16le", "utf-16be"];
 
 const BOMS = {
@@ -67,9 +67,7 @@ function halfWidthKanaCount(text) {
 }
 
 /**
- * Summary: Bytes with no BOM that are not valid UTF-8 get a guess (NE-15): strict Shift_JIS or strict EUC-JP,
- * the one with fewer half-width katakana when both decode (ties: Shift_JIS), and Shift_JIS decoded
- * non-strictly (replacement chars) when neither does.
+ * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and Shift_JIS decoded non-strictly (replacement chars) when neither does.
  * Summary: The function shall set valid to true only for UTF-8 (with or without BOM) that decoded without error.
  * @purity pure
  * @param {Uint8Array} bytes
@@ -106,7 +104,7 @@ export function decodeAs(bytes, encoding) {
 
 // Section: Reverse tables (Shift_JIS, EUC-JP)
 
-// Summary: Each table is filled once per encoding on the first save in it, mapping a code point to its bytes (one byte as its value, two bytes as (lead << 8) | trail).
+// Summary: Each table shall be filled once per encoding on the first save in it, mapping a code point to its bytes (one byte as its value, two bytes as (lead << 8) | trail).
 const reverseTables = new Map();
 
 /**
@@ -264,8 +262,8 @@ function encodeUtf16(text, littleEndian, bom) {
 }
 
 /**
- * Summary: text is final (line endings applied), and bom counts for utf-8 and utf-16* only.
- * Summary: When a line holds a character the encoding cannot write, bytes is empty (the caller does not save) and unencodableLines lists those lines, 1-based, as in the LF text.
+ * Summary: text shall be final (line endings applied), and bom counts for utf-8 and utf-16* only.
+ * Summary: When a line holds a character the encoding cannot write, the function shall return empty bytes (the caller does not save) and list those lines in unencodableLines, 1-based, as in the LF text.
  * Why: The reverse table of Shift_JIS / EUC-JP is built once and kept in the module; the result depends on the arguments only.
  * @purity semi-pure-immutable
  * @param {string} text
@@ -294,7 +292,7 @@ export function encodeText(text, encoding, bom) {
 // Section: Line endings
 
 /**
- * Summary: A CRLF counts once, as crlf.
+ * Summary: The function shall count a CRLF once, as crlf.
  * @purity pure
  * @param {string} text
  * @returns {{crlf: number, lf: number, cr: number}}
@@ -358,7 +356,7 @@ function majorityEnding(endings) {
 
 /**
  * Summary: In mode "keep", the function shall give lines equal to the original from the start and from the end (not overlapping) the ending they had, and every other line break the majority ending of original.endings.
- * Summary: Any other mode turns every LF into that ending, and the text ends with a line ending only if lfText ends with "\n".
+ * Summary: In any other mode, the function shall turn every LF into that ending, and end the text with a line ending only if lfText ends with "\n".
  * @purity pure
  * @param {string} lfText
  * @param {"\r\n"|"\n"|"\r"|"keep"} mode

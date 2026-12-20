@@ -1,4 +1,4 @@
-// Spec: AT.1, AT-STA-24.
+// Spec: AT-STA-24.
 // Why: The test spec (AT.1) makes each test ID name one entry of its catalogue, so no two tests may start their names with the same ID; this tool lists the IDs of the test names and the IDs that two or more tests share.
 //
 //   node tools/testIds.mjs            print the count of the IDs and each ID that two or more tests share, with the places

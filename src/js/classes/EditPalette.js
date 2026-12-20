@@ -112,7 +112,7 @@ const ICONS = {
 };
 
 // Spec: 5.15.1, 11-f.
-// Summary: A popover of more rows (Text format: the formats, then the math) has rows instead of items.
+// Summary: A popover of more rows (Text format: the formats, then the math) shall have rows instead of items.
 /** @type {Record<string, PopoverDef>} */
 const POPOVERS = {
   mermaid: {
@@ -164,7 +164,7 @@ const POPOVERS = {
 
 /**
  * Spec: 5.15.1.
- * Summary: mod is the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms).
+ * Summary: mod shall be the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms).
  * @purity semi-pure-immutable
  * @param {string} mod
  * @returns {Array<Array<PaletteItem|"grip">>}
@@ -215,7 +215,7 @@ const gesture = (...cells) => row(GESTURE_STATES, cells);
 
 /**
  * Spec: 11-d.
- * Summary: The cell "[*]" ends the gesture handling (hidden).
+ * Summary: The cell "[*]" shall end the gesture handling (hidden).
  * @type {PaletteStateMachine}
  */
 export const paletteGestureStateMachine = Object.freeze({
@@ -379,8 +379,8 @@ function createButton(id, label, iconHtml) {
 /**
  * Spec: 5.15, 11-d, 11-f, INV-53.
  * Why: The elements are known by reference only, never looked up by id, because the user's HTML in the preview can hold the same id.
- * Summary: runCommand() gets an arg only for insertMermaid (a CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none) and alignColumn (left / center / right / none).
- * Summary: onPopoverOpened(key) comes once a popover (format / mermaid / table) is open, so that the host can set its button states.
+ * Summary: runCommand() shall get an arg only for insertMermaid (a CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none) and alignColumn (left / center / right / none).
+ * Summary: When a popover (format / mermaid / table) is open, the palette shall call onPopoverOpened(key), so that the host can set its button states.
  */
 export default class EditPalette {
   /**
@@ -401,7 +401,7 @@ export default class EditPalette {
     /** @type {Map<HTMLElement, PaletteButtonInfo>} */
     this._buttons = new Map();
     /** @type {Record<string, HTMLElement>} */
-    this._openers = {}; // Summary: Popover key -> its opener button.
+    this._openers = {}; // Summary: The field shall hold the opener button of each popover key.
     /** @type {Record<string, HTMLElement>} */
     this._popovers = {};
 
@@ -527,7 +527,7 @@ export default class EditPalette {
 
   /**
    * Spec: 5.15.5, 11-f.
-   * Summary: A missing key is false, and alignment marks the pressed alignment button (aria-pressed).
+   * Summary: The method shall read a missing key as false, and mark the pressed alignment button for alignment (aria-pressed).
    * @purity non-pure
    * @param {{bold?: boolean, italic?: boolean, format?: boolean, textColor?: boolean,
    *   linkPaste?: boolean, linkRemove?: boolean, insertTable?: boolean,
@@ -578,7 +578,7 @@ export default class EditPalette {
   /**
    * Spec: INV-85 (4).
    * Why: Owner ruling NE-2 decided the buttons of the code editor's palette.
-   * Summary: An open popover closes when the mode changes.
+   * Summary: When the mode changes, the method shall close an open popover.
    * @purity non-pure
    * @param {"markdown"|"code"} mode
    */
@@ -602,7 +602,7 @@ export default class EditPalette {
   }
 
   /**
-   * Summary: The button is made once and put in the palette by setMode("code") (NE-2).
+   * Summary: The method shall make the button once, for setMode("code") to put in the palette (NE-2).
    * @purity non-pure
    * @param {{id: string, command: string, label: string, icon: string, stateKey: string|null}} item
    * @returns {HTMLButtonElement}
@@ -634,7 +634,7 @@ export default class EditPalette {
 
   /**
    * Spec: 11-d.
-   * Summary: A "-" cell changes nothing.
+   * Summary: A "-" cell shall change nothing.
    * @purity non-pure
    * @param {string} event
    * @param {PaletteGestureInput} [input]
@@ -653,7 +653,7 @@ export default class EditPalette {
 
   /**
    * Spec: 11-f.
-   * Summary: A "-" cell changes nothing.
+   * Summary: A "-" cell shall change nothing.
    * @purity non-pure
    * @param {string} event
    * @param {{command?: string, arg?: string}} [input] - the popover item (popoverItemRun)

@@ -24,7 +24,7 @@ export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
 export const RELEASE_BRANCH = "main";
 export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"];
-/** Summary: What to run when the tool stopped after writing (it never undoes files itself). */
+/** Summary: The text shall say what to run when the tool stopped after writing (it never undoes files itself). */
 export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(" ")}  (then run the tool again)`;
 
 /**

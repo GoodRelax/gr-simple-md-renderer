@@ -1,4 +1,4 @@
-// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-10.
+// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-10, AT-CMT-11, AT-CMT-12.
 // Why: Other teams copy this core, so it imports nothing and takes an ESTree AST with acorn-style start and end offsets.
 
 // Section: items and rule IDs
@@ -11,7 +11,9 @@ export const COMMENT_ITEMS = [
   { key: "kind", rule: "R3 Comments (Kinds)" },
   { key: "english", rule: "R3 Comments (Kinds)" },
   { key: "spec-id", rule: "R3 Comments (Spec)" },
+  { key: "spec-text", rule: "R3 Comments (Spec)" },
   { key: "summary", rule: "R3 Comments (Summary)" },
+  { key: "summary-form", rule: "R3 Comments (Summary)" },
   { key: "temporary", rule: "R3 Comments (Temporary)" },
   { key: "open-item", rule: "R3 Comments (Unimplemented and Provisional)" },
   { key: "closed-open-item", rule: "R3 Comments (Unimplemented and Provisional)" },
@@ -30,6 +32,8 @@ const TOOL_DIRECTIVES = [/^@vitest-environment(?![\w-])/];
 // Why: The 5.2 reading of R3 Comments (Spec) names these prefixes; other hyphenated words such as UTF-8 are no spec IDs.
 const ID_TOKEN = /\b(?:INV|CON|SC|FS|OS|AT|PRT)(?:-[A-Za-z0-9]+)+(?![\w-])/g;
 const SECTION_TOKEN = /(?<![\w.-])(?:\d+(?:\.\d+)+|\d+-[a-z])(?![\w-])/g;
+// Why: A clause mark names a part of the cited item, such as (2), (a), (iii), (b-1) or (step 6).
+const CLAUSE_MARK = /\((?:\d{1,2}|[a-z]{1,3}|[a-z]-\d{1,2}|step \d{1,2})\)/g;
 const SECTION_LINE = /^(?:#{1,6}\s+|\*\*)(\d+(?:\.\d+)*|\d+-[a-z])(?![\w.-])/;
 const AT_FAMILY_ROW = /^\|\s*(AT-[A-Z0-9-]+?)\s*\|/;
 const AT_ID = /^(AT(?:-[A-Z][A-Z0-9]*)+)-\d+[a-z]?$/;
@@ -99,16 +103,49 @@ export function segmentsOf(lines) {
 }
 
 /**
+ * Summary: The function shall return the sentences of a text, with each code span and quoted text made "x".
+ * @param {string} text
+ * @returns {string[]}
+ */
+function sentencesOf(text) {
+  const plain = text
+    .replace(/`[^`]*`/g, "x")
+    .replace(/"[^"\n]*"/g, "x")
+    .replace(/\b(?:e\.g|i\.e|etc|vs|cf)\./gi, "x");
+  return plain.split(/[.!?]+(?=\s|$)/).map((part) => part.trim()).filter((part) => /[A-Za-z0-9]/.test(part));
+}
+
+/**
  * Spec: 5.16.3.
  * @param {string} text
  * @returns {number}
  */
 export function countSentences(text) {
-  const plain = text
-    .replace(/`[^`]*`/g, "x")
-    .replace(/"[^"\n]*"/g, "x")
-    .replace(/\b(?:e\.g|i\.e|etc|vs|cf)\./gi, "x");
-  return plain.split(/[.!?]+(?=\s|$)/).filter((part) => /[A-Za-z0-9]/.test(part)).length;
+  return sentencesOf(text).length;
+}
+
+/**
+ * Spec: 5.16.3.
+ * Summary: The function shall return the sentences of a Summary that are not in an EARS form, which has a subject, exactly one "shall" and a verb after it, and "then" after an "If" at the start.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function nonEarsSentences(text) {
+  return sentencesOf(text).filter((sentence) => {
+    const halves = sentence.split(/\bshall\b/);
+    if (halves.length !== 2 || !/[\w)\]}]/.test(halves[0]) || !/^\s+(?:not\s+)?(?:only\s+|never\s+)?[a-z]/.test(halves[1])) return true;
+    return /^If\b/.test(sentence) && !/\bthen\b/.test(halves[0]);
+  });
+}
+
+/**
+ * Spec: 5.16.3.
+ * Summary: The function shall return what a Spec segment holds besides spec IDs, section numbers, their clause marks and the words that join them.
+ * @param {string} text
+ * @returns {string}
+ */
+export function textBesideIds(text) {
+  return text.replace(ID_TOKEN, " ").replace(SECTION_TOKEN, " ").replace(CLAUSE_MARK, " ").replace(/\b(?:and|to)\b/g, " ").replace(/[\s,.;]+/g, " ").trim();
 }
 
 // Section: spec IDs
@@ -181,7 +218,7 @@ export function judgeOpenItemMark(text, known) {
 // Section: judging one comment
 
 /**
- * Summary: The function shall return one violation per failed item (kind, english, spec-id, summary, temporary, open-item, closed-open-item) of one comment.
+ * Summary: The function shall return one violation per failed item (kind, english, spec-id, spec-text, summary, summary-form, temporary, open-item, closed-open-item) of one comment.
  * @param {string} text the comment source
  * @param {ReturnType<typeof collectSpecIds>} known from collectSpecIds
  * @returns {{item: string, reason: string}[]}
@@ -198,12 +235,18 @@ export function judgeComment(text, known) {
   const missing = specs.flatMap((segment) => citedIds(segment.text).filter((id) => !specIdExists(id, known)));
   if (specs.some((segment) => citedIds(segment.text).length === 0)) out.push({ item: "spec-id", reason: "Spec cites no ID" });
   else if (missing.length > 0) out.push({ item: "spec-id", reason: `unknown ID: ${missing.join(", ")}` });
+  const beside = specs.map((segment) => textBesideIds(segment.text)).find((rest) => rest !== "");
+  const inside = segments.find((segment) => segment.kind !== "Spec" && /\bSpec:\s/.test(sentencesOf(segment.text).join(". ")));
+  if (beside !== undefined) out.push({ item: "spec-text", reason: `Spec holds more than IDs: "${beside.slice(0, 40)}"` });
+  else if (inside) out.push({ item: "spec-text", reason: `Spec: inside a ${inside.kind}` });
   const hasTemporary = segments.some((segment) => segment.kind === "Temporary");
   for (const segment of segments.filter((s) => s.kind === "Summary")) {
     const sentences = countSentences(segment.text);
     if (sentences > 3) out.push({ item: "summary", reason: `Summary has ${sentences} sentences` });
     else if (sentences >= 2 && !hasTemporary) out.push({ item: "summary", reason: `Summary has ${sentences} sentences and no Temporary` });
   }
+  const wrongForm = segments.filter((s) => s.kind === "Summary").flatMap((segment) => nonEarsSentences(segment.text));
+  if (wrongForm.length > 0) out.push({ item: "summary-form", reason: `Summary is not in an EARS form: "${wrongForm[0].slice(0, 40)}"` });
   if (segments.some((segment) => segment.kind === "Temporary" && !/\bUntil:\s*\S/.test(segment.text))) {
     out.push({ item: "temporary", reason: "Temporary has no Until:" });
   }

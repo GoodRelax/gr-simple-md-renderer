@@ -1,6 +1,6 @@
 /**
  * Spec: INV-55.
- * Summary: The value tells where the document is saved, and its fileHandle is an opaque reference that Entities never use.
+ * Summary: The value shall tell where the document is saved, with a fileHandle that is an opaque reference Entities never use.
  */
 export default class DocumentLocation {
   /**

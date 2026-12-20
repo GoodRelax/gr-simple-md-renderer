@@ -20,7 +20,7 @@ import { errorNameForLog } from "../textTransforms.js";
 /** @typedef {{onModelChanged: (change: BlockChange) => void, onBlockSplitFailed: () => void, onCodeViewRecolored?: (metadata: CodeViewMeta) => void}} ModelChangedPort */
 
 // Spec: PRT-U25, 5.14.3.
-// Summary: The measure runs from the start of a commit to the DOM swap of its partial render, only the last one is kept, and nothing leaves the page.
+// Summary: The measure shall run from the start of a commit to the DOM swap of its partial render, with only the last one kept and nothing leaving the page.
 const COMMIT_MARK = "grsmd-commit-start";
 const COMMIT_MEASURE = "grsmd-commit";
 
@@ -63,8 +63,8 @@ function measureCommit() {
  * Spec: 5.14.3, INV-47.
  * Summary: The class shall coordinate the full rendering pipeline and own all renderer instances, the view state, the scroll manager and the block model of the Markdown document.
  * Why: UIController owns the UI chrome and the DOM classList changes, so this class does not touch them.
- * Summary: A commit, insert, undo or redo updates the model synchronously inside the caller's event handler and tells the ModelChangedPort, and only the DOM work goes into one serial render queue.
- * Summary: Each render goes from the last rendered model to the model current at that time, and a new document (or none) starts a new generation, so renders and anchors queued for an older generation are dropped.
+ * Summary: On a commit, insert, undo or redo, the class shall update the model synchronously inside the caller's event handler and tell the ModelChangedPort, and put only the DOM work into one serial render queue.
+ * Summary: Each render shall go from the last rendered model to the model current at that time, and a new document (or none) starts a new generation, so renders and anchors queued for an older generation are dropped.
  */
 export default class RendererOrchestrator {
   /**
@@ -102,21 +102,21 @@ export default class RendererOrchestrator {
     /** @type {MarkdownBlockModel|null} */
     this._renderedModel = null;
     /** @type {MarkdownBlockModel[]} */
-    this._undoModels = []; // Summary: Undo record: the models before each unit, oldest first (INV-48).
+    this._undoModels = []; // Summary: The field shall hold the undo record, the models before each unit, oldest first (INV-48).
     /** @type {MarkdownBlockModel[]} */
-    this._redoModels = []; // Summary: Redo record: the models an undo left, oldest first.
+    this._redoModels = []; // Summary: The field shall hold the redo record, the models an undo left, oldest first.
     /** @type {Promise<unknown>} */
     this._renderQueue = Promise.resolve();
-    this._generation = 0; // Summary: Bumped when the document is rebuilt or dropped.
+    this._generation = 0; // Summary: The field shall hold a number that goes up when the document is rebuilt or dropped.
     /** @type {PendingAnchor|null} */
-    this._pendingAnchor = null; // Summary: { scroll, blockId } of the latest request.
+    this._pendingAnchor = null; // Summary: The field shall hold the { scroll, blockId } of the latest request.
     /** @type {PendingAnchor|null} */
-    this._renderingAnchor = null; // Summary: The anchor of the partial render in progress.
-    this._nextBlockId = 1; // Summary: App-wide block id counter, never goes back.
+    this._renderingAnchor = null; // Summary: The field shall hold the anchor of the partial render in progress.
+    this._nextBlockId = 1; // Summary: The field shall hold the app-wide block id counter, which never goes back.
     /** @type {ModelChangedPort|null} */
     this._modelChangedListener = null;
     /** @type {number|null} */
-    this._heldBlockId = null; // Summary: The block with an open editor, whose wrapper is kept (Q-d1), or null.
+    this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
     /** @type {(src: string) => import("marked").TokensList} */
     this._lexer = (src) => this.markdownRenderer.lex(src);
@@ -238,7 +238,7 @@ export default class RendererOrchestrator {
    * Spec: 11-g.
    * Summary: The method shall run the PlantUML step of a render (plantUmlStepReached): held while the page is loading (in answering a "consent" step too), run when it is settled.
    * Why: Without a loader the renderers have their libraries and the page counts as settled.
-   * Summary: keepRender names the diagrams that wait for [Render] and keep waiting for it.
+   * Summary: keepRender shall name the diagrams that wait for [Render] and keep waiting for it.
    * @param {string} theme
    * @param {ParentNode|ParentNode[]} root
    * @param {"consent"|"placeholder"} mode
@@ -268,7 +268,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Summary: The step is "full" or "partial" inside a render (which puts the view back by itself), and "loaded" from the render queue.
+   * Summary: The step shall be "full" or "partial" inside a render (which puts the view back by itself), and "loaded" from the render queue.
    * @param {string} name
    * @param {"full"|"partial"|"loaded"} step
    * @returns {Promise<boolean>} true when blocks were replaced (the math)
@@ -376,9 +376,10 @@ export default class RendererOrchestrator {
   }
 
   /**
+   * Spec: INV-110 (1)(5).
    * @param {string} text - markdown body
    * @param {string} theme - 'light' | 'dark'
-   * @param {{isReload?: boolean}} [options] - Spec: INV-110 (1)(5). isReload: [Reload] read the text again
+   * @param {{isReload?: boolean}} [options] - isReload: [Reload] read the text again
    * @purity non-pure
    */
   async loadMarkdown(text, theme, { isReload = false } = {}) {
@@ -403,7 +404,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-43.
-   * Summary: A new document from another source asks again before contacting the image hosts it names, while a reload and theme switches keep the consent.
+   * Summary: For a new document from another source, the method shall make GRSMD ask again before contacting the image hosts it names, while a reload and theme switches keep the consent.
    * @purity non-pure
    */
   resetExternalImageConsent() {
@@ -496,7 +497,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 5.8.
-   * Summary: UIController calls this facade when it renders the #editor text into the same document.
+   * Summary: UIController shall call this facade when it renders the #editor text into the same document.
    * @param {'light'|'dark'} theme
    * @purity non-pure
    */
@@ -648,7 +649,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-42, INV-62, 11-c.
    * Summary: The method shall return the change a table block's new text would make, on base (the current model by default; a table operation after a cell commit plans on the cell commit's model), or null without a model.
-   * Summary: Nothing is applied here (guard canKeepTableId), replaceTableBlock() applies the change as it is, and keptId tells that the table keeps its id.
+   * Summary: The method shall apply nothing (guard canKeepTableId), so that replaceTableBlock() applies the change as it is, with keptId telling that the table keeps its id.
    * @purity semi-pure-mutable
    * @param {number} blockId
    * @param {string} newRaw
@@ -663,7 +664,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-46, INV-47, INV-48, INV-51.
    * Summary: The method shall apply a planned table change (commitBlock for a table edited by cell or by a table operation) as one undoable unit, synchronously, and a plan made on another model than the current one changes nothing.
-   * Summary: While the table is held, the queued partial render keeps its DOM (writeHeldInterior writes inside it).
+   * Summary: While the table is held, the queued partial render shall keep its DOM (writeHeldInterior writes inside it).
    * Why: No scroll anchor is taken, because only the held table's inside changes so nothing above it moves, and reading the layout of a big table here costs a layout of it; an anchor still pending from an earlier commit stays.
    * @purity non-pure
    * @param {number} blockId - the table block
@@ -740,7 +741,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-48, INV-52, INV-46.
    * Summary: The method shall insert a block as one undoable change of its own, after a block (afterBlockId; null or unknown: at the end; that block keeps its place on screen) or at a body offset (a line boundary; inside a block it cuts the block in two).
-   * Summary: With an offset, scroll is the anchor the caller measured, the block at anchorOffset in the new model keeps that place (without scroll, no anchor is taken), and removeBefore counts the characters right before the offset that go in the same change.
+   * Summary: With an offset, the method shall keep the block at anchorOffset in the new model at the place of scroll, the anchor the caller measured (without scroll, no anchor is taken), and removeBefore counts the characters right before the offset that go in the same change.
    * @param {string} raw
    * @param {{afterBlockId: number|null}|{offset: number, scroll?: CapturedAnchor|null, anchorOffset?: number, removeBefore?: number}} at
    * @returns {{rendering: Promise<void>, blockId: number|null, lastBlockId: number|null}} blockId: the new
@@ -796,7 +797,7 @@ export default class RendererOrchestrator {
   }
 
   /**
-   * Summary: The block with an open editor keeps its wrapper in partial renders even when its HTML changed (Q-d1), and it is redrawn when released.
+   * Summary: Partial renders shall keep the wrapper of the block with an open editor even when its HTML changed (Q-d1), and redraw it when released.
    * @param {number} blockId
    * @purity non-pure
    */
@@ -886,7 +887,7 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-48, INV-42, INV-46.
    * Summary: The method shall make a recorded model current again (Undo or Redo), numbered from the current counter so no id comes back, with the partial render.
-   * Summary: The anchor is the first block that comes back, and when only blocks go, the block that now takes the place of the first one gone.
+   * Summary: The anchor shall be the first block that comes back, or, when only blocks go, the block that now takes the place of the first one gone.
    * @purity non-pure
    * @param {MarkdownBlockModel} recorded
    * @returns {Promise<void>}
@@ -958,7 +959,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-41.
-   * Summary: A body that could not be split into blocks is kept whole and never rewritten, which is logged and told to the user once, when the model becomes whole.
+   * Summary: When the model becomes whole (a body that could not be split into blocks, kept whole and never rewritten), the method shall log it and tell the user once.
    * @purity non-pure
    * @param {MarkdownBlockModel|null} previous
    * @param {MarkdownBlockModel} model

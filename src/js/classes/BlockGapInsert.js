@@ -22,7 +22,7 @@ const CONTROL_SELECTOR = [
 
 /**
  * @typedef {{kind: "gap", afterBlockId: number|null, beforeBlockId: number|null}} GapTarget
- * Summary: A null afterBlockId is the start of the document, and a null beforeBlockId is its end.
+ * Summary: A null afterBlockId shall mean the start of the document, and a null beforeBlockId its end.
  */
 
 /**
@@ -53,13 +53,13 @@ export default class BlockGapInsert {
     this.host = host;
     this.requestFrame = options.requestFrame ?? nextFrame;
     /** @type {{x: number, y: number, over: boolean}|null} */
-    this._move = null; // Summary: Holds the last mouse move not followed yet: {x, y, over}.
+    this._move = null; // Summary: The field shall hold the last mouse move not followed yet: {x, y, over}.
     this._moveScheduled = false;
     /** @type {HTMLElement|null} */
     this._line = null;
     /** @type {GapShown|null} */
     this._shown = null;
-    this._pressed = false; // Summary: Is true when a press began on the line, so its click inserts.
+    this._pressed = false; // Summary: The field shall be true when a press began on the line, so its click inserts.
     this._enabled = false;
     /**
      * @purity non-pure

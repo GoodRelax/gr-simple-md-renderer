@@ -8,7 +8,7 @@ import {
 const BOM = "\uFEFF";
 
 /**
- * Summary: baselineLastModified after a write whose new lastModified could not be read.
+ * Summary: The symbol shall be baselineLastModified after a write whose new lastModified could not be read.
  * Why: it is not null (a document that did not come from a file) and never equals a file time; the save conflict modal shows it as "unknown" (the content check decides whether to ask).
  * Spec: INV-111 (4), 5.14.7.
  */
@@ -16,7 +16,7 @@ export const LAST_MODIFIED_UNKNOWN = Symbol("lastModifiedUnknown");
 
 /**
  * Spec: INV-55.
- * Summary: The session holds what is needed to tell "unsaved" and to rebuild the file on save (the wrapper removed on load, the line ending, the BOM, the baseline body).
+ * Summary: The session shall hold what is needed to tell "unsaved" and to rebuild the file on save (the wrapper removed on load, the line ending, the BOM, the baseline body).
  * Why: It holds no browser types, because the fileHandle lives in DocumentLocation.
  */
 export default class DocumentSession {
@@ -45,7 +45,7 @@ export default class DocumentSession {
   }
 
   /**
-   * Summary: a document read from a file (.md drop or Reload): the line ending is recorded, the text normalized to LF, then the wrapper split.
+   * Summary: The method shall record the line ending of a file read (.md drop or Reload), normalize the text to LF, then split the wrapper.
    * Spec: 5.14.1, INV-111.
    * @purity pure
    * @param {string} fileText - decoded text (File.text() has already removed the BOM)
@@ -107,7 +107,7 @@ export default class DocumentSession {
   }
 
   /**
-   * Summary: the same document after a successful write, with the written body as its baseline.
+   * Summary: The method shall return the same document after a successful write, with the written body as its baseline.
    * Why: a lastModified that could not be read (null) becomes LAST_MODIFIED_UNKNOWN; fileBytes left out keeps the file baseline.
    * Spec: INV-111 (6), 5.14.7.
    * @purity pure

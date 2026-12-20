@@ -13,7 +13,7 @@ import {
   PACKAGE_OVERRIDES,
 } from "./third-party-extras.mjs";
 
-/** Summary: The SPDX expressions the bundle may contain; any other one fails the build. */
+/** Summary: The bundle shall contain only these SPDX expressions, and any other one fails the build. */
 export const ALLOWED_LICENSES = new Set([
   "0BSD",
   "Apache-2.0",
@@ -26,7 +26,7 @@ export const ALLOWED_LICENSES = new Set([
   "Zlib",
 ]);
 
-/** Summary: The extras the build uses; tests pass their own. */
+/** Summary: The build shall use these extras, while the tests pass their own. */
 export const DEFAULT_EXTRAS = {
   embedded: EMBEDDED,
   ignored: IGNORED_MARKS,
@@ -39,7 +39,7 @@ export const DEFAULT_EXTRAS = {
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)(\.(md|txt|markdown))?$/i;
 const NODE_MODULES = "/node_modules/";
-/** Summary: The prefix of the app's own virtual modules (vite.config.js, fast startup), whose code is its own. */
+/** Summary: The constant shall hold the prefix of the app's own virtual modules (vite.config.js, fast startup), whose code is its own. */
 export const APP_VIRTUAL = "\0grsmd-";
 const PREBUILT_DIRS = ["dist", "build", "bundled", "lib", "esm", "es", "umd", "cjs"];
 const BUNDLERS = ["browserify", "esbuild", "microbundle", "parcel", "rolldown", "rollup", "tsup", "uglify-js", "vite", "webpack"];
@@ -112,7 +112,7 @@ function firstLineOf(comment) {
 }
 
 /**
- * Summary: The signs are bundler path comments in esbuild style, bare require calls in browserify and webpack style, the first line of each legal comment, and name@version from pnpm path comments.
+ * Summary: The function shall return bundler path comments in esbuild style, bare require calls in browserify and webpack style, the first line of each legal comment, and name@version from pnpm path comments.
  * @param {string} source
  * @returns {{paths: string[], requires: string[], legal: string[], versions: string[]}}
  * @purity pure
@@ -286,7 +286,7 @@ export function formatNotices(entries, ownLicense) {
   if (typeof ownLicense !== "string" || !ownLicense.trim()) throw new Error("formatNotices needs the project's LICENSE text");
   const keyOf = (text) => text.replace(/\s+/g, " ");
   const sorted = [...entries].sort((a, b) => titleOf(a).localeCompare(titleOf(b), "en"));
-  const groups = new Map(); // Summary: The map from a white-space-free key to {text, list}.
+  const groups = new Map(); // Summary: The map shall give {text, list} for a white-space-free key.
   for (const entry of sorted) {
     for (const part of entry.texts) {
       const text = part.trim();
@@ -608,7 +608,7 @@ function bundleOf(modules, helpers) {
 
 /**
  * Summary: Stage 1 (collection) shall read every file the notices need, before deciding anything.
- * Summary: A file that cannot be read is stored as null, and stage 2 reports it.
+ * Summary: When a file cannot be read, the function shall store null, and stage 2 reports it.
  * @param {{
  *   modules: Array<{id: string, renderedLength: number}>,
  *   nodeModules: string,

@@ -21,7 +21,7 @@ const ICONS = {
 const KINDS = ["delete", "cut", "copy"];
 
 // Spec: INV-74 (1).
-// Summary: A selection end in one of these makes no range (ruling U5): an editor, a cell, a gap editor or another text entry.
+// Summary: A selection end in one of these shall make no range (ruling U5): an editor, a cell, a gap editor or another text entry.
 const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-gap";
 
 /**
@@ -90,7 +90,7 @@ function isAtEdge(wrapper, container, offset, after, isTab) {
 /**
  * Spec: INV-74, INV-41, INV-34, INV-36, 11-c.
  * Why: Owner rulings D1 to D14 decided the block range.
- * Summary: The bar's buttons only ask host.onActionRequested(kind, range), and 11-c does the work.
+ * Summary: The bar's buttons shall only ask host.onActionRequested(kind, range), and 11-c does the work.
  * Why: selectionchange, scrolls and resizes can come many times a frame, so they are gathered and update() runs once per frame at most.
  * Why: An end outside every block goes inward to the next block (U2, U4), so that no more is deleted than the selection shows.
  * Why: The bar under a drag would stop the selection, so the frame follows and the bar waits for the release.
@@ -116,20 +116,20 @@ export default class BlockRangeSelection {
     this._enabled = false;
     this._scheduled = false;
     /** @type {BlockRange|null} */
-    this._range = null; // Summary: The range update() last showed: {kind: "blockRange", firstId, lastId} or null.
+    this._range = null; // Summary: The field shall hold the range update() last showed, {kind: "blockRange", firstId, lastId}, or null.
     /** @type {{wrappers: ReadonlyArray<HTMLElement>, first: number, last: number}|null} */
-    this._marked = null; // Summary: {wrappers, first, last}: the wrappers with the frame.
+    this._marked = null; // Summary: The field shall hold the wrappers with the frame, as {wrappers, first, last}.
     /** @type {HTMLElement|null} */
     this._bar = null;
     /** @type {Record<string, HTMLButtonElement>|null} */
     this._buttons = null;
     /** @type {{button: HTMLButtonElement, kind: string, range: BlockRange}|null} */
-    this._press = null; // Summary: { button, kind, range } of a press on the bar.
+    this._press = null; // Summary: The field shall hold the { button, kind, range } of a press on the bar.
     /** @type {number|null} */
     this._copiedTimer = null;
     this._isPointerHeld = false; // Why: The bar waits for the release of a mouse drag that is making the selection.
     /** @type {{x: number, y: number, isDrag: boolean}|null} */
-    this._mousePress = null; // Summary: {x, y, isDrag}: a main-button mouse press in the preview, until its mouseup.
+    this._mousePress = null; // Summary: The field shall hold a main-button mouse press in the preview until its mouseup, as {x, y, isDrag}.
     this._onChange = () => this._schedule();
     /**
      * @purity non-pure

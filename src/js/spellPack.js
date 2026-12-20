@@ -1,5 +1,4 @@
-// Summary: the format of the packed spelling dictionary, shared by the build tool
-// (tools/spellDictionary.mjs packs) and the page (unpackDictionary).
+// Summary: The module shall hold the format of the packed spelling dictionary, shared by the build tool (tools/spellDictionary.mjs packs) and the page (unpackDictionary).
 // Why: this module imports nothing and reads no global state, so the build tool and the
 // page run the same code.
 // Spec: INV-115 (1), 5.22.2.
@@ -29,12 +28,12 @@ export const MAX_SHARED_PREFIX = 25;
 
 /**
  * Spec: 5.22.2.
- * Summary: Each value is the highest SCOWL level of its rank group, and group 0 holds the most common words.
+ * Summary: Each value shall be the highest SCOWL level of its rank group, and group 0 holds the most common words.
  */
 export const RANK_GROUPS = Object.freeze([20, 35, 50]);
 
 /**
- * Summary: the forms a stem may take, in the order of their flag characters.
+ * Summary: The function shall return the forms a stem may take, in the order of their flag characters.
  * @purity pure
  * @param {string} stem
  * @returns {string[]}
@@ -47,7 +46,7 @@ export function forms(stem) {
 }
 
 /**
- * Summary: A level above the highest one gets the last group.
+ * Summary: The function shall give a level above the highest one the last group.
  * @purity pure
  * @param {number} level
  * @returns {number}
@@ -58,8 +57,7 @@ export function rankGroupOf(level) {
 }
 
 /**
- * Summary: the words of a packed dictionary with their rank groups, each word
- * once (the first time it is made); a malformed dictionary throws.
+ * Summary: The function shall return the words of a packed dictionary with their rank groups, each word once (the first time it is made), and throw on a malformed dictionary.
  * @purity pure
  * @param {{stems: string, flags: string, ranks: string}} packed
  * @returns {Array<[string, number]>}

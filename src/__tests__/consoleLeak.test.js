@@ -12,7 +12,7 @@ import SourceFileRenderer from "../js/classes/SourceFileRenderer.js";
 import { CONFIG } from "../js/config.js";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.js";
 
-// Spec: CON-03, AT-ELN-05, AT-ELN-06, AT-ELN-07, AT-ELN-08, AT-ELN-09.
+// Spec: CON-03, AT-ELN-05, AT-ELN-06, AT-ELN-07, AT-ELN-08, AT-ELN-09, AT-ELN-10.
 // Why: The libraries are the real ones, because the lines come from them; AT-FAST-63 checks the ones of the built file.
 
 const METHODS = Object.keys(console).filter((key) => typeof console[key] === "function");
@@ -73,6 +73,9 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     ["raw HTML with elements, a known language", '<pre><code class="language-js">let <b>secret</b> = 1;</code></pre>', null],
     ["raw HTML with elements, an unknown language", '<pre><code class="language-secretlang">my <b>secret</b> = 1</code></pre>', null],
     ["raw HTML, the unknown language on the pre", '<pre class="lang-secretlang"><code>my secret = 1</code></pre>', null],
+    ["raw HTML with elements, nohighlight", '<pre><code class="nohighlight">my <b>secret</b> = <a href="#x">1</a></code></pre>', null],
+    ["raw HTML with elements, no-highlight", '<pre><code class="no-highlight">my <b>secret</b> = 1</code></pre>', null],
+    ["raw HTML with elements, nohighlight on the pre", '<pre class="nohighlight"><code>my <b>secret</b> = 1</code></pre>', null],
     ["a fence of a known language", "```js\nlet secret = 1;\n```", '<pre><code class="language-js">let secret = 1;\n</code></pre>'],
     ["a fence with no language", "```\nlet secret = 1;\n```", null],
   ];
@@ -98,6 +101,44 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     expect(late).toBe(preview.querySelector("code").outerHTML);
     expect(lines).toEqual([]);
   });
+
+  // Why: Each form is compared with the code before CON-03 covered the libraries (the _highlight below, as of 49b873e), so a form that the page shows in another way cannot hide.
+  it("AT-ELN-10 CON-03 every form of a raw HTML code block (the class on the code and on the pre, data-highlighted, inner elements) looks as it did when highlightElement got every block, and leaves no console line", () => {
+    const classes = ["", "language-js", "lang-js", "js", "language-secretlang", "secretlang", "nohighlight", "no-highlight", "NoHighlight", "language-nohighlight", "language--", "js nohighlight", "nohighlight js", "language-js nohighlight", "hljs"];
+    const marks = ["", ' data-highlighted=""', ' data-highlighted="yes"'];
+    const texts = ["let secret = 1;", 'let <b>secret</b> = <a href="#x">1</a>;'];
+    const attr = (name) => (name === "" ? "" : ` class="${name}"`);
+    const forms = classes.flatMap((onCode) => classes.flatMap((onPre) => marks.flatMap((mark) => texts.map((text) => `<pre${attr(onPre)}><code${attr(onCode)}${mark}>${text}</code></pre>`))));
+    const highlightAsBefore = (block) => {
+      const names = `${block.className} ${block.parentNode.className}`;
+      const isNamed = /\blang(?:uage)?-([\w-]+)\b/i.test(names) || names.split(/\s+/).some((name) => /^no-?highlight$/i.test(name) || (name !== "" && Boolean(hljs.getLanguage(name))));
+      if (!isNamed) block.classList.add(`language-${hljs.highlightAuto(block.textContent).language || "plaintext"}`);
+      hljs.highlightElement(block);
+    };
+    // Why: The detection runs every language, and the forms hold two texts, so each text is detected once.
+    const detect = hljs.highlightAuto.bind(hljs);
+    const detected = new Map();
+    vi.spyOn(hljs, "highlightAuto").mockImplementation((text) => detected.get(text) ?? detected.set(text, detect(text)).get(text));
+    const draw = (isBefore, isLate) => {
+      setUp(!isLate);
+      if (isBefore) renderer._highlight = highlightAsBefore;
+      show(`<div>${forms.join("")}</div>`); // Why: One HTML block is sanitized once, so the test stays fast.
+      if (isLate) {
+        renderer.useLibrary("hljs", hljs);
+        renderer.highlightPending();
+      }
+      return [...preview.querySelectorAll("pre")].map((pre) => pre.outerHTML);
+    };
+    for (const isLate of [false, true]) {
+      const before = draw(true, isLate);
+      expect(lines.length).toBeGreaterThan(0);
+      lines.length = 0;
+      const now = draw(false, isLate);
+      expect(now).toHaveLength(forms.length);
+      expect(forms.filter((_form, i) => now[i] !== before[i])).toEqual([]);
+      expect(lines).toEqual([]);
+    }
+  }, 60_000);
 
   const FORMULAS = [
     ["characters LaTeX does not take in math", "a \u79d8\u5bc6 b"],

@@ -1,6 +1,6 @@
 import { FILE_TYPES } from "./fileTypes.js";
 
-// Summary: The prompt that [?] (long press) offers to copy holds the MCBSMD output rules, given to an AI chat as is.
+// Summary: The prompt that [?] (long press) offers to copy shall hold the MCBSMD output rules, given to an AI chat as is.
 const PROMPT_BODY = `
 ## Output Format
 
@@ -59,7 +59,7 @@ export const CONFIG = {
     stabilityDebounce: 50,
     // Spec: 5.8.1.
     // Why: highlight.js has language patterns that are quadratic in a long block, so a long block is not highlighted.
-    // Summary: A block without a language is detected from its first highlightDetectChars characters, and a block longer than highlightMaxChars is not highlighted (plain text).
+    // Summary: The renderer shall detect the language of a block without one from its first highlightDetectChars characters, and leave a block longer than highlightMaxChars plain.
     highlightDetectChars: 3072,
     highlightMaxChars: 20480,
   },
@@ -87,15 +87,15 @@ export const CONFIG = {
     messages: {
       tooLarge: "This file is too big. The limit is 5 MB.",
       readError: "Couldn't read this file.",
-      binaryFile: "GRSMD can only open text files.", // Summary: The decoded text holds U+0000 (INV-18)
-      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // Summary: The file is not in FILE_TYPES (INV-18)
+      binaryFile: "GRSMD can only open text files.", // Summary: The alert shall show when the decoded text holds U+0000 (INV-18).
+      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // Summary: The alert shall show when the file is not in FILE_TYPES (INV-18).
     },
   },
-  // Summary: Every text the user sees from JS is here, and toasts and confirms use contractions with the ASCII apostrophe (R13, R15).
+  // Summary: The object shall hold every text the user sees from JS, with contractions written with the ASCII apostrophe in toasts and confirms (R13, R15).
   messages: {
     plantuml: {
       // Spec: CON-04, INV-02.
-      // Summary: The text is asked with window.confirm before anything is sent.
+      // Summary: window.confirm shall ask with the text before anything is sent.
       consent:
         "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?",
       canceled: "PlantUML diagram (not sent)",
@@ -107,7 +107,7 @@ export const CONFIG = {
     },
     hiddenChars: {
       // Spec: INV-101.
-      // Summary: The toast shows at open and on Reload, once, when there is at least one run.
+      // Summary: The toast shall show at open and on Reload, once, when there is at least one run.
       // Why: Some places get no mark (diagram and math sources, link targets, HTML comments), so the text says only those in the text are marked (review L1).
       /** @param {number} count */
       found: (count) =>
@@ -137,7 +137,7 @@ export const CONFIG = {
       empty: "This document has no headings.",
       emptyCode: "Nothing to list in this file.", // Spec: INV-91.
     },
-    // Summary: DocumentSearch shows the count beside the query, and a toast.
+    // Summary: DocumentSearch shall show the count beside the query, and a toast.
     search: {
       /** @param {number} current @param {number|string} total */
       count: (current, total) => (current > 0 ? `${current} / ${total}` : total),
@@ -162,7 +162,7 @@ export const CONFIG = {
     },
     markdown: {
       /** @param {string} message */
-      parseError: (message) => `Couldn't read this Markdown: ${message}`, // Summary: The text shows when marked threw.
+      parseError: (message) => `Couldn't read this Markdown: ${message}`, // Summary: The text shall show when marked threw.
     },
     // Spec: FS-16, 5.10.
     // Why: The text is centered, so the four steps are padded to the same length to keep their left edges aligned.
@@ -206,7 +206,7 @@ export const CONFIG = {
       // Why: owner ruling NE-32: a toast when edit mode starts on a file of CONFIG.codeEdit.slowEditBytes or more.
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.",
       // Spec: INV-86 (2).
-      // Summary: kb is CONFIG.codeEdit.highlightMaxChars / 1024.
+      // Summary: kb shall be CONFIG.codeEdit.highlightMaxChars / 1024.
       /** @param {number} kb */
       colorsOff: (kb) => `Colors are off while editing text over ${kb} KB.`,
       /** @param {string} ext */
@@ -221,7 +221,7 @@ export const CONFIG = {
     },
     // Spec: INV-92.
     // Why: owner ruling NE-13: the code view has a command palette.
-    // Summary: key is the fold modifier shown: Ctrl, or Option on Apple platforms.
+    // Summary: key shall be the fold modifier shown: Ctrl, or Option on Apple platforms.
     codeCommands: {
       title: "Commands",
       modifier: { apple: "Option", other: "Ctrl" },
@@ -234,7 +234,7 @@ export const CONFIG = {
       failed: "Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).",
       blocked: "Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).",
     },
-    // Summary: The texts of the AI prompt dialog (long press on [?]).
+    // Summary: The AI prompt dialog (long press on [?]) shall show these texts.
     prompt: {
       copied: "Copied!",
       body: PROMPT_BODY,
@@ -243,7 +243,7 @@ export const CONFIG = {
       unsavedConfirm: "You have unsaved changes. Discard them?",
       // Spec: INV-111 (4).
       // Why: owner ruling JGQA F2 = a.
-      // Summary: The labels of the modal's buttons are in index.html.
+      // Summary: index.html shall hold the labels of the modal's buttons.
       saveConflict: {
         changedTitle: "This file changed after you opened it",
         changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
@@ -306,7 +306,7 @@ export const CONFIG = {
     },
     // Spec: INV-105.
     // Why: The owner ruled so (PL-19 to PL-21).
-    // Summary: titleWithPath is for a file the launcher opened, whose full path [Save] puts on the clipboard.
+    // Summary: The button shall show titleWithPath for a file the launcher opened, whose full path [Save] puts on the clipboard.
     // Why: titleWithPathDownload is for a browser that cannot write a chosen file (Firefox), where a save downloads it and asks where only when the browser is set to ask.
     saveButton: {
       /** @param {string} mod */
@@ -327,11 +327,11 @@ export const CONFIG = {
       cut: (mod) => `Cut blocks (${mod}+X)`,
       /** @param {string} mod */
       copy: (mod) => `Copy blocks (${mod}+C)`,
-      copyFailed: "Couldn't copy the blocks.", // Summary: The toast shows when the clipboard refused the write.
-      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // Summary: The clipboard refused the write, so the cut deleted nothing.
+      copyFailed: "Couldn't copy the blocks.", // Summary: The toast shall show when the clipboard refused the write.
+      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // Summary: The toast shall show when the clipboard refused the write, so the cut deleted nothing.
     },
     // Spec: 5.15.3.
-    // Summary: mod is the primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
+    // Summary: mod shall be the primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
     palette: {
       modifier: { apple: "Cmd", other: "Ctrl" }, // Spec: INV-14.
       root: "Edit palette",
@@ -340,7 +340,7 @@ export const CONFIG = {
       bold: (mod) => `Bold (${mod}+B)`,
       /** @param {string} mod */
       italic: (mod) => `Italic (${mod}+I)`,
-      format: "Text format", // Summary: The label of the button and its popover.
+      format: "Text format", // Summary: The button and its popover shall share this label.
       mermaid: "Insert Mermaid sample",
       /** @param {string} mod */
       save: (mod) => `Save (${mod}+S)`,
@@ -351,7 +351,7 @@ export const CONFIG = {
       rowDelete: "Delete row",
       insertColumn: "Insert column",
       columnDelete: "Delete column",
-      tableOptions: "Align column", // Summary: The label of the button and its popover (owner ruling R6).
+      tableOptions: "Align column", // Summary: The button and its popover shall share this label (owner ruling R6).
       /** @param {string} mod */
       undo: (mod) => `Undo (${mod}+Z)`,
       /** @param {string} mod */
@@ -378,9 +378,9 @@ export const CONFIG = {
     },
   },
   scroll: {
-    maxSpeed: 0.5,      // Summary: Pixels per millisecond.
-    acceleration: 0.001, // Summary: Pixels per millisecond squared.
-    friction: 0.5,       // Summary: The velocity multiplier per 60fps frame.
+    maxSpeed: 0.5,      // Summary: The value shall be in pixels per millisecond.
+    acceleration: 0.001, // Summary: The value shall be in pixels per millisecond squared.
+    friction: 0.5,       // Summary: The value shall multiply the velocity once per 60fps frame.
   },
   codeView: {
     defaultTheme: "dark",
@@ -398,7 +398,7 @@ export const CONFIG = {
     highlightMaxChars: 48 * 1024,
     // Spec: INV-86 (b), 5.19.12.
     // Why: owner ruling BI-26: typed characters never show without a color.
-    // Summary: The lines an edit touched are colored again in the key's own handler only up to this many characters in all.
+    // Summary: The key's own handler shall color the lines an edit touched again only up to this many characters in all.
     typedColorMaxChars: 2 * 1024,
     // Spec: INV-86 (e).
     longLineChars: 256,
@@ -413,7 +413,7 @@ export const CONFIG = {
     // Why: WebKit takes time growing with the siblings to change one element (about 9 ms among 16,000), so the layer holds blocks, not one element a line.
     layerBlockLines: 64,
     // Spec: INV-86 (b).
-    // Summary: A line inside one of these highlight.js scopes (open at its start) keeps that scope's color while typed, and inside any other span highlight.js colors it.
+    // Summary: A line inside one of these highlight.js scopes (open at its start) shall keep that scope's color while typed, and inside any other span highlight.js colors it.
     textScopeClasses: ["hljs-comment", "hljs-string", "hljs-quote", "hljs-doctag", "hljs-regexp", "hljs-meta-string"],
     undoPauseMs: 1000, // Spec: INV-88.
     defaultIndent: "    ", // Spec: INV-87.
@@ -433,10 +433,10 @@ export const CONFIG = {
     paletteMarginPx: 16, // Spec: INV-32.
     paletteLongPressMs: 500, // Spec: INV-68.
     // Spec: INV-68.
-    // Summary: The maximum time between the presses of a touch / pen double tap on the grip (a mouse uses the OS double-click time).
+    // Summary: The value shall be the longest time between the presses of a touch / pen double tap on the grip (a mouse uses the OS double-click time).
     paletteDoubleTapMs: 500,
     // Spec: INV-66.
-    // Summary: Each text color holds a light and a dark hex value, and the light value is written in the source.
+    // Summary: Each text color shall hold a light and a dark hex value, and the light value is written in the source.
     textColors: {
       red: { light: "#CF222E", dark: "#F85149" },
       blue: { light: "#0550AE", dark: "#58A6FF" },
@@ -454,7 +454,7 @@ export const CONFIG = {
     saveAbortedToastMs: 10000, // Spec: INV-108.
     diskChangedToastMs: 10000, // Spec: INV-112 (6).
     // Spec: INV-51.
-    // Summary: Only the performance tests read this target.
+    // Summary: Only the performance tests shall read this target.
     commitBudgetMs: 300,
     // Spec: INV-47.
     // Why: A longer body is not written into the visible #editor on every commit, undo or insert, because laying out 1 MB of textarea text takes ~0.5 s in Chrome.
@@ -527,16 +527,16 @@ export const CONFIG = {
 // Section: Constants
 
 // Spec: INV-18, INV-102, 5.4.
-// Summary: The list is generated from spec/data/file-types.json by tools/fileTypes.mjs.
+// Summary: tools/fileTypes.mjs shall generate the list from spec/data/file-types.json.
 export { FILE_TYPES };
 
-/** Summary: Each file type by its match: an extension (lower case) or a whole file name. */
+/** Summary: The map shall give each file type by its match: an extension (lower case) or a whole file name. */
 export const FILE_TYPE_BY_MATCH = new Map(FILE_TYPES.map((t) => [t.match, t]));
 
 // Spec: 5.3.
-// Summary: A file type of no colors is not in the map.
+// Summary: The map shall leave out a file type of no colors.
 export const EXT_TO_HLJS = Object.fromEntries(FILE_TYPES.filter((t) => t.hljs !== null).map((t) => [t.match, t.hljs]));
 
 // Spec: CON-01.
-// Summary: The receiver before the core uses it too (earlyInput.js).
+// Summary: The receiver before the core shall use it too (earlyInput.js).
 export { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.js";

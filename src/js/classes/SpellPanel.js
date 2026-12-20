@@ -1,4 +1,4 @@
-// Summary: the spelling window (INV-113): the document's suspect words, going to them, suggestions, replacing and Ignore.
+// Summary: The spelling window (INV-113) shall list the document's suspect words, go to them, and offer suggestions, replacing and Ignore.
 // Spec: INV-113, 5.22.1.
 // Why: owner ruling S5 = a: the ignored words are kept in memory only, until the tab closes.
 
@@ -19,7 +19,7 @@ import InvisibleCharOverlay from "./InvisibleCharOverlay.js";
 
 /**
  * Spec: INV-113 (5).
- * Summary: The name of the CSS highlight of the word gone to (style.css ::highlight).
+ * Summary: The constant shall hold the name of the CSS highlight of the word gone to (style.css ::highlight).
  */
 export const SPELL_HIGHLIGHT = "grsmd-spell-current";
 /** Spec: INV-113 (5), INV-80 (4). */
@@ -27,12 +27,12 @@ const REVEAL_RATIO = 0.25;
 const REVEAL_MIN_PX = 8;
 /**
  * Spec: INV-113 (7).
- * Summary: How long after a press is lifted its click may still come.
+ * Summary: The constant shall hold how long after a press is lifted its click may still come.
  * Why: a page without a viewport meta waits about 300 ms on a touch screen before the click (a double tap zooms).
  */
 const PRESS_CLICK_WAIT_MS = 1000;
 /**
- * Summary: whether a character continues a word: an ASCII letter or an apostrophe (U+0027, U+2019).
+ * Summary: The function shall tell whether a character continues a word: an ASCII letter or an apostrophe (U+0027, U+2019).
  * @purity pure
  * @param {string|undefined} c
  * @returns {boolean}
@@ -43,12 +43,12 @@ function isWordChar(c) {
 
 /**
  * Spec: INV-113 (7).
- * Summary: A press ends with its click, or with an event after which no click comes.
+ * Summary: The constant shall hold the events that end a press: its click, and the events after which no click comes.
  */
 const PRESS_END_EVENTS = ["click", "pointercancel", "contextmenu"];
 
 /**
- * Summary: the suspect words of a text, one entry per word (in lowercase), in the order they first appear.
+ * Summary: The function shall return the suspect words of a text, one entry per word (in lowercase), in the order they first appear.
  * @purity semi-pure-immutable
  * @param {Array<{word: string, start: number, length: number}>} words - spellWordsOf()
  * @param {{isKnown: (word: string, ignored: Set<string>) => boolean}} dictionary
@@ -100,18 +100,18 @@ export default class SpellPanel {
     this._mode = "unrendered";
     this._canReplace = false;
     /** @type {string|null} */
-    this._text = null; // Summary: The body the entries were made from, or null when it must be checked again.
+    this._text = null; // Summary: The field shall hold the body the entries were made from, or null when it must be checked again.
     /** @type {SpellEntry[]} */
     this._entries = [];
     /** @type {string|null} */
-    this._selected = null; // Summary: the key of the selected row, or null: none.
-    this._place = -1; // Summary: the index of the place gone to in the selected entry, or -1: none yet.
+    this._selected = null; // Summary: The field shall hold the key of the selected row, or null for none.
+    this._place = -1; // Summary: The field shall hold the index of the place gone to in the selected entry, or -1 for none yet.
     /** @type {HTMLElement|null} */
-    this._hit = null; // Summary: the block marked, or null.
+    this._hit = null; // Summary: The field shall hold the block marked, or null.
     this._isCheckQueued = false; // Why: The flag queues one check per idle turn, so many changes before it cost one check.
-    this._isPressed = false; // Summary: a pointer is down in the window (from pointerdown to pointerup).
-    this._isCheckDeferred = false; // Summary: a check came while pressed; it runs after the press.
-    this._pressTimer = 0; // Summary: ends a press whose click does not come (a timeout id), or 0: none.
+    this._isPressed = false; // Summary: The field shall be true while a pointer is down in the window (from pointerdown to pointerup).
+    this._isCheckDeferred = false; // Summary: The field shall be true when a check came while pressed and runs after the press.
+    this._pressTimer = 0; // Summary: The field shall hold the timeout id of what ends a press whose click does not come, or 0 for none.
     this._onResize = () => placeSidePanels(this.el.column, this.scrollMemento);
     this._wire();
   }
@@ -191,7 +191,6 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: the view mode; the window is for the Markdown view only (INV-113 (1)(10)).
    * @param {'unrendered'|'markdown'|'code'} mode
    * @purity non-pure
    */
@@ -203,7 +202,6 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: replacing is for the edit mode only (INV-113 (7)).
    * @param {boolean} canReplace
    * @purity non-pure
    */
@@ -236,7 +234,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: the document changed: while shown, it is checked again once, when the page is idle (INV-113 (9)).
+   * Summary: When the document changed and the window is shown, the method shall check it again once, when the page is idle.
    * @purity non-pure
    */
   refresh() {
@@ -254,7 +252,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: the ignored words (lookup forms), kept in memory only.
+   * Summary: The method shall return the ignored words as lookup forms, kept in memory only.
    * @returns {Set<string>}
    * @purity semi-pure-immutable
    */
@@ -270,7 +268,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: check the document (after the dictionary has run) and show the list.
+   * Summary: The method shall check the document (after the dictionary has run) and show the list.
    * @purity non-pure
    */
   _check() {
@@ -320,7 +318,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: the rows, the selected one with its suggestions; the focus stays on the row it was on.
+   * Summary: The method shall show the rows, the selected one with its suggestions, and leave the focus on the row it was on.
    * @purity non-pure
    */
   _render() {
@@ -363,7 +361,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: the suggestions under the selected row (INV-113 (6)), or the "no suggestions" line.
+   * Summary: The method shall return the suggestions under the selected row (INV-113 (6)), or the "no suggestions" line.
    * @purity non-pure
    * @param {SpellEntry} entry
    * @param {SpellDictionary} dictionary
@@ -403,7 +401,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: go to the next place of a word (the first for a newly selected row), round to the first after the last.
+   * Summary: The method shall go to the next place of a word (the first for a newly selected row), round to the first after the last.
    * @purity non-pure
    * @param {string} key
    */
@@ -421,7 +419,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: mark the block of a place, color the word there and scroll to it, as Find does (INV-80 (4)).
+   * Summary: The method shall mark the block of a place, color the word there and scroll to it, as Find does (INV-80 (4)).
    * @purity non-pure
    * @param {SpellPlace} place
    */
@@ -452,7 +450,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: Ignore: the word is not shown again in this tab (INV-113 (8)); nothing is stored.
+   * Summary: The method shall show the word no more in this tab (INV-113 (8)) and store nothing.
    * @purity non-pure
    * @param {string} key
    */
@@ -485,7 +483,7 @@ export default class SpellPanel {
   }
 
   /**
-   * Summary: replace the place gone to with a suggestion, one change for Undo (INV-113 (7)).
+   * Summary: The method shall replace the place gone to with a suggestion, as one change for Undo (INV-113 (7)).
    * Spec: INV-113 (7).
    * @purity non-pure
    * @param {string} key

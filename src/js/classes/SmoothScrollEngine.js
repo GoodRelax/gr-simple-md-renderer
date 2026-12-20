@@ -11,7 +11,7 @@ export default class SmoothScrollEngine {
     this._cfg = config;
     this._scrollTarget = scrollTarget || null;
     this._velocity = 0;
-    this._direction = 0; // Summary: +1 is down and -1 is up.
+    this._direction = 0; // Summary: The field shall be +1 for down and -1 for up.
     this._keyHeld = false;
     this._rafId = null;
     this._lastTs = null;

@@ -5,12 +5,12 @@
 // Why: The module imports nothing and reads no global state, so reading the rendered text and measuring it
 // on screen stay in BlockCaretMap.
 
-// Summary: The constant is how far past the last match a rendered character is looked for.
+// Summary: The constant shall hold how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
-// Summary: The pattern matches what starts a line of the source and is not rendered as text (indent, quote markers, a list marker, a task box, heading marks).
+// Summary: The pattern shall match what starts a line of the source and is not rendered as text (indent, quote markers, a list marker, a task box, heading marks).
 const LINE_PREFIX = /^[ \t>]*(?:[-*+][ \t]+|\d{1,9}[.)][ \t]+)?(?:\[[ xX]\][ \t]+)?(?:#{1,6}(?:[ \t]+|$))?/;
 const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/;
-// Summary: The pattern matches a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
+// Summary: The pattern shall match a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
 // Why: A nested quantifier could backtrack without bound, so the pattern has none (AT-STA-18).
 const HIDDEN_PARTS = /\]\([^()\s]*(?:\([^()]*\)[^()\s]*)?(?:\s+(?:"[^"]*"|'[^']*'))?\)|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g;
 

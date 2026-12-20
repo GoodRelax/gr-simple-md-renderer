@@ -82,7 +82,7 @@ export function isLowSurrogate(code) {
 }
 
 /**
- * Summary: -1 means that no character is before end.
+ * Summary: The function shall return -1 when no character is before end.
  * @purity pure
  * @param {string} text
  * @param {number} end
@@ -163,7 +163,7 @@ export function hiddenRunLabel(codePoints) {
 
 /**
  * Spec: INV-101 (1), INV-101 (2), 5.21.1.
- * Summary: textStart says that index 0 is the start of the whole text, where U+FEFF is no hidden character.
+ * Summary: textStart shall say that index 0 is the start of the whole text, where U+FEFF is no hidden character.
  * @purity pure
  * @param {string} text
  * @param {{textStart?: boolean}} [options]

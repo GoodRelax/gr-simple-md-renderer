@@ -3,7 +3,7 @@ import { trailingRunLength, trimTrailingRun } from "../textTransforms.js";
 
 // Spec: INV-67 (6).
 const INLINE_LEAVES = new Set(["paragraph", "text", "heading", "table"]);
-// Summary: Paragraph text (a top-level paragraph, a list item, a paragraph in a quote).
+// Summary: The constant shall hold the token types of paragraph text (a top-level paragraph, a list item, a paragraph in a quote).
 const PARAGRAPH_LEAVES = new Set(["paragraph", "text"]);
 // Spec: INV-71 (6).
 // Why: The line end spaces of these leaves may be removed on commit; in code, HTML or math the spaces are content and are never tried.
@@ -33,7 +33,7 @@ const HARD_BREAK_TYPES = new Set(["paragraph", "list", "blockquote"]);
 // Why: A block is lexed at most this many times (about 300 ms on a 1,000-line block); the candidates not decided by then stay as they are, so what is shown does not change.
 const STRIP_MAX_LEXES = 8;
 // Spec: INV-52.
-// Summary: These characters may follow the closing "$" of inline math (marked-katex-extension's inline rule without nonStandard).
+// Summary: The pattern shall match what may follow the closing "$" of inline math (marked-katex-extension's inline rule without nonStandard).
 const MATH_CLOSE_FOLLOW = /^[\s?!.,:\uff1f\uff01\u3002\uff0c\uff1a]/;
 
 /**
@@ -148,7 +148,7 @@ const LEAF_TABLES = new WeakMap();
 
 /**
  * Spec: 5.14.5, INV-52, INV-67, INV-71.
- * Summary: An edit returns a TextEdit { text, selStart, selEnd }, or null when it does not apply, while planBlockInsert() returns where an insert goes, insertOffset() that place as an offset, and cutLineEndBreak() how many characters of a line break go before it.
+ * Summary: An edit shall return a TextEdit { text, selStart, selEnd }, or null when it does not apply, while planBlockInsert() returns where an insert goes, insertOffset() that place as an offset, and cutLineEndBreak() how many characters of a line break go before it.
  * Why: The class is pure: no DOM, no CONFIG (templates, colors and lexers come in as arguments); the only state is LEAF_TABLES, a cache that does not change any result.
  */
 export default class MarkdownTextOps {
@@ -338,7 +338,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: Replacing before[start, end) with text gives after.
+   * Summary: The method shall return the range that gives after when text replaces before[start, end).
    * Why: Only the range that differs goes through the browser's undoable insertText.
    * @purity pure
    * @param {string} before
@@ -400,7 +400,7 @@ export default class MarkdownTextOps {
     if (!place.lexed) return MarkdownTextOps._insertLinkOnBlankLine(text, c, label, link, context);
     const { lexed, offset: o } = place;
     const { segments, inline, tokens, runs, colors } = lexed;
-    // Summary: The top-level tokens at the caret (a palette color span with its content is one group).
+    // Summary: The method shall write again only the top-level tokens at the caret (a palette color span with its content is one group).
     const groupStart = MarkdownTextOps._tokenGroups(tokens, colors);
     let ta = -1;
     let tb = -1;
@@ -584,7 +584,7 @@ export default class MarkdownTextOps {
     const next = before + lead + math + trail + after;
     const check = context.lexInline(next);
     if (rawOf(check) !== next || !hasToken(check, "inlineKatex", math)) return null;
-    // Summary: The inserted runs (spaces and the math atom) aside, the runs read as before.
+    // Summary: Without the inserted runs (spaces and the math atom), the runs shall read as before.
     const added = math.length + lead.length + trail.length;
     const now = /** @type {Run[]} */ (InlineRuns.fromTokens(/** @type {import("marked").Token[]} */ (check), { colors }));
     const atom = now.filter((r) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " "));
@@ -688,7 +688,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-67 (8), INV-51.
-   * Summary: With localRuns null, source is the whole inline range written again, and with localRuns (for a button state per frame) it is the rewritten part alone, checked against those runs.
+   * Summary: With localRuns null, source shall be the whole inline range written again, and with localRuns (for a button state per frame) the rewritten part alone, checked against those runs.
    * @purity pure
    * @param {string} source
    * @param {import("./InlineRuns.js").InlineRun[]|null} localRuns
@@ -840,7 +840,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (1)-(5).
-   * Summary: null means that Enter stays the browser's normal newline.
+   * Summary: The method shall return null when Enter stays the browser's normal newline.
    * Why: Owner ruling 2026-10-22 keeps the normal newline inside a code span, an inline HTML tag, inline math or other inline syntax.
    * @purity pure
    * @param {string} text
@@ -996,7 +996,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (1).
-   * Summary: whether the paragraph that holds line k starts with a line of only "$" or "$$" (a math block typed but not closed yet).
+   * Summary: The method shall tell whether the paragraph that holds line k starts with a line of only "$" or "$$" (a math block typed but not closed yet).
    * Why: marked-katex-extension makes a math block only of a "$" or "$$" line that ends there, so two spaces would keep it a paragraph
    * @purity pure
    * @param {{info: Array<LeafInfo|null>, lines: string[]}} table - from _leafTable
@@ -1012,7 +1012,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (6).
-   * Summary: the top-level blocks as pieces that hold their own lines whole: when the block before a space token ends inside its last line, the spaces and tabs at the head of the space token, before its first newline, go back to the end of that block.
+   * Summary: The method shall return the top-level blocks as pieces that hold their own lines whole, with the spaces and tabs at the head of a space token, before its first newline, given back to a block that ends inside its last line.
    * Why: marked moves the end spaces of a list's last line into the space token after it; alone, that token would lose them past the kinds of line that keep them ($ / $$, code, HTML) (review N6)
    * @purity pure
    * @param {{type: string, raw: string}[]} blocks - top-level block tokens whose raw adds up to the text
@@ -1036,7 +1036,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (1), INV-71 (6).
-   * Summary: whether a line is only "$" or "$$" after its list and quote marks, nested ones too ("- > $$", "1. - $$"); spaces around it may be there.
+   * Summary: The method shall tell whether a line is only "$" or "$$" after its list and quote marks, nested ones too ("- > $$", "1. - $$"); spaces around it may be there.
    * Why: one rule for the Enter of a math block being typed and for the spaces the clean-up keeps (review N5)
    * @purity pure
    * @param {string} line
@@ -1073,7 +1073,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: top is the top-level block token on the line with its first and last line, or null on a blank line between blocks, and refuse is true when the token is one of types or the line is in one of them nested inside it.
+   * Summary: top shall be the top-level block token on the line with its first and last line, or null on a blank line between blocks, and refuse is true when the token is one of types or the line is in one of them nested inside it.
    * @purity pure
    * @param {Tok[]} tokens - lexBlocks output
    * @param {number} line
@@ -1118,7 +1118,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: The result is true when an inline span of the paragraph text runs across the start of line cut (counted in the text): an UNCUT_INLINE token, an html token whose own text runs across it (a comment, a tag with a line break), or an inline HTML tag opened before it and closed on it or after.
+   * Summary: The method shall return true when an inline span of the paragraph text runs across the start of line cut (counted in the text): an UNCUT_INLINE token, an html token whose own text runs across it, or an inline HTML tag opened before it and closed on it or after.
    * @purity pure
    * @param {Tok[]} tokens - inline tokens of the paragraph text
    * @param {number} cut
@@ -1280,7 +1280,7 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Summary: A line has its leaf block (index is the line within the leaf, prefix the length of the list / quote marks in front), a null leaf where the leaf's line is not found in the text, or null when it is blank, and the whole result is null when the tokens do not add up to the text.
+   * Summary: The method shall return per line its leaf block (index is the line within the leaf, prefix the length of the list / quote marks in front), a null leaf where the leaf's line is not found in the text, and null when it is blank, or null altogether when the tokens do not add up to the text.
    * @purity pure
    * @param {string} text
    * @param {Lexer} lexBlocks
@@ -1323,7 +1323,7 @@ export default class MarkdownTextOps {
    */
   static _lineAt(starts, offset) {
     let lo = 0;
-    let hi = starts.length - 2; // Summary: The last line.
+    let hi = starts.length - 2;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
       if (starts[mid] <= offset) lo = mid;
@@ -1370,7 +1370,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (1).
-   * Summary: The result is true when one of the offsets cuts inline syntax of the paragraph that holds line n, and also when that paragraph cannot be lexed back to itself.
+   * Summary: The method shall return true when one of the offsets cuts inline syntax of the paragraph that holds line n, and also when that paragraph cannot be lexed back to itself.
    * @purity pure
    * @param {string} text
    * @param {LeafTable} table
@@ -1551,7 +1551,7 @@ export default class MarkdownTextOps {
   /**
    * Spec: INV-67 (6).
    * Summary: The method shall return the inline range that holds [selStart, selEnd): {segments: [{from, to}] (its text, one per line, without the list / quote marks), s, e (the selection moved off the marks, a newline at either end left out), inTableCell}.
-   * Summary: null means that the selection is empty (unless allowEmpty, for a caret) or not in one paragraph, heading or table cell.
+   * Summary: The method shall return null when the selection is empty (unless allowEmpty, for a caret) or not in one paragraph, heading or table cell.
    * @purity pure
    * @param {string} text
    * @param {number} selStart
@@ -1687,8 +1687,8 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-67 (2), INV-67 (7).
-   * Summary: The region holds the token groups (_tokenGroups) of the picked runs, and the group right before or after them when the run next to them has the format being put on, so that the two merge.
-   * Summary: With always, a neighbour that has the format is taken also when the format comes off.
+   * Summary: The region shall hold the token groups (_tokenGroups) of the picked runs, and the group right before or after them when the run next to them has the format being put on, so that the two merge.
+   * Summary: With always, the method shall take a neighbour that has the format also when the format comes off.
    * @purity pure
    * @param {Tok[]} tokens
    * @param {Run[]} runs
@@ -1862,7 +1862,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71, INV-70, INV-73 (5).
-   * Summary: whether a block editor of this type takes the line break mark on Enter, its line end marks and the clean-up on commit; null is an editor with no type (a gap editor, the empty block of an empty document), whose type the typed text decides.
+   * Summary: The method shall tell whether a block editor of this type takes the line break mark on Enter, its line end marks and the clean-up on commit, where null is an editor with no type (a gap editor, the empty block of an empty document), whose type the typed text decides.
    * Why: insertHardBreak lexes the text itself, so code, HTML and math lines keep the browser's newline and their spaces
    * @purity semi-pure-immutable
    * @param {string|null} blockType

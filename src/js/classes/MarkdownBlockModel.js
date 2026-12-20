@@ -33,7 +33,7 @@ import { trailingRun, trimTrailingRun } from "../textTransforms.js";
  */
 
 /**
- * Summary: insertedBlockId is the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block).
+ * Summary: insertedBlockId shall be the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block).
  * @typedef {BlockChange & {insertedBlockId: number|null, lastInsertedBlockId: number|null}} BlockInsertChange
  */
 
@@ -177,7 +177,7 @@ function alignPart(body, start, part, lexer) {
 
 /**
  * Spec: INV-41.
- * Summary: The raws of the tokens join back to the body, and null means that no such tokens were found.
+ * Summary: The function shall return tokens whose raws join back to the body, or null when no such tokens were found.
  * Why: marked skips a reference definition whose label is already defined (case-insensitive) and adds the newline after it to a neighbouring token, so the raws no longer cover the body.
  * Why: Each such gap is lexed on its own from a short window and becomes a token of its own (one per skipped definition, as marked gives one token per definition), so the body is lexed about once (R5 Algorithms and Data Structures); only where a gap cannot be filled that way is the rest of the body lexed again.
  * Why: The first definition of a label wins in links, as in one parse of the whole body.
@@ -459,7 +459,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-52.
-   * Summary: A null or unknown blockId inserts at the end of the body.
+   * Summary: When blockId is null or unknown, the method shall insert at the end of the body.
    * @purity pure
    * @param {number|null} blockId
    * @param {string} raw
@@ -547,7 +547,7 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Summary: An offset after the end gives the last block, and null means that the model has no blocks.
+   * Summary: The method shall return the last block for an offset after the end, or null when the model has no blocks.
    * @purity pure
    * @param {number} offset
    * @returns {number|null}

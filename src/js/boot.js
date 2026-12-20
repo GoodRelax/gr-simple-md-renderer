@@ -1,11 +1,8 @@
 // Spec: INV-81 (4), INV-104.
 // Why: The build makes an IIFE of src/js/bootScript.js and puts it right after the markup as a classic
 // script, so it runs while the rest of the file is still arriving.
-// Summary: The core and the on-demand libraries share one global, window.__grsmdBoot, where the script after a
-// data block calls arrive(name, data), a library's own script calls provide(name, lib), and the core calls
-// takeEarlyInput() for the last drop or paste made before it ran.
-// Summary: Until the core takes over, a drop never makes the browser open the file (leaving the page), and the
-// last file dropped or text pasted is kept in memory only, for the core to use as if it came now.
+// Summary: The core and the on-demand libraries shall share one global, window.__grsmdBoot, where the script after a data block calls arrive(name, data), a library's own script calls provide(name, lib), and the core calls takeEarlyInput().
+// Summary: Until the core takes over, the receiver shall keep the browser from opening a dropped file (which would leave the page), and keep the last file dropped or text pasted in memory only, for the core to use as if it came now.
 
 import {
   FILE_SYSTEM_HANDLE_SUPPORTED,
@@ -20,13 +17,12 @@ import { DATA_ID_PREFIX } from "./libraryNames.js";
 
 /**
  * Spec: INV-81 (4).
- * Summary: The last drop or paste made before the core ran.
+ * Summary: The value shall hold the last drop or paste made before the core ran.
  * @typedef {{kind: "drop", file: File, handlePromise: Promise<FileSystemHandle|null>|null, launchPath?: string|null}|{kind: "paste", text: string}} EarlyInput
  */
 
 /**
  * Spec: INV-81 (4).
- * Summary: The type of the global window.__grsmdBoot.
  * @typedef {object} GrsmdBoot
  * @property {Set<string>} arrived - the libraries whose data block is all in
  * @property {Map<string, Element>} data - name to its data block

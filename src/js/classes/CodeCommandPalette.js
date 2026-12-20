@@ -1,8 +1,8 @@
 // Spec: INV-92.
-// Summary: The palette is a small box under the [Commands] button, opened by the button or `p`, with the commands as buttons (for now: fold and unfold one level of a JSON file), and Esc or a press outside closes it (NE-13, NE-14).
+// Summary: The palette shall be a small box under the [Commands] button, opened by the button or `p` and closed by Esc or a press outside (NE-13, NE-14), with the commands as buttons (for now: fold and unfold one level of a JSON file).
 // Why: It stays open after a command, so a fold can be pressed again.
 
-/** Summary: GAP_PX is the room between the button and the box, and MARGIN_PX the room between the box and the window's edges. */
+/** Summary: GAP_PX shall be the room between the button and the box, and MARGIN_PX the room between the box and the window's edges. */
 const GAP_PX = 4;
 const MARGIN_PX = 8;
 
@@ -31,7 +31,7 @@ export default class CodeCommandPalette {
     this.box = elements.box;
     this.host = host;
     /** @type {HTMLElement|null} */
-    this._returnFocus = null; // Summary: The element focused before the box opened.
+    this._returnFocus = null; // Summary: The field shall hold the element focused before the box opened.
     const key = isApple ? labels.modifier.apple : labels.modifier.other;
     this.box.setAttribute("role", "dialog");
     this.box.setAttribute("aria-label", labels.title);
@@ -60,7 +60,7 @@ export default class CodeCommandPalette {
   }
 
   /**
-   * Summary: The palette is for the code view of a JSON file; elsewhere the button is off and the box closes.
+   * Summary: Outside the code view of a JSON file, the method shall turn the button off and close the box.
    * @param {boolean} isAvailable
    * @purity non-pure
    */

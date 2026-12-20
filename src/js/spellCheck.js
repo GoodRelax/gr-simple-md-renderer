@@ -1,4 +1,4 @@
-// Summary: whether an English word is in the spelling dictionary, and suggestions for one that is not.
+// Summary: The module shall tell whether an English word is in the spelling dictionary, and give suggestions for one that is not.
 // Spec: INV-113 (3)(6), 5.22.3.
 
 /** Spec: 5.22.3. */
@@ -20,7 +20,7 @@ const NOT_STEMS = new Set(["ca", "wo", "sha"]);
 const ONE_EDIT_MAX_LENGTH = 4;
 
 /**
- * Summary: the restricted Damerau distance of two words (a swap of two neighbours is one edit), or max + 1 once it is over max.
+ * Summary: The function shall return the restricted Damerau distance of two words (a swap of two neighbours is one edit), or max + 1 once it is over max.
  * @purity pure
  * @param {string} a
  * @param {string} b
@@ -60,7 +60,7 @@ function sharedStart(a, b) {
 }
 
 /**
- * Summary: the form a word is looked up in: lowercase, with the typographic apostrophe made "'".
+ * Summary: The function shall return the form a word is looked up in: lowercase, with the typographic apostrophe made "'".
  * @purity pure
  * @param {string} word
  * @returns {string}
@@ -70,7 +70,7 @@ export function lookupForm(word) {
 }
 
 /**
- * Summary: a suggestion written like the word: a capital first letter stays one.
+ * Summary: The function shall write a suggestion like the word, so that a capital first letter stays one.
  * @purity pure
  * @param {string} word
  * @param {string} suggestion - lowercase

@@ -3,14 +3,14 @@
 
 /**
  * Spec: INV-81 (5).
- * Summary: A document's own id that starts with this prefix is dropped when it is sanitized.
+ * Summary: The sanitizer shall drop a document's own id that starts with this prefix.
  */
 export const APP_ID_PREFIX = "grsmd-";
 
-/** Summary: The id of a library's data block is the prefix and the library's name. */
+/** Summary: The id of a library's data block shall be the prefix and the library's name. */
 export const DATA_ID_PREFIX = `${APP_ID_PREFIX}lib-`;
 
-/** Summary: The libraries that run on demand are listed in the order they arrive (O2). */
+/** Summary: The list shall give the libraries that run on demand in the order they arrive (O2). */
 export const LIBRARY_NAMES = Object.freeze(["mermaid", "hljs", "katex", "plantuml"]);
 
 /**
@@ -21,12 +21,12 @@ export const DICTIONARY_NAMES = Object.freeze(["spell"]);
 
 /**
  * Spec: INV-81, INV-115 (2).
- * Summary: The type maps each name to what its script hands over (boot.js provide).
+ * Summary: The type shall map each name to what its script hands over (boot.js provide).
  * @typedef {{mermaid: import("mermaid").Mermaid, hljs: import("highlight.js").HLJSApi, katex: import("./lazyMath.js").KatexLike, plantuml: {encode(text: string): string}, spell: {packed: import("./spellPack.js").PackedDictionary}}} LibraryByName
  */
 
 /**
  * Spec: INV-81.
- * Summary: The name of the library tells which of the values it is (LibraryByName).
+ * Summary: The name of the library shall tell which of the values it is (LibraryByName).
  * @typedef {LibraryByName[keyof LibraryByName]} Library
  */

@@ -1,17 +1,17 @@
 // Spec: INV-67 (1).
-// Summary: The formats of the normal form, from the outside in.
+// Summary: The constant shall hold the formats of the normal form, from the outside in.
 /** @type {Array<"color"|"link"|"del"|"strong"|"em">} */
 const LEVELS = ["color", "link", "del", "strong", "em"];
 const DELIMITERS = Object.freeze({ del: "~~", strong: "**", em: "*" });
 const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
 const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
 const SPAN_CLOSE = /^<\/span\s*>$/i;
-// Summary: CommonMark 0.31.2 delimiter runs, as marked 18 tests them: [\s\p{P}\p{S}].
+// Summary: The patterns shall test CommonMark 0.31.2 delimiter runs as marked 18 does: [\s\p{P}\p{S}].
 const WHITESPACE = /\s/u;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 // Spec: INV-72 (d).
-// Summary: LITERAL_DELIMITERS are the emphasis delimiters that _escapeBeforeLink escapes, and ESCAPED_CHARS are escaped in text written without a source.
+// Summary: LITERAL_DELIMITERS shall be the emphasis delimiters that _escapeBeforeLink escapes, and ESCAPED_CHARS the characters escaped in text written without a source.
 const LITERAL_DELIMITERS = new Set(["*", "_", "~"]);
 const ESCAPED_CHARS = new Set(["\\", "`", "*", "_", "[", "]", "<", "|", "~", "$", "&"]);
 const NO_MARKS = Object.freeze({ color: null, link: null, del: false, strong: false, em: false });
@@ -111,7 +111,7 @@ function isRightFlanking(before, after) {
 /**
  * Spec: 5.14.14, INV-66, INV-67, INV-72 (a), INV-72 (d), INV-67 (1), INV-67 (2).
  * Why: The class is pure, with no DOM and no CONFIG, so the palette colors come in as an argument.
- * Summary: In a run, text is what it shows ("" for a line break, the source for an atom) and src is its source as written, or null for new text.
+ * Summary: In a run, text shall be what it shows ("" for a line break, the source for an atom), and src its source as written, or null for new text.
  */
 export default class InlineRuns {
   /**
@@ -131,7 +131,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-62, INV-63, INV-72 (a), INV-70.
-   * Summary: tree is a copy of a table cell's DOM (TableCellEditor.snapshotNodes), and node.link is the index in linkInfo of a link that was there when the cell opened.
+   * Summary: tree shall be a copy of a table cell's DOM (TableCellEditor.snapshotNodes), where node.link is the index in linkInfo of a link that was there when the cell opened.
    * Why: All runs are new text (src null), so they are written in the normal form.
    * @purity pure
    * @param {InlineNode[]} tree - {kind: "text", text} | {kind: "br"} |
@@ -178,7 +178,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-69, INV-67 (6), 5.14.15.
-   * Summary: start and end are offsets in the shown text, where a line break counts 0, and null means that the range holds no run, only spaces for Bold / Italic or no link to take off, or that an end is inside a piece kept whole with op.strictEnds (the Ctrl+V link).
+   * Summary: With start and end as offsets in the shown text (a line break counts 0), the method shall return null when the range holds no run, only spaces for Bold / Italic or no link to take off, or when an end is inside a piece kept whole with op.strictEnds (the Ctrl+V link).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {number} start
@@ -308,7 +308,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-67, INV-67 (6), INV-67 (3), INV-67 (4), INV-67 (5), INV-69.
-   * Summary: This is apply() on the runs [from, to) by index (the block editor's path), and a bare URL or an autolink in the range of a new link gives its text up for op.url.
+   * Summary: The method shall do as apply() on the runs [from, to) by index (the block editor's path), where a bare URL or an autolink in the range of a new link gives its text up for op.url.
    * @purity pure
    * @param {InlineRun[]} runs - not changed
    * @param {number} from
@@ -382,7 +382,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-69.
-   * Summary: The layout is the text of serialize() with the place of each run in it (unitFrom, unitTo) and the emphasis markers (delimiters).
+   * Summary: The method shall return the text of serialize() with the place of each run in it (unitFrom, unitTo) and the emphasis markers (delimiters).
    * @purity pure
    * @param {InlineRun[]} runs
    * @param {InlineContext} [options] - also literalUrls: texts taken off a link

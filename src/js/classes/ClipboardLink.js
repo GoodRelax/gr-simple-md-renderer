@@ -2,7 +2,7 @@ import { CONFIG } from "../config.js";
 import InlineRuns from "./InlineRuns.js";
 
 // Spec: INV-69.
-// Summary: The characters are the C0 controls (the tab too), DEL, the C1 controls, any white space, the soft hyphen, the bidirectional controls, the deprecated format characters, U+180E, the zero width characters and U+FEFF.
+// Summary: The pattern shall match the C0 controls (the tab too), DEL, the C1 controls, any white space, the soft hyphen, the bidirectional controls, the deprecated format characters, U+180E, the zero width characters and U+FEFF.
 // Why: new URL() would drop or encode them, so what is checked would not be what is written.
 const NOT_IN_URL = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]|\s/;
 
@@ -13,7 +13,7 @@ const NOT_IN_URL = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u
 export default class ClipboardLink {
   /**
    * Spec: INV-69.
-   * Summary: The checked string is the one written (toDestination).
+   * Summary: The method shall check the string as it is written (toDestination).
    * @purity pure
    * @param {string|null} text
    * @param {string[]} schemes - CONFIG.edit.linkSchemes ("https:", ...)
@@ -43,7 +43,7 @@ export default class ClipboardLink {
 
   /**
    * Spec: INV-69 (iii).
-   * Summary: The op puts an inline link to toDestination(url) on a selection, url is also the new text of a bare URL or an autolink there, and strictEnds (the Ctrl+V link) keeps out of a code span, an HTML tag and a link destination.
+   * Summary: The op shall put an inline link to toDestination(url) on a selection, where url is also the new text of a bare URL or an autolink there, and strictEnds (the Ctrl+V link) keeps out of a code span, an HTML tag and a link destination.
    * @purity pure
    * @param {string} url
    * @param {boolean} [strictEnds]
@@ -56,7 +56,7 @@ export default class ClipboardLink {
 
   /**
    * Spec: INV-69.
-   * Summary: Only its text/plain is read, synchronously (no permission), and the result is null when that is not a URL.
+   * Summary: The method shall read only text/plain, synchronously (no permission), and return null when that is not a URL.
    * @purity semi-pure-mutable
    * @param {ClipboardEvent|null} event
    * @param {{schemes: string[], maxLength: number}} options
@@ -71,8 +71,8 @@ export default class ClipboardLink {
 
   /**
    * Spec: INV-69.
-   * Summary: The URL comes from the clipboard's text/plain and, when its text/html has exactly one a element with that href, that element's text.
-   * Summary: clipboard.read() is used when there is one, else readText(), and a refused or failed read is not asked again.
+   * Summary: The method shall return the URL of the clipboard's text/plain and, when its text/html has exactly one a element with that href, that element's text.
+   * Summary: The method shall use clipboard.read() when there is one, else readText(), and ask only once when a read is refused or fails.
    * Why: The HTML is parsed into an inert document (no script runs, no image loads)
    * and only text is taken from it, so it never goes into the page.
    * @purity non-pure
@@ -97,7 +97,7 @@ export default class ClipboardLink {
         return null;
       }
     } catch {
-      return null; // Summary: A refused (NotAllowedError) or failed read is not asked again.
+      return null;
     }
     if (!ClipboardLink.isLinkableUrl(plainText, schemes, maxLength)) return null;
     const url = /** @type {string} */ (plainText).trim();
@@ -105,7 +105,7 @@ export default class ClipboardLink {
   }
 
   /**
-   * Summary: Newlines are spaces, the spaces around the text are dropped, and the result is null for none, more than one, or an empty text.
+   * Summary: The method shall make newlines spaces, drop the spaces around the text, and return null for none, more than one, or an empty text.
    * @purity semi-pure-mutable
    * @param {string} html
    * @param {string} url
@@ -132,7 +132,7 @@ export default class ClipboardLink {
 
   /**
    * Spec: INV-69.
-   * Summary: The destination is not normalized by new URL(), "\" is written as %5C, and with "<", ">" or unbalanced parentheses it is written <...> with "<" ">" as %3C %3E.
+   * Summary: The method shall write "\" as %5C, and with "<", ">" or unbalanced parentheses write the destination as <...> with "<" ">" as %3C %3E, without a normalization by new URL().
    * Why: A URL that passed isLinkableUrl has no white space, so none is escaped here.
    * Why: In a table cell the writer (InlineRuns) writes the pipes as \|, so none is escaped here.
    * @purity pure

@@ -1,5 +1,5 @@
 /**
- * Summary: the check before a save overwrites a file: it reads the file again and compares its bytes with the baseline (the bytes GRSMD read or wrote last).
+ * Summary: Before a save overwrites a file, the class shall read the file again and compare its bytes with the baseline (the bytes GRSMD read or wrote last).
  * Why: comparing the time only told a time change (OneDrive) as a change and missed writers that keep the time; the bytes tell what a save would lose (owner ruling JGQA F1 = a).
  * Spec: INV-111, 5.14.7.
  */
@@ -17,7 +17,7 @@ export default class FileChangeCheck {
   }
 
   /**
-   * Summary: read the file and compare it with the baseline bytes; a size that differs is a change without reading the content.
+   * Summary: The method shall read the file and compare it with the baseline bytes, and take a size that differs as a change without reading the content.
    * Why: NotFoundError passes through, so the caller keeps its own toast for a file that is gone (INV-25); any other failure, and a document without baseline bytes, is "unreadable".
    * Spec: INV-111 (1)-(3).
    * @purity non-pure
@@ -46,7 +46,7 @@ export default class FileChangeCheck {
   }
 
   /**
-   * Summary: whether a save may write now: true at once when the content is the same, else the answer of the save conflict modal.
+   * Summary: The method shall tell whether a save may write now: true at once when the content is the same, else the answer of the save conflict modal.
    * Why: after [Overwrite] the file is read again; when its content moved while the modal was open, the check starts again, so a write made during the question is not lost silently, and a change of the time alone does not ask again (owner ruling JGQA F4 = a).
    * Spec: INV-111 (1)-(5).
    * @purity non-pure
@@ -70,7 +70,7 @@ export default class FileChangeCheck {
   }
 
   /**
-   * Summary: whether the file is still the version the modal showed: the same size and time, or the same size and bytes when only the time moved.
+   * Summary: The method shall tell whether the file is still the version the modal showed: the same size and time, or the same size and bytes when only the time moved.
    * Why: NotFoundError passes through; a file that can't be read now counts as unchanged only when it couldn't be read when the modal showed it either.
    * Spec: INV-111 (5).
    * @purity non-pure
@@ -95,7 +95,7 @@ export default class FileChangeCheck {
 }
 
 /**
- * Summary: the whole content of a file, or null when it can't be read.
+ * Summary: The function shall return the whole content of a file, or null when it can't be read.
  * @purity non-pure
  * @param {File} file
  * @returns {Promise<Uint8Array|null>}
@@ -123,7 +123,7 @@ export function sameBytes(a, b) {
 }
 
 /**
- * Summary: whether two stamps name the same version of a file (null only equals null).
+ * Summary: The function shall tell whether two stamps name the same version of a file (null only equals null).
  * @purity pure
  * @param {{size: number, lastModified: number}|null} a
  * @param {{size: number, lastModified: number}|null} b

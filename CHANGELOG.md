@@ -19,15 +19,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 - DOMPurify 3.4.16 -> 3.5.1 (fixes the high severity `npm audit` advisory;
   still deduped with mermaid's copy).
-- Privacy: text of your document no longer reaches the browser's developer
-  console. Before, a code block in a language GRSMD does not know, a code
-  block written as raw HTML, and a formula (also one in a Mermaid diagram)
-  with Japanese or other characters that LaTeX does not take in math, or
-  with `\message`, `\errmessage` or `\show`, could write their text there.
+- Privacy: GRSMD and its libraries no longer write text of your document to
+  the browser's developer console. Before, a code block in a language GRSMD
+  does not know, a code block written as raw HTML, and a formula (also one
+  in a Mermaid diagram) with Japanese or other characters that LaTeX does
+  not take in math, or with `\message`, `\errmessage` or `\show`, could
+  write their text there.
   The text was never sent or stored, and the page looks the same as before.
-- Images from other sites: an image URL written with certain spaces (for
-  example a no-break space at its start) can no longer load without your
-  consent.
+- Images: an image address that starts with certain spaces (for example a
+  no-break space) could make the browser ask the server that GRSMD itself
+  was opened from, before you gave your consent. It now waits for your
+  consent like any other image. No other site could be reached this way.
 
 ### Added
 
@@ -69,10 +71,6 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - Documents with a very long reference link definition (for example an
   image written into the file as a data URI) no longer take a lot of memory
   and time to show and edit.
-- Block editing: Enter in a new block (opened from a gap between blocks, or
-  in an empty document) now makes a line break after paragraph text, as it
-  does in any other paragraph. On a line of only `$` or `$$` it adds no
-  spaces, so a math block stays a math block.
 - Saving: before Save overwrites a file, GRSMD now reads the file again and
   compares its content with the content GRSMD read or saved last. When
   another app or tab changed it, GRSMD stops and shows a window with the

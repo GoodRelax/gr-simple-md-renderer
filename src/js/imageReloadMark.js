@@ -8,35 +8,35 @@ export const RELOAD_MARK_PARAM = "grsmd";
 
 /**
  * Spec: INV-110 (3).
- * Summary: The names are lower case, and the comment above each group says which service uses them in its signed or temporary URLs.
+ * Summary: The set shall hold the names in lower case, and the comment above each group says which service uses them in its signed or temporary URLs.
  * Why: A signature may cover the whole query, so an added parameter can make the host refuse the image
  */
 const SIGNED_URL_PARAMS = new Set([
-  // Summary: Azure Blob Storage shared access signature (SAS).
+  // Summary: An Azure Blob Storage shared access signature (SAS) shall be known by this name.
   "sig",
   "se",
-  // Summary: Amazon CloudFront signed URL, where signature is also used by Amazon S3 (Signature Version 2), Google Cloud Storage (V2) and Alibaba Cloud OSS (V1).
+  // Summary: An Amazon CloudFront signed URL shall be known by these names, where signature is also used by Amazon S3 (Signature Version 2), Google Cloud Storage (V2) and Alibaba Cloud OSS (V1).
   "signature",
   "key-pair-id",
   "policy",
-  // Summary: Amazon S3 presigned URL (Signature Version 4).
+  // Summary: An Amazon S3 presigned URL (Signature Version 4) shall be known by these names.
   "x-amz-signature",
   "x-amz-credential",
   "x-amz-security-token",
-  // Summary: Google Cloud Storage signed URL (V4).
+  // Summary: A Google Cloud Storage signed URL (V4) shall be known by these names.
   "x-goog-signature",
   "x-goog-credential",
-  // Summary: Alibaba Cloud OSS signed URL (V4).
+  // Summary: An Alibaba Cloud OSS signed URL (V4) shall be known by this name.
   "x-oss-signature",
-  // Summary: Tencent Cloud COS signed URL.
+  // Summary: A Tencent Cloud COS signed URL shall be known by this name.
   "q-signature",
-  // Summary: Akamai token authentication.
+  // Summary: An Akamai token shall be known by these names.
   "hdnts",
   "hdnea",
   "__token__",
-  // Summary: SharePoint and OneDrive download URL.
+  // Summary: A SharePoint or OneDrive download URL shall be known by this name.
   "tempauth",
-  // Summary: GitHub raw file URL of a private repository.
+  // Summary: A GitHub raw file URL of a private repository shall be known by this name.
   "token",
 ]);
 

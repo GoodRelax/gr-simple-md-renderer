@@ -1,7 +1,7 @@
 import { sameStamp } from "./FileChangeCheck.js";
 
 /**
- * Summary: the check on the return to the tab (UI): when the user comes back, it reads the document's file again and tells once when its content changed on disk.
+ * Summary: When the user comes back to the tab, the class shall read the document's file again and tell once when its content changed on disk.
  * Why: a notice before the user edits more saves merging the changes by hand later; the owner asked whether a browser tells a page that the tab is back, and it does (visibilitychange and focus; owner ruling JGQA F6 = b).
  * Spec: INV-112.
  */
@@ -22,7 +22,7 @@ export default class DiskChangeNotice {
     this._notify = notify;
     this._running = false; // Spec: INV-112 (3).
     // Spec: INV-112 (4).
-    // Summary: {baselineBytes, stamp} of the last notice, or null before the first one.
+    // Summary: The field shall hold the {baselineBytes, stamp} of the last notice, or null before the first one.
     this._told = null;
     /** @purity non-pure */
     doc.addEventListener("visibilitychange", () => {
@@ -32,7 +32,7 @@ export default class DiskChangeNotice {
   }
 
   /**
-   * Summary: The promise settles when the check has ended, for tests and callers that wait.
+   * Summary: When the check has ended, the method shall settle its promise, for tests and callers that wait.
    * Spec: INV-112 (3), INV-112 (5).
    * @purity non-pure
    * @returns {Promise<void>}
@@ -58,7 +58,7 @@ export default class DiskChangeNotice {
   }
 
   /**
-   * Summary: whether the target read is still the document to check (same handle and same baseline bytes, not saving).
+   * Summary: The method shall tell whether the target read is still the document to check (same handle and same baseline bytes, not saving).
    * @purity semi-pure-mutable
    * @param {{fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array}} target
    * @returns {boolean}

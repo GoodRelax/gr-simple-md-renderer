@@ -36,7 +36,7 @@ export function row(states, cells) {
 
 /**
  * Spec: 11-b.
- * Summary: The last alternative may have no guard ("else").
+ * Summary: The function shall accept a last alternative with no guard ("else").
  * @purity pure
  * @param {...Transition} cells - made with cell()
  * @returns {ReadonlyArray<Transition>}

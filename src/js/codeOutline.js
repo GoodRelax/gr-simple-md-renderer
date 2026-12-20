@@ -2,7 +2,7 @@
 
 const OUTLINE_LANGUAGES = new Set(["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]);
 
-// Summary: Words that start a statement, not a declaration.
+// Summary: The constant shall hold words that start a statement, not a declaration.
 const CONTROL_WORDS = new Set([
   "if", "for", "while", "switch", "return", "else", "do", "case", "new", "throw", "catch", "try",
   "finally", "goto", "delete", "await", "yield", "using", "typedef", "sizeof", "typeof", "nameof",
@@ -10,13 +10,13 @@ const CONTROL_WORDS = new Set([
   "static_assert", "decltype", "alignof", "function",
 ]);
 
-// Summary: Words before a JS / TS declaration at the start of a line.
+// Summary: The constant shall hold words before a JS / TS declaration at the start of a line.
 const JS_PREFIXES = new Set(["export", "default", "async", "declare", "abstract"]);
 
-// Summary: Words before a JS / TS method name in a class body (when a name follows).
+// Summary: The constant shall hold words before a JS / TS method name in a class body (when a name follows).
 const JS_METHOD_PREFIXES = new Set(["static", "async", "get", "set", "public", "private", "protected", "readonly", "override", "abstract", "declare", "accessor"]);
 
-// Summary: Modifiers before a type declaration in C, C++, C# and Java.
+// Summary: The constant shall hold modifiers before a type declaration in C, C++, C# and Java.
 const TYPE_MODIFIERS = new Set([
   "public", "private", "protected", "internal", "static", "abstract", "final", "sealed", "partial",
   "readonly", "unsafe", "new", "file", "strictfp", "export", "ref", "typedef",
@@ -358,7 +358,7 @@ function jsonStringEnd(text, i) {
 function jsonOutline(text) {
   /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
-  const stack = []; // Summary: Per open bracket: {isObject, index}.
+  const stack = []; // Summary: The stack shall hold {isObject, index} for each open bracket.
   let line = 0;
   let lineStart = true;
   for (let i = 0; i < text.length; i++) {
@@ -434,7 +434,7 @@ function yamlKey(line, pos) {
 function yamlOutline(lines) {
   /** @type {{line: number, level: 1|2, label: string}[]} */
   const out = [];
-  let blockIndent = -1; // Summary: The indent of the key whose block scalar is open, or -1 when none is.
+  let blockIndent = -1; // Summary: The variable shall hold the indent of the key whose block scalar is open, or -1 when none is.
   let hasLevel1 = false;
   let level2Indent = -1;
   for (let n = 0; n < lines.length; n++) {
@@ -590,11 +590,11 @@ function cFamilyOutline(lines, language) {
   const out = [];
   const quotes = language === "go" ? "'\"`" : "'\"";
   /** @type {boolean[]} */
-  const scopes = []; // Summary: Per open brace: true for a type or namespace body.
-  let hidden = 0; // Summary: Open braces that are not a type's or a namespace's.
+  const scopes = []; // Summary: The stack shall hold for each open brace true for a type or namespace body.
+  let hidden = 0; // Summary: The variable shall count the open braces that are not a type's or a namespace's.
   let pendingContainer = false;
   let inComment = false;
-  let goImports = false; // Summary: True inside Go's import ( ... ).
+  let goImports = false; // Summary: The variable shall be true inside Go's import ( ... ).
   let runLine = -1;
   let runCount = 0;
   for (let n = 0; n < lines.length; n++) {

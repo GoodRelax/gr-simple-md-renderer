@@ -3,5 +3,5 @@
 // and a property added here reaches the layer too.
 
 export const EDITOR_TEXT_PROPS = Object.freeze(["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing"]);
-// Summary: The list holds the properties of the room around the text (a code block's box).
+// Summary: The constant shall hold the properties of the room around the text (a code block's box).
 export const EDITOR_PADDING_PROPS = Object.freeze(["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);

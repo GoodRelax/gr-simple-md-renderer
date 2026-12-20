@@ -1,5 +1,5 @@
 // Spec: INV-82, 5.18.
-// Summary: node tools/buildBeta.mjs <production index.html> <.../grsmd-beta.html> writes the beta file, which is the production file with only its robots meta set to "noindex".
+// Summary: node tools/buildBeta.mjs <production index.html> <.../grsmd-beta.html> shall write the beta file, which is the production file with only its robots meta set to "noindex".
 // Why: The owner decided on "noindex" on 2026-10-25, and on no BETA mark and the same help on 2026-10-26.
 // Why: The beta is never built on its own, so its scripts and CSP are those of production by construction; docs/index.html is never written.
 
@@ -16,7 +16,7 @@ export const BETA_ROBOTS = '<meta name="robots" content="noindex" />';
 const ROBOTS_META = /<meta\b[^>]*\bname\s*=\s*["']?robots(?=["'\s/>])[^>]*>/gi;
 
 /**
- * Summary: Two texts of different line counts differ in every line of the longer one.
+ * Summary: For two texts of different line counts, the function shall return every line of the longer one.
  * @param {string} a
  * @param {string} b
  * @returns {number[]}

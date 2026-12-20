@@ -1,7 +1,7 @@
 import { findHiddenRuns, mayHoldHiddenChars } from "./hiddenChars.js";
 
 // Spec: INV-101 (4), INV-101 (5), 5.21.4.
-// Summary: A mark is an empty inline element right before each run, its label shown by CSS (style.css, .grsmd-hidden-mark::before).
+// Summary: A mark shall be an empty inline element right before each run, its label shown by CSS (style.css, .grsmd-hidden-mark::before).
 // Why: The characters stay in their text node and the mark holds no text, so copy, search, the Index
 // and the cell text do not see it.
 // Why: The marks are known by reference, so a document's own span with this class is not one.
@@ -69,8 +69,7 @@ function candidateTexts(root, skip) {
 /**
  * Spec: INV-101 (4), 5.21.1.
  * Why: A run that already has its mark keeps it, so this may run again over marked text.
- * Summary: skip is a selector of the elements whose text gets no mark (diagrams, math), and textStart is the
- * text node whose index 0 is the start of the whole text, where a U+FEFF is no hidden character, or null.
+ * Summary: skip shall select the elements whose text gets no mark (diagrams, math), and textStart is the text node whose index 0 is the start of the whole text, where a U+FEFF is no hidden character, or null.
  * @purity non-pure
  * @param {Node} root
  * @param {{skip?: string|null, textStart?: Text|null}} [options]

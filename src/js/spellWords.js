@@ -1,4 +1,4 @@
-// Summary: the words of a Markdown text that the spelling checker looks at, and where they are.
+// Summary: The module shall find the words of a Markdown text that the spelling checker looks at, and where they are.
 // Spec: INV-113 (2), 5.22.1.
 // Why: A marked token has no offset, so the prose and the skipped tokens of a block are looked for
 // in the block's source in their order, and every word's offset points at the source text itself.
@@ -30,7 +30,7 @@ function isApostrophe(c) {
 }
 
 /**
- * Summary: the words of a run of letters and apostrophes: letters, with an apostrophe only between two letters.
+ * Summary: The function shall return the words of a run of letters and apostrophes: letters, with an apostrophe only between two letters.
  * @purity pure
  * @param {string} run
  * @returns {Array<{word: string, index: number}>} each word and its index in the run
@@ -50,8 +50,7 @@ function wordsOfRun(run) {
 }
 
 /**
- * Summary: whether a character is part of a Latin letter outside ASCII: U+00C0 to U+024F (not the signs U+00D7 and
- * U+00F7), a combining mark U+0300 to U+036F, or U+1E00 to U+1EFF.
+ * Summary: The function shall tell whether a character is part of a Latin letter outside ASCII: U+00C0 to U+024F (not the signs U+00D7 and U+00F7), a combining mark U+0300 to U+036F, or U+1E00 to U+1EFF.
  * Why: a chunk against one is a piece of a word such as "M\u00fcller"; checked alone, "ller" would be a suspect word.
  * @purity pure
  * @param {string|undefined} c
@@ -87,7 +86,7 @@ export function isCheckedWord(word) {
 }
 
 /**
- * Summary: the checked words of a piece of prose text are added to out, at their places in the whole text.
+ * Summary: The function shall add the checked words of a piece of prose text to out, at their places in the whole text.
  * @purity pure
  * @param {string} text
  * @param {number} offset - where text starts
@@ -117,7 +116,7 @@ function wordsOfProse(text, offset, out) {
 }
 
 /**
- * Summary: the prose and skipped pieces of a token, in the order of the source.
+ * Summary: The function shall add the prose and skipped pieces of a token to out, in the order of the source.
  * @purity pure
  * @param {import("marked").Tokens.Generic} token - a marked token
  * @param {Array<{prose: boolean, raw: string}>} out
@@ -157,13 +156,13 @@ function piecesOf(token, out) {
 }
 
 /**
- * Summary: How many characters past the cursor a piece is looked for first, besides twice its own length.
+ * Summary: The constant shall hold how many characters past the cursor a piece is looked for first, besides twice its own length.
  * Why: The gap before a piece holds only what the lexer took off (markers, prefixes, a table's delimiter row), which is short next to this.
  */
 const NEAR = 1024;
 
 /**
- * Summary: where a text is next in the source from a cursor, and as what text: first near the cursor, then anywhere.
+ * Summary: The function shall return where a text is next in the source from a cursor, and as what text, first near the cursor, then anywhere.
  * Why: a piece is almost always right after the cursor; the near look keeps a long block from being read again and
  * again. A table cell's text has "\|" made "|" by the lexer: near the cursor it is looked for as written too.
  * @purity pure
@@ -189,8 +188,7 @@ function findNear(source, text, from, isNearOnly = false) {
 
 /**
  * Spec: INV-113 (2).
- * Summary: A piece is found again in the source from the cursor, and one that is not there as one string (a container
- * took prefixes off its lines) is found line by line, with a line not found left out.
+ * Summary: The function shall find a piece again in the source from the cursor, and one that is not there as one string (a container took prefixes off its lines) line by line, with a line not found left out.
  * Why: a piece of several lines is looked for whole only near the cursor: in a list item or a quote its lines lost
  * their prefixes, and a whole look to the end of the block for each item made the time grow with the square.
  * @purity pure
@@ -217,7 +215,7 @@ function locate(source, raw, cursor) {
 }
 
 /**
- * Summary: the words of one top-level block, at their offsets in the whole text.
+ * Summary: The function shall add the words of one top-level block to out, at their offsets in the whole text.
  * @purity pure
  * @param {import("marked").Tokens.Generic} token - a top-level marked token
  * @param {string} source - the block's own text
@@ -238,7 +236,7 @@ function wordsOfBlock(token, source, offset, out) {
 }
 
 /**
- * Summary: the words to check in a Markdown text, in order, with their places.
+ * Summary: The function shall return the words to check in a Markdown text, in order, with their places.
  * @purity pure
  * @param {string} text - the body (LF line ends) or a block editor's text
  * @param {(text: string) => import("marked").Token[]} lex - the core's marked lexer with the math tokenizer (block and inline tokens)

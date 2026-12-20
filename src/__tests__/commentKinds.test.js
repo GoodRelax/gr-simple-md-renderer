@@ -26,7 +26,7 @@ import {
   specIdExists,
 } from "./helpers/commentCheck.js";
 
-// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-09, AT-CMT-10.
+// Spec: 5.16.3, AT-CMT-01, AT-CMT-02, AT-CMT-03, AT-CMT-04, AT-CMT-05, AT-CMT-06, AT-CMT-07, AT-CMT-08, AT-CMT-09, AT-CMT-10, AT-CMT-11, AT-CMT-12.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../..");
@@ -355,6 +355,58 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     it("fails any mark while the list is empty, as the real spec files are today", () => {
       expect(judgeOpenItemMark("OPI-1", { openItems: new Set(), openItemMentions: new Set() }).map((v) => v.item)).toEqual(["open-item"]);
       expect(judgeOpenItemMark("OPI-1", {}).map((v) => v.item)).toEqual(["open-item"]);
+    });
+  });
+
+  describe("AT-CMT-11 R3 Comments (Spec): Spec holds IDs, section numbers and clause marks only", () => {
+    it.each([
+      ["one ID", "// Spec: INV-78."],
+      ["IDs, sections and clause marks", "// Spec: INV-78 (1)(2), INV-78 (a), INV-78 (iii) and 11-c, 5.14.3 (step 6)."],
+      ["a range", "// Spec: AT-PUR-01 to AT-PUR-04."],
+      ["the word in quotes in another kind", '// Why: The lint reads "Spec: " as a kind.'],
+      ["text under its own kind", "// Spec: INV-78.\n// Why: The owner ruled so."],
+    ])("passes: %s", (_name, text) => {
+      expect(items(text)).not.toContain("spec-text");
+    });
+
+    it.each([
+      ["a sentence after the ID", "// Spec: INV-78. One check at a time."],
+      ["words after a colon", "// Spec: INV-78 (3): one check at a time"],
+      ["a word as a clause mark", "// Spec: INV-78 (performance)."],
+      ["an ID of something else", "// Spec: INV-78, R5."],
+      ["another kind on the same line", "// Spec: INV-78. Why: The owner ruled so."],
+      ["Spec inside a tag", "/**\n * @param {number} a - Spec: INV-78. a: the place\n */"],
+      ["Spec inside a Why", "// Why: It is fast. Spec: INV-78."],
+    ])("reports: %s", (_name, text) => {
+      expect(items(text)).toContain("spec-text");
+    });
+  });
+
+  describe("AT-CMT-12 R3 Comments (Summary): each sentence is in an EARS form", () => {
+    it.each([
+      ["ubiquitous", "// Summary: The function shall return the sum."],
+      ["event", "// Summary: When the file exists, f() shall return it."],
+      ["state", "// Summary: While a cell is open, the class shall keep its place."],
+      ["unwanted behavior", "// Summary: If the file is missing, then f shall return null."],
+      ["not and only", "// Summary: A cell shall not move, and it stays open."],
+      ["a quoted subject", '// Summary: A "-" cell shall change nothing.'],
+      ["three sentences with Temporary", "// Summary: When a, f shall b.\n// If c, then f shall d.\n// If e, then f shall g.\n// Temporary: The summary is long. Until: The spec holds it."],
+    ])("passes: %s", (_name, text) => {
+      expect(items(text)).not.toContain("summary-form");
+    });
+
+    it.each([
+      ["a noun phrase", "// Summary: The index of the match gone to, or -1: none yet."],
+      ["a list of keys", "// Summary: {start, end}: the marked text."],
+      ["a sentence without shall", "// Summary: The result is null without a session."],
+      ["two shall", "// Summary: f shall read the file and shall return it."],
+      ["shall in quotes only", '// Summary: The word "shall" counts.'],
+      ["no subject", "// Summary: shall return the sum."],
+      ["no verb", "// Summary: The function shall."],
+      ["If without then", "// Summary: If the file is missing, f shall return null."],
+      ["a later sentence that is a noun phrase", "// Summary: f shall return the sum. The sum of a and b.\n// Temporary: Long. Until: Split."],
+    ])("reports: %s", (_name, text) => {
+      expect(items(text)).toContain("summary-form");
     });
   });
 

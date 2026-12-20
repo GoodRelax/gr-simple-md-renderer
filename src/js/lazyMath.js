@@ -39,7 +39,7 @@ export const KATEX_OPTIONS = Object.freeze({
   }),
 });
 
-/** Summary: The class marks a formula shown as its TeX source until KaTeX runs. */
+/** Summary: The class shall mark a formula shown as its TeX source until KaTeX runs. */
 export const MATH_PENDING_CLASS = "math-pending";
 
 /**

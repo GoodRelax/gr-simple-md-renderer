@@ -10,7 +10,7 @@ export const FILE_SYSTEM_HANDLE_SUPPORTED =
   typeof DataTransferItem.prototype.getAsFileSystemHandle === "function";
 
 /**
- * Summary: A paste into a text field other than the top editor is that field's own.
+ * Summary: The function shall leave a paste into a text field other than the top editor to that field.
  * @purity semi-pure-immutable
  * @param {(EventTarget & {tagName?: string})|null} target
  * @param {HTMLElement|null} editor - the top editor
@@ -48,7 +48,7 @@ export function dropHandlePromise(item, supported) {
 
 /**
  * Spec: INV-104, SC-29.
- * Summary: The PowerShell launcher puts its file in a copy of the page under this id, in place of the launch slot.
+ * Summary: The PowerShell launcher shall put its file in a copy of the page under this id, in place of the launch slot.
  */
 export const LAUNCH_BLOCK_ID = `${APP_ID_PREFIX}launch-file`;
 

@@ -12,7 +12,7 @@ const DOWNLOAD_URL_LIFETIME_MS = 60000;
 
 /**
  * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.
- * Summary: Only the File System Access API and blob: downloads are used, so there is no network and no browser storage, and each step of a save writes one line to the console (SaveTrace).
+ * Summary: The class shall use only the File System Access API and blob: downloads (no network and no browser storage), and write one line to the console for each step of a save (SaveTrace).
  */
 export default class MarkdownFileAccess {
   /**
@@ -23,10 +23,10 @@ export default class MarkdownFileAccess {
   constructor(win = window, traceEnvironment = SaveTrace.environment) {
     this._win = win;
     /** @type {FileSystemFileHandle|null} */
-    this._lastFile = null; // Summary: The last file dropped or chosen in this tab (memory only, INV-79), or null when there is none yet.
+    this._lastFile = null; // Summary: The field shall hold the last file dropped or chosen in this tab (memory only, INV-79), or null when there is none yet.
     this._traceEnvironment = traceEnvironment;
     /** @type {WeakMap<object, import("./SaveTrace.js").SaveTraceLike>} */
-    this._traces = new WeakMap(); // Summary: It maps a file handle to the SaveTrace of the save that will write it (INV-109).
+    this._traces = new WeakMap(); // Summary: The field shall hold the SaveTrace of the save that will write each file handle (INV-109).
   }
 
   /**
@@ -40,7 +40,7 @@ export default class MarkdownFileAccess {
   }
 
   /**
-   * Summary: Chrome / Edge can write in place, Firefox cannot.
+   * Why: Chrome and Edge can write in place, and Firefox cannot.
    * @purity semi-pure-immutable
    * @returns {boolean}
    */
@@ -82,7 +82,7 @@ export default class MarkdownFileAccess {
 
   /**
    * Spec: INV-33, INV-79.
-   * Summary: The dialog starts in the folder of the last file noted in this tab (startIn), or, without one, where the browser last saved with this dialog's id (the browser remembers that by itself), and the chosen file is noted.
+   * Summary: The method shall start the dialog in the folder of the last file noted in this tab (startIn), or, without one, where the browser last saved with this dialog's id (the browser remembers that by itself), and note the chosen file.
    * @purity non-pure
    * @param {string} suggestedName
    * @param {SavePickerType[]} [types] - the file types offered; default: Markdown.
@@ -121,7 +121,7 @@ export default class MarkdownFileAccess {
   }
 
   /**
-   * Summary: read a file for Reload: all its bytes (the baseline of the check before a save), the first bytes (the BOM), the text decoded as File.text() does (UTF-8, the BOM dropped) and lastModified.
+   * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save), the first bytes (the BOM), the text decoded as File.text() does (UTF-8, the BOM dropped) and lastModified.
    * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read; the text is decoded from the same bytes, so the text and the baseline bytes are one version of the file.
    * Spec: INV-18, INV-111 (6).
    * @purity semi-pure-mutable
@@ -138,7 +138,7 @@ export default class MarkdownFileAccess {
   }
 
   /**
-   * Summary: the file a handle points to now (NotFoundError passes through), for the check before a save.
+   * Summary: The method shall return the file a handle points to now, for the check before a save (NotFoundError passes through).
    * Spec: INV-111, INV-112.
    * @purity semi-pure-mutable
    * @param {FileSystemFileHandle} fileHandle
@@ -164,7 +164,7 @@ export default class MarkdownFileAccess {
    * passed on, so no partial file is left open, and an abort that fails too does not hide that error.
    * Why: Once the file is written, a failure to read its new lastModified gives
    * null instead of an error, because the save itself succeeded (the baseline becomes unknown).
-   * Summary: createWritable, write and close each log a line, in the trace of the save that started this write (a new one without it).
+   * Summary: The method shall log a line for each of createWritable, write and close, in the trace of the save that started this write (a new one without it).
    * @purity non-pure
    * @param {FileSystemFileHandle} fileHandle
    * @param {string|Uint8Array} data - the text, or the encoded bytes of a code file (INV-90)
@@ -209,7 +209,7 @@ export default class MarkdownFileAccess {
 
   /**
    * Spec: INV-109, INV-109 (6).
-   * Summary: The trace's clock starts now (at the press).
+   * Summary: The method shall start the trace's clock now (at the press).
    * Why: When it cannot be made, a silent one is used, so the log never changes the save.
    * @purity non-pure
    * @param {import("./SaveTrace.js").SaveTraceContext} context - see SaveTrace
@@ -225,7 +225,7 @@ export default class MarkdownFileAccess {
 
   /**
    * Spec: INV-90, INV-33.
-   * Summary: The data is a .md text by default, or the bytes of a code file with their own type.
+   * Summary: The method shall download a .md text by default, or the bytes of a code file with their own type.
    * Why: The link is clicked synchronously (inside the press handler), and the URL
    * is revoked a minute later (DOWNLOAD_URL_LIFETIME_MS) so that the browser has read it first.
    * @purity non-pure

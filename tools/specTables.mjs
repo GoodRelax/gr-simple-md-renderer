@@ -39,7 +39,7 @@ const PROJECT_KEY = /^x[A-Z][A-Za-z0-9]*$/;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const GUARD = /^(?:else|[a-z]\w*(?:&&[a-z]\w*)*)$/;
 const PREFIX = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*$/;
-// Summary: A language tag is a BCP 47 tag: a language, then optional subtags (e.g. en, ja, en-US, zh-Hans).
+// Summary: A language tag shall be a BCP 47 tag: a language, then optional subtags (e.g. en, ja, en-US, zh-Hans).
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const VERSION = /^(?:\d{8}T\d{6}Z|unreleased)$/;
 const PSEUDO_STATES = Object.freeze(["initial", "final"]);

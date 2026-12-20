@@ -44,7 +44,7 @@ export default class MermaidRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g.
-   * Summary: A user-written .mermaid-loading does not count as a loading box made here.
+   * Summary: The method shall count no user-written .mermaid-loading as a loading box made here.
    * @returns {boolean}
    * @purity semi-pure-mutable
    */
@@ -84,7 +84,7 @@ export default class MermaidRenderer extends DiagramRenderer {
 
   /**
    * Spec: INV-42.
-   * Summary: The root is the whole preview by default, and a partial render passes the replaced blocks.
+   * Summary: The method shall draw the diagrams under root, which is the whole preview by default and the replaced blocks in a partial render.
    * @param {string} theme
    * @param {ParentNode|ParentNode[]} [root]
    * @purity non-pure

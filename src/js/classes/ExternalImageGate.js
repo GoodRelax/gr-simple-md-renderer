@@ -6,7 +6,7 @@ import { stripUrlEnds } from "../urlEnds.js";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // Spec: INV-19.
-// Summary: Only these schemes are guaranteed not to touch the network, and a local URL starts with data: or blob: after stripUrlEnds (the characters URL parsing strips).
+// Why: Only these schemes are guaranteed not to touch the network, so a local URL starts with data: or blob: after stripUrlEnds (the characters URL parsing strips).
 // Why: Everything else is external (http(s), protocol-relative "//host", and
 // relative paths), because the document is pasted or dropped, so a relative path
 // would resolve against the host serving this app, which is a request the author
@@ -18,13 +18,13 @@ const PENDING_SRC = "data-external-src";
 const PENDING_SRCSET = "data-external-srcset";
 const PLACEHOLDER_CLASS = "external-image-placeholder";
 
-// Summary: These are the attributes (other than <img src/srcset>) that DOMPurify keeps by default and that make the browser fetch a URL as soon as the element is rendered (<video src/poster>, <audio src>, <source src/srcset>, <track src>, <input type=image src>, <table background>).
+// Why: DOMPurify keeps these attributes (other than <img src/srcset>) by default, and they make the browser fetch a URL as soon as the element is rendered (<video src/poster>, <audio src>, <source src/srcset>, <track src>, <input type=image src>, <table background>).
 // Why: They are removed for good rather than gated, because they are rare in
 // Markdown, have no natural placeholder, and media is blocked by the CSP anyway
 // (no media-src).
 const FETCHING_ATTRS = ["src", "srcset", "poster", "background"];
 
-// Summary: These attributes are parsed as CSS, where url(...) or image-set(...) can fetch a remote resource, and only same-document fragments (url(#id)), data: and blob: survive.
+// Why: The browser parses these attributes as CSS, where url(...) or image-set(...) can fetch a remote resource, so only same-document fragments (url(#id)), data: and blob: survive.
 const CSS_ATTRS = [
   "style",
   "fill",
@@ -113,7 +113,7 @@ function hostOf(url) {
 
 /**
  * Spec: CON-12, INV-19, INV-04.
- * Summary: neutralize() is the DOMPurify hook, and apply() replaces each pending image with a click-to-load placeholder, or restores it directly when consent is already active, with consent asked by window.confirm (same UI as PlantUML), held in memory only, and revoked on Clear or when a new file is dropped.
+ * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only and revokes on Clear or when a new file is dropped: neutralize() is the DOMPurify hook, and apply() puts in the placeholders or loads the images.
  */
 export default class ExternalImageGate {
   /**
@@ -123,7 +123,7 @@ export default class ExternalImageGate {
   constructor(preview) {
     this.preview = preview;
     this._granted = false;
-    /** Summary: The reload mark of the shown document (INV-110), or null. */
+    /** Summary: The field shall hold the reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
     /** @type {WeakMap<HTMLElement, {img: HTMLImageElement}>} */
     this._held = new WeakMap();
@@ -157,7 +157,7 @@ export default class ExternalImageGate {
   // Section: Commands
 
   /**
-   * Summary: This is the DOMPurify afterSanitizeAttributes hook.
+   * Summary: The method shall run as the DOMPurify afterSanitizeAttributes hook.
    * Why: It runs on every element of the sanitized fragment, before it is
    * inserted into the live document, so no request can start from the attributes it removes.
    * @param {Element} node
@@ -183,7 +183,7 @@ export default class ExternalImageGate {
       }
     }
 
-    // Summary: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
+    // Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
     if (node.namespaceURI === SVG_NS && tag !== "a") {
       for (const name of ["href", "xlink:href"]) {
         const value = node.getAttribute(name);
@@ -202,7 +202,7 @@ export default class ExternalImageGate {
 
   /**
    * Spec: INV-43.
-   * Summary: The pending images under root (the whole preview by default) become placeholders, or load right away if consent is active, and a partial render passes the replaced block.
+   * Summary: The method shall turn the pending images under root (the whole preview by default, the replaced block in a partial render) into placeholders, or load them right away when consent is active.
    * @purity non-pure
    * @param {ParentNode} [root]
    */
@@ -221,7 +221,7 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Summary: On OK, consent is kept for later renders and the pending images are loaded.
+   * Summary: On OK, the method shall keep the consent for later renders and load the pending images.
    * @returns {boolean} true if consent was given
    * @purity non-pure
    */
@@ -254,7 +254,7 @@ export default class ExternalImageGate {
 
   /**
    * Spec: INV-110 (1)(5).
-   * Summary: Images loaded from now on carry this mark, and null loads them as written.
+   * Summary: The method shall put this mark on the images loaded from now on, while null loads them as written.
    * @purity non-pure
    * @param {string|null} mark
    */
