@@ -229,6 +229,17 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(scrollBy).toHaveBeenCalled();
     });
 
+    it.each([1, 4, 5])("a held key whose first frame gap is %i ms goes on to scroll (a fast display, Firefox)", (gap) => {
+      const engine = new SmoothScrollEngine(mockConfig);
+      engine.startScroll(1);
+      rafCallback(100);
+      rafCallback(100 + gap);
+      expect(engine._rafId).not.toBeNull();
+      rafCallback(116);
+      expect(scrollBy).toHaveBeenCalled();
+      expect(engine._velocity).toBeGreaterThan(0.005);
+    });
+
     it("applies friction when key is released", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
@@ -261,9 +272,8 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
 
       // Many frames with friction to bleed velocity
       let ts = 1;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 100 && engine._rafId !== null; i++) {
         ts += 16;
-        if (!rafCallback) break;
         rafCallback(ts);
       }
 

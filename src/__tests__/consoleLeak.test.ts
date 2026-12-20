@@ -32,7 +32,7 @@ function watchConsole(): ConsoleLine[] {
 }
 
 /**
- * Summary: The code element as highlightElement alone leaves it (the page before CON-03 covered the libraries).
+ * Summary: The function shall return the code element as highlightElement alone leaves it (the page before CON-03 covered the libraries).
  * @param html - a pre with a code element
  */
 function coloredByLibrary(html: string): string {

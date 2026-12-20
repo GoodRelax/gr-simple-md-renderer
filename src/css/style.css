@@ -1797,6 +1797,9 @@ body.view-code.dark #editor {
    the monospace below is for the other types. */
 .md-block-editor {
   display: block;
+  /* Always, not only over the marks' layer: Firefox throws the typed text's
+     undo history away when the position of a textarea changes. */
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   margin: 4px 0;
@@ -1878,7 +1881,6 @@ body.view-code.dark #editor {
 }
 
 .md-block-editor.md-block-editor-overlaid {
-  position: relative;
   z-index: 1;
   background: transparent;
 }

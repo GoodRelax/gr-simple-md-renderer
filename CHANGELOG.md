@@ -117,9 +117,18 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   away without a fade. A change of the setting counts at once, with no
   reload. Without the setting nothing changes.
 - In a block editor, Enter on the last line in view of a long paragraph
-  could leave the cursor below the screen. The page now scrolls just enough to show it.
+  could leave the cursor below the screen. The page now scrolls just
+  enough to show it.
   Known limit: in a very long text block (over 20,000 characters before
   the cursor) the cursor can still end up below the screen.
+
+- In a tall block (a long code block, for example), Undo, Backspace and
+  Delete could throw the view far away from the cursor in Chromium
+  browsers. The view now stays.
+- Scrolling with the Up and Down keys could fail to start while you held
+  the key, in Firefox and on displays with a high refresh rate.
+- Firefox: Undo (Ctrl+Z) in a block editor could do nothing right after a
+  wavy underline or a hidden character mark went away.
 
 ### Changed
 

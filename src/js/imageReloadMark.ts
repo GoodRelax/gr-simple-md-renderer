@@ -12,7 +12,7 @@ export const RELOAD_MARK_PARAM = "grsmd";
  * Why: A signature may cover the whole query, so an added parameter can make the host refuse the image
  */
 const SIGNED_URL_PARAMS = new Set([
-  // Summary: An Azure Blob Storage shared access signature (SAS) shall be known by this name.
+  // Summary: An Azure Blob Storage shared access signature (SAS) shall be known by these names.
   "sig",
   "se",
   // Summary: An Amazon CloudFront signed URL shall be known by these names, where signature is also used by Amazon S3 (Signature Version 2), Google Cloud Storage (V2) and Alibaba Cloud OSS (V1).

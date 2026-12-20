@@ -4,27 +4,29 @@ import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 // Why: How far a key moves the view frame by frame, and the setting changed while the page is open, need a real browser; the steps themselves are AT-SSE-07.
 
 const DOC = Array.from({ length: 200 }, (_, n) => `Paragraph ${n}.`).join("\n\n");
-const FRAMES = 30;
+// Why: A time and not a count of frames: Firefox drew 30 frames in 80 to 180 ms here, before a smooth scroll shows.
+const WATCHED_MS = 600;
 const HELD_MS = 300;
 
-/** Summary: The function shall press ArrowDown once and return how far the view is from its start in each of the next frames. */
+/** Summary: The function shall press ArrowDown once and return how far the view is from its start in each frame of the next WATCHED_MS. */
 async function movesAfterOneKey(page) {
-  await page.evaluate((frames) => {
+  await page.evaluate((watchedMs) => {
     const preview = document.querySelector("#preview");
     const start = preview.scrollTop;
     window.__e2eMoves = new Promise((resolve) => {
       const onKey = () => {
         const moves = [];
+        const began = performance.now();
         const frame = () => {
           moves.push(preview.scrollTop - start);
-          if (moves.length < frames) requestAnimationFrame(frame);
+          if (performance.now() - began < watchedMs) requestAnimationFrame(frame);
           else resolve(moves);
         };
         requestAnimationFrame(frame);
       };
       window.addEventListener("keydown", onKey, { once: true });
     });
-  }, FRAMES);
+  }, WATCHED_MS);
   // Why: Held as a finger does, so that a smooth scroll gains enough speed to show in whole pixels (WebKit); the press sends no repeat.
   await page.keyboard.press("ArrowDown", { delay: HELD_MS });
   return page.evaluate(() => window.__e2eMoves);

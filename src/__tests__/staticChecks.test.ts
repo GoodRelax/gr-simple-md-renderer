@@ -784,6 +784,9 @@ describe("style.css: the marks layer has the block editor's text box (INV-70)", 
     expect(declarations(".md-invisible-overlay").background).toBe(declarations(".md-block-editor").background);
     expect(declarations(".dark .md-invisible-overlay").background).toBe(declarations(".dark .md-block-editor").background);
     expect(declarations(".md-block-editor.md-block-editor-overlaid").background).toBe("transparent");
+    // Why: Firefox throws away a textarea's undo history when its position changes, so the layer coming or going must not change it (INV-59).
+    expect(declarations(".md-block-editor").position).toBe("relative");
+    expect(declarations(".md-block-editor.md-block-editor-overlaid").position).toBeUndefined();
   });
 
   it("AT-STA-10 print hides the layer (INV-53)", () => {

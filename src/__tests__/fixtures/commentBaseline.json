@@ -230,8 +230,7 @@
     "kind": 27
   },
   "src/__tests__/LibraryLoader.test.ts": {
-    "kind": 24,
-    "spec-text": 2
+    "kind": 24
   },
   "src/__tests__/MarkdownBlockModel.duplicateDefs.test.ts": {
     "kind": 4
@@ -424,18 +423,11 @@
   "src/__tests__/config.test.ts": {
     "kind": 5
   },
-  "src/__tests__/consoleLeak.test.ts": {
-    "summary-form": 1
-  },
   "src/__tests__/cspPlugin.test.ts": {
     "kind": 1
   },
   "src/__tests__/e2ePerf.test.ts": {
     "spec-text": 6
-  },
-  "src/__tests__/errorNameForLog.test.ts": {
-    "spec-text": 1,
-    "summary-form": 1
   },
   "src/__tests__/fastStartup.build.test.ts": {
     "kind": 6

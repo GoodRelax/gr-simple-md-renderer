@@ -198,4 +198,14 @@ describe("AT-BCM-09 the editor measures the caret's line by the same character a
     expect(BlockCaretMap._lineCharIn("end  ", 5)).toBe(2); // nothing after: the last
     expect(BlockCaretMap._lineCharIn(" \n", 1)).toBe(-1);
   });
+
+  it("INV-40: the caret's own line: a character of that line only, and none on a blank line", () => {
+    const v = "gamma listword\n\n  next  \nend";
+    expect(BlockCaretMap._ownLineCharIn(v, 3)).toBe(2);
+    expect(BlockCaretMap._ownLineCharIn(v, 6)).toBe(6); // Why: A wrap may be at the space, so it is the next one.
+    expect(BlockCaretMap._ownLineCharIn(v, 15)).toBe(-1); // Why: The caret is on the blank line, not on the one of "next".
+    expect(BlockCaretMap._ownLineCharIn(v, 16)).toBe(18);
+    expect(BlockCaretMap._ownLineCharIn(v, 24)).toBe(21); // Why: After the spaces at the end of its line.
+    expect(BlockCaretMap._ownLineCharIn("a\n", 2)).toBe(-1);
+  });
 });

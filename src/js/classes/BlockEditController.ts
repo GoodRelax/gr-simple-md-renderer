@@ -1810,14 +1810,17 @@ export default class BlockEditController {
    * @param before - the view's position before the input
    * @param now - its position after it,
    *   whether the browser pulled it back to its end while the editor was
-   *   short (both read in the layout of the measure), and whether the
-   *   editor's height changed
+   *   short (both read in the layout of the measure), whether the
+   *   editor's height changed, and whether it was made short to be measured
    */
-  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean; resized: boolean }) {
-    const moved = now.at - before;
+  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean; resized: boolean; shortened: boolean }) {
+    if (Math.abs(now.at - before) < 1 && !now.resized && !now.shortened) return;
     const { textarea } = this._editor as OpenEditor;
+    // Why: The view is read again with the new height, in the layout the caret's line is read in: when an editor made short to be measured grows again, Chromium's scroll anchoring can move the view by that height.
+    const at = this.scrollMemento.save();
+    const moved = at - before;
     if (Math.abs(moved) < 1 && !(now.resized && this._reachesOutOfView(textarea))) return;
-    const lineTop = BlockCaretMap.caretOffsetIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
+    const lineTop = BlockCaretMap.caretLineTopIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
     if (lineTop === null) {
       // Why: When the caret's line cannot be measured, only a view pulled back to the end is put back (ESF-1, ESF-8) and another move is the browser's.
       if (now.pulled) this.scrollMemento.restore(before);
@@ -1831,7 +1834,7 @@ export default class BlockEditController {
     let target = before;
     if (top < shownTop) target += top - shownTop;
     else if (top + lineHeight > shownBottom) target += Math.min(top + lineHeight - shownBottom, top - shownTop);
-    if (Math.abs(target - now.at) >= 1) this.scrollMemento.restore(target);
+    if (Math.abs(target - at) >= 1) this.scrollMemento.restore(target);
   }
 
   /**
@@ -1890,10 +1893,10 @@ export default class BlockEditController {
    *   the view is then read too
    * @returns the view's position,
    *   whether it was pulled back to its end from before (both read in the layout
-   *   of the measure, before the new height) and whether the height changed,
-   *   or null when not asked
+   *   of the measure, before the new height), whether the height changed and
+   *   whether the editor was made short to be measured, or null when not asked
    */
-  _fitHeight(before: number | null = null): { at: number; pulled: boolean; resized: boolean } | null {
+  _fitHeight(before: number | null = null): { at: number; pulled: boolean; resized: boolean; shortened: boolean } | null {
     const editor = this._editor as OpenEditor;
     const { textarea } = editor;
     const oldHeight = textarea.style.height;
@@ -1906,6 +1909,7 @@ export default class BlockEditController {
     let height = grew ? measure() : null;
     // Why: The width is read in the layout that measure() just made, and an editor whose width changed is measured short.
     if (height !== null && textarea.clientWidth !== editor.fittedWidth) height = null;
+    const shortened = height === null;
     if (height === null) {
       textarea.style.height = "auto";
       height = measure();
@@ -1914,7 +1918,7 @@ export default class BlockEditController {
     let view = null;
     if (before !== null) {
       const at = this.scrollMemento.save();
-      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before), resized: `${height}px` !== oldHeight };
+      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before), resized: `${height}px` !== oldHeight, shortened };
     }
     textarea.style.height = `${height}px`;
     return view;

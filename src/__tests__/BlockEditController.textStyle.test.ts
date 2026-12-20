@@ -206,10 +206,12 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const { ta } = open(isType("paragraph"));
     const steps: string[] = [];
     Object.defineProperty(ta, "scrollHeight", { configurable: true, get: () => (steps.push("measure"), 20) });
+    typeAtCaret(ta, "x"); // Why: The editor has its height then, so the next key does not change it.
+    steps.length = 0;
     vi.spyOn(s.scrollMemento, "save").mockImplementation(() => (steps.push("view"), 0));
     const heights = heightsOf(ta);
     const restore = vi.spyOn(s.scrollMemento, "restore");
-    const caret = vi.spyOn(BlockCaretMap, "caretOffsetIn");
+    const caret = vi.spyOn(BlockCaretMap, "caretLineTopIn");
     typeAtCaret(ta, " more");
     // the view before the input is the one noted at the last scroll (G10)
     expect(steps).toEqual(["measure", "view"]);
@@ -260,7 +262,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const save = vi.spyOn(s.scrollMemento, "save").mockReturnValue(seen);
     s.preview.dispatchEvent(new Event("scroll"));
     save.mockReturnValue(now);
-    vi.spyOn(BlockCaretMap, "caretOffsetIn").mockReturnValue(lineTop);
+    vi.spyOn(BlockCaretMap, "caretLineTopIn").mockReturnValue(lineTop);
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + 400, left: 0, right: 100, width: 100, height: 400 }) as DOMRect;
@@ -277,7 +279,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const { ta } = open(isType("paragraph"));
     // moved down 280: with the view back, the caret's line is at 100 + 50 + 280 = 430
     const restore = movedByInput(ta, { seen: 120, now: 400, lineTop: 50, editorTop: 100, shown: [0, 600] });
-    expect(BlockCaretMap.caretOffsetIn).toHaveBeenCalledWith(ta, ta.selectionEnd, expect.any(Number));
+    expect(BlockCaretMap.caretLineTopIn).toHaveBeenCalledWith(ta, ta.selectionEnd, expect.any(Number));
     expect(restore).toHaveBeenCalledWith(120);
   });
 
@@ -343,7 +345,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
    */
   function grownByInput(ta: HTMLTextAreaElement, { lineTop, editorTop, shown }: { lineTop: number | null; editorTop: number; shown: [from: number, to: number] }) {
     linesHigh();
-    const measured = vi.spyOn(BlockCaretMap, "caretOffsetIn").mockReturnValue(lineTop);
+    const measured = vi.spyOn(BlockCaretMap, "caretLineTopIn").mockReturnValue(lineTop);
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + parseFloat(ta.style.height) }) as DOMRect;
@@ -384,5 +386,28 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     expect(grownByInput(ta, { lineTop: null, editorTop: 585, shown: [0, 600] }).restore).not.toHaveBeenCalled();
+  });
+
+  it("AT-BEC-TS-22 a deletion: the view is read again with the new height, as growing again can move it (Chromium's scroll anchoring); the caret's line is in view where it was: it goes back there", async () => {
+    s = await setupEdit(DOC);
+    const { ta } = open(isType("paragraph"));
+    linesHigh();
+    typeAtCaret(ta, "\na\nb");
+    // Why: The view is at 120 while the editor is short, and at 900 once it is tall again, so its top is 780 further up then.
+    let at = 120;
+    vi.spyOn(s.scrollMemento, "save").mockImplementation(() => (ta.style.height === "auto" ? 120 : at));
+    s.preview.dispatchEvent(new Event("scroll"));
+    at = 900;
+    vi.spyOn(BlockCaretMap, "caretLineTopIn").mockReturnValue(20);
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
+    ta.getBoundingClientRect = () => ({ top: 100 - 780, bottom: 160 - 780 }) as DOMRect;
+    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(0);
+    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(600);
+    const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
+    ta.setRangeText("", ta.selectionStart - 2, ta.selectionStart, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(restore).toHaveBeenCalledWith(120);
   });
 });

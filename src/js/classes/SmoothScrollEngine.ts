@@ -103,7 +103,8 @@ export default class SmoothScrollEngine {
         this._velocity *= Math.pow(this._cfg.friction, dt / 16.67);
       }
 
-      if (this._velocity > 0.005) {
+      // Why: A held key never ends the motion: at the first step after a frame gap under 5 ms (a fast display, or Firefox's uneven frames) the speed is still below the limit.
+      if (this._keyHeld || this._velocity > 0.005) {
         const target = this._scrollTarget || window;
         target.scrollBy(0, this._direction * this._velocity * dt);
       } else {

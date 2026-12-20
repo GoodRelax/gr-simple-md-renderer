@@ -10,7 +10,7 @@ import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import type { Mermaid } from "mermaid";
 
-// Spec: CON-03 (the console lines hold no document text), AT-ELN-01, AT-ELN-02, AT-ELN-03, AT-ELN-04.
+// Spec: CON-03, AT-ELN-01, AT-ELN-02, AT-ELN-03, AT-ELN-04.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const srcJs = resolve(here, "../js");
@@ -67,7 +67,7 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
 });
 
 /**
- * Summary: The values that a console call may print besides fixed text, per file: a library's name, a step's name, a number of milliseconds, and the save log's line (INV-109 (4)).
+ * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, a number of milliseconds, and the save log's line (INV-109 (4)).
  */
 const LISTED_VALUES: Record<string, string[]> = {
   "classes/LibraryLoader.ts": ["name", "action"],

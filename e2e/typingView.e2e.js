@@ -266,4 +266,40 @@ test.describe("mouse: a double click opens the block", () => {
       before = after;
     }
   });
+
+  for (const blank of [false, true]) {
+    test(`Backspace at the start of a line and Undo in the middle of a tall code block ${blank ? "of mostly blank lines" : "full of text"} keep the view (INV-40)`, async ({ page, browserName }) => {
+      // Why: The editor is made short to be measured then, and Chromium's scroll anchoring moved the view by its height (2,300 px at an Undo, measured 2026-12-20).
+      const lines = Array.from({ length: 110 }, (_, n) => (blank && n % 22 !== 0 ? "" : `line_${n} = ${n}`));
+      const filler = Array.from({ length: 40 }, (_, n) => `Para ${n}`).join("\n\n");
+      await page.goto("/");
+      await renderMarkdown(page, [filler, ["```text", ...lines, "```"].join("\n"), filler].join("\n\n"));
+      await settled(page);
+      await page.evaluate(() => {
+        const preview = document.querySelector("#preview");
+        preview.scrollTop += preview.querySelector("pre").getBoundingClientRect().top - 100;
+      });
+      await page.mouse.dblclick(80, 130);
+      const editor = page.locator("#preview textarea.md-block-editor");
+      await expect(editor).toBeFocused();
+      await settled(page);
+      // Why: The caret is at the start of line 60, in the middle of the screen, so that a jump either way shows.
+      await editor.evaluate((ta) => {
+        const at = ta.value.split("\n").slice(0, 60).join("\n").length + 1;
+        ta.setSelectionRange(at, at);
+      });
+      const placed = await caretLine(page);
+      await page.evaluate((dy) => (document.querySelector("#preview").scrollTop += dy), placed.top - (placed.shownTop + placed.shownBottom) / 2);
+      await settled(page);
+      const before = await viewPos(page);
+      const moves = [];
+      for (const key of ["Enter", `${process.platform === "darwin" ? "Meta" : "Control"}+z`, "Backspace", "Backspace", "x"]) {
+        await page.keyboard.press(key);
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // Why: The browser shows the caret after the input event.
+        moves.push((await viewPos(page)) - before);
+      }
+      console.log(`${browserName} tall code block, blank ${blank}: ${moves.join(", ")}`);
+      for (const move of moves) expect(Math.abs(move), moves.join(", ")).toBeLessThanOrEqual(1);
+    });
+  }
 });

@@ -127,26 +127,20 @@ export default class BlockCaretMap {
   /**
    * Summary: The method shall return the top of the caret's line in a textarea from the textarea's top, taken at the character the caret is after, else the one it is before (the last one at the end), or null when more than maxChars come before the caret.
    * Why: The same character rule as pointAt and lineOffsetOf puts a caret at a wrap on the same line in the editor and in the rendered block.
-   * Why: When no line wraps (most code), the top is counted from the first line and the line height of a small hidden copy, which is cheap.
-   * Why: Otherwise the hidden copy holds the text up to the end of that character's word with the character in a mark, so that the text after the word does not move the mark.
-   * Why: Beyond maxChars the method returns null because laying out the copy costs as much as the editor itself.
    * @purity non-pure
    */
   static caretOffsetIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
-    const value = textarea.value;
-    const style = getComputedStyle(textarea);
-    const one = BlockCaretMap._measureCopy(style, ["x"], ZERO_WIDTH, "x\nx");
-    const at = BlockCaretMap._lineCharIn(value, offset);
-    const lines = countLines(value, value.length);
-    const content = textarea.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    if (Math.abs(content - lines * one.lineHeight) < one.lineHeight / 2) {
-      return one.firstTop + (countLines(value, at < 0 ? offset : at) - 1) * one.lineHeight;
-    }
-    if (offset > maxChars) return null;
-    if (at < 0) return BlockCaretMap._measureCopy(style, [value.slice(0, offset)], ZERO_WIDTH, "").markTop;
-    let end = at + 1;
-    while (end < value.length && !isSpace(value.charCodeAt(end))) end++;
-    return BlockCaretMap._measureCopy(style, [value.slice(0, at)], value[at], value.slice(at + 1, end)).markTop;
+    return BlockCaretMap._lineTopIn(textarea, offset, BlockCaretMap._lineCharIn(textarea.value, offset), maxChars);
+  }
+
+  /**
+   * Spec: INV-40.
+   * Summary: The method shall return the top of the line that the caret itself is on in a textarea, from the textarea's top, or null when more than maxChars come before the caret.
+   * Why: caretOffsetIn passes over blank lines to the next text, as the rendered block has no place in them, so after an Enter among blank lines it gives a line far below the caret.
+   * @purity non-pure
+   */
+  static caretLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
+    return BlockCaretMap._lineTopIn(textarea, offset, BlockCaretMap._ownLineCharIn(textarea.value, offset), maxChars);
   }
 
   /**
@@ -186,6 +180,29 @@ export default class BlockCaretMap {
   // Section: internals
 
   /**
+   * Summary: The method shall return the top of the line of the character at index at, or of the place offset when at is -1, or null when more than maxChars come before the caret.
+   * Why: When no line wraps (most code), the top is counted from the first line and the line height of a small hidden copy, which is cheap.
+   * Why: Otherwise the hidden copy holds the text up to the end of that character's word with the character in a mark, so that the text after the word does not move the mark.
+   * Why: Beyond maxChars the method returns null because laying out the copy costs as much as the editor itself.
+   * @purity non-pure
+   */
+  static _lineTopIn(textarea: HTMLTextAreaElement, offset: number, at: number, maxChars: number): number | null {
+    const value = textarea.value;
+    const style = getComputedStyle(textarea);
+    const one = BlockCaretMap._measureCopy(style, ["x"], ZERO_WIDTH, "x\nx");
+    const lines = countLines(value, value.length);
+    const content = textarea.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (Math.abs(content - lines * one.lineHeight) < one.lineHeight / 2) {
+      return one.firstTop + (countLines(value, at < 0 ? offset : at) - 1) * one.lineHeight;
+    }
+    if (offset > maxChars) return null;
+    if (at < 0) return BlockCaretMap._measureCopy(style, [value.slice(0, offset)], ZERO_WIDTH, "").markTop;
+    let end = at + 1;
+    while (end < value.length && !isSpace(value.charCodeAt(end))) end++;
+    return BlockCaretMap._measureCopy(style, [value.slice(0, at)], value[at], value.slice(at + 1, end)).markTop;
+  }
+
+  /**
    * Summary: The method shall return the index of the character whose line is the caret's (see caretOffsetIn): the one before the caret when it is not whitespace, else the next non-whitespace one, else the last one, or -1 when there is none.
    * @purity pure
    */
@@ -193,6 +210,17 @@ export default class BlockCaretMap {
     if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
     for (let i = offset; i < value.length; i++) if (!isSpace(value.charCodeAt(i))) return i;
     for (let i = offset - 1; i >= 0; i--) if (!isSpace(value.charCodeAt(i))) return i;
+    return -1;
+  }
+
+  /**
+   * Summary: The method shall return the index of a character on the caret's own line: the one before the caret when it is not whitespace, else the next non-whitespace one before the line feed, else the last one after the line feed before the caret, or -1 when the line is blank.
+   * @purity pure
+   */
+  static _ownLineCharIn(value: string, offset: number): number {
+    if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
+    for (let i = offset; i < value.length && value[i] !== "\n"; i++) if (!isSpace(value.charCodeAt(i))) return i;
+    for (let i = offset - 1; i >= 0 && value[i] !== "\n"; i--) if (!isSpace(value.charCodeAt(i))) return i;
     return -1;
   }
 
