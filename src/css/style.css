@@ -1010,6 +1010,13 @@ body.dark #keyHint {
   color: #ffffff;
 }
 
+/* Less motion asked for: the hint goes at once, without the fade (INV-119). */
+@media (prefers-reduced-motion: reduce) {
+  #keyHint {
+    transition: none;
+  }
+}
+
 /* ============================================================
    Index (DocumentIndex): a column of floating panels over the
    preview at its right edge; 75 % opaque so the text behind shows

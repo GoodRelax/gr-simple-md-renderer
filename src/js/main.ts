@@ -123,7 +123,9 @@ const orchestrator = new RendererOrchestrator(
   libraries,
 );
 
-const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview);
+// Spec: INV-119.
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
 
 // Spec: INV-55, 11-e.
 const fileAccess = new MarkdownFileAccess(window);

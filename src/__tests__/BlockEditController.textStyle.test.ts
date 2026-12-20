@@ -337,4 +337,52 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     typeAtCaret(ta, "z");
     expect(heights).toEqual(["20px", "auto", "20px"]);
   });
+
+  /**
+   * Summary: The function shall type an Enter that the browser answers with no move of the view, in an editor whose top is at editorTop and which grows from one line of 20 px to two.
+   */
+  function grownByInput(ta: HTMLTextAreaElement, { lineTop, editorTop, shown }: { lineTop: number | null; editorTop: number; shown: [from: number, to: number] }) {
+    linesHigh();
+    const measured = vi.spyOn(BlockCaretMap, "caretOffsetIn").mockReturnValue(lineTop);
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
+    ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + parseFloat(ta.style.height) }) as DOMRect;
+    vi.spyOn(s.scrollMemento, "save").mockReturnValue(120);
+    s.preview.dispatchEvent(new Event("scroll"));
+    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(shown[0]);
+    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(shown[1]);
+    const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
+    typeAtCaret(ta, "\n");
+    expect(ta.style.height).toBe("40px");
+    return { restore, measured };
+  }
+
+  it("AT-BEC-TS-21a the editor grew, the view did not move and the caret's line ends below what is shown: the least that shows it (RVF-2)", async () => {
+    s = await setupEdit(DOC);
+    const { ta } = open(isType("paragraph"));
+    // Why: The line ends at 585 + 20 + 20 = 625, 25 below 600, and the view was at 120.
+    expect(grownByInput(ta, { lineTop: 20, editorTop: 585, shown: [0, 600] }).restore).toHaveBeenCalledWith(145);
+  });
+
+  it("AT-BEC-TS-21b the editor grew past the bottom of what is shown, but the caret's line is in view: the view stays", async () => {
+    s = await setupEdit(DOC);
+    const { ta } = open(isType("paragraph"));
+    const { restore, measured } = grownByInput(ta, { lineTop: 0, editorTop: 575, shown: [0, 600] });
+    expect(measured).toHaveBeenCalled();
+    expect(restore).not.toHaveBeenCalled();
+  });
+
+  it("AT-BEC-TS-21c the editor grew and is in view as a whole: the caret's line is not measured (G10)", async () => {
+    s = await setupEdit(DOC);
+    const { ta } = open(isType("paragraph"));
+    const { restore, measured } = grownByInput(ta, { lineTop: 20, editorTop: 100, shown: [0, 600] });
+    expect(measured).not.toHaveBeenCalled();
+    expect(restore).not.toHaveBeenCalled();
+  });
+
+  it("AT-BEC-TS-21d the editor grew, and the caret is too far into a wrapping text to be measured: the view stays", async () => {
+    s = await setupEdit(DOC);
+    const { ta } = open(isType("paragraph"));
+    expect(grownByInput(ta, { lineTop: null, editorTop: 585, shown: [0, 600] }).restore).not.toHaveBeenCalled();
+  });
 });

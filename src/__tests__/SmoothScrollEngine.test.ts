@@ -6,6 +6,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
     maxSpeed: 0.5,
     acceleration: 0.001,
     friction: 0.5,
+    reducedMotionStepPx: 40,
   };
 
   let rafCallback: FrameRequestCallback;
@@ -269,6 +270,67 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       // Eventually _rafId should be null (loop stopped)
       expect(engine._rafId).toBeNull();
       expect(engine._velocity).toBe(0);
+    });
+  });
+
+  // Spec: INV-119.
+  describe("AT-SSE-07 the reader asks for less motion (INV-119)", () => {
+    const target = () => {
+      const el = document.createElement("div");
+      el.scrollBy = vi.fn();
+      return el;
+    };
+    const steps = (el: HTMLElement) => vi.mocked(el.scrollBy as (x: number, y: number) => void).mock.calls;
+
+    it("each keydown, a held key's repeats too, moves one step at once, with no frame after it", () => {
+      const el = target();
+      const engine = new SmoothScrollEngine(mockConfig, el, () => true);
+      engine.startScroll(+1);
+      expect(steps(el)).toEqual([[0, 40]]);
+      engine.startScroll(+1);
+      engine.startScroll(-1);
+      expect(steps(el)).toEqual([[0, 40], [0, 40], [0, -40]]);
+      engine.stopScroll();
+      expect(steps(el)).toHaveLength(3);
+      expect(requestAnimationFrame).not.toHaveBeenCalled();
+    });
+
+    it("the code line under the mouse is not lit while the key is held, and is again after it (INV-18b)", () => {
+      const el = target();
+      const engine = new SmoothScrollEngine(mockConfig, el, () => true);
+      engine.startScroll(+1);
+      expect(el.classList.contains("scrolling")).toBe(true);
+      engine.stopScroll();
+      expect(el.classList.contains("scrolling")).toBe(false);
+    });
+
+    it("turned on while the view is moving: the motion ends at the next frame, and the next key is a step", () => {
+      const el = target();
+      let isReduced = false;
+      const engine = new SmoothScrollEngine(mockConfig, el, () => isReduced);
+      engine.startScroll(+1);
+      rafCallback(0);
+      rafCallback(16);
+      expect(steps(el)).toHaveLength(1);
+      vi.mocked(requestAnimationFrame).mockClear();
+      isReduced = true;
+      rafCallback(32);
+      expect(steps(el)).toHaveLength(1);
+      expect(requestAnimationFrame).not.toHaveBeenCalled();
+      expect(el.classList.contains("scrolling")).toBe(false);
+      engine.startScroll(+1);
+      expect(steps(el)[1]).toEqual([0, 40]);
+    });
+
+    it("turned off while the page is open: the next key is smooth again", () => {
+      const el = target();
+      let isReduced = true;
+      const engine = new SmoothScrollEngine(mockConfig, el, () => isReduced);
+      engine.startScroll(+1);
+      isReduced = false;
+      engine.startScroll(+1);
+      expect(steps(el)).toHaveLength(1);
+      expect(requestAnimationFrame).toHaveBeenCalledOnce();
     });
   });
 });

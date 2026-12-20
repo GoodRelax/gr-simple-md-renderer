@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, fireClipboardEvent } from "./fixtures.js";
 
 // What crosses the UI units, or needs a real browser to be seen: the review's
 // T-3 (9), (11), (6) and S-2, and the release tests' U20, N1, N2, N3, M04 and
@@ -48,13 +48,7 @@ test("T-3 (11) S-2: HTML with an external image pasted into a cell is text; an i
   await openEditMode(page, ["| A | B |", "| --- | --- |", `| ![i](${IMG}) | y |`, ""].join("\n"));
   await expect(page.locator("#preview .external-image-placeholder")).toHaveCount(1);
   await cell(page, 1, 1).click();
-  await page.evaluate(() => {
-    const target = document.querySelector("#preview .grsmd-cell-editing");
-    const data = new DataTransfer();
-    data.setData("text/html", '<img src="https://img.example/pasted.png"><b>pasted</b>');
-    data.setData("text/plain", "pasted");
-    target.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
-  });
+  await fireClipboardEvent(openCell(page), "paste", { "text/html": '<img src="https://img.example/pasted.png"><b>pasted</b>', "text/plain": "pasted" });
   await expect(cell(page, 1, 1)).toContainText("pasted");
   await expect(cell(page, 1, 1).locator("img, b")).toHaveCount(0);
   await page.keyboard.press("Tab");
@@ -145,7 +139,8 @@ test.describe("touch", () => {
     await expect(page.locator("#helpModal")).toBeHidden();
   });
 
-  test("N6: a phone (no viewport meta) lays the page out 980 px wide, and the top bar fits in it", async ({ page }) => {
+  test("N6: a phone (no viewport meta) lays the page out 980 px wide, and the top bar fits in it", async ({ page, browserName }) => {
+    test.skip(browserName === "firefox", "Playwright's Firefox does not emulate the 980 px layout this test is about (a 390 px screen is laid out 555 px wide)");
     await page.goto("/");
     // (Chromium's emulation reads innerWidth / scrollWidth 981 from rounding: the elements are measured)
     const layout = await page.evaluate(() => {

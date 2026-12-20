@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, touchDevice } from "./fixtures.js";
 
 // The help (SC-16, FS-10): the English | Japanese switch, the download box and
 // the version, and the keys while the help or the prompt is open (5.11).
@@ -312,7 +312,7 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
 });
 
 test.describe("More details on a touch device (HT-3)", () => {
-  test.use({ locale: "en-US", hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test.use({ locale: "en-US", ...touchDevice({ width: 390, height: 844 }) });
 
   test("AT-HLP-24b HT-3: on a phone or iPad the entry to More details is shown and opens it", async ({ page }) => {
     await page.goto("/");

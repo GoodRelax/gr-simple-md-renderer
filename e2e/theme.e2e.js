@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, dropFile, afterFullRender } from "./fixtures.js";
+import { test, expect, renderMarkdown, dropFile, afterFullRender, fireClipboardEvent } from "./fixtures.js";
 
 // Effective theme colors in a real browser (spec 5.8.1, PRT-X16): the
 // code is colored by style.css with Primer prettylights (no highlight.js
@@ -285,12 +285,7 @@ test("print: an invisible character mark loses its ground but keeps the characte
 });
 
 // INV-08 and INV-12: the OS color scheme (prefers-color-scheme), emulated.
-const pasteText = (page, text) =>
-  page.evaluate((value) => {
-    const data = new DataTransfer();
-    data.setData("text/plain", value);
-    document.body.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
-  }, text);
+const pasteText = (page, text) => fireClipboardEvent(page.locator("body"), "paste", { "text/plain": text });
 
 test("table cells: a short cell's text starts level with the first line of a long cell beside it; the side alignment is the delimiter row's (owner ruling TVA1)", async ({ page }) => {
   await page.goto("/");

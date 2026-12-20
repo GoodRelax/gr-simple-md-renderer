@@ -1,4 +1,4 @@
-import { test, expect, dropFile, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown, settled, touchDevice } from "./fixtures.js";
 
 // The top bar on an iPad held upright (820 x 1180; the page has no viewport
 // meta, so it is laid out 980 px wide and shown scaled). The owner's iPad
@@ -8,7 +8,7 @@ import { test, expect, dropFile, renderMarkdown, settled } from "./fixtures.js";
 // screen. Here the buttons are narrower than on the iPad (other fonts), so
 // the second case widens them until the file information is as narrow.
 
-test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
+test.use(touchDevice({ width: 820, height: 1180 }));
 
 const JSON_TEXT = JSON.stringify({ name: "ipad-check", version: 1, settings: { theme: "light", editor: { fontSize: 14, tabSize: 2, wrap: false } } }, null, 2) + "\n";
 
@@ -58,7 +58,7 @@ for (const c of [
 // not wrap, so the right edge and the cut text are the checks that can fail; one row and no overlap guard a
 // later change of that rule.
 test.describe("iPhone (375 x 812)", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+  test.use(touchDevice({ width: 375, height: 812 }));
 
   /** Summary: the boxes of the shown top-bar buttons, and the page's layout width. */
   const buttonBoxes = (page) =>

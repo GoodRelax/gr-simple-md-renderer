@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, touchDevice, pressOnTouchDevice } from "./fixtures.js";
 
 // Edit mode shows the hidden bands, the empty block and, above each table,
 // the strip for its "Markdown" tab (5.1). Entering or leaving it must not
@@ -85,6 +85,30 @@ async function nextFrame(page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
 }
 
+/**
+ * Summary: The function shall wait until the view stands at the same place in two frames in a row.
+ * Why: On a loaded machine WebKit can still put the view back after settled(), and a place read then is not the one the test compares with.
+ */
+async function viewSteady(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const preview = document.querySelector("#preview");
+        const place = () => preview.scrollTop + window.scrollY;
+        let last = place();
+        let same = 0;
+        const frame = () => {
+          const now = place();
+          same = now === last ? same + 1 : 0;
+          last = now;
+          if (same >= 2) resolve();
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+}
+
 
 const ROUND_TRIPS = 5;
 
@@ -167,6 +191,7 @@ for (const item of CASES) {
     await renderMarkdown(page, item.markdown);
     // the full render restores its scroll position when the DOM is stable: wait for it
     await settled(page);
+    await viewSteady(page);
     await page.evaluate(({ target, code }) => {
       const preview = document.querySelector("#preview");
       const top = preview.getBoundingClientRect().top;
@@ -181,6 +206,7 @@ for (const item of CASES) {
         preview.scrollTop += p.getBoundingClientRect().top - top - 40;
       }
     }, item);
+    await viewSteady(page);
     const before = await topOf(page, item);
     if (item.code) {
       const previewTop = await page.evaluate(() => document.querySelector("#preview").getBoundingClientRect().top);
@@ -311,7 +337,7 @@ for (const variant of [
 }
 
 test.describe("touch: the document scrolls under the sticky top bar", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test.use(touchDevice({ width: 390, height: 844 }));
 
   for (const doc of [TABLES_LONG, CASES[1], CASES[2], MIXED]) {
     test(`in and out of edit mode ${ROUND_TRIPS} times keeps the reading position below the top bar: ${doc.name}`, async ({ page, browserName }) => {
@@ -346,15 +372,15 @@ test.describe("touch: the document scrolls under the sticky top bar", () => {
     }, item);
     const before = await topOf(page, item);
 
-    await page.locator("#editBtn").click();
+    await pressOnTouchDevice(browserName, page.locator("#editBtn"));
     await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
     await nextFrame(page);
     const inEdit = await topOf(page, item);
-    await page.locator("#preview p", { hasText: "Paragraph 32 with a note." }).click();
+    await pressOnTouchDevice(browserName, page.locator("#preview p", { hasText: "Paragraph 32 with a note." }));
     const editor = page.locator("#preview textarea.md-block-editor");
     await expect(editor).toHaveValue(/Paragraph 32/);
     await editor.fill("Paragraph 32 with a note.\n\nAdded paragraph.");
-    await page.locator("#editBtn").click();
+    await pressOnTouchDevice(browserName, page.locator("#editBtn"));
     await expect(page.locator("body")).not.toHaveClass(/\bedit-mode\b/);
     await expect(page.locator("#preview p", { hasText: "Added paragraph." })).toHaveCount(1);
     await settled(page);

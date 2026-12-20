@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, fireClipboardEvent } from "./fixtures.js";
 
 // INV-74 (owner rulings D1 to D14, U1 to U5): in edit mode the text a mouse
 // drag selects in the preview stands for the top-level blocks it touches;
@@ -390,13 +390,7 @@ test("INV-74 (4): a copy the browser starts (menu, callout) writes the blocks' s
   await expect(bar(page)).toBeVisible();
   const checks = await watchChecks(page);
   // the copy event the context menu's Copy fires (the menu itself cannot be clicked by a test)
-  const menuCopy = () =>
-    page.evaluate(() => {
-      const data = new DataTransfer();
-      const e = new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
-      document.querySelector("#preview p").dispatchEvent(e);
-      return { prevented: e.defaultPrevented, text: data.getData("text/plain") };
-    });
+  const menuCopy = () => fireClipboardEvent(page.locator("#preview p").first(), "copy");
   await expect.poll(menuCopy).toEqual({ prevented: true, text: "First para with **bold**.\n\nSecond para." });
   await expect.poll(checks).toBe(1);
   await expectBody(page, DOC);

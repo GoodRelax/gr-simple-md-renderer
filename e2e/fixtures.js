@@ -95,6 +95,57 @@ export async function dropFile(page, { name, text, type = "" }) {
 }
 
 /**
+ * Summary: The function shall fire a paste or a copy on an element, as the browser does, and return what the app did with it.
+ * Why: Firefox gives an event that a script makes an empty clipboardData of its own, so there the event gets the data as its own property; a real Ctrl+V and a real copy carry their data there (measured 2026-12-20).
+ * @param {import("@playwright/test").Locator} target
+ * @param {"paste" | "copy"} type
+ * @param {Record<string, string>} [data] the pasted data by MIME type
+ * @returns {Promise<{prevented: boolean, text: string}>} text: the text/plain the event holds afterwards
+ */
+export function fireClipboardEvent(target, type, data = {}) {
+  return target.evaluate(
+    (element, { type, data }) => {
+      const transfer = new DataTransfer();
+      for (const [mime, value] of Object.entries(data)) transfer.setData(mime, value);
+      const event = new ClipboardEvent(type, { bubbles: true, cancelable: true, clipboardData: transfer });
+      if (event.clipboardData !== transfer) Object.defineProperty(event, "clipboardData", { value: transfer });
+      element.dispatchEvent(event);
+      return { prevented: event.defaultPrevented, text: transfer.getData("text/plain") };
+    },
+    { type, data },
+  );
+}
+
+const PHONE_LAYOUT_WIDTH = 980;
+
+/**
+ * Summary: The function shall return the test.use options of a touch device of this screen size.
+ * Why: The page has no viewport meta, so a phone and an iPad lay it out 980 px wide and show it scaled, as Chromium's and WebKit's emulations do; Firefox's lays a 390 px screen out 555 px wide (measured 2026-12-20), where the top bar does not fit, so it gets a screen of the layout's size and the same shape.
+ * @param {{width: number, height: number}} screen CSS px
+ */
+export function touchDevice({ width, height }) {
+  return {
+    hasTouch: true,
+    isMobile: true,
+    viewport: async ({ browserName }, use) => {
+      const scale = browserName === "firefox" ? PHONE_LAYOUT_WIDTH / width : 1;
+      await use({ width: Math.round(width * scale), height: Math.round(height * scale) });
+    },
+  };
+}
+
+/**
+ * Summary: The function shall press an element of a touchDevice page.
+ * Why: In Firefox's phone emulation a click sends no pointer events, which the app's gestures read, and a tap sends them all; WebKit takes a tap in the scaled screen pixels, so the others keep the click.
+ * @param {string} browserName
+ * @param {import("@playwright/test").Locator} target
+ * @param {{position?: {x: number, y: number}}} [options]
+ */
+export function pressOnTouchDevice(browserName, target, options) {
+  return browserName === "firefox" ? target.tap(options) : target.click(options);
+}
+
+/**
  * Put Markdown into the editor and press [Light].
  * @param {import("@playwright/test").Page} page
  * @param {string} markdown
