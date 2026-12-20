@@ -190,7 +190,13 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     panel.hidden = true;
     column.append(panel);
     elements._bar.prepend(button);
-    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" });
+    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, {
+      emptyText: "none",
+      onJumped: (element) => {
+        const blockId = markdownRenderer.findBlockIdAt(element);
+        if (blockId !== null) orchestrator.retargetPendingAnchor(blockId);
+      },
+    });
   }
   const commandsBtn = make("button", "commandsBtn");
   const commandsBox = make("div", "codeCommandPalette");

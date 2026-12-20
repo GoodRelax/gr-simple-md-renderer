@@ -212,6 +212,15 @@ function urlOrNull(address: string, baseUrl?: string): URL | null {
 }
 
 /**
+ * Spec: INV-126.
+ * Summary: The function shall return true for a link address that names a place in the document (#x).
+ * @purity pure
+ */
+export function isAnchorLink(href: string): boolean {
+  return stripUrlEnds(href).startsWith("#");
+}
+
+/**
  * Spec: INV-124.
  * Summary: The function shall return true for a link address that leads to another place next to the page itself (b.md, ../a/, /a.md, ?q, an empty address), and false for a place in the document (#x), an address with a scheme, and another site (//host/x).
  * Why: On a file: page //host/x names a folder of the network, which fails like any other relative link.
@@ -220,7 +229,7 @@ function urlOrNull(address: string, baseUrl?: string): URL | null {
  * @param baseUrl - of the page
  */
 export function isRelativeLink(href: string, baseUrl: string): boolean {
-  if (stripUrlEnds(href).startsWith("#")) return false;
+  if (isAnchorLink(href)) return false;
   const target = urlOrNull(href, baseUrl);
   if (!target || urlOrNull(href)?.href === target.href) return false;
   return target.protocol === "file:" || target.host === new URL(baseUrl).host;

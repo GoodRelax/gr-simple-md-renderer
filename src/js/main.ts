@@ -144,7 +144,15 @@ const isApple = isApplePlatform(navigator);
 const documentIndex = new DocumentIndex(
   { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
   scrollManager,
-  { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
+  {
+    emptyText: CONFIG.messages.index.empty,
+    emptyCodeText: CONFIG.messages.index.emptyCode,
+    /** @purity non-pure */
+    onJumped: (element) => {
+      const blockId = markdownRenderer.findBlockIdAt(element);
+      if (blockId !== null) orchestrator.retargetPendingAnchor(blockId);
+    },
+  },
 );
 // Spec: SC-27, INV-89, INV-90.
 // Summary: The code view shall write through the same file access as the Markdown saves.

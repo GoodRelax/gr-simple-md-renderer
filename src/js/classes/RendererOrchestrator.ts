@@ -808,7 +808,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-46.
-   * Summary: The method shall make the block just opened the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
+   * Summary: The method shall make the block just opened, or just jumped to, the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
    * Why: With a mouse the commit happens at pointerdown, and its render can be waiting for the DOM when pointerup opens the block.
    * @purity non-pure
    */
