@@ -693,8 +693,8 @@ export default class DocumentSearch {
     const match = this._matches[Math.max(this._current, 0)];
     if (!pressed.isRegex) {
       const replaced = all
-        ? replaceAll(this._text, pattern, template, false)
-        : { text: replaceOne(this._text, match, pattern, template, false), count: 1 };
+        ? replaceAll(this._text, pattern, template)
+        : { text: replaceOne(this._text, match, template), count: 1 };
       return this._showReplaced(all, pressed, match, replaced);
     }
     const editor = this._codeEditor;

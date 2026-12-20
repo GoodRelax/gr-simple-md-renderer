@@ -545,7 +545,7 @@
     "kind": 18
   },
   "src/__tests__/textSearch.test.ts": {
-    "kind": 4
+    "kind": 1
   },
   "src/__tests__/textWidth.test.ts": {
     "kind": 28

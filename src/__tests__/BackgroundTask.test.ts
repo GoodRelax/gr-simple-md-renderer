@@ -1,4 +1,4 @@
-// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12.
+// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-SRCH-04.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
@@ -8,12 +8,19 @@ import { CONFIG } from "../js/config.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { FakeWorker } from "./helpers/fakeWorker.ts";
-import type { FindTask } from "../js/backgroundTasks.ts";
+import type { FindTask, ReplaceResult } from "../js/backgroundTasks.ts";
+import type { TextMatch } from "../js/textSearch.ts";
 import type { Outcome } from "../js/classes/BackgroundTask.ts";
 import type { Transition } from "../js/stateTable.ts";
 
 const LIMIT_MS = 2000;
 const TASK: FindTask = { kind: "find", text: "a cat", source: "c.t", flags: "gm", limit: 10 };
+
+/** Summary: The function shall return the places that the search finds, in any case of the letters. */
+const startsOf = (text: string, source: string) =>
+  (runTask({ kind: "find", text, source, flags: "gim", limit: 100 }, null) as TextMatch[]).map((m) => m.index);
+const replaced = (text: string, source: string, template: string, starts: number[] | null) =>
+  runTask({ kind: "replace", text, source, flags: "gim", template, starts }, null) as ReplaceResult;
 
 // Why: The table is written out here once more, so a change of the code's table alone fails.
 const STOP = "stopWorker";
@@ -168,23 +175,50 @@ describe("BackgroundTask (11-j)", () => {
     expect(run(chrome, 700, find)()).toEqual([]);
   });
 
-  it("AT-BGT-12 (INV-128 (3)) a replace runs the expression only at the places the search found, so it ends when the search did; with no places it walks once; both as the browser's own replace", () => {
+  it("AT-BGT-12 (INV-128 (3)) a replace runs the expression only at the places the search found, so it ends when the search did; both with and without places as the browser's own replace", () => {
     const text = "cat\n\ncot cut\n";
     for (const [source, template] of [["c(.)t", "[$1|$&|$`]"], ["^", "> "], ["(?<=c.)t", "$<x>T"], ["c(?<v>.)t", "$<v>$$$10"]]) {
       const task = { kind: "replace", text, source, flags: "gim", template } as const;
       const found = runTask({ kind: "find", text, source, flags: "gim", limit: 100 }, null) as { index: number }[];
       const expected = { text: text.replace(new RegExp(source, "gim"), template), count: found.length };
       const exec = vi.spyOn(RegExp.prototype, "exec");
-      const runs = () => exec.mock.contexts.filter((re) => (re as RegExp).source === new RegExp(source).source).length;
       const got = runTask({ ...task, starts: found.map((m) => m.index) }, null);
-      const runsAtPlaces = runs();
-      exec.mockClear();
-      const walked = runTask({ ...task, starts: null }, null);
-      const runsInWalk = runs();
+      const runsAtPlaces = exec.mock.contexts.filter((re) => (re as RegExp).source === new RegExp(source).source).length;
       exec.mockRestore();
-      expect([got, walked], source).toEqual([expected, expected]);
-      expect([runsAtPlaces, runsInWalk], source).toEqual([found.length, found.length + 1]);
+      expect([got, runTask({ ...task, starts: null }, null)], source).toEqual([expected, expected]);
+      expect(runsAtPlaces, source).toBe(found.length);
     }
+  });
+
+  it("AT-BGT-13 (INV-128 (3)) a replace with no places (10,000 matches or more) gives the browser's replace an expression whose exec is its own, which the browser runs fast; the count has no limit", () => {
+    const text = "x".repeat(10050);
+    const replace = vi.spyOn(String.prototype, "replace");
+    const result = replaced(text, "x", "$&y", null);
+    const given = replace.mock.calls.map(([pattern]) => pattern as unknown).filter((pattern) => pattern instanceof RegExp && pattern.source === "x");
+    replace.mockRestore();
+    expect(result).toEqual({ text: "xy".repeat(10050), count: 10050 });
+    expect(given.map((pattern) => Object.hasOwn(pattern as RegExp, "exec"))).toEqual([false]);
+  });
+
+  it.each([
+    ["(b)", "abc", "[$10]"], // Why: With one group, $10 is $1 and a 0.
+    ["(b)", "abc", "[$<x>]"], // Why: With no named group, $<x> stays.
+    ["(?<x>b)", "abc", "[$<x>|$<y>]"],
+    ["(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)", "abcdefghijk", "[$11|$10|$1x]"],
+    ["(b)", "abc", "[$01|$00|$0]"],
+    ["(b)", "abc", "[$`|$']"],
+    ["(?<first>\\w+) (\\w+)?", "John ", "$$-$&-$1-$2-$<first>-$3-$<none>"],
+    ["(\\w+)", "a b", "plain $ $<first $"],
+  ])("AT-SRCH-04a (INV-80 (5)) /%s/ in %j with %j: the template is expanded as String.replace does it, for one match and for all", (source, text, template) => {
+    const all = text.replace(new RegExp(source, "gim"), template);
+    const starts = startsOf(text, source);
+    expect(replaced(text, source, template, starts.slice(0, 1)).text).toBe(text.replace(new RegExp(source, "im"), template));
+    expect([starts, null].map((at) => replaced(text, source, template, at))).toEqual(Array(2).fill({ text: all, count: starts.length }));
+  });
+
+  it("AT-SRCH-04b (INV-80 (5)) one match is replaced where it is: ^ and a look-behind see the text around it", () => {
+    expect(replaced("x\nx", "^x", "y", startsOf("x\nx", "^x").slice(1)).text).toBe("x\ny");
+    expect(replaced("ab cb ab", "(?<=a)b", "[$&]", startsOf("ab cb ab", "(?<=a)b").slice(1)).text).toBe("ab cb a[b]");
   });
 
   it("AT-BGT-11 (INV-127 (2)) highlight.js that caught an error of the engine and returned plain text: the task throws, so the user is told", () => {

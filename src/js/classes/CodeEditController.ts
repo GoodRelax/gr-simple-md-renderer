@@ -44,6 +44,7 @@ interface CodeEditing {
   createEditor?: CreateEditor;
   highlight?: (text: string, language: string | null) => string | null;
   isColoringOff?: (text: string, language: string | null) => boolean;
+  isColoringGivenUp?: () => boolean;
   now?: () => number;
 }
 
@@ -91,6 +92,7 @@ export default class CodeEditController {
   declare _createEditor: CreateEditor | null;
   declare _highlight: (text: string, language: string | null) => string | null;
   declare _isColoringOff: (text: string, language: string | null) => boolean;
+  declare _isColoringGivenUp: () => boolean;
   declare _document: CodeDocument | null;
   declare _dirty: boolean | null;
   declare _openedExtension: string;
@@ -111,7 +113,8 @@ export default class CodeEditController {
    * @param editing - createEditor(editorHost) -> CodeEditor (without
    *   it there is no edit mode); highlight(text, language) -> string|null
    *   (SourceFileRenderer.highlightText); isColoringOff(text, language) ->
-   *   boolean (SourceFileRenderer.isColoringOff); now: the clock of the Undo steps
+   *   boolean (SourceFileRenderer.isColoringOff); isColoringGivenUp() ->
+   *   boolean (SourceFileRenderer.isColoringGivenUp); now: the clock of the Undo steps
    */
   constructor(
     fileAccess: MarkdownFileAccess,
@@ -126,6 +129,7 @@ export default class CodeEditController {
     this._createEditor = editing.createEditor ?? null;
     this._highlight = editing.highlight ?? (() => null);
     this._isColoringOff = editing.isColoringOff ?? (() => false);
+    this._isColoringGivenUp = editing.isColoringGivenUp ?? (() => false);
     this._document = null;
     this._dirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
@@ -323,6 +327,9 @@ export default class CodeEditController {
           this._toldSlow = true;
           this._host.toast(CONFIG.messages.codeEdit.slowEdit);
         }
+        // Spec: INV-130 (5).
+        // Why: Asked here and not told when the view gives up, because the commit of a Reload that comes later would forget it.
+        if (this._isColoringGivenUp()) this.tellColorsOff(null);
         this._tellPlain();
         break;
       case "showCodePalette":

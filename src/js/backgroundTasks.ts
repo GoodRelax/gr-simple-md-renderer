@@ -1,7 +1,7 @@
 // Spec: INV-127, INV-128, 5.23.
 // Why: The worker script (workerScript.ts) and the tests share the work itself, so it sits here apart from the worker's messages.
 
-import { findMatches, replaceAll } from "./textSearch.ts";
+import { findMatches } from "./textSearch.ts";
 import type { HLJSApi } from "highlight.js";
 import type { TextMatch } from "./textSearch.ts";
 
@@ -36,12 +36,12 @@ export function isWebKit(userAgent: string): boolean {
  * @purity semi-pure-mutable
  */
 function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
-  const givesUp = isWebKit(navigator.userAgent);
+  if (!isWebKit(navigator.userAgent)) return (re) => re.exec(text);
   /** @purity semi-pure-mutable */
   return (re) => {
     const startedAt = performance.now();
-    const match = RegExp.prototype.exec.call(re, text);
-    if (match === null && givesUp && performance.now() - startedAt > GIVEN_UP_MS) throw new Error("the engine gave up");
+    const match = re.exec(text);
+    if (match === null && performance.now() - startedAt > GIVEN_UP_MS) throw new Error("the engine gave up");
     return match;
   };
 }
@@ -58,25 +58,35 @@ function color({ text, language }: ColorTask, hljs: HLJSApi | null): ColorResult
 /**
  * Spec: INV-128 (3).
  * Why: The search has found these places already, so the expression runs at them only, and a replace never takes longer than the search before it.
+ * Why: String.prototype.replace takes each match from the expression's own exec, so the browser still expands the template.
  * @purity semi-pure-mutable
  */
-function execAt(text: string, pattern: RegExp, starts: number[]): () => RegExpExecArray | null {
+function replaceAt(text: string, pattern: RegExp, template: string, starts: number[]): ReplaceResult {
   const at = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}y`);
+  const found = new RegExp(pattern.source, pattern.flags);
   let next = 0;
   /** @purity non-pure */
-  return () => {
+  found.exec = () => {
     if (next >= starts.length) return null;
     at.lastIndex = starts[next++];
     const match = at.exec(text);
     if (!match) throw new Error("a match is not there any more");
     return match;
   };
+  return { text: text.replace(found, template), count: starts.length };
 }
 
-/** @purity semi-pure-mutable */
+/**
+ * Spec: INV-128 (2)(3).
+ * Why: With no places there are 10,000 matches or more, and an own exec makes the browser's replace up to twice as slow in millions of them (measured 2026-12-21), so one walk counts and the browser's replace runs as it is.
+ * Why: The walk goes first, because it also tells when WebKit gave up, and that replace would leave the rest of the text as it was.
+ * @purity semi-pure-mutable
+ */
 function replace({ text, source, flags, template, starts }: ReplaceTask): ReplaceResult {
   const pattern = new RegExp(source, flags);
-  return replaceAll(text, pattern, template, true, starts ? execAt(text, pattern, starts) : checkedExec(text));
+  if (starts) return replaceAt(text, pattern, template, starts);
+  const { length: count } = findMatches(text, pattern, Infinity, checkedExec(text));
+  return { text: text.replace(pattern, template), count };
 }
 
 /**

@@ -53,48 +53,26 @@ export function countOccurrences(hay: string, needle: string): number {
 }
 
 /**
- * Summary: The function shall take the template as it is for a plain search and expand it by String.prototype.replace for a regular expression.
- * Why: The expansion runs on the same expression sticky from the match index, so ^, $ and look-behinds see the text around it.
+ * Spec: INV-80 (5).
+ * Summary: The function shall put the replacement of a plain search in the place of the match, with no form of it expanded.
  * @purity pure
- * @param pattern - the pattern of the match
  */
-export function replaceOne(text: string, match: TextMatch, pattern: RegExp, template: string, isRegex: boolean): string {
-  if (!isRegex) return text.slice(0, match.index) + template + text.slice(match.index + match[0].length);
-  const at = new RegExp(pattern.source, pattern.flags.replace("g", "") + "y");
-  at.lastIndex = match.index;
-  return text.replace(at, template);
+export function replaceOne(text: string, match: TextMatch, replacement: string): string {
+  return text.slice(0, match.index) + replacement + text.slice(match.index + match[0].length);
 }
 
 /**
- * Summary: The function shall expand a regular expression's template with String.prototype.replace, and take a plain one as it is.
+ * Spec: INV-80 (5).
+ * Summary: The function shall replace every match of a plain search, with no form of the replacement expanded.
  * @purity pure
- * Why: String.prototype.replace takes each match from the expression's own exec, so one walk gives the text and the count, and the caller can give matches it already has.
  * @param pattern - global
- * @param exec - returns the next match of a regular expression, or null after the last
  */
-export function replaceAll(
-  text: string,
-  pattern: RegExp,
-  template: string,
-  isRegex: boolean,
-  exec: (re: RegExp) => RegExpExecArray | null = (re) => RegExp.prototype.exec.call(re, text),
-): { text: string; count: number } {
-  const re = new RegExp(pattern.source, pattern.flags);
+export function replaceAll(text: string, pattern: RegExp, replacement: string): { text: string; count: number } {
   let count = 0;
-  if (isRegex) {
-    /** @purity non-pure */
-    re.exec = () => {
-      const match = exec(re);
-      if (match) count++;
-      return match;
-    };
-    const replaced = text.replace(re, template);
-    return { text: replaced, count };
-  }
   /** @purity non-pure */
-  const replaced = text.replace(re, () => {
+  const replaced = text.replace(pattern, () => {
     count++;
-    return template;
+    return replacement;
   });
   return { text: replaced, count };
 }

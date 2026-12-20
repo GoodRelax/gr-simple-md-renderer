@@ -20,7 +20,7 @@ const HUGE = code(EDIT_MAX + 1);
 let preview: HTMLDivElement;
 let recolored: CodeViewMeta[];
 let editorTexts: string[];
-let editorTold: (string | null)[];
+let editorTold: string[];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -305,12 +305,12 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect([editorTold, toasts(), editorTexts]).toEqual([[C.colorTooSlowMsg], [], [LONG]]);
     expect(renderer.isColoringOff(LONG, "javascript")).toBe(true);
     renderer.editingStarted();
-    expect(editorTold).toEqual([C.colorTooSlowMsg, null]);
+    expect([renderer.isColoringGivenUp(), editorTold]).toEqual([true, [C.colorTooSlowMsg]]);
     await open(renderer, LONG);
+    expect(renderer.isColoringGivenUp()).toBe(false);
     workers[1].send({ kind: "started" });
     await vi.advanceTimersByTimeAsync(C.colorLimitMs + 1);
-    expect([editorTold.length, toasts()]).toEqual([2, [C.colorTooSlowMsg]]);
-    renderer.editingStarted(); // Why: The view showed the toast, so the one who remembers only hears that it was told.
-    expect([editorTold.at(-1), toasts()]).toEqual([null, [C.colorTooSlowMsg]]);
+    renderer.editingStarted();
+    expect([renderer.isColoringGivenUp(), editorTold.length, toasts()]).toEqual([true, 1, [C.colorTooSlowMsg]]); // Why: The view showed the toast, so the one who remembers asks and hears nothing here.
   });
 });
