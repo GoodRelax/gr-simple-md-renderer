@@ -583,7 +583,7 @@ export default class UIController {
 
   /**
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
-   * Summary: The method shall, in the order of a drop, read the file in the encoding it was opened with (CodeEditController.reloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
+   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.reloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * @param {'light'|'dark'} theme
    * @purity non-pure
    */

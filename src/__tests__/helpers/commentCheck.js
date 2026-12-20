@@ -32,8 +32,8 @@ const TOOL_DIRECTIVES = [/^@vitest-environment(?![\w-])/];
 // Why: The 5.2 reading of R3 Comments (Spec) names these prefixes; other hyphenated words such as UTF-8 are no spec IDs.
 const ID_TOKEN = /\b(?:INV|CON|SC|FS|OS|AT|PRT)(?:-[A-Za-z0-9]+)+(?![\w-])/g;
 const SECTION_TOKEN = /(?<![\w.-])(?:\d+(?:\.\d+)+|\d+-[a-z])(?![\w-])/g;
-// Why: A clause mark names a part of the cited item, such as (2), (a), (iii), (b-1) or (step 6).
-const CLAUSE_MARK = /\((?:\d{1,2}|[a-z]{1,3}|[a-z]-\d{1,2}|step \d{1,2})\)/g;
+// Why: A clause mark names a part of the cited item, such as (2), (a), (iii), (b-1) or (step 6), and (1)-(5) is a range of them.
+const CLAUSE_MARK = /-?\((?:\d{1,2}|[a-z]{1,3}|[a-z]-\d{1,2}|step \d{1,2})\)/g;
 const SECTION_LINE = /^(?:#{1,6}\s+|\*\*)(\d+(?:\.\d+)*|\d+-[a-z])(?![\w.-])/;
 const AT_FAMILY_ROW = /^\|\s*(AT-[A-Z0-9-]+?)\s*\|/;
 const AT_ID = /^(AT(?:-[A-Z][A-Z0-9]*)+)-\d+[a-z]?$/;

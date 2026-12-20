@@ -1183,7 +1183,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-69, INV-72 (d).
-   * Summary: The method shall, in a table cell (options.inTableCell), write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
+   * Summary: In a table cell (options.inTableCell), the method shall write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
    * @purity pure
    * @param {string} text
    * @param {InlineContext} options

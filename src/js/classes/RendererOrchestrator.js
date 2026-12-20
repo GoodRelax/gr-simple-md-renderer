@@ -173,7 +173,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: The method shall, as showFailure, say where it can that a library cannot run: mermaid's boxes say so, the math stays TeX and the code plain, and PlantUML shows the encoding error at its step once the four libraries are settled (answering or settled).
+   * Summary: As showFailure, the method shall say where it can that a library cannot run: mermaid's boxes say so, the math stays TeX and the code plain, and PlantUML shows the encoding error at its step once the four libraries are settled (answering or settled).
    * @param {string} name
    * @purity non-pure
    */
@@ -183,7 +183,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: The method shall, as holdPlantUml, make the PlantUML step only show "Loading diagram..." (no dialog, nothing sent, not awaited) before the held boxes are dealt with (loading, and a "consent" step in answering).
+   * Summary: As holdPlantUml, the method shall make the PlantUML step only show "Loading diagram..." (no dialog, nothing sent, not awaited) before the held boxes are dealt with (loading, and a "consent" step in answering).
    * @param {{theme: string, root: ParentNode|ParentNode[], mode: "consent"|"placeholder", keepRender?: Map<string, Set<string>>|null}} step
    * @purity non-pure
    */
@@ -203,7 +203,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: The method shall, as runWaitingPlantUml, deal with the held PlantUML boxes once in the render queue when the libraries are settled (answering), and the place being read stays.
+   * Summary: As runWaitingPlantUml, the method shall deal with the held PlantUML boxes once in the render queue when the libraries are settled (answering), and the place being read stays.
    * @purity non-pure
    */
   runWaitingPlantUml() {
@@ -227,7 +227,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g, INV-23.
-   * Summary: The method shall, as turnHeldPlantUmlToRender, turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
+   * Summary: As turnHeldPlantUmlToRender, the method shall turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
    * @purity non-pure
    */
   turnHeldPlantUmlToRender() {
@@ -253,7 +253,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: The method shall, after a render step, give needed to each library it lacked and resolve true when blocks were drawn again (a block passed to it may have left the page).
+   * Summary: After a render step, the method shall give needed to each library it lacked and resolve true when blocks were drawn again (a block passed to it may have left the page).
    * Why: An arrived library runs now and is drawn again inside this step, so no frame shows the page without it; a notArrived one is drawn again when it is ready, and a failed one says so at once.
    * @param {"full"|"partial"} step
    * @returns {Promise<boolean>}
@@ -460,7 +460,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: The method shall, when the code view was shown plain (highlight.js did not come within its wait), send needed and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
+   * Summary: When the code view was shown plain (highlight.js did not come within its wait), the method shall send needed and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
    * @purity non-pure
    */
   _settleCodeView() {
@@ -538,7 +538,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-90.
-   * Summary: The method shall, when the code file was saved, make Reload read the written file and return its name, size and date for the file info.
+   * Summary: When the code file was saved, the method shall make Reload read the written file and return its name, size and date for the file info.
    * @param {File} file
    * @param {FileSystemFileHandle} fileHandle
    * @returns {CodeViewMeta|null}
@@ -807,7 +807,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: The method shall, when the editor closed and gave its block back, turn a PlantUML box it kept aside while the page answered the held boxes into [Render] (blockReleased) and redraw the held block if a render skipped it.
+   * Summary: When the editor closed and gave its block back, the method shall turn a PlantUML box it kept aside while the page answered the held boxes into [Render] (blockReleased) and redraw the held block if a render skipped it.
    * @purity non-pure
    */
   releaseBlock() {

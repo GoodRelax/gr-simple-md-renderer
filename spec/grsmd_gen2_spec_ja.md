@@ -6811,7 +6811,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | kind | R3 Comments (Kinds) | 本文の先頭が種類で始まる。種類: `Why:`・`Spec:`・`Summary:`・`Temporary:`・`Unimplemented:`・`Provisional:`・`Section:`・`Consistency:`・`@purity`、GRSMD の種類の JSDoc のタグ (`@param`・`@returns`・`@throws`・`@type`・`@property`・`@typedef`・`@template`。レビュー基準 5.2)。タグの後に字か `-` が続く語 (`@types`・`@type-x`) は種類でない。道具が読む指示のコメントは、種類の決まりの外に置く (レビュー基準 5.2)。lint は `commentCheck.js` の表 `TOOL_DIRECTIVES` (今は `@vitest-environment` だけ) に載せた指示の行を外し、同じコメントの残りの行を判じる。新しい指示を使う差分は、その表に指示を足す |
 | english | R3 Comments (Kinds) | ASCII だけで書く (英語の近似) |
 | spec-id | R3 Comments (Spec) | `Spec` は、ID か節の番号を 1 つ以上引く。ID は接頭辞 INV・CON・SC・FS・OS・AT・PRT の語 (`INV-78`・`AT-PUR-01`・`PRT-AJ19`。レビュー基準 5.2)、節の番号は見出しか太字の行頭の番号 (`5.14.3`・`11-c`)。ほかの語 (`UTF-8`・`D40` など) は ID に数えない。引いた ID と節の番号は、3 つの仕様に在る。AT の ID は、試験仕様の AT の族の表にその族が在れば在ると見る |
-| spec-text | R3 Comments (Spec) | `Spec` は、ID・節の番号・項の印 (`(2)`・`(a)`・`(iii)`・`(b-1)`・`(step 6)`)・つなぎの語 (`and`・`to`) だけを持つ。ほかの種類の文の中に `Spec:` を書かない (例: `@param` の説明) |
+| spec-text | R3 Comments (Spec) | `Spec` は、ID・節の番号・項の印 (`(2)`・`(a)`・`(iii)`・`(b-1)`・`(step 6)`。`(1)-(5)` は範囲)・つなぎの語 (`and`・`to`) だけを持つ。ほかの種類の文の中に `Spec:` を書かない (例: `@param` の説明) |
 | summary | R3 Comments (Summary) | `Summary` は 3 文以下。2 文以上なら、同じコメントに `Temporary` を持つ |
 | summary-form | R3 Comments (Summary) | `Summary` の文ごとに、主語と、ちょうど 1 つの `shall` と、後ろの動詞を持つ (引用とバッククォートの中は数えない)。`If` で始まる文は `then` を持つ。名詞句 (例: `The index of the match.`) と、`shall` の無い文は違反にする。要らない `Summary` は消す |
 | temporary | R3 Comments (Temporary) | `Temporary` は `Until:` と条件を持つ |

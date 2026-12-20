@@ -1455,7 +1455,7 @@ export default class TableCellEditor {
 
   /**
    * Spec: INV-72 (a).
-   * Summary: The method shall, after a rewrite, make the cell's a elements stand for the links of the runs in order, and treat an a element whose href is not the next link's (a URL the user typed, which marked made a link) as no link of the runs.
+   * Summary: After a rewrite, the method shall make the cell's a elements stand for the links of the runs in order, and treat an a element whose href is not the next link's (a URL the user typed, which marked made a link) as no link of the runs.
    * @purity non-pure
    * @param {TableCellState} cell
    * @param {InlineRun[]} runs

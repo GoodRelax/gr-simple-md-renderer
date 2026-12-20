@@ -363,6 +363,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["one ID", "// Spec: INV-78."],
       ["IDs, sections and clause marks", "// Spec: INV-78 (1)(2), INV-78 (a), INV-78 (iii) and 11-c, 5.14.3 (step 6)."],
       ["a range", "// Spec: AT-PUR-01 to AT-PUR-04."],
+      ["a range of clause marks", "// Spec: INV-78 (1)-(5)."],
       ["the word in quotes in another kind", '// Why: The lint reads "Spec: " as a kind.'],
       ["text under its own kind", "// Spec: INV-78.\n// Why: The owner ruled so."],
     ])("passes: %s", (_name, text) => {
@@ -403,6 +404,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["shall in quotes only", '// Summary: The word "shall" counts.'],
       ["no subject", "// Summary: shall return the sum."],
       ["no verb", "// Summary: The function shall."],
+      ["the condition after shall", "// Summary: The method shall, when the file exists, return it."],
       ["If without then", "// Summary: If the file is missing, f shall return null."],
       ["a later sentence that is a noun phrase", "// Summary: f shall return the sum. The sum of a and b.\n// Temporary: Long. Until: Split."],
     ])("reports: %s", (_name, text) => {
