@@ -1,0 +1,298 @@
+import { vi } from "vitest";
+import type { Mock } from "vitest";
+import { Marked } from "marked";
+import markedKatex from "marked-katex-extension";
+import hljs from "highlight.js/lib/common";
+import DOMPurify from "dompurify";
+import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
+import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
+import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
+import ScrollMemento from "../../js/classes/ScrollMemento.ts";
+import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
+import ApplicationState from "../../js/classes/ApplicationState.ts";
+import BlockEditController from "../../js/classes/BlockEditController.ts";
+import EditPalette from "../../js/classes/EditPalette.ts";
+import MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
+import UIController from "../../js/classes/UIController.ts";
+import DocumentIndex from "../../js/classes/DocumentIndex.ts";
+import DocumentSearch from "../../js/classes/DocumentSearch.ts";
+import CodeEditController from "../../js/classes/CodeEditController.ts";
+import CodeEditor from "../../js/classes/CodeEditor.ts";
+import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
+import { escapeHtml } from "../../js/utils.ts";
+import { CONFIG } from "../../js/config.ts";
+import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
+import type { TestUiElements } from "./uiMocks.ts";
+import type { ShownBlock } from "./editStack.ts";
+import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
+import type DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
+import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
+import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
+import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
+import type SmoothScrollEngine from "../../js/classes/SmoothScrollEngine.ts";
+import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../../js/classes/SourceFileRenderer.ts";
+import type { Mermaid } from "mermaid";
+
+export { createUiElements, trackGlobalListeners };
+
+// The whole app as main.ts composes it, with a fake SourceFileRenderer and
+// fake scroll engine. Test files that use it must mock utils.ts partially
+// (waitForDOMStability, showToast, applyTheme, applySystemTheme) and mock
+// ModalController.
+
+export const BASE_TITLE = "GRSMD";
+
+/** Summary: The fakes of the code view and the scroll engine that setupApp gives the app. */
+type FakeSourceFileRenderer = Record<"render" | "reload" | "destroy" | "showText" | "retarget", Mock>;
+type SearchElements = ConstructorParameters<typeof DocumentSearch>[0];
+
+/**
+ * Summary: The composed app; the parts of an option are there when setupApp gets that option.
+ * Why: The types leave null out of the parts and of the finders, because a missing one fails the test at its first use.
+ */
+export interface TestApp {
+  ui: UIController;
+  orchestrator: RendererOrchestrator;
+  markdownRenderer: MarkdownRenderer;
+  state: ApplicationState;
+  elements: TestUiElements;
+  preview: HTMLElement;
+  sourceFileRenderer: FakeSourceFileRenderer;
+  scrollEngine: Record<"startScroll" | "stopScroll" | "destroy", Mock>;
+  fileAccess: MarkdownFileAccess;
+  documents: DocumentLifecycle;
+  mermaidLib: Record<"initialize" | "run", Mock>;
+  codeEdit: CodeEditController;
+  commandsBtn: HTMLButtonElement;
+  commandsBox: HTMLElement;
+  index: DocumentIndex;
+  indexBtn: HTMLButtonElement;
+  indexPanel: HTMLElement;
+  search: DocumentSearch;
+  searchEl: SearchElements;
+  paletteRoot: () => HTMLElement;
+  blockEditor: () => HTMLTextAreaElement;
+  block: (pred: (block: MarkdownBlock) => boolean) => ShownBlock;
+  teardown: () => void;
+}
+
+/** A drop event like the browser's: items (handle) and files. */
+export function dropEvent(file: File, handle: FileSystemHandle | null = null): Event & { calls: string[] } {
+  const event = new Event("drop", { bubbles: true, cancelable: true }) as Event & { calls: string[] };
+  const calls: string[] = [];
+  Object.defineProperty(event, "dataTransfer", {
+    value: {
+      files: [file],
+      items: [
+        {
+          getAsFileSystemHandle: () => {
+            calls.push("getAsFileSystemHandle");
+            return Promise.resolve(handle);
+          },
+        },
+      ],
+    },
+  });
+  event.calls = calls;
+  return event;
+}
+
+/** Let queued renders and awaited reads finish. */
+export async function settle() {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
+}
+
+/**
+ * The composed app on a real renderer stack.
+ * @param opts - fileAccess: a fake
+ *   MarkdownFileAccess (save tests); isApple: Cmd is the primary modifier (INV-14);
+ *   clipboard: a fake navigator.clipboard (INV-69; null: none); withIndex: the
+ *   Index (INV-77) as main.ts composes it (app.index, app.indexBtn, app.indexPanel);
+ *   withSearch: Search (INV-80) as main.ts composes it, with the panel of
+ *   index.html (app.search, app.searchEl); codeDialog: the code document
+ *   (SC-27) as main.ts composes it, with this fake CodeFileDialog
+ *   ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the
+ *   code editor and the command palette (SC-27) as main.ts composes them; the
+ *   fake code view then draws the text's lines (#codeViewBody > .code-line);
+ *   saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks)
+ */
+export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null }: {
+  fileAccess?: Partial<MarkdownFileAccess>;
+  isApple?: boolean;
+  clipboard?: Partial<Clipboard> | null;
+  withIndex?: boolean;
+  withSearch?: boolean;
+  codeDialog?: Partial<CodeFileDialog> | null;
+  codeEditor?: boolean;
+  saveConflict?: Partial<SaveConflictDialog> | null;
+} = {}): Promise<TestApp> {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  document.title = BASE_TITLE;
+  const elements = createUiElements({ attach: true });
+  const preview = elements.preview;
+  const marked = new Marked();
+  marked.use(markedKatex({ throwOnError: false }));
+  const mermaidLib = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+  const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  const scrollMemento = new ScrollMemento(preview);
+  const meta = { fileName: "a.py", fileSize: 10, lineCount: 1, language: "python", lastModified: 0, updatedAtStr: "x" };
+  const drawCode = (text: string) => {
+    preview.innerHTML = `<div id="codeViewBody">${text
+      .split("\n")
+      .map((line) => `<span class="code-line">${escapeHtml(line)}</span>`)
+      .join("")}</div>`;
+  };
+  let shownFile: File | null = null; // the file the fake code view shows (Reload reads it again)
+  const sourceFileRenderer = {
+    render: vi.fn(async (file: File, _handle: FileSystemFileHandle | null, _theme: string, _isCurrent: () => boolean, text?: string) => {
+      shownFile = file;
+      if (codeEditor && text !== undefined) drawCode(text);
+      return meta;
+    }),
+    // as SourceFileRenderer.reload: readText runs the caller's checks and
+    // questions (INV-21 (2)-(4)); null stops the reload
+    reload: vi.fn(async (_theme: string, _isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
+      if (readText && shownFile && (await readText(shownFile)) === null) return null;
+      return meta;
+    }),
+    destroy: vi.fn(),
+    showText: vi.fn((text: string): CodeViewMeta => {
+      if (codeEditor) drawCode(text);
+      return codeEditor ? { ...meta, lineCount: text.split("\n").length } : meta;
+    }),
+    retarget: vi.fn((file: File) => ({ ...meta, fileName: file.name, fileSize: file.size })),
+  };
+  const state = new ApplicationState();
+  const orchestrator = new RendererOrchestrator(
+    state,
+    markdownRenderer,
+    new MermaidRenderer(preview, mermaidLib as unknown as Mermaid),
+    new PlantUMLRenderer(preview, { encode: () => "ENC" }),
+    scrollMemento,
+    preview,
+    sourceFileRenderer as unknown as SourceFileRenderer,
+  );
+  const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
+  const fileAccess = (fakeAccess ?? new MarkdownFileAccess(window)) as MarkdownFileAccess;
+  const documents = createDocuments(fileAccess);
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { id });
+  const column = make("div", "sidePanels");
+  document.body.append(column);
+  let documentIndex: DocumentIndex | undefined;
+  if (withIndex) {
+    const button = make("button", "indexBtn");
+    const panel = make("nav", "indexPanel");
+    panel.hidden = true;
+    column.append(panel);
+    elements._bar.prepend(button);
+    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" });
+  }
+  const commandsBtn = make("button", "commandsBtn");
+  const commandsBox = make("div", "codeCommandPalette");
+  if (codeEditor) {
+    elements._bar.append(commandsBtn);
+    document.body.append(commandsBox);
+  }
+  let searchEl: SearchElements | null = null;
+  if (withSearch) {
+    const button = make("button", "searchBtn");
+    const panel = make("div", "searchPanel");
+    panel.hidden = true;
+    panel.innerHTML =
+      '<input id="searchInput" type="text" /><button id="searchCase" aria-pressed="false">Aa</button>' +
+      '<button id="searchRegex" aria-pressed="false">.*</button><span id="searchCount"></span>' +
+      '<button id="searchPrev"></button><button id="searchNext"></button><button id="searchClose"></button>' +
+      '<div id="replaceRow"><input id="replaceInput" type="text" disabled /><button id="replaceOneBtn" disabled>Replace</button>' +
+      '<button id="replaceAllBtn" disabled>All</button></div>';
+    column.prepend(panel);
+    elements._bar.prepend(button);
+    const find = <T extends HTMLElement>(id: string) => panel.querySelector(`#${id}`) as T;
+    searchEl = {
+      button,
+      column,
+      panel,
+      preview,
+      input: find("searchInput"),
+      matchCase: find("searchCase"),
+      regex: find("searchRegex"),
+      count: find("searchCount"),
+      prev: find("searchPrev"),
+      next: find("searchNext"),
+      close: find("searchClose"),
+      replaceRow: find("replaceRow"),
+      replaceInput: find("replaceInput"),
+      replaceOne: find("replaceOneBtn"),
+      replaceAll: find("replaceAllBtn"),
+    };
+  }
+  const { result: ui, dispose } = trackGlobalListeners(
+    () =>
+      new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
+        documents,
+        isApple,
+        ...(saveConflict ? { saveConflict: saveConflict as SaveConflictDialog } : {}),
+        ...(clipboard === undefined ? {} : { clipboard: clipboard as Clipboard | null }),
+        ...(documentIndex ? { documentIndex } : {}),
+        ...(searchEl
+          ? {
+              createSearch: (host: ConstructorParameters<typeof DocumentSearch>[3]) =>
+                new DocumentSearch(
+                  searchEl as SearchElements,
+                  scrollMemento,
+                  {
+                    getModel: () => orchestrator.getModel(),
+                    blockElement: (id) => markdownRenderer.getBlockElement(id),
+                    replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
+                  },
+                  host,
+                  CONFIG.messages.search,
+                ),
+            }
+          : {}),
+        ...(codeDialog
+          ? {
+              createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) =>
+                new CodeEditController(
+                  fileAccess,
+                  codeDialog as CodeFileDialog,
+                  host,
+                  codeEditor ? { createEditor: (editorHost) => new CodeEditor(preview, editorHost, { isApple }), highlight: () => null } : {},
+                ),
+            }
+          : {}),
+        ...(codeEditor
+          ? { createCodeCommands: (host: ConstructorParameters<typeof CodeCommandPalette>[1]) => new CodeCommandPalette({ button: commandsBtn, box: commandsBox }, host, CONFIG.messages.codeCommands, { isApple }) }
+          : {}),
+        createPalette: (host: ConstructorParameters<typeof EditPalette>[0]) => new EditPalette(host, { isApple }),
+        createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host),
+      }),
+  );
+  const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
+  if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
+  if (searchEl) Object.assign(app, { search: ui.documentSearch, searchEl });
+  app.paletteRoot = () => document.body.querySelector(":scope > div.edit-palette") as HTMLElement;
+  app.blockEditor = () => preview.querySelector(".md-block-editing > textarea.md-block-editor") as HTMLTextAreaElement;
+  app.block = (pred) => {
+    const block = (orchestrator.getModel() as MarkdownBlockModel).getBlocks().find(pred);
+    return { block, el: block ? markdownRenderer.getBlockElement(block.id) : null } as ShownBlock;
+  };
+  app.teardown = () => {
+    dispose();
+    ui.codeEdit?.close(); // the code editor's typing pause must not fire into the next test
+    ui.blockEdit.dispatch("documentCleared");
+    ui.palette.hide();
+    app.paletteRoot()?.remove();
+    for (const el of document.body.querySelectorAll(":scope > div.edit-palette-popover")) el.remove();
+    documentIndex?.hide();
+    ui.documentSearch?.hide();
+    column.remove();
+    ui.codeCommands?.hide();
+    commandsBox.remove();
+    document.body.classList.remove("code-edit");
+    elements._bar.remove();
+    preview.remove();
+    document.title = BASE_TITLE;
+  };
+  return app;
+}

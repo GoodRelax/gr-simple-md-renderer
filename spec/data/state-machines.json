@@ -487,7 +487,7 @@
       "states": ["receiving", "loading", "answering", "settled"],
       "xTriggers": [
         {"trigger": "earlyInputArrived", "note": {"ja": "中核より前のドロップ・ペースト"}},
-        {"trigger": "coreStarted", "note": {"ja": "main.js が部品を組み終えた"}},
+        {"trigger": "coreStarted", "note": {"ja": "main.ts が部品を組み終えた"}},
         {"trigger": "librariesSettled", "note": {"ja": "ライブラリの表の `checkSettled`"}},
         {"trigger": "plantUmlStepReached", "note": {"ja": "描画の PlantUML の段: 全体の描画、部分の描画 (確定・Undo・Redo・挿入・削除・置換、閉じた編集欄のブロック)、KaTeX が動いた後の描き直し"}},
         {"trigger": "waitingPlantUmlAnswered", "note": {"ja": "`runWaitingPlantUml` が待ちの枠を全部扱った。描画の側が送る"}},
@@ -495,7 +495,7 @@
       ],
       "transitions": [
         {"source": "initial", "target": "receiving", "trigger": "receiverInstalled"},
-        {"source": "receiving", "target": "receiving", "trigger": "earlyInputArrived", "effect": ["keepLastInput"], "xNote": {"ja": "受け口 (`boot.js`) が行う。最後の 1 件だけ、メモリの上に。INV-81 (4)"}},
+        {"source": "receiving", "target": "receiving", "trigger": "earlyInputArrived", "effect": ["keepLastInput"], "xNote": {"ja": "受け口 (`boot.ts`) が行う。最後の 1 件だけ、メモリの上に。INV-81 (4)"}},
         {"source": "receiving", "target": "settled", "trigger": "coreStarted", "guard": "areLibrariesSettled", "effect": ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"]},
         {"source": "receiving", "target": "loading", "trigger": "coreStarted", "guard": "else", "effect": ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"]},
         {"source": "loading", "target": "answering", "trigger": "librariesSettled", "effect": ["runWaitingPlantUml"]},

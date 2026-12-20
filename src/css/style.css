@@ -1013,7 +1013,7 @@ body.dark #keyHint {
 /* ============================================================
    Index (DocumentIndex): a column of floating panels over the
    preview at its right edge; 75 % opaque so the text behind shows
-   through (owner rulings 2026-10-25, INV-77). sidePanels.js sets
+   through (owner rulings 2026-10-25, INV-77). sidePanels.ts sets
    the column's top, right and max-height.
    ============================================================ */
 #sidePanels {

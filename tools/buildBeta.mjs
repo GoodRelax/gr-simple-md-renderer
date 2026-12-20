@@ -82,7 +82,7 @@ export function main(args) {
   try {
     writeBeta(args[0], args[1]);
   } catch (error) {
-    process.stderr.write(`build-beta: ${error.message}\n`);
+    process.stderr.write(`build-beta: ${/** @type {Error} */ (error).message}\n`);
     return 1;
   }
   process.stdout.write(`build-beta: wrote ${args[1]} from ${args[0]}\n`);

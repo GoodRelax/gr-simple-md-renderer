@@ -1,0 +1,287 @@
+import { CONFIG } from "./config.ts";
+import { ZWJ, isLowSurrogate } from "./hiddenChars.ts";
+import { escapeHtml } from "./utils.ts";
+
+// Spec: INV-86 (e).
+// Summary: The module shall be the pure core of a long line's colors, apart from the DOM and the ranges of LongLineColors (spec 5.16).
+
+export const CHUNK_CLASS = "code-edit-chunk";
+export const TOKENS_ATTRIBUTE = "data-tokens";
+
+// Why: a CSS highlight paints one color, so the classes that share a color share a group
+export const COLOR_GROUPS: [string, string[]][] = [
+  ["keyword", ["hljs-doctag", "hljs-keyword", "hljs-template-tag", "hljs-template-variable", "hljs-type", "language_"]],
+  ["title", ["hljs-title"]],
+  ["attr", ["hljs-attr", "hljs-attribute", "hljs-literal", "hljs-meta", "hljs-number", "hljs-operator", "hljs-variable", "hljs-selector-attr", "hljs-selector-class", "hljs-selector-id"]],
+  ["string", ["hljs-regexp", "hljs-string"]],
+  ["built-in", ["hljs-built_in", "hljs-symbol"]],
+  ["comment", ["hljs-comment", "hljs-code", "hljs-formula"]],
+  ["name", ["hljs-name", "hljs-quote", "hljs-selector-tag", "hljs-selector-pseudo"]],
+  ["subst", ["hljs-subst"]],
+  ["section", ["hljs-section"]],
+  ["bullet", ["hljs-bullet"]],
+  ["emphasis", ["hljs-emphasis"]],
+  ["strong", ["hljs-strong"]],
+  ["addition", ["hljs-addition"]],
+  ["deletion", ["hljs-deletion"]],
+];
+const GROUP_OF_CLASS = new Map(COLOR_GROUPS.flatMap(([, classes], group) => classes.map((name) => [name, group])));
+
+const MARKUP = /<span class="([^"]*)">|<\/span>|&(amp|lt|gt|quot|#x27|#39);/g;
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" };
+
+// Spec: INV-86 (e).
+const CHUNK_CUT_LOOKAHEAD_CHARS = 64;
+// Why: two of these in a row are a flag, paired from the first of their run, so a cut reads the whole run
+const REGIONAL_INDICATOR_FIRST = 0x1f1e6;
+const REGIONAL_INDICATOR_LAST = 0x1f1ff;
+
+// Section: pure
+
+/**
+ * @purity pure
+ * @param openGroups - the color groups of the spans open, innermost last; null: no color
+ * @returns null: no color
+ */
+function innermostGroup(openGroups: (number | null)[]): number | null {
+  return openGroups.findLast((entry) => entry !== null) ?? null;
+}
+
+/**
+ * Why: the margin keeps a rounding of the sum from stepping over the step
+ * @purity pure
+ * @param widthPx - a character's width
+ * @returns px
+ */
+export function charSpacingPx(widthPx: number, stepPx: number, marginPx: number): number {
+  return Math.ceil(widthPx / stepPx) * stepPx - marginPx - widthPx;
+}
+
+/** @purity pure */
+export function hasLineOver(text: string, length: number): boolean {
+  let start = 0;
+  for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n", start)) {
+    if (end - start > length) return true;
+    start = end + 1;
+  }
+  return text.length - start > length;
+}
+
+/**
+ * @purity pure
+ * @param isTokenEnd - an offset just at the place stays there
+ */
+function offsetAfterEdit(
+  offset: number,
+  { at, removed, inserted }: { at: number; removed: number; inserted: number },
+  isTokenEnd: boolean,
+): number {
+  if (offset < at || (isTokenEnd && offset === at)) return offset;
+  return offset >= at + removed ? offset + inserted - removed : at;
+}
+
+/**
+ * Summary: The function shall give a character typed in a token that token's color.
+ * @purity pure
+ * @param tokens - [group, start, end]
+ * @param at - the edit's place
+ * @param removed - characters removed there
+ * @param inserted - characters inserted there
+ */
+export function editedTokens(tokens: number[][], at: number, removed: number, inserted: number): number[][] {
+  const change = { at, removed, inserted };
+  return tokens.map(([group, start, end]) => [group, offsetAfterEdit(start, change, false), offsetAfterEdit(end, change, true)]).filter(([, start, end]) => start < end);
+}
+
+/**
+ * Spec: INV-86 (e).
+ * @purity pure
+ * @param tokens - [group, start, end], in order
+ * @param starts - each line's offset in the text, in order
+ * @param ends - each line's end (its line feed's offset, or the text's end)
+ * @returns the tokens of each line
+ */
+export function tokensByLine(tokens: number[][], starts: number[], ends: number[]): number[][][] {
+  const lines: number[][][] = starts.map(() => []);
+  let lineIndex = 0;
+  for (const [group, start, end] of tokens) {
+    while (lineIndex < ends.length - 1 && ends[lineIndex] <= start) lineIndex++;
+    for (let at = lineIndex; at < starts.length && starts[at] < end; at++) {
+      const from = Math.max(start, starts[at]);
+      const to = Math.min(end, ends[at]);
+      if (from < to) lines[at].push([group, from - starts[at], to - starts[at]]);
+    }
+  }
+  return lines;
+}
+
+/**
+ * @purity pure
+ * @param value - a chunk's data-tokens; null: the chunk has no such attribute
+ * @returns [group, start, end]; empty for null
+ */
+export function tokensFromJson(value: string | null): number[][] {
+  return value ? JSON.parse(value) : [];
+}
+
+/**
+ * @purity pure
+ * @param tokens - [group, start, end]
+ * @returns a chunk's data-tokens: numbers only, so it needs no escaping
+ */
+export function tokensJson(tokens: number[][]): string {
+  return JSON.stringify(tokens);
+}
+
+// Section: semi-pure-immutable
+
+/**
+ * Spec: INV-86 (e).
+ * @purity semi-pure-immutable
+ * @param from - the place
+ * @param floor - the chunk's start, a grapheme boundary
+ */
+function graphemeReadStart(text: string, from: number, floor: number): number {
+  let at = from;
+  if (at > floor && isLowSurrogate(text.charCodeAt(at))) at--;
+  while (at - 2 >= floor) {
+    const before = text.codePointAt(at - 2) as number;
+    if (before < REGIONAL_INDICATOR_FIRST || before > REGIONAL_INDICATOR_LAST) break;
+    at -= 2;
+  }
+  return at;
+}
+
+/**
+ * Spec: INV-86 (e).
+ * Why: a cluster cut in two is drawn as two (an emoji with its skin tone, a flag, a letter with its marks)
+ * @purity semi-pure-immutable
+ * @param start - the chunk's start
+ * @param end - the place
+ */
+function chunkEnd(text: string, start: number, end: number, graphemes: Intl.Segmenter): number {
+  if (end >= text.length) return text.length;
+  const from = graphemeReadStart(text, Math.max(start, end - CHUNK_CUT_LOOKAHEAD_CHARS), start);
+  for (const { index } of graphemes.segment(text.slice(from, end + CHUNK_CUT_LOOKAHEAD_CHARS))) {
+    const at = from + index;
+    if (at >= end && text.charCodeAt(at - 1) !== ZWJ) return at;
+  }
+  return end;
+}
+
+/**
+ * Why: "language_" goes first, because the rule for .hljs-variable.language_ is the keyword's.
+ * @purity semi-pure-immutable
+ * @param classes - the span's class attribute
+ * @returns null: no color
+ */
+function colorGroup(classes: string): number | null {
+  const names = classes.split(" ");
+  if (names.includes("language_")) return GROUP_OF_CLASS.get("language_") as number;
+  const known = names.find((name) => GROUP_OF_CLASS.has(name));
+  return known === undefined ? null : (GROUP_OF_CLASS.get(known) as number);
+}
+
+/**
+ * @purity semi-pure-immutable
+ * @param html - a line's highlight.js HTML
+ * @returns its text in runs, each with the color of its innermost colored span; null: no color
+ */
+function textRuns(html: string): { part: string; group: number | null }[] {
+  const runs = [];
+  const openGroups = [];
+  let at = 0;
+  for (const match of html.matchAll(MARKUP)) {
+    if (match.index > at) runs.push({ part: html.slice(at, match.index), group: innermostGroup(openGroups) });
+    at = match.index + match[0].length;
+    if (match[1] !== undefined) openGroups.push(colorGroup(match[1]));
+    else if (match[2] !== undefined) runs.push({ part: ENTITIES[match[2] as keyof typeof ENTITIES], group: innermostGroup(openGroups) });
+    else openGroups.pop();
+  }
+  if (at < html.length) runs.push({ part: html.slice(at), group: innermostGroup(openGroups) });
+  return runs;
+}
+
+/**
+ * Spec: INV-86 (e).
+ * @purity semi-pure-immutable
+ * @returns tokens: [group, start, end]
+ */
+export function lineTokens(html: string): { text: string; tokens: number[][] } {
+  const runs = textRuns(html);
+  const tokens: number[][] = [];
+  let length = 0;
+  for (const { part, group } of runs) {
+    const end = length + part.length;
+    const last = tokens.at(-1);
+    if (group !== null) {
+      if (last && last[0] === group && last[2] === length) last[2] = end;
+      else tokens.push([group, length, end]);
+    }
+    length = end;
+  }
+  return { text: runs.map(({ part }) => part).join(""), tokens };
+}
+
+/**
+ * Spec: INV-86 (e).
+ * @purity semi-pure-immutable
+ * @param tokens - [group, start, end], in order
+ * @returns HTML
+ */
+function chunksHtml(text: string, tokens: number[][], graphemes: Intl.Segmenter): string {
+  let html = "";
+  let next = 0;
+  for (let start = 0; start < text.length; ) {
+    const end = chunkEnd(text, start, start + CONFIG.codeEdit.lineChunkChars, graphemes);
+    const ownTokens = [];
+    while (next < tokens.length && tokens[next][1] < end) {
+      const [group, from, to] = tokens[next];
+      ownTokens.push([group, Math.max(from, start) - start, Math.min(to, end) - start]);
+      if (to > end) break;
+      next++;
+    }
+    html += `<span class="${CHUNK_CLASS}" ${TOKENS_ATTRIBUTE}="${tokensJson(ownTokens)}">${escapeHtml(text.slice(start, end))}</span>`;
+    start = end;
+  }
+  return html;
+}
+
+/**
+ * Spec: INV-86 (e).
+ * @purity semi-pure-immutable
+ * @param html - the line's highlight.js HTML
+ */
+export function layerLineHtml(html: string, graphemes: Intl.Segmenter): string {
+  if (html.length <= CONFIG.codeEdit.longLineChars || !html.includes("<span")) return html;
+  const { text, tokens } = lineTokens(html);
+  return text.length > CONFIG.codeEdit.longLineChars ? chunksHtml(text, tokens, graphemes) : html;
+}
+
+/** @purity semi-pure-immutable */
+export function isChunkedLine(html: string): boolean {
+  return html.startsWith(`<span class="${CHUNK_CLASS}"`);
+}
+
+/**
+ * Spec: INV-86 (e).
+ * Why: a block of 64 chunked lines would make 3,200 ranges on every key
+ * @purity semi-pure-immutable
+ * @param lines - the lines' HTML
+ */
+export function blockCounts(lines: string[], size: number): number[] {
+  const counts = [];
+  let run = 0;
+  for (const line of lines) {
+    if (isChunkedLine(line)) {
+      if (run > 0) counts.push(run);
+      counts.push(1);
+      run = 0;
+    } else if (++run === size) {
+      counts.push(run);
+      run = 0;
+    }
+  }
+  if (run > 0) counts.push(run);
+  return counts;
+}

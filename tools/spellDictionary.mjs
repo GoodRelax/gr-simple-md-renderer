@@ -1,8 +1,8 @@
 // Summary: the spelling dictionary built from the wordlist-english word lists (SCOWL).
 // Spec: INV-115 (1), 5.22.2. The functions here are pure; vite.config.js reads the
-// JSON files and runs them at build time. The format is src/js/spellPack.js.
+// JSON files and runs them at build time. The format is src/js/spellPack.ts.
 
-import { FLAG_CHARS, MAX_SHARED_PREFIX, forms, rankGroupOf, unpackDictionary } from "../src/js/spellPack.js";
+import { FLAG_CHARS, MAX_SHARED_PREFIX, forms, rankGroupOf, unpackDictionary } from "../src/js/spellPack.ts";
 
 /** Spec: INV-115 (1). The package the word lists come from. */
 export const DICTIONARY_PACKAGE = "wordlist-english";
@@ -74,7 +74,7 @@ export function packDictionary(levels) {
         flags += FLAG_CHARS[i];
       }
     });
-    entries.push({ stem: word, flags, rank: rankGroupOf(levels.get(word)) });
+    entries.push({ stem: word, flags, rank: rankGroupOf(/** @type {number} */ (levels.get(word))) });
   }
   entries.sort((a, b) => (a.stem < b.stem ? -1 : a.stem > b.stem ? 1 : 0));
   let previous = "";
@@ -100,7 +100,7 @@ export function packingError(packed, levels) {
   try {
     words = unpackDictionary(packed);
   } catch (error) {
-    return error.message;
+    return /** @type {Error} */ (error).message;
   }
   const unpacked = new Set(words.map(([word]) => word));
   const lost = [...levels.keys()].filter((word) => !unpacked.has(word));

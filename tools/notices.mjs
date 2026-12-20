@@ -2,7 +2,7 @@
 // Why: Code that other tools already bundled into a package's dist never shows up as a module, so tools/third-party-extras.mjs lists it by hand and the build checks that list three ways (marks in the bundled files, declared dependencies that are not modules, a per-version record of what each prebuilt dist holds); a dependency update cannot add unlisted code silently.
 // Why: Two stages keep reading apart from deciding: readInputs reads every file the notices need (non-pure), then noticesOf decides from that snapshot alone (pure). Nothing here touches the network.
 
-import { escapeHtml } from "../src/js/utils.js";
+import { escapeHtml } from "../src/js/utils.ts";
 import {
   BUILD_HELPERS,
   DIST_RECORDS,
@@ -26,7 +26,32 @@ export const ALLOWED_LICENSES = new Set([
   "Zlib",
 ]);
 
-/** Summary: The extras the build uses; tests pass their own. */
+/** @typedef {import("./third-party-extras.mjs").TextSource} TextSource */
+/** @typedef {import("./third-party-extras.mjs").EmbeddedEntry} EmbeddedEntry */
+/** @typedef {import("./third-party-extras.mjs").EmbeddedPlace} EmbeddedPlace */
+/** @typedef {import("./third-party-extras.mjs").IgnoredMark} IgnoredMark */
+/** @typedef {import("./third-party-extras.mjs").IgnoredDependency} IgnoredDependency */
+/** @typedef {import("./third-party-extras.mjs").BuildHelper} BuildHelper */
+/** @typedef {import("./third-party-extras.mjs").PackageOverride} PackageOverride */
+/**
+ * Summary: The shapes that the two stages pass on.
+ * @typedef {"paths"|"requires"|"legal"} MarkKind
+ * @typedef {{license?: unknown, licenses?: unknown, version?: string, dependencies?: Record<string, string>, devDependencies?: Record<string, string>}} PackageJson
+ * @typedef {{name: string, version: string, pkg: PackageJson, loadedFiles: string[]}} BundledPackage
+ * @typedef {{id: string, renderedLength: number}} BundledModule
+ * @typedef {{paths: string[], requires: string[], legal: string[], versions?: string[], sources: string[]}} HostMarks
+ * @typedef {{name: string, versions?: string[], license: string, note?: string, texts: string[]}} NoticeEntry
+ * @typedef {{embedded: EmbeddedEntry[], ignored: IgnoredMark[], ignoredDependencies: IgnoredDependency[], overrides: Record<string, PackageOverride>, helpers: BuildHelper[], distRecords: Record<string, string[]>, ofl: TextSource}} Extras
+ * @typedef {{modules: BundledModule[], base: string, files: Map<string, string|null>, dirs: Map<string, string[]|null>, bytes: Map<string, Uint8Array|null>}} Snapshot
+ * @typedef {{readText(path: string): string, readBytes(path: string): Uint8Array, list(dir: string): string[]}} NoticesFs
+ * @typedef {{modules: BundledModule[], nodeModules: string, fs: NoticesFs, extras?: Extras}} NoticesInput
+ * @typedef {{entries: NoticeEntry[], pending: string[], problems: string[]}} NoticesOutcome
+ */
+
+/**
+ * Summary: The extras the build uses; tests pass their own.
+ * @type {Extras}
+ */
 export const DEFAULT_EXTRAS = {
   embedded: EMBEDDED,
   ignored: IGNORED_MARKS,
@@ -43,6 +68,7 @@ const NODE_MODULES = "/node_modules/";
 export const APP_VIRTUAL = "\0grsmd-";
 const PREBUILT_DIRS = ["dist", "build", "bundled", "lib", "esm", "es", "umd", "cjs"];
 const BUNDLERS = ["browserify", "esbuild", "microbundle", "parcel", "rolldown", "rollup", "tsup", "uglify-js", "vite", "webpack"];
+/** @type {MarkKind[]} */
 const MARK_KINDS = ["paths", "requires", "legal"];
 
 /**
@@ -150,7 +176,7 @@ export function excerptOf(text, { from, to, until } = {}) {
   }
   let end = lines.length;
   if (to !== undefined || until !== undefined) {
-    const marker = to ?? until;
+    const marker = /** @type {string} */ (to ?? until);
     const at = lines.findIndex((line, i) => i >= start && line.includes(marker));
     if (at < 0) throw new Error(`"${marker}" not found`);
     end = to !== undefined ? at + 1 : at;
@@ -198,6 +224,7 @@ export function legalCommentOf(source, prefix) {
  */
 export function fontLicenseOf(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  /** @param {number} at */
   const tag = (at) => String.fromCharCode(...bytes.subarray(at, at + 4));
   let table = -1;
   for (let i = 0; i < view.getUint16(4); i++) {
@@ -277,13 +304,14 @@ export const OWN_NOTICE = [
  * Summary: The function shall return the text of the notices comment: GRSMD's own notice, a summary line per entry, then each distinct text (a license file, a copyright header) once, under the titles of all entries that carry it.
  * Why: Texts that differ only in white space (line wrapping, indentation) count as one, so that a license wrapped differently by two packages is shown once, from the first entry's copy.
  * Why: GRSMD's own license text is written once too, so the own notice points to the section of an entry that carries the same text; otherwise the full text follows the own notice.
- * @param {Array<{name: string, versions?: string[], license: string, note?: string, texts: string[]}>} entries
+ * @param {NoticeEntry[]} entries
  * @param {string} ownLicense  the project's LICENSE
  * @returns {string}
  * @purity pure
  */
 export function formatNotices(entries, ownLicense) {
   if (typeof ownLicense !== "string" || !ownLicense.trim()) throw new Error("formatNotices needs the project's LICENSE text");
+  /** @param {string} text */
   const keyOf = (text) => text.replace(/\s+/g, " ");
   const sorted = [...entries].sort((a, b) => titleOf(a).localeCompare(titleOf(b), "en"));
   const groups = new Map(); // Summary: The map from a white-space-free key to {text, list}.
@@ -368,8 +396,8 @@ export function stampNotices(html, { notices, list }) {
 /**
  * Summary: The function shall return a package's license field as a string, null when there is no field, or invalid when it is in another form (the old {type} object or a "licenses" array).
  * Why: Another form is never guessed at.
- * @param {object} pkg  package.json
- * @returns {{value: string | null} | {invalid: true}}
+ * @param {PackageJson} pkg  package.json
+ * @returns {{value: string | null, invalid?: undefined} | {invalid: true}}
  * @purity pure
  */
 export function publishedLicenseOf(pkg) {
@@ -381,7 +409,7 @@ export function publishedLicenseOf(pkg) {
 /**
  * Summary: The function shall return true when the files the bundle loads from a package are built ones (from a dist-like folder, or anything outside src/ of a package that has a bundler among its devDependencies).
  * Why: Such a dist may carry other code, so a person must read it and record what it holds (DIST_RECORDS).
- * @param {object} pkg  package.json
+ * @param {PackageJson} pkg  package.json
  * @param {string[]} loadedFiles  paths inside the package
  * @returns {boolean}
  * @purity pure
@@ -393,9 +421,9 @@ export function needsDistRecord(pkg, loadedFiles) {
 }
 
 /**
- * @param {object[]} embedded
- * @param {object[]} ignored
- * @returns {object[]}
+ * @param {EmbeddedEntry[]} embedded
+ * @param {IgnoredMark[]} ignored
+ * @returns {(EmbeddedPlace & {name?: string, versions?: string[], why?: string})[]}
  * @purity pure
  */
 function ruleLocationsOf(embedded, ignored) {
@@ -407,7 +435,7 @@ function ruleLocationsOf(embedded, ignored) {
 
 /**
  * @param {string} host
- * @param {"paths"|"requires"|"legal"} kind
+ * @param {MarkKind} kind
  * @param {string} value
  * @param {{host: string, paths?: string[], requires?: string[], legal?: string[]}} rule
  * @returns {boolean}
@@ -421,10 +449,10 @@ function ruleCovers(host, kind, value, rule) {
 
 /**
  * Summary: The function shall return the problems: marks no rule covers, and rules whose marks or `contains` text are no longer found or whose versions the pnpm path comments contradict.
- * @param {Map<string, {paths: string[], requires: string[], legal: string[], versions?: string[], sources: string[]}>} marksByHost
+ * @param {Map<string, HostMarks>} marksByHost
  *   host package name -> marks and the bundled sources (for `contains`)
  * @param {Set<string>} bundledNames  every bundled package name
- * @param {{embedded: object[], ignored: object[]}} rules
+ * @param {Pick<Extras, "embedded"|"ignored">} rules
  * @returns {string[]}
  * @purity pure
  */
@@ -473,9 +501,9 @@ export function checkMarks(marksByHost, bundledNames, { embedded, ignored }) {
 
 /**
  * Summary: The function shall check (a) of M1: a dependency that a bundled package declares but that is not a module of the bundle is either inside the package's dist (an EMBEDDED location with `declared`) or listed with its reason (IGNORED_DEPENDENCIES), and both lists must still apply.
- * @param {Array<{name: string, version: string, pkg: object}>} packages  the bundled packages
+ * @param {Pick<BundledPackage, "name"|"version"|"pkg">[]} packages  the bundled packages
  * @param {Set<string>} moduleNames  the names of all packages that have a module in the bundle
- * @param {{embedded: object[], ignoredDependencies: object[]}} rules
+ * @param {Pick<Extras, "embedded"|"ignoredDependencies">} rules
  * @returns {string[]}
  * @purity pure
  */
@@ -485,6 +513,7 @@ export function checkDeclaredDependencies(packages, moduleNames, { embedded, ign
     entry.in.flatMap((place) => (place.declared ?? []).map((dependency) => ({ host: place.host, dependency, label: entry.name }))),
   );
   const rules = [...declaredInside, ...ignoredDependencies.map((rule) => ({ ...rule, label: rule.why }))];
+  /** @param {Pick<BundledPackage, "pkg">} p */
   const missing = (p) => Object.keys(p.pkg.dependencies ?? {}).filter((d) => !moduleNames.has(d));
   for (const p of packages) {
     for (const dependency of missing(p)) {
@@ -505,13 +534,14 @@ export function checkDeclaredDependencies(packages, moduleNames, { embedded, ign
 
 /**
  * Summary: The function shall check (b) of M1: every bundled package whose dist is prebuilt (or that an EMBEDDED entry names as a host) has a record for its exact version, and the records of a package name list exactly the EMBEDDED entries inside it.
- * @param {Array<{name: string, version: string, pkg: object, loadedFiles: string[]}>} packages
- * @param {{embedded: object[], distRecords: Object<string, string[]>}} rules
+ * @param {BundledPackage[]} packages
+ * @param {Pick<Extras, "embedded"|"distRecords">} rules
  * @returns {string[]}
  * @purity pure
  */
 export function checkDistRecords(packages, { embedded, distRecords }) {
   const problems = [];
+  /** @param {BundledPackage} p */
   const keyOf = (p) => `${p.name}@${p.version}`;
   const hosts = new Set(embedded.flatMap((entry) => entry.in.map((place) => place.host)));
   for (const p of packages) {
@@ -563,7 +593,7 @@ function savedDirOf(base) {
 
 /**
  * @param {string} dir
- * @param {object} part
+ * @param {TextSource} part
  * @param {string} base  the node_modules folder
  * @returns {string | null}
  * @purity pure
@@ -574,8 +604,8 @@ function partPathOf(dir, part, base) {
 }
 
 /**
- * @param {Array<{id: string, renderedLength: number}>} modules
- * @param {object[]} helpers  BUILD_HELPERS
+ * @param {BundledModule[]} modules
+ * @param {BuildHelper[]} helpers  BUILD_HELPERS
  * @returns {{roots: Map<string, {name: string, files: string[]}>, moduleNames: Set<string>, helperPackages: Set<string>, katexCssRoots: Set<string>, unknownVirtual: string[]}}
  * @purity pure
  */
@@ -609,23 +639,22 @@ function bundleOf(modules, helpers) {
 /**
  * Summary: Stage 1 (collection) shall read every file the notices need, before deciding anything.
  * Why: A file that cannot be read is stored as null, and stage 2 reports it.
- * @param {{
- *   modules: Array<{id: string, renderedLength: number}>,
- *   nodeModules: string,
- *   fs: {readText(path: string): string, readBytes(path: string): Uint8Array, list(dir: string): string[]},
- *   extras?: object,
- * }} input
- * @returns {{modules: object[], base: string, files: Map<string, string|null>, dirs: Map<string, string[]|null>, bytes: Map<string, Uint8Array|null>}}
+ * @param {NoticesInput} input
+ * @returns {Snapshot}
  * @purity non-pure
  */
 export function readInputs({ modules, nodeModules, fs, extras = DEFAULT_EXTRAS }) {
   const base = nodeModules.replace(/\\/g, "/").replace(/\/$/, "");
+  /** @type {Snapshot["files"]} */
   const files = new Map();
+  /** @type {Snapshot["dirs"]} */
   const dirs = new Map();
+  /** @type {Snapshot["bytes"]} */
   const bytes = new Map();
   /**
-   * @param {() => any} read
-   * @returns {any}  what read() returns, or null when it throws
+   * @template T
+   * @param {() => T} read
+   * @returns {T|null}  what read() returns, or null when it throws
    * @purity non-pure
    */
   const attempt = (read) => {
@@ -635,8 +664,11 @@ export function readInputs({ modules, nodeModules, fs, extras = DEFAULT_EXTRAS }
       return null;
     }
   };
+  /** @param {string|null} path */
   const text = (path) => path === null || files.has(path) || files.set(path, attempt(() => fs.readText(path)));
+  /** @param {string} path */
   const dir = (path) => dirs.has(path) || dirs.set(path, attempt(() => fs.list(path)));
+  /** @param {string} path */
   const binary = (path) => bytes.has(path) || bytes.set(path, attempt(() => fs.readBytes(path)));
 
   const { roots, helperPackages, katexCssRoots } = bundleOf(modules, extras.helpers);
@@ -666,15 +698,17 @@ export function readInputs({ modules, nodeModules, fs, extras = DEFAULT_EXTRAS }
 
 /**
  * Summary: Stage 2 (processing) shall decide from the snapshot of stage 1 alone.
- * @param {{modules: object[], base: string, files: Map, dirs: Map, bytes: Map}} snapshot
- * @param {object} [extras]
- * @returns {{entries: object[], pending: string[], problems: string[]}}
+ * @param {Snapshot} snapshot
+ * @param {Extras} [extras]
+ * @returns {NoticesOutcome}
  * @purity pure
  */
 export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
   const { modules, base, files, dirs, bytes } = snapshot;
   const { embedded, ignored, ignoredDependencies, overrides, helpers, distRecords, ofl } = extras;
+  /** @type {string[]} */
   const problems = [];
+  /** @type {string[]} */
   const pending = [];
   /**
    * @param {string} path
@@ -686,11 +720,13 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
     if (value === undefined || value === null) throw new Error(`cannot read ${path}`);
     return value;
   };
+  /** @param {string} path */
   const listDir = (path) => dirs.get(path) ?? [];
 
   const { roots, moduleNames, helperPackages, katexCssRoots, unknownVirtual } = bundleOf(modules, helpers);
   for (const id of unknownVirtual) problems.push(`virtual module ${JSON.stringify(id)} is not in BUILD_HELPERS`);
 
+  /** @type {Map<string, Required<HostMarks>>} */
   const marksByHost = new Map();
   for (const [root, { name, files: loaded }] of roots) {
     const marks = marksByHost.get(name) ?? { paths: [], requires: [], legal: [], versions: [], sources: [] };
@@ -698,7 +734,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       const source = files.get(`${root}/${file}`);
       if (typeof source !== "string") continue;
       const found = marksOf(source);
-      for (const kind of [...MARK_KINDS, "versions"]) {
+      for (const kind of /** @type {(MarkKind|"versions")[]} */ ([...MARK_KINDS, "versions"])) {
         for (const value of found[kind]) if (!marks[kind].includes(value)) marks[kind].push(value);
       }
       marks.sources.push(source);
@@ -709,7 +745,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
   /**
    * Summary: The function shall return the text of one source part, or null (and a pending note) for { pending }.
    * @param {string} dir
-   * @param {object} part
+   * @param {TextSource} part
    * @param {string} where
    * @returns {string | null}
    * @purity pure
@@ -719,13 +755,15 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       pending.push(`${where}: ${part.pending}`);
       return null;
     }
-    const raw = readText(partPathOf(dir, part, base));
+    const raw = readText(/** @type {string} */ (partPathOf(dir, part, base)));
     let text = part.legal ? legalCommentOf(raw, part.legal) : excerptOf(raw, part);
     if (part.uncomment) text = uncomment(text);
     return normalizeNewlines(text).trim();
   };
 
+  /** @type {NoticeEntry[]} */
   const entries = [];
+  /** @type {BundledPackage[]} */
   const packages = []; // Why: The dependency and dist checks need the bundled packages.
   const packageRoots = [
     ...[...roots].map(([root, { name, files: loaded }]) => ({ root, name, loaded, helper: false })),
@@ -736,7 +774,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
     try {
       pkg = JSON.parse(readText(`${root}/package.json`));
     } catch (error) {
-      problems.push(`${name}: ${error.message}`);
+      problems.push(`${name}: ${/** @type {Error} */ (error).message}`);
       continue;
     }
     const where = `${name}@${pkg.version}`;
@@ -751,11 +789,12 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       problems.push(`${where}: package.json says license ${JSON.stringify(published.value)}, the override in tools/third-party-extras.mjs expects ${JSON.stringify(override.published)}`);
       continue;
     }
-    const license = override?.license ?? published.value;
+    const license = /** @type {string} */ (override?.license ?? published.value);
     if (!ALLOWED_LICENSES.has(license)) {
       problems.push(`${where}: license ${JSON.stringify(license)} is not allowed (ALLOWED_LICENSES in tools/notices.mjs)`);
       continue;
     }
+    /** @type {(string|null)[]} */
     let texts;
     try {
       texts = override?.texts
@@ -766,7 +805,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
             .map((file) => normalizeNewlines(readText(`${root}/${file}`)).trim());
       for (const part of override?.addTexts ?? []) texts.push(textOf(root, part, where));
     } catch (error) {
-      problems.push(`${where}: ${error.message}`);
+      problems.push(`${where}: ${/** @type {Error} */ (error).message}`);
       continue;
     }
     texts = texts.filter((t) => t !== null && t !== "");
@@ -775,7 +814,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       continue;
     }
     texts = [...(override?.prefaceTexts ?? []), ...texts];
-    entries.push({ name, versions: [pkg.version], license, note: override?.note, texts });
+    entries.push({ name, versions: [pkg.version], license, note: override?.note, texts: /** @type {string[]} */ (texts) });
   }
 
   const bundledNames = new Set([...roots.values()].map((r) => r.name));
@@ -791,11 +830,12 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       problems.push(`${where}: license ${JSON.stringify(item.license)} is not allowed`);
       continue;
     }
+    /** @type {string[]} */
     let texts;
     try {
-      texts = item.texts.map((part) => textOf(base, part, where)).filter((t) => t !== null && t !== "");
+      texts = /** @type {string[]} */ (item.texts.map((part) => textOf(base, part, where)).filter((t) => t !== null && t !== ""));
     } catch (error) {
-      problems.push(`${where}: ${error.message}`);
+      problems.push(`${where}: ${/** @type {Error} */ (error).message}`);
       continue;
     }
     entries.push({ name: item.name, versions: item.versions, license: item.license, note: `inside ${hosts.join(", ")}`, texts });
@@ -806,12 +846,13 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
     try {
       katex = JSON.parse(readText(`${root}/package.json`));
     } catch (error) {
-      problems.push(`KaTeX fonts: ${error.message}`);
+      problems.push(`KaTeX fonts: ${/** @type {Error} */ (error).message}`);
       continue;
     }
     // Why: One notice per font family, because each names its Reserved Font Name.
     const fontDir = `${root}/dist/fonts`;
     const fonts = listDir(fontDir).filter((f) => f.endsWith(".ttf")).sort();
+    /** @type {string[]} */
     const notices = [];
     for (const font of fonts) {
       const data = bytes.get(`${fontDir}/${font}`);
@@ -827,7 +868,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
     try {
       oflText = textOf(base, ofl, `KaTeX fonts ${katex.version}`);
     } catch (error) {
-      problems.push(`KaTeX fonts: ${error.message}`);
+      problems.push(`KaTeX fonts: ${/** @type {Error} */ (error).message}`);
     }
     entries.push({
       name: "KaTeX fonts",
@@ -843,7 +884,7 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
       try {
         assertCommentSafe(text, titleOf(entry));
       } catch (error) {
-        problems.push(error.message);
+        problems.push(/** @type {Error} */ (error).message);
       }
     }
   }
@@ -851,8 +892,8 @@ export function noticesOf(snapshot, extras = DEFAULT_EXTRAS) {
 }
 
 /**
- * @param {{modules: object[], nodeModules: string, fs: object, extras?: object}} input
- * @returns {{entries: object[], pending: string[], problems: string[]}}
+ * @param {NoticesInput} input
+ * @returns {NoticesOutcome}
  * @purity non-pure
  */
 export function collectNotices(input) {

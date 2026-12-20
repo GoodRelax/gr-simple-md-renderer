@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CONFIG } from "../src/js/config.js";
+import { CONFIG } from "../src/js/config.ts";
 import { test, expect } from "./fixtures.js";
 
 // The PowerShell launcher end to end (launcher spec SC-L01, SC-L07; main spec

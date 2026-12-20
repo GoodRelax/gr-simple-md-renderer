@@ -70,13 +70,14 @@ export function newestChangelogVersion(text) {
  * @purity pure
  */
 export function withPackageVersion(text, version, { lock }) {
+  /** @param {Record<string, unknown>} obj */
   const withName = (obj) => {
     const { name, version: _old, ...rest } = obj;
     return { name, version, ...rest };
   };
-  const json = withName(JSON.parse(text));
+  const json = /** @type {Record<string, unknown> & {packages?: Record<string, Record<string, unknown>>}} */ (withName(JSON.parse(text)));
   // Why: The spread keeps "" as the first key, and the later "" replaces its value.
-  if (lock) json.packages = { ...json.packages, "": withName(json.packages[""]) };
+  if (lock) json.packages = { ...json.packages, "": withName(/** @type {Record<string, Record<string, unknown>>} */ (json.packages)[""]) };
   return JSON.stringify(json, null, 2) + "\n";
 }
 
@@ -104,10 +105,12 @@ export function withChangelogRelease(text, version) {
 export function withReadmeVersion(text, version) {
   const lines = readmeVersionLines(version);
   let out = text;
-  for (const [line, current, pointer] of [
+  /** @type {[line: string, current: RegExp, pointer: RegExp][]} */
+  const languages = [
     [lines.en, README_VERSION_EN, README_POINTER_EN],
     [lines.ja, README_VERSION_JA, README_POINTER_JA],
-  ]) {
+  ];
+  for (const [line, current, pointer] of languages) {
     if (current.test(out)) out = out.replace(current, () => line);
     else if (pointer.test(out)) out = out.replace(pointer, (found) => `${found}\n\n${line}`);
     else throw new Error(`README.md has no version line and no pointer for ${pointer}`);
@@ -117,6 +120,8 @@ export function withReadmeVersion(text, version) {
 
 /**
  * Why: The file keeps its own line ends, because the working copy may use CR LF.
+ * @param {string} file
+ * @param {(text: string) => string} change
  * @purity non-pure
  */
 function rewrite(file, change) {
@@ -155,7 +160,7 @@ function main() {
     rewrite("package-lock.json", (text) => withPackageVersion(text, version, { lock: true }));
     execSync("npm run build:release", { cwd: ROOT, stdio: "inherit" });
   } catch (error) {
-    process.stderr.write(`release: ${error.message}\n${RESTORE_HINT}\n`);
+    process.stderr.write(`release: ${/** @type {Error} */ (error).message}\n${RESTORE_HINT}\n`);
     return 1;
   }
   const built = readFileSync(join(ROOT, "docs/index.html"), "utf8");

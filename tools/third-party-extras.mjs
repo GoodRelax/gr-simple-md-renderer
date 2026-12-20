@@ -11,12 +11,25 @@
 // so this file has to follow the dependencies.
 
 /**
+ * Summary: The rows of the lists below.
+ * @typedef {{file?: string, saved?: string, pending?: string, from?: string, to?: string, until?: string, legal?: string, uncomment?: boolean}} TextSource
+ * @typedef {{paths?: string[], requires?: string[], legal?: string[], contains?: string[]}} Marks
+ * @typedef {Marks & {host: string, declared?: string[]}} EmbeddedPlace
+ * @typedef {{name: string, versions?: string[], license: string, in: EmbeddedPlace[], texts: TextSource[]}} EmbeddedEntry
+ * @typedef {Marks & {host: string, why: string}} IgnoredMark
+ * @typedef {{host: string, dependency: string, why: string}} IgnoredDependency
+ * @typedef {{published: string|null, license?: string, note?: string, texts?: TextSource[], addTexts?: TextSource[], prefaceTexts?: string[]}} PackageOverride
+ * @typedef {{id: string, package: string}} BuildHelper
+ */
+
+/**
  * Spec: INV-75, INV-115 (4). Packages whose package.json or license files need help. `published` is
  * package.json's license field as it must be for the override to apply: a
  * string, or null when the package has no license field. A different value
  * (an upstream license change) fails the build. Without `texts` the package's
  * own license files are used; `addTexts` are appended. `prefaceTexts` (plain
  * strings) go before the license texts.
+ * @type {Record<string, PackageOverride>}
  */
 export const PACKAGE_OVERRIDES = {
   dompurify: {
@@ -67,7 +80,10 @@ export const PACKAGE_OVERRIDES = {
   },
 };
 
-/** Summary: Code that the bundler adds to the page (virtual modules). */
+/**
+ * Summary: Code that the bundler adds to the page (virtual modules).
+ * @type {BuildHelper[]}
+ */
 export const BUILD_HELPERS = [
   { id: "\0rolldown/runtime.js", package: "rolldown" },
   { id: "\0vite/modulepreload-polyfill.js", package: "vite" },
@@ -85,6 +101,7 @@ const BABEL_DESTRUCTURE = "Invalid attempt to destructure non-iterable";
 /**
  * Summary: Third-party code inside a bundled package's dist; each entry names where it is (`in`: one place per host package) and the marks that show it there: paths / requires / legal (see marksOf in tools/notices.mjs), contains (a text in the host's bundled files) and declared (a dependency the host declares that is not a module, because its dist carries it).
  * Why: For code found through pnpm path comments, `versions` must be the version(s) they name, so it is left out only when the version is not known.
+ * @type {EmbeddedEntry[]}
  */
 export const EMBEDDED = [
   // Why: @mermaid-js/parser bundles its devDependencies with esbuild, so they are listed as embedded.
@@ -268,7 +285,10 @@ export const EMBEDDED = [
   },
 ];
 
-/** Summary: Marks that are not third-party code, each with the reason. */
+/**
+ * Summary: Marks that are not third-party code, each with the reason.
+ * @type {IgnoredMark[]}
+ */
 export const IGNORED_MARKS = [
   { host: "marked", legal: ["marked v"], why: "marked's own header (its LICENSE is included)" },
   { host: "mermaid", legal: ["Check if previously processed", "Wait for document loaded"], why: "code comments in /*! form, not notices" },
@@ -287,6 +307,7 @@ export const IGNORED_MARKS = [
 
 /**
  * Summary: Dependencies that a bundled package declares but that are not modules of the bundle and are not inside its dist either, each with the reason.
+ * @type {IgnoredDependency[]}
  */
 export const IGNORED_DEPENDENCIES = [
   { host: "mermaid", dependency: "@types/d3", why: "type definitions only" },
@@ -305,6 +326,7 @@ export const IGNORED_DEPENDENCIES = [
 /**
  * Summary: What each prebuilt dist in the bundle holds besides its own code, by package@version, as read by a person (2026-10-25): the names of its EMBEDDED entries, or [] for none.
  * Why: A new version needs a new record, so each update of such a package means reading its dist again.
+ * @type {Record<string, string[]>}
  */
 export const DIST_RECORDS = {
   "@braintree/sanitize-url@7.1.2": [],

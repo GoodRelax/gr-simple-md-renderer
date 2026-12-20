@@ -137,7 +137,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 ## Development
 
-The source lives in `src/` (multiple files). Vite and vite-plugin-singlefile build it into one file, `docs/index.html`, which GitHub Pages serves. For a fast start, the file puts the app first; mermaid, highlight.js, KaTeX and the PlantUML encoder are built apart and placed after it, to run on demand (`tools/fastStartup.mjs`, spec 5.17).
+The source lives in `src/` (multiple files, TypeScript). Vite and vite-plugin-singlefile build it into one file, `docs/index.html`, which GitHub Pages serves. For a fast start, the file puts the app first; mermaid, highlight.js, KaTeX and the PlantUML encoder are built apart and placed after it, to run on demand (`tools/fastStartup.mjs`, spec 5.17).
 
 ```bash
 npm ci
@@ -149,6 +149,10 @@ npm run dev
 
 ```bash
 npm test
+```
+
+```bash
+npm run typecheck
 ```
 
 ```bash
@@ -345,7 +349,7 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 
 ## 開発
 
-ソースは `src/`（複数ファイル）にあります。Vite と vite-plugin-singlefile で 1 ファイルの `docs/index.html` にビルドし、GitHub Pages で配信します。起動を速くするため、ファイルの先頭にアプリを置き、mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは別にまとめて後ろに置き、要るときに動かします (`tools/fastStartup.mjs`、仕様 5.17)。
+ソースは `src/`（TypeScript の複数ファイル）にあります。Vite と vite-plugin-singlefile で 1 ファイルの `docs/index.html` にビルドし、GitHub Pages で配信します。起動を速くするため、ファイルの先頭にアプリを置き、mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは別にまとめて後ろに置き、要るときに動かします (`tools/fastStartup.mjs`、仕様 5.17)。
 
 ```bash
 npm ci
@@ -357,6 +361,10 @@ npm run dev
 
 ```bash
 npm test
+```
+
+```bash
+npm run typecheck
 ```
 
 ```bash

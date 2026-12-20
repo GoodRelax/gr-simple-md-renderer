@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { devices } from "@playwright/test";
 import { test, expect } from "./fixtures.js";
-import { CONFIG } from "../src/js/config.js";
+import { CONFIG } from "../src/js/config.ts";
 
 // Spec: PRT-AJ19, INV-86.
 // Why: WebKit has no IME driver, so its compositions are synthetic events in Safari's order

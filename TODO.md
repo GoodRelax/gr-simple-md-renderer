@@ -27,16 +27,16 @@
 ### 既知の件（目次と検索のレビュー 2026-10-25。どれも develop `c885106` でも同じ）
 - [ ] Firefox の e2e（`npm run test:e2e:firefox`）の 8 件が落ちる: `crossUnit.e2e.js:148`（N6、スマートフォンの配置）、`crossUnit.e2e.js:47`（T-3 (11) S-2、セルへの貼り付け）、`blockRange.e2e.js:380`（INV-74 (4)、ブラウザの `copy`）、`editModeScroll.e2e.js:317` の 4 件と `:337`（タッチ）。タッチのエミュレーション、上部バーのボタンがクリックを遮る、など。製品の不具合か試験の作りかを分けて直す。2026-12-17 の全件の e2e（develop `2cb64c8`）で、ほかに 14 件が落ちると分かった（今日の変更の前の `2aff661` でも同じ理由で落ちる。台帳 RVF-2）: `codeEditorTyping.e2e.js:510`（dark・light）・`:1114`・`:1205`、`editScrollFont.e2e.js:239`、`help.e2e.js:317`（AT-HLP-24）、`theme.e2e.js:364`・`:377`、`topBarButtons.e2e.js:45`（light・dark）、`touchTopBar.e2e.js:35`・`:90`、`typingView.e2e.js:227`（INV-40）、`uiFixes.e2e.js:74`（M5 の Redo）
 - [ ] テーマの切り替えなど全体の描画の途中、ビューが一時ずれる: ブロックを描き替えた直後から約 1 s、読んでいた所から約 1,900 px ずれて見え、図を描き終えた所で一瞬（約 60〜70 ms）約 4,800 px ずれ、終わりに戻る（Chromium・WebKit）。そのずれの間に利用者がスクロールすると、INV-78 のとおり、ずれた所（利用者が見ていた所）に留まる。描き替えの前に読んでいる位置を覚え、描き替えの直後に戻せば、ずれ自体が無くなる
-- [ ] 前からの揺れ: WebKit の `editModeScroll.e2e.js:165`（編集モードの出入りで読んでいる位置を保つ）が、負荷の高いときに再試行で通ることがある。単体の AT-MR-17（`MarkdownRenderer.highlightLimit.test.js`、長いコードブロックの色付けの上限）が、負荷の高いときに落ちることがある
+- [ ] 前からの揺れ: WebKit の `editModeScroll.e2e.js:165`（編集モードの出入りで読んでいる位置を保つ）が、負荷の高いときに再試行で通ることがある。単体の AT-MR-17（`MarkdownRenderer.highlightLimit.test.ts`、長いコードブロックの色付けの上限）が、負荷の高いときに落ちることがある
 
 ### 全件の実行の中の時間の揺れ（画像の再読み込みと改行の直しのレビュー、2026-11-13。どれも差分の前からある試験）
 - [ ] 時間の上限を見る単体の試験が、全件の実行の中で上限を超えることがある（R6 独立性）: AT-PERF-12（ブロックの範囲の削除。全部のブロックの中央値が 303.6 ms と 328.1 ms で、上限 300 ms を超えた。同じ枠の develop も 394.5 ms で落ちた）と、AT-HB-26〜28（確定の後始末の最悪の場合の時間の上限 300 ms。全件の中で AT-HB-27 が 415.1 ms と 536.5 ms で落ちた。同じ入力を単独で測ると、develop 74 ms、枝 73 ms）。vitest が並べて流すほかの重い試験との取り合いで延びると判じた。時間の試験を別に流すか、測り方を改めるかを決める
 - [ ] WebKit の e2e のうち、時間の窓に頼る試験が、負荷の高い全件の実行の中で落ちる（R6 独立性）: `paletteDoubleClick.e2e.js:158`（タッチ。grip のダブルタップの後、プレビューへの 1 回のタップでブロックが開かず、2 回とも落ちた。単独の `--repeat-each=3 --retries=0` では通った）と、`codeEditor.e2e.js:324`（INV-86、40 KB のファイルへの打鍵。2 回とも 30 秒の時間切れ。develop `3cac384` の写しでも 2 回とも落ちた）。待ち方か時間の窓の作りを直す
 
 ### 差分の外の気づき（画像の再読み込みと改行の直しのレビューの台帳、2026-11-13）
-- [ ] 画像の台帳 L3（R2 DRY）: `ExternalImageGate.js` の SVG の `href` の判定 `value.trim().startsWith("#")` は、Unicode の `trim()` を使う。DOMPurify が値の両端を先に除くので、今は当たらない。`stripUrlEnds`（`src/js/urlEnds.js`）にそろえると、URL の両端の規則が 1 か所になる
+- [ ] 画像の台帳 L3（R2 DRY）: `ExternalImageGate.ts` の SVG の `href` の判定 `value.trim().startsWith("#")` は、Unicode の `trim()` を使う。DOMPurify が値の両端を先に除くので、今は当たらない。`stripUrlEnds`（`src/js/urlEnds.ts`）にそろえると、URL の両端の規則が 1 か所になる
 - [x] 画像の台帳 L4（R2 DRY）: `gitHubUrl.js` の `resolveRelativeUrl` は、`String(value ?? "").trim()`（Unicode）で相対かを判じる。書き直した URL も外部画像のゲートを通り、GitHub の文書は D40 で出さない道である。`stripUrlEnds` にそろえるか、GitHub のコードを除く作業で一緒に消えるかを確かめる → 2026-12-12 済み: GitHub のコードを外す作業で `gitHubUrl.js` ごと消えた
-- [ ] 改行の台帳 L2（R7 純粋性の分類）: `MarkdownTextOps.insertHardBreak`・`stripMeaninglessHardBreaks`・`hardBreakLines` と、`BlockEditController.js` の `moveCells` は、`@purity pure` の札で、モジュールの定数（`PARAGRAPH_LEAVES`、`STRIPPABLE_LEAVES`、`SPACE_CONTENT_BLOCKS`、`QUOTE_MARKS`、状態の名）を読む。不変値の読取なので `semi-pure-immutable` に改めるか、定数を引数で渡す
+- [ ] 改行の台帳 L2（R7 純粋性の分類）: `MarkdownTextOps.insertHardBreak`・`stripMeaninglessHardBreaks`・`hardBreakLines` と、`BlockEditController.ts` の `moveCells` は、`@purity pure` の札で、モジュールの定数（`PARAGRAPH_LEAVES`、`STRIPPABLE_LEAVES`、`SPACE_CONTENT_BLOCKS`、`QUOTE_MARKS`、状態の名）を読む。不変値の読取なので `semi-pure-immutable` に改めるか、定数を引数で渡す
 - [ ] 改行の台帳 L3（R3 資源の生存期間）: `BlockEditController._insertBlock` は、確定の後の Insert で `this._textLexers()` を呼ぶ。そのため、キャッシュ付きの `lexBlocks` が、確定した文字とそのトークンを次に編集欄を閉じるまで持つ。`_committedText` と同じく、キャッシュの無い `orchestrator.textLexers()` を使う
 - [ ] 改行の台帳 L4（R3 防御的プログラミング）: `> ` を 5 万回並べた 1 行を字句解析すると、marked の入れ子の引用の再帰で `RangeError: Maximum call stack size exceeded` になる（`MarkdownRenderer.lexFull` など。描画も同じ字句解析を通る）。深さの上限か、例外を捕えて利用者に知らせる形を決める
 
@@ -44,12 +44,12 @@
 - [x] 語「版」を「バージョン」にそろえる（NDD 用語集）: 上流の基準 `7015aa4` とそれにそろえた GRSMD の基準 `spec/grsmd_review_standards_ja.md` に合わせる作業だった。→ 2026-12-12 済み: 段階 F で、仕様と試験仕様のバージョンの意味の「版」を「バージョン」に改めた（「日本語版」「ベータ版」など意味の違う「版」は残した）。→ 2026-12-13 済み: オーナーの裁定 JGQA 問 Z2 = a で、ヘルプのバージョンの行（`src/index.html`。「バージョン」「開発ビルド」）、README の「バージョンの規則」の行、`tools/release.mjs` の検査をそろえ、仕様の用語集の後の既知の制限を閉じた
 
 ### コメントの lint の範囲（新しいレビュー基準の段階 C、2026-11-15。BOSS の決定で今は広げない）
-- [ ] コメントの lint（`src/__tests__/commentKinds.test.js`、AT-CMT。仕様 5.16.3）は `src/`・`tools/`・`e2e/` の `.js` と `.mjs` だけを見る。ルートの設定（`vite.config.js`・`playwright.config.js`・`playwright.firefox.config.js`）、`src/css`、`src/index.html`、`launcher` の PowerShell に広げるか決める（CSS・HTML・PowerShell はコメントの書き方が違うので、取り出しを別に作る）
-- [ ] 古い `listJs` の写し（計画の段階 D1、2026-12-17）: `src/__tests__/staticChecks.test.js` と `src/__tests__/purityTags.test.js` は、それぞれ自前の `listJs` を持つ。2 つの試験を共通の `src/__tests__/helpers/listFiles.js` の `listFiles` へ移し、写しを消す（R2 DRY（重複と定数））。今は差分が触れる時に移す（`listFiles.js` の `Why`）
-- [ ] ratchet の環境変数の打ち間違い（計画の段階 D1、2026-12-17）: `commentCheck.js` の `planBaseline` は、`update` と `create` のほかの値（例: `GRSMD_COMMENT_BASELINE=updte`）を、黙って「値なし」と同じに扱う。そのため、試験は基準線を書かず、打ち間違いを知らせない。`GRSMD_SPEC_WORDING_BASELINE` も同じ関数を使う。ほかの値で試験を落とし、正しい値を知らせる（R3 防御的プログラミング）
+- [ ] コメントの lint（`src/__tests__/commentKinds.test.ts`、AT-CMT。仕様 5.16.3）は `src/`・`tools/`・`e2e/` の `.ts`・`.js`・`.mjs` だけを見る。ルートの設定（`vite.config.js`・`playwright.config.js`・`playwright.firefox.config.js`）、`src/css`、`src/index.html`、`launcher` の PowerShell に広げるか決める（CSS・HTML・PowerShell はコメントの書き方が違うので、取り出しを別に作る）
+- [x] 古い `listJs` の写し（計画の段階 D1、2026-12-17）: `src/__tests__/staticChecks.test.ts` と `src/__tests__/purityTags.test.ts` は、それぞれ自前の `listJs` を持つ。2 つの試験を共通の `src/__tests__/helpers/listFiles.ts` の `listFiles` へ移し、写しを消す（R2 DRY（重複と定数））。→ 2026-12-20 済み: TypeScript への移行の段 ② で移した
+- [ ] ratchet の環境変数の打ち間違い（計画の段階 D1、2026-12-17）: `commentCheck.ts` の `planBaseline` は、`update` と `create` のほかの値（例: `GRSMD_COMMENT_BASELINE=updte`）を、黙って「値なし」と同じに扱う。そのため、試験は基準線を書かず、打ち間違いを知らせない。`GRSMD_SPEC_WORDING_BASELINE` も同じ関数を使う。ほかの値で試験を落とし、正しい値を知らせる（R3 防御的プログラミング）
 
 ### コメントの一括の直し D1（新しいレビュー基準の段階 D、オーナーの裁定 JGQA 問 N1 = b）
-- [ ] GitHub のコードを外した後に、製品と tools のコメントを 1 回で R3 コメントの形に直す（計画の段階 D1）。コメントの lint（仕様 5.16.3）の ratchet の数（`src/__tests__/fixtures/commentBaseline.json`、develop `126a2aa` の時点）は kind 3,921 件（`src/js` 2,012、`src/__tests__` 1,405、`e2e` 379、`tools` 125）と summary 1 件（`src/js/classes/BlockEditController.js:1694`。3 文で `Temporary` が無い）。D1 が直すのは製品と tools の分（kind 2,137 件と summary 1 件）。試験のコード（`src/__tests__`・`e2e`）の kind 1,784 件は、差分が触れる時に直す（問 N1 = b、問 N2。一括で直す時期は決まっていない）。直した差分は、同じ差分の中で `GRSMD_COMMENT_BASELINE=update` を付けて試験を動かし、ratchet の数を下げる
+- [ ] GitHub のコードを外した後に、製品と tools のコメントを 1 回で R3 コメントの形に直す（計画の段階 D1）。コメントの lint（仕様 5.16.3）の ratchet の数（`src/__tests__/fixtures/commentBaseline.json`、develop `126a2aa` の時点）は kind 3,921 件（`src/js` 2,012、`src/__tests__` 1,405、`e2e` 379、`tools` 125）と summary 1 件（`src/js/classes/BlockEditController.ts:1694`。3 文で `Temporary` が無い）。D1 が直すのは製品と tools の分（kind 2,137 件と summary 1 件）。試験のコード（`src/__tests__`・`e2e`）の kind 1,784 件は、差分が触れる時に直す（問 N1 = b、問 N2。一括で直す時期は決まっていない）。直した差分は、同じ差分の中で `GRSMD_COMMENT_BASELINE=update` を付けて試験を動かし、ratchet の数を下げる
 
 ### `@purity` の検査の範囲（同梱 OSS の表記のレビューの参考 R-4、2026-10-25）
 - [ ] AT-PUR-01 は `src/js` だけを見る。ビルドの道具には、タグの無い関数が残っている: `vite.config.js` の 9 つ（`katexWoff2Only` の Declaration、`noHljsThemeCss` の Once、`noExternalImports` の generateBundle、`buildVersionOf`、`buildVersion` とその configResolved・transformIndexHtml、`buildCsp`、`contentSecurityPolicy` の generateBundle）、`tools/version.mjs` 105 行と `tools/release.mjs` 85 行の無名の関数
@@ -81,7 +81,7 @@
 - [x] `UIController` の責務が多い（約 1,740 行。2026-10-23）。「文書のライフサイクル」（セッション・保存先・保存の状態）を別のクラスへ分ける（R2 SRP / R2 SoC）。→ 2026-10-23 に `DocumentLifecycle`（UseCase 層）へ分けた（`feature/uicontroller-split`。動きは変えない）
 - [ ] `UIController` に、パレットの機能の振り分け（`_runPaletteCommand` から `_insertBlock` まで。約 190 行）が残っている。別のクラスへ分けるか決める（R2 SRP）
 - [ ] `SaveDocument` が内部で `SaveDocumentAs` を作り、その `outcome` / `failureMessage` を借りている（DocumentLifecycle も例外の経路で使う）。両方の use case が使う純粋な関数（例：`saveOutcome.js`）に出し、`SaveDocument` には `SaveDocumentAs` を注入する（R2 DRY / R2 SRP）
-- [ ] メンバの並び：`BlockEditController` の non-pure の `dispatch` が semi-pure-mutable のクエリより前にある。`UIController.js` の先頭の純粋関数 `renderRouteFor` を別ファイルへ移す（R7 構造の分離（並び順） / R7 構造の分離（ファイル））。`classifyDroppedFile` は 2026-10-30 に `fileOpenChecks.js` へ移した（beta3 のレビュー L2）。`hasNullByte` は消した
+- [ ] メンバの並び：`BlockEditController` の non-pure の `dispatch` が semi-pure-mutable のクエリより前にある。`UIController.ts` の先頭の純粋関数 `renderRouteFor` を別ファイルへ移す（R7 構造の分離（並び順） / R7 構造の分離（ファイル））。`classifyDroppedFile` は 2026-10-30 に `fileOpenChecks.ts` へ移した（beta3 のレビュー L2）。`hasNullByte` は消した
 - [ ] キャッシュ方針：部分再描画の HTML のキャッシュについて、レビュー基準の「R2 キャッシュ方針」が求める 4 つの項目（対象・無効化の契機・許容する陳腐化・同時の失効の挙動）が、仕様の 1 か所にそろっていない（対象と無効化は 3.2・5.14.3・5.14.4、採った理由は 5.16.1。陳腐化と同時の失効は書かれていない）。1 か所にまとめて書く
 
 ### 試験 ID の重複（F1 の別のレビューの Low 3 で見つけた、F1 の外の物、2026-12-12）
@@ -94,7 +94,7 @@
 - [x] `RendererOrchestrator` の閲覧の種類は仕様 11 章に無い 8 つめの状態だった（候補 2、3）。→ 2026-12-12 に段階 F（`feature/stage-f-rename`）で `_currentViewState` へ改名し、仕様に 11-i（3 状態 × 4 出来事の表、図）と試験 AT-VSM を足した。表をコードのデータで持つ直しは、ca-ports の候補（仕様 11-i の既知の制限）。
 - [ ] `EditPalette` の長押しタイマー（`setTimeout` を状態の処理の中で作る）を、独立のステートマシンにするか、基準の読み替えで合格とするかを決める（候補 10）。
 - [ ] `EditPalette` の 2 つのステートマシン（B、D）が同名のイベントを同期に受ける。順序に依らないことを仕様の注に書く。状態の更新の順（B は処理の後、D は前）をそろえる（候補 11）。
-- [ ] `DocumentLifecycle` の表を汎用の `dispatch` で動かす。表の `actions` が実行されない飾りになっている。5 クラスの `selectCell` と処理の `for` の複製を `stateTable.js` の共通の処理にまとめる（候補 14。ca-ports と一緒）。
+- [ ] `DocumentLifecycle` の表を汎用の `dispatch` で動かす。表の `actions` が実行されない飾りになっている。5 クラスの `selectCell` と処理の `for` の複製を `stateTable.ts` の共通の処理にまとめる（候補 14。ca-ports と一緒）。
 - [ ] `AT-SSM` に仕様の図と表の一致の試験を足す。仕様 11-e の古い段落（:2183）を消す（候補 21、22）。
 - [ ] （構造。ca-ports の計画へ）(1) `BlockEditController` の入れ子の dispatch を待ち行列に、描画を待つ状態を表に（候補 7、8）。(2) 1 つのイベントを複数のステートマシンが受ける所（`saveRequested`、`documentReplaced` など）を、1 つが受けて別のイベントで動かす形に（候補 12）。(3) コンポーネントをまたぐ同期の直接呼び出しをイベントの経路に（候補 13）。(4) `CodeEditController._saving` と `DocumentLifecycle` の保存中を 1 つの表現に（候補 15）。
 - [ ] 11-h（状態の変数を持たない）の `current〜State` を、前の裁定（Q3）を取り込んだ NA として 5.2 の読み替えに書く（候補 24）。

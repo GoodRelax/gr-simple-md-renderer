@@ -1,0 +1,199 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import type { UIElements } from "../js/classes/UIController.ts";
+import type { Mock } from "vitest";
+import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import type ApplicationState from "../js/classes/ApplicationState.ts";
+import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
+
+describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)", () => {
+  let UIController: typeof import("../js/classes/UIController.ts").default;
+  let mockOrchestrator: {
+    isCodeViewActive: Mock;
+    isPreRenderState: Mock;
+    reRender: Mock;
+    reloadCodeView: Mock;
+    readMarkdownFile: Mock;
+    loadMarkdown: Mock;
+    renderCodeView: Mock;
+    clear: Mock;
+  };
+  let mockScrollEngine: { startScroll: Mock; stopScroll: Mock; destroy: Mock };
+  let mockElements: UIElements;
+
+  beforeEach(async () => {
+    vi.resetModules();
+
+    vi.doMock("../js/utils.ts", async () => ({
+      ...(await vi.importActual("../js/utils.ts")),
+      showToast: vi.fn(),
+      applyTheme: vi.fn(),
+      applySystemTheme: vi.fn(),
+      systemTheme: vi.fn().mockReturnValue("light"),
+    }));
+
+    vi.doMock("../js/classes/ModalController.ts", () => ({
+      default: {
+        setupModal: vi.fn(),
+        show: vi.fn(),
+        hide: vi.fn(),
+      },
+    }));
+
+    const mod = await import("../js/classes/UIController.ts");
+    UIController = mod.default;
+
+    mockOrchestrator = {
+      isCodeViewActive: vi.fn().mockReturnValue(false),
+      isPreRenderState: vi.fn().mockReturnValue(false),
+      reRender: vi.fn().mockResolvedValue(undefined),
+      reloadCodeView: vi.fn().mockResolvedValue(undefined),
+      readMarkdownFile: vi.fn().mockResolvedValue(null),
+      loadMarkdown: vi.fn().mockResolvedValue(undefined),
+      renderCodeView: vi.fn().mockResolvedValue(undefined),
+      clear: vi.fn(),
+    };
+
+    mockScrollEngine = {
+      startScroll: vi.fn(),
+      stopScroll: vi.fn(),
+      destroy: vi.fn(),
+    };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function createMockModal() {
+    const modal = document.createElement("div");
+    modal.innerHTML =
+      '<button class="close-btn"></button><button class="prompt-close"></button>';
+    return modal;
+  }
+
+  function createController() {
+    mockElements = {
+      editor: document.createElement("textarea"),
+      fileInfo: document.createElement("div"),
+      keyHint: document.createElement("div"),
+      preview: document.createElement("div"),
+      renderLightBtn: document.createElement("button"),
+      renderDarkBtn: document.createElement("button"),
+      reloadBtn: document.createElement("button"),
+      newTabBtn: document.createElement("button"),
+      editBtn: document.createElement("button"),
+      clearBtn: document.createElement("button"),
+      helpBtn: document.createElement("button"),
+      helpModal: createMockModal(),
+      guideModal: createMockModal(),
+      promptModal: createMockModal(),
+      promptText: document.createElement("textarea"),
+      copyPromptBtn: document.createElement("button"),
+    } as unknown as UIElements;
+    document.body.appendChild(mockElements.preview);
+    const mockState = {
+      setTheme: vi.fn(),
+      setMarkdownText: vi.fn(),
+    };
+    return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+  }
+
+  it("dismisses keyHint on preview scroll (PC)", () => {
+    const ctrl = createController();
+    ctrl.showKeyHint("markdown");
+
+    expect(mockElements.keyHint.style.opacity).toBe("1");
+
+    mockElements.preview.dispatchEvent(new Event("scroll"));
+
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+  });
+
+  it("dismisses keyHint on touchmove (touch device)", () => {
+    const ctrl = createController();
+    ctrl.showKeyHint("markdown");
+
+    expect(mockElements.keyHint.style.opacity).toBe("1");
+
+    document.dispatchEvent(new Event("touchmove", { bubbles: true }));
+
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+  });
+
+  it("dismisses keyHint on document click", () => {
+    const ctrl = createController();
+    ctrl.showKeyHint("markdown");
+
+    expect(mockElements.keyHint.style.opacity).toBe("1");
+
+    document.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+  });
+
+  it("PRT-D01 the click that shows the hint (a button's handler) does not dismiss it; the next click does", () => {
+    const ctrl = createController();
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+    button.addEventListener("click", () => ctrl.showKeyHint("markdown"));
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(mockElements.keyHint.style.opacity).toBe("1");
+    document.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+    button.remove();
+  });
+
+  it("PRT-D01 a key handled on an element that shows the hint does not dismiss it; the next key does", () => {
+    const ctrl = createController();
+    document.body.appendChild(mockElements.editor);
+    mockElements.editor.addEventListener("keydown", () => ctrl.showKeyHint("markdown"));
+    mockElements.editor.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+    expect(mockElements.keyHint.style.opacity).toBe("1");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+    mockElements.editor.remove();
+  });
+
+  it("dismisses keyHint on keydown", () => {
+    const ctrl = createController();
+    ctrl.showKeyHint("markdown");
+
+    expect(mockElements.keyHint.style.opacity).toBe("1");
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+  });
+
+  it("cleans up all listeners after dismiss via touchmove", () => {
+    const ctrl = createController();
+    const previewRemove = vi.spyOn(mockElements.preview, "removeEventListener");
+    const docRemove = vi.spyOn(document, "removeEventListener");
+
+    ctrl.showKeyHint("code");
+    document.dispatchEvent(new Event("touchmove", { bubbles: true }));
+
+    // After dismiss, _clearKeyHintDismiss should have removed all listeners
+    expect(previewRemove).toHaveBeenCalledWith(
+      "scroll",
+      expect.any(Function),
+    );
+    expect(docRemove).toHaveBeenCalledWith(
+      "touchmove",
+      expect.any(Function),
+    );
+  });
+
+  it("no double-fire: preview scroll then touchmove is harmless", () => {
+    const ctrl = createController();
+    ctrl.showKeyHint("markdown");
+
+    mockElements.preview.dispatchEvent(new Event("scroll"));
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+
+    // Second scroll should not throw or cause issues
+    document.dispatchEvent(new Event("touchmove", { bubbles: true }));
+    expect(mockElements.keyHint.style.opacity).toBe("0");
+  });
+});

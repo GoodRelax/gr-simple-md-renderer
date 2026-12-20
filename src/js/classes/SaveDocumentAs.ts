@@ -1,0 +1,128 @@
+import DocumentLocation from "./DocumentLocation.ts";
+import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
+import type { CONFIG } from "../config.ts";
+import type DocumentSession from "./DocumentSession.ts";
+
+export type EditMessages = typeof CONFIG.messages.edit;
+
+export type OverwriteConfirmPort = {
+  confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
+};
+
+export type SaveRequest = {
+  session: DocumentSession;
+  location: DocumentLocation;
+  bodyText: string;
+  permissionOrPicker: Promise<unknown> | null;
+  confirmer: OverwriteConfirmPort;
+};
+
+export type SaveOutcome = {
+  status: "saved" | "downloadStarted" | "canceled" | "failed";
+  documentId: number;
+  session: DocumentSession;
+  location: DocumentLocation;
+  message: string | null;
+  downloadOffer?: { fileName: string; start: () => void };
+};
+
+/**
+ * Spec: 5.14.7, INV-26, INV-33, INV-108.
+ * Why: The use case never touches the UI, so the caller shows the outcome.
+ * Why: permissionOrPicker is the save-dialog promise, already started by the caller inside the press handler, so the use case never opens the dialog itself.
+ * Why: downloadOffer is set only when the save dialog ended with AbortError, and the caller calls its start() inside a press to download the file text of this save instead.
+ */
+export default class SaveDocumentAs {
+  declare fileAccess: MarkdownFileAccess;
+  declare messages: EditMessages;
+  declare defaultFileName: string;
+
+  /**
+   * @purity non-pure
+   * @param messages - CONFIG.messages.edit
+   * @param defaultFileName - CONFIG.edit.defaultFileName
+   */
+  constructor(fileAccess: MarkdownFileAccess, messages: EditMessages, defaultFileName: string) {
+    this.fileAccess = fileAccess;
+    this.messages = messages;
+    this.defaultFileName = defaultFileName;
+  }
+
+  /**
+   * Spec: INV-33.
+   * Why: The download (no write API) starts synchronously, before the first await, so it still runs inside the user activation of the press.
+   * @purity non-pure
+   */
+  async execute(request: SaveRequest): Promise<SaveOutcome> {
+    const name = request.location.fileName || this.defaultFileName;
+    if (!this.fileAccess.canWriteInPlace()) {
+      this.fileAccess.startDownload(name, request.session.toFileText(request.bodyText));
+      return this.outcome(request, "downloadStarted", this.messages.downloadStarted(name));
+    }
+
+    let handle;
+    try {
+      handle = await request.permissionOrPicker as FileSystemFileHandle;
+    } catch (error) {
+      if ((error as { name?: string } | null)?.name === "AbortError") {
+        // Spec: INV-108.
+        // Why: A cancel and a save the browser did not write (Edge, R5) both end so, and the caller offers the download either way.
+        const text = request.session.toFileText(request.bodyText);
+        /** @purity non-pure */
+        const start = () => this.fileAccess.startDownload(name, text);
+        const downloadOffer = { fileName: name, start };
+        return { ...this.outcome(request, "canceled", null), downloadOffer };
+      }
+      return this.outcome(request, "failed", this.failureMessage(error));
+    }
+
+    // Why: the save dialog empties an existing file it returns, so there is nothing left to compare (INV-111 (7)); the bytes written become the baseline of the next Save.
+    const fileText = request.session.toFileText(request.bodyText);
+    let lastModified;
+    try {
+      lastModified = await this.fileAccess.writeFile(handle, fileText);
+    } catch (error) {
+      return this.outcome(request, "failed", this.failureMessage(error));
+    }
+    const location = new DocumentLocation(handle.name, handle);
+    return {
+      status: "saved",
+      documentId: request.session.documentId,
+      session: request.session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)),
+      location,
+      message: this.messages.saved(location.fileName as string),
+    };
+  }
+
+  /** @purity pure */
+  outcome(request: SaveRequest, status: SaveOutcome["status"], message: string | null): SaveOutcome {
+    return {
+      status,
+      documentId: request.session.documentId,
+      session: request.session,
+      location: request.location,
+      message,
+    };
+  }
+
+  /**
+   * Spec: INV-25.
+   * @purity semi-pure-immutable
+   */
+  failureMessage(error: unknown): string {
+    if ((error as { name?: string } | null)?.name === "SecurityError") return this.messages.saveActivationLost;
+    if ((error as { name?: string } | null)?.name === "NotFoundError") return this.messages.saveNotFound;
+    return this.messages.saveFailed;
+  }
+}
+
+/**
+ * Summary: the bytes a save writes for a file text: its UTF-8 encoding.
+ * Why: a writable stream writes a string as UTF-8 (lone surrogates as U+FFFD, as TextEncoder does), so these bytes are the bytes on the disk and the baseline of the next check.
+ * Spec: INV-111 (6).
+ * @purity pure
+ * @param fileText - the text written (wrapper, line ending and BOM restored)
+ */
+export function utf8BytesOf(fileText: string): Uint8Array {
+  return new TextEncoder().encode(fileText);
+}

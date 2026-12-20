@@ -1,6 +1,6 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
 import { pausedServer, BEFORE_CORE, BEFORE_LIBRARIES } from "./pausedServer.js";
-import { CONFIG } from "../src/js/config.js";
+import { CONFIG } from "../src/js/config.ts";
 
 const PLANTUML_ORIGIN = new URL(CONFIG.plantuml.serverUrl).origin;
 

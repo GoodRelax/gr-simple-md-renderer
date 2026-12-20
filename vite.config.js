@@ -5,17 +5,20 @@ import { dirname, join } from "node:path";
 import { build as viteBuild, defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
 import { viteSingleFile } from "vite-plugin-singlefile";
-import { CONFIG } from "./src/js/config.js";
+import { CONFIG } from "./src/js/config.ts";
 import { separatedOf, separatedOfEpochSeconds, stampBuildVersion } from "./tools/version.mjs";
 import { APP_VIRTUAL, collectNotices, formatHelpList, formatNotices, stampNotices, verdictOf } from "./tools/notices.mjs";
 import { helpFiles } from "./tools/helpFiles.mjs";
 import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup } from "./tools/fastStartup.mjs";
 import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, packDictionary, packingError } from "./tools/spellDictionary.mjs";
 
+/** @typedef {import("vite").Plugin} Plugin */
+
 // Keep only the woff2 source in each @font-face rule, dropping the woff/ttf
 // fallback copies. woff2 is supported by every browser that can run this app
 // (ES modules, File System Access API), so the other formats are dead weight
 // once inlined. Same glyphs, roughly two-thirds fewer font bytes.
+/** @satisfies {import("postcss").Plugin} */
 const katexWoff2Only = {
   postcssPlugin: "katex-woff2-only",
   Declaration(decl) {
@@ -29,6 +32,7 @@ const katexWoff2Only = {
 // highlight.js theme is a set of global .hljs rules that would override or
 // mix with them, so importing any file from highlight.js/styles fails the
 // build.
+/** @satisfies {import("postcss").Plugin} */
 export const noHljsThemeCss = {
   postcssPlugin: "no-hljs-theme-css",
   Once(root) {
@@ -47,10 +51,15 @@ export const noHljsThemeCss = {
 // The Oxc minifier (Vite 8) may emit import(`...`) with a template literal.
 const REMOTE_IMPORT = /\bimport\b[^;]*?\bfrom\s*["']https?:\/\/|\bimport\s*\(\s*["'`]https?:\/\//;
 
+/**
+ * @param {string} code
+ * @returns {boolean}
+ */
 export function hasExternalImport(code) {
   return REMOTE_IMPORT.test(code) || code.includes("cdnjs");
 }
 
+/** @satisfies {Plugin} */
 const noExternalImports = {
   name: "no-external-imports",
   enforce: "post",
@@ -67,14 +76,15 @@ const noExternalImports = {
 // Fast startup (INV-81, spec 5.17): the core (the app, marked, DOMPurify)
 // runs right after the markup; mermaid, highlight.js, KaTeX and the PlantUML
 // encoder are each built alone (an IIFE) and put after it as data blocks
-// that run on demand (src/js/classes/LibraryLoader.js). The layout is in
+// that run on demand (src/js/classes/LibraryLoader.ts). The layout is in
 // tools/fastStartup.mjs. mermaid's "dompurify" is the core's (one copy, as
 // before), and marked-katex-extension's "katex" in the core is a stand-in:
-// src/js/lazyMath.js draws with the KaTeX that runs on demand.
+// src/js/lazyMath.ts draws with the KaTeX that runs on demand.
 const SHARED_DOMPURIFY = `${APP_VIRTUAL}shared-dompurify`;
 const KATEX_STAND_IN = `${APP_VIRTUAL}katex-stand-in`;
 const ON_DEMAND_PACKAGES = /[\\/]node_modules[\\/](?:mermaid|highlight\.js|katex|plantuml-encoder)[\\/]/;
 
+/** @satisfies {Plugin} */
 const sharedDompurify = {
   name: "shared-dompurify",
   enforce: "pre",
@@ -94,8 +104,10 @@ const sharedDompurify = {
 export const SPELL_DICTIONARY_ID = "grsmd-spell-dictionary";
 const SPELL_DICTIONARY_RESOLVED = `${APP_VIRTUAL}spell-dictionary`;
 
+/** @param {string} projectDir */
 export function spellDictionary(projectDir) {
   const root = join(projectDir, "node_modules", DICTIONARY_PACKAGE);
+  /** @type {{code: string, sources: {id: string, renderedLength: number}[]}|null} */
   let built = null;
   const make = () => {
     if (built) return built;
@@ -110,7 +122,7 @@ export function spellDictionary(projectDir) {
     return built;
   };
   return {
-    plugin: {
+    plugin: /** @satisfies {Plugin} */ ({
       name: "spell-dictionary",
       resolveId(source) {
         return source === SPELL_DICTIONARY_ID ? SPELL_DICTIONARY_RESOLVED : null;
@@ -118,12 +130,18 @@ export function spellDictionary(projectDir) {
       load(id) {
         return id === SPELL_DICTIONARY_RESOLVED ? make().code : null;
       },
-    },
+    }),
     sources: () => make().sources,
   };
 }
 
 // One on-demand script built alone: an IIFE, minified, nothing split off.
+/**
+ * @param {string} projectDir
+ * @param {string} entry
+ * @param {boolean} sharesDompurify
+ * @param {Plugin[]} [extraPlugins]
+ */
 async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) {
   const result = await viteBuild({
     configFile: false,
@@ -138,11 +156,11 @@ async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) 
       rolldownOptions: { output: { codeSplitting: false } },
     },
   });
-  const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) => r.output);
+  const outputs = /** @type {import("vite").Rolldown.RolldownOutput[]} */ (Array.isArray(result) ? result : [result]).flatMap((r) => r.output);
   if (outputs.length !== 1 || outputs[0].type !== "chunk") {
     throw new Error(`${entry}: expected one script, got ${outputs.map((o) => o.fileName).join(", ")}`);
   }
-  const [chunk] = outputs;
+  const [chunk] = /** @type {import("vite").Rolldown.OutputChunk[]} */ (outputs);
   const modules = Object.entries(chunk.modules).map(([id, info]) => ({ id, renderedLength: info.renderedLength }));
   return { code: chunk.code, modules };
 }
@@ -151,10 +169,13 @@ async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) 
 // third-party notices.
 export function fastStartup() {
   let projectDir = "";
+  /** @type {Parameters<typeof layoutForFastStartup>[1]|null} */
   let parts = null;
+  /** @type {{id: string, renderedLength: number}[]} */
   let lazyModules = [];
+  /** @type {string[]} */
   const coreModules = [];
-  return {
+  return /** @satisfies {Plugin & {lazyModules: () => typeof lazyModules}} */ ({
     name: "fast-startup",
     apply: "build",
     enforce: "post",
@@ -164,7 +185,7 @@ export function fastStartup() {
     },
     async buildStart() {
       coreModules.length = 0;
-      const boot = await buildIife(projectDir, "src/js/bootScript.js", false);
+      const boot = await buildIife(projectDir, "src/js/bootScript.ts", false);
       const libraries = [];
       lazyModules = [];
       for (const { name, entry, sharesDompurify } of LAZY_LIBRARIES) {
@@ -194,16 +215,17 @@ export function fastStartup() {
       for (const file of Object.values(bundle)) {
         if (file.type !== "asset" || !file.fileName.endsWith(".html")) continue;
         try {
-          file.source = layoutForFastStartup(String(file.source), parts);
+          file.source = layoutForFastStartup(String(file.source), /** @type {NonNullable<typeof parts>} */ (parts));
         } catch (error) {
-          this.error(`${file.fileName}: ${error.message}`);
+          this.error(`${file.fileName}: ${/** @type {Error} */ (error).message}`);
         }
       }
     },
-  };
+  });
 }
 
 // Before Vite's own resolver: the core's marked-katex-extension gets the stand-in.
+/** @satisfies {Plugin} */
 const katexStandIn = {
   name: "katex-stand-in",
   apply: "build",
@@ -214,17 +236,18 @@ const katexStandIn = {
   },
   load(id) {
     if (id !== KATEX_STAND_IN) return null;
-    return 'export default { renderToString() { throw new Error("KaTeX runs on demand (src/js/lazyMath.js)"); } };';
+    return 'export default { renderToString() { throw new Error("KaTeX runs on demand (src/js/lazyMath.ts)"); } };';
   },
 };
 
 // The dev server has no data blocks: the receiver and the libraries come
-// from src/js/lazy/dev.js, which runs before main.js.
+// from src/js/lazy/dev.ts, which runs before main.ts.
+/** @satisfies {Plugin} */
 const devLibraries = {
   name: "dev-libraries",
   apply: "serve",
   transformIndexHtml() {
-    return [{ tag: "script", attrs: { type: "module", src: "/js/lazy/dev.js" }, injectTo: "head" }];
+    return [{ tag: "script", attrs: { type: "module", src: "/js/lazy/dev.ts" }, injectTo: "head" }];
   },
 };
 
@@ -235,6 +258,11 @@ const devLibraries = {
 // version goes into the HTML as text, not into a script, so the CSP hash does
 // not change. A missing version, a malformed one, an unreadable HEAD or a
 // help without exactly one version slot per language fails the build.
+/**
+ * @param {string} mode
+ * @param {{readPackage: () => {version?: string}, headEpochSeconds: () => number}} sources
+ * @returns {{kind: "release"|"dev", instant: string}}
+ */
 export function buildVersionOf(mode, { readPackage, headEpochSeconds }) {
   if (mode === "release") {
     const version = readPackage().version;
@@ -252,7 +280,7 @@ export function buildVersion() {
   const readPackage = () => JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8"));
   const headEpochSeconds = () =>
     Number(execFileSync("git", ["log", "-1", "--format=%ct"], { cwd: projectDir, encoding: "utf8" }).trim());
-  return {
+  return /** @satisfies {Plugin} */ ({
     name: "build-version",
     configResolved(config) {
       mode = config.mode;
@@ -262,10 +290,10 @@ export function buildVersion() {
       try {
         return stampBuildVersion(html, buildVersionOf(mode, { readPackage, headEpochSeconds }));
       } catch (error) {
-        throw new Error(`build-version: ${error.message}`);
+        throw new Error(`build-version: ${/** @type {Error} */ (error).message}`);
       }
     },
-  };
+  });
 }
 
 // Third-party notices (spec appendix A.2): the copyright and license texts of
@@ -280,26 +308,26 @@ export function buildVersion() {
 // once. The comment and the list are HTML text, not script, so the CSP hash
 // does not change.
 /**
- * @returns {object}  the Vite plugin
+ * @param {{moreModules?: () => {id: string, renderedLength: number}[]}} [options]
+ * @returns the Vite plugin
  * @purity non-pure
  */
 export function thirdPartyNotices({ moreModules = () => [] } = {}) {
   let mode = "";
   let projectDir = "";
+  /** @type {{id: string, renderedLength: number}[]} */
   const modules = [];
+  /** @type {import("./tools/notices.mjs").NoticesFs} */
   const fs = {
     readText: (path) => readFileSync(path, "utf8"),
     readBytes: (path) => readFileSync(path),
     list: (dir) => readdirSync(dir),
   };
-  return {
+  return /** @satisfies {Plugin} */ ({
     name: "third-party-notices",
     apply: "build",
     enforce: "post",
-    /**
-     * @param {object} config
-     * @purity non-pure
-     */
+    /** @purity non-pure */
     configResolved(config) {
       mode = config.mode;
       projectDir = dirname(config.root); // root is <project>/src
@@ -311,23 +339,14 @@ export function thirdPartyNotices({ moreModules = () => [] } = {}) {
     buildStart() {
       modules.length = 0;
     },
-    /**
-     * @param {string} _code
-     * @param {object} chunk
-     * @returns {null}
-     * @purity non-pure
-     */
+    /** @purity non-pure */
     renderChunk(_code, chunk) {
       for (const [id, info] of Object.entries(chunk.modules)) {
         modules.push({ id, renderedLength: info.renderedLength });
       }
       return null;
     },
-    /**
-     * @param {object} _options
-     * @param {object} bundle
-     * @purity non-pure
-     */
+    /** @purity non-pure */
     generateBundle(_options, bundle) {
       const outcome = collectNotices({ modules: [...modules, ...moreModules()], nodeModules: join(projectDir, "node_modules"), fs });
       const { error, warning } = verdictOf(outcome, mode);
@@ -341,11 +360,11 @@ export function thirdPartyNotices({ moreModules = () => [] } = {}) {
         try {
           file.source = stampNotices(String(file.source), parts);
         } catch (error) {
-          this.error(`${file.fileName}: ${error.message}`);
+          this.error(`${file.fileName}: ${/** @type {Error} */ (error).message}`);
         }
       }
     },
-  };
+  });
 }
 
 // Content-Security-Policy for the built single file (INV-20), as defense in
@@ -362,6 +381,10 @@ export function thirdPartyNotices({ moreModules = () => [] } = {}) {
 const PLANTUML_ORIGIN = new URL(CONFIG.plantuml.serverUrl).origin;
 const SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 
+/**
+ * @param {string[]} scriptHashes
+ * @returns {string}
+ */
 export function buildCsp(scriptHashes) {
   return [
     "default-src 'none'",
@@ -380,7 +403,12 @@ export function buildCsp(scriptHashes) {
 // The script elements of an HTML text, outside comments: [attributes, text].
 // A comment is skipped whole, and a script's text is taken whole (its
 // "</script" are escaped, tools/fastStartup.mjs), whichever starts first.
+/**
+ * @param {string} html
+ * @returns {[attributes: string, text: string][]}
+ */
 export function scriptElementsOf(html) {
+  /** @type {[attributes: string, text: string][]} */
   const found = [];
   for (const m of html.matchAll(/<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if (!m[0].startsWith("<!--")) found.push([m[1], m[2]]);
@@ -388,6 +416,7 @@ export function scriptElementsOf(html) {
   return found;
 }
 
+/** @satisfies {Plugin} */
 export const contentSecurityPolicy = {
   name: "content-security-policy",
   apply: "build",
@@ -452,6 +481,7 @@ export function launchSlotError(html) {
   return null;
 }
 
+/** @satisfies {Plugin} */
 export const launchSlot = {
   name: "launch-slot",
   apply: "build",
@@ -459,8 +489,6 @@ export const launchSlot = {
   /**
    * Fail the build when a page's launch slot is wrong.
    * @purity non-pure
-   * @param {object} _options
-   * @param {object} bundle
    */
   generateBundle(_options, bundle) {
     for (const file of Object.values(bundle)) {
@@ -471,7 +499,7 @@ export const launchSlot = {
   },
 };
 
-// Why: the dev server's src/js/lazy/dev.js imports the dictionary module too.
+// Why: the dev server's src/js/lazy/dev.ts imports the dictionary module too.
 const devSpellDictionary = { ...spellDictionary(import.meta.dirname).plugin, apply: "serve" };
 
 const onDemand = fastStartup();

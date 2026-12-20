@@ -12,6 +12,22 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * Summary: The rows of the originals, as the tables read them once the checks pass; the x keys are the project keys.
+ * @typedef {Record<string, string>} TextByLanguage
+ * @typedef {{key: string, label: TextByLanguage, definition: TextByLanguage, xSpecTerm?: string}} GlossaryTerm
+ * @typedef {{terms: GlossaryTerm[]}} Glossary
+ * @typedef {{prefix: string, standsFor: string, meaning: TextByLanguage, section: string}} IdPrefix
+ * @typedef {{prefixes: IdPrefix[], xRecordTags: {tag: string, meaning: TextByLanguage, source: string, standsFor?: string}[], xNotIds: string[]}} IdRegistry
+ * @typedef {{source: string, trigger: string, guard?: string, xNote?: TextByLanguage, xGuardNote?: TextByLanguage}} MachineRow
+ * @typedef {MachineRow & {target: string, effect?: string[], handling?: undefined}} MachineTransition
+ * @typedef {MachineRow & {handling: string, target?: undefined, effect?: undefined}} UnhandledEntry
+ * @typedef {MachineTransition|UnhandledEntry} Alternative
+ * @typedef {{name: string, states: string[], transitions: MachineTransition[], unhandled?: UnhandledEntry[], finalStates?: string[], xTriggers?: {trigger: string, note?: TextByLanguage}[], xSection?: string}} StateMachine
+ * @typedef {{stateMachines: StateMachine[]}} StateMachines
+ * @typedef {{glossary: Glossary, ids: IdRegistry, states: StateMachines}} Originals
+ */
+
 export const SOURCES = Object.freeze({
   glossary: "spec/data/glossary.json",
   ids: "spec/data/id-registry.json",
@@ -51,7 +67,7 @@ const BOTH = Object.freeze(["en", "ja"]);
 /**
  * Summary: The function shall tell whether a value is a plain object (not null, not an array).
  * @param {unknown} value
- * @returns {boolean}
+ * @returns {value is Record<string, unknown>}
  * @purity pure
  */
 function isObject(value) {
@@ -60,7 +76,7 @@ function isObject(value) {
 
 /**
  * Summary: The function shall return the problems of the keys of one object: a missing required key, or a key that is neither allowed nor a project key.
- * @param {object} object
+ * @param {unknown} object
  * @param {string[]} required
  * @param {string[]} optional
  * @param {string} at where the object is, for the messages
@@ -121,7 +137,7 @@ function duplicates(values) {
 
 /**
  * Summary: The function shall return the array of a key, or an empty array when it is missing, and a problem when it is there but not an array.
- * @param {object} object
+ * @param {Record<string, unknown>} object
  * @param {string} key
  * @param {string} at
  * @returns {{list: unknown[], problems: string[]}}
@@ -129,14 +145,15 @@ function duplicates(values) {
  */
 function arrayOf(object, key, at) {
   if (!(key in object)) return { list: [], problems: [] };
-  return Array.isArray(object[key]) ? { list: object[key], problems: [] } : { list: [], problems: [`${at}: ${key} is not an array`] };
+  const list = object[key];
+  return Array.isArray(list) ? { list, problems: [] } : { list: [], problems: [`${at}: ${key} is not an array`] };
 }
 
 // Section: glossary
 
 /**
  * Summary: The function shall return the problems of the optional keys of one term (A.6: id, avoid, renames, checkedBasis, provisional).
- * @param {object} term
+ * @param {Record<string, unknown>} term
  * @param {string} at
  * @returns {string[]}
  * @purity pure
@@ -144,7 +161,8 @@ function arrayOf(object, key, at) {
 function optionalTermProblems(term, at) {
   const problems = [];
   for (const key of ["id", "checkedBasis", "provisional"]) {
-    if (key in term && (typeof term[key] !== "string" || term[key].trim() === "")) problems.push(`${at}: ${key} is not a non-empty string`);
+    const value = term[key];
+    if (key in term && (typeof value !== "string" || value.trim() === "")) problems.push(`${at}: ${key} is not a non-empty string`);
   }
   if ("avoid" in term && !(Array.isArray(term.avoid) && term.avoid.every((word) => typeof word === "string" && word.trim() !== ""))) {
     problems.push(`${at}: avoid is not an array of words`);
@@ -172,8 +190,9 @@ function optionalTermProblems(term, at) {
  */
 export function glossaryProblems(doc) {
   const top = keyProblems(doc, ["terms"], [], "glossary");
-  if (top.length > 0) return top;
+  if (top.length > 0 || !isObject(doc)) return top;
   if (!Array.isArray(doc.terms)) return ["glossary: terms is not an array"];
+  /** @type {string[]} */
   const problems = [];
   doc.terms.forEach((term, i) => {
     const at = `terms[${i}]`;
@@ -193,7 +212,7 @@ export function glossaryProblems(doc) {
 
 /**
  * Summary: The function shall return the glossary table of the spec: the term as the spec writes it and the Japanese definition.
- * @param {{terms: object[]}} doc
+ * @param {Glossary} doc
  * @returns {string[]} the lines of the table
  * @purity pure
  */
@@ -211,8 +230,9 @@ export function glossaryTable(doc) {
  */
 export function idRegistryProblems(doc) {
   const top = keyProblems(doc, ["prefixes"], [], "registry");
-  if (top.length > 0) return top;
+  if (top.length > 0 || !isObject(doc)) return top;
   if (!Array.isArray(doc.prefixes)) return ["registry: prefixes is not an array"];
+  /** @type {string[]} */
   const problems = [];
   doc.prefixes.forEach((row, i) => {
     const at = `prefixes[${i}]`;
@@ -235,14 +255,14 @@ export function idRegistryProblems(doc) {
   const notIds = arrayOf(doc, "xNotIds", "registry");
   problems.push(...notIds.problems);
   if (!notIds.list.every((w) => typeof w === "string" && PREFIX.test(w))) problems.push("registry: xNotIds is not an array of words");
-  const all = [...doc.prefixes.map((r) => r?.prefix), ...tags.list.map((r) => r?.tag), ...notIds.list];
+  const all = [...doc.prefixes.map((r) => r?.prefix), ...tags.list.map((r) => /** @type {{tag?: unknown}|null} */ (r)?.tag), ...notIds.list];
   for (const word of duplicates(all)) problems.push(`registry: ${word} is there twice (prefixes, xRecordTags and xNotIds together)`);
   return problems;
 }
 
 /**
  * Summary: The function shall return the ID registry table: the prefix, what it stands for, its Japanese meaning and the section that uses it.
- * @param {{prefixes: object[]}} doc
+ * @param {IdRegistry} doc
  * @returns {string[]}
  * @purity pure
  */
@@ -254,7 +274,7 @@ export function idRegistryTable(doc) {
 
 /**
  * Summary: The function shall return the triggers of a state machine in table order: the xTriggers order, else the order of first use.
- * @param {object} machine
+ * @param {StateMachine} machine
  * @returns {string[]}
  * @purity pure
  */
@@ -266,20 +286,21 @@ export function triggersOf(machine) {
 
 /**
  * Summary: The function shall return the alternatives of one state and trigger in the order they are tried: the transitions, then the unhandled entries.
- * @param {object} machine
+ * @param {StateMachine} machine
  * @param {string} source
  * @param {string} trigger
- * @returns {object[]}
+ * @returns {Alternative[]}
  * @purity pure
  */
 export function alternativesOf(machine, source, trigger) {
+  /** @param {Alternative} t */
   const same = (t) => isObject(t) && t.source === source && t.trigger === trigger;
   return [...machine.transitions.filter(same), ...(machine.unhandled ?? []).filter(same)];
 }
 
 /**
  * Summary: The function shall return the problems of the guards of one pair: one unguarded alternative alone, or distinct guards that end with "else".
- * @param {object[]} alternatives
+ * @param {Alternative[]} alternatives
  * @param {string} at
  * @returns {string[]}
  * @purity pure
@@ -299,7 +320,7 @@ function guardOrderProblems(alternatives, at) {
 
 /**
  * Summary: The function shall return the problems of the project notes of a row (xNote, xGuardNote: one-line Japanese texts).
- * @param {object} row a transition, an unhandled entry or an xTriggers entry
+ * @param {Record<string, unknown>} row a transition, an unhandled entry or an xTriggers entry
  * @param {string} at
  * @returns {string[]}
  * @purity pure
@@ -310,7 +331,7 @@ function noteProblems(row, at) {
 
 /**
  * Summary: The function shall return the problems of the transitions of a machine, one by one.
- * @param {object} m
+ * @param {StateMachine} m
  * @param {string} at
  * @param {string[]} triggers
  * @returns {string[]}
@@ -337,8 +358,8 @@ function transitionProblems(m, at, triggers) {
 
 /**
  * Summary: The function shall return the problems of the unhandled entries of a machine, one by one.
- * @param {object[]} unhandled
- * @param {object} m
+ * @param {UnhandledEntry[]} unhandled
+ * @param {StateMachine} m
  * @param {string} at
  * @param {string[]} triggers
  * @returns {string[]}
@@ -359,12 +380,13 @@ function unhandledProblems(unhandled, m, at, triggers) {
 
 /**
  * Summary: The function shall return every problem of one state machine of the original against A.6 and the rules of this tool.
- * @param {object} m
+ * @param {unknown} value
  * @param {string} at
  * @returns {string[]}
  * @purity pure
  */
-function machineProblems(m, at) {
+function machineProblems(value, at) {
+  const m = /** @type {StateMachine & Record<string, unknown>} */ (value);
   const own = keyProblems(m, ["name", "states", "transitions"], ["unhandled", "finalStates"], at);
   if (!isObject(m) || !Array.isArray(m.states) || !Array.isArray(m.transitions)) return own.length > 0 ? own : [`${at}: states or transitions is not an array`];
   const problems = [...own];
@@ -376,7 +398,7 @@ function machineProblems(m, at) {
   for (const s of duplicates(m.states)) problems.push(`${at}: duplicate state ${s}`);
   const finals = arrayOf(m, "finalStates", at);
   problems.push(...finals.problems);
-  for (const s of finals.list) if (!m.states.includes(s)) problems.push(`${at}: final state ${s} is not in states`);
+  for (const s of finals.list) if (!m.states.includes(/** @type {string} */ (s))) problems.push(`${at}: final state ${s} is not in states`);
   const unhandled = arrayOf(m, "unhandled", at);
   problems.push(...unhandled.problems);
   const xTriggers = arrayOf(m, "xTriggers", at);
@@ -410,7 +432,7 @@ function machineProblems(m, at) {
  */
 export function stateMachineProblems(doc) {
   const top = keyProblems(doc, ["stateMachines"], [], "stateMachines");
-  if (top.length > 0) return top;
+  if (top.length > 0 || !isObject(doc)) return top;
   if (!Array.isArray(doc.stateMachines)) return ["stateMachines is not an array"];
   const problems = doc.stateMachines.flatMap((m, i) => machineProblems(m, `stateMachines[${i}]${m?.name ? ` ${m.name}` : ""}`));
   for (const name of duplicates(doc.stateMachines.map((m) => m?.name))) problems.push(`stateMachines: duplicate name ${name}`);
@@ -419,7 +441,7 @@ export function stateMachineProblems(doc) {
 
 /**
  * Summary: The function shall return the text of one alternative of a cell: the guard, the next state or the handling, the effects and the notes.
- * @param {object} alternative a transition or an unhandled entry
+ * @param {Alternative} alternative a transition or an unhandled entry
  * @returns {string}
  * @purity pure
  */
@@ -434,7 +456,7 @@ function alternativeText(alternative) {
 
 /**
  * Summary: The function shall return the transition table of one state machine in the form of spec 11-b: a row per trigger, a column per state.
- * @param {object} machine
+ * @param {StateMachine} machine
  * @returns {string[]}
  * @purity pure
  */
@@ -453,9 +475,10 @@ export function stateMachineTable(machine) {
 
 /**
  * Summary: The function shall return the parsed original of a kind (glossary, ids or states) and its problems; a file that cannot be read or parsed is one problem.
+ * @template {keyof Originals} K
  * @param {string} root the repository folder
- * @param {"glossary"|"ids"|"states"} kind
- * @returns {{doc: object|null, problems: string[]}}
+ * @param {K} kind
+ * @returns {{doc: Originals[K], problems: string[]}} doc is null when the file cannot be read or parsed
  * @purity non-pure
  */
 export function readOriginal(root, kind) {
@@ -463,7 +486,7 @@ export function readOriginal(root, kind) {
   try {
     doc = JSON.parse(readFileSync(resolve(root, SOURCES[kind]), "utf8"));
   } catch (error) {
-    return { doc: null, problems: [`cannot read the JSON: ${error.message}`] };
+    return { doc: /** @type {Originals[K]} */ (/** @type {unknown} */ (null)), problems: [`cannot read the JSON: ${/** @type {Error} */ (error).message}`] };
   }
   const check = { glossary: glossaryProblems, ids: idRegistryProblems, states: stateMachineProblems }[kind];
   return { doc, problems: check(doc) };
@@ -476,7 +499,7 @@ export function readOriginal(root, kind) {
  * @purity non-pure
  */
 export function checkOriginals(root) {
-  return Object.keys(SOURCES).flatMap((k) => readOriginal(root, k).problems.map((p) => `${SOURCES[k]}: ${p}`));
+  return /** @type {(keyof Originals)[]} */ (Object.keys(SOURCES)).flatMap((k) => readOriginal(root, k).problems.map((p) => `${SOURCES[k]}: ${p}`));
 }
 
 /**
@@ -501,15 +524,16 @@ function main() {
     console.error("usage: node tools/specTables.mjs --check | glossary | ids | states [name]");
     process.exit(2);
   }
-  const { doc, problems } = readOriginal(root, kind);
+  const original = /** @type {keyof Originals} */ (kind);
+  const { doc, problems } = readOriginal(root, original);
   if (problems.length > 0) {
-    for (const p of problems) console.error(`${SOURCES[kind]}: ${p}`);
+    for (const p of problems) console.error(`${SOURCES[original]}: ${p}`);
     process.exit(1);
   }
-  if (kind === "glossary") console.log(glossaryTable(doc).join("\n"));
-  if (kind === "ids") console.log(idRegistryTable(doc).join("\n"));
+  if (kind === "glossary") console.log(glossaryTable(/** @type {Glossary} */ (doc)).join("\n"));
+  if (kind === "ids") console.log(idRegistryTable(/** @type {IdRegistry} */ (doc)).join("\n"));
   if (kind === "states") {
-    const machines = doc.stateMachines.filter((m) => !name || m.name === name);
+    const machines = /** @type {StateMachines} */ (doc).stateMachines.filter((m) => !name || m.name === name);
     if (machines.length === 0) {
       console.error(`no state machine named ${name}`);
       process.exit(2);

@@ -1,0 +1,46 @@
+// Spec: INV-11, INV-18.
+// Why: The owner ruled (AQ1, AQ9, AQ11) that the size and file type by name are checked before a file is read, and U+0000 in its decoded text after.
+// Why: A drop and a Reload run the same checks; a refusal is thrown as a FileRefusal, and the caller shows its alert.
+
+import { CONFIG, FILE_TYPE_BY_MATCH } from "./config.ts";
+import { containsNul } from "./textEncoding.ts";
+import FileRefusal from "./classes/FileRefusal.ts";
+
+/**
+ * Spec: INV-11, INV-18, 5.4.
+ * Summary: The function shall return "tooLarge" over the size limit, else "markdown" or "code" by the file type of the lower-case extension and then of the whole name, and "notAllowed" for a file of no listed type.
+ * Why: The content is not checked here, because U+0000 is checked after decoding (AQ11).
+ * @purity semi-pure-immutable
+ */
+export function classifyDroppedFile(fileName: string, fileSize: number): "tooLarge" | "markdown" | "code" | "notAllowed" {
+  if (fileSize > CONFIG.fileDrop.maxBytes) return "tooLarge";
+  const ext = fileName.includes(".")
+    ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase()
+    : "";
+  const type = FILE_TYPE_BY_MATCH.get(ext) ?? FILE_TYPE_BY_MATCH.get(fileName);
+  return type ? type.open : "notAllowed";
+}
+
+/**
+ * Spec: INV-11, INV-18 (1)-(4).
+ * @purity semi-pure-immutable
+ * @returns how it opens
+ * @throws {FileRefusal} too large, or of no listed type
+ */
+export function checkFileToOpen(file: { name: string; size: number }): "markdown" | "code" {
+  const kind = classifyDroppedFile(file.name, file.size);
+  if (kind === "tooLarge" || kind === "notAllowed") throw new FileRefusal(kind);
+  return kind;
+}
+
+/**
+ * Spec: INV-18 (5).
+ * Why: Owner ruling AQ11 refuses a text that holds U+0000.
+ * @purity pure
+ * @returns the text
+ * @throws {FileRefusal} the text holds U+0000
+ */
+export function checkTextToOpen(text: string): string {
+  if (containsNul(text)) throw new FileRefusal("binaryFile");
+  return text;
+}

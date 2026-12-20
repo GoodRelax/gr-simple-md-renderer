@@ -1,0 +1,597 @@
+// Summary: The module shall give the entries of the index panel for a source file (NE-9, NE-20) by line based heuristics per language, never a parser, with two levels for Python, JavaScript / TypeScript, JSON and YAML and one level (imports, types, functions) for C, C++, C#, Java and Go.
+
+const OUTLINE_LANGUAGES = new Set(["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]);
+
+// Summary: Words that start a statement, not a declaration.
+const CONTROL_WORDS = new Set([
+  "if", "for", "while", "switch", "return", "else", "do", "case", "new", "throw", "catch", "try",
+  "finally", "goto", "delete", "await", "yield", "using", "typedef", "sizeof", "typeof", "nameof",
+  "foreach", "lock", "fixed", "synchronized", "defined", "co_return", "co_await", "co_yield",
+  "static_assert", "decltype", "alignof", "function",
+]);
+
+// Summary: Words before a JS / TS declaration at the start of a line.
+const JS_PREFIXES = new Set(["export", "default", "async", "declare", "abstract"]);
+
+// Summary: Words before a JS / TS method name in a class body (when a name follows).
+const JS_METHOD_PREFIXES = new Set(["static", "async", "get", "set", "public", "private", "protected", "readonly", "override", "abstract", "declare", "accessor"]);
+
+// Summary: Modifiers before a type declaration in C, C++, C# and Java.
+const TYPE_MODIFIERS = new Set([
+  "public", "private", "protected", "internal", "static", "abstract", "final", "sealed", "partial",
+  "readonly", "unsafe", "new", "file", "strictfp", "export", "ref", "typedef",
+]);
+
+const TYPE_WORDS = new Set(["class", "struct", "interface", "enum", "record", "union"]);
+
+/** @purity pure */
+export function hasCodeOutline(language: string): boolean {
+  return OUTLINE_LANGUAGES.has(language);
+}
+
+/** @purity pure */
+function isNameChar(ch: string | undefined): boolean {
+  if (ch === undefined) return false;
+  const c = ch.charCodeAt(0);
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36 || c > 127;
+}
+
+/** @purity pure */
+function nameAt(s: string, i: number): string {
+  let j = i;
+  while (isNameChar(s[j])) j++;
+  const c = s.charCodeAt(i);
+  return c >= 48 && c <= 57 ? "" : s.slice(i, j);
+}
+
+/** @purity pure */
+function skipBlanks(s: string, i: number): number {
+  while (s[i] === " " || s[i] === "\t") i++;
+  return i;
+}
+
+/**
+ * @purity pure
+ * @param i - where to start
+ */
+function wordAt(s: string, i: number): { word: string; end: number } {
+  const at = skipBlanks(s, i);
+  const word = nameAt(s, at);
+  return { word, end: at + word.length };
+}
+
+/**
+ * Summary: The function shall return one line of C-like code without its comments (strings kept), its braces outside strings and comments in order, and whether a block comment is still open at its end.
+ * @purity pure
+ * @param inComment - a block comment is open at the line's start
+ * @param quotes - the chars that open a string on one line
+ */
+function scanCodeLine(line: string, inComment: boolean, quotes: string): { code: string; braces: string; inComment: boolean } {
+  const parts = [];
+  const braces = [];
+  let i = 0;
+  if (inComment) {
+    const end = line.indexOf("*/");
+    if (end < 0) return { code: "", braces: "", inComment: true };
+    i = end + 2;
+    parts.push(" ".repeat(i));
+  }
+  let from = i;
+  let open = false;
+  while (i < line.length) {
+    const c = line[i];
+    if (quotes.includes(c)) {
+      let j = i + 1;
+      while (j < line.length && line[j] !== c) j += line[j] === "\\" ? 2 : 1;
+      i = j + 1;
+    } else if (c === "/" && line[i + 1] === "/") {
+      break;
+    } else if (c === "/" && line[i + 1] === "*") {
+      parts.push(line.slice(from, i), " ");
+      const end = line.indexOf("*/", i + 2);
+      if (end < 0) {
+        open = true;
+        from = line.length;
+        break;
+      }
+      i = end + 2;
+      from = i;
+    } else {
+      if (c === "{" || c === "}") braces.push(c);
+      i++;
+    }
+  }
+  if (from < i) parts.push(line.slice(from, Math.min(i, line.length)));
+  return { code: parts.join(""), braces: braces.join(""), inComment: open };
+}
+
+// Section: Python
+
+/**
+ * @purity pure
+ * @param quote - open at the line's start
+ */
+function tripleQuoteAfter(line: string, quote: string | null): string | null {
+  let state = quote;
+  let i = 0;
+  for (;;) {
+    if (state !== null) {
+      const end = line.indexOf(state, i);
+      if (end < 0) return state;
+      state = null;
+      i = end + 3;
+      continue;
+    }
+    const a = line.indexOf('"""', i);
+    const b = line.indexOf("'''", i);
+    if (a < 0 && b < 0) return null;
+    const at = a < 0 ? b : b < 0 ? a : Math.min(a, b);
+    state = line.slice(at, at + 3);
+    i = at + 3;
+  }
+}
+
+/**
+ * @purity pure
+ * @param s - the line after its indent
+ */
+function pythonDef(s: string): { label: string; isClass: boolean } | null {
+  let w = wordAt(s, 0);
+  let prefix = "";
+  if (w.word === "async") {
+    prefix = "async ";
+    w = wordAt(s, w.end);
+  }
+  if (w.word !== "def" && (w.word !== "class" || prefix)) return null;
+  const name = wordAt(s, w.end).word;
+  if (!name) return null;
+  return w.word === "class" ? { label: "class " + name, isClass: true } : { label: prefix + "def " + name + "()", isClass: false };
+}
+
+/**
+ * Summary: The function shall take the level of the members from the class body's first statement and skip lines in triple-quoted strings.
+ * @purity pure
+ */
+function pythonOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
+  const out: { line: number; level: 1 | 2; label: string }[] = [];
+  let quote = null;
+  let inClass = false;
+  let bodyIndent = -1;
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
+    if (quote !== null) {
+      quote = tripleQuoteAfter(line, quote);
+      continue;
+    }
+    const indent = skipBlanks(line, 0);
+    const rest = line.slice(indent);
+    if (rest === "" || rest[0] === "#") continue;
+    const def = pythonDef(rest);
+    if (indent === 0) {
+      inClass = def !== null && def.isClass;
+      bodyIndent = -1;
+      if (def) out.push({ line: n, level: 1, label: def.label });
+    } else if (inClass) {
+      if (bodyIndent < 0) bodyIndent = indent;
+      if (def && !def.isClass && indent === bodyIndent) out.push({ line: n, level: 2, label: def.label });
+    }
+    quote = tripleQuoteAfter(line, null);
+  }
+  return out;
+}
+
+// Section: JavaScript / TypeScript
+
+/** @purity pure */
+function assignmentAt(s: string, i: number): number {
+  for (let j = i; j < s.length; j++) {
+    if (s[j] !== "=") continue;
+    if (s[j + 1] === "=" || s[j + 1] === ">") {
+      j++;
+      continue;
+    }
+    if (j > 0 && "=!<>".includes(s[j - 1])) continue;
+    return j;
+  }
+  return -1;
+}
+
+/**
+ * @purity pure
+ * @param rhs - trimmed
+ */
+function isFunctionValue(rhs: string): boolean {
+  const first = nameAt(rhs, 0);
+  if (first === "function" || first === "async") return true;
+  if (rhs[0] === "(" || rhs[0] === "<") return rhs.includes("=>");
+  return first !== "" && rhs.slice(skipBlanks(rhs, first.length)).startsWith("=>");
+}
+
+/**
+ * @purity pure
+ * @param code - the line without comments, starting at column 0
+ */
+function jsDeclaration(code: string): { label: string; isClass: boolean } | null {
+  let w = wordAt(code, 0);
+  while (JS_PREFIXES.has(w.word)) w = wordAt(code, w.end);
+  const kw = w.word;
+  let at = w.end;
+  if (kw === "function" && code[skipBlanks(code, at)] === "*") at = skipBlanks(code, at) + 1;
+  let next = wordAt(code, at);
+  if (kw === "const" && next.word === "enum") return named("enum ", wordAt(code, next.end).word, false);
+  const name = next.word;
+  if (kw === "function") return named("function ", name && name + "()", false);
+  if (kw === "class") return named("class ", name === "extends" ? "" : name, true);
+  if (kw === "interface" || kw === "enum") return named(kw + " ", name, false);
+  if (kw === "type") return assignmentAt(code, next.end) >= 0 ? named("type ", name, false) : null;
+  if (kw !== "const" && kw !== "let" && kw !== "var") return null;
+  const eq = assignmentAt(code, next.end);
+  if (eq < 0 || !isFunctionValue(code.slice(eq + 1).trim())) return null;
+  return named(kw + " ", name && name + "()", false);
+}
+
+/** @purity pure */
+function named(prefix: string, name: string, isClass: boolean): { label: string; isClass: boolean } | null {
+  return name ? { label: prefix + name, isClass } : null;
+}
+
+/**
+ * @purity pure
+ * @param code - trimmed, without comments
+ */
+function jsMethod(code: string): string | null {
+  let i = 0;
+  for (;;) {
+    const w = wordAt(code, i);
+    const after = skipBlanks(code, w.end);
+    if (!JS_METHOD_PREFIXES.has(w.word) || "(<".includes(code[after]) || code[after] === "?") break;
+    i = after;
+  }
+  if (code[i] === "*") i = skipBlanks(code, i + 1);
+  const hash = code[i] === "#" ? "#" : "";
+  const name = nameAt(code, i + hash.length);
+  if (!name || CONTROL_WORDS.has(name)) return null;
+  let j = skipBlanks(code, i + hash.length + name.length);
+  if (code[j] === "?") j = skipBlanks(code, j + 1);
+  return code[j] === "(" || code[j] === "<" ? hash + name + "()" : null;
+}
+
+/** @purity pure */
+function jsOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
+  const out: { line: number; level: 1 | 2; label: string }[] = [];
+  let inComment = false;
+  let inClass = false;
+  let bodyIndent = -1;
+  for (let n = 0; n < lines.length; n++) {
+    const startsInComment = inComment;
+    const scan = scanCodeLine(lines[n], inComment, "'\"`");
+    inComment = scan.inComment;
+    const code = scan.code;
+    const indent = skipBlanks(code, 0);
+    if (startsInComment || indent === code.length) continue;
+    if (indent === 0) {
+      const decl = jsDeclaration(code);
+      inClass = decl !== null && decl.isClass && !code.trimEnd().endsWith("}");
+      bodyIndent = -1;
+      if (decl) out.push({ line: n, level: 1, label: decl.label });
+    } else if (inClass) {
+      if (bodyIndent < 0) bodyIndent = indent;
+      const label = indent === bodyIndent ? jsMethod(code.trim()) : null;
+      if (label) out.push({ line: n, level: 2, label });
+    }
+  }
+  return out;
+}
+
+// Section: JSON
+
+/**
+ * Summary: The function shall end an unclosed string at its line.
+ * @purity pure
+ */
+function jsonStringEnd(text: string, i: number): number {
+  for (let j = i + 1; j < text.length; j++) {
+    const c = text[j];
+    if (c === "\n") return j - 1;
+    if (c === "\\") j++;
+    else if (c === '"') return j;
+  }
+  return text.length - 1;
+}
+
+/**
+ * Summary: The function shall list the keys that start a line in an object at depth 1 or 2 (depth 1 = members of the root) and the array elements that start a line at those depths as "[i]", skipping comments (JSONC).
+ * @purity pure
+ */
+function jsonOutline(text: string): { line: number; level: 1 | 2; label: string }[] {
+  const out: { line: number; level: 1 | 2; label: string }[] = [];
+  const stack = []; // Summary: Per open bracket: {isObject, index}.
+  let line = 0;
+  let lineStart = true;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\n") {
+      line++;
+      lineStart = true;
+      continue;
+    }
+    if (lineStart && (c === " " || c === "\t" || c === "\r")) continue;
+    const atStart = lineStart;
+    lineStart = false;
+    if (c === "/" && (text[i + 1] === "/" || text[i + 1] === "*")) {
+      const end = text[i + 1] === "/" ? text.indexOf("\n", i) - 1 : text.indexOf("*/", i + 2) + 1;
+      if (end < i) break;
+      for (let k = i; k < end; k++) if (text[k] === "\n") line++;
+      i = end;
+      continue;
+    }
+    const top = stack[stack.length - 1];
+    const listed = atStart && top !== undefined && stack.length <= 2;
+    if (c === '"') {
+      const end = jsonStringEnd(text, i);
+      if (listed && top.isObject && text[skipBlanks(text, end + 1)] === ":") {
+        out.push({ line, level: stack.length as 1 | 2, label: text.slice(i + 1, end) });
+      } else if (listed && !top.isObject) {
+        out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
+      }
+      i = end;
+      continue;
+    }
+    if (listed && !top.isObject && c !== "]" && c !== ",") out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
+    if (c === "{" || c === "[") stack.push({ isObject: c === "{", index: 0 });
+    else if (c === "}" || c === "]") stack.pop();
+    else if (c === "," && top !== undefined) top.index++;
+  }
+  return out;
+}
+
+// Section: YAML
+
+/**
+ * Summary: The function shall return the key of a YAML mapping entry at pos (`key:` then a blank or the line's end; a quoted key too) with where its value starts, or null.
+ * @purity pure
+ */
+function yamlKey(line: string, pos: number): { key: string; valueAt: number } | null {
+  const c = line[pos];
+  const isColon = (k: number) => line[k] === ":" && (k + 1 === line.length || line[k + 1] === " " || line[k + 1] === "\t");
+  if (c === '"' || c === "'") {
+    let end = pos + 1;
+    while (end < line.length && line[end] !== c) end += c === '"' && line[end] === "\\" ? 2 : 1;
+    const k = skipBlanks(line, end + 1);
+    return end < line.length && isColon(k) ? { key: line.slice(pos + 1, end), valueAt: k + 1 } : null;
+  }
+  if (c === undefined || "[{|>!&*%@`#?,".includes(c)) return null;
+  for (let j = pos; j < line.length; j++) {
+    if (line[j] === "#" && line[j - 1] === " ") return null;
+    if (isColon(j)) return { key: line.slice(pos, j).trimEnd(), valueAt: j + 1 };
+  }
+  return null;
+}
+
+/**
+ * Summary: The function shall list the keys with no indent (level 1) and the keys at the next indent under them (level 2), a list item "- key:" counting at its dash, and skipping comments, document markers, directives and block scalars (| >).
+ * @purity pure
+ */
+function yamlOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
+  const out: { line: number; level: 1 | 2; label: string }[] = [];
+  let blockIndent = -1; // Summary: The indent of the key whose block scalar is open.
+  let hasLevel1 = false;
+  let level2Indent = -1;
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
+    const indent = skipBlanks(line, 0);
+    if (indent === line.length) continue;
+    if (blockIndent >= 0) {
+      if (indent > blockIndent) continue;
+      blockIndent = -1;
+    }
+    const c = line[indent];
+    if (c === "#" || (indent === 0 && (line.startsWith("---") || line.startsWith("...") || c === "%"))) continue;
+    let pos = indent;
+    if (c === "-" && (line[pos + 1] === " " || line[pos + 1] === undefined)) pos = skipBlanks(line, pos + 1);
+    const key = yamlKey(line, pos);
+    if (!key) {
+      if (indent === 0) hasLevel1 = false;
+      continue;
+    }
+    const value = line.slice(key.valueAt).trim();
+    if (value[0] === "|" || value[0] === ">") blockIndent = indent;
+    if (indent === 0) {
+      hasLevel1 = true;
+      level2Indent = -1;
+      out.push({ line: n, level: 1, label: key.key });
+    } else if (hasLevel1) {
+      if (level2Indent < 0) level2Indent = indent;
+      if (indent === level2Indent) out.push({ line: n, level: 2, label: key.key });
+    }
+  }
+  return out;
+}
+
+// Section: C, C++, C#, Java, Go
+
+/**
+ * Summary: The function shall return how an import-like line counts: 1 (an import line), 0 (neutral) or -1 (not an import).
+ * Why: Neutral lines do not break a run and are not counted: other preprocessor lines, C# directives such as #region / #if / #pragma, Java / Go "package" (not an import, NE-20) and a Go import block's parens.
+ * @purity pure
+ * @param code - trimmed, without comments
+ */
+function importWeight(code: string, language: string): number {
+  if (language === "c" || language === "cpp") {
+    if (code[0] === "#") return wordAt(code, 1).word === "include" ? 1 : 0;
+    return language === "cpp" && nameAt(code, 0) === "import" ? 1 : -1;
+  }
+  let w = wordAt(code, 0);
+  if (language === "csharp") {
+    if (code[0] === "#") return 0;
+    if (w.word === "global") w = wordAt(code, w.end);
+    if (w.word !== "using") return -1;
+    const next = skipBlanks(code, w.end);
+    return code[next] === "(" || nameAt(code, next) === "var" ? -1 : 1;
+  }
+  if (w.word === "package") return 0;
+  return w.word === "import" ? 1 : -1;
+}
+
+/** @purity pure */
+function balancedEnd(s: string, i: number): number {
+  const open = s[i];
+  const close = open === "<" ? ">" : ")";
+  let depth = 0;
+  for (let j = i; j < s.length; j++) {
+    if (s[j] === open) depth++;
+    else if (s[j] === close && --depth === 0) return j + 1;
+  }
+  return s.length;
+}
+
+/**
+ * @purity pure
+ * @param code - trimmed, without comments
+ */
+function typeDeclaration(code: string, language: string): string | null {
+  let w = wordAt(code, 0);
+  if (language === "go") {
+    if (w.word !== "type") return null;
+    const name = wordAt(code, w.end);
+    const kind = wordAt(code, name.end).word;
+    return name.word && (kind === "struct" || kind === "interface") ? "type " + name.word : null;
+  }
+  if (w.word === "template" && code[skipBlanks(code, w.end)] === "<") w = wordAt(code, balancedEnd(code, skipBlanks(code, w.end)));
+  while (TYPE_MODIFIERS.has(w.word)) w = wordAt(code, w.end);
+  if (!TYPE_WORDS.has(w.word)) return null;
+  const kw = w.word;
+  let name = wordAt(code, w.end);
+  if ((kw === "enum" || kw === "record") && (name.word === "class" || name.word === "struct")) name = wordAt(code, name.end);
+  if (!name.word) return null;
+  const rest = code.slice(name.end).trim();
+  const fits = rest === "" || "{:<(".includes(rest[0]) || ["extends", "implements", "where", "permits", "final"].includes(nameAt(rest, 0));
+  return fits ? kw + " " + name.word : null;
+}
+
+/**
+ * Summary: The function shall accept for Go func name( and func (r T) name(, and for the other languages words with a type (or a modifier) before name(, not a statement (control word first, an assignment, a call on an object).
+ * @purity pure
+ * @param code - trimmed, without comments
+ */
+function functionDeclaration(code: string, language: string): string | null {
+  if (language === "go") {
+    const w = wordAt(code, 0);
+    if (w.word !== "func") return null;
+    let at = skipBlanks(code, w.end);
+    if (code[at] === "(") at = balancedEnd(code, at);
+    const name = wordAt(code, at);
+    const after = code[skipBlanks(code, name.end)];
+    return name.word && (after === "(" || after === "[") ? name.word + "()" : null;
+  }
+  const paren = code.indexOf("(");
+  if (paren <= 0 || !isNameChar(code[0])) return null;
+  let head = code.slice(0, paren).trimEnd();
+  if (head.endsWith(">")) {
+    let depth = 0;
+    let j = head.length - 1;
+    for (; j >= 0; j--) {
+      if (head[j] === ">") depth++;
+      else if (head[j] === "<" && --depth === 0) break;
+    }
+    head = head.slice(0, Math.max(j, 0)).trimEnd();
+  }
+  let k = head.length;
+  while (k > 0 && (isNameChar(head[k - 1]) || head[k - 1] === ":" || head[k - 1] === "~")) k--;
+  const name = head.slice(k).replace(/^:+/, "");
+  const before = head.slice(0, head.length - name.length).trim();
+  if (!name || name.split("::").join("").includes(":") || CONTROL_WORDS.has(name) || CONTROL_WORDS.has(nameAt(code, 0))) return null;
+  if (before === "" && !name.includes("::")) return null;
+  if (/[=;"'(){}+!|\/%^]/.test(before) || before.endsWith(".") || before.endsWith("->")) return null;
+  return name + "()";
+}
+
+/**
+ * Summary: The function shall list runs of import lines as one entry "import (N)", type declarations, and function declarations outside function bodies (level 1).
+ * Why: Braces are followed, because a body that is not a type's or a namespace's hides what is in it.
+ * @purity pure
+ */
+function cFamilyOutline(lines: string[], language: string): { line: number; level: 1 | 2; label: string }[] {
+  const out: { line: number; level: 1 | 2; label: string }[] = [];
+  const quotes = language === "go" ? "'\"`" : "'\"";
+  const scopes: boolean[] = []; // Summary: Per open brace: true for a type or namespace body.
+  let hidden = 0; // Summary: Open braces that are not a type's or a namespace's.
+  let pendingContainer = false;
+  let inComment = false;
+  let goImports = false; // Summary: True inside Go's import ( ... ).
+  let runLine = -1;
+  let runCount = 0;
+  for (let n = 0; n < lines.length; n++) {
+    const scan = scanCodeLine(lines[n], inComment, quotes);
+    inComment = scan.inComment;
+    const code = scan.code.trim();
+    if (code === "") continue;
+    let weight = -1;
+    if (goImports) {
+      weight = code === ")" ? 0 : 1;
+      goImports = code !== ")";
+    } else if (hidden === 0) {
+      weight = importWeight(code, language);
+      if (language === "go" && weight === 1 && wordAt(code, 0).word === "import" && code.endsWith("(")) {
+        goImports = true;
+        weight = 0;
+        if (runLine < 0) runLine = n;
+      }
+    }
+    if (weight >= 0) {
+      if (weight === 1 && runLine < 0) runLine = n;
+      runCount += weight;
+      continue;
+    }
+    if (runLine >= 0) {
+      out.push({ line: runLine, level: 1, label: "import (" + runCount + ")" });
+      runLine = -1;
+      runCount = 0;
+    }
+    let container = false;
+    if (hidden === 0) {
+      const type = typeDeclaration(code, language);
+      const first = wordAt(code, 0).word;
+      container = type !== null || first === "namespace" || code.startsWith('extern "C"') || (first === "export" && wordAt(code, wordAt(code, 0).end).word === "namespace");
+      const label = type ?? functionDeclaration(code, language);
+      if (label) out.push({ line: n, level: 1, label });
+    }
+    if (scan.braces === "") {
+      if (container && !code.endsWith(";")) pendingContainer = true;
+      else if (code.endsWith(";")) pendingContainer = false;
+      continue;
+    }
+    for (let b = 0; b < scan.braces.length; b++) {
+      if (scan.braces[b] === "{") {
+        const isContainer = b === 0 && (container || pendingContainer) && hidden === 0;
+        scopes.push(isContainer);
+        if (!isContainer) hidden++;
+        pendingContainer = false;
+      } else if (scopes.length > 0 && !scopes.pop()) {
+        hidden--;
+      }
+    }
+  }
+  if (runLine >= 0) out.push({ line: runLine, level: 1, label: "import (" + runCount + ")" });
+  return out;
+}
+
+/**
+ * Summary: The function shall return the outline entries of a code text in line order (0-based lines), [] for a language without an outline, and never throw.
+ * @purity pure
+ * @param text - LF text
+ * @param language - hljs id
+ */
+export function buildCodeOutline(text: string, language: string): { line: number; level: 1 | 2; label: string }[] {
+  try {
+    if (language === "json") return jsonOutline(text);
+    if (!hasCodeOutline(language)) return [];
+    const lines = text.split("\n");
+    if (language === "python") return pythonOutline(lines);
+    if (language === "javascript" || language === "typescript") return jsOutline(lines);
+    if (language === "yaml") return yamlOutline(lines);
+    return cFamilyOutline(lines, language);
+  } catch {
+    return [];
+  }
+}

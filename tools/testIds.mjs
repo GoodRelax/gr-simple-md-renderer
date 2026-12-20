@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parseAst } from "vite";
 
 export const TEST_DIRS = Object.freeze(["src/__tests__", "e2e"]);
-export const TEST_FILE_RE = /\.(?:test|e2e)\.js$/;
+export const TEST_FILE_RE = /\.(?:test\.ts|e2e\.js)$/;
 // Why: A branch letter after the number (AT-UI-36a) names a part of the same test (AT.1), so the letters belong to the ID; a range (AT-SSM-03..06a) is one ID too.
 export const TEST_ID_RE = /^AT-[A-Z]+(?:-[A-Z]+)*-\d+(?:\.\.\d+)?[a-z]*/;
 
@@ -69,8 +69,9 @@ function walk(node, visit) {
  * @returns {{id: string, name: string, line: number, start: number, end: number}[]} start and end are the offsets of the name literal
  */
 export function testIdsOfSource(src) {
+  /** @type {{id: string, name: string, line: number, start: number, end: number}[]} */
   const out = [];
-  walk(parseAst(src), (node) => {
+  walk(parseAst(src, { lang: "ts" }), (node) => {
     if (node.type !== "CallExpression" || !isTestCallee(node.callee)) return;
     const arg = node.arguments[0];
     const name = nameText(arg);
@@ -90,6 +91,7 @@ export function testIdsOfSource(src) {
 export function listTestFiles(root) {
   /** @type {string[]} */
   const files = [];
+  /** @param {string} dir */
   const visit = (dir) => {
     for (const name of readdirSync(dir)) {
       const full = resolve(dir, name);

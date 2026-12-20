@@ -1,0 +1,527 @@
+// Spec: INV-81 (2), INV-81 (5), 5.17, 3.3, 11-g.
+// Summary: The loader runs each on-demand library (mermaid, highlight.js, KaTeX, the PlantUML encoder) once, through a per-library state machine (libraryStateMachine) and a page state machine (pageStartupStateMachine) that the action checkSettled joins by sending librariesSettled.
+// Why: The data block of a library arrives by reference (boot.ts keeps it) and is never looked up by its id, because a document's element with the same id would stand in for it (INV-81 (5)).
+// Why: The block's text goes into a new <script> element, because the build's CSP allows its sha256 hash and has no unsafe-eval or unsafe-inline.
+// Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
+// Why: The events that the actions raise inside dispatch() / dispatchPage() are handled after them in the same call, not nested, so the state is only
+// _currentLibraryStateByName (one value per library) and _currentPageStartupState; the drawing side is the LibraryHost port (RendererOrchestrator).
+
+import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.ts";
+import { cell, row, choice, selectCell } from "../stateTable.ts";
+import { errorNameForLog } from "../textTransforms.ts";
+import type { TableEntry, Transition } from "../stateTable.ts";
+import type { Library } from "../libraryNames.ts";
+import type { EarlyInput, GrsmdBoot } from "../boot.ts";
+
+type TransitionRow = Readonly<Record<string, TableEntry | null>>;
+type TransitionTable = Readonly<Record<string, TransitionRow>>;
+type PlantUmlStepInput = {
+  theme: string;
+  root: ParentNode | ParentNode[];
+  mode: "consent" | "placeholder";
+  keepRender?: Map<string, Set<string>> | null;
+};
+type LoaderInput = Partial<PlantUmlStepInput> & {
+  step?: "full" | "partial" | null;
+  library?: Library;
+  error?: unknown;
+  receiveEarlyInput?: (early: EarlyInput) => void;
+};
+type LoaderEvent = { name: string | null; event: string; input: LoaderInput };
+type Waiter = { promise: Promise<Library>; resolve: (library: Library) => void; reject: (error: Error) => void };
+/** Summary: the drawing side as the loader calls it (spec 11-g, the LibraryHost port). */
+export interface LibraryHost {
+  isShownWithout: (name: string) => boolean;
+  handToRenderers: (name: string, library: Library | null) => void;
+  redrawShownWithout: (name: string, step: "full" | "partial" | null) => Promise<boolean> | undefined | void;
+  showFailure: (name: string) => void;
+  holdPlantUml: (input: PlantUmlStepInput) => void;
+  runPlantUmlStep: (input: PlantUmlStepInput) => Promise<unknown>;
+  runWaitingPlantUml: () => void;
+  turnHeldPlantUmlToRender: () => void;
+}
+
+const NOT_ARRIVED = "notArrived";
+const ARRIVED = "arrived";
+const READY = "ready";
+const FAILED = "failed";
+
+/** Spec: 11-g (1). */
+export const LIBRARY_STATES = Object.freeze([NOT_ARRIVED, ARRIVED, READY, FAILED]) as string[];
+/** @purity pure */
+const library = (...cells: (TableEntry | null)[]): TransitionRow => row(LIBRARY_STATES, cells) as TransitionRow;
+
+/** Spec: 11-g (1). */
+export const libraryStateMachine = Object.freeze({
+  dataArrived: library(choice(cell(ARRIVED, ["runLibrary"], "isShownWithout"), cell(ARRIVED, ["requestIdleTurn"]))),
+  needed: library(
+    null,
+    cell(ARRIVED, ["runLibrary"]),
+    cell(READY, ["handToRenderers", "redrawShownWithout"]),
+    cell(FAILED, ["showFailure"]),
+  ),
+  idleTurn: library(null, cell(ARRIVED, ["runLibrary"])),
+  libraryRan: library(null, cell(READY, ["handToRenderers", "redrawShownWithout", "settleWaiters", "requestIdleTurn", "checkSettled"])),
+  libraryRunFailed: library(null, cell(FAILED, ["logRunError", "showFailure", "settleWaiters", "requestIdleTurn", "checkSettled"])),
+  parsingEnded: library(cell(FAILED, ["logNotArrived", "showFailure", "settleWaiters", "checkSettled"])),
+}) as TransitionTable;
+
+const RECEIVING = "receiving";
+const LOADING = "loading";
+const ANSWERING = "answering";
+const SETTLED = "settled";
+
+/** Spec: 11-g (2). */
+export const PAGE_STARTUP_STATES = Object.freeze([RECEIVING, LOADING, ANSWERING, SETTLED]) as string[];
+/** @purity pure */
+const page = (...cells: (TableEntry | null)[]): TransitionRow => row(PAGE_STARTUP_STATES, cells) as TransitionRow;
+const CORE_STARTED_ACTIONS = ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"];
+
+/**
+ * Spec: 11-g (2).
+ * Why: The receiver (boot.ts) handles these before the core runs; they are in
+ * the table to match the spec, and the core never gets them.
+ */
+const RECEIVER_EVENTS = Object.freeze(new Set(["earlyInputArrived"]));
+
+/** Spec: 11-g (2). */
+export const pageStartupStateMachine = Object.freeze({
+  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver does it (RECEIVER_EVENTS), before the core runs.
+  coreStarted: page(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
+  librariesSettled: page(null, cell(ANSWERING, ["runWaitingPlantUml"])),
+  plantUmlStepReached: page(
+    null,
+    cell(LOADING, ["holdPlantUml"]),
+    choice(cell(ANSWERING, ["holdPlantUml"], "isConsentStep"), cell(ANSWERING, ["runPlantUmlStep"])),
+    cell(SETTLED, ["runPlantUmlStep"]),
+  ),
+  waitingPlantUmlAnswered: page(null, null, cell(SETTLED, [])),
+  blockReleased: page(null, null, null, cell(SETTLED, ["turnHeldPlantUmlToRender"])),
+}) as TransitionTable;
+
+/**
+ * Spec: 11-g (1).
+ * Summary: The guards are isProvided, then hasArrivedBefore (the arrival note came before the loader was made).
+ * @purity semi-pure-immutable
+ */
+export function initialLibraryState(boot: { provided: Map<string, Library>; arrived: Set<string> }, name: string): string {
+  if (boot.provided.has(name)) return READY;
+  if (boot.arrived.has(name)) return ARRIVED;
+  return NOT_ARRIVED;
+}
+
+/** @purity non-pure */
+function whenIdle(task: () => void) {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => task());
+  else setTimeout(task, 0);
+}
+
+/**
+ * @purity pure
+ * @returns ready or failed: the library will not change any more
+ */
+function isFinal(state: string): boolean {
+  return state === READY || state === FAILED;
+}
+
+/**
+ * Spec: 11-g.
+ * Summary: redrawShownWithout(name, step) with step "full" / "partial" runs inside that render step and returns Promise<boolean> (blocks drawn again), with null it is queued and returns nothing; runWaitingPlantUml() is queued once and sends waitingPlantUmlAnswered when it has dealt with the held boxes; keepRender is a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
+ * Why: A host action that throws is logged, so the loader's own actions still run.
+ */
+export default class LibraryLoader {
+  declare boot: GrsmdBoot;
+  declare doc: Document;
+  declare idle: (task: () => void) => void;
+  declare _host: LibraryHost | null;
+  declare _currentLibraryStateByName: Map<string, string>;
+  declare _currentPageStartupState: string;
+  declare _waiters: Map<string, Waiter>;
+  declare _idleTurnRequested: boolean;
+  declare _dictionaryRuns: Map<string, Promise<Library>>;
+  declare _dictionaryWaits: Map<string, { run: () => void; reject: (error: Error) => void }>;
+
+  /**
+   * @param boot - window.__grsmdBoot
+   * @param options - idle: runs a task when the page is idle
+   * @purity non-pure
+   */
+  constructor(boot: GrsmdBoot, doc: Document = document, { idle = whenIdle }: { idle?: (task: () => void) => void } = {}) {
+    this.boot = boot;
+    this.doc = doc;
+    this.idle = idle;
+    this._host = null;
+    this._currentLibraryStateByName = new Map(LIBRARY_NAMES.map((name) => [name, initialLibraryState(boot, name)]));
+    this._currentPageStartupState = RECEIVING;
+    // Why: get() keeps one promise per library for those who wait; it is not a state.
+    this._waiters = new Map();
+    // Why: requestIdleTurn keeps one reservation at a time; it is a scheduling handle, not a state.
+    this._idleTurnRequested = false;
+    // Spec: INV-115 (2).
+    // Summary: runDictionary() keeps, per dictionary name, the promise of its one run and the run that waits for its data to arrive ({run, reject}).
+    // Why: These are promises, not states, because 11-g leaves the dictionary out.
+    this._dictionaryRuns = new Map();
+    this._dictionaryWaits = new Map();
+    /** @purity non-pure */
+    boot.onArrive = (name) => {
+      if (DICTIONARY_NAMES.includes(name)) this._dictionaryArrived(name);
+      else this.dispatch(name, "dataArrived");
+    };
+    /** @purity non-pure */
+    const parsingEnded = () => {
+      for (const name of LIBRARY_NAMES) this.dispatch(name, "parsingEnded");
+      for (const [name, wait] of this._dictionaryWaits) {
+        this._dictionaryWaits.delete(name);
+        wait.reject(new Error(`${name} did not arrive`));
+      }
+    };
+    // Why: This is made after the file was parsed, so DOMContentLoaded has gone already.
+    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", parsingEnded);
+    else parsingEnded();
+  }
+
+  /**
+   * Summary: main.ts connects it before coreStarted.
+   * @param host - LibraryHost
+   * @purity non-pure
+   */
+  connect(host: LibraryHost) {
+    this._host = host;
+  }
+
+  /**
+   * @returns receiving | loading | answering | settled (spec 11-g (2))
+   * @purity semi-pure-mutable
+   */
+  get currentPageStartupState(): string {
+    return this._currentPageStartupState;
+  }
+
+  /**
+   * @returns the page is settled: the four libraries are ready or
+   *   failed, and the held PlantUML boxes have been dealt with
+   * @purity semi-pure-mutable
+   */
+  isSettled(): boolean {
+    return this._currentPageStartupState === SETTLED;
+  }
+
+  /**
+   * @returns notArrived | arrived | ready | failed (spec 11-g (1))
+   * @purity semi-pure-mutable
+   */
+  libraryState(name: string): string {
+    return this._currentLibraryStateByName.get(name) as string;
+  }
+
+  /**
+   * Summary: No waiting happens and nothing runs.
+   * @purity semi-pure-mutable
+   */
+  peek(name: string): Library | null {
+    return this._currentLibraryStateByName.get(name) === READY ? (this.boot.provided.get(name) ?? null) : null;
+  }
+
+  /**
+   * Summary: All of the library's data is in the page when it has arrived or is ready.
+   * @purity semi-pure-mutable
+   */
+  isArrived(name: string): boolean {
+    const state = this._currentLibraryStateByName.get(name);
+    return state === ARRIVED || state === READY;
+  }
+
+  /**
+   * Summary: The library never will run in this page.
+   * @purity semi-pure-mutable
+   */
+  hasFailed(name: string): boolean {
+    return this._currentLibraryStateByName.get(name) === FAILED;
+  }
+
+  /**
+   * Summary: The call sends needed, and the same promise for every call is resolved when the library is ready and rejected when it failed.
+   * @purity non-pure
+   */
+  get(name: string): Promise<Library> {
+    const waiter = this._waiter(name);
+    this.dispatch(name, "needed");
+    return waiter.promise;
+  }
+
+  /**
+   * Spec: 11-g (1).
+   * Summary: The events the actions raise (libraryRan / libraryRunFailed, librariesSettled) are handled after this one, not nested.
+   * @returns true when the host drew blocks again inside the caller's render step
+   * @purity non-pure
+   */
+  dispatch(
+    name: string,
+    event: string,
+    input: { step?: "full" | "partial" | null; library?: Library; error?: Error } = {},
+  ): Promise<boolean> {
+    return this._handle([{ name, event, input }]);
+  }
+
+  /**
+   * Spec: 11-g (2).
+   * @throws {Error} for an event the receiver handles (earlyInputArrived)
+   * @purity non-pure
+   */
+  dispatchPage(
+    event: string,
+    input: Partial<PlantUmlStepInput> & { receiveEarlyInput?: (early: EarlyInput) => void } = {},
+  ): Promise<boolean> {
+    return this._handle([{ name: null, event, input }]);
+  }
+
+  // Section: internals
+
+  /** @purity non-pure */
+  _handle(queue: LoaderEvent[]): Promise<boolean> {
+    const results: unknown[] = [];
+    while (queue.length > 0) {
+      const { name, event, input } = queue.shift() as LoaderEvent;
+      if (name === null) this._pageStep(event, input, results);
+      else this._libraryStep(name, event, input, queue, results);
+    }
+    /** @purity pure */
+    return Promise.all(results).then((values) => values.includes(true));
+  }
+
+  /** @purity non-pure */
+  _libraryStep(name: string, event: string, input: LoaderInput, queue: LoaderEvent[], results: unknown[]) {
+    const cells = libraryStateMachine[event];
+    if (!cells) throw new Error(`Unknown library event: ${event}`);
+    if (!this._currentLibraryStateByName.has(name)) throw new Error(`Unknown library: ${name}`);
+    const next = selectCell(cells[this._currentLibraryStateByName.get(name) as string], (guard) => this._isLibraryGuardTrue(guard, name)) as Transition | null;
+    if (!next) return;
+    this._currentLibraryStateByName.set(name, next.to);
+    for (const action of next.actions) this._runLibraryAction(action, name, input, queue, results);
+  }
+
+  /** @purity non-pure */
+  _pageStep(event: string, input: LoaderInput, results: unknown[]) {
+    const cells = pageStartupStateMachine[event];
+    if (!cells) throw new Error(`Unknown page startup event: ${event}`);
+    if (RECEIVER_EVENTS.has(event)) throw new Error(`${event} is handled by the receiver (boot.ts), not by the core`);
+    const next = selectCell(cells[this._currentPageStartupState], (guard) => this._isPageGuardTrue(guard, input)) as Transition | null;
+    if (!next) return;
+    this._currentPageStartupState = next.to;
+    const context = { early: null };
+    for (const action of next.actions) this._runPageAction(action, input, context, results);
+  }
+
+  /** @purity semi-pure-mutable */
+  _isLibraryGuardTrue(guard: string, name: string): boolean {
+    if (guard === "isShownWithout") return Boolean(this._host?.isShownWithout(name));
+    throw new Error(`Unknown library guard: ${guard}`);
+  }
+
+  /** @purity semi-pure-mutable */
+  _isPageGuardTrue(guard: string, input: LoaderInput): boolean {
+    if (guard === "areLibrariesSettled") return this._areLibrariesSettled();
+    if (guard === "isConsentStep") return input.mode === "consent";
+    throw new Error(`Unknown page startup guard: ${guard}`);
+  }
+
+  /** @purity semi-pure-mutable */
+  _areLibrariesSettled(): boolean {
+    return [...this._currentLibraryStateByName.values()].every(isFinal);
+  }
+
+  /** @purity non-pure */
+  _runLibraryAction(action: string, name: string, input: LoaderInput, queue: LoaderEvent[], results: unknown[]) {
+    const host = this._host;
+    switch (action) {
+      case "runLibrary":
+        try {
+          queue.push({ name, event: "libraryRan", input: { ...input, library: this._runScript(name) } });
+        } catch (error) {
+          queue.push({ name, event: "libraryRunFailed", input: { ...input, error } });
+        }
+        return;
+      case "requestIdleTurn":
+        this._requestIdleTurn();
+        return;
+      case "handToRenderers":
+        this._callHost(action, () => host?.handToRenderers(name, this.peek(name)));
+        return;
+      case "redrawShownWithout":
+        if (host) results.push(this._callHost(action, () => host.redrawShownWithout(name, input.step ?? null)));
+        return;
+      case "showFailure":
+        this._callHost(action, () => host?.showFailure(name));
+        return;
+      case "settleWaiters":
+        this._settleWaiter(name);
+        return;
+      case "checkSettled":
+        if (this._areLibrariesSettled()) queue.push({ name: null, event: "librariesSettled", input: {} });
+        return;
+      case "logRunError":
+        console.error(`Library ${name} could not run:`, errorNameForLog(input.error));
+        return;
+      case "logNotArrived":
+        console.error(`Library ${name} did not arrive before the file was parsed.`);
+        return;
+      default:
+        throw new Error(`Unknown library action: ${action}`);
+    }
+  }
+
+  /** @purity non-pure */
+  _runPageAction(action: string, input: LoaderInput, context: { early: EarlyInput | null }, results: unknown[]) {
+    const host = this._host;
+    switch (action) {
+      case "takeEarlyInput":
+        context.early = this.boot.takeEarlyInput();
+        return;
+      case "receiveEarlyInput":
+        if (context.early) input.receiveEarlyInput?.(context.early);
+        return;
+      case "requestIdleTurn":
+        this._requestIdleTurn();
+        return;
+      case "runWaitingPlantUml":
+        this._callHost(action, () => host?.runWaitingPlantUml()); // Why: It is queued and never awaited here, because the caller may be a render step.
+        return;
+      case "holdPlantUml":
+        this._callHost(action, () => host?.holdPlantUml(input as PlantUmlStepInput));
+        return;
+      case "runPlantUmlStep":
+        if (host) results.push(this._callHost(action, () => host.runPlantUmlStep(input as PlantUmlStepInput)));
+        return;
+      case "turnHeldPlantUmlToRender":
+        this._callHost(action, () => host?.turnHeldPlantUmlToRender());
+        return;
+      default:
+        throw new Error(`Unknown page startup action: ${action}`);
+    }
+  }
+
+  /**
+   * Why: A throw or a rejection of a host action is logged, so the loader goes on
+   * with its own actions and the events after them, and the page still reaches settled.
+   * @returns what the host returned (false when it failed)
+   * @purity non-pure
+   */
+  _callHost(action: string, call: () => unknown): Promise<unknown> {
+    /** @purity non-pure */
+    const failed = (error: unknown) => {
+      console.error(`LibraryHost ${action} failed:`, errorNameForLog(error));
+      return false;
+    };
+    try {
+      return Promise.resolve(call()).catch(failed);
+    } catch (error) {
+      return Promise.resolve(failed(error));
+    }
+  }
+
+  /**
+   * Summary: One idle turn runs at a time, and the first arrived library in LIBRARY_NAMES order gets idleTurn (none: nothing is sent).
+   * @purity non-pure
+   */
+  _requestIdleTurn() {
+    if (this._idleTurnRequested) return;
+    this._idleTurnRequested = true;
+    /** @purity non-pure */
+    this.idle(() => {
+      this._idleTurnRequested = false;
+      const name = LIBRARY_NAMES.find((n) => this._currentLibraryStateByName.get(n) === ARRIVED);
+      if (name) this.dispatch(name, "idleTurn");
+    });
+  }
+
+  /**
+   * Summary: The waiter is made once, and settled at once when the library is already ready or failed.
+   * @purity non-pure
+   */
+  _waiter(name: string): Waiter {
+    let waiter = this._waiters.get(name);
+    if (waiter) return waiter;
+    waiter = {} as Waiter;
+    /** @purity non-pure */
+    waiter.promise = new Promise((resolve, reject) => {
+      waiter.resolve = resolve;
+      waiter.reject = reject;
+    });
+    this._waiters.set(name, waiter);
+    this._settleWaiter(name);
+    return waiter;
+  }
+
+  /** @purity non-pure */
+  _settleWaiter(name: string) {
+    const waiter = this._waiters.get(name);
+    if (!waiter) return;
+    const state = this._currentLibraryStateByName.get(name);
+    if (state === READY) waiter.resolve(this.peek(name) as Library);
+    else if (state === FAILED) waiter.reject(new Error(`Library ${name} could not run`));
+  }
+
+  /**
+   * Summary: run a dictionary's data once, when it is first needed, and give what it provides.
+   * Spec: INV-115 (2), 5.22.4. A dictionary is never run early and is not one of
+   * the libraries of 11-g. Before its data has arrived the run waits for it; data
+   * that has not arrived when the file is parsed, or that does not run, fails,
+   * and every later call gives the same failure.
+   * @param name - one of DICTIONARY_NAMES
+   * @purity non-pure
+   */
+  runDictionary(name: string = DICTIONARY_NAMES[0]): Promise<Library> {
+    const known = this._dictionaryRuns.get(name);
+    if (known) return known;
+    /** @purity non-pure */
+    const promise = new Promise<Library>((resolve, reject) => {
+      /** @purity non-pure */
+      const run = () => {
+        try {
+          resolve(this.boot.provided.get(name) ?? this._runScript(name));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      if (this.boot.provided.has(name) || this.boot.data.has(name)) run();
+      else if (this.doc.readyState !== "loading") reject(new Error(`${name} did not arrive`));
+      else this._dictionaryWaits.set(name, { run, reject });
+    });
+    this._dictionaryRuns.set(name, promise);
+    return promise;
+  }
+
+  /**
+   * Summary: a dictionary's data has arrived; a run that waits for it goes on.
+   * @purity non-pure
+   */
+  _dictionaryArrived(name: string) {
+    const wait = this._dictionaryWaits.get(name);
+    if (!wait) return;
+    this._dictionaryWaits.delete(name);
+    wait.run();
+  }
+
+  /**
+   * Spec: INV-81 (5).
+   * Summary: The data block is dropped after the run.
+   * Why: The block is the one its arrival note handed over, never one found by id.
+   * @returns the library it handed over
+   * @throws {Error} no data block, or it did not hand itself over
+   * @purity non-pure
+   */
+  _runScript(name: string): Library {
+    const data = this.boot.data.get(name);
+    if (!data) throw new Error(`no data block for ${name}`);
+    this.boot.data.delete(name);
+    const script = this.doc.createElement("script");
+    script.textContent = data.textContent;
+    this.doc.head.append(script);
+    script.remove();
+    data.remove();
+    const library = this.boot.provided.get(name);
+    if (!library) throw new Error(`${name} did not run (blocked by the CSP, or an error)`);
+    performance.mark(`grsmd-ran-${name}`);
+    return library;
+  }
+}

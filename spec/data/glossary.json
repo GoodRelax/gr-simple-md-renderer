@@ -162,8 +162,8 @@
         "ja": "CONFIG"
       },
       "definition": {
-        "en": "The central settings object declared in `src/js/config.js` (5.2). It gathers every adjustable constant.",
-        "ja": "`src/js/config.js` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。"
+        "en": "The central settings object declared in `src/js/config.ts` (5.2). It gathers every adjustable constant.",
+        "ja": "`src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。"
       }
     },
     {
@@ -488,8 +488,8 @@
         "ja": "中核"
       },
       "definition": {
-        "en": "The part of the distributed file that runs right after the body. It holds the app (main.js and the classes), marked, DOMPurify and the math lexer (marked-katex-extension), and not the libraries read later (mermaid, highlight.js, KaTeX, the PlantUML encoder) (INV-81, 5.17).",
-        "ja": "配布ファイルの中で、本文の直後に動く部分。アプリ (main.js とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17)"
+        "en": "The part of the distributed file that runs right after the body. It holds the app (main.ts and the classes), marked, DOMPurify and the math lexer (marked-katex-extension), and not the libraries read later (mermaid, highlight.js, KaTeX, the PlantUML encoder) (INV-81, 5.17).",
+        "ja": "配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17)"
       }
     },
     {
@@ -499,8 +499,8 @@
         "ja": "受け口"
       },
       "definition": {
-        "en": "A small script that runs before the core (`boot.js`, which the build makes from `bootScript.js`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)).",
-        "ja": "中核より前に動く小さなスクリプト (`boot.js`。ビルドが `bootScript.js` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4))"
+        "en": "A small script that runs before the core (`boot.ts`, which the build makes from `bootScript.ts`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)).",
+        "ja": "中核より前に動く小さなスクリプト (`boot.ts`。ビルドが `bootScript.ts` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4))"
       }
     },
     {

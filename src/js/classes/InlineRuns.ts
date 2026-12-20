@@ -1,0 +1,1154 @@
+import type { Token, Tokens } from "marked";
+
+// Spec: INV-67 (1).
+// Summary: The formats of the normal form, from the outside in.
+const LEVELS: Array<"color" | "link" | "del" | "strong" | "em"> = ["color", "link", "del", "strong", "em"];
+const DELIMITERS = Object.freeze({ del: "~~", strong: "**", em: "*" });
+const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
+const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
+const SPAN_CLOSE = /^<\/span\s*>$/i;
+// Summary: CommonMark 0.31.2 delimiter runs, as marked 18 tests them: [\s\p{P}\p{S}].
+const WHITESPACE = /\s/u;
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+// Spec: INV-72 (d).
+// Summary: The characters escaped in text written without a source, and the emphasis delimiters written as plain text (_escapeBeforeLink).
+const LITERAL_DELIMITERS = new Set(["*", "_", "~"]);
+const ESCAPED_CHARS = new Set(["\\", "`", "*", "_", "[", "]", "<", "|", "~", "$", "&"]);
+const NO_MARKS = Object.freeze({ color: null, link: null, del: false, strong: false, em: false });
+// Why: An entity or numeric character reference is one run, so it is never split.
+const ENTITY = /&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/g;
+// Spec: INV-67 (6).
+// Why: An inline HTML tag that opens or closes an element (not a void element, not self-closing) is matched so that markers never cut an element in two.
+const HTML_TAG = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])/;
+const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+
+export type InlineLink = {
+  kind: string;
+  href: string;
+  title: string | null;
+  innerFrom: number;
+  innerSrc: string;
+  dest?: string;
+  label?: string;
+  textMap?: number[];
+};
+
+export type InlineMarks = { color: string | null; link: InlineLink | null; del: boolean; strong: boolean; em: boolean };
+
+export type InlineRun = {
+  type: "text" | "code" | "br" | "atom";
+  text: string;
+  src?: string | null;
+  marks: InlineMarks;
+  srcFrom?: number;
+  srcTo?: number;
+  top?: number;
+  tag?: { name: string; closing: boolean };
+};
+
+export type InlineNode = {
+  kind: string;
+  text?: string;
+  children?: InlineNode[];
+  link?: number | null;
+  style?: string | null;
+};
+
+export type InlineContext = {
+  before?: string;
+  after?: string;
+  inTableCell?: boolean;
+  isLinkableUrl?: (text: string) => boolean;
+  literalUrls?: string[];
+};
+
+export type InlineEdit = { runs: InlineRun[]; start: number; end: number };
+
+export type InlineOp = {
+  kind: "strong" | "em" | "color" | "link" | "unlink";
+  value?: string | null;
+  link?: InlineLink;
+  url?: string;
+  strictEnds?: boolean;
+};
+
+type InlineDelimiter = {
+  kind: "del" | "strong" | "em";
+  from: number;
+  to: number;
+  open: number;
+  close: number;
+  length: number;
+};
+
+type InlineLayout = { text: string; unitFrom: number[]; unitTo: number[]; delimiters: InlineDelimiter[] };
+
+type InlineSpan = { kind: string; value?: string; index: number };
+
+/** @purity pure */
+function rawOf(tokens: Token[] | undefined): string {
+  return (tokens ?? []).map((t) => t.raw).join("");
+}
+
+/**
+ * @purity pure
+ * @returns the first code point, or ""
+ */
+function firstChar(s: string): string {
+  return s === "" ? "" : String.fromCodePoint(s.codePointAt(0) as number);
+}
+
+/**
+ * @purity pure
+ * @returns the last code point, or ""
+ */
+function lastChar(s: string): string {
+  const chars = Array.from(s.slice(-2));
+  return chars.length === 0 ? "" : chars[chars.length - 1];
+}
+
+/** @purity pure */
+function isLeftFlanking(before: string, after: string): boolean {
+  if (after === "" || WHITESPACE.test(after)) return false;
+  return !PUNCTUATION.test(after) || before === "" || WHITESPACE.test(before) || PUNCTUATION.test(before);
+}
+
+/** @purity pure */
+function isRightFlanking(before: string, after: string): boolean {
+  if (before === "" || WHITESPACE.test(before)) return false;
+  return !PUNCTUATION.test(before) || after === "" || WHITESPACE.test(after) || PUNCTUATION.test(after);
+}
+
+/**
+ * Spec: 5.14.14, INV-66, INV-67, INV-72 (a), INV-72 (d), INV-67 (1), INV-67 (2).
+ * Why: The class is pure, with no DOM and no CONFIG, so the palette colors come in as an argument.
+ * Summary: A run is one character, one code span, one line break, or one piece kept as written (an "atom": inline HTML, an image, math, ...), with text (what it shows), src (its source as written, or null for new text), marks { color, link, del, strong, em } (a link is one object shared by the runs of that link, which holds its notation) and optional srcFrom, srcTo and top.
+ * Why: Runs with the same format next to each other are one span when written, so the formats must nest in the order of LEVELS.
+ */
+export default class InlineRuns {
+  /**
+   * Summary: The method shall return runs from marked inline tokens, with srcFrom / srcTo as source offsets (from options.offset) and top as the index of the top-level token; a color span is a color only for a palette color (options.colors).
+   * @purity pure
+   */
+  static fromTokens(tokens: Token[], options: { colors?: string[]; offset?: number } = {}): InlineRun[] {
+    const colors = (options.colors ?? []).map((c) => c.toLowerCase());
+    const runs: InlineRun[] = [];
+    InlineRuns._collect(tokens, options.offset ?? 0, NO_MARKS, colors, runs, null);
+    return runs;
+  }
+
+  /**
+   * Spec: INV-62, INV-63, INV-72 (a), INV-70.
+   * Summary: The method shall return runs from a copy of a table cell's DOM (TableCellEditor.snapshotNodes), taking as formats only strong / em / del, a code span, a line break, a link that was there when the cell opened (node.link: its index in linkInfo) and a span whose style is exactly a palette color (options.colors); a "mark" node only holds text, and any other element gives its text only.
+   * Why: All runs are new text (src null), so they are written in the normal form.
+   * @purity pure
+   * @param tree - {kind: "text", text} | {kind: "br"} |
+   *   {kind: "strong"|"em"|"del"|"code"|"a"|"span"|"mark"|"other", children, link?, style?}
+   * @param linkInfo - the link notations, by index (InlineRuns link objects)
+   */
+  static fromNodes(
+    tree: InlineNode[],
+    linkInfo: Array<InlineLink | null> = [],
+    options: { colors?: string[] } = {},
+  ): InlineRun[] {
+    const colors = (options.colors ?? []).map((c) => c.toLowerCase());
+    const runs: InlineRun[] = [];
+    InlineRuns._collectNodes(tree, NO_MARKS, linkInfo, colors, runs, false);
+    return runs;
+  }
+
+  /**
+   * Spec: INV-72 (a).
+   * Summary: The method shall return a link token's notation {kind, href, title, innerFrom, innerSrc, ...}, or null when its text cannot be found in its source.
+   * @purity pure
+   */
+  static linkOf(token: Tokens.Link): InlineLink | null {
+    return InlineRuns._linkOf(token);
+  }
+
+  /**
+   * Spec: INV-72 (a).
+   * Summary: The method shall return the links of inline tokens in source order (the a elements of the rendered HTML in the same order), each with its notation, or null for a link whose notation is not known.
+   * @purity pure
+   */
+  static linksOf(tokens: Token[]): Array<InlineLink | null> {
+    const out: Array<InlineLink | null> = [];
+    for (const token of tokens) {
+      if (token.type === "link") out.push(InlineRuns._linkOf(token as Tokens.Link));
+      else if ((token as { tokens?: Token[] }).tokens) out.push(...InlineRuns.linksOf((token as { tokens?: Token[] }).tokens as Token[]));
+    }
+    return out;
+  }
+
+  /**
+   * Spec: INV-69, INV-67 (6).
+   * Summary: The method shall apply Bold / Italic / text color / a link over [start, end) of the shown text (a line break counts 0), and return null when the range holds no run, only spaces for Bold / Italic, or no link to take off; taking a link off also works at a caret (start === end), and with op.strictEnds (the Ctrl+V link) the result is null when an end is inside a code span or another piece kept whole.
+   * @purity pure
+   * @param context - before / after: the text around the runs
+   * @returns start / end: the range after INV-67 (6)
+   */
+  static apply(
+    runs: InlineRun[],
+    start: number,
+    end: number,
+    op: InlineOp,
+    context: InlineContext = {},
+  ): InlineEdit | null {
+    const offsets = InlineRuns._offsets(runs);
+    if (op.strictEnds && (InlineRuns._cutsRun(offsets, start) || InlineRuns._cutsRun(offsets, end))) return null;
+    let from = -1;
+    let to = -1;
+    if (start === end && op.kind === "unlink") {
+      from = InlineRuns._linkRunAt(runs, offsets, start);
+      to = from + 1;
+    } else {
+      for (let k = 0; k < runs.length; k++) {
+        if (!InlineRuns._touches(offsets, k, start, end)) continue;
+        if (from < 0) from = k;
+        to = k + 1;
+      }
+    }
+    if (from < 0) return null;
+    const result = InlineRuns.applyUnits(runs, from, to, op, context);
+    if (!result) return null;
+    const after = InlineRuns._offsets(result.runs);
+    return { runs: result.runs, start: after[result.from], end: after[result.to] };
+  }
+
+  /**
+   * Spec: 5.15.5.
+   * @purity pure
+   */
+  static hasLinkAt(runs: InlineRun[], start: number, end: number): boolean {
+    const offsets = InlineRuns._offsets(runs);
+    if (start === end) return InlineRuns._linkRunAt(runs, offsets, start) >= 0;
+    for (let k = 0; k < runs.length; k++) if (runs[k].marks.link && InlineRuns._touches(offsets, k, start, end)) return true;
+    return false;
+  }
+
+  /**
+   * Spec: INV-69.
+   * Summary: The method shall make an inline link [text](destination) whose href is what marked reads from the destination (without the angle brackets).
+   * @purity pure
+   * @param destination - ClipboardLink.toDestination
+   * @returns a link of the runs (as InlineRuns._linkOf makes them)
+   */
+  static inlineLink(destination: string): InlineLink {
+    const angle = destination.startsWith("<") && destination.endsWith(">");
+    return { kind: "inline", innerFrom: 1, href: angle ? destination.slice(1, -1) : destination, title: null, innerSrc: "", dest: `(${destination})` };
+  }
+
+  /**
+   * Spec: INV-69 (b).
+   * Summary: The method shall make a new link before run index i with label as its text and the other formats of the run before it (or after it), and return null when the label is empty or i is not a place a link can go (inside a link, or not a run boundary).
+   * Why: Owner ruling F-R1: the link needs no selection.
+   * Why: A "!" right before it is written \! (else it would make an image) and a lone backslash is doubled.
+   * @purity pure
+   * @param runs - not changed
+   * @param link - inlineLink()
+   */
+  static insertLinkAt(
+    runs: InlineRun[],
+    i: number,
+    label: string,
+    link: InlineLink,
+    context: InlineContext = {},
+  ): InlineEdit | null {
+    if (!InlineRuns.canInsertLinkAt(runs, i) || !label) return null;
+    const marks = { ...((runs[i - 1] ?? runs[i])?.marks ?? NO_MARKS), link };
+    /** @purity pure */
+    const copy = (r: InlineRun): InlineRun => ({ ...r, marks: { ...r.marks } });
+    /** @purity pure */
+    const run = (ch: string): InlineRun => ({ type: "text", text: ch, src: null, marks: { ...marks } });
+    const added = Array.from(label).map(run);
+    const out = [...runs.slice(0, i).map(copy), ...added, ...runs.slice(i).map(copy)];
+    const before = out[i - 1];
+    if (before?.type === "text" && before.text === "\\" && before.src === "\\") before.src = "\\\\";
+    InlineRuns._escapeBeforeLink(out, i);
+    InlineRuns._normalize(out, context);
+    const after = InlineRuns._offsets(out);
+    return { runs: out, start: after[i], end: after[i + added.length] };
+  }
+
+  /**
+   * Summary: The method shall tell whether a new link can go before run index i: i is a run boundary, and not inside a link (owner ruling F-R1).
+   * @purity pure
+   */
+  static canInsertLinkAt(runs: InlineRun[], i: number): boolean {
+    if (!Number.isInteger(i) || i < 0 || i > runs.length) return false;
+    const link = runs[i - 1]?.marks.link;
+    return !link || runs[i]?.marks.link !== link;
+  }
+
+  /**
+   * Summary: The method shall return the run index where the shown offset at falls between two runs, or -1 when at is inside a run (a code span or another piece kept whole).
+   * Why: A line break counts brWidth (1: a caret in a cell's DOM, unambiguous at a line start).
+   * @purity pure
+   */
+  static runIndexAt(runs: InlineRun[], at: number, brWidth = 0): number {
+    let pos = 0;
+    for (let i = 0; i < runs.length; i++) {
+      if (pos === at) return i;
+      pos += runs[i].type === "br" ? brWidth : runs[i].text.length;
+      if (pos > at) return -1;
+    }
+    return pos === at ? runs.length : -1;
+  }
+
+  /**
+   * Spec: INV-67, INV-67 (6), INV-67 (3), INV-67 (4), INV-67 (5), INV-69.
+   * Summary: The method shall put a link (op.link) on the whole range, in place of any link there, with a bare URL or an autolink in it giving its text up for op.url.
+   * Why: Taking links off (unlink) keeps their text, written so that marked does not make it an autolink again.
+   * @purity pure
+   * @param runs - not changed
+   * @param to - exclusive
+   * @param context - before / after / inTableCell
+   */
+  static applyUnits(
+    runs: InlineRun[],
+    from: number,
+    to: number,
+    op: InlineOp,
+    context: InlineContext = {},
+  ): { runs: InlineRun[]; from: number; to: number } | null {
+    if (!(from < to)) return null;
+    const { from: i, to: j } = InlineRuns.expandRange(runs, from, to);
+    const out = runs.map((r) => ({ ...r, marks: { ...r.marks } }));
+    if (op.kind === "link") return InlineRuns._linkUnits(out, i, j, op, context);
+    if (op.kind === "unlink") return InlineRuns._unlinkUnits(out, i, j, context);
+    if (op.kind === "strong" || op.kind === "em") {
+      const shown = out.slice(i, j).filter((r) => !InlineRuns.isBlank(r));
+      if (shown.length === 0) return null;
+      const on = !shown.every((r) => r.marks[op.kind as "strong" | "em"]);
+      for (let k = i; k < j; k++) out[k].marks[op.kind as "strong" | "em"] = on;
+    } else if (op.kind === "color") {
+      for (let k = i; k < j; k++) out[k].marks.color = op.value ?? null;
+    } else {
+      throw new Error(`Unknown inline format: ${op.kind}`);
+    }
+    InlineRuns._normalize(out, context);
+    return { runs: out, from: i, to: j };
+  }
+
+  /**
+   * Spec: INV-67 (6).
+   * Summary: The method shall return the range [from, to) grown so that it holds a link whole and both tags of an inline HTML element it touches.
+   * @purity pure
+   * @param to - exclusive
+   */
+  static expandRange(runs: InlineRun[], from: number, to: number): { from: number; to: number } {
+    const partner = InlineRuns._tagPartners(runs);
+    let i = from;
+    let j = to;
+    for (let changed = true; changed; ) {
+      changed = false;
+      while (i > 0 && runs[i].marks.link && runs[i - 1].marks.link === runs[i].marks.link) i--;
+      while (j < runs.length && runs[j - 1].marks.link && runs[j].marks.link === runs[j - 1].marks.link) j++;
+      for (let k = i; k < j; k++) {
+        const p = partner[k];
+        if (p < 0) continue;
+        if (p < i) {
+          i = p;
+          changed = true;
+        } else if (p >= j) {
+          j = p + 1;
+          changed = true;
+        }
+      }
+    }
+    return { from: i, to: j };
+  }
+
+  /**
+   * Spec: INV-67 (1), INV-72.
+   * @purity pure
+   * @param options - inTableCell, isLinkableUrl(text)
+   */
+  static serialize(runs: InlineRun[], options: InlineContext = {}): string {
+    return InlineRuns.layout(runs, options).text;
+  }
+
+  /**
+   * Spec: INV-69.
+   * @purity pure
+   * @param options - also literalUrls: texts taken off a link
+   *   that stay text where they stand outside a link (a table cell written
+   *   again from its DOM, INV-69)
+   */
+  static layout(runs: InlineRun[], options: InlineContext = {}): InlineLayout {
+    const out = InlineRuns._emptyLayout(runs.length);
+    const written = options.literalUrls?.length ? InlineRuns._withLiteralUrls(runs, options.literalUrls) : runs;
+    InlineRuns._writeLevel(written, 0, written.length, 0, options, out);
+    return out;
+  }
+
+  /**
+   * Spec: INV-67 (8).
+   * Summary: The method shall return what marked shows of the runs, without how it is written, to check a rewrite against marked.
+   * @purity pure
+   */
+  static signature(runs: InlineRun[]): Array<Array<string | boolean | null>> {
+    let group = 0;
+    let previous: InlineLink | null = null;
+    /** @purity pure */
+    return runs.map((r) => {
+      const m = r.marks;
+      if (m.link !== previous) {
+        if (m.link) group++;
+        previous = m.link;
+      }
+      const link = m.link ? `${group}:${m.link.href}:${m.link.title ?? ""}` : null;
+      const shown = r.type === "atom" ? (r.src ?? r.text) : r.text;
+      return [r.type, shown, m.strong, m.em, m.del, m.color ? m.color.toLowerCase() : null, link];
+    });
+  }
+
+  /**
+   * @purity pure
+   * @returns indices, to exclusive
+   */
+  static unitRangeOfSource(runs: InlineRun[], srcFrom: number, srcTo: number): { from: number; to: number } | null {
+    let from = -1;
+    let to = -1;
+    for (let k = 0; k < runs.length; k++) {
+      if ((runs[k].srcTo as number) > srcFrom && (runs[k].srcFrom as number) < srcTo) {
+        if (from < 0) from = k;
+        to = k + 1;
+      }
+    }
+    return from < 0 ? null : { from, to };
+  }
+
+  // Section: helpers (pure)
+
+  /** @purity pure */
+  static _touches(offsets: number[], k: number, start: number, end: number): boolean {
+    const a = offsets[k];
+    const b = offsets[k + 1];
+    return b > a ? a < end && b > start : a > start && a < end;
+  }
+
+  /** @purity pure */
+  static _cutsRun(offsets: number[], x: number): boolean {
+    for (let k = 0; k + 1 < offsets.length; k++) if (offsets[k] < x && x < offsets[k + 1]) return true;
+    return false;
+  }
+
+  /**
+   * Summary: The method shall return the run of a link the caret at c is on (inside it, else the run that ends at c, else the one that starts at c), or -1.
+   * @purity pure
+   */
+  static _linkRunAt(runs: InlineRun[], offsets: number[], c: number): number {
+    let edge = -1;
+    for (let k = 0; k < runs.length; k++) {
+      if (!runs[k].marks.link || offsets[k + 1] === offsets[k]) continue;
+      if (offsets[k] < c && c < offsets[k + 1]) return k;
+      if (offsets[k + 1] === c) edge = k;
+      else if (offsets[k] === c && edge < 0) edge = k;
+    }
+    return edge;
+  }
+
+  /**
+   * Spec: INV-69.
+   * @purity pure
+   * @param out - copies owned by the caller
+   */
+  static _linkUnits(
+    out: InlineRun[],
+    i: number,
+    j: number,
+    op: InlineOp,
+    context: InlineContext,
+  ): { runs: InlineRun[]; from: number; to: number } {
+    const middle: InlineRun[] = [];
+    let k = i;
+    while (k < j) {
+      const old = out[k].marks.link;
+      if (old && (old.kind === "bare" || old.kind === "autolink") && op.url) {
+        let e = k;
+        while (e < j && out[e].marks.link === old) e++;
+        const marks = { ...out[k].marks, link: op.link as InlineLink };
+        for (const ch of Array.from(op.url)) middle.push({ type: "text", text: ch, src: null, marks: { ...marks } });
+        k = e;
+        continue;
+      }
+      out[k].marks.link = op.link as InlineLink;
+      // Why: A bracket written as it was would close or open the link's text.
+      if (out[k].type === "text" && (out[k].src === "[" || out[k].src === "]")) out[k].src = null;
+      // Why: A "(" after such a "]" would start a link destination, so _sourceOf writes it as \(.
+      if (out[k].type === "text" && out[k].src === "(" && middle[middle.length - 1]?.text === "]") out[k].src = null;
+      middle.push(out[k]);
+      k++;
+    }
+    const runs = [...out.slice(0, i), ...middle, ...out.slice(j)];
+    InlineRuns._escapeBeforeLink(runs, i);
+    InlineRuns._normalize(runs, context);
+    return { runs, from: i, to: i + middle.length };
+  }
+
+  /**
+   * Spec: INV-69, INV-72 (d).
+   * Why: A "!" right before a new link would make it an image, and literal "*" "_" "~" there could close emphasis once a "[" follows them, so they are written as they were but escaped (\! \* \_ \~); runs without source are escaped by _sourceOf.
+   * @purity pure
+   * @param out - copies owned by the caller, changed in place
+   */
+  static _escapeBeforeLink(out: InlineRun[], i: number) {
+    let k = i - 1;
+    if (out[k]?.type === "text" && out[k].text === "!" && (out[k].src ?? "!") === "!") out[k--].src = "\\!";
+    while (k >= 0 && out[k].type === "text" && LITERAL_DELIMITERS.has(out[k].text) && out[k].src === out[k].text) {
+      out[k].src = `\\${out[k].text}`;
+      k--;
+    }
+  }
+
+  /**
+   * Spec: INV-69.
+   * Summary: The method shall take the links of out[i, j) off, writing the text of each so that it is no autolink, and return null when there is no link there.
+   * @purity pure
+   * @param out - copies owned by the caller
+   */
+  static _unlinkUnits(
+    out: InlineRun[],
+    i: number,
+    j: number,
+    context: InlineContext,
+  ): { runs: InlineRun[]; from: number; to: number } | null {
+    let any = false;
+    let k = i;
+    while (k < j) {
+      const link = out[k].marks.link;
+      if (!link) {
+        k++;
+        continue;
+      }
+      let e = k;
+      while (e < j && out[e].marks.link === link) out[e++].marks.link = null;
+      // Why: The text right next to it can join it into an autolink: "www" + ".example", "a" + "@b.example".
+      const around = InlineRuns.textAround(out, k, e);
+      InlineRuns._breakAutolinks(out, around.from, around.to);
+      any = true;
+      k = e;
+    }
+    if (!any) return null;
+    InlineRuns._normalize(out, context);
+    return { runs: out, from: i, to: j };
+  }
+
+  /**
+   * Summary: The method shall return runs[from, to) grown over the text runs next to it that are in no link and are no white space: the word an autolink of marked could take.
+   * @purity pure
+   * @param to - exclusive
+   */
+  static textAround(runs: InlineRun[], from: number, to: number): { from: number; to: number } {
+    /** @purity pure */
+    const plain = (r: InlineRun | undefined): boolean | undefined => r && r.type === "text" && !r.marks.link && !WHITESPACE.test(r.text);
+    let a = from;
+    let b = to;
+    while (a > 0 && plain(runs[a - 1])) a--;
+    while (b < runs.length && plain(runs[b])) b++;
+    return { from: a, to: b };
+  }
+
+  /**
+   * Summary: The method shall escape what would make out[from, to) an autolink of marked (GFM): the colon of a scheme, the dot of every "www." and "@" (each written with a leading backslash).
+   * Why: marked makes "www." an autolink after any character, so every "www." is escaped.
+   * @purity pure
+   * @param out - copies owned by the caller, changed in place
+   */
+  static _breakAutolinks(out: InlineRun[], from: number, to: number) {
+    const at = [];
+    let text = "";
+    for (let k = from; k < to; k++) {
+      at.push(text.length);
+      text += out[k].text;
+    }
+    const targets = new Set();
+    for (const m of text.matchAll(/(?:https?|ftp|mailto):/gi)) targets.add(m.index + m[0].length - 1);
+    for (const m of text.matchAll(/www\./gi)) targets.add(m.index + 3);
+    for (const m of text.matchAll(/@/g)) targets.add(m.index);
+    for (let k = from; k < to; k++) {
+      const run = out[k];
+      if (run.type !== "text" || run.text.length !== 1 || !targets.has(at[k - from])) continue;
+      if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // Why: The run is escaped already, so it is not escaped twice.
+      run.src = `\\${run.text}`;
+    }
+  }
+
+  /**
+   * Summary: The method shall return copies of runs where each literal URL text standing outside a link is written so that it is no autolink (layout's literalUrls).
+   * @purity pure
+   */
+  static _withLiteralUrls(runs: InlineRun[], literals: string[]): InlineRun[] {
+    const out = runs.map((r) => ({ ...r }));
+    let k = 0;
+    while (k < out.length) {
+      if (out[k].type !== "text" || out[k].marks.link) {
+        k++;
+        continue;
+      }
+      let e = k;
+      const starts = [];
+      let text = "";
+      while (e < out.length && out[e].type === "text" && !out[e].marks.link) {
+        starts.push(text.length);
+        text += out[e++].text;
+      }
+      for (const literal of literals) {
+        if (!literal) continue;
+        for (let p = text.indexOf(literal); p >= 0; p = text.indexOf(literal, p + literal.length)) {
+          let a = 0;
+          while (a < starts.length && starts[a] < p) a++;
+          let b = a;
+          while (b < starts.length && starts[b] < p + literal.length) b++;
+          InlineRuns._breakAutolinks(out, k + a, k + b);
+        }
+      }
+      k = e;
+    }
+    return out;
+  }
+
+  /** @purity pure */
+  static _collect(tokens: Token[], start: number, marks: InlineMarks, colors: string[], runs: InlineRun[], top: number | null) {
+    let pos = start;
+    const spans: InlineSpan[] = [];
+    for (let k = 0; k < tokens.length; k++) {
+      const token = tokens[k];
+      const from = pos;
+      const to = pos + token.raw.length;
+      pos = to;
+      const at = top ?? k;
+      /** @purity pure */
+      const add = (type: "text" | "code" | "br" | "atom", text: string, src: string | null, f: number = from, t: number = to): number => runs.push({ type, text, src, srcFrom: f, srcTo: t, top: at, marks: { ...marks } });
+      switch (token.type) {
+        case "text": {
+          let p = from;
+          for (const part of InlineRuns.textParts(token.raw)) {
+            add("text", part, part, p, p + part.length);
+            p += part.length;
+          }
+          break;
+        }
+        case "escape":
+          add("text", token.text, token.raw);
+          break;
+        case "codespan":
+          add("code", token.text, token.raw);
+          break;
+        case "br":
+          add("br", "", token.raw);
+          break;
+        case "strong":
+        case "em":
+        case "del": {
+          const inner = rawOf(token.tokens);
+          const d = (token.raw.length - inner.length) / 2;
+          if (token.tokens && Number.isInteger(d) && d > 0 && token.raw.slice(d, token.raw.length - d) === inner) {
+            InlineRuns._collect(token.tokens, from + d, { ...marks, [token.type]: true }, colors, runs, at);
+          } else {
+            add("atom", token.raw, token.raw);
+          }
+          break;
+        }
+        case "link": {
+          const link = InlineRuns._linkOf(token as Tokens.Link);
+          if (link && !link.textMap) {
+            InlineRuns._collect((token as Tokens.Link).tokens, from + link.innerFrom, { ...marks, link }, colors, runs, at);
+          } else {
+            // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
+            const inner: InlineRun[] = [];
+            if (link) InlineRuns._collect((token as Tokens.Link).tokens, 0, { ...marks, link }, colors, inner, at);
+            const mapped = link && InlineRuns._mapLinkText(inner, link, from + link.innerFrom);
+            if (mapped) runs.push(...mapped);
+            else add("atom", token.raw, token.raw);
+          }
+          break;
+        }
+        case "html": {
+          add("atom", token.raw, token.raw);
+          const tag = HTML_TAG.exec(token.raw);
+          if (tag && !VOID_ELEMENTS.has(tag[2].toLowerCase()) && !/\/>$/.test(token.raw)) {
+            runs[runs.length - 1].tag = { name: tag[2].toLowerCase(), closing: tag[1] === "/" };
+          }
+          const span = InlineRuns._spanTag(token.raw, colors);
+          if (span) spans.push({ index: runs.length - 1, ...span });
+          break;
+        }
+        default:
+          add("atom", token.raw, token.raw);
+          break;
+      }
+    }
+    InlineRuns._pairColorSpans(runs, spans);
+  }
+
+  /** @purity pure */
+  static _collectNodes(
+    nodes: InlineNode[],
+    marks: InlineMarks,
+    linkInfo: Array<InlineLink | null>,
+    colors: string[],
+    runs: InlineRun[],
+    textOnly: boolean,
+  ) {
+    for (const node of nodes) {
+      if (node.kind === "text") {
+        for (const ch of Array.from(node.text as string)) runs.push({ type: "text", text: ch, src: null, marks: { ...marks } });
+        continue;
+      }
+      if (node.kind === "br") {
+        if (!textOnly) runs.push({ type: "br", text: "", src: null, marks: { ...marks } });
+        continue;
+      }
+      if (node.kind === "code" && !textOnly) {
+        runs.push({ type: "code", text: InlineRuns._nodeText(node.children ?? []), src: null, marks: { ...marks } });
+        continue;
+      }
+      const inner = textOnly ? null : InlineRuns._nodeMarks(node, marks, linkInfo, colors);
+      InlineRuns._collectNodes(node.children ?? [], inner ?? marks, linkInfo, colors, runs, textOnly || inner === null);
+    }
+  }
+
+  /**
+   * Spec: INV-63.
+   * Summary: The method shall return the marks inside a format node, or null for a node that only gives its text.
+   * @purity pure
+   */
+  static _nodeMarks(
+    node: InlineNode,
+    marks: InlineMarks,
+    linkInfo: Array<InlineLink | null>,
+    colors: string[],
+  ): InlineMarks | null {
+    switch (node.kind) {
+      case "strong":
+      case "em":
+      case "del":
+        return { ...marks, [node.kind]: true };
+      case "mark":
+        return marks;
+      case "a": {
+        const link = Number.isInteger(node.link) ? linkInfo[node.link as number] : undefined;
+        return link ? { ...marks, link } : null;
+      }
+      case "span": {
+        const m = /^color: (#[0-9A-Fa-f]{6})$/.exec(node.style ?? "");
+        return m && colors.includes(m[1].toLowerCase()) ? { ...marks, color: m[1] } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** @purity pure */
+  static _nodeText(nodes: InlineNode[]): string {
+    let text = "";
+    for (const node of nodes) {
+      if (node.kind === "text") text += node.text;
+      else if (node.kind !== "br") text += InlineRuns._nodeText(node.children ?? []);
+    }
+    return text;
+  }
+
+  /** @purity pure */
+  static textParts(raw: string): string[] {
+    const parts = [];
+    let last = 0;
+    for (const m of raw.matchAll(ENTITY)) {
+      parts.push(...Array.from(raw.slice(last, m.index)), m[0]);
+      last = m.index + m[0].length;
+    }
+    parts.push(...Array.from(raw.slice(last)));
+    return parts;
+  }
+
+  /**
+   * Summary: The method shall return, for each run, the index of the run with the other tag of its inline HTML element, or -1.
+   * Why: Tags are matched by name, and an unclosed tag inside a pair is dropped, as an HTML parser does.
+   * @purity pure
+   */
+  static _tagPartners(runs: InlineRun[]): number[] {
+    const partner = new Array(runs.length).fill(-1);
+    const open = [];
+    for (let k = 0; k < runs.length; k++) {
+      const tag = runs[k].tag;
+      if (!tag) continue;
+      if (!tag.closing) {
+        open.push(k);
+        continue;
+      }
+      let d = open.length - 1;
+      while (d >= 0 && (runs[open[d]].tag as { name: string }).name !== tag.name) d--;
+      if (d < 0) continue;
+      partner[k] = open[d];
+      partner[open[d]] = k;
+      open.length = d;
+    }
+    return partner;
+  }
+
+  /**
+   * Summary: The method shall return {kind: "color", value} for a span tag of inline HTML with a palette color, {kind: "open"}, {kind: "close"}, or null.
+   * @purity pure
+   */
+  static _spanTag(raw: string, colors: string[]): { kind: string; value?: string } | null {
+    if (SPAN_CLOSE.test(raw)) return { kind: "close" };
+    const color = COLOR_OPEN.exec(raw);
+    if (color && colors.includes(color[1].toLowerCase())) return { kind: "color", value: color[1] };
+    return SPAN_OPEN.test(raw) ? { kind: "open" } : null;
+  }
+
+  /**
+   * Summary: The method shall give the runs between a palette color span's tags its color (an inner span wins) and remove the two tags; other spans stay atoms.
+   * @purity pure
+   * @param runs - changed in place (runs being built)
+   */
+  static _pairColorSpans(runs: InlineRun[], spans: InlineSpan[]) {
+    const stack = [];
+    const pairs: Array<[number, number, string]> = [];
+    for (const span of spans) {
+      if (span.kind !== "close") {
+        stack.push(span);
+        continue;
+      }
+      const open = stack.pop();
+      if (open && open.kind === "color") pairs.push([open.index, span.index, open.value as string]);
+    }
+    if (pairs.length === 0) return;
+    const removed = new Set();
+    for (const [a, b, value] of pairs) {
+      for (let i = a + 1; i < b; i++) if (!removed.has(i) && runs[i].marks.color === null) runs[i].marks.color = value;
+      removed.add(a);
+      removed.add(b);
+    }
+    let w = 0;
+    for (let r = 0; r < runs.length; r++) if (!removed.has(r)) runs[w++] = runs[r];
+    runs.length = w;
+  }
+
+  /**
+   * Spec: INV-72 (a).
+   * @purity pure
+   */
+  static _linkOf(token: Tokens.Link): InlineLink | null {
+    if (!token.tokens) return null;
+    const raw = token.raw;
+    const inner = rawOf(token.tokens);
+    const base: { href: string; title: string | null; innerSrc: string; textMap?: number[] } = { href: token.href, title: token.title ?? null, innerSrc: inner };
+    if (raw.startsWith("<")) return raw === `<${inner}>` ? { kind: "autolink", innerFrom: 1, ...base } : null;
+    if (!raw.startsWith("[")) return raw === inner ? { kind: "bare", innerFrom: 0, ...base } : null;
+    if (raw.slice(1, 1 + inner.length) !== inner || raw[1 + inner.length] !== "]") {
+      // Why: The text has \[ or \], which marked reads as brackets before lexing it.
+      const textMap = InlineRuns._escapedTextMap(raw, inner);
+      if (!textMap) return null;
+      base.innerSrc = raw.slice(1, 1 + textMap[inner.length]);
+      base.textMap = textMap;
+    }
+    const rest = raw.slice(base.innerSrc.length + 2);
+    if (rest === "") return { kind: "shortcut", innerFrom: 1, ...base };
+    if (rest === "[]") return { kind: "collapsed", innerFrom: 1, ...base };
+    if (rest.startsWith("[")) return { kind: "reference", innerFrom: 1, label: rest.slice(1, -1), ...base };
+    return { kind: "inline", innerFrom: 1, dest: rest, ...base };
+  }
+
+  /**
+   * Summary: The method shall return, for each offset of a link's text as marked lexed it (its \[ \] read as brackets), where it is in the link's source text (raw from index 1): an array of inner.length + 1 offsets, or null when the source does not read so.
+   * @purity pure
+   * @param raw - the link token's source
+   * @param inner - its text as marked lexed it
+   */
+  static _escapedTextMap(raw: string, inner: string): number[] | null {
+    const map = [0];
+    let i = 1;
+    for (let u = 0; u < inner.length; u++) {
+      if (raw[i] === "\\" && raw[i + 1] === inner[u] && (inner[u] === "[" || inner[u] === "]")) i += 2;
+      else if (raw[i] === inner[u]) i++;
+      else return null;
+      map.push(i - 1);
+    }
+    return raw[i] === "]" ? map : null;
+  }
+
+  /**
+   * Summary: The method shall put the runs of a link's text, collected at 0 on the text marked lexed, back on the source (link.textMap), giving each text run its source (a bracket is written \[ or \] again), and return null when any other run would cover a backslash marked took off; the link is then kept whole.
+   * @purity pure
+   * @param inner - runs owned by the caller, changed in place
+   * @param base - where the link's text starts in the source
+   */
+  static _mapLinkText(inner: InlineRun[], link: InlineLink, base: number): InlineRun[] | null {
+    const map = link.textMap as number[];
+    for (const run of inner) {
+      const source = link.innerSrc.slice(map[run.srcFrom as number], map[run.srcTo as number]);
+      if (run.type === "text") run.src = source;
+      else if (source !== run.src) return null;
+      run.srcFrom = base + map[run.srcFrom as number];
+      run.srcTo = base + map[run.srcTo as number];
+    }
+    return inner;
+  }
+
+  /**
+   * @purity pure
+   * @returns offsets[k] = shown length before run k (length + 1 entries)
+   */
+  static _offsets(runs: InlineRun[]): number[] {
+    const offsets = [0];
+    for (const r of runs) offsets.push(offsets[offsets.length - 1] + r.text.length);
+    return offsets;
+  }
+
+  /**
+   * Spec: INV-67 (4).
+   * @purity pure
+   */
+  static isBlank(run: InlineRun): boolean {
+    return run.type === "br" || (run.type === "text" && WHITESPACE.test(run.text));
+  }
+
+  /**
+   * Spec: INV-67 (4), INV-67 (5).
+   * @purity pure
+   * @param runs - copies owned by the caller, changed in place
+   */
+  static _normalize(runs: InlineRun[], context: InlineContext) {
+    for (let guard = 0; guard <= runs.length * 3; guard++) {
+      if (!InlineRuns._dropOneEnd(runs, InlineRuns.layout(runs, context), context)) return;
+    }
+  }
+
+  /**
+   * @purity pure
+   * @returns true when one run was taken off a marker
+   */
+  static _dropOneEnd(runs: InlineRun[], layout: InlineLayout, context: InlineContext): boolean {
+    for (const d of layout.delimiters) {
+      const first = runs[d.from];
+      const last = runs[d.to - 1];
+      if (InlineRuns.isBlank(first)) first.marks[d.kind] = false;
+      else if (InlineRuns.isBlank(last)) last.marks[d.kind] = false;
+      else if (d.kind !== "del" && !InlineRuns._works(layout.text, d.open, d.length, context, isLeftFlanking)) first.marks[d.kind] = false;
+      else if (d.kind !== "del" && !InlineRuns._works(layout.text, d.close, d.length, context, isRightFlanking)) last.marks[d.kind] = false;
+      else continue;
+      return true;
+    }
+    return false;
+  }
+
+  /** @purity pure */
+  static _works(
+    text: string,
+    at: number,
+    length: number,
+    context: InlineContext,
+    flanking: (before: string, after: string) => boolean,
+  ): boolean {
+    let s = at;
+    let e = at + length;
+    while (s > 0 && text[s - 1] === "*" && text[s - 2] !== "\\") s--;
+    while (e < text.length && text[e] === "*") e++;
+    const before = s > 0 ? lastChar(text.slice(0, s)) : lastChar(context.before ?? "");
+    const after = e < text.length ? firstChar(text.slice(e)) : firstChar(context.after ?? "");
+    return flanking(before, after);
+  }
+
+  /** @purity pure */
+  static _emptyLayout(n: number): InlineLayout {
+    return { text: "", unitFrom: new Array(n).fill(0), unitTo: new Array(n).fill(0), delimiters: [] };
+  }
+
+  /** @purity pure */
+  static _writeLevel(runs: InlineRun[], from: number, to: number, level: number, options: InlineContext, out: InlineLayout) {
+    if (level === LEVELS.length) {
+      for (let i = from; i < to; i++) {
+        out.unitFrom[i] = out.text.length;
+        out.text += InlineRuns._sourceOf(runs, i, options);
+        out.unitTo[i] = out.text.length;
+      }
+      return;
+    }
+    const key = LEVELS[level];
+    let i = from;
+    while (i < to) {
+      let j = i + 1;
+      while (j < to && InlineRuns._sameMark(key, runs[j].marks[key], runs[i].marks[key])) j++;
+      const value = runs[i].marks[key];
+      if (!value) {
+        InlineRuns._writeLevel(runs, i, j, level + 1, options, out);
+      } else if (key === "color") {
+        out.text += `<span style="color: ${value}">`;
+        InlineRuns._writeLevel(runs, i, j, level + 1, options, out);
+        out.text += "</span>";
+      } else if (key === "link") {
+        InlineRuns._writeLink(runs, i, j, value as InlineLink, level, options, out);
+      } else {
+        const d = DELIMITERS[key];
+        const open = out.text.length;
+        out.text += d;
+        InlineRuns._writeLevel(runs, i, j, level + 1, options, out);
+        const close = out.text.length;
+        out.text += d;
+        out.delimiters.push({ kind: key, from: i, to: j, open, close, length: d.length });
+      }
+      i = j;
+    }
+  }
+
+  /**
+   * Spec: INV-72 (a).
+   * Summary: The method shall write a link in its notation: an inline or full reference link keeps its destination or label, a collapsed or shortcut reference, an autolink and a bare URL keep their form while their text is written as before, and otherwise the text becomes the label ([text][label]) or the link an inline link ([text](href)); a new URL text keeps the form of an autolink or a bare URL when options.isLinkableUrl(text) is true.
+   * @purity pure
+   */
+  static _writeLink(
+    runs: InlineRun[],
+    i: number,
+    j: number,
+    link: InlineLink,
+    level: number,
+    options: InlineContext,
+    out: InlineLayout,
+  ) {
+    const inner = InlineRuns._emptyLayout(runs.length);
+    InlineRuns._writeLevel(runs, i, j, level + 1, options, inner);
+    // Why: In a table cell the notation came from the cell with its \| read as | (as marked reads a cell), so every pipe of it is written \| again.
+    /** @purity pure */
+    const pipes = (text: string): string => InlineRuns.escapeCellPipes(text, options);
+    const innerSrc = pipes(link.innerSrc);
+    const same = inner.text === innerSrc;
+    let prefix = "[";
+    let suffix = "]";
+    switch (link.kind) {
+      case "inline":
+        suffix = `]${pipes(link.dest as string)}`;
+        break;
+      case "reference":
+        suffix = `][${pipes(link.label as string)}]`;
+        break;
+      case "collapsed":
+        suffix = same ? "][]" : `][${innerSrc}]`;
+        break;
+      case "shortcut":
+        suffix = same ? "]" : `][${innerSrc}]`;
+        break;
+      default: {
+        const angle = link.kind === "autolink";
+        if (same) {
+          [prefix, suffix] = angle ? ["<", ">"] : ["", ""];
+          break;
+        }
+        const shown = runs.slice(i, j);
+        const text = shown.map((r) => r.text).join("");
+        const plain = shown.every((r) => r.type === "text" && !r.marks.del && !r.marks.strong && !r.marks.em);
+        if (plain && options.isLinkableUrl?.(text)) {
+          InlineRuns._appendLayout(out, InlineRuns._plainLayout(runs, i, j, options), angle ? "<" : "", angle ? ">" : "", i, j);
+          return;
+        }
+        suffix = `](${pipes(InlineRuns._destination(link.href))})`;
+        break;
+      }
+    }
+    InlineRuns._appendLayout(out, inner, prefix, suffix, i, j);
+  }
+
+  /** @purity pure */
+  static _plainLayout(runs: InlineRun[], i: number, j: number, options: InlineContext): InlineLayout {
+    const out = InlineRuns._emptyLayout(runs.length);
+    for (let k = i; k < j; k++) {
+      out.unitFrom[k] = out.text.length;
+      out.text += InlineRuns.escapeCellPipes(runs[k].text, options);
+      out.unitTo[k] = out.text.length;
+    }
+    return out;
+  }
+
+  /**
+   * Spec: INV-69, INV-72 (d).
+   * Summary: The method shall, in a table cell (options.inTableCell), write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
+   * @purity pure
+   */
+  static escapeCellPipes(text: string, options: InlineContext): string {
+    if (!options.inTableCell || !text.includes("|")) return text;
+    let out = "";
+    let backslashes = 0;
+    for (const ch of text) {
+      out += ch === "|" && backslashes % 2 === 0 ? "\\|" : ch;
+      backslashes = ch === "\\" ? backslashes + 1 : 0;
+    }
+    return out;
+  }
+
+  /** @purity pure */
+  static _appendLayout(out: InlineLayout, part: InlineLayout, prefix: string, suffix: string, i: number, j: number) {
+    const shift = out.text.length + prefix.length;
+    for (let k = i; k < j; k++) {
+      out.unitFrom[k] = part.unitFrom[k] + shift;
+      out.unitTo[k] = part.unitTo[k] + shift;
+    }
+    for (const d of part.delimiters) out.delimiters.push({ ...d, open: d.open + shift, close: d.close + shift });
+    out.text += prefix + part.text + suffix;
+  }
+
+  /**
+   * Summary: The method shall return a link destination, in <...> when it has a space, a parenthesis or an angle bracket.
+   * @purity pure
+   */
+  static _destination(href: string): string {
+    if (!/[\s()<>]/.test(href)) return href;
+    return `<${href.replace(/</g, "%3C").replace(/>/g, "%3E")}>`;
+  }
+
+  /** @purity pure */
+  static _sameMark(key: string, a: string | boolean | InlineLink | null, b: string | boolean | InlineLink | null): boolean {
+    if (key === "color") return (a ? (a as string).toLowerCase() : null) === (b ? (b as string).toLowerCase() : null);
+    return a === b;
+  }
+
+  /**
+   * Spec: INV-72 (d).
+   * @purity pure
+   */
+  static _sourceOf(runs: InlineRun[], i: number, options: InlineContext): string {
+    const run = runs[i];
+    if (run.src !== null && run.src !== undefined) return run.src;
+    switch (run.type) {
+      case "text":
+        // Why: A "!" right before a link's "[" would make it an image.
+        if (run.text === "!" && runs[i + 1]?.marks.link && runs[i + 1].marks.link !== run.marks.link) return "\\!";
+        // Why: In a link's text marked reads \[ \] as brackets before lexing it, so "\[x\](y)" would be a link inside the link, and "(" after "]" is written \(.
+        if (run.text === "(" && run.marks.link && runs[i - 1]?.type === "text" && runs[i - 1].text === "]" && runs[i - 1].marks.link === run.marks.link) return "\\(";
+        return InlineRuns._escapeChar(run.text, runs[i - 1], runs[i + 1]);
+      case "code":
+        return InlineRuns._codeSpan(options.inTableCell ? run.text.replace(/\|/g, "\\|") : run.text);
+      case "br":
+        return options.inTableCell ? "<br>" : "  \n";
+      default:
+        return run.text;
+    }
+  }
+
+  /**
+   * Spec: INV-72 (d).
+   * Summary: The method shall return a backslash before a character that would be syntax, and leave "_" inside a word as it is.
+   * @purity pure
+   */
+  static _escapeChar(ch: string, previous: InlineRun | undefined, next: InlineRun | undefined): string {
+    if (ch === "_") {
+      const p = previous?.type === "text" ? previous.text : "";
+      const n = next?.type === "text" ? next.text : "";
+      return WORD_CHAR.test(p) && WORD_CHAR.test(n) ? "_" : "\\_";
+    }
+    return ESCAPED_CHARS.has(ch) ? `\\${ch}` : ch;
+  }
+
+  /**
+   * Summary: The method shall return a code span with a fence longer than any backtick run inside, and a space inside each fence when the content starts or ends with a backtick, or has a space at both ends.
+   * @purity pure
+   */
+  static _codeSpan(content: string): string {
+    const longest = Math.max(0, ...(content.match(/`+/g) ?? []).map((m) => m.length));
+    const fence = "`".repeat(longest + 1);
+    const pad = /^`|`$/.test(content) || (/^ /.test(content) && / $/.test(content) && content.trim() !== "") ? " " : "";
+    return fence + pad + content + pad + fence;
+  }
+}

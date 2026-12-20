@@ -8,17 +8,17 @@ declare module "plantuml-encoder" {
 
 // Why: vite.config.js serves this virtual module (tools/spellDictionary.mjs, dictionaryModule).
 declare module "grsmd-spell-dictionary" {
-  const packed: import("../js/spellPack.js").PackedDictionary;
+  const packed: import("../js/spellPack.ts").PackedDictionary;
   export default packed;
 }
 
-// Why: main.js imports KaTeX's style sheet for Vite to inline; TypeScript 7 checks side-effect imports, and the import has no value.
+// Why: main.ts imports KaTeX's style sheet for Vite to inline; TypeScript 7 checks side-effect imports, and the import has no value.
 declare module "katex/dist/katex.min.css";
 
 interface Window {
-  // Why: the one global the core and the on-demand libraries share (src/js/boot.js, INV-81 (4)).
-  __grsmdBoot: import("../js/boot.js").GrsmdBoot;
-  // Why: boot.js makes the launch file with the window's own File constructor.
+  // Why: the one global the core and the on-demand libraries share (src/js/boot.ts, INV-81 (4)).
+  __grsmdBoot: import("../js/boot.ts").GrsmdBoot;
+  // Why: boot.ts makes the launch file with the window's own File constructor.
   File: typeof File;
   // Why: the File System Access API is Chromium only; the app checks for it before use.
   showSaveFilePicker?(options?: SaveFilePickerOptions): Promise<FileSystemFileHandle>;
@@ -43,5 +43,5 @@ interface FileSystemHandle {
   requestPermission?(descriptor?: { mode?: "read" | "readwrite" }): Promise<PermissionState>;
 }
 
-// Why: the on-demand libraries reach the boot through globalThis; boot.js sets it on a Window it receives, hence both declarations.
-declare var __grsmdBoot: import("../js/boot.js").GrsmdBoot;
+// Why: the on-demand libraries reach the boot through globalThis; boot.ts sets it on a Window it receives, hence both declarations.
+declare var __grsmdBoot: import("../js/boot.ts").GrsmdBoot;

@@ -1,0 +1,293 @@
+// Section: Vendored libraries
+// Spec: INV-81.
+// Summary: The core holds marked, DOMPurify and the math tokenizer; mermaid,
+// highlight.js, KaTeX and the PlantUML encoder sit in the file after the core
+// and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
+import { marked } from "marked";
+import markedKatex from "marked-katex-extension";
+import DOMPurify from "dompurify";
+
+// Spec: 5.8.1.
+// Why: The CSS is inlined into the single file with the katex fonts as data URIs;
+// no highlight.js theme is imported because style.css colors the code.
+import "katex/dist/katex.min.css";
+
+// Section: Local imports
+import { CONFIG } from "./config.ts";
+import { isApplePlatform, diagramControllersFor } from "./utils.ts";
+import { lazyMath } from "./lazyMath.ts";
+import LibraryLoader from "./classes/LibraryLoader.ts";
+import ApplicationState from "./classes/ApplicationState.ts";
+import ScrollMemento from "./classes/ScrollMemento.ts";
+import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
+import MermaidRenderer from "./classes/MermaidRenderer.ts";
+import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
+import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
+import SourceFileRenderer from "./classes/SourceFileRenderer.ts";
+import RendererOrchestrator from "./classes/RendererOrchestrator.ts";
+import DiagramZoomController from "./classes/DiagramZoomController.ts";
+import DiagramPanController from "./classes/DiagramPanController.ts";
+import DiagramCopyController from "./classes/DiagramCopyController.ts";
+import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import SaveDocument from "./classes/SaveDocument.ts";
+import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
+import DocumentLifecycle from "./classes/DocumentLifecycle.ts";
+import FileChangeCheck from "./classes/FileChangeCheck.ts";
+import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
+import DiskChangeNotice from "./classes/DiskChangeNotice.ts";
+import EditPalette from "./classes/EditPalette.ts";
+import BlockEditController from "./classes/BlockEditController.ts";
+import UIController from "./classes/UIController.ts";
+import HelpLanguageSwitch from "./classes/HelpLanguageSwitch.ts";
+import ModalController from "./classes/ModalController.ts";
+import DocumentIndex from "./classes/DocumentIndex.ts";
+import DocumentSearch from "./classes/DocumentSearch.ts";
+import SpellPanel from "./classes/SpellPanel.ts";
+import { SpellDictionary } from "./spellCheck.ts";
+import { unpackDictionary } from "./spellPack.ts";
+import CodeFileDialog from "./classes/CodeFileDialog.ts";
+import CodeEditController from "./classes/CodeEditController.ts";
+import CodeEditor from "./classes/CodeEditor.ts";
+import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
+import type { UIElements } from "./classes/UIController.ts";
+import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
+import type { HLJSApi } from "highlight.js";
+
+// Section: Initialization
+
+const elements = {
+  editor: document.getElementById("editor"),
+  fileInfo: document.getElementById("fileInfo"),
+  keyHint: document.getElementById("keyHint"),
+  preview: document.getElementById("preview"),
+  indexBtn: document.getElementById("indexBtn"),
+  indexPanel: document.getElementById("indexPanel"),
+  sidePanels: document.getElementById("sidePanels"),
+  searchBtn: document.getElementById("searchBtn"),
+  spellBtn: document.getElementById("spellBtn"),
+  commandsBtn: document.getElementById("commandsBtn"),
+  renderLightBtn: document.getElementById("renderLight"),
+  renderDarkBtn: document.getElementById("renderDark"),
+  reloadBtn: document.getElementById("reloadBtn"),
+  newTabBtn: document.getElementById("newTabBtn"),
+  editBtn: document.getElementById("editBtn"),
+  saveBtn: document.getElementById("saveBtn"),
+  clearBtn: document.getElementById("clearBtn"),
+  helpBtn: document.getElementById("helpBtn"),
+  helpModal: document.getElementById("helpModal"),
+  guideModal: document.getElementById("guideModal"),
+  promptModal: document.getElementById("promptModal"),
+  promptText: document.getElementById("promptText"),
+  copyPromptBtn: document.getElementById("copyPromptBtn"),
+} as UIElements;
+
+// Summary: window.__grsmdBoot comes from src/js/boot.ts, which runs before the core.
+// Why: mermaid sanitizes its labels with the core's DOMPurify, so the file keeps one copy.
+const boot = window.__grsmdBoot;
+boot.shared.dompurify = DOMPurify;
+const libraries = new LibraryLoader(boot);
+
+const math = lazyMath(markedKatex, { throwOnError: false });
+marked.use(math.extension);
+
+const state = new ApplicationState();
+const scrollManager = new ScrollMemento(elements.preview);
+const markdownRenderer = new MarkdownRenderer(
+  elements.preview,
+  marked,
+  null,
+  DOMPurify,
+  undefined,
+  math,
+);
+const mermaidRenderer = new MermaidRenderer(elements.preview, null);
+// Spec: 11-g.
+// Why: The encoder is handed over when it runs (handToRenderers); the dev server
+// provides it from the start (ready), and nothing else asks for it.
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoder | null);
+
+// Summary: RendererOrchestrator owns SourceFileRenderer.
+const sourceFileRenderer = new SourceFileRenderer(
+  CONFIG,
+  elements.preview,
+  null,
+  undefined,
+  () => libraries.get("hljs") as Promise<HLJSApi | null>,
+);
+
+const orchestrator = new RendererOrchestrator(
+  state,
+  markdownRenderer,
+  mermaidRenderer,
+  plantumlRenderer,
+  scrollManager,
+  elements.preview,
+  sourceFileRenderer,
+  libraries,
+);
+
+// Summary: The UIController keyboard handler uses SmoothScrollEngine.
+const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview);
+
+// Spec: INV-55, 11-e.
+// Summary: The save use cases write through the file access.
+const fileAccess = new MarkdownFileAccess(window);
+const documents = new DocumentLifecycle(fileAccess, {
+  saveDocument: new SaveDocument(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
+  saveDocumentAs: new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
+  messages: CONFIG.messages.edit,
+  defaultFileName: CONFIG.edit.defaultFileName,
+});
+
+// Spec: INV-14.
+// Summary: UIController owns the in-place editing parts and is their host (BlockEditHost, EditPaletteHost).
+const isApple = isApplePlatform(navigator);
+const documentIndex = new DocumentIndex(
+  { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
+  scrollManager,
+  { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
+);
+// Spec: SC-27, INV-89, INV-90.
+// Summary: The code view writes through the same file access as the Markdown saves.
+const codeFileDialog = new CodeFileDialog(
+  document.getElementById("codeOpenModal") as HTMLElement,
+  document.getElementById("codeSaveModal") as HTMLElement,
+  CONFIG.messages.codeEdit,
+  CONFIG.codeEdit.sampleLines,
+);
+/** @purity semi-pure-mutable */
+const byId = (id: string) => document.getElementById(id) as HTMLElement;
+// Spec: INV-113 (3)(8), INV-115 (2). The spelling dictionary runs when first needed
+// (the window or a block editor) and is unpacked once; the ignored words are
+// kept in memory only, for this tab. The window and the wavy lines share both.
+let spellDictionary: SpellDictionary | null = null;
+let spellDictionaryLoad: Promise<SpellDictionary> | null = null;
+const spelling = {
+  ignored: new Set<string>(),
+  lex: (text: string) => markdownRenderer.lexFull(text),
+  peek: () => spellDictionary,
+  /** @purity non-pure */
+  load: () =>
+    (spellDictionaryLoad ??= (libraries.runDictionary() as Promise<{ packed: Parameters<typeof unpackDictionary>[0] }>).then(/** @purity non-pure */ ({ packed }) => {
+      spellDictionary = new SpellDictionary(unpackDictionary(packed));
+      return spellDictionary;
+    })),
+};
+
+const ui = new UIController(orchestrator, state, elements, scrollEngine, {
+  spelling,
+  documents,
+  // Spec: INV-111.
+  saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
+  isApple,
+  documentIndex,
+  // Spec: INV-85.
+  // Summary: The code editor is colored by the code view's highlight.js.
+  createCodeEdit: (host) =>
+    new CodeEditController(fileAccess, codeFileDialog, host, {
+      createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
+      highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
+    }),
+  createCodeCommands: (host) =>
+    new CodeCommandPalette(
+      { button: elements.commandsBtn, box: document.getElementById("codeCommandPalette") as HTMLElement },
+      host,
+      CONFIG.messages.codeCommands,
+      { isApple },
+    ),
+  createSearch: (host) =>
+    new DocumentSearch(
+      {
+        button: elements.searchBtn,
+        column: elements.sidePanels,
+        panel: document.getElementById("searchPanel") as HTMLElement,
+        preview: elements.preview,
+        input: document.getElementById("searchInput") as HTMLInputElement,
+        matchCase: document.getElementById("searchCase") as HTMLElement,
+        regex: document.getElementById("searchRegex") as HTMLElement,
+        count: document.getElementById("searchCount") as HTMLElement,
+        prev: document.getElementById("searchPrev") as HTMLElement,
+        next: document.getElementById("searchNext") as HTMLElement,
+        close: document.getElementById("searchClose") as HTMLElement,
+        replaceRow: document.getElementById("replaceRow") as HTMLElement,
+        replaceInput: document.getElementById("replaceInput") as HTMLInputElement,
+        replaceOne: document.getElementById("replaceOneBtn") as HTMLButtonElement,
+        replaceAll: document.getElementById("replaceAllBtn") as HTMLButtonElement,
+      },
+      scrollManager,
+      {
+        getModel: () => orchestrator.getModel(),
+        blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
+        replaceBody: (body: string, offset: number) => orchestrator.replaceBody(body, offset),
+      },
+      host,
+      CONFIG.messages.search,
+    ),
+  createSpell: (host) =>
+    new SpellPanel(
+      {
+        button: elements.spellBtn,
+        column: elements.sidePanels,
+        panel: document.getElementById("spellPanel") as HTMLElement,
+        close: document.getElementById("spellClose") as HTMLElement,
+        status: document.getElementById("spellStatus") as HTMLElement,
+        list: document.getElementById("spellList") as HTMLElement,
+      },
+      scrollManager,
+      {
+        getModel: () => orchestrator.getModel(),
+        blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
+        replaceBody: (body: string, offset: number) => orchestrator.replaceBody(body, offset),
+      },
+      host,
+      CONFIG.messages.spell,
+      CONFIG.spell,
+    ),
+  createPalette: (host) => new EditPalette(host, { isApple }),
+  createBlockEdit: (host) =>
+    new BlockEditController(elements.preview, orchestrator, markdownRenderer, scrollManager, host),
+});
+
+// Spec: INV-112.
+new DiskChangeNotice(window, document, {
+  target: () => ui.diskTarget(),
+  check: new FileChangeCheck(fileAccess),
+  notify: (target) => ui.notifyDiskChanged(target),
+});
+
+// Spec: SC-16.
+// Summary: The first help language follows the browser's, and the choice stays in memory only.
+const helpLanguage = new HelpLanguageSwitch(elements.helpModal, navigator.language);
+// Summary: The detailed text the short help leaves out (HT-3) opens over the help in the help's language, everywhere.
+const guideLanguage = new HelpLanguageSwitch(elements.guideModal, navigator.language);
+for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
+  /** @purity non-pure */
+  button.addEventListener("click", () => {
+    guideLanguage.setLanguage(helpLanguage.language);
+    ModalController.show(elements.guideModal, button);
+    elements.guideModal.scrollTop = 0; // Why: Focusing the switch may scroll the modal, so the top is restored.
+  });
+}
+
+// Spec: INV-16, INV-16b.
+// Summary: Only fine-pointer (mouse/trackpad) devices get the controllers, and the pan also needs no coarse pointer.
+const diagramControllers = diagramControllersFor({
+  fine: window.matchMedia("(pointer: fine)").matches,
+  anyCoarse: window.matchMedia("(any-pointer: coarse)").matches,
+});
+if (diagramControllers.zoomAndCopy) {
+  new DiagramZoomController(elements.preview);
+  new DiagramCopyController(elements.preview);
+}
+if (diagramControllers.pan) {
+  new DiagramPanController(elements.preview);
+}
+
+// Spec: INV-81, 11-g.
+// Why: The libraries run one by one when the page is idle (owner ruling 2026-10-25).
+// Why: The page is loading until the four libraries are ready or failed; then it
+// answers the held PlantUML boxes (answering, one dialog) and is settled.
+// PlantUML asks and sends only from answering on (AQ7).
+libraries.connect(orchestrator);
+libraries.dispatchPage("coreStarted", { receiveEarlyInput: (early) => ui.receiveEarlyInput(early) });
+performance.mark("grsmd-core-ready");

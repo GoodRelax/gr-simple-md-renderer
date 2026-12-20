@@ -94,6 +94,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- The code is now TypeScript (step 2 of 2): the files of `src/js` and the
+  unit tests are `.ts`, and the types that were in JSDoc comments are
+  TypeScript types under `strict`. `npm run typecheck` now checks the unit
+  tests, `tools/` and `vite.config.js` too (new `tsconfig.node.json`).
+  `tools/`, `e2e/` and the config files stay JavaScript. The app does not
+  change, and the built file keeps its size.
 - Review standard: GRSMD now follows gr-sw-maker's review standard at
   commit `93c36d6` (merge `d4ae5fd`, tag `v0.36`, version
   `20261213T150146Z`). The upstream copy

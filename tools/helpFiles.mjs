@@ -35,7 +35,9 @@ export function helpFileOf(language) {
  */
 export function helpPartsOf(text, name = "help file") {
   const parts = new Map();
+  /** @type {string|null} */
   let current = null;
+  /** @type {string[]} */
   let lines = [];
   const close = () => {
     if (current !== null) parts.set(current, lines.join("\n"));
@@ -76,7 +78,7 @@ export function expandHelp(html, readHelp) {
     if (!files.has(lang) || !HELP_PARTS.includes(part)) throw new Error(`src/index.html: unknown help mark "${key}"`);
     if (seen.has(key)) throw new Error(`src/index.html: help mark "${key}" twice`);
     seen.add(key);
-    return files.get(lang).get(part).split("\n").join(eol);
+    return /** @type {string} */ (files.get(lang)?.get(part)).split("\n").join(eol);
   });
   for (const lang of HELP_LANGUAGES) for (const part of HELP_PARTS) if (!seen.has(`${lang} ${part}`)) throw new Error(`src/index.html: no help mark "${lang} ${part}"`);
   return lines.join(eol);
@@ -96,11 +98,10 @@ export function readExpandedIndexHtml(root) {
 /**
  * Summary: The function shall return the Vite plugin that puts the help files into the page before any other plugin reads it.
  * @param {string} root the repository folder
- * @returns {object}
  * @purity non-pure
  */
 export function helpFiles(root) {
-  return {
+  return /** @type {import("vite").Plugin} */ ({
     name: "help-files",
     transformIndexHtml: {
       order: "pre",
@@ -114,9 +115,9 @@ export function helpFiles(root) {
         try {
           return expandHelp(html, (lang) => readFileSync(join(root, helpFileOf(lang)), "utf8"));
         } catch (error) {
-          throw new Error(`help-files: ${error.message}`);
+          throw new Error(`help-files: ${/** @type {Error} */ (error).message}`);
         }
       },
     },
-  };
+  });
 }

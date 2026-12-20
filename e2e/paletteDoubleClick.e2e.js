@@ -1,5 +1,5 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
-import { CONFIG } from "../src/js/config.js";
+import { CONFIG } from "../src/js/config.ts";
 
 // The palette grip's double click (INV-68, owner rulings PD1-PD3) in real
 // browsers: a mouse double click minimizes and restores the palette, keeps

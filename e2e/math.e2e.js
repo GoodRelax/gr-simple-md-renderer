@@ -1,5 +1,5 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
-import { CONFIG } from "../src/js/config.js";
+import { CONFIG } from "../src/js/config.ts";
 
 // The palette's math (Text format, second row; owner ruling 2026-10-25) in
 // real browsers: inline math goes in at the caret and is drawn by KaTeX

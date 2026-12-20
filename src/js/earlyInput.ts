@@ -1,0 +1,96 @@
+// Spec: INV-81 (4), INV-104.
+// Why: The rules for a dropped file, pasted text and the launch file sit in one place because the receiver
+// (boot.ts) uses them before the core runs and UIController after.
+
+import { APP_ID_PREFIX } from "./libraryNames.ts";
+
+/** Spec: CON-01. */
+export const FILE_SYSTEM_HANDLE_SUPPORTED =
+  typeof DataTransferItem !== "undefined" &&
+  typeof DataTransferItem.prototype.getAsFileSystemHandle === "function";
+
+/**
+ * Summary: A paste into a text field other than the top editor is that field's own.
+ * @purity semi-pure-immutable
+ * @param editor - the top editor
+ */
+export function isOtherField(target: (EventTarget & { tagName?: string }) | null, editor: HTMLElement | null): boolean {
+  return (target?.tagName === "TEXTAREA" || target?.tagName === "INPUT") && target !== editor;
+}
+
+/**
+ * Summary: The function shall return true when the top editor is empty and the text is not blank, and the caller checks the initial view.
+ * @purity pure
+ */
+export function pasteStartsDocument(editorValue: string, text: string | null | undefined): boolean {
+  return editorValue.trim() === "" && Boolean(text) && (text as string).trim() !== "";
+}
+
+/**
+ * Spec: CON-01.
+ * Why: The handle is asked for at once, inside the drop, and a handle that cannot be had is caught here, so
+ * that the awaits before it is used leave no rejection unhandled.
+ * @purity non-pure
+ * @param supported - FILE_SYSTEM_HANDLE_SUPPORTED
+ */
+export function dropHandlePromise(
+  item: DataTransferItem | undefined,
+  supported: boolean,
+): Promise<FileSystemHandle | null> | null {
+  return supported && typeof item?.getAsFileSystemHandle === "function"
+    ? Promise.resolve(item.getAsFileSystemHandle()).catch(() => null)
+    : null;
+}
+
+/**
+ * Spec: INV-104, SC-29.
+ * Summary: The PowerShell launcher puts its file in a copy of the page under this id, in place of the launch slot.
+ */
+export const LAUNCH_BLOCK_ID = `${APP_ID_PREFIX}launch-file`;
+
+/**
+ * Spec: INV-104 (4).
+ * Summary: The function shall return true for a <script type="text/plain"> with the launch id right under <head>.
+ * Why: A document never stands in for the block.
+ * @purity semi-pure-immutable
+ */
+export function isLaunchBlock(element: Element | null, head: HTMLHeadElement | null): element is HTMLScriptElement {
+  return element?.tagName === "SCRIPT" && (element as HTMLScriptElement).type === "text/plain" && element.id === LAUNCH_BLOCK_ID && element.parentNode === head;
+}
+
+/**
+ * Spec: INV-105.
+ * Summary: The function shall return the name (data-name), the full path on the PC (data-path, for [Save]) and the bytes (the text), all Base64, or null when one cannot be decoded or the name is empty.
+ * Why: A block without data-path comes from an older launcher and gives the path null.
+ * @purity semi-pure-immutable
+ */
+export function readLaunchBlock(block: Element): { name: string; path: string | null; bytes: Uint8Array<ArrayBuffer> } | null {
+  try {
+    const name = utf8Of(block.getAttribute("data-name") ?? "");
+    if (name === "") return null;
+    const pathText = block.getAttribute("data-path");
+    const path = pathText === null ? null : utf8Of(pathText) || null;
+    return { name, path, bytes: base64Bytes(block.textContent ?? "") };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Summary: The function shall throw on a bad character or bad UTF-8.
+ * @purity pure
+ */
+function utf8Of(base64: string): string {
+  return new TextDecoder("utf-8", { fatal: true }).decode(base64Bytes(base64));
+}
+
+/**
+ * Summary: The function shall throw (atob does) on a character outside Base64.
+ * @purity pure
+ */
+function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}

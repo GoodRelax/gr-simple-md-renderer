@@ -133,7 +133,7 @@ The project keeps the glossary as a table (APR-1). The rows from `path` down hol
 | temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | — |
 | deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | — |
 | tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | — |
-| receiver | Receiver | `src/js/boot.js`: the small script that runs before the core and keeps an early drop or paste (main spec glossary, INV-81 (4)) | — | — | — |
+| receiver | Receiver | `src/js/boot.ts`: the small script that runs before the core and keeps an early drop or paste (main spec glossary, INV-81 (4)) | — | — | — |
 | earlyInput | Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) | — | — | — |
 | personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18) | — | — | — |
 | referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | — |
@@ -300,7 +300,7 @@ Overview of the approach (the decisions: 4.6):
 
 - The user keeps `GRSMD.html` (a GRSMD build) on the PC (PL-1).
 - A PowerShell script `launcher/Open-Grsmd.ps1` (PL-9) writes a temporary copy of `GRSMD.html` into the temp folder `%TEMP%\grsmd-launcher` (PL-14; it replaces the folder next to the script of PL-6, which may be synced to a cloud). In the copy, the **launch slot** (one HTML comment in `<head>`) is replaced by the **launch block**: a `<script type="text/plain">` element that holds the file's name, full path and bytes in Base64. The script opens the copy in a browser (PL-3).
-- The receiver of GRSMD (`src/js/boot.js`, main spec INV-81 (4)) reads the launch block when it starts, removes it from the page, and hands the file to the core as an early drop. The core opens it on the drop path.
+- The receiver of GRSMD (`src/js/boot.ts`, main spec INV-81 (4)) reads the launch block when it starts, removes it from the page, and hands the file to the core as an early drop. The core opens it on the drop path.
 - The launch block never executes, so the CSP and its hashes stay as they are.
 - A launched document is always an early input: it opens while the rest of the page (the on-demand libraries) is still being parsed. This needs the receiver fix of main spec INV-81 (2) (2026-10-30): an element that the page adds at the end of `<body>` during parsing (Mermaid's tooltip) no longer hides a library's data block from its arrival note.
 - GRSMD's [Save] button (main spec INV-105) puts the file's full path from the block on the clipboard when it is pressed, so that the save dialog takes one paste (PL-5, PL-19 to PL-21). The script itself does not touch the clipboard (PL-22).
@@ -329,8 +329,8 @@ graph LR
     Main -->|"builds the block"| Block["Launch block rules<br/>New-LaunchBlock, Find-LaunchSlot"]:::entity
     Main -->|"reads, writes, deletes"| Fs["File system<br/>GRSMD.html, temp folder"]:::framework
     Main -->|"starts"| Browser["Browser<br/>Default, Edge, Chrome, Firefox"]:::framework
-    Browser -->|"loads the copy"| Receiver["Receiver<br/>boot.js"]:::adapter
-    Receiver -->|"decodes with"| Rules["Early input rules<br/>earlyInput.js readLaunchBlock"]:::entity
+    Browser -->|"loads the copy"| Receiver["Receiver<br/>boot.ts"]:::adapter
+    Receiver -->|"decodes with"| Rules["Early input rules<br/>earlyInput.ts readLaunchBlock"]:::entity
     Receiver -->|"early drop"| Core["GRSMD core<br/>UIController drop path"]:::usecase
     Core -->|"[Save] pressed"| Save["SaveOverTargetFile<br/>UIController.saveFromButton"]:::usecase
     Save -->|"puts the path"| Clip["Clipboard"]:::framework
@@ -345,8 +345,8 @@ graph LR
 | --- | --- | --- | --- | --- |
 | OpenFileInGrsmd: the launcher main flow (`Open-Grsmd.ps1`) | Check the inputs, write the copy, start the browser, wait and delete | The command line of 5.1 | UC-1 | non-pure |
 | Launch block rules (in the script) | Turn a file name and bytes into the launch block text; find the launch slot in the bytes of a build | `New-LaunchBlock(Name, FullPath, Bytes)` returns the block text; `Find-LaunchSlot(Html)` returns the byte offset of the slot inside `<head>`, or -1 | FR-L06, FR-L07, FR-L10 | pure |
-| `readLaunchBlock` (`earlyInput.js`) | Turn a launch block element into `{name, path, bytes}` or `null` | `readLaunchBlock(block)`; `isLaunchBlock(element, head)` returns a boolean | FR-G02, FR-G04, FR-G08 | semi-pure-immutable (reads the element) |
-| Receiver (`boot.js`) | Take the block at start, remove it, keep the file (and its full path) as the early drop | `takeEarlyInput()` | FR-G02, FR-G03, FR-G05, FR-G07, FR-G08 | non-pure |
+| `readLaunchBlock` (`earlyInput.ts`) | Turn a launch block element into `{name, path, bytes}` or `null` | `readLaunchBlock(block)`; `isLaunchBlock(element, head)` returns a boolean | FR-G02, FR-G04, FR-G08 | semi-pure-immutable (reads the element) |
+| Receiver (`boot.ts`) | Take the block at start, remove it, keep the file (and its full path) as the early drop | `takeEarlyInput()` | FR-G02, FR-G03, FR-G05, FR-G07, FR-G08 | non-pure |
 | GRSMD core (the drop path of `UIController`) | Open the early drop with every check of a drop (main spec INV-11, INV-17, INV-18, INV-21) | The drop path of the main spec | FR-G11 | non-pure |
 | SaveOverTargetFile: [Save] (`UIController.saveFromButton`) | Put the full path of a launched document on the clipboard before its first save, then save as Ctrl+S does (main spec INV-105) | `saveFromButton()` | UC-2 | non-pure |
 | `launchSlotError` (`vite.config.js`) | Say what is wrong with the slot in a built HTML text, or null | `launchSlotError(html)` returns a string or null | FR-G01, FR-G06 | pure |
@@ -360,14 +360,14 @@ launcher/
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
 src/index.html            the launch slot before </head> (FR-G01)
-src/js/earlyInput.js      LAUNCH_BLOCK_ID, isLaunchBlock, readLaunchBlock (FR-G02, FR-G04, FR-G08)
-src/js/boot.js            the receiver takes the block (FR-G02 to FR-G05, FR-G08)
-src/js/classes/UIController.js   [Save] (FR-G09, FR-G10, main spec INV-105)
-src/js/classes/DocumentLifecycle.js, CodeEditController.js   pathToOffer, savesByDownload (FR-G09, FR-G10)
+src/js/earlyInput.ts      LAUNCH_BLOCK_ID, isLaunchBlock, readLaunchBlock (FR-G02, FR-G04, FR-G08)
+src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08)
+src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105)
+src/js/classes/DocumentLifecycle.ts, CodeEditController.ts   pathToOffer, savesByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
-src/__tests__/launcher.test.js       AT-LAUNCH-01 to 19, 33 to 35, 43: static checks and script runs
-src/__tests__/launchBlock.test.js    AT-LAUNCH-20 to 32, 36: the block, the receiver, the slot
-src/__tests__/UIController.saveButton.test.js   AT-LAUNCH-37 to 39, 45, 46: [Save]
+src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43: static checks and script runs
+src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36: the block, the receiver, the slot
+src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
 e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44: the copy opened in a browser, [Save]
 ```
 
@@ -423,7 +423,7 @@ sequenceDiagram
     participant L as Launcher
     participant F as Temp folder
     participant B as Browser
-    participant R as Receiver boot.js
+    participant R as Receiver boot.ts
     participant C as GRSMD core
     U->>L : Open-Grsmd.ps1 note.md
     L->>L : check file, size, GRSMD html, slot
@@ -586,10 +586,10 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 | Test Level | Target | Policy | Tool / Framework | Pass Criteria | IDs |
 | --- | --- | --- | --- | --- | --- |
 | Use case test | All marks in Chapter 2 | The scenarios of 6.2. The rows below run SC-L01 and SC-L03 to SC-L09; the owner checks SC-L02 (`@manual`) | Vitest, Playwright, the owner | All scenarios passed | SC-L01 to SC-L09 |
-| Unit test | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08) | Vitest (`npm test`, `src/__tests__/launchBlock.test.js`) | All pass | AT-LAUNCH-20 to 32, 36 |
-| Unit test | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts its path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.js`) | All pass | AT-LAUNCH-37 to 39, 45, 46 |
-| Static test | The launcher file | ASCII only (NFR-L05); none of the network names of CON-L1 (NFR-L02); the help of FR-L14; the same slot, block id and size limit as the build, the receiver and `CONFIG` (DRY across the two languages); git ignores the personal help and `launcher/GRSMD.html` (L-7); the copy prefix written once, the sweep's name pattern made from it; no clipboard command and the [Save] line (FR-L21, FR-L26) | Vitest (`src/__tests__/launcher.test.js`) | All pass | AT-LAUNCH-01 to 04, 34, 35, 43 |
-| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets `TEMP` and `TMP` of its own (the real temp folder is never touched). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, its name carries the delete time, and its block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the copy is kept for `KeepSeconds` and then deleted, with the line of FR-L30 (SC-L03); the sweep by delete time, its line (FR-L31) and its warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); each error of SC-L05 with its exact message, exit code 1 and no temp folder; a copy that cannot be written (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox is not registered (skipped otherwise). The personal help: its exact text (and nothing of the opened file), left as it is when unchanged, a warning when it cannot be written, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check was seen to fail on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.js`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33 |
+| Unit test | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08) | Vitest (`npm test`, `src/__tests__/launchBlock.test.ts`) | All pass | AT-LAUNCH-20 to 32, 36 |
+| Unit test | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts its path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.ts`) | All pass | AT-LAUNCH-37 to 39, 45, 46 |
+| Static test | The launcher file | ASCII only (NFR-L05); none of the network names of CON-L1 (NFR-L02); the help of FR-L14; the same slot, block id and size limit as the build, the receiver and `CONFIG` (DRY across the two languages); git ignores the personal help and `launcher/GRSMD.html` (L-7); the copy prefix written once, the sweep's name pattern made from it; no clipboard command and the [Save] line (FR-L21, FR-L26) | Vitest (`src/__tests__/launcher.test.ts`) | All pass | AT-LAUNCH-01 to 04, 34, 35, 43 |
+| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets `TEMP` and `TMP` of its own (the real temp folder is never touched). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, its name carries the delete time, and its block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the copy is kept for `KeepSeconds` and then deleted, with the line of FR-L30 (SC-L03); the sweep by delete time, its line (FR-L31) and its warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); each error of SC-L05 with its exact message, exit code 1 and no temp folder; a copy that cannot be written (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox is not registered (skipped otherwise). The personal help: its exact text (and nothing of the opened file), left as it is when unchanged, a warning when it cannot be written, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check was seen to fail on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.ts`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33 |
 | Build test | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06); the gzip limit (NFR-L7) | `npm run build`, `npm run build:e2e` | The build passes | (the build itself) |
 | E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open it by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts its full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44 |
 | Performance test (T-L-PERF) | NFR-L01 | For each PowerShell version and each size (100 KiB and 5 MiB), one run that is thrown away (PowerShell warm), then 3 runs one after another; the median of the 3, on the reference PC | Manual with `Measure-Command` | Within NFR-L01 (the measured values up to version 0.8: the earlier changelog, versions 0.1 and 0.2) | T-L-PERF |
