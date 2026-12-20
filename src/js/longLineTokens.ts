@@ -57,14 +57,19 @@ export function charSpacingPx(widthPx: number, stepPx: number, marginPx: number)
   return Math.ceil(widthPx / stepPx) * stepPx - marginPx - widthPx;
 }
 
-/** @purity pure */
-export function hasLineOver(text: string, length: number): boolean {
+/**
+ * @purity pure
+ * @returns the lines longer than length, in order
+ */
+export function linesOver(text: string, length: number): string[] {
+  const lines = [];
   let start = 0;
   for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n", start)) {
-    if (end - start > length) return true;
+    if (end - start > length) lines.push(text.slice(start, end));
     start = end + 1;
   }
-  return text.length - start > length;
+  if (text.length - start > length) lines.push(text.slice(start));
+  return lines;
 }
 
 /**

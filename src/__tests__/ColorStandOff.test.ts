@@ -1,0 +1,148 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import ColorStandOff from "../js/classes/ColorStandOff.ts";
+import { linesOver } from "../js/longLineTokens.ts";
+import { CONFIG } from "../js/config.ts";
+
+// Spec: INV-130.
+// Why: jsdom has no layout, so the tests fake what a browser reports: after offset characters, the caret stands gapAt(offset) px further than the layer's character
+
+const WIDTH = 7;
+const { snapLineChars: LONG, standOffLimitChars, standOffPlaces: PLACES } = CONFIG.codeEdit;
+const LIMIT = WIDTH * standOffLimitChars;
+
+let host: HTMLElement;
+let browser: { gapAt: (offset: number) => number; insideGapAt: (offset: number) => number; divWider: number };
+let measured: number[]; // Summary: The list shall hold the length of each start of a line that the textarea was given.
+
+function offsetInLine(el: Element): number {
+  let at = 0;
+  for (let before = el.previousSibling; before; before = before.previousSibling) at += (before.textContent as string).length;
+  return at;
+}
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  browser = { gapAt: () => 0, insideGapAt: () => 0, divWider: 0 };
+  measured = [];
+  vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+    return offsetInLine(this) * WIDTH;
+  });
+  vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+    const { length } = (this as HTMLTextAreaElement).value;
+    measured.push(length);
+    return length * WIDTH + browser.gapAt(length);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    const { length } = this.textContent;
+    return length * WIDTH + (/^0+$/.test(this.textContent) ? 0 : browser.gapAt(length) + browser.divWider);
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { width: this.textContent.length * WIDTH } as DOMRect;
+  });
+  Range.prototype.getBoundingClientRect = function (this: Range) {
+    const parent = this.startContainer.parentElement as HTMLElement;
+    const isChunk = parent.classList.contains("code-edit-chunk");
+    const at = this.startOffset + (isChunk ? offsetInLine(parent) : 0);
+    return { left: at * WIDTH + (isChunk ? 0 : browser.insideGapAt(at)) } as DOMRect;
+  };
+});
+
+afterEach(() => {
+  host.remove();
+  delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+  vi.restoreAllMocks();
+});
+
+const line = (length: number) => "y".repeat(length);
+const standsOff = (text: string) => new ColorStandOff(host).standsOff(text);
+
+describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browser and the zoom", () => {
+  it("AT-CSO-01 a browser that lays both out alike: never, however long the line", () => {
+    expect(standsOff(line(160000))).toBe(false);
+    expect(measured).toHaveLength(PLACES);
+  });
+
+  it("AT-CSO-02 the gap measured on the line itself decides: only over half a half-width character (standOffLimitChars), to either side", () => {
+    browser.gapAt = () => LIMIT;
+    expect(standsOff(line(LONG * 4))).toBe(false);
+    browser.gapAt = () => LIMIT + 0.5;
+    expect(standsOff(line(LONG * 4))).toBe(true);
+    browser.gapAt = () => -LIMIT - 0.5;
+    expect(standsOff(line(LONG * 4))).toBe(true);
+  });
+
+  it("AT-CSO-03 a gap along the line counts, though it is 0 at the end; the reading starts at the end and stops at the first gap over the limit", () => {
+    const length = LONG * 10;
+    browser.gapAt = (offset) => (offset > length * 0.4 && offset < length * 0.6 ? 5 : 0);
+    expect(standsOff(line(length))).toBe(true);
+    measured = [];
+    browser.gapAt = () => 5;
+    expect(standsOff(line(length))).toBe(true);
+    expect(measured).toHaveLength(1);
+    expect(measured[0]).toBeGreaterThan(length - CONFIG.codeEdit.lineChunkChars * 2);
+  });
+
+  it("AT-CSO-04 any long line of the text counts; lines up to snapLineChars are not laid out", () => {
+    browser.gapAt = (offset) => (offset > LONG * 2 ? 5 : 0);
+    expect(standsOff(`ab\n${line(LONG * 2)}\n${line(LONG * 3)}\ncd`)).toBe(true);
+    expect(standsOff(`ab\n${line(LONG * 2)}\ncd`)).toBe(false);
+    measured = [];
+    expect(standsOff(`${line(LONG)}\n`.repeat(50))).toBe(false);
+    expect(measured).toEqual([]);
+  });
+
+  it("AT-CSO-05 the way back has a lower limit, so a key at the limit does not turn the colors on and off; a text with no long line starts anew", () => {
+    const check = new ColorStandOff(host);
+    let length = LONG * 2;
+    const at = (px: number) => {
+      browser.gapAt = () => px;
+      return check.standsOff(line(length++)); // Why: another line each time, or the gap kept would answer
+    };
+    expect([at(3), at(4), at(3), at(2), at(1), at(3)]).toEqual([false, true, true, true, false, false]);
+    expect(at(4)).toBe(true);
+    expect(check.standsOff("short")).toBe(false);
+    expect(at(3)).toBe(false);
+  });
+
+  it("AT-CSO-06 a long line is measured once while it stays the same, and again after viewChanged (a zoom)", () => {
+    const check = new ColorStandOff(host);
+    const long = line(LONG * 2);
+    expect(check.standsOff(long)).toBe(false);
+    measured = [];
+    expect(check.standsOff(`a key elsewhere\n${long}`)).toBe(false);
+    expect(measured).toEqual([]);
+    browser.gapAt = () => 5;
+    check.viewChanged();
+    expect(check.standsOff(long)).toBe(true);
+  });
+
+  it("AT-CSO-07 the line goes in escaped (INV-19) and whole; no sample stays in the page", () => {
+    const text = '<img src=x onerror="alert(1)">&'.repeat(200);
+    const seen = new Set<string>();
+    browser.gapAt = () => {
+      seen.add((host.firstElementChild as Element).textContent as string).add(String(host.querySelectorAll("img").length));
+      return 0;
+    };
+    standsOff(text);
+    expect([...seen]).toEqual([text, "0"]);
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it("AT-CSO-08 no layout (every width 0): not told as standing off", () => {
+    vi.restoreAllMocks();
+    expect(standsOff(line(LONG * 4))).toBe(false); // Why: jsdom itself reports 0 for every width
+  });
+
+  it("AT-CSO-09 a gap only inside the whole line (WebKit at a zoom) counts where a div is as wide as the textarea, and not where it is not (Chromium)", () => {
+    browser.insideGapAt = () => 100;
+    expect(standsOff(line(LONG * 4))).toBe(true);
+    browser.divWider = 8;
+    expect(standsOff(line(LONG * 4))).toBe(false);
+  });
+
+  it("AT-CSO-10 linesOver: the lines longer than the length, in order, the last one without a line feed too", () => {
+    expect(linesOver("abc\nab\n\nabcd", 2)).toEqual(["abc", "abcd"]);
+    expect(linesOver("", 0)).toEqual([]);
+  });
+});

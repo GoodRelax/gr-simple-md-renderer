@@ -97,15 +97,22 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   colored text; they keep their colors while you type, and typing in
   them is faster in Chromium browsers.
 - Code editor, known limits of long lines (spec 5.19.12):
-  - WebKit (Safari): far along a long line with full-width
-    characters (Japanese, for example), the colored text stands off the
-    characters: 8 px at character 29,000 when a tenth of the line is
-    full-width, 78.5 px when most of it is. What you type and save is
-    right. To avoid it, break the long line.
-  - WebKit (Safari): at a zoom other than 100 %, the
-    colored text stands off the characters far along a long line (25 to
-    72 px at character 29,000). To avoid it, zoom back to 100 % or break
-    the long line.
+  - Where the colored text of a very long line (over 3,000 characters)
+    would stand off the cursor by more than half a half-width character,
+    the colors are now off while you edit the file, so each character
+    stands at the cursor. They come back when the line is gone, and the
+    view always has them. A toast says once for each file: "Colors are
+    off while editing text with a very long line." It happens mostly in
+    Safari, in lines with many full-width characters (Japanese, for
+    example) and at a zoom other than 100 %. Before, the colored text
+    stood up to about 160 px off there at 100 %, and up to about 350 px
+    at other zooms. To edit with colors, break the long line.
+  - Firefox: text over 48 KB has no colors while you edit it, and far
+    along a line wider than about 280,000 px the characters stand off
+    the cursor: 146 px at character 48,000, 330 px at character 59,000.
+    This is not new. Up to 48 KB the colors stay and stand at the
+    cursor. What you type and save is right. To avoid it, break the
+    long line.
   - WebKit (Safari): in a file whose screen is full of
     lines over 256 characters, a key takes about 110 ms to show (about
     50 ms before); Chromium browsers show it faster than before (about

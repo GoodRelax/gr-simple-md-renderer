@@ -44,8 +44,7 @@ const ONE_LINE_KANA = `[${Array.from({ length: 1300 }, (_, i) => `{"id":${i},"na
 const ONE_LINE_MOSTLY_KANA = `[${Array.from({ length: 420 }, (_, i) => `{"name":"${KANA.repeat(30)}${i}"}`).join(",")}]`;
 const ONE_LINE_TABS = ONE_LINE.replaceAll(',"name"', ',\t"name"');
 const DARK_STRING = [165, 214, 255];
-// Why: WebKit's text past 5,000 characters, a tenth of it kana, stands 8 px off (measured); a known limit (spec 5.19.12)
-const WEBKIT_KANA_LIMIT_PX = 10;
+const COLORS_OFF = "Colors are off while editing text with a very long line.";
 
 // Section: files and the editor
 
@@ -88,8 +87,8 @@ async function installProbes(page) {
     const root = document.querySelector("#codeEditBody");
     const ta = root.querySelector("textarea");
     const layer = root.querySelector(".code-edit-layer");
-    // Why: both float over the editor and change on their own (a fade, the saved mark), not the text
-    for (const id of ["#keyHint", "#editPalette"]) document.querySelector(id).style.visibility = "hidden";
+    // Why: they float over the editor and change on their own (a fade, the saved mark), not the text
+    for (const id of ["#keyHint", "#editPalette", "#toastContainer"]) document.querySelector(id).style.visibility = "hidden";
     ta.style.caretColor = "transparent"; // Why: it blinks, and WebKit's stands higher than the line's text
     const chunkTokens = () => [...layer.querySelectorAll(".code-edit-chunk")].reduce((sum, chunk) => sum + JSON.parse(chunk.getAttribute("data-tokens") ?? "[]").length, 0);
     const lines = () => [...layer.querySelectorAll(".code-edit-block")].flatMap((block) => block.innerHTML.split("\n").slice(0, -1));
@@ -117,6 +116,14 @@ async function installProbes(page) {
       }
       return null;
     };
+    // Why: a CSS zoom scales a rectangle and not a scroll offset, so the move of the text a scroll unit makes is measured
+    const scrollUntil = (leftOf) => {
+      const preview = document.querySelector("#preview");
+      const [left, from] = [leftOf(), preview.scrollLeft];
+      preview.scrollLeft = from > 600 ? from - 500 : from + 500;
+      const perUnit = (left - leftOf()) / (preview.scrollLeft - from) || 1;
+      for (let i = 0; i < 4; i++) preview.scrollLeft += (leftOf() - 640) / perUnit;
+    };
     window.__probe = {
       line: (index) => lines()[index] ?? null,
       lineWith: (needle) => lines().find((html) => new DOMParser().parseFromString(html, "text/html").body.textContent.includes(needle)) ?? null,
@@ -128,8 +135,43 @@ async function installProbes(page) {
         return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
       },
       centerOn(offset) {
-        const preview = document.querySelector("#preview");
-        preview.scrollLeft += rangeOver(offset, offset + 1).getBoundingClientRect().x - 640;
+        const range = rangeOver(offset, offset + 1);
+        scrollUntil(() => range.getBoundingClientRect().x);
+      },
+      // Why: the layer is empty while the colors are off, so a hidden copy of the one line tells the place
+      centerOnPlain(offset) {
+        const copy = document.createElement("span");
+        copy.style.cssText = "position:absolute;visibility:hidden;white-space:pre;left:0;top:0";
+        copy.style.letterSpacing = getComputedStyle(ta).letterSpacing;
+        copy.textContent = ta.value;
+        ta.parentElement.append(copy);
+        const range = document.createRange();
+        range.setStart(copy.firstChild, offset);
+        range.setEnd(copy.firstChild, offset + 1);
+        scrollUntil(() => range.getBoundingClientRect().x);
+        copy.remove();
+      },
+      charWidth() {
+        const sample = document.createElement("span");
+        sample.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+        sample.textContent = "0".repeat(100);
+        root.append(sample);
+        const { width } = sample.getBoundingClientRect();
+        sample.remove();
+        return width / 100;
+      },
+      isPlain: () => root.classList.contains("code-edit-plain"),
+      // Spec: INV-130.
+      // Why: a rule of the page's own sheet, because the CSP refuses a new style element
+      showSelectionOnly(on) {
+        if (!window.__selectionRules) {
+          window.__selectionRules = true;
+          const sheet = document.styleSheets[0];
+          for (const rule of [".code-edit-layer{visibility:hidden!important}", ".code-edit-input{color:transparent!important}", ".code-edit-input::selection{background:#ff0000!important;color:transparent!important}"]) {
+            sheet.insertRule(`#codeEditBody.probe-selection ${rule}`, sheet.cssRules.length);
+          }
+        }
+        root.classList.toggle("probe-selection", on);
       },
       colorOf(selector, text) {
         const el = [...layer.querySelectorAll(selector)].find((node) => node.textContent.includes(text));
@@ -1056,6 +1098,28 @@ async function driftAt(page, at, background, minHeight) {
   return layered - plain;
 }
 
+// Spec: INV-130.
+// Summary: The function shall return how far the character shown stands from where the caret goes: the mark on the screen minus the textarea's selection box of the same character.
+async function markOffCaret(page, at, background, minHeight) {
+  const center = (await probe(page, "isPlain")) ? "centerOnPlain" : "centerOn";
+  const select = (start) =>
+    editor(page).evaluate((ta, [start, end]) => {
+      ta.blur();
+      ta.setSelectionRange(start, end);
+      ta.focus({ preventScroll: true });
+    }, [start, at + 1]);
+  await select(at);
+  await probe(page, center, at);
+  await probe(page, "showSelectionOnly", true);
+  const box = blockMiddle(await screen(page), background, minHeight);
+  await probe(page, "showSelectionOnly", false);
+  await select(at + 1);
+  const mark = blockMiddle(await screen(page), background, minHeight);
+  expect(box, `the selection at ${at}`).toEqual(expect.any(Number));
+  expect(mark, `the mark at ${at}`).toEqual(expect.any(Number));
+  return mark - box;
+}
+
 const PLACES = [200, 500, 1000, 2000, 5000, 15000, 29000];
 const marked = (text, places = PLACES) => places.reduce((line, at) => `${line.slice(0, at)}${FULL_BLOCK}${line.slice(at + 1)}`, text);
 
@@ -1067,6 +1131,24 @@ async function driftsOf(page, text, minHeight, places = PLACES) {
   const drifts = {};
   for (const at of places) drifts[at] = await driftAt(page, at, background, minHeight);
   return { drifts, background };
+}
+
+// Spec: INV-130.
+// Summary: The function shall open a one-line file, check that its colors are on or off as expected, and check that the characters shown stand at the caret's places.
+async function expectCharactersAtCaret(page, browserName, label, text, isOff, places, minHeight) {
+  await drop(page, "min.json", marked(text, places));
+  await openEditor(page);
+  await installProbes(page);
+  const toasts = page.locator("#toastContainer .toast", { hasText: COLORS_OFF });
+  await expect(toasts).toHaveCount(isOff ? 1 : 0);
+  expect(await probe(page, "isPlain"), "the colors are off").toBe(isOff);
+  const background = rgb(await probe(page, "background"));
+  const offsets = {};
+  for (const at of places) offsets[at] = await markOffCaret(page, at, background, minHeight);
+  console.log(`INV-130 ${browserName} ${label}, colors ${isOff ? "off" : "on"}, the character shown minus the caret's place, px: ${JSON.stringify(offsets)}`);
+  // Why: the colors may stand half a half-width character off, and a text with no colors stands at the caret
+  const limit = isOff ? 1 : (await probe(page, "charWidth")) / 2 + 1;
+  for (const at of places) expect(Math.abs(offsets[at]), `at ${at}`).toBeLessThanOrEqual(limit);
 }
 
 for (const [label, text] of [
@@ -1112,22 +1194,18 @@ const ONE_LINE_48K = (() => {
 })();
 const PLACES_48K = [...PLACES, 40000, 48000];
 
-test("INV-86 (e), PRT-AJ19 step 9: a one-line JSON of 48 KB, the longest colored text: the layer stays over the textarea's text all along the line", async ({ page, browserName }) => {
-  test.setTimeout(60000);
-  await page.goto("/");
-  expect(ONE_LINE_48K.length).toBeGreaterThan(48000);
-  const { drifts } = await driftsOf(page, ONE_LINE_48K, undefined, PLACES_48K);
-  console.log(`PRT-AJ19 ${browserName} 48 KB, layer minus textarea, px, at a place in the line: ${JSON.stringify(drifts)}`);
-  for (const at of PLACES_48K) expect(Math.abs(drifts[at]), `at ${at}`).toBeLessThanOrEqual(1);
-});
-
-test("INV-86 (e), PRT-AJ19 step 9: a one-line JSON of 35 KB with kana: the layer stays over the textarea's text; WebKit's known limit past 5,000 characters (spec 5.19.12)", async ({ page, browserName }) => {
-  test.setTimeout(60000);
-  await page.goto("/");
-  const { drifts } = await driftsOf(page, ONE_LINE_KANA);
-  console.log(`PRT-AJ19 ${browserName} kana, layer minus textarea, px, at a place in the line: ${JSON.stringify(drifts)}`);
-  for (const at of PLACES) expect(Math.abs(drifts[at]), `at ${at}`).toBeLessThanOrEqual(browserName === "webkit" && at > 5000 ? WEBKIT_KANA_LIMIT_PX : 1);
-});
+// Spec: INV-130 (1) (2).
+for (const [label, text, places, offIn] of [
+  ["48 KB, half-width, the longest colored text", ONE_LINE_48K, PLACES_48K, []],
+  ["35 KB with kana", ONE_LINE_KANA, PLACES, ["webkit"]],
+  ["mostly kana", ONE_LINE_MOSTLY_KANA, PLACES, ["webkit"]],
+]) {
+  test(`INV-130, INV-86 (e), PRT-AJ19 step 9: a one-line JSON of ${label}: the characters shown stand at the caret's places all along the line, the colors off only where they stand off`, async ({ page, browserName }) => {
+    test.setTimeout(60000);
+    await page.goto("/");
+    await expectCharactersAtCaret(page, browserName, label, text, offIn.includes(browserName), places);
+  });
+}
 
 test("INV-86 (e), PRT-AJ19 step 9: while keys go on, before the pause, the layer stays over the textarea's text", async ({ page }) => {
   test.setTimeout(60000);
@@ -1182,14 +1260,6 @@ test("INV-86 (e), PRT-AJ19 step 9: keys that take a line over CONFIG.codeEdit.sn
   expect(Math.abs(await driftAt(page, at, background))).toBeLessThanOrEqual(1);
 });
 
-test("INV-86 (e): a one-line JSON mostly of kana: its difference goes to the log (a known limit of WebKit, spec 5.19.12)", async ({ page, browserName }) => {
-  test.setTimeout(60000);
-  await page.goto("/");
-  const { drifts } = await driftsOf(page, ONE_LINE_MOSTLY_KANA);
-  console.log(`PRT-AJ19 ${browserName} mostly kana, layer minus textarea, px, at a place in the line: ${JSON.stringify(drifts)}`);
-  if (browserName === "chromium") for (const at of PLACES) expect(Math.abs(drifts[at]), `at ${at}`).toBeLessThanOrEqual(1);
-});
-
 for (const length of [2999, 3001]) {
   test(`INV-86 (e), PRT-AJ19 step 9: a line of ${length} characters, by CONFIG.codeEdit.snapLineChars: the end of the line stays over the textarea's text`, async ({ page }) => {
     await page.goto("/");
@@ -1203,16 +1273,50 @@ for (const length of [2999, 3001]) {
 }
 
 for (const zoom of [0.67, 1.1, 1.125, 1.25, 1.5, 2]) {
-  test(`INV-86 (e), PRT-AJ19 step 9: CSS zoom ${zoom}, which lays the page out in Chromium as its zoom does: the layer stays over the textarea's text in a one-line JSON of 30 KB`, async ({ page, browserName }) => {
-    test.fixme(browserName === "webkit", "a known limit of WebKit at a zoom (spec 5.19.12)");
+  test(`INV-130, INV-86 (e), PRT-AJ19 step 9: CSS zoom ${zoom}, which lays the page out in Chromium as its zoom does: the characters shown stand at the caret's places in a one-line JSON of 30 KB`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     await page.evaluate((zoom) => (document.documentElement.style.zoom = String(zoom)), zoom);
-    const { drifts } = await driftsOf(page, ONE_LINE, Math.floor(12 * Math.min(1, zoom)));
-    console.log(`PRT-AJ19 ${browserName} zoom ${zoom}, layer minus textarea, px, at a place in the line: ${JSON.stringify(drifts)}`);
-    for (const at of PLACES) expect(Math.abs(drifts[at]), `at ${at}`).toBeLessThanOrEqual(1);
+    const isOff = browserName === "webkit";
+    await expectCharactersAtCaret(page, browserName, `zoom ${zoom}`, ONE_LINE, isOff, PLACES, Math.floor(12 * Math.min(1, zoom)));
   });
 }
+
+test("INV-130 (3)(4)(5): colors go at the pause after a paste makes a long line stand off and come back when it is gone; the caret, the selection, the Undo and the view's place stay; one toast a file", async ({ page, browserName }) => {
+  test.skip(browserName !== "webkit", "the colors stand off in WebKit only");
+  test.setTimeout(60000);
+  await page.goto("/");
+  await drop(page, "min.json", JSON_TEXT);
+  await openEditor(page);
+  await installProbes(page);
+  await page.evaluate((text) => {
+    window.offToasts = 0;
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) if (node.textContent === text) window.offToasts++;
+    }).observe(document.getElementById("toastContainer"), { childList: true });
+  }, COLORS_OFF);
+  const standsOff = ONE_LINE_KANA;
+  const state = () => editor(page).evaluate((ta) => ({ value: ta.value, start: ta.selectionStart, end: ta.selectionEnd, focused: document.activeElement === ta }));
+  await editor(page).evaluate((ta) => ta.setSelectionRange(0, 0));
+  await editor(page).evaluate((ta, text) => document.execCommand("insertText", false, text), standsOff);
+  await expect.poll(() => probe(page, "isPlain")).toBe(true);
+  expect(await state()).toEqual({ value: standsOff + JSON_TEXT, start: standsOff.length, end: standsOff.length, focused: true });
+  await page.keyboard.type("1"); // Why: the first key brings the caret into view, so the place is read after it
+  await page.waitForTimeout(SETTLE_MS);
+  const left = await page.evaluate(() => document.querySelector("#preview").scrollLeft);
+  expect(left).toBeGreaterThan(1000);
+  await page.keyboard.type("2");
+  await page.waitForTimeout(SETTLE_MS);
+  expect(Math.abs((await page.evaluate(() => document.querySelector("#preview").scrollLeft)) - left), "the view's place sideways").toBeLessThan(40);
+  const k = await page.evaluate(() => (/Mac/.test(navigator.platform) ? "Meta" : "Control"));
+  for (let i = 0; i < 4 && (await state()).value !== JSON_TEXT; i++) await page.keyboard.press(`${k}+z`);
+  await expect.poll(() => probe(page, "isPlain")).toBe(false);
+  expect((await state()).value).toBe(JSON_TEXT);
+  await expectTextInPlace(page);
+  for (let i = 0; i < 2; i++) await page.keyboard.press(`${k}+Shift+z`);
+  await expect.poll(() => probe(page, "isPlain")).toBe(true);
+  expect(await page.evaluate(() => window.offToasts)).toBe(1);
+});
 
 test.describe("INV-86 (e), a touch screen (any-pointer: coarse): the body scrolls, not #preview", () => {
   test.use({ hasTouch: true, viewport: { width: 1194, height: 834 } });

@@ -3,9 +3,10 @@ import { escapeHtml, shortcutLetter } from "../utils.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
 import { textChange } from "./CodeEditHistory.ts";
 import { SEARCH_HIGHLIGHTS } from "./DocumentSearch.ts";
+import ColorStandOff from "./ColorStandOff.ts";
 import LongLineColors from "./LongLineColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
-import { blockCounts, charSpacingPx, hasLineOver, isChunkedLine } from "../longLineTokens.ts";
+import { blockCounts, isChunkedLine, linesOver } from "../longLineTokens.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
 
@@ -27,15 +28,10 @@ const COMPOSING_HIGHLIGHT = "grsmd-code-composing";
 const LANGUAGE_PREFIX = "language-";
 // Summary: When the textarea had to scroll itself, the editor shall add GROW_PX of room past the text.
 const GROW_PX = 64;
-// Why: A long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none), so the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too.
-const CHAR_SAMPLE_CLASS = "code-edit-char-sample";
-const CHAR_SAMPLE_EXACT_CHARS = 256;
-const CHAR_SAMPLE_SHORT_CHARS = 1024;
-const CHAR_SAMPLE_LONG_CHARS = 4096;
-// Why: This is the error limit because over it a long sample differs from a short one by more than rounding (1/64 px over 1,024 characters); under a zoom of 0.3 rounding passes it, and the spacing goes on in Chromium too, at no harm but its time.
-const CHAR_WIDTH_ERROR_PX = 5e-5;
-// Why: The width is taken under the step by this much, so a rounding up stays on the step; 30,000 characters add 0.3 px.
-const CHAR_WIDTH_MARGIN_PX = 1e-5;
+
+// Spec: INV-86 (2), INV-130.
+// Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line.
+export type PlainReason = "length" | "longLine";
 
 export interface CodeEditorHost {
   highlight: (text: string, language?: string | null) => string | null;
@@ -144,7 +140,7 @@ export default class CodeEditor {
   declare _history: CodeEditHistory | null;
   declare _unit: string;
   declare _lineCount: number;
-  declare _plain: boolean;
+  declare _plainReason: PlainReason | null;
   declare _typing: boolean;
   declare _hidden: boolean;
   declare _shown: string;
@@ -155,8 +151,10 @@ export default class CodeEditor {
   declare _extraLines: number;
   declare _before: number[] | null;
   declare _colors: LongLineColors | null;
-  declare _hasWidthError: boolean | null;
+  declare _standOff: ColorStandOff | null;
   declare _settleTimer: number;
+  declare _viewTimer: number;
+  declare _onViewChanged: () => void;
   declare _onBeforePrint: () => void;
   declare _onAfterPrint: () => void;
 
@@ -179,7 +177,7 @@ export default class CodeEditor {
     this._history = null;
     this._unit = CONFIG.codeEdit.defaultIndent;
     this._lineCount = 0; // Summary: The field shall hold the count of the lines the gutter shows, or 0 when not written yet.
-    this._plain = false;
+    this._plainReason = null; // Summary: The field shall hold why the text has no colors, or null while it is colored.
     this._typing = false; // Summary: The field shall be true when the text was edited since the layer was written whole, so its offsets wait for the pause.
     this._hidden = false; // Summary: The field shall be true when the layer could not follow an edit and is hidden until the pause (TYPING_CLASS).
     this._shown = ""; // Summary: The field shall hold the text the layer holds (colored), line by line.
@@ -190,8 +188,10 @@ export default class CodeEditor {
     this._extraLines = 0; // Summary: The field shall hold the count of the lines added since the layer was written.
     this._before = null; // Summary: The field shall hold the selection at the last beforeinput, where a typing step begins.
     this._colors = null; // Summary: The field shall be null when not editing, or when the browser has no CSS highlights (INV-86 (e)).
-    this._hasWidthError = null; // Summary: The field shall hold whether the browser's character widths add up with an error (INV-86 (e)), or null when not read yet.
+    this._standOff = null; // Summary: The field shall be null when not editing.
     this._settleTimer = 0;
+    this._viewTimer = 0;
+    this._onViewChanged = () => this._scheduleViewCheck();
     this._onBeforePrint = () => this._fillLayerForPrint();
     this._onAfterPrint = () => this._restoreLayerAfterPrint();
   }
@@ -213,12 +213,17 @@ export default class CodeEditor {
   }
 
   /**
-   * Spec: INV-86 (2).
-   * Summary: The property shall be true while editing a text the start or the last pause found over CONFIG.codeEdit.highlightMaxChars (no colors).
+   * Spec: INV-86 (2), INV-130.
+   * Summary: The property shall hold why the start, the last pause or the last change of the window showed the text with no colors, or null while it is colored or not edited.
    * @purity semi-pure-mutable
    */
+  get plainReason(): PlainReason | null {
+    return this._root === null ? null : this._plainReason;
+  }
+
+  /** @purity semi-pure-mutable */
   get isPlain(): boolean {
-    return this._root !== null && this._plain;
+    return this.plainReason !== null;
   }
 
   /**
@@ -233,6 +238,7 @@ export default class CodeEditor {
     this._unit = inferIndentUnit(text, CONFIG.codeEdit.defaultIndent);
     this._build();
     this._colors = LongLineColors.isSupported() ? new LongLineColors(this._code as HTMLElement) : null;
+    this._standOff = new ColorStandOff(this._stack as HTMLDivElement);
     const input = this._input as HTMLTextAreaElement;
     input.value = text;
     this._lineCount = 0;
@@ -248,6 +254,7 @@ export default class CodeEditor {
     input.focus({ preventScroll: true });
     window.addEventListener("beforeprint", this._onBeforePrint);
     window.addEventListener("afterprint", this._onAfterPrint);
+    window.addEventListener("resize", this._onViewChanged);
   }
 
   /**
@@ -259,16 +266,19 @@ export default class CodeEditor {
     const text = (this._input as HTMLTextAreaElement).value;
     clearTimeout(this._settleTimer);
     this._settleTimer = 0;
+    clearTimeout(this._viewTimer);
+    this._viewTimer = 0;
     this._composing = null;
     this._markComposition();
     this._colors?.stop();
     this._colors = null;
-    this._hasWidthError = null;
+    this._standOff = null;
     (this._history as CodeEditHistory).noteCaretMove(); // Summary: The typing step shall end with the selection now.
     (this._history as CodeEditHistory).readSelectionWith(null);
     (this._history as CodeEditHistory).settle();
     window.removeEventListener("beforeprint", this._onBeforePrint);
     window.removeEventListener("afterprint", this._onAfterPrint);
+    window.removeEventListener("resize", this._onViewChanged);
     this._root.remove();
     this._root = null;
     this._gutter = null;
@@ -392,7 +402,7 @@ export default class CodeEditor {
    * @purity semi-pure-mutable
    */
   rangeOf(start: number, end: number): Range | null {
-    if (!this._root || this._plain || this._typing) return null;
+    if (!this._root || this._plainReason !== null || this._typing) return null;
     return rangeIn(this._code as HTMLElement, start, end);
   }
 
@@ -490,7 +500,7 @@ export default class CodeEditor {
    * @purity semi-pure-mutable
    */
   _canFollow(text: string): boolean {
-    return !this._plain && !this._hidden && text.length <= CONFIG.codeEdit.highlightMaxChars;
+    return this._plainReason === null && !this._hidden && text.length <= CONFIG.codeEdit.highlightMaxChars;
   }
 
   /**
@@ -739,7 +749,7 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _onCompositionStart() {
-    if (this._plain || this._hidden) return;
+    if (this._plainReason !== null || this._hidden) return;
     const start = (this._input as HTMLTextAreaElement).selectionStart;
     this._composing = { start, end: start };
   }
@@ -761,7 +771,7 @@ export default class CodeEditor {
     const highlights = globalThis.CSS?.highlights;
     if (!highlights || typeof Highlight !== "function") return;
     const composing = this._composing;
-    const shown = composing && composing.end > composing.start && this._root && !this._plain && !this._hidden;
+    const shown = composing && composing.end > composing.start && this._root && this._plainReason === null && !this._hidden;
     const range = shown ? this._lineRange(composing.start, composing.end) : null;
     if (range) highlights.set(COMPOSING_HIGHLIGHT, new Highlight(range));
     else highlights.delete(COMPOSING_HIGHLIGHT);
@@ -987,16 +997,45 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall do the work kept off the keys (the pause, and the start): plain or colored by the text's length, the gutter when the number of lines changed, and the room made while typing taken back.
+   * Spec: INV-130 (4).
+   * Why: A zoom and a new window size come as many resize events, and neither is a key, so one check waits for the last of them.
+   * @purity non-pure
+   */
+  _scheduleViewCheck() {
+    clearTimeout(this._viewTimer);
+    /** @purity non-pure */
+    this._viewTimer = setTimeout(() => {
+      this._viewTimer = 0;
+      (this._standOff as ColorStandOff).viewChanged();
+      if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
+      if (this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) return;
+      this._settleNow();
+      this._host.onTextSettled();
+    }, CONFIG.codeEdit.highlightPauseMs);
+  }
+
+  /**
+   * Spec: INV-86 (2), INV-130.
+   * Why: A text with no highlight.js language has no colors to stand off, so it is not told plain.
+   * @purity non-pure
+   */
+  _readPlainReason(text: string): PlainReason | null {
+    if (text.length > CONFIG.codeEdit.highlightMaxChars) return "length";
+    if (linesOver(text, CONFIG.codeEdit.snapLineChars).length > 0 && this._host.highlight("") === null) return null;
+    this._keepLongLineInPlace(text);
+    return (this._standOff as ColorStandOff).standsOff(text) ? "longLine" : null;
+  }
+
+  /**
+   * Summary: The method shall do the work kept off the keys (the pause, and the start): plain or colored by _readPlainReason, the gutter when the number of lines changed, and the room made while typing taken back.
    * @purity non-pure
    */
   _writeLayer(text: string) {
-    const plain = text.length > CONFIG.codeEdit.highlightMaxChars;
+    const reason = this._readPlainReason(text);
+    const plain = reason !== null;
     const style = (this._stack as HTMLDivElement).style;
-    if (plain !== this._plain || this._lineCount === 0) {
-      this._plain = plain;
-      (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
-    }
+    this._plainReason = reason;
+    (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
     const count = lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
       this._lineCount = count;
@@ -1007,18 +1046,18 @@ export default class CodeEditor {
     style.minHeight = "";
     this._extraLines = 0;
     if (plain) {
-      (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
+      // Why: The spacing stays in a long line (_readPlainReason set it), so no character jumps when the colors go or come back.
+      if (reason === "length") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
+      if (style.minWidth === "") style.minWidth = `${(this._input as HTMLTextAreaElement).scrollWidth}px`; // Why: before the layer is empty, or the view would lose its place sideways.
       this._colors?.clear();
       (this._code as HTMLElement).textContent = "";
       this._shown = "";
       this._lines = [];
       this._carried = [];
       this._blocks = [];
-      if (style.minWidth === "") style.minWidth = `${(this._input as HTMLTextAreaElement).scrollWidth}px`;
     } else {
       const size = CONFIG.codeEdit.layerBlockLines;
       const html = this._host.highlight(text);
-      if (html !== null) this._keepLongLineInPlace(text);
       const { lines: colored, carried } = splitHighlightedLines(html ?? escapeHtml(text));
       const lines = colored.map((line) => this._makeLayerLine(line));
       const counts = blockCounts(lines, size);
@@ -1045,30 +1084,8 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _keepLongLineInPlace(text: string) {
-    if (this._hasWidthError === false || !hasLineOver(text, CONFIG.codeEdit.snapLineChars)) return;
-    if (this._hasWidthError === null) {
-      const shortWidthPx = this._readCharWidthPx(CHAR_SAMPLE_SHORT_CHARS);
-      if (!(shortWidthPx > 0)) return;
-      this._hasWidthError = Math.abs(this._readCharWidthPx(CHAR_SAMPLE_LONG_CHARS) - shortWidthPx) > CHAR_WIDTH_ERROR_PX;
-      if (!this._hasWidthError) return;
-    }
-    const spacingPx = charSpacingPx(this._readCharWidthPx(CHAR_SAMPLE_EXACT_CHARS), CONFIG.codeEdit.charWidthStepPx, CHAR_WIDTH_MARGIN_PX);
-    (this._root as HTMLDivElement).style.setProperty("--code-edit-spacing", `${spacingPx}px`);
-  }
-
-  /**
-   * @purity non-pure
-   * @param length - the sample's characters
-   * @returns the width in px, 0 when unknown
-   */
-  _readCharWidthPx(length: number): number {
-    const sample = document.createElement("span");
-    sample.className = CHAR_SAMPLE_CLASS;
-    sample.textContent = "0".repeat(length);
-    (this._stack as HTMLDivElement).append(sample);
-    const width = sample.getBoundingClientRect().width / length;
-    sample.remove();
-    return width;
+    const spacingPx = (this._standOff as ColorStandOff).spacingPx(text);
+    if (spacingPx !== null) (this._root as HTMLDivElement).style.setProperty("--code-edit-spacing", `${spacingPx}px`);
   }
 
   /**
@@ -1084,7 +1101,7 @@ export default class CodeEditor {
       this._settleNow();
       this._host.onTextSettled();
     }
-    if (this._plain) (this._code as HTMLElement).textContent = (this._input as HTMLTextAreaElement).value + "\n";
+    if (this._plainReason !== null) (this._code as HTMLElement).textContent = (this._input as HTMLTextAreaElement).value + "\n";
     this._colors?.colorAll();
   }
 
@@ -1093,7 +1110,7 @@ export default class CodeEditor {
    */
   _restoreLayerAfterPrint() {
     if (!this._root) return;
-    if (this._plain) (this._code as HTMLElement).textContent = "";
+    if (this._plainReason !== null) (this._code as HTMLElement).textContent = "";
     this._colors?.colorNearScreen();
   }
 

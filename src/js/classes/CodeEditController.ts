@@ -440,15 +440,17 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: INV-86 (2).
+   * Spec: INV-86 (2), INV-130 (5).
    * Summary: When the editor first shows the document with no colors (at the start of edit mode or at a pause), the method shall show one toast for the document.
-   * Why: the owner read the white text after a fold as a lost color (JGQA B1 = a); the toast tells the cause, the length.
+   * Why: the owner read the white text after a fold as a lost color (JGQA B1 = a); the toast tells the cause.
    * @purity non-pure
    */
   _tellPlain() {
-    if (this._toldPlain || !this._editor?.isPlain) return;
+    const reason = this._editor?.plainReason ?? null;
+    if (this._toldPlain || reason === null) return;
     this._toldPlain = true;
-    this._host.toast(CONFIG.messages.codeEdit.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
+    const { colorsOff, colorsOffLongLine } = CONFIG.messages.codeEdit;
+    this._host.toast(reason === "longLine" ? colorsOffLongLine : colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
   }
 
   // Section: opening (INV-89)
