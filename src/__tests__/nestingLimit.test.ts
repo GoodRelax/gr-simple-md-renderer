@@ -19,16 +19,18 @@ import { resolve } from "node:path";
 import { Marked, Tokenizer } from "marked";
 import markedKatex from "marked-katex-extension";
 import DOMPurify from "dompurify";
+import katex from "katex";
 import { CONFIG } from "../js/config.ts";
 import { nestingLimit } from "../js/nestingLimit.ts";
+import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { listFixtures, loadFixtureLf, loadSampleLf } from "./helpers/samples.ts";
 import type { TokensList } from "marked";
-import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 
@@ -193,7 +195,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
     expect(main).toContain("marked.use(nestingLimit(CONFIG.nesting));");
     expect(main.match(/new MarkdownRenderer\(\s*elements\.preview,\s*marked,/)).not.toBeNull();
-    expect(CONFIG.nesting).toEqual({ maxLevels: 200, maxRereadChars: 10_000_000, maxRereadTimes: 16 });
+    expect(CONFIG.nesting).toEqual({ maxLevels: 200, maxRereadChars: 10_000_000, maxRereadTimes: 16, maxShortRereadTimes: 500 });
   });
 });
 
@@ -225,7 +227,7 @@ describe("AT-NST quotes whose depth falls line by line (INV-123)", () => {
   });
 
   it("AT-NST-11 the count starts again at each outermost block, so a block alone gives the tokens it has in the document", () => {
-    const limits = { maxLevels: MAX, maxRereadChars: 2000, maxRereadTimes: 0 };
+    const limits = { maxLevels: MAX, maxRereadChars: 2000, maxRereadTimes: 0, maxShortRereadTimes: Infinity };
     const marked = makeMarked(limits);
     const [a, b] = [fallingQuote(8), fallingQuote(6)];
     const plain = (tokens: TokensList) => JSON.stringify([...tokens].filter((t) => t.type === "blockquote"));
@@ -234,6 +236,67 @@ describe("AT-NST quotes whose depth falls line by line (INV-123)", () => {
     expect(JSON.stringify([whole[0]])).toBe(plain(marked.lexer(a)));
     expect(JSON.stringify([whole[1]])).toBe(plain(marked.lexer(b)));
     expect(JSON.stringify([whole[0]])).not.toBe(plain(makeMarked(null).lexer(a))); // Why: This shows that the small bound was passed.
+  });
+
+  it("AT-NST-16 thirty short quotes of 30 falling levels in one document are read a bounded number of times in all, with every line kept", () => {
+    countQuotes(600_000); // Why: With the fixed sum alone, each of the thirty took about 200,000 readings.
+    const text = Array.from({ length: 30 }, () => fallingQuote(30)).join("\n\n");
+    const tokens = makeMarked().lexer(text);
+    expect(tokens.map((t) => t.raw).join("")).toBe(text);
+    expect(tokens.filter((t) => t.type === "blockquote")).toHaveLength(30);
+  });
+
+  it.each([[1], [20]])("AT-NST-17 a quote of eleven falling levels with %i lines each is under the bound: the tokens are marked's own", (linesEach) => {
+    const text = fallingQuote(11, linesEach, "The quick brown fox jumps over the lazy dog and runs away from here.");
+    expect(JSON.stringify(makeMarked().lexer(text))).toBe(JSON.stringify(makeMarked(null).lexer(text)));
+  });
+});
+
+describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
+  const DEEP_TEX = "{".repeat(50000) + "x" + "}".repeat(50000);
+
+  it.each([
+    ["in a line of text", `before $${DEEP_TEX}$ behind`, "before", "behind"],
+    ["as a block", `$$\n${DEEP_TEX}\n$$`, "", ""],
+    ["in a list", `- one\n- before $${DEEP_TEX}$ behind`, "one", "behind"],
+    ["in a table", `| a | b |\n| - | - |\n| one | $${DEEP_TEX}$ |`, "one", ""],
+  ])("AT-NST-15 a formula of 50,000 nested braces %s shows its source as a wrong formula does; the text around it and the next paragraph are drawn", (_name, raw, first, last) => {
+    const marked = new Marked();
+    const math = lazyMath(markedKatex, KATEX_OPTIONS, katex);
+    marked.use(math.extension);
+    marked.use(nestingLimit(CONFIG.nesting));
+    const preview = document.createElement("div");
+    const renderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
+    const body = `${raw}\n\nafter *it* $y$\n`;
+    const model = MarkdownBlockModel.fromBody(body, (text) => renderer.lex(text));
+    renderer.renderBlocks(model);
+    expect(model.isWholeDocument).toBe(false);
+    expect(model.toBody()).toBe(body);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(preview.querySelector(".katex-error")?.textContent).toBe(DEEP_TEX);
+    expect(preview.textContent).toContain(first);
+    expect(preview.textContent).toContain(last);
+    expect(preview.querySelector(".md-block:last-child em")?.textContent).toBe("it");
+    expect(preview.querySelector(".md-block:last-child .katex")).not.toBeNull();
+  }, SLOW_MS);
+
+  it("AT-NST-18 a formula on which KaTeX throws has the tag, class, color and source of KaTeX's own wrong formula", () => {
+    const draw = (library: { renderToString: (tex: string) => string }) => {
+      const marked = new Marked();
+      marked.use(lazyMath(markedKatex, KATEX_OPTIONS, library).extension);
+      const box = document.createElement("div");
+      box.innerHTML = marked.parse("$a<b}$") as string;
+      return box.querySelector(".katex-error") as HTMLElement;
+    };
+    const own = draw(katex);
+    const failed = draw({
+      renderToString: () => {
+        throw new RangeError("Maximum call stack size exceeded");
+      },
+    });
+    const look = (el: HTMLElement) => [el.tagName, el.className, el.style.color, el.textContent];
+    expect(look(failed)).toEqual(look(own));
+    expect(failed.title).toBe("RangeError: Maximum call stack size exceeded");
   });
 });
 

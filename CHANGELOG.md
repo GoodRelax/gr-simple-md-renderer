@@ -128,6 +128,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   thread, could freeze the page from about 20 levels on. It now shows
   within about a second; past a limit its inner quote marks are shown as
   plain text. Quotes of usual depth look the same as before.
+- A formula with thousands of nested braces no longer turns its whole
+  paragraph, list or table into an error. Only the formula shows its
+  source in red, as a wrong formula does.
 
 ### Changed
 

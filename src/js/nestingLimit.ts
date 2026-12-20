@@ -4,7 +4,7 @@
 import { Tokenizer } from "marked";
 import type { MarkedExtension } from "marked";
 
-export type NestingLimits = { maxLevels: number; maxRereadChars: number; maxRereadTimes: number };
+export type NestingLimits = { maxLevels: number; maxRereadChars: number; maxRereadTimes: number; maxShortRereadTimes: number };
 
 // Why: A second reading of a very short text costs about as much as one of this many characters, so it counts as at least that many.
 const MIN_REREAD_CHARS = 200;
@@ -29,17 +29,23 @@ function quickRuleLine(rule: RegExp): RegExp {
 
 /**
  * Spec: INV-122, INV-123.
- * Summary: The function shall return the marked extension that leaves a mark deeper than maxLevels, and every further nested quote or list of a block whose second readings passed maxRereadChars, as text.
+ * Summary: The function shall return the marked extension that leaves a mark deeper than maxLevels, and every further nested quote or list of a block whose second readings passed their limit, as text.
  * Why: When a line without its quote mark goes on an inner quote or list, marked reads that inner part a second time, at every level again, so the readings double with each level (about 1.6 s for 20 short lines); the sum of those second readings is counted for each outermost block, so that a block read alone gives the same tokens as in its document.
+ * Why: The limit is the smaller of a fixed sum and a multiple of the block's own length, so many short quotes together cost no more than the length of the document allows; one sum for the whole document would make the HTML of a block depend on the blocks before it, which the HTML cache and the partial renders rule out.
  * Why: The second readings come from marked's own quote code, which needs their token, so they are never refused; only the marks inside them are.
  * @purity pure
  */
-export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes }: NestingLimits): MarkedExtension {
+export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes }: NestingLimits): MarkedExtension {
   let blockLevel = 0;
   let inlineLevel = 0;
   let rereadChars = 0;
   let longestReread = 0;
   let lexerSrc: string | null = null; // Summary: The variable shall hold the text the lexer asks about now, so a call with another text is a second reading.
+
+  /** @purity semi-pure-mutable */
+  const isRereadSpent = () =>
+    rereadChars >
+    Math.min(maxRereadChars + maxRereadTimes * longestReread, maxShortRereadTimes * Math.max(longestReread, MIN_REREAD_CHARS));
 
   /** @purity non-pure */
   const container = <T>(src: string, read: () => T): T | undefined => {
@@ -49,7 +55,7 @@ export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes }: Nest
     } else if (blockLevel === 0) {
       rereadChars = 0;
       longestReread = 0;
-    } else if (blockLevel >= maxLevels || rereadChars > maxRereadChars + maxRereadTimes * longestReread) {
+    } else if (blockLevel >= maxLevels || isRereadSpent()) {
       return undefined;
     }
     blockLevel++;

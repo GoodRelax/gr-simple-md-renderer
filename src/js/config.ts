@@ -69,6 +69,8 @@ export const CONFIG = {
     // Why: marked reads an inner quote a second time when a line without its mark goes on it; at about 14 ns a character (Node, 2026-12-20) this many take about 0.2 s, and a mail of eight quote levels with 200 lines each needs 8.6 million.
     maxRereadChars: 10_000_000,
     maxRereadTimes: 16, // Summary: The value shall be how many times the length of the block's longest second reading is allowed on top, for a very long quote.
+    // Why: Quotes of ten levels that fall line by line need about 240 times their longest second reading and of twelve about 790 (2026-12-20), and each level doubles it; so eleven levels stay as marked reads them, and many short quotes cannot add up.
+    maxShortRereadTimes: 500,
   },
   plantuml: {
     imageLoadTimeout: 5000,
