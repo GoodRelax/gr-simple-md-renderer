@@ -1804,22 +1804,22 @@ export default class BlockEditController {
    * Spec: INV-40.
    * Summary: The method shall put the view back where it was before the input and from there scroll the least that shows the caret's line, none when the line is in view.
    * Why: WebKit can move the view far off at an insert, even past the caret (the iPad, beta2: to the start of the block, and back at the next key), and Chromium's scroll anchoring moves it a line at a hard break.
-   * Why: A browser can leave the view where it is at an Enter on the last line shown of a long paragraph, so the caret's line is looked for when the editor's height changed too.
-   * Why: A caret too far into a wrapping text to be measured keeps the browser's move, except for a view pulled back to the end, because measuring it costs a layout; layout happens only after a move or a changed height.
+   * Why: A browser can leave the view where it is at an Enter on the last line shown of a long paragraph, so the caret's line is looked for too after an input that can put the caret on another line (_fitHeight).
+   * Why: A caret too far into a wrapping text to be measured keeps the browser's move, except for a view pulled back to the end, because measuring it costs a layout; layout happens only after a move or such an input.
    * @purity non-pure
    * @param before - the view's position before the input
    * @param now - its position after it,
    *   whether the browser pulled it back to its end while the editor was
-   *   short (both read in the layout of the measure), whether the
-   *   editor's height changed, and whether it was made short to be measured
+   *   short (both read in the layout of the measure), and whether the
+   *   input can have put the caret on another line
    */
-  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean; resized: boolean; shortened: boolean }) {
-    if (Math.abs(now.at - before) < 1 && !now.resized && !now.shortened) return;
+  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean; caretLineMoved: boolean }) {
+    if (Math.abs(now.at - before) < 1 && !now.caretLineMoved) return;
     const { textarea } = this._editor as OpenEditor;
     // Why: The view is read again with the new height, in the layout the caret's line is read in: when an editor made short to be measured grows again, Chromium's scroll anchoring can move the view by that height.
     const at = this.scrollMemento.save();
     const moved = at - before;
-    if (Math.abs(moved) < 1 && !(now.resized && this._reachesOutOfView(textarea))) return;
+    if (Math.abs(moved) < 1 && !(now.caretLineMoved && this._reachesOutOfView(textarea))) return;
     const lineTop = BlockCaretMap.caretLineTopIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
     if (lineTop === null) {
       // Why: When the caret's line cannot be measured, only a view pulled back to the end is put back (ESF-1, ESF-8) and another move is the browser's.
@@ -1893,10 +1893,10 @@ export default class BlockEditController {
    *   the view is then read too
    * @returns the view's position,
    *   whether it was pulled back to its end from before (both read in the layout
-   *   of the measure, before the new height), whether the height changed and
-   *   whether the editor was made short to be measured, or null when not asked
+   *   of the measure, before the new height) and whether the input can have put
+   *   the caret on another line, or null when not asked
    */
-  _fitHeight(before: number | null = null): { at: number; pulled: boolean; resized: boolean; shortened: boolean } | null {
+  _fitHeight(before: number | null = null): { at: number; pulled: boolean; caretLineMoved: boolean } | null {
     const editor = this._editor as OpenEditor;
     const { textarea } = editor;
     const oldHeight = textarea.style.height;
@@ -1918,7 +1918,9 @@ export default class BlockEditController {
     let view = null;
     if (before !== null) {
       const at = this.scrollMemento.save();
-      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before), resized: `${height}px` !== oldHeight, shortened };
+      // Why: An Enter where a line wraps and a deletion can move the caret a line with the height unchanged; a typed letter has none of the three, so it is not measured (G10).
+      const caretLineMoved = `${height}px` !== oldHeight || shortened || text[textarea.selectionEnd - 1] === "\n";
+      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before), caretLineMoved };
     }
     textarea.style.height = `${height}px`;
     return view;

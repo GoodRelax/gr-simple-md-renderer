@@ -388,6 +388,32 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(grownByInput(ta, { lineTop: null, editorTop: 585, shown: [0, 600] }).restore).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an Enter where the line wraps", "\n", 585, 145],
+    ["a deletion that takes the caret a line up", null, -40, 100],
+  ])("AT-BEC-TS-23 the height stays and the view did not move, but %s put the caret's line out of view: the least that shows it", async (_name, typed, editorTop, wanted) => {
+    s = await setupEdit(DOC);
+    const { ta } = open(isType("paragraph"));
+    Object.defineProperty(ta, "scrollHeight", { configurable: true, get: () => 60 });
+    typeAtCaret(ta, "x");
+    vi.spyOn(BlockCaretMap, "caretLineTopIn").mockReturnValue(20);
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
+    ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + 60 }) as DOMRect;
+    vi.spyOn(s.scrollMemento, "save").mockReturnValue(120);
+    s.preview.dispatchEvent(new Event("scroll"));
+    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(0);
+    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(600);
+    const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
+    if (typed === null) {
+      ta.setRangeText("", ta.selectionStart - 1, ta.selectionStart, "end");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    } else typeAtCaret(ta, typed);
+    expect(ta.style.height).toBe("60px");
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(restore).toHaveBeenCalledWith(wanted);
+  });
+
   it("AT-BEC-TS-22 a deletion: the view is read again with the new height, as growing again can move it (Chromium's scroll anchoring); the caret's line is in view where it was: it goes back there", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
