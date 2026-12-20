@@ -115,7 +115,8 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 ### Known limitations
 
-- Code editor in Safari (WebKit): far along a very long line with full-width characters (Japanese, for example), the colored text stands off the characters: 8 px at character 29,000 when a tenth of the line is full-width, 78.5 px when most of it is. What you type and save is right. To avoid it, break the long line.
+- Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
+- Code editor in Firefox: text over 48 KB has no colors, and far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %) the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
 - Spell check: correct words that are not in the dictionary (names and technical words, such as Firefox or gzip) are listed too; press Ignore. Words of 3 letters or fewer are not checked, so a short typo such as "teh" is not found. Japanese and grammar are not checked.
 
 ---
@@ -327,7 +328,8 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 
 ### 既知の制限
 
-- Safari (WebKit) のコードの編集: 全角の字（日本語など）を含むとても長い行の先のほうで、色の付いた字が字からずれます。字の位置 29,000 で、全角が 1 割の行は 8 px、ほとんど全角の行は 78.5 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
+- コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
+- Firefox のコードの編集: 48 KB を超える文字には色が付かず、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
 - スペルチェック: 辞書に無い正しい語（名前や専門の語。Firefox、gzip など）も一覧に出ます。Ignore で消します。3 字以下の語は調べないので、「teh」のような短い誤字は出ません。日本語と文法は調べません。
 
 ---

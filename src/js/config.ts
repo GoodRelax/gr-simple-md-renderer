@@ -190,6 +190,8 @@ export const CONFIG = {
       // Spec: INV-86 (2).
       // Summary: kb shall be CONFIG.codeEdit.highlightMaxChars / 1024.
       colorsOff: (kb: number) => `Colors are off while editing text over ${kb} KB.`,
+      // Spec: INV-130 (5).
+      colorsOffLongLine: "Colors are off while editing text with a very long line.",
       fileType: (ext: string) => `${ext} file`, // Why: The save dialog names the file type (NE-8), so the label is built from the extension.
       savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // Why: The owner ruled so (NE-30).
       editorLabel: "Code editor", // Spec: INV-85.
@@ -370,6 +372,14 @@ export const CONFIG = {
     // Why: charWidthStepPx is exact in 32-bit floats up to 1,048,576 px, so the sum loses nothing
     snapLineChars: 3000,
     charWidthStepPx: 1 / 16,
+    // Spec: INV-130, 5.19.12.
+    // Summary: The colors shall go when a character shown stands off the caret by more than this share of a half-width character.
+    // Why: A smaller gap is hardly seen, and colors that go while editing disturb more.
+    standOffLimitChars: 0.5,
+    // Summary: The colors shall come back at this share of the limit or less.
+    // Why: A key at the limit does not turn them on and off; the gap is read in whole px, so a share near 1 would leave no px between the two limits.
+    standOffReturnShare: 0.5,
+    standOffPlaces: 4, // Why: Each place lays out the line up to it once more, and 4 find every gap measured (spec 5.19.12).
     // Spec: INV-86 (a), 5.19.12.
     // Why: WebKit takes time growing with the siblings to change one element (about 9 ms among 16,000), so the layer holds blocks, not one element a line.
     layerBlockLines: 64,

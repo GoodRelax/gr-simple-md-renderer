@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
+import ColorStandOff from "../js/classes/ColorStandOff.ts";
 import { CONFIG } from "../js/config.ts";
 import { encodeText } from "../js/textEncoding.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
@@ -467,7 +468,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   let clock: number;
 
   /** The controller with a real CodeEditor in a preview, and the edit host calls. */
-  function withEditor() {
+  function withEditor(highlight: () => string | null = () => null) {
     preview = document.createElement("div");
     document.body.append(preview);
     clock = 0;
@@ -478,7 +479,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       codeTextSettled: vi.fn(),
     });
     const createEditor = vi.fn((editorHost) => new CodeEditor(preview, editorHost));
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], { createEditor, highlight: () => null, now: () => clock });
+    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], { createEditor, highlight, now: () => clock });
     return createEditor;
   }
 
@@ -610,6 +611,36 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     await ctrl.saveAs();
     expect((ctrl.editor as CodeEditor).isPlain).toBe(true);
     expect(host.toast.mock.calls.filter(([message]) => message === colorsOff)).toHaveLength(1);
+  });
+
+  it("AT-CEC-64 (INV-130 (5), JGQA KD2 = a) a long line whose colors stand off: its own toast, once a document, whichever reason comes first; a Reload tells again", async () => {
+    const standsOff = vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    const text = utf8("a = 1\n");
+    withEditor(() => "<span>a</span>");
+    await open(text);
+    ctrl.toggleEdit();
+    expect(host.toast.mock.calls).toEqual([["Colors are off while editing text with a very long line."]]);
+    ctrl.toggleEdit();
+    ctrl.toggleEdit();
+    vi.useFakeTimers();
+    try {
+      type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+      vi.advanceTimersByTime(CONFIG.codeEdit.highlightPauseMs);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((ctrl.editor as CodeEditor).plainReason).toBe("length");
+    expect(host.toast).toHaveBeenCalledTimes(1);
+    ctrl.toggleEdit();
+    const reload = ctrl.reloadReader();
+    await reload.readText(file(text, "a.py"));
+    reload.commit();
+    ctrl.toggleEdit();
+    expect(host.toast).toHaveBeenCalledTimes(2);
+    standsOff.mockReturnValue(false);
+    await open(text);
+    ctrl.toggleEdit();
+    expect(host.toast).toHaveBeenCalledTimes(2);
   });
 
   it("AT-CEC-27 without an editor factory (or a document), toggleEdit does nothing", async () => {

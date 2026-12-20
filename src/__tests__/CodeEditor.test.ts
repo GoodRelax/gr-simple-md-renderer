@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditor from "../js/classes/CodeEditor.ts";
+import ColorStandOff from "../js/classes/ColorStandOff.ts";
 import { charSpacingPx } from "../js/longLineTokens.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import { SEARCH_HIGHLIGHTS } from "../js/classes/DocumentSearch.ts";
@@ -1013,6 +1014,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     beforeEach(() => {
       sampled = [];
       error = 4e-4;
+      vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(false); // Why: only the spacing is read here; AT-CSO reads the decision
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         if (!this.classList.contains("code-edit-char-sample")) return { top: 0, left: 0, width: 0, height: 0 } as DOMRect;
         const length = this.textContent.length;
@@ -1106,6 +1108,130 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       editor.stop();
       editor.start(long, history);
       expect(sampled.slice(4)).toEqual([1024, 4096, 256]);
+    });
+  });
+
+  describe("AT-CED-58 (INV-130, JGQA KD2 = a) a text whose colors stand off the characters: no colors while it does", () => {
+    const long = "y".repeat(CONFIG.codeEdit.snapLineChars * 2);
+    let isOff: boolean;
+    let asked: string[];
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      isOff = true;
+      asked = [];
+      vi.spyOn(ColorStandOff.prototype, "standsOff").mockImplementation((text) => {
+        asked.push(text);
+        return isOff && text.length > CONFIG.codeEdit.snapLineChars;
+      });
+    });
+    const plain = () => body().classList.contains("code-edit-plain");
+    const pause = () => vi.advanceTimersByTime(PAUSE);
+
+    it("(a) from the start: the textarea's text shows, the layer is empty, and the reason is told apart from the length", () => {
+      start(long);
+      expect([plain(), layer().textContent, editor.isPlain, editor.plainReason]).toEqual([true, "", true, "longLine"]);
+      editor.stop();
+      expect(editor.plainReason).toBeNull();
+      start("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+      expect(editor.plainReason).toBe("length");
+      editor.stop();
+      start("short");
+      expect([plain(), editor.plainReason]).toEqual([false, null]);
+    });
+
+    it("(b) it follows the pause after an edit, a paste and an operation (a fold), both ways; no key asks", () => {
+      start("short");
+      asked = [];
+      type(`short${long}`);
+      expect([asked, plain()]).toEqual([[], false]);
+      pause();
+      expect([asked.length, plain()]).toEqual([1, true]);
+      type("short");
+      expect([asked.length, plain()]).toEqual([1, true]);
+      pause();
+      expect([plain(), layer().innerHTML]).toEqual([false, coloredLines("short")]);
+      editor.setText(long, 0, 0);
+      pause();
+      expect(plain()).toBe(true);
+      editor.undo();
+      pause();
+      expect([plain(), input().value]).toEqual([false, "short"]);
+    });
+
+    it("(c) it follows a zoom or a new window size: one check after the last resize, the host told only when the answer changed", () => {
+      isOff = false;
+      start(long);
+      expect(plain()).toBe(false);
+      isOff = true;
+      asked = [];
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new Event("resize"));
+      expect(asked).toEqual([]);
+      pause();
+      expect([plain(), host.onTextSettled.mock.calls.length]).toEqual([true, 1]);
+      window.dispatchEvent(new Event("resize"));
+      pause();
+      expect(host.onTextSettled).toHaveBeenCalledTimes(1);
+      isOff = false;
+      window.dispatchEvent(new Event("resize"));
+      pause();
+      expect([plain(), host.onTextSettled.mock.calls.length]).toEqual([false, 2]);
+    });
+
+    it("(d) stop drops the check that waits", () => {
+      start(long);
+      asked = [];
+      window.dispatchEvent(new Event("resize"));
+      editor.stop();
+      pause();
+      window.dispatchEvent(new Event("resize"));
+      pause();
+      expect(asked).toEqual([]);
+    });
+
+    it("(e) it follows the language (Save as): a text with no colors is not told plain", () => {
+      host.highlight.mockReturnValue(null);
+      start(long);
+      expect(editor.plainReason).toBeNull();
+      host.highlight.mockImplementation(colored);
+      editor.recolor();
+      expect(editor.plainReason).toBe("longLine");
+      host.highlight.mockReturnValue(null);
+      editor.recolor();
+      expect(editor.plainReason).toBeNull();
+    });
+
+    it("(f) the caret, the selection and the Undo history stay when the colors go and come", () => {
+      start("short");
+      editor.setText(`short${long}`, 3, 4);
+      pause();
+      expect([plain(), input().selectionStart, input().selectionEnd, editor.canUndo()]).toEqual([true, 3, 4, true]);
+      editor.undo();
+      pause();
+      expect([plain(), input().value, input().selectionStart, editor.canRedo()]).toEqual([false, "short", 0, true]);
+      expect((editor.rangeOf(0, 5) as Range).toString()).toBe("short");
+    });
+
+    it("(g) the room sideways is made before the layer is empty, so the view keeps its place", () => {
+      isOff = false;
+      start(long);
+      const seen: number[] = [];
+      vi.spyOn(input(), "scrollWidth", "get").mockImplementation(() => {
+        seen.push((layer().textContent as string).length);
+        return 70000;
+      });
+      isOff = true;
+      type(`${long}y`);
+      pause();
+      expect(seen).toEqual([long.length + 2]);
+      expect((input().parentElement as HTMLElement).style.minWidth).toBe("70000px");
+    });
+
+    it("(h) the letter spacing of a long line stays while the colors are off, so no character jumps", () => {
+      vi.spyOn(ColorStandOff.prototype, "spacingPx").mockReturnValue(0.04);
+      start(long);
+      expect(body().style.getPropertyValue("--code-edit-spacing")).toBe("0.04px");
     });
   });
 
