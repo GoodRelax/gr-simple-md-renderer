@@ -1360,7 +1360,7 @@ for (const [label, text, places] of [
   ["100 KB in one line with kana", FAR_PLACES.reduce((line, at, index) => `${line.slice(0, at)}${FIND(index)}${line.slice(at + 5)}`, ONE_LINE_KANA.repeat(4).slice(0, 100000)), FAR_PLACES],
   ["30,000 lines", MANY_LINES.map((line, i) => (FAR_LINES.includes(i) ? `\t${FIND(FAR_LINES.indexOf(i))} = 1;` : line)).join("\n"), FAR_LINES],
 ]) {
-  test(`INV-80 (5), INV-86 (2): Search in a text over 48 KB, ${label}: the current match is marked on its characters, a key takes the mark away, and only that match is in the layer`, async ({ page }) => {
+  test(`INV-80 (5), INV-86 (2): Search in a text over 48 KB, ${label}: the current match is marked on its characters, at a new zoom too; a key takes the mark away, and only that match is in the layer`, async ({ page }) => {
     test.setTimeout(90000);
     await page.goto("/");
     await drop(page, "big.js", text);
@@ -1368,10 +1368,7 @@ for (const [label, text, places] of [
     await installProbes(page);
     expect(await probe(page, "isPlain")).toBe(true);
     await page.locator("#searchBtn").click();
-    for (const index of places.keys()) {
-      await page.locator("#searchInput").fill(FIND(index));
-      await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-search-current") ?? [])].map(String))).toEqual([FIND(index)]);
-      const at = text.indexOf(FIND(index));
+    const expectMarkOnSelection = async (index, at) => {
       if (!text.includes("\n")) await probe(page, "centerOnPlain", at);
       await expect.poll(async () => boxOf(await screen(page), isSearchMark), `the mark of match ${index} is on the screen`).not.toBeNull();
       const mark = boxOf(await screen(page), isSearchMark);
@@ -1384,7 +1381,22 @@ for (const [label, text, places] of [
       await probe(page, "showSelectionOnly", false);
       expect(box, `the selection of match ${index}`).not.toBeNull();
       expect([Math.abs(mark.left - box.left) <= 2, Math.abs(mark.right - box.right) <= 2, mark.top >= box.top - 1, mark.bottom <= box.bottom + 1], `match ${index}: ${JSON.stringify({ mark, box })}`).toEqual([true, true, true, true]);
+    };
+    for (const index of places.keys()) {
+      await page.locator("#searchInput").fill(FIND(index));
+      await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-search-current") ?? [])].map(String))).toEqual([FIND(index)]);
+      await expectMarkOnSelection(index, text.indexOf(FIND(index)));
     }
+    // Why: a zoom lays the lines out anew, and no key or pause comes after it (INV-130 (4))
+    await page.evaluate(async (settleMs) => {
+      document.documentElement.style.zoom = "1.5";
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((done) => setTimeout(done, settleMs));
+      const match = [...CSS.highlights.get("grsmd-search-current")][0];
+      const preview = document.querySelector("#preview");
+      for (let i = 0; i < 5; i++) preview.scrollTop += (match.getBoundingClientRect().top - 300) / 1.5;
+    }, SETTLE_MS);
+    await expectMarkOnSelection(places.length - 1, text.indexOf(FIND(places.length - 1)));
     expect(await page.evaluate(() => document.querySelector(".code-edit-layer").textContent.length)).toBeLessThan(100);
     await editor(page).press("ArrowRight");
     await page.keyboard.press("y");
