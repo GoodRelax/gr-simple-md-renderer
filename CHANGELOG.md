@@ -120,6 +120,16 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   could leave the cursor below the screen. The page now scrolls just enough to show it.
   Known limit: in a very long text block (over 20,000 characters before
   the cursor) the cursor can still end up below the screen.
+- A click on a relative link in your document (such as `[notes](b.md)`) no
+  longer takes you to a "not found" page and closes your document. GRSMD
+  stays on the page and says why it can't open the link. A link with an
+  empty address no longer reloads the page. Web links, mail links and links
+  to a place in the document work as before.
+- PowerShell launcher: [New Tab] and the N key now open your `GRSMD.html`
+  after the launcher has deleted its temporary copy; before, the browser
+  showed "file not found". Replace both `Open-Grsmd.ps1` and `GRSMD.html`
+  to get this. The place of `GRSMD.html` stays in the page's memory and is
+  not stored or sent.
 
 ### Changed
 

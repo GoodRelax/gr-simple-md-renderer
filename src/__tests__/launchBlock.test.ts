@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
 import { installBoot } from "../js/boot.ts";
-import { LAUNCH_BLOCK_ID, isLaunchBlock, readLaunchBlock } from "../js/earlyInput.ts";
+import { LAUNCH_BLOCK_ID, isLaunchBlock, readGrsmdUrl, readLaunchBlock } from "../js/earlyInput.ts";
 import { LAUNCH_SLOT, launchSlot, launchSlotError } from "../../vite.config.js";
 import type { EarlyInput } from "../js/boot.ts";
 
@@ -19,9 +19,10 @@ const b64 = (bytes: Uint8Array<ArrayBuffer> | number[]) => Buffer.from(bytes).to
 const b64Name = (name: string) => Buffer.from(name, "utf8").toString("base64");
 
 /** The launch block element's HTML (spec 4.4). */
-function blockHtml({ name = b64Name("note.md"), text = b64(BYTES), type = "text/plain", id = LAUNCH_BLOCK_ID, path }: { name?: string; text?: string; type?: string; id?: string; path?: string } = {}) {
+function blockHtml({ name = b64Name("note.md"), text = b64(BYTES), type = "text/plain", id = LAUNCH_BLOCK_ID, path, url }: { name?: string; text?: string; type?: string; id?: string; path?: string; url?: string } = {}) {
   const pathAttr = path === undefined ? "" : ` data-path="${path}"`;
-  return `<script type="${type}" id="${id}" data-name="${name}"${pathAttr}>${text}</script>`;
+  const urlAttr = url === undefined ? "" : ` data-grsmd-url="${url}"`;
+  return `<script type="${type}" id="${id}" data-name="${name}"${pathAttr}${urlAttr}>${text}</script>`;
 }
 
 const FULL_PATH = ["D:", "work", String.fromCharCode(0x30e1, 0x30e2), "note.md"].join("\\"); // a non-ASCII folder
@@ -143,6 +144,52 @@ describe("the receiver takes the launch block (INV-104 (1)(2)(3), SC-L08, SC-L09
     const early = win.__grsmdBoot.takeEarlyInput() as Extract<EarlyInput, { kind: "drop" }>;
     expect(early.kind).toBe("drop");
     expect(early.file).toBe(dropped);
+  });
+});
+
+describe("the URL of the GRSMD.html that the launcher copied (INV-125, launcher spec FR-G12, FR-G13)", () => {
+  const GRSMD_URL = "file:///C:/Tools/a%20b/GRSMD.html";
+  const block = (parts: Parameters<typeof blockHtml>[0]) => page({ head: blockHtml(parts) });
+
+  it.each([
+    ["a file: URL", b64Name(GRSMD_URL), GRSMD_URL],
+    ["a folder of the network", b64Name("file://server/share/GRSMD.html"), "file://server/share/GRSMD.html"],
+    ["none (an older launcher)", undefined, null],
+    ["an empty text", "", null],
+    ["not Base64", "%%%", null],
+    ["not UTF-8", b64([0xc3, 0x28]), null],
+    ["a path, not a URL", b64Name("Tools/GRSMD.html"), null],
+    ["a URL that is no file: URL", b64Name("https://example.com/GRSMD.html"), null],
+  ])("AT-LAUNCH-47 %s", (_label, url, expected) => {
+    const win = block({ url });
+    expect(readGrsmdUrl(win.document.getElementById(LAUNCH_BLOCK_ID) as HTMLElement)).toBe(expected);
+    installBoot(win);
+    expect(win.__grsmdBoot.grsmdUrl).toBe(expected);
+    expect(win.__grsmdBoot.takeEarlyInput()).not.toBeNull();
+  });
+
+  it("AT-LAUNCH-48 the URL stays when another drop wins or the file cannot be read, and the page and the console hold nothing of it", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const broken = block({ url: b64Name(GRSMD_URL), text: "not base64 !" });
+    installBoot(broken);
+    expect(broken.__grsmdBoot.takeEarlyInput()).toBeNull();
+    expect(broken.__grsmdBoot.grsmdUrl).toBe(GRSMD_URL);
+    expect(warn.mock.calls).toEqual([["GRSMD: the launch file could not be read."]]);
+
+    const win = block({ url: b64Name(GRSMD_URL) });
+    installBoot(win);
+    const event = new win.Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { files: [new win.File(["# B"], "b.md")], items: [] } });
+    win.document.body.dispatchEvent(event);
+    win.__grsmdBoot.takeEarlyInput();
+    expect(win.__grsmdBoot.grsmdUrl).toBe(GRSMD_URL);
+    expect(win.document.documentElement.outerHTML).not.toContain(b64Name(GRSMD_URL));
+  });
+
+  it("AT-LAUNCH-49 a page without a launch block has no URL, and a block in <body> is not the launcher's", () => {
+    const win = page({ body: blockHtml({ url: b64Name(GRSMD_URL) }) });
+    installBoot(win);
+    expect(win.__grsmdBoot.grsmdUrl).toBeNull();
   });
 });
 

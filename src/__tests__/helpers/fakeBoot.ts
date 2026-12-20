@@ -21,6 +21,7 @@ export function fakeBoot({ provided = {} }: { provided?: object } = {}): GrsmdBo
     shared: {},
     onArrive: null,
     early: null,
+    grsmdUrl: null,
     takeEarlyInput: vi.fn(() => {
       const early = boot.early;
       boot.early = null;

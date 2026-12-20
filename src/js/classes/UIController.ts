@@ -1,5 +1,5 @@
 import { CONFIG, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
-import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isTypingTarget } from "../utils.ts";
+import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isTypingTarget, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
@@ -70,6 +70,7 @@ interface UIServices {
   saveConflict?: SaveConflictDialog;
   documentIndex?: DocumentIndex;
   isApple?: boolean;
+  grsmdUrl?: string | null;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
   createPalette: (host: ReturnType<UIController["_paletteHost"]>) => EditPalette;
@@ -129,6 +130,7 @@ export default class UIController {
   declare _saveConflict: SaveConflictDialog | null;
   declare documentIndex: DocumentIndex | null;
   declare _isApple: boolean;
+  declare _grsmdUrl: string | null;
   declare _clipboard: () => Clipboard | null | undefined;
   declare _editorChangedSinceRender: boolean;
   declare _paletteStatesPending: boolean;
@@ -185,6 +187,7 @@ export default class UIController {
     this._saveConflict = services.saveConflict ?? null;
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
+    this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
     this._clipboard = "clipboard" in services ? () => services.clipboard : () => navigator.clipboard;
     this._editorChangedSinceRender = false; // Spec: INV-45.
     this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
@@ -229,6 +232,7 @@ export default class UIController {
     this.setupTouchPasteAssist();
     this.setupEditorSync();
     this.setupDoubleClickGestures();
+    this.setupDocumentLinks();
     this.setupUnloadGuard();
     applySystemTheme();
   }
@@ -459,7 +463,7 @@ export default class UIController {
     });
     /** @purity non-pure */
     this.elements.newTabBtn.addEventListener("click", () => {
-      window.open(window.location.href, "_blank");
+      this._openNewTab();
     });
     /** @purity non-pure */
     this.elements.clearBtn.addEventListener("click", () => {
@@ -486,6 +490,38 @@ export default class UIController {
       saveBtn.addEventListener("focus", retitle);
       retitle();
     }
+  }
+
+  /**
+   * Spec: SC-15, INV-125.
+   * Summary: The method shall open the GRSMD.html that the launcher copied, when the page knows it, else the address of the page itself.
+   * Why: The launcher deletes its copy, so the page's own address leads to a missing file then.
+   * @purity non-pure
+   */
+  _openNewTab() {
+    window.open(this._grsmdUrl ?? window.location.href, "_blank");
+  }
+
+  /**
+   * Spec: INV-124.
+   * Summary: The method shall keep a press on a relative link in the preview from leaving the page, and say why in one alert; every other link stays with the browser.
+   * Why: Enter and Ctrl+click come as click, and a middle click as auxclick.
+   * Why: The browser follows no link inside an open table cell (contenteditable), so a press there only moves the caret.
+   * @purity non-pure
+   */
+  setupDocumentLinks() {
+    /** @purity non-pure */
+    const onPress = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button > 1) return;
+      const link = (e.target as Element).closest<HTMLElement | SVGElement>("a, area");
+      if (!link || (link as HTMLElement).isContentEditable) return;
+      const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
+      if (href === null || !isRelativeLink(href, link.baseURI)) return;
+      e.preventDefault();
+      alert(CONFIG.messages.link.notOpened(linkedFileName(href)));
+    };
+    this.elements.preview.addEventListener("click", onPress);
+    this.elements.preview.addEventListener("auxclick", onPress);
   }
 
   /**
@@ -852,7 +888,7 @@ export default class UIController {
           this.handleReload();
           break;
         case "n":
-          window.open(window.location.href, "_blank");
+          this._openNewTab();
           break;
         case "c":
           this.doClear();

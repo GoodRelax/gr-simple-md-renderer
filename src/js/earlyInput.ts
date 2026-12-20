@@ -77,6 +77,21 @@ export function readLaunchBlock(block: Element): { name: string; path: string | 
 }
 
 /**
+ * Spec: INV-125.
+ * Summary: The function shall return the file: URL of the GRSMD.html that the launcher copied (data-grsmd-url, Base64), or null when there is none or it is no file: URL.
+ * Why: An older launcher gives none, and the file itself opens without it.
+ * @purity semi-pure-immutable
+ */
+export function readGrsmdUrl(block: Element): string | null {
+  try {
+    const url = new URL(utf8Of(block.getAttribute("data-grsmd-url") ?? ""));
+    return url.protocol === "file:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Summary: The function shall throw on a bad character or bad UTF-8.
  * @purity pure
  */

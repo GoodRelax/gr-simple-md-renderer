@@ -144,14 +144,30 @@ function Find-LaunchSlot([byte[]]$Html) {
 <#
 .SYNOPSIS
 The launch block for a file: its leaf name, its full path (for GRSMD's
-[Save], main spec INV-105) and its bytes, all in Base64 (spec 5.3).
+[Save], main spec INV-105), the URL of GRSMD.html (for GRSMD's [New Tab],
+main spec INV-125; left out when empty) and its bytes, all in Base64 (spec
+5.3).
 @purity pure
 #>
-function New-LaunchBlock([string]$Name, [string]$FullPath, [byte[]]$Bytes) {
+function New-LaunchBlock([string]$Name, [string]$FullPath, [string]$GrsmdUrl, [byte[]]$Bytes) {
     $nameBase64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Name))
     $pathBase64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($FullPath))
     $bytesBase64 = [Convert]::ToBase64String($Bytes)
-    return "<script type=`"text/plain`" id=`"$LaunchBlockId`" data-name=`"$nameBase64`" data-path=`"$pathBase64`">$bytesBase64</script>"
+    $urlAttribute = ''
+    if ($GrsmdUrl) {
+        $urlAttribute = " data-grsmd-url=`"$([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($GrsmdUrl)))`""
+    }
+    return "<script type=`"text/plain`" id=`"$LaunchBlockId`" data-name=`"$nameBase64`" data-path=`"$pathBase64`"$urlAttribute>$bytesBase64</script>"
+}
+
+<#
+.SYNOPSIS
+The file: URL of a full path, or an empty text for a path that has none
+(\\wsl$\..., \\?\...) (spec FR-L33, FR-L34).
+@purity pure
+#>
+function Get-FileUrl([string]$FullPath) {
+    try { return ([Uri]$FullPath).AbsoluteUri } catch { return '' }
 }
 
 <#
@@ -333,7 +349,7 @@ try {
         }
         $deleteAt = [DateTime]::UtcNow.AddSeconds($KeepSeconds)
         $candidate = Join-Path $tempFolder (New-CopyName $deleteAt ([Guid]::NewGuid().ToString('N')))
-        $block = New-LaunchBlock ([System.IO.Path]::GetFileName($targetPath)) $targetPath $targetBytes
+        $block = New-LaunchBlock ([System.IO.Path]::GetFileName($targetPath)) $targetPath (Get-FileUrl $grsmdFile) $targetBytes
         Write-LaunchCopy $candidate $grsmdBytes $slotAt $block
         $copyPath = $candidate
     } catch {

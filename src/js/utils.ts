@@ -1,4 +1,5 @@
 import { CONFIG } from "./config.ts";
+import { stripUrlEnds } from "./urlEnds.ts";
 
 /** @purity pure */
 export function escapeHtml(str: string): string {
@@ -199,6 +200,47 @@ export function shortcutLetter(e: {
   if (/^[a-z]$/.test(key)) return key;
   const m = /^Key([A-Z])$/.exec(e.code ?? "");
   return m ? m[1].toLowerCase() : null;
+}
+
+/** @purity pure */
+function urlOrNull(address: string, baseUrl?: string): URL | null {
+  try {
+    return new URL(address, baseUrl);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Spec: INV-124.
+ * Summary: The function shall return true for a link address that leads to another place next to the page itself (b.md, ../a/, /a.md, ?q, an empty address), and false for a place in the document (#x), an address with a scheme, and another site (//host/x).
+ * Why: On a file: page //host/x names a folder of the network, which fails like any other relative link.
+ * @purity pure
+ * @param href - as written in the document
+ * @param baseUrl - of the page
+ */
+export function isRelativeLink(href: string, baseUrl: string): boolean {
+  if (stripUrlEnds(href).startsWith("#")) return false;
+  const target = urlOrNull(href, baseUrl);
+  if (!target || urlOrNull(href)?.href === target.href) return false;
+  return target.protocol === "file:" || target.host === new URL(baseUrl).host;
+}
+
+/**
+ * Spec: INV-124 (2).
+ * Summary: The function shall return the last name in the path of a link address, decoded and without characters that show nothing, or "" when the path has no name.
+ * @purity pure
+ */
+export function linkedFileName(href: string): string {
+  const path = stripUrlEnds(href).split(/[?#]/)[0];
+  const name = path.split(/[\\/]/).filter((part) => !/^\.*$/.test(part)).at(-1) ?? "";
+  let decoded = name;
+  try {
+    decoded = decodeURIComponent(name);
+  } catch {
+    // Why: A name with a stray % is shown as written.
+  }
+  return decoded.replace(/\p{C}/gu, "").trim();
 }
 
 /**

@@ -2,12 +2,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG } from "../src/js/config.ts";
 import { test, expect } from "./fixtures.js";
 
-// The PowerShell launcher end to end (launcher spec SC-L01, SC-L07; main spec
-// INV-104): the launcher makes a temporary copy of the build (output/e2e,
+// The PowerShell launcher end to end (launcher spec SC-L01, SC-L07, SC-L10; main
+// spec INV-104, INV-105, INV-125): the launcher makes a temporary copy of the build (output/e2e,
 // made by npm run test:e2e) with the file in it, and the copy opened by
 // file:/// shows the file as a dropped one. The fixtures' guards hold: no
 // request leaves the browser, and no console error (a library that cannot
@@ -152,3 +152,24 @@ test("AT-LAUNCH-44 INV-105: [Save] puts the launched file's full path on the cli
   expect(await page.evaluate(() => window.__copied)).toHaveLength(1);
   expect(await page.evaluate(() => window.__e2eSaves)).toHaveLength(1);
 });
+
+for (const [id, how, press] of /** @type {[string, string, (page: import("@playwright/test").Page) => Promise<void>][]} */ ([
+  ["54", "[New Tab]", (page) => page.click("#newTabBtn")],
+  ["55", "n", (page) => page.keyboard.press("n")],
+])) {
+  test(`AT-LAUNCH-${id} SC-L10, INV-125: ${how} opens the GRSMD.html of the launch after the copy is gone, and the first tab stays`, async ({ page, context }) => {
+    const original = pathToFileURL(join(dir, "GRSMD.html")).href;
+    await context.route(original, (route) => route.continue()); // Why: The new tab is another page, so the route is on the context.
+    const url = await launch("note.md", "# Launched heading\n");
+    await openCopy(page, url);
+    await expect(page.locator("#preview h1")).toHaveText("Launched heading");
+    rmSync(fileURLToPath(url));
+    const opened = context.waitForEvent("page");
+    await press(page);
+    const tab = await opened;
+    await expect(tab.locator("#newTabBtn")).toBeVisible();
+    expect(new URL(tab.url()).href).toBe(original);
+    await expect(tab.locator("#preview h1")).toHaveCount(0);
+    await expect(page.locator("#preview h1")).toHaveText("Launched heading");
+  });
+}

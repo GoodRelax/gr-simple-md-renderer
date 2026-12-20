@@ -11,6 +11,7 @@ import {
   isLaunchBlock,
   isOtherField,
   pasteStartsDocument,
+  readGrsmdUrl,
   readLaunchBlock,
 } from "./earlyInput.ts";
 import { DATA_ID_PREFIX } from "./libraryNames.ts";
@@ -39,6 +40,8 @@ export interface GrsmdBoot {
   shared: Record<string, unknown>;
   onArrive: ((name: string) => void) | null;
   early: EarlyInput | null;
+  /** Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125). */
+  grsmdUrl: string | null;
   arrive: (name: string, data: Element | null) => void;
   provide: (name: string, library: Library) => void;
   takeEarlyInput: () => EarlyInput | null;
@@ -72,6 +75,7 @@ export function installBoot(win: Window) {
     shared: {},
     onArrive: null,
     early: null,
+    grsmdUrl: null,
     /**
      * @param data - the element right before the note
      * @purity non-pure
@@ -130,15 +134,17 @@ export function installBoot(win: Window) {
 }
 
 /**
- * Spec: INV-104.
+ * Spec: INV-104, INV-125.
  * Summary: The function shall read the launch block, remove it from the page, and keep its file as the early drop (no file handle), or leave no early input and one console warning when the block cannot be read.
+ * Why: The URL of the GRSMD.html belongs to the page, not to the file, so it stays when another drop replaces the file.
  * @purity non-pure
  */
-function takeLaunchBlock(win: Window, boot: { early: EarlyInput | null }) {
+function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl">) {
   const doc = win.document;
   const block = doc.getElementById(LAUNCH_BLOCK_ID);
   if (!isLaunchBlock(block, doc.head)) return;
   const launched = readLaunchBlock(block);
+  boot.grsmdUrl = readGrsmdUrl(block);
   block.remove();
   if (!launched) {
     console.warn("GRSMD: the launch file could not be read.");
