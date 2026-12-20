@@ -1,16 +1,14 @@
 import { CONFIG } from "../src/js/config.ts";
 import { test, expect, dropFile } from "./fixtures.js";
 
-// Spec: INV-124, FS-33, PRT-U38.
+// Spec: INV-124, INV-126, FS-33, FS-34, PRT-U38, PRT-U39.
 
 const TEXT = [
   "# Links",
   "[rel](docs/b%20c.md#part)",
   "[empty]()",
-  "[jump](#anchor-x)",
   "```mermaid\nflowchart LR\n  A[Node_A] --> B\n  click A href \"m.md\"\n```",
   "para",
-  '<a id="anchor-x"></a>here',
 ].join("\n\n");
 
 /** Summary: The function shall open the document and return the list that collects the dialogs. */
@@ -66,10 +64,117 @@ test("AT-LNK-14 INV-124: unsaved changes and edit mode stay", async ({ page }) =
   await expect(page.locator(".edit-palette")).toBeVisible();
 });
 
-test("AT-LNK-15 INV-124 (1): a link to a place in the document works as before", async ({ page }) => {
-  const dialogs = await open(page);
-  await link(page, "jump").click();
-  await expect(page).toHaveURL(/#anchor-x$/);
-  await expect(page.locator("#preview h1")).toHaveText("Links");
+const JA = "\u7b2c2\u7ae0"; // Why: The Japanese for "chapter 2"; the file stays ASCII.
+const PARAGRAPHS = Array.from({ length: 40 }, (_, i) => `para ${i}`).join("\n\n");
+const ANCHORS = [
+  "# Start",
+  `[two](#chapter-2) [again](#chapter-2-1) [ja](#${JA}) [html](#by-hand) [folded](#in-details) [none](#nowhere) [top](#top)`,
+  "edit me",
+  "```mermaid\nflowchart LR\n  A[Node_A] --> B\n  click A href \"#chapter-2\"\n```",
+  PARAGRAPHS,
+  "## Chapter 2",
+  PARAGRAPHS,
+  "## Chapter 2",
+  PARAGRAPHS,
+  `## ${JA}`,
+  PARAGRAPHS,
+  '<a id="by-hand"></a>',
+  "by hand [back](#top)",
+  PARAGRAPHS,
+  "<details><summary>More</summary>\n\n### In details\n\n</details>",
+  PARAGRAPHS,
+].join("\n\n");
+
+/** Summary: The function shall open the document of anchors and return the list that collects the dialogs. */
+async function openAnchors(page) {
+  const dialogs = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    dialog.accept();
+  });
+  await page.goto("/");
+  await dropFile(page, { name: "anchors.md", text: ANCHORS });
+  await expect(page.locator("#preview .mermaid svg")).toBeVisible();
+  return dialogs;
+}
+
+/** Summary: The function shall return how far the element's top is below the top of the view. */
+const belowTop = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector("#preview").getBoundingClientRect().top));
+
+/** Summary: The function shall check that the element is at the place of a jump (8 px below the top; a browser rounds the scroll by up to 1 px). */
+const expectJumpedTo = async (locator) => expect(Math.abs((await belowTop(locator)) - 8)).toBeLessThanOrEqual(1);
+
+test("AT-LNK-15 INV-126: links to headings, to an anchor in HTML and into closed details go there as the Index does; the address and the history stay", async ({ page }) => {
+  const dialogs = await openAnchors(page);
+  const before = await page.evaluate(() => [window.location.href, window.history.length]);
+  const headings = page.locator("#preview h2");
+  for (const [text, target] of /** @type {[string, import("@playwright/test").Locator][]} */ ([
+    ["two", headings.nth(0)],
+    ["again", headings.nth(1)],
+    ["ja", headings.nth(2)],
+    ["html", page.locator("#preview p", { hasText: "by hand" })],
+    ["folded", page.locator("#preview h3")],
+  ])) {
+    await page.locator("#preview").evaluate((el) => (el.scrollTop = 0));
+    await link(page, text).click();
+    const top = await belowTop(target);
+    expect(top, text).toBeGreaterThanOrEqual(0);
+    expect(top, text).toBeLessThanOrEqual(40); // Why: An anchor alone on its line leads to the next block, whose text starts below the block's top.
+  }
+  await expect(page.locator("#preview h3")).toBeVisible();
+  await page.keyboard.press("i");
+  await page.locator("#indexPanel .index-entry", { hasText: /^Chapter 2$/ }).first().click();
+  const byIndex = await belowTop(headings.nth(0));
+  await page.locator("#preview").evaluate((el) => (el.scrollTop = 0));
+  await link(page, "two").click();
+  expect(Math.abs((await belowTop(headings.nth(0))) - byIndex)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => [window.location.href, window.history.length])).toEqual(before);
+  expect(page.context().pages()).toHaveLength(1);
   expect(dialogs).toEqual([]);
+});
+
+test("AT-LNK-32 INV-126: a link with no target moves nothing, #top goes back to the start, and a link in a diagram goes to its heading", async ({ page }) => {
+  const dialogs = await openAnchors(page);
+  const scrollTop = () => page.locator("#preview").evaluate((el) => el.scrollTop);
+  await link(page, "none").click();
+  expect(await scrollTop()).toBe(0);
+  await page.locator("#preview .mermaid .node", { hasText: "Node_A" }).click();
+  await expectJumpedTo(page.locator("#preview h2").nth(0));
+  await link(page, "back").click();
+  expect(await scrollTop()).toBeLessThanOrEqual(40);
+  expect(dialogs).toEqual([]);
+});
+
+test("AT-LNK-33 INV-126 (5), INV-77 (3): while a block is open, Enter on a link leaves the block open; a press on a link or on an entry of the Index commits it, and the view stays at the heading after the render", async ({ page }) => {
+  await openAnchors(page);
+  const heading = page.locator("#preview h2").nth(0);
+  const editor = page.locator("textarea.md-block-editor");
+  const toTop = () => page.locator("#preview").evaluate((el) => (el.scrollTop = 0));
+  await page.click("#editBtn");
+  await page.locator("#preview p", { hasText: /^edit me$/ }).click();
+  await editor.pressSequentially("EDITED");
+  await link(page, "two").focus();
+  await page.keyboard.press("Enter");
+  await expectJumpedTo(heading);
+  await expect(editor).toHaveValue(/EDITED/);
+
+  // Why: The render of the commit puts its block back when the page is stable, at most CONFIG.rendering.stabilityTimeout later, so a place read at once would not show it.
+  const renderEnded = () => page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
+  await toTop();
+  await link(page, "two").click();
+  await renderEnded();
+  await expectJumpedTo(heading);
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#preview")).toContainText("EDITED");
+  await expect(page).toHaveTitle(/^\* /);
+  await expect(page.locator(".edit-palette")).toBeVisible();
+
+  await page.click("#indexBtn");
+  await toTop();
+  await page.locator("#preview p", { hasText: "EDITED" }).click();
+  await editor.pressSequentially("AGAIN");
+  await page.locator("#indexPanel .index-entry", { hasText: /^Chapter 2$/ }).first().click();
+  await renderEnded();
+  await expectJumpedTo(heading);
+  await expect(page.locator("#preview")).toContainText("AGAIN");
 });

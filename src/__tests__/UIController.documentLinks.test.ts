@@ -14,10 +14,11 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { CONFIG } from "../js/config.ts";
 import { isRelativeLink, linkedFileName } from "../js/utils.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
+import { tap } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { Mock } from "vitest";
 
-// Spec: INV-124, INV-125.
+// Spec: INV-124, INV-125, INV-126.
 
 const WEB = "https://example.org/app/index.html";
 const FILE = "file:///C:/Temp/grsmd-launch-1.html";
@@ -118,11 +119,68 @@ describe("a press on a link of the document (INV-124)", () => {
     for (const name of ["", "b"]) expect(notOpened(name).match(/[.!?](\s|$)/g)).toHaveLength(1);
   });
 
-  it.each([["#part"], ["https://example.com/b.md"], ["mailto:a@example.com"]])("AT-LNK-05 a press on %s is the browser's, as before", async (href) => {
+  it.each([["https://example.com/b.md"], ["mailto:a@example.com"]])("AT-LNK-05 a press on %s is the browser's, as before", async (href) => {
     await open(`[x](${href})\n`);
     expect(press("a")).toBe(false);
     expect(press("a", { button: 1 }, "auxclick")).toBe(false);
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  /** Summary: The function shall open the document with the Index and return the spy of its jumps. */
+  async function openForJumps(markdown: string) {
+    await open(markdown, { withIndex: true });
+    return vi.spyOn(app.index.scrollMemento, "scrollTargetTo").mockImplementation(() => {});
+  }
+
+  it.each([
+    ["a click", {}, "click"],
+    ["Ctrl+click", { ctrlKey: true }, "click"],
+    ["a middle click", { button: 1 }, "auxclick"],
+  ])("AT-LNK-28 %s on a link to a heading goes there as the Index does, and the address and the history stay (INV-126 (3)(4))", async (_label, init, type) => {
+    const jump = await openForJumps("[x](#chapter-2)\n\n## Chapter 2\n");
+    const before = [window.location.href, window.history.length];
+    expect(press("a", init, type)).toBe(true);
+    const heading = app.preview.querySelector("h2");
+    app.index.show();
+    (app.indexPanel.querySelector(".index-entry") as HTMLElement).click();
+    expect(jump.mock.calls).toEqual([[heading, 8], [heading, 8]]);
+    expect([window.location.href, window.history.length]).toEqual(before);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-29 a link to a place that the document does not have moves nothing and says nothing", async () => {
+    const jump = await openForJumps("[x](#nowhere)\n\n## Chapter 2\n");
+    expect(press("a")).toBe(true);
+    expect(jump).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-30 a link in a drawn diagram goes to the heading too", async () => {
+    const jump = await openForJumps('<div class="mermaid"><svg><a xlink:href="#far"><rect width="9" height="9"/></a></svg></div>\n\n## Far\n');
+    expect(press("svg rect")).toBe(true);
+    expect(jump.mock.calls).toEqual([[app.preview.querySelector("h2"), 8]]);
+  });
+
+  it("AT-LNK-31 a link pressed while a block is open leaves the open block and its text as they are (Enter on the link: no press outside)", async () => {
+    const jump = await openForJumps("[x](#far)\n\npara\n\n## Far\n");
+    app.ui.toggleEditPalette();
+    tap(app.block((b) => b.raw.startsWith("para")).el.firstElementChild as HTMLElement);
+    const editor = app.blockEditor();
+    editor.value = "EDITED";
+    expect(press("a")).toBe(true);
+    expect(jump).toHaveBeenCalledTimes(1);
+    expect(app.blockEditor()).toBe(editor);
+    expect(editor.value).toBe("EDITED");
+  });
+
+  it("AT-LNK-34 after a jump by a link or by the Index, a render still to come keeps the place of the jump, not of the block committed by the press (INV-46, INV-77 (3))", async () => {
+    await openForJumps("[x](#far)\n\npara\n\n## Far\n");
+    const retarget = vi.spyOn(app.orchestrator, "retargetPendingAnchor");
+    const farId = app.block((b) => b.raw.startsWith("## Far")).block.id;
+    press("a");
+    app.index.show();
+    (app.indexPanel.querySelector(".index-entry") as HTMLElement).click();
+    expect(retarget.mock.calls).toEqual([[farId], [farId]]);
   });
 
   it("AT-LNK-06 a right click and a press beside a link do nothing", async () => {
@@ -146,8 +204,8 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  it("AT-LNK-09 in an open table cell a press on a link only moves the caret", async () => {
-    await open("| a |\n|---|\n| [x](b.md) |\n");
+  it.each([["b.md"], ["#a"]])("AT-LNK-09 in an open table cell a press on a link to %s only moves the caret", async (address) => {
+    await open(`| a |\n|---|\n| [x](${address}) |\n`);
     const link = app.preview.querySelector("td a") as HTMLElement;
     Object.defineProperty(link, "isContentEditable", { value: true }); // Why: jsdom has no isContentEditable.
     expect(press("td a")).toBe(false);

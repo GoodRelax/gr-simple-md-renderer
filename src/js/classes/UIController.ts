@@ -1,10 +1,11 @@
 import { CONFIG, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
-import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isTypingTarget, isRelativeLink, linkedFileName } from "../utils.ts";
+import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import { dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
+import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
 import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
@@ -503,8 +504,9 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-124.
-   * Summary: The method shall keep a press on a relative link in the preview from leaving the page, and say why in one alert; every other link stays with the browser.
+   * Spec: INV-124, INV-126.
+   * Summary: The method shall take a press on a link of the preview to its place in the document, or, for a relative link, keep it from leaving the page and say why in one alert; every other link stays with the browser.
+   * Why: The browser's own jump would change the address and the history, and a new tab would open an empty GRSMD.
    * Why: Enter and Ctrl+click come as click, and a middle click as auxclick.
    * Why: The browser follows no link inside an open table cell (contenteditable), so a press there only moves the caret.
    * @purity non-pure
@@ -516,12 +518,29 @@ export default class UIController {
       const link = (e.target as Element).closest<HTMLElement | SVGElement>("a, area");
       if (!link || (link as HTMLElement).isContentEditable) return;
       const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
-      if (href === null || !isRelativeLink(href, link.baseURI)) return;
+      if (href === null) return;
+      if (isAnchorLink(href)) {
+        e.preventDefault();
+        this._goToAnchor(href);
+        return;
+      }
+      if (!isRelativeLink(href, link.baseURI)) return;
       e.preventDefault();
       alert(CONFIG.messages.link.notOpened(linkedFileName(href)));
     };
     this.elements.preview.addEventListener("click", onPress);
     this.elements.preview.addEventListener("auxclick", onPress);
+  }
+
+  /**
+   * Spec: INV-126.
+   * @purity non-pure
+   */
+  _goToAnchor(href: string) {
+    const place = findAnchor(this.elements.preview, href);
+    if (!place) return;
+    openDetailsAround(this.elements.preview, place);
+    this.documentIndex?.jumpTo(place);
   }
 
   /**

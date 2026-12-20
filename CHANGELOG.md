@@ -134,8 +134,18 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - A click on a relative link in your document (such as `[notes](b.md)`) no
   longer takes you to a "not found" page and closes your document. GRSMD
   stays on the page and says why it can't open the link. A link with an
-  empty address no longer reloads the page. Web links, mail links and links
-  to a place in the document work as before.
+  empty address no longer reloads the page. Web links and mail links work as
+  before.
+- Links to headings in your document (such as `[Chapter 2](#chapter-2)`) now
+  work, with the same names as on GitHub: Japanese, repeated headings
+  (`#notes-1`) and places you name in HTML (`<a id="x"></a>`) too. The
+  heading comes to the top, as with the Index. The address bar does not
+  change, so the browser's Back button does not go back to the link.
+  Known limit: names that the browser uses itself, such as `id="links"` or
+  `id="title"` written in HTML, do not work; a heading "Links" does.
+- Index: when you pressed an entry while a block with changes was open, the
+  view could jump to the heading and then back to the block. It now stays at
+  the heading.
 - PowerShell launcher: [New Tab] and the N key now open your `GRSMD.html`
   after the launcher has deleted its temporary copy; before, the browser
   showed "file not found". Replace both `Open-Grsmd.ps1` and `GRSMD.html`

@@ -5,7 +5,7 @@
 
 import { placeSidePanels } from "../sidePanels.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
-import { MATH_PENDING_CLASS } from "../lazyMath.ts";
+import { textWithTex } from "../documentAnchors.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 
 type OutlineEntry = { line: number; level: number; label: string };
@@ -21,19 +21,11 @@ const HEADING_TAG = /^H[1-6]$/;
 const JUMP_MARGIN_PX = 8;
 
 /**
- * Spec: INV-81 (3).
- * Summary: The function shall return math as its TeX source (KaTeX keeps it in the annotation, and a formula still waiting for KaTeX in data-tex) and everything else as plain text.
- * @purity semi-pure-immutable
+ * Summary: The function shall return the heading's text with math as its TeX source and the spaces joined.
+ * @purity semi-pure-mutable
  */
 function headingText(heading: HTMLElement): string {
-  const copy = heading.cloneNode(true) as HTMLElement;
-  for (const math of copy.querySelectorAll(".katex")) {
-    math.replaceWith(math.querySelector("annotation")?.textContent ?? "");
-  }
-  for (const math of copy.querySelectorAll(`.${MATH_PENDING_CLASS}[data-tex]`) as NodeListOf<HTMLElement>) {
-    math.replaceWith(math.dataset.tex as string);
-  }
-  return (copy.textContent as string).replace(/\s+/g, " ").trim();
+  return textWithTex(heading).replace(/\s+/g, " ").trim();
 }
 
 /** @purity semi-pure-immutable */
@@ -57,6 +49,7 @@ export default class DocumentIndex {
   declare scrollMemento: ScrollMemento;
   declare _emptyText: string;
   declare _emptyCodeText: string;
+  declare _onJumped: (element: Element) => void;
   declare _empty: HTMLParagraphElement;
   declare _entries: Map<Node, HTMLButtonElement[]>;
   declare _headingOf: WeakMap<Element, HTMLElement>;
@@ -75,13 +68,14 @@ export default class DocumentIndex {
    *   not an edit gesture
    * @param scrollMemento - where the view is and how it scrolls
    * @param options - emptyText: shown when
-   *   there is no heading; emptyCodeText: ... no code outline entry (emptyText when not given)
+   *   there is no heading; emptyCodeText: ... no code outline entry (emptyText when not given);
+   *   onJumped: told the element after a jump in the Markdown view
    * @purity non-pure
    */
   constructor(
     elements: { button: HTMLButtonElement; panel: HTMLElement; column: HTMLElement; preview: HTMLElement },
     scrollMemento: ScrollMemento,
-    options: { emptyText: string; emptyCodeText?: string },
+    options: { emptyText: string; emptyCodeText?: string; onJumped?: (element: Element) => void },
   ) {
     this.button = elements.button;
     this.panel = elements.panel;
@@ -90,6 +84,8 @@ export default class DocumentIndex {
     this.scrollMemento = scrollMemento;
     this._emptyText = options.emptyText;
     this._emptyCodeText = options.emptyCodeText ?? options.emptyText;
+    /** @purity non-pure */
+    this._onJumped = options.onJumped ?? (() => {});
     this._empty = document.createElement("p");
     this._empty.className = "index-empty";
     this._empty.textContent = options.emptyText;
@@ -356,7 +352,19 @@ export default class DocumentIndex {
       this._build();
       heading = this._headingOf.get(this.panel.children[n]);
     }
-    if (heading) this.scrollMemento.scrollTargetTo(heading, JUMP_MARGIN_PX);
+    if (heading) this.jumpTo(heading);
+  }
+
+  /**
+   * Spec: INV-77 (3), INV-126 (3), INV-46.
+   * Summary: The method shall bring the element to the top of the view, also while the panel is hidden.
+   * Why: A link in the document and an entry of the Index go to a heading in the same way.
+   * Why: The press may have committed an open block, whose render puts that block back where it was once the page is stable, so onJumped gives the render the new place.
+   * @purity non-pure
+   */
+  jumpTo(element: Element) {
+    this.scrollMemento.scrollTargetTo(element, JUMP_MARGIN_PX);
+    this._onJumped(element);
   }
 
   /**
