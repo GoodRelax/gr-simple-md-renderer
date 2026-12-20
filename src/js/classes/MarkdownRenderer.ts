@@ -359,6 +359,27 @@ export default class MarkdownRenderer {
     return replaced;
   }
 
+  /**
+   * Spec: INV-121 (1).
+   * Summary: The method shall draw every block of the model again after a draw that failed, as replaceBlocks does for changed blocks, and return the new wrappers.
+   * Summary: When the draw fails too, the method shall put back what was on screen and throw.
+   * Why: A draw that failed part way can leave on screen something else than what is recorded for a block, so nothing recorded is trusted.
+   * Why: replaceBlocks takes the old blocks away before the new ones are in place, so a failure would leave an empty view.
+   * @purity non-pure
+   */
+  redrawBlocks(model: MarkdownBlockModel, keepBlockId: number | null = null): HTMLElement[] {
+    this._htmlCache.clear();
+    this._htmlById.clear();
+    this._writtenKeys.clear();
+    const shown = [...this.preview.childNodes];
+    try {
+      return this.replaceBlocks(model, model, keepBlockId);
+    } catch (error) {
+      this.preview.replaceChildren(...shown);
+      throw error;
+    }
+  }
+
   // Section: Block identity (Q1): by reference, never by attributes
 
   /** @purity semi-pure-mutable */

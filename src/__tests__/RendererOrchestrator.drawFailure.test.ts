@@ -1,0 +1,121 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("../js/utils.ts", async () => {
+  const actual = await vi.importActual("../js/utils.ts");
+  return {
+    ...actual,
+    applyTheme: vi.fn(),
+    showToast: vi.fn(),
+    waitForDOMStability: vi.fn().mockResolvedValue(true),
+  };
+});
+
+import { setupEdit, flush } from "./helpers/editStack.ts";
+import type { EditStack } from "./helpers/editStack.ts";
+import type { Mock } from "vitest";
+
+const TABLE = "| Col1 | Col2 |\n|---|---|\n| a | b |";
+const BODY = "First one.\n\n```mermaid\nflowchart TD\n```\n\nLast one.\n";
+
+let s: EditStack;
+let drawFailed: Mock<() => void>;
+let consoleError: Mock;
+
+beforeEach(async () => {
+  s = await setupEdit(BODY);
+  drawFailed = vi.fn();
+  s.orchestrator.setModelChangedListener({ onModelChanged: vi.fn(), onBlockSplitFailed: vi.fn(), onDrawFailed: drawFailed });
+  consoleError = vi.spyOn(console, "error").mockImplementation(() => {}) as unknown as Mock;
+});
+
+afterEach(() => {
+  s?.teardown();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** Summary: The function shall make the next count insertions of the blocks into the preview throw. */
+function failInsertions(count: number) {
+  const real = s.markdownRenderer._placeInOrder.bind(s.markdownRenderer);
+  let left = count;
+  return vi.spyOn(s.markdownRenderer, "_placeInOrder").mockImplementation((elements) => {
+    if (left-- > 0) throw new Error("insertion refused");
+    real(elements);
+  });
+}
+
+const texts = () => [...s.preview.children].map((el) => (el.querySelector("table") ? "table" : el.querySelector(".mermaid") ? "diagram" : el.textContent?.trim()));
+const firstId = () => s.block((b) => b.raw.startsWith("First")).block.id;
+
+describe("a change whose drawing fails (INV-121)", () => {
+  it("AT-ORC-33 an insert: every block is drawn again once, so the new block shows; nothing is said", async () => {
+    failInsertions(1);
+    await s.orchestrator.insertAfter(firstId(), TABLE);
+    expect(texts()).toEqual(["First one.", "table", "diagram", "Last one."]);
+    expect(drawFailed).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a commit", () => s.orchestrator.commitBlock(firstId(), "First two."), ["First two.", "diagram", "Last one."]],
+    ["a deletion", () => s.orchestrator.deleteBlocks(firstId(), firstId()), ["diagram", "Last one."]],
+    [
+      "an Undo",
+      async () => {
+        await s.orchestrator.commitBlock(firstId(), "First two.");
+        failInsertions(1);
+        await s.orchestrator.undoLastCommit();
+      },
+      ["First one.", "diagram", "Last one."],
+    ],
+  ])("AT-ORC-34 %s: the same", async (_n, act, expected) => {
+    if (_n !== "an Undo") failInsertions(1);
+    await act();
+    expect(texts()).toEqual(expected);
+    expect(drawFailed).not.toHaveBeenCalled();
+  });
+
+  it("AT-ORC-35 the second try fails too: the listener is told once, the document holds the change, and the next change shows both", async () => {
+    failInsertions(2);
+    await s.orchestrator.insertAfter(firstId(), TABLE);
+    expect(drawFailed).toHaveBeenCalledTimes(1);
+    expect(s.orchestrator.getBody()).toContain(TABLE);
+    expect(texts()).toEqual(["First one.", "diagram", "Last one."]);
+    await s.orchestrator.commitBlock(firstId(), "First two.");
+    expect(texts()).toEqual(["First two.", "table", "diagram", "Last one."]);
+    expect(drawFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("AT-ORC-36 an open editor keeps its block over the second try, and the queue goes on when the document is replaced meanwhile", async () => {
+    const last = s.block((b) => b.raw.startsWith("Last"));
+    s.orchestrator.holdBlock(last.block.id);
+    failInsertions(1);
+    await s.orchestrator.insertAfter(firstId(), TABLE);
+    expect(s.markdownRenderer.getBlockElement(last.block.id)).toBe(last.el);
+    expect(last.el.isConnected).toBe(true);
+    s.orchestrator.releaseBlock();
+    await flush();
+
+    vi.mocked(s.markdownRenderer._placeInOrder).mockImplementation(() => {
+      void s.orchestrator.loadMarkdown("# New\n", "light");
+      throw new Error("insertion refused");
+    });
+    const redraw = vi.spyOn(s.markdownRenderer, "redrawBlocks");
+    await s.orchestrator.commitBlock(firstId(), "First two.");
+    await flush();
+    expect(redraw).not.toHaveBeenCalled();
+    expect(drawFailed).not.toHaveBeenCalled();
+    expect(texts()).toEqual(["New"]);
+  });
+
+  it("AT-ORC-37 PlantUML drawn again is a [Render] box: no dialog and nothing sent (INV-02, INV-23)", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await s.orchestrator.loadMarkdown("First one.\n\n```plantuml\nA -> B\n```\n", "light");
+    confirm.mockClear();
+    failInsertions(1);
+    await s.orchestrator.commitBlock(firstId(), "First two.");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(s.preview.querySelector("img")).toBeNull();
+    expect(s.preview.textContent).toContain("Render");
+  });
+});

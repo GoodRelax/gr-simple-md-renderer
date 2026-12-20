@@ -9,6 +9,7 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type MermaidRenderer from "./MermaidRenderer.ts";
 import type PlantUMLRenderer from "./PlantUMLRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
+import type { PlaceHold } from "./ScrollMemento.ts";
 import type SourceFileRenderer from "./SourceFileRenderer.ts";
 import type { CodeViewMeta } from "./SourceFileRenderer.ts";
 import type LibraryLoader from "./LibraryLoader.ts";
@@ -26,6 +27,7 @@ type PendingAnchor = {
 type ModelChangedPort = {
   onModelChanged: (change: BlockChange) => void;
   onBlockSplitFailed: () => void;
+  onDrawFailed: () => void;
   onCodeViewRecolored?: (metadata: CodeViewMeta) => void;
 };
 
@@ -97,6 +99,7 @@ export default class RendererOrchestrator {
   declare _modelChangedListener: ModelChangedPort | null;
   declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
+  declare _redrawsAll: boolean;
   declare _lexer: (src: string) => TokensList;
   declare libraries: LibraryLoader | null;
 
@@ -135,6 +138,9 @@ export default class RendererOrchestrator {
     this._modelChangedListener = null;
     this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
+    // Spec: INV-121 (1).
+    // Summary: The field shall be true from a partial render that failed until the next render that does not, which draws every block again.
+    this._redrawsAll = false;
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
   }
@@ -797,7 +803,7 @@ export default class RendererOrchestrator {
     this.libraries?.dispatchPage("blockReleased");
     if (id === null || !this.markdownRenderer.isStale(id)) return;
     const generation = this._generation;
-    this._enqueue(() => this._renderPartial(generation, true));
+    this._enqueue(() => this._renderChange(generation, true));
   }
 
   /**
@@ -917,7 +923,7 @@ export default class RendererOrchestrator {
     if (this._modelChangedListener) this._modelChangedListener.onModelChanged(change);
     this._noticeWholeDocument(previous, change.model);
     const generation = this._generation;
-    return this._enqueue(() => this._renderPartial(generation, force));
+    return this._enqueue(() => this._renderChange(generation, force));
   }
 
   /**
@@ -950,6 +956,7 @@ export default class RendererOrchestrator {
    * Spec: 5.14.4, INV-02, INV-81 (3), 11-g.
    * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that runWaiting's one dialog answers it.
    * Why: A full render queued for an older generation is skipped: the newer one draws the same model, and PlantUML asks once.
+   * Summary: The method shall hold the view at the block being read from the first frame on when the document is the same (INV-120), and put the scroll position back at the end when it is another one.
    * @purity non-pure
    */
   async _renderFull(generation: number): Promise<void> {
@@ -959,19 +966,70 @@ export default class RendererOrchestrator {
     const scrollTop = this.scrollManager.save();
     // Spec: INV-78.
     const userMoves = this.scrollManager.watchUserMoves();
+    // Spec: INV-120.
+    const kept = this._isSameDocument(this._renderedModel, model) ? this.scrollManager.captureBlockPlace() : null;
+    const heights = kept ? this.mermaidRenderer.diagramHeights() : [];
+    let hold: PlaceHold | null = null;
     try {
       this.markdownRenderer.renderBlocks(model);
       this._renderedModel = model;
-      await this._settleLibraries("full");
-      await this.mermaidRenderer.render(this.state.currentTheme);
-      await this._settleLibraries("full");
+      this._redrawsAll = false;
+      hold = this.scrollManager.holdPlace(kept);
+      if (await this._settleLibraries("full")) hold.follow();
+      await this.mermaidRenderer.render(this.state.currentTheme, this.preview, heights);
+      if (await this._settleLibraries("full")) hold.follow();
       await this._plantUmlStep(this.state.currentTheme, this.preview, "consent");
       await waitForDOMStability(this.preview);
+      hold.stop();
       const place = userMoves.place();
       if (place) this.scrollManager.restoreReadingAnchor(place);
-      else this.scrollManager.restore(scrollTop);
+      else if (!kept) this.scrollManager.restore(scrollTop);
     } finally {
+      hold?.stop();
       userMoves.stop();
+    }
+  }
+
+  /**
+   * Spec: INV-120 (2).
+   * Summary: The method shall return true when both models have the same number of blocks and the text of at most one differs (the block an editor committed right before the redraw).
+   * @purity pure
+   */
+  _isSameDocument(before: MarkdownBlockModel | null, after: MarkdownBlockModel): boolean {
+    const old = before?.getBlocks() ?? [];
+    const blocks = after.getBlocks();
+    if (!before || old.length !== blocks.length) return false;
+    let changed = 0;
+    for (let i = 0; i < blocks.length && changed < 2; i++) if (blocks[i].raw !== old[i].raw) changed++;
+    return changed < 2;
+  }
+
+  /**
+   * Spec: INV-121.
+   * Summary: The method shall show a change with a partial render, draw every block again once when that fails, and tell the listener when that fails too.
+   * Why: The model holds the change already, so without a second try or a word the screen would show an older document than the one that is saved.
+   * Why: When the document was replaced meanwhile, its own full render is in the queue, so nothing is tried or said.
+   * @purity non-pure
+   */
+  async _renderChange(generation: number, force: boolean): Promise<void> {
+    try {
+      await this._renderPartial(generation, force);
+    } catch (error) {
+      console.error("Rendering a change failed:", errorNameForLog(error));
+      if (generation !== this._generation) return;
+      this._redrawsAll = true;
+      const scrollTop = this.scrollManager.save();
+      const anchor = this._pendingAnchor ?? this._renderingAnchor;
+      this._pendingAnchor = anchor;
+      try {
+        await this._renderPartial(generation, true);
+        if (!anchor && generation === this._generation) this.scrollManager.restore(scrollTop);
+      } catch (again) {
+        console.error("Rendering orchestration error:", errorNameForLog(again));
+        if (generation === this._generation) this._modelChangedListener?.onDrawFailed();
+      }
+    } finally {
+      this._renderingAnchor = null;
     }
   }
 
@@ -988,28 +1046,27 @@ export default class RendererOrchestrator {
     this._renderingAnchor = this._pendingAnchor;
     this._pendingAnchor = null;
     const before = this._renderedModel;
-    const replaced = this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
+    const replaced = this._redrawsAll
+      ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
+      : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
     measureCommit();
     this._renderedModel = target;
     const redrawn = await this._settleLibraries("partial");
     // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
     const line = Boolean(this._renderingAnchor?.scroll?.line);
     if (line || !this._onlyAnchorChanged(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
-    try {
-      // Why: A block drawn again with its math (settled above) left the page, so only the connected elements are rendered.
-      const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
-      if (shown.length > 0) {
-        const theme = this.state.currentTheme;
-        await this.mermaidRenderer.render(theme, shown);
-        await this._settleLibraries("partial");
-        await this._plantUmlStep(theme, shown, "placeholder");
-      }
-      await waitForDOMStability(this.preview);
-      // Why: An editor opened meanwhile may have retargeted the anchor, so it is read again.
-      this._restoreAnchor(this._renderingAnchor, generation);
-    } finally {
-      this._renderingAnchor = null;
+    // Why: A block drawn again with its math (settled above) left the page, so only the connected elements are rendered.
+    const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
+    if (shown.length > 0) {
+      const theme = this.state.currentTheme;
+      await this.mermaidRenderer.render(theme, shown);
+      await this._settleLibraries("partial");
+      await this._plantUmlStep(theme, shown, "placeholder");
     }
+    await waitForDOMStability(this.preview);
+    // Why: An editor opened meanwhile may have retargeted the anchor, so it is read again.
+    this._restoreAnchor(this._renderingAnchor, generation);
+    this._redrawsAll = false;
   }
 
   /** @purity semi-pure-mutable */

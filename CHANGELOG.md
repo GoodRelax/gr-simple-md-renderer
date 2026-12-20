@@ -111,6 +111,16 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     50 ms before); Chromium browsers show it faster than before (about
     34 ms before, 7 ms now).
 
+- Switching between Light and Dark (or reloading a file that did not
+  change) no longer makes the page jump while its Mermaid diagrams are
+  drawn again: what you were reading stays where it is the whole time.
+  Known limit: text right below a PlantUML diagram or an image that is in
+  view can still move while that one is loaded again.
+- If the browser fails to draw a change you made (an edit, an inserted
+  table, Undo), GRSMD now draws the whole document again. If that fails
+  too, a message says "Couldn't show the change. Save the file." Before,
+  the screen stayed as it was and nothing told you; the document itself
+  always had the change.
 - Scrolling with the Up and Down keys now respects the "reduce motion"
   setting of your system: each key press moves the page one step at once,
   with no speeding up and no gliding on, and the key hint at the top goes

@@ -77,6 +77,8 @@ function createOrchestrator() {
     save: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
+    captureBlockPlace: vi.fn().mockReturnValue(null),
+    holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
   };
   const sourceFileRenderer = {
     render: vi.fn().mockResolvedValue({ fileName: "a.py" }),

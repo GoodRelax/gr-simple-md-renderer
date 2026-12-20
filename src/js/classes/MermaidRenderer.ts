@@ -76,16 +76,31 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * Spec: INV-42.
+   * Spec: INV-120 (4).
+   * Summary: The method shall return the heights of the diagrams on screen, in their order, for render() to keep.
+   * @purity semi-pure-mutable
+   */
+  diagramHeights(): number[] {
+    return Array.from(this.preview.querySelectorAll(".mermaid"), (box) => box.getBoundingClientRect().height);
+  }
+
+  /**
+   * Spec: INV-42, INV-120 (4).
    * Summary: The method shall draw the diagrams under root, which is the whole preview by default and the replaced blocks in a partial render.
+   * Summary: Each box shall keep at least its height in heights until all are drawn.
+   * Why: A box that waits for its drawing shows its short source text, and what is below it in the view would move up and back.
+   * @param heights - from diagramHeights() before the blocks were drawn again; another number of them than of boxes keeps nothing
    * @purity non-pure
    */
-  async render(theme: string, root: ParentNode | ParentNode[] = this.preview) {
+  async render(theme: string, root: ParentNode | ParentNode[] = this.preview, heights: number[] = []) {
+    let kept: HTMLElement[] = [];
     try {
       const blocks = queryAllIn(root, "code.language-mermaid") as HTMLElement[];
       if (blocks.length === 0) return;
 
       const containers = blocks.map((block) => this.convertCodeBlockToContainer(block));
+      if (heights.length === containers.length) kept = containers;
+      kept.forEach((box, i) => (box.style.minHeight = `${heights[i]}px`));
       if (!this.mermaid) {
         // Why: Mermaid has not arrived yet, so the boxes show loading, and renderLoading draws the diagrams when mermaid has run.
         for (const box of containers) this._showLoading(box);
@@ -96,6 +111,8 @@ export default class MermaidRenderer extends DiagramRenderer {
       await this.renderMermaid(containers);
     } catch (error) {
       console.error("Mermaid rendering error:", errorNameForLog(error));
+    } finally {
+      for (const box of kept) box.style.minHeight = "";
     }
   }
 

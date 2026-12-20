@@ -15,7 +15,12 @@ type ScrollAnchor = { offsetTop: number };
 
 export type ReadingPlace = { element: Element; anchor: ScrollAnchor };
 
-type ScrollWatch = { moving: boolean; place: ReadingPlace | null };
+// Summary: The type shall hold a block by its element and by its number among the container's children, with the top it had on screen.
+type BlockPlace = { element: Element; index: number; count: number; offsetTop: number };
+
+type ScrollWatch = { moving: boolean; place: ReadingPlace | null; block: BlockPlace | null };
+
+export type PlaceHold = { follow: () => void; stop: () => void };
 
 export default class ScrollMemento {
   declare container: HTMLElement;
@@ -108,17 +113,26 @@ export default class ScrollMemento {
    * @purity non-pure
    */
   watchUserMoves(): { place: () => ReadingPlace | null; stop: () => void } {
-    const watch: ScrollWatch = { moving: false, place: null };
+    const watch: ScrollWatch = { moving: false, place: null, block: null };
     /** @purity non-pure */
     const onAct = (e: Event) => {
       if (this._isMove(e)) watch.moving = true;
     };
     /** @purity non-pure */
     const onScroll = (e: Event) => {
-      if (watch.moving && (e.target === this.container || e.target === document)) watch.place = this.captureReadingAnchor();
+      if (watch.moving && (e.target === this.container || e.target === document)) this._notePlace(watch);
+    };
+    // Spec: INV-120 (3).
+    // Why: The editor moves the view by itself to follow the caret, and its height changes as the user types, so from its opening the place is where the view is.
+    /** @purity non-pure */
+    const onFocus = (e: Event) => {
+      if (!isTypingTarget(e.target as Element | null) || !this.container.contains(e.target as Node)) return;
+      watch.moving = true;
+      this._notePlace(watch);
     };
     for (const type of USER_ACTS) window.addEventListener(type, onAct, true);
     window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("focusin", onFocus, true);
     this._watch = watch;
     return {
       place: () => watch.place,
@@ -126,9 +140,110 @@ export default class ScrollMemento {
       stop: () => {
         for (const type of USER_ACTS) window.removeEventListener(type, onAct, true);
         window.removeEventListener("scroll", onScroll, true);
+        window.removeEventListener("focusin", onFocus, true);
         if (this._watch === watch) this._watch = null;
       },
     };
+  }
+
+  /**
+   * Spec: INV-78, INV-120 (3).
+   * @purity non-pure
+   */
+  _notePlace(watch: ScrollWatch) {
+    watch.place = this.captureReadingAnchor();
+    watch.block = this._blockPlace(this._placeIndex(this.shownTop()));
+  }
+
+  /**
+   * Spec: INV-120 (1).
+   * Summary: The method shall return the first block that starts in what is shown, or, without one, the block at the top of what is shown, or null without a block.
+   * Why: A block that starts above the top (a diagram the reader is inside of) can change its height in the part that is not shown, and what starts below it would move.
+   * @purity semi-pure-mutable
+   */
+  captureBlockPlace(): BlockPlace | null {
+    const children = this.container.children;
+    const top = this.shownTop();
+    const at = this._placeIndex(top);
+    if (at < 0 || children[at].getBoundingClientRect().top >= top) return this._blockPlace(at);
+    const next = ScrollMemento._placeFrom(children, at + 1, children.length);
+    const isShown = next < children.length && children[next].getBoundingClientRect().top < this.shownBottom();
+    return this._blockPlace(isShown ? next : at);
+  }
+
+  /** @purity semi-pure-mutable */
+  _blockPlace(index: number): BlockPlace | null {
+    if (index < 0) return null;
+    const element = this.container.children[index];
+    return { element, index, count: this.container.children.length, offsetTop: element.getBoundingClientRect().top };
+  }
+
+  /**
+   * Spec: INV-120.
+   * Summary: From now until stop(), the method shall bring the view back to the user's last place, or else to kept, at once and each time a block changes its height, before that frame is shown.
+   * Why: A ResizeObserver is told after the layout and before the paint of a frame, so no frame shows the view elsewhere.
+   * @param kept - from captureBlockPlace() before the blocks were drawn again, or null to keep only the user's place
+   * @returns follow: the blocks were replaced since; stop: let go, with the view at the place
+   * @purity non-pure
+   */
+  holdPlace(kept: BlockPlace | null): PlaceHold {
+    const watch = this._watch;
+    let isHeld = true;
+    /** @purity non-pure */
+    const restore = () => {
+      const place = watch?.block ?? kept;
+      const element = place && this._elementOf(place);
+      if (!place || !element) return;
+      this.restoreAnchor(place, element);
+      if (isHeld && this._addRoomBelow(element, place.offsetTop)) this.restoreAnchor(place, element);
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(restore) : null;
+    /** @purity non-pure */
+    const follow = () => {
+      observer?.disconnect();
+      for (const child of this.container.children) observer?.observe(child);
+      restore();
+    };
+    follow();
+    return {
+      follow,
+      /** @purity non-pure */
+      stop: () => {
+        if (!isHeld) return;
+        isHeld = false;
+        observer?.disconnect();
+        this.container.style.paddingBottom = "";
+        restore();
+      },
+    };
+  }
+
+  /**
+   * Spec: INV-120 (5).
+   * Summary: When the element is still below the top it must have, the method shall make the container that much longer at its end and return true.
+   * Why: While the diagrams are short source texts, the document can end too early for the view to reach the place.
+   * Why: A miss within the search span is the rounding of a scroll (see _scrollDocumentNear), not the end of the document.
+   * @purity non-pure
+   */
+  _addRoomBelow(element: Element, offsetTop: number): boolean {
+    const missing = element.getBoundingClientRect().top - offsetTop;
+    if (missing <= ScrollMemento._scrollSearchSpan()) return false;
+    const padding = parseFloat(window.getComputedStyle(this.container).paddingBottom) || 0;
+    this.container.style.paddingBottom = `${padding + missing}px`;
+    return true;
+  }
+
+  /**
+   * Summary: The method shall return the element of the place, or, when the block was drawn again, the one that has its number now (kept on the place), or null when the number of blocks changed.
+   * @purity non-pure
+   */
+  _elementOf(place: BlockPlace): Element | null {
+    const children = this.container.children;
+    if (!place.element.isConnected) {
+      if (children.length !== place.count) return null;
+      place.element = children[place.index];
+    }
+    return place.element;
   }
 
   /**
@@ -158,7 +273,7 @@ export default class ScrollMemento {
    */
   scrollTargetTo(target: Element | Range, offsetPx: number) {
     this.restoreAnchor({ offsetTop: this.shownTop() + offsetPx }, target);
-    if (this._watch) this._watch.place = this.captureReadingAnchor();
+    if (this._watch) this._notePlace(this._watch);
   }
 
   /**
