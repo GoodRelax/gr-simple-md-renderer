@@ -859,3 +859,170 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     expect(touch.shownBottom()).toBe(window.innerHeight);
   });
 });
+
+describe("ScrollMemento: the place held over a full render (INV-120)", () => {
+  const VIEW = 400;
+  let c: HTMLDivElement;
+  let memento: ScrollMemento;
+  let scrollTop: number;
+  let heights: number[];
+  let observers: { notify: () => void; targets: Element[]; on: boolean }[];
+
+  /** Summary: The function shall return how far the content can scroll, with the room at the end of it. */
+  const maxScroll = () => Math.max(0, heights.reduce((a, b) => a + b, 0) + (parseFloat(c.style.paddingBottom) || 0) - VIEW);
+  const topOf = (i: number) => heights.slice(0, i).reduce((a, b) => a + b, 0) - c.scrollTop;
+
+  /** Summary: The function shall put new blocks of these heights into the container, as a full render does. */
+  function draw(newHeights: number[]) {
+    heights = newHeights;
+    const blocks = heights.map((_h, i) => {
+      const block = document.createElement("div");
+      block.getBoundingClientRect = () => ({ top: topOf(i), bottom: topOf(i) + heights[i] }) as DOMRect;
+      block.getClientRects = () => [{}] as unknown as DOMRectList;
+      return block;
+    });
+    c.replaceChildren(...blocks);
+  }
+
+  /** Summary: The function shall change a block's height and tell the observers, as a frame does after its layout. */
+  function resize(i: number, h: number) {
+    heights[i] = h;
+    for (const o of observers) if (o.on) o.notify();
+  }
+
+  beforeEach(() => {
+    stubMatchMedia(false);
+    scrollTop = 0;
+    heights = [];
+    observers = [];
+    c = document.createElement("div");
+    Object.defineProperty(c, "clientHeight", { configurable: true, value: VIEW });
+    // Why: A browser pulls the scroll position back when the content gets shorter, and refuses one past the end.
+    Object.defineProperty(c, "scrollTop", {
+      configurable: true,
+      get: () => (scrollTop = Math.min(scrollTop, maxScroll())),
+      set: (y: number) => (scrollTop = Math.max(0, Math.min(y, maxScroll()))),
+    });
+    c.getBoundingClientRect = () => ({ top: 0, left: 0 }) as DOMRect;
+    document.body.append(c);
+    memento = new ScrollMemento(c);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        declare seat: { notify: () => void; targets: Element[]; on: boolean };
+        constructor(cb: () => void) {
+          this.seat = { notify: cb, targets: [], on: false };
+          observers.push(this.seat);
+        }
+        observe(el: Element) {
+          this.seat.targets.push(el);
+          this.seat.on = true;
+        }
+        disconnect() {
+          this.seat.targets = [];
+          this.seat.on = false;
+        }
+      },
+    );
+  });
+
+  afterEach(() => {
+    c.remove();
+  });
+
+  it("AT-SM-45 captureBlockPlace: the first block that starts in view, else the block at the top, else null", () => {
+    expect(memento.captureBlockPlace()).toBeNull();
+    draw([300, 300, 300, 2000]);
+    c.scrollTop = 300;
+    expect(memento.captureBlockPlace()).toMatchObject({ index: 1, count: 4, offsetTop: 0 });
+    c.scrollTop = 350;
+    expect(memento.captureBlockPlace()).toMatchObject({ index: 2, offsetTop: 250 });
+    c.scrollTop = 1500;
+    expect(memento.captureBlockPlace()).toMatchObject({ index: 3, offsetTop: -600 });
+  });
+
+  it("AT-SM-46 the block read keeps its top when the blocks are replaced by shorter ones, and at each height that changes; stop() lets go", () => {
+    draw([500, 500, 500, 500, 500]);
+    c.scrollTop = 1400;
+    const place = memento.captureBlockPlace();
+    expect(place).toMatchObject({ index: 3, offsetTop: 100 });
+    draw([200, 200, 500, 500, 500]);
+    const hold = memento.holdPlace(place);
+    expect(topOf(3)).toBe(100);
+    expect(observers[0].targets).toEqual([...c.children]);
+    resize(0, 500);
+    expect(topOf(3)).toBe(100);
+    resize(1, 700);
+    expect(topOf(3)).toBe(100);
+    hold.stop();
+    resize(1, 500);
+    expect(topOf(3)).toBe(-100);
+  });
+
+  it("AT-SM-47 the user's last move is the place from then on; so is the view from the opening of an editor on (its own scroll stays)", () => {
+    draw([500, 500, 500, 500, 500]);
+    c.scrollTop = 1000;
+    const place = memento.captureBlockPlace();
+    const moves = memento.watchUserMoves();
+    draw([200, 500, 500, 500, 500]);
+    const hold = memento.holdPlace(place);
+    expect(topOf(2)).toBe(0);
+    c.dispatchEvent(new Event("wheel", { bubbles: true }));
+    c.scrollTop += 100;
+    c.dispatchEvent(new Event("scroll"));
+    expect(topOf(2)).toBe(-100);
+    resize(0, 500);
+    expect(topOf(2)).toBe(-100);
+
+    const field = document.createElement("textarea");
+    c.children[2].append(field);
+    field.dispatchEvent(new Event("focusin", { bubbles: true }));
+    // Why: The editor follows its caret by itself, with no key or wheel that counts.
+    c.scrollTop += 30;
+    c.dispatchEvent(new Event("scroll"));
+    resize(2, 540);
+    expect(topOf(2)).toBe(-130);
+    hold.stop();
+    moves.stop();
+
+    // Why: A field outside the view (the top box) has nothing to do with the place.
+    const outside = document.createElement("textarea");
+    document.body.append(outside);
+    const watch = memento.watchUserMoves();
+    outside.dispatchEvent(new Event("focusin", { bubbles: true }));
+    expect(watch.place()).toBeNull();
+    watch.stop();
+    outside.remove();
+  });
+
+  it("AT-SM-48 a document too short for the place gets room at its end until stop()", () => {
+    draw([500, 500, 500]);
+    c.scrollTop = 1000;
+    const place = memento.captureBlockPlace();
+    draw([500, 500, 100]);
+    const hold = memento.holdPlace(place);
+    expect(topOf(2)).toBe(0);
+    expect(c.style.paddingBottom).toBe("300px");
+    resize(2, 500);
+    hold.stop();
+    expect(c.style.paddingBottom).toBe("");
+    expect(topOf(2)).toBe(0);
+  });
+
+  it("AT-SM-49 follow() watches blocks that were replaced meanwhile; another number of blocks moves nothing", () => {
+    draw([500, 500, 500, 500]);
+    c.scrollTop = 1000;
+    const place = memento.captureBlockPlace();
+    draw([300, 500, 500, 500]);
+    const hold = memento.holdPlace(place);
+    draw([400, 500, 500, 500]);
+    hold.follow();
+    expect(topOf(2)).toBe(0);
+    expect(observers[0].targets).toEqual([...c.children]);
+    draw([100, 500, 500]);
+    c.scrollTop = 50;
+    hold.follow();
+    expect(c.scrollTop).toBe(50);
+    hold.stop();
+  });
+});

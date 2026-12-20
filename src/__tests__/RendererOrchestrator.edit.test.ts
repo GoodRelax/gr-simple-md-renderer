@@ -50,6 +50,10 @@ function setup() {
       calls.push("replaceBlocks");
       return current.getBlocks().filter((b) => rendered.findIndexById(b.id) < 0).map((b) => elementFor(b.id));
     }),
+    redrawBlocks: vi.fn((current: MarkdownBlockModel) => {
+      calls.push("redrawBlocks");
+      return current.getBlocks().map((b) => elementFor(b.id));
+    }),
     getBlockElement: vi.fn((id) => elements.get(id) ?? null),
     resetExternalImageConsent: vi.fn(),
     setImageReloadMark: vi.fn(),
@@ -69,6 +73,8 @@ function setup() {
     save: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
+    captureBlockPlace: vi.fn().mockReturnValue(null),
+    holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
     captureAnchor: vi.fn((el) => {
       calls.push(`capture:${el?.name ?? "null"}`);
       return el ? { offsetTop: 100 + anchorSeq++ } : null;
@@ -469,7 +475,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     await t.orchestrator.reRender("dark");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");
-    expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark");
+    expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, []);
     expect(t.plantumlRenderer.render).toHaveBeenCalledWith("dark", t.preview, "consent", null); // no loader: the page counts as settled (11-g)
     expect(t.scrollManager.save).toHaveBeenCalled();
     expect(t.scrollManager.restore).toHaveBeenCalled();

@@ -504,7 +504,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     try {
       const { preview, libraries, orchestrator, sourceFileRenderer } = stack();
       const recolored: CodeViewMeta[] = [];
-      orchestrator.setModelChangedListener({ onModelChanged() {}, onBlockSplitFailed() {}, onCodeViewRecolored: (m) => recolored.push(m) });
+      orchestrator.setModelChangedListener({ onModelChanged() {}, onBlockSplitFailed() {}, onDrawFailed() {}, onCodeViewRecolored: (m) => recolored.push(m) });
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       const rendering = orchestrator.renderCodeView(file, null);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);

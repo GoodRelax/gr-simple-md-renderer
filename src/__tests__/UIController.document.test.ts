@@ -430,6 +430,23 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(showToast).toHaveBeenCalledWith(M.blockSplitFailed, CONFIG.codeView.toastDurationMs);
   });
 
+  it("AT-UI-112 (INV-121 (2)) a change that cannot be drawn, even with every block drawn again: one toast, and the top box and the unsaved mark hold the change", async () => {
+    app = await setupApp();
+    await dropMd("First.\n\nSecond.\n");
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(showToast).mockClear();
+    vi.spyOn(app.markdownRenderer, "_placeInOrder").mockImplementation(() => {
+      throw new Error("insertion refused");
+    });
+    editBlock("Second", "Second, edited.");
+    commitByPressingOutside();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(vi.mocked(showToast).mock.calls).toEqual([[M.drawFailed, CONFIG.codeView.toastDurationMs]]);
+    expect(app.elements.editor.value).toBe("First.\n\nSecond, edited.\n");
+    expect(app.ui._isDocumentDirty()).toBe(true);
+    consoleError.mockRestore();
+  });
+
   it("a parse exception shows the read error again, keeps the body, and rejects nothing", async () => {
     app = await setupApp();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});

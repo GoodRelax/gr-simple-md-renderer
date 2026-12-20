@@ -32,7 +32,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     const o = s.orchestrator;
     const idsBefore = (o.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
     const changed = vi.fn();
-    o.setModelChangedListener({ onModelChanged: changed, onBlockSplitFailed: vi.fn() });
+    o.setModelChangedListener({ onModelChanged: changed, onBlockSplitFailed: vi.fn(), onDrawFailed: vi.fn() });
 
     const replaced = body.replace(/one/g, "two");
     await o.replaceBody(replaced, body.indexOf("First"));

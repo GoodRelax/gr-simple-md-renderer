@@ -31,12 +31,14 @@ function createOrchestrator() {
     resetExternalImageConsent: vi.fn(),
     setImageReloadMark: vi.fn(),
   };
-  const mermaidRenderer = { render: vi.fn().mockResolvedValue(undefined) };
+  const mermaidRenderer = { render: vi.fn().mockResolvedValue(undefined), diagramHeights: vi.fn((): number[] => []) };
   const plantumlRenderer = { render: vi.fn().mockResolvedValue(undefined) };
   const scrollManager: Record<string, Mock> = {
     save: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
+    captureBlockPlace: vi.fn().mockReturnValue(null),
+    holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
   };
   const preview = document.createElement("div");
   const mockMetadata = {
@@ -329,6 +331,61 @@ describe("RendererOrchestrator", () => {
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       await orchestrator.reRender("light");
       expect(stop).toHaveBeenCalledTimes(3);
+      consoleError.mockRestore();
+    });
+  });
+
+  describe("AT-ORC-32 a full render holds the place of the reader (INV-120)", () => {
+    const PLACE = { element: {}, index: 1, count: 3, offsetTop: 40 };
+
+    /** Summary: The function shall load a document and return the fakes with the calls of the next render in order. */
+    async function loadedWith(body: string) {
+      const t = createOrchestrator();
+      await t.orchestrator.loadMarkdown(body, "light");
+      const order: string[] = [];
+      const hold = { follow: vi.fn(() => void order.push("follow")), stop: vi.fn(() => void (order.includes("stop") || order.push("stop"))) };
+      t.scrollManager.captureBlockPlace.mockImplementation(() => (order.push("capture"), PLACE));
+      t.scrollManager.holdPlace.mockImplementation(() => (order.push("hold"), hold));
+      t.mermaidRenderer.diagramHeights.mockImplementation(() => (order.push("heights"), [120]));
+      t.markdownRenderer.renderBlocks.mockImplementation(() => void order.push("renderBlocks"));
+      t.mermaidRenderer.render.mockImplementation(async () => void order.push("mermaid"));
+      t.scrollManager.restore.mockClear();
+      return { ...t, order, hold };
+    }
+
+    it("(a) the same document (a theme switch): the place is read before the blocks go, held before any diagram is drawn, and let go at the end", async () => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      await t.orchestrator.reRender("dark");
+      expect(t.order).toEqual(["capture", "heights", "renderBlocks", "hold", "mermaid", "stop"]);
+      expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, [120]);
+      expect(t.scrollManager.restore).not.toHaveBeenCalled();
+    });
+
+    it("(b) one block was committed right before the redraw: still the same document", async () => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      t.state.setMarkdownText("# A\n\nB edited\n\nC\n");
+      await t.orchestrator.reRender("dark");
+      expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
+    });
+
+    it.each([
+      ["two blocks differ", "# X\n\nY\n\nC\n"],
+      ["another number of blocks", "# A\n\nB\n"],
+    ])("(c) another document (%s): nothing but the user's own place is held, and the scroll position comes back at the end (INV-09)", async (_n, body) => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      await t.orchestrator.loadMarkdown(body, "light", { isReload: true });
+      expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", t.preview, []);
+      expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
+    });
+
+    it("(d) a render that fails lets go of the place", async () => {
+      const t = await loadedWith("# A\n");
+      t.mermaidRenderer.render.mockRejectedValue(new Error("boom"));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      await t.orchestrator.reRender("dark");
+      expect(t.hold.stop).toHaveBeenCalled();
       consoleError.mockRestore();
     });
   });

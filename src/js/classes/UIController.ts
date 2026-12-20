@@ -1151,6 +1151,14 @@ export default class UIController {
   }
 
   /**
+   * Spec: INV-121 (2).
+   * @purity non-pure
+   */
+  onDrawFailed() {
+    this._toast(CONFIG.messages.edit.drawFailed);
+  }
+
+  /**
    * Spec: 5.7 (2), 5.7 (5), 5.7 (6), INV-45.
    * Summary: The method shall mark unrendered changes on #editor input, and commit an open block editor when a focus moves into #editor (editorFocused).
    * Why: The browser's Undo / Redo can act on #editor while the focus is elsewhere (Chromium sends historyUndo to the last edited textarea), so the block editor's undo history is kept away from #editor, and only an Undo / Redo typed in #editor itself may change it, and only after the user's own input since the last system write.

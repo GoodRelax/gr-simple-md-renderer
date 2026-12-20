@@ -250,6 +250,7 @@ export const CONFIG = {
       saveAbortedDownload: "Download",
       editorRenderedFirst: "Updated from the top box. Try again.", // Spec: INV-45.
       blockSplitFailed: "You'll edit this document as one block.",
+      drawFailed: "Couldn't show the change. Save the file.", // Spec: INV-121 (2).
       emptyEditorConfirm:
         "The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.",
       plantumlPending: "PlantUML diagram (not sent)",

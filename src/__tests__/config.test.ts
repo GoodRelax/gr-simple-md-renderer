@@ -45,6 +45,7 @@ describe("CONFIG UI texts in plain English", () => {
     expect(E.saveActivationLost).toBe("Save couldn't start. Press Save again.");
     expect(E.editorRenderedFirst).toBe("Updated from the top box. Try again.");
     expect(E.blockSplitFailed).toBe("You'll edit this document as one block.");
+    expect(E.drawFailed).toBe("Couldn't show the change. Save the file.");
     expect(E.tableNotCellEditable).toBe("Can't edit by cell. Opened as Markdown.");
     expect(E.tableEditEnded).toBe("No longer a table. Table editing ended.");
     expect(E.noUrlInClipboard).toBe("Couldn't find a copied link.");
@@ -61,7 +62,7 @@ describe("CONFIG UI texts in plain English", () => {
     const toasts = [
       E.saved(""), E.downloadStarted(""), E.savingInProgress, E.reloadFailed, E.reloadCanceled,
       E.saveFailed, E.saveDenied, E.saveNotFound, E.saveActivationLost, E.editorRenderedFirst,
-      E.blockSplitFailed, E.tableNotCellEditable, E.tableEditEnded, E.noUrlInClipboard,
+      E.blockSplitFailed, E.drawFailed, E.tableNotCellEditable, E.tableEditEnded, E.noUrlInClipboard,
       E.linkTargetChanged, E.linkNotPastable, E.formatNotApplicable, E.linkNotRemovable,
       CONFIG.codeView.reloadUnavailableMsg, CONFIG.codeView.reloadNoFileMsg,
     ];
