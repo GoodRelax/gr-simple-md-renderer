@@ -563,9 +563,35 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
       for (const line of [0, 1, 8, 9, 10, 98, 99, 100, 999, 1000, 1200]) {
         read.length = 0;
         expect(offsetOf(line)).toBeCloseTo(8 + line * pitch, 6);
-        expect(read[0]).toBe(String(line + 1)); // Why: from the number's first digit, whatever the digits before
+        expect(read.at(-1)).toBe(String(line + 1)); // Why: from the number's first digit, whatever the digits before
       }
       expect(offsetOf(1201)).toBe(8 + 1201 * 20.8); // Why: the gutter has no such line before the pause
+    } finally {
+      delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    }
+  });
+
+  it("AT-CED-64 (INV-85 (2)) the start finds the first line shown among many from one reading of the gutter's size and of its first line", () => {
+    const text = "\n".repeat(1200);
+    let sizes = 0;
+    let firstLines = 0;
+    const isGutter = (el: Element) => el.classList.contains("code-edit-gutter");
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ paddingTop: "8px", lineHeight: "21px" } as unknown as CSSStyleDeclaration);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (!isGutter(this)) return 0;
+      sizes++;
+      return 1000;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return { top: this.matches("textarea") ? -8 - 500 * 20 : 0, height: isGutter(this) ? 1000 : 0 } as DOMRect; // 500 lines of 20 px scrolled up
+    });
+    Range.prototype.getBoundingClientRect = function (this: Range) {
+      if (this.startOffset === 0) firstLines++;
+      return { top: ((this.startContainer as Text).data.slice(0, this.startOffset).split("\n").length - 1) * 20 } as DOMRect;
+    };
+    try {
+      start(text);
+      expect([input().selectionStart, sizes, firstLines]).toEqual([500, 1, 1]);
     } finally {
       delete (Range.prototype as Partial<Range>).getBoundingClientRect;
     }
@@ -630,6 +656,30 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
       expect([...layer().childNodes].filter((node) => node !== match()).map((node) => node.textContent)).toEqual([`${text}\n`]);
       window.dispatchEvent(new Event("afterprint"));
       expect([layer().textContent, range.toString(), range.startContainer.isConnected]).toEqual(["Z", "Z", true]);
+    });
+
+    it("(g) a zoom or a new window size, with the same reason: the match goes to its new place with its range, and the host hears of no change of the text", () => {
+      let lineHeight = 20;
+      let caretPx = 1000;
+      vi.mocked(window.getComputedStyle).mockImplementation(() => ({ paddingTop: "8px", lineHeight: `${lineHeight}px` }) as CSSStyleDeclaration);
+      vi.spyOn(ColorStandOff.prototype, "caretPlacePx").mockImplementation(() => caretPx);
+      vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(false);
+      const text = `ab\n${"y".repeat(CONFIG.codeEdit.highlightMaxChars)}Z1`;
+      start(text);
+      const range = found(text, "Z1");
+      const line = match();
+      const place = () => [line.style.top, line.style.textIndent];
+      expect(place()).toEqual(["28px", "1000px"]);
+      lineHeight = 21;
+      caretPx = 1010;
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(PAUSE);
+      expect([place(), match() === line, range.toString(), host.onTextSettled.mock.calls.length]).toEqual([["29px", "1010px"], true, "Z1", 0]);
+      type(`${text}y`);
+      vi.advanceTimersByTime(PAUSE);
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(PAUSE);
+      expect(layer().textContent).toBe("");
     });
 
     it("(f) the same where the colors are off for their time (INV-127 (4))", () => {

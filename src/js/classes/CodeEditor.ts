@@ -63,6 +63,11 @@ function lineOfOffset(text: string, offset: number): number {
   return line;
 }
 
+/** @purity pure */
+function textBeforeInLine(text: string, offset: number): string {
+  return text.slice(offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1, offset);
+}
+
 /**
  * Spec: INV-86 (b).
  * Summary: The function shall tell what the tags open at a line's start (carried) mean for coloring that line alone: how many there are, whether the innermost is a scope of text (a comment, a string: CONFIG.codeEdit.textScopeClasses), and the innermost sub-language, if any.
@@ -181,6 +186,7 @@ export default class CodeEditor {
   declare _settleTimer: number;
   declare _viewTimer: number;
   declare _printText: Text | null;
+  declare _match: { line: HTMLElement; start: number } | null;
   declare _onViewChanged: () => void;
   declare _onBeforePrint: () => void;
   declare _onAfterPrint: () => void;
@@ -219,6 +225,7 @@ export default class CodeEditor {
     this._settleTimer = 0;
     this._viewTimer = 0;
     this._printText = null; // Summary: The field shall hold the text an empty layer shows while printing.
+    this._match = null; // Summary: The field shall hold the match put into the empty layer (_putMatch) and its place in the text, or null when the layer was written since.
     this._onViewChanged = () => this._scheduleViewCheck();
     this._onBeforePrint = () => this._fillLayerForPrint();
     this._onAfterPrint = () => this._restoreLayerAfterPrint();
@@ -321,6 +328,7 @@ export default class CodeEditor {
     this._blocks = [];
     this._extraLines = 0;
     this._before = null;
+    this._match = null;
     return text;
   }
 
@@ -418,7 +426,7 @@ export default class CodeEditor {
    */
   linePlace(line: number): { element: HTMLElement; offset: number } | null {
     if (!this._root) return null;
-    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + this._lineTopPx(line) };
+    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + this._readLineTops()(line) };
   }
 
   /** @purity semi-pure-mutable */
@@ -1040,7 +1048,10 @@ export default class CodeEditor {
       this._viewTimer = 0;
       (this._standOff as ColorStandOff).viewChanged();
       if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
-      if (this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) return;
+      if (this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
+        this._placeMatch(); // Why: a zoom lays the lines out anew, and the match stands by px.
+        return;
+      }
       this._settleNow();
       this._host.onTextSettled();
     }, CONFIG.codeEdit.highlightPauseMs);
@@ -1065,19 +1076,32 @@ export default class CodeEditor {
    */
   _putMatch(start: number, end: number): Range | null {
     const text = (this._input as HTMLTextAreaElement).value;
-    const place = this.placeOf(start);
-    if (end > text.length || !place) return null;
-    const before = text.slice(start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1, start);
+    if (end > text.length) return null;
+    const before = textBeforeInLine(text, start);
     const match = text.slice(start, Math.min(end, start + CONFIG.codeEdit.highlightMaxChars));
     const isFar = before.length > CONFIG.codeEdit.snapLineChars;
     const line = document.createElement("span");
     line.className = `${BLOCK_CLASS} ${MATCH_CLASS}`;
-    line.style.top = `${place.offset}px`;
-    if (isFar) line.style.textIndent = `${(this._standOff as ColorStandOff).caretPlacePx(before)}px`;
     line.textContent = isFar ? match : before + match;
     (this._code as HTMLElement).replaceChildren(line);
+    this._match = { line, start };
+    this._placeMatch();
     const from = isFar ? 0 : before.length;
     return rangeIn(line, from, from + match.length);
+  }
+
+  /**
+   * Spec: INV-86 (2), INV-130 (4).
+   * Summary: The method shall put the match of _putMatch, if the layer holds one, at the place the textarea gives its characters now.
+   * Why: The match moves with its range, so the Search need not mark it again.
+   * @purity non-pure
+   */
+  _placeMatch() {
+    if (!this._match) return;
+    const { line, start } = this._match;
+    const before = textBeforeInLine((this._input as HTMLTextAreaElement).value, start);
+    line.style.top = `${(this.placeOf(start) as { offset: number }).offset}px`;
+    if (before.length > CONFIG.codeEdit.snapLineChars) line.style.textIndent = `${(this._standOff as ColorStandOff).caretPlacePx(before)}px`;
   }
 
   /**
@@ -1101,6 +1125,7 @@ export default class CodeEditor {
     const plain = reason !== null;
     const style = (this._stack as HTMLDivElement).style;
     this._plainReason = reason;
+    this._match = null;
     (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
     const count = lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
@@ -1190,16 +1215,17 @@ export default class CodeEditor {
    * Spec: INV-80 (5), INV-91.
    * Why: Browsers round the height of each line their own way (WebKit in 32-bit sums, other steps further down), so a line number times the line height was up to 1,700 px off at line 100,000; the gutter has the same lines at the same places, and to read there lays nothing out.
    * @purity semi-pure-mutable
-   * @param line - 0-based
-   * @returns how far the line's top is below the first one's
+   * @returns how far a line's top (0-based) is below the first one's; what all lines share is read once, here
    */
-  _lineTopPx(line: number): number {
+  _readLineTops(): (line: number) => number {
+    const { lineHeight } = this._metrics();
     const gutter = this._gutter as HTMLDivElement;
     const numbers = gutter.firstChild as Text | null;
     const height = gutter.offsetHeight;
-    if (!numbers || height === 0 || line >= this._lineCount) return line * this._metrics().lineHeight;
+    if (!numbers || height === 0) return (line) => line * lineHeight;
     const scale = gutter.getBoundingClientRect().height / height;
-    return (charTopPx(numbers, gutterOffset(line)) - charTopPx(numbers, 0)) / scale;
+    const firstTop = charTopPx(numbers, 0);
+    return (line) => (line >= this._lineCount ? line * lineHeight : (charTopPx(numbers, gutterOffset(line)) - firstTop) / scale);
   }
 
   /** @purity semi-pure-mutable */
@@ -1219,11 +1245,12 @@ export default class CodeEditor {
     if (lineHeight <= 0) return 0;
     const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
     const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
+    const topOf = this._readLineTops();
     let line = 0;
     let after = this._lineCount;
     while (line < after) {
       const middle = (line + after) >> 1;
-      if (this._lineTopPx(middle) < below) line = middle + 1;
+      if (topOf(middle) < below) line = middle + 1;
       else after = middle;
     }
     return line;

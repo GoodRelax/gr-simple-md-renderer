@@ -146,7 +146,8 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     the view went to the line but nothing showed the match. In a file
     of many thousand lines the view now goes to the right line too:
     before, it could stop more than a screen away (in Safari by up to
-    1,700 px at line 100,000).
+    1,700 px at line 100,000). The mark stays on the match when you zoom,
+    and when Save as gives the file another type.
   - The toast "Colors are off while editing text over 48 KB." no longer
     comes for files that never have colors, such as .txt.
   - Firefox: text over 48 KB has no colors while you edit it, and far

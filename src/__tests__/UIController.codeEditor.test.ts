@@ -500,3 +500,34 @@ it("AT-UI-113 the code view drawn again with its late colors tells Search, which
   app.ui.onCodeViewRecolored({ fileName: "a.py", fileSize: 6, lineCount: 2, language: "python", updatedAtStr: "" });
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+// Spec: INV-80 (3), INV-90 (7), AT-UI-114.
+it.each([["edit mode", true], ["the view", false]])("AT-UI-114 a Save as that changes the language writes the text again in %s: the current match is marked again, and the view and the selection stay", async (_where, isEditing) => {
+  vi.stubGlobal("Highlight", class extends Set<Range> {
+    constructor(...ranges: Range[]) {
+      super(ranges);
+    }
+  });
+  vi.stubGlobal("CSS", { highlights: new Map() });
+  Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) as DOMRect;
+  try {
+    await start();
+    await drop("a cat\ncat dog\n", "a.txt");
+    if (isEditing) keydown(document.body, "e");
+    const scrollTargetTo = vi.spyOn(app.search.scrollMemento, "scrollTargetTo").mockImplementation(() => {});
+    app.search.open();
+    app.searchEl.input.value = "cat";
+    app.search._search();
+    const marked = () => [...((CSS.highlights as unknown as Map<string, Set<Range>>).get("grsmd-search-current") ?? [])].map((range) => [range.toString(), range.startContainer.isConnected]);
+    expect(marked()).toEqual([["cat", true]]);
+    const moves = scrollTargetTo.mock.calls.length;
+    access.startSavePicker = async () => fakeFileHandle({ name: "b.py", calls: access.calls }) as unknown as FileSystemFileHandle;
+    await app.codeEdit.saveAs();
+    expect([app.codeEdit.language(), app.codeEdit.isEditing()]).toEqual(["python", isEditing]);
+    expect(marked()).toEqual([["cat", true]]);
+    expect(scrollTargetTo).toHaveBeenCalledTimes(moves);
+    if (isEditing) expect([textarea().selectionStart, textarea().selectionEnd]).toEqual([2, 5]);
+  } finally {
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+  }
+});

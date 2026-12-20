@@ -1987,6 +1987,7 @@ export default class UIController {
         if (metadata) this._showCodeFileInfo(metadata);
         this._updateCodeTools("code");
         this._refreshDirtyMark();
+        if (languageChanged) this.documentSearch?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       },
       // Summary: The host shall open a file saved as .md in the Markdown view, as a drop (NE-19).
       reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null) => this._handleDroppedFile(file, Promise.resolve(fileHandle)),
