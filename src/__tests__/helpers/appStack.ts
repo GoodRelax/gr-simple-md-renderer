@@ -177,6 +177,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     preview,
     sourceFileRenderer as unknown as SourceFileRenderer,
   );
+  scrollMemento.setJumpListener((target) => orchestrator.keepJump(target));
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new MarkdownFileAccess(window)) as MarkdownFileAccess;
   const documents = createDocuments(fileAccess);
@@ -190,13 +191,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     panel.hidden = true;
     column.append(panel);
     elements._bar.prepend(button);
-    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, {
-      emptyText: "none",
-      onJumped: (element) => {
-        const blockId = markdownRenderer.findBlockIdAt(element);
-        if (blockId !== null) orchestrator.retargetPendingAnchor(blockId);
-      },
-    });
+    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" });
   }
   const commandsBtn = make("button", "commandsBtn");
   const commandsBox = make("div", "codeCommandPalette");

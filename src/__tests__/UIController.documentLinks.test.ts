@@ -173,14 +173,23 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(editor.value).toBe("EDITED");
   });
 
-  it("AT-LNK-34 after a jump by a link or by the Index, a render still to come keeps the place of the jump, not of the block committed by the press (INV-46, INV-77 (3))", async () => {
-    await openForJumps("[x](#far)\n\npara\n\n## Far\n");
+  it("AT-LNK-34 after a jump by a link, the Index or Find, a render still to come keeps the block jumped to, not the block committed by the press (INV-46, INV-77 (3), INV-80 (4))", async () => {
+    await open("[x](#far)\n\npara\n\n## Far\n\nNEEDLE **bold**\n", { withIndex: true, withSearch: true });
+    // Why: jsdom's Range has no boxes, and Find goes to a range.
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
     const retarget = vi.spyOn(app.orchestrator, "retargetPendingAnchor");
-    const farId = app.block((b) => b.raw.startsWith("## Far")).block.id;
+    const idOf = (text: string) => app.block((b) => b.raw.startsWith(text)).block.id;
     press("a");
     app.index.show();
     (app.indexPanel.querySelector(".index-entry") as HTMLElement).click();
-    expect(retarget.mock.calls).toEqual([[farId], [farId]]);
+    app.search.open();
+    app.searchEl.input.value = "NEEDLE";
+    app.searchEl.next.click();
+    await settle();
+    await vi.waitFor(() => expect(retarget.mock.calls).toEqual([[idOf("## Far")], [idOf("## Far")], [idOf("NEEDLE")]]));
+    app.orchestrator.keepJump(document.body);
+    expect(retarget).toHaveBeenCalledTimes(3);
+    delete (Range.prototype as Partial<Range>).getClientRects;
   });
 
   it("AT-LNK-06 a right click and a press beside a link do nothing", async () => {

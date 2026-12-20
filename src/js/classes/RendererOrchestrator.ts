@@ -808,7 +808,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-46.
-   * Summary: The method shall make the block just opened, or just jumped to, the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
+   * Summary: The method shall make the block just opened, or just jumped to (keepJump), the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
    * Why: With a mouse the commit happens at pointerdown, and its render can be waiting for the DOM when pointerup opens the block.
    * @purity non-pure
    */
@@ -819,6 +819,16 @@ export default class RendererOrchestrator {
     const anchor = { scroll: this.scrollManager.captureAnchor(element), blockId };
     if (this._pendingAnchor) this._pendingAnchor = anchor;
     if (this._renderingAnchor) this._renderingAnchor = anchor;
+  }
+
+  /**
+   * Spec: INV-46, INV-77 (3), INV-80 (4), INV-113 (5), INV-126 (3).
+   * Summary: After a jump of the view, the method shall make the block of the target the anchor of the partial render still to end.
+   * @purity non-pure
+   */
+  keepJump(target: Element | Range) {
+    const blockId = this.markdownRenderer.findBlockIdAt(target instanceof Range ? target.startContainer : target);
+    if (blockId !== null) this.retargetPendingAnchor(blockId);
   }
 
   /**
