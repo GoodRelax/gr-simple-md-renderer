@@ -253,14 +253,17 @@ function chunksHtml(text: string, tokens: number[][], graphemes: Intl.Segmenter)
 }
 
 /**
- * Spec: INV-86 (e).
+ * Spec: INV-86 (e), INV-130 (7).
+ * Why: A line with no colors is one text box, which stands off the caret as far along as a colored one does, and the chunks put it there; it has no token spans, so a shorter one needs none.
  * @purity semi-pure-immutable
- * @param html - the line's highlight.js HTML
+ * @param html - the line's highlight.js HTML, or its escaped text
  */
 export function layerLineHtml(html: string, graphemes: Intl.Segmenter): string {
-  if (html.length <= CONFIG.codeEdit.longLineChars || !html.includes("<span")) return html;
+  const { longLineChars, snapLineChars } = CONFIG.codeEdit;
+  const limit = html.includes("<span") ? longLineChars : snapLineChars;
+  if (html.length <= limit) return html;
   const { text, tokens } = lineTokens(html);
-  return text.length > CONFIG.codeEdit.longLineChars ? chunksHtml(text, tokens, graphemes) : html;
+  return text.length > limit ? chunksHtml(text, tokens, graphemes) : html;
 }
 
 /** @purity semi-pure-immutable */

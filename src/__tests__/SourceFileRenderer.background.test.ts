@@ -1,4 +1,4 @@
-// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27.
+// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -20,6 +20,7 @@ const HUGE = code(EDIT_MAX + 1);
 let preview: HTMLDivElement;
 let recolored: CodeViewMeta[];
 let editorTexts: string[];
+let editorTold: (string | null)[];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -28,6 +29,7 @@ beforeEach(() => {
   document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
   recolored = [];
   editorTexts = [];
+  editorTold = [];
 });
 
 afterEach(() => {
@@ -40,6 +42,7 @@ afterEach(() => {
 function setup(mode: "answers" | "waits" = "waits", background = fakeBackground(mode, hljs as HLJSApi)) {
   const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, null, background.task);
   renderer.setColoringListener({ viewRecolored: (m) => recolored.push(m), editorColorsChanged: (t) => editorTexts.push(t) });
+  renderer.setEditorColorsOffTeller((message) => editorTold.push(message));
   return { renderer, workers: background.workers };
 }
 
@@ -239,7 +242,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(renderer.highlightText(pasted, "javascript")).toContain("hljs-keyword");
   });
 
-  it("AT-SFR-24 (4) a text whose coloring takes longer than a typing pause allows: colored in the view, plain in the editor, one toast when editing starts", async () => {
+  it("AT-SFR-24 (4) a text whose coloring takes longer than a typing pause allows: colored in the view, plain in the editor; the one who remembers is told when editing starts (INV-130 (5)), and no toast is shown here", async () => {
     const { renderer, workers } = setup();
     await open(renderer, LONG);
     workers[0].send({ kind: "started" });
@@ -248,8 +251,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect([recolored.length, toasts()]).toEqual([1, []]);
     expect(renderer.isColoringOff(LONG, "javascript")).toBe(true);
     renderer.editingStarted();
-    renderer.editingStarted();
-    expect(toasts()).toEqual([C.editingColorsOffMsg]);
+    expect([editorTold, toasts()]).toEqual([[C.editingColorsOffMsg], []]);
     expect(renderer.isColoringOff(LONG, "json")).toBe(false); // Why: Save as to another type is another coloring.
   });
 
@@ -270,5 +272,23 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(isColored()).toBe(false);
     await finish(workers);
     expect([isColored(), workers.length]).toEqual([true, 3]);
+  });
+
+  it("AT-SFR-28 (INV-130 (5)) the coloring that the editor asked for is given up: the one who remembers is told, with no toast here; given up for the view, the toast is shown here", async () => {
+    const { renderer, workers } = setup();
+    await open(renderer, SHORT);
+    expect(renderer.highlightText(LONG, "javascript")).toBeNull();
+    workers[0].send({ kind: "started" });
+    await vi.advanceTimersByTimeAsync(C.colorLimitMs + 1);
+    expect([editorTold, toasts(), editorTexts]).toEqual([[C.colorTooSlowMsg], [], [LONG]]);
+    expect(renderer.isColoringOff(LONG, "javascript")).toBe(true);
+    renderer.editingStarted();
+    expect(editorTold).toEqual([C.colorTooSlowMsg, null]);
+    await open(renderer, LONG);
+    workers[1].send({ kind: "started" });
+    await vi.advanceTimersByTimeAsync(C.colorLimitMs + 1);
+    expect([editorTold.length, toasts()]).toEqual([2, [C.colorTooSlowMsg]]);
+    renderer.editingStarted(); // Why: The view showed the toast, so the one who remembers only hears that it was told.
+    expect([editorTold.at(-1), toasts()]).toEqual([null, [C.colorTooSlowMsg]]);
   });
 });

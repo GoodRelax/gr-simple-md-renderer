@@ -124,6 +124,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     example) and at a zoom other than 100 %. Before, the colored text
     stood up to about 160 px off there at 100 %, and up to about 350 px
     at other zooms. To edit with colors, break the long line.
+  - The same now holds for files with no colors, such as .txt: in a very
+    long line the characters stood up to 362 px off the cursor in
+    Firefox and up to 15 px in Chromium browsers. No toast comes there,
+    because there are no colors to lose.
   - Firefox: text over 48 KB has no colors while you edit it, and far
     along a line wider than about 280,000 px the characters stand off
     the cursor: 146 px at character 48,000, 330 px at character 59,000.

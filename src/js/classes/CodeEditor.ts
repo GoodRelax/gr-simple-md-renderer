@@ -6,7 +6,7 @@ import { SEARCH_HIGHLIGHTS } from "./DocumentSearch.ts";
 import ColorStandOff from "./ColorStandOff.ts";
 import LongLineColors from "./LongLineColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
-import { blockCounts, isChunkedLine, linesOver } from "../longLineTokens.ts";
+import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
 
@@ -15,6 +15,9 @@ import type CodeEditHistory from "./CodeEditHistory.ts";
 const CARET_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 const PLAIN_CLASS = "code-edit-plain";
+// Spec: INV-130 (6).
+// Why: While a long line stands off, the layer keeps the text, transparent, so the Search's mark and its place stay.
+const MARKS_CLASS = "code-edit-marks";
 // Spec: INV-86.
 // Why: The layer could not follow an edit (plain, or the text grew over the plain limit), so the textarea's text shows until the pause.
 const TYPING_CLASS = "code-edit-typing";
@@ -400,11 +403,11 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return a DOM range over the layer's text from start to end (a Search match is marked on it), or null when the layer does not hold the text now (plain) or the Search's offsets wait for the pause (edited since the layer was written whole).
+   * Summary: The method shall return a DOM range over the layer's text from start to end (a Search match is marked on it), or null when the layer does not hold the text now (plain, but for a long line: INV-130 (6)) or the Search's offsets wait for the pause (edited since the layer was written whole).
    * @purity semi-pure-mutable
    */
   rangeOf(start: number, end: number): Range | null {
-    if (!this._root || this._plainReason !== null || this._typing) return null;
+    if (!this._root || this._isLayerEmpty() || this._typing) return null;
     return rangeIn(this._code as HTMLElement, start, end);
   }
 
@@ -1017,13 +1020,20 @@ export default class CodeEditor {
   }
 
   /**
+   * Spec: INV-86 (2), INV-130 (6).
+   * @purity semi-pure-mutable
+   */
+  _isLayerEmpty(): boolean {
+    return this._plainReason !== null && this._plainReason !== "longLine";
+  }
+
+  /**
    * Spec: INV-86 (2), INV-130.
-   * Why: A text with no highlight.js language has no colors to stand off, so it is not told plain.
+   * Why: A text with no colors is asked too, because its layer is laid out as a colored one's (INV-130 (7)).
    * @purity non-pure
    */
   _readPlainReason(text: string): PlainReason | null {
     if (text.length > CONFIG.codeEdit.highlightMaxChars) return "length";
-    if (linesOver(text, CONFIG.codeEdit.snapLineChars).length > 0 && this._host.highlight("") === null) return null;
     this._keepLongLineInPlace(text);
     if (this._host.isColoringOff?.(text)) return "slow";
     return (this._standOff as ColorStandOff).standsOff(text) ? "longLine" : null;
@@ -1039,6 +1049,7 @@ export default class CodeEditor {
     const style = (this._stack as HTMLDivElement).style;
     this._plainReason = reason;
     (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
+    (this._root as HTMLDivElement).classList.toggle(MARKS_CLASS, reason === "longLine");
     const count = lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
       this._lineCount = count;
@@ -1053,7 +1064,9 @@ export default class CodeEditor {
       if (reason === "length") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
       if (style.minWidth === "") style.minWidth = `${(this._input as HTMLTextAreaElement).scrollWidth}px`; // Why: before the layer is empty, or the view would lose its place sideways.
       this._colors?.clear();
-      (this._code as HTMLElement).textContent = "";
+      // Why: One box a line, with no chunks, stands where the textarea's characters do in the browser that has such a line (spec 5.19.12).
+      const plainLines = this._isLayerEmpty() ? [] : escapeHtml(text).split("\n");
+      (this._code as HTMLElement).innerHTML = blocksHtml(plainLines, blockCounts(plainLines, CONFIG.codeEdit.layerBlockLines)); // Spec: INV-19.
       this._shown = "";
       this._lines = [];
       this._carried = [];
@@ -1104,7 +1117,7 @@ export default class CodeEditor {
       this._settleNow();
       this._host.onTextSettled();
     }
-    if (this._plainReason !== null) (this._code as HTMLElement).textContent = (this._input as HTMLTextAreaElement).value + "\n";
+    if (this._isLayerEmpty()) (this._code as HTMLElement).textContent = (this._input as HTMLTextAreaElement).value + "\n";
     this._colors?.colorAll();
   }
 
@@ -1113,7 +1126,7 @@ export default class CodeEditor {
    */
   _restoreLayerAfterPrint() {
     if (!this._root) return;
-    if (this._plainReason !== null) (this._code as HTMLElement).textContent = "";
+    if (this._isLayerEmpty()) (this._code as HTMLElement).textContent = "";
     this._colors?.colorNearScreen();
   }
 
