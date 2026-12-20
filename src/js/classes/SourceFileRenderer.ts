@@ -107,7 +107,7 @@ export default class SourceFileRenderer {
   declare _colored: { text: string; language: string; html: string } | null;
   declare _measured: { text: string; language: string; ms: number } | null;
   declare _offLanguage: string | null;
-  declare _toldEditingOff: boolean;
+  declare _tellEditorColorsOff: ((message: string | null) => void) | null;
 
   /**
    * @param config - global CONFIG object
@@ -146,7 +146,17 @@ export default class SourceFileRenderer {
     this._colored = null; // Summary: The field shall hold the last text colored in the background with its colors.
     this._measured = null; // Summary: The field shall hold the last text short enough to edit in color whose coloring was measured.
     this._offLanguage = null; // Summary: The field shall hold the language whose coloring this document was given up in, or null.
-    this._toldEditingOff = false; // Summary: The field shall be true once the toast that colors are off while editing was shown for this document.
+    this._tellEditorColorsOff = null;
+  }
+
+  /**
+   * Spec: INV-130 (5).
+   * Why: The code editor can have no colors for other reasons too, so the one who knows them all (CodeEditController) remembers that it told.
+   * @purity non-pure
+   * @param tell - gets the toast's text, or null when the view told it already
+   */
+  setEditorColorsOffTeller(tell: (message: string | null) => void) {
+    this._tellEditorColorsOff = tell;
   }
 
   /** @purity non-pure */
@@ -334,6 +344,7 @@ export default class SourceFileRenderer {
    */
   editingStarted() {
     if (this._job && !this._job.isForEditor) this.stopColoring();
+    if (this._offLanguage !== null) this._tellEditorColorsOff?.(null);
     if (this._file && this._isSlowToEdit(languageOfFileName(this._fileName))) this._tellEditingOff();
   }
 
@@ -528,7 +539,6 @@ export default class SourceFileRenderer {
     this._colored = null;
     this._measured = null;
     this._offLanguage = null;
-    this._toldEditingOff = false;
   }
 
   /**
@@ -592,7 +602,9 @@ export default class SourceFileRenderer {
       if (text.length <= this._cfg.codeEdit.highlightMaxChars) this._measured = { text, language, ms: outcome.value.ms };
     } else {
       this._offLanguage = language;
-      this._toast(outcome.kind === "unavailable" ? this._cfg.codeView.colorUnavailableMsg : this._cfg.codeView.colorTooSlowMsg);
+      const message = outcome.kind === "unavailable" ? this._cfg.codeView.colorUnavailableMsg : this._cfg.codeView.colorTooSlowMsg;
+      if (isForEditor) this._tellEditorColorsOff?.(message);
+      else this._toast(message);
     }
     if (isForEditor) {
       if (this._isSlowToEdit(language)) this._tellEditingOff();
@@ -606,9 +618,7 @@ export default class SourceFileRenderer {
 
   /** @purity non-pure */
   _tellEditingOff() {
-    if (this._toldEditingOff || this._offLanguage !== null) return;
-    this._toldEditingOff = true;
-    this._toast(this._cfg.codeView.editingColorsOffMsg);
+    if (this._offLanguage === null) this._tellEditorColorsOff?.(this._cfg.codeView.editingColorsOffMsg);
   }
 
   /** @purity non-pure */

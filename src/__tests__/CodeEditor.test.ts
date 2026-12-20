@@ -221,6 +221,25 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     expect(editor.isPlain).toBe(true);
   });
 
+  it("AT-CED-60 (INV-130 (8), INV-127 (4)) plainReason is \"slow\" while the host turns the colors off, a line that stands off or not, and \"longLine\" once it allows them", () => {
+    const standsOff = vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    const isColoringOff = vi.fn((_text: string) => true);
+    Object.assign(host, { isColoringOff });
+    const long = "y".repeat(CONFIG.codeEdit.snapLineChars + 1);
+    start(long);
+    expect([editor.plainReason, body().classList.contains("code-edit-plain"), standsOff.mock.calls.length]).toEqual(["slow", true, 0]);
+    isColoringOff.mockReturnValue(false);
+    editor.recolor();
+    expect(editor.plainReason).toBe("longLine");
+    standsOff.mockReturnValue(false);
+    isColoringOff.mockReturnValue(true);
+    editor.recolor();
+    expect(editor.plainReason).toBe("slow");
+    isColoringOff.mockReturnValue(false);
+    editor.recolor();
+    expect([editor.plainReason, body().classList.contains("code-edit-plain")]).toEqual([null, false]);
+  });
+
   it("AT-CED-06 stop: the text edited is returned, the editor leaves the preview, no pause fires after", () => {
     vi.useFakeTimers();
     start("a");
@@ -1089,10 +1108,11 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       expect(spacing()).toBe("");
     });
 
-    it("(f) a text with no colors has no layer to keep in place: no read", () => {
+    it("(f) a long line with no colors gets the spacing as well: the layer shows it in chunks too (INV-130 (7))", () => {
       host.highlight.mockReturnValue(null);
       start(long);
-      expect([sampled, spacing()]).toEqual([[], ""]);
+      expect(sampled).toEqual([1024, 4096, 256]);
+      expect(spacing()).not.toBe("");
     });
 
     it("(g) a width not known (no layout): no spacing, and the next pause reads again (not a browser without the error)", () => {
@@ -1146,9 +1166,10 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     const plain = () => body().classList.contains("code-edit-plain");
     const pause = () => vi.advanceTimersByTime(PAUSE);
 
-    it("(a) from the start: the textarea's text shows, the layer is empty, and the reason is told apart from the length", () => {
+    it("(a) from the start: the textarea's text shows, the layer keeps it with no colors, and the reason is told apart from the length", () => {
       start(long);
-      expect([plain(), layer().textContent, editor.isPlain, editor.plainReason]).toEqual([true, "", true, "longLine"]);
+      expect([plain(), layer().textContent, editor.isPlain, editor.plainReason]).toEqual([true, `${long}\n`, true, "longLine"]);
+      expect([layer().querySelectorAll(".hljs-string, .code-edit-chunk").length, body().classList.contains("code-edit-marks")]).toEqual([0, true]);
       editor.stop();
       expect(editor.plainReason).toBeNull();
       start("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
@@ -1208,16 +1229,16 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       expect(asked).toEqual([]);
     });
 
-    it("(e) it follows the language (Save as): a text with no colors is not told plain", () => {
+    it("(e) colors or none (a .txt, or colors still to come): the same decision, so nothing moves when the colors come (INV-130 (7))", () => {
       host.highlight.mockReturnValue(null);
       start(long);
-      expect(editor.plainReason).toBeNull();
+      expect([editor.plainReason, plain()]).toEqual(["longLine", true]);
+      isOff = false;
+      editor.recolor();
+      expect([editor.plainReason, plain(), layer().textContent]).toEqual([null, false, `${long}\n`]);
       host.highlight.mockImplementation(colored);
       editor.recolor();
-      expect(editor.plainReason).toBe("longLine");
-      host.highlight.mockReturnValue(null);
-      editor.recolor();
-      expect(editor.plainReason).toBeNull();
+      expect([editor.plainReason, layer().textContent]).toEqual([null, `${long}\n`]);
     });
 
     it("(f) the caret, the selection and the Undo history stay when the colors go and come", () => {
@@ -1244,6 +1265,39 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       pause();
       expect(seen).toEqual([long.length + 2]);
       expect((input().parentElement as HTMLElement).style.minWidth).toBe("70000px");
+    });
+
+    it("(i) the Search's range is there while the colors are off (INV-130 (6)): the same characters, escaped text too; none while typing, and again after the pause", () => {
+      const text = `<b>&\n${long}Z<i>Z`;
+      start(text);
+      const at = text.length - 5;
+      const found = () => editor.rangeOf(at, text.length)?.toString() ?? null;
+      expect([found(), layer().querySelector("b, i")]).toEqual(["Z<i>Z", null]);
+      type(`${text}y`);
+      expect(found()).toBeNull();
+      pause();
+      expect(found()).toBe("Z<i>Z");
+    });
+
+    it("(j) the layer is empty for the length, and the marks' look goes with the reason", () => {
+      const marks = () => body().classList.contains("code-edit-marks");
+      start(long);
+      expect(marks()).toBe(true);
+      type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
+      pause();
+      expect([editor.plainReason, marks(), layer().textContent, editor.rangeOf(0, 1)]).toEqual(["length", false, "", null]);
+      type("short");
+      pause();
+      expect([editor.plainReason, marks()]).toEqual([null, false]);
+    });
+
+    it("(k) print: the layer that keeps the text is left as it is, before and after", () => {
+      start(`ab\n${long}`);
+      const before = layer().innerHTML;
+      window.dispatchEvent(new Event("beforeprint"));
+      expect([layer().textContent, layer().innerHTML]).toEqual([`ab\n${long}\n`, before]);
+      window.dispatchEvent(new Event("afterprint"));
+      expect(layer().innerHTML).toBe(before);
     });
 
     it("(h) the letter spacing of a long line stays while the colors are off, so no character jumps", () => {
@@ -1289,6 +1343,20 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       expect(chunks()[0].querySelector("span")).toBeNull();
       expect(layer().textContent).toBe(`ab\n${long}\n`);
       expect(layer().querySelectorAll(".hljs-string")).toHaveLength(1);
+    });
+
+    it("(a-2) a very long line with no colors is chunks too, and the colors that come later keep them, the caret and the selection (INV-130 (7))", () => {
+      const veryLong = "y".repeat(CONFIG.codeEdit.snapLineChars + 1);
+      host.highlight.mockReturnValue(null);
+      start(veryLong);
+      const uncolored = chunks().map((chunk) => chunk.textContent);
+      expect([uncolored.join(""), uncolored.length > 1, registry.size]).toEqual([veryLong, true, 0]);
+      input().setSelectionRange(5, 9);
+      host.highlight.mockImplementation((t: string) => t.split("\n").map(colored).join("\n"));
+      editor.recolor();
+      expect(chunks().map((chunk) => chunk.textContent)).toEqual(uncolored);
+      expect([registry.size, input().selectionStart, input().selectionEnd]).toEqual([1, 5, 9]);
+      expect((editor.rangeOf(5, 9) as Range).toString()).toBe("yyyy");
     });
 
     it("(b) a key in a line over typedColorMaxChars writes into its chunk and its tokens follow, no highlight.js; the chunk stays colored", () => {

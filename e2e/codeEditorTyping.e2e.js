@@ -1061,7 +1061,7 @@ for (const [label, name, text, needle] of [
   });
 }
 
-function blockMiddle(image, background, minHeight = 12) {
+function blockMiddle(image, background, minHeight = 12, minWidth = 5) {
   const mask = inkMask(image, background);
   const tall = new Uint8Array(image.width);
   for (let x = 0; x < image.width; x++) {
@@ -1071,8 +1071,8 @@ function blockMiddle(image, background, minHeight = 12) {
       if (run >= minHeight) tall[x] = 1;
     }
   }
-  for (let x = 0; x + 5 < image.width; x++) {
-    if (!tall.subarray(x, x + 5).every(Boolean)) continue;
+  for (let x = 0; x + minWidth < image.width; x++) {
+    if (!tall.subarray(x, x + minWidth).every(Boolean)) continue;
     let end = x;
     while (end + 1 < image.width && tall[end + 1]) end++;
     return (x + end) / 2;
@@ -1111,7 +1111,9 @@ async function markOffCaret(page, at, background, minHeight) {
   await select(at);
   await probe(page, center, at);
   await probe(page, "showSelectionOnly", true);
-  const box = blockMiddle(await screen(page), background, minHeight);
+  // Why: the box is one character wide in whole px, so at a zoom of 0.67 (4.8 px) it is 4 or 5 px by its place
+  const boxWidth = Math.min(5, Math.floor(await probe(page, "charWidth")));
+  const box = blockMiddle(await screen(page), background, minHeight, boxWidth);
   await probe(page, "showSelectionOnly", false);
   await select(at + 1);
   const mark = blockMiddle(await screen(page), background, minHeight);
@@ -1135,12 +1137,12 @@ async function driftsOf(page, text, minHeight, places = PLACES) {
 
 // Spec: INV-130.
 // Summary: The function shall open a one-line file, check that its colors are on or off as expected, and check that the characters shown stand at the caret's places.
-async function expectCharactersAtCaret(page, browserName, label, text, isOff, places, minHeight) {
-  await drop(page, "min.json", marked(text, places));
+async function expectCharactersAtCaret(page, browserName, label, text, isOff, places, minHeight, fileName = "min.json") {
+  await drop(page, fileName, marked(text, places));
   await openEditor(page);
   await installProbes(page);
   const toasts = page.locator("#toastContainer .toast", { hasText: COLORS_OFF });
-  await expect(toasts).toHaveCount(isOff ? 1 : 0);
+  await expect(toasts).toHaveCount(isOff && fileName.endsWith(".json") ? 1 : 0); // Spec: INV-130 (5) (7).
   expect(await probe(page, "isPlain"), "the colors are off").toBe(isOff);
   const background = rgb(await probe(page, "background"));
   const offsets = {};
@@ -1192,6 +1194,7 @@ const ONE_LINE_48K = (() => {
   while (of(items + 1).length <= 48 * 1024) items++;
   return of(items);
 })();
+const ONE_LINE_KANA_48K = ONE_LINE_KANA.repeat(2).slice(0, ONE_LINE_48K.length);
 const PLACES_48K = [...PLACES, 40000, 48000];
 
 // Spec: INV-130 (1) (2).
@@ -1281,6 +1284,50 @@ for (const zoom of [0.67, 1.1, 1.125, 1.25, 1.5, 2]) {
     await expectCharactersAtCaret(page, browserName, `zoom ${zoom}`, ONE_LINE, isOff, PLACES, Math.floor(12 * Math.min(1, zoom)));
   });
 }
+
+// Spec: INV-130 (7).
+for (const [label, text, places, offIn] of [
+  ["48 KB, half-width", ONE_LINE_48K, PLACES_48K, []],
+  ["48 KB with kana", ONE_LINE_KANA_48K, PLACES_48K, ["webkit"]],
+]) {
+  test(`INV-130 (7): a .txt of one line, ${label}, which has no colors: the characters shown stand at the caret's places all along the line, with no toast`, async ({ page, browserName }) => {
+    test.setTimeout(60000);
+    await page.goto("/");
+    await expectCharactersAtCaret(page, browserName, `.txt, ${label}`, text, offIn.includes(browserName), places, undefined, "notes.txt");
+  });
+}
+
+// Spec: INV-130 (6).
+test("INV-130 (6): the Search's mark stands on its characters all along a very long line, with the colors on or off", async ({ page, browserName }) => {
+  test.setTimeout(60000);
+  const places = [1000, 15000, 29000];
+  const word = (index) => `QQ${index}QQ`;
+  const text = places.reduce((line, at, index) => `${line.slice(0, at)}${word(index)}${line.slice(at + 5)}`, ONE_LINE_KANA);
+  await page.goto("/");
+  await drop(page, "min.json", text);
+  await openEditor(page);
+  await installProbes(page);
+  expect(await probe(page, "isPlain")).toBe(browserName === "webkit");
+  const background = rgb(await probe(page, "background"));
+  const boxWidth = Math.floor((await probe(page, "charWidth")) * 5) - 2;
+  await page.locator("#searchBtn").click();
+  for (const [index, at] of places.entries()) {
+    await page.locator("#searchInput").fill(word(index));
+    await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-search-current") ?? [])].map(String))).toEqual([word(index)]);
+    await probe(page, (await probe(page, "isPlain")) ? "centerOnPlain" : "centerOn", at);
+    const mark = blockMiddle(await screen(page), background, 12, boxWidth);
+    await editor(page).evaluate((ta, at) => {
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(at, at + 5);
+    }, at);
+    await probe(page, "showSelectionOnly", true);
+    const box = blockMiddle(await screen(page), background, 12, boxWidth);
+    await probe(page, "showSelectionOnly", false);
+    expect(mark, `the mark at ${at}`).toEqual(expect.any(Number));
+    expect(box, `the selection at ${at}`).toEqual(expect.any(Number));
+    expect(Math.abs(mark - box), `the mark at ${at}`).toBeLessThanOrEqual(1);
+  }
+});
 
 test("INV-130 (3)(4)(5): colors go at the pause after a paste makes a long line stand off and come back when it is gone; the caret, the selection, the Undo and the view's place stay; one toast a file", async ({ page, browserName }) => {
   test.skip(browserName !== "webkit", "the colors stand off in WebKit only");

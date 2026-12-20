@@ -68,6 +68,15 @@ describe("AT-LLC-02 (INV-86 (e)) layerLineHtml: chunks for a long colored line",
     expect(layerLineHtml("y".repeat(LONG + 1))).toBe("y".repeat(LONG + 1));
   });
 
+  it("(a-2) a line with no color is chunks too over CONFIG.codeEdit.snapLineChars (INV-130 (7)), with no tokens and the text escaped", () => {
+    const snap = CONFIG.codeEdit.snapLineChars;
+    expect(layerLineHtml("y".repeat(snap))).toBe("y".repeat(snap));
+    const chunks = chunksOf(layerLineHtml("&lt;".repeat(snap + 1)));
+    expect(chunks.map((chunk) => chunk.textContent).join("")).toBe("<".repeat(snap + 1));
+    expect(chunks.length).toBe(Math.ceil((snap + 1) / CHUNK));
+    expect(chunks.every((chunk) => chunk.getAttribute("data-tokens") === "[]")).toBe(true);
+  });
+
   it("(b) over it: chunks of CONFIG.codeEdit.lineChunkChars characters, no token span, the same text; a token over a cut is in both chunks", () => {
     const chunks = chunksOf(layerLineHtml(long(CHUNK * 2 + 5)));
     expect(chunks.map((chunk) => chunk.textContent.length)).toEqual([CHUNK, CHUNK, 5]);

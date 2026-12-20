@@ -1623,9 +1623,16 @@ textarea.code-edit-char-sample {
 }
 
 @media screen {
-  #codeEditBody.code-edit-plain .code-edit-layer,
+  #codeEditBody.code-edit-plain:not(.code-edit-marks) .code-edit-layer,
   #codeEditBody.code-edit-typing .code-edit-layer {
     visibility: hidden;
+  }
+
+  /* Spec: INV-130 (6). The layer holds the marks only; the textarea shows the text */
+  #codeEditBody.code-edit-marks .code-edit-layer,
+  #codeEditBody.code-edit-marks .code-edit-block::highlight(grsmd-search),
+  #codeEditBody.code-edit-marks .code-edit-block::highlight(grsmd-search-current) {
+    color: transparent;
   }
 
   body.dark #codeEditBody {

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController from "../js/classes/CodeEditController.ts";
+import hljs from "highlight.js/lib/common";
+import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import ColorStandOff from "../js/classes/ColorStandOff.ts";
 import { CONFIG } from "../js/config.ts";
@@ -8,6 +10,7 @@ import FileRefusal from "../js/classes/FileRefusal.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
 import MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import type { HLJSApi } from "highlight.js";
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
@@ -468,7 +471,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   let clock: number;
 
   /** The controller with a real CodeEditor in a preview, and the edit host calls. */
-  function withEditor(highlight: () => string | null = () => null) {
+  function withEditor(highlight: (text: string, language: string | null) => string | null = () => null) {
     preview = document.createElement("div");
     document.body.append(preview);
     clock = 0;
@@ -580,6 +583,51 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(isColoringOff).toHaveBeenCalledWith("a = 1\n", "python");
     expect((ctrl.editor as CodeEditor).isPlain).toBe(true);
     expect(host.toast).not.toHaveBeenCalled();
+  });
+
+  it("AT-CEC-66 (INV-130 (5)) one toast a document that colors are off, whoever tells first: after tellColorsOff (INV-127) a long line tells no more, and after a long line tellColorsOff does not; a Reload tells again", async () => {
+    let isSlow = true;
+    const slow = CONFIG.codeView.editingColorsOffMsg;
+    const longLine = m.codeEdit.colorsOffLongLine;
+    const text = utf8("a = 1\n");
+    vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    withEditor(() => "<span>a</span>");
+    ctrl._isColoringOff = () => isSlow;
+    await open(text);
+    ctrl.tellColorsOff(slow);
+    ctrl.toggleEdit();
+    expect((ctrl.editor as CodeEditor).plainReason).toBe("slow");
+    isSlow = false;
+    ctrl.toggleEdit();
+    ctrl.toggleEdit();
+    expect((ctrl.editor as CodeEditor).plainReason).toBe("longLine");
+    expect(host.toast.mock.calls).toEqual([[slow]]);
+    ctrl.toggleEdit();
+    const reload = ctrl.reloadReader();
+    await reload.readText(file(text, "a.py"));
+    reload.commit();
+    ctrl.toggleEdit();
+    ctrl.tellColorsOff(slow);
+    expect(host.toast.mock.calls).toEqual([[slow], [longLine]]);
+    await open(text);
+    ctrl.tellColorsOff(null); // Why: the view told it already (INV-127 (2))
+    ctrl.toggleEdit();
+    expect((ctrl.editor as CodeEditor).plainReason).toBe("longLine");
+    expect(host.toast).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-CEC-67 (INV-130 (7), review H4) a long line that stands off in a .txt, with the real SourceFileRenderer (highlight.js gives plaintext back as it is, not null): plain with no toast; a Save as to a language with colors tells then", async () => {
+    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), hljs as HLJSApi);
+    const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
+    access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
+    vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    withEditor((text, language) => renderer.highlightText(text, language));
+    await open(utf8("a\n"), { name: "notes.txt" });
+    expect(renderer.highlightText("", ctrl.language())).toBe("");
+    ctrl.toggleEdit();
+    expect([(ctrl.editor as CodeEditor).plainReason, host.toast.mock.calls.length]).toEqual(["longLine", 0]);
+    await ctrl.saveAs();
+    expect(host.toast.mock.calls.filter(([message]) => message === m.codeEdit.colorsOffLongLine)).toHaveLength(1);
   });
 
   it("AT-CEC-61 (INV-86 (2), JGQA B1 = a) a text that goes over the plain limit while editing tells at the pause, before Search and the Index follow; under and over again tells no more", async () => {

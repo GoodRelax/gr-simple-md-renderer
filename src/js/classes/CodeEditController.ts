@@ -137,7 +137,7 @@ export default class CodeEditController {
     this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
     this._toldSlow = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
-    this._toldPlain = false; // Summary: The field shall be true once the toast that colors are off (INV-86 (2)) was shown for this document.
+    this._toldPlain = false; // Summary: The field shall be true once a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for this document.
     this._history = new CodeEditHistory({
       limit: CONFIG.edit.undoMaxSteps,
       pauseMs: CONFIG.codeEdit.undoPauseMs,
@@ -452,10 +452,21 @@ export default class CodeEditController {
    */
   _tellPlain() {
     const reason = this._editor?.plainReason ?? null;
-    if (this._toldPlain || reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)).
-    this._toldPlain = true;
+    if (reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)), through tellColorsOff.
+    if (reason === "longLine" && this.language() === "plaintext") return; // Spec: INV-130 (7).
     const { colorsOff, colorsOffLongLine } = CONFIG.messages.codeEdit;
-    this._host.toast(reason === "longLine" ? colorsOffLongLine : colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
+    this.tellColorsOff(reason === "longLine" ? colorsOffLongLine : colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
+  }
+
+  /**
+   * Spec: INV-130 (5).
+   * Summary: The method shall show the toast that the code editor has no colors, once for a document, whatever the reason and whoever calls.
+   * @purity non-pure
+   * @param message - null: the view told it already, so it is only remembered
+   */
+  tellColorsOff(message: string | null) {
+    if (!this._toldPlain && message !== null) this._host.toast(message);
+    this._toldPlain = true;
   }
 
   // Section: opening (INV-89)

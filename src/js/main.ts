@@ -286,6 +286,9 @@ sourceFileRenderer.setColoringListener({
   },
 });
 
+// Spec: INV-130 (5).
+sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
   target: () => ui.diskTarget(),
