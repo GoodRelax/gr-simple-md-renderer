@@ -46,6 +46,13 @@ async function watchFrames(page) {
 /** Summary: The function shall wait until highlight.js has run in the page. */
 const libraryRan = (page) => page.waitForFunction(() => performance.getEntriesByName("grsmd-ran-hljs").length > 0);
 
+/** Summary: The function shall return the text of the current match's mark when it is on the screen, else null. */
+const markedText = (page) =>
+  page.evaluate(() => {
+    const range = [...(CSS.highlights?.get("grsmd-search-current") ?? [])][0];
+    return range?.startContainer.isConnected ? range.toString() : null;
+  });
+
 test.beforeEach(async ({ page }) => {
   test.slow();
   await page.goto("/");
@@ -150,6 +157,209 @@ test("INV-128 (3), FS-36: replace all by a regular expression: the toast's count
   await expect(page.locator("#preview")).toContainText("A cot and a cut.");
 });
 
+test("INV-128 (3) (review H1): every search that ends in time can also replace, up to the slowest one that does", async ({ page }) => {
+  await dropFile(page, { name: "a.py", text: "cat\n" });
+  await expect(view(page)).toContainText("cat");
+  await page.locator("#editBtn").click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.locator("#searchRegex").click();
+  await page.locator("#replaceInput").fill("dog");
+  const input = page.locator("textarea.code-edit-input");
+  const count = page.locator("#searchCount");
+  let replaced = 0;
+  // Why: One more "a" doubles the time, so on any machine one of these lengths needs between half the limit and the limit.
+  for (let length = 16; length < 45; length++) {
+    const rest = `\n${"a".repeat(length)}!\n`;
+    await input.fill(`cat${rest}`);
+    await page.locator("#searchInput").fill("");
+    await page.locator("#searchInput").fill("cat|(a+)+$");
+    await expect(count).toHaveText(/^(1|Stopped: too slow)/, { timeout: 10000 });
+    if ((await count.textContent()).startsWith("Stopped")) break;
+    await page.locator("#replaceAllBtn").click();
+    await expect(input, `a line of ${length} characters`).toHaveValue(`dog${rest}`);
+    // Why: The code editor tells a change at the typing pause, and until then the count is still the one of the text before.
+    await expect(count).toHaveText("Down: search again");
+    replaced++;
+  }
+  expect(replaced).toBeGreaterThan(0);
+  await expect(count).toHaveText("Stopped: too slow");
+});
+
+// Why: The test keeps the worker's answer back and lets it go between two real keys, so "typed while it searches" does not depend on how fast the machine is.
+test.describe("an answer that comes while the user types", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const Real = window.Worker;
+      window.__isHolding = false;
+      window.__held = [];
+      window.Worker = class extends Real {
+        set onmessage(listener) {
+          super.onmessage = (e) => {
+            if (window.__isHolding && e.data.kind === "answered") window.__held.push(() => listener(e));
+            else listener(e);
+          };
+        }
+      };
+      window.__release = () => {
+        window.__isHolding = false;
+        for (const give of window.__held.splice(0)) give();
+      };
+    });
+    await page.goto("/");
+    await libraryRan(page);
+  });
+
+  const hold = (page) => page.evaluate(() => (window.__isHolding = true));
+  const held = (page) => expect.poll(() => page.evaluate(() => window.__held.length)).toBe(1);
+  const release = (page) => page.evaluate(() => window.__release());
+  const CODE = "KEEPME = 1\nlast = 2\n";
+
+  /** Summary: The function shall open a code file for editing and start a regular expression search whose answer is kept back. */
+  async function searchInEditor(page) {
+    await dropFile(page, { name: "a.py", text: CODE });
+    await expect(view(page)).toContainText("KEEPME");
+    await page.locator("#editBtn").click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.locator("#searchRegex").click();
+    await hold(page);
+    await page.locator("#searchInput").fill("KEEP\\w+");
+    await held(page);
+    const input = page.locator("textarea.code-edit-input");
+    await input.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    return input;
+  }
+
+  test("INV-128 (4) (review C1): typed in the code editor while a regular expression searches: the answer selects nothing and no typed or old character is lost", async ({ page }) => {
+    const input = await searchInEditor(page);
+    await page.keyboard.type("typed");
+    await release(page);
+    await page.keyboard.type(" on");
+    await expect(input).toHaveValue(`${CODE}typed on`);
+  });
+
+  test("INV-80 (4), INV-128 (4) (review C1): gone to the code editor before the answer, the first key comes after it: the match is not selected under the key", async ({ page }) => {
+    const input = await searchInEditor(page);
+    await release(page);
+    await expect(page.locator("#searchCount")).toHaveText("1");
+    await page.keyboard.type("typed");
+    await expect(input).toHaveValue(`${CODE}typed`);
+  });
+
+  test("INV-128 (3)(4) (review C1): typed in a Markdown block while a search and a replace all work: the block stays open, every key goes into it, nothing is replaced", async ({ page }) => {
+    await renderMarkdown(page, "# KEEPME\n\nFirst text.\n\nKEEPME too.\n");
+    await settled(page);
+    await page.locator("#editBtn").click();
+    const block = page.locator("textarea.md-block-editor");
+    const openBlock = async (text) => {
+      await page.locator("#preview p", { hasText: text }).click();
+      await expect(block).toBeFocused();
+      await page.keyboard.press("End");
+    };
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.locator("#searchRegex").click();
+    await hold(page);
+    await page.locator("#searchInput").fill("KEEP\\w+");
+    await held(page);
+    await openBlock("First text.");
+    await page.keyboard.type(" one");
+    await release(page);
+    await page.keyboard.type(" two");
+    await expect(block).toHaveValue("First text. one two");
+    await page.keyboard.press("Escape");
+    await page.locator("#searchInput").click();
+    await page.locator("#searchInput").press("ArrowDown");
+    await expect(page.locator("#searchCount")).toHaveText("1 / 2");
+    await page.locator("#replaceInput").fill("GONE");
+    await hold(page);
+    await page.locator("#replaceAllBtn").click();
+    await held(page);
+    await openBlock("First text.");
+    await release(page);
+    // Why: With the block closed under the keys, "c" would clear the document and "n" open a tab.
+    await page.keyboard.type(" cn");
+    await expect(block).toHaveValue("First text. one two cn");
+    await expect(page.locator("#preview h1")).toHaveText("KEEPME");
+  });
+
+  test("INV-80 (4), INV-127 (1) (review H2): colors that come after a search keep the mark of the current match", async ({ page }) => {
+    await hold(page);
+    await dropFile(page, { name: "sum.js", text: ORDINARY_JS.slice(0, 30000) });
+    await expect(view(page)).toContainText("the sum");
+    await page.locator("#searchBtn").click();
+    await page.locator("#searchInput").fill("the sum");
+    await expect(page.locator(".search-hit")).toHaveCount(1);
+    await expect(view(page).locator(".hljs-keyword")).toHaveCount(0);
+    await release(page);
+    await expect(view(page).locator(".hljs-keyword").first()).toBeVisible();
+    await expect(page.locator(".search-hit")).toHaveCount(1);
+    expect(await markedText(page)).toBe("the sum");
+  });
+});
+
+test("INV-80 (4), INV-130 (6) (review H3): a long line whose colors went away with a zoom and came back has the mark of the current match again", async ({ page }) => {
+  const text = `${JSON.stringify(Array.from({ length: 900 }, (_, i) => ({ id: i, name: `item ${i}`, on: true })))}\n`;
+  await dropFile(page, { name: "one.json", text });
+  await expect(view(page)).toContainText("item 5");
+  await page.locator("#editBtn").click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.locator("#searchInput").fill('item 5"');
+  await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+  await expect.poll(() => markedText(page)).toBe('item 5"');
+  for (const zoom of ["1.25", "1"]) {
+    await page.evaluate((value) => {
+      document.documentElement.style.zoom = value;
+      dispatchEvent(new Event("resize"));
+    }, zoom);
+    await page.waitForTimeout(500); // Why: The editor checks the view 200 ms after the last resize, and nothing tells that it did.
+  }
+  await expect.poll(() => markedText(page)).toBe('item 5"');
+});
+
+// Why: The match is in the middle of a line of about 40,000 characters, so the element that holds it can be wider than the window.
+test.describe("a match far along a very long line", () => {
+  const words = `${"lorem ipsum dolor ".repeat(1700)}needle ${"sit amet elit ".repeat(700)}`;
+  const json = `${JSON.stringify({ a: Array.from({ length: 900 }, (_, i) => ({ id: i, name: i === 700 ? "needle" : `item number ${i}`, on: true })) })}\n`;
+
+  /** Summary: The function shall return the text of the current match when its whole width is within the window (and the box that scrolls it), else where it is. */
+  const shownMatch = (page) =>
+    page.evaluate(() => {
+      const range = [...(CSS.highlights?.get("grsmd-search-current") ?? [])][0];
+      if (!range) return "no mark";
+      const { left, right } = range.getBoundingClientRect();
+      const box = range.startContainer.parentElement.closest("pre")?.getBoundingClientRect();
+      const from = Math.max(0, box?.left ?? 0);
+      const to = Math.min(document.documentElement.clientWidth, box?.right ?? Infinity);
+      return right > left && left >= from && right <= to ? range.toString() : `outside: ${Math.round(left)} to ${Math.round(right)} of ${Math.round(from)} to ${Math.round(to)}`;
+    });
+
+  for (const [name, text] of [["long.json", json], ["long.txt", `${words}\n`]]) {
+    for (const isEditing of [false, true]) {
+      test(`INV-80 (4): ${name}, ${isEditing ? "in the code editor" : "in the code view"}: the match comes into the window`, async ({ page }) => {
+        await dropFile(page, { name, text });
+        await expect(view(page)).toContainText("needle");
+        if (isEditing) {
+          await page.locator("#editBtn").click();
+          await expect(page.locator("#codeEditBody")).toBeVisible();
+        }
+        await page.locator("#searchBtn").click();
+        await page.locator("#searchInput").fill("needle");
+        await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+        await expect.poll(() => shownMatch(page)).toBe("needle");
+      });
+    }
+  }
+
+  test("INV-80 (4): a Markdown code block that scrolls sideways: the match comes into the block's box", async ({ page }) => {
+    await renderMarkdown(page, `# Doc\n\n\`\`\`text\n${words}\n\`\`\`\n`);
+    await settled(page);
+    await page.locator("#searchBtn").click();
+    await page.locator("#searchInput").fill("needle");
+    await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+    await expect.poll(() => shownMatch(page)).toBe("needle");
+  });
+});
+
 test.describe("the browser refuses a worker", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -192,6 +402,7 @@ test.describe("a page opened from disk", () => {
     await page.locator("#searchBtn").click();
     await page.locator("#searchRegex").click();
     await page.locator("#searchInput").fill("retur[n]");
-    await expect(page.locator("#searchCount")).toHaveText("1 / 3600");
+    // Why: In Firefox, expect() looking at a page of 10,801 lines stops the page for 1 to 3 s each time (measured 2026-12-21; 0.4 s in all when the page itself looks), so the worker's answer waited behind the test's own questions.
+    await page.waitForFunction(() => document.querySelector("#searchCount").textContent === "1 / 3600", null, { timeout: 5000 });
   });
 });

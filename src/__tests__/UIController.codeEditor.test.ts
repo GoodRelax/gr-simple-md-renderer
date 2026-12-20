@@ -491,3 +491,12 @@ describe("UIController: the open checks of a dropped file (INV-18; owner rulings
     expect(alert).not.toHaveBeenCalled();
   });
 });
+
+// Spec: INV-80 (4), INV-127 (1), AT-UI-113.
+it("AT-UI-113 the code view drawn again with its late colors tells Search, which marks the current match again", async () => {
+  await start();
+  await drop("a = 1\n", "a.py");
+  const refresh = vi.spyOn(app.search, "refresh");
+  app.ui.onCodeViewRecolored({ fileName: "a.py", fileSize: 6, lineCount: 2, language: "python", updatedAtStr: "" });
+  expect(refresh).toHaveBeenCalledTimes(1);
+});

@@ -221,6 +221,19 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     expect(editor.isPlain).toBe(true);
   });
 
+  it("AT-CED-60 (INV-86 (4)) recolor() while a typing pause waits does the pause's work and tells that typing stopped, once; with no pause waiting it tells nothing", () => {
+    vi.useFakeTimers();
+    start("abc");
+    type("abcd");
+    type("abc");
+    editor.recolor();
+    expect(host.onTextSettled).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(PAUSE * 2);
+    expect(host.onTextSettled).toHaveBeenCalledTimes(1);
+    editor.recolor();
+    expect(host.onTextSettled).toHaveBeenCalledTimes(1);
+  });
+
   it("AT-CED-06 stop: the text edited is returned, the editor leaves the preview, no pause fires after", () => {
     vi.useFakeTimers();
     start("a");

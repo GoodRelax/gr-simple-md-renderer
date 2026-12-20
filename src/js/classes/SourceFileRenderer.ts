@@ -177,11 +177,11 @@ export default class SourceFileRenderer {
     this._file = file;
     this._lastScrollTop = 0;
     this._forgetColoring();
-    if (this._backgroundLanguage(shownText, file.name) === null) return this._show(shownText, file, theme);
+    // Why: Who started to edit during a wait (for highlight.js, or for the colors below) keeps the editor, and its end draws the view.
+    if (this._backgroundLanguage(shownText, file.name) === null) return this._show(shownText, file, theme, !this._isEditorShown());
     this._applyCodeTheme(theme); // Why: A theme pressed during the wait stays, so the theme is not applied again after it.
     await this._waitForColors(shownText, file.name, waitStartedAt);
     if (!isCurrent()) return null;
-    // Why: Who started to edit during the wait keeps the editor, and its end draws the view.
     return this._show(shownText, file, null, !this._isEditorShown());
   }
 
@@ -244,14 +244,14 @@ export default class SourceFileRenderer {
     this._lastScrollTop = window.scrollY; // Why: Code edit mode may have ended during readText, so the scroll position is read after it.
     const waitStartedAt = performance.now();
     await this._hljsReady();
-    if (!isCurrent()) return null;
+    // Why: Who started to edit during a wait would lose what was typed, so this reload stops.
+    if (!isCurrent() || this._isEditorShown()) return null;
     this._forgetColoring();
     let newTheme: 'light' | 'dark' | null = theme;
     if (this._backgroundLanguage(text, file.name) !== null) {
       this._applyCodeTheme(theme);
       newTheme = null;
       await this._waitForColors(text, file.name, waitStartedAt);
-      // Why: Who started to edit during the wait would lose what was typed, so this reload stops.
       if (!isCurrent() || this._isEditorShown()) return null;
       if (this._previewEl.querySelector("#codeViewBody")) this._lastScrollTop = window.scrollY;
     }
