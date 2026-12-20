@@ -146,6 +146,22 @@ export function pressOnTouchDevice(browserName, target, options) {
 }
 
 /**
+ * Summary: The function shall tap an element of a touch page with a real touch, after which the browser itself makes the mouse events and the click.
+ * Why: A page with no viewport meta is shown scaled on a phone, and WebKit takes the tap in the scaled screen pixels (the others in CSS pixels).
+ * @param {import("@playwright/test").Page} page
+ * @param {string} browserName
+ * @param {import("@playwright/test").Locator} target
+ * @param {{x: number, y: number}} [position] from the element's top left; its middle without one
+ */
+export async function tapOn(page, browserName, target, position) {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  const scale = browserName === "webkit" ? await page.evaluate(() => window.visualViewport.scale) : 1;
+  const { x, y } = position ?? { x: box.width / 2, y: box.height / 2 };
+  await page.touchscreen.tap((box.x + x) * scale, (box.y + y) * scale);
+}
+
+/**
  * Put Markdown into the editor and press [Light].
  * @param {import("@playwright/test").Page} page
  * @param {string} markdown

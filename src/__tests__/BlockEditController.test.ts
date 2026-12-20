@@ -826,3 +826,60 @@ describe("AT-BEC-36 CON-17: the block editor turns the browser spell checker off
     expect(ta.spellcheck).toBe(false);
   });
 });
+
+describe("AT-BEC-40 a press on what works by a click commits at the click, so that nothing moves under the pointer (INV-30)", () => {
+  const LINKS = "Hello.\n\n[a](#x) and [b](#y)\n\nWorld.\n";
+  const click = (el: Element, type = "click", detail = 1) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail });
+    el.dispatchEvent(event);
+    return event;
+  };
+  const links = () => [...s.preview.querySelectorAll("a")];
+  /** Summary: The function shall open the first paragraph and change its text. */
+  async function edit() {
+    s = await setupEdit(LINKS);
+    openBlock(isPara("Hello"));
+    s.editor().value = "Changed.";
+  }
+
+  it.each([["mouse", "click"], ["mouse", "auxclick"], ["touch", "click"]])("%s, %s: the editor stays until the click, and the click goes on to the link", async (pointerType, type) => {
+    await edit();
+    const button = type === "auxclick" ? 1 : 0;
+    tap(links()[0], { pointerType, button });
+    expect(s.editor()).not.toBeNull();
+    expect(click(links()[0], type).defaultPrevented).toBe(false);
+    expect(s.editor()).toBeNull();
+    expect(s.orchestrator.getBody()).toContain("Changed.");
+  });
+
+  it("a mouse press dragged off the link commits without a click; a finger that moved does not, and Enter leaves the editor open", async () => {
+    await edit();
+    tap(links()[0], { pointerType: "touch", dy: 30 });
+    click(links()[0], "click", 0);
+    expect(s.editor()).not.toBeNull();
+    tap(links()[0], { upEl: document.body, dy: 30 });
+    await vi.waitFor(() => expect(s.editor()).toBeNull());
+    expect(s.orchestrator.getBody()).toContain("Changed.");
+  });
+
+  it.each(["pointercancel", "dragstart"])("a press that the browser takes over to drag the link commits after the event, because a page changed in dragstart stops the drag in Chromium (%s)", async (type) => {
+    await edit();
+    pointer(links()[0], "pointerdown");
+    pointer(links()[0], type);
+    expect(s.editor()).not.toBeNull();
+    await vi.waitFor(() => expect(s.editor()).toBeNull());
+  });
+
+  it("a click on a link that was not pressed does nothing; in the open editor it goes on (an iPad shows its keyboard by it)", async () => {
+    s = await setupEdit(LINKS);
+    const { ta } = openBlock(isPara("Hello"));
+    const seen = vi.fn();
+    s.preview.addEventListener("click", seen);
+    expect(click(links()[0]).defaultPrevented).toBe(true);
+    expect(seen).not.toHaveBeenCalled();
+    expect(click(ta).defaultPrevented).toBe(false);
+    expect(seen).toHaveBeenCalledTimes(1);
+    tap(links()[0]);
+    expect(click(links()[1]).defaultPrevented).toBe(true);
+  });
+});

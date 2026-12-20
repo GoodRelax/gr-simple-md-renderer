@@ -757,6 +757,17 @@ describe("ScrollMemento user moves (INV-78)", () => {
     moves.stop();
   });
 
+  it("AT-SM-51 a move whose scroll event has not come yet is noted when the place is asked for; a scroll before the move is not", () => {
+    const moves = memento.watchUserMoves();
+    c.scrollTop = 40;
+    expect(moves.place()).toBeNull();
+    c.dispatchEvent(new Event("wheel", { bubbles: true }));
+    expect(moves.place()).toBeNull();
+    c.scrollTop = 340;
+    expect(moves.place()).toBe(PLACE);
+    moves.stop();
+  });
+
   it("AT-SM-41 only a scroll of the view counts (not of a panel); scrollTargetTo notes the place at once; stop() lets go", () => {
     const panel = document.createElement("div");
     document.body.append(panel);

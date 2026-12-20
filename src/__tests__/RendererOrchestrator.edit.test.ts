@@ -805,3 +805,21 @@ describe("RendererOrchestrator.deleteBlocks / blocksSource (INV-74, INV-48)", ()
     expect(t.orchestrator.canRedo()).toBe(false);
   });
 });
+
+describe("AT-ORC-39 the waiting PlantUML boxes drawn late keep the view at the user's last place (INV-78)", () => {
+  it.each([
+    ["the user moved the view", "moved to", "moved to"],
+    ["no one moved it", null, "read before"],
+  ])("%s", async (_name, moved, expected) => {
+    const t = setup();
+    const stop = vi.fn();
+    t.scrollManager.captureReadingAnchor = vi.fn(() => "read before");
+    t.scrollManager.restoreReadingAnchor = vi.fn();
+    t.scrollManager.watchUserMoves = vi.fn(() => ({ place: () => moved, stop }));
+    Object.assign(t.plantumlRenderer, { runWaiting: vi.fn(async () => true) });
+    t.orchestrator.runWaitingPlantUml();
+    await flush();
+    expect(t.scrollManager.restoreReadingAnchor.mock.calls).toEqual([[expected]]);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+});

@@ -147,18 +147,15 @@ const NORMAL_LINE_HEIGHT = 1.2;
 
 // Spec: INV-29.
 // Why: The list is kept as written in the spec, because user HTML may contain the same classes and roles, and they stay excluded (ruling T2); the editor and the palette are recognized by reference.
-const OPEN_EXCLUDED_SELECTOR = [
-  "a",
-  "button",
-  "input",
-  "textarea",
-  "select",
-  "summary",
-  "[role=button]",
-  ".external-image-placeholder",
-  ".plantuml-pending",
-  ".diagram-copy-btn",
-].join(", ");
+// Why: A text field works by the press (it takes the focus), the others by the click that follows it (INV-30).
+const CLICK_CONTROL_SELECTOR = ["a", "button", "summary", "[role=button]", ".external-image-placeholder", ".plantuml-pending", ".diagram-copy-btn"].join(", ");
+const OPEN_EXCLUDED_SELECTOR = `${CLICK_CONTROL_SELECTOR}, input, textarea, select`;
+
+// Why: A press of the middle button ends in auxclick.
+const CLICK_TYPES = ["click", "auxclick"];
+
+// Why: When the browser starts to drag a pressed link, Chromium and Firefox send pointercancel, and WebKit sends dragstart and no pointer event after it.
+const PRESS_LOST_TYPES = ["pointercancel", "dragstart"];
 
 // Spec: INV-83, 5.14.13.
 // Summary: Each entry shall name the selectors of the rendered element a block editor takes its text style from (the first that matches), the element whose margins it takes, and whether it takes its padding too (a code block's).
@@ -397,6 +394,9 @@ export default class BlockEditController {
     outside: boolean;
     target: BlockEditTarget | null;
   } | null;
+  declare _pressedControl: Element | null;
+  declare _commitsAtClick: boolean;
+  declare _onClick: (e: MouseEvent) => void;
   declare _composing: boolean;
   declare _spellTimer: number;
   declare _lastOpenedBlockId: number | null;
@@ -459,6 +459,9 @@ export default class BlockEditController {
     /** @purity non-pure */
     this._onPointerUp = (e: PointerEvent) => this._handlePointerUp(e);
     this._onPointerCancel = () => this._forgetPress();
+    this._pressedControl = null; // Summary: The field shall hold what the last press was on, when it works by a click (CLICK_CONTROL_SELECTOR), or null.
+    this._commitsAtClick = false; // Summary: The field shall be true while a press on such a control waits for its click to commit the open editor or cell (INV-30).
+    this._onClick = (e: MouseEvent) => this._handleClick(e);
     /** @purity non-pure */
     this._onKeyDown = (e: KeyboardEvent) => this._handleKeyDown(e);
     this._onInput = () => this._handleInput();
@@ -1145,13 +1148,15 @@ export default class BlockEditController {
       this._ranges.enable();
       document.addEventListener("pointerdown", this._onPointerDown, true);
       document.addEventListener("pointerup", this._onPointerUp, true);
-      document.addEventListener("pointercancel", this._onPointerCancel, true);
+      for (const type of PRESS_LOST_TYPES) document.addEventListener(type, this._onPointerCancel, true);
+      for (const type of CLICK_TYPES) document.addEventListener(type, this._onClick as EventListener, true);
     } else if (!wasBrowsing && next === BROWSING) {
       this._gaps.disable();
       this._ranges.disable();
       document.removeEventListener("pointerdown", this._onPointerDown, true);
       document.removeEventListener("pointerup", this._onPointerUp, true);
-      document.removeEventListener("pointercancel", this._onPointerCancel, true);
+      for (const type of PRESS_LOST_TYPES) document.removeEventListener(type, this._onPointerCancel, true);
+      for (const type of CLICK_TYPES) document.removeEventListener(type, this._onClick as EventListener, true);
       this._press = null;
     }
     // Spec: INV-74.
@@ -1554,7 +1559,11 @@ export default class BlockEditController {
       outside,
       target,
     };
-    if (outside && e.pointerType === "mouse") this.dispatch("pointerPressedOutside");
+    // Spec: INV-30.
+    // Why: The commit can move the control from under the pointer, and then no click comes, so the commit waits for the click; the menu button makes no click of its own.
+    this._pressedControl = onPreview ? (node as Element).closest(CLICK_CONTROL_SELECTOR) : null;
+    this._commitsAtClick = outside && isOpen && !target && this._pressedControl !== null && e.button < 2;
+    if (outside && e.pointerType === "mouse" && !this._commitsAtClick) this.dispatch("pointerPressedOutside");
   }
 
   /** @purity non-pure */
@@ -1562,6 +1571,13 @@ export default class BlockEditController {
     const press = this._press;
     this._press = null;
     if (!press || press.pointerId !== e.pointerId) return;
+    if (this._commitsAtClick) {
+      // Why: The click comes before a timer. A press dragged off the control makes none, and a mouse press outside commits all the same; a finger that moved was a scroll, which commits nothing.
+      /** @purity non-pure */
+      if (press.pointerType === "mouse") setTimeout(() => this._commitAtClick(), 0);
+      else if (isPastActivation(press, { x: e.clientX, y: e.clientY })) this._commitsAtClick = false;
+      return;
+    }
     if (isPastActivation(press, { x: e.clientX, y: e.clientY })) return; // Why: A drag is judged at the release only.
     const isTap = press.target !== null && this._isSelectionEmpty();
     const target = press.target?.kind === "cell" ? { ...press.target, caret: { ...press.target.caret, x: e.clientX, y: e.clientY } } : press.target;
@@ -1604,9 +1620,41 @@ export default class BlockEditController {
   }
 
   /**
+   * Spec: INV-30.
+   * @purity non-pure
+   */
+  _commitAtClick() {
+    if (!this._commitsAtClick) return;
+    this._commitsAtClick = false;
+    this.dispatch("pointerPressedOutside");
+  }
+
+  /**
+   * Spec: INV-30.
+   * Summary: The method shall commit what waited for this click, and stop a click on a control of the preview that was not pressed.
+   * Why: After a tap the browser looks up again what is under the finger, and an editor that opened or closed by the tap has moved the layout, so the click can land on a link or a button the user did not touch.
+   * Why: Enter or Space on a control is a click without a press (detail 0), and leaves the open editor open (INV-126 (5)).
+   * @purity non-pure
+   */
+  _handleClick(e: MouseEvent) {
+    if (e.detail === 0) return;
+    this._commitAtClick();
+    const node = e.target;
+    if (!(node instanceof Element) || !this.preview.contains(node)) return;
+    if (this._isInEditor(node) || this._cells.containsNode(node)) return;
+    const control = node.closest(CLICK_CONTROL_SELECTOR);
+    if (!control || control === this._pressedControl) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /**
+   * Why: A mouse press ends so when the browser starts to drag the link itself. The commit waits for a timer, because Chromium hangs or ends the drag when dragstart changes the page.
    * @purity non-pure
    */
   _forgetPress() {
+    /** @purity non-pure */
+    if (this._press?.pointerType === "mouse") setTimeout(() => this._commitAtClick(), 0);
     this._press = null;
   }
 

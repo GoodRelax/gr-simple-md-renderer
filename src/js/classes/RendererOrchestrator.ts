@@ -239,12 +239,32 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _runWaitingPlantUml() {
+    /** @purity non-pure */
+    await this._keepPlaceWhile(() => {
+      const answering = this.plantumlRenderer.runWaiting();
+      this.libraries?.dispatchPage("waitingPlantUmlAnswered");
+      return answering;
+    });
+  }
+
+  /**
+   * Spec: INV-78.
+   * Summary: When draw drew something, the method shall wait until the page is stable and put the view back at the place being read before, or at the user's last place when the user moved the view meanwhile.
+   * @param draw - resolves true when it drew something
+   * @returns what draw resolved to
+   * @purity non-pure
+   */
+  async _keepPlaceWhile(draw: () => Promise<boolean>): Promise<boolean> {
     const place = this.scrollManager.captureReadingAnchor();
-    const answering = this.plantumlRenderer.runWaiting();
-    this.libraries?.dispatchPage("waitingPlantUmlAnswered");
-    if (!(await answering)) return;
-    await waitForDOMStability(this.preview);
-    this.scrollManager.restoreReadingAnchor(place);
+    const userMoves = this.scrollManager.watchUserMoves();
+    try {
+      if (!(await draw())) return false;
+      await waitForDOMStability(this.preview);
+      this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
+      return true;
+    } finally {
+      userMoves.stop();
+    }
   }
 
   /**
@@ -304,7 +324,8 @@ export default class RendererOrchestrator {
     if (name === "hljs") this.markdownRenderer.highlightPending();
     if (name === "mermaid") await this.mermaidRenderer.renderLoading(this.state.currentTheme);
     if (name !== "katex") return false;
-    return this._redrawMath(step);
+    /** @purity non-pure */
+    return step === "loaded" ? this._keepPlaceWhile(() => this._redrawMath(step)) : this._redrawMath(step);
   }
 
   /**
@@ -317,7 +338,6 @@ export default class RendererOrchestrator {
    */
   async _redrawMath(step: "full" | "partial" | "loaded"): Promise<boolean> {
     const model = this._renderedModel as MarkdownBlockModel;
-    const place = step === "loaded" ? this.scrollManager.captureReadingAnchor() : null;
     const keepRender = step === "loaded" ? this.plantumlRenderer.heldForRender() : null;
     const replaced = this.markdownRenderer.replaceBlocks(model, model, this._heldBlockId);
     if (replaced.length === 0) return false;
@@ -326,9 +346,6 @@ export default class RendererOrchestrator {
     await this.mermaidRenderer.render(theme, replaced);
     await this._settleLibraries("partial");
     await this._plantUmlStep(theme, replaced, step === "loaded" ? "consent" : "placeholder", keepRender);
-    if (!place) return true;
-    await waitForDOMStability(this.preview);
-    this.scrollManager.restoreReadingAnchor(place);
     return true;
   }
 
@@ -1067,7 +1084,7 @@ export default class RendererOrchestrator {
         : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
     } catch (error) {
       // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
-      if (oldNodes) this.preview.replaceChildren(...oldNodes);
+      if (oldNodes) this.markdownRenderer.putBackBlocks(oldNodes);
       throw error;
     }
     measureCommit();

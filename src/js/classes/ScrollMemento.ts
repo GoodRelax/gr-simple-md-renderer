@@ -18,7 +18,8 @@ export type ReadingPlace = { element: Element; anchor: ScrollAnchor };
 // Summary: The type shall hold a block by its element and by its number among the container's children, with the top it had on screen.
 type BlockPlace = { element: Element; index: number; count: number; offsetTop: number };
 
-type ScrollWatch = { moving: boolean; place: ReadingPlace | null; block: BlockPlace | null };
+// Summary: The field top shall hold the scroll position when the user began to move the view, or at the last place noted.
+type ScrollWatch = { moving: boolean; top: number; place: ReadingPlace | null; block: BlockPlace | null };
 
 export type PlaceHold = { follow: () => void; stop: () => void };
 
@@ -115,10 +116,12 @@ export default class ScrollMemento {
    * @purity non-pure
    */
   watchUserMoves(): { place: () => ReadingPlace | null; stop: () => void } {
-    const watch: ScrollWatch = { moving: false, place: null, block: null };
+    const watch: ScrollWatch = { moving: false, top: 0, place: null, block: null };
     /** @purity non-pure */
     const onAct = (e: Event) => {
-      if (this._isMove(e)) watch.moving = true;
+      if (watch.moving || !this._isMove(e)) return;
+      watch.moving = true;
+      watch.top = this.save();
     };
     /** @purity non-pure */
     const onScroll = (e: Event) => {
@@ -137,7 +140,12 @@ export default class ScrollMemento {
     window.addEventListener("focusin", onFocus, true);
     this._watch = watch;
     return {
-      place: () => watch.place,
+      // Why: The scroll event comes a frame after the view moved, and the place asked for in between would be the one before the move.
+      /** @purity non-pure */
+      place: () => {
+        if (watch.moving && this.save() !== watch.top) this._notePlace(watch);
+        return watch.place;
+      },
       /** @purity non-pure */
       stop: () => {
         for (const type of USER_ACTS) window.removeEventListener(type, onAct, true);
@@ -153,6 +161,7 @@ export default class ScrollMemento {
    * @purity non-pure
    */
   _notePlace(watch: ScrollWatch) {
+    watch.top = this.save();
     watch.place = this.captureReadingAnchor();
     watch.block = this._blockPlace(this._placeIndex(this.shownTop()));
   }

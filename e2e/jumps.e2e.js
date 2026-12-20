@@ -1,7 +1,8 @@
 import { CONFIG } from "../src/js/config.ts";
 import { test, expect, dropFile, settled } from "./fixtures.js";
+import { pausedServer, BEFORE_LIBRARIES } from "./pausedServer.js";
 
-// Spec: INV-46, INV-77 (3), INV-80 (4), INV-113 (5).
+// Spec: INV-46, INV-77 (3), INV-78, INV-80 (4), INV-113 (5).
 
 const PARAGRAPHS = Array.from({ length: 50 }, (_, i) => `para ${i}`).join("\n\n");
 const TEXT = ["# Start", "edit me", "```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```", PARAGRAPHS, "## Far", "a NEEDLE and a langauge", PARAGRAPHS].join("\n\n");
@@ -68,5 +69,47 @@ for (const { name, open, change, jump } of JUMPS) {
     // Why: The render ends at most CONFIG.rendering.stabilityTimeout after the change, and only its end could take the view back.
     await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
     expect(Math.abs((await belowTop(target)) - atOnce)).toBeLessThanOrEqual(1);
+  });
+}
+
+// Why: The formulas are drawn again when KaTeX arrives after the document, which pausedServer makes happen at a chosen time.
+for (const how of ["a link", "the Index", "the wheel"]) {
+  test(`INV-78: a move by ${how} while formulas that arrived late are drawn stays`, async ({ page, extraOrigins }) => {
+    const server = await pausedServer(BEFORE_LIBRARIES);
+    extraOrigins.allow(server.origin);
+    try {
+      await page.goto(server.url, { waitUntil: "commit" });
+      await expect(page.locator("#newTabBtn")).toBeVisible();
+      await dropFile(page, { name: "late.md", text: `# Start\n\n[two](#far) $x^2$\n\n${PARAGRAPHS}\n\n## Far\n\n${PARAGRAPHS}` });
+      await expect(page.locator("#preview h2")).toHaveCount(1);
+      await settled(page);
+      if (how === "the Index") await page.click("#indexBtn");
+      await page.evaluate((way) => {
+        window.__moved = new Promise((resolve) => {
+          const preview = document.querySelector("#preview");
+          const observer = new MutationObserver(() => {
+            if (!preview.querySelector(".katex")) return;
+            observer.disconnect();
+            requestAnimationFrame(() => {
+              if (way === "a link") preview.querySelector("a").click();
+              else if (way === "the Index") [...document.querySelectorAll("#indexPanel .index-entry")].find((entry) => entry.textContent === "Far").click();
+              else {
+                preview.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 300 }));
+                preview.scrollTop += 300;
+              }
+              resolve(preview.scrollTop);
+            });
+          });
+          observer.observe(preview, { childList: true, subtree: true });
+        });
+      }, how);
+      server.resume();
+      const moved = await page.evaluate(() => window.__moved);
+      expect(moved).toBeGreaterThan(200);
+      await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
+      expect(Math.abs((await page.locator("#preview").evaluate((el) => el.scrollTop)) - moved)).toBeLessThanOrEqual(2);
+    } finally {
+      await server.close();
+    }
   });
 }
