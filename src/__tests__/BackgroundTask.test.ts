@@ -170,20 +170,33 @@ describe("BackgroundTask (11-j)", () => {
     expect(runTask({ ...replace, starts: [4] }, null)).toEqual({ text: "cat [o]", count: 1 });
   });
 
-  it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a quick no match, and another engine, do not", () => {
-    const find = { kind: "find", text: "xa", source: "z", flags: "gm", limit: 5 } as const;
-    let stepMs = 0;
+  it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a no match that went through the text does not, however long it took; another engine is not asked", () => {
+    const { exec } = RegExp.prototype;
+    let isGivingUp = false;
     let now = 0;
-    vi.stubGlobal("performance", { now: () => (now += stepMs) });
-    const run = (userAgent: string, ms: number, task: Parameters<typeof runTask>[0]) => {
+    const execs = vi.spyOn(RegExp.prototype, "exec").mockImplementation(function (this: RegExp, text: string) {
+      if (isGivingUp && this.source.includes("x")) return null; // Why: Every walk over the slow place gives up, the check's too.
+      return Reflect.apply(exec, this, [text]) as RegExpExecArray | null;
+    });
+    const run = (userAgent: string, giveUp: boolean, task: Parameters<typeof runTask>[0]) => () => {
+      isGivingUp = giveUp;
       vi.stubGlobal("navigator", { userAgent });
-      stepMs = ms;
-      return () => runTask(task, null);
+      vi.stubGlobal("performance", { now: () => (now += 700) }); // Why: Each exec looks slow, and the time tells nothing.
+      return runTask(task, null);
     };
-    expect(run(WEBKIT, 700, find)).toThrow("gave up");
-    expect(run(WEBKIT, 700, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", starts: null })).toThrow("gave up");
-    expect(run(WEBKIT, 20, find)()).toEqual([]);
-    expect(run(CHROME, 700, find)()).toEqual([]);
+    const find = { kind: "find", text: "ax a", source: "x", flags: "gm", limit: 5 } as const;
+    const none = { kind: "find", text: "ax a", source: "x(?=b)", flags: "gm", limit: 5 } as const;
+    try {
+      expect(run(WEBKIT, true, find)).toThrow("gave up");
+      expect(run(WEBKIT, true, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", starts: null })).toThrow("gave up");
+      expect([run(WEBKIT, false, find)(), run(WEBKIT, false, none)()]).toEqual([[{ index: 1, 0: "x" }], []]);
+      const atEnd = { kind: "find", text: "a\n", source: "^", flags: "gm", limit: 5 } as const; // Why: The empty match at the end leaves the place past the text.
+      expect(run(WEBKIT, false, atEnd)()).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
+      expect(run(WEBKIT, false, { ...atEnd, kind: "replace", template: "> ", starts: null })()).toEqual({ text: "> a\n> ", count: 2 });
+      expect(run(CHROME, true, find)()).toEqual([]);
+    } finally {
+      execs.mockRestore();
+    }
   });
 
   it("AT-BGT-12 (INV-128 (3)) a replace runs the expression only at the places the search found, so it ends when the search did; both with and without places as the browser's own replace", () => {
@@ -216,9 +229,7 @@ describe("BackgroundTask (11-j)", () => {
 
   it("AT-BGT-14 (INV-128 (2)(3)) WebKit's engine gives up in the middle of the replace itself, after a walk that went well: the task fails, so no text that is replaced only in part comes back", async () => {
     const { exec, replace } = { exec: RegExp.prototype.exec, replace: String.prototype.replace };
-    let now = 0;
     let runsLeft = Infinity;
-    vi.stubGlobal("performance", { now: () => now });
     vi.stubGlobal("navigator", { userAgent: WEBKIT });
     const spies = [
       vi.spyOn(String.prototype, "replace").mockImplementation(function (this: string, ...args: unknown[]) {
@@ -226,10 +237,7 @@ describe("BackgroundTask (11-j)", () => {
         return Reflect.apply(replace, this, args) as string;
       }),
       vi.spyOn(RegExp.prototype, "exec").mockImplementation(function (this: RegExp, text: string) {
-        if (this.source === "x" && runsLeft-- === 0) {
-          now += 700;
-          return null;
-        }
+        if (this.source.includes("x") && runsLeft-- <= 0) return null; // Why: From the third match on, every walk gives up, the check's too.
         return Reflect.apply(exec, this, [text]) as RegExpExecArray | null;
       }),
     ];

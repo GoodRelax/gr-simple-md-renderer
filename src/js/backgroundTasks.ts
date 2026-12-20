@@ -21,10 +21,15 @@ export type WorkerMessage = { kind: "started" } | { kind: "answered"; value: unk
 
 /**
  * Spec: INV-128 (2).
+ * Summary: The function shall return the expression that also matches at the end of the text, which an engine that went through the text always finds.
  * Why: WebKit ends an expression that takes too long by itself and answers that there is no match, so the matches after that place would be missing from a count that looks complete.
- * Why: The last exec of a complete search takes 21 ms in 5 MB there, and one that gave up about 700 ms (measured 2026-12-20).
+ * Why: The work, not the time, decides when it gives up: 367 ms to 953 ms in 24 expressions, while a complete no match took up to 3,957 ms (measured 2026-12-21), so no time tells the two apart.
+ * Why: Its first branch is the expression itself, so an engine that gave up on that gives up here too (0 missed in 272 measured cases).
+ * @purity pure
  */
-const GIVEN_UP_MS = 100;
+function withEnd(re: RegExp): RegExp {
+  return new RegExp(`(?:${re.source})|(?![^])`, re.flags);
+}
 
 /** @purity pure */
 export function isWebKit(userAgent: string): boolean {
@@ -33,6 +38,7 @@ export function isWebKit(userAgent: string): boolean {
 
 /**
  * Summary: The function shall return what runs an expression once and throws when the browser's engine gave up.
+ * Why: Only an answer of no match can hide that WebKit gave up, so only then the expression runs once more from the same place with withEnd, which costs one more walk over the rest of the text.
  * Why: RegExp.prototype.exec, so the expression can have this as its own exec (replaceWatched).
  * @purity semi-pure-mutable
  */
@@ -40,10 +46,13 @@ function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
   if (!isWebKit(navigator.userAgent)) return (re) => re.exec(text);
   /** @purity semi-pure-mutable */
   return (re) => {
-    const startedAt = performance.now();
+    const from = re.lastIndex;
     const match = RegExp.prototype.exec.call(re, text);
-    if (match === null && performance.now() - startedAt > GIVEN_UP_MS) throw new Error("the engine gave up");
-    return match;
+    if (match !== null || from > text.length) return match; // Why: After an empty match at the end the place is past it, where nothing is left to walk and the check finds nothing either.
+    const check = withEnd(re);
+    check.lastIndex = from;
+    if (RegExp.prototype.exec.call(check, text) === null) throw new Error("the engine gave up");
+    return null;
   };
 }
 
