@@ -125,6 +125,10 @@ const orchestrator = new RendererOrchestrator(
   libraries,
 );
 
+// Spec: INV-46.
+/** @purity non-pure */
+scrollManager.setJumpListener((target) => orchestrator.keepJump(target));
+
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
@@ -144,15 +148,7 @@ const isApple = isApplePlatform(navigator);
 const documentIndex = new DocumentIndex(
   { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
   scrollManager,
-  {
-    emptyText: CONFIG.messages.index.empty,
-    emptyCodeText: CONFIG.messages.index.emptyCode,
-    /** @purity non-pure */
-    onJumped: (element) => {
-      const blockId = markdownRenderer.findBlockIdAt(element);
-      if (blockId !== null) orchestrator.retargetPendingAnchor(blockId);
-    },
-  },
+  { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
 );
 // Spec: SC-27, INV-89, INV-90.
 // Summary: The code view shall write through the same file access as the Markdown saves.

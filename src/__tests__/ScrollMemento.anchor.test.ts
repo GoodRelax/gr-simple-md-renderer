@@ -782,6 +782,16 @@ describe("ScrollMemento user moves (INV-78)", () => {
     memento.scrollTargetTo({} as unknown as Element | Range, 8); // no watch: nothing is noted
     expect(memento.captureReadingAnchor).not.toHaveBeenCalled();
   });
+
+  it("AT-SM-50 the jump listener gets the target of each jump, after the view moved (INV-46)", () => {
+    const order: unknown[] = [];
+    vi.spyOn(memento, "restoreAnchor").mockImplementation(() => void order.push("moved"));
+    const target = document.createElement("p");
+    memento.scrollTargetTo(target, 8);
+    memento.setJumpListener((jumpedTo) => order.push(jumpedTo));
+    memento.scrollTargetTo(target, 8);
+    expect(order).toEqual(["moved", "moved", target]);
+  });
 });
 
 describe("ScrollMemento: the last position seen, and a pull back to the end (INV-40)", () => {

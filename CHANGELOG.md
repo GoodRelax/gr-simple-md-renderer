@@ -143,9 +143,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   change, so the browser's Back button does not go back to the link.
   Known limit: names that the browser uses itself, such as `id="links"` or
   `id="title"` written in HTML, do not work; a heading "Links" does.
-- Index: when you pressed an entry while a block with changes was open, the
-  view could jump to the heading and then back to the block. It now stays at
-  the heading.
+- Index, Find and Spelling: when you went to a heading, a match or a word
+  with a very short click (under about 60 ms) while a block with changes was
+  open, the view could jump there and then back. It now stays at the place
+  you went to.
 - PowerShell launcher: [New Tab] and the N key now open your `GRSMD.html`
   after the launcher has deleted its temporary copy; before, the browser
   showed "file not found". Replace both `Open-Grsmd.ps1` and `GRSMD.html`

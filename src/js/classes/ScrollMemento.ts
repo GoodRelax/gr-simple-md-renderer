@@ -26,6 +26,7 @@ export default class ScrollMemento {
   declare container: HTMLElement;
   declare useDocumentScroll: boolean;
   declare _watch: ScrollWatch | null;
+  declare _onJump: ((target: Element | Range) => void) | null;
 
   /** @purity non-pure */
   constructor(container: HTMLElement) {
@@ -36,6 +37,7 @@ export default class ScrollMemento {
     // Spec: INV-78.
     // Summary: The field shall hold the watch of a full render, or null when none runs.
     this._watch = null;
+    this._onJump = null; // Summary: The field shall hold what is told each jump (setJumpListener), or null.
   }
 
   /** @purity semi-pure-mutable */
@@ -267,13 +269,24 @@ export default class ScrollMemento {
   }
 
   /**
-   * Spec: INV-77 (3), INV-80 (4), INV-78.
+   * Spec: INV-46.
+   * Summary: From now on, each jump shall tell the listener the target after the view moved.
+   * @purity non-pure
+   */
+  setJumpListener(listener: (target: Element | Range) => void) {
+    this._onJump = listener;
+  }
+
+  /**
+   * Spec: INV-77 (3), INV-80 (4), INV-113 (5), INV-126 (3), INV-78, INV-46.
    * Summary: The method shall put the target's top offsetPx below the top of what is shown, and during a full render make that the place where the view goes back to.
+   * Why: Every jump the user asks for comes here, and the press may have committed an open block, whose partial render puts that block back where it was once the page is stable, so the listener gives that render the new place.
    * @purity non-pure
    */
   scrollTargetTo(target: Element | Range, offsetPx: number) {
     this.restoreAnchor({ offsetTop: this.shownTop() + offsetPx }, target);
     if (this._watch) this._notePlace(this._watch);
+    this._onJump?.(target);
   }
 
   /**
