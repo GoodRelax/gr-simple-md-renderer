@@ -10,7 +10,7 @@ import BlockCaretMap from "./BlockCaretMap.ts";
 import { sourceOffsetFor } from "../caretMatching.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
-import { isPastActivation } from "../utils.ts";
+import { isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
@@ -150,6 +150,27 @@ const NORMAL_LINE_HEIGHT = 1.2;
 // Why: A text field works by the press (it takes the focus), the others by the click that follows it (INV-30).
 const CLICK_CONTROL_SELECTOR = ["a", "button", "summary", "[role=button]", ".external-image-placeholder", ".plantuml-pending", ".diagram-copy-btn"].join(", ");
 const OPEN_EXCLUDED_SELECTOR = `${CLICK_CONTROL_SELECTOR}, input, textarea, select`;
+
+/**
+ * Spec: INV-30.
+ * Summary: The function shall return true when the control is the pressed one, or the one a redraw during the press made in its place: a link with the same address, or an equal element.
+ * Why: A pressed control that is still on the page is known by itself, so another link with its address does not stand in for it.
+ * @purity semi-pure-mutable
+ */
+function isPressedControl(control: Element, pressed: Element | null): boolean {
+  if (control === pressed) return true;
+  if (!pressed || pressed.isConnected) return false;
+  const address = addressOf(control);
+  return address === null ? control.isEqualNode(pressed) : address === addressOf(pressed);
+}
+
+/**
+ * Why: A link in a diagram is drawn with ids of its own each time, so the address, not the element, tells it.
+ * @purity semi-pure-mutable
+ */
+function addressOf(control: Element): string | null {
+  return control.getAttribute("href") ?? control.getAttribute("xlink:href");
+}
 
 // Why: A press of the middle button ends in auxclick.
 const CLICK_TYPES = ["click", "auxclick"];
@@ -1653,17 +1674,17 @@ export default class BlockEditController {
    * Spec: INV-30.
    * Summary: The method shall commit what waited for this click, and stop a click on a control of the preview that was not pressed.
    * Why: After a tap the browser looks up again what is under the finger, and an editor that opened or closed by the tap has moved the layout, so the click can land on a link or a button the user did not touch.
-   * Why: Enter or Space on a control is a click without a press (detail 0), and leaves the open editor open (INV-126 (5)).
+   * Why: Enter or Space on a control is a click without a press, and leaves the open editor open (INV-126 (5)).
    * @purity non-pure
    */
   _handleClick(e: MouseEvent) {
-    if (e.detail === 0) return;
+    if (isPointerlessClick(e)) return;
     this._commitAtClick();
     const node = e.target;
     if (!(node instanceof Element) || !this.preview.contains(node)) return;
     if (this._isInEditor(node) || this._cells.containsNode(node)) return;
     const control = node.closest(CLICK_CONTROL_SELECTOR);
-    if (!control || control === this._pressedControl) return;
+    if (!control || isPressedControl(control, this._pressedControl)) return;
     e.preventDefault();
     e.stopPropagation();
   }

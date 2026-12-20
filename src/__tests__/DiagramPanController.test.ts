@@ -77,12 +77,12 @@ describe("AT-PAN DiagramPanController", () => {
 });
 
 describe("AT-PAN-06 the release of a pan on a link is no press on the link (3.5)", () => {
-  it("stops the click of the pan only: a click without a pan, the next press and Enter (detail 0) go on", () => {
+  it("stops the click of the pan only: a click without a pan, the next press and Enter (detail 0, or detail 1 with an empty pointerType in Firefox) go on", () => {
     const { diagram } = setup();
     const link = document.createElement("a");
     diagram.append(link);
-    const click = (detail: number) => {
-      const event = new MouseEvent("click", { bubbles: true, cancelable: true, detail });
+    const click = (detail: number, pointerType = "mouse") => {
+      const event = new PointerEvent("click", { bubbles: true, cancelable: true, detail, pointerType });
       link.dispatchEvent(event);
       return event.defaultPrevented;
     };
@@ -92,7 +92,8 @@ describe("AT-PAN-06 the release of a pan on a link is no press on the link (3.5)
     mouse(link, "mousedown", { x: 10, y: 100 });
     mouse(document, "mousemove", { x: 10, y: 60 });
     mouse(document, "mouseup", { x: 10, y: 60, buttons: 0 });
-    expect(click(0)).toBe(false);
+    expect(click(0, "")).toBe(false);
+    expect(click(1, "")).toBe(false);
     expect(click(1)).toBe(true);
     mouse(link, "mousedown", { x: 10, y: 100 });
     mouse(document, "mouseup", { x: 10, y: 100, buttons: 0 });

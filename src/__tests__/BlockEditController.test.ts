@@ -890,8 +890,8 @@ describe("AT-BEC-36 CON-17: the block editor turns the browser spell checker off
 
 describe("AT-BEC-40 a press on what works by a click commits at the click, so that nothing moves under the pointer (INV-30)", () => {
   const LINKS = "Hello.\n\n[a](#x) and [b](#y)\n\nWorld.\n";
-  const click = (el: Element, type = "click", detail = 1) => {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail });
+  const click = (el: Element, type = "click", detail = 1, pointerType = "mouse") => {
+    const event = new PointerEvent(type, { bubbles: true, cancelable: true, detail, pointerType });
     el.dispatchEvent(event);
     return event;
   };
@@ -916,7 +916,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
   it("a mouse press dragged off the link commits without a click; a finger that moved does not, and Enter leaves the editor open", async () => {
     await edit();
     tap(links()[0], { pointerType: "touch", dy: 30 });
-    click(links()[0], "click", 0);
+    for (const detail of [0, 1]) expect(click(links()[0], "click", detail, "").defaultPrevented).toBe(false);
     expect(s.editor()).not.toBeNull();
     tap(links()[0], { upEl: document.body, dy: 30 });
     await vi.waitFor(() => expect(s.editor()).toBeNull());
@@ -942,5 +942,17 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     expect(seen).toHaveBeenCalledTimes(1);
     tap(links()[0]);
     expect(click(links()[1]).defaultPrevented).toBe(true);
+  });
+
+  it("a click on the link that a redraw made in place of the pressed one goes on; on another link, and on a twin of a link still there, it does not", async () => {
+    s = await setupEdit("[a](#x) [twin](#x) [b](#y)\n\nWorld.\n");
+    const pressed = links()[0];
+    tap(pressed, { pointerType: "touch" });
+    expect(click(links()[1]).defaultPrevented).toBe(true);
+    const block = pressed.closest(".md-block") as HTMLElement;
+    block.innerHTML = block.innerHTML;
+    expect(pressed.isConnected).toBe(false);
+    expect(click(links()[0]).defaultPrevented).toBe(false);
+    expect(click(links()[2]).defaultPrevented).toBe(true);
   });
 });

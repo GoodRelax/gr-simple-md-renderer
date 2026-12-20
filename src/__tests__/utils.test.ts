@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { escapeHtml, formatDateTime, formatTime, applyTheme, systemTheme, applySystemTheme, isApplePlatform, isTypingTarget, isPastActivation, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
+import { escapeHtml, formatDateTime, formatTime, applyTheme, systemTheme, applySystemTheme, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
@@ -13,6 +13,19 @@ describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pa
     expect(isPastActivation(from, { x: 15.01, y: 20 })).toBe(true);
     expect(isPastActivation(from, { x: 13, y: 25 })).toBe(true);
     expect(isPastActivation(from, { x: 10, y: 14 })).toBe(true);
+  });
+});
+
+describe("AT-UTL-09 isPointerlessClick (INV-30, 3.5: Enter or Space versus a real press)", () => {
+  it.each([
+    ["Enter on a link in Chromium and WebKit", { detail: 0, pointerType: "" }, true],
+    ["Enter on a link in Firefox", { detail: 1, pointerType: "" }, true],
+    ["a mouse", { detail: 1, pointerType: "mouse" }, false],
+    ["a finger", { detail: 1, pointerType: "touch" }, false],
+    ["a press in a browser whose click is a MouseEvent", { detail: 1 }, false],
+    ["Enter in such a browser", { detail: 0 }, true],
+  ])("%s", (_name, event, expected) => {
+    expect(isPointerlessClick(event as PointerEvent)).toBe(expected);
   });
 });
 
