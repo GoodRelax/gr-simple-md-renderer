@@ -33,6 +33,7 @@ export function isWebKit(userAgent: string): boolean {
 
 /**
  * Summary: The function shall return what runs an expression once and throws when the browser's engine gave up.
+ * Why: RegExp.prototype.exec, so the expression can have this as its own exec (replaceWatched).
  * @purity semi-pure-mutable
  */
 function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
@@ -40,7 +41,7 @@ function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
   /** @purity semi-pure-mutable */
   return (re) => {
     const startedAt = performance.now();
-    const match = re.exec(text);
+    const match = RegExp.prototype.exec.call(re, text);
     if (match === null && performance.now() - startedAt > GIVEN_UP_MS) throw new Error("the engine gave up");
     return match;
   };
@@ -78,15 +79,51 @@ function replaceAt(text: string, pattern: RegExp, template: string, starts: numb
 
 /**
  * Spec: INV-128 (2)(3).
- * Why: With no places there are 10,000 matches or more, and an own exec makes the browser's replace up to twice as slow in millions of them (measured 2026-12-21), so one walk counts and the browser's replace runs as it is.
- * Why: The walk goes first, because it also tells when WebKit gave up, and that replace would leave the rest of the text as it was.
+ * Summary: The function shall replace in one walk that throws when the engine gave up.
+ * Why: WebKit's own replace tells nobody that it gave up, so a text replaced only up to that place would go into the document with a count that looks complete.
+ * @purity semi-pure-mutable
+ */
+function replaceWatched(text: string, pattern: RegExp, template: string): ReplaceResult {
+  const watched = new RegExp(pattern.source, pattern.flags);
+  const exec = checkedExec(text);
+  let count = 0;
+  /** @purity non-pure */
+  watched.exec = () => {
+    const match = exec(watched);
+    if (match) count++;
+    return match;
+  };
+  const replaced = text.replace(watched, template);
+  return { text: replaced, count };
+}
+
+/**
+ * Spec: INV-128 (3).
+ * Summary: The function shall count the matches with none of them kept, as there can be millions.
+ * Why: An empty match moves the place on by one, as String.prototype.replace does.
+ * @purity pure
+ */
+function countMatches(text: string, pattern: RegExp): number {
+  const walk = new RegExp(pattern.source, pattern.flags);
+  let count = 0;
+  for (let match = walk.exec(text); match !== null; match = walk.exec(text)) {
+    count++;
+    if (match[0] === "") walk.lastIndex++;
+  }
+  return count;
+}
+
+/**
+ * Spec: INV-128 (2)(3).
+ * Why: With no places there are 10,000 matches or more, and an own exec makes the replace of Chromium up to three times as slow in millions of them (measured 2026-12-21), so there one walk counts and the browser's replace runs as it is.
+ * Why: Only WebKit gives up without an error, so only WebKit needs the slower walk that watches each match.
  * @purity semi-pure-mutable
  */
 function replace({ text, source, flags, template, starts }: ReplaceTask): ReplaceResult {
   const pattern = new RegExp(source, flags);
   if (starts) return replaceAt(text, pattern, template, starts);
-  const { length: count } = findMatches(text, pattern, Infinity, checkedExec(text));
-  return { text: text.replace(pattern, template), count };
+  if (isWebKit(navigator.userAgent)) return replaceWatched(text, pattern, template);
+  return { text: text.replace(pattern, template), count: countMatches(text, pattern) };
 }
 
 /**
