@@ -1472,6 +1472,12 @@ textarea.code-edit-char-sample {
   display: block;
 }
 
+/* Spec: INV-86 (2). The Search's match, alone in an empty layer */
+.code-edit-match {
+  position: absolute;
+  left: 0;
+}
+
 .code-edit-input {
   position: absolute;
   top: 0;
@@ -1616,22 +1622,21 @@ textarea.code-edit-char-sample {
 }
 
 /* Plain, or the layer could not follow an edit (INV-86): the textarea's
-   own text shows; the layer is hidden on the screen. */
+   own text shows; the layer shows no text on the screen. */
 .code-edit-plain .code-edit-input,
 .code-edit-typing .code-edit-input {
   color: inherit;
 }
 
 @media screen {
-  #codeEditBody.code-edit-plain:not(.code-edit-marks) .code-edit-layer,
   #codeEditBody.code-edit-typing .code-edit-layer {
     visibility: hidden;
   }
 
-  /* Spec: INV-130 (6). The layer holds the marks only; the textarea shows the text */
-  #codeEditBody.code-edit-marks .code-edit-layer,
-  #codeEditBody.code-edit-marks .code-edit-block::highlight(grsmd-search),
-  #codeEditBody.code-edit-marks .code-edit-block::highlight(grsmd-search-current) {
+  /* Spec: INV-86 (2), INV-130 (6). The layer holds the marks only; the textarea shows the text */
+  #codeEditBody.code-edit-plain .code-edit-layer,
+  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-search),
+  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-search-current) {
     color: transparent;
   }
 
@@ -1655,7 +1660,8 @@ textarea.code-edit-char-sample {
 
 /* Print shows the text as the view does: the layer, not the textarea */
 @media print {
-  .code-edit-input {
+  .code-edit-input,
+  .code-edit-match {
     display: none;
   }
 }

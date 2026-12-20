@@ -163,7 +163,6 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     window.dispatchEvent(new Event("afterprint"));
     expect(layer().textContent).toBe("");
     expect(host.highlight).not.toHaveBeenCalled();
-    expect(editor.rangeOf(0, 1)).toBeNull();
   });
 
   it("AT-CED-37 (INV-86 (2)) the plain limit is 48 KB (49,152 characters; WebKit's recolor measured back to back stays about 100 ms, spec 5.19.12): one more character is plain", () => {
@@ -542,6 +541,102 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
     vi.spyOn(window, "getComputedStyle").mockReturnValue({ paddingTop: "8px", lineHeight: "20.8px" } as unknown as CSSStyleDeclaration);
     expect(editor.linePlace(2)).toEqual({ element: input(), offset: 8 + 2 * 20.8 });
     expect(editor.placeOf(3)).toEqual({ element: input(), offset: 8 + 20.8 });
+  });
+
+  it("AT-CED-62 (INV-80 (5)) linePlace takes the line's top from the gutter, whose lines the browser rounds as the textarea's, at any zoom; without it from the line height", () => {
+    const text = "\n".repeat(1200);
+    start(text);
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ paddingTop: "8px", lineHeight: "20.8px" } as unknown as CSSStyleDeclaration);
+    const offsetOf = (line: number) => (editor.linePlace(line) as { offset: number }).offset;
+    expect(offsetOf(1000)).toBe(8 + 1000 * 20.8);
+    const zoom = 1.5;
+    const pitch = 20.75; // Why: a browser's own rounding of 20.8 px
+    vi.spyOn(gutter() as HTMLElement, "offsetHeight", "get").mockReturnValue(1000);
+    vi.spyOn(gutter(), "getBoundingClientRect").mockReturnValue({ height: 1000 * zoom } as DOMRect);
+    const read: string[] = [];
+    Range.prototype.getBoundingClientRect = function (this: Range) {
+      const before = (this.startContainer as Text).data.slice(0, this.startOffset);
+      read.push((this.startContainer as Text).data.slice(this.startOffset).split("\n")[0]);
+      return { top: (100 + (before.split("\n").length - 1) * pitch) * zoom } as DOMRect;
+    };
+    try {
+      for (const line of [0, 1, 8, 9, 10, 98, 99, 100, 999, 1000, 1200]) {
+        read.length = 0;
+        expect(offsetOf(line)).toBeCloseTo(8 + line * pitch, 6);
+        expect(read[0]).toBe(String(line + 1)); // Why: from the number's first digit, whatever the digits before
+      }
+      expect(offsetOf(1201)).toBe(8 + 1201 * 20.8); // Why: the gutter has no such line before the pause
+    } finally {
+      delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    }
+  });
+
+  describe("AT-CED-63 (INV-80 (5), INV-86 (2)) the Search's match in a text too long for colors: alone in the empty layer", () => {
+    const big = "x = 1;\n".repeat(CONFIG.codeEdit.highlightMaxChars / 4);
+    const found = (text: string, word: string) => editor.rangeOf(text.indexOf(word), text.indexOf(word) + word.length) as Range;
+    const match = () => layer().querySelector(".code-edit-match") as HTMLElement;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      const computed = window.getComputedStyle;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === input() ? ({ paddingTop: "8px", lineHeight: "20px" } as CSSStyleDeclaration) : computed(el)));
+    });
+
+    it("(a) its line from the start up to it, at the line's height, escaped; the next match takes its place", () => {
+      const text = `${big}\ta <b>Z</b>\n${big}Y`;
+      start(text);
+      expect([editor.plainReason, layer().textContent]).toEqual(["length", ""]);
+      expect(found(text, "<b>Z").toString()).toBe("<b>Z");
+      const line = text.slice(0, text.indexOf("<b>")).split("\n").length - 1;
+      expect([layer().textContent, layer().querySelector("b"), match().style.top, match().style.textIndent]).toEqual(["\ta <b>Z", null, `${8 + line * 20}px`, ""]);
+      expect(found(text, "Y").toString()).toBe("Y");
+      expect([layer().childElementCount, layer().textContent]).toEqual([1, "Y"]);
+    });
+
+    it("(b) far along a long line the match alone, at the place measured for the caret", () => {
+      const place = vi.spyOn(ColorStandOff.prototype, "caretPlacePx").mockReturnValue(1234.5);
+      const before = "y".repeat(CONFIG.codeEdit.highlightMaxChars);
+      const text = `ab\n${before}Z1${before}`;
+      start(text);
+      expect(found(text, "Z1").toString()).toBe("Z1");
+      expect(place.mock.calls).toEqual([[before]]);
+      expect([layer().textContent, match().style.textIndent, match().style.top]).toEqual(["Z1", "1234.5px", "28px"]);
+    });
+
+    it("(c) a key hides it and no range is given until the pause, which empties the layer; then the next match is put again", () => {
+      const text = `${big}Z`;
+      start(text);
+      found(text, "Z");
+      type(`${text}Z`);
+      expect([body().classList.contains("code-edit-typing"), editor.rangeOf(0, 1)]).toEqual([true, null]);
+      vi.advanceTimersByTime(PAUSE);
+      expect([body().classList.contains("code-edit-typing"), layer().textContent]).toEqual([false, ""]);
+      expect(found(`${text}Z`, "ZZ").toString()).toBe("ZZ");
+    });
+
+    it("(d) a match over the whole text: only as much as a colored layer holds", () => {
+      const text = big + big;
+      start(text);
+      const range = editor.rangeOf(0, text.length) as Range;
+      expect(range.toString()).toBe(text.slice(0, CONFIG.codeEdit.highlightMaxChars));
+      expect(editor.rangeOf(text.length - 1, text.length + 1)).toBeNull();
+    });
+
+    it("(e) print: the whole text once, and after it the match with its range as before", () => {
+      const text = `${big}Z`;
+      start(text);
+      const range = found(text, "Z");
+      window.dispatchEvent(new Event("beforeprint"));
+      expect([...layer().childNodes].filter((node) => node !== match()).map((node) => node.textContent)).toEqual([`${text}\n`]);
+      window.dispatchEvent(new Event("afterprint"));
+      expect([layer().textContent, range.toString(), range.startContainer.isConnected]).toEqual(["Z", "Z", true]);
+    });
+
+    it("(f) the same where the colors are off for their time (INV-127 (4))", () => {
+      Object.assign(host, { isColoringOff: () => true });
+      start("ab\ncZ");
+      expect([editor.plainReason, (editor.rangeOf(4, 5) as Range).toString(), layer().textContent]).toEqual(["slow", "Z", "cZ"]);
+    });
   });
 
   it("AT-CED-23 rangeOf: a range over the colored layer's text of the same offsets", () => {
@@ -1182,7 +1277,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     it("(a) from the start: the textarea's text shows, the layer keeps it with no colors, and the reason is told apart from the length", () => {
       start(long);
       expect([plain(), layer().textContent, editor.isPlain, editor.plainReason]).toEqual([true, `${long}\n`, true, "longLine"]);
-      expect([layer().querySelectorAll(".hljs-string, .code-edit-chunk").length, body().classList.contains("code-edit-marks")]).toEqual([0, true]);
+      expect(layer().querySelectorAll(".hljs-string, .code-edit-chunk").length).toBe(0);
       editor.stop();
       expect(editor.plainReason).toBeNull();
       start("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
@@ -1292,16 +1387,14 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       expect(found()).toBe("Z<i>Z");
     });
 
-    it("(j) the layer is empty for the length, and the marks' look goes with the reason", () => {
-      const marks = () => body().classList.contains("code-edit-marks");
+    it("(j) the layer is empty once the text is over the length limit, and colored again under it", () => {
       start(long);
-      expect(marks()).toBe(true);
       type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1));
       pause();
-      expect([editor.plainReason, marks(), layer().textContent, editor.rangeOf(0, 1)]).toEqual(["length", false, "", null]);
+      expect([editor.plainReason, layer().textContent]).toEqual(["length", ""]);
       type("short");
       pause();
-      expect([editor.plainReason, marks()]).toEqual([null, false]);
+      expect([editor.plainReason, layer().innerHTML]).toEqual([null, coloredLines("short")]);
     });
 
     it("(k) print: the layer that keeps the text is left as it is, before and after", () => {

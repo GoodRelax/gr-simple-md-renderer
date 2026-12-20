@@ -460,7 +460,7 @@ export default class CodeEditController {
   _tellPlain() {
     const reason = this._editor?.plainReason ?? null;
     if (reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)), through tellColorsOff.
-    if (reason === "longLine" && this.language() === "plaintext") return; // Spec: INV-130 (7).
+    if (this.language() === "plaintext") return; // Why: no colors of this text can go (INV-86 (2), INV-130 (7)).
     const { colorsOff, colorsOffLongLine } = CONFIG.messages.codeEdit;
     this.tellColorsOff(reason === "longLine" ? colorsOffLongLine : colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
   }

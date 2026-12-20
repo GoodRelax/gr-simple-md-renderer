@@ -668,6 +668,25 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(host.toast.mock.calls.filter(([message]) => message === m.codeEdit.colorsOffLongLine)).toHaveLength(1);
   });
 
+  it("AT-CEC-68 (INV-86 (2), INV-130 (7)) a .txt over the plain limit has no colors to lose: plain with no toast, at the start and at a pause; a Save as to a language with colors tells then", async () => {
+    const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
+    access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
+    withEditor();
+    await open(utf8("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1)), { name: "notes.txt" });
+    ctrl.toggleEdit();
+    expect((ctrl.editor as CodeEditor).plainReason).toBe("length");
+    vi.useFakeTimers();
+    try {
+      type("x".repeat(CONFIG.codeEdit.highlightMaxChars + 2));
+      vi.advanceTimersByTime(CONFIG.codeEdit.highlightPauseMs);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(host.toast).not.toHaveBeenCalled();
+    await ctrl.saveAs();
+    expect(host.toast.mock.calls.filter(([message]) => message === colorsOff)).toHaveLength(1);
+  });
+
   it("AT-CEC-61 (INV-86 (2), JGQA B1 = a) a text that goes over the plain limit while editing tells at the pause, before Search and the Index follow; under and over again tells no more", async () => {
     withEditor();
     await open(utf8("a\n"));
