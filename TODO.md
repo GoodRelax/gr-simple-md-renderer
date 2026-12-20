@@ -38,7 +38,7 @@
 - [x] 画像の台帳 L4（R2 DRY）: `gitHubUrl.js` の `resolveRelativeUrl` は、`String(value ?? "").trim()`（Unicode）で相対かを判じる。書き直した URL も外部画像のゲートを通り、GitHub の文書は D40 で出さない道である。`stripUrlEnds` にそろえるか、GitHub のコードを除く作業で一緒に消えるかを確かめる → 2026-12-12 済み: GitHub のコードを外す作業で `gitHubUrl.js` ごと消えた
 - [ ] 改行の台帳 L2（R7 純粋性の分類）: `MarkdownTextOps.insertHardBreak`・`stripMeaninglessHardBreaks`・`hardBreakLines` と、`BlockEditController.ts` の `moveCells` は、`@purity pure` の札で、モジュールの定数（`PARAGRAPH_LEAVES`、`STRIPPABLE_LEAVES`、`SPACE_CONTENT_BLOCKS`、`QUOTE_MARKS`、状態の名）を読む。不変値の読取なので `semi-pure-immutable` に改めるか、定数を引数で渡す
 - [ ] 改行の台帳 L3（R3 資源の生存期間）: `BlockEditController._insertBlock` は、確定の後の Insert で `this._textLexers()` を呼ぶ。そのため、キャッシュ付きの `lexBlocks` が、確定した文字とそのトークンを次に編集欄を閉じるまで持つ。`_committedText` と同じく、キャッシュの無い `orchestrator.textLexers()` を使う
-- [ ] 改行の台帳 L4（R3 防御的プログラミング）: `> ` を 5 万回並べた 1 行を字句解析すると、marked の入れ子の引用の再帰で `RangeError: Maximum call stack size exceeded` になる（`MarkdownRenderer.lexFull` など。描画も同じ字句解析を通る）。深さの上限か、例外を捕えて利用者に知らせる形を決める
+- [x] 改行の台帳 L4（R3 防御的プログラミング）: `> ` を 5 万回並べた 1 行を字句解析すると、marked の入れ子の引用の再帰で `RangeError: Maximum call stack size exceeded` になる（`MarkdownRenderer.lexFull` など。描画も同じ字句解析を通る）。深さの上限か、例外を捕えて利用者に知らせる形を決める → 2026-12-20 済み (`feature/defects-b`): 引用・リストと、強調・リンクの入れ子を 200 段で止め、深い記号を文字のまま出す (仕様 INV-122・INV-123、5.13.1)
 
 ### 用語のそろえ（新しいレビュー基準の段階 B、2026-11-15。BOSS の決定で段階 F に回す）
 - [x] 語「版」を「バージョン」にそろえる（NDD 用語集）: 上流の基準 `7015aa4` とそれにそろえた GRSMD の基準 `spec/grsmd_review_standards_ja.md` に合わせる作業だった。→ 2026-12-12 済み: 段階 F で、仕様と試験仕様のバージョンの意味の「版」を「バージョン」に改めた（「日本語版」「ベータ版」など意味の違う「版」は残した）。→ 2026-12-13 済み: オーナーの裁定 JGQA 問 Z2 = a で、ヘルプのバージョンの行（`src/index.html`。「バージョン」「開発ビルド」）、README の「バージョンの規則」の行、`tools/release.mjs` の検査をそろえ、仕様の用語集の後の既知の制限を閉じた

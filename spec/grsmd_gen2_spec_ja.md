@@ -175,6 +175,8 @@
 
 **改訂:** 2026-12-20 — **既知の不具合の直し: 動きを減らす設定と、画面の一番下の行の改行 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-119 (新。台帳の RVF-33):** 利用者が動きを減らす設定を選んでいる間、↑ / ↓ のスクロールは加速と惰性を使わずに 1 回に 40 px 動き、キーのヒントは薄れずに消える。設定は、ページを開いたまま変えても次のキーから効く。`SmoothScrollEngine` のコンストラクタが 3 つめの引数 (設定を読む関数) を受け、`main.ts` が渡す。`CONFIG.scroll.reducedMotionStepPx` を足す。FS-05・3.2・5.2・5.6・5.9 を合わせる。**INV-40 (2) を改める (台帳の RVF-2):** 最後に見えている行で改行すると、カーソルの行が画面の外へ出たままになることがあった (Firefox の e2e が見つけ、長い段落では Chromium と WebKit でも起きた)。編集欄の高さが変わった入力では、ビューが動いていなくても、カーソルの行が見えるかを確かめる。**試験:** 時間の単体試験だけを 1 ファイルずつ流す `npm run test:perf` (`tools/unitPerf.mjs`) を足す (1.8.1、付録 A.1)。
 
+**改訂:** 2026-12-20 — **既知の不具合の直し: とても深い入れ子 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-122 (新。台帳の RVF-53):** 1 行に数千個の `> ` や `- ` があると、marked がスタックを使い切り、文書の全体がエラーになった。引用とリストの入れ子と、強調・取り消し線・リンクの入れ子を、それぞれ 200 段で止め、それより深い記号を文字のまま出す。**INV-123 (新):** 引用の深さが行ごとに浅くなる文書は、短くても読む時間が 1 段ごとに 2 倍になる (20 行で約 1.6 s)。読み直す字数に上限を置く。どちらも原文を変えず、普通の文書の字句と HTML は前と同じである。`src/js/nestingLimit.ts` (新) と `CONFIG.nesting` を足し、`main.ts` が marked に渡す。SC-36・FS-32・5.13.1 を足し、3.2・5.2 を合わせる。
+
 ---
 
 ## 目次
@@ -211,6 +213,7 @@
    - 5.11 キーボードショートカット対応表
    - 5.12 ユーティリティ関数
    - 5.13 AI出力前処理 (preprocessInput)
+   - 5.13.1 入れ子の上限 (nestingLimit)
    - 5.14 Markdown その場編集
    - 5.15 編集パレット
    - 5.16 SW設計原則 準拠確認
@@ -393,6 +396,7 @@ gr-simple-md-renderer/
 │   │   ├── bootScript.ts         # the build's entry for the receiver (an IIFE after the markup)
 │   │   ├── earlyInput.ts         # drop and paste rules shared by the receiver and UIController
 │   │   ├── lazyMath.ts           # math drawn when KaTeX has run (INV-81 (3))
+│   │   ├── nestingLimit.ts       # very deep nesting stays text (INV-122, INV-123)
 │   │   ├── libraryNames.ts       # on-demand library names and id prefixes (INV-81)
 │   │   ├── lazy/                 # one entry per on-demand library (INV-81, 5.17)
 │   │   │   ├── mermaid.ts
@@ -544,6 +548,7 @@ gr-simple-md-renderer/
 | SC-28 | (欠番) **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | SC-29 | PowerShell の起動役: `launcher/Open-Grsmd.ps1 <ファイル>` で、利用者の PC の `GRSMD.html` の写しを開き、そのファイルをドロップと同じに開く。外への通信は無い。仕様は [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md)、本体の側は INV-104 (2026-10-30。オーナーの裁定 PL-1〜PL-18) |
 | SC-30 | スペルチェッカー: 上部バーの [Spelling] (`spellBtn`) で、文書の怪しい英語の語の一覧の窓を出し、候補で置き換える (編集モードだけ)。[Ignore] はタブを閉じるまで。ブロックの編集中は怪しい語に波線 (打っている間は隠す。S7 = a・S8 = a)。辞書は配布ファイルの中に持ち、文を外へ送らない (INV-113〜INV-115。2026-12-13。オーナーの裁定 JGQA 問 S2〜S6) |
+| SC-36 | とても深い入れ子の表示: 引用・リスト・強調・取り消し線・リンク・画像の入れ子が上限 (200 段) を超える文書も、エラーにせずに表示する。上限より深い記号は文字のまま出す (INV-122・INV-123) |
 
 #### スコープ外
 
@@ -814,6 +819,8 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-114 | 状態 / イベント駆動 | 編集モードで、文を書くブロックの編集欄 (段落・見出し・リスト・引用・表の原文と、種類の無い編集欄 (すき間・空の文書の空のブロック)) が開いている間、システムは、編集欄の文字の怪しい語 (INV-113 (2)(3) と同じ切り出しと判定) の下に波線を引くこと (オーナーの裁定 JGQA 問 S4「一度bを試してみろ。」、2026-12-12。試しの後、問 S7 = a で正式に入れ、問 S8 = a で打っている間は隠す、2026-12-13)。**(1) 引く時:** 編集欄を開いた後の最初の手の空いた時と、打つのが `CONFIG.spell.squigglePauseMs` (500 ms) 止まった時に、編集欄の文字の全体を調べ直して引き直す。1 打鍵の処理では調べない (タイマーを置き直すだけ。INV-51)。ブラウザーを通さずに編集欄の文字を書き換えた時 (入力の知らせが来ない時。書式の操作など) も、打鍵と同じにタイマーを置き直す。IME の変換中は引き直さない (変換が終わってから数える)。窓の [Ignore] (INV-113 (8)) の後は、開いている編集欄も引き直す。**(2) 引き方:** 編集欄の裏の印の層 (`InvisibleCharOverlay`。INV-70) に、怪しい語を `.spell-miss` (波線の下線。色は 5.8.1) として描く。層の字は透明のままで、文字・カーソル・選択・スクロールの位置を変えない。最後の行の波線が層の下で切れないように、波線のある層は `overflow: visible` にする (`.md-invisible-overlay-spell`。2026-12-07 の試作で最後の行の波線の下が切れた)。層を作らない時 (`CONFIG.edit.invisibleMarkMaxChars` を超える文字) は波線も引かない。**打っている間 (S8 = a):** 見えない文字の印 (INV-70 の印と INV-71 の行末の印) が無い編集欄では、打鍵から次の調べ直し ((1)) までの間、層を作り直さずに外し、波線を隠す。調べ直しで波線を描き直す。見えない文字の印がある編集欄では、層は前のとおり打鍵ごとに描き直し、波線は字と一緒に動かす (変えた所に触れる波線は外す)。**(3) 引かない編集欄:** コードブロック・数式・図・HTML のブロックの編集欄、セルの編集 (WYSIWYG)、コード編集の欄、`#editor`。**(4) 辞書:** タブで初めてブロック編集欄を開いた時、辞書がまだ動いていなければ、編集欄を出す処理の中では動かさず、その後の手の空いた時に動かし (INV-115 (2))、動いたら波線を引く。**(5) 保存しない:** 波線は表示だけで、本文・`#editor`・保存の中身・Undo の記録を変えない。**(性能。目標だけを書く)** 1 打鍵の処理に足す時間は 0.1 ms 以下 (タイマーだけ)。打つのが止まった時の調べ直しは、10 KB の編集欄で 16 ms 以内。打つ速さへの影響は、e2e の時間の試験 (`spelling.e2e.js`、`GRSMD_PERF=1`) で、波線の有る時と無い時の 1 打鍵の時間と、10 KB の編集欄の打鍵から 2 つ目のフレームまでの時間を比べて記録する (5.22.6)。打鍵から画面までの差 (中央値) の上限は、3 つのブラウザーとも 8 ms (半フレーム) とする (S8 = a の前は、WebKit で 1 打鍵ごとに約 2 フレーム (約 30 ms) 遅れた。打鍵ごとに層に編集欄の文字の写しを作り直していたため。2026-12-13 の測り) |
 | INV-115 | 常時 | システムは、英語の辞書を配布ファイルの中に持ち、辞書のために通信しないこと (オーナーの裁定 JGQA 問 S2 = a・S3 = a、Z1 = a、辞書のライセンスの確認 2026-12-12)。**(1) 中身:** npm `wordlist-english` 1.2.1 (元は SCOWL 2017.08.24) の `english`・`american`・`british` のレベル 10・20・35・40・50 の語のうち、`^[a-z']+$` に当たる語 (63,367 語)。ビルドの道具 `tools/spellDictionary.mjs` (`@purity pure` の関数) が、語幹と接尾辞の旗、前方一致の符号化、語ごとのレベルの組で詰める (5.22.2)。実行時は `spellPack.ts` が解く。詰めて解いた語の集合が元と同じことを、ビルドと試験で確かめる (違えばビルドを失敗させる)。**(2) 読み込みの枠:** 辞書は INV-81 の 4 つのライブラリ (`LIBRARY_NAMES`) と別の枠に置く (`DICTIONARY_NAMES`)。データの塊 `<script type="text/plain" id="grsmd-lib-spell">` と、その届いた知らせ (INV-81 (2) と同じ形) を、PlantUML のエンコーダーの後、同梱 OSS の表記の前に置く。辞書は 11-g のライブラリに数えない (ページの状態と PlantUML の確認は辞書を待たない)。届いても先に動かさない。初めて要る時 (窓を開いた時、ブロック編集欄を開いた後の手の空いた時) に、1 回だけ動かす。動かせなかった辞書は、その後も動かさず、窓は失敗を出し、波線は引かない。CSP の `script-src` に、データの塊と届いた知らせのハッシュを載せる (INV-81 (5)。`unsafe-eval` などは使わない)。**(3) ライセンス (条件つき OK の 4 条件):** (a) 辞書の著作権表示の全文 (包みの `Copyright`。11,758 バイト) を、同梱 OSS の表記 (付録 A.2) にそのまま載せる。(b) 表記に「この辞書は SCOWL 2017.08.24 から作り直した改変版である」旨を書く (5.22.5 の文)。(c) Princeton と Geoff Kuenning の名を、ヘルプ・README・CHANGELOG で推薦や宣伝の形に使わない (表記の全文の中にあるのは (a) のため)。(d) 辞書の部分には元の許諾を当て、GRSMD の Apache License 2.0 を及ぼさない旨を表記に書く。LGPL の `@cspell/dict-en-gb` などは使わない。**(4) ビルドの検査:** 同梱 OSS の検査 (INV-75) は、`wordlist-english` を表記に数える。包みに `LICENSE` の名のファイルが無いので、`PACKAGE_OVERRIDES` に `Copyright` を文として足す (`ALLOWED_LICENSES` は変えない)。辞書はビルドの時に作る module なので、元にした JSON の module の id を `onDemand.lazyModules` に入れる (入れないと、検査は黙って通り、表記から落ちる)。**(5) 大きさ:** gzip の上限を 1,610 kB にする (レビュー基準 T4。Z1 = a: スペルチェッカーが入る時に 1,510 kB から上げる)。**(6) 通信:** CSP の `connect-src` は PlantUML の送り先だけのまま。辞書を別のファイルに置いて取る形は取らない (CON-05・CON-12) |
 | INV-119 | 状態駆動 | 利用者が動きを減らす設定 (CSS の `prefers-reduced-motion: reduce`) を選んでいる間、システムは、↑ / ↓ のキーの 1 回ごと (押し続けの繰り返しも 1 回と数える) に、ビューを `CONFIG.scroll.reducedMotionStepPx` (40 px) だけ、加速と惰性を使わずに一度に動かすこと (レビューの台帳の RVF-33)。**(1) 設定の変化:** システムは、キーの 1 回ごとと、なめらかなスクロールの 1 フレームごとに設定を読む。ページを開いている間に設定が変われば、次のキーから新しい設定に従う。なめらかに動いている途中で設定が入れば、次のフレームで止める。**(2) キーのヒント:** 設定がある間、システムはキーのヒント (`#keyHint`) を、薄れさせずに一度に消す。**(3) 範囲:** 設定で変わる物は、↑ / ↓ のスクロールとキーのヒントの 2 つである。目次と検索の移動は、設定によらず一度に動く (INV-77、INV-80)。設定の無い利用者の動きは変わらない。**(4) ホバー:** INV-18b の無効化は、キーを離すまで続ける。 |
+| INV-122 | 望ましくない動作 | 原文の引用とリストの入れ子が `CONFIG.nesting.maxLevels` (200) 段を超える場合、または 1 つの段落・見出し・セルの中の強調・取り消し線・リンク・画像の入れ子が同じ段数を超える場合、システムは、上限までを入れ子として表示し、それより深い記号を文字のまま表示すること (レビューの台帳の RVF-53。前は、marked が 1 段ごとに自分を呼んでスタックを使い切り、文書の全体がエラーになった)。**(1) 数え方:** 引用 1 つとリスト 1 つを、それぞれ 1 段と数える (`> - ` は 2 段)。引用とリストの段は、一番外のブロックから数える。強調・取り消し線・リンク・画像の段は、その文字を持つ段落・見出し・セルの中で別に数える。**(2) 原文:** システムは原文を 1 字も変えない。編集欄・保存・検索は、利用者が書いた記号をすべて持つ。**(3) 範囲:** 上限は、Markdown を字句解析するすべての道 (全体の描画、編集の後の部分の描画、ブロックの分割、ブロック編集欄とセルの編集、検索、目次、スペルの語の切り出し) に同じに効く。**(4) 普通の文書:** 上限を超えない文書の字句と HTML は、上限が無いときと同じである。作りは 5.13.1 |
+| INV-123 | 望ましくない動作 | 1 つの一番外のブロックの中で、入れ子の引用とリストを読み直した字数の合計が、`CONFIG.nesting.maxRereadChars` (10,000,000) と、そのブロックで一番長い読み直しの `CONFIG.nesting.maxRereadTimes` (16) 倍との和を超えた場合、システムは、そのブロックの残りの入れ子の引用とリストの記号を、文字のまま表示すること。**(1) 理由:** marked は、記号の少ない行が内側の引用を続けると、内側を読み直す。深さが行ごとに浅くなる引用では、読む回数が 1 段ごとに 2 倍になる。**(2) 数え方:** 短い読み直しも 200 字と数える。数えは一番外のブロックごとに 0 から始めるので、ブロックを単独で読んでも、文書の中と同じ字句になる。**(3) 範囲:** 8 段のメールの引用が 1 段に 200 行あっても (約 8,600,000 字)、上限を超えない。**(4) 原文:** INV-122 (2) と同じく、原文を変えない。作りは 5.13.1 |
 
 ---
 
@@ -1943,6 +1950,7 @@ classDiagram
 | `indentText.ts` / `jsonFold.ts` / `codeOutline.ts` (2026-10-29) | `inferIndentUnit(text, fallback)` / `indentLines(text, start, end, unit)` / `outdentLines(...)` → `{text, start, end}` / `leadingIndentAt(text, offset)`。`foldJsonOnce(text)` / `unfoldJsonOnce(text, unit)` → `{text, changed}` か `{error: "invalid"}`。`hasCodeOutline(language)` / `buildCodeOutline(text, language)` → `{line, level, label}[]` (行は 0 から)。すべて `@purity pure` (5.19.7〜5.19.9) |
 | `hiddenChars.ts` / `hiddenCharMarks.ts` (2026-10-30。INV-101) | `findHiddenRuns(text, {textStart})` → `[{start, end, label}]` / `countHiddenRuns(text)` / `hiddenRunLabel(codePoints)` / `flagTagLength(text, i)` (INV-101 (2) (b) の旗の長さ。InvisibleCharOverlay も使う) / `mayHoldHiddenChars(text)` (すべて `@purity pure`。5.21.1・5.21.2)。`markHiddenChars(root, {skip, textStart})` / `unmarkHiddenChars(root)` (印の要素は作ったものを参照で知る。文書が書いた同じ class の `span` は印として扱わない。5.21.4)。`MarkdownRenderer` は `markHiddenChars(root)` / `unmarkHiddenChars(root)` を持ち (付けない所を除く)、`TableCellEditor` がセルを開く前と閉じた後、その場で書いた後に使う。`SourceFileRenderer` はコードの行を描くたびに付ける |
 | `fileOpenChecks.ts` (2026-10-30。INV-18) | ファイルを開くときの確かめ (ドロップと Reload で共に使う)。`classifyDroppedFile(fileName, fileSize)` → `"tooLarge"` / `"markdown"` / `"code"` / `"notAllowed"` (`@purity semi-pure-immutable`。5.4 の判定の規則) / `checkFileToOpen(file)` (読む前。大きさと名前。断れば `FileRefusal` を投げ、ほかは開き方を返す。`@purity semi-pure-immutable`) / `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げ、ほかは同じ文字を返す。`@purity pure`)。UIController と `CodeEditController.read` が使う。alert は UIController の `_alertRefusal` が 1 か所で出す |
+| `nestingLimit.ts` (2026-12-20。INV-122・INV-123) | `nestingLimit({maxLevels, maxRereadChars, maxRereadTimes})` → marked の拡張 (`@purity pure`。返す拡張は、読んでいる段の数を持つ)。動きは 5.13.1 |
 | `FileRefusal` (2026-10-31。INV-18) | `Error` の子 (`classes/FileRefusal.ts`。CON-09 の 1 ファイル 1 クラス)。コンストラクタ `(reason)`。`reason` は `CONFIG.fileDrop.messages` のキー `"tooLarge"` / `"notAllowed"` / `"binaryFile"`。`fileOpenChecks.ts` の確かめが投げ、UIController が受ける |
 | `LongLineColors` (UI 層。2026-11-07) | コンストラクタ `(layer)`。`+isSupported()$` / `+colorNearScreen()` / `+colorNearScreenSoon()` / `+makeLayerLine(html)` / `+readColoredPlaces(elements)` / `+releaseChunks(elements)` / `+putChunks(elements, coloredPlaces, edit)` / `+noteEdit(node, at, removed, inserted)` / `+colorAll()` / `+clear()` / `+stop()`。純粋な関数は `longLineTokens.ts` に置く: `lineTokens(html)`、`layerLineHtml(html, graphemes)`、`isChunkedLine(html)`、`editedTokens(tokens, at, removed, inserted)`、`tokensByLine(tokens, starts, ends)`、`tokensFromJson(value)`、`tokensJson(tokens)`、`charSpacingPx(widthPx, stepPx, marginPx)` (`pure`。字の幅を step のすぐ下にそろえる `letter-spacing` の px を返す)、`hasLineOver(text, length)`、`blockCounts(lines, size)`。編集欄の長い行の色 (INV-86 (e)。5.19.12) |
 | `CodeFileDialog` (UI 層。2026-10-29) | コンストラクタ `(openModal, saveModal, messages, sampleLines)` (main.ts: `#codeOpenModal`・`#codeSaveModal`・`CONFIG.messages.codeEdit`・`CONFIG.codeEdit.sampleLines`)。`askOpen({fileName, bytes, decoded})` → `Promise<{encoding, lineEndingMode}\|null>` / `askSaveEncoding(encoding)` → `Promise<"original"\|"utf-8"\|null>`。どちらも ModalController のモーダルで、ボタンは答えを記録してから閉じ、`setupModal` の `onHide` が記録した答え (無ければ null) で約束を果たす。前の問いが残っていれば null で終える。ファイルの部分は `textContent` だけ (INV-19) |
@@ -4693,6 +4701,33 @@ Feature: スペルチェッカー
     Given コードビューで表示している
     Then [Spelling] は無効
 ```
+
+### FS-32: とても深い入れ子の表示
+
+追跡 (要求 / 不変条件 / 自動の試験): SC-36 / INV-122・INV-123 / AT-NST-01〜14
+
+```gherkin
+Feature: とても深い入れ子の表示
+  どんな Markdown も読みたい人として
+  1 か所の深い入れ子のために、文書の全体を失わずに読みたい
+  書いた文字は 1 字も変えずに
+
+  Scenario: 1 行にとても多くの引用の記号
+    Given 見出しと、「> 」を 50,000 個並べた 1 行と、後ろの段落がある文書を開く
+    Then 見出しと後ろの段落が、ふだんどおりに出る
+    And その 1 行は 200 段の引用になり、残りの「> 」は文字のまま出る
+    And 文書の原文は 1 字も変わらない
+
+  Scenario: 深い入れ子のブロックの編集
+    Given 「- 」を 5,000 個並べた 1 行がある文書を編集モードで表示している
+    When そのブロックを開き、終わりに字を足して確定する
+    Then 原文は、足した字だけが変わる
+    And ブロックはエラーにならずに描き直される
+
+  Scenario: 深さが行ごとに浅くなる引用
+    Given 30 段から 1 行ごとに 1 段ずつ浅くなる引用の文書を開く
+    Then 文書は固まらずに出て、どの行の文字も残る
+```
 ## 5. 実装仕様
 
 ### 5.1 UI要素マップ
@@ -4786,6 +4821,12 @@ const CONFIG = {
     stabilityDebounce: 50, // ResizeObserver debounce (ms)
     highlightDetectChars: 3072, // a code block without a language is detected from this many characters (5.14.4)
     highlightMaxChars: 20480, // a longer code block is not highlighted (5.14.4)
+  },
+  // Very deep nesting (INV-122, INV-123, 5.13.1)
+  nesting: {
+    maxLevels: 200, // quotes and lists; emphasis and links of one text on their own
+    maxRereadChars: 10_000_000, // characters of inner quotes and lists read again, for each outermost block
+    maxRereadTimes: 16, // and this many times its longest second reading on top
   },
   plantuml: {
     imageLoadTimeout: 5000, // Image load timeout (ms)
@@ -6479,6 +6520,23 @@ UIController.preprocessInput() は、AIツールが出力する外側のMarkdown
 - ネストされた内部のコードブロックは除去しない。
 - `.md` の読み込み (D&D と Reload)、初期状態からの Ctrl+V のペースト、初期状態の `#editor` からの描画で適用する (INV-17)。Markdown 表示中の `#editor` からの描画と、保存のときの `#editor` の取り込みでは適用しない (改行の正規化だけ。5.14.1、INV-33)。
 - 保存時は、記録した `prefix` と `suffix` を付け直す (INV-38)。
+
+#### 5.13.1 入れ子の上限 (`nestingLimit`。INV-122・INV-123。2026-12-20 追記)
+
+`src/js/nestingLimit.ts` の `nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes })` は、marked の拡張 (`tokenizer` の上書き) を返す。`main.ts` は `marked.use(nestingLimit(CONFIG.nesting))` を数式の拡張の後に 1 回呼ぶ。字句解析のすべての道は、この marked を持つ `MarkdownRenderer` (`lex`・`lexInline`・`lexFull`・`documentHtml`・`blockHtml`・`inlineHtml`) を通る。
+
+| 上書きする関数 | 動き |
+| --- | --- |
+| `blockquote`・`list` | 段を 1 つ数えて marked の元の関数を呼ぶ。上限の段に着いた後と、読み直しの上限を超えた後は、字句を返さない。marked はその文字を段落か文字として読む |
+| `emStrong`・`del`・`link`・`reflink` | 段を 1 つ数えて marked の元の関数を呼ぶ。上限の段に着いた後は、字句を返さない |
+| `hr` | 字句解析が今尋ねている文字を覚える (marked は、引用とリストの直前に、同じ文字で `hr` を尋ねる)。`blockquote`・`list` がほかの文字で呼ばれたら、読み直しと分かる。marked の罫線の型の前に、行が罫線の記号と空白だけかを見る先読みを足す |
+
+- 段の数えは、例外が起きても `finally` で戻す。次の文書の数えは 0 から始まる。
+- 読み直しそのものは断らない (marked の元のコードが字句を必ず使う)。読み直しの中の入れ子だけを断る。
+- 罫線の先読み: marked の罫線の型は、長い `- - -` の行を 1 つずつ戻って試す。100 KB の行で 1 回に約 26 ms (WebKit) かかり、200 段で約 10 s になった。先読みは 1 回の走査で断る。当たる行は元の型と同じ (AT-NST-14)。
+- 上限の値: marked だけの失敗は、Chromium で約 2,000 段、Node で約 3,000 段 (強調) から起きる。200 段は、どの環境でもスタックに余裕がある。
+- 実測 (2026-12-20、この PC の開発サーバー。描き終わるまで。Chromium / Firefox / WebKit): 50,000 個の `> ` は 144 / 161 / 142 ms、50,000 個の `- ` は 284 / 258 / 267 ms、200 段から浅くなる引用は 433 / 547 / 935 ms。普通の 1 MB の文書の字句解析 (Node の中央値) は、ブロックだけで 8.9 → 7.8 ms、全部で 19.5 → 24.6 ms。ブロック編集欄で字を打つ 1 打鍵は字句解析をしないので、その時間は変わらない。
+- **既知の制限:** `> ` を 50,000 個並べた行の後に、記号の無い行が続くと、約 2.2 s かかる (Node)。1 つの一番外のブロックで、上限まで読み直すためである。数式の中のとても深い波括弧は KaTeX が読むので、この上限の外である。
 
 ### 5.14 Markdown その場編集
 

@@ -14,6 +14,7 @@ import "katex/dist/katex.min.css";
 import { CONFIG } from "./config.ts";
 import { isApplePlatform, diagramControllersFor } from "./utils.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
+import { nestingLimit } from "./nestingLimit.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
@@ -87,6 +88,7 @@ const libraries = new LibraryLoader(boot);
 
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 marked.use(math.extension);
+marked.use(nestingLimit(CONFIG.nesting)); // Spec: INV-122, INV-123.
 
 const state = new ApplicationState();
 const scrollManager = new ScrollMemento(elements.preview);

@@ -120,6 +120,14 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   could leave the cursor below the screen. The page now scrolls just enough to show it.
   Known limit: in a very long text block (over 20,000 characters before
   the cursor) the cursor can still end up below the screen.
+- A line with thousands of quote marks (`> `), list marks (`- `) or
+  emphasis marks (`*`) no longer turns the whole document into an error.
+  The first 200 levels are shown nested and the deeper marks as plain text;
+  the rest of the document looks as usual, and your text never changes.
+- A quote that gets one level shallower on each line, as in a long mail
+  thread, could freeze the page from about 20 levels on. It now shows
+  within about a second; past a limit its inner quote marks are shown as
+  plain text. Quotes of usual depth look the same as before.
 
 ### Changed
 

@@ -63,6 +63,13 @@ export const CONFIG = {
     highlightDetectChars: 3072,
     highlightMaxChars: 20480,
   },
+  // Spec: INV-122, INV-123, 5.13.1.
+  nesting: {
+    maxLevels: 200,
+    // Why: marked reads an inner quote a second time when a line without its mark goes on it; at about 14 ns a character (Node, 2026-12-20) this many take about 0.2 s, and a mail of eight quote levels with 200 lines each needs 8.6 million.
+    maxRereadChars: 10_000_000,
+    maxRereadTimes: 16, // Summary: The value shall be how many times the length of the block's longest second reading is allowed on top, for a very long quote.
+  },
   plantuml: {
     imageLoadTimeout: 5000,
     serverUrl: "https://www.plantuml.com/plantuml/svg/",
