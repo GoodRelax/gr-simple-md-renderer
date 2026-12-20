@@ -1331,8 +1331,8 @@ test("INV-130 (6): the Search's mark stands on its characters all along a very l
 
 // Summary: The function shall tell the current match's color, in the light and the dark theme (style.css).
 const isSearchMark = (red, green, blue) => [[255, 166, 87], [189, 86, 29]].some((color) => [red, green, blue].every((value, channel) => Math.abs(value - color[channel]) < 12));
-// Why: WebKit mixes a selection's own color with the background, so the red of showSelectionOnly is told by its hue.
-const isSelection = (red, green, blue) => red - green > 40 && red - blue > 40 && Math.abs(green - blue) < 20;
+// Why: WebKit mixes the red of showSelectionOnly with the background, and Chromium's smoothed line numbers have faint reddish edges, so only a strong red counts.
+const isSelection = (red, green, blue) => red > 200 && green < 60 && blue < 60;
 
 // Summary: The function shall return the box around every pixel that isInside takes, or null.
 function boxOf({ width, height, pixels }, isInside) {
@@ -1369,6 +1369,8 @@ for (const [label, text, places] of [
     expect(await probe(page, "isPlain")).toBe(true);
     await page.locator("#searchBtn").click();
     const expectMarkOnSelection = async (index, at) => {
+      // Why: a textarea with the focus paints its selection over the mark; while one searches, the focus is in the panel
+      await page.locator("#searchInput").evaluate((input) => input.focus({ preventScroll: true }));
       if (!text.includes("\n")) await probe(page, "centerOnPlain", at);
       await expect.poll(async () => boxOf(await screen(page), isSearchMark), `the mark of match ${index} is on the screen`).not.toBeNull();
       const mark = boxOf(await screen(page), isSearchMark);
