@@ -19,7 +19,7 @@ export default class SmoothScrollEngine {
     this._cfg = config;
     this._scrollTarget = scrollTarget || null;
     this._velocity = 0;
-    this._direction = 0; // Summary: +1 is down and -1 is up.
+    this._direction = 0; // Summary: The field shall be +1 for down and -1 for up.
     this._keyHeld = false;
     this._rafId = null;
     this._lastTs = null;
@@ -68,7 +68,7 @@ export default class SmoothScrollEngine {
   /** @purity non-pure */
   _loop(ts: number) {
     if (this._lastTs !== null) {
-      const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms (FR-09).
+      const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms.
 
       if (this._keyHeld) {
         this._velocity = Math.min(

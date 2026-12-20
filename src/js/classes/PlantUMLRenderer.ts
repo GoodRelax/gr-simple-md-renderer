@@ -25,8 +25,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g, INV-81 (3).
-   * Why: Owner ruling AQ7: the encoder is then ready or failed, never awaited.
-   * Summary: Before that (loading), hold() shows "Loading diagram..." and runWaiting() deals with those boxes once, in answering (its one dialog comes before the page is settled).
+   * Why: PlantUML is drawn only after the four libraries are settled (owner ruling AQ7), so the encoder is then ready or failed, never awaited.
+   * Summary: While the page is loading, hold() shall show "Loading diagram...", and runWaiting() deals with those boxes once, in answering (its one dialog comes before the page is settled).
    * @param plantumlEncoder - null until the encoder has run (useLibrary)
    * @purity non-pure
    */
@@ -45,7 +45,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: INV-02, INV-23, 11-g.
-   * Summary: Mode "consent" (full render) asks one confirm, then sends, and mode "placeholder" (partial render after an edit) sends nothing and shows a pending box with a [Render] button instead, and without the encoder every block shows the encoding error with no dialog.
+   * Summary: In mode "consent" (full render) the method shall ask one confirm and then send, and in mode "placeholder" (partial render after an edit) it sends nothing and shows a [Render] box, while without the encoder every block shows the encoding error with no dialog.
    * Why: Diagrams in keepRender keep waiting for [Render] in any mode, because a KaTeX redraw of a committed block must not send them.
    * @purity non-pure
    */
@@ -87,7 +87,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g, INV-23, INV-02.
-   * Summary: Each PlantUML block under root shows "Loading diagram..." (no dialog, nothing sent, not awaited), and the box remembers its source, theme and what comes later: the dialog ("consent") or a [Render] box ("placeholder").
+   * Summary: The method shall show "Loading diagram..." for each PlantUML block under root (no dialog, nothing sent, not awaited), in a box that remembers its source, theme and what comes later: the dialog ("consent") or a [Render] box ("placeholder").
    * Why: A diagram in keepRender stays a [Render] one, so the redraw after KaTeX never turns a committed diagram into one the dialog sends.
    * @purity non-pure
    */
@@ -109,7 +109,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Why: It is read before a KaTeX redraw, because the redraw replaces the blocks of the boxes.
+   * Why: The diagrams that wait for [Render] are read before a KaTeX redraw, because the redraw replaces their blocks.
    * @returns theme -> sources
    * @purity semi-pure-mutable
    */
@@ -133,7 +133,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g, INV-03, INV-23.
-   * Summary: The "consent" boxes get one dialog (OK sends them, Cancel shows "not sent") and the "render" ones become [Render] boxes, and without the encoder every box shows the encoding error with no dialog; the boxes are taken, the dialog asked and the requests started before the first await.
+   * Summary: The method shall take the boxes, ask one dialog for the "consent" ones (OK sends them, Cancel shows "not sent") and start the requests before the first await, turn the "render" ones into [Render] boxes, and without the encoder show the encoding error in every box with no dialog.
    * @returns false when no held box was there
    * @purity non-pure
    */
@@ -152,7 +152,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: INV-23.
-   * Summary: Without the encoder each box shows the encoding error, otherwise a "render" box becomes a [Render] box, and so does a "consent" box when consentBoxes is "render", while with "consent" those boxes are left in place and returned, to be asked about.
+   * Summary: The method shall turn a "render" box into a [Render] box, and so a "consent" box when consentBoxes is "render", return the "consent" boxes left in place otherwise, to be asked about, and without the encoder show the encoding error in each box.
    * Why: runWaiting() and turnHeldToRender() share it, so the rules for the boxes are in one place.
    * @param boxes - from _waitingBoxes()
    * @param consentBoxes - what the "consent" boxes wait for now
@@ -172,7 +172,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Summary: User-written .plantuml-loading elements are not among the held boxes.
+   * Summary: The method shall leave user-written .plantuml-loading elements out.
    * @purity semi-pure-mutable
    */
   _waitingBoxes(): HTMLElement[] {
@@ -181,8 +181,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: 11-g, INV-23.
-   * Summary: Without the encoder it shows the encoding error.
    * Why: A held box that an editor had kept aside missed runWaiting(), so it becomes a [Render] box without a dialog.
+   * Summary: Without the encoder, the method shall show the encoding error in the box.
    * @purity non-pure
    */
   turnHeldToRender() {
@@ -195,8 +195,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
   }
 
   /**
-   * Why: This is the only place that makes the server's image.
-   * Summary: A code block, with its <pre>, or a box is replaced by the diagram.
+   * Why: This is the only place that makes the server's image, so every caller must have the user's consent for the diagram first.
+   * Summary: The method shall put the diagram in place of target, which is a code block (with its <pre>) or a box.
    * @purity non-pure
    */
   _send(target: HTMLElement, code: string, theme: string): Promise<boolean> {
@@ -251,7 +251,7 @@ export default class PlantUMLRenderer extends DiagramRenderer {
 
   /**
    * Spec: INV-23, INV-02.
-   * Summary: The dialog and the image request start synchronously, inside the click; Cancel keeps the box, and without the encoder (it could not run) the box shows the encoding error, with no dialog.
+   * Summary: The method shall start the dialog and the image request synchronously, inside the click, keep the box on Cancel, and without the encoder (it could not run) show the encoding error with no dialog.
    * @purity non-pure
    */
   renderPending(placeholder: HTMLElement, theme?: string): Promise<boolean> {

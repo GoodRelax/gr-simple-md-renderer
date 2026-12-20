@@ -43,12 +43,12 @@ export { createUiElements, trackGlobalListeners };
 
 export const BASE_TITLE = "GRSMD";
 
-/** Summary: The fakes of the code view and the scroll engine that setupApp gives the app. */
+/** Summary: The type shall hold the fakes of the code view that setupApp gives the app. */
 type FakeSourceFileRenderer = Record<"render" | "reload" | "destroy" | "showText" | "retarget", Mock>;
 type SearchElements = ConstructorParameters<typeof DocumentSearch>[0];
 
 /**
- * Summary: The composed app; the parts of an option are there when setupApp gets that option.
+ * Summary: The type shall hold the composed app, where the parts of an option are there when setupApp gets that option.
  * Why: The types leave null out of the parts and of the finders, because a missing one fails the test at its first use.
  */
 export interface TestApp {

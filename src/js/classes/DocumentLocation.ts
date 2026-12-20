@@ -1,6 +1,6 @@
 /**
  * Spec: INV-55.
- * Why: DocumentLifecycle holds exactly one current value and nothing else keeps a fileHandle, which is an opaque reference here that Entities never use.
+ * Summary: The value shall tell where the document is saved, with a fileHandle that is an opaque reference Entities never use.
  */
 export default class DocumentLocation {
   declare fileName: string | null;

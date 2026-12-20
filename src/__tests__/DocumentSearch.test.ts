@@ -102,7 +102,7 @@ function key(name: string, target = els.input) {
 }
 
 const marked = () => preview.querySelector(".search-hit") as Element;
-/** Summary: The fake highlight registered under a name. */
+/** Summary: The function shall return the fake highlight registered under a name. */
 const highlight = (name: string) => CSS.highlights.get(name) as unknown as FakeHighlight;
 const current = () => [...(highlight("grsmd-search-current")?.ranges ?? [])].map((r) => r.toString());
 

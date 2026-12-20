@@ -1,5 +1,5 @@
 // Spec: 1.7.
-// Summary: This tool (node tools/release.mjs) shall write the version (now, UTC, whole seconds) into package.json, both places of package-lock.json, the "## [Unreleased]" heading of CHANGELOG.md (the one without a date) and the two version lines of README.md, build docs/index.html with npm run build:release, copy it to output/release/GRSMD.html and print the commands the owner runs (M3).
+// Summary: node tools/release.mjs shall write the version (now, UTC, whole seconds) into the files of WRITTEN_FILES, build docs/index.html, copy it to RELEASE_FILE and print the commands the owner runs (M3).
 // Why: Nothing is committed, tagged, pushed or uploaded, because the owner runs those commands; the tool prints them.
 
 import { execFileSync, execSync } from "node:child_process";
@@ -24,7 +24,7 @@ export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
 export const RELEASE_BRANCH = "main";
 export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"];
-/** Summary: What to run when the tool stopped after writing (it never undoes files itself). */
+/** Summary: The text shall say what to run when the tool stopped after writing (it never undoes files itself). */
 export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(" ")}  (then run the tool again)`;
 
 /**

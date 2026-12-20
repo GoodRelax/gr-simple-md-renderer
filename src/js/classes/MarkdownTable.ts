@@ -10,13 +10,13 @@ export type TableData = { aligns: string[]; rows: string[][]; extras: string[][]
 
 /**
  * Spec: 5.14.13, INV-61, INV-65.
- * Summary: In the table value, row 0 of rows is the header, every row has exactly aligns.length cells (cell text as written, without the spaces and tabs around it), and extras holds per row the cells after the header's count, as written.
+ * Summary: In the table value, row 0 of rows shall be the header, every row has exactly aligns.length cells (cell text as written, without the spaces and tabs around it), and extras holds per row the cells after the header's count, as written.
  * Why: Cells are split at pipes without a backslash in front, as marked does
  * (a pipe inside a code span is a separator too; MarkdownTextOps.splitTableRow).
  */
 export default class MarkdownTable {
   /**
-   * Summary: The result is null when the text is not a GFM table (a header row and a delimiter row with the same number of cells).
+   * Summary: The method shall return null when the text is not a GFM table (a header row and a delimiter row with the same number of cells).
    * @purity pure
    */
   static parse(raw: string): TableData | null {
@@ -42,7 +42,6 @@ export default class MarkdownTable {
 
   /**
    * Spec: INV-61.
-   * Summary: Pipes at both ends, one space around each cell, every column padded on the right to its widest cell by display width (at least 3), the delimiter row made of dashes of that width with the alignment colons, and extra cells follow as they were.
    * @purity pure
    */
   static format(table: TableData): string {
@@ -60,7 +59,7 @@ export default class MarkdownTable {
   /**
    * Spec: INV-61.
    * Why: The edited text of a table block may have become several blocks, so only the tables are formatted.
-   * Summary: The text is returned unchanged when its tokens do not add up to it.
+   * Summary: The method shall return the text unchanged when its tokens do not add up to it.
    * @purity pure
    * @param lexer - block lexer
    */
@@ -72,7 +71,7 @@ export default class MarkdownTable {
 
   /**
    * Spec: INV-65.
-   * Summary: Under the header, the empty row is the first body row.
+   * Summary: When r is the header, the method shall make the empty row the first body row.
    * @purity pure
    */
   static insertRow(table: TableData, r: number): TableData {
@@ -99,7 +98,7 @@ export default class MarkdownTable {
 
   /**
    * Spec: INV-65.
-   * Summary: The new column has the default alignment.
+   * Summary: The method shall give the new column the default alignment.
    * @purity pure
    */
   static insertColumn(table: TableData, c: number): TableData {
@@ -149,7 +148,7 @@ export default class MarkdownTable {
   // Section: helpers (pure)
 
   /**
-   * Summary: Trailing newlines are kept.
+   * Summary: The method shall keep trailing newlines.
    * @purity pure
    */
   static _formatToken(token: { type: string; raw: string }): string {

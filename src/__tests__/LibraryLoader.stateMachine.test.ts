@@ -30,11 +30,11 @@ type LoaderInput = NonNullable<Parameters<LibraryLoader["dispatch"]>[2]> & NonNu
 const LIB = "katex";
 const STEP: LoaderInput = { step: "partial" };
 
-/** Summary: A cell of the spec table: the next state and the actions, or null for "-". */
+/** Summary: The type shall be a cell of the spec table: the next state and the actions, or null for "-". */
 type ExpectedCell = [to: string, actions: string[]] | null;
-/** Summary: What loaderIn sets up, and the mode of a PlantUML step. */
+/** Summary: The type shall hold what loaderIn sets up, and the mode of a PlantUML step. */
 type LoaderOptions = { shown?: boolean; othersFinal?: boolean; page?: string; libsFinal?: boolean; mode?: string };
-/** Summary: One step that the loader took. */
+/** Summary: The type shall be one step that the loader took. */
 type TraceStep = { machine: "library" | "page"; name?: string; event: string; from: string; to?: string; actions: string[] };
 type LoaderContext = ReturnType<typeof loaderIn>;
 

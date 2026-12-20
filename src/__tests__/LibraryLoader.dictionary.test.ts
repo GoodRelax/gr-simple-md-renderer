@@ -5,7 +5,7 @@ import { installBoot } from "../js/boot.ts";
 import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { arrivalNote, LAZY_DICTIONARIES } from "../../tools/fastStartup.mjs";
 
-/** Summary: The window of the test's page, with the globals that the libraries' data blocks set. */
+/** Summary: The type shall be the window of the test's page, with the globals that the libraries' data blocks set. */
 type TestWindow = Window & typeof globalThis & { runs?: number };
 
 /** Summary: a page with the receiver, still being parsed, and a loader on it. */

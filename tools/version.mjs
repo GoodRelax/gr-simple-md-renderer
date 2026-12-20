@@ -1,9 +1,9 @@
 // Spec: 1.7.
 // Summary: This file shall hold the version helpers shared by the build (vite.config.js: buildVersion), the version test (src/__tests__/versions.test.ts) and the release tool (tools/release.mjs).
 
-/** Summary: The compact form, e.g. 20261022T013000Z. */
+/** Summary: The pattern shall match the compact form, e.g. 20261022T013000Z. */
 export const COMPACT = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
-/** Summary: The separated form, e.g. 2026-10-22T01:30:00Z. */
+/** Summary: The pattern shall match the separated form, e.g. 2026-10-22T01:30:00Z. */
 export const SEPARATED = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 
 /**

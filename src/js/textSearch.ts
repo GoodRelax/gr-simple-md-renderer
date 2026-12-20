@@ -57,7 +57,7 @@ export function replaceOne(text: string, match: RegExpExecArray, pattern: RegExp
 }
 
 /**
- * Summary: A regular expression's template is expanded by String.prototype.replace, a plain one is taken as it is.
+ * Summary: The function shall expand a regular expression's template with String.prototype.replace, and take a plain one as it is.
  * @purity pure
  * @param pattern - global
  */

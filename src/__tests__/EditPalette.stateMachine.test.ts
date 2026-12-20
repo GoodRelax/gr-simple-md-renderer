@@ -26,7 +26,7 @@ const END = "[*]";
 const STATES = [IDLE, PRESS, GRIP, DRAG, LONG];
 const T = CONFIG.pan.activationThresholdPx;
 
-/** Summary: The next state and the observable effects. */
+/** Summary: The type shall hold the next state and the observable effects. */
 type ExpectedCell = [next: string, effects: string[]];
 
 // [next, observable effects] per cell; null = no change.

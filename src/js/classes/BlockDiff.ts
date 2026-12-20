@@ -4,7 +4,7 @@
 export default class BlockDiff {
   /**
    * Summary: The function shall pair old and new blocks whose raw text is equal, in order, matching the equal head and tail linearly and the middle range by LCS only when k * m <= maxCells (otherwise all its blocks count as new).
-   * Why: Only `raw` is compared, so a different separatorAfter does not matter.
+   * Summary: The method shall compare only `raw`, so a different separatorAfter makes no change.
    * @purity pure
    * @param maxCells - upper bound of the LCS table for the middle range
    * @returns ascending in both indexes
@@ -53,7 +53,7 @@ export default class BlockDiff {
     const k = o1 - o0;
     const m = n1 - n0;
     const width = m + 1;
-    // Summary: table[i * width + j] holds the LCS length of old[o0 + i ..) and new[n0 + j ..).
+    // Summary: table[i * width + j] shall hold the LCS length of old[o0 + i ..) and new[n0 + j ..).
     const table = new Uint32Array((k + 1) * width);
     for (let i = k - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {

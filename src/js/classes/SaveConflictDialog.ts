@@ -3,7 +3,7 @@ import { formatDateTime } from "../utils.ts";
 import type { EditMessages } from "./SaveDocumentAs.ts";
 
 /**
- * Summary: the save conflict modal (UI): it asks whether to overwrite a file that another app or tab changed, or that GRSMD can't read now.
+ * Summary: The modal shall ask whether to overwrite a file that another app or tab changed, or that GRSMD can't read now.
  * Why: a modal of its own shows a title, the two file times and named buttons, which window.confirm cannot (owner ruling JGQA F3 = a); the focus starts on Cancel, so Enter alone does not overwrite.
  * Spec: INV-111 (1) (4).
  */
@@ -37,7 +37,7 @@ export default class SaveConflictDialog {
       overwrite: find("saveConflictOverwriteBtn"),
       cancel: find("saveConflictCancelBtn"),
     };
-    this._pending = null; // Summary: {resolve, answer} while the modal is shown, else null.
+    this._pending = null; // Summary: The field shall hold the {resolve, answer} while the modal is shown, else null.
     ModalController.setupModal(modal, [this._el.cancel], () => this._finish());
     /** @purity non-pure */
     this._el.overwrite.addEventListener("click", () => {
@@ -48,7 +48,7 @@ export default class SaveConflictDialog {
   }
 
   /**
-   * Summary: show the modal and settle with the answer: true for Overwrite, false for Cancel, Esc or a click outside.
+   * Summary: The method shall show the modal and settle with the answer: true for Overwrite, false for Cancel, Esc or a click outside.
    * Why: a question still open is settled with false first, so no save waits forever.
    * Spec: INV-111 (1) (4).
    * @purity non-pure
@@ -76,7 +76,7 @@ export default class SaveConflictDialog {
   }
 
   /**
-   * Summary: a file time as shown in the modal, or the word for unknown.
+   * Summary: The method shall return a file time as shown in the modal, or the word for unknown.
    * @purity semi-pure-immutable
    */
   _time(ms: number | null): string {
@@ -84,7 +84,7 @@ export default class SaveConflictDialog {
   }
 
   /**
-   * Summary: the modal closed: the question gets its recorded answer (false unless Overwrite was pressed).
+   * Summary: When the modal closed, the method shall give the question its recorded answer (false unless Overwrite was pressed).
    * @purity non-pure
    */
   _finish() {
@@ -93,10 +93,7 @@ export default class SaveConflictDialog {
     this._settle(pending);
   }
 
-  /**
-   * Summary: settle a question with its recorded answer.
-   * @purity non-pure
-   */
+  /** @purity non-pure */
   _settle(pending: { resolve: (answer: boolean) => void; answer: boolean } | null) {
     if (pending) pending.resolve(pending.answer);
   }

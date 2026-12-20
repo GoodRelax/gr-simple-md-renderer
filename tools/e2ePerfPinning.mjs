@@ -1,4 +1,4 @@
-// Spec: INV-86 (performance).
+// Spec: INV-86.
 // Why: apart from tools/e2ePerf.mjs, which runs the tests as soon as it is read
 
 // Section: pure
@@ -26,7 +26,7 @@ export function performanceCoreMask(cpuSets) {
 }
 
 /**
- * Spec: INV-86 (performance).
+ * Spec: INV-86.
  * @purity pure
  * @param {string|null} mask - performanceCoreMask
  * @param {boolean} isPinned - the affinity was set

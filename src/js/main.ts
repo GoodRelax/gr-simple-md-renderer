@@ -1,8 +1,6 @@
 // Section: Vendored libraries
 // Spec: INV-81.
-// Summary: The core holds marked, DOMPurify and the math tokenizer; mermaid,
-// highlight.js, KaTeX and the PlantUML encoder sit in the file after the core
-// and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
+// Summary: The core shall hold marked, DOMPurify and the math tokenizer, while mermaid, highlight.js, KaTeX and the PlantUML encoder sit in the file after the core and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
 import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import DOMPurify from "dompurify";
@@ -15,7 +13,7 @@ import "katex/dist/katex.min.css";
 // Section: Local imports
 import { CONFIG } from "./config.ts";
 import { isApplePlatform, diagramControllersFor } from "./utils.ts";
-import { lazyMath } from "./lazyMath.ts";
+import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
@@ -81,13 +79,13 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
-// Summary: window.__grsmdBoot comes from src/js/boot.ts, which runs before the core.
+// Summary: src/js/boot.ts shall make window.__grsmdBoot before the core runs.
 // Why: mermaid sanitizes its labels with the core's DOMPurify, so the file keeps one copy.
 const boot = window.__grsmdBoot;
 boot.shared.dompurify = DOMPurify;
 const libraries = new LibraryLoader(boot);
 
-const math = lazyMath(markedKatex, { throwOnError: false });
+const math = lazyMath(markedKatex, KATEX_OPTIONS);
 marked.use(math.extension);
 
 const state = new ApplicationState();
@@ -102,11 +100,10 @@ const markdownRenderer = new MarkdownRenderer(
 );
 const mermaidRenderer = new MermaidRenderer(elements.preview, null);
 // Spec: 11-g.
-// Why: The encoder is handed over when it runs (handToRenderers); the dev server
-// provides it from the start (ready), and nothing else asks for it.
+// Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
+// server provides it before the core, so it is read here too.
 const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoder | null);
 
-// Summary: RendererOrchestrator owns SourceFileRenderer.
 const sourceFileRenderer = new SourceFileRenderer(
   CONFIG,
   elements.preview,
@@ -126,11 +123,9 @@ const orchestrator = new RendererOrchestrator(
   libraries,
 );
 
-// Summary: The UIController keyboard handler uses SmoothScrollEngine.
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview);
 
 // Spec: INV-55, 11-e.
-// Summary: The save use cases write through the file access.
 const fileAccess = new MarkdownFileAccess(window);
 const documents = new DocumentLifecycle(fileAccess, {
   saveDocument: new SaveDocument(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
@@ -140,7 +135,7 @@ const documents = new DocumentLifecycle(fileAccess, {
 });
 
 // Spec: INV-14.
-// Summary: UIController owns the in-place editing parts and is their host (BlockEditHost, EditPaletteHost).
+// Summary: UIController shall own the in-place editing parts and be their host (BlockEditHost, EditPaletteHost).
 const isApple = isApplePlatform(navigator);
 const documentIndex = new DocumentIndex(
   { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
@@ -148,7 +143,7 @@ const documentIndex = new DocumentIndex(
   { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
 );
 // Spec: SC-27, INV-89, INV-90.
-// Summary: The code view writes through the same file access as the Markdown saves.
+// Summary: The code view shall write through the same file access as the Markdown saves.
 const codeFileDialog = new CodeFileDialog(
   document.getElementById("codeOpenModal") as HTMLElement,
   document.getElementById("codeSaveModal") as HTMLElement,
@@ -157,9 +152,8 @@ const codeFileDialog = new CodeFileDialog(
 );
 /** @purity semi-pure-mutable */
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
-// Spec: INV-113 (3)(8), INV-115 (2). The spelling dictionary runs when first needed
-// (the window or a block editor) and is unpacked once; the ignored words are
-// kept in memory only, for this tab. The window and the wavy lines share both.
+// Spec: INV-113 (3)(8), INV-115 (2).
+// Summary: The window and the wavy lines shall share the ignored words and the dictionary, which is unpacked once.
 let spellDictionary: SpellDictionary | null = null;
 let spellDictionaryLoad: Promise<SpellDictionary> | null = null;
 const spelling = {
@@ -182,7 +176,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   isApple,
   documentIndex,
   // Spec: INV-85.
-  // Summary: The code editor is colored by the code view's highlight.js.
+  // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>
     new CodeEditController(fileAccess, codeFileDialog, host, {
       createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
@@ -256,9 +250,9 @@ new DiskChangeNotice(window, document, {
 });
 
 // Spec: SC-16.
-// Summary: The first help language follows the browser's, and the choice stays in memory only.
+// Summary: The first help language shall follow the browser's, and the choice stays in memory only.
 const helpLanguage = new HelpLanguageSwitch(elements.helpModal, navigator.language);
-// Summary: The detailed text the short help leaves out (HT-3) opens over the help in the help's language, everywhere.
+// Summary: The detailed text the short help leaves out (HT-3) shall open over the help in the help's language, everywhere.
 const guideLanguage = new HelpLanguageSwitch(elements.guideModal, navigator.language);
 for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
   /** @purity non-pure */
@@ -270,7 +264,7 @@ for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
 }
 
 // Spec: INV-16, INV-16b.
-// Summary: Only fine-pointer (mouse/trackpad) devices get the controllers, and the pan also needs no coarse pointer.
+// Summary: Only fine-pointer (mouse/trackpad) devices shall get the controllers, and the pan also needs no coarse pointer.
 const diagramControllers = diagramControllersFor({
   fine: window.matchMedia("(pointer: fine)").matches,
   anyCoarse: window.matchMedia("(any-pointer: coarse)").matches,
@@ -285,9 +279,8 @@ if (diagramControllers.pan) {
 
 // Spec: INV-81, 11-g.
 // Why: The libraries run one by one when the page is idle (owner ruling 2026-10-25).
-// Why: The page is loading until the four libraries are ready or failed; then it
-// answers the held PlantUML boxes (answering, one dialog) and is settled.
-// PlantUML asks and sends only from answering on (AQ7).
+// Why: PlantUML asks and sends only after the four libraries are ready or failed (AQ7), so one
+// dialog answers all the boxes held until then.
 libraries.connect(orchestrator);
 libraries.dispatchPage("coreStarted", { receiveEarlyInput: (early) => ui.receiveEarlyInput(early) });
 performance.mark("grsmd-core-ready");

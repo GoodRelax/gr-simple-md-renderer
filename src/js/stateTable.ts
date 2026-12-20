@@ -27,7 +27,7 @@ export function row(states: string[], cells: Array<TableEntry | null>): Readonly
 
 /**
  * Spec: 11-b.
- * Summary: The last alternative may have no guard ("else").
+ * Summary: The function shall accept a last alternative with no guard ("else").
  * @purity pure
  * @param cells - made with cell()
  */

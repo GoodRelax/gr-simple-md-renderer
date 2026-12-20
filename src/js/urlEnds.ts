@@ -1,7 +1,6 @@
 /**
- * Spec: INV-19, INV-110 (2). The URL without the characters that URL parsing strips from both ends: C0 controls
- * (U+0000 to U+001F) and SPACE. Other spaces, such as U+00A0 or U+3000, stay.
- * Why: The same characters as the browser keep a URL pointing where the browser sends it
+ * Spec: INV-19, INV-110 (2).
+ * Why: URL parsing in the browser strips only C0 controls and SPACE, so stripping another space, such as U+00A0, would change where the URL points.
  * @purity pure
  */
 export function stripUrlEnds(url: string): string {

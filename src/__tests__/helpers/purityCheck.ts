@@ -52,7 +52,7 @@ function nameOf(node: AstNode, parent: AstNode | null): string {
   return "(anonymous)";
 }
 
-/** Summary: What checkPuritySource found: the functions, the ones with one valid tag, and the others. */
+/** Summary: The type shall hold the counts of the functions that checkPuritySource found and of the ones with one valid tag, and the list of the others. */
 export interface PurityResult {
   total: number;
   tagged: number;

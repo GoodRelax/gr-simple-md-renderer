@@ -15,7 +15,7 @@ import type { Library } from "../js/libraryNames.ts";
 import type { EarlyInput } from "../js/boot.ts";
 import type { LibraryHost } from "../js/classes/LibraryLoader.ts";
 
-/** Summary: The window of the test's page, with the globals that the libraries' data blocks set. */
+/** Summary: The type shall be the window of the test's page, with the globals that the libraries' data blocks set. */
 type TestWindow = Window & typeof globalThis & { marks: string[]; runs?: number; tried?: number; hijacked?: unknown };
 
 /** jsdom has no User Timing marks: a list stands in (window.marks). */

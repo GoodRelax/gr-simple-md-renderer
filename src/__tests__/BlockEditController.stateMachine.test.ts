@@ -168,7 +168,7 @@ function titleToHello() {
   return { kind: "blockRange" as const, firstId: ids[0], lastId: ids[1] };
 }
 
-/** Summary: The next state and the side effects (sorted). */
+/** Summary: The type shall hold the next state and the side effects (sorted). */
 type ExpectedCell = [next: string, effects: string[]];
 
 // Expected cells: [next state or null for "-", side effects (sorted)].

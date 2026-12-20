@@ -168,7 +168,7 @@ export default class LongLineColors {
     this._graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
     this._highlights = new Map(); // Why: registered only while it has ranges: a registered one costs every text box a look (40 KB of lines: WebKit 19 -> 73 ms a frame)
     this._coloredChunks = new Map();
-    // Summary: The id of the frame asked for; 0: none is waiting.
+    // Summary: The field shall hold the id of the frame asked for, where 0 means that none is waiting.
     this._frame = 0;
     /** @purity non-pure */
     this._onFrame = () => {
@@ -284,7 +284,7 @@ export default class LongLineColors {
     this._uncolor(chunk);
     const oldTokens = readTokens(chunk);
     const tokens = editedTokens(oldTokens, at, removed, inserted);
-    // Why: A character typed at a cut inside a word goes on in the next chunk, so the token end moves on by the inserted length.
+    // Why: A word cut in two goes on in the next chunk, so a character typed at the cut belongs to the word and the token end moves on by the inserted length.
     const last = tokens.at(-1);
     if (last && last[2] === at && inserted > 0 && removed === 0 && isContinuedInNextChunk(chunk, last[0], at, node.data.length - inserted)) last[2] += inserted;
     writeTokens(chunk, tokens);

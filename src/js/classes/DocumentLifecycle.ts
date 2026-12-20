@@ -41,7 +41,7 @@ export type SaveSteps = {
   onFinished: (result: SaveResult) => void;
 };
 
-/** Summary: The file on the disk and the bytes it had at the last load or save. */
+/** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
 export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
 
 export type ReloadTarget = { location: DocumentLocation; documentId: number | undefined };
@@ -64,7 +64,7 @@ const SAVE_EVENT_BY_STATUS = Object.freeze({
  * Spec: 5.14.11, 11-e, INV-55, INV-56, INV-21.
  * Why: It never touches the UI: the UI steps of a save (confirm, commit, toasts)
  * are called back through SaveSteps, and the caller asks the questions of INV-21 itself.
- * Summary: SaveResult.applied says the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
+ * Summary: SaveResult.applied shall tell that the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
  */
 export default class DocumentLifecycle {
   declare fileAccess: MarkdownFileAccess;
@@ -111,7 +111,7 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-105.
-   * Summary: The path is known only for a file the launcher opened, until it is saved to a file (that makes a new location, with a file handle and no full path), while a download keeps the location and so the path.
+   * Summary: The property shall give a path only for a file the launcher opened, until it is saved to a file (a new location with a file handle and no full path), while a download keeps the location and so the path.
    * @purity semi-pure-mutable
    */
   get pathToOffer(): string | null {
@@ -138,7 +138,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: The result is false without a session.
+   * Summary: The method shall return false without a session.
    * @purity semi-pure-mutable
    */
   isBodyChanged(bodyText: string): boolean {
@@ -161,7 +161,7 @@ export default class DocumentLifecycle {
   // Section: document rebuilt (5.14.11)
 
   /**
-   * Summary: a dropped .md file: a new session, and the file's name and handle as the target.
+   * Summary: The method shall start a new session for a dropped .md file, with the file's name and handle as the target.
    * Why: The handle is kept so that the next save dialog starts in its folder (INV-79), and the bytes read are kept as the baseline of the check before a save (INV-111).
    * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
@@ -184,7 +184,7 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-21.
-   * Summary: The save target and the current document id are noted before the read, and the result is null when there is no file handle.
+   * Summary: The method shall note the save target and the current document id before the read, and return null when there is no file handle.
    * @purity semi-pure-mutable
    */
   reloadTarget(): ReloadTarget | null {
@@ -194,7 +194,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: read the target's file (its bytes, text and time).
+   * Summary: The method shall read the target's file: its bytes, text and time.
    * Why: the promise of the file access is returned as it is (no await here), so the caller's await settles in the same microtask as the read itself.
    * Spec: INV-21, INV-111.
    * @purity non-pure
@@ -220,7 +220,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: Reload: a new session from the file read by readFile (BOM, line ending and baseline bytes read again); the target stays.
+   * Summary: The method shall start a new session from the file read by readFile (BOM, line ending and baseline bytes read again) and keep the target.
    * Spec: 5.14.11, INV-111.
    * @purity non-pure
    */
@@ -235,7 +235,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: what the check on the return to the tab reads: the file handle and the baseline bytes of the document, or null.
+   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the document, or null.
    * Why: a save in progress and a document without a handle or baseline bytes are not checked.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
@@ -249,7 +249,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: Paste, a render from #editor in the initial state, or an empty document ("") starts a new session with no target.
+   * Summary: On a paste, a render from #editor in the initial state, or an empty document (""), the method shall start a new session with no target.
    * @purity non-pure
    * @param bodyText - LF body, wrapper already removed
    */
@@ -259,7 +259,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: Clear, or a non-.md drop (code view), leaves no session and no target.
+   * Summary: On Clear, or a non-.md drop (code view), the method shall leave no session and no target.
    * @purity non-pure
    */
   close() {
@@ -271,7 +271,7 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-33, INV-56, 11-e.
-   * Summary: The steps run in the INV-33 order, synchronous until the use case awaits: (0) steps.confirmStart (false: nothing starts), (1) start the permission request or the save dialog, (2) steps.commitEdits, (3) run the use case (a download starts inside it), and a press while writing, or without a session, is ignored.
+   * Summary: The method shall run the steps in the INV-33 order and synchronously until the use case awaits (a download starts inside the use case), and ignore a press while writing or without a session.
    * @purity non-pure
    * @returns settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
@@ -306,7 +306,7 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: 11-e, INV-54.
-   * Summary: The session and the target change only for the document the save started from, and a failure leaves it unsaved.
+   * Summary: The method shall change the session and the target only for the document the save started from, and leave it unsaved on a failure.
    * @purity non-pure
    * @returns null when
    *   the state has no cell for it; downloadOffer: the save dialog ended with AbortError (INV-108)
@@ -327,7 +327,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: The result is null when the browser cannot write files (download).
+   * Summary: The method shall return null when the browser cannot write files (download).
    * @purity non-pure
    */
   _startSaveAccess(isSaveAs: boolean, location: DocumentLocation): Promise<unknown> | null {

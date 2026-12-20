@@ -1,16 +1,16 @@
 // Spec: INV-84.
-// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, to map a place in one to the other and back, passing over what the markup adds (list and quote markers, heading marks, a code fence, emphasis marks, link destinations, HTML tags) and leaving unmatched a rendered character with no match nearby (an entity, math drawn by KaTeX).
+// Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, passing over what the markup adds and leaving unmatched (-1) a rendered character with no match nearby (an entity, math drawn by KaTeX).
 // Why: It is a heuristic: a link destination or a tag it does not see as one can take a few characters, so
 // the caret lands a few characters off, never outside the block.
 // Why: The module imports nothing and reads no global state, so reading the rendered text and measuring it
 // on screen stay in BlockCaretMap.
 
-// Summary: The constant is how far past the last match a rendered character is looked for.
+// Summary: The constant shall hold how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
-// Summary: The pattern matches what starts a line of the source and is not rendered as text (indent, quote markers, a list marker, a task box, heading marks).
+// Summary: The pattern shall match what starts a line of the source and is not rendered as text (indent, quote markers, a list marker, a task box, heading marks).
 const LINE_PREFIX = /^[ \t>]*(?:[-*+][ \t]+|\d{1,9}[.)][ \t]+)?(?:\[[ xX]\][ \t]+)?(?:#{1,6}(?:[ \t]+|$))?/;
 const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/;
-// Summary: The pattern matches a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
+// Summary: The pattern shall match a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
 // Why: A nested quantifier could backtrack without bound, so the pattern has none (AT-STA-18).
 const HIDDEN_PARTS = /\]\([^()\s]*(?:\([^()]*\)[^()\s]*)?(?:\s+(?:"[^"]*"|'[^']*'))?\)|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g;
 
@@ -116,7 +116,7 @@ export function renderedPlaceFor(
 }
 
 /**
- * Why: Testing the code instead of a pattern keeps long texts fast.
+ * Why: Testing the code instead of a pattern keeps long texts fast; the characters are those of /\s/.
  * @purity pure
  */
 export function isSpace(code: number): boolean {

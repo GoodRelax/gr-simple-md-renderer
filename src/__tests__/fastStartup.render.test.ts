@@ -73,7 +73,7 @@ function fakeMermaid() {
   };
 }
 
-/** Summary: The loader with the test's hand on it: arrive(name) brings a library's data, ran lists the ready ones. */
+/** Summary: The type shall add the test's hand to the loader, where arrive(name) brings a library's data and ran lists the ready ones. */
 type RealLibraries = LibraryLoader & { ran: string[]; arrive: (name: string) => HTMLScriptElement };
 
 /**

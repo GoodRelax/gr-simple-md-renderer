@@ -3,24 +3,24 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
 import type { Links, Token, TokensList } from "marked";
 
-/** Summary: A block before it gets an id. */
+/** Summary: The type shall be a block before it gets an id. */
 type RawBlock = { type: string; raw: string; separatorAfter: string };
 
-/** Summary: One block of a model: its id, the marked token type, the raw text and the blank lines that follow it. */
+/** Summary: The type shall hold one block of a model: its id, the marked token type, the raw text and the blank lines that follow it. */
 export type MarkdownBlock = { id: number; type: string; raw: string; separatorAfter: string };
 
-/** Summary: Reference link definitions (marked tokens.links). */
+/** Summary: The type shall hold the reference link definitions (marked tokens.links). */
 export type BlockLinks = Links;
 
-/** Summary: marked.lexer: the top-level tokens of a text, with links. */
-type BlockLexer = (src: string) => TokensList;
+/** Summary: The function shall be marked.lexer, which gives the top-level tokens of a text, with links. */
+export type BlockLexer = (src: string) => TokensList;
 
-/** Summary: The result of a change of a model. */
+/** Summary: The type shall hold the result of a change of a model. */
 export type BlockChange = { model: MarkdownBlockModel; isChanged: boolean; anchorBlockId: number | null };
 
 export type TableReplacePlan = BlockChange & { keptId: boolean };
 
-/** Summary: insertedBlockId is the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block). */
+/** Summary: insertedBlockId shall be the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block). */
 type BlockInsertChange = BlockChange & { insertedBlockId: number | null; lastInsertedBlockId: number | null };
 
 // Spec: INV-41.
@@ -142,9 +142,10 @@ function alignPart(body: string, start: number, part: TokensList, lexer: BlockLe
 }
 
 /**
- * Spec: INV-41, R5.
+ * Spec: INV-41.
+ * Summary: The function shall return tokens whose raws join back to the body, or null when no such tokens were found.
  * Why: marked skips a reference definition whose label is already defined (case-insensitive) and adds the newline after it to a neighbouring token, so the raws no longer cover the body.
- * Why: Each such gap is lexed on its own from a short window and becomes a token of its own (one per skipped definition, as marked gives one token per definition), so the body is lexed about once; only where a gap cannot be filled that way is the rest of the body lexed again.
+ * Why: Each such gap is lexed on its own from a short window and becomes a token of its own (one per skipped definition, as marked gives one token per definition), so the body is lexed about once (R5 Algorithms and Data Structures); only where a gap cannot be filled that way is the rest of the body lexed again.
  * Why: The first definition of a label wins in links, as in one parse of the whole body.
  * @purity pure
  */
@@ -288,7 +289,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-48.
-   * Summary: The method shall return the same model as a new value whose body text is not joined yet, with the blocks shared.
+   * Summary: The method shall return the same model as a new value whose body text is not joined yet, for the undo record, with the blocks shared.
    * @purity pure
    */
   withoutJoinedBody(): MarkdownBlockModel {
@@ -310,7 +311,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-48.
-   * Why: Ids given later never repeat an id given elsewhere, because Undo keeps the app-wide counter.
+   * Why: Undo keeps the app-wide counter, so the next id of an older model is raised to at least n and an id given later never repeats one given elsewhere.
    * @purity pure
    */
   withNextBlockId(n: number): MarkdownBlockModel {
@@ -366,8 +367,8 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-42, INV-62, 11-c.
-   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, except that when the equal blocks at the start and at the end are left out (as BlockDiff matches them) and one old block (the table) stands against one new table block, the new block keeps the table's id (keptId true).
-   * Why: The plan is only the guard of 11-c (canKeepTableId) and, unchanged, the change the commit applies, so nothing is applied here.
+   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, with keptId true when the new table block keeps the table's id.
+   * Why: The guard of 11-c (canKeepTableId) reads the plan first and the commit then applies the same plan, so nothing is applied here.
    * @purity pure
    * @param newRaw - the table's new text
    */
@@ -396,6 +397,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-52.
+   * Summary: When blockId is null or unknown, the method shall insert at the end of the body.
    * @purity pure
    */
   insertAfter(blockId: number | null, raw: string, lexer: BlockLexer, maxCells: number): BlockInsertChange {
@@ -467,7 +469,10 @@ export default class MarkdownBlockModel {
     return index < 0 ? this.toBody().length : this._offsetOf(index + 1);
   }
 
-  /** @purity pure */
+  /**
+   * Summary: The method shall return the last block for an offset after the end, or null when the model has no blocks.
+   * @purity pure
+   */
   blockIdAt(offset: number): number | null {
     return this._blockIdAt(offset);
   }

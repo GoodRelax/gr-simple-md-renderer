@@ -1,48 +1,49 @@
-// Spec: INV-110. The reload mark on external image URLs (owner ruling JGQA W1, W2 = a, 2026-11-13).
+// Spec: INV-110.
+// Why: The reload mark on external image URLs is owner ruling JGQA W1, W2 = a, 2026-11-13.
 import { srcsetCandidates } from "./srcset.ts";
 import { stripUrlEnds } from "./urlEnds.ts";
 
-/** Spec: INV-110 (2). The query parameter name of the mark. */
+/** Spec: INV-110 (2). */
 export const RELOAD_MARK_PARAM = "grsmd";
 
 /**
- * Spec: INV-110 (3). Query parameter names (lower case) that mark a signed URL. The comment above each group names
- * its source: the service whose signed or temporary URLs carry these names.
+ * Spec: INV-110 (3).
+ * Summary: The set shall hold the names in lower case, and the comment above each group says which service uses them in its signed or temporary URLs.
  * Why: A signature may cover the whole query, so an added parameter can make the host refuse the image
  */
 const SIGNED_URL_PARAMS = new Set([
-  // Spec: INV-110 (3). Azure Blob Storage shared access signature (SAS).
+  // Summary: An Azure Blob Storage shared access signature (SAS) shall be known by this name.
   "sig",
   "se",
-  // Spec: INV-110 (3). Amazon CloudFront signed URL; signature is also used by Amazon S3 (Signature Version 2), Google Cloud Storage (V2) and Alibaba Cloud OSS (V1).
+  // Summary: An Amazon CloudFront signed URL shall be known by these names, where signature is also used by Amazon S3 (Signature Version 2), Google Cloud Storage (V2) and Alibaba Cloud OSS (V1).
   "signature",
   "key-pair-id",
   "policy",
-  // Spec: INV-110 (3). Amazon S3 presigned URL (Signature Version 4).
+  // Summary: An Amazon S3 presigned URL (Signature Version 4) shall be known by these names.
   "x-amz-signature",
   "x-amz-credential",
   "x-amz-security-token",
-  // Spec: INV-110 (3). Google Cloud Storage signed URL (V4).
+  // Summary: A Google Cloud Storage signed URL (V4) shall be known by these names.
   "x-goog-signature",
   "x-goog-credential",
-  // Spec: INV-110 (3). Alibaba Cloud OSS signed URL (V4).
+  // Summary: An Alibaba Cloud OSS signed URL (V4) shall be known by this name.
   "x-oss-signature",
-  // Spec: INV-110 (3). Tencent Cloud COS signed URL.
+  // Summary: A Tencent Cloud COS signed URL shall be known by this name.
   "q-signature",
-  // Spec: INV-110 (3). Akamai token authentication.
+  // Summary: An Akamai token shall be known by these names.
   "hdnts",
   "hdnea",
   "__token__",
-  // Spec: INV-110 (3). SharePoint and OneDrive download URL.
+  // Summary: A SharePoint or OneDrive download URL shall be known by this name.
   "tempauth",
-  // Spec: INV-110 (3). GitHub raw file URL of a private repository.
+  // Summary: A GitHub raw file URL of a private repository shall be known by this name.
   "token",
 ]);
 
 const RELOADABLE_PROTOCOLS = new Set(["http:", "https:"]);
 
 /**
- * Spec: INV-110 (2). The URL without its fragment, and the fragment with its "#".
+ * Spec: INV-110 (2).
  * @purity pure
  */
 function splitFragment(url: string): { head: string; fragment: string } {
@@ -98,7 +99,7 @@ export function isReloadable(url: string, baseUrl: string): boolean {
 }
 
 /**
- * Spec: INV-110 (2)(3). The rest of the URL stays as written.
+ * Spec: INV-110 (2)(3).
  * @purity pure
  * @param url - as written in the document
  * @param mark - the reload mark, or null for none
@@ -114,7 +115,7 @@ export function markUrlForReload(url: string, mark: string | null, baseUrl: stri
 }
 
 /**
- * Spec: INV-110 (4). Each candidate keeps its descriptors; the candidates are joined with ", ".
+ * Spec: INV-110 (4).
  * @purity pure
  * @param mark - the reload mark, or null for none
  * @param baseUrl - what a relative URL resolves against (document.baseURI)

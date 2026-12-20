@@ -29,7 +29,7 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 
-/** Summary: the elements of index.html that UIController wires (main.ts looks them up). */
+/** Summary: main.ts shall look up these elements of index.html for UIController to wire. */
 export interface UIElements {
   editor: HTMLTextAreaElement;
   fileInfo: HTMLElement;
@@ -56,7 +56,7 @@ export interface UIElements {
   copyPromptBtn: HTMLButtonElement;
 }
 
-/** Summary: the spelling service main.ts shares between the window and the block editor. */
+/** Summary: main.ts shall share this spelling service between the window and the block editor. */
 interface SpellingService {
   ignored: Set<string>;
   lex: (text: string) => ReturnType<MarkdownRenderer["lexFull"]>;
@@ -64,7 +64,7 @@ interface SpellingService {
   load: () => Promise<SpellDictionary>;
 }
 
-/** Summary: the in-place editing parts main.ts composes for UIController. */
+/** Summary: main.ts shall compose these in-place editing parts for UIController. */
 interface UIServices {
   documents: DocumentLifecycle;
   saveConflict?: SaveConflictDialog;
@@ -115,7 +115,7 @@ export function renderRouteFor(isCodeView: boolean, isPreRender: boolean): "them
 const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"]);
 
 /**
- * Summary: The class translates UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals, long-press) and manages the view mode chrome via setViewMode() and showKeyHint().
+ * Summary: The class shall translate UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals, long-press) and manage the view mode chrome via setViewMode() and showKeyHint().
  */
 export default class UIController {
   declare orchestrator: RendererOrchestrator;
@@ -180,22 +180,24 @@ export default class UIController {
 
     // Spec: INV-55, 11-e.
     this.documents = services.documents;
-    this._saveConflict = services.saveConflict ?? null; // Spec: INV-111: the SaveConflictDialog, or null (a plain confirm)
+    // Spec: INV-111.
+    // Summary: When it is null, a plain confirm shall ask instead.
+    this._saveConflict = services.saveConflict ?? null;
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._clipboard = "clipboard" in services ? () => services.clipboard : () => navigator.clipboard;
     this._editorChangedSinceRender = false; // Spec: INV-45.
-    this._paletteStatesPending = false; // Summary: A frame is asked for (INV-51).
-    this._buttonStatesDeferred = false; // Summary: The button states are asked for inside an 11-c crossing (K-1).
-    this._isReadingClipboard = false; // Summary: Paste link waits for the clipboard (INV-69).
-    this._clipboardRead = 0; // Summary: Only the latest clipboard read ends the wait.
-    this._clipboardTextWaiting = null; // Summary: A block range's source for the copy event that execCommand fires (INV-74).
-    this._copyEvent = null; // Summary: A copy event the browser started while blocks are selected (INV-74).
+    this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
+    this._buttonStatesDeferred = false; // Summary: The field shall be true when the button states are asked for inside an 11-c crossing (K-1).
+    this._isReadingClipboard = false; // Summary: The field shall be true while Paste link waits for the clipboard (INV-69).
+    this._clipboardRead = 0; // Summary: The field shall hold the number of the latest clipboard read, the only one that ends the wait.
+    this._clipboardTextWaiting = null; // Summary: The field shall hold a block range's source for the copy event that execCommand fires (INV-74).
+    this._copyEvent = null; // Summary: The field shall hold a copy event the browser started while blocks are selected (INV-74).
     this._baseTitle = document.title;
-    this._lastPressPointerType = null; // Summary: The last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
-    this._isEditorHistoryStale = false; // Summary: #editor's undo history is stale after a system write (5.7 (6)).
-    this._isEditorTextStale = false; // Summary: #editor is not yet given the body after a large commit (INV-47).
-    this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114. The shared spelling service (main.ts), or null.
+    this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
+    this._isEditorHistoryStale = false; // Summary: The field shall be true when #editor's undo history is stale after a system write (5.7 (6)).
+    this._isEditorTextStale = false; // Summary: The field shall be true when #editor is not yet given the body after a large commit (INV-47).
+    this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
     this.documentSearch = services.createSearch ? services.createSearch(this._searchHost()) : null;
@@ -290,7 +292,7 @@ export default class UIController {
 
   /**
    * Spec: INV-77, INV-91, INV-92.
-   * Summary: The Index and the command palette follow the view and the code document's language.
+   * Summary: The method shall let the Index and the command palette follow the view and the code document's language.
    * @purity non-pure
    */
   _updateCodeTools(mode: 'unrendered' | 'markdown' | 'code') {
@@ -303,7 +305,7 @@ export default class UIController {
 
   /**
    * Spec: INV-91.
-   * Summary: The outline is of the text shown (the view's, with its folds, or the editor's), and an entry goes to its line in the editor (with the caret) or in the view.
+   * Summary: The outline shall be of the text shown (the view's, with its folds, or the editor's), and an entry goes to its line in the editor (with the caret) or in the view.
    * @purity non-pure
    */
   _codeOutline(): {
@@ -323,7 +325,7 @@ export default class UIController {
     const hint = this.elements.keyHint;
     if (!hint) return;
     // Spec: INV-92.
-    // Summary: The fold keys of a Mac are Option+Left / Right (NE-23).
+    // Summary: On a Mac, the hint shall show the fold keys as Option+Left / Right (NE-23).
     const key = mode === "code" && this._isApple ? "codeApple" : mode;
     const text = (CONFIG.keyHints as Record<string, string | undefined>)[key];
     if (!text) {
@@ -470,7 +472,7 @@ export default class UIController {
     const saveBtn = this.elements.saveBtn;
     if (saveBtn) {
       // Spec: INV-105.
-      // Summary: The tooltip says Ctrl+V only when there is a path to paste.
+      // Summary: The tooltip shall say Ctrl+V only when there is a path to paste.
       /** @purity non-pure */
       const retitle = () => {
         saveBtn.title = this._saveButtonTitle();
@@ -565,7 +567,7 @@ export default class UIController {
     let loaded;
     try {
       // Spec: INV-18.
-      // Summary: The read runs the same open checks as a drop: by name and size before it and U+0000 after it, and a refusal changes nothing.
+      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and a refusal changes nothing.
       loaded = await this.documents.readFile(target, checkFileToOpen);
       checkTextToOpen(loaded.text);
     } catch (error) {
@@ -585,7 +587,7 @@ export default class UIController {
 
   /**
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
-   * Summary: The method shall, in the order of a drop, read the file in the encoding it was opened with (CodeEditController.reloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
+   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.reloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * @purity non-pure
    */
   async _reloadCodeView(theme: 'light' | 'dark') {
@@ -610,7 +612,7 @@ export default class UIController {
       metadata = await this.orchestrator.reloadCodeView(theme, readText);
     } catch (error) {
       if (wasEditing) (this.codeEdit as CodeEditController).showDocumentText(); // Why: The editor left the view empty, so its text is shown again.
-      // Summary: A refusal gets the alert of a drop, and otherwise the file could not be read (N4).
+      // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
       if (!this._alertRefusal(error)) this._toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
@@ -659,8 +661,7 @@ export default class UIController {
   }
 
   /**
-   * Spec: CON-01.
-   * Summary: The method shall route a dropped file by extension: .md to the Markdown preview and all others to the code view.
+   * Spec: CON-01, INV-18.
    * Why: getAsFileSystemHandle() must be called synchronously before the first await.
    * @purity non-pure
    */
@@ -710,11 +711,11 @@ export default class UIController {
         text = checkTextToOpen(new TextDecoder("utf-8").decode(fileBytes));
       } else if (this.codeEdit) {
         // Spec: INV-89, INV-18.
-        // Summary: The text is decoded here and the open dialog asks when it is not UTF-8 or mixes line endings (Cancel changes nothing), and a text with U+0000 is refused (FileRefusal) before the dialog.
+        // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
         codeDocument = await this.codeEdit.read(file);
         if (!codeDocument) return;
       } else {
-        text = checkTextToOpen(await file.text()); // Summary: Without a code document the text is shown as UTF-8.
+        text = checkTextToOpen(await file.text()); // Summary: Without a code document, the view shall show the text as UTF-8.
       }
     } catch (error) {
       if (!this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
@@ -723,7 +724,7 @@ export default class UIController {
     const fileHandle = (handlePromise ? await handlePromise : null) as FileSystemFileHandle | null;
 
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this.codeEdit?.close(); // Summary: The code document is replaced (SC-27).
+    this.codeEdit?.close();
     if (kind === "markdown") {
       this.blockEdit.dispatch("documentReplaced");
       this.documents.openFile(text as string, hasBom, file.lastModified, file.name, fileHandle, fullPath, fileBytes);
@@ -734,7 +735,7 @@ export default class UIController {
     this.blockEdit.dispatch("viewSwitchedToCode");
     this.documents.close();
     this._editorChangedSinceRender = false;
-    this._setEditorText(""); // Why: Review RTC2-07 requires the editor to be cleared before the code view, so no old text stays in it.
+    this._setEditorText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
     let rendering;
     if (codeDocument) {
       (this.codeEdit as CodeEditController).opened(codeDocument, fileHandle, fullPath);
@@ -757,7 +758,7 @@ export default class UIController {
     if (!metadata) return;
     this.setViewMode("code", metadata);
     this.showKeyHint("code");
-    this._announceHiddenChars(codeDocument ? codeDocument.text : (text as string)); // Summary: The toast comes after the view shows (INV-101 (3)).
+    this._announceHiddenChars(codeDocument ? codeDocument.text : (text as string)); // Summary: When the view shows, the toast shall come (INV-101 (3)).
   }
 
   /**
@@ -795,7 +796,6 @@ export default class UIController {
     /** @purity non-pure */
     document.addEventListener("paste", async (e) => {
       if (isOtherField(e.target, this.elements.editor)) return;
-      // Summary: Only the initial state with an empty editor auto-renders (earlyInput.ts).
       if (!this.orchestrator.isPreRenderState()) return;
       const raw = (e.clipboardData as DataTransfer).getData("text/plain");
       if (!pasteStartsDocument(this.elements.editor.value, raw)) return;
@@ -806,22 +806,19 @@ export default class UIController {
 
   /**
    * Spec: 5.11.
-   * Summary: Up and Down scroll smoothly (disabled in the initial state), l and d render or reload with the theme, n opens a new tab, and c clears.
    * @purity non-pure
    */
   setupKeyboard() {
     /** @purity non-pure */
     document.addEventListener("keydown", (e) => {
       // Spec: INV-14 (1).
-      // Summary: A key that an editor, a cell or the palette already handled is skipped.
       if (e.defaultPrevented) return;
       // Spec: INV-14 (2).
-      // Summary: The primary-modifier shortcuts come before the guard.
       if (this._handlePrimaryShortcut(e)) return;
       // Spec: INV-14.
       // Why: The event target counts too, because Esc in the block editor closes it, so the focus has already left when the key reaches the document.
       if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
-      if (this._handleCodeFoldKey(e)) return; // Summary: It runs before the modifier guard (INV-92).
+      if (this._handleCodeFoldKey(e)) return; // Summary: The fold key shall run before the modifier guard (INV-92).
       if (e.ctrlKey || e.metaKey || e.altKey) return; // Spec: INV-14.
       // Spec: INV-52.
       // Why: Until the inserted block's cell or source opens, a typed letter is not a shortcut (owner ruling D5).
@@ -861,7 +858,7 @@ export default class UIController {
           this.doClear();
           break;
         case "e":
-          // Why: The code editor takes the focus at once, so the e is not typed into it.
+          // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
           if (this.orchestrator.isCodeViewActive()) e.preventDefault();
           this.toggleEditPalette();
           break;
@@ -874,16 +871,16 @@ export default class UIController {
           break;
         case "Escape":
           // Spec: INV-74, 5.11, 11-c.
-          // Summary: In the Markdown view Esc takes a block range away, hides the palette, or applies and closes the open block editor when the focus is outside it (escapePressed).
+          // Summary: In the Markdown view Esc shall take a block range away, hide the palette, or apply and close the open block editor when the focus is outside it (escapePressed).
           // Why: A held Esc acts once, and its repeats do nothing (owner ruling Q-a).
           if (e.repeat) break;
           if (this.orchestrator.isPreRenderState()) break;
           // Why: The owner ruled on 2026-10-25 that Esc acts in this order: the block editor, the popover, the block range and the palette (11-c), then Search, then the Index.
-          // Summary: The code view goes the command palette, then Search, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
+          // Summary: In the code view Esc shall close the command palette, then Search, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
           if (this.codeCommands?.isShown()) this.codeCommands.hide();
           else if (this.palette.isShown() && !this.codeEdit?.isEditing()) this.blockEdit.dispatch("escapePressed");
           else if (this.documentSearch?.isShown()) this.documentSearch.hide();
-          else if (this.spellPanel?.isShown()) this.spellPanel.hide(); // Spec: INV-113 (10). After Find, before the Index.
+          else if (this.spellPanel?.isShown()) this.spellPanel.hide(); // Spec: INV-113 (10).
           else if (this.documentIndex?.isShown()) this.documentIndex.hide();
           break;
       }
@@ -898,7 +895,6 @@ export default class UIController {
 
   /**
    * Spec: INV-92.
-   * Summary: The method shall, outside a text entry in the code view of a JSON file, fold or unfold one level on Ctrl+Left or Ctrl+Right (Apple: Option+Left or Option+Right), in the view or in the editor's text in edit mode, and otherwise not take the key.
    * Why: A held key would repeat the fold, so it acts once.
    * @purity non-pure
    * @returns true when the key was taken
@@ -914,7 +910,6 @@ export default class UIController {
 
   /**
    * Spec: INV-92.
-   * Summary: The key p shall toggle the command palette of the code view, and for a file that is not JSON a toast says folding is for JSON files.
    * @purity non-pure
    */
   _toggleCodeCommands() {
@@ -960,7 +955,7 @@ export default class UIController {
     if ((letter === "z" && !e.shiftKey) || isRedo) {
       if (this.codeEdit?.isEditing()) {
         // Spec: INV-88.
-        // Why: The code editor's own shortcut works also outside it, because the editor takes the keys typed in it, and a text entry keeps the browser's.
+        // Why: The code editor handles the keys typed in it itself, so this is for a key pressed outside it, and a text entry keeps the browser's Undo and Redo.
         if (isTextEntry(document.activeElement)) return null;
         /** @purity non-pure */
         return () => {
@@ -977,7 +972,7 @@ export default class UIController {
       if (this.blockEdit.isCellElement(active)) {
         // Why: In a cell Undo is always by unit (ruling Q2), and the cell takes Redo itself.
       } else if (this.blockEdit.isEditorElement(active)) {
-        // Why: The browser's character Undo goes with a change, and its Redo always, because the typing an Undo took back can come again (ruling M5, 2026-10-24).
+        // Why: In the block editor Undo is the browser's while its text is changed, and Redo always is, because the typing an Undo took back can come again (ruling M5, 2026-10-24).
         if (isRedo || this.blockEdit.hasUncommittedChange()) return null;
       } else if (active === this.elements.editor || isTextEntry(active)) {
         return null;
@@ -991,7 +986,7 @@ export default class UIController {
     }
     if ((letter === "c" || letter === "x") && !e.shiftKey) {
       // Spec: INV-74.
-      // Why: Owner rulings D3, D7: in edit mode with a block range, the blocks' source goes, and otherwise (and in a text entry) the browser's.
+      // Why: Owner rulings D3, D7: in edit mode with a block range the key copies or cuts the blocks' source, and otherwise (and in a text entry) it is the browser's.
       if (!this.palette.isShown() || isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return null;
       const range = this.blockEdit.readBlockRange();
       if (!range) return null;
@@ -1004,7 +999,6 @@ export default class UIController {
     }
     if ((letter === "b" || letter === "i") && !e.shiftKey) {
       // Spec: INV-60, INV-59 (a).
-      // Summary: Shift is not pressed: only while an editor is open, and not taken from #editor or another text entry (the search box).
       if (!this.blockEdit.isEditing()) return null;
       const active = document.activeElement;
       if (active === this.elements.editor) return null;
@@ -1020,9 +1014,9 @@ export default class UIController {
 
   /**
    * Spec: INV-74.
-   * Why: Owner ruling D8: in edit mode with a block range, its blocks go as one unit, and otherwise the key is the browser's.
+   * Why: Owner ruling D8: in edit mode with a block range, its blocks are deleted as one unit, and otherwise the key is the browser's.
    * Why: The guards of setupKeyboard ran (no text entry, no Ctrl / Meta / Alt), and Shift is not such a modifier, so Shift+Delete deletes too (owner ruling 2026-10-25).
-   * Summary: A held key acts once, and IME composition does nothing.
+   * Summary: The method shall act once for a held key, and do nothing during an IME composition.
    * @purity non-pure
    */
   _deleteBlockRange(e: KeyboardEvent) {
@@ -1038,7 +1032,7 @@ export default class UIController {
   /**
    * Spec: INV-74 (4).
    * Why: Owner ruling 2026-10-25: while blocks are selected in edit mode, every copy writes their source, also one that the browser starts (the context menu, the callout of a phone, the Edit menu of a Mac).
-   * Summary: Such a copy event goes through 11-c as the key's copy does, and its own clipboardData is written; the copy event that writeClipboardNow fires is given the text waiting for it, and nothing is read.
+   * Summary: The method shall send such a copy event through 11-c as the key's copy and write its own clipboardData, and give the copy event that writeClipboardNow fires the text waiting for it, with nothing read.
    * @purity non-pure
    */
   setupBlockRangeCopy() {
@@ -1069,7 +1063,7 @@ export default class UIController {
 
   /**
    * Spec: INV-74 (4).
-   * Summary: In a copy event the text goes into its clipboardData, and otherwise execCommand("copy") fires one, which setupBlockRangeCopy gives the text (no permission, nothing read).
+   * Summary: In a copy event the method shall put the text into its clipboardData, and otherwise fire one with execCommand("copy"), which setupBlockRangeCopy gives the text (no permission, nothing read).
    * @purity non-pure
    * @returns true when written
    */
@@ -1108,7 +1102,6 @@ export default class UIController {
 
   /**
    * Spec: 5.11, INV-31, SC-27, INV-85.
-   * Summary: The method shall toggle the palette in the Markdown view, start an empty document (empty #editor) or render #editor with the system theme first in the initial state, and toggle edit mode in the code view (nothing without a code document).
    * @purity non-pure
    */
   async toggleEditPalette(): Promise<void> {
@@ -1159,7 +1152,7 @@ export default class UIController {
 
   /**
    * Spec: 5.7 (2), 5.7 (5), 5.7 (6), INV-45.
-   * Summary: #editor input marks unrendered changes, and a focus moving into #editor commits an open block editor (editorFocused).
+   * Summary: The method shall mark unrendered changes on #editor input, and commit an open block editor when a focus moves into #editor (editorFocused).
    * Why: The browser's Undo / Redo can act on #editor while the focus is elsewhere (Chromium sends historyUndo to the last edited textarea), so the block editor's undo history is kept away from #editor, and only an Undo / Redo typed in #editor itself may change it, and only after the user's own input since the last system write.
    * @purity non-pure
    */
@@ -1189,7 +1182,7 @@ export default class UIController {
       this._syncEditorText(); // Spec: INV-47.
     });
     // Spec: 5.15.5, INV-51.
-    // Summary: Bold / Italic follow the editor's selection, once per frame.
+    // Summary: Bold / Italic shall follow the editor's selection, once per frame.
     // Why: The listener uses capture, so it also sees the event when it is fired at the textarea.
     /** @purity non-pure */
     document.addEventListener(
@@ -1203,7 +1196,7 @@ export default class UIController {
 
   /**
    * Spec: INV-31, INV-57, INV-29, 11-c.
-   * Summary: A mouse double click on the empty initial preview starts an empty document, and in the Markdown view outside edit mode it enters edit mode and opens what was double-clicked (previewDoubleClicked).
+   * Summary: On a mouse double click, the method shall start an empty document from the empty initial preview, and in the Markdown view outside edit mode enter edit mode and open what was double-clicked (previewDoubleClicked).
    * Why: Owner rulings AQ3, AQ13: a touch or pen double tap does neither (the pen is as touch), the browser's default stays (zooming is by pinch, IPD1), and touch or a pen enters edit mode with [Edit], then a tap opens a block.
    * Why: The browser's dblclick carries no pointer type, so the last press on the preview decides.
    * @purity non-pure
@@ -1226,8 +1219,7 @@ export default class UIController {
   }
 
   /**
-   * Summary: The method shall return true when the last press on the preview was the mouse's or there was none (a dblclick without Pointer Events counts as the mouse's).
-   * Why: Touch, a pen (AQ13) and an empty pointer type do not count, so the method returns false for them.
+   * Summary: The method shall return true when the last press on the preview was the mouse's or there was none (a dblclick without Pointer Events counts as the mouse's), and false for touch, a pen (owner ruling AQ13) and an empty pointer type.
    * @purity semi-pure-mutable
    */
   _isMouseDoubleClick(): boolean {
@@ -1255,7 +1247,6 @@ export default class UIController {
 
   /**
    * Spec: INV-22.
-   * Summary: It is registered once and asks only while the document is unsaved.
    * @purity non-pure
    */
   setupUnloadGuard() {
@@ -1290,7 +1281,7 @@ export default class UIController {
 
   /**
    * Spec: 5.14.1.
-   * Summary: Line endings are normalized before the wrapper is split.
+   * Summary: The method shall normalize line endings before it splits the wrapper.
    * @param opened - a paste opened it (INV-101: the hidden
    *   characters are told; not for [Light] / [Dark] of #editor)
    * @purity non-pure
@@ -1304,9 +1295,9 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-101 (3).
+   * Spec: INV-101 (3), INV-110 (1).
    * Summary: The method shall tell the hidden characters of a document just opened (a dropped .md, a paste that starts a document) when its full render is done and it is still the document shown, and Reload comes here too while [Light] / [Dark] does not.
-   * @param options - Spec: INV-110 (1). isReload: [Reload] read the text again
+   * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
   async _showOpenedSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
@@ -1331,7 +1322,7 @@ export default class UIController {
    * @purity non-pure
    */
   async _renderEditorIntoDocument(theme: 'light' | 'dark') {
-    this.blockEdit.dispatch("fullRenderRequested"); // Summary: An open editor is committed first.
+    this.blockEdit.dispatch("fullRenderRequested");
     const rendering = this._takeEditorIntoModel(theme);
     this.setViewMode("markdown");
     this.showKeyHint("markdown");
@@ -1392,7 +1383,7 @@ export default class UIController {
   /**
    * Spec: INV-56.
    * Why: An empty #editor (whitespace only) taken into a document that is not empty would empty the document, so it asks first, before anything changes.
-   * Why: Cancel puts the document back into #editor (a value assignment: no input event, so the mark stays down) and recomputes the unsaved mark, and the model, an open block editor and the save state stay as they were.
+   * Summary: On Cancel, the method shall put the document back into #editor (a value assignment: no input event, so the mark stays down), recompute the unsaved mark, and leave the model, an open block editor and the save state as they were.
    * @returns true to go on
    * @purity non-pure
    */
@@ -1408,9 +1399,9 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-21, INV-47.
-   * Summary: Everything up to the render runs synchronously.
-   * @param options - Spec: INV-110 (1). isReload: [Reload] read the text again
+   * Spec: INV-21, INV-47, INV-110 (1).
+   * Summary: The method shall run everything up to the render synchronously.
+   * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
   async _showSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
@@ -1436,7 +1427,7 @@ export default class UIController {
 
   /**
    * Spec: 11-c.
-   * Summary: An open block editor is committed first.
+   * Summary: The method shall commit an open block editor first.
    * @purity non-pure
    */
   _hidePalette() {
@@ -1447,7 +1438,7 @@ export default class UIController {
   }
 
   /**
-   * Summary: Find's Replace and the spelling suggestions work while the palette is shown (the edit mode) only.
+   * Summary: The method shall let Find's Replace and the spelling suggestions work only while the palette is shown (the edit mode).
    * Spec: INV-80 (5), INV-113 (7).
    * Why: the palette also shows and hides through the BlockEditHost (a double-click, an empty document, Esc,
    * Clear, the code view), not only through the [Edit] button; every way calls this.
@@ -1460,13 +1451,13 @@ export default class UIController {
 
   /**
    * Spec: 11-e.
-   * Summary: Unsaved is a derived value, never stored (glossary).
+   * Summary: The method shall derive unsaved each time, because it is never stored (glossary).
    * @purity semi-pure-mutable
    * @param isCodeTyping - the mark of a key typed in the code editor
    */
   _isDocumentDirty(isCodeTyping = false): boolean {
     // Spec: SC-27.
-    // Why: While typing in the code document the compare is skipped on each key, so a key does not run it (G10).
+    // Why: A key typed in the code document must stay fast, so the texts are not compared on each key (G10).
     if (this.codeEdit?.isDirty(isCodeTyping)) return true;
     if (!this.documents.hasSession()) return false;
     return (
@@ -1478,7 +1469,7 @@ export default class UIController {
 
   /**
    * Spec: INV-50.
-   * Summary: No file name goes in the title, and the button states follow now, or in the next frame (deferButtonStates).
+   * Summary: The method shall put no file name in the title, and update the button states now, or in the next frame (deferButtonStates).
    * @purity non-pure
    * @param options -
    *   isCodeTyping: a key typed in the code editor (exact when typing stops)
@@ -1504,7 +1495,7 @@ export default class UIController {
 
   /**
    * Spec: 5.15.5, 11-f.
-   * Summary: The button states are deferred during the crossing, and 11-f openerDisabled follows after it only.
+   * Summary: The method shall update the button states deferred during the crossing, so 11-f openerDisabled comes only after it.
    * @purity non-pure
    */
   _onTransitionEnded() {
@@ -1538,19 +1529,18 @@ export default class UIController {
 
   /**
    * Spec: 5.15.5, INV-60.
-   * Summary: The table gives the keys of EditPalette.setButtonStates, and it is also the condition of INV-60 for primary + B / I.
+   * Summary: The keys shall be those of EditPalette.setButtonStates, and bold and italic are also the condition of INV-60 for primary + B / I.
    * @purity semi-pure-mutable
    */
   _paletteStates(): Record<string, boolean | string | null> {
     // Spec: INV-85.
-    // Summary: The code editor's palette has Save, Save as, Undo, Redo and Search (NE-2).
     if (this.codeEdit?.isEditing()) return { undo: this.codeEdit.canUndo(), redo: this.codeEdit.canRedo() };
     const isEditing = this.blockEdit.isEditing();
     // Spec: INV-67 (6).
-    // Summary: A selection is in one inline range.
+    // Summary: The value shall be true when the selection is in one inline range.
     const canFormat = isEditing && this.blockEdit.canFormatSelection();
     const isInTableSource = isEditing && this.blockEdit.isEditingTable();
-    const cell = this.blockEdit.cellState(); // Summary: The value is null unless a cell is open.
+    const cell = this.blockEdit.cellState(); // Summary: The value shall be null unless a cell is open.
     const isLinkMenuOpen = isEditing && this.palette.openPopoverKey() === "format";
     return {
       bold: canFormat,
@@ -1564,15 +1554,15 @@ export default class UIController {
       // Why: The place of inline math is lexed only while the format popover is open, as the links.
       insertInlineMath: isLinkMenuOpen && this.blockEdit.canInsertInlineMath(),
       format: isEditing,
-      insertTable: cell === null, // Why: Review W7: no insert while a cell is open, so it is off there.
+      insertTable: cell === null, // Why: No insert while a cell is open (W7).
       insertMermaid: cell === null,
-      insertMathBox: cell === null, // Why: As Mermaid (INV-52).
+      insertMathBox: cell === null,
       undo: this.orchestrator.canUndo() || this.blockEdit.hasUncommittedChange(), // Spec: INV-48.
       insertRow: isInTableSource || cell !== null,
       insertColumn: isInTableSource || cell !== null,
-      rowDelete: cell !== null && cell.row > 0, // Why: Review D2 decided this condition.
+      rowDelete: cell !== null && cell.row > 0,
       columnDelete: cell !== null && cell.columns > 1,
-      tableOptions: cell !== null, // Why: Reviews D3 and P4 decided this condition.
+      tableOptions: cell !== null,
       alignment: cell ? cell.alignment : null,
     };
   }
@@ -1619,7 +1609,7 @@ export default class UIController {
 
   /**
    * Spec: INV-80, INV-56, 11-c.
-   * Summary: Before a replace, the open block editor or cell is committed (11-c searchReplaceRequested) and #editor's unrendered changes are taken in, as for a save (INV-56 asks first).
+   * Summary: Before a replace, the host shall commit the open block editor or cell (11-c searchReplaceRequested) and take in #editor's unrendered changes, as for a save (INV-56 asks first).
    * @purity non-pure
    */
   _searchHost() {
@@ -1636,7 +1626,7 @@ export default class UIController {
   }
 
   /**
-   * Summary: the port SpellPanel calls back (INV-113): the commit before a replace is Find's (INV-80 (5)).
+   * Summary: Before a replace, the host of SpellPanel (INV-113) shall commit as Find's does (INV-80 (5)).
    * @purity non-pure
    */
   _spellHost() {
@@ -1659,24 +1649,24 @@ export default class UIController {
       },
       /** @purity non-pure */
       hidePalette: () => {
-        this._endClipboardWait(); // Summary: Esc, Clear and the code view end the wait (11-c hidePalette).
+        this._endClipboardWait(); // Summary: On Esc, Clear and the code view, this shall end the wait (11-c hidePalette).
         this.orchestrator.keepReadingPosition(() => this.palette.hide());
         this._setReplaceEnabled(false);
       },
       // Spec: INV-108 (4).
-      // Summary: A press on the toast with [Download] is not outside either.
+      // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.contains(node as Node | null) || isInActionToast(node as Node | null),
       isEditorChangedSinceRender: () => this._editorChangedSinceRender,
-      spelling: this._spelling, // Spec: INV-114. The wavy lines' words and dictionary, or null.
+      spelling: this._spelling, // Spec: INV-114.
       renderFromEditor: () => this._renderFromEditorFirst(),
       // Spec: INV-51.
-      // Summary: While typing, the button states update once per frame.
+      // Summary: While typing, the host shall update the button states once per frame.
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),
       onEditStateChanged: () => this._refreshDirtyMark(),
       onTransitionEnded: () => this._onTransitionEnded(),
       showToast: (message: string) => this._toast(message),
-      isApple: this._isApple, // Summary: isApple gives the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
-      writeClipboardNow: (text: string) => this._writeClipboardNow(text), // Summary: A block range's source (INV-74).
+      isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
+      writeClipboardNow: (text: string) => this._writeClipboardNow(text), // Summary: The host shall write a block range's source with it (INV-74).
       writeClipboardLater: (text: string) => this._writeClipboardLater(text),
     };
   }
@@ -1688,7 +1678,7 @@ export default class UIController {
     return {
       runCommand: (command: string, arg?: string) => this._runPaletteCommand(command, arg),
       // Spec: INV-51.
-      // Summary: The link buttons' states are worked out only while their popover is open.
+      // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
       /** @purity non-pure */
       onPopoverOpened: (key: string) => {
         if (key === "format") this._updatePaletteStates();
@@ -1711,11 +1701,11 @@ export default class UIController {
         break;
       case "textColor":
         // Spec: INV-66.
-        // Summary: The light value goes into the source, and "none" removes the color.
+        // Summary: The source shall get the light value, and "none" removes the color.
         this._formatInBlock({ kind: "color", value: (CONFIG.edit.textColors as Record<string, { light: string } | undefined>)[arg as string]?.light ?? null });
         break;
       case "linkPaste":
-        void this._pasteLinkFromClipboard(); // Summary: It is started in the button's pointerup (INV-69).
+        void this._pasteLinkFromClipboard(); // Summary: The palette shall start it in the button's pointerup (INV-69).
         break;
       case "linkRemove":
         if (this.blockEdit.removeLink()) this._refreshDirtyMark();
@@ -1748,7 +1738,7 @@ export default class UIController {
         if (this.codeEdit?.isEditing()) this.codeEdit.redo();
         this._refreshDirtyMark();
         break;
-      case "search": // Summary: The same as primary+F in edit mode (INV-80).
+      case "search":
         this.documentSearch?.open();
         break;
       case "insertTable":
@@ -1759,12 +1749,12 @@ export default class UIController {
         break;
       case "insertInlineMath":
         // Spec: INV-52.
-        // Summary: The result must read as the math and as before, and otherwise nothing changes.
+        // Summary: The host shall change nothing unless the result reads as the math and as before.
         if (this.blockEdit.insertInlineMath(CONFIG.edit.inlineMathTemplate)) this._refreshDirtyMark();
         else this._toast(CONFIG.messages.edit.mathNotInsertable);
         break;
       case "insertMathBox":
-        void this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none"); // Summary: The math boxes open nothing.
+        void this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none");
         break;
       default:
         break;
@@ -1773,7 +1763,7 @@ export default class UIController {
 
   /**
    * Spec: INV-65, 11-c.
-   * Summary: It works only while a cell is open (tableOperationRequested).
+   * Summary: The method shall work only while a cell is open (tableOperationRequested).
    * @purity non-pure
    */
   _tableOperation(op: TableOperation) {
@@ -1784,7 +1774,7 @@ export default class UIController {
 
   /**
    * Spec: INV-52.
-   * Summary: It is not a commit; edit(range) returns a TextEdit, or null for no change.
+   * Summary: The method shall change the editor without a commit, where edit(range) returns a TextEdit, or null for no change.
    * @purity non-pure
    */
   _editInBlock(
@@ -1799,7 +1789,7 @@ export default class UIController {
 
   /**
    * Spec: INV-52.
-   * Summary: It is not a commit.
+   * Summary: The method shall change the editor without a commit.
    * @purity non-pure
    */
   _formatInBlock(op: { kind: "color" | "em" | "strong"; value?: string | null }) {
@@ -1812,7 +1802,7 @@ export default class UIController {
   /**
    * Spec: INV-69.
    * Why: The clipboard is read now, inside the button's pointerup, because the read needs user activation and the browser may ask for its permission.
-   * Summary: The target (the open editor or cell, its selection and edit generation) is noted now and compared when the read has ended, and a changed target changes nothing and is told by a toast, as is a clipboard without a URL or a refused read.
+   * Summary: The method shall note the target now (the open editor or cell, its selection and edit generation) and compare it when the read has ended, and for a changed target, a clipboard without a URL or a refused read change nothing and show a toast.
    * Why: One read at a time, so a press while one waits is ignored (the button is off meanwhile).
    * @purity non-pure
    */
@@ -1833,7 +1823,7 @@ export default class UIController {
         if (this.palette.isShown()) this._updatePaletteStates();
       }
     }
-    if (read !== this._clipboardRead) return; // Summary: A read that was given up ends silently.
+    if (read !== this._clipboardRead) return; // Summary: A read that was given up shall end silently.
     if (!found) {
       this._toast(CONFIG.messages.edit.noUrlInClipboard);
       return;
@@ -1848,7 +1838,7 @@ export default class UIController {
 
   /**
    * Spec: INV-69.
-   * Summary: A read that never settles (a prompt not answered) keeps Paste link off only until edit mode ends, and a late answer changes nothing and shows nothing.
+   * Summary: The method shall free Paste link from a read that never settles (a prompt not answered), whose late answer then changes nothing and shows nothing.
    * @purity non-pure
    */
   _endClipboardWait() {
@@ -1868,12 +1858,12 @@ export default class UIController {
 
   /**
    * Spec: INV-52, 11-c.
-   * Summary: While editing, the method shall commit the editor and put the block in at a line boundary of it (or refuse the press with a toast), and otherwise put it after the last opened block (or at the end), as a change of its own, and after the render a table's first cell (opens "cell") or the Mermaid block's source (opens "source") is opened while the math boxes (opens "none") open nothing.
+   * Summary: opens shall tell what is opened after the render, which is a table's first cell ("cell"), the Mermaid block's source ("source") or nothing ("none", the math boxes).
    * @returns settles when the opening after the render is done
    * @purity non-pure
    */
   _insertBlock(blockText: string, opens: "cell" | "source" | "none"): Promise<void> {
-    if (this.blockEdit.isEditingCell()) return Promise.resolve(); // Why: Review W7: an insert is not allowed while a cell is open, so it returns at once.
+    if (this.blockEdit.isEditingCell()) return Promise.resolve(); // Why: No insert while a cell is open (W7).
     if (!this.blockEdit.isEditing() && this._editorChangedSinceRender) {
       this._renderFromEditorFirst();
       return Promise.resolve();
@@ -1921,15 +1911,15 @@ export default class UIController {
       /** @purity non-pure */
       codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => {
         let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
-        // Summary: The view is colored in the new name's language (the editor follows it itself).
+        // Summary: The host shall color the view in the new name's language (the editor follows it itself).
         if (metadata && languageChanged && !(this.codeEdit as CodeEditController).isEditing()) {
           metadata = this.orchestrator.showCodeText((this.codeEdit as CodeEditController).shownText()) ?? metadata;
         }
         if (metadata) this._showCodeFileInfo(metadata);
-        this._updateCodeTools("code"); // Summary: Save as may change the language.
+        this._updateCodeTools("code");
         this._refreshDirtyMark();
       },
-      // Summary: NE-19: a file saved as .md opens in the Markdown view, as a drop.
+      // Summary: The host shall open a file saved as .md in the Markdown view, as a drop (NE-19).
       reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null) => this._handleDroppedFile(file, Promise.resolve(fileHandle)),
       codeEditModeChanged: (isEditing: boolean) => this._codeEditModeChanged(isEditing),
       /** @purity non-pure */
@@ -1939,7 +1929,7 @@ export default class UIController {
         this._codeTextSettled();
       },
       // Spec: INV-51.
-      // Summary: While typing, the button states update once per frame and nothing is compared on a key (G10).
+      // Summary: While typing, the host shall update the button states once per frame and compare nothing on a key (G10).
       codeTextChanged: () => this._refreshDirtyMark({ deferButtonStates: true, isCodeTyping: true }),
       codeTextSettled: () => this._codeTextSettled(),
     };
@@ -1947,7 +1937,6 @@ export default class UIController {
 
   /**
    * Spec: INV-85, INV-80, INV-91.
-   * Summary: The method shall set the palette in its code mode, Search on the editor's text with Replace, and the Index of the text shown, when the code view's edit mode began or ended.
    * @purity non-pure
    */
   _codeEditModeChanged(isEditing: boolean) {
@@ -1972,11 +1961,11 @@ export default class UIController {
   _codeTextSettled() {
     this.documentSearch?.refresh();
     this.documentIndex?.refresh();
-    this._refreshDirtyMark(); // Summary: It is exact now: the mark, Undo (L17).
+    this._refreshDirtyMark(); // Summary: The host shall make the unsaved mark and the Undo button exact now (L17).
   }
 
   /**
-   * Summary: OverwriteConfirmPort: ask whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
+   * Summary: The method shall ask, as the OverwriteConfirmPort, whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
    * Why: the save conflict modal shows the two file times and starts on Cancel; without it (a test host) a plain confirm with the same title and body asks.
    * Spec: INV-111 (1) (4).
    * @returns true: Overwrite
@@ -1993,7 +1982,7 @@ export default class UIController {
   }
 
   /**
-   * Summary: what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
+   * Summary: The method shall return what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
@@ -2003,7 +1992,7 @@ export default class UIController {
   }
 
   /**
-   * Summary: tell that the file changed on disk, with a [Reload] button that reloads as the Reload button does, while the document is still the one the toast was shown for.
+   * Summary: The method shall tell that the file changed on disk, with a [Reload] button that reloads as the Reload button does, while the document is still the one the toast was shown for.
    * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
    * Spec: INV-112 (6).
    * @purity non-pure
@@ -2022,7 +2011,7 @@ export default class UIController {
 
   /**
    * Spec: 11-e, INV-33.
-   * Summary: The steps up to the use case call of DocumentLifecycle.save run synchronously in the press handler.
+   * Summary: The method shall run the steps up to the use case call of DocumentLifecycle.save synchronously in the press handler.
    * @purity non-pure
    */
   _startSave(event: "saveRequested" | "saveAsRequested"): Promise<void> {
@@ -2035,16 +2024,16 @@ export default class UIController {
   _saveSteps(): SaveSteps {
     return {
       // Spec: INV-56.
-      // Summary: Step (0): when #editor is about to be taken in, Cancel means nothing starts.
+      // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
       confirmStart: () => !this._editorChangedSinceRender || this._confirmEditorIntoDocument(),
       /** @purity non-pure */
       commitEdits: (event: "saveRequested" | "saveAsRequested") => {
-        this.blockEdit.dispatch(event); // Summary: An open editor is committed (11-c).
+        this.blockEdit.dispatch(event);
         if (this._editorChangedSinceRender) this._takeEditorIntoModel(this.state.currentTheme);
       },
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,
-      // Summary: The outcome is shown at once, right after the use case settles (11-e).
+      // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */
       onFinished: (result: SaveResult) => {
         if (result.applied) this._refreshDirtyMark();
@@ -2094,6 +2083,7 @@ export default class UIController {
           this.showCopySuccess();
           return;
         } catch {
+          // Why: The browser refused the write, so the execCommand fallback below runs.
         }
       }
       this.elements.promptText.select();
@@ -2139,7 +2129,7 @@ export default class UIController {
     this.longPressTimer = setTimeout(() => {
       this.isLongPress = true;
       // Spec: 5.11.
-      // Summary: The focus goes back to [?] when the prompt closes.
+      // Summary: When the prompt closes, the focus shall go back to [?].
       ModalController.show(this.elements.promptModal, this.elements.helpBtn);
     }, CONFIG.ui.longPressDuration);
   }

@@ -5,16 +5,15 @@ import { flagTagLength, HIDDEN_CHAR_CLASS_NO_ZWJ } from "../hiddenChars.ts";
 
 // Spec: INV-70, INV-101 (1), INV-101 (2) (b).
 // Why: Owner ruling AQ10 puts the hidden characters but ZWJ here, from the one list in hiddenChars.ts.
-// Summary: The marked characters are those that look like a space (U+00A0, U+2007, U+202F), the soft hyphen (U+00AD), and the hidden characters but ZWJ (the zero width characters, the tag characters and the characters that change the text direction).
-// Why: ZWJ (U+200D), the variation selectors and the tags of an RGI flag are not here, so an emoji stays one glyph.
+// Summary: The pattern shall match the characters that look like a space (U+00A0, U+2007, U+202F), the soft hyphen (U+00AD), and the hidden characters but ZWJ (the zero width characters, the tag characters and the characters that change the text direction).
+// Why: ZWJ (U+200D), the variation selectors and the tags of an RGI flag (segments() leaves the tags out) are not marked, so an emoji stays one glyph.
 const MARKED_RUN = new RegExp(`[\\u00a0\\u2007\\u202f\\u00ad${HIDDEN_CHAR_CLASS_NO_ZWJ}]+`, "gu");
 const OVERLAID_CLASS = "md-block-editor-overlaid";
-// Spec: INV-114 (2). A suspect word's wavy line, and the layer that has some (its
-// overflow shows, so the last line's wavy line is not cut off).
+// Spec: INV-114 (2).
 const SPELL_MISS_CLASS = "spell-miss";
 const SPELL_LAYER_CLASS = "md-invisible-overlay-spell";
 // Spec: INV-83.
-// Summary: The layer takes the same text style that the block editor takes from its block.
+// Summary: The layer shall take the same text style that the block editor takes from its block.
 const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
 
 /**
@@ -22,15 +21,15 @@ const MATCHED_PROPS = [...EDITOR_TEXT_PROPS, ...EDITOR_PADDING_PROPS];
  * Why: A textarea cannot color its characters, so the same text is drawn in a
  * layer right behind it, with the same font, size, padding and wrapping (style.css,
  * and the text style the editor takes from its block), and the marked characters get a background there.
- * Summary: The layer is built from text nodes and elements only (the user's text is never read as HTML), is inert, hidden from assistive technology, takes no pointer, and its text is transparent.
  * Why: It is drawn in the next frame, and again at most once per frame after an
  * input (the first draw too), so opening an editor forces no second layout, and
  * a change of the editor's size only moves the layer.
  * Why: Above maxChars characters, or maxMarks marks, there is no layer (and no
  * marks), and with no mark there is none either, because it would show only the
  * editor's own background and its layout costs a frame for a large text such as a long table's source.
- * Why: The suspect words' wavy lines share the layer, so while typing in an editor
- * with no mark, they are hidden (no layer) until the next setSpellMarks().
+ * Why: The suspect words' wavy lines share the layer, and drawing it again on each key is slow
+ * in WebKit, so while typing in an editor with no mark there is no layer and no wavy line until
+ * the next setSpellMarks().
  */
 export default class InvisibleCharOverlay {
   declare textarea: HTMLTextAreaElement;
@@ -70,12 +69,13 @@ export default class InvisibleCharOverlay {
     this._layer = null;
     this._observer = null;
     this._attached = false;
-    this._pending = null; // Summary: What the asked-for frame does: "draw", or "place" (a size change).
-    // Spec: INV-114 (2). The suspect words to underline, and the text their places are in.
+    this._pending = null; // Summary: The field shall hold what the asked-for frame does, "draw" or "place" (a size change).
+    // Spec: INV-114 (2).
+    // Summary: _spellRanges shall hold the places of the suspect words in _spellText.
     this._spellText = "";
     this._spellRanges = [];
-    // Spec: INV-114 (2). True from a key until the next check (setSpellMarks): meanwhile an editor with no
-    // invisible mark shows no wavy lines (an editor with marks moves them with the text).
+    // Spec: INV-114 (2).
+    // Summary: The field shall be true from a key until the next check (setSpellMarks).
     this._isTyping = false;
     /** @purity non-pure */
     this._onChange = () => {
@@ -86,7 +86,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: Neighbours of the same kind are one part.
+   * Summary: The method shall make one part of neighbours of the same kind.
    * @purity pure
    * @param lineEndFlags - per line: mark its end spaces (two or more)
    */
@@ -126,10 +126,8 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: the places of marks after the text changed, or dropped where the change touched them.
-   * Spec: INV-114 (1)(2). The text before and after share a start and an end; a
-   * mark in the shared start stays, one in the shared end moves with it, and one
-   * that reaches into the changed stretch is dropped until the next check.
+   * Summary: The method shall return the places of marks after the text changed, without those the change touched.
+   * Spec: INV-114 (1)(2).
    * @purity pure
    * @param ranges - sorted
    */
@@ -155,7 +153,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: the parts of segments() cut again where suspect words are, each part with its kind.
+   * Summary: The method shall return the parts of segments() cut again where suspect words are, each part with its kind.
    * @purity pure
    * @param ranges - sorted, not overlapping
    */
@@ -190,7 +188,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: underline these suspect words of this text (INV-114 (2)); the layer is drawn again in the next frame.
+   * Summary: The method shall underline these suspect words of this text (INV-114 (2)) when the next frame draws the layer again.
    * @param text - the editor's text the places are in
    * @purity non-pure
    */
@@ -202,7 +200,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: The layer follows the editor's input and size (a ResizeObserver on the editor, or the window's resize event where there is none).
+   * Summary: The method shall let the layer follow the editor's input and size (a ResizeObserver on the editor, or the window's resize event where there is none).
    * Why: The editor's width also changes without a window resize.
    * @purity non-pure
    */
@@ -220,7 +218,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: A frame already asked for draws nothing.
+   * Summary: After detach(), a frame already asked for shall draw nothing.
    * @purity non-pure
    */
   detach() {
@@ -235,7 +233,7 @@ export default class InvisibleCharOverlay {
   }
 
   /**
-   * Summary: Many changes before the next frame draw once.
+   * Summary: The method shall draw once for many changes before the next frame.
    * @purity non-pure
    */
   refresh() {
@@ -245,7 +243,7 @@ export default class InvisibleCharOverlay {
   // Section: internals
 
   /**
-   * Summary: A draw also places, so only a placing is asked for when the text did not change (the size did).
+   * Summary: The method shall ask only for a placing when the text did not change (the size did), because a draw also places.
    * @purity non-pure
    */
   _schedule(what: "draw" | "place") {
@@ -278,12 +276,12 @@ export default class InvisibleCharOverlay {
     const segmented = InvisibleCharOverlay.segments(value, flags);
     let marks = 0;
     for (const part of segmented) if (part.mark) marks++;
-    // Spec: INV-114 (1). Typing moves the suspect words' marks with the text; the next check places them again.
+    // Spec: INV-114 (1)(2).
     this._spellRanges = InvisibleCharOverlay.shiftMarks(this._spellText, value, this._spellRanges);
     this._spellText = value;
     const ranges = this._spellRanges;
-    // Spec: INV-114 (2) (owner ruling JGQA S8 = a). While typing, an editor with no invisible mark has no layer:
-    // the wavy lines come back with the check after the pause. WebKit took about two frames a key to copy the text.
+    // Spec: INV-114 (2).
+    // Why: Owner ruling JGQA S8 = a hides the wavy lines while typing in an editor with no invisible mark, until the check after the pause.
     if ((marks === 0 && (ranges.length === 0 || this._isTyping)) || marks > this.maxMarks) {
       // Why: with no mark the layer would show only the editor's own background, and
       // laying out a copy of a large text costs a frame (INV-51); while typing that copy

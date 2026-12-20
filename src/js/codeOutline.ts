@@ -2,7 +2,7 @@
 
 const OUTLINE_LANGUAGES = new Set(["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]);
 
-// Summary: Words that start a statement, not a declaration.
+// Summary: The constant shall hold words that start a statement, not a declaration.
 const CONTROL_WORDS = new Set([
   "if", "for", "while", "switch", "return", "else", "do", "case", "new", "throw", "catch", "try",
   "finally", "goto", "delete", "await", "yield", "using", "typedef", "sizeof", "typeof", "nameof",
@@ -10,13 +10,13 @@ const CONTROL_WORDS = new Set([
   "static_assert", "decltype", "alignof", "function",
 ]);
 
-// Summary: Words before a JS / TS declaration at the start of a line.
+// Summary: The constant shall hold words before a JS / TS declaration at the start of a line.
 const JS_PREFIXES = new Set(["export", "default", "async", "declare", "abstract"]);
 
-// Summary: Words before a JS / TS method name in a class body (when a name follows).
+// Summary: The constant shall hold words before a JS / TS method name in a class body (when a name follows).
 const JS_METHOD_PREFIXES = new Set(["static", "async", "get", "set", "public", "private", "protected", "readonly", "override", "abstract", "declare", "accessor"]);
 
-// Summary: Modifiers before a type declaration in C, C++, C# and Java.
+// Summary: The constant shall hold modifiers before a type declaration in C, C++, C# and Java.
 const TYPE_MODIFIERS = new Set([
   "public", "private", "protected", "internal", "static", "abstract", "final", "sealed", "partial",
   "readonly", "unsafe", "new", "file", "strictfp", "export", "ref", "typedef",
@@ -149,7 +149,7 @@ function pythonDef(s: string): { label: string; isClass: boolean } | null {
 }
 
 /**
- * Summary: The function shall take the level of the members from the class body's first statement and skip lines in triple-quoted strings.
+ * Summary: The function shall list top-level class and def lines (level 1) and the defs at the indent of the first statement of a top-level class body (level 2), skipping lines in triple-quoted strings.
  * @purity pure
  */
 function pythonOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
@@ -286,7 +286,7 @@ function jsOutline(lines: string[]): { line: number; level: 1 | 2; label: string
 // Section: JSON
 
 /**
- * Summary: The function shall end an unclosed string at its line.
+ * Summary: The function shall return the index of the quote that closes the string opening at i, or for an unclosed string the last index before its line break.
  * @purity pure
  */
 function jsonStringEnd(text: string, i: number): number {
@@ -305,7 +305,7 @@ function jsonStringEnd(text: string, i: number): number {
  */
 function jsonOutline(text: string): { line: number; level: 1 | 2; label: string }[] {
   const out: { line: number; level: 1 | 2; label: string }[] = [];
-  const stack = []; // Summary: Per open bracket: {isObject, index}.
+  const stack = []; // Summary: The stack shall hold {isObject, index} for each open bracket.
   let line = 0;
   let lineStart = true;
   for (let i = 0; i < text.length; i++) {
@@ -374,7 +374,7 @@ function yamlKey(line: string, pos: number): { key: string; valueAt: number } | 
  */
 function yamlOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
   const out: { line: number; level: 1 | 2; label: string }[] = [];
-  let blockIndent = -1; // Summary: The indent of the key whose block scalar is open.
+  let blockIndent = -1; // Summary: The variable shall hold the indent of the key whose block scalar is open, or -1 when none is.
   let hasLevel1 = false;
   let level2Indent = -1;
   for (let n = 0; n < lines.length; n++) {
@@ -514,11 +514,11 @@ function functionDeclaration(code: string, language: string): string | null {
 function cFamilyOutline(lines: string[], language: string): { line: number; level: 1 | 2; label: string }[] {
   const out: { line: number; level: 1 | 2; label: string }[] = [];
   const quotes = language === "go" ? "'\"`" : "'\"";
-  const scopes: boolean[] = []; // Summary: Per open brace: true for a type or namespace body.
-  let hidden = 0; // Summary: Open braces that are not a type's or a namespace's.
+  const scopes: boolean[] = []; // Summary: The stack shall hold for each open brace true for a type or namespace body.
+  let hidden = 0; // Summary: The variable shall count the open braces that are not a type's or a namespace's.
   let pendingContainer = false;
   let inComment = false;
-  let goImports = false; // Summary: True inside Go's import ( ... ).
+  let goImports = false; // Summary: The variable shall be true inside Go's import ( ... ).
   let runLine = -1;
   let runCount = 0;
   for (let n = 0; n < lines.length; n++) {

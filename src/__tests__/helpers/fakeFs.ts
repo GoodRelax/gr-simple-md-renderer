@@ -4,13 +4,13 @@
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import type { SavePickerType } from "../../js/classes/MarkdownFileAccess.ts";
 
-/** Summary: A fake handle: the file's content on the fake disk, and what was written. */
+/** Summary: The type shall be a fake handle with the file's content on the fake disk and what was written. */
 export type FakeFileHandle = FileSystemFileHandle & {
   calls: string[];
   state: { content: BlobPart[]; lastModified: number; written: (BlobPart | null)[] };
 };
 
-/** Summary: The fake file access: MarkdownFileAccess with a record of what the app asked for. */
+/** Summary: The type shall be MarkdownFileAccess with a record of what the app asked for. */
 export type FakeFileAccess = MarkdownFileAccess & {
   calls: string[];
   downloads: { name: string; text: string | Uint8Array }[];

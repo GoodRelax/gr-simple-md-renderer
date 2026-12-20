@@ -7,7 +7,7 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 const TAB_MARGIN_PX = 8;
 
 // Spec: INV-29.
-// Why: A press keeps these targets for itself, so the line is not shown over them.
+// Why: These targets keep a press for themselves, so the line is not shown over them.
 const CONTROL_SELECTOR = [
   "a",
   "button",
@@ -21,6 +21,7 @@ const CONTROL_SELECTOR = [
   ".diagram-copy-btn",
 ].join(", ");
 
+/** Summary: A null afterBlockId shall mean the start of the document, and a null beforeBlockId its end. */
 export type GapTarget = { kind: "gap"; afterBlockId: number | null; beforeBlockId: number | null };
 
 type GapZone = GapTarget & { top: number; bottom: number; line: number };
@@ -65,11 +66,11 @@ export default class BlockGapInsert {
     this.blockLocator = blockLocator;
     this.host = host;
     this.requestFrame = options.requestFrame ?? nextFrame;
-    this._move = null; // Summary: Holds the last mouse move not followed yet: {x, y, over}.
+    this._move = null; // Summary: The field shall hold the last mouse move not followed yet: {x, y, over}.
     this._moveScheduled = false;
     this._line = null;
     this._shown = null;
-    this._pressed = false; // Summary: Is true when a press began on the line, so its click inserts.
+    this._pressed = false; // Summary: The field shall be true when a press began on the line, so its click inserts.
     this._enabled = false;
     /** @purity non-pure */
     this._onPointerMove = (e: PointerEvent) => this._handlePointerMove(e);
@@ -116,7 +117,8 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Summary: The method shall return the gap at a point of the viewport, within CONFIG.edit.gapHitPx of its middle (half that distance, a quarter of the block's height at most, into a block, and never into an open editor) or in the gap itself, or null over a table's tab, a control, anything else covering the preview, or while blocks are selected.
+   * Spec: INV-73 (1).
+   * Summary: The method shall return the gap at a point of the viewport, or null away from every gap, over a table's tab, a control or anything else covering the preview, while blocks are selected, and outside edit mode.
    * Why: A gap next to an open gap editor has none, because that editor is the insert.
    * @purity semi-pure-mutable
    */
@@ -244,7 +246,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Why: The tab is known by reference, because a document's own class is not one.
+   * Why: The tab is known by reference, because an element of the user's document can carry the same class.
    * @purity semi-pure-mutable
    */
   _tableTab(wrapper: HTMLElement): HTMLElement | null {

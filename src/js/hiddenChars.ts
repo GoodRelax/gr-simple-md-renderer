@@ -39,7 +39,7 @@ export const HIDDEN_TEXT_PREFIX = "hidden: ";
 /**
  * Spec: INV-101 (1), INV-101 (2) (a), INV-70.
  * Summary: The constant shall hold the set of INV-101 (1) but U+200D as the body of a character class of a regular expression with the u flag.
- * Why: These ranges live here only, and the marks of a block editor (InvisibleCharOverlay) are built from them too.
+ * Why: The marks of a block editor (InvisibleCharOverlay) are built from this constant too, so these ranges live here only.
  * Why: U+200D is apart because it is hidden only outside an emoji, and INV-70 never marks it.
  */
 export const HIDDEN_CHAR_CLASS_NO_ZWJ =
@@ -49,7 +49,6 @@ const CANDIDATE = new RegExp(`[\\u200d${HIDDEN_CHAR_CLASS_NO_ZWJ}]`, "u");
 const PICTOGRAPHIC = /^\p{Extended_Pictographic}$/u;
 
 // Spec: INV-101 (2) (b).
-// Summary: The three RGI flags after U+1F3F4 carry tag codes, each ended by U+E007F.
 const FLAG_TAG_SEQUENCES = Object.freeze(
   ["gbeng", "gbsct", "gbwls"].map((code) => String.fromCodePoint(...[...code].map((c) => TAG_FIRST + c.charCodeAt(0)), TAG_CANCEL)),
 );
@@ -75,7 +74,10 @@ export function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff;
 }
 
-/** @purity pure */
+/**
+ * Summary: The function shall return -1 when no character is before end.
+ * @purity pure
+ */
 function codePointBefore(text: string, end: number): number {
   if (end <= 0) return -1;
   const low = text.charCodeAt(end - 1);
@@ -93,8 +95,6 @@ function isPictographic(cp: number): boolean {
 
 /**
  * Spec: INV-101 (2) (a).
- * Summary: A U+200D between two emoji has an Extended_Pictographic character before it
- * (then U+FE0F and skin tone modifiers, any number) and after it.
  * @purity pure
  */
 function isEmojiJoiner(text: string, i: number): boolean {
@@ -120,7 +120,6 @@ export function flagTagLength(text: string, i: number): number {
 
 /**
  * Spec: 5.21.2.
- * Summary: The function shall label each stretch of tag characters as "hidden: " and its text (U+E0020..U+E007E as ASCII, other tag characters as "?"), every other character by its short name, and join the parts with one space.
  * @purity pure
  */
 export function hiddenRunLabel(codePoints: number[]): string {
@@ -142,8 +141,7 @@ export function hiddenRunLabel(codePoints: number[]): string {
 
 /**
  * Spec: INV-101 (1), INV-101 (2), 5.21.1.
- * Summary: The function shall return the runs of neighbouring hidden characters in one pass, where a character of an exception (an emoji's joiner, an RGI flag's tags) is none and cuts a run.
- * Why: textStart marks index 0 as the start of the whole text, where U+FEFF is no hidden character.
+ * Summary: textStart shall say that index 0 is the start of the whole text, where U+FEFF is no hidden character.
  * @purity pure
  */
 export function findHiddenRuns(
@@ -151,7 +149,7 @@ export function findHiddenRuns(
   { textStart = true }: { textStart?: boolean } = {},
 ): { start: number; end: number; label: string }[] {
   const runs = [];
-  let run = null; // Summary: The run is { start, end, codePoints }.
+  let run = null;
   const candidates = new RegExp(CANDIDATE.source, "gu"); // Why: Each call needs its own lastIndex.
   for (let m = candidates.exec(text); m; m = candidates.exec(text)) {
     const i = m.index;

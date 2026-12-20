@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
-/** Summary: A fake element of the container: what ScrollMemento reads of a block. */
+/** Summary: The type shall hold what ScrollMemento reads of a block, for a fake element of the container. */
 type FakeBox = {
   children: FakeBox[];
   classList: { contains: (c: string) => boolean };

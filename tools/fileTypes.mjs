@@ -1,6 +1,7 @@
 // Spec: 5.4, INV-102.
 // Why: The owner ruled (AQ1, AQ5, AQ9, AQ12) which file types GRSMD opens, so the source lists exactly those.
-// Summary: This file shall make every output from one source, spec/data/file-types.json (one row per entry, in the order written), in one step and never from an output: (1) the table in spec 5.4 between BEGIN_MARKER and END_MARKER, and (2) src/js/fileTypes.ts, the constant the app reads (config.ts); it needs no dependencies and no network.
+// Summary: One source, spec/data/file-types.json, shall make two outputs: (1) the table in spec 5.4 between BEGIN_MARKER and END_MARKER, and (2) src/js/fileTypes.ts, the constant the app reads (config.ts).
+// Why: No output is made from another output, so the two cannot drift apart from the source.
 // Why: The tests need no fixture, because they read src/js/fileTypes.ts, which (2) keeps equal to the source.
 //
 //   node tools/fileTypes.mjs          write the outputs
@@ -22,7 +23,7 @@ export const END_MARKER = "<!-- file-types:end -->";
 // from spec/data/file-types.json by tools/fileTypes.mjs)".
 export const SPEC_HEADING =
   "\u751f\u6210\u3057\u305f\u8868\u3002\u624b\u3067\u76f4\u3055\u306a\u3044 (spec/data/file-types.json \u304b\u3089 tools/fileTypes.mjs \u304c\u4f5c\u308b)";
-// Summary: The table's words are the columns ID, kind, match, opens in and highlight.js, the kinds extension and name, the views Markdown preview and code view, and "no colors".
+// Summary: The table's words shall be the columns ID, kind, match, opens in and highlight.js, the kinds extension and name, the views Markdown preview and code view, and "no colors".
 const JA = {
   header: "| ID | \u7a2e\u985e | \u4e00\u81f4 | \u958b\u304d\u65b9 | highlight.js |",
   extension: "\u62e1\u5f35\u5b50",
@@ -36,8 +37,7 @@ export const MIN_ROWS = 90;
 
 const FIELDS = ["id", "match", "open", "hljs"];
 const ID = /^FT-[1-9]\d*$/;
-// Why: An extension is a dot, then lower case letters and digits, because the app lower-cases
-// the extension before the lookup, so an upper case one could never match.
+// Why: The app lower-cases the extension before the lookup, so an upper case one could never match.
 const EXTENSION = /^\.[a-z0-9]+$/;
 // Why: A whole file name has no dot, because a dotted name is looked up by its extension first.
 const NAME = /^[A-Za-z0-9_-]+$/;

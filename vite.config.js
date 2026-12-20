@@ -9,7 +9,7 @@ import { CONFIG } from "./src/js/config.ts";
 import { separatedOf, separatedOfEpochSeconds, stampBuildVersion } from "./tools/version.mjs";
 import { APP_VIRTUAL, collectNotices, formatHelpList, formatNotices, stampNotices, verdictOf } from "./tools/notices.mjs";
 import { helpFiles } from "./tools/helpFiles.mjs";
-import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup } from "./tools/fastStartup.mjs";
+import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup, withSilentConsole } from "./tools/fastStartup.mjs";
 import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, packDictionary, packingError } from "./tools/spellDictionary.mjs";
 
 /** @typedef {import("vite").Plugin} Plugin */
@@ -142,7 +142,7 @@ export function spellDictionary(projectDir) {
  * @param {boolean} sharesDompurify
  * @param {Plugin[]} [extraPlugins]
  */
-async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) {
+export async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) {
   const result = await viteBuild({
     configFile: false,
     logLevel: "warn",
@@ -191,7 +191,7 @@ export function fastStartup() {
       for (const { name, entry, sharesDompurify } of LAZY_LIBRARIES) {
         const built = await buildIife(projectDir, entry, sharesDompurify);
         if (hasExternalImport(built.code)) this.error(`External import or "cdnjs" found in ${name}`);
-        libraries.push({ name, code: built.code });
+        libraries.push({ name, code: withSilentConsole(built.code) });
         lazyModules.push(...built.modules);
       }
       const dictionaries = [];

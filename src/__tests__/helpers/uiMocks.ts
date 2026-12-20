@@ -8,7 +8,7 @@ import type EditPalette from "../../js/classes/EditPalette.ts";
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import type { UIElements } from "../../js/classes/UIController.ts";
 
-/** Summary: The elements UIController wires, with the bar the tests put the buttons in (attach). */
+/** Summary: The type shall hold the elements UIController wires, with the bar the tests put the buttons in (attach). */
 export type TestUiElements = UIElements & { _bar: HTMLElement };
 
 // Shared parts for UIController tests (test design section 8): the element

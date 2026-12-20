@@ -17,8 +17,8 @@ type SavePending = { resolve: (answer: "original" | "utf-8" | null) => void; ans
 
 /**
  * Spec: INV-89, INV-90, INV-19.
- * Why: The questions are modals of index.html run by ModalController, so closing one in any other way (Cancel, Esc, a click outside) answers null.
- * Why: File content reaches the page as textContent only (INV-19).
+ * Summary: When a question closes without an answer button (Cancel, Esc, a click outside), the dialog shall answer null.
+ * Why: File content may hold HTML, so it reaches the page as textContent only (INV-19).
  */
 export default class CodeFileDialog {
   declare _messages: typeof CONFIG.messages.codeEdit;
@@ -85,8 +85,8 @@ export default class CodeFileDialog {
       utf8: find(saveModal, "codeSaveUtf8Btn"),
       cancel: find(saveModal, "codeSaveCancelBtn"),
     };
-    this._opening = null; // Summary: {bytes, counts, resolve, answer} while the open dialog is shown.
-    this._saving = null; // Summary: {resolve, answer} while the save question is shown.
+    this._opening = null; // Summary: The field shall hold {bytes, counts, resolve, answer} while the open dialog is shown.
+    this._saving = null; // Summary: The field shall hold {resolve, answer} while the save question is shown.
     this._fillEncodings();
     this._wireOpen();
     this._wireSave();
@@ -94,7 +94,7 @@ export default class CodeFileDialog {
 
   /**
    * Spec: INV-89.
-   * Why: The encoding part shows only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
+   * Summary: The method shall show the encoding part only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
    * @purity non-pure
    * @param a.decoded - decodeFileBytes
    * @param a.counts - not read here: the counts are made again for the encoding chosen

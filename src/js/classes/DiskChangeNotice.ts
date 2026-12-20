@@ -3,7 +3,7 @@ import type { InspectResult } from "./FileChangeCheck.ts";
 import type { DiskTarget } from "./DocumentLifecycle.ts";
 
 /**
- * Summary: the check on the return to the tab (UI): when the user comes back, it reads the document's file again and tells once when its content changed on disk.
+ * Summary: When the user comes back to the tab, the class shall read the document's file again and tell once when its content changed on disk.
  * Why: a notice before the user edits more saves merging the changes by hand later; the owner asked whether a browser tells a page that the tab is back, and it does (visibilitychange and focus; owner ruling JGQA F6 = b).
  * Spec: INV-112.
  */
@@ -35,8 +35,10 @@ export default class DiskChangeNotice {
     this._target = target;
     this._check = check;
     this._notify = notify;
-    this._running = false; // Spec: INV-112 (3): one check at a time
-    this._told = null; // Spec: INV-112 (4): {baselineBytes, stamp} of the last notice, or null
+    this._running = false; // Spec: INV-112 (3).
+    // Spec: INV-112 (4).
+    // Summary: The field shall hold the {baselineBytes, stamp} of the last notice, or null before the first one.
+    this._told = null;
     /** @purity non-pure */
     doc.addEventListener("visibilitychange", () => {
       if (doc.visibilityState === "visible") this.checkNow();
@@ -45,8 +47,8 @@ export default class DiskChangeNotice {
   }
 
   /**
-   * Summary: check the current document once; the promise settles when the check has ended (for tests and callers that wait); events that come while a check runs are dropped, and a result is dropped when the document or its baseline changed during the read (INV-112 (3) (5)).
-   * Spec: INV-112.
+   * Summary: When the check has ended, the method shall settle its promise, for tests and callers that wait.
+   * Spec: INV-112 (3), INV-112 (5).
    * @purity non-pure
    */
   async checkNow(): Promise<void> {
@@ -70,7 +72,7 @@ export default class DiskChangeNotice {
   }
 
   /**
-   * Summary: whether the target read is still the document to check (same handle and same baseline bytes, not saving).
+   * Summary: The method shall tell whether the target read is still the document to check (same handle and same baseline bytes, not saving).
    * @purity semi-pure-mutable
    */
   _isCurrent(target: DiskTarget): boolean {

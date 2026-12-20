@@ -53,7 +53,7 @@ const TABLE_ONLY_IN_SPEC = ["viewStateMachine"];
 // Why: The code and the diagrams write the end of the gesture handling as "[*]", the originals as "final".
 const codeTarget = (target: string) => (target === "final" ? "[*]" : target);
 
-/** Summary: A state machine as a JSON file may hold it: the checks are there to find the wrong ones. */
+/** Summary: The type shall be a state machine as a JSON file may hold it, a wrong one included, because the checks are there to find those. */
 type LooseMachine = { name: string; states: string[]; transitions: Record<string, unknown>[]; unhandled: Record<string, unknown>[]; xTriggers?: unknown };
 
 /** Summary: The function shall return the section title and the table index of a state machine from its xSection, e.g. "11-g (2)". */

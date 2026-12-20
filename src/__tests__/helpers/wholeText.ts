@@ -11,7 +11,7 @@ const PER_CHAR = ["charCodeAt", "codePointAt", "charAt", "at"] as const;
 const COPIES = ["slice", "substring", "substr"] as const;
 const WHOLE = ["split", "replace", "replaceAll", "match", "matchAll", "search", "includes", "localeCompare", "trim", "toLowerCase", "toUpperCase", "normalize"] as const;
 
-/** Summary: A string method under its name, whatever its own arguments are. */
+/** Summary: The type shall hold each string method under its name, whatever its own arguments are. */
 type StringMethod = (this: string, ...args: unknown[]) => unknown;
 
 /**

@@ -30,7 +30,7 @@ export type SaveOutcome = {
  * Spec: 5.14.7, INV-26, INV-33, INV-108.
  * Why: The use case never touches the UI, so the caller shows the outcome.
  * Why: permissionOrPicker is the save-dialog promise, already started by the caller inside the press handler, so the use case never opens the dialog itself.
- * Why: downloadOffer is set only when the save dialog ended with AbortError, and the caller calls its start() inside a press to download the file text of this save instead.
+ * Summary: Only when the save dialog ended with AbortError, the result shall hold downloadOffer, whose start() the caller calls inside a press to download the file text of this save instead.
  */
 export default class SaveDocumentAs {
   declare fileAccess: MarkdownFileAccess;
@@ -117,7 +117,7 @@ export default class SaveDocumentAs {
 }
 
 /**
- * Summary: the bytes a save writes for a file text: its UTF-8 encoding.
+ * Summary: The function shall return the bytes a save writes for a file text.
  * Why: a writable stream writes a string as UTF-8 (lone surrogates as U+FFFD, as TextEncoder does), so these bytes are the bytes on the disk and the baseline of the next check.
  * Spec: INV-111 (6).
  * @purity pure

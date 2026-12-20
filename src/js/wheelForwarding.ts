@@ -5,7 +5,7 @@
 // Why: When the document scrolls (the touch layout), or with Ctrl (the browser's zoom, as over the preview),
 // the turn is left to the browser.
 
-// Summary: A wheel turn given in lines (WheelEvent.DOM_DELTA_LINE) scrolls this many pixels per line, as Chromium does.
+// Summary: When a wheel turn is given in lines (WheelEvent.DOM_DELTA_LINE), the view shall scroll this many pixels per line, as Chromium does.
 export const WHEEL_LINE_PX = 40;
 
 /**

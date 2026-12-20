@@ -1,13 +1,8 @@
 // Spec: INV-61, 5.14.13.
-// Why: The widths are East_Asian_Width F / W = 2; General_Category Mn, Me and the zero-width format
-// characters (Cf, except the visible prepended concatenation marks U+0600..U+0605, U+06DD, U+070F,
-// U+0890, U+0891, U+08E2, U+110BD, U+110CD) = 0; everything else (Ambiguous, tab) = 1; a code point in
-// both tables (e.g. U+3099) counts 0.
 // Why: The range tables are constants made from Unicode 16.0.0 (EastAsianWidth.txt and
 // extracted/DerivedGeneralCategory.txt under https://www.unicode.org/Public/16.0.0/ucd/), downloaded
 // once at development time, so the product never fetches them.
-// Summary: Consecutive code points were merged into [first, last] ranges and packed as "gap.length" pairs
-// in base 36, comma separated (gap = first - previous last, the first gap from 0; length = last - first).
+// Summary: The string shall hold consecutive code points merged into [first, last] ranges and packed as "gap.length" pairs in base 36, comma separated (gap = first - previous last, the first gap from 0; length = last - first).
 
 const WIDE_PACKED =
   "3cw.2n,3i3.1,e.1,5b.3,4.0,3.0,ei.1,m.1,r.7,h.b,18.0,b.5,4.0,e.0,9.1,i.1,6.1,9.0,6.0,m.0,8.1,2.0," +

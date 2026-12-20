@@ -18,14 +18,14 @@ import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
 import type { Mermaid } from "mermaid";
 
-/** Summary: A spelling service made of spies; a test puts it on the host (InvisibleCharOverlay.spell.test.ts). */
+/** Summary: The type shall be a spelling service made of spies, which a test puts on the host (InvisibleCharOverlay.spell.test.ts). */
 type SpellingFake = { ignored: Set<string>; lex: (text: string) => unknown; peek: Mock; load: Mock };
 
-/** Summary: A block and its wrapper on screen. */
+/** Summary: The type shall hold a block and its wrapper on screen. */
 export type ShownBlock = { block: MarkdownBlock; el: HTMLElement };
 
 /**
- * Summary: The real renderer stack and the block editor, as setupEdit composes them.
+ * Summary: The type shall hold the real renderer stack and the block editor, as setupEdit composes them.
  * Why: The types leave null out of block() and editor(), because a missing one fails the test at its first use.
  */
 export interface EditStack {

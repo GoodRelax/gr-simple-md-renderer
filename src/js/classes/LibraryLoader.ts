@@ -1,10 +1,9 @@
 // Spec: INV-81 (2), INV-81 (5), 5.17, 3.3, 11-g.
-// Summary: The loader runs each on-demand library (mermaid, highlight.js, KaTeX, the PlantUML encoder) once, through a per-library state machine (libraryStateMachine) and a page state machine (pageStartupStateMachine) that the action checkSettled joins by sending librariesSettled.
+// Summary: The loader shall run each on-demand library (mermaid, highlight.js, KaTeX, the PlantUML encoder) once, through a per-library state machine (libraryStateMachine) and a page state machine (pageStartupStateMachine) that the action checkSettled joins by sending librariesSettled.
 // Why: The data block of a library arrives by reference (boot.ts keeps it) and is never looked up by its id, because a document's element with the same id would stand in for it (INV-81 (5)).
 // Why: The block's text goes into a new <script> element, because the build's CSP allows its sha256 hash and has no unsafe-eval or unsafe-inline.
 // Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
-// Why: The events that the actions raise inside dispatch() / dispatchPage() are handled after them in the same call, not nested, so the state is only
-// _currentLibraryStateByName (one value per library) and _currentPageStartupState; the drawing side is the LibraryHost port (RendererOrchestrator).
+// Summary: The loader shall keep its state only in _currentLibraryStateByName (one value per library) and _currentPageStartupState, and the drawing side is the LibraryHost port (RendererOrchestrator).
 
 import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
@@ -29,7 +28,7 @@ type LoaderInput = Partial<PlantUmlStepInput> & {
 };
 type LoaderEvent = { name: string | null; event: string; input: LoaderInput };
 type Waiter = { promise: Promise<Library>; resolve: (library: Library) => void; reject: (error: Error) => void };
-/** Summary: the drawing side as the loader calls it (spec 11-g, the LibraryHost port). */
+/** Summary: The port shall be the drawing side as the loader calls it (spec 11-g). */
 export interface LibraryHost {
   isShownWithout: (name: string) => boolean;
   handToRenderers: (name: string, library: Library | null) => void;
@@ -86,7 +85,7 @@ const RECEIVER_EVENTS = Object.freeze(new Set(["earlyInputArrived"]));
 
 /** Spec: 11-g (2). */
 export const pageStartupStateMachine = Object.freeze({
-  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver does it (RECEIVER_EVENTS), before the core runs.
+  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver shall do it (RECEIVER_EVENTS), before the core runs.
   coreStarted: page(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
   librariesSettled: page(null, cell(ANSWERING, ["runWaitingPlantUml"])),
   plantUmlStepReached: page(
@@ -101,7 +100,7 @@ export const pageStartupStateMachine = Object.freeze({
 
 /**
  * Spec: 11-g (1).
- * Summary: The guards are isProvided, then hasArrivedBefore (the arrival note came before the loader was made).
+ * Summary: The function shall try the guards isProvided, then hasArrivedBefore (the arrival note came before the loader was made).
  * @purity semi-pure-immutable
  */
 export function initialLibraryState(boot: { provided: Map<string, Library>; arrived: Set<string> }, name: string): string {
@@ -126,7 +125,8 @@ function isFinal(state: string): boolean {
 
 /**
  * Spec: 11-g.
- * Summary: redrawShownWithout(name, step) with step "full" / "partial" runs inside that render step and returns Promise<boolean> (blocks drawn again), with null it is queued and returns nothing; runWaitingPlantUml() is queued once and sends waitingPlantUmlAnswered when it has dealt with the held boxes; keepRender is a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
+ * Summary: The host's redrawShownWithout(name, step) shall run inside the render step "full" / "partial" and return Promise<boolean> (blocks drawn again), and with null it is queued and returns nothing.
+ * Summary: keepRender shall be a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
  * Why: A host action that throws is logged, so the loader's own actions still run.
  */
 export default class LibraryLoader {
@@ -158,7 +158,7 @@ export default class LibraryLoader {
     // Why: requestIdleTurn keeps one reservation at a time; it is a scheduling handle, not a state.
     this._idleTurnRequested = false;
     // Spec: INV-115 (2).
-    // Summary: runDictionary() keeps, per dictionary name, the promise of its one run and the run that waits for its data to arrive ({run, reject}).
+    // Summary: The field shall hold per dictionary name the promise of its one run and the run that waits for its data to arrive ({run, reject}).
     // Why: These are promises, not states, because 11-g leaves the dictionary out.
     this._dictionaryRuns = new Map();
     this._dictionaryWaits = new Map();
@@ -175,13 +175,13 @@ export default class LibraryLoader {
         wait.reject(new Error(`${name} did not arrive`));
       }
     };
-    // Why: This is made after the file was parsed, so DOMContentLoaded has gone already.
+    // Why: When the loader is made after the file was parsed, DOMContentLoaded has gone already, so parsingEnded runs at once.
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", parsingEnded);
     else parsingEnded();
   }
 
   /**
-   * Summary: main.ts connects it before coreStarted.
+   * Summary: main.ts shall connect the host before coreStarted.
    * @param host - LibraryHost
    * @purity non-pure
    */
@@ -215,7 +215,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: No waiting happens and nothing runs.
+   * Summary: The method shall wait for nothing and run nothing.
    * @purity semi-pure-mutable
    */
   peek(name: string): Library | null {
@@ -223,7 +223,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: All of the library's data is in the page when it has arrived or is ready.
+   * Summary: The method shall return true when all of the library's data is in the page (it has arrived or is ready).
    * @purity semi-pure-mutable
    */
   isArrived(name: string): boolean {
@@ -232,7 +232,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: The library never will run in this page.
+   * Summary: The method shall return true for a library that never runs in this page.
    * @purity semi-pure-mutable
    */
   hasFailed(name: string): boolean {
@@ -240,7 +240,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: The call sends needed, and the same promise for every call is resolved when the library is ready and rejected when it failed.
+   * Summary: The method shall send needed and return the same promise for every call, resolved when the library is ready and rejected when it failed.
    * @purity non-pure
    */
   get(name: string): Promise<Library> {
@@ -251,7 +251,7 @@ export default class LibraryLoader {
 
   /**
    * Spec: 11-g (1).
-   * Summary: The events the actions raise (libraryRan / libraryRunFailed, librariesSettled) are handled after this one, not nested.
+   * Summary: The method shall handle the events the actions raise (libraryRan / libraryRunFailed, librariesSettled) after this one, not nested.
    * @returns true when the host drew blocks again inside the caller's render step
    * @purity non-pure
    */
@@ -420,7 +420,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: One idle turn runs at a time, and the first arrived library in LIBRARY_NAMES order gets idleTurn (none: nothing is sent).
+   * Summary: The method shall run one idle turn at a time, and send idleTurn for the first arrived library in LIBRARY_NAMES order (none: nothing is sent).
    * @purity non-pure
    */
   _requestIdleTurn() {
@@ -435,7 +435,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: The waiter is made once, and settled at once when the library is already ready or failed.
+   * Summary: The method shall make the waiter once, and settle it at once when the library is already ready or failed.
    * @purity non-pure
    */
   _waiter(name: string): Waiter {
@@ -462,11 +462,8 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: run a dictionary's data once, when it is first needed, and give what it provides.
-   * Spec: INV-115 (2), 5.22.4. A dictionary is never run early and is not one of
-   * the libraries of 11-g. Before its data has arrived the run waits for it; data
-   * that has not arrived when the file is parsed, or that does not run, fails,
-   * and every later call gives the same failure.
+   * Spec: INV-115 (2), 5.22.4.
+   * Summary: The method shall run a dictionary once, when it is first needed and its data has arrived, and give this call and every later one the same failure when the data has not arrived by the end of parsing or does not run.
    * @param name - one of DICTIONARY_NAMES
    * @purity non-pure
    */
@@ -492,7 +489,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: a dictionary's data has arrived; a run that waits for it goes on.
+   * Summary: When a dictionary's data has arrived, the method shall start the run that waits for it.
    * @purity non-pure
    */
   _dictionaryArrived(name: string) {
@@ -504,8 +501,8 @@ export default class LibraryLoader {
 
   /**
    * Spec: INV-81 (5).
-   * Summary: The data block is dropped after the run.
-   * Why: The block is the one its arrival note handed over, never one found by id.
+   * Summary: The method shall drop the data block after the run.
+   * Why: A document's element could have the same id, so the block is the one its arrival note handed over, never one found by id.
    * @returns the library it handed over
    * @throws {Error} no data block, or it did not hand itself over
    * @purity non-pure

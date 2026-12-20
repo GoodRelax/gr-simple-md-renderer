@@ -1,29 +1,26 @@
-// Summary: whether an English word is in the spelling dictionary, and suggestions for one that is not.
-// Spec: INV-113 (3)(6), 5.22.3. Pure module: no import, no global state.
+// Summary: The module shall tell whether an English word is in the spelling dictionary, and give suggestions for one that is not.
+// Spec: INV-113 (3)(6), 5.22.3.
 
-/** Spec: 5.22.3. The weight of a rank group (0: most common) in the order of suggestions. */
+/** Spec: 5.22.3. */
 const RANK_WEIGHT = Object.freeze([15, 35, 50]);
 
-/** Spec: 5.22.3. The weights of the order of suggestions. */
+/** Spec: 5.22.3. */
 const DISTANCE_WEIGHT = 30;
 const RANK_FACTOR = 0.5;
 const OTHER_FIRST_LETTER = 12;
 const MAX_SHARED_PREFIX_BONUS = 6;
 
-/**
- * Spec: INV-113 (3), 5.22.3. Contraction endings: the word list has no
- * contractions, so one is known when the part before its ending is.
- */
+/** Spec: INV-113 (3), 5.22.3. */
 const CONTRACTION = /^(.+?)(n't|'re|'ve|'ll|'d|'m)$/;
 
-/** Spec: 5.22.3. The parts before "n't" that are not words of their own (can't, won't, shan't). */
+/** Spec: 5.22.3. */
 const NOT_STEMS = new Set(["ca", "wo", "sha"]);
 
-/** Spec: INV-113 (6). The longest word length allowed one edit; longer words get two. */
+/** Spec: INV-113 (6). */
 const ONE_EDIT_MAX_LENGTH = 4;
 
 /**
- * Summary: the restricted Damerau distance of two words (a swap of two neighbours is one edit), or max + 1 once it is over max.
+ * Summary: The function shall return the restricted Damerau distance of two words (a swap of two neighbours is one edit), or max + 1 once it is over max.
  * @purity pure
  */
 export function damerauDistance(a: string, b: string, max: number): number {
@@ -46,10 +43,7 @@ export function damerauDistance(a: string, b: string, max: number): number {
   return Math.min(previous[b.length], max + 1);
 }
 
-/**
- * Summary: the number of letters two words share at their start.
- * @purity pure
- */
+/** @purity pure */
 function sharedStart(a: string, b: string): number {
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
@@ -57,7 +51,7 @@ function sharedStart(a: string, b: string): number {
 }
 
 /**
- * Summary: the form a word is looked up in: lowercase, with the typographic apostrophe made "'".
+ * Summary: The function shall return the form a word is looked up in: lowercase, with the typographic apostrophe made "'".
  * @purity pure
  */
 export function lookupForm(word: string): string {
@@ -65,7 +59,7 @@ export function lookupForm(word: string): string {
 }
 
 /**
- * Summary: a suggestion written like the word: a capital first letter stays one.
+ * Summary: The function shall write a suggestion like the word, so that a capital first letter stays one.
  * @purity pure
  * @param suggestion - lowercase
  */
@@ -74,10 +68,7 @@ export function matchCase(word: string, suggestion: string): string {
 }
 
 /**
- * Summary: the spelling dictionary: the words with their rank groups, by word and by length.
- * Spec: INV-113 (3)(6), 5.22.3. Made once from the unpacked dictionary
- * (spellPack.ts) and not changed after; the set of ignored words belongs to the
- * caller and is passed in.
+ * Spec: INV-113 (3)(6), 5.22.3.
  */
 export class SpellDictionary {
   declare _rankByWord: Map<string, number>;
@@ -106,7 +97,7 @@ export class SpellDictionary {
   }
 
   /**
-   * Summary: whether a word is known: in the dictionary (as is, without a possessive ending, or a contraction of a word) or ignored.
+   * Spec: INV-113 (3).
    * @purity semi-pure-immutable
    * @param ignored - lookup forms (lookupForm) the user ignored
    */
@@ -125,7 +116,7 @@ export class SpellDictionary {
   }
 
   /**
-   * Summary: up to limit suggestions for a word, best first, written like the word (spec 5.22.3).
+   * Spec: INV-113 (6), 5.22.3.
    * @purity semi-pure-immutable
    */
   suggest(word: string, limit: number): string[] {

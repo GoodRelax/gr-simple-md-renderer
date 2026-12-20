@@ -11,7 +11,38 @@ import type markedKatexExtension from "marked-katex-extension";
 import type { MarkedKatexOptions } from "marked-katex-extension";
 import type { KatexOptions } from "katex";
 
-/** Summary: The class marks a formula shown as its TeX source until KaTeX runs. */
+type MacroExpander = { consumeArgs(count: number): unknown; popToken(): unknown };
+
+/**
+ * Why: KaTeX calls it for \message and \errmessage, which take one argument and draw nothing.
+ * @param context - KaTeX's macro expander
+ * @purity non-pure
+ */
+const dropArgument = (context: MacroExpander): string => {
+  context.consumeArgs(1);
+  return "";
+};
+
+// Spec: CON-03.
+// Why: KaTeX writes the text of a formula to the console: its default strict mode warns about a character that LaTeX does not take in math, and \message, \errmessage and \show print their arguments. These macros take the same arguments and draw the same nothing.
+export const KATEX_OPTIONS: KatexOptions = Object.freeze({
+  throwOnError: false,
+  strict: "ignore",
+  macros: Object.freeze({
+    "\\message": dropArgument,
+    "\\errmessage": dropArgument,
+    /**
+     * @param context - KaTeX's macro expander
+     * @purity non-pure
+     */
+    "\\show": (context: MacroExpander): string => {
+      context.popToken();
+      return "";
+    },
+  }),
+});
+
+/** Summary: The class shall mark a formula shown as its TeX source until KaTeX runs. */
 export const MATH_PENDING_CLASS = "math-pending";
 
 export type KatexLike = { renderToString(tex: string, options?: KatexOptions): string };
@@ -37,7 +68,8 @@ export function lazyMath(
     // Why: The renderer draws as marked-katex-extension does, with the KaTeX of now.
     /** @purity non-pure */
     ext.renderer = (token) => {
-      if (current) return current.renderToString(token.text, { ...options, displayMode: token.displayMode }) + (block ? "\n" : "");
+      // Why: KaTeX writes a \gdef of the formula into the macros object, so each formula gets its own copy.
+      if (current) return current.renderToString(token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
       pending++;
       const tag = block ? "div" : "span";
       return `<${tag} class="${MATH_PENDING_CLASS}" data-tex="${escapeHtml(token.text)}">${escapeHtml(token.raw.trim())}</${tag}>${block ? "\n" : ""}`;

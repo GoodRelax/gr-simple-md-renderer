@@ -9,7 +9,11 @@
     "kind": 6
   },
   "e2e/codeEditor.e2e.js": {
-    "kind": 34
+    "kind": 34,
+    "summary-form": 1
+  },
+  "e2e/codeEditorTyping.e2e.js": {
+    "spec-text": 4
   },
   "e2e/crossUnit.e2e.js": {
     "kind": 13
@@ -24,7 +28,8 @@
     "kind": 7
   },
   "e2e/fastStartup.e2e.js": {
-    "kind": 20
+    "kind": 20,
+    "spec-text": 1
   },
   "e2e/fileDrop.e2e.js": {
     "kind": 6
@@ -40,6 +45,9 @@
   },
   "e2e/hiddenChars.e2e.js": {
     "kind": 7
+  },
+  "e2e/imageReload.e2e.js": {
+    "spec-text": 6
   },
   "e2e/index.e2e.js": {
     "kind": 18
@@ -69,10 +77,16 @@
     "kind": 2
   },
   "e2e/save.e2e.js": {
-    "kind": 7
+    "kind": 7,
+    "spec-text": 1,
+    "summary-form": 3
   },
   "e2e/search.e2e.js": {
     "kind": 6
+  },
+  "e2e/spelling.e2e.js": {
+    "spec-text": 13,
+    "summary-form": 6
   },
   "e2e/tableCell.e2e.js": {
     "kind": 11
@@ -84,10 +98,13 @@
     "kind": 4
   },
   "e2e/topBarButtons.e2e.js": {
-    "kind": 7
+    "kind": 7,
+    "spec-text": 1
   },
   "e2e/touchTopBar.e2e.js": {
-    "kind": 4
+    "kind": 4,
+    "spec-text": 1,
+    "summary-form": 2
   },
   "e2e/typingView.e2e.js": {
     "kind": 16
@@ -144,7 +161,8 @@
     "kind": 7
   },
   "src/__tests__/CodeEditController.test.ts": {
-    "kind": 28
+    "kind": 28,
+    "summary-form": 1
   },
   "src/__tests__/CodeEditHistory.test.ts": {
     "kind": 17
@@ -160,6 +178,10 @@
   },
   "src/__tests__/DiagramPanController.test.ts": {
     "kind": 4
+  },
+  "src/__tests__/DiskChangeNotice.test.ts": {
+    "spec-text": 1,
+    "summary-form": 2
   },
   "src/__tests__/DocumentIndex.test.ts": {
     "kind": 12
@@ -177,7 +199,8 @@
     "kind": 2
   },
   "src/__tests__/EditPalette.stateMachine.test.ts": {
-    "kind": 15
+    "kind": 15,
+    "spec-text": 1
   },
   "src/__tests__/EditPalette.test.ts": {
     "kind": 30
@@ -185,20 +208,30 @@
   "src/__tests__/ExternalImageGate.test.ts": {
     "kind": 3
   },
+  "src/__tests__/FileChangeCheck.test.ts": {
+    "summary-form": 2
+  },
   "src/__tests__/HelpLanguageSwitch.test.ts": {
     "kind": 17
   },
   "src/__tests__/InlineRuns.test.ts": {
     "kind": 17
   },
+  "src/__tests__/InvisibleCharOverlay.spell.test.ts": {
+    "summary-form": 4
+  },
   "src/__tests__/InvisibleCharOverlay.test.ts": {
     "kind": 9
+  },
+  "src/__tests__/LibraryLoader.dictionary.test.ts": {
+    "summary-form": 3
   },
   "src/__tests__/LibraryLoader.stateMachine.test.ts": {
     "kind": 27
   },
   "src/__tests__/LibraryLoader.test.ts": {
-    "kind": 24
+    "kind": 24,
+    "spec-text": 2
   },
   "src/__tests__/MarkdownBlockModel.duplicateDefs.test.ts": {
     "kind": 4
@@ -266,8 +299,15 @@
   "src/__tests__/RendererOrchestrator.test.ts": {
     "kind": 7
   },
+  "src/__tests__/RendererOrchestrator.viewStateMachine.test.ts": {
+    "summary-form": 1
+  },
+  "src/__tests__/SaveConflictDialog.test.ts": {
+    "summary-form": 1
+  },
   "src/__tests__/SaveDocument.test.ts": {
-    "kind": 1
+    "kind": 1,
+    "summary-form": 2
   },
   "src/__tests__/SaveTrace.test.ts": {
     "kind": 3
@@ -281,6 +321,9 @@
   "src/__tests__/SourceFileRenderer.test.ts": {
     "kind": 12
   },
+  "src/__tests__/SpellPanel.test.ts": {
+    "summary-form": 10
+  },
   "src/__tests__/TableCellEditor.test.ts": {
     "kind": 36
   },
@@ -291,7 +334,8 @@
     "kind": 3
   },
   "src/__tests__/UIController.codeEditor.test.ts": {
-    "kind": 7
+    "kind": 7,
+    "summary-form": 4
   },
   "src/__tests__/UIController.crossUnit.test.ts": {
     "kind": 20
@@ -323,6 +367,9 @@
   "src/__tests__/UIController.hiddenChars.test.ts": {
     "kind": 12
   },
+  "src/__tests__/UIController.imageReload.test.ts": {
+    "spec-text": 2
+  },
   "src/__tests__/UIController.index.test.ts": {
     "kind": 2
   },
@@ -342,13 +389,19 @@
     "kind": 14
   },
   "src/__tests__/UIController.save.test.ts": {
-    "kind": 12
+    "kind": 12,
+    "spec-text": 1
   },
   "src/__tests__/UIController.saveButton.test.ts": {
     "kind": 8
   },
+  "src/__tests__/UIController.saveConflict.test.ts": {
+    "spec-text": 1,
+    "summary-form": 3
+  },
   "src/__tests__/UIController.search.test.ts": {
-    "kind": 3
+    "kind": 3,
+    "summary-form": 4
   },
   "src/__tests__/UIController.setupFileDrop.test.ts": {
     "kind": 11
@@ -371,8 +424,18 @@
   "src/__tests__/config.test.ts": {
     "kind": 5
   },
+  "src/__tests__/consoleLeak.test.ts": {
+    "summary-form": 1
+  },
   "src/__tests__/cspPlugin.test.ts": {
     "kind": 1
+  },
+  "src/__tests__/e2ePerf.test.ts": {
+    "spec-text": 6
+  },
+  "src/__tests__/errorNameForLog.test.ts": {
+    "spec-text": 1,
+    "summary-form": 1
   },
   "src/__tests__/fastStartup.build.test.ts": {
     "kind": 6
@@ -402,7 +465,8 @@
     "kind": 2
   },
   "src/__tests__/helpers/fakeFs.ts": {
-    "kind": 7
+    "kind": 7,
+    "summary-form": 2
   },
   "src/__tests__/helpers/paletteLayout.ts": {
     "kind": 6
@@ -464,6 +528,17 @@
   "src/__tests__/security.textColor.test.ts": {
     "kind": 1
   },
+  "src/__tests__/spellCheck.test.ts": {
+    "spec-text": 1,
+    "summary-form": 1
+  },
+  "src/__tests__/spellPack.test.ts": {
+    "summary-form": 1
+  },
+  "src/__tests__/spellWords.test.ts": {
+    "spec-text": 4,
+    "summary-form": 4
+  },
   "src/__tests__/splitMarkdownWrapper.test.ts": {
     "kind": 3
   },
@@ -471,7 +546,8 @@
     "kind": 1
   },
   "src/__tests__/staticChecks.test.ts": {
-    "kind": 41
+    "kind": 41,
+    "spec-text": 1
   },
   "src/__tests__/textEncoding.test.ts": {
     "kind": 18

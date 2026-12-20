@@ -77,7 +77,7 @@ export default class CodeDocument {
   }
 
   /**
-   * Summary: a document read from a file: the decoded text is kept with LF line endings, and for "keep" its lines and endings are recorded (applyLineEndings).
+   * Summary: The method shall make a document from a file read: the decoded text with LF line endings, and for "keep" its lines and endings (applyLineEndings).
    * Spec: INV-89, INV-111.
    * @purity pure
    * @param v.text - decoded with the chosen encoding, any line endings
@@ -130,7 +130,7 @@ export default class CodeDocument {
   }
 
   /**
-   * Summary: the file read again (Reload): the encoding and the line ending mode stay; the text, the saved text, the time, the size, the baseline bytes and (for "keep") the original lines come from the file.
+   * Summary: The method shall take the text, the saved text, the time, the size, the baseline bytes and (for "keep") the original lines from the file read again (Reload), and keep the encoding and the line ending mode.
    * Spec: INV-89 (6), INV-111.
    * @purity pure
    * @param text - decoded with this.encoding, any line endings
@@ -158,7 +158,7 @@ export default class CodeDocument {
   }
 
   /**
-   * Summary: the document after a successful write of savedText; the text typed meanwhile stays (it is unsaved then).
+   * Summary: The method shall return the document after a successful write of savedText, while the text typed meanwhile stays (it is unsaved then).
    * Why: written in another encoding (UTF-8 chosen, NE-24), the document is UTF-8 from now on, without a BOM, and Save no longer asks; for "keep" the original lines become the written ones; the bytes written are the baseline of the next check (INV-111 (6)).
    * Spec: INV-90, INV-111.
    * @purity pure
@@ -195,7 +195,7 @@ export default class CodeDocument {
 
   /**
    * Spec: INV-90.
-   * Why: The BOM is kept when the text is written in the document's own encoding; UTF-8 chosen for another encoding is written without one.
+   * Summary: The method shall keep the BOM when the text is written in the document's own encoding, and write UTF-8 chosen for another encoding without one.
    * Summary: When unencodableLines (1-based) is not empty, the method shall return empty bytes, so nothing is saved.
    * @purity semi-pure-immutable
    * @param text - LF text

@@ -1,6 +1,5 @@
 // Spec: INV-74 (2).
-// Why: The owner ruled (D10, U4) that a small floating element goes right under the line, or above it when there is
-// no room under it, and always inside the viewport by a margin, also when the line itself is out of view.
+// Why: Owner ruling D10 and coordinator ruling U4 decided this place.
 
 /**
  * @purity pure

@@ -30,7 +30,7 @@ const MIN = "minimized";
 const STATES = [HIDDEN, EXPANDED, MERMAID, FORMAT, TABLE_OPEN, MIN];
 const MENUS = [MERMAID, FORMAT, TABLE_OPEN];
 
-/** Summary: The next state and the calls on the host. */
+/** Summary: The type shall hold the next state and the calls on the host. */
 type ExpectedCell = [to: string, effects: string[]];
 
 const menuRow = (to: string, extra: string[] = []) => Object.fromEntries(MENUS.map((m): [menu: string, cell: ExpectedCell] => [m, [to, extra]]));

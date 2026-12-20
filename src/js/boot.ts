@@ -1,14 +1,8 @@
 // Spec: INV-81 (4), INV-104.
 // Why: The build makes an IIFE of src/js/bootScript.ts and puts it right after the markup as a classic
 // script, so it runs while the rest of the file is still arriving.
-// Summary: The script defines the one global the core and the on-demand libraries share, window.__grsmdBoot, with
-// arrive(name, data) (the script after a library's data block; data is that block, kept by reference),
-// provide(name, lib) (a library's own script), shared (what the core lends the libraries, DOMPurify for
-// mermaid) and takeEarlyInput() (the core takes the last drop or paste made before it ran).
-// Why: Until the core takes over, a drop never makes the browser open the file (leaving the page), and the
-// last file dropped or text pasted is kept in memory only, for the core to use as if it came now.
-// Why: A launch block (the file a PowerShell launcher put in a copy of the page) is taken at once as the
-// first such drop and removed from the page; the rules are the core's own (earlyInput.ts).
+// Summary: The core and the on-demand libraries shall share one global, window.__grsmdBoot, where the script after a data block calls arrive(name, data), a library's own script calls provide(name, lib), and the core calls takeEarlyInput().
+// Summary: Until the core takes over, the receiver shall keep the browser from opening a dropped file (which would leave the page), and keep the last file dropped or text pasted in memory only, for the core to use as if it came now.
 
 import {
   FILE_SYSTEM_HANDLE_SUPPORTED,
@@ -22,7 +16,10 @@ import {
 import { DATA_ID_PREFIX } from "./libraryNames.ts";
 import type { Library } from "./libraryNames.ts";
 
-/** Spec: INV-81 (4). The last drop or paste made before the core ran. */
+/**
+ * Spec: INV-81 (4).
+ * Summary: The value shall hold the last drop or paste made before the core ran.
+ */
 export type EarlyInput = {
   kind: "drop";
   file: File;
@@ -30,15 +27,15 @@ export type EarlyInput = {
   launchPath?: string | null;
 } | { kind: "paste"; text: string };
 
-/** Spec: INV-81 (4). The global window.__grsmdBoot. */
+/** Spec: INV-81 (4). */
 export interface GrsmdBoot {
-  /** Summary: the libraries whose data block is all in */
+  /** Summary: The field shall hold the libraries whose data block is all in. */
   arrived: Set<string>;
-  /** Summary: name to its data block */
+  /** Summary: The field shall map a name to its data block. */
   data: Map<string, Element>;
-  /** Summary: name to the library its script handed over */
+  /** Summary: The field shall map a name to the library its script handed over. */
   provided: Map<string, Library>;
-  /** Summary: what the core lends the libraries */
+  /** Summary: The field shall hold what the core lends the libraries (DOMPurify for mermaid). */
   shared: Record<string, unknown>;
   onArrive: ((name: string) => void) | null;
   early: EarlyInput | null;

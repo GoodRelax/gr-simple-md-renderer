@@ -51,7 +51,6 @@ interface CodeEditing {
  * Why: The state is not stored: it is "editing" while the CodeEditor is active (its DOM is in the preview), else "viewing".
  */
 export const codeEditModeStateMachine = Object.freeze({
-  // Summary: [Edit] / e (toggleEdit).
   editToggled: mode(
     choice(cell(EDITING, ["dropViewFolds", "startEditor", "showCodePalette"], "canEdit")),
     cell(VIEWING, ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]),
@@ -59,7 +58,7 @@ export const codeEditModeStateMachine = Object.freeze({
   // Spec: INV-21.
   // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
   reloadStarted: mode(null, cell(VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"])),
-  // Summary: Opened, close, the commit of a Reload: a new document (or none).
+  // Summary: The event shall come when a document is opened or closed, or a Reload commits: there is a new document, or none.
   documentReplaced: mode(
     cell(VIEWING, ["replaceDocument"]),
     cell(VIEWING, ["stopEditor", "hideCodePalette", "replaceDocument"]),
@@ -78,30 +77,10 @@ function isMarkdownName(name: string): boolean {
 }
 
 /**
- * Summary: the code document while the code view is shown (UI layer): reading a file with the open dialog, Reload in its encoding, Save and Save as with the encoding question, the stop on characters the encoding cannot write, the write through MarkdownFileAccess (permission, content check, save dialog, download) and the reopen of a file saved as .md in the Markdown view.
- * Spec: SC-27, INV-89, INV-90, INV-33, INV-39, INV-111.
- *
- * Spec: INV-85, INV-88 (edit mode): [Edit] / e makes the whole file one
- * CodeEditor; its Undo history lives as long as the document (kept across
- * edit modes, new on open and Reload). The document follows the editor's
- * text at every change, so Save writes it and the unsaved mark follows it.
- *
- * Spec: INV-92 (JSON fold): in the view the shown text only (not unsaved), in
- * the editor the text itself, as one undo step.
- *
- * Spec: INV-108, INV-111 (CodeEditHost, the port it calls back, UIController):
- *   toast(message), offerDownload({fileName, start()}) (the toast
- *   with [Download] when the save dialog ended with AbortError, INV-108),
- *   confirmOverwrite({reason, baselineTime, diskTime}) -> Promise<boolean>
- *   (the save conflict modal, INV-111),
- *   codeFileSaved(file, fileHandle, languageChanged) (the file info follows
- *   the written file; languageChanged: Save as gave a name of another language),
- *   reopenAsMarkdown(file, fileHandle) -> Promise (NE-19),
- *   codeEditModeChanged(isEditing) (the palette, Search and the Index follow),
- *   showCodeText(text, isEdited) (the view shows this text; isEdited: the
- *   file info's line count follows it), codeTextChanged() (the unsaved
- *   mark), codeTextSettled() (typing stopped or a fold: Search and the
- *   Index follow).
+ * Spec: SC-27, INV-33, INV-39, INV-85, INV-88, INV-89, INV-90, INV-92, INV-108, INV-111.
+ * Summary: The class shall hold the code document while the code view is shown (UI layer), and run its opening, Reload, Save and Save as with their questions, the edit mode, the JSON fold and the reopen of a file saved as .md in the Markdown view.
+ * Why: The document follows the editor's text at every change, so Save writes it and the unsaved mark follows it.
+ * Summary: In the port CodeEditHost (UIController), languageChanged shall tell that Save as gave a name of another language, isEdited that the file info's line count follows the text, and codeTextSettled that typing stopped or a fold ran, so that Search and the Index follow.
  */
 export default class CodeEditController {
   declare _fileAccess: MarkdownFileAccess;
@@ -138,23 +117,23 @@ export default class CodeEditController {
     editing: CodeEditing = {},
   ) {
     this._fileAccess = fileAccess;
-    this._changeCheck = new FileChangeCheck(fileAccess); // Spec: INV-111 (9): the content check before a write in place
+    this._changeCheck = new FileChangeCheck(fileAccess); // Spec: INV-111 (9).
     this._dialog = dialog;
     this._host = host;
     this._createEditor = editing.createEditor ?? null;
     this._highlight = editing.highlight ?? (() => null);
-    this._document = null; // Summary: The CodeDocument.
-    this._dirty = null; // Summary: Unsaved: true / false, or null until compared (isDirty).
-    this._openedExtension = ""; // Summary: The extension of the file opened, e.g. ".txt" (NE-8).
-    this._viewUnit = null; // Summary: The indent unit of an unfold in the view, inferred once a document (L24).
-    this._fileHandle = null; // Summary: The file to write in place, or null.
-    this._fullPath = null; // Summary: The file's full path from the launcher, or null (INV-105).
+    this._document = null;
+    this._dirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
+    this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
+    this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24).
+    this._fileHandle = null; // Summary: The field shall hold the file to write in place, or null.
+    this._fullPath = null; // Summary: The field shall hold the file's full path from the launcher, or null (INV-105).
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
     this._saving = false; // Spec: INV-54.
-    this._editor = null; // Summary: The CodeEditor, made at the first edit.
-    this._displayText = null; // Spec: INV-92.
-    this._toldSlow = false; // Summary: The large file toast (NE-32) was shown for this document.
-    this._toldPlain = false; // Spec: INV-86 (2). Summary: the toast that colors are off was shown for this document.
+    this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
+    this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
+    this._toldSlow = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
+    this._toldPlain = false; // Summary: The field shall be true once the toast that colors are off (INV-86 (2)) was shown for this document.
     this._history = new CodeEditHistory({
       limit: CONFIG.edit.undoMaxSteps,
       pauseMs: CONFIG.codeEdit.undoPauseMs,
@@ -195,7 +174,7 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-21.
-   * Why: Asked for the mark while typing (once a key), a text not compared yet counts as unsaved; it is compared when typing stops or when asked otherwise.
+   * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
    * @purity semi-pure-mutable
    * @param isTyping - asked for the mark while typing
    */
@@ -291,7 +270,7 @@ export default class CodeEditController {
   }
 
   /**
-   * Why: A Reload that could not read the file after stopEditing leaves the view to show the document's text again.
+   * Why: stopEditing leaves the view empty, so a Reload that fails after it calls this to show the document's text again.
    * @purity non-pure
    */
   showDocumentText() {
@@ -348,7 +327,7 @@ export default class CodeEditController {
       case "stopEditor":
         run.text = (this._editor as Editor).stop();
         break;
-      case "keepEditedText": // Why: The document keeps the edited text; unsaved stays as it is.
+      case "keepEditedText": // Summary: The document shall keep the edited text, and unsaved stays as it is.
         this.updateText(run.text);
         break;
       case "drawView":
@@ -401,7 +380,6 @@ export default class CodeEditController {
   /**
    * Spec: INV-92.
    * Summary: The method shall fold or unfold one level of a JSON file (NE-21, NE-22): in the editor its text as one undo step, in the view the text shown only.
-   * Why: Not JSON, not readable as JSON, or nothing to do gives a toast and changes nothing.
    * @purity non-pure
    */
   fold(direction: "fold" | "unfold") {
@@ -463,7 +441,7 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-86 (2).
-   * Summary: the first time the editor shows the document with no colors (at the start of edit mode or at a pause), one toast a document.
+   * Summary: When the editor first shows the document with no colors (at the start of edit mode or at a pause), the method shall show one toast for the document.
    * Why: the owner read the white text after a fold as a lost color (JGQA B1 = a); the toast tells the cause, the length.
    * @purity non-pure
    */
@@ -476,9 +454,8 @@ export default class CodeEditController {
   // Section: opening (INV-89)
 
   /**
-   * Spec: INV-18.
-   * Why: The owner ruled so (NE-15, NE-25).
-   * Summary: The method shall read a dropped file: decode it, and ask with the open dialog when it is not valid UTF-8 or mixes line endings.
+   * Spec: INV-18, INV-89.
+   * Summary: The method shall read a dropped file: decode it, and ask with the open dialog when it is not valid UTF-8 or mixes line endings (NE-15, NE-25).
    * Why: A decoded text that holds U+0000 is refused before the dialog asks anything (owner ruling AQ11), and so is the text of an encoding chosen in the dialog.
    * Why: The method changes nothing, because the caller opens the result (opened) after its own questions.
    * @purity non-pure
@@ -548,7 +525,7 @@ export default class CodeEditController {
   }
 
   /**
-   * Summary: readText shall decode (for SourceFileRenderer.reload), and commit shall make the read document the current one once the view has shown it, with no change when the reload went stale.
+   * Summary: readText shall decode the file (for SourceFileRenderer.reload), and commit makes the read document the current one once the view has shown it, with no change when the reload went stale.
    * Why: isCurrent tells that no other document came since, so the caller asks its questions only then.
    * @purity non-pure
    */
@@ -629,11 +606,11 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-33, INV-108.
-   * Why: The owner ruled so (NE-24, NE-30, NE-31).
-   * Why: Characters the chosen encoding cannot write are found before any of them: the save asks whether to write in UTF-8 instead (its button press starts them), else nothing is written.
-   * Summary: A .md name shall be written in UTF-8, known after the save dialog for Save as.
-   * Why: Save's answer to the encoding question is remembered only once the file is written in it, or its download started (L20), so a save stopped or canceled asks again.
-   * Why: A save dialog that ends with AbortError offers the encoded bytes as a download, and that download remembers nothing.
+   * Summary: The method shall run synchronously up to the start of the permission request, the save dialog or the download, unless it asks about characters the chosen encoding cannot write.
+   * Summary: When the encoding cannot write some characters, the method shall ask whether to write in UTF-8 instead (the press of that button then starts the request, the dialog or the download), and write nothing otherwise (NE-31).
+   * Summary: A .md name shall be written in UTF-8, known after the save dialog for Save as (NE-30).
+   * Why: Save's answer to the encoding question is remembered only once the file is written in it, or its download started (NE-24, L20), so a save stopped or canceled asks again.
+   * Summary: When the save dialog ends with AbortError, the method shall offer the encoded bytes as a download, which remembers nothing.
    * @purity non-pure
    * @param w.generation - of the document the save started from
    * @param w.remember - Save asked: the answer to remember
@@ -783,7 +760,7 @@ export default class CodeEditController {
   }
 
   /**
-   * Summary: Save in place: the permission, then the content check that asks with the save conflict modal when the file changed since it was read or saved; errors pass through (NotFoundError gives the toast saveNotFound in the caller, INV-25).
+   * Summary: The method shall ask for the permission, then check the content and ask with the save conflict modal when the file changed since it was read or saved, and let errors pass through (NotFoundError gives the toast saveNotFound in the caller).
    * Spec: INV-90 (4), INV-111 (9).
    * @purity non-pure
    * @param permission - started in the press
@@ -804,7 +781,7 @@ export default class CodeEditController {
   }
 
   /**
-   * Summary: what the check on the return to the tab reads: the file handle and the baseline bytes of the code document, or null.
+   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the code document, or null.
    * Why: a save in progress and a document without a handle or baseline bytes are not checked.
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
@@ -816,7 +793,7 @@ export default class CodeEditController {
   }
 
   /**
-   * Why: NE-8: the file's own extension keeps the name's extension, and "all files" stays offered so it can be changed.
+   * Why: The save dialog keeps the extension of its file type on the name, so the type is the file's own extension, and "all files" stays offered so that the user can change it (NE-8).
    * @purity semi-pure-immutable
    */
   _pickerTypes(name: string): SavePickerType[] {

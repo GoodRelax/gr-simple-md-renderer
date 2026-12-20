@@ -121,7 +121,7 @@ function guardOf(text: string): string {
   return text.split(AND).join("&&");
 }
 
-/** Summary: One alternative of a cell of a transition table. */
+/** Summary: The type shall hold one alternative of a cell of a transition table. */
 export interface TransitionAlternative {
   guard: string | null;
   target: string | null;
@@ -132,13 +132,13 @@ export interface TransitionAlternative {
   elseIgnored: boolean;
 }
 
-/** Summary: A transition table as written: its states, and per trigger the alternatives of each state. */
+/** Summary: The type shall hold a transition table as written: its states, and per trigger the alternatives of each state. */
 export interface TransitionTable {
   states: string[];
   rows: { trigger: string; note: string | null; cells: TransitionAlternative[][] }[];
 }
 
-/** Summary: The content of a transition table, by trigger and state. */
+/** Summary: The type shall hold the content of a transition table, by trigger and state. */
 export interface TransitionContent {
   states: string[];
   triggers: { trigger: string; note: string | null }[];

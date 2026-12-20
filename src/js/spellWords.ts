@@ -1,41 +1,34 @@
 import type { Token, Tokens } from "marked";
 
-// Summary: the words of a Markdown text that the spelling checker looks at, and where they are.
-// Spec: INV-113 (2), 5.22.1. The text is split into tokens by the core's marked
-// (with the math tokenizer); only the text of prose tokens is read. The top-level
-// tokens' raw texts follow one another, so each block's offset is exact. Inside
-// a block, the prose and the skipped tokens are found again in the block's
-// source in their order (line by line where a container took prefixes off), so
-// every word's offset points at the source text itself. Pure module: no import,
-// no global state.
+// Summary: The module shall find the words of a Markdown text that the spelling checker looks at, and where they are.
+// Spec: INV-113 (2), 5.22.1.
+// Why: A marked token has no offset, so the prose and the skipped tokens of a block are looked for
+// in the block's source in their order, and every word's offset points at the source text itself.
 
-/** Spec: INV-113 (2). Tokens whose text is never read (and whose children are not either). */
+/** Spec: INV-113 (2). */
 const SKIPPED_TYPES = new Set([
   "code", "codespan", "html", "blockKatex", "inlineKatex", "image", "def", "hr", "space", "br", "escape", "checkbox",
 ]);
 
-/** Spec: INV-113 (2). A run of ASCII printable characters (and the typographic apostrophe): the "chunk". */
+/** Spec: INV-113 (2). */
 const CHUNK = /[!-~\u2019]+/g;
 
-/** Spec: INV-113 (2). A chunk with one of these is an identifier, a path, an address or a URL. */
+/** Spec: INV-113 (2). */
 const SKIPPED_CHUNK = /[0-9_/\\@]|:\/\/|[A-Za-z]\.[A-Za-z]/;
 
 /**
- * Spec: INV-113 (2). A run of ASCII letters and apostrophes; wordsOfRun() takes the words out of it.
- * Why: One plain run, not a nested quantifier, so there is no backtracking (AT-STA-18, AT-STA-19).
+ * Spec: INV-113 (2).
+ * Why: One plain run, which wordsOfRun() splits into words, not a nested quantifier, so there is no backtracking (AT-STA-18, AT-STA-19).
  */
 const LETTER_RUN = /[A-Za-z'\u2019]+/g;
 
-/**
- * Summary: whether a character is an apostrophe (U+0027 or U+2019).
- * @purity pure
- */
+/** @purity pure */
 function isApostrophe(c: string | undefined): boolean {
   return c === "'" || c === "\u2019";
 }
 
 /**
- * Summary: the words of a run of letters and apostrophes: letters, with an apostrophe only between two letters.
+ * Summary: The function shall return the words of a run of letters and apostrophes: letters, with an apostrophe only between two letters.
  * @purity pure
  * @returns each word and its index in the run
  */
@@ -54,8 +47,7 @@ function wordsOfRun(run: string): Array<{ word: string; index: number }> {
 }
 
 /**
- * Summary: whether a character is part of a Latin letter outside ASCII: U+00C0 to U+024F (not the signs U+00D7 and
- * U+00F7), a combining mark U+0300 to U+036F, or U+1E00 to U+1EFF.
+ * Summary: The function shall tell whether a character is part of a Latin letter outside ASCII: U+00C0 to U+024F (not the signs U+00D7 and U+00F7), a combining mark U+0300 to U+036F, or U+1E00 to U+1EFF.
  * Why: a chunk against one is a piece of a word such as "M\u00fcller"; checked alone, "ller" would be a suspect word.
  * @purity pure
  */
@@ -77,7 +69,7 @@ const PARTING_ENTITY =
   /^&(?:nbsp|ensp|emsp|thinsp|quot|ldquo|rdquo|lsquo|ndash|mdash|hellip|#0*(?:32|34|160|8194|8195|8201|8211|8212|8216|8220|8221|8230)|#x0*(?:20|22|a0|2002|2003|2009|2013|2014|2018|201c|201d|2026));$/i;
 
 /**
- * Summary: whether a word is one the checker looks at (not 3 letters or fewer, all capitals, or capitals inside).
+ * Spec: INV-113 (2).
  * @purity pure
  */
 export function isCheckedWord(word: string): boolean {
@@ -87,12 +79,13 @@ export function isCheckedWord(word: string): boolean {
 }
 
 /**
- * Summary: the checked words of a piece of prose text, at their offsets in it.
+ * Summary: The function shall add the checked words of a piece of prose text to out, at their places in the whole text.
  * @purity pure
  * @param offset - where text starts
  */
 function wordsOfProse(text: string, offset: number, out: Array<{ word: string; start: number; length: number }>) {
-  // Spec: INV-113 (2). A chunk that touches a joining entity (M&uuml;ller) is a piece of a word, as one against a letter.
+  // Spec: INV-113 (2).
+  // Why: A chunk that touches a joining entity (M&uuml;ller) is a piece of a word, as one against a letter, so it is skipped.
   const joins = new Set();
   /** @purity semi-pure-mutable */
   const blanked = text.replace(ENTITY, (entity, at) => {
@@ -114,7 +107,7 @@ function wordsOfProse(text: string, offset: number, out: Array<{ word: string; s
 }
 
 /**
- * Summary: the prose and skipped pieces of a token, in the order of the source.
+ * Summary: The function shall add the prose and skipped pieces of a token to out, in the order of the source.
  * @purity pure
  * @param token - a marked token
  */
@@ -153,13 +146,13 @@ function piecesOf(token: Tokens.Generic, out: Array<{ prose: boolean; raw: strin
 }
 
 /**
- * Spec: INV-113 (2). How far past a cursor a piece is looked for first: the gap before a piece holds only what the
- * lexer took off (markers, prefixes, a table's delimiter row), short next to this.
+ * Summary: The constant shall hold how many characters past the cursor a piece is looked for first, besides twice its own length.
+ * Why: The gap before a piece holds only what the lexer took off (markers, prefixes, a table's delimiter row), which is short next to this.
  */
 const NEAR = 1024;
 
 /**
- * Summary: where a text is next in the source from a cursor, and as what text: first near the cursor, then anywhere.
+ * Summary: The function shall return where a text is next in the source from a cursor, and as what text, first near the cursor, then anywhere.
  * Why: a piece is almost always right after the cursor; the near look keeps a long block from being read again and
  * again. A table cell's text has "\|" made "|" by the lexer: near the cursor it is looked for as written too.
  * @purity pure
@@ -181,9 +174,8 @@ function findNear(source: string, text: string, from: number, isNearOnly = false
 }
 
 /**
- * Summary: find a piece again in the source from a cursor, as a list of located parts.
- * Spec: INV-113 (2). A piece that is not in the source as one string (a container
- * took prefixes off its lines) is found line by line; a line not found is left out.
+ * Spec: INV-113 (2).
+ * Summary: The function shall find a piece again in the source from the cursor, and one that is not there as one string (a container took prefixes off its lines) line by line, with a line not found left out.
  * Why: a piece of several lines is looked for whole only near the cursor: in a list item or a quote its lines lost
  * their prefixes, and a whole look to the end of the block for each item made the time grow with the square.
  * @purity pure
@@ -206,7 +198,7 @@ function locate(source: string, raw: string, cursor: number): { parts: Array<{ a
 }
 
 /**
- * Summary: the words of one top-level block, at their offsets in the whole text.
+ * Summary: The function shall add the words of one top-level block to out, at their offsets in the whole text.
  * @purity pure
  * @param token - a top-level marked token
  * @param source - the block's own text
@@ -230,7 +222,7 @@ function wordsOfBlock(
 }
 
 /**
- * Summary: the words to check in a Markdown text, in order, with their places.
+ * Summary: The function shall return the words to check in a Markdown text, in order, with their places.
  * @purity pure
  * @param text - the body (LF line ends) or a block editor's text
  * @param lex - the core's marked lexer with the math tokenizer (block and inline tokens)

@@ -4,7 +4,7 @@ import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
 // INV-70: marks behind the block editor for characters that look like a
 // space or nothing, and for the line break marks (two spaces at a line end).
 
-/** Summary: What the fake ResizeObservers of these tests keep. */
+/** Summary: The type shall hold what the fake ResizeObservers of these tests keep. */
 type FakeObserver = { cb: (entries: ResizeObserverEntry[]) => void; targets?: Element[]; disconnected?: boolean };
 
 const MARKED = ["\u00a0", "\u2007", "\u202f", "\u200b", "\u200c", "\u2060", "\ufeff", "\u00ad"];

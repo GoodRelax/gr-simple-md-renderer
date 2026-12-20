@@ -1,14 +1,14 @@
-// Summary: Elements that take the focus by Tab are listed, but those under [hidden] (the help's other language) are left out when the list is made.
+// Summary: The selector shall match the elements that take the focus by Tab, and the list leaves out those under [hidden] (the help's other language) when it is made.
 // Why: The summary of a <details> (the help's folded Licenses) opens and closes it, so it is listed as a focus target.
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), details > summary, [tabindex]:not([tabindex="-1"])';
 
 // Spec: 5.11.
-// Summary: The map holds the element to give the focus back to when a modal closes.
+// Summary: The map shall hold the element to give the focus back to when a modal closes.
 const returnFocus: WeakMap<HTMLElement, HTMLElement> = new WeakMap();
 
 // Spec: INV-89.
-// Summary: A modal calls its listener when it closes, however it closes (a button, Esc, a click outside), and the code file dialogs answer "canceled" then.
+// Summary: When a modal closes, however it closes (a button, Esc, a click outside), it shall call its listener, and the code file dialogs answer "canceled" then.
 const hideListeners: WeakMap<HTMLElement, () => void> = new WeakMap();
 
 // Why: Only the top of the open modals (the last one) takes the keys, so Esc closes More details and leaves the help under it open.
@@ -83,7 +83,7 @@ export default class ModalController {
 
   /**
    * Why: If the focus was inside the modal (or nowhere), it goes back to the opener, so it is never left in a hidden modal.
-   * Summary: A modal that was open calls its onHide (setupModal) last.
+   * Summary: The method shall call the onHide (setupModal) of a modal that was open last.
    * @purity non-pure
    */
   static hide(modal: HTMLElement) {

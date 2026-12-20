@@ -16,7 +16,7 @@ function fakeEnv() {
 
 const stamp = (size: number, lastModified: number) => ({ size, lastModified });
 
-/** Summary: What the fake check answers; the document whose file it looks at (a fake handle). */
+/** Summary: The type shall hold what the fake check answers and the document whose file it looks at (a fake handle). */
 type Seen = Pick<InspectResult, "state" | "diskTime" | "stamp">;
 type Target = { fileHandle: { name: string }; baselineBytes: Uint8Array };
 
