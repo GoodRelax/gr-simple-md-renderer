@@ -109,8 +109,9 @@ export default class ColorStandOff {
     let placePx: number | null = null;
     if (this._isDivAsTextarea) {
       const start = this._addSample("div");
-      start.textContent = `${before}0`; // Why: WebKit tells the place of a character inside the text truly, and that of the text's end not.
-      input.value = start.textContent;
+      const measured = `${before}0`; // Why: WebKit tells the place of a character inside the text truly, and that of the text's end not.
+      start.textContent = measured;
+      input.value = measured;
       this._isDivAsTextarea = Math.abs(start.offsetWidth - input.scrollWidth) <= WIDTH_ROUNDING_PX;
       const box = start.getBoundingClientRect();
       if (this._isDivAsTextarea) placePx = ((charLeftPx(start.firstChild as Text, before.length) - box.left) * start.offsetWidth) / box.width;
