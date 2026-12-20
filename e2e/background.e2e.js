@@ -46,6 +46,27 @@ async function watchFrames(page) {
 /** Summary: The function shall wait until highlight.js has run in the page. */
 const libraryRan = (page) => page.waitForFunction(() => performance.getEntriesByName("grsmd-ran-hljs").length > 0);
 
+/**
+ * Summary: The function shall wait until the check holds, asked by the page itself.
+ * Why: In Firefox, expect() on a page of thousands of elements can stop the page for 1 to 2 s at a time, and it needed up to 3.2 s to see colors that were there after 0.3 s (measured 2026-12-21); every wait on a large file here goes this way.
+ */
+const pageHas = (page, check, arg, timeout = 5000) => page.waitForFunction(check, arg, { timeout });
+const viewHasText = (page, text) => pageHas(page, (text) => document.querySelector("#codeViewBody")?.textContent.includes(text), text);
+const hasColors = (page, inside = "#codeViewBody", first = "") =>
+  pageHas(
+    page,
+    ({ inside, first }) => {
+      const keyword = document.querySelector(`${inside} .hljs-keyword`);
+      return keyword?.getClientRects().length > 0 && (first === "" || keyword.textContent === first);
+    },
+    { inside, first },
+  );
+const toastsAre = (page, texts, timeout) =>
+  pageHas(page, (texts) => [...document.querySelectorAll(".toast")].map((toast) => toast.textContent).join("\n") === texts, texts.join("\n"), timeout);
+const countIs = (page, text) => pageHas(page, (text) => document.querySelector("#searchCount").textContent === text, text);
+const editorIsOpen = (page) => pageHas(page, () => document.activeElement.matches("textarea.code-edit-input"));
+const countOf = (page, selector) => page.evaluate((selector) => document.querySelectorAll(selector).length, selector);
+
 /** Summary: The function shall return the text of the current match's mark when it is on the screen, else null. */
 const markedText = (page) =>
   page.evaluate(() => {
@@ -62,33 +83,32 @@ test.beforeEach(async ({ page }) => {
 test("INV-127 (1)(2), FS-35: a .cs of 400,000 characters of prose shows its text soon, the buttons work, and after 10 s at most a toast says it stays without colors", async ({ page }) => {
   const workers = watchWorkers(page);
   await dropFile(page, { name: "prose.cs", text: SLOW_CS });
-  await expect(view(page)).toContainText("the quick brown fox", { timeout: 5000 });
+  await viewHasText(page, "the quick brown fox");
   expect(workers.running.size).toBe(1);
   await page.locator("#renderLight").click();
-  await expect(page.locator("body")).not.toHaveClass(/\bdark\b/, { timeout: 2000 });
-  await expect(toasts(page)).toHaveText("Colors are off: coloring this file takes too long.", { timeout: 20000 });
-  await expect(view(page).locator("[class^='hljs-']")).toHaveCount(0);
-  await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
+  await pageHas(page, () => !document.body.classList.contains("dark"), null, 2000);
+  await toastsAre(page, ["Colors are off: coloring this file takes too long."], 20000);
+  expect(await countOf(page, "#codeViewBody [class^='hljs-'], body.dark")).toBe(0);
   await expect.poll(() => workers.running.size).toBe(0);
 });
 
 test("INV-127 (1), FS-35: ordinary code of 200,000 characters gets its colors, the same as highlight.js gives in the page", async ({ page }) => {
   await dropFile(page, { name: "sum.js", text: ORDINARY_JS });
-  await expect(view(page).locator(".hljs-keyword").first()).toBeVisible();
-  await expect(view(page).locator(".code-line")).toHaveCount(ORDINARY_JS.split("\n").length);
+  await hasColors(page);
+  expect(await countOf(page, "#codeViewBody .code-line")).toBe(ORDINARY_JS.split("\n").length);
   const [shown, direct] = await page.evaluate((line) => {
     const row = document.querySelectorAll("#codeViewBody .code-line")[1];
     return [row.innerHTML, window.__grsmdBoot.provided.get("hljs").highlight(line, { language: "javascript" }).value];
   }, "  return a + b; // the sum");
   expect(shown).toBe(direct);
-  await expect(toasts(page)).toHaveCount(0);
+  expect(await countOf(page, ".toast")).toBe(0);
 });
 
 test("INV-127 (3): another file, Clear, a Markdown file and [Edit] each end the worker, and no late color or toast comes", async ({ page }) => {
   const workers = watchWorkers(page);
   const open = async () => {
     await dropFile(page, { name: "prose.cs", text: SLOW_CS });
-    await expect(view(page)).toContainText("the quick brown fox");
+    await viewHasText(page, "the quick brown fox");
     await expect.poll(() => workers.running.size).toBe(1);
   };
   await open();
@@ -105,21 +125,20 @@ test("INV-127 (3): another file, Clear, a Markdown file and [Edit] each end the 
   await expect.poll(() => workers.running.size).toBe(0);
   await open();
   await page.locator("#editBtn").click();
-  await expect(page.locator("#codeEditBody")).toBeVisible();
+  await editorIsOpen(page);
   await expect.poll(() => workers.running.size).toBe(0);
-  await expect(toasts(page).filter({ hasText: "takes too long" })).toHaveCount(0);
+  expect((await page.evaluate(() => document.querySelector("#toastContainer").textContent)).includes("takes too long")).toBe(false);
 });
 
 test("INV-127 (4): the editor of a code file of 30,000 characters starts with its colors and keeps them after a key", async ({ page }) => {
   await dropFile(page, { name: "sum.js", text: ORDINARY_JS.slice(0, 30000) });
-  await expect(view(page).locator(".hljs-keyword").first()).toBeVisible();
+  await hasColors(page);
   await page.locator("#editBtn").click();
-  const layer = page.locator("#codeEditBody .code-edit-layer");
-  await expect(layer.locator(".hljs-keyword").first()).toBeVisible();
+  await hasColors(page, "#codeEditBody .code-edit-layer");
   await page.keyboard.type("let x;");
   await page.waitForTimeout(600); // Why: The pause writes the whole layer again 200 ms after the last key, and nothing tells that it did.
-  await expect(layer.locator(".hljs-keyword").first()).toHaveText("let");
-  await expect(toasts(page)).toHaveCount(0);
+  await hasColors(page, "#codeEditBody .code-edit-layer", "let");
+  expect(await countOf(page, ".toast")).toBe(0);
 });
 
 test("INV-128 (1)(2), FS-36: a regular expression without an end stops after 2 s at most and says so (WebKit gives up by itself and drops the matches after that place), the page stays alive meanwhile, and the document is kept", async ({ page }) => {
@@ -285,14 +304,14 @@ test.describe("an answer that comes while the user types", () => {
   test("INV-80 (4), INV-127 (1) (review H2): colors that come after a search keep the mark of the current match", async ({ page }) => {
     await hold(page);
     await dropFile(page, { name: "sum.js", text: ORDINARY_JS.slice(0, 30000) });
-    await expect(view(page)).toContainText("the sum");
+    await viewHasText(page, "the sum");
     await page.locator("#searchBtn").click();
     await page.locator("#searchInput").fill("the sum");
-    await expect(page.locator(".search-hit")).toHaveCount(1);
-    await expect(view(page).locator(".hljs-keyword")).toHaveCount(0);
+    await pageHas(page, () => document.querySelectorAll(".search-hit").length === 1);
+    expect(await countOf(page, "#codeViewBody .hljs-keyword")).toBe(0);
     await release(page);
-    await expect(view(page).locator(".hljs-keyword").first()).toBeVisible();
-    await expect(page.locator(".search-hit")).toHaveCount(1);
+    await hasColors(page);
+    expect(await countOf(page, ".search-hit")).toBe(1);
     expect(await markedText(page)).toBe("the sum");
   });
 });
@@ -375,8 +394,8 @@ test.describe("the browser refuses a worker", () => {
 
   test("INV-127 (2), INV-128 (2): long code is plain and says so at once, short code has its colors, a regular expression says that it cannot run, a plain search works", async ({ page }) => {
     await dropFile(page, { name: "prose.cs", text: SLOW_CS });
-    await expect(toasts(page)).toHaveText("Colors are off: this browser can't color large files.");
-    await expect(view(page)).toContainText("the quick brown fox", { timeout: 5000 });
+    await toastsAre(page, ["Colors are off: this browser can't color large files."]);
+    await viewHasText(page, "the quick brown fox");
     await dropFile(page, { name: "a.js", text: "const cat = 1;\n" });
     await expect(view(page).locator(".hljs-keyword")).toHaveText("const");
     await page.locator("#searchBtn").click();
@@ -384,6 +403,26 @@ test.describe("the browser refuses a worker", () => {
     await expect(page.locator("#searchCount")).toHaveText("1 / 1");
     await page.locator("#searchRegex").click();
     await expect(page.locator("#searchCount")).toHaveText("Regex not available");
+  });
+
+  test("INV-130 (5): code over 48 KB whose coloring the view gave up with a toast: [Edit] shows no second toast that colors are off", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__toasts = [];
+      addEventListener("DOMContentLoaded", () =>
+        new MutationObserver((records) => {
+          for (const { addedNodes } of records) for (const node of addedNodes) window.__toasts.push(node.textContent);
+        }).observe(document.getElementById("toastContainer"), { childList: true }),
+      );
+    });
+    await page.goto("/");
+    await libraryRan(page);
+    const message = "Colors are off: this browser can't color large files.";
+    await dropFile(page, { name: "a.js", text: "const a = 1;\n".repeat(5000) });
+    await toastsAre(page, [message]);
+    await page.locator("#editBtn").click();
+    await editorIsOpen(page);
+    await page.waitForTimeout(400); // Why: The editor tells at the start and at a typing pause (200 ms), and nothing tells that neither came.
+    expect(await page.evaluate(() => window.__toasts)).toEqual([message]);
   });
 });
 
@@ -398,11 +437,10 @@ test.describe("a page opened from disk", () => {
     await page.goto(file);
     await libraryRan(page);
     await dropFile(page, { name: "sum.js", text: ORDINARY_JS });
-    await expect(view(page).locator(".hljs-keyword").first()).toBeVisible();
+    await hasColors(page);
     await page.locator("#searchBtn").click();
     await page.locator("#searchRegex").click();
     await page.locator("#searchInput").fill("retur[n]");
-    // Why: In Firefox, expect() looking at a page of 10,801 lines stops the page for 1 to 3 s each time (measured 2026-12-21; 0.4 s in all when the page itself looks), so the worker's answer waited behind the test's own questions.
-    await page.waitForFunction(() => document.querySelector("#searchCount").textContent === "1 / 3600", null, { timeout: 5000 });
+    await countIs(page, "1 / 3600");
   });
 });

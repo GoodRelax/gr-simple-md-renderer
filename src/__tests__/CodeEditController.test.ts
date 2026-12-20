@@ -7,6 +7,7 @@ import ColorStandOff from "../js/classes/ColorStandOff.ts";
 import { CONFIG } from "../js/config.ts";
 import { encodeText } from "../js/textEncoding.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
+import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
 import MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
@@ -587,14 +588,16 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
 
   it("AT-CEC-66 (INV-130 (5)) one toast a document that colors are off, whoever tells first: after tellColorsOff (INV-127) a long line tells no more, and after a long line tellColorsOff does not; a Reload tells again", async () => {
     let isSlow = true;
+    let isGivenUp = false;
     const slow = CONFIG.codeView.editingColorsOffMsg;
     const longLine = m.codeEdit.colorsOffLongLine;
     const text = utf8("a = 1\n");
     vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
     withEditor(() => "<span>a</span>");
     ctrl._isColoringOff = () => isSlow;
+    ctrl._isColoringGivenUp = () => isGivenUp;
+    host.codeEditModeChanged.mockImplementationOnce(() => ctrl.tellColorsOff(slow)); // Why: SourceFileRenderer.editingStarted tells there (main.ts), after the editor has started.
     await open(text);
-    ctrl.tellColorsOff(slow);
     ctrl.toggleEdit();
     expect((ctrl.editor as CodeEditor).plainReason).toBe("slow");
     isSlow = false;
@@ -610,10 +613,45 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.tellColorsOff(slow);
     expect(host.toast.mock.calls).toEqual([[slow], [longLine]]);
     await open(text);
-    ctrl.tellColorsOff(null); // Why: the view told it already (INV-127 (2))
+    isGivenUp = true; // Why: the view told it already (INV-127 (2))
     ctrl.toggleEdit();
     expect((ctrl.editor as CodeEditor).plainReason).toBe("longLine");
     expect(host.toast).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-CEC-69 (INV-130 (5), INV-127 (2)) over 48 KB the view gave its coloring up with a toast, with the real SourceFileRenderer joined as main.ts joins it: editing shows no second toast, after a Reload neither", async () => {
+    const preview = document.createElement("div");
+    document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
+    vi.stubGlobal("scrollTo", vi.fn());
+    const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, null, refusedBackground());
+    const text = "const a = 1;\n".repeat(5000);
+    withEditor((shown, language) => renderer.highlightText(shown, language));
+    ctrl._isColoringOff = (shown, language) => renderer.isColoringOff(shown, language);
+    ctrl._isColoringGivenUp = () => renderer.isColoringGivenUp();
+    renderer.setEditorColorsOffTeller((message) => ctrl.tellColorsOff(message));
+    host.codeEditModeChanged.mockImplementation((isEditing: boolean) => {
+      if (isEditing) renderer.editingStarted();
+    });
+    const viewToasts = () => [...document.querySelectorAll(".toast")].map((t) => t.textContent);
+    try {
+      const source = file(utf8(text), "a.js");
+      const show = () => renderer.render(source, null, "dark", () => true, text);
+      await show();
+      await open(utf8(text), { name: "a.js" });
+      expect(viewToasts()).toEqual([CONFIG.codeView.colorUnavailableMsg]);
+      ctrl.toggleEdit();
+      expect([(ctrl.editor as CodeEditor).plainReason, host.toast.mock.calls]).toEqual(["length", []]);
+      ctrl.toggleEdit();
+      const reload = ctrl.reloadReader();
+      await reload.readText(source);
+      await show();
+      reload.commit(); // Why: The commit forgets what was told, and the view gave up before it.
+      ctrl.toggleEdit();
+      expect([viewToasts().length, host.toast.mock.calls]).toEqual([2, []]);
+    } finally {
+      vi.unstubAllGlobals();
+      document.body.replaceChildren();
+    }
   });
 
   it("AT-CEC-67 (INV-130 (7), review H4) a long line that stands off in a .txt, with the real SourceFileRenderer (highlight.js gives plaintext back as it is, not null): plain with no toast; a Save as to a language with colors tells then", async () => {

@@ -107,7 +107,7 @@ export default class SourceFileRenderer {
   declare _colored: { text: string; language: string; html: string } | null;
   declare _measured: { text: string; language: string; ms: number } | null;
   declare _offLanguage: string | null;
-  declare _tellEditorColorsOff: ((message: string | null) => void) | null;
+  declare _tellEditorColorsOff: ((message: string) => void) | null;
 
   /**
    * @param config - global CONFIG object
@@ -153,9 +153,9 @@ export default class SourceFileRenderer {
    * Spec: INV-130 (5).
    * Why: The code editor can have no colors for other reasons too, so the one who knows them all (CodeEditController) remembers that it told.
    * @purity non-pure
-   * @param tell - gets the toast's text, or null when the view told it already
+   * @param tell - gets the toast's text
    */
-  setEditorColorsOffTeller(tell: (message: string | null) => void) {
+  setEditorColorsOffTeller(tell: (message: string) => void) {
     this._tellEditorColorsOff = tell;
   }
 
@@ -338,13 +338,21 @@ export default class SourceFileRenderer {
   }
 
   /**
+   * Spec: INV-130 (5).
+   * Summary: The method shall return true when the coloring of this document was given up, which a toast has told by then.
+   * @purity semi-pure-mutable
+   */
+  isColoringGivenUp(): boolean {
+    return this._offLanguage !== null;
+  }
+
+  /**
    * Spec: INV-127 (3)(4).
    * Summary: When code edit mode starts, the method shall stop the coloring that only the view asked for, and tell when the editor shows no colors although the view did.
    * @purity non-pure
    */
   editingStarted() {
     if (this._job && !this._job.isForEditor) this.stopColoring();
-    if (this._offLanguage !== null) this._tellEditorColorsOff?.(null);
     if (this._file && this._isSlowToEdit(languageOfFileName(this._fileName))) this._tellEditingOff();
   }
 

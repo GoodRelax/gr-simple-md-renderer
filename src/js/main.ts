@@ -214,6 +214,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
       highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
       isColoringOff: (text, language) => sourceFileRenderer.isColoringOff(text, language),
+      isColoringGivenUp: () => sourceFileRenderer.isColoringGivenUp(),
     }),
   createCodeCommands: (host) =>
     new CodeCommandPalette(
