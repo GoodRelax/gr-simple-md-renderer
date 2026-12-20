@@ -175,6 +175,8 @@
 
 **改訂:** 2026-12-20 — **既知の不具合の直し: 動きを減らす設定と、画面の一番下の行の改行 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-119 (新。台帳の RVF-33):** 利用者が動きを減らす設定を選んでいる間、↑ / ↓ のスクロールは加速と惰性を使わずに 1 回に 40 px 動き、キーのヒントは薄れずに消える。設定は、ページを開いたまま変えても次のキーから効く。`SmoothScrollEngine` のコンストラクタが 3 つめの引数 (設定を読む関数) を受け、`main.ts` が渡す。`CONFIG.scroll.reducedMotionStepPx` を足す。FS-05・3.2・5.2・5.6・5.9 を合わせる。**INV-40 (2) を改める (台帳の RVF-2):** 最後に見えている行で改行すると、カーソルの行が画面の外へ出たままになることがあった (Firefox の e2e が見つけ、長い段落では Chromium と WebKit でも起きた)。編集欄の高さが変わった入力では、ビューが動いていなくても、カーソルの行が見えるかを確かめる。さらに、次の 2 つの前からの不具合を直した。**なめらかなスクロール (5.6):** キーを押したばかりで、フレームの間が 5 ms より短いと (更新の速い画面、Firefox)、速度が止める値を超えず、押し続けても動き出さなかった。キーを押している間は止めない。**Firefox の Undo (INV-59):** 印の層 (INV-70・INV-114) が出るか消えると、`.md-block-editor` の `position` が変わり、Firefox が打った字の Undo の記録を捨てた。`position: relative` をいつも付ける (5.14.6)。**試験:** 時間の単体試験だけを 1 ファイルずつ流す `npm run test:perf` (`tools/unitPerf.mjs`) を足す (1.8.1、付録 A.1)。
 
+**改訂:** 2026-12-20 — **既知の不具合の直し: 相対リンクと、起動役で開いたタブの [New Tab] (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-124 (新。SC-37・FS-33、不具合 R8、オーナーの裁定 RL-11):** 文書の中の相対リンクを押すと、ページが 404 へ移り、開いていた文書が消えた (空の行き先 `[x]()` では、ページを読み直して文書が消えた)。システムはページを移さず、理由を 1 文の alert で示す。`#` で始まるリンクと、`https:`・`mailto:` のリンクは前と同じ。`utils.ts` に `isRelativeLink` と `linkedFileName` を、`UIController` に `setupDocumentLinks` を足す。**INV-125 (新。不具合 R7、オーナーの裁定 RL-12):** 起動役が写しを消した後に [New Tab] を押すと、ブラウザが「ファイルが無い」の画面を出した。起動役は元の `GRSMD.html` の場所 (`file:` の URL) を起動の塊の `data-grsmd-url` に書き、[New Tab] と `n` はその場所を開く。INV-104・FS-08・3.2・5.1・5.2・5.11・5.12・5.17.2 と、起動役の仕様を合わせる。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -528,7 +530,7 @@ gr-simple-md-renderer/
 | SC-12 | ダイアグラムパン（クリック＆ドラッグ、純粋PCのみ）                                              |
 | SC-13 | ダイアグラムコピー（SVG/PNGをクリップボードへ）                                                 |
 | SC-14 | 印刷サポート（トップバー非表示、プレビュー表示）                                                |
-| SC-15 | マルチタブ対応（New Tabボタン）                                                                 |
+| SC-15 | マルチタブ対応（New Tabボタン）。起動役で開いたタブでは、起動役が写した元の `GRSMD.html` を開く (INV-125) |
 | SC-16 | ヘルプモーダル（英語/日本語。`English \| Japanese` のトグルで片方だけを表示。最初の言語はブラウザの言語に従い、選んだ言語はメモリだけに持つ (CON-03)。本文の先頭にダウンロードの枠 (最新の Release の `GRSMD.html`) と、開いているファイルのバージョン (1.7) を置く。題名の行 (題名・トグル・×) はスクロールしても上に固定し、ヘルプの中の文字はページの 75% (12px) とする。「編集」の章は置かない (2026-10-23 改訂)。本文は短くし、概要・基本的な使い方・ボタンとキー・プライバシーとセキュリティを短い文で書く。細かい説明は、全画面の窓「More Details」/「詳しい使い方」(`guideModal`) に置く (オーナーの裁定 HT-1・HT-3・HT-4。2026-10-31 改訂)。最後の章「Licenses」/「ライセンス」に、同梱する OSS の一覧と全文の場所を書き、この章だけを折りたたむ (付録 A.2。2026-10-24 改訂。HT-1） |
 | SC-17 | MCBSMDプロンプトテンプレート（[?]長押し）                                                       |
 | SC-18 | 再レンダリング時のスクロール位置保持                                                            |
@@ -544,6 +546,7 @@ gr-simple-md-renderer/
 | SC-28 | (欠番) **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | SC-29 | PowerShell の起動役: `launcher/Open-Grsmd.ps1 <ファイル>` で、利用者の PC の `GRSMD.html` の写しを開き、そのファイルをドロップと同じに開く。外への通信は無い。仕様は [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md)、本体の側は INV-104 (2026-10-30。オーナーの裁定 PL-1〜PL-18) |
 | SC-30 | スペルチェッカー: 上部バーの [Spelling] (`spellBtn`) で、文書の怪しい英語の語の一覧の窓を出し、候補で置き換える (編集モードだけ)。[Ignore] はタブを閉じるまで。ブロックの編集中は怪しい語に波線 (打っている間は隠す。S7 = a・S8 = a)。辞書は配布ファイルの中に持ち、文を外へ送らない (INV-113〜INV-115。2026-12-13。オーナーの裁定 JGQA 問 S2〜S6) |
+| SC-37 | 文書の中の相対リンク: ブラウザがページを別の場所へ移すリンクのうち、GRSMD が開けない相対リンク (`b.md`、`../a/`、`/a.md`) を押すと、ページを移さず、理由を 1 文の alert で示す (INV-124。2026-12-20。オーナーの裁定 RL-11) |
 
 #### スコープ外
 
@@ -793,7 +796,7 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-99 | — | **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | INV-100 | — | **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | INV-103 | — | **2026-10-31 に外した (D40)。** 番号は使い回さない |
-| INV-104 | イベント駆動 | 受け口 (`boot.ts`) が動き始めたときに、`<head>` の子に起動の塊 (`<script type="text/plain" id="grsmd-launch-file" data-name="<名前の UTF-8 の Base64>" data-path="<フルパスの UTF-8 の Base64>">ファイルのバイト列の Base64</script>`。起動役が差し込み口の印と置き換えたもの。SC-29) があった場合、システムは次のとおりにすること。(1) 塊を読み、DOM から外す (読めても読めなくても)。`data-path` は [Save] のためのフルパス (INV-105)。無い・空なら、パスは分からないものとする (前の起動役)。(2) 読めたら、名前とバイト列から `File` を作り、中核より前のドロップ (ハンドル無し) として預かる (`earlyInputArrived`。INV-81 (4))。中核はドロップと同じに開く (INV-11・INV-17・INV-18・INV-21)。中核より前に利用者がドロップかペーストをしたら、そちらを預かる (最後の 1 件)。(3) Base64 でない・UTF-8 でない (名前・パス)・名前が空のときは何も預からず、コンソールに 1 行の警告 (`GRSMD: the launch file could not be read.`) を出す。(4) 塊は `<head>` の子で `type="text/plain"` のときだけ読む (文書の要素は代わりにならない。`grsmd-` で始まる id は文書から落とす。INV-81 (5))。(5) ビルドは `<head>` に差し込み口の印 `<!--grsmd-launch-slot-->` をちょうど 1 つ置き、そうでなければビルドを失敗させる。塊は実行されないので、CSP (INV-20) とビルドの `text/plain` の確かめは変えない (塊はビルドの後に起動役が入れる)。内容を storage に書かない (CON-03) |
+| INV-104 | イベント駆動 | 受け口 (`boot.ts`) が動き始めたときに、`<head>` の子に起動の塊 (`<script type="text/plain" id="grsmd-launch-file" data-name="<名前の UTF-8 の Base64>" data-path="<フルパスの UTF-8 の Base64>">ファイルのバイト列の Base64</script>`。起動役が差し込み口の印と置き換えたもの。SC-29) があった場合、システムは次のとおりにすること。(1) 塊を読み、DOM から外す (読めても読めなくても)。`data-path` は [Save] のためのフルパス (INV-105)。無い・空なら、パスは分からないものとする (前の起動役)。塊が `data-grsmd-url` を持てば、[New Tab] のための URL として読む (INV-125)。(2) 読めたら、名前とバイト列から `File` を作り、中核より前のドロップ (ハンドル無し) として預かる (`earlyInputArrived`。INV-81 (4))。中核はドロップと同じに開く (INV-11・INV-17・INV-18・INV-21)。中核より前に利用者がドロップかペーストをしたら、そちらを預かる (最後の 1 件)。(3) Base64 でない・UTF-8 でない (名前・パス)・名前が空のときは何も預からず、コンソールに 1 行の警告 (`GRSMD: the launch file could not be read.`) を出す。(4) 塊は `<head>` の子で `type="text/plain"` のときだけ読む (文書の要素は代わりにならない。`grsmd-` で始まる id は文書から落とす。INV-81 (5))。(5) ビルドは `<head>` に差し込み口の印 `<!--grsmd-launch-slot-->` をちょうど 1 つ置き、そうでなければビルドを失敗させる。塊は実行されないので、CSP (INV-20) とビルドの `text/plain` の確かめは変えない (塊はビルドの後に起動役が入れる)。内容を storage に書かない (CON-03) |
 | INV-105 | イベント駆動 | 上部バーの [Save] (`saveBtn`。[Edit] の右) が押された場合、システムは主 + S と同じに保存すること (INV-26・INV-90。オーナーの裁定 PL-19〜PL-21、2026-10-30)。(1) **パスを渡す:** 開いている文書が起動役で開いたもの (起動の塊の `data-path` があった。INV-104) で、まだファイルのハンドルが無い (一度も保存していない) ときは、保存の前にそのファイルのフルパスをクリップボードに入れる。書き込みはボタンを押したその場で行う (`copy` の出来事。だめなら `navigator.clipboard.writeText`)。書けなくても保存は続ける。Markdown の文書とコードの文書 (SC-27) で同じ。(2) **保存:** そのあと主 + S と同じに保存する。ハンドルが無いので、保存の画面 (`showSaveFilePicker`。名前はファイル名) かダウンロードになる。利用者は画面のファイル名の欄に主 + V でフルパスを貼れば、元のファイルに上書きできる。(3) **保存の後:** 保存の画面で選んだファイルが文書の場所になり (ハンドルあり)、フルパスは捨てる。次の [Save] は画面を出さずに上書きし、クリップボードに触れない (PL-21)。**ダウンロードのとき:** ファイルに書く API の無いブラウザ (Firefox など) では保存はダウンロードになり (INV-26)、文書の場所は変わらない。そのため [Save] は押すたびにフルパスをクリップボードに入れてからダウンロードする (ブラウザが保存先を聞く設定なら、そこで貼れる)。Markdown の文書とコードの文書で同じ (手順の裁定 2026-10-30。レビュー 3 回目の P1)。ドロップ・貼り付けで開いた文書では、パスは無く、クリップボードに触れない (ブラウザはページにフルパスを渡さない)。(4) **無効:** 初期状態と、コードの文書を扱う部品の無い構成のコードビュー (INV-85 (8)) では無効 (`disabled`)。(5) **ツールチップ:** `title` は、ボタンにポインタが乗ったとき・フォーカスが来たときに決める。パスを渡すときは `CONFIG.messages.saveButton.titleWithPath(mod)` (保存がダウンロードになるときは `titleWithPathDownload(mod)`: 「ダウンロードする。ブラウザが保存先を聞くなら、ファイル名に貼る」の文)、ほかは `title(mod)` (`Save (Ctrl+S)`。Mac は Cmd)。押して保存が済んだ後にも決め直す (ポインタがボタンに乗ったままでも合うように)。(6) クリップボードの他に外へ出さない。パスを storage に書かない (CON-03)。(7) **ヘルプ:** 詳しい使い方の窓 (`guideModal`。HT-3) の「Details」/「詳細」の、編集の始め方の行の次に [Save] の行を置く。[?] のヘルプの「Buttons and Keys」/「ボタンとキー」の [Save] の行は、`[Save] / Ctrl+S : Save (Ctrl+Shift+S: Save as)` / 同じ意味の短い行とする (HT-4)。英語は `[Save] : Same as Ctrl+S. When GRSMD knows where the file is, it puts that path on the clipboard: paste it with Ctrl+V as the file name`、日本語は同じ意味。起動役の名は出さない (オーナーの裁定 PL-23。PL-15 は保つ) |
 | INV-108 | イベント駆動 | 保存のダイアログ (`showSaveFilePicker`。Markdown とコードの文書の Save as と、保存先の無い Save) が `AbortError` で終わった場合、システムは、文書を未保存のままにし (INV-25)、トースト "Not saved." (`messages.edit.saveAborted`) に [Download] のボタン (`saveAbortedDownload`) を添えて、`CONFIG.edit.saveAbortedToastMs` (10 秒) の間出すこと (R5・BI-21。オーナーの裁定 R-1 = a、問 7-3)。本当の取り消しと、ブラウザが書かずに閉じた保存 (Edge 156。BI-23) は、同じ `AbortError` で終わる。GRSMD はこの 2 つを見分けられないので、どちらでもトーストを出す。(1) [Download] が押された場合、システムはトーストを消し、保存を始めたときの文書 (Markdown は `toFileText` の文字、コードは選んだ文字コードで作ったバイト列) を、次の名前でダウンロードし (Markdown は保存のダイアログに出した名前 (保存先の名前か `untitled.md`)、コードは文書の今の名前。コードの保存のダイアログは、開いたときの拡張子の名前を出す (NE-8) ので、Save as で拡張子を変えた後は、2 つの名前が違う)、トースト `downloadStarted` を出すこと (INV-26。基準と保存先は変わらない)。[Download] の押下が、新しいユーザーアクティベーションになる (INV-33)。(2) コードの文書のこのダウンロードは、Save の文字コードの答えを覚えない (NE-24)。(3) このトーストは、保存のダイアログの `AbortError` だけに出す。上書きの確認 (INV-39) の No、文字コードの問いの取り消し、権限の要求の失敗、書き込み (`createWritable`・`write`・`close`) の失敗には、システムは今までどおりに応じること (No は何も出さず、失敗は INV-25 のトースト)。(4) ボタン付きのトースト (`.toast-action`) は押下を受ける (`pointer-events: auto`)。ほかのトーストは、今までどおり押下を下の画面へ通す。トーストの中の押下は、編集中のブロックとブロックの範囲の選択にとって、外の押下ではない (UIController の `isPaletteNode` が `utils.isInActionToast` で真を返す)。そのため、[Download] の押下は、開いたブロックを確定せず (INV-30)、選択を消さない。パレットの開いたメニューは、ほかの場所の押下と同じく閉じる (11-f の `pointerPressedOutsidePalette`)。(5) 文言は英語・ASCII (CON-06)。ヘルプは変えない。 |
 | INV-109 | イベント駆動 | 保存 (Markdown とコードの文書の Save・Save as) の段が終わった場合、システムは、その段の 1 行のログを、英語・ASCII で、DevTools のコンソールだけに (`console.info`) 出すこと (R5・R10・BI-25。オーナーの裁定 問 7-7 = a、R-1 = a)。(1) 段は 5 つ: `picker` (`showSaveFilePicker`)、`permission` (`requestPermission`)、`createWritable`、`write`、`close`。システムは、呼んだ段の行だけを出す (ダウンロードの保存と、`requestPermission` の無いハンドルの権限は、行を持たない)。(2) 行の形は `GRSMD save: <段> ok <ms> ms id=<yes/no/-> startIn=<yes/no/-> type=<拡張子/none> <ブラウザ> build=<YYYY-MM-DD>`。失敗の行は、`ok` の代わりに `fail <エラーの name> "<エラーの message>"` を持つ。権限が `granted` でない行は、`fail state=<状態>` を持つ。例: `GRSMD save: picker fail AbortError "The user aborted a request." 412 ms id=yes startIn=no type=.md Edg/156.0.4314.58 build=2026-11-01`。(3) `ms` は、押下 (権限の要求か保存のダイアログを始めた時。INV-33) からの時間 (整数)。`id`・`startIn` は、保存のダイアログにその項目を渡したか (保存のダイアログを使わない上書きでは `-`)。`type` は、保存のダイアログが出す種類の最初の拡張子 (種類が無ければ `none`)、上書きでは保存先の名前の拡張子。ブラウザは、user agent の中で `EdgA`・`EdgiOS`・`Edg`・`OPR`・`FxiOS`・`Firefox`・`CriOS`・`Chrome` の順に最初に合う `<名>/<バージョン>`、どれも無ければ `Safari/<Version>`、それも無ければ `unknown`。`build` は、ヘルプのバージョンの日付 (1.7。`[data-build-version] time` の `datetime` の先頭 10 字。無ければ `unknown`)。(4) 行は、ファイルのパス・名前・中身を持たない。システムは、エラーの message の中の名前 (保存のダイアログに出した名前、コードの文書の今の名前、選んだファイルの名前、上書きの保存先の名前) を `<name>` に換えること。換えた後の message が `\`・`/`・`~` のどれかを持つ場合、システムは message を出さず、代わりに `<hidden>` を出すこと (空白や引用符を含むパス、UNC、`file:`、相対のパスを、形によらず残さないため。パスでない `/` (例 `read/write`) も隠す。安全な側に倒す。レビュー 1 回目の指摘 2)。残りの message では、システムは制御文字を空白に、`"` を `'` に、ASCII の外の字を `\uXXXX` に換えて、200 字で切ること。エラーの name は英数字と `_` だけを残す。(5) システムは、この行を画面に出さず、外へ送らず (CON-14)、localStorage などのストレージに書かず (CON-13)、文書に入れないこと。行を持つのはコンソールだけで、GRSMD は行を覚えない。トレース (時計の起点と、除く名前) は、メモリだけにあり、そのハンドルの次の保存が始まるか、ハンドルが捨てられるまで残る (書かずに終わった保存のトレースは、同じハンドルで次の保存を始めたときに、その開始が置き換える)。(6) ログの行を作るか出すのに失敗した場合 (例: 拡張機能が `console.info` を差し替えて投げる)、システムは保存を続け、保存の結果を変えないこと (`SaveTrace` は行の例外を捨てる。トレースを作れない場合、`MarkdownFileAccess` は何も書かない `SaveTrace.silent()` を使う。レビュー 1 回目の指摘 1)。 |
@@ -814,6 +817,8 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-114 | 状態 / イベント駆動 | 編集モードで、文を書くブロックの編集欄 (段落・見出し・リスト・引用・表の原文と、種類の無い編集欄 (すき間・空の文書の空のブロック)) が開いている間、システムは、編集欄の文字の怪しい語 (INV-113 (2)(3) と同じ切り出しと判定) の下に波線を引くこと (オーナーの裁定 JGQA 問 S4「一度bを試してみろ。」、2026-12-12。試しの後、問 S7 = a で正式に入れ、問 S8 = a で打っている間は隠す、2026-12-13)。**(1) 引く時:** 編集欄を開いた後の最初の手の空いた時と、打つのが `CONFIG.spell.squigglePauseMs` (500 ms) 止まった時に、編集欄の文字の全体を調べ直して引き直す。1 打鍵の処理では調べない (タイマーを置き直すだけ。INV-51)。ブラウザーを通さずに編集欄の文字を書き換えた時 (入力の知らせが来ない時。書式の操作など) も、打鍵と同じにタイマーを置き直す。IME の変換中は引き直さない (変換が終わってから数える)。窓の [Ignore] (INV-113 (8)) の後は、開いている編集欄も引き直す。**(2) 引き方:** 編集欄の裏の印の層 (`InvisibleCharOverlay`。INV-70) に、怪しい語を `.spell-miss` (波線の下線。色は 5.8.1) として描く。層の字は透明のままで、文字・カーソル・選択・スクロールの位置を変えない。最後の行の波線が層の下で切れないように、波線のある層は `overflow: visible` にする (`.md-invisible-overlay-spell`。2026-12-07 の試作で最後の行の波線の下が切れた)。層を作らない時 (`CONFIG.edit.invisibleMarkMaxChars` を超える文字) は波線も引かない。**打っている間 (S8 = a):** 見えない文字の印 (INV-70 の印と INV-71 の行末の印) が無い編集欄では、打鍵から次の調べ直し ((1)) までの間、層を作り直さずに外し、波線を隠す。調べ直しで波線を描き直す。見えない文字の印がある編集欄では、層は前のとおり打鍵ごとに描き直し、波線は字と一緒に動かす (変えた所に触れる波線は外す)。**(3) 引かない編集欄:** コードブロック・数式・図・HTML のブロックの編集欄、セルの編集 (WYSIWYG)、コード編集の欄、`#editor`。**(4) 辞書:** タブで初めてブロック編集欄を開いた時、辞書がまだ動いていなければ、編集欄を出す処理の中では動かさず、その後の手の空いた時に動かし (INV-115 (2))、動いたら波線を引く。**(5) 保存しない:** 波線は表示だけで、本文・`#editor`・保存の中身・Undo の記録を変えない。**(性能。目標だけを書く)** 1 打鍵の処理に足す時間は 0.1 ms 以下 (タイマーだけ)。打つのが止まった時の調べ直しは、10 KB の編集欄で 16 ms 以内。打つ速さへの影響は、e2e の時間の試験 (`spelling.e2e.js`、`GRSMD_PERF=1`) で、波線の有る時と無い時の 1 打鍵の時間と、10 KB の編集欄の打鍵から 2 つ目のフレームまでの時間を比べて記録する (5.22.6)。打鍵から画面までの差 (中央値) の上限は、3 つのブラウザーとも 8 ms (半フレーム) とする (S8 = a の前は、WebKit で 1 打鍵ごとに約 2 フレーム (約 30 ms) 遅れた。打鍵ごとに層に編集欄の文字の写しを作り直していたため。2026-12-13 の測り) |
 | INV-115 | 常時 | システムは、英語の辞書を配布ファイルの中に持ち、辞書のために通信しないこと (オーナーの裁定 JGQA 問 S2 = a・S3 = a、Z1 = a、辞書のライセンスの確認 2026-12-12)。**(1) 中身:** npm `wordlist-english` 1.2.1 (元は SCOWL 2017.08.24) の `english`・`american`・`british` のレベル 10・20・35・40・50 の語のうち、`^[a-z']+$` に当たる語 (63,367 語)。ビルドの道具 `tools/spellDictionary.mjs` (`@purity pure` の関数) が、語幹と接尾辞の旗、前方一致の符号化、語ごとのレベルの組で詰める (5.22.2)。実行時は `spellPack.ts` が解く。詰めて解いた語の集合が元と同じことを、ビルドと試験で確かめる (違えばビルドを失敗させる)。**(2) 読み込みの枠:** 辞書は INV-81 の 4 つのライブラリ (`LIBRARY_NAMES`) と別の枠に置く (`DICTIONARY_NAMES`)。データの塊 `<script type="text/plain" id="grsmd-lib-spell">` と、その届いた知らせ (INV-81 (2) と同じ形) を、PlantUML のエンコーダーの後、同梱 OSS の表記の前に置く。辞書は 11-g のライブラリに数えない (ページの状態と PlantUML の確認は辞書を待たない)。届いても先に動かさない。初めて要る時 (窓を開いた時、ブロック編集欄を開いた後の手の空いた時) に、1 回だけ動かす。動かせなかった辞書は、その後も動かさず、窓は失敗を出し、波線は引かない。CSP の `script-src` に、データの塊と届いた知らせのハッシュを載せる (INV-81 (5)。`unsafe-eval` などは使わない)。**(3) ライセンス (条件つき OK の 4 条件):** (a) 辞書の著作権表示の全文 (包みの `Copyright`。11,758 バイト) を、同梱 OSS の表記 (付録 A.2) にそのまま載せる。(b) 表記に「この辞書は SCOWL 2017.08.24 から作り直した改変版である」旨を書く (5.22.5 の文)。(c) Princeton と Geoff Kuenning の名を、ヘルプ・README・CHANGELOG で推薦や宣伝の形に使わない (表記の全文の中にあるのは (a) のため)。(d) 辞書の部分には元の許諾を当て、GRSMD の Apache License 2.0 を及ぼさない旨を表記に書く。LGPL の `@cspell/dict-en-gb` などは使わない。**(4) ビルドの検査:** 同梱 OSS の検査 (INV-75) は、`wordlist-english` を表記に数える。包みに `LICENSE` の名のファイルが無いので、`PACKAGE_OVERRIDES` に `Copyright` を文として足す (`ALLOWED_LICENSES` は変えない)。辞書はビルドの時に作る module なので、元にした JSON の module の id を `onDemand.lazyModules` に入れる (入れないと、検査は黙って通り、表記から落ちる)。**(5) 大きさ:** gzip の上限を 1,610 kB にする (レビュー基準 T4。Z1 = a: スペルチェッカーが入る時に 1,510 kB から上げる)。**(6) 通信:** CSP の `connect-src` は PlantUML の送り先だけのまま。辞書を別のファイルに置いて取る形は取らない (CON-05・CON-12) |
 | INV-119 | 状態駆動 | 利用者が動きを減らす設定 (CSS の `prefers-reduced-motion: reduce`) を選んでいる間、システムは、↑ / ↓ のキーの 1 回ごと (押し続けの繰り返しも 1 回と数える) に、ビューを `CONFIG.scroll.reducedMotionStepPx` (40 px) だけ、加速と惰性を使わずに一度に動かすこと (レビューの台帳の RVF-33)。**(1) 設定の変化:** システムは、キーの 1 回ごとと、なめらかなスクロールの 1 フレームごとに設定を読む。ページを開いている間に設定が変われば、次のキーから新しい設定に従う。なめらかに動いている途中で設定が入れば、次のフレームで止める。**(2) キーのヒント:** 設定がある間、システムはキーのヒント (`#keyHint`) を、薄れさせずに一度に消す。**(3) 範囲:** 設定で変わる物は、↑ / ↓ のスクロールとキーのヒントの 2 つである。目次と検索の移動は、設定によらず一度に動く (INV-77、INV-80)。設定の無い利用者の動きは変わらない。**(4) ホバー:** INV-18b の無効化は、キーを離すまで続ける。 |
+| INV-124 | イベント駆動 | プレビューの中の相対リンクが押された場合、システムは、ページを移さず、GRSMD がリンク先を開けない理由を 1 文の alert で示すこと (オーナーの裁定 RL-11、不具合 R8)。文書・開いている編集欄・未保存の変更・編集モード・スクロールの位置は変えない。**(1) 相対リンク:** リンク (`a` と `area`。図と SVG の中の `a` の `xlink:href` を含む) の行き先のうち、行き先がページの場所によって決まる物である (`b.md`、`../a/`、`/a.md`、`?q`、空の行き先)。次は相対リンクに含めず、ブラウザの既定の動きに任せる: `#` で始まる物 (文書の中の場所)、スキームを持つ物 (`https:`・`mailto:`)、別のサイトを指す `//host/x`。`file:` のページでは、`//host/x` はネットワークのフォルダを指して開けないので、相対リンクに含める。行き先の両端の空白の扱いは `stripUrlEnds` に従う。**(2) alert:** 文は `CONFIG.messages.link.notOpened(name)`。`name` は行き先のパスの最後の名前で、`%` の並びを字に戻し、見えない文字と改行を除く。名前が無ければ "this link" とする。例: "GRSMD can't open b.md because the browser gives GRSMD only the files you open yourself."。リンク先の名前を、alert のほか (コンソール・storage) に出さない (CON-03)。**(3) 押し方:** クリック、主 + クリック、Shift + クリック、中クリック、フォーカスしたリンクの Enter。右クリックのメニューの「新しいタブで開く」は、ページに知らせが来ないので範囲の外とする。**(4) ほかの操作との交わり:** 外部画像の代替表示が相対リンクの中にあれば、押下は同意の確認だけを行う (INV-19)。開いているセル (`contenteditable`) の中のリンクは、ブラウザが追わないので、押下はカーソルを動かすだけである |
+| INV-125 | イベント駆動 | 起動役で開いたタブで [New Tab] (`newTabBtn`) か `n` が押された場合、システムは、起動役が写した元の `GRSMD.html` を新しいタブで開くこと (オーナーの裁定 RL-12、不具合 R7)。**(1) 場所:** 起動役は、元の `GRSMD.html` の `file:` の URL を、起動の塊 (INV-104) の `data-grsmd-url` に UTF-8 の Base64 で書く。受け口は塊を DOM から外す前に読む。**(2) 期間:** URL は文書でなくページに付くので、別の文書のドロップ・[Clear]・保存の後も、読めないファイルの塊 (INV-104 (3)) でも保つ。**(3) 場所が分からないとき:** `data-grsmd-url` が無い (前の起動役)、Base64 か UTF-8 でない、`file:` の URL でない場合は、今のページの URL を開く。ファイルは場所が分からなくても開く。**(4) 今のタブ:** 文書・編集欄・未保存の変更を変えない。**(5) 外へ出さない:** URL は利用者の名前を含みうる。システムは URL をメモリだけに持ち、新しいタブの場所としてだけ使う。コンソール・DOM・storage・保存するファイル・外への通信に出さない (CON-03) |
 
 ---
 
@@ -1279,6 +1284,8 @@ classDiagram
         -_formatFileInfo(metadata) : string
         -setupRenderButtons() : void
         -setupUtilityButtons() : void
+        -openNewTab() : void
+        -setupDocumentLinks() : void
         -setupFileDrop() : void
         -setupAutoRenderOnPaste() : void
         -setupKeyboard() : void
@@ -1928,7 +1935,7 @@ classDiagram
 | `BlockGapInsert` (UI 層) | コンストラクタ `(preview, blockLocator, host, {requestFrame})` (`requestFrame` はマウスの動きを 1 フレームに 1 回まとめるもの。既定は `utils.nextFrame`)。`blockLocator` は MarkdownRenderer (`getBlockElements()` / `findBlockIdAt(node)` / `isTableTab(node)`)、`host` は `{onGapChosen(target), isSuppressed()}` (BlockEditController。`onGapChosen` は `dispatch("gapInsertRequested", target)`、`isSuppressed` はブロックの範囲がある間は真で、その間は点線を出さない。INV-73 / INV-74)。BlockEditController がコンストラクタの第 7 引数 `createGaps(gapHost)` で作る (既定はこのクラス)。`enable()` / `disable()` (編集モードの出入りで。`pointermove` と `scroll` の受け手) / `gapAt(x, y)` (INV-73 (1) の当たり判定。ブロックの外枠を二分探索する。`{kind: "gap", afterBlockId, beforeBlockId, top, bottom, line, left, width}` か `null`) / `show(target)` / `hide()` / `isLineNode(node)` / `shownGap()`。点線は `body` の直下の `.grsmd-gap-insert` (最初に要るときに作る)。点線の上のホイールは、点線を消して `wheelForwarding.forwardWheel` でプレビューに渡す (INV-73 (2))。タッチの 1 回目のタップは BlockEditController の `pointerdown` / `pointerup` で `gapAt` を使って扱う |
 | `BlockRangeSelection` (Framework 層) | 責務: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ。範囲への操作 (削除・カット・コピー) は host を通して 11-c が行う。コンストラクタ `(preview, blockLocator, host, {isApple, requestFrame})` (`isApple` は帯の tooltip の主の修飾キー、`requestFrame` は既定 `utils.nextFrame`)。`blockLocator` は MarkdownRenderer (`getBlockElements()` / `findBlockIdAt(node)` / `isTableTab(node)`)、`host` は `{canSelect(), isPaletteNode(node), onRangeChanged(range), onActionRequested(kind, range)}` (BlockEditController。`canSelect` は editModeIdle で編集欄もセルも開いていないこと、`onRangeChanged` は範囲ができたらすき間の点線を隠す、`onActionRequested` は帯の押下を 11-c の `blockRangeDeleteRequested` / `blockRangeCutRequested` / `blockRangeCopyRequested` にする)。BlockEditController がコンストラクタの第 8 引数 `createRanges(rangeHost)` で作る。クエリ (`semi-pure-mutable`): `readRange()` (選択を読み直した範囲か `null`。表示を変えない) / `hasRange()` (最後に表示した範囲があるか。すき間の判定が使う) / `isBarNode(node)`。コマンド (`non-pure`): `enable()` / `disable()` (編集モードの出入りで。`selectionchange`・スクロール・リサイズ・マウスの押下と離しの受け手。マウスの `mouseup` は、INV-74 (2) の条件 (プレビューで始まったドラッグが選択を残したとき) で既定の動作を止める。Edge のミニメニュー、S1) / `update()` (選択を読んで枠と帯を出す。1 フレームに 1 回) / `reset()` (枠と帯を消す。選択は残す) / `clearSelection()` (選択も解く) / `showCopied()` (コピーのボタンを一瞬 ✓ に)。メンバはクエリ → コマンドの順に並べる。枠は、範囲のうちビューポートとその上下 1 画面分のブロックにだけ付け、同じ外枠の並びの上では増減した分だけ付け外しする。帯の位置は純粋な `floatingPlacement.placementNearLine(line, size, view, gap, margin)` で決める。帯は `body` の直下の `.grsmd-block-range-bar` (最初に要るときに作る)。帯の上のホイールは `wheelForwarding.forwardWheel` でプレビューに渡す (帯は消さない。INV-74 (2))。INV-74 |
 | `ClipboardLink` (UI 層) | `+isLinkableUrl(text, schemes, maxLength)$` (`@purity pure`。INV-69 の URL の条件。制御文字・空白類・見えない文字 (双方向の制御文字、廃止された書式の文字、幅 0 の文字、U+FEFF など) を含む文字列は通さない。INV-72 (a) の `<URL>`・裸の URL の文字の変更の判定にも使う) / `+urlOptions()$` (`@purity semi-pure-immutable`。`CONFIG.edit.linkSchemes` と `maxPastedUrlLength`) / `+linkOp(url, strictEnds)$` (リンクを付ける書式の操作。`toDestination(url)` を行き先とする普通のリンク) / `+urlFromPasteEvent(event, options)$` (Ctrl+V の方式。`clipboardData` の `text/plain` だけを同期に読む。権限は要らない) / `+readUrlAndText(clipboard, options)$` (ボタン。`clipboard` は `navigator.clipboard` (テストでは偽物)。`read()` があればそれを、無ければ `readText()` を使い、拒否・失敗で読み直さない。URL でなければ、または拒否・失敗なら `null`。`text/html` は `DOMParser` の inert な文書で解析し (スクリプトは動かず、画像も読まない。DOM には入れない)、`href` が同じ URL の `a` がちょうど 1 つならその文字を返す) / `+linkTextOf(html, url, parseHtml)$` / `+toDestination(url)$` (`@purity pure`。利用者の文字列のまま (`new URL().href` にしない)。`\` → `%5C`。`<`・`>`・括弧の不釣り合いがあれば `<…>` (`<` `>` は `%3C` `%3E`)。表のセルの縦棒の逃がし (前に `\` を付ける) は書き出し (`InlineRuns`) が行う)。外部へ通信しない (CON-12) |
-| `UIController` | コンストラクタの第 5 引数 `services` = `{documents, isApple, createPalette(host), createBlockEdit(host), clipboard, documentIndex, createSearch(host)}` (main.ts が組み立てる。`documents` は DocumentLifecycle。`isApple` は `utils.isApplePlatform(navigator)`。`clipboard` は INV-69 のボタンが読むもので、省略すれば押した時点の `navigator.clipboard`。テストでは偽物を渡す)。`isSameLinkTarget(a, b)$` (`@purity pure`。INV-69 の待つ間の対象の比較)。`setupDoubleClickGestures()` (`setupEventListeners` から呼ぶ。プレビューのマウスのダブルクリックだけを受け (直前のプレビューの `pointerdown` がマウスでない (タッチ・ペン・空文字) `dblclick` は無視する。タッチとペンのダブルタップは扱わない (AQ3・AQ13)。5.14.6)、空の初期状態では空の文書を始め (INV-31)、Markdown 表示中は 11-c の `previewDoubleClicked` を起こす (交点は `browsingPreview` の列だけなので、編集モードの中では何もしない。INV-57))。`utils.shortcutLetter(event, isApple)` (`@purity pure`。TableCellEditor の Redo の判定と共有する) は INV-14 の判定式で主の修飾キーの文字 (`a`〜`z`) か `null` を返す。`requestSave()` / `requestSaveAs()` は `documents.save(event, steps)` を呼ぶ。`steps` (`SaveSteps`) は `confirmStart()` (`#editor` に未描画の変更があれば INV-56 の確認。偽なら何も始めない) / `commitEdits(event)` (11-c の `saveRequested` / `saveAsRequested` を起こし、`#editor` に未描画の変更があれば取り込む) / `getBody()` / `confirmer` (UIController。`OverwriteConfirmPort`) / `onFinished(result)` (保存の結果を、use case が終わった直後に同期で示す: `applied` なら未保存の印を再計算し、`message` があればトーストを出し、`downloadOffer` があれば `_offerDownload(offer)` で INV-108 のトーストを出す)。`_offerDownload(offer)` は `utils.showActionToast` を呼び、[Download] の押下で `offer.start()` とトースト `downloadStarted` を行う (UIController はファイルの読み書きの部品を持たない。AT-STA-17)。`CodeEditHost.offerDownload(offer)` も同じ `_offerDownload` に渡す。`_rejectWhileSaving()` は `documents.isSaving()` を見てトーストを出す (INV-54)。`_isDocumentDirty()` は `documents.hasSession()` が偽なら偽で、そうでなければ `documents.isBodyChanged(orchestrator.getBody())`・開いている編集欄の変更・`_editorChangedSinceRender` のいずれか。モジュール関数: `classifyDroppedFile(fileName, fileSize)` (`@purity semi-pure-immutable`。ファイルの種類の表を読む。5.4。`hasNullByte` は 2026-10-30 に消した) / `renderRouteFor(isCodeView, isPreRender)` (`@purity pure`。5.8) **(2026-10-29、SC-27)** `services` に `createCodeEdit(host)` (CodeEditController。`host` は `CodeEditHost`) と `createCodeCommands(host)` (CodeCommandPalette。`host.runCommand(command)` は `codeEdit.fold`) を足す (どちらも任意。無ければ、コードビューは今までどおり UTF-8 で読み、編集も保存もしない)。`_isDocumentDirty()` はコードの文書の未保存も見る。`_rejectWhileSaving()` は `codeEdit.isSaving()` も見る。`_updateCodeTools(mode)` が目次とコマンドパレットの有効を言語に合わせる。`_handleCodeFoldKey(e)` は修飾キーのガードより前に Ctrl+← / → (Apple は Option) を受ける。`_codeEditModeChanged(isEditing)` がパレットのモード・`body.code-edit`・検索の編集欄・目次を合わせる。`requestSave` / `requestSaveAs` はコードビューでは `codeEdit.save()` / `saveAs()`。 |
+| `UIController` | コンストラクタの第 5 引数 `services` = `{documents, isApple, createPalette(host), createBlockEdit(host), clipboard, documentIndex, createSearch(host), grsmdUrl}` (main.ts が組み立てる。`grsmdUrl` は受け口の `grsmdUrl` (INV-125)。省略か null なら [New Tab] は今のページの URL を開く。`documents` は DocumentLifecycle。`isApple` は `utils.isApplePlatform(navigator)`。`clipboard` は INV-69 のボタンが読むもので、省略すれば押した時点の `navigator.clipboard`。テストでは偽物を渡す)。`isSameLinkTarget(a, b)$` (`@purity pure`。INV-69 の待つ間の対象の比較)。`setupDoubleClickGestures()` (`setupEventListeners` から呼ぶ。プレビューのマウスのダブルクリックだけを受け (直前のプレビューの `pointerdown` がマウスでない (タッチ・ペン・空文字) `dblclick` は無視する。タッチとペンのダブルタップは扱わない (AQ3・AQ13)。5.14.6)、空の初期状態では空の文書を始め (INV-31)、Markdown 表示中は 11-c の `previewDoubleClicked` を起こす (交点は `browsingPreview` の列だけなので、編集モードの中では何もしない。INV-57))。`utils.shortcutLetter(event, isApple)` (`@purity pure`。TableCellEditor の Redo の判定と共有する) は INV-14 の判定式で主の修飾キーの文字 (`a`〜`z`) か `null` を返す。`requestSave()` / `requestSaveAs()` は `documents.save(event, steps)` を呼ぶ。`steps` (`SaveSteps`) は `confirmStart()` (`#editor` に未描画の変更があれば INV-56 の確認。偽なら何も始めない) / `commitEdits(event)` (11-c の `saveRequested` / `saveAsRequested` を起こし、`#editor` に未描画の変更があれば取り込む) / `getBody()` / `confirmer` (UIController。`OverwriteConfirmPort`) / `onFinished(result)` (保存の結果を、use case が終わった直後に同期で示す: `applied` なら未保存の印を再計算し、`message` があればトーストを出し、`downloadOffer` があれば `_offerDownload(offer)` で INV-108 のトーストを出す)。`_offerDownload(offer)` は `utils.showActionToast` を呼び、[Download] の押下で `offer.start()` とトースト `downloadStarted` を行う (UIController はファイルの読み書きの部品を持たない。AT-STA-17)。`CodeEditHost.offerDownload(offer)` も同じ `_offerDownload` に渡す。`_rejectWhileSaving()` は `documents.isSaving()` を見てトーストを出す (INV-54)。`_isDocumentDirty()` は `documents.hasSession()` が偽なら偽で、そうでなければ `documents.isBodyChanged(orchestrator.getBody())`・開いている編集欄の変更・`_editorChangedSinceRender` のいずれか。モジュール関数: `classifyDroppedFile(fileName, fileSize)` (`@purity semi-pure-immutable`。ファイルの種類の表を読む。5.4。`hasNullByte` は 2026-10-30 に消した) / `renderRouteFor(isCodeView, isPreRender)` (`@purity pure`。5.8) **(2026-10-29、SC-27)** `services` に `createCodeEdit(host)` (CodeEditController。`host` は `CodeEditHost`) と `createCodeCommands(host)` (CodeCommandPalette。`host.runCommand(command)` は `codeEdit.fold`) を足す (どちらも任意。無ければ、コードビューは今までどおり UTF-8 で読み、編集も保存もしない)。`_isDocumentDirty()` はコードの文書の未保存も見る。`_rejectWhileSaving()` は `codeEdit.isSaving()` も見る。`_updateCodeTools(mode)` が目次とコマンドパレットの有効を言語に合わせる。`_handleCodeFoldKey(e)` は修飾キーのガードより前に Ctrl+← / → (Apple は Option) を受ける。`_codeEditModeChanged(isEditing)` がパレットのモード・`body.code-edit`・検索の編集欄・目次を合わせる。`requestSave` / `requestSaveAs` はコードビューでは `codeEdit.save()` / `saveAs()`。 |
 | `DocumentLifecycle` (UseCase 層) | コンストラクタ `(fileAccess, {saveDocument, saveDocumentAs, messages, defaultFileName})` (main.ts が `MarkdownFileAccess` から SaveDocument / SaveDocumentAs を作り、`CONFIG.messages.edit` と `CONFIG.edit.defaultFileName` と共に渡す。config を import しない)。`window` / `document` を使わない (AT-STA-17)。5.14.11 の行: `.md` のドロップ → `openFile` (`fromFileText`、ファイル名とドロップで得た handle)、Reload → `reloadTarget()` (同期。保存先か handle が無ければ `null`、あれば `{location, documentId}` を読む前に記録する) → `readFile(target)` (`MarkdownFileAccess.readFile` の Promise をそのまま返す。間に `await` を挟まないので、呼び出し側の `await` は読み込みと同じマイクロタスクで settle する) → `isStale(target)` (同期。保存先の参照か文書 ID が変わったか。判定はここだけ。呼び出し側は読み込みが settle した直後の 1 回の同期の流れで、`isStale` → 保存中の拒否 → 未保存の確認 → 置き換えを行う。INV-21) → `reload(loaded)` (`fromFileText`。BOM は `loaded.bytesHead` から。保存先は変えない)、初期状態からのペースト・`#editor` からの描画・空の文書 → `startPasted(body)` (`fromPastedText`。保存先は無し)、Clear と非 `.md` のドロップ → `close()`。文書 ID は 1 本の数で、作り直すたびに増える。11-e の遷移表を `saveOperationStateMachine` (モジュールの export) として持ち、`SaveOutcome.status` を出来事に対応させる (`saved` → fileWritten、`downloadStarted` → downloadStarted、`failed` → writeFailed、`canceled` → saveCanceled)。`save(event, steps)` の順 (最初の `await` は use case の `execute` だけ。INV-33): 交点が無い (書き込み中) かセッションが無ければ何もしない → `steps.confirmStart()` → 権限の要求 (Save で保存先の handle があるとき) または保存ダイアログ (`startSavePicker(location.fileName)`。保存先が無ければ `defaultFileName`)。書き込み API が無ければどちらも始めない → `steps.commitEdits(event)` → `currentSaveOperationState` を writingFile に → `execute` (例外は `console.error` と `saveFailed` の失敗の結果) → `finishSave(outcome)` → `steps.onFinished(result)`。`finishSave(outcome)` は交点が無ければ `null`。あれば状態を移し、fileWritten で同じ文書 ID のときだけセッションと保存先を置き換え、`{applied, message}` (`message` は saveCanceled では `null`) を返す。結果が `downloadOffer` を持てば、それも渡す (INV-108)。`isSaving()` は `replaceRequested` の交点が有るか (INV-54)。 |
 | `SaveDocument` / `SaveDocumentAs` | コンストラクタ `(fileAccess, messages, defaultFileName)`。SaveDocument は、保存先 (handle) か書き込み API が無いときは、内部の SaveDocumentAs に任せる。`outcome(request, status, message)` はセッションと保存先を変えない結果を作る。`failureMessage(error)` は `SecurityError` → `saveActivationLost`、`NotFoundError` → `saveNotFound`、それ以外 → `saveFailed`。SaveDocument は、書く前に `FileChangeCheck.confirmBeforeWrite` で比べ (INV-111)、書くのは今までどおり `toFileText` の文字で (書き込みのストリームは文字を UTF-8 で書く)、その UTF-8 のバイト列 (`utf8BytesOf`。`TextEncoder`) を `withSaved` の新しい基準にする。SaveDocumentAs も書いたバイト列を基準にする (比べない。INV-111 (7))。`SaveOutcome.status` は `saved` / `downloadStarted` / `canceled` / `failed` の 4 つ。保存のダイアログが `AbortError` で終わったときだけ、`canceled` は `downloadOffer` `{fileName, start()}` を持つ (INV-108。`start()` は、その保存の `toFileText` の文字を `fileAccess.startDownload(fileName, text)` でダウンロードする)。上書きの確認の [Cancel] の `canceled` は持たない |
 | `FileChangeCheck` (UseCase 層。2026-12-12) | コンストラクタ `(fileAccess)`。`inspect(fileHandle, baselineBytes)` → `{state, diskTime, stamp}`: `fileAccess.getFile` で読み、大きさが違えば `"changed"` (中身を読まない)、同じなら全部を読んで 1 バイトずつ比べ `"same"` か `"changed"`。`NotFoundError` はそのまま投げ、ほかの失敗と基準の無い文書は `"unreadable"`。`stamp` は `{size, lastModified}` (読めなければ null)。`confirmBeforeWrite({fileHandle, baselineBytes, baselineTime, confirmer})` → `true` (書く) / `false` ([Cancel]): `"same"` なら聞かずに真。ほかは `confirmer.confirmOverwrite({reason, baselineTime, diskTime})` で聞き (この時は大きさが違っても中身を読んでおく。`inspect` の `{readAll: true}`)、[Overwrite] の後に読み直し、大きさと時刻が窓の時と同じか、時刻だけ違って中身が窓の時と同じなら書き、ほかは初めからやり直す (INV-111 (5))。Markdown の `SaveDocument` とコードの `CodeEditController` が使い、タブに戻った時の確かめ (INV-112) も `inspect` を使う |
@@ -3286,7 +3293,7 @@ Feature: クリアとリセット
 
 ### FS-08: 新規タブ
 
-追跡 (要求 / 不変条件 / 手で行う試験): SC-15 / (INV なし) / PRT-H03・H04
+追跡 (要求 / 不変条件 / 手で行う試験): SC-15・SC-29 / INV-125 / PRT-H03・H04・AM05
 
 ```gherkin
 Feature: 新規タブ
@@ -3299,6 +3306,12 @@ Feature: 新規タブ
     When ユーザーが "n" を押すかNew Tabボタンをクリックする
     Then 同じURLで新しいブラウザタブが開く
     And 現在のタブの状態は変更されない
+
+  Scenario: 起動役が写しを消した後の New Tab (INV-125)
+    Given ユーザーが起動役で note.md を開き、起動役が写しを消した
+    When ユーザーが "n" を押すかNew Tabボタンをクリックする
+    Then 起動役が写した元の GRSMD.html が新しいブラウザタブで開き、初期状態を見せる
+    And 現在のタブの note.md と未保存の変更は変わらない
 ```
 
 ### FS-09: ダイアグラムインタラクション (Fine Pointer デバイス)
@@ -4694,6 +4707,51 @@ Feature: スペルチェッカー
     Given コードビューで表示している
     Then [Spelling] は無効
 ```
+### FS-33: 文書の中の相対リンク
+
+追跡 (要求 / 不変条件 / 手で行う試験): SC-37 / INV-124 / PRT-U38
+
+```gherkin
+Feature: 文書の中の相対リンク
+  文書を読む人として
+  GRSMD が開けないリンクを押しても、読んでいる文書を失いたくない
+
+  Scenario Outline: 相対リンクを押す
+    Given 「[b](docs/b.md)」のある文書を表示し、未保存の変更がある
+    When ユーザーがリンクを<押し方>で押す
+    Then GRSMD はページを移さず、新しいタブも開かない
+    And GRSMD は alert "GRSMD can't open b.md because the browser gives GRSMD only the files you open yourself." を 1 回出す
+    And 文書と未保存の変更は変わらない
+
+    Examples:
+      | 押し方 |
+      | クリック |
+      | 主 + クリック |
+      | 中クリック |
+      | Enter |
+
+  Scenario: 名前の無い行き先
+    Given 「[x]()」のある文書を表示している
+    When ユーザーがリンクを押す
+    Then GRSMD はページを読み直さず、alert は "GRSMD can't open this link because" で始まる
+
+  Scenario Outline: ほかのリンクは前と同じ
+    Given 「[x](<行き先>)」のある文書を表示している
+    When ユーザーがリンクを押す
+    Then GRSMD は alert を出さず、ブラウザが既定の動きをする
+
+    Examples:
+      | 行き先 |
+      | #anchor |
+      | https://example.com/ |
+      | mailto:a@example.com |
+
+  Scenario: 開いているセルの中のリンク
+    Given 編集モードで「[b](b.md)」のあるセルを開いている
+    When ユーザーがそのリンクを押す
+    Then カーソルが動くだけで、GRSMD は alert を出さない
+```
+
 ## 5. 実装仕様
 
 ### 5.1 UI要素マップ
@@ -4711,7 +4769,7 @@ Feature: スペルチェッカー
 | `renderLight`   | button   | ラベル: "Light" — 両ビュー共用 (SC-08)                                             |
 | `renderDark`    | button   | ラベル: "Dark" — 両ビュー共用 (SC-08)                                              |
 | `reloadBtn`     | button   | ラベル: "Re-\nload" — fileHandleからファイルを再読込 (SC-07)                        |
-| `newTabBtn`     | button   | GRSMDを新しいブラウザタブで開く                                                    |
+| `newTabBtn`     | button   | GRSMDを新しいブラウザタブで開く。起動役で開いたタブでは、起動役が写した元の `GRSMD.html` を開く (INV-125) |
 | `editBtn`       | button   | ラベル: "Edit"。編集パレットの表示 / 非表示 (`e` キーと同じ)。`clearBtn` の前に置く。初期状態で `#editor` が空なら空の文書を開始する (INV-31)。コードビューでは、コード編集モードの出入り (INV-85。2026-10-29 に OS-06 を改めた。前は無効表示) (2026-10-10 追加)。編集モードの間 (Markdown の編集モードとコード編集モード。パレットの最小化中も。`body.edit-mode`)、地を緑、字を白にする (ライト `#1f883d`、ダーク `#238636`。オーナーの裁定 BI-1・BI-2、R1、2026-10-31) |
 | `saveBtn`       | button   | ラベル: "Save"。`editBtn` の右 (`clearBtn` の前)。主 + S と同じに保存する。起動役で開いた文書では、先にフルパスをクリップボードに入れる (INV-105)。初期状態と、コードの文書を扱う部品の無いコードビューでは無効。`title` は `messages.saveButton` (2026-10-30 追加。PL-19〜PL-21) |
 | `clearBtn`      | button   | エディタをクリアしプレレンダー状態にリセット                                       |
@@ -5127,6 +5185,9 @@ const CONFIG = {
         `Save (${mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with ${mod}+V.`,
       titleWithPathDownload: (mod) =>
         `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
+    },
+    link: { // a relative link of the document was pressed (INV-124 (2))
+      notOpened: (name) => `GRSMD can't open ${name || "this link"} because the browser gives GRSMD only the files you open yourself.`,
     },
     // The bar of a block range (INV-74, owner ruling U1): icons only, these
     // are their tooltips and aria-labels. mod as in palette.
@@ -6281,7 +6342,7 @@ document.addEventListener("keydown", (e) => {
       this.handleReload();
       break;
     case "n":
-      window.open(window.location.href, "_blank");
+      this._openNewTab(); // INV-125
       break;
     case "c":
       this.doClear();
@@ -6443,6 +6504,8 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 | `isTypingTarget(el)` | `@purity semi-pure-mutable`。INV-14 の入力要素の判定 (`input`・`textarea`・`contenteditable`・`role="toolbar"` の中)。同じ判定でブロックの範囲 (INV-74 (1)) を作らない |
 | `isPastActivation(from, to)` | `@purity pure`。押した点からの移動が `CONFIG.pan.activationThresholdPx` を超えたか (ちょうどは超えない)。タップとドラッグを分ける 1 つの決まり (INV-29、INV-68、INV-74 (2)、図のパン。3.5) |
 | `diagramControllersFor({fine, anyCoarse})` | `@purity pure`。`main.ts` が作る図の部品を、ポインタの問い合わせ (`(pointer: fine)` と `(any-pointer: coarse)` の結果) から決める。`zoomAndCopy` は `fine` (INV-16)、`pan` は `fine` かつ `anyCoarse` でない (INV-16b) |
+| `isRelativeLink(href, baseUrl)` | `@purity pure`。INV-124 (1) の相対リンクの判定。行き先をページの URL と組んだ結果が、行き先だけを読んだ結果と同じなら相対リンクでない |
+| `linkedFileName(href)` | `@purity pure`。INV-124 (2) の、alert に出す名前。名前が無ければ空の文字列 |
 | `nextFrame(cb)` / `cancelFrame(id)` | `@purity non-pure`。次の描画のフレームで `cb` を呼ぶ (`requestAnimationFrame`。無い環境 (jsdom など) では短いタイマー) / その取消。INV-51 と INV-70 の「1 フレームに 1 回」と、パレットの大きさが変わったときの右下の角の確認 (INV-32。`EditPalette`) に使う |
 
 **その他の関数 (`utils.ts`):**
@@ -6935,6 +6998,7 @@ BOSS の決定 (レビュー基準の上流の追従の段階 U2)。vitest の�
   - 呼び方: `MarkdownRenderer` は、`highlightElement` が何もしない 3 つのコードブロックに、`highlightElement` を呼ばない: highlight.js の知らない言語、`data-highlighted` を持つ物 (HTML で書ける。前の物と合わせて、要素を丸ごとコンソールに書く)、`nohighlight` か `no-highlight` のクラスを持つ物。3 つとも、中の要素 (太字やリンク) を残す。色付けするコードブロックが要素を含むとき (HTML で書ける) は、文字だけにしてから渡す (`highlightElement` も文字だけを色付けする)。KaTeX には `lazyMath.ts` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は前と同じである (コードブロックは AT-ELN-10、数式は AT-ELN-07)。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
   - ビルド: `vite.config.js` は、遅れて読む 4 つのライブラリのスクリプトを、何も書かない `console` の中で動かす (`tools/fastStartup.mjs` の `withSilentConsole`)。mermaid が自分の中に持つ KaTeX・構文解析器・配置のライブラリは、行を止める設定を GRSMD に渡さないため。ライブラリの例外は今までどおり GRSMD に届き、GRSMD は名前だけを書く。開発サーバー (`npm run dev`) はビルドを通らないので、mermaid の中の行だけが残る。
   - `takeEarlyInput()`: 中核が、受け口の預かった入力を受け取る (受け口のリスナーはここで外れる)。
+  - `grsmdUrl`: 起動役が写した元の `GRSMD.html` の `file:` の URL、または null (INV-125)。受け口が起動の塊から読み、main.ts が UIController に渡す。
 - `LibraryLoader` (API は 3.2 の表) が、受け口の持つデータの塊の文字を新しい `<script>` に入れて足し、動かす。データの塊を id で探さない (レビューの C1: プレビューは本物の塊より前にあるので、`getElementById` は文書の同じ id の要素を返し、その文字が CSP のハッシュに載った文と同じなら動いた)。データの要素と、足した要素は、動かした後に外す。動いたら `performance.mark("grsmd-ran-<名前>")`。
 - 中核が動き終わったら `performance.mark("grsmd-core-ready")` (性能の試験は、これを「使える」とする)。
 - KaTeX: 中核の marked-katex-extension は、ビルドで `katex` を差し替えたもの (`katexStandIn`) を使う。描くのは `src/js/lazyMath.ts` で、`useKatex` で KaTeX が渡されてから、marked-katex-extension と同じ呼び方で描く。それまでは TeX の原文 (エスケープ済み) を `.math-pending` の `span` (ブロックは `div`) で出す。

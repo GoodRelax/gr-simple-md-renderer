@@ -1,4 +1,4 @@
-**Version:** 20261213T231350Z
+**Version:** 20261220T095534Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -65,7 +65,7 @@
 
 ### 1.7 Approach
 
-The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L10), and 4.1 gives the overview of the approach. 1.7 holds only the decision on the machine-readable sources.
+The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L11), and 4.1 gives the overview of the approach. 1.7 holds only the decision on the machine-readable sources.
 
 | ID | Text |
 | --- | --- |
@@ -113,10 +113,11 @@ The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L10), and 4.1 gives the
 | --- | --- | --- | --- |
 | L-1 | Ctrl+S cannot write to the original file | Save asks where to save (Chrome, Edge) or downloads (Firefox), as after a drop in Firefox | Press [Save] in GRSMD (it puts the path on the clipboard, main spec INV-105), paste the path as the file name with Ctrl+V, confirm the overwrite. Later saves write to the file. In Firefox, [Save] downloads the file and puts the path on the clipboard at each press: paste it where Firefox asks where to save (when it is set to ask) |
 | L-2 | The temporary copy holds the document on disk until it is removed | The document is in the temp folder for `KeepSeconds` (5.1; Ctrl+C deletes it at once). When the window is closed during the wait, the copy stays until a later run after its delete time (FR-L08) | The temp folder is `%TEMP%\grsmd-launcher`, outside synced folders (PL-14). The user can open and empty it |
-| L-3 | The tab shows the temporary copy's address | After the copy is removed, the browser's reload (F5) shows "file not found". GRSMD itself keeps working | Run the launcher again |
+| L-3 | The tab shows the temporary copy's address | After the copy is removed, the browser's reload (F5) shows "file not found". GRSMD itself keeps working, and [New Tab] opens `GRSMD.html` (FR-G12) | Run the launcher again |
 | L-4 | The script waits `KeepSeconds` before it ends | The terminal or the shortcut's window stays open for that time (at least the "Minimum KeepSeconds With a Browser" of 5.1 when a browser is started, FR-L18) | `-KeepSeconds` sets the time |
 | L-5 | `GRSMD.html` must have the launch slot | An older build is refused (FR-L06) | Use a newer `GRSMD.html` |
 | L-6 | [Save] replaces the clipboard's former content with the path (only before the first save of a launched document) | Windows clipboard history (Win+V), when on, keeps the path | - |
+| L-8 | [New Tab] opens the `GRSMD.html` of the launch, at the place of the launch | After the user moves or deletes `GRSMD.html`, [New Tab] shows "file not found" | Run the launcher again |
 | L-7 | `grsmd-launcher-personal-help.md` holds the full path of the user's temp folder (it has the user's name) | The file is personal; a copy of the launcher's folder shared with others would show it | Ignored by git (`launcher/grsmd-launcher-personal-help.md`). It holds nothing of the opened files |
 
 ### 1.11 Glossary
@@ -129,7 +130,7 @@ The project keeps the glossary as a table (APR-1). The rows from `path` down hol
 | grsmdHtml | GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) | — | — | — |
 | targetFile | Target file | The file that the user names on the command line | — | — | — |
 | launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | — |
-| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="...">...</script>`: the target file's name, full path and bytes in Base64 (5.3) | — | — | — |
+| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-grsmd-url="...">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3) | — | — | — |
 | temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | — |
 | deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | — |
 | tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | — |
@@ -145,6 +146,7 @@ The project keeps the glossary as a table (APR-1). The rows from `path` down hol
 | grsmdLaunchFile | `grsmd-launch-file` | The id of the launch block (5.3) | — | — | — |
 | dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | — |
 | dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | — |
+| dataGrsmdUrl | `data-grsmd-url` | The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3) | — | — | — |
 
 ### 1.12 Notation
 
@@ -248,6 +250,8 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L09 | Where the `-NoStart` switch is off, the launcher shall open the temporary copy with the browser that `-Browser` chooses: `Default` = the program that Windows associates with `.html`; `Edge` / `Chrome` / `Firefox` = the program of FR-L16, with the `file:///` URL of the copy. | UC-1.OK | PL-7 |
 | FR-L23 | When the launcher has started the browser, the launcher shall print the line "Opened in GRSMD" of 5.2. | UC-1.OK | — |
 | FR-L10 | The launcher shall put the full path of the target file in the launch block (`data-path`, 5.3), for the [Save] of GRSMD (main spec INV-105). | UC-2.OK | PL-19, PL-22 |
+| FR-L33 | The launcher shall put the `file:` URL of the `GRSMD.html` of FR-L05 in the launch block (`data-grsmd-url`, 5.3), for the [New Tab] of GRSMD (main spec INV-125). | UC-1.OK | RL-12 |
+| FR-L34 | If the path of `GRSMD.html` has no `file:` URL (example: a path that starts with `\\?\`), then the launcher shall leave out `data-grsmd-url`. | UC-1.OK | ADR-L11 |
 | FR-L21 | When the launcher has started the browser, the launcher shall print the [Save] line of 5.2. | UC-2.OK | PL-22 |
 | FR-L12 | Where the `-NoStart` switch is on, the launcher shall print the line `Temporary copy: <full path>` of 5.2 instead of starting a browser. | UC-1.OK | — |
 | FR-L26 | The launcher shall leave the clipboard unchanged. | GL-3 | PL-22 |
@@ -260,7 +264,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L13 | If the launcher fails to write the temporary copy or fails to start the browser, then the launcher shall end with exit code 1 and the error of 5.2. | UC-1.OK | — |
 | FR-L14 | The launcher shall carry a comment-based help (`Get-Help Open-Grsmd.ps1 -Full`) with the synopsis, every parameter, examples for a terminal and for a desktop shortcut, the [Save] and Ctrl+V tip (L-1), and the way to run a downloaded script without a change of the execution policy. | UC-1.OK | PL-12 |
 
-**GRSMD (receiver and build). The normative text is main spec INV-104 and INV-105; the rows here trace the main spec.**
+**GRSMD (receiver and build). The normative text is main spec INV-104, INV-105 and INV-125; the rows here trace the main spec.**
 
 | ID | Requirement sentence | traces | Basis |
 | --- | --- | --- | --- |
@@ -273,6 +277,9 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-G05 | When the user drops a file or pastes text before the core runs, the receiver shall keep the dropped file or the pasted text instead of the launch file (the last input wins, as before). | UC-1.OK | — |
 | FR-G08 | When the launch block has a non-empty `data-path`, the receiver shall hand the decoded full path over with the early drop. | UC-2.OK | ADR-L10 |
 | FR-G09 | When the user presses [Save] for a document that has a full path from the launch block and no file to write to yet, GRSMD shall put the full path on the clipboard before GRSMD starts the save (main spec INV-105). | UC-2.OK | ADR-L10 |
+| FR-G12 | When the user presses [New Tab] or `n` in a tab that holds the URL of `data-grsmd-url`, GRSMD shall open the URL in a new tab (main spec INV-125). | UC-1.OK | RL-12 |
+| FR-G13 | If `data-grsmd-url` is missing, is undecodable, or holds no `file:` URL, then the receiver shall keep no URL and shall open the target file as usual. | UC-1.OK | ADR-L11 |
+| FR-G14 | The receiver shall keep the URL of `data-grsmd-url` in memory only, until the tab closes (main spec CON-03, INV-125 (5)). | GL-3 | ADR-L11 |
 | FR-G11 | If the core refuses the early drop by the rules of a drop, then GRSMD shall show the message of the refusal (main spec INV-11, INV-18, INV-21). | UC-1.RJ3 | ADR-L7 |
 | FR-G10 | While the browser saves by download (no API to write a chosen file: Firefox), GRSMD shall keep the full path of the document after each save, so that each press of [Save] puts the full path on the clipboard (main spec INV-105 (3)). | UC-2.OK | Review 3 (P1) |
 
@@ -299,11 +306,12 @@ The launcher is a small imperative shell around pure helpers (functional core, i
 Overview of the approach (the decisions: 4.6):
 
 - The user keeps `GRSMD.html` (a GRSMD build) on the PC (PL-1).
-- A PowerShell script `launcher/Open-Grsmd.ps1` (PL-9) writes a temporary copy of `GRSMD.html` into the temp folder `%TEMP%\grsmd-launcher` (PL-14; it replaces the folder next to the script of PL-6, which may be synced to a cloud). In the copy, the **launch slot** (one HTML comment in `<head>`) is replaced by the **launch block**: a `<script type="text/plain">` element that holds the file's name, full path and bytes in Base64. The script opens the copy in a browser (PL-3).
+- A PowerShell script `launcher/Open-Grsmd.ps1` (PL-9) writes a temporary copy of `GRSMD.html` into the temp folder `%TEMP%\grsmd-launcher` (PL-14; it replaces the folder next to the script of PL-6, which may be synced to a cloud). In the copy, the **launch slot** (one HTML comment in `<head>`) is replaced by the **launch block**: a `<script type="text/plain">` element that holds the file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64. The script opens the copy in a browser (PL-3).
 - The receiver of GRSMD (`src/js/boot.ts`, main spec INV-81 (4)) reads the launch block when it starts, removes it from the page, and hands the file to the core as an early drop. The core opens it on the drop path.
 - The launch block never executes, so the CSP and its hashes stay as they are.
 - A launched document is always an early input: it opens while the rest of the page (the on-demand libraries) is still being parsed. This needs the receiver fix of main spec INV-81 (2) (2026-10-30): an element that the page adds at the end of `<body>` during parsing (Mermaid's tooltip) no longer hides a library's data block from its arrival note.
 - GRSMD's [Save] button (main spec INV-105) puts the file's full path from the block on the clipboard when it is pressed, so that the save dialog takes one paste (PL-5, PL-19 to PL-21). The script itself does not touch the clipboard (PL-22).
+- The launch block also holds the `file:` URL of `GRSMD.html`, so that GRSMD's [New Tab] works after the copy is gone (ADR-L11).
 - The script keeps the temp folder's full path in `grsmd-launcher-personal-help.md` next to itself, so that the user can find the folder (PL-16 to PL-18).
 - Rejected approaches and the comparison: A.5.
 
@@ -344,41 +352,45 @@ graph LR
 | Component | Responsibility | Public interface | traces | Purity |
 | --- | --- | --- | --- | --- |
 | OpenFileInGrsmd: the launcher main flow (`Open-Grsmd.ps1`) | Check the inputs, write the copy, start the browser, wait and delete | The command line of 5.1 | UC-1 | non-pure |
-| Launch block rules (in the script) | Turn a file name and bytes into the launch block text; find the launch slot in the bytes of a build | `New-LaunchBlock(Name, FullPath, Bytes)` returns the block text; `Find-LaunchSlot(Html)` returns the byte offset of the slot inside `<head>`, or -1 | FR-L06, FR-L07, FR-L10 | pure |
+| Launch block rules (in the script) | Turn a file name and bytes into the launch block text; find the launch slot in the bytes of a build; turn a path into a URL | `New-LaunchBlock(Name, FullPath, GrsmdUrl, Bytes)` returns the block text; `Get-FileUrl(FullPath)` returns the `file:` URL of a path, or an empty text; `Find-LaunchSlot(Html)` returns the byte offset of the slot inside `<head>`, or -1 | FR-L06, FR-L07, FR-L10, FR-L33, FR-L34 | pure |
 | `readLaunchBlock` (`earlyInput.ts`) | Turn a launch block element into `{name, path, bytes}` or `null` | `readLaunchBlock(block)`; `isLaunchBlock(element, head)` returns a boolean | FR-G02, FR-G04, FR-G08 | semi-pure-immutable (reads the element) |
-| Receiver (`boot.ts`) | Take the block at start, remove it, keep the file (and its full path) as the early drop | `takeEarlyInput()` | FR-G02, FR-G03, FR-G05, FR-G07, FR-G08 | non-pure |
+| `readGrsmdUrl` (`earlyInput.ts`) | Turn a launch block element into the `file:` URL of `GRSMD.html` or `null` | `readGrsmdUrl(block)` | FR-G12, FR-G13 | semi-pure-immutable (reads the element) |
+| Receiver (`boot.ts`) | Take the block at start, remove it, keep the file (and its full path) as the early drop, keep the URL of `GRSMD.html` for the page | `takeEarlyInput()`, `grsmdUrl` | FR-G02, FR-G03, FR-G05, FR-G07, FR-G08, FR-G13, FR-G14 | non-pure |
 | GRSMD core (the drop path of `UIController`) | Open the early drop with every check of a drop (main spec INV-11, INV-17, INV-18, INV-21) | The drop path of the main spec | FR-G11 | non-pure |
 | SaveOverTargetFile: [Save] (`UIController.saveFromButton`) | Put the full path of a launched document on the clipboard before its first save, then save as Ctrl+S does (main spec INV-105) | `saveFromButton()` | UC-2 | non-pure |
+| [New Tab] (`UIController._openNewTab`) | Open `GRSMD.html` by the URL of the launch block, else the address of the tab | `_openNewTab()` | FR-G12 | non-pure |
 | `launchSlotError` (`vite.config.js`) | Say what is wrong with the slot in a built HTML text, or null | `launchSlotError(html)` returns a string or null | FR-G01, FR-G06 | pure |
 
 ### 4.3 File Structure
 
 ```text
 launcher/
-  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L32)
+  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L34)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
 src/index.html            the launch slot before </head> (FR-G01)
-src/js/earlyInput.ts      LAUNCH_BLOCK_ID, isLaunchBlock, readLaunchBlock (FR-G02, FR-G04, FR-G08)
-src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08)
-src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105)
+src/js/earlyInput.ts      LAUNCH_BLOCK_ID, isLaunchBlock, readLaunchBlock, readGrsmdUrl (FR-G02, FR-G04, FR-G08, FR-G13)
+src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08, FR-G13, FR-G14)
+src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105), [New Tab] (FR-G12, main spec INV-125)
 src/js/classes/DocumentLifecycle.ts, CodeEditController.ts   pathToOffer, savesByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
-src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43: static checks and script runs
-src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36: the block, the receiver, the slot
+src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53: static checks and script runs
+src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot
 src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
-e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44: the copy opened in a browser, [Save]
+src/__tests__/UIController.documentLinks.test.ts   AT-LAUNCH-50, 51: [New Tab]
+e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 54, 55: the copy opened in a browser, [Save], [New Tab]
 ```
 
 ### 4.4 Domain Model
 
-**Launch block** (5.3): one element, three values.
+**Launch block** (5.3): one element, four values.
 
 | Value | Where | Type | Meaning | traces |
 | --- | --- | --- | --- | --- |
 | name | attribute `data-name` | Base64 of the UTF-8 bytes of the target file's name (no folder) | The file name the drop path uses (classification by extension, Save as name) | FR-G02 |
 | path | attribute `data-path` | Base64 of the UTF-8 bytes of the target file's full path | What [Save] puts on the clipboard (FR-L10, FR-G08, FR-G09) | FR-L10, FR-G08, FR-G09 |
+| GRSMD URL | attribute `data-grsmd-url` | Base64 of the UTF-8 bytes of the `file:` URL of `GRSMD.html` | What [New Tab] opens (FR-L33, FR-G12) | FR-L33, FR-L34, FR-G12, FR-G13 |
 | bytes | element text | Base64 of the target file's bytes | The file's content, unchanged | FR-L07, FR-G02 |
 
 **Launcher run** (a straight sequence, no loops back):
@@ -450,6 +462,7 @@ sequenceDiagram
 | `-GrsmdPath` (FR-L05) | PL-4: the build may be elsewhere | The build must be next to the script |
 | `-Browser` (FR-L09, FR-L16) | PL-7 | Only the `.html` association |
 | The full path in the block (FR-L10, FR-G08) and [Save] (FR-G09, FR-G10) | PL-5, PL-19 to PL-22: saving over the file in one paste | The user types the path in Save as |
+| The URL of `GRSMD.html` in the block (FR-L33, FR-G12) | RL-12: [New Tab] after the copy is gone | [New Tab] shows "file not found" |
 | The sweep of old copies (FR-L08) | PL-13: a closed window leaves the document on disk | Left copies stay until the user empties the temp folder |
 | The delete time in the name (FR-L07) | Overlapping runs (ADR-L8) | A short run deletes a copy a browser has not read yet |
 | Deletion on an error and on Ctrl+C (FR-L15) | PL-13: the document stays on disk no longer than needed | A stopped run leaves the copy |
@@ -470,6 +483,7 @@ sequenceDiagram
 | ADR-L9 | Accepted | With the copies under `%TEMP%` (PL-14), the user may not find them | The launcher writes `grsmd-launcher-personal-help.md` next to itself on each run (only when its text changes): the full path, how to open it, `Get-Help`. Nothing of the opened files | L-7. Ignored by git | Owner, PL-16 to PL-18 |
 | ADR-L8 | Accepted | Runs with different `KeepSeconds` can overlap: a sweep by file age would delete the copy of a run that still waits | Each copy's name carries its own delete time; the sweep deletes only copies whose time has passed | FR-L07, FR-L08. A name without the time (not a copy) is never deleted | Session, review 1 (L1) |
 | ADR-L10 | Accepted | The save dialog cannot be opened at a path (`showSaveFilePicker` takes only a handle or a well-known folder; `suggestedName` is a name), and a path put on the clipboard at launch is lost by any later copy (the owner's manual check) | The launcher passes the full path in the block (`data-path`); GRSMD's [Save] puts it on the clipboard when it is pressed, before the first save (main spec INV-105) | The page holds the full path in memory until the first save (5.3); L-6. The launcher no longer touches the clipboard | Owner, PL-19 to PL-22 |
+| ADR-L11 | Accepted | The launcher deletes the copy after `KeepSeconds`, and [New Tab] opened the address of the copy (defect R7) | The launcher passes the place of the original `GRSMD.html` in the block. The value is the `file:` URL, not the path: the launcher already makes such URLs with .NET, which escapes `#`, `%` and non-ASCII characters, so GRSMD needs no path rules of Windows. The URL is optional: a path without a URL, and an older launcher or an older `GRSMD.html`, keep working with the former [New Tab] | The page holds the place of `GRSMD.html` in memory until the tab closes (5.3); L-8. The copy on disk holds the place too, under the limits of L-2 | Owner, RL-12 (the form: session) |
 | ADR-L7 | Accepted | The core already opens a dropped file with all its checks | The receiver hands the launch file over as an early drop | GL-2 holds by construction. No second open path | Session |
 
 ---
@@ -531,7 +545,7 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 | Format | Where | traces |
 | --- | --- | --- |
 | Launch slot | The build, once, inside `<head>` | FR-G01, FR-G06, FR-L06 |
-| Launch block | The temporary copy, in place of the launch slot | FR-L07, FR-L10, FR-G02, FR-G04, FR-G08 |
+| Launch block | The temporary copy, in place of the launch slot | FR-L07, FR-L10, FR-L33, FR-G02, FR-G04, FR-G08, FR-G13 |
 | Personal help | `grsmd-launcher-personal-help.md` next to the launcher | FR-L27 |
 
 **Launch slot** (in the build, once, inside `<head>`):
@@ -543,12 +557,13 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 **Launch block** (written by the launcher in place of the slot; one line):
 
 ```html
-<script type="text/plain" id="grsmd-launch-file" data-name="BASE64_OF_UTF8_NAME" data-path="BASE64_OF_UTF8_FULL_PATH">BASE64_OF_FILE_BYTES</script>
+<script type="text/plain" id="grsmd-launch-file" data-name="BASE64_OF_UTF8_NAME" data-path="BASE64_OF_UTF8_FULL_PATH" data-grsmd-url="BASE64_OF_UTF8_FILE_URL">BASE64_OF_FILE_BYTES</script>
 ```
 
 - Base64 is the standard alphabet with padding (RFC 4648 section 4), no line breaks.
 - `data-name` is the leaf name only (no folder): the name the drop path uses.
 - `data-path` is the full path, for [Save] (FR-L10, FR-G08, FR-G09). The page keeps it in memory only, until the first save, and gives it only to the clipboard when [Save] is pressed (main spec INV-105, CON-03). A block without `data-path` (an older launcher) gives no path.
+- `data-grsmd-url` is the `file:` URL of `GRSMD.html`, for [New Tab] (FR-L33, FR-G12). The place can hold the user's name, so the limits of `data-path` apply: the page keeps the URL in memory only, and uses the URL only as the address of a new tab. The URL never goes to the console, the page, the saved file or the network (main spec INV-125 (5)). Unlike `data-path`, the URL belongs to the tab, not to the document, and stays after a save, another drop and [Clear]. A block without `data-grsmd-url` (an older launcher, FR-L34) gives no URL.
 - The receiver accepts the block only as a child of `<head>` with `type="text/plain"`: a document rendered later can never stand in for it (it does not exist yet when the receiver runs, and ids that start with `grsmd-` are dropped from documents, main spec INV-81 (5)).
 
 **Personal help** (`grsmd-launcher-personal-help.md`, written by the launcher next to itself; UTF-8 without BOM, LF; three paragraphs, nothing else):
@@ -585,15 +600,16 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 
 | Test Level | Target | Policy | Tool / Framework | Pass Criteria | IDs |
 | --- | --- | --- | --- | --- | --- |
-| Use case test | All marks in Chapter 2 | The scenarios of 6.2. The rows below run SC-L01 and SC-L03 to SC-L09; the owner checks SC-L02 (`@manual`) | Vitest, Playwright, the owner | All scenarios passed | SC-L01 to SC-L09 |
-| Unit test | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08) | Vitest (`npm test`, `src/__tests__/launchBlock.test.ts`) | All pass | AT-LAUNCH-20 to 32, 36 |
+| Use case test | All marks in Chapter 2 | The scenarios of 6.2. The rows below run SC-L01 and SC-L03 to SC-L10; the owner checks SC-L02 (`@manual`) | Vitest, Playwright, the owner | All scenarios passed | SC-L01 to SC-L10 |
+| Unit test | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08), the URL of `GRSMD.html` (FR-G13, FR-G14) | Vitest (`npm test`, `src/__tests__/launchBlock.test.ts`) | All pass | AT-LAUNCH-20 to 32, 36, 47 to 49 |
+| Unit test | [New Tab] (FR-G12, main spec INV-125) | The app stack in jsdom: [New Tab] and `n` open the URL of `GRSMD.html`, also after another drop and [Clear]; without a URL, both open the address of the tab | Vitest (`src/__tests__/UIController.documentLinks.test.ts`) | All pass | AT-LAUNCH-50, 51 |
 | Unit test | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts its path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.ts`) | All pass | AT-LAUNCH-37 to 39, 45, 46 |
 | Static test | The launcher file | ASCII only (NFR-L05); none of the network names of CON-L1 (NFR-L02); the help of FR-L14; the same slot, block id and size limit as the build, the receiver and `CONFIG` (DRY across the two languages); git ignores the personal help and `launcher/GRSMD.html` (L-7); the copy prefix written once, the sweep's name pattern made from it; no clipboard command and the [Save] line (FR-L21, FR-L26) | Vitest (`src/__tests__/launcher.test.ts`) | All pass | AT-LAUNCH-01 to 04, 34, 35, 43 |
-| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets `TEMP` and `TMP` of its own (the real temp folder is never touched). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, its name carries the delete time, and its block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the copy is kept for `KeepSeconds` and then deleted, with the line of FR-L30 (SC-L03); the sweep by delete time, its line (FR-L31) and its warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); each error of SC-L05 with its exact message, exit code 1 and no temp folder; a copy that cannot be written (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox is not registered (skipped otherwise). The personal help: its exact text (and nothing of the opened file), left as it is when unchanged, a warning when it cannot be written, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check was seen to fail on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.ts`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33 |
+| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets `TEMP` and `TMP` of its own (the real temp folder is never touched). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, its name carries the delete time, and its block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the copy is kept for `KeepSeconds` and then deleted, with the line of FR-L30 (SC-L03); the sweep by delete time, its line (FR-L31) and its warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); the URL of `GRSMD.html`, with characters that a URL escapes, and a path without a URL (FR-L33, FR-L34); each error of SC-L05 with its exact message, exit code 1 and no temp folder; a copy that cannot be written (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox is not registered (skipped otherwise). The personal help: its exact text (and nothing of the opened file), left as it is when unchanged, a warning when it cannot be written, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check was seen to fail on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.ts`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33, 52, 53 |
 | Build test | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06); the gzip limit (NFR-L7) | `npm run build`, `npm run build:e2e` | The build passes | (the build itself) |
-| E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open it by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts its full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44 |
+| E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open it by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts its full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09); [New Tab] and `n` after the copy is deleted open `GRSMD.html` (FR-G12). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44, 54, 55 |
 | Performance test (T-L-PERF) | NFR-L01 | For each PowerShell version and each size (100 KiB and 5 MiB), one run that is thrown away (PowerShell warm), then 3 runs one after another; the median of the 3, on the reference PC | Manual with `Measure-Command` | Within NFR-L01 (the measured values up to version 0.8: the earlier changelog, versions 0.1 and 0.2) | T-L-PERF |
-| Manual test (`@manual`) | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait | By the owner on the reference PC: PRT-AM01 to AM04 of the pre-release test spec (= M-L1 to M-L4) | - | All pass | M-L1 to M-L4 |
+| Manual test (`@manual`) | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait, [New Tab] after the wait | By the owner on the reference PC: PRT-AM01 to AM05 of the pre-release test spec (= M-L1 to M-L5) | - | All pass | M-L1 to M-L5 |
 
 **Test record:** The project writes the results of the tests before a release in `test-records/<version>/` (JGQA question V5 = a). The results up to version 0.8 of this spec stay in the earlier changelog ([grsmd_launcher_spec_changelog_anms034_en.md](grsmd_launcher_spec_changelog_anms034_en.md)).
 
@@ -660,6 +676,13 @@ Feature: UC-1 Open a file in GRSMD
     Given a page holds a valid launch block
     When the user drops another file before the core runs
     Then the core opens the dropped file
+
+  @UC-1.OK @FR-L33 @FR-G12 @FR-G14
+  Scenario: SC-L10 [New Tab] after the copy is gone
+    Given note.md is open through the launcher, and the launcher has deleted the copy
+    When the user presses [New Tab]
+    Then the browser opens the GRSMD.html of the launch in a new tab
+    But the first tab keeps note.md and the unsaved changes
 ```
 
 ```gherkin
@@ -722,7 +745,7 @@ Feature: UC-2 Save the document over the target file
 
 1. GoodRelax/gr-sw-maker, `process-rules/spec-template-en.md`, ANMS v0.36, commit `d4ae5fd` (the `main` of 2026-12-14)
 2. GoodRelax/gr-sw-maker, `process-rules/review-standards-en.md`, applied through [grsmd_review_standards_ja.md](grsmd_review_standards_ja.md). When the spec was reviewed, the spec pinned the Japanese text at `63e6fdc` in [upstream_review_standards_ja.md](upstream_review_standards_ja.md) and the English row names at `b723439`; from 2026-11-15 the spec pinned both at `7015aa4`; since 2026-12-14 the spec pins both at `93c36d6`, upstream version `20261213T150146Z`
-3. [grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md) (the main spec; the GRSMD side of the launcher is INV-104 and INV-105 there): INV-81 (receiver), INV-104 (launch block), INV-105 ([Save]), CON-03, CON-08, INV-20
+3. [grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md) (the main spec; the GRSMD side of the launcher is INV-104, INV-105 and INV-125 there): INV-81 (receiver), INV-104 (launch block), INV-105 ([Save]), INV-125 ([New Tab]), CON-03, CON-08, INV-20
 4. RFC 4648, The Base16, Base32, and Base64 Data Encodings
 
 ### A.2 Licenses
@@ -747,7 +770,7 @@ No dependency is added. The launcher is part of this repository (MIT, `LICENSE`)
 | CH | Challenge | What to take on for the Issue | 1.5 |
 | GL | Goal | The state after the Challenge | 1.6 |
 | APR | Approach | A choice that affects the whole launcher | 1.7 |
-| SC-L | Scope, Launcher | An in-scope item (one digit: SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L09) | 1.8, 6.2 |
+| SC-L | Scope, Launcher | An in-scope item (one digit: SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L10) | 1.8, 6.2 |
 | OS-L | Out of Scope, Launcher | An out-of-scope item | 1.8 |
 | CON-L | Constraint, Launcher | A constraint | 1.9 |
 | L | Limitation | A limitation | 1.10 |
@@ -761,9 +784,10 @@ No dependency is added. The launcher is part of this repository (MIT, `LICENSE`)
 | LMSG | Launcher Message | The wording ID of a message | 5.2 |
 | AT-LAUNCH | Automatic Test, Launch | An automatic test | 6.1 (`src/__tests__`, `e2e`) |
 | T-L-PERF | Test, Launcher, Performance | The performance test | 6.1 |
-| M-L | Manual test, Launcher | A manual test (= PRT-AM01 to AM04 of [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) | 6.1 |
+| M-L | Manual test, Launcher | A manual test (= PRT-AM01 to AM05 of [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) | 6.1 |
 | OPI | Open Item | An undecided point | A.3 |
 | PL | Owner ruling, Launcher | A ruling of the owner (2026-10-30; PL-1 to PL-13: the Q&A sheet of the branch `feature/ps1-launcher`; PL-14 to PL-18: the Q&A sheet of the review; PL-19 to PL-23: the Q&A sheet of the save path). PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5 | Records outside the spec (the Q&A sheets of 2026-10-30) |
+| RL | Owner ruling, Relay | A ruling of the owner on GRSMD Relay and the links of a document (RL-12: the launcher writes the place of the original `GRSMD.html`) | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md`) |
 | RVF | Review Finding | A finding of a review | Records outside the spec ([review_findings_ja.md](review_findings_ja.md)) |
 | INV | Invariant | An invariant of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
 | CON | Constraint | A constraint of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |

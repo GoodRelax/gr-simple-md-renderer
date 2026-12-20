@@ -287,6 +287,10 @@ export const CONFIG = {
       titleWithPathDownload: (mod: string) =>
         `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
     },
+    // Spec: INV-124 (2).
+    link: {
+      notOpened: (name: string) => `GRSMD can't open ${name || "this link"} because the browser gives GRSMD only the files you open yourself.`,
+    },
     // Spec: INV-74.
     // Why: coordinator ruling U1: the bar has icons only, so these are their tooltips and aria-labels.
     blockRange: {

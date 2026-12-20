@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { LAUNCH_SLOT } from "../../vite.config.js";
 import { CONFIG } from "../js/config.ts";
 import { LAUNCH_BLOCK_ID } from "../js/earlyInput.ts";
@@ -124,10 +125,10 @@ async function runAndTakeCopy(shell: string, dir: string, args: string[], cwd = 
   return { name: names[0], copy, stdout };
 }
 
-/** The launch block of a copy: [name, bytes, full path]. */
+/** The launch block of a copy: [name, bytes, full path, URL of GRSMD.html]. */
 function blockOf(copyText: string) {
-  const m = new RegExp(`<script type="text/plain" id="${LAUNCH_BLOCK_ID}" data-name="([A-Za-z0-9+/=]*)" data-path="([A-Za-z0-9+/=]*)">([A-Za-z0-9+/=]*)</script>`).exec(copyText) as RegExpExecArray;
-  return [Buffer.from(m[1], "base64").toString("utf8"), Buffer.from(m[3], "base64"), Buffer.from(m[2], "base64").toString("utf8")];
+  const m = new RegExp(`<script type="text/plain" id="${LAUNCH_BLOCK_ID}" data-name="([A-Za-z0-9+/=]*)" data-path="([A-Za-z0-9+/=]*)"(?: data-grsmd-url="([A-Za-z0-9+/=]*)")?>([A-Za-z0-9+/=]*)</script>`).exec(copyText) as RegExpExecArray;
+  return [Buffer.from(m[1], "base64").toString("utf8"), Buffer.from(m[4], "base64"), Buffer.from(m[2], "base64").toString("utf8"), m[3] === undefined ? null : Buffer.from(m[3], "base64").toString("utf8")] as const;
 }
 
 describe("the launcher file (NFR-L02, NFR-L05, FR-L14, spec 4.4)", () => {
@@ -200,7 +201,7 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(text.endsWith(tail)).toBe(true);
     const [decodedName, decodedBytes, decodedPath] = blockOf(text);
     expect(decodedName).toBe(name);
-    expect((decodedBytes as Buffer).equals(bytes)).toBe(true);
+    expect(decodedBytes.equals(bytes)).toBe(true);
     expect(decodedPath).toBe(join(dir, name)); // the full path, for GRSMD's [Save] (INV-105)
     expect(text).not.toContain(LAUNCH_SLOT);
     expect(taken.stdout).toContain(`Temporary copy: ${join(tempOf(dir), taken.name)}`);
@@ -290,6 +291,31 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(decodedName).toBe("a[1].md");
     expect(decodedBytes.toString("utf8")).toBe("# A\n");
     expect(decodedPath).toBe(join(dir, "a[1].md"));
+  }, RUN_TIMEOUT);
+
+  it("AT-LAUNCH-52 writes the file: URL of the GRSMD.html it copied, also from -GrsmdPath, and nothing of it elsewhere (FR-L33)", async () => {
+    const dir = setUp();
+    writeFileSync(join(dir, "a.md"), "# A\n");
+    const folder = join(dir, `${String.fromCharCode(0x30e1)} #1 100%25`);
+    mkdirSync(folder);
+    writeFileSync(join(folder, "GRSMD.html"), GRSMD);
+    const taken = await runAndTakeCopy(shell, dir, ["a.md", "-GrsmdPath", join(folder, "GRSMD.html")]);
+    const text = taken.copy.toString("latin1");
+    const url = blockOf(text)[3] as string;
+    expect(url).toMatch(/^file:\/\/\/[A-Z]:\/[\x21-\x7e]+$/i);
+    expect(new URL(url).href).toBe(pathToFileURL(join(folder, "GRSMD.html")).href);
+    expect(text).not.toContain("file:");
+    expect(taken.stdout).not.toContain("100%25");
+    expect(readFileSync(helpOf(dir), "utf8")).toBe(helpText(tempOf(dir)));
+  }, RUN_TIMEOUT);
+
+  it("AT-LAUNCH-53 opens the file without the URL when the path has none (FR-L34)", async () => {
+    const dir = setUp();
+    writeFileSync(join(dir, "a.md"), "# A\n");
+    const taken = await runAndTakeCopy(shell, dir, ["a.md", "-GrsmdPath", `\\\\?\\${join(dir, "GRSMD.html")}`]);
+    const [name, , , url] = blockOf(taken.copy.toString("latin1"));
+    expect(name).toBe("a.md");
+    expect(url).toBeNull();
   }, RUN_TIMEOUT);
 
   it("AT-LAUNCH-09 accepts exactly the size limit and an empty file (FR-L04)", () => {

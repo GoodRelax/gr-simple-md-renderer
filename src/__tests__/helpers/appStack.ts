@@ -115,9 +115,10 @@ export async function settle() {
  *   ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the
  *   code editor and the command palette (SC-27) as main.ts composes them; the
  *   fake code view then draws the text's lines (#codeViewBody > .code-line);
- *   saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks)
+ *   saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks);
+ *   grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125)
  */
-export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null }: {
+export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null, grsmdUrl = null }: {
   fileAccess?: Partial<MarkdownFileAccess>;
   isApple?: boolean;
   clipboard?: Partial<Clipboard> | null;
@@ -126,6 +127,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   codeDialog?: Partial<CodeFileDialog> | null;
   codeEditor?: boolean;
   saveConflict?: Partial<SaveConflictDialog> | null;
+  grsmdUrl?: string | null;
 } = {}): Promise<TestApp> {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   document.title = BASE_TITLE;
@@ -231,6 +233,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
         documents,
         isApple,
+        grsmdUrl,
         ...(saveConflict ? { saveConflict: saveConflict as SaveConflictDialog } : {}),
         ...(clipboard === undefined ? {} : { clipboard: clipboard as Clipboard | null }),
         ...(documentIndex ? { documentIndex } : {}),

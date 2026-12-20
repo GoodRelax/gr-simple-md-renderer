@@ -173,6 +173,7 @@ const spelling = {
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   spelling,
   documents,
+  grsmdUrl: boot.grsmdUrl,
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,

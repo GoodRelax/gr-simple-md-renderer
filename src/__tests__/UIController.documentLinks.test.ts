@@ -1,0 +1,198 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("../js/utils.ts", async () => ({
+  ...(await vi.importActual("../js/utils.ts")),
+  applyTheme: vi.fn(),
+  applySystemTheme: vi.fn(),
+  showToast: vi.fn(),
+  waitForDOMStability: vi.fn().mockResolvedValue(true),
+}));
+vi.mock("../js/classes/ModalController.ts", () => ({
+  default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
+}));
+
+import { CONFIG } from "../js/config.ts";
+import { isRelativeLink, linkedFileName } from "../js/utils.ts";
+import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
+import type { TestApp } from "./helpers/appStack.ts";
+import type { Mock } from "vitest";
+
+// Spec: INV-124, INV-125.
+
+const WEB = "https://example.org/app/index.html";
+const FILE = "file:///C:/Temp/grsmd-launch-1.html";
+const { notOpened } = CONFIG.messages.link;
+
+describe("the rules of a link address (INV-124)", () => {
+  it.each([
+    ["b.md"], ["./b.md"], ["../a/b.md"], ["/a.md"], ["b.md#part"], ["?q=1"], [""], [" b.md"], ["www.example.com"], ["\\a.md"],
+    ["\u00a0#x"], // Why: The browser reads a no-break space as part of the address, so the press would leave the page.
+  ])("AT-LNK-01a %j is a relative link on the web and on a file: page", (href) => {
+    expect(isRelativeLink(href, WEB)).toBe(true);
+    expect(isRelativeLink(href, FILE)).toBe(true);
+  });
+
+  it.each([
+    ["#part"], [" #part"], ["\n#part"], ["#"], ["https://example.com/b.md"], ["HTTP://example.com"], ["https://example.org/app/b.md"], ["mailto:a@example.com"], ["tel:1"], ["http://["],
+  ])("AT-LNK-01b %j is not", (href) => {
+    expect(isRelativeLink(href, WEB)).toBe(false);
+    expect(isRelativeLink(href, FILE)).toBe(false);
+  });
+
+  it("AT-LNK-01c //host/x is another site on the web, and a folder of the network on a file: page", () => {
+    expect(isRelativeLink("//example.com/b.md", WEB)).toBe(false);
+    expect(isRelativeLink("//example.org/b.md", WEB)).toBe(true);
+    expect(isRelativeLink("//example.com/b.md", FILE)).toBe(true);
+  });
+
+  it("AT-LNK-01d an address that only looks absolute (https:b.md on an https page) is relative", () => {
+    expect(isRelativeLink("https:b.md", WEB)).toBe(true);
+    expect(isRelativeLink("https:b.md", FILE)).toBe(false);
+  });
+
+  it.each([
+    ["docs/b%20c.md?x#part", "b c.md"],
+    ["docs\\b.md", "b.md"],
+    ["docs/", "docs"],
+    ["%E3%83%A1.md", "\u30e1.md"],
+    ["100%.md", "100%.md"],
+    ["a%0Ab%E2%80%AE.md", "ab.md"],
+    ["", ""], ["..", ""], ["../", ""], ["?q", ""], ["/", ""],
+  ])("AT-LNK-02 the name of %j is %j", (href, name) => {
+    expect(linkedFileName(href)).toBe(name);
+  });
+});
+
+describe("a press on a link of the document (INV-124)", () => {
+  let app: TestApp;
+  let alertSpy: Mock;
+
+  beforeEach(() => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {}) as unknown as Mock;
+  });
+  afterEach(() => {
+    app?.teardown();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function open(markdown: string, options = {}) {
+    app = await setupApp(options);
+    document.dispatchEvent(dropEvent(new File([markdown], "t.md", { lastModified: 1 })));
+    await settle();
+  }
+
+  /** Summary: The function shall press the first element of the selector and return true when the app took the press, so that the page stays. */
+  function press(selector: string, init: MouseEventInit = {}, type = "click") {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+    // Why: jsdom logs "not implemented" for a navigation, so a listener after the app's keeps what the app decided and then stops it.
+    let taken = false;
+    const last = (e: Event) => {
+      taken = e.defaultPrevented;
+      e.preventDefault();
+    };
+    window.addEventListener(type, last, { once: true });
+    (app.preview.querySelector(selector) as Element).dispatchEvent(event);
+    return taken;
+  }
+
+  it.each([
+    ["a click", {}, "click"],
+    ["Ctrl+click", { ctrlKey: true }, "click"],
+    ["Shift+click", { shiftKey: true }, "click"],
+    ["a middle click", { button: 1 }, "auxclick"],
+  ])("AT-LNK-03 %s on a relative link stays on the page, with one alert that names the file", async (_label, init, type) => {
+    await open("[**b**](docs/b%20c.md)\n");
+    const before = app.preview.innerHTML;
+    expect(press("a strong", init, type)).toBe(true);
+    expect(alertSpy.mock.calls).toEqual([[notOpened("b c.md")]]);
+    expect(app.preview.innerHTML).toBe(before);
+  });
+
+  it("AT-LNK-04 the alert is one sentence; an address without a name says \"this link\"", async () => {
+    await open("[x]()\n");
+    expect(press("a")).toBe(true);
+    expect(alertSpy.mock.calls).toEqual([[notOpened("")]]);
+    expect(notOpened("")).toContain("this link");
+    for (const name of ["", "b"]) expect(notOpened(name).match(/[.!?](\s|$)/g)).toHaveLength(1);
+  });
+
+  it.each([["#part"], ["https://example.com/b.md"], ["mailto:a@example.com"]])("AT-LNK-05 a press on %s is the browser's, as before", async (href) => {
+    await open(`[x](${href})\n`);
+    expect(press("a")).toBe(false);
+    expect(press("a", { button: 1 }, "auxclick")).toBe(false);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-06 a right click and a press beside a link do nothing", async () => {
+    await open("[x](b.md) text\n\npara\n");
+    expect(press("a", { button: 2 }, "auxclick")).toBe(false);
+    expect(press("p + p, .md-block + .md-block p")).toBe(false);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-07 a link in an SVG and an image map of the document count too", async () => {
+    await open('<svg><a xlink:href="pic.svg"><rect width="9" height="9"/></a></svg>\n\n<map name="m"><area href="area.md"></map>\n');
+    expect(press("svg rect")).toBe(true);
+    expect(press("area")).toBe(true);
+    expect(alertSpy.mock.calls).toEqual([[notOpened("pic.svg")], [notOpened("area.md")]]);
+  });
+
+  it("AT-LNK-08 an external image inside a relative link asks for the image only (INV-19)", async () => {
+    await open("[![badge](https://example.com/i.png)](b.md)\n");
+    expect(press(".external-image-placeholder")).toBe(true);
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-09 in an open table cell a press on a link only moves the caret", async () => {
+    await open("| a |\n|---|\n| [x](b.md) |\n");
+    const link = app.preview.querySelector("td a") as HTMLElement;
+    Object.defineProperty(link, "isContentEditable", { value: true }); // Why: jsdom has no isContentEditable.
+    expect(press("td a")).toBe(false);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-10 unsaved changes and edit mode stay, and nothing asks to leave the page", async () => {
+    await open("[x](b.md)\n\npara\n");
+    app.ui.toggleEditPalette();
+    await app.orchestrator.replaceBody("[x](b.md)\n\nEDITED\n", 0);
+    await settle();
+    expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
+    expect(press("a")).toBe(true);
+    expect(app.orchestrator.getBody()).toContain("EDITED");
+    expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
+    expect(app.ui.palette.isShown()).toBe(true);
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-11 nothing of the link goes to the console", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => {}));
+    await open("[x](secret-name.md)\n");
+    press("a");
+    expect(spies.flatMap((spy) => spy.mock.calls).join(" ")).not.toContain("secret-name");
+  });
+
+  it.each([["the button"], ["the n key"]])("AT-LAUNCH-50 New Tab (%s) opens the GRSMD.html that the launcher copied, also after another document and Clear", async (how) => {
+    const url = "file:///C:/Tools/a%20b/GRSMD.html";
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    await open("# A\n", { grsmdUrl: url });
+    const newTab = () => (how === "the button" ? app.elements.newTabBtn.click() : document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true })));
+    newTab();
+    document.dispatchEvent(dropEvent(new File(["# B"], "b.md", { lastModified: 2 })));
+    await settle();
+    newTab();
+    app.ui.doClear();
+    newTab();
+    expect(openSpy.mock.calls).toEqual([[url, "_blank"], [url, "_blank"], [url, "_blank"]]);
+    expect(document.documentElement.outerHTML).not.toContain("Tools");
+  });
+
+  it("AT-LAUNCH-51 New Tab opens the page's own address when there is no launcher's URL", async () => {
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    await open("# A\n");
+    app.elements.newTabBtn.click();
+    expect(openSpy.mock.calls).toEqual([[window.location.href, "_blank"]]);
+  });
+});
