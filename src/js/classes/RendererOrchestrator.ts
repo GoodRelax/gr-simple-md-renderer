@@ -1012,6 +1012,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _renderChange(generation: number, force: boolean): Promise<void> {
+    const oldNodes = [...this.preview.childNodes];
     try {
       await this._renderPartial(generation, force);
     } catch (error) {
@@ -1022,7 +1023,7 @@ export default class RendererOrchestrator {
       const anchor = this._pendingAnchor ?? this._renderingAnchor;
       this._pendingAnchor = anchor;
       try {
-        await this._renderPartial(generation, true);
+        await this._renderPartial(generation, true, oldNodes);
         if (!anchor && generation === this._generation) this.scrollManager.restore(scrollTop);
       } catch (again) {
         console.error("Rendering orchestration error:", errorNameForLog(again));
@@ -1037,18 +1038,26 @@ export default class RendererOrchestrator {
    * Spec: 5.14.3, INV-23, 11-g.
    * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
    * Why: force runs the render even when the model is the one last rendered, because a held block was released or an undo brought that model back (_applyChange).
+   * @param oldNodes - what was on screen before a first try that failed, put back when the blocks cannot be placed this time either
    * @purity non-pure
    */
-  async _renderPartial(generation: number, force = false): Promise<void> {
+  async _renderPartial(generation: number, force = false, oldNodes: ChildNode[] | null = null): Promise<void> {
     if (generation !== this._generation) return;
     const target = this._currentModel;
     if (!target || !this._renderedModel || (target === this._renderedModel && !force)) return;
     this._renderingAnchor = this._pendingAnchor;
     this._pendingAnchor = null;
     const before = this._renderedModel;
-    const replaced = this._redrawsAll
-      ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
-      : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
+    let replaced: HTMLElement[];
+    try {
+      replaced = this._redrawsAll
+        ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
+        : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
+    } catch (error) {
+      // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
+      if (oldNodes) this.preview.replaceChildren(...oldNodes);
+      throw error;
+    }
     measureCommit();
     this._renderedModel = target;
     const redrawn = await this._settleLibraries("partial");

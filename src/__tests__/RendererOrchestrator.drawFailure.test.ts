@@ -84,6 +84,11 @@ describe("a change whose drawing fails (INV-121)", () => {
     await s.orchestrator.commitBlock(firstId(), "First two.");
     expect(texts()).toEqual(["First two.", "table", "diagram", "Last one."]);
     expect(drawFailed).toHaveBeenCalledTimes(1);
+
+    // Why: A commit takes its old block off the screen before the new one is in place, so the first try alone leaves a hole.
+    failInsertions(2);
+    await s.orchestrator.commitBlock(firstId(), "First three.");
+    expect(texts()).toEqual(["First two.", "table", "diagram", "Last one."]);
   });
 
   it("AT-ORC-36 an open editor keeps its block over the second try, and the queue goes on when the document is replaced meanwhile", async () => {
