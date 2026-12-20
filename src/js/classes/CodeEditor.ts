@@ -15,15 +15,14 @@ import type CodeEditHistory from "./CodeEditHistory.ts";
 const CARET_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 const PLAIN_CLASS = "code-edit-plain";
-// Spec: INV-130 (6).
-// Why: While a long line stands off, the layer keeps the text, transparent, so the Search's mark and its place stay.
-const MARKS_CLASS = "code-edit-marks";
 // Spec: INV-86.
 // Why: The layer could not follow an edit (plain, or the text grew over the plain limit), so the textarea's text shows until the pause.
 const TYPING_CLASS = "code-edit-typing";
 // Spec: INV-86 (a).
 // Why: A block holds lines of the layer, so an edit writes again only its blocks.
 const BLOCK_CLASS = "code-edit-block";
+// Spec: INV-86 (2).
+const MATCH_CLASS = "code-edit-match";
 // Spec: INV-86 (c).
 // Why: The textarea's own mark is transparent with its text, so the layer carries the CSS highlight of the IME composition's text.
 const COMPOSING_HIGHLIGHT = "grsmd-code-composing";
@@ -80,6 +79,17 @@ function carriedScope(carried: string): { depth: number; isText: boolean; langua
   };
 }
 
+/**
+ * @purity semi-pure-mutable
+ * @returns the top edge of the character, in the px of rectangles (a CSS zoom scales them)
+ */
+function charTopPx(node: Text, offset: number): number {
+  const range = document.createRange();
+  range.setStart(node, offset);
+  range.setEnd(node, offset + 1);
+  return range.getBoundingClientRect().top;
+}
+
 /** @purity semi-pure-mutable */
 function rangeIn(root: Element, start: number, end: number): Range | null {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -125,6 +135,17 @@ function gutterText(count: number): string {
 }
 
 /**
+ * @purity pure
+ * @param line - 0-based
+ * @returns where the line's number starts in gutterText
+ */
+function gutterOffset(line: number): number {
+  let offset = line; // Why: a line feed stands before each number but the first.
+  for (let first = 1; first <= line; first *= 10) offset += line - first + 1;
+  return offset;
+}
+
+/**
  * Spec: SC-27, INV-85, INV-86, INV-87, INV-88, INV-92.
  * Summary: The class shall be the editing surface of the code view: the whole file in one textarea laid over a highlighted layer, with line numbers, no wrapping and no scroll of its own (the page scrolls as in the view).
  * Why: The layer holds blocks of lines (CONFIG.codeEdit.layerBlockLines a block), because one element a line costs WebKit too much.
@@ -159,6 +180,7 @@ export default class CodeEditor {
   declare _standOff: ColorStandOff | null;
   declare _settleTimer: number;
   declare _viewTimer: number;
+  declare _printText: Text | null;
   declare _onViewChanged: () => void;
   declare _onBeforePrint: () => void;
   declare _onAfterPrint: () => void;
@@ -196,6 +218,7 @@ export default class CodeEditor {
     this._standOff = null; // Summary: The field shall be null when not editing.
     this._settleTimer = 0;
     this._viewTimer = 0;
+    this._printText = null; // Summary: The field shall hold the text an empty layer shows while printing.
     this._onViewChanged = () => this._scheduleViewCheck();
     this._onBeforePrint = () => this._fillLayerForPrint();
     this._onAfterPrint = () => this._restoreLayerAfterPrint();
@@ -392,8 +415,7 @@ export default class CodeEditor {
    */
   linePlace(line: number): { element: HTMLElement; offset: number } | null {
     if (!this._root) return null;
-    const { top, lineHeight } = this._metrics();
-    return { element: this._input as HTMLTextAreaElement, offset: top + line * lineHeight };
+    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + this._lineTopPx(line) };
   }
 
   /** @purity semi-pure-mutable */
@@ -403,12 +425,14 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return a DOM range over the layer's text from start to end (a Search match is marked on it), or null when the layer does not hold the text now (plain, but for a long line: INV-130 (6)) or the Search's offsets wait for the pause (edited since the layer was written whole).
-   * @purity semi-pure-mutable
+   * Spec: INV-80 (5), INV-86 (2), INV-130 (6).
+   * Summary: The method shall return a DOM range over the layer's text from start to end (a Search match is marked on it), or null when the Search's offsets wait for the pause (edited since the layer was written whole).
+   * Why: An empty layer gets that text alone, so the range of an earlier call is gone then.
+   * @purity non-pure
    */
   rangeOf(start: number, end: number): Range | null {
-    if (!this._root || this._isLayerEmpty() || this._typing) return null;
-    return rangeIn(this._code as HTMLElement, start, end);
+    if (!this._root || this._typing) return null;
+    return this._isLayerEmpty() ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
   }
 
   // Section: internals
@@ -1028,6 +1052,32 @@ export default class CodeEditor {
   }
 
   /**
+   * Spec: INV-86 (2).
+   * Summary: The method shall put a match into the empty layer, transparent, where the textarea lays it out, in place of the match put before.
+   * Why: The whole text there takes too long (INV-86 (2)), and the Search marks one match at a time here.
+   * Why: A short line goes in from its start; far along a line two boxes' sums of widths part, so there the match alone goes in, at the place measured, as an indent, which keeps the tab stops.
+   * Why: A match can be the whole text, so only as much of it goes in as a colored layer holds.
+   * @purity non-pure
+   * @returns null when the text ends before the match
+   */
+  _putMatch(start: number, end: number): Range | null {
+    const text = (this._input as HTMLTextAreaElement).value;
+    const place = this.placeOf(start);
+    if (end > text.length || !place) return null;
+    const before = text.slice(start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1, start);
+    const match = text.slice(start, Math.min(end, start + CONFIG.codeEdit.highlightMaxChars));
+    const isFar = before.length > CONFIG.codeEdit.snapLineChars;
+    const line = document.createElement("span");
+    line.className = `${BLOCK_CLASS} ${MATCH_CLASS}`;
+    line.style.top = `${place.offset}px`;
+    if (isFar) line.style.textIndent = `${(this._standOff as ColorStandOff).caretPlacePx(before)}px`;
+    line.textContent = isFar ? match : before + match;
+    (this._code as HTMLElement).replaceChildren(line);
+    const from = isFar ? 0 : before.length;
+    return rangeIn(line, from, from + match.length);
+  }
+
+  /**
    * Spec: INV-86 (2), INV-130.
    * Why: A text with no colors is asked too, because its layer is laid out as a colored one's (INV-130 (7)).
    * @purity non-pure
@@ -1049,7 +1099,6 @@ export default class CodeEditor {
     const style = (this._stack as HTMLDivElement).style;
     this._plainReason = reason;
     (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
-    (this._root as HTMLDivElement).classList.toggle(MARKS_CLASS, reason === "longLine");
     const count = lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
       this._lineCount = count;
@@ -1117,7 +1166,10 @@ export default class CodeEditor {
       this._settleNow();
       this._host.onTextSettled();
     }
-    if (this._isLayerEmpty()) (this._code as HTMLElement).textContent = (this._input as HTMLTextAreaElement).value + "\n";
+    if (this._isLayerEmpty()) {
+      this._printText = document.createTextNode(`${(this._input as HTMLTextAreaElement).value}\n`);
+      (this._code as HTMLElement).append(this._printText); // Why: beside the match (hidden in print), whose range would end if it left the layer.
+    }
     this._colors?.colorAll();
   }
 
@@ -1126,8 +1178,25 @@ export default class CodeEditor {
    */
   _restoreLayerAfterPrint() {
     if (!this._root) return;
-    if (this._isLayerEmpty()) (this._code as HTMLElement).textContent = "";
+    this._printText?.remove();
+    this._printText = null;
     this._colors?.colorNearScreen();
+  }
+
+  /**
+   * Spec: INV-80 (5), INV-91.
+   * Why: Browsers round the height of each line their own way (WebKit in 32-bit sums, other steps further down), so a line number times the line height was up to 1,700 px off at line 100,000; the gutter has the same lines at the same places, and to read there lays nothing out.
+   * @purity semi-pure-mutable
+   * @param line - 0-based
+   * @returns how far the line's top is below the first one's
+   */
+  _lineTopPx(line: number): number {
+    const gutter = this._gutter as HTMLDivElement;
+    const numbers = gutter.firstChild as Text | null;
+    const height = gutter.offsetHeight;
+    if (!numbers || height === 0 || line >= this._lineCount) return line * this._metrics().lineHeight;
+    const scale = gutter.getBoundingClientRect().height / height;
+    return (charTopPx(numbers, gutterOffset(line)) - charTopPx(numbers, 0)) / scale;
   }
 
   /** @purity semi-pure-mutable */
@@ -1147,6 +1216,13 @@ export default class CodeEditor {
     if (lineHeight <= 0) return 0;
     const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
     const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
-    return Math.max(0, Math.ceil(below / lineHeight));
+    let line = 0;
+    let after = this._lineCount;
+    while (line < after) {
+      const middle = (line + after) >> 1;
+      if (this._lineTopPx(middle) < below) line = middle + 1;
+      else after = middle;
+    }
+    return line;
   }
 }

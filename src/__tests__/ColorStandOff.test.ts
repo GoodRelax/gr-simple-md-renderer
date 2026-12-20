@@ -141,6 +141,26 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(standsOff(line(LONG * 4))).toBe(false);
   });
 
+  it("AT-CSO-11 (INV-86 (2)) caretPlacePx: the character's place inside a div as wide as the textarea, at any zoom, else the textarea's own width; once a div differed no other is laid out; no sample stays", () => {
+    const zoom = 1.5;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { left: 30, width: this.offsetWidth * zoom } as DOMRect;
+    });
+    Range.prototype.getBoundingClientRect = function (this: Range) {
+      return { left: 30 + (this.startOffset * WIDTH + 40) * zoom } as DOMRect;
+    };
+    const before = line(5000);
+    const check = new ColorStandOff(host);
+    expect(check.caretPlacePx(before)).toBeCloseTo(5000 * WIDTH + 40, 6);
+    expect(measured).toEqual([5001]);
+    measured = [];
+    browser.divWider = 8;
+    expect(check.caretPlacePx(before)).toBe(5000 * WIDTH);
+    browser.divWider = 0;
+    expect(check.caretPlacePx(before)).toBe(5000 * WIDTH);
+    expect([measured, host.childElementCount]).toEqual([[5001, 5000, 5000], 0]);
+  });
+
   it("AT-CSO-10 linesOver: the lines longer than the length, in order, the last one without a line feed too", () => {
     expect(linesOver("abc\nab\n\nabcd", 2)).toEqual(["abc", "abcd"]);
     expect(linesOver("", 0)).toEqual([]);

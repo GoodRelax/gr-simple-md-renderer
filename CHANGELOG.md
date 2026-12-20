@@ -128,6 +128,14 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     long line the characters stood up to 362 px off the cursor in
     Firefox and up to 15 px in Chromium browsers. No toast comes there,
     because there are no colors to lose.
+  - Search in a text over 48 KB (and in any text whose colors are off)
+    now marks the current match on the screen while you edit. Before,
+    the view went to the line but nothing showed the match. In a file
+    of many thousand lines the view now goes to the right line too:
+    before, it could stop more than a screen away (in Safari by up to
+    1,700 px at line 100,000).
+  - The toast "Colors are off while editing text over 48 KB." no longer
+    comes for files that never have colors, such as .txt.
   - Firefox: text over 48 KB has no colors while you edit it, and far
     along a line wider than about 280,000 px the characters stand off
     the cursor: 146 px at character 48,000, 330 px at character 59,000.

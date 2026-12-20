@@ -40,6 +40,7 @@ export default class ColorStandOff {
   declare _isOff: boolean;
   declare _graphemes: Intl.Segmenter | null;
   declare _measured: Map<string, number>;
+  declare _isDivAsTextarea: boolean;
 
   /**
    * @purity non-pure
@@ -51,6 +52,7 @@ export default class ColorStandOff {
     this._isOff = false; // Summary: The field shall hold the last answer, because the way back has a lower limit (INV-130 (3)).
     this._graphemes = null; // Summary: The field shall be null until a line is measured.
     this._measured = new Map(); // Summary: The field shall hold the gap of each long line of the last text (_readGap), so a key elsewhere measures none again.
+    this._isDivAsTextarea = true; // Summary: The field shall be false once a div was not as wide as a textarea with the same text (Chromium).
   }
 
   /**
@@ -92,6 +94,34 @@ export default class ColorStandOff {
   spacingPx(text: string): number | null {
     if (this._hasWidthError === false || linesOver(text, CONFIG.codeEdit.snapLineChars).length === 0) return null;
     return this._readWidthError() ? this._stepSpacingPx() : null;
+  }
+
+  /**
+   * Spec: INV-86 (2), INV-130 (1).
+   * Why: The two readings are those of _readGap, each of the line's start only, because in a line of 5 MB a copy of the whole line takes longer than both.
+   * @purity non-pure
+   * @param before - the line up to the caret
+   * @returns how far the caret stands from the line's left edge, in px
+   */
+  caretPlacePx(before: string): number {
+    const input = this._addSample("textarea") as HTMLTextAreaElement;
+    input.wrap = "off";
+    let placePx: number | null = null;
+    if (this._isDivAsTextarea) {
+      const start = this._addSample("div");
+      start.textContent = `${before}0`; // Why: WebKit tells the place of a character inside the text truly, and that of the text's end not.
+      input.value = start.textContent;
+      this._isDivAsTextarea = Math.abs(start.offsetWidth - input.scrollWidth) <= WIDTH_ROUNDING_PX;
+      const box = start.getBoundingClientRect();
+      if (this._isDivAsTextarea) placePx = ((charLeftPx(start.firstChild as Text, before.length) - box.left) * start.offsetWidth) / box.width;
+      start.remove();
+    }
+    if (placePx === null) {
+      input.value = before;
+      placePx = input.scrollWidth;
+    }
+    input.remove();
+    return placePx;
   }
 
   /**

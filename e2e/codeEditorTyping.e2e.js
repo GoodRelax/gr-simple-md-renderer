@@ -1329,6 +1329,69 @@ test("INV-130 (6): the Search's mark stands on its characters all along a very l
   }
 });
 
+// Summary: The function shall tell the current match's color, in the light and the dark theme (style.css).
+const isSearchMark = (red, green, blue) => [[255, 166, 87], [189, 86, 29]].some((color) => [red, green, blue].every((value, channel) => Math.abs(value - color[channel]) < 12));
+// Why: WebKit mixes a selection's own color with the background, so the red of showSelectionOnly is told by its hue.
+const isSelection = (red, green, blue) => red - green > 40 && red - blue > 40 && Math.abs(green - blue) < 20;
+
+// Summary: The function shall return the box around every pixel that isInside takes, or null.
+function boxOf({ width, height, pixels }, isInside) {
+  const box = { left: width, right: 0, top: height, bottom: 0 };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      if (!isInside(pixels[at], pixels[at + 1], pixels[at + 2])) continue;
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x + 1);
+      box.top = Math.min(box.top, y);
+      box.bottom = Math.max(box.bottom, y + 1);
+    }
+  }
+  return box.right > 0 ? box : null;
+}
+
+const MANY_LINES = Array.from({ length: 30000 }, (_, i) => `x${i} = 1;`);
+const FAR_LINES = [100, 15000, 29990];
+const FAR_PLACES = [1000, 30000, 60000, 95000];
+const FIND = (index) => `QQ${index}QQ`;
+
+// Spec: INV-80 (5), INV-86 (2).
+for (const [label, text, places] of [
+  ["100 KB in one line with kana", FAR_PLACES.reduce((line, at, index) => `${line.slice(0, at)}${FIND(index)}${line.slice(at + 5)}`, ONE_LINE_KANA.repeat(4).slice(0, 100000)), FAR_PLACES],
+  ["30,000 lines", MANY_LINES.map((line, i) => (FAR_LINES.includes(i) ? `\t${FIND(FAR_LINES.indexOf(i))} = 1;` : line)).join("\n"), FAR_LINES],
+]) {
+  test(`INV-80 (5), INV-86 (2): Search in a text over 48 KB, ${label}: the current match is marked on its characters, a key takes the mark away, and only that match is in the layer`, async ({ page }) => {
+    test.setTimeout(90000);
+    await page.goto("/");
+    await drop(page, "big.js", text);
+    await openEditor(page);
+    await installProbes(page);
+    expect(await probe(page, "isPlain")).toBe(true);
+    await page.locator("#searchBtn").click();
+    for (const index of places.keys()) {
+      await page.locator("#searchInput").fill(FIND(index));
+      await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-search-current") ?? [])].map(String))).toEqual([FIND(index)]);
+      const at = text.indexOf(FIND(index));
+      if (!text.includes("\n")) await probe(page, "centerOnPlain", at);
+      await expect.poll(async () => boxOf(await screen(page), isSearchMark), `the mark of match ${index} is on the screen`).not.toBeNull();
+      const mark = boxOf(await screen(page), isSearchMark);
+      await editor(page).evaluate((ta, at) => {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(at, at + 5);
+      }, at);
+      await probe(page, "showSelectionOnly", true);
+      const box = boxOf(await screen(page), isSelection);
+      await probe(page, "showSelectionOnly", false);
+      expect(box, `the selection of match ${index}`).not.toBeNull();
+      expect([Math.abs(mark.left - box.left) <= 2, Math.abs(mark.right - box.right) <= 2, mark.top >= box.top - 1, mark.bottom <= box.bottom + 1], `match ${index}: ${JSON.stringify({ mark, box })}`).toEqual([true, true, true, true]);
+    }
+    expect(await page.evaluate(() => document.querySelector(".code-edit-layer").textContent.length)).toBeLessThan(100);
+    await editor(page).press("ArrowRight");
+    await page.keyboard.press("y");
+    expect(boxOf(await screen(page), isSearchMark)).toBeNull();
+  });
+}
+
 test("INV-130 (3)(4)(5): colors go at the pause after a paste makes a long line stand off and come back when it is gone; the caret, the selection, the Undo and the view's place stay; one toast a file", async ({ page, browserName }) => {
   test.skip(browserName !== "webkit", "the colors stand off in WebKit only");
   test.setTimeout(60000);
