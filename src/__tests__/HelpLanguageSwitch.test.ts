@@ -318,12 +318,15 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
     for (const [i, el] of sections("en").entries()) {
       expect(sections("ja")[i].querySelectorAll("li").length, (el as HTMLElement).dataset.guideSection).toBe(el.querySelectorAll("li").length);
     }
-    // the detailed text keeps what the spec asks the help to say (5.19.13, CON-12, INV-02)
+    // Spec: 5.19.13, CON-12, INV-02, INV-80, INV-127, INV-128.
+    // Summary: The detailed text shall keep what the spec asks the help to say.
     const en = text(body(guide, "en"));
     expect(en).toContain("Copy SVG / PNG of such a diagram fetches it again without asking.");
     expect(en).toContain("To withdraw it, open the site settings for goodrelax.github.io");
     expect(en).toContain("A dropped file can be up to 5 MB.");
-    expect(en).toContain("save before you replace with one.");
+    expect(en).toContain("A regular expression that takes over 2 seconds (such as nested repeats on a long line) is stopped, and the box says so.");
+    expect(en).toContain("When coloring a file takes over 10 seconds, it stays without colors (a toast says so).");
+    expect(en).not.toMatch(/can freeze the page/);
     // nothing to fetch and no links: the layer is text only
     expect(guide.querySelectorAll("a, img, svg, iframe, object, embed, script, link")).toHaveLength(0);
   });

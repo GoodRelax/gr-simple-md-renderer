@@ -212,7 +212,7 @@
     "summary-form": 2
   },
   "src/__tests__/HelpLanguageSwitch.test.ts": {
-    "kind": 17
+    "kind": 16
   },
   "src/__tests__/InlineRuns.test.ts": {
     "kind": 17

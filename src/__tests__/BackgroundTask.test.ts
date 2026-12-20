@@ -1,4 +1,4 @@
-// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11.
+// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
@@ -146,8 +146,8 @@ describe("BackgroundTask (11-j)", () => {
     expect(runTask({ kind: "color", text: code, language: "javascript" }, hljs)).toMatchObject({ html: hljs.highlight(code, { language: "javascript" }).value });
     expect(runTask({ kind: "find", text: "a\nb\nc", source: "^", flags: "gm", limit: 2 }, null)).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
     const replace = { kind: "replace", text: "cat cot", source: "c(.)t", flags: "gim", template: "[$1]" } as const;
-    expect(runTask({ ...replace, index: null }, null)).toEqual({ text: "[a] [o]", count: 2 });
-    expect(runTask({ ...replace, index: 4 }, null)).toEqual({ text: "cat [o]", count: 1 });
+    expect(runTask({ ...replace, starts: null }, null)).toEqual({ text: "[a] [o]", count: 2 });
+    expect(runTask({ ...replace, starts: [4] }, null)).toEqual({ text: "cat [o]", count: 1 });
   });
 
   it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a quick no match, and another engine, do not", () => {
@@ -163,9 +163,28 @@ describe("BackgroundTask (11-j)", () => {
       return () => runTask(task, null);
     };
     expect(run(webKit, 700, find)).toThrow("gave up");
-    expect(run(webKit, 700, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", index: null })).toThrow("gave up");
+    expect(run(webKit, 700, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", starts: null })).toThrow("gave up");
     expect(run(webKit, 20, find)()).toEqual([]);
     expect(run(chrome, 700, find)()).toEqual([]);
+  });
+
+  it("AT-BGT-12 (INV-128 (3)) a replace runs the expression only at the places the search found, so it ends when the search did; with no places it walks once; both as the browser's own replace", () => {
+    const text = "cat\n\ncot cut\n";
+    for (const [source, template] of [["c(.)t", "[$1|$&|$`]"], ["^", "> "], ["(?<=c.)t", "$<x>T"], ["c(?<v>.)t", "$<v>$$$10"]]) {
+      const task = { kind: "replace", text, source, flags: "gim", template } as const;
+      const found = runTask({ kind: "find", text, source, flags: "gim", limit: 100 }, null) as { index: number }[];
+      const expected = { text: text.replace(new RegExp(source, "gim"), template), count: found.length };
+      const exec = vi.spyOn(RegExp.prototype, "exec");
+      const runs = () => exec.mock.contexts.filter((re) => (re as RegExp).source === new RegExp(source).source).length;
+      const got = runTask({ ...task, starts: found.map((m) => m.index) }, null);
+      const runsAtPlaces = runs();
+      exec.mockClear();
+      const walked = runTask({ ...task, starts: null }, null);
+      const runsInWalk = runs();
+      exec.mockRestore();
+      expect([got, walked], source).toEqual([expected, expected]);
+      expect([runsAtPlaces, runsInWalk], source).toEqual([found.length, found.length + 1]);
+    }
   });
 
   it("AT-BGT-11 (INV-127 (2)) highlight.js that caught an error of the engine and returned plain text: the task throws, so the user is told", () => {

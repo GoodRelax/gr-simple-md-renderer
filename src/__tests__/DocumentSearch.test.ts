@@ -9,7 +9,7 @@ import DOMPurify from "dompurify";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
-import DocumentSearch, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS } from "../js/classes/DocumentSearch.ts";
+import DocumentSearch, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS, revealSideways } from "../js/classes/DocumentSearch.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import type BackgroundTask from "../js/classes/BackgroundTask.ts";
@@ -532,7 +532,7 @@ describe("DocumentSearch in the code editor (SC-27, INV-80, INV-88)", () => {
   });
 });
 
-// Spec: INV-128, AT-SRCH-24, AT-SRCH-25, AT-SRCH-26, AT-SRCH-27, AT-SRCH-28, AT-SRCH-29, AT-SRCH-30, AT-SRCH-31.
+// Spec: INV-128, AT-SRCH-24, AT-SRCH-25, AT-SRCH-26, AT-SRCH-27, AT-SRCH-28, AT-SRCH-29, AT-SRCH-30, AT-SRCH-31, AT-SRCH-32, AT-SRCH-33, AT-SRCH-34, AT-SRCH-35, AT-SRCH-36, AT-SRCH-37.
 describe("DocumentSearch: regular expressions in the background (INV-128)", () => {
   let workers: ReturnType<typeof fakeBackground>["workers"];
 
@@ -721,5 +721,182 @@ describe("DocumentSearch: regular expressions in the background (INV-128)", () =
     expect(replaced).toHaveLength(1);
     expect(replaced[0].body).toContain("The dog sat.");
     expect(els.count.textContent).toBe(M.count(1, "3"));
+  });
+
+  /** Summary: The function shall return the code editor as Search sees it, with a real text box in the page. */
+  function codeEditor(text: string) {
+    const box = document.createElement("textarea");
+    box.value = text;
+    document.body.append(box);
+    const layer = document.createElement("code");
+    preview.append(layer);
+    const draw = () => (layer.textContent = box.value);
+    draw();
+    const editor = {
+      text: () => box.value,
+      select: vi.fn((start: number, end: number) => box.setSelectionRange(start, end)),
+      rangeOf: (start: number, end: number) => {
+        const range = document.createRange();
+        range.setStart(layer.firstChild as ChildNode, start);
+        range.setEnd(layer.firstChild as ChildNode, end);
+        return range;
+      },
+      placeOf: () => ({ element: box, offset: 0 }),
+      setText: vi.fn((next: string) => void (box.value = next)),
+    };
+    search.setMode("code");
+    search.setCodeEditor(editor);
+    search.setReplaceEnabled(true);
+    return { box, editor, draw };
+  }
+
+  it("AT-SRCH-32 (INV-128 (4)) typed in the code editor while it searches: the answer selects nothing, so the next key deletes nothing, and the count asks to search again", async () => {
+    over(fakeBackground("waits"));
+    const { box, editor } = codeEditor("KEEPME cat");
+    await typeRegex("KEEPME");
+    box.focus();
+    box.value += "x"; // Why: The editor tells Search only at the typing pause.
+    box.setSelectionRange(box.value.length, box.value.length);
+    await answer();
+    expect(editor.select).not.toHaveBeenCalled();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([11, 11]);
+    expect(els.count.textContent).toBe(M.stale);
+    box.remove();
+  });
+
+  it("AT-SRCH-33 (INV-80 (4), INV-128 (4)) gone to another text box before the search ends, no key typed yet: the count comes, the selection and the view stay, for a regular expression and for the pause of a plain query; back in the box Down goes on", async () => {
+    over(fakeBackground("waits"));
+    const { box, editor } = codeEditor("a cat, a cat");
+    const scroll = vi.spyOn(memento, "scrollTargetTo");
+    await typeRegex("c.t");
+    box.focus();
+    await answer();
+    expect([editor.select.mock.calls.length, scroll.mock.calls.length, els.count.textContent]).toEqual([0, 0, "2"]);
+    els.regex.click();
+    els.input.focus();
+    type("cat");
+    box.focus();
+    await wait(TYPING_PAUSE_MS + 50);
+    expect([editor.select.mock.calls.length, scroll.mock.calls.length, els.count.textContent]).toEqual([0, 0, "2"]);
+    els.input.focus();
+    key("ArrowDown");
+    await frame();
+    expect(editor.select).toHaveBeenCalledWith(2, 5);
+    box.remove();
+  });
+
+  it("AT-SRCH-34 (INV-128 (3)) someone types in a block editor when the replace is ready: nothing is replaced, and the open editor is not closed under the keys", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    els.replaceAll.click();
+    await frame();
+    workers[1].send({ kind: "started" });
+    const block = document.body.appendChild(document.createElement("textarea"));
+    block.focus();
+    host.beforeReplace.mockClear();
+    await answer();
+    expect([replaced, host.beforeReplace.mock.calls.length, host.toast.mock.calls.length, els.count.textContent]).toEqual([[], 0, 0, M.stale]);
+    block.remove();
+  });
+
+  it("AT-SRCH-35 (INV-80 (4)) the same text drawn again (late colors, a layer that came back): refresh marks the current match again, and neither scrolls nor selects", async () => {
+    over(fakeBackground("waits"));
+    const lines = '<div id="codeViewBody"><span class="code-line">a cat</span><span class="code-line">cat</span></div>';
+    preview.innerHTML = lines;
+    search.setMode("code");
+    type("cat");
+    key("ArrowDown");
+    key("ArrowDown");
+    await frame();
+    const scroll = vi.spyOn(memento, "scrollTargetTo");
+    preview.innerHTML = lines;
+    search.refresh();
+    expect([marked().textContent, marked().isConnected, current(), els.count.textContent]).toEqual(["cat", true, ["cat"], M.count(2, "2")]);
+    const { box, editor, draw } = codeEditor("a cat\ncat");
+    type("cat");
+    key("ArrowDown");
+    await frame();
+    editor.select.mockClear();
+    scroll.mockClear();
+    CSS.highlights.clear();
+    draw();
+    search.refresh();
+    expect(current()).toEqual(["cat"]);
+    expect([editor.select.mock.calls.length, scroll.mock.calls.length]).toEqual([0, 0]);
+    box.remove();
+  });
+
+  it("AT-SRCH-36 (INV-128 (1)(3)) Down pressed while it replaces is not kept: after a replace that was stopped the next Down moves by one", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    els.replaceOne.click();
+    await frame();
+    key("ArrowDown");
+    key("ArrowDown");
+    await frame();
+    workers[1].send({ kind: "started" });
+    workers[1].send({ kind: "failed" });
+    await frame();
+    expect([els.count.textContent, host.toast.mock.calls]).toEqual([M.count(1, "4"), [[M.replaceStopped]]]);
+    key("ArrowDown");
+    await frame();
+    expect(els.count.textContent).toBe(M.count(2, "4"));
+  });
+
+  it("AT-SRCH-37 (INV-128 (3)) the replace gets the places of the matches, and none when the search stopped at its limit", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    els.replaceAll.click();
+    await frame();
+    workers[1].send({ kind: "started" });
+    const places = [...DOC.matchAll(/cat/gi)].map((m) => m.index);
+    expect(workers[1].tasks[0]).toMatchObject({ kind: "replace", starts: places });
+    render("x ".repeat(10050));
+    await typeRegex("x");
+    await answer();
+    els.replaceAll.click();
+    await frame();
+    workers.at(-1)?.send({ kind: "started" });
+    expect(workers.at(-1)?.tasks[0]).toMatchObject({ kind: "replace", starts: null });
+  });
+});
+
+// Spec: INV-80 (4), AT-SRCH-38.
+describe("revealSideways (INV-80 (4))", () => {
+  it("AT-SRCH-38 the match itself comes into sight, not the wide element that holds it: in sight nothing moves; out of sight to the middle; wider than the view its start; a box that scrolls by itself moves before the window", () => {
+    const line = document.createElement("span");
+    line.textContent = "long line";
+    const box = document.createElement("div");
+    box.append(line);
+    preview.append(box);
+    const range = document.createRange();
+    range.selectNodeContents(line.firstChild as ChildNode);
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 1000, configurable: true });
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    let at: [left: number, width: number] = [0, 0];
+    Range.prototype.getBoundingClientRect = () => ({ left: at[0] - box.scrollLeft, right: at[0] + at[1] - box.scrollLeft }) as DOMRect;
+    const moved = (left: number, width: number) => {
+      at = [left, width];
+      scrollBy.mockClear();
+      revealSideways(range);
+      return scrollBy.mock.calls.map(([x, y]) => [x, y]);
+    };
+    expect(moved(900, 100)).toEqual([]);
+    expect(moved(3000, 100)).toEqual([[2550, 0]]);
+    expect(moved(-500, 100)).toEqual([[-950, 0]]);
+    expect(moved(2000, 5000)).toEqual([[2000, 0]]);
+
+    box.style.overflowX = "auto";
+    box.getBoundingClientRect = () => ({ left: 100 }) as DOMRect;
+    Object.defineProperties(box, { clientWidth: { value: 600 }, scrollWidth: { value: 9000 }, clientLeft: { value: 0 } });
+    expect(moved(3000, 100)).toEqual([]);
+    expect(box.scrollLeft).toBe(2650);
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
   });
 });

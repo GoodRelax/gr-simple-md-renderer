@@ -282,7 +282,9 @@ sourceFileRenderer.setColoringListener({
   /** @purity non-pure */
   editorColorsChanged: (text) => {
     const editor = ui.codeEdit?.editor;
-    if (editor?.text() === text) editor.recolor(); // Why: Text typed since has its own pause to come, which colors it.
+    if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
+    editor.recolor();
+    ui.documentSearch?.refresh(); // Spec: INV-80 (4).
   },
 });
 

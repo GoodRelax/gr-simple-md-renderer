@@ -75,6 +75,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   unsaved edits. GRSMD stops it after 2 seconds and says "Stopped: too
   slow". Replace and All by a regular expression stop in the same way and
   then change nothing. Plain text searches work as before.
+- Find: when you went back to typing in an editor before a search had
+  ended, its first match was selected under your keys, and the next key
+  deleted it. The search now only shows the count then, and moves when you
+  press Down in the Find box.
+- Find: in a very long line, the match could stay outside the window at
+  the right. The view now moves sideways until the match itself shows.
 - Both run in a worker that the page makes from its own code, so the page's
   Content-Security-Policy now has `worker-src blob:`. Your document still
   does not leave the page. If a browser refuses the worker, large code shows

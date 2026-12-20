@@ -101,6 +101,29 @@ export function textRanges(element: HTMLElement, text: string, matchCase: boolea
   return ranges;
 }
 
+/**
+ * Spec: INV-80 (4).
+ * Summary: The function shall scroll sideways, in each box that scrolls by itself and then in the window, so far that a range out of sight comes to the middle of what is shown, or its start to the left edge when it is wider than that.
+ * Why: scrollIntoView takes elements only, and the element that holds a match can be far wider than the window (a chunk of a long line, a whole line without colors).
+ * Why: The middle keeps the match clear of the panels at the right edge.
+ * @purity non-pure
+ */
+export function revealSideways(range: Range) {
+  /** @purity semi-pure-mutable */
+  const distanceFrom = (left: number, right: number): number => {
+    const { left: from, right: to } = range.getBoundingClientRect();
+    if (from >= left && to <= right) return 0;
+    return to - from > right - left ? from - left : (from + to) / 2 - (left + right) / 2;
+  };
+  for (let box = range.startContainer.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (box.scrollWidth <= box.clientWidth || !/auto|scroll/.test(getComputedStyle(box).overflowX)) continue;
+    const left = box.getBoundingClientRect().left + box.clientLeft;
+    box.scrollLeft += distanceFrom(left, left + box.clientWidth);
+  }
+  const distance = distanceFrom(0, document.documentElement.clientWidth);
+  if (distance !== 0) window.scrollBy(distance, 0);
+}
+
 export default class DocumentSearch {
   declare el: SearchElements;
   declare scrollMemento: ScrollMemento;
@@ -292,18 +315,21 @@ export default class DocumentSearch {
   }
 
   /**
+   * Spec: INV-80 (3), INV-128 (4).
    * Summary: After a change of the document, the method shall search a plain query again without scrolling, and for a regular expression drop the matches and let the count say that Down searches again.
+   * Why: The same text can be drawn again (late colors, a layer that came back) without its marks, so then only the current match is marked again.
    * Why: A slow regular expression would block the page at each commit (M2).
    * @purity non-pure
    */
   refresh() {
-    if (!this.isShown() || this._searched === null || this._problem === "invalid" || this._documentText() === this._text) return this._showCount();
-    if (this._searched.isRegex) {
-      this._dropMatches();
-      this._stale = true;
-    } else {
-      this._searchAgain();
+    if (!this.isShown() || this._searched === null || this._problem === "invalid") return this._showCount();
+    if (this._documentText() === this._text) {
+      const current = this._matches[this._current];
+      if (current) this._mark(current);
+      return this._showCount();
     }
+    if (this._searched.isRegex) return this._leaveStale();
+    this._searchAgain();
     this._showCount();
   }
 
@@ -377,6 +403,8 @@ export default class DocumentSearch {
     const task: FindTask = { kind: "find", text: this._text, source, flags, limit: MAX_MATCHES };
     /** @purity non-pure */
     const work = this._inBackground(task, (outcome) => {
+      // Why: The code editor tells a change only at the typing pause, so the text typed during the search is seen here first, and its matches would be at wrong places.
+      if (this._documentText() !== this._text) return this._leaveStale();
       if (outcome.kind === "done") this._matches = outcome.value;
       else this._problem = outcome.kind === "unavailable" ? "unavailable" : "tooSlow"; // Why: A pattern that throws while it runs asks too much of the browser too (Firefox: too much recursion).
       return next();
@@ -415,6 +443,35 @@ export default class DocumentSearch {
     this._problem = null;
     this._matches = [];
     this._current = -1;
+    this._stepsWhileSearching = 0;
+  }
+
+  /**
+   * Spec: INV-80 (3).
+   * @purity non-pure
+   */
+  _leaveStale() {
+    this._dropMatches();
+    this._stale = true;
+    this._showCount();
+  }
+
+  /**
+   * Spec: INV-80 (4), INV-128 (4).
+   * Why: A search can end after the user has gone on to type elsewhere, and a selection or a scroll then would take the place typed at away, with the next key deleting the match.
+   * @purity semi-pure-immutable
+   */
+  _isTypingElsewhere(): boolean {
+    const active = document.activeElement;
+    return active !== null && active.matches("input, textarea, [contenteditable]") && !this.el.panel.contains(active);
+  }
+
+  /**
+   * Why: Only the code editor's text changes without a refresh() at once (it comes at the typing pause).
+   * @purity semi-pure-mutable
+   */
+  _isEditedSince(): boolean {
+    return this._codeEditor !== null && this._codeEditor.text() !== this._text;
   }
 
   /** @purity non-pure */
@@ -468,22 +525,22 @@ export default class DocumentSearch {
   }
 
   /**
-   * Summary: When no match is chosen yet, the method shall start at the first going forward and at the last going back.
+   * Summary: When no match is chosen yet, the method shall start at the first going forward and at the last going back, and stay where it is while the user types elsewhere.
    * @purity non-pure
    */
   _step(steps: number): void {
-    if (!this._isSearched()) {
+    if (!this._isSearched() || this._isEditedSince()) {
       void this._run(() => this._step(steps));
       return;
     }
     if (this._regexTask.isBusy()) {
-      this._stepsWhileSearching += steps;
+      if (!this._isReplacing) this._stepsWhileSearching += steps; // Why: A replace moves on by itself, and a press kept past it would move the next one too far.
       return;
     }
     const moves = steps + this._stepsWhileSearching;
     this._stepsWhileSearching = 0;
     const total = this._matches.length;
-    if (total > 0) {
+    if (total > 0 && !this._isTypingElsewhere()) {
       const from = this._current >= 0 ? this._current : moves > 0 ? -1 : 0;
       this._current = (((from + moves) % total) + total) % total;
       this._go(this._matches[this._current]);
@@ -492,20 +549,49 @@ export default class DocumentSearch {
   }
 
   /**
-   * Why: The match is the n-th place of its text from where the block (or line)
-   * starts, so the n-th place in the rendered text is the one scrolled to a
-   * quarter of the view (a wide table also scrolls sideways).
-   * Summary: When the rendered text does not read the same as the match, the method shall go to its table row or to the block.
+   * Summary: The method shall mark the match and scroll it to a quarter of the view (a wide table also scrolls sideways), and in the code editor also select it, with the focus left where it is.
    * @purity non-pure
    */
   _go(match: TextMatch) {
-    this._clearHit();
-    if (this._codeEditor) {
-      this._goInEditor(match);
+    const editor = this._codeEditor;
+    editor?.select(match.index, match.index + match[0].length);
+    const mark = this._mark(match);
+    const shown = window.innerHeight - this.scrollMemento.shownTop();
+    const down = Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown);
+    if (editor) {
+      // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
+      const piece = mark?.box;
+      if (piece?.tagName === "SPAN" && !piece.classList.contains("code-edit-block")) {
+        piece.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
+      if (mark?.target instanceof Range) revealSideways(mark.target);
+      const place = editor.placeOf(match.index);
+      if (place) this.scrollMemento.scrollTargetTo(place.element, down - place.offset);
       return;
     }
+    if (!mark) return;
+    mark.box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (mark.target instanceof Range) revealSideways(mark.target);
+    this.scrollMemento.scrollTargetTo(mark.target, down);
+  }
+
+  /**
+   * Why: The match is the n-th place of its text from where the block (or line)
+   * starts, so the n-th place in the rendered text is the current one.
+   * Summary: The method shall move neither the view nor the selection, and answer the table row or the block as the target when the rendered text does not read the same as the match.
+   * @returns target: what to scroll to; box: the element that holds it; null when the screen does not hold the match
+   * @purity non-pure
+   */
+  _mark(match: TextMatch): { target: HTMLElement | Range; box: HTMLElement } | null {
+    this._clearHit();
+    if (this._codeEditor) {
+      const range = this._codeEditor.rangeOf(match.index, match.index + match[0].length);
+      if (!range) return null;
+      if (typeof Highlight === "function") CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(range));
+      return { target: range, box: range.startContainer.parentElement as HTMLElement };
+    }
     const place = this._mode === "code" ? this._codePlace(match) : this._blockPlace(match);
-    if (!place) return;
+    if (!place) return null;
     const { element, start } = place;
     element.classList.add("search-hit");
     this._hit = element;
@@ -521,31 +607,7 @@ export default class DocumentSearch {
       if (current) CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(current));
     }
     const target = current ?? this._tableRow(element, before) ?? element;
-    const box = (current ? current.startContainer.parentElement : target) as HTMLElement;
-    box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const shown = window.innerHeight - this.scrollMemento.shownTop();
-    this.scrollMemento.scrollTargetTo(target, Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown));
-  }
-
-  /**
-   * Summary: The method shall leave the focus where it is, and color the editor's layer when it holds the text.
-   * @purity non-pure
-   */
-  _goInEditor(match: TextMatch) {
-    const editor = this._codeEditor as SearchCodeEditor;
-    const end = match.index + match[0].length;
-    editor.select(match.index, end);
-    const range = editor.rangeOf(match.index, end);
-    if (range && typeof Highlight === "function") CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(range));
-    // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
-    const piece = range?.startContainer.parentElement;
-    if (piece?.tagName === "SPAN" && !piece.classList.contains("code-edit-block")) {
-      piece.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    }
-    const place = editor.placeOf(match.index);
-    if (!place) return;
-    const shown = window.innerHeight - this.scrollMemento.shownTop();
-    this.scrollMemento.scrollTargetTo(place.element, Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown) - place.offset);
+    return { target, box: (current ? current.startContainer.parentElement : target) as HTMLElement };
   }
 
   /** @purity semi-pure-immutable */
@@ -637,7 +699,7 @@ export default class DocumentSearch {
     }
     const editor = this._codeEditor;
     const { source, flags } = pattern;
-    const task: ReplaceTask = { kind: "replace", text: this._text, source, flags, template, index: all ? null : match.index };
+    const task: ReplaceTask = { kind: "replace", text: this._text, source, flags, template, starts: this._startsToReplace(all, match) };
     /** @purity non-pure */
     return this._inBackground(task, (outcome) => {
       if (outcome.kind !== "done") {
@@ -645,14 +707,22 @@ export default class DocumentSearch {
         return this._showCount();
       }
       // Why: The document stays usable during the work, so the text, the editor or the edit mode may be another now, and the new text would undo what was typed since.
+      // Why: beforeReplace closes the open block editor, so for someone who types in it by now the next keys would act as shortcuts.
+      if (this._isTypingElsewhere()) return this._leaveStale();
       if (this.el.replaceOne.disabled || this._codeEditor !== editor || (!editor && !this.host.beforeReplace())) return;
-      if (this._documentText() !== this._text) {
-        this._dropMatches();
-        this._stale = true;
-        return this._showCount();
-      }
+      if (this._documentText() !== this._text) return this._leaveStale();
       return this._showReplaced(all, pressed, match, outcome.value);
     });
+  }
+
+  /**
+   * Spec: INV-128 (3).
+   * @returns null: the search stopped at MAX_MATCHES, so the replace looks for the rest itself
+   * @purity semi-pure-mutable
+   */
+  _startsToReplace(all: boolean, match: TextMatch): number[] | null {
+    if (!all) return [match.index];
+    return this._matches.length < MAX_MATCHES ? this._matches.map((m) => m.index) : null;
   }
 
   /** @purity non-pure */

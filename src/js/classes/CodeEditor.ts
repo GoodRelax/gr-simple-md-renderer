@@ -356,13 +356,16 @@ export default class CodeEditor {
   /**
    * Spec: INV-90 (7).
    * Why: Save as gave a name of another language, so the layer follows the text now: the pause's work at once.
+   * Why: A pause that waited would tell the host that typing stopped, so its work here tells it too, or the unsaved mark would stay as it was.
    * @purity non-pure
    */
   recolor() {
     if (!this._root) return;
+    const didPauseWait = this._settleTimer !== 0;
     clearTimeout(this._settleTimer);
     this._settleTimer = 0;
     this._settleNow();
+    if (didPauseWait) this._host.onTextSettled();
   }
 
   /**

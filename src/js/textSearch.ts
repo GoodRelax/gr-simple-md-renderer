@@ -68,12 +68,29 @@ export function replaceOne(text: string, match: TextMatch, pattern: RegExp, temp
 /**
  * Summary: The function shall expand a regular expression's template with String.prototype.replace, and take a plain one as it is.
  * @purity pure
+ * Why: String.prototype.replace takes each match from the expression's own exec, so one walk gives the text and the count, and the caller can give matches it already has.
  * @param pattern - global
+ * @param exec - returns the next match of a regular expression, or null after the last
  */
-export function replaceAll(text: string, pattern: RegExp, template: string, isRegex: boolean): { text: string; count: number } {
+export function replaceAll(
+  text: string,
+  pattern: RegExp,
+  template: string,
+  isRegex: boolean,
+  exec: (re: RegExp) => RegExpExecArray | null = (re) => RegExp.prototype.exec.call(re, text),
+): { text: string; count: number } {
   const re = new RegExp(pattern.source, pattern.flags);
-  if (isRegex) return { text: text.replace(re, template), count: findMatches(text, pattern, Infinity).length };
   let count = 0;
+  if (isRegex) {
+    /** @purity non-pure */
+    re.exec = () => {
+      const match = exec(re);
+      if (match) count++;
+      return match;
+    };
+    const replaced = text.replace(re, template);
+    return { text: replaced, count };
+  }
   /** @purity non-pure */
   const replaced = text.replace(re, () => {
     count++;

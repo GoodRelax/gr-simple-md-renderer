@@ -1,14 +1,14 @@
 // Spec: INV-127, INV-128, 5.23.
 // Why: The worker script (workerScript.ts) and the tests share the work itself, so it sits here apart from the worker's messages.
 
-import { findMatches, replaceAll, replaceOne } from "./textSearch.ts";
+import { findMatches, replaceAll } from "./textSearch.ts";
 import type { HLJSApi } from "highlight.js";
 import type { TextMatch } from "./textSearch.ts";
 
 export type ColorTask = { kind: "color"; text: string; language: string };
 export type FindTask = { kind: "find"; text: string; source: string; flags: string; limit: number };
-/** Summary: The index shall be the place of the one match to replace, or null for all of them. */
-export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; index: number | null };
+/** Summary: The starts shall be the places of the matches to replace, or null for every match when the search did not count them all. */
+export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; starts: number[] | null };
 export type WorkerTask = ColorTask | FindTask | ReplaceTask;
 
 /** Summary: The ms shall be the time highlight.js took, without the start of the worker. */
@@ -40,7 +40,7 @@ function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
   /** @purity semi-pure-mutable */
   return (re) => {
     const startedAt = performance.now();
-    const match = re.exec(text);
+    const match = RegExp.prototype.exec.call(re, text);
     if (match === null && givesUp && performance.now() - startedAt > GIVEN_UP_MS) throw new Error("the engine gave up");
     return match;
   };
@@ -55,14 +55,28 @@ function color({ text, language }: ColorTask, hljs: HLJSApi | null): ColorResult
   return { html: value, ms: performance.now() - startedAt };
 }
 
+/**
+ * Spec: INV-128 (3).
+ * Why: The search has found these places already, so the expression runs at them only, and a replace never takes longer than the search before it.
+ * @purity semi-pure-mutable
+ */
+function execAt(text: string, pattern: RegExp, starts: number[]): () => RegExpExecArray | null {
+  const at = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}y`);
+  let next = 0;
+  /** @purity non-pure */
+  return () => {
+    if (next >= starts.length) return null;
+    at.lastIndex = starts[next++];
+    const match = at.exec(text);
+    if (!match) throw new Error("a match is not there any more");
+    return match;
+  };
+}
+
 /** @purity semi-pure-mutable */
-function replace({ text, source, flags, template, index }: ReplaceTask): ReplaceResult {
+function replace({ text, source, flags, template, starts }: ReplaceTask): ReplaceResult {
   const pattern = new RegExp(source, flags);
-  if (index === null) {
-    findMatches(text, pattern, Infinity, checkedExec(text)); // Why: A replace that the engine gave up on would leave the rest of the text as it was.
-    return replaceAll(text, pattern, template, true);
-  }
-  return { text: replaceOne(text, { index, 0: "" }, pattern, template, true), count: 1 };
+  return replaceAll(text, pattern, template, true, starts ? execAt(text, pattern, starts) : checkedExec(text));
 }
 
 /**

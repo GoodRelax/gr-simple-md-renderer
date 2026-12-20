@@ -1,4 +1,4 @@
-// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28.
+// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28, AT-SFR-29.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -159,6 +159,28 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     workers[0].send({ kind: "failed" });
     await vi.advanceTimersByTimeAsync(0);
     expect([isColored(), toasts(), workers[0].isEnded]).toEqual([false, [C.colorTooSlowMsg], true]);
+  });
+
+  it("AT-SFR-29 (3) edit mode started while highlight.js is awaited, for a short text too: opening and Reload draw nothing over the editor", async () => {
+    let arrive!: (library: HLJSApi) => void;
+    const load = () => new Promise<HLJSApi>((resolve) => (arrive = resolve));
+    const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
+    const editor = '<div id="codeEditBody">typed</div>';
+    const opened = new SourceFileRenderer(CONFIG, preview, null, true, load, fakeBackground("waits").task);
+    const rendering = opened.render(fileOf(), handle, "dark", () => true, SHORT);
+    await vi.advanceTimersByTimeAsync(1);
+    preview.innerHTML = editor;
+    arrive(hljs as HLJSApi);
+    expect((await rendering)?.lineCount).toBe(SHORT.split("\n").length);
+    expect(preview.innerHTML).toBe(editor);
+
+    const reloaded = new SourceFileRenderer(CONFIG, preview, null, true, load, fakeBackground("waits").task);
+    reloaded._fileHandle = handle;
+    const reloading = reloaded.reload("dark", () => true, async () => SHORT);
+    await vi.advanceTimersByTimeAsync(1);
+    arrive(hljs as HLJSApi);
+    await expect(reloading).resolves.toBeNull();
+    expect(preview.innerHTML).toBe(editor);
   });
 
   it("AT-SFR-19 (3) another file, Clear or a Markdown document (stopColoring) ends the worker, and its late colors and toasts do not show", async () => {

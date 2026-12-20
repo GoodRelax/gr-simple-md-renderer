@@ -842,6 +842,7 @@ export default class UIController {
    */
   onCodeViewRecolored(metadata: CodeViewMeta) {
     this._showCodeFileInfo(metadata);
+    this.documentSearch?.refresh(); // Spec: INV-80 (4).
   }
 
   /**
