@@ -39,6 +39,8 @@ const CHAR_WIDTH_MARGIN_PX = 1e-5;
 
 export interface CodeEditorHost {
   highlight: (text: string, language?: string | null) => string | null;
+  /** Spec: INV-127 (4). */
+  isColoringOff?: (text: string) => boolean;
   canFold: () => boolean;
   onFold: (direction: "fold" | "unfold") => void;
   onTextChanged: (text: string) => void;
@@ -991,7 +993,7 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _writeLayer(text: string) {
-    const plain = text.length > CONFIG.codeEdit.highlightMaxChars;
+    const plain = text.length > CONFIG.codeEdit.highlightMaxChars || Boolean(this._host.isColoringOff?.(text)); // Spec: INV-127 (4).
     const style = (this._stack as HTMLDivElement).style;
     if (plain !== this._plain || this._lineCount === 0) {
       this._plain = plain;

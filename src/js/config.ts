@@ -140,6 +140,10 @@ export const CONFIG = {
       none: "No results",
       invalid: "Invalid pattern",
       stale: "Down: search again", // Spec: INV-80 (3).
+      // Spec: INV-128.
+      tooSlow: "Stopped: too slow",
+      unavailable: "Regex not available",
+      replaceStopped: "The pattern is too slow. Nothing was replaced.",
       replaced: (count: number) => `Replaced ${count}.`,
     },
     // Spec: INV-113 (4)(6)(7)(12).
@@ -350,6 +354,22 @@ export const CONFIG = {
     reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
     reloadNoFileMsg: "No file to reload. Drop a file first.",
     highlightWaitMs: 3000, // Spec: INV-81 (3).
+    // Spec: INV-127.
+    backgroundColorChars: 20480, // Why: Up to this length the slowest language found takes about 2 s (measured 2026-12-20), and the limit is the one of a Markdown code block.
+    colorWaitMs: 700, // Why: The text is to show within 1 s, and ordinary code of 200,000 characters has its colors in about 0.2 s (measured 2026-12-20).
+    colorLimitMs: 10000, // Why: owner ruling JGQA KD1 = a.
+    editingColorMaxMs: 1000, // Why: The editor colors the whole text on the page's own thread at each typing pause, so a slower text would stop the typing.
+    colorTooSlowMsg: "Colors are off: coloring this file takes too long.",
+    colorUnavailableMsg: "Colors are off: this browser can't color large files.",
+    editingColorsOffMsg: "Colors are off while editing: coloring this file takes too long.",
+  },
+  // Spec: INV-128.
+  search: {
+    regexLimitMs: 2000, // Why: owner ruling JGQA KD6 = a.
+  },
+  // Spec: 11-j.
+  background: {
+    startLimitMs: 5000, // Why: A worker starts in well under 1 s, so one silent for this long was refused without an error.
   },
   // Spec: SC-27.
   codeEdit: {

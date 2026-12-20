@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash } from "node:crypto";
+import { createContext, runInContext } from "node:vm";
+import hljs from "highlight.js/lib/common";
 import { gzipSync } from "node:zlib";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +12,7 @@ import createDOMPurify from "dompurify";
 import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
-import { contentSecurityPolicy, scriptElementsOf, hasExternalImport } from "../../vite.config.js";
+import { contentSecurityPolicy, scriptElementsOf, hasExternalImport, workerSources } from "../../vite.config.js";
 import {
   LAZY_DICTIONARIES,
   LAZY_LIBRARIES,
@@ -261,6 +263,48 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(lines).toEqual([]);
     window.console.info("the watch works");
     expect(lines).toHaveLength(1);
+  }, 60_000);
+
+  // Spec: INV-20, INV-129, CON-03, AT-FAST-64.
+  // Why: The context has only what a worker has of these names, so the worker's script is seen to need no page.
+  it("AT-FAST-64 the worker of the built page: its script is in the core once and checked, highlight.js comes from the page's one data block, the colors are the page's, and the console stays silent", async () => {
+    const plugin = workerSources(root);
+    const failed = (message: string) => {
+      throw new Error(message);
+    };
+    const load = plugin.load as unknown as (this: { error: typeof failed }, id: string) => Promise<string | null>;
+    const resolveId = plugin.resolveId as unknown as (source: string) => string | null;
+    const code = await load.call({ error: failed }, resolveId("grsmd-worker-source") as string) as string;
+    const source = JSON.parse(code.slice("export default ".length, -1)) as string;
+    expect(hasExternalImport(source)).toBe(false);
+    expect(source).not.toMatch(/importScripts|eval\(|new Function/);
+    expect(source.length).toBeLessThan(4096);
+    expect(resolveId("./other.ts")).toBeNull();
+
+    const page = new JSDOM(html).window.document;
+    const library = (page.getElementById(`${DATA_ID_PREFIX}hljs`) as HTMLElement).textContent as string;
+    expect(html.split("registerLanguage(").length).toBe(library.split("registerLanguage(").length); // Why: A second copy of highlight.js would double this.
+    const core = scriptElementsOf(html).map(([, text]) => text).find((text) => text.startsWith('(()=>{"use strict";')) as string;
+    expect(core.split("__grsmdBoot={provide").length + core.split("__grsmdBoot = {").length).toBe(3);
+
+    const messages: { kind: string; value?: unknown }[] = [];
+    const lines: unknown[][] = [];
+    const log = (...args: unknown[]) => void lines.push(args);
+    const self: Record<string, unknown> = { performance, queueMicrotask, navigator: { userAgent: "" }, postMessage: (m: { kind: string }) => void messages.push(m), console: { log, warn: log, error: log, info: log, debug: log } };
+    self.self = self;
+    const context = createContext(self);
+    runInContext([source, library].join("\n;\n"), context);
+    await Promise.resolve();
+    expect(messages.map((m) => m.kind)).toEqual(["started"]);
+    const send = (data: object) => {
+      (self.onmessage as (e: { data: object }) => void)({ data });
+      return messages.at(-1) as { kind: string; value?: unknown };
+    };
+    const text = "const secret = `a ${b}`; // note\n";
+    expect(send({ kind: "color", text, language: "javascript" })).toMatchObject({ kind: "answered", value: { html: hljs.highlight(text, { language: "javascript" }).value } });
+    expect(send({ kind: "find", text: "a secret", source: "s\\w+", flags: "gm", limit: 5 }).value).toEqual([{ index: 2, 0: "secret" }]);
+    expect(send({ kind: "color", text: "secret", language: "secretlang" })).toEqual({ kind: "failed" });
+    expect(lines).toEqual([]);
   }, 60_000);
 
   it("puts the CSP first, and the core before any library; the core is small", () => {

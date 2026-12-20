@@ -202,6 +202,24 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     expect(editor.isPlain).toBe(false);
   });
 
+  it("AT-CED-58 (INV-127 (4)) the host turns the colors off for a short text too: plain at the start and at a pause, and the colors come back when the host allows them", () => {
+    vi.useFakeTimers();
+    const isColoringOff = vi.fn((_text: string) => true);
+    Object.assign(host, { isColoringOff });
+    start("a = 1\n");
+    expect(isColoringOff).toHaveBeenCalledWith("a = 1\n");
+    expect(host.highlight).not.toHaveBeenCalled();
+    expect(editor.isPlain).toBe(true);
+    isColoringOff.mockReturnValue(false);
+    editor.recolor();
+    expect(editor.isPlain).toBe(false);
+    expect(host.highlight).toHaveBeenCalledWith("a = 1\n");
+    isColoringOff.mockReturnValue(true);
+    type("a = 12\n");
+    vi.advanceTimersByTime(PAUSE);
+    expect(editor.isPlain).toBe(true);
+  });
+
   it("AT-CED-06 stop: the text edited is returned, the editor leaves the preview, no pause fires after", () => {
     vi.useFakeTimers();
     start("a");

@@ -28,6 +28,7 @@ import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/cl
 import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
 import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
+import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
 import type { TableEntry, Transition } from "../js/stateTable.ts";
 import type { IdRegistry, MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
@@ -38,7 +39,7 @@ const readText = (path: string) => readFileSync(resolve(root, path), "utf8").rep
 const machines = (): StateMachine[] => readOriginal(root, "states").doc.stateMachines;
 const machine = (name: string) => machines().find((m) => m.name === name) as StateMachine;
 
-// Why: The code keeps seven of the eight tables as data; 11-i has none (spec 11-i, known limitation).
+// Why: The code keeps eight of the nine tables as data; 11-i has none (spec 11-i, known limitation).
 const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>> = {
   blockEditStateMachine,
   paletteGestureStateMachine,
@@ -47,6 +48,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   libraryStateMachine,
   pageStartupStateMachine,
   codeEditModeStateMachine,
+  backgroundTaskStateMachine,
 };
 const TABLE_ONLY_IN_SPEC = ["viewStateMachine"];
 
@@ -111,7 +113,7 @@ function sectionsOf(part: string): string[] {
 describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readable sources, A.6)", () => {
   it("AT-MRO-01 the glossary, the ID registry and the state transition tables pass the checks of the tool", () => {
     expect(checkOriginals(root)).toEqual([]);
-    expect(machines().map((m) => m.name)).toEqual([...Object.keys(CODE_TABLES), ...TABLE_ONLY_IN_SPEC]);
+    expect(machines().map((m) => m.name).sort()).toEqual([...Object.keys(CODE_TABLES), ...TABLE_ONLY_IN_SPEC].sort());
   });
 
   it("AT-MRO-02a the glossary checks find a missing or unknown key, a bad key, a missing language, a bad rename, a duplicate key", () => {

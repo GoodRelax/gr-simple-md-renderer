@@ -1,5 +1,8 @@
 // Why: Owner ruling 2026-10-25 wants a plain search or a JavaScript regular expression with ^ and $ at each line.
 
+/** Summary: The type shall be what the search reads of a match, which the worker can send (a RegExpExecArray is one too). */
+export type TextMatch = { index: number; 0: string };
+
 /**
  * Summary: The function shall return null for an empty query and throw a SyntaxError for an invalid regular expression.
  * @purity pure
@@ -14,12 +17,18 @@ export function searchPattern(query: string, { isRegex, matchCase }: { isRegex: 
  * Summary: The function shall return at most limit matches in order, counting an empty match (e.g. ^ at each line) and moving on by one.
  * @purity pure
  * @param pattern - global
+ * @param exec - runs the expression once
  */
-export function findMatches(text: string, pattern: RegExp, limit: number): RegExpExecArray[] {
+export function findMatches(
+  text: string,
+  pattern: RegExp,
+  limit: number,
+  exec: (re: RegExp) => RegExpExecArray | null = (re) => re.exec(text),
+): RegExpExecArray[] {
   const re = new RegExp(pattern.source, pattern.flags);
   const matches = [];
   let m;
-  while (matches.length < limit && (m = re.exec(text)) !== null) {
+  while (matches.length < limit && (m = exec(re)) !== null) {
     matches.push(m);
     if (m[0] === "") re.lastIndex++;
   }
@@ -49,7 +58,7 @@ export function countOccurrences(hay: string, needle: string): number {
  * @purity pure
  * @param pattern - the pattern of the match
  */
-export function replaceOne(text: string, match: RegExpExecArray, pattern: RegExp, template: string, isRegex: boolean): string {
+export function replaceOne(text: string, match: TextMatch, pattern: RegExp, template: string, isRegex: boolean): string {
   if (!isRegex) return text.slice(0, match.index) + template + text.slice(match.index + match[0].length);
   const at = new RegExp(pattern.source, pattern.flags.replace("g", "") + "y");
   at.lastIndex = match.index;

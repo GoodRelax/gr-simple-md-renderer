@@ -86,6 +86,7 @@
     {"prefix": "AT-HLP", "standsFor": "Help", "meaning": {"en": "The help", "ja": "ヘルプ"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-VER", "standsFor": "Version", "meaning": {"en": "The version rules (spec 1.7)", "ja": "バージョンの規則 (仕様 1.7)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-FAST", "standsFor": "Fast startup", "meaning": {"en": "Fast startup", "ja": "高速起動"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-BGT", "standsFor": "Background Task", "meaning": {"en": "BackgroundTask and its state machine (11-j)", "ja": "BackgroundTask とそのステートマシン (11-j)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-LSM", "standsFor": "Library State Machine", "meaning": {"en": "The startup and library state machines (11-g)", "ja": "起動とライブラリのステートマシン (11-g)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-OSS", "standsFor": "Open Source Software", "meaning": {"en": "Notices of the bundled OSS", "ja": "同梱 OSS の表記"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BETA", "standsFor": "Beta", "meaning": {"en": "The beta build", "ja": "ベータ版のビルド"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

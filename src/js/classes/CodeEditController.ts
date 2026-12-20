@@ -43,6 +43,7 @@ type CreateEditor = (host: CodeEditorHost) => Editor;
 interface CodeEditing {
   createEditor?: CreateEditor;
   highlight?: (text: string, language: string | null) => string | null;
+  isColoringOff?: (text: string, language: string | null) => boolean;
   now?: () => number;
 }
 
@@ -89,6 +90,7 @@ export default class CodeEditController {
   declare _host: CodeEditHost & OverwriteConfirmPort;
   declare _createEditor: CreateEditor | null;
   declare _highlight: (text: string, language: string | null) => string | null;
+  declare _isColoringOff: (text: string, language: string | null) => boolean;
   declare _document: CodeDocument | null;
   declare _dirty: boolean | null;
   declare _openedExtension: string;
@@ -108,7 +110,8 @@ export default class CodeEditController {
    * @param host - CodeEditHost
    * @param editing - createEditor(editorHost) -> CodeEditor (without
    *   it there is no edit mode); highlight(text, language) -> string|null
-   *   (SourceFileRenderer.highlightText); now: the clock of the Undo steps
+   *   (SourceFileRenderer.highlightText); isColoringOff(text, language) ->
+   *   boolean (SourceFileRenderer.isColoringOff); now: the clock of the Undo steps
    */
   constructor(
     fileAccess: MarkdownFileAccess,
@@ -122,6 +125,7 @@ export default class CodeEditController {
     this._host = host;
     this._createEditor = editing.createEditor ?? null;
     this._highlight = editing.highlight ?? (() => null);
+    this._isColoringOff = editing.isColoringOff ?? (() => false);
     this._document = null;
     this._dirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
@@ -424,6 +428,7 @@ export default class CodeEditController {
   _editorHost(): CodeEditorHost {
     return {
       highlight: (text, language) => this._highlight(text, language ?? this.language()),
+      isColoringOff: (text) => this._isColoringOff(text, this.language()),
       canFold: () => this.isJson(),
       onFold: (direction) => this.fold(direction),
       /** @purity non-pure */
@@ -447,6 +452,7 @@ export default class CodeEditController {
    */
   _tellPlain() {
     if (this._toldPlain || !this._editor?.isPlain) return;
+    if (this._editor.text().length <= CONFIG.codeEdit.highlightMaxChars) return; // Why: The colors are off for another reason, and whoever turned them off tells it (INV-127 (2)(4)).
     this._toldPlain = true;
     this._host.toast(CONFIG.messages.codeEdit.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
   }

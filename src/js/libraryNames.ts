@@ -18,6 +18,9 @@ export const DATA_ID_PREFIX = `${APP_ID_PREFIX}lib-`;
 /** Summary: The list shall give the libraries that run on demand in the order they arrive (O2). */
 export const LIBRARY_NAMES = Object.freeze(["mermaid", "hljs", "katex", "plantuml"]);
 
+/** Spec: INV-129. */
+export const WORKER_LIBRARY_NAME = "hljs";
+
 /**
  * Spec: INV-115 (2), 5.22.4.
  * Why: A dictionary runs only when first needed and is not counted in 11-g, so it is not one of LIBRARY_NAMES.

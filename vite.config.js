@@ -165,6 +165,40 @@ export async function buildIife(projectDir, entry, sharesDompurify, extraPlugins
   return { code: chunk.code, modules };
 }
 
+/** Spec: INV-129, 5.23.2. */
+const WORKER_SOURCE_ID = "grsmd-worker-source";
+const HLJS_SOURCE_ID = "grsmd-hljs-source";
+const TEXT_OF_SCRIPT = new Map([
+  [WORKER_SOURCE_ID, "src/js/workerScript.ts"],
+  [HLJS_SOURCE_ID, "src/js/lazy/hljs.ts"],
+]);
+
+/**
+ * Spec: INV-20, INV-129, CON-03, 5.23.2.
+ * Why: The core carries the worker's script as text, where the check of the finished page would not see an import behind the escaped quotes, so the script is checked before it becomes text.
+ * Why: The dev server has no data block of highlight.js, so src/js/lazy/dev.ts reads the same script as text.
+ * @param {string} projectDir
+ */
+export function workerSources(projectDir) {
+  return /** @satisfies {Plugin} */ ({
+    name: "worker-sources",
+    resolveId(source) {
+      return TEXT_OF_SCRIPT.has(source) ? `${APP_VIRTUAL}${source}` : null;
+    },
+    async load(id) {
+      const source = id.startsWith(APP_VIRTUAL) ? id.slice(APP_VIRTUAL.length) : "";
+      const entry = TEXT_OF_SCRIPT.get(source);
+      if (!entry) return null;
+      const { code, modules } = await buildIife(projectDir, entry, false);
+      if (hasExternalImport(code)) this.error(`External import or "cdnjs" found in ${source}`);
+      // Why: The third-party notices do not see the modules of this text.
+      const bundled = source === WORKER_SOURCE_ID && modules.find((m) => /[\\/]node_modules[\\/]/.test(m.id));
+      if (bundled) this.error(`the worker's script must not bundle a package: ${bundled.id}`);
+      return `export default ${JSON.stringify(withSilentConsole(code))};`;
+    },
+  });
+}
+
 // lazyModules() gives the modules of the on-demand scripts to the
 // third-party notices.
 export function fastStartup() {
@@ -395,6 +429,9 @@ export function buildCsp(scriptHashes) {
     "font-src data:",
     // DiagramCopyController fetches the PlantUML image to copy it.
     `connect-src ${PLANTUML_ORIGIN}`,
+    // Spec: INV-129.
+    // Why: A worker's script may come only from a blob URL, which only a script of this page can make, and the worker keeps this policy.
+    "worker-src blob:",
     "base-uri 'none'",
     "form-action 'none'",
   ].join("; ");
@@ -523,6 +560,7 @@ export default defineConfig({
     buildVersion(),
     devLibraries,
     devSpellDictionary,
+    workerSources(import.meta.dirname),
     katexStandIn,
     viteSingleFile(),
     onDemand,

@@ -63,6 +63,23 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- Code view: a large file whose content does not look like its type (long
+  text in a .cs file, for example) no longer freezes the page. Files over
+  20,480 characters are now colored in the background. When that takes over
+  10 seconds (Firefox itself gives up after about 5), GRSMD stops it, shows
+  the code without colors, and a toast says so. Ordinary code keeps its colors. When only the colors are late,
+  the text shows first. In the code editor, a file whose coloring takes
+  over 1 second shows without colors, with a toast.
+- Find: a regular expression that takes very long (nested repeats on a long
+  line, for example) no longer freezes the page, which could cost you
+  unsaved edits. GRSMD stops it after 2 seconds and says "Stopped: too
+  slow". Replace and All by a regular expression stop in the same way and
+  then change nothing. Plain text searches work as before.
+- Both run in a worker that the page makes from its own code, so the page's
+  Content-Security-Policy now has `worker-src blob:`. Your document still
+  does not leave the page. If a browser refuses the worker, large code shows
+  without colors and a regular expression search says that it is not
+  available.
 - [Reload] now gets the images on web servers again, so you see an image
   that changed there; before, the browser showed its saved copy. To do so
   GRSMD adds `grsmd=<time>` to the image address, which the image's server
