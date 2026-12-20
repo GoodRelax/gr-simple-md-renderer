@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
+import { CONFIG } from "../../js/config.ts";
+import { nestingLimit } from "../../js/nestingLimit.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const docsDir = resolve(here, "../../../docs");
@@ -43,10 +45,11 @@ export function withBom(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** The same lexer setup as main.ts: Marked + markedKatex({ throwOnError: false }). */
+/** The same lexer setup as main.ts: Marked + markedKatex({ throwOnError: false }) + nestingLimit. */
 export function makeLexer() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
+  marked.use(nestingLimit(CONFIG.nesting));
   return (src: string) => marked.lexer(src);
 }
 

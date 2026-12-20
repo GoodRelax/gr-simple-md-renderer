@@ -12,6 +12,8 @@ import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
 import BlockRangeSelection from "../../js/classes/BlockRangeSelection.ts";
+import { CONFIG } from "../../js/config.ts";
+import { nestingLimit } from "../../js/nestingLimit.ts";
 import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
@@ -97,6 +99,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
+  marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
   const scrollMemento = new ScrollMemento(preview);

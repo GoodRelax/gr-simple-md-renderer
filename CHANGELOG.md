@@ -131,7 +131,6 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   showed "file not found". Replace both `Open-Grsmd.ps1` and `GRSMD.html`
   to get this. The place of `GRSMD.html` stays in the page's memory and is
   not stored or sent.
-
 - In a tall block (a long code block, for example), Undo, Backspace and
   Delete could throw the view far away from the cursor in Chromium
   browsers. The view now stays.
@@ -139,6 +138,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   the key, in Firefox and on displays with a high refresh rate.
 - Firefox: Undo (Ctrl+Z) in a block editor could do nothing right after a
   wavy underline or a hidden character mark went away.
+- A line with thousands of quote marks (`> `), list marks (`- `) or
+  emphasis marks (`*`) no longer turns the whole document into an error.
+  The first 200 levels are shown nested and the deeper marks as plain text;
+  the rest of the document looks as usual, and your text never changes.
+- A quote that gets one level shallower on each line, as in a long mail
+  thread, could freeze the page from about 20 levels on. It now shows
+  within about a second; past a limit its inner quote marks are shown as
+  plain text. Quotes of usual depth look the same as before.
+- A formula with thousands of nested braces no longer turns its whole
+  paragraph, list or table into an error. Only the formula shows its
+  source in red, as a wrong formula does.
 
 ### Changed
 

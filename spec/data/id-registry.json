@@ -35,6 +35,7 @@
     {"prefix": "AT-TW", "standsFor": "Text Width", "meaning": {"en": "textWidth.displayWidth", "ja": "textWidth.displayWidth"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CL", "standsFor": "Clipboard Link", "meaning": {"en": "ClipboardLink", "ja": "ClipboardLink"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-MR", "standsFor": "Markdown Renderer", "meaning": {"en": "Block rendering of MarkdownRenderer", "ja": "MarkdownRenderer のブロックの描画"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-NST", "standsFor": "Nesting", "meaning": {"en": "The limit of very deep nesting (nestingLimit)", "ja": "とても深い入れ子の上限 (nestingLimit)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DG", "standsFor": "Diagram", "meaning": {"en": "Partial rendering of diagrams and PlantUML", "ja": "図と PlantUML の部分描画"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SM", "standsFor": "Scroll Memento", "meaning": {"en": "ScrollMemento", "ja": "ScrollMemento"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-ORC", "standsFor": "Orchestrator", "meaning": {"en": "RendererOrchestrator", "ja": "RendererOrchestrator"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

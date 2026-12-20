@@ -21,6 +21,7 @@ import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/utils.ts";
 import { CONFIG } from "../../js/config.ts";
+import { nestingLimit } from "../../js/nestingLimit.ts";
 import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
@@ -135,6 +136,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const preview = elements.preview;
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
+  marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
   const scrollMemento = new ScrollMemento(preview);

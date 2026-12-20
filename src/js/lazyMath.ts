@@ -49,6 +49,22 @@ export type KatexLike = { renderToString(tex: string, options?: KatexOptions): s
 
 export type LazyMath = ReturnType<typeof lazyMath>;
 
+const KATEX_ERROR_COLOR = "#cc0000"; // Why: This is KaTeX's own default errorColor, so both kinds of failed formula look the same.
+
+/**
+ * Spec: INV-122 (5).
+ * Summary: The function shall return the formula as KaTeX draws it, or its TeX source as KaTeX shows a wrong formula when KaTeX throws.
+ * Why: KaTeX calls itself for each level of braces and turns only its own ParseError into that source, so a stack used up by a formula of very many levels came out as an exception and made the whole block around the formula an error.
+ * @purity non-pure
+ */
+function drawFormula(katex: KatexLike, tex: string, options: KatexOptions): string {
+  try {
+    return katex.renderToString(tex, options);
+  } catch (error) {
+    return `<span class="katex-error" title="${escapeHtml(String(error))}" style="color:${KATEX_ERROR_COLOR}">${escapeHtml(tex)}</span>`;
+  }
+}
+
 /**
  * @purity non-pure
  * @param markedKatex - marked-katex-extension
@@ -69,7 +85,7 @@ export function lazyMath(
     /** @purity non-pure */
     ext.renderer = (token) => {
       // Why: KaTeX writes a \gdef of the formula into the macros object, so each formula gets its own copy.
-      if (current) return current.renderToString(token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
+      if (current) return drawFormula(current, token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
       pending++;
       const tag = block ? "div" : "span";
       return `<${tag} class="${MATH_PENDING_CLASS}" data-tex="${escapeHtml(token.text)}">${escapeHtml(token.raw.trim())}</${tag}>${block ? "\n" : ""}`;

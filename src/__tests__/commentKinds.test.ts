@@ -439,5 +439,5 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     expect(rises, "a count rose above the baseline JSON; fix the new comments").toEqual([]);
     const falls = ratchetFalls(baseline, current).map(({ file, item, base, now }) => `${file} ${item}: ${base} -> ${now}`);
     expect(falls, "a count fell below the baseline JSON; run this test with GRSMD_COMMENT_BASELINE=update").toEqual([]);
-  });
+  }, 30000); // Why: It parses every file of the project, which passes 5 s when the other test files share the PC.
 });
