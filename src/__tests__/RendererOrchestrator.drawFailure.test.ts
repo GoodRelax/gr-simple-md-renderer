@@ -11,6 +11,7 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import { setupEdit, flush } from "./helpers/editStack.ts";
+import { tap } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { Mock } from "vitest";
 
@@ -122,5 +123,21 @@ describe("a change whose drawing fails (INV-121)", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(s.preview.querySelector("img")).toBeNull();
     expect(s.preview.textContent).toContain("Render");
+  });
+});
+
+describe("AT-ORC-38 the old blocks put back after both draws failed can be opened (INV-121 (2))", () => {
+  it.each([["insert"], ["commit"]])("after %s: each block is known by its number again, and a press opens its editor", async (kind) => {
+    const ids = () => [...s.preview.children].map((el) => s.markdownRenderer.findBlockIdAt(el));
+    const before = ids();
+    const last = s.block((b) => b.raw.startsWith("Last"));
+    failInsertions(2);
+    if (kind === "insert") await s.orchestrator.insertAfter(firstId(), TABLE);
+    else await s.orchestrator.commitBlock(firstId(), "First two.");
+    expect(drawFailed).toHaveBeenCalledTimes(1);
+    expect(ids()).toEqual(before);
+    expect(s.markdownRenderer.getBlockElement(last.block.id)).toBe(last.el);
+    tap(last.el.firstElementChild as HTMLElement);
+    expect(s.editor()?.value).toBe("Last one.");
   });
 });

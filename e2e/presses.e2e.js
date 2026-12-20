@@ -1,0 +1,205 @@
+import { CONFIG } from "../src/js/config.ts";
+import { test, expect, renderMarkdown, settled, touchDevice, tapOn } from "./fixtures.js";
+
+// Spec: INV-30, INV-124, INV-126 (5), INV-29, 3.5.
+// Why: Where a click lands after the page moved under the pointer is the browser's choice, so only real presses show it.
+
+const FILLER = Array.from({ length: 60 }, (_, i) => `para ${i}`).join("\n\n");
+const SITE = "https://site.example/";
+const CONTROLS = `[jump](#chapter-2) [rel](b.md) [site](${SITE}) words after`;
+const TEXT = ["# Start", "edit me", CONTROLS, "<details><summary>More</summary>\n\nInside\n\n</details>", "![pic](https://img.example/p.png)", FILLER, "## Chapter 2", FILLER].join("\n\n");
+const LATE_EVENTS_MS = 450;
+
+const editor = (page) => page.locator("textarea.md-block-editor");
+const link = (page, text) => page.locator("#preview a", { hasText: new RegExp(`^${text}$`) });
+const coarse = () => window.matchMedia("(any-pointer: coarse)").matches;
+
+/** Summary: The function shall return how far the heading is below the top of what is shown. */
+const belowTop = async (page) => {
+  const isTouch = await page.evaluate(coarse);
+  return page.locator("#preview h2").evaluate((el, sel) => Math.round(el.getBoundingClientRect().top - (sel === "#topbar" ? document.querySelector(sel).getBoundingClientRect().bottom : document.querySelector(sel).getBoundingClientRect().top)), isTouch ? "#topbar" : "#preview");
+};
+const expectAtHeading = (page) => expect.poll(async () => Math.abs((await belowTop(page)) - 8)).toBeLessThanOrEqual(2);
+
+/** Summary: The function shall show the text, answer requests to the site, refuse to load images, and return the dialogs. */
+async function open(page, context, text = TEXT) {
+  const dialogs = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push([dialog.type(), dialog.message()]);
+    if (dialog.type() === "confirm") dialog.dismiss();
+    else dialog.accept();
+  });
+  await context.route(`${SITE}**`, (route) => route.fulfill({ contentType: "text/html", body: "<title>site</title>" }));
+  await page.goto("/");
+  await renderMarkdown(page, text);
+  await settled(page);
+  return dialogs;
+}
+
+/** Summary: The function shall open the paragraph at the start and make it longer, so that its commit moves what is below. */
+async function edit(page) {
+  await page.locator("#preview p", { hasText: /^edit me$/ }).click();
+  await editor(page).fill("edit me\nmore");
+  await settled(page);
+}
+
+/** Summary: The function shall press the mouse button for as long as a person does. */
+async function pressFor(page, target, options = {}) {
+  await target.click({ delay: 80, ...options });
+}
+
+const expectCommitted = async (page) => {
+  await expect(editor(page)).toHaveCount(0);
+  await expect(page.locator("#preview")).toContainText("more");
+};
+
+test.describe("a press while a changed block is open", () => {
+  test.beforeEach(async ({ page, context }) => {
+    page.dialogs = await open(page, context);
+    await page.click("#editBtn");
+    await settled(page);
+    await edit(page);
+  });
+
+  test("INV-30, INV-126 (5): on a link to a heading, the block is committed and the view goes there", async ({ page }) => {
+    await pressFor(page, link(page, "jump"));
+    await expectAtHeading(page);
+    await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
+    await expectAtHeading(page);
+    await expectCommitted(page);
+    expect(page.dialogs).toEqual([]);
+  });
+
+  for (const [how, options] of [["a click", {}], ["a middle click", { button: "middle" }], ["Ctrl+click", { modifiers: ["ControlOrMeta"] }]]) {
+    test(`INV-30, INV-124: ${how} on a relative link gives one alert`, async ({ page, context }) => {
+      await pressFor(page, link(page, "rel"), options);
+      await expect.poll(() => page.dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b.md")]]);
+      await expectCommitted(page);
+      expect(context.pages()).toHaveLength(1);
+    });
+  }
+
+  test("INV-30: a click on a link to a site follows it once, after the question about unsaved changes", async ({ page, browserName }) => {
+    await pressFor(page, link(page, "site"));
+    await page.waitForURL(SITE);
+    // Why: The WebKit of Playwright asks nothing, with or without an open block (measured 2026-12-21).
+    expect(page.dialogs.map(([type]) => type)).toEqual(browserName === "webkit" ? [] : ["beforeunload"]);
+  });
+
+  // Why: What a browser of Playwright does with such a click differs (Chromium asks the site from a tab the test cannot see, Firefox opens it 20 s later, WebKit follows a middle click in the same tab), so the test sees that the link gets its one click, not stopped, after the commit.
+  for (const [how, type, options] of [["a middle click", "auxclick", { button: "middle" }], ["Ctrl+click", "click", { modifiers: ["ControlOrMeta"] }]]) {
+    test(`INV-30: ${how} on a link to a site reaches the link once, after the commit`, async ({ page, browserName }) => {
+      const clicks = [];
+      const asked = [];
+      await page.exposeFunction("__clicked", (click) => clicks.push(click));
+      page.context().on("request", (request) => request.url().startsWith(SITE) && asked.push(request.url()));
+      await page.evaluate(() => {
+        for (const name of ["click", "auxclick"]) {
+          window.addEventListener(name, (e) => window.__clicked([name, e.target.closest("a")?.textContent, e.defaultPrevented, document.querySelectorAll("textarea.md-block-editor").length]));
+        }
+      });
+      await pressFor(page, link(page, "site"), options);
+      await expect.poll(() => clicks).toEqual([[type, "site", false, 0]]);
+      if (browserName === "chromium") await expect.poll(() => asked).toEqual([SITE]);
+      await page.waitForTimeout(LATE_EVENTS_MS);
+      expect(clicks).toHaveLength(1);
+    });
+  }
+
+  test("INV-30: a summary opens its details, and an image placeholder asks once", async ({ page }) => {
+    await pressFor(page, page.locator("#preview summary"));
+    await expect(page.locator("#preview details")).toHaveJSProperty("open", true);
+    await expectCommitted(page);
+    await page.locator("#preview p", { hasText: /more/ }).click();
+    await editor(page).fill("edit me");
+    await settled(page);
+    await pressFor(page, page.locator("#preview .external-image-placeholder"));
+    await expect.poll(() => page.dialogs.map(([type]) => type)).toEqual(["confirm"]);
+    await expect(editor(page)).toHaveCount(0);
+  });
+
+  test("INV-30: a press dragged off the link commits the block and follows nothing", async ({ page, context }) => {
+    const box = await link(page, "jump").boundingBox();
+    await page.mouse.move(box.x + 5, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + 120, { steps: 6 });
+    await page.mouse.up();
+    await expectCommitted(page);
+    await settled(page);
+    expect(await page.locator("#preview").evaluate((el) => el.scrollTop)).toBe(0);
+    expect(page.dialogs).toEqual([]);
+    expect(context.pages()).toHaveLength(1);
+  });
+});
+
+test("INV-124: selecting text from beside a link to the link follows nothing", async ({ page, context }) => {
+  const dialogs = await open(page, context);
+  const rel = await link(page, "rel").boundingBox();
+  const site = await link(page, "site").boundingBox();
+  await page.mouse.move(site.x + site.width + 40, site.y + site.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rel.x + 4, rel.y + rel.height / 2, { steps: 8 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.getSelection().toString())).toContain("site");
+  expect(dialogs).toEqual([]);
+  expect(new URL(page.url()).pathname).toBe("/");
+});
+
+test("3.5: a drag that pans a diagram and ends on its link follows nothing; a click on the link does", async ({ page, context }) => {
+  const rows = Array.from({ length: 14 }, (_, i) => `  N${i}[Node_${i}] --> N${i + 1}[Node_${i + 1}]\n  click N${i} href "b${i}.md"`).join("\n");
+  const dialogs = await open(page, context, `# Start\n\n\`\`\`mermaid\nflowchart TD\n${rows}\n\`\`\`\n\n${FILLER}`);
+  const node = page.locator("#preview .mermaid .node", { hasText: "Node_3" });
+  await expect(node).toBeVisible();
+  const box = await node.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, { steps: 6 });
+  await page.mouse.up();
+  await settled(page);
+  expect(await page.locator("#preview").evaluate((el) => el.scrollTop)).toBeGreaterThan(30);
+  expect(dialogs).toEqual([]);
+  await node.click();
+  await expect.poll(() => dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b3.md")]]);
+});
+
+test.describe("real taps", () => {
+  test.use(touchDevice({ width: 820, height: 1180 }));
+
+  /** Summary: The function shall tap and wait until the browser's events after the tap have come. */
+  async function tapAndWait(page, browserName, target, position) {
+    await tapOn(page, browserName, target, position);
+    await page.waitForTimeout(LATE_EVENTS_MS);
+  }
+
+  test("INV-30, INV-126 (5): a tap on a link while a changed block is open commits it and goes to the heading", async ({ page, context, browserName }) => {
+    await open(page, context);
+    await tapAndWait(page, browserName, page.locator("#editBtn"));
+    await tapAndWait(page, browserName, page.locator("#preview p", { hasText: /^edit me$/ }));
+    await editor(page).fill("edit me\n\n- a\n- b\n- c\n\nmore");
+    await settled(page);
+    await tapAndWait(page, browserName, link(page, "jump"));
+    await expectAtHeading(page);
+    await expectCommitted(page);
+  });
+
+  test("INV-30: a tap that opens an editor presses nothing that moves under the finger", async ({ page, context, browserName }) => {
+    const links = Array.from({ length: 40 }, (_, i) => `[rel ${i} ${"wide ".repeat(20)}](b${i}.md)`).join("\n\n");
+    const diagram = `\`\`\`mermaid\nflowchart TD\n${"ABCDEFGH".split("").map((c, i, all) => (i ? `  ${all[i - 1]}[Box] --> ${c}[Box]` : "")).filter(Boolean).join("\n")}\n\`\`\``;
+    const dialogs = await open(page, context, `# Start\n\n${diagram}\n\n${links}`);
+    const drawn = page.locator("#preview .mermaid");
+    await expect(drawn.locator("svg")).toBeVisible();
+    await tapAndWait(page, browserName, page.locator("#editBtn"));
+    const at = await drawn.evaluate((el) => {
+      el.scrollIntoView({ block: "end" });
+      const box = el.getBoundingClientRect();
+      return { x: box.width / 2, y: box.height - 12, clientY: box.bottom - 12, clientX: box.left + box.width / 2 };
+    });
+    const scale = browserName === "webkit" ? await page.evaluate(() => window.visualViewport.scale) : 1;
+    await page.touchscreen.tap(at.clientX * scale, at.clientY * scale);
+    await page.waitForTimeout(LATE_EVENTS_MS);
+    await expect(editor(page)).toHaveValue(/^```mermaid/);
+    const under = await page.evaluate(({ clientX, clientY }) => document.elementFromPoint(clientX, clientY)?.closest("a")?.getAttribute("href") ?? null, at);
+    expect(under, "a link has moved under the finger, so the test means something").not.toBeNull();
+    expect(dialogs).toEqual([]);
+  });
+});

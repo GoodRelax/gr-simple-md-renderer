@@ -10,11 +10,13 @@ export default class DiagramPanController {
     lastY: number;
     active: boolean;
   } | null;
+  declare hasPanned: boolean;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement) {
     this.preview = preview;
     this.panState = null;
+    this.hasPanned = false; // Summary: The field shall be true from the end of a pan until the next press.
     this.setupListeners();
   }
 
@@ -22,6 +24,7 @@ export default class DiagramPanController {
   setupListeners() {
     /** @purity non-pure */
     this.preview.addEventListener("mousedown", (e) => {
+      this.hasPanned = false;
       if (e.button !== 0) return;
       const container = this.findScrollContainerAt(e.target as Element);
       if (!container) return;
@@ -63,6 +66,17 @@ export default class DiagramPanController {
       s.lastY = e.clientY;
     });
 
+    // Spec: 3.5.
+    // Why: The diagram moves with the pointer, so the release lands on the link where the drag began, and the browser makes a click of it; Enter on a link is a click without a press (detail 0).
+    /** @purity non-pure */
+    this.preview.addEventListener(
+      "click",
+      (e) => {
+        if (this.hasPanned && e.detail > 0) e.preventDefault();
+      },
+      true,
+    );
+
     // Why: The pointer events end the pan too, because they come where a mouseup may not.
     /** @purity non-pure */
     const end = () => this.endPan();
@@ -78,6 +92,7 @@ export default class DiagramPanController {
     if (!this.panState) return;
     if (this.panState.active) {
       this.setCursor(this.panState.container, false);
+      this.hasPanned = true;
     }
     this.panState = null;
   }

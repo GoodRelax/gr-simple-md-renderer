@@ -372,6 +372,33 @@ export default class MarkdownRenderer {
     return this.replaceBlocks(model, model, keepBlockId);
   }
 
+  /**
+   * Spec: INV-121 (2).
+   * Summary: The method shall show what was on screen before a draw that failed, and record its blocks again, so that a press finds them.
+   * Why: The failed draw dropped the records with the elements, and a block without a record opens no editor.
+   * Why: The numbers are read from the wrappers, which only this class makes as children of the preview, so no text of the document stands in for them.
+   * @param nodes - the children of the preview before the draw
+   * @purity non-pure
+   */
+  putBackBlocks(nodes: ChildNode[]) {
+    this.preview.replaceChildren(...nodes);
+    this._wrapperById.clear();
+    this._tabById.clear();
+    this._blockElements = null;
+    this._emptyBlock = null;
+    for (const el of this.preview.children as HTMLCollectionOf<HTMLElement>) {
+      if (el.dataset.blockId === undefined) {
+        if (el.classList.contains("md-block-empty")) this._emptyBlock = el;
+        continue;
+      }
+      const id = Number(el.dataset.blockId);
+      this._wrapperById.set(id, el);
+      this._idByWrapper.set(el, id);
+      const tab = [...el.children].find((child) => this._tabs.has(child));
+      if (tab) this._tabById.set(id, tab as HTMLElement);
+    }
+  }
+
   // Section: Block identity (Q1): by reference, never by attributes
 
   /** @purity semi-pure-mutable */

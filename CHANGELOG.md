@@ -174,6 +174,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   change, so the browser's Back button does not go back to the link.
   Known limit: names that the browser uses itself, such as `id="links"` or
   `id="title"` written in HTML, do not work; a heading "Links" does.
+- Edit mode: a click on a link, a button or an image placeholder below a block
+  you had made longer or shorter did nothing, because the block was applied
+  first and the link moved away under the pointer. The click now reaches what
+  you pressed. After a tap that opens or closes a block, a link that moves
+  under your finger is no longer pressed.
+- When formulas or PlantUML diagrams were drawn late, the view could go back
+  to where it was before you scrolled or followed a link. It now stays.
+- Dragging a diagram that has links no longer follows the link where the drag
+  ends.
+- After "Couldn't show the change. Save the file.", the blocks on the screen
+  can be opened again.
 - Index, Find and Spelling: when you went to a heading, a match or a word
   with a very short click (under about 60 ms) while a block with changes was
   open, the view could jump there and then back. It now stays at the place
