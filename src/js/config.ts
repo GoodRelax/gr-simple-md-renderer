@@ -90,6 +90,10 @@ export const CONFIG = {
   pan: {
     activationThresholdPx: 5,
   },
+  // Spec: INV-58.
+  // Why: Edge takes Ctrl+Shift+S for its own screenshot, so the key never reaches the page there (owner ruling, 2026-12-21).
+  // Summary: This shall be the one definition of the second key of Save as outside Apple platforms: the app listens for it, the tooltip shows its label, and a test holds the help and README to the same label.
+  secondSaveAsKey: { key: "s", ctrlKey: true, altKey: true, shiftKey: false, label: "Ctrl+Alt+S" },
   // Spec: INV-11, INV-18, 5.4.
   fileDrop: {
     maxBytes: 5 * 1024 * 1024,
@@ -328,7 +332,7 @@ export const CONFIG = {
       format: "Text format", // Summary: The button and its popover shall share this label.
       mermaid: "Insert Mermaid sample",
       save: (mod: string) => `Save (${mod}+S)`,
-      saveAs: (mod: string) => `Save as (${mod}+Shift+S)`,
+      saveAs: (mod: string, secondKey: string | null) => `Save as (${mod}+Shift+S${secondKey ? ` or ${secondKey}` : ""})`,
       insertTable: "Insert table",
       insertRow: "Insert row",
       rowDelete: "Delete row",

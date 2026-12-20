@@ -215,7 +215,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
       paletteFormat: "Text format",
       paletteMermaid: "Insert Mermaid sample",
       paletteSave: "Save (Ctrl+S)",
-      paletteSaveAs: "Save as (Ctrl+Shift+S)",
+      paletteSaveAs: "Save as (Ctrl+Shift+S or Ctrl+Alt+S)",
       paletteTable: "Insert table",
       paletteRow: "Insert row",
       paletteRowDelete: "Delete row",

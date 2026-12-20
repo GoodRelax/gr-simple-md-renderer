@@ -38,6 +38,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   does not show when only the file time changed. More Details in the help
   has one new line on the check before a save.
 
+- Save as has a second key, `Ctrl+Alt+S`. Microsoft Edge takes
+  `Ctrl+Shift+S` for its own screenshot, so there the key did not reach
+  GRSMD. `Ctrl+Shift+S` still works in the other browsers, and `Cmd+Shift+S`
+  on a Mac. Letters typed with AltGr (for example the Polish one on S) are
+  typed as before. The tooltip of Save as, the help and the README show both
+  keys.
+
 - Spelling: [Spelling] in the top bar (right of [Find]) shows the English
   words that may be misspelled, one row per word, under the Find box.
   Click a row to go to the word and see up to 5 suggestions; in edit mode

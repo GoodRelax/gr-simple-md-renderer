@@ -187,10 +187,10 @@ const POPOVERS: Record<string, PopoverDef> = {
 
 /**
  * Spec: 5.15.1.
- * Summary: mod shall be the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms).
+ * Summary: mod shall be the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms), and secondSaveAs the second key of Save as, or null where there is none.
  * @purity semi-pure-immutable
  */
-function paletteRows(mod: string): Array<Array<PaletteItem | "grip">> {
+function paletteRows(mod: string, secondSaveAs: string | null): Array<Array<PaletteItem | "grip">> {
   return [
     [
       "grip",
@@ -199,7 +199,7 @@ function paletteRows(mod: string): Array<Array<PaletteItem | "grip">> {
       { id: "paletteFormat", command: "openPopover", popover: "format", label: L.format, icon: "format", stateKey: "format" },
       { id: "paletteMermaid", command: "openPopover", popover: "mermaid", label: L.mermaid, icon: "mermaid", stateKey: "insertMermaid" },
       { id: "paletteSave", command: "save", label: L.save(mod), icon: "save", stateKey: null },
-      { id: "paletteSaveAs", command: "saveAs", label: L.saveAs(mod), icon: "saveas", stateKey: null },
+      { id: "paletteSaveAs", command: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
     ],
     [
       { id: "paletteTable", command: "insertTable", label: L.insertTable, icon: "table", stateKey: "insertTable" },
@@ -418,7 +418,7 @@ export default class EditPalette {
     this._root.setAttribute("aria-label", L.root);
     this._root.style.position = "fixed";
     this._root.hidden = true;
-    for (const items of paletteRows(mod)) this._root.appendChild(this._buildRow(items));
+    for (const items of paletteRows(mod, isApple ? null : CONFIG.secondSaveAsKey.label)) this._root.appendChild(this._buildRow(items));
     this._status = document.createElement("div");
     this._status.id = "paletteStatus";
     this._status.className = "edit-palette-status";

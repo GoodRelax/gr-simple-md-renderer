@@ -1,3 +1,4 @@
+import { CONFIG } from "../src/js/config.ts";
 import { test, expect, dropFile } from "./fixtures.js";
 
 const NOTE = { name: "note.md", text: "# Note\n\nBody line.\n", type: "text/markdown" };
@@ -51,41 +52,45 @@ test("Save as downloads the file when the browser cannot write in place", async 
   expect(download.url()).toBe(url);
 });
 
-test("Save as writes through showSaveFilePicker (fake picker)", async ({ page }) => {
-  // The native save dialog cannot be automated. A fake picker records the
-  // call and returns an in-memory file handle that keeps what was written.
-  await page.addInitScript(() => {
-    window.__e2eSaves = [];
-    window.showSaveFilePicker = async (options) => {
-      const record = { suggestedName: options?.suggestedName, chunks: [], closed: false };
-      window.__e2eSaves.push(record);
-      let lastModified = Date.now();
-      return {
-        kind: "file",
-        name: "chosen.md",
-        async requestPermission() {
-          return "granted";
-        },
-        async createWritable() {
-          return {
-            async write(data) {
-              record.chunks.push(String(data));
-            },
-            async close() {
-              record.closed = true;
-              lastModified = Date.now();
-            },
-            async abort() {
-              record.aborted = true;
-            },
-          };
-        },
-        async getFile() {
-          return new File([record.chunks.join("")], "chosen.md", { lastModified });
-        },
-      };
+/**
+ * Summary: The function shall run in the page and give it a save dialog that records each call and returns an in-memory file handle that keeps what was written.
+ * Why: The native save dialog cannot be automated.
+ */
+function keepingSaveDialog(name) {
+  window.__e2eSaves = [];
+  window.showSaveFilePicker = async (options) => {
+    const record = { suggestedName: options?.suggestedName, chunks: [], closed: false };
+    window.__e2eSaves.push(record);
+    let lastModified = Date.now();
+    return {
+      kind: "file",
+      name,
+      async requestPermission() {
+        return "granted";
+      },
+      async createWritable() {
+        return {
+          async write(data) {
+            record.chunks.push(typeof data === "string" ? data : new TextDecoder().decode(data)); // Why: A code file is written as bytes.
+          },
+          async close() {
+            record.closed = true;
+            lastModified = Date.now();
+          },
+          async abort() {
+            record.aborted = true;
+          },
+        };
+      },
+      async getFile() {
+        return new File([record.chunks.join("")], name, { lastModified });
+      },
     };
-  });
+  };
+}
+
+test("Save as writes through showSaveFilePicker (fake picker)", async ({ page }) => {
+  await page.addInitScript(keepingSaveDialog, "chosen.md");
   await openNoteWithPalette(page);
 
   await page.locator("#paletteSaveAs").click();
@@ -311,4 +316,102 @@ test("INV-112 back on the tab: a changed file shows This file changed on disk. w
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.waitForTimeout(200);
   await expect(toast).toHaveCount(0);
+});
+
+// Spec: INV-58.
+const SECOND_KEY = CONFIG.secondSaveAsKey.label.replace("Ctrl", "Control").replace(/S$/, "s");
+const CELL_TABLE = "| a |\n|---|\n| b |\n";
+
+/** Summary: The function shall open the page as on this platform, with the save dialog that keeps what is written. */
+async function openAs(page, platform, savedName = "chosen.md") {
+  await page.addInitScript(keepingSaveDialog, savedName);
+  await page.addInitScript((name) => {
+    Object.defineProperty(Navigator.prototype, "platform", { get: () => name });
+    Object.defineProperty(Navigator.prototype, "userAgentData", { get: () => undefined });
+  }, platform);
+  await page.goto("/");
+}
+
+const savesOf = (page) => page.evaluate(() => window.__e2eSaves.map(({ suggestedName, chunks }) => [suggestedName, chunks.join("")]));
+
+const PLACES = [
+  ["the view", { name: "note.md", text: "Body line.\n" }, async () => {}, "Body line.\n"],
+  ["an open block", { name: "note.md", text: "Body line.\n" }, async (page) => {
+    await page.keyboard.press("e");
+    await page.locator("#preview p").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" typed");
+  }, "Body line. typed\n"],
+  ["an open cell", { name: "note.md", text: CELL_TABLE }, async (page) => {
+    await page.keyboard.press("e");
+    await page.locator("#preview td").click();
+    await expect(page.locator(".grsmd-cell-editing")).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.type("typed");
+  }, /\| btyped \|/],
+  ["the code view", { name: "a.py", text: "x = 1\n" }, async () => {}, "x = 1\n"],
+  ["the code editor", { name: "a.py", text: "x = 1\n" }, async (page) => {
+    await page.keyboard.press("e");
+    await expect(page.locator("#preview textarea")).toBeFocused();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("y");
+  }, "yx = 1\n"],
+];
+
+for (const [place, file, prepare, written] of PLACES) {
+  test(`INV-58: ${CONFIG.secondSaveAsKey.label} is Save as in ${place}`, async ({ page }) => {
+    const savedName = file.name.replace(/^\w+/, "chosen");
+    await openAs(page, "Win32", savedName);
+    await dropFile(page, file);
+    await expect(page.locator("#preview")).toContainText(place.includes("cell") ? "b" : file.text.trim());
+    await prepare(page);
+    await page.keyboard.press(SECOND_KEY);
+    await expect(page.locator("#toastContainer")).toContainText(`Saved: ${savedName}`);
+    const saves = await savesOf(page);
+    expect(saves).toHaveLength(1);
+    expect(saves[0][0]).toBe(file.name);
+    if (typeof written === "string") expect(saves[0][1]).toBe(written);
+    else expect(saves[0][1]).toMatch(written);
+  });
+}
+
+test("INV-58: the second key of Save as does nothing in the initial state, and on a Mac nothing in a document either", async ({ page }) => {
+  await openAs(page, "Win32");
+  await page.keyboard.press(SECOND_KEY);
+  expect(await savesOf(page)).toEqual([]);
+
+  const mac = await page.context().newPage();
+  await openAs(mac, "MacIntel");
+  await dropFile(mac, NOTE);
+  await expect(mac.locator("#preview h1")).toHaveText("Note");
+  await mac.locator("#editBtn").click();
+  await expect(mac.locator("#paletteSaveAs")).toHaveAttribute("title", "Save as (Cmd+Shift+S)");
+  await mac.keyboard.press(SECOND_KEY);
+  expect(await savesOf(mac)).toEqual([]);
+  await mac.keyboard.press("Meta+Shift+S");
+  await expect(mac.locator("#toastContainer")).toContainText("Saved: chosen.md");
+});
+
+test("INV-58, INV-14 (2): a letter typed with AltGr goes into the open block, and nothing is saved", async ({ page, browserName }) => {
+  await openAs(page, "Win32");
+  await dropFile(page, NOTE);
+  await page.keyboard.press("e");
+  await page.locator("#preview p").click();
+  const editor = page.locator("textarea.md-block-editor");
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("End");
+  // Why: No browser of Playwright can press AltGr, so the page gets the event that the browser makes of it.
+  const takes = await editor.evaluate((el) =>
+    [["\u015b", true], ["s", true], ["\u015b", false]].map(([key, modifierAltGraph]) => !el.dispatchEvent(new KeyboardEvent("keydown", { key, code: "KeyS", ctrlKey: true, altKey: true, modifierAltGraph, bubbles: true, cancelable: true }))),
+  );
+  expect(takes).toEqual([false, false, false]);
+  // Why: The protocol of Chromium alone sends a real key with a text of its own (modifiers: Alt 1, Ctrl 2).
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 3, key: "\u015b", code: "KeyS", text: "\u015b", windowsVirtualKeyCode: 83 });
+    await session.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 3, key: "\u015b", code: "KeyS", windowsVirtualKeyCode: 83 });
+    await expect(editor).toHaveValue("Body line.\u015b");
+  }
+  await expect(editor).toBeFocused();
+  expect(await savesOf(page)).toEqual([]);
 });

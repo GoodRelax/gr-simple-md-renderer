@@ -81,7 +81,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    | Save | | Save, as `Ctrl+S` does. For a file opened by the PowerShell launcher, the button (not `Ctrl+S`) first puts the file's full path on the clipboard: paste it as the file name in the save dialog |
    | Clear | `C` | Clear and reset |
    | ? | | Show help (long press: a prompt template for AI-generated Markdown) |
-   | | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as while a Markdown document or a Code View file is shown (a file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8) |
+   | | `Ctrl+S` / `Ctrl+Shift+S` (or `Ctrl+Alt+S`) | Save / Save as while a Markdown document or a Code View file is shown (a file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8) |
    | | `Tab` / `Shift+Tab` | In the Code View editor: indent / outdent the selected lines (`Esc` leaves the editor) |
    | | `Ctrl+Left` / `Ctrl+Right` | In Code View of a JSON file: fold / unfold one level (in the editor: `Ctrl+Shift+[` / `Ctrl+Shift+]`) |
    | | `Esc` | Apply the open block or cell and close it; with blocks selected, clear the selection; with nothing open, hide the edit palette; then Find (in the search box: close it at once); then Spelling (in its window: close it at once); then the Index. In the Code View editor: leave the editor; outside it: the Commands box, then Find, then the Index (edit mode stays) |
@@ -91,7 +91,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    | | `Ctrl+Y` / `Ctrl+Shift+Z` | Redo while the edit palette is shown, up to 30 changes (in an open block, the browser redoes your typing). Editing in Code View: GRSMD's own Redo |
    | | `Ctrl+B` / `Ctrl+I` | Bold / Italic while editing |
 
-   On a Mac, use `Cmd` instead of `Ctrl` (Redo is `Cmd+Shift+Z`); the fold keys are `Option+Left` / `Option+Right` and, in the editor, `Cmd+Option+[` / `Cmd+Option+]`.
+   On a Mac, use `Cmd` instead of `Ctrl` (Redo is `Cmd+Shift+Z`, Save as is `Cmd+Shift+S`); the fold keys are `Option+Left` / `Option+Right` and, in the editor, `Cmd+Option+[` / `Cmd+Option+]`.
 
    In edit mode, point between two blocks, above the first one or below the last one (on a phone, tap there) to show a dashed line with `+`; click it to add a new block there.
 
@@ -294,7 +294,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | Save | | `Ctrl+S` と同じに保存。PowerShell の起動役で開いたファイルでは、このボタン（`Ctrl+S` ではなく）が先にそのフルパスをクリップボードに入れるので、保存の画面のファイル名の欄に貼る |
    | Clear | `C` | 初期化 |
    | ? | | ヘルプを表示（長押し: AI に Markdown を書かせるためのプロンプト） |
-   | | `Ctrl+S` / `Ctrl+Shift+S` | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く） |
+   | | `Ctrl+S` / `Ctrl+Shift+S`（または `Ctrl+Alt+S`） | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く） |
    | | `Tab` / `Shift+Tab` | コードビューの編集欄で、選んだ行の字下げを深く / 浅く（`Esc` で編集欄から抜ける） |
    | | `Ctrl+←` / `Ctrl+→` | コードビューの JSON のファイルで、1 段畳む / 開く（編集欄の中では `Ctrl+Shift+[` / `Ctrl+Shift+]`） |
    | | `Esc` | 開いているブロックやセルを反映して閉じる。ブロックを選んでいれば選択を解く。何も開いていなければ編集パレットを隠し、その次は検索を閉じ（検索欄の中ではすぐ閉じる）、その次はスペルの窓を閉じ（窓の中ではすぐ閉じる）、その次は目次を消す。コードビューの編集欄の中では編集欄から抜け、外では Commands の箱、検索、目次の順に閉じる（編集は続く） |
@@ -304,7 +304,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | | `Ctrl+Y` / `Ctrl+Shift+Z` | 編集パレットを表示している間、やり直す（30 回まで。開いているブロックの中では、ブラウザが入力をやり直す）。コードビューの編集では、GRSMD のやり直し |
    | | `Ctrl+B` / `Ctrl+I` | 編集中に太字 / 斜体 |
 
-   Mac では `Ctrl` の代わりに `Cmd` を使います（やり直しは `Cmd+Shift+Z`）。折りたたみのキーは `Option+←` / `Option+→`、編集欄の中では `Cmd+Option+[` / `Cmd+Option+]` です。
+   Mac では `Ctrl` の代わりに `Cmd` を使います（やり直しは `Cmd+Shift+Z`、名前を付けて保存は `Cmd+Shift+S`）。折りたたみのキーは `Option+←` / `Option+→`、編集欄の中では `Cmd+Option+[` / `Cmd+Option+]` です。
 
    編集モードで、ブロックとブロックのすき間、最初のブロックの上、最後のブロックの下にマウスを置く（スマートフォンではタップする）と、点線と `+` が出ます。押すと、そこに新しいブロックを入れます。
 
