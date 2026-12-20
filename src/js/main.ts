@@ -127,7 +127,9 @@ const orchestrator = new RendererOrchestrator(
 );
 
 // Summary: The UIController keyboard handler uses SmoothScrollEngine.
-const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview);
+// Spec: INV-119.
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
 
 // Spec: INV-55, 11-e.
 // Summary: The save use cases write through the file access.

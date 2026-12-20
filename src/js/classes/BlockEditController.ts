@@ -1796,17 +1796,19 @@ export default class BlockEditController {
    * Spec: INV-40.
    * Summary: The method shall put the view back where it was before the input and from there scroll the least that shows the caret's line, none when the line is in view.
    * Why: WebKit can move the view far off at an insert, even past the caret (the iPad, beta2: to the start of the block, and back at the next key), and Chromium's scroll anchoring moves it a line at a hard break.
-   * Why: A caret too far into a wrapping text to be measured keeps the browser's move, except for a view pulled back to the end, because measuring it costs a layout; layout happens only after a move.
+   * Why: A browser can leave the view where it is at an Enter on the last line shown of a long paragraph, so the caret's line is looked for when the editor's height changed too.
+   * Why: A caret too far into a wrapping text to be measured keeps the browser's move, except for a view pulled back to the end, because measuring it costs a layout; layout happens only after a move or a changed height.
    * @purity non-pure
    * @param before - the view's position before the input
-   * @param now - its position after it, and
+   * @param now - its position after it,
    *   whether the browser pulled it back to its end while the editor was
-   *   short (both read in the layout of the measure)
+   *   short (both read in the layout of the measure), and whether the
+   *   editor's height changed
    */
-  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean }) {
+  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean; resized: boolean }) {
     const moved = now.at - before;
-    if (Math.abs(moved) < 1) return;
     const { textarea } = this._editor as OpenEditor;
+    if (Math.abs(moved) < 1 && !(now.resized && this._reachesOutOfView(textarea))) return;
     const lineTop = BlockCaretMap.caretOffsetIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
     if (lineTop === null) {
       // Why: When the caret's line cannot be measured, only a view pulled back to the end is put back (ESF-1, ESF-8) and another move is the browser's.
@@ -1822,6 +1824,16 @@ export default class BlockEditController {
     if (top < shownTop) target += top - shownTop;
     else if (top + lineHeight > shownBottom) target += Math.min(top + lineHeight - shownBottom, top - shownTop);
     if (Math.abs(target - now.at) >= 1) this.scrollMemento.restore(target);
+  }
+
+  /**
+   * Spec: INV-40.
+   * Why: In an editor that is in view as a whole the caret is in view too, so its line need not be measured (G10).
+   * @purity semi-pure-mutable
+   */
+  _reachesOutOfView(textarea: HTMLTextAreaElement): boolean {
+    const { top, bottom } = textarea.getBoundingClientRect();
+    return top < this.scrollMemento.shownTop() || bottom > this.scrollMemento.shownBottom();
   }
 
   /**
@@ -1869,13 +1881,15 @@ export default class BlockEditController {
    * @purity non-pure
    * @param before - the view's position before the input:
    *   the view is then read too
-   * @returns the view's position and
-   *   whether it was pulled back to its end from before, read in the layout
-   *   of the measure (before the new height), or null when not asked
+   * @returns the view's position,
+   *   whether it was pulled back to its end from before (both read in the layout
+   *   of the measure, before the new height) and whether the height changed,
+   *   or null when not asked
    */
-  _fitHeight(before: number | null = null): { at: number; pulled: boolean } | null {
+  _fitHeight(before: number | null = null): { at: number; pulled: boolean; resized: boolean } | null {
     const editor = this._editor as OpenEditor;
     const { textarea } = editor;
+    const oldHeight = textarea.style.height;
     const text = textarea.value;
     const prev = editor.fitted;
     const grew = prev !== null && (text === prev || this._composing || BlockEditController._onlyInserted(prev, text, textarea.selectionEnd));
@@ -1893,7 +1907,7 @@ export default class BlockEditController {
     let view = null;
     if (before !== null) {
       const at = this.scrollMemento.save();
-      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before) };
+      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before), resized: `${height}px` !== oldHeight };
     }
     textarea.style.height = `${height}px`;
     return view;

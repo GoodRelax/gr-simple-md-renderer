@@ -117,7 +117,7 @@
 | # | 何を | 合格の線 |
 | --- | --- | --- |
 | T1 | 単体の試験 `npx vitest run` | 失敗 0 |
-| T2 | 性能の試験 `GRSMD_PERF=1 npx vitest run` (PowerShell では `$env:GRSMD_PERF = "1"; npx vitest run`) | 失敗 0。AT-PERF の値を報告に書く |
+| T2 | 性能の試験 `npm run test:perf` (時間の試験のファイルだけを 1 つずつ流す。ほかの重い処理を止めて流す) | 失敗 0。AT-PERF の値を報告に書く |
 | T3 | e2e `npm run test:e2e` (Chromium と WebKit) | 失敗 0。retry で通ったもの (flaky) は合格とし、数を報告に書く。2 回とも落ちたものは失敗 (オーナーの裁定、2026-10-24) |
 | T4 | ビルド `npm run build` | Vite が表示する `index.html` の gzip が 1,610 kB 以下 (上限はオーナーの裁定。2026-10-21 に 1,450 kB、2026-10-25 の検索と置換の裁定 S5 で 1,460 kB、2026-10-26 の GitHub 連携の裁定で 1,470 kB、2026-10-29 の .md 以外の編集の裁定 NE-29 で 1,480 kB、同じ日の裁定 NE-33 で 1,490 kB、2026-10-30 の GitHub 連携の裁定 D38 で 1,510 kB、2026-12-13 のスペルチェッカーで 1,610 kB (JGQA 問 S3 = a・Z1 = a))。生の大きさも書く |
 | T5 | ビルドの後の片付け | 機能のブランチでは `docs/index.html` を `git checkout -- docs/index.html` で戻す (機能のブランチで再ビルドしない) |

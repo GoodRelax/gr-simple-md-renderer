@@ -1,8 +1,12 @@
+type ScrollConfig = { acceleration: number; maxSpeed: number; friction: number; reducedMotionStepPx: number };
+
 /**
  * Summary: The class shall animate keyboard scrolling by a velocity-friction model, started by startScroll(dir) on keydown ArrowUp/Down, stopped by stopScroll() on keyup, and ended by destroy() on page leave or clear.
+ * Summary: The class shall move one step at once for each startScroll(dir) instead while the reader asks for less motion (INV-119).
  */
 export default class SmoothScrollEngine {
-  declare _cfg: { acceleration: number; maxSpeed: number; friction: number };
+  declare _cfg: ScrollConfig;
+  declare _prefersReducedMotion: () => boolean;
   declare _scrollTarget: HTMLElement | null;
   declare _velocity: number;
   declare _direction: number;
@@ -13,10 +17,12 @@ export default class SmoothScrollEngine {
   /**
    * @param config - CONFIG.scroll reference
    * @param scrollTarget - element to scroll (defaults to window)
+   * @param prefersReducedMotion - asked again at each key and frame, so a setting changed while the page is open counts at once
    * @purity non-pure
    */
-  constructor(config: { acceleration: number; maxSpeed: number; friction: number }, scrollTarget?: HTMLElement) {
+  constructor(config: ScrollConfig, scrollTarget?: HTMLElement, prefersReducedMotion: () => boolean = () => false) {
     this._cfg = config;
+    this._prefersReducedMotion = prefersReducedMotion;
     this._scrollTarget = scrollTarget || null;
     this._velocity = 0;
     this._direction = 0; // Summary: +1 is down and -1 is up.
@@ -26,8 +32,18 @@ export default class SmoothScrollEngine {
     this._loop = this._loop.bind(this);
   }
 
-  /** @purity non-pure */
+  /**
+   * Spec: INV-119.
+   * Why: A held key repeats its keydown, so a step for each call keeps scrolling without a motion of our own.
+   * @purity non-pure
+   */
   startScroll(direction: number) {
+    if (this._prefersReducedMotion()) {
+      this.destroy();
+      this._setScrolling(true); // Why: INV-18b holds until keyup, or the hover would flicker between the steps.
+      (this._scrollTarget || window).scrollBy(0, direction * this._cfg.reducedMotionStepPx);
+      return;
+    }
     this._direction = direction;
     this._keyHeld = true;
     if (!this._rafId) {
@@ -43,6 +59,7 @@ export default class SmoothScrollEngine {
    */
   stopScroll() {
     this._keyHeld = false;
+    if (!this._rafId) this._setScrolling(false); // Why: The steps of INV-119 have no last frame that would do this.
   }
 
   /**
@@ -67,6 +84,12 @@ export default class SmoothScrollEngine {
 
   /** @purity non-pure */
   _loop(ts: number) {
+    // Spec: INV-119.
+    // Why: The setting can be turned on while the view is moving.
+    if (this._prefersReducedMotion()) {
+      this.destroy();
+      return;
+    }
     if (this._lastTs !== null) {
       const dt = Math.min(ts - this._lastTs, 50); // Why: A long gap between frames would make a large step, so the step is capped at 50 ms (FR-09).
 

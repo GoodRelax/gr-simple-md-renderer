@@ -325,6 +325,17 @@ describe("theme colors in style.css (spec 5.8.1, 5.15.2)", () => {
     expect(value("#affordanceText", "line-height")).toBe("2");
   });
 
+  it("AT-THM-25 with less motion asked for, the key hint goes without its fade; without it, the fade stays (INV-119)", () => {
+    // Spec: INV-119
+    const fade = declarations("#keyHint", css);
+    expect(fade.transition).toBe("opacity 0.6s ease");
+    const reduced = [...rawCss.matchAll(/@media \(prefers-reduced-motion: reduce\) \{\s*#keyHint \{([^}]*)\}\s*\}/g)].map((m) => m[1].trim());
+    expect(reduced).toEqual(["transition: none;"]);
+    // Why: No other rule of the screen fades, slides or scrolls smoothly; a new one needs its own answer to the setting.
+    const moving = [...rawCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/g)].filter(([, property, set]) => /^(transition|animation|scroll-behavior)/.test(property) && set.trim() !== "none");
+    expect(moving.map(([, property, set]) => `${property}: ${set}`)).toEqual(["transition: opacity 0.6s ease"]);
+  });
+
   it("AT-THM-05 inline code has a ground in both themes, rounded with side padding; no code inside pre", () => {
     const light = declarations("#preview code:not(pre code)");
     expect(light.background).toBe("#818b981f");

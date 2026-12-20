@@ -32,6 +32,22 @@ function buttonLooks(page) {
   });
 }
 
+/**
+ * Summary: The function shall return the width this browser gives a 1px frame.
+ * Why: Firefox rounds a frame to whole pixels of the screen, so at this PC's display scale 1px reads 0.566667px; the other browsers must read 1px.
+ */
+function onePixelFrame(page, browserName) {
+  if (browserName !== "firefox") return "1px";
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.border = "1px solid";
+    document.body.append(probe);
+    const width = getComputedStyle(probe).borderTopWidth;
+    probe.remove();
+    return width;
+  });
+}
+
 /** The look of [Edit], with the mouse off the top bar (no hover color). */
 async function editLook(page) {
   await page.mouse.move(400, 600);
@@ -42,7 +58,7 @@ async function editLook(page) {
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`R6 (BI-14 to BI-16): every top-bar button but [?] is a 6px rounded rectangle with a 1px frame, in the ${theme} colors`, async ({ page }) => {
+  test(`R6 (BI-14 to BI-16): every top-bar button but [?] is a 6px rounded rectangle with a 1px frame, in the ${theme} colors`, async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, "# Buttons\n\nText.\n");
     if (theme === "dark") await page.locator("#renderDark").click();
@@ -51,10 +67,11 @@ for (const theme of ["light", "dark"]) {
     const looks = await buttonLooks(page);
     const colors = theme === "dark" ? DARK : LIGHT;
     const { helpBtn, ...buttons } = looks;
+    const frame = `${await onePixelFrame(page, browserName)} solid`;
     expect(Object.keys(buttons)).toEqual(expect.arrayContaining(["indexBtn", "searchBtn", "spellBtn", "commandsBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"]));
     for (const [id, look] of Object.entries(buttons)) {
       expect(look.radius, id).toBe("6px");
-      expect(look.frame, id).toBe("1px solid");
+      expect(look.frame, id).toBe(frame);
       expect(look.appearance, id).toBe("none");
       expect(look.background, id).toBe(colors.background);
       expect(look.border, id).toBe(colors.border);

@@ -169,6 +169,8 @@
 
 **改訂:** 2026-12-20 — **TypeScript への移行の段 ② を入れる (オーナーの裁定 JGQA「優先度と TypeScript」問 PT-3、2026-12-20 の指示)。** `src/js` の 89 のファイルと `src/__tests__` の 165 のファイルを .ts に移し、JSDoc に書いていた型を TypeScript の型に書き換える。JSDoc は、説明の文と、型の無いタグ (`@purity`・`@param`・`@returns`・`@throws`) だけを持つ。型を消すだけで動く書き方 (`erasableSyntaxOnly`) だけを使うので、Node は `tools/` から `src/js` の .ts をそのまま読む。`tools/`・`e2e/`・設定のファイルは、ファイルの種類を変えず、型を JSDoc で書く。`npm run typecheck` は 2 つの設定を調べる: `tsconfig.json` (`src/js` と `src/types`。ブラウザの型だけ) と、新しい `tsconfig.node.json` (単体テスト・`tools/`・`vite.config.js`。Node の型も読む)。ソースを読む検査 (AT-CMT・AT-PUR・AT-STA・AT-ELN・`tools/testIds.mjs`) は .ts を読み、見るファイルの数は前と同じである (AT-CMT は、型を消した木を作る新しい補助 `helpers/runtimeAst.ts` の 1 つだけ増える)。1.4 の言語の行とファイルの構成、OS-08、CON-09、5.16.3 の対象、5.17 の入口、付録 A.1 のスクリプトの表、今の形を述べる所のファイルの名前を合わせる (過去の改訂の行は書いた時の名前のまま)。製品の動きは変わらない (型を消した `src/js` の構文の木は、`import` の行の拡張子と、開発者向けの誤りの文 1 つの中のファイルの名前 `boot.ts` を除いて、前と同じ)。
 
+**改訂:** 2026-12-20 — **既知の不具合の直し: 動きを減らす設定と、画面の一番下の行の改行 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-119 (新。台帳の RVF-33):** 利用者が動きを減らす設定を選んでいる間、↑ / ↓ のスクロールは加速と惰性を使わずに 1 回に 40 px 動き、キーのヒントは薄れずに消える。設定は、ページを開いたまま変えても次のキーから効く。`SmoothScrollEngine` のコンストラクタが 3 つめの引数 (設定を読む関数) を受け、`main.ts` が渡す。`CONFIG.scroll.reducedMotionStepPx` を足す。FS-05・3.2・5.2・5.6・5.9 を合わせる。**INV-40 (2) を改める (台帳の RVF-2):** 最後に見えている行で改行すると、カーソルの行が画面の外へ出たままになることがあった (Firefox の e2e が見つけ、長い段落では Chromium と WebKit でも起きた)。編集欄の高さが変わった入力では、ビューが動いていなくても、カーソルの行が見えるかを確かめる。**試験:** 時間の単体試験だけを 1 ファイルずつ流す `npm run test:perf` (`tools/unitPerf.mjs`) を足す (1.8.1、付録 A.1)。
+
 ---
 
 ## 目次
@@ -480,6 +482,7 @@ gr-simple-md-renderer/
 │                                 # third-party-licenses/ (license texts saved from npm tarballs)
 │                                 # buildBeta.mjs (the beta file from a production build, 5.18)
 │                                 # fastStartup.mjs (the layout of the built file, INV-81, 5.17)
+│                                 # unitPerf.mjs (the timed unit tests alone, 1.8.1)
 ├── .gitattributes                # keeps tools/third-party-licenses/ byte for byte (-text)
 ├── vite.config.js
 ├── tsconfig.json                 # the type check of the product (strict; src/js and src/types, browser types only)
@@ -643,7 +646,7 @@ gr-simple-md-renderer/
 
 | 検証方法 | 道具と実行 | 確かめるもの | ツールの報告 |
 | --- | --- | --- | --- |
-| 単体・結合の試験 (AT) | vitest + jsdom (`npm test`)。試験は `src/__tests__/` に置く | 関数とクラスの振る舞い、コメントと仕様の文の lint (AT-CMT・AT-SNT) | JUnit の XML `output/test-results/vitest-junit.xml` |
+| 単体・結合の試験 (AT) | vitest + jsdom (`npm test`)。試験は `src/__tests__/` に置く | 関数とクラスの振る舞い、コメントと仕様の文の lint (AT-CMT・AT-SNT) | JUnit の XML `output/test-results/vitest-junit.xml`。時間の試験 (`npm run test:perf`) は `vitest-perf-junit.xml` |
 | e2e の試験 (AT) | Playwright。`npm run test:e2e` (Chromium と WebKit)、`npm run test:e2e:firefox` (Firefox) | 組み立てた 1 つのファイルのブラウザでの振る舞い | JUnit の XML `output/test-results/e2e-junit.xml`。Firefox は `e2e-firefox-junit.xml`。時間の試験 (`GRSMD_PERF=1`) は名前に `-perf` を足す |
 | 人の確かめ (PRT) | 試験仕様の PRT。どのケースも `@manual` を持つ | 見た目、使い勝手、実機 (iPhone・iPad)、ブラウザの許可の画面 | 無い。手のテスト記録 (1.8.2) が結果を持つ |
 
@@ -732,7 +735,7 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-37 | 常時 | 編集パレットとポップオーバーはビューポートの外に出さず、移動をビューポートの端で止めること。ビューポートの大きさが変わった場合も、ビューポート内に収まるよう位置を補正すること。ポップオーバーは、パレットの左右のうちビューポートに収まる側に開くこと。 |
 | INV-38 | イベント駆動 | 保存する場合、システムは、ファイルから読み込んだ文書 (`.md` のドロップと Reload) について、読み込み時に `splitMarkdownWrapper` が除去した `prefix` と `suffix` を、本文の前後に元どおりに付け直して書き込むこと (5.13)。初期状態からのペーストと初期状態の `#editor` からの描画で除去したラッパーは戻さない (保存するのは本文だけ。ペーストした AI 出力をラッパー無しで保存できる。Markdown 表示中の `#editor` からの描画では除去しない。5.14.1)。Markdown 表示中の `#editor` からの描画では、セッションのラッパー (ファイルから読み込んだもの) を変えない。 |
 | INV-39 | イベント駆動 | 上書き保存の直前に、システムはファイルが基準 (読み込み時、Reload 時、または前回の保存時) から変わったかを確かめ、変わっていれば書く前に利用者に聞くこと。[Cancel] なら、システムは書かず、文書を未保存のままにすること。比べ方 (中身のバイト列。更新日時は窓の表示と、時刻だけの変化の分けにだけ使う)、窓、ボタンは INV-111 に従うこと (2026-12-12 から。前は更新日時だけを比べ、`window.confirm` で聞いた。オーナーの裁定 JGQA 問 F1 = a) |
-| INV-40 | 常時 | ブロック編集欄の高さは、内容の行数に合わせて自動で伸縮し、編集欄の内部にスクロールバーを出さないこと。**(1) 測り方:** 字を足しただけの入力 (打った字・改行・貼り付けで、何も消えていない。IME の変換の途中と、文が変わらないときも) では、編集欄の幅が前に測ったときと同じなら、文は短くならないので、編集欄を縮めずに、編集欄そのものの `scrollHeight` で伸びた分を測ること。編集欄の幅が変わったとき (iPad を回す、窓を広げる。折り返す行が減る) は、縮めて測る (レビュー 1 回目の M1)。編集欄を開くとき (カーソルはまだ無い) と、字が消えた入力 (削除・選択の置き換え・取り消し) の後と、IME の変換が終わったときだけ、高さを一時的に `auto` にして測る (短くなった文は、縮めないと測れない)。(iPad の beta2 の確かめ 3-02 と PRT-AG04、2026-10-31: [Edit] の後に段落で打つと、1 字目でカーソルがブロックの先頭へずれ、次の字で戻った。オーナーの言葉「これは受け入れられないバグ」。前は打つたびに `auto` (1 行) にして測っていた。縮んだ一瞬に、WebKit が縮んだ欄の中のカーソルを見せようとして、ビューをブロックの先頭の方へ送ることがある。) **(2) ビュー:** 打った字でビューのスクロールの位置 (`#preview`、タッチ端末 (FS-15) では文書) を変えないこと。入力の後にビューが動いていたら、入力の前の位置へ戻し、そこからカーソルの行が見えるだけ最小に動かす (見えていれば動かさない。見えている範囲は `ScrollMemento.shownTop` から `shownBottom` まで。タッチ端末では画面のキーボードの上まで)。WebKit は挿入でビューを遠くへ飛ばすことがあり (2026-10-31 の PC の WebKit の実測: 長い段落の途中の改行で 1,085 px。最後に見えている行で改行すると 2,772 px で、カーソルが表示の外に出た)、Chromium のスクロールアンカーは段落の途中の改行で 1 行 (18 px) 動かす。カーソルの行を測れない長い文 (カーソルより前に `CONFIG.edit.caretLineMaxChars` を超える字がある、INV-84) では、ブラウザの動きのままにする。ただし、編集欄を縮めて測る間に、文書の終わりの近くでブラウザがビューを終わりへ詰めた (入力の前より上で、かつ終わりにある。`ScrollMemento.isPulledBackFrom`。測る配置の中で読む) ときは、入力の前の位置へ戻す (オーナーの指摘と裁定 ESF-1・ESF-8。レビュー 1 回目の M2)。入力の前の位置は、編集欄を開いている間、スクロールのたびに覚えた位置 (`ScrollMemento.noteScrolls`) を使い、打つたびには読まない (読むと、文書全体の配置を、測る前にもう 1 回することになる。レビュー基準 G10)。入力の後の位置は、高さを測る配置の中で 1 キーに 1 回読み、動いていたときだけカーソルの行を測る。前の決まり (オーナーの指摘と裁定 ESF-1、2026-10-27、ESF-8、2026-10-29: 測る間に文書の終わりの近くでブラウザがスクロールの位置を詰めたら戻す (`ScrollMemento.isPulledBackFrom`)) は、(2) に含めた (カーソルの行を測れるときは、行き先の計算が詰められた分も戻す。測れないときは、上の例外で戻す)。**1 キーの時間** (2026-10-31、Chromium、入力から次の配置の読みまで、15 回の中央値、直す前 (develop 3e1126d) と直した後を交互に 2 回、ms): 約 1 MB (3,000 ブロック) の文書の段落の中ほどで 6.9・5.9 → 4.6・3.4、終わりの近くで 5.9・4.9 → 4.6・3.5。5,000 行のコードブロックで、字を足すとき 32.4・31.5 → 31.4・32.8、Backspace で 31.2・30.5 → 31.6・32.9 (編集欄の 200 KB の配置がほとんど。前から)。開く時間 (INV-84 (7)) は 41.1・39.8 → 40.8・39.2。直した後は直す前と同じか短い。G10 の 4 ms を超えることがあるのは、直す前から (高さを測るときの文書の配置 1 回の分)。仕様には数値の目標を置かない (調整役の裁定 2026-10-29)。e2e `editScrollFont.e2e.js` (GRSMD_PERF=1、記録だけ)、`typingView.e2e.js`。 |
+| INV-40 | 常時 | ブロック編集欄の高さは、内容の行数に合わせて自動で伸縮し、編集欄の内部にスクロールバーを出さないこと。**(1) 測り方:** 字を足しただけの入力 (打った字・改行・貼り付けで、何も消えていない。IME の変換の途中と、文が変わらないときも) では、編集欄の幅が前に測ったときと同じなら、文は短くならないので、編集欄を縮めずに、編集欄そのものの `scrollHeight` で伸びた分を測ること。編集欄の幅が変わったとき (iPad を回す、窓を広げる。折り返す行が減る) は、縮めて測る (レビュー 1 回目の M1)。編集欄を開くとき (カーソルはまだ無い) と、字が消えた入力 (削除・選択の置き換え・取り消し) の後と、IME の変換が終わったときだけ、高さを一時的に `auto` にして測る (短くなった文は、縮めないと測れない)。(iPad の beta2 の確かめ 3-02 と PRT-AG04、2026-10-31: [Edit] の後に段落で打つと、1 字目でカーソルがブロックの先頭へずれ、次の字で戻った。オーナーの言葉「これは受け入れられないバグ」。前は打つたびに `auto` (1 行) にして測っていた。縮んだ一瞬に、WebKit が縮んだ欄の中のカーソルを見せようとして、ビューをブロックの先頭の方へ送ることがある。) **(2) ビュー:** 打った字でビューのスクロールの位置 (`#preview`、タッチ端末 (FS-15) では文書) を変えないこと。入力の後にビューが動いていたら、入力の前の位置へ戻し、そこからカーソルの行が見えるだけ最小に動かす。入力で編集欄の高さが変わり、編集欄が見えている範囲からはみ出しているときは、ビューが動いていなくても、カーソルの行が見えるだけ最小に動かす (見えていれば動かさない。見えている範囲は `ScrollMemento.shownTop` から `shownBottom` まで。タッチ端末では画面のキーボードの上まで)。WebKit は挿入でビューを遠くへ飛ばすことがあり (2026-10-31 の PC の WebKit の実測: 長い段落の途中の改行で 1,085 px。最後に見えている行で改行すると 2,772 px で、カーソルが表示の外に出た)、Chromium のスクロールアンカーは段落の途中の改行で 1 行 (18 px) 動かす。最後に見えている行で改行しても、ブラウザがビューを動かさないことがある (2026-12-20 の PC の実測、直す前: 長い段落で改行 3 回で、カーソルの行が表示の下へ Firefox と Chromium で 23・49・75 px、WebKit で 24・49・75 px はみ出し、待っても戻らない。Firefox の e2e が見つけた。台帳の RVF-2)。カーソルの行を測れない長い文 (カーソルより前に `CONFIG.edit.caretLineMaxChars` を超える字がある、INV-84) では、ブラウザの動きのままにする (ブラウザがビューを動かさなければ、この長い文の最後に見えている行で改行すると、カーソルの行がはみ出したままになる。既知の制限)。ただし、編集欄を縮めて測る間に、文書の終わりの近くでブラウザがビューを終わりへ詰めた (入力の前より上で、かつ終わりにある。`ScrollMemento.isPulledBackFrom`。測る配置の中で読む) ときは、入力の前の位置へ戻す (オーナーの指摘と裁定 ESF-1・ESF-8。レビュー 1 回目の M2)。入力の前の位置は、編集欄を開いている間、スクロールのたびに覚えた位置 (`ScrollMemento.noteScrolls`) を使い、打つたびには読まない (読むと、文書全体の配置を、測る前にもう 1 回することになる。レビュー基準 G10)。入力の後の位置は、高さを測る配置の中で 1 キーに 1 回読み、動いていたときと、編集欄の高さが変わって編集欄が見えている範囲からはみ出しているときだけ、カーソルの行を測る。高さが変わらない字の入力には、測りを足さない (G10)。前の決まり (オーナーの指摘と裁定 ESF-1、2026-10-27、ESF-8、2026-10-29: 測る間に文書の終わりの近くでブラウザがスクロールの位置を詰めたら戻す (`ScrollMemento.isPulledBackFrom`)) は、(2) に含めた (カーソルの行を測れるときは、行き先の計算が詰められた分も戻す。測れないときは、上の例外で戻す)。**1 キーの時間** (2026-10-31、Chromium、入力から次の配置の読みまで、15 回の中央値、直す前 (develop 3e1126d) と直した後を交互に 2 回、ms): 約 1 MB (3,000 ブロック) の文書の段落の中ほどで 6.9・5.9 → 4.6・3.4、終わりの近くで 5.9・4.9 → 4.6・3.5。5,000 行のコードブロックで、字を足すとき 32.4・31.5 → 31.4・32.8、Backspace で 31.2・30.5 → 31.6・32.9 (編集欄の 200 KB の配置がほとんど。前から)。開く時間 (INV-84 (7)) は 41.1・39.8 → 40.8・39.2。直した後は直す前と同じか短い。G10 の 4 ms を超えることがあるのは、直す前から (高さを測るときの文書の配置 1 回の分)。仕様には数値の目標を置かない (調整役の裁定 2026-10-29)。e2e `editScrollFont.e2e.js` (GRSMD_PERF=1、記録だけ)、`typingView.e2e.js`。 |
 | INV-41 | 常時 | ブロックは `marked.lexer()` の最上位トークン 1 つとすること。ただし、開始タグが閉じていない `html` トークンは、そのタグが閉じるまでの後続のトークンと合わせて 1 ブロックとすること (文書の末尾まで閉じなければ末尾まで)。リストは全体で 1 ブロックとする。`space` トークンはブロックとして表示も編集もしない。描画結果が不可視のブロック (参照リンク定義 (`def`)、sanitize 後の HTML が空白だけになるもの、HTML コメントだけのもの、の 3 種) は、編集モードの間だけ細い帯 (`.md-block-hidden`) として表示し、開けるようにすること (編集モードでない間と印刷では表示しない)。開始タグが文書の末尾まで閉じない場合 (終了タグがインライン HTML にある場合や、終了タグを省略できる要素を含む) は、末尾までを 1 ブロックとすることを許容する (表示は全体描画と同じで、編集の単位が大きくなるだけである)。本文の先頭の空行は先頭のブロックの前の区切りとして保持し、ブロックとして表示しない。すべてのブロックの原文と `space` を順につなげた文字列は、本文と一致しなければならない (往復の不変条件)。 |
 | INV-42 | イベント駆動 | ブロックの確定または Undo が行われた場合、システムは新しい本文全体を字句解析し直し、ブロックの列を前の列と原文の一致で対応付けること (前後の一致を先に除き、残りの区間だけを LCS で対応付ける。区間の表が `CONFIG.edit.diffMaxCells` を超える場合は、その区間を全部置き換えとして扱う。5.14.2)。対応したブロックはブロック ID と DOM を引き継ぎ、描画結果の HTML が変わったブロックだけ DOM を差し替えること。Mermaid と PlantUML の処理は差し替えた範囲だけに行うこと。差し替えなかったブロックの DOM (描画済みの図、ズーム状態、PlantUML の画像を含む) は変更しないこと。ただし、表のセルの確定と INV-65 の操作による確定 (`replaceTableBlock`。INV-62) では、対応付けの後で、前後の一致を除いた区間が「元の表のブロック 1 個 × 新しいブロック 1 個」で、新しいブロックの種類が `table` の場合に限り、新しいブロックに元のブロック ID を引き継がせること (`MarkdownBlockModel.planTableReplace`)。それ以外 (区間がそれと違う) は通常の対応付けのままとし、表の編集を終えること (INV-62、11-c)。 |
 | INV-43 | イベント駆動 | 部分描画で差し替えるブロックにも、INV-19 の外部画像の同意制を適用すること (同じ sanitize のフックと代替表示)。ブロックの編集・確定・Undo によって外部画像の同意を失効させてはならない。失効は従来どおり Clear と新しい `.md` ファイルのドロップに限り、`.md` のドロップでは置き換えの手順 (INV-21 の (5)) の中で `markdownRenderer.resetExternalImageConsent()` を明示的に呼ぶこと。Reload、`#editor` からの描画、保存、非 `.md` のドロップでは同意を維持すること (CON-12。5.14.11 の表)。 |
@@ -806,6 +809,7 @@ EARS (Easy Approach to Requirements Syntax) 形式: `<トリガー>の場合、�
 | INV-113 | 状態 / イベント駆動 | Markdown ビューの間に [Spelling] (`spellBtn`) が押された場合、システムはスペルの窓 (`spellPanel`) を出し、文書の怪しい語の一覧を出すこと (オーナーの裁定 JGQA 問 S2 = a・S4・S5 = a、2026-12-12)。出ているときの [Spelling] は窓を閉じる。**(1) 調べる物:** モデルの本文 (`toBody()`)。`#editor` の未描画の変更は調べない (INV-80 (1) と同じ)。コードビューと初期状態では [Spelling] を無効にする (.md 以外の文書は範囲の外。OS-20)。**(2) 語の切り出し (`spellWords.ts`、`@purity pure`):** 本文を marked の字句解析 (中核の marked と数式の字句解析。KaTeX は要らない) で字句に分け、文の字句の文字だけを調べる。調べる字句: 段落・見出し・リスト・引用・表のセル・強調・取り消し線・リンクの文字。調べない字句: コードブロック、行内のコード、HTML (ブロックと行内。コメントも)、画像 (代替の文字も)、リンクと参照の定義の URL、自動リンクと裸の URL、数式 (行内とブロック。複数行の `$$` も)、文字の逃がし (`\*` など)。文の字句の文字は、まず HTML の文字参照 (`&nbsp;`・`&#8217;`) を空白に替え、ASCII の字 (と `’`) のひと続きを塊とする (空白と ASCII でない字、日本語の字を含む、で区切る)。数字・`_`・`/`・`\`・`@`・`://` を含む塊と、英字の間に `.` を挟む塊 (`foo.js`) は、まるごと調べない (識別子・パス・メールの宛先・URL)。ASCII でないラテン文字 (U+00C0〜U+024F (記号の `×`・`÷` を除く)、結合文字 U+0300〜U+036F、U+1E00〜U+1EFF) か、字をつなぐ文字参照 (`&uuml;`・`&rsquo;`・`&#8217;` など。空白の参照 `&nbsp;` などと、記号の参照 `&quot;`・`&ldquo;`・`&rdquo;`・`&lsquo;`・`&ndash;`・`&mdash;`・`&hellip;` とその数の参照は、その字と同じに区切る) に、前か後ろが接する塊も、まるごと調べない (`Müller`・`M&uuml;ller` の `ller` のような語のかけらを出さない)。表のセルの `\|` は、字句解析が `|` に戻すので、元の形でも探す。残った塊から、ASCII の英字の並びを語として取る (間の `'` (U+0027) と `’` (U+2019) は語の内側。英字でない字、日本語の字・ハイフンを含む、は区切り。「このlangaugeの」から `langauge` を取る)。次の語は調べない: 3 字以下、全部が大文字 (`HTML`)、2 字目より後に大文字を含む語 (`fooBar`、`iPhone`)。語の場所は本文の中の文字の位置 (始まりと長さ) で持つ。**(3) 判定 (`spellCheck.ts`):** 語を小文字にし、`’` を `'` にしてから、辞書 (INV-115) と比べる (文頭の `Receive` も正しい)。米のつづりと英のつづりは、どちらも正しい。所有格 (`'s`)、複数の所有格 (`s'`) は外して比べる。短縮形 (`n't`・`'re`・`'ve`・`'ll`・`'d`・`'m` で終わる語) は、その前の部分が辞書にあれば正しい (辞書に短縮形が無いため。`can't`・`won't`・`shan't` も正しい。5.22.3)。[Ignore] した語 ((8)) も正しいとし、辞書の語と同じに、その所有格と短縮形も正しいとする (`Firefox` を Ignore したら `Firefox's` も)。どれにも当たらない語が「怪しい語」。**(4) 一覧:** 怪しい語を、小文字で同じ語ごとに 1 行にまとめ、文書に初めて出る順に並べる。行は、初めて出た形の語と、2 回以上なら回数 (`(3)`。ASCII だけ)。並べるのは `CONFIG.spell.maxListed` (500) 種まで。超えたら、最後に `CONFIG.messages.spell.more` を出す。怪しい語が無いときは `CONFIG.messages.spell.none` を出す。**(5) 行く:** 行を押すと、その語が次に出る所へ行く (押すたびに次へ。最後の次は最初へ回る)。行った所のブロックに `.spell-hit` の枠を付け、その語を `grsmd-spell-current` で色付けする (CSS Custom Highlight。DOM は変えない)。描画された文字の中の何番目かの決め方とスクロールは、検索と同じ (INV-80 (4)。`DocumentSearch` と同じ道を使う)。Custom Highlight の無いブラウザでは、枠とスクロールだけを行う。**(6) 候補:** 選んだ行の下に、候補を `CONFIG.spell.maxSuggestions` (5) 個まで出す。候補は、辞書の語のうち、語との距離 (隣の 2 字の入れ替えを 1 と数える Damerau の距離) が 1 以下 (4 字以下の語) か 2 以下 (5 字以上) の語。並びは、距離、辞書のレベル (よく使う語が先)、先頭の字が同じか、前から同じ字の数、の順に重みを付けて決める (5.22.3)。語の先頭が大文字なら、候補の先頭も大文字にする。候補が無いときは `CONFIG.messages.spell.noSuggestions` を出す。**(7) 置き換える:** 編集モード (パレットの表示中) の間だけ、候補のボタンが有効 (表示モードでは見せるが押せない。`title` は `CONFIG.messages.spell.editOnly`)。押されたら、まず 11-c の `searchReplaceRequested` で開いているブロック編集欄・セルを確定し、`#editor` の未描画の変更を取り込む (INV-80 (5) と同じ。INV-56 の確認で取り消されたら何もしない)。続けて、今行っている所の語を候補で置き換え、`RendererOrchestrator.replaceBody` で 1 つの変更として記録する (INV-48。Undo 1 回で戻る。変わらないブロックは ID を保ち、部分描画。INV-42)。まだどこにも行っていなければ、最初の出る所へ行くだけで、置き換えない。置き換えた後は調べ直し ((9))、同じ語がまだあれば、その次の出る所へ行く。確定の後に、今行っている所の文字がその語でなくなっていたら、置き換えずに調べ直す。編集欄を開いたまま窓のボタンを押した時は、マウスでは押下 (`pointerdown`)、タッチとペンでは指を離した時 (`pointerup`) に編集欄が確定する。窓は、主ボタンの押下から、その押下の `click` が始まるまで、確定の調べ直しを待つ (押した行を作り直さず、1 回目の押下で動く。`click` が来なければ、指を離して 1 秒後・取り消し・文脈メニュー・ページのフォーカスが外れた時に待つのをやめる)。行の押下は、本文が変わっていれば先に調べ直してから行く。候補の押下は、確定で行っている所より前の文字が変わっていたら、その所を文字と一緒にずらしてから比べる (その所に掛かる変更、または語のすぐ前か後ろに英字か `'`・`’` が付いた変更なら置き換えない。`recieve` → `recieves` など)。**(8) [Ignore]:** 行の [Ignore] は、その語 (小文字) を「無視する語」の組に足し、一覧と波線 (INV-114) から消す。組はメモリだけに持ち、localStorage などに書かない (CON-03・CON-13)。その語で正しくなった行 (所有格など) も一覧から消す。フォーカスが窓の中にあれば、消えた行の次の行 (無ければ前の行、どちらも無ければ [×]) の語のボタンへ移す。組は、タブを閉じるまで残る (新しい文書・Reload・Clear でも消さない)。**(9) 調べ直す時:** 窓が出ている間に文書が変わったら (確定、Undo / Redo、置換、新しい文書、Reload)、手が空いた時に 1 回だけ調べ直して一覧を書き直す (選んでいた語がまだ怪しい語なら、選んだまま)。閉じている間は調べない (開いた時に調べる)。**(10) 閉じる:** [Spelling]、[×]、Esc。初期状態になるとき、コードビューに移るときも閉じる。閉じると、枠と色付けを消す。Esc は、窓の中にフォーカスがあれば、すぐ窓を閉じる。窓の外では、パレットが出ていれば 11-c の `escapePressed`、出ていなければ検索、検索も出ていなければスペルの窓、それも出ていなければ目次を閉じる (INV-80 (6) の順に、検索の次として足す)。**(11) 見え方:** 窓は `#sidePanels` の中で、検索の箱の下、目次の上 (INV-77 (6))。地の不透明度は 85% (目次と検索と同じ)。窓の中身が列に入らないときは、窓の一覧だけがスクロールする。印刷では、窓・枠・色付けを出さない。窓には文字を打つ欄を置かない (CON-17 の対象の欄を増やさない)。**(12) 辞書を待つ:** 辞書がまだ動いていなければ、窓に `CONFIG.messages.spell.loading` を出し、辞書を動かしてから調べる (INV-115 (2))。辞書のデータがまだ届いていなければ、届いた時に動かす。動かせなかったら `CONFIG.messages.spell.failed` を出す。**(13) 送らない・残さない:** 調べる文・語・候補・無視する語は、外へ送らず、保存もしない (INV-01、CON-03、CON-13)。**(性能。目標だけを書く)** 辞書が動いた後、1 MB の文書で、[Spelling] の押下から一覧が出るまで 1,000 ms 以内。1 語の候補は 50 ms 以内。測るのは最新の Chrome (e2e `spelling.e2e.js` の時間の試験、`GRSMD_PERF=1`) |
 | INV-114 | 状態 / イベント駆動 | 編集モードで、文を書くブロックの編集欄 (段落・見出し・リスト・引用・表の原文と、種類の無い編集欄 (すき間・空の文書の空のブロック)) が開いている間、システムは、編集欄の文字の怪しい語 (INV-113 (2)(3) と同じ切り出しと判定) の下に波線を引くこと (オーナーの裁定 JGQA 問 S4「一度bを試してみろ。」、2026-12-12。試しの後、問 S7 = a で正式に入れ、問 S8 = a で打っている間は隠す、2026-12-13)。**(1) 引く時:** 編集欄を開いた後の最初の手の空いた時と、打つのが `CONFIG.spell.squigglePauseMs` (500 ms) 止まった時に、編集欄の文字の全体を調べ直して引き直す。1 打鍵の処理では調べない (タイマーを置き直すだけ。INV-51)。ブラウザーを通さずに編集欄の文字を書き換えた時 (入力の知らせが来ない時。書式の操作など) も、打鍵と同じにタイマーを置き直す。IME の変換中は引き直さない (変換が終わってから数える)。窓の [Ignore] (INV-113 (8)) の後は、開いている編集欄も引き直す。**(2) 引き方:** 編集欄の裏の印の層 (`InvisibleCharOverlay`。INV-70) に、怪しい語を `.spell-miss` (波線の下線。色は 5.8.1) として描く。層の字は透明のままで、文字・カーソル・選択・スクロールの位置を変えない。最後の行の波線が層の下で切れないように、波線のある層は `overflow: visible` にする (`.md-invisible-overlay-spell`。2026-12-07 の試作で最後の行の波線の下が切れた)。層を作らない時 (`CONFIG.edit.invisibleMarkMaxChars` を超える文字) は波線も引かない。**打っている間 (S8 = a):** 見えない文字の印 (INV-70 の印と INV-71 の行末の印) が無い編集欄では、打鍵から次の調べ直し ((1)) までの間、層を作り直さずに外し、波線を隠す。調べ直しで波線を描き直す。見えない文字の印がある編集欄では、層は前のとおり打鍵ごとに描き直し、波線は字と一緒に動かす (変えた所に触れる波線は外す)。**(3) 引かない編集欄:** コードブロック・数式・図・HTML のブロックの編集欄、セルの編集 (WYSIWYG)、コード編集の欄、`#editor`。**(4) 辞書:** タブで初めてブロック編集欄を開いた時、辞書がまだ動いていなければ、編集欄を出す処理の中では動かさず、その後の手の空いた時に動かし (INV-115 (2))、動いたら波線を引く。**(5) 保存しない:** 波線は表示だけで、本文・`#editor`・保存の中身・Undo の記録を変えない。**(性能。目標だけを書く)** 1 打鍵の処理に足す時間は 0.1 ms 以下 (タイマーだけ)。打つのが止まった時の調べ直しは、10 KB の編集欄で 16 ms 以内。打つ速さへの影響は、e2e の時間の試験 (`spelling.e2e.js`、`GRSMD_PERF=1`) で、波線の有る時と無い時の 1 打鍵の時間と、10 KB の編集欄の打鍵から 2 つ目のフレームまでの時間を比べて記録する (5.22.6)。打鍵から画面までの差 (中央値) の上限は、3 つのブラウザーとも 8 ms (半フレーム) とする (S8 = a の前は、WebKit で 1 打鍵ごとに約 2 フレーム (約 30 ms) 遅れた。打鍵ごとに層に編集欄の文字の写しを作り直していたため。2026-12-13 の測り) |
 | INV-115 | 常時 | システムは、英語の辞書を配布ファイルの中に持ち、辞書のために通信しないこと (オーナーの裁定 JGQA 問 S2 = a・S3 = a、Z1 = a、辞書のライセンスの確認 2026-12-12)。**(1) 中身:** npm `wordlist-english` 1.2.1 (元は SCOWL 2017.08.24) の `english`・`american`・`british` のレベル 10・20・35・40・50 の語のうち、`^[a-z']+$` に当たる語 (63,367 語)。ビルドの道具 `tools/spellDictionary.mjs` (`@purity pure` の関数) が、語幹と接尾辞の旗、前方一致の符号化、語ごとのレベルの組で詰める (5.22.2)。実行時は `spellPack.ts` が解く。詰めて解いた語の集合が元と同じことを、ビルドと試験で確かめる (違えばビルドを失敗させる)。**(2) 読み込みの枠:** 辞書は INV-81 の 4 つのライブラリ (`LIBRARY_NAMES`) と別の枠に置く (`DICTIONARY_NAMES`)。データの塊 `<script type="text/plain" id="grsmd-lib-spell">` と、その届いた知らせ (INV-81 (2) と同じ形) を、PlantUML のエンコーダーの後、同梱 OSS の表記の前に置く。辞書は 11-g のライブラリに数えない (ページの状態と PlantUML の確認は辞書を待たない)。届いても先に動かさない。初めて要る時 (窓を開いた時、ブロック編集欄を開いた後の手の空いた時) に、1 回だけ動かす。動かせなかった辞書は、その後も動かさず、窓は失敗を出し、波線は引かない。CSP の `script-src` に、データの塊と届いた知らせのハッシュを載せる (INV-81 (5)。`unsafe-eval` などは使わない)。**(3) ライセンス (条件つき OK の 4 条件):** (a) 辞書の著作権表示の全文 (包みの `Copyright`。11,758 バイト) を、同梱 OSS の表記 (付録 A.2) にそのまま載せる。(b) 表記に「この辞書は SCOWL 2017.08.24 から作り直した改変版である」旨を書く (5.22.5 の文)。(c) Princeton と Geoff Kuenning の名を、ヘルプ・README・CHANGELOG で推薦や宣伝の形に使わない (表記の全文の中にあるのは (a) のため)。(d) 辞書の部分には元の許諾を当て、GRSMD の Apache License 2.0 を及ぼさない旨を表記に書く。LGPL の `@cspell/dict-en-gb` などは使わない。**(4) ビルドの検査:** 同梱 OSS の検査 (INV-75) は、`wordlist-english` を表記に数える。包みに `LICENSE` の名のファイルが無いので、`PACKAGE_OVERRIDES` に `Copyright` を文として足す (`ALLOWED_LICENSES` は変えない)。辞書はビルドの時に作る module なので、元にした JSON の module の id を `onDemand.lazyModules` に入れる (入れないと、検査は黙って通り、表記から落ちる)。**(5) 大きさ:** gzip の上限を 1,610 kB にする (レビュー基準 T4。Z1 = a: スペルチェッカーが入る時に 1,510 kB から上げる)。**(6) 通信:** CSP の `connect-src` は PlantUML の送り先だけのまま。辞書を別のファイルに置いて取る形は取らない (CON-05・CON-12) |
+| INV-119 | 状態駆動 | 利用者が動きを減らす設定 (CSS の `prefers-reduced-motion: reduce`) を選んでいる間、システムは、↑ / ↓ のキーの 1 回ごと (押し続けの繰り返しも 1 回と数える) に、ビューを `CONFIG.scroll.reducedMotionStepPx` (40 px) だけ、加速と惰性を使わずに一度に動かすこと (レビューの台帳の RVF-33)。**(1) 設定の変化:** システムは、キーの 1 回ごとと、なめらかなスクロールの 1 フレームごとに設定を読む。ページを開いている間に設定が変われば、次のキーから新しい設定に従う。なめらかに動いている途中で設定が入れば、次のフレームで止める。**(2) キーのヒント:** 設定がある間、システムはキーのヒント (`#keyHint`) を、薄れさせずに一度に消す。**(3) 範囲:** 設定で変わる物は、↑ / ↓ のスクロールとキーのヒントの 2 つである。目次と検索の移動は、設定によらず一度に動く (INV-77、INV-80)。設定の無い利用者の動きは変わらない。**(4) ホバー:** INV-18b の無効化は、キーを離すまで続ける。 |
 
 ---
 
@@ -1084,6 +1088,7 @@ classDiagram
         -_keyHeld : boolean
         -_rafId : number
         -_lastTs : number
+        -_prefersReducedMotion : function
         +startScroll(direction) : void
         +stopScroll() : void
         +destroy() : void
@@ -3144,7 +3149,7 @@ Feature: コードビューリロード
 
 ### FS-05: キーボードナビゲーション
 
-追跡 (要求 / 不変条件 / 手で行う試験): SC-06 / INV-14・INV-80 / PRT-I01〜I03・J01・AB02・AD06
+追跡 (要求 / 不変条件 / 手で行う試験): SC-06 / INV-14・INV-80・INV-119 / PRT-I01〜I03・J01・AB02・AD06
 
 ```gherkin
 Feature: キーボードナビゲーション
@@ -3164,6 +3169,16 @@ Feature: キーボードナビゲーション
     Given コードビューがアクティブである (_currentViewStateが "code")
     When ユーザーがArrowUpを押す
     Then ページが上方向にスムーズにスクロールする
+
+  Scenario: 動きを減らす設定がある間の矢印キー (INV-119)
+    Given 利用者がOSで動きを減らす設定を選んでいる
+    And Markdownがレンダリング済みである (_currentViewStateが "markdown")
+    And フォーカスがINPUTまたはTEXTAREAにない
+    When ユーザーがArrowDownキーを 1 回押す
+    Then ページが下方向に 40 px だけ一度に動く
+    And キーが離された後、ページは動かない
+    When ユーザーが設定を切り、ArrowDownキーを押し続ける
+    Then ページが加速しながら下方向にスクロールする
 
   Scenario: プレレンダー状態での矢印キー
     Given _currentViewStateが "unrendered" である
@@ -4802,6 +4817,7 @@ const CONFIG = {
     maxSpeed: 0.5, // px/ms  (peak scroll speed while key held)
     acceleration: 0.001, // px/ms^2 (ramp-up rate)
     friction: 0.5, // velocity multiplier per 60fps frame (lower = faster stop)
+    reducedMotionStepPx: 40, // INV-119: px per keydown while the reader asks for less motion
   },
   // New: Code View behavior settings
   codeView: {
@@ -5522,9 +5538,11 @@ class SmoothScrollEngine {
   /**
    * @param {object} config - CONFIG.scroll reference
    * @param {HTMLElement} [scrollTarget] - element to scroll (defaults to window)
+   * @param {() => boolean} [prefersReducedMotion] - asked again at each key and frame (INV-119)
    */
-  constructor(config, scrollTarget) {
+  constructor(config, scrollTarget, prefersReducedMotion = () => false) {
     this._cfg = config;
+    this._prefersReducedMotion = prefersReducedMotion;
     this._scrollTarget = scrollTarget || null;
     this._velocity = 0;
     this._direction = 0; // +1: down, -1: up
@@ -5535,6 +5553,13 @@ class SmoothScrollEngine {
   }
 
   startScroll(direction) {
+    if (this._prefersReducedMotion()) {
+      // One step for each keydown, a held key's repeats too (INV-119)
+      this.destroy();
+      if (this._scrollTarget) this._scrollTarget.classList.add("scrolling");
+      (this._scrollTarget || window).scrollBy(0, direction * this._cfg.reducedMotionStepPx);
+      return;
+    }
     this._direction = direction;
     this._keyHeld = true;
     // Suppress hover highlight during scroll (INV-18b)
@@ -5547,6 +5572,7 @@ class SmoothScrollEngine {
 
   stopScroll() {
     this._keyHeld = false;
+    if (!this._rafId && this._scrollTarget) this._scrollTarget.classList.remove("scrolling");
   }
 
   destroy() {
@@ -5559,6 +5585,11 @@ class SmoothScrollEngine {
   }
 
   _loop(ts) {
+    if (this._prefersReducedMotion()) {
+      // The setting was turned on while the view was moving (INV-119)
+      this.destroy();
+      return;
+    }
     if (this._lastTs !== null) {
       const dt = Math.min(ts - this._lastTs, 50);
       if (this._keyHeld) {
@@ -5599,6 +5630,7 @@ class SmoothScrollEngine {
 - `dt` (デルタタイム、ミリ秒): 連続するrequestAnimationFrameコールバック間の経過時間。フレームレートに依存しないアニメーションに使用する。
 - `dt` は50msで上限クランプ。タブ切替やスリープ後のジャンプを防止する。
 - 摩擦は `Math.pow(friction, dt / 16.67)` により60fpsベースラインに正規化される。
+- 動きを減らす設定がある間は物理モデルを使わず、キーの 1 回ごとに `reducedMotionStepPx` (40 px。ブラウザの矢印キーの 1 回と同じほど) を一度に動かす (INV-119)。`main.ts` は `window.matchMedia("(prefers-reduced-motion: reduce)")` を 1 つ持ち、その `matches` を読む関数を渡す。`matches` は設定の変化に付いてくるので、`change` の事象は受けない。
 - 物理パラメータ (maxSpeed, acceleration, friction) は `poc/smooth-scroll-poc.html` で実機テスト済みの値。すべて CONFIG 経由で調整可能。
 
 ### 5.7 ビュー状態管理
@@ -6076,7 +6108,7 @@ body.view-code[data-theme="dark"] #editor {
 
 **#fileInfo:** `#editor` の直後に配置。コードビュー時にファイルメタデータを2行で表示する。フォーマット: `<filename>  |  <lines> lines  |  <KB> KB\nUpdated: <YYYY-MM-DD HH:MM:SS>` (文字は `CONFIG.messages.fileInfo`)。コードの文書 (INV-89) では 2 行目に文字コードと改行を足す: `Updated: <YYYY-MM-DD HH:MM:SS>  |  <文字コード>  |  <改行>` (例 `UTF-8 BOM`・`Shift_JIS`、`CRLF`・`Mixed (kept)`。2026-10-29)。`white-space: pre-line` で改行を反映。setViewMode("code", metadata) で表示、他モードで非表示。コードビュー時の背景色は `#editor` と同じ寒色系 (Light: #F0F4FF, Dark: #1A1E2E) を適用する。
 
-**#keyHint:** `position: fixed; top: 60px; left: 50%` (上部バーの下の中央) でプレビューに重ねて表示。CSS `opacity` トランジションによるフェードアウト。`white-space: pre` で改行を反映（2行表示対応）。showKeyHint(mode) で表示。消去条件: CONFIG.codeView.keyHintDurationMs (5秒) 経過 / キー押下 / プレビューのスクロール / クリック / タッチの移動 (5.7)。いずれかが発生した時点でフェードアウト開始。
+**#keyHint:** `position: fixed; top: 60px; left: 50%` (上部バーの下の中央) でプレビューに重ねて表示。CSS `opacity` トランジションによるフェードアウト。`white-space: pre` で改行を反映（2行表示対応）。showKeyHint(mode) で表示。消去条件: CONFIG.codeView.keyHintDurationMs (5秒) 経過 / キー押下 / プレビューのスクロール / クリック / タッチの移動 (5.7)。いずれかが発生した時点でフェードアウト開始。 動きを減らす設定がある間は、`@media (prefers-reduced-motion: reduce)` の `transition: none` で、薄れずに消える (INV-119)。
 
 ### 5.10 アフォーダンステキスト
 
@@ -6746,7 +6778,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 
 | 原則         | 本設計での準拠状況                                                                                                                                                                                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **KISS**     | SourceFileRendererのpublicメソッドは7個 (`render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaitingForHljs` / `destroy` / `useLibrary`。`recolor`・`takeMissingLibraries`・`isWaitingForHljs`・`useLibrary` は遅れて届く highlight.js のため。INV-81 (3)、11-g)。SmoothScrollEngineは約100行 (96 行)。過度な抽象化なし。                                                                                                                                                                                                                             |
+| **KISS**     | SourceFileRendererのpublicメソッドは7個 (`render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaitingForHljs` / `destroy` / `useLibrary`。`recolor`・`takeMissingLibraries`・`isWaitingForHljs`・`useLibrary` は遅れて届く highlight.js のため。INV-81 (3)、11-g)。SmoothScrollEngineは約120行。過度な抽象化なし。                                                                                                                                                                                                                             |
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定された機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`handleRender()` はキーとボタンで共用。                                                                                                                                                                             |
 | **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は UIController に委譲）。SmoothScrollEngine: アニメーション物理のみ。UIController: イベント配線 + ビューモード管理（setViewMode, showKeyHint）。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 全定数を集約。 |
@@ -7440,6 +7472,7 @@ C の仲間の決まり:
 | `build:beta` | ベータ版 (5.18) |
 | `preview` | ビルドした物を見る (`vite preview`) |
 | `test` / `test:watch` | 単体テスト (vitest。1 回 / 見張り) |
+| `test:perf` | 時間とメモリの単体試験だけ (`tools/unitPerf.mjs`。`GRSMD_PERF=1` を読む試験のファイルを探し、1 ファイルずつ流す。1.8.1) |
 | `typecheck` | 型の検査 (`tsc -b tsconfig.json tsconfig.node.json`。`strict`)。`tsconfig.json` の対象は `src/js` と `src/types`、`tsconfig.node.json` の対象は単体テスト・`tools/`・`vite.config.js` で、後のほうは Node の型 (`@types/node`) を読む。分けるのは、Node の型を製品のコードに混ぜないため (例: `setTimeout` の戻り値)。`e2e/` は対象に入れない。途中の物は `output/types/` に書く。develop へ merge するとき、merge する人は `typecheck` を回し、型の誤りが 0 件であることを確かめる |
 | `build:e2e` | e2e 用のビルド (`output/e2e/`) |
 | `test:e2e` / `test:e2e:firefox` | `build:e2e` の後に Playwright (Chromium・WebKit / Firefox の設定) |

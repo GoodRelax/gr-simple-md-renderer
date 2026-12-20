@@ -16,6 +16,8 @@ import type { TokensList } from "marked";
 // CONFIG.rendering.highlightMaxChars is not highlighted (plain text).
 // The time checks run always (as AT-WRAP-20): a few ms now, seconds before.
 const LONG_BLOCK_BUDGET_MS = 1000;
+// Why: AT-MR-17 checks no time, so a loaded machine, where jsdom takes longer, must not end it at the default 5 s.
+const HEAVY_TEST_TIMEOUT_MS = 30000;
 
 describe("AT-MR code block highlighting limits (5.8)", () => {
   let preview: HTMLDivElement;
@@ -69,7 +71,7 @@ describe("AT-MR code block highlighting limits (5.8)", () => {
     expect(code().textContent.length).toBe(length);
     expect(isHighlighted()).toBe(highlighted);
     expect(code().textContent).toBe(body + "\n");
-  });
+  }, HEAVY_TEST_TIMEOUT_MS);
 
   it("AT-MR-18a a block without a language: the language is detected from its first characters only, and the whole block is highlighted in it", () => {
     const detect = vi.spyOn(hljs, "highlightAuto");

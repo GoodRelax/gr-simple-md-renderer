@@ -362,11 +362,13 @@ async function watchKeys(page) {
   });
 }
 
-test("INV-86 (BI-26): typing in a 40 KB file (colored), dark and light: on every key the layer stays shown, the textarea's text stays transparent and the layer holds the text (the typed text colored at once); a key writes one or two lines of the layer and never the gutter; when typing stops the gutter follows and the textarea is unscrolled and as large as its text", async ({ page }) => {
-  await page.goto("/");
-  const line = "const value = 1234567890; // a line of a big file\n";
-  await drop(page, "big.js", line.repeat(Math.ceil((40 * 1024) / line.length)));
-  for (const theme of ["dark", "light"]) {
+// Why: One test for each theme, each with twice the default time: in one test the two rounds of keys in 40 KB did not end within 30 s in WebKit on a loaded machine.
+for (const theme of ["dark", "light"]) {
+  test(`INV-86 (BI-26): typing in a 40 KB file (colored), ${theme}: on every key the layer stays shown, the textarea's text stays transparent and the layer holds the text (the typed text colored at once); a key writes one or two lines of the layer and never the gutter; when typing stops the gutter follows and the textarea is unscrolled and as large as its text`, async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto("/");
+    const line = "const value = 1234567890; // a line of a big file\n";
+    await drop(page, "big.js", line.repeat(Math.ceil((40 * 1024) / line.length)));
     if (theme === "light") await page.keyboard.press("l");
     if (theme === "dark") await expect(page.locator("body")).toHaveClass(/\bdark\b/);
     else await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
@@ -413,12 +415,11 @@ test("INV-86 (BI-26): typing in a 40 KB file (colored), dark and light: on every
       };
     });
     expect(after).toEqual({ unscrolled: true, fits: true, layerHeight: true });
-    await page.keyboard.press("Enter"); // the next round types on a line of its own
     await page.keyboard.press("Escape"); // the focus leaves the textarea
     await page.keyboard.press("e"); // edit mode ends: the view again
     await expect(page.locator("#codeEditBody")).toHaveCount(0);
-  }
-});
+  });
+}
 
 test("INV-86 (c) (BI-26): IME composition in a colored file: the composition's text shows on the layer at once, underlined (a CSS highlight), its line colored whole; the layer stays shown; the underline goes when it is committed", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "IME composition is driven through the Chromium DevTools protocol");

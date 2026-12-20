@@ -241,4 +241,29 @@ test.describe("mouse: a double click opens the block", () => {
     expect(typed.top).toBeGreaterThanOrEqual(typed.shownTop - 1);
     expect(typed.bottom).toBeLessThanOrEqual(typed.shownBottom + 1);
   });
+
+  test("three hard breaks one after another on the last line shown of a long paragraph each keep the caret's line in view (INV-40)", async ({ page, browserName }) => {
+    // Why: With this text Chromium and WebKit do not move the view either (measured 2026-12-20), so the app's own move is tested in every browser.
+    const paragraphs = Array.from({ length: 60 }, (_, n) => (n === 30 ? `START ${"lorem ipsum dolor ".repeat(400)}` : `Para ${n}`));
+    await page.goto("/");
+    await renderMarkdown(page, paragraphs.join("\n\n"));
+    await settled(page);
+    await scrollTextTo(page, "START", 100);
+    await page.mouse.dblclick(120, 500);
+    await expect(page.locator("#preview textarea.md-block-editor")).toBeFocused();
+    await settled(page);
+    const opened = await caretLine(page);
+    await page.evaluate((dy) => (document.querySelector("#preview").scrollTop += dy), opened.bottom - opened.shownBottom + 2);
+    await settled(page);
+    let before = await viewPos(page);
+    for (let n = 1; n <= 3; n++) {
+      await page.keyboard.press("Enter");
+      const typed = await caretLine(page);
+      const after = await viewPos(page);
+      console.log(`${browserName} hard break ${n}: view ${before} -> ${after}, caret line ${JSON.stringify(typed)}`);
+      expect(typed.bottom, `break ${n}`).toBeLessThanOrEqual(typed.shownBottom + 1);
+      expect(after - before, `break ${n}`).toBeLessThanOrEqual(2 * (opened.bottom - opened.top) + 2);
+      before = after;
+    }
+  });
 });

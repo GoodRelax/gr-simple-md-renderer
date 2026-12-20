@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, touchDevice, pressOnTouchDevice } from "./fixtures.js";
 
 // A block editor shows its text as the rendered block does (INV-83), opens
 // with the caret where the block was double-clicked, and keeps that line
@@ -234,9 +234,10 @@ test("the editor shows its text as the rendered block does: paragraph, heading, 
 
 for (const touch of [false, true]) {
   test.describe(touch ? "touch: the document scrolls" : "mouse: the preview scrolls", () => {
-    if (touch) test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    if (touch) test.use(touchDevice({ width: 390, height: 844 }));
 
     test("typing at the end of the last block, scrolled to the end, does not move the view (INV-40)", async ({ page, browserName }) => {
+      const press = (target, options) => (touch ? pressOnTouchDevice(browserName, target, options) : target.click(options));
       await open(page);
       const scrollPos = () => page.evaluate((t) => (t ? window.scrollY : document.querySelector("#preview").scrollTop), touch);
       await page.evaluate((t) => {
@@ -246,11 +247,11 @@ for (const touch of [false, true]) {
           preview.scrollTop = preview.scrollHeight;
         }
       }, touch);
-      await page.locator("#editBtn").click();
+      await press(page.locator("#editBtn"));
       await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
       await settled(page);
       const last = await renderedChar(page, "Last paragraph");
-      await page.locator("#preview p", { hasText: "Last paragraph" }).click({ position: { x: 5, y: 5 } });
+      await press(page.locator("#preview p", { hasText: "Last paragraph" }), { position: { x: 5, y: 5 } });
       const editor = page.locator("#preview textarea.md-block-editor");
       await expect(editor).toBeFocused();
       const start = await scrollPos();

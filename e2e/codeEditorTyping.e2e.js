@@ -156,7 +156,7 @@ async function installProbes(page) {
       // Spec: PRT-AJ19.
       watch({ skipLine = -1, goingLine = -1, minTokens = 0 } = {}) {
         const others = lines().filter((_, index) => index !== skipLine && index !== goingLine);
-        // Why: Enter makes two inputs (the line feed and the indent), so frames are counted per keydown
+        // Why: Enter makes two inputs (the line feed and the indent; one in Firefox), so frames are counted per keydown
         const seen = { frames: 0, keys: 0, bad: [], typed: [], checkedAfterKey: [], skipped: 0 };
         const check = (where) => {
           const state = look();
@@ -451,7 +451,7 @@ for (const round of [
   }
   const spelled = (text) => [...text].map((c) => (c === " " ? "Space" : c));
 
-  async function typingSteps(page, { typed, digit, comment }) {
+  async function typingSteps(page, browserName, { typed, digit, comment }) {
     await installProbes(page);
     const line = await caretAfter(page, "const sum = a + b;");
     const rowOf = (needle) => () => probe(page, "rectOf", needle);
@@ -481,7 +481,8 @@ for (const round of [
     await page.waitForTimeout(PAUSE_MS);
     await expect(editor(page)).toHaveValue(value.replace(`${typed}\n`, `${typed}\n  \n`)); // Spec: INV-87.
     await expect.poll(() => probe(page, "lineCount")).toBe(value.split("\n").length + 1);
-    expectCleanWatch(await probe(page, "stop"), 2);
+    // Why: Firefox puts the line feed and the indent in with one input event, Chromium and WebKit with two; the text is the same.
+    expectCleanWatch(await probe(page, "stop"), browserName === "firefox" ? 1 : 2);
     await expectTextInPlace(page);
     await page.evaluate((skipLine) => window.__probe.watch({ skipLine, goingLine: skipLine + 1 }), line);
     for (let i = 0; i < 3; i++) {
@@ -507,7 +508,7 @@ for (const round of [
     expect(pixelsNear(await screen(page), commentRect, rgb(await probe(page, "plainColor")), 24)).toBe(0);
   }
 
-  test(`INV-86, PRT-AJ19 steps 1 to 3 (${round.theme}): a .js, one key each half second: the text colored at once, the other lines the same on every frame and on the screen, Enter and Backspace keep the characters in place, the block comment's color`, async ({ page }) => {
+  test(`INV-86, PRT-AJ19 steps 1 to 3 (${round.theme}): a .js, one key each half second: the text colored at once, the other lines the same on every frame and on the screen, Enter and Backspace keep the characters in place, the block comment's color`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     await drop(page, "sample.js", JS_TEXT);
@@ -516,7 +517,7 @@ for (const round of [
       await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
     }
     await openEditor(page);
-    await typingSteps(page, round);
+    await typingSteps(page, browserName, round);
   });
 }
 

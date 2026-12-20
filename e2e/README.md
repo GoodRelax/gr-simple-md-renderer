@@ -51,9 +51,16 @@ run in Chromium only), for example in a POSIX shell:
 GRSMD_PERF=1 npm run test:e2e
 ```
 
+The timed unit tests (vitest) run alone, one file after the other, with `npm run test:perf`.
+
 ## Helpers
 
 - `fixtures.js`: the guards below, used by every test file.
+  It also holds three helpers for what Playwright's Firefox does its own way (measured with
+  Firefox 153, 2026-12-20): `fireClipboardEvent` (a paste or copy event a script makes has an
+  empty `clipboardData` there), `touchDevice` (its phone emulation does not lay the page out
+  980 px wide) and `pressOnTouchDevice` (a click in that emulation sends no pointer events).
+  Use them for a new paste, copy or phone test.
 - `pausedServer.js`: a small server on `127.0.0.1` (a free port) for `fastStartup.e2e.js`. It
   sends the built file up to a given point (before the core, or before the first library's
   data) and holds the rest until the test resumes it, so a test sees the page while the file

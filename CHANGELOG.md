@@ -92,8 +92,21 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     50 ms before); Chromium browsers show it faster than before (about
     34 ms before, 7 ms now).
 
+- Scrolling with the Up and Down keys now respects the "reduce motion"
+  setting of your system: each key press moves the page one step at once,
+  with no speeding up and no gliding on, and the key hint at the top goes
+  away without a fade. A change of the setting counts at once, with no
+  reload. Without the setting nothing changes.
+- In a block editor, Enter on the last line in view of a long paragraph
+  could leave the cursor below the screen. The page now scrolls just enough to show it.
+  Known limit: in a very long text block (over 20,000 characters before
+  the cursor) the cursor can still end up below the screen.
+
 ### Changed
 
+- For developers: `npm run test:perf` runs the timed unit tests alone,
+  one file after the other. The e2e tests that failed in Firefox, or on a
+  loaded machine, because of how they were written are corrected.
 - The code is now TypeScript (step 2 of 2): the files of `src/js` and the
   unit tests are `.ts`, and the types that were in JSDoc comments are
   TypeScript types under `strict`. `npm run typecheck` now checks the unit

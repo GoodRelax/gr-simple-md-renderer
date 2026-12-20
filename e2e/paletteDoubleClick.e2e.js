@@ -122,8 +122,16 @@ test("a double click on a palette button or a popover does not minimize", async 
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
+  /**
+   * Summary: The function shall stop the page's clock, so that its time passes only by page.clock.runFor from then on.
+   * Why: The app counts two taps within paletteDoubleTapMs as a pair, and on a loaded machine (WebKit) real time between the taps goes past it or falls short of it.
+   */
+  const stopClock = async (page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+
   test("two quick taps on the grip minimize once, without a zoom; two more restore; slow taps do nothing", async ({ page }) => {
+    await page.clock.install();
     await openEditMode(page);
+    await stopClock(page);
     await page.evaluate(() => {
       window.__gripPointerTypes = [];
       document.getElementById("editPalette").addEventListener("pointerdown", (e) => window.__gripPointerTypes.push(e.pointerType), true);
@@ -133,6 +141,7 @@ test.describe("touch", () => {
     await expectMinimized(page, false);
     await page.touchscreen.tap(c.x, c.y);
     await expectMinimized(page, true);
+    await page.clock.runFor(LONG_PRESS_MS + 100);
     await page.waitForTimeout(LONG_PRESS_MS + 100); // a dblclick, if the browser sends one, does not toggle back
     await expectMinimized(page, true);
     await expect.poll(() => page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
@@ -140,11 +149,12 @@ test.describe("touch", () => {
     await page.touchscreen.tap(c.x, c.y);
     await page.touchscreen.tap(c.x, c.y);
     await expectMinimized(page, false);
+    await page.clock.runFor(LONG_PRESS_MS + 100);
     await page.waitForTimeout(LONG_PRESS_MS + 100);
     await expectMinimized(page, false);
 
     await page.touchscreen.tap(c.x, c.y);
-    await page.waitForTimeout(CONFIG.edit.paletteDoubleTapMs + 150);
+    await page.clock.runFor(CONFIG.edit.paletteDoubleTapMs + 150);
     await page.touchscreen.tap(c.x, c.y);
     await page.waitForTimeout(100);
     await expectMinimized(page, false);
@@ -156,6 +166,7 @@ test.describe("touch", () => {
   });
 
   test("the grip's double tap (PD1) and the preview's double tap (AQ3) do not meet", async ({ page }) => {
+    await page.clock.install();
     await page.goto("/");
     await renderMarkdown(page, DOC);
     const para = page.locator("#preview > .md-block", { hasText: "Para one." }).first();
@@ -172,10 +183,12 @@ test.describe("touch", () => {
     await expect(page.locator("#paletteSave")).toBeVisible();
     const body = await page.locator("#editor").inputValue();
     const c = await gripCenter(page);
+    await stopClock(page);
     await page.touchscreen.tap(c.x, c.y);
     await page.touchscreen.tap(c.x, c.y);
     await expectMinimized(page, true);
-    await page.waitForTimeout(LONG_PRESS_MS + 100);
+    await page.clock.runFor(LONG_PRESS_MS + 100);
+    await page.waitForTimeout(LONG_PRESS_MS + 100); // Why: real time too, for a dblclick or a click the browser sends late.
     await expectMinimized(page, true);
     await expect(blockEditor(page)).toHaveCount(0);
     await expect(page.locator("#editor")).toHaveValue(body);
@@ -184,12 +197,14 @@ test.describe("touch", () => {
     await expect(blockEditor(page)).toHaveCount(1); // INV-29: a tap opens the block in edit mode
     await expectMinimized(page, true);
     await page.touchscreen.tap(c.x, c.y); // preview, then grip: not a pair
+    await page.clock.runFor(LONG_PRESS_MS + 100);
     await page.waitForTimeout(LONG_PRESS_MS + 100);
     await expectMinimized(page, true);
     // grip, preview, grip: the press on the preview breaks the pair (coordinator's ruling Q1)
     await page.touchscreen.tap(c.x, c.y);
     await page.touchscreen.tap(at.x, at.y);
     await page.touchscreen.tap(c.x, c.y);
+    await page.clock.runFor(LONG_PRESS_MS + 100);
     await page.waitForTimeout(LONG_PRESS_MS + 100);
     await expectMinimized(page, true);
     await expect(blockEditor(page)).toHaveCount(1);

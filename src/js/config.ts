@@ -335,6 +335,7 @@ export const CONFIG = {
     maxSpeed: 0.5,      // Summary: Pixels per millisecond.
     acceleration: 0.001, // Summary: Pixels per millisecond squared.
     friction: 0.5,       // Summary: The velocity multiplier per 60fps frame.
+    reducedMotionStepPx: 40, // Spec: INV-119.
   },
   // Summary: The code view settings.
   codeView: {
