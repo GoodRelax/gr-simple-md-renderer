@@ -5,7 +5,7 @@
 // Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
 // Summary: The loader shall keep its state only in _currentLibraryStateByName (one value per library) and _currentPageStartupState, and the drawing side is the LibraryHost port (RendererOrchestrator).
 
-import { DICTIONARY_NAMES, LIBRARY_NAMES } from "../libraryNames.ts";
+import { DICTIONARY_NAMES, LIBRARY_NAMES, WORKER_LIBRARY_NAME } from "../libraryNames.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -140,6 +140,7 @@ export default class LibraryLoader {
   declare _idleTurnRequested: boolean;
   declare _dictionaryRuns: Map<string, Promise<Library>>;
   declare _dictionaryWaits: Map<string, { run: () => void; reject: (error: Error) => void }>;
+  declare _workerLibraryText: string | null;
 
   /**
    * @param boot - window.__grsmdBoot
@@ -162,6 +163,7 @@ export default class LibraryLoader {
     // Why: These are promises, not states, because 11-g leaves the dictionary out.
     this._dictionaryRuns = new Map();
     this._dictionaryWaits = new Map();
+    this._workerLibraryText = null; // Spec: INV-129.
     /** @purity non-pure */
     boot.onArrive = (name) => {
       if (DICTIONARY_NAMES.includes(name)) this._dictionaryArrived(name);
@@ -220,6 +222,16 @@ export default class LibraryLoader {
    */
   peek(name: string): Library | null {
     return this._currentLibraryStateByName.get(name) === READY ? (this.boot.provided.get(name) ?? null) : null;
+  }
+
+  /**
+   * Spec: INV-129.
+   * Why: The worker runs the same checked text as the page, so the file holds highlight.js once.
+   * @returns null before the data arrived
+   * @purity semi-pure-mutable
+   */
+  workerLibraryText(): string | null {
+    return this._workerLibraryText ?? this.boot.data.get(WORKER_LIBRARY_NAME)?.textContent ?? null;
   }
 
   /**
@@ -513,6 +525,7 @@ export default class LibraryLoader {
     this.boot.data.delete(name);
     const script = this.doc.createElement("script");
     script.textContent = data.textContent;
+    if (name === WORKER_LIBRARY_NAME) this._workerLibraryText = data.textContent;
     this.doc.head.append(script);
     script.remove();
     data.remove();

@@ -7,7 +7,11 @@ import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, 
 import { nextFrame, cancelFrame } from "../utils.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
-import type { CONFIG } from "../config.ts";
+import { CONFIG } from "../config.ts";
+import type BackgroundTask from "./BackgroundTask.ts";
+import type { Outcome } from "./BackgroundTask.ts";
+import type { FindTask, ReplaceResult, ReplaceTask, ResultOf, WorkerTask } from "../backgroundTasks.ts";
+import type { TextMatch } from "../textSearch.ts";
 
 type SearchElements = {
   button: HTMLButtonElement;
@@ -40,6 +44,9 @@ type SearchCodeEditor = {
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
 type SearchConditions = { query: string; isRegex: boolean; matchCase: boolean };
+type ReplacePress = SearchConditions & { template: string };
+/** Spec: INV-80 (2), INV-128. */
+type SearchProblem = "invalid" | "tooSlow" | "unavailable";
 
 /** Summary: The constant shall hold the most matches counted and visited, while Replace all replaces every one. */
 const MAX_MATCHES = 10000;
@@ -102,16 +109,19 @@ export default class DocumentSearch {
   declare messages: typeof CONFIG.messages.search;
   declare _mode: string;
   declare _codeEditor: SearchCodeEditor | null;
+  declare _regexTask: Pick<BackgroundTask, "run" | "cancel" | "isBusy">;
   declare _pattern: RegExp | null;
-  declare _invalid: boolean;
+  declare _problem: SearchProblem | null;
   declare _searched: SearchConditions | null;
   declare _stale: boolean;
   declare _text: string;
-  declare _matches: RegExpExecArray[];
+  declare _matches: TextMatch[];
   declare _current: number;
   declare _hit: HTMLElement | null;
   declare _typingTimer: number;
   declare _pendingSteps: number;
+  declare _stepsWhileSearching: number;
+  declare _isReplacing: boolean;
   declare _stepFrame: number;
   declare _onResize: () => void;
 
@@ -125,6 +135,7 @@ export default class DocumentSearch {
    * @param host - beforeReplace(): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
    * @param messages - CONFIG.messages.search
+   * @param regexTask - runs the regular expressions (INV-128)
    * @purity non-pure
    */
   constructor(
@@ -133,6 +144,7 @@ export default class DocumentSearch {
     documents: SearchDocuments,
     host: SearchHost,
     messages: typeof CONFIG.messages.search,
+    regexTask: Pick<BackgroundTask, "run" | "cancel" | "isBusy">,
   ) {
     this.el = elements;
     this.scrollMemento = scrollMemento;
@@ -141,8 +153,9 @@ export default class DocumentSearch {
     this.messages = messages;
     this._mode = "unrendered";
     this._codeEditor = null; // Summary: The field shall hold the code editor while the code view is in edit mode (setCodeEditor).
-    this._pattern = null; // Summary: The field shall hold the pattern of the matches, or null for none (an empty query, or an invalid one: _invalid).
-    this._invalid = false;
+    this._regexTask = regexTask;
+    this._pattern = null; // Summary: The field shall hold the pattern of the matches, or null for none (an empty query, or an invalid one: _problem).
+    this._problem = null; // Summary: The field shall hold why the search has no matches to show, or null.
     this._searched = null; // Summary: The field shall hold the conditions of the matches ({query, isRegex, matchCase}), or null when not searched for this text.
     this._stale = false; // Summary: The field shall be true when the text changed after a regular expression search, which is not run again by itself (M2).
     this._text = "";
@@ -151,6 +164,8 @@ export default class DocumentSearch {
     this._hit = null; // Summary: The field shall hold the block or line marked, or null for none.
     this._typingTimer = 0; // Summary: The field shall hold the timer of the move (or the regular expression search) after typing stops, or 0 for none.
     this._pendingSteps = 0; // Summary: The field shall hold the count of the next / previous presses not yet moved to (negative: back).
+    this._stepsWhileSearching = 0; // Summary: The field shall hold the count of the steps asked for while the matches were searched.
+    this._isReplacing = false; // Summary: The field shall be true from a press that replaces by a regular expression until its work ended or was canceled.
     this._stepFrame = 0; // Summary: The field shall hold the frame that moves (a nextFrame id), or 0 when none is asked for.
     this._onResize = () => placeSidePanels(this.el.column, this.scrollMemento);
     this._wire();
@@ -282,7 +297,7 @@ export default class DocumentSearch {
    * @purity non-pure
    */
   refresh() {
-    if (!this.isShown() || this._searched === null || this._invalid || this._documentText() === this._text) return this._showCount();
+    if (!this.isShown() || this._searched === null || this._problem === "invalid" || this._documentText() === this._text) return this._showCount();
     if (this._searched.isRegex) {
       this._dropMatches();
       this._stale = true;
@@ -331,24 +346,54 @@ export default class DocumentSearch {
   }
 
   /**
+   * Spec: INV-80 (3), INV-128.
+   * Summary: The method shall search a plain query here and now, and a regular expression in the background.
+   * @param next - called when the search ended (the matches are there, or _problem says why not), and never when it was canceled
+   * @returns settles after next, or when the search was canceled
    * @purity non-pure
    */
-  _run() {
+  _run(next: () => void | Promise<void> = () => {}): Promise<void> {
     this._clearHit();
     const conditions = this._conditions();
     this._searched = conditions;
     this._stale = false;
     this._text = this._documentText();
     this._current = -1;
-    this._invalid = false;
+    this._problem = null;
+    this._matches = [];
+    this._stepsWhileSearching = 0;
     try {
       this._pattern = searchPattern(conditions.query, conditions);
     } catch {
       this._pattern = null;
-      this._invalid = true;
+      this._problem = "invalid";
     }
-    this._matches = this._pattern ? findMatches(this._text, this._pattern, MAX_MATCHES) : [];
-    return !this._invalid;
+    if (!this._pattern || !conditions.isRegex) {
+      this._regexTask.cancel();
+      if (this._pattern) this._matches = findMatches(this._text, this._pattern, MAX_MATCHES);
+      return Promise.resolve(next());
+    }
+    const { source, flags } = this._pattern;
+    const task: FindTask = { kind: "find", text: this._text, source, flags, limit: MAX_MATCHES };
+    /** @purity non-pure */
+    const work = this._inBackground(task, (outcome) => {
+      if (outcome.kind === "done") this._matches = outcome.value;
+      else this._problem = outcome.kind === "unavailable" ? "unavailable" : "tooSlow"; // Why: A pattern that throws while it runs asks too much of the browser too (Firefox: too much recursion).
+      return next();
+    });
+    this._showCount();
+    return work;
+  }
+
+  /**
+   * Spec: INV-128.
+   * @param ended - not called when the task was canceled
+   * @purity non-pure
+   */
+  _inBackground<T extends WorkerTask>(task: T, ended: (outcome: Outcome<ResultOf<T>>) => void | Promise<void>): Promise<void> {
+    return this._regexTask
+      .run(task, CONFIG.search.regexLimitMs)
+      .then((outcome) => (outcome.kind === "canceled" ? undefined : ended(outcome)));
   }
 
   /**
@@ -357,24 +402,24 @@ export default class DocumentSearch {
    */
   _searchAgain() {
     const current = this._current;
-    this._run();
+    void this._run();
     this._current = Math.min(current, this._matches.length - 1);
   }
 
   /** @purity non-pure */
   _dropMatches() {
+    this._regexTask.cancel();
     this._clearHit();
     this._searched = null;
     this._pattern = null;
-    this._invalid = false;
+    this._problem = null;
     this._matches = [];
     this._current = -1;
   }
 
   /** @purity non-pure */
   _search() {
-    if (this._run()) this._step(1);
-    else this._showCount();
+    void this._run(() => this._step(1));
   }
 
   /** @purity non-pure */
@@ -382,7 +427,8 @@ export default class DocumentSearch {
     const total = this._matches.length;
     const count = this.el.count;
     if (!this._isSearched()) count.textContent = this._stale ? this.messages.stale : "";
-    else if (this._invalid) count.textContent = this.messages.invalid;
+    else if (this._problem) count.textContent = this.messages[this._problem];
+    else if (this._regexTask.isBusy()) count.textContent = ""; // Why: A count before the search ended would be a partial one.
     else if (!this._pattern) count.textContent = "";
     else if (total === 0) count.textContent = this.messages.none;
     else count.textContent = this.messages.count(this._current + 1, total >= MAX_MATCHES ? `${total}+` : `${total}`) as string;
@@ -406,8 +452,15 @@ export default class DocumentSearch {
     });
   }
 
-  /** @purity non-pure */
+  /**
+   * Why: The matches of a search stopped halfway are not there, so the query counts as not searched.
+   * @purity non-pure
+   */
   _cancelPending() {
+    if (this._regexTask.isBusy()) {
+      this._regexTask.cancel();
+      this._searched = null;
+    }
     clearTimeout(this._typingTimer);
     cancelFrame(this._stepFrame);
     this._stepFrame = 0;
@@ -418,12 +471,21 @@ export default class DocumentSearch {
    * Summary: When no match is chosen yet, the method shall start at the first going forward and at the last going back.
    * @purity non-pure
    */
-  _step(steps: number) {
-    if (!this._isSearched() && !this._run()) return this._showCount();
+  _step(steps: number): void {
+    if (!this._isSearched()) {
+      void this._run(() => this._step(steps));
+      return;
+    }
+    if (this._regexTask.isBusy()) {
+      this._stepsWhileSearching += steps;
+      return;
+    }
+    const moves = steps + this._stepsWhileSearching;
+    this._stepsWhileSearching = 0;
     const total = this._matches.length;
     if (total > 0) {
-      const from = this._current >= 0 ? this._current : steps > 0 ? -1 : 0;
-      this._current = (((from + steps) % total) + total) % total;
+      const from = this._current >= 0 ? this._current : moves > 0 ? -1 : 0;
+      this._current = (((from + moves) % total) + total) % total;
       this._go(this._matches[this._current]);
     }
     this._showCount();
@@ -436,7 +498,7 @@ export default class DocumentSearch {
    * Summary: When the rendered text does not read the same as the match, the method shall go to its table row or to the block.
    * @purity non-pure
    */
-  _go(match: RegExpExecArray) {
+  _go(match: TextMatch) {
     this._clearHit();
     if (this._codeEditor) {
       this._goInEditor(match);
@@ -469,7 +531,7 @@ export default class DocumentSearch {
    * Summary: The method shall leave the focus where it is, and color the editor's layer when it holds the text.
    * @purity non-pure
    */
-  _goInEditor(match: RegExpExecArray) {
+  _goInEditor(match: TextMatch) {
     const editor = this._codeEditor as SearchCodeEditor;
     const end = match.index + match[0].length;
     editor.select(match.index, end);
@@ -487,7 +549,7 @@ export default class DocumentSearch {
   }
 
   /** @purity semi-pure-immutable */
-  _blockPlace(match: RegExpExecArray): { element: HTMLElement; start: number } | null {
+  _blockPlace(match: TextMatch): { element: HTMLElement; start: number } | null {
     const model = this.documents.getModel();
     const id = model ? model.blockIdAt(match.index) : null;
     const element = id === null ? null : this.documents.blockElement(id);
@@ -495,7 +557,7 @@ export default class DocumentSearch {
   }
 
   /** @purity semi-pure-immutable */
-  _codePlace(match: RegExpExecArray): { element: HTMLElement; start: number } | null {
+  _codePlace(match: TextMatch): { element: HTMLElement; start: number } | null {
     let line = 0;
     let start = 0;
     for (let at = this._text.indexOf("\n"); at >= 0 && at < match.index; at = this._text.indexOf("\n", at + 1)) {
@@ -531,45 +593,90 @@ export default class DocumentSearch {
   /**
    * Spec: INV-80 (5), INV-88.
    * Why: The open block editor or cell is committed first, so the replace works on the committed text.
+   * Why: A second press while a regular expression replaces would cancel the first one halfway, so it does nothing.
    * @purity non-pure
    */
   _replace(all: boolean) {
     const editor = this._codeEditor;
-    if ((this._mode !== "markdown" && !editor) || this.el.replaceOne.disabled) return;
+    if ((this._mode !== "markdown" && !editor) || this.el.replaceOne.disabled || this._isReplacing) return;
     this._cancelPending();
-    const pressed = this._conditions();
+    const pressed: ReplacePress = { ...this._conditions(), template: this.el.replaceInput.value };
     const current = this._isSearched() ? this._current : -1;
     if (!editor && !this.host.beforeReplace()) return;
     // Why: The commit may have changed the text; a regular expression is then
     // not searched again by itself (M2), so the press searches it.
-    if (!this._isSearched() || this._documentText() !== this._text) {
-      this._run();
+    this._isReplacing = pressed.isRegex;
+    /** @purity non-pure */
+    const searchThenReplace = () => {
       this._current = Math.min(current, this._matches.length - 1);
+      return this._replaceFound(all, pressed);
+    };
+    const isFound = this._isSearched() && this._documentText() === this._text;
+    const work = isFound ? this._replaceFound(all, pressed) : this._run(searchThenReplace);
+    /** @purity non-pure */
+    void work.finally(() => {
+      this._isReplacing = false;
+    });
+  }
+
+  /**
+   * @param pressed - the conditions and the replacement at the press
+   * @purity non-pure
+   */
+  async _replaceFound(all: boolean, pressed: ReplacePress): Promise<void> {
+    const pattern = this._pattern;
+    if (!pattern || this._matches.length === 0) return this._showCount();
+    if (!all && this._current < 0) return this._step(1);
+    const { template } = pressed;
+    const match = this._matches[Math.max(this._current, 0)];
+    if (!pressed.isRegex) {
+      const replaced = all
+        ? replaceAll(this._text, pattern, template, false)
+        : { text: replaceOne(this._text, match, pattern, template, false), count: 1 };
+      return this._showReplaced(all, pressed, match, replaced);
     }
-    if (!this._pattern || this._matches.length === 0) return this._showCount();
-    const isRegex = pressed.isRegex;
-    const template = this.el.replaceInput.value;
+    const editor = this._codeEditor;
+    const { source, flags } = pattern;
+    const task: ReplaceTask = { kind: "replace", text: this._text, source, flags, template, index: all ? null : match.index };
+    /** @purity non-pure */
+    return this._inBackground(task, (outcome) => {
+      if (outcome.kind !== "done") {
+        this.host.toast(this.messages.replaceStopped);
+        return this._showCount();
+      }
+      // Why: The document stays usable during the work, so the text, the editor or the edit mode may be another now, and the new text would undo what was typed since.
+      if (this.el.replaceOne.disabled || this._codeEditor !== editor || (!editor && !this.host.beforeReplace())) return;
+      if (this._documentText() !== this._text) {
+        this._dropMatches();
+        this._stale = true;
+        return this._showCount();
+      }
+      return this._showReplaced(all, pressed, match, outcome.value);
+    });
+  }
+
+  /** @purity non-pure */
+  _showReplaced(all: boolean, pressed: SearchConditions, match: TextMatch, { text, count }: ReplaceResult): Promise<void> {
     if (all) {
-      const at = this._matches[Math.max(this._current, 0)].index;
-      const { text, count } = replaceAll(this._text, this._pattern, template, isRegex);
-      void this._replaceText(text, at);
+      const shown = this._replaceText(text, match.index);
       this.host.toast(this.messages.replaced(count));
-      return;
+      return shown;
     }
-    if (this._current < 0) return this._step(1);
-    const match = this._matches[this._current];
-    const text = replaceOne(this._text, match, this._pattern, template, isRegex);
     // Why: The next match starts after the replacement, because the replacement may match again.
     const after = match.index + text.length - this._text.length + match[0].length;
     /** @purity non-pure */
-    void this._replaceText(text, match.index).then(() => {
+    return this._replaceText(text, match.index).then(() => {
       // Why: Closed, or another query since the press: nothing more (review L8).
       if (!this.isShown() || !DocumentSearch._same(pressed, this._conditions())) return;
       // Why: refresh() (the model changed) has searched a plain query again by now, so _run() is skipped when the query is searched and the text equals this._text.
-      if (!this._isSearched() || this._documentText() !== this._text) this._run();
-      const next = this._matches.findIndex((m) => m.index >= after);
-      this._current = (next < 0 ? 0 : next) - 1;
-      this._step(1);
+      /** @purity non-pure */
+      const goOn = () => {
+        const next = this._matches.findIndex((m) => m.index >= after);
+        this._current = (next < 0 ? 0 : next) - 1;
+        this._step(1);
+      };
+      if (this._isSearched() && this._documentText() === this._text) return goOn();
+      return this._run(goOn);
     });
   }
 

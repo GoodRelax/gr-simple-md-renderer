@@ -22,6 +22,7 @@ import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/utils.ts";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
+import { fakeBackground } from "./fakeWorker.ts";
 import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
@@ -253,6 +254,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   },
                   host,
                   CONFIG.messages.search,
+                  fakeBackground().task,
                 ),
             }
           : {}),

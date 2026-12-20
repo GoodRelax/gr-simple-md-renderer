@@ -1,0 +1,180 @@
+// Spec: INV-127, INV-128, 11-j.
+
+import { cell, row, selectCell } from "../stateTable.ts";
+import type { TableEntry, Transition } from "../stateTable.ts";
+import type { ResultOf, WorkerMessage, WorkerTask } from "../backgroundTasks.ts";
+import type { StartedWorker } from "../scriptWorker.ts";
+
+/**
+ * Spec: 11-j.
+ * Summary: The outcome shall tell done with the whole result, tooSlow after the time limit, unavailable when no worker ran, failed when the work threw, and canceled when the caller or a later task stopped it.
+ */
+export type Outcome<R> = { kind: "done"; value: R } | { kind: "tooSlow" | "unavailable" | "failed" | "canceled" };
+
+type Request = { task: WorkerTask; limitMs: number; settle: (outcome: Outcome<unknown>) => void };
+type TaskInput = { request?: Request; value?: unknown };
+
+const IDLE = "idle";
+const STARTING = "starting";
+const RUNNING = "running";
+
+/** Spec: 11-j. */
+export const BACKGROUND_TASK_STATES = Object.freeze([IDLE, STARTING, RUNNING]) as string[];
+/** @purity pure */
+const background = (...cells: (TableEntry | null)[]) => row(BACKGROUND_TASK_STATES, cells);
+const REPLACED = ["stopWorker", "answerCanceled", "startWorker"];
+
+/** Spec: 11-j. */
+export const backgroundTaskStateMachine = Object.freeze({
+  taskRequested: background(cell(STARTING, ["startWorker"]), cell(STARTING, REPLACED), cell(STARTING, REPLACED)),
+  workerStarted: background(null, cell(RUNNING, ["sendTask"])),
+  taskAnswered: background(null, null, cell(IDLE, ["stopWorker", "answerDone"])),
+  taskFailed: background(null, null, cell(IDLE, ["stopWorker", "answerFailed"])),
+  workerFailed: background(null, cell(IDLE, ["stopWorker", "answerUnavailable"]), cell(IDLE, ["stopWorker", "answerFailed"])),
+  limitPassed: background(null, cell(IDLE, ["stopWorker", "answerUnavailable"]), cell(IDLE, ["stopWorker", "answerTooSlow"])),
+  taskCanceled: background(null, cell(IDLE, ["stopWorker", "answerCanceled"]), cell(IDLE, ["stopWorker", "answerCanceled"])),
+}) as Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
+
+const EVENT_OF_MESSAGE = { started: "workerStarted", answered: "taskAnswered", failed: "taskFailed" } as const;
+
+/**
+ * Spec: INV-127, INV-128, 11-j.
+ * Summary: The class shall run one task at a time in a Web Worker of its own, and end the worker with the task.
+ * Why: JavaScript cannot stop a regular expression halfway, while a worker can be ended from outside at any time.
+ */
+export default class BackgroundTask {
+  declare _startWorker: () => StartedWorker;
+  declare _startLimitMs: number;
+  declare _currentBackgroundTaskState: string;
+  declare _request: Request | null;
+  declare _started: StartedWorker | null;
+  declare _timer: number;
+
+  /**
+   * @purity non-pure
+   * @param startWorker - throws when there is no worker
+   * @param startLimitMs - a worker silent for longer counts as refused
+   */
+  constructor(startWorker: () => StartedWorker, startLimitMs: number) {
+    this._startWorker = startWorker;
+    this._startLimitMs = startLimitMs;
+    this._currentBackgroundTaskState = IDLE;
+    this._request = null;
+    this._started = null;
+    this._timer = 0;
+  }
+
+  /** @purity semi-pure-mutable */
+  isBusy(): boolean {
+    return this._currentBackgroundTaskState !== IDLE;
+  }
+
+  /**
+   * Summary: The method shall always resolve, and cancel the task that runs now.
+   * @purity non-pure
+   * @param limitMs - counted from the start of the work, not of the worker
+   */
+  run<T extends WorkerTask>(task: T, limitMs: number): Promise<Outcome<ResultOf<T>>> {
+    /** @purity non-pure */
+    return new Promise((resolve) => {
+      const request: Request = { task, limitMs, settle: resolve as (outcome: Outcome<unknown>) => void };
+      this._dispatch("taskRequested", { request });
+    });
+  }
+
+  /** @purity non-pure */
+  cancel() {
+    this._dispatch("taskCanceled");
+  }
+
+  // Section: internals
+
+  /** @purity non-pure */
+  _dispatch(event: string, input: TaskInput = {}) {
+    const next = selectCell(backgroundTaskStateMachine[event][this._currentBackgroundTaskState], () => false) as Transition | null;
+    if (!next) return;
+    this._currentBackgroundTaskState = next.to;
+    for (const action of next.actions) this._runAction(action, input);
+  }
+
+  /** @purity non-pure */
+  _runAction(action: string, input: TaskInput) {
+    switch (action) {
+      case "startWorker":
+        this._request = input.request as Request;
+        this._watch(this._startLimitMs);
+        this._openWorker();
+        return;
+      case "sendTask":
+        this._watch((this._request as Request).limitMs);
+        (this._started as StartedWorker).worker.postMessage((this._request as Request).task);
+        return;
+      case "stopWorker":
+        clearTimeout(this._timer);
+        this._started?.worker.terminate();
+        this._started?.release();
+        this._started = null;
+        return;
+      case "answerDone":
+        this._settle({ kind: "done", value: input.value });
+        return;
+      case "answerFailed":
+        this._settle({ kind: "failed" });
+        return;
+      case "answerTooSlow":
+        this._settle({ kind: "tooSlow" });
+        return;
+      case "answerUnavailable":
+        this._settle({ kind: "unavailable" });
+        return;
+      case "answerCanceled":
+        this._settle({ kind: "canceled" });
+        return;
+      default:
+        throw new Error(`Unknown background task action: ${action}`);
+    }
+  }
+
+  /** @purity non-pure */
+  _settle(outcome: Outcome<unknown>) {
+    const request = this._request as Request;
+    this._request = null;
+    request.settle(outcome);
+  }
+
+  /**
+   * Why: When the page itself was busy past the limit, the answer already waits in the queue, so the second timer lets it come first.
+   * @purity non-pure
+   */
+  _watch(limitMs: number) {
+    clearTimeout(this._timer);
+    /** @purity non-pure */
+    this._timer = setTimeout(() => {
+      this._timer = setTimeout(() => this._dispatch("limitPassed"), 0);
+    }, limitMs);
+  }
+
+  /** @purity non-pure */
+  _openWorker() {
+    let started: StartedWorker;
+    try {
+      started = this._startWorker();
+    } catch {
+      this._dispatch("workerFailed");
+      return;
+    }
+    this._started = started;
+    // Why: A message of a worker already ended can still be on its way, and it must not answer for the next task.
+    /** @purity semi-pure-mutable */
+    const isCurrent = () => this._started === started;
+    /** @purity non-pure */
+    started.worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
+      if (isCurrent()) this._dispatch(EVENT_OF_MESSAGE[e.data.kind], "value" in e.data ? { value: e.data.value } : {});
+    };
+    /** @purity non-pure */
+    started.worker.onerror = (e) => {
+      e.preventDefault(); // Why: The browser would write the error to the console, and its message can hold text of the document (CON-03).
+      if (isCurrent()) this._dispatch("workerFailed");
+    };
+  }
+}

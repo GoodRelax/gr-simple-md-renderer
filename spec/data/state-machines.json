@@ -572,6 +572,46 @@
         {"source": "markdown", "target": "unrendered", "trigger": "viewClearRequested", "effect": ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]},
         {"source": "code", "target": "unrendered", "trigger": "viewClearRequested", "effect": ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]}
       ]
+    },
+    {
+      "name": "backgroundTaskStateMachine",
+      "xSection": "11-j",
+      "states": ["idle", "starting", "running"],
+      "xTriggers": [
+        {"trigger": "taskRequested", "note": {"ja": "`run(task, limitMs)`"}},
+        {"trigger": "workerStarted", "note": {"ja": "Worker の `started` の知らせ"}},
+        {"trigger": "taskAnswered", "note": {"ja": "Worker の `answered` の知らせ"}},
+        {"trigger": "taskFailed", "note": {"ja": "Worker の `failed` の知らせ。仕事が例外を投げた"}},
+        {"trigger": "workerFailed", "note": {"ja": "Worker を作れない、Worker の `error`"}},
+        {"trigger": "limitPassed", "note": {"ja": "時間切れ"}},
+        {"trigger": "taskCanceled", "note": {"ja": "`cancel()`"}}
+      ],
+      "transitions": [
+        {"source": "initial", "target": "idle", "trigger": "appStarted"},
+        {"source": "idle", "target": "starting", "trigger": "taskRequested", "effect": ["startWorker"]},
+        {"source": "starting", "target": "starting", "trigger": "taskRequested", "effect": ["stopWorker", "answerCanceled", "startWorker"]},
+        {"source": "running", "target": "starting", "trigger": "taskRequested", "effect": ["stopWorker", "answerCanceled", "startWorker"]},
+        {"source": "starting", "target": "running", "trigger": "workerStarted", "effect": ["sendTask"]},
+        {"source": "running", "target": "idle", "trigger": "taskAnswered", "effect": ["stopWorker", "answerDone"]},
+        {"source": "running", "target": "idle", "trigger": "taskFailed", "effect": ["stopWorker", "answerFailed"]},
+        {"source": "starting", "target": "idle", "trigger": "workerFailed", "effect": ["stopWorker", "answerUnavailable"]},
+        {"source": "running", "target": "idle", "trigger": "workerFailed", "effect": ["stopWorker", "answerFailed"]},
+        {"source": "starting", "target": "idle", "trigger": "limitPassed", "effect": ["stopWorker", "answerUnavailable"]},
+        {"source": "running", "target": "idle", "trigger": "limitPassed", "effect": ["stopWorker", "answerTooSlow"]},
+        {"source": "starting", "target": "idle", "trigger": "taskCanceled", "effect": ["stopWorker", "answerCanceled"]},
+        {"source": "running", "target": "idle", "trigger": "taskCanceled", "effect": ["stopWorker", "answerCanceled"]}
+      ],
+      "unhandled": [
+        {"source": "idle", "trigger": "workerStarted", "handling": "ignore"},
+        {"source": "running", "trigger": "workerStarted", "handling": "ignore"},
+        {"source": "idle", "trigger": "taskAnswered", "handling": "ignore"},
+        {"source": "starting", "trigger": "taskAnswered", "handling": "ignore"},
+        {"source": "idle", "trigger": "taskFailed", "handling": "ignore"},
+        {"source": "starting", "trigger": "taskFailed", "handling": "ignore"},
+        {"source": "idle", "trigger": "workerFailed", "handling": "ignore"},
+        {"source": "idle", "trigger": "limitPassed", "handling": "ignore"},
+        {"source": "idle", "trigger": "taskCanceled", "handling": "ignore"}
+      ]
     }
   ]
 }

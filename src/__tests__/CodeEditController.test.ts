@@ -571,6 +571,17 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(colorsOff).toBe("Colors are off while editing text over 48 KB.");
   });
 
+  it("AT-CEC-65 (INV-127 (4)) colors off for another reason than the length: the editor is plain and the toast about 48 KB does not come", async () => {
+    const isColoringOff = vi.fn((_text: string, _language: string | null) => true);
+    withEditor();
+    ctrl._isColoringOff = isColoringOff;
+    await open(utf8("a = 1\n"));
+    ctrl.toggleEdit();
+    expect(isColoringOff).toHaveBeenCalledWith("a = 1\n", "python");
+    expect((ctrl.editor as CodeEditor).isPlain).toBe(true);
+    expect(host.toast).not.toHaveBeenCalled();
+  });
+
   it("AT-CEC-61 (INV-86 (2), JGQA B1 = a) a text that goes over the plain limit while editing tells at the pause, before Search and the Index follow; under and over again tells no more", async () => {
     withEditor();
     await open(utf8("a\n"));

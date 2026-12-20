@@ -29,12 +29,14 @@ const LANGUAGE_PREFIX = "language-";
 // Summary: When the textarea had to scroll itself, the editor shall add GROW_PX of room past the text.
 const GROW_PX = 64;
 
-// Spec: INV-86 (2), INV-130.
-// Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line.
-export type PlainReason = "length" | "longLine";
+// Spec: INV-86 (2), INV-127 (4), INV-130.
+// Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
+export type PlainReason = "length" | "longLine" | "slow";
 
 export interface CodeEditorHost {
   highlight: (text: string, language?: string | null) => string | null;
+  /** Spec: INV-127 (4). */
+  isColoringOff?: (text: string) => boolean;
   canFold: () => boolean;
   onFold: (direction: "fold" | "unfold") => void;
   onTextChanged: (text: string) => void;
@@ -1023,6 +1025,7 @@ export default class CodeEditor {
     if (text.length > CONFIG.codeEdit.highlightMaxChars) return "length";
     if (linesOver(text, CONFIG.codeEdit.snapLineChars).length > 0 && this._host.highlight("") === null) return null;
     this._keepLongLineInPlace(text);
+    if (this._host.isColoringOff?.(text)) return "slow";
     return (this._standOff as ColorStandOff).standsOff(text) ? "longLine" : null;
   }
 

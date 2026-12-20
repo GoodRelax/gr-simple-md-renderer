@@ -10,12 +10,17 @@ import DOMPurify from "dompurify";
 // no highlight.js theme is imported because style.css colors the code.
 import "katex/dist/katex.min.css";
 
+// Spec: INV-129.
+import workerSource from "grsmd-worker-source";
+
 // Section: Local imports
 import { CONFIG } from "./config.ts";
 import { isApplePlatform, diagramControllersFor } from "./utils.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import { nestingLimit } from "./nestingLimit.ts";
+import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
+import BackgroundTask from "./classes/BackgroundTask.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
@@ -106,12 +111,23 @@ const mermaidRenderer = new MermaidRenderer(elements.preview, null);
 // server provides it before the core, so it is read here too.
 const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoder | null);
 
+// Spec: INV-127, INV-128.
+// Why: The search needs no highlight.js, so it works before that library has arrived and starts faster.
+/** @purity non-pure */
+const coloring = new BackgroundTask(() => {
+  const libraryText = libraries.workerLibraryText();
+  if (libraryText === null) throw new Error("highlight.js has not arrived");
+  return startScriptWorker([workerSource, libraryText]);
+}, CONFIG.background.startLimitMs);
+const regexSearch = new BackgroundTask(() => startScriptWorker([workerSource]), CONFIG.background.startLimitMs);
+
 const sourceFileRenderer = new SourceFileRenderer(
   CONFIG,
   elements.preview,
   null,
   undefined,
   () => libraries.get("hljs") as Promise<HLJSApi | null>,
+  coloring,
 );
 
 const orchestrator = new RendererOrchestrator(
@@ -187,9 +203,17 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>
-    new CodeEditController(fileAccess, codeFileDialog, host, {
+    new CodeEditController(fileAccess, codeFileDialog, {
+      ...host,
+      /** @purity non-pure */
+      codeEditModeChanged: (isEditing: boolean) => {
+        if (isEditing) sourceFileRenderer.editingStarted(); // Spec: INV-127 (3)(4).
+        host.codeEditModeChanged(isEditing);
+      },
+    }, {
       createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
       highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
+      isColoringOff: (text, language) => sourceFileRenderer.isColoringOff(text, language),
     }),
   createCodeCommands: (host) =>
     new CodeCommandPalette(
@@ -225,6 +249,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       },
       host,
       CONFIG.messages.search,
+      regexSearch,
     ),
   createSpell: (host) =>
     new SpellPanel(
@@ -249,6 +274,16 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   createPalette: (host) => new EditPalette(host, { isApple }),
   createBlockEdit: (host) =>
     new BlockEditController(elements.preview, orchestrator, markdownRenderer, scrollManager, host),
+});
+
+// Spec: INV-127 (1)(4).
+sourceFileRenderer.setColoringListener({
+  viewRecolored: (metadata) => ui.onCodeViewRecolored(metadata),
+  /** @purity non-pure */
+  editorColorsChanged: (text) => {
+    const editor = ui.codeEdit?.editor;
+    if (editor?.text() === text) editor.recolor(); // Why: Text typed since has its own pause to come, which colors it.
+  },
 });
 
 // Spec: INV-112.

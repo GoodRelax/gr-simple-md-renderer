@@ -65,6 +65,7 @@ describe("AT-CSP-01 content-security-policy build plugin (INV-20)", () => {
     expect(csp).not.toContain("api.github.com");
     expect(csp).toContain("img-src 'self' data: blob: https://www.plantuml.com https:");
     expect(csp).toContain("font-src data:");
+    expect(csp).toMatch(/(^|; )worker-src blob:(;|$)/); // Spec: INV-129.
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("form-action 'none'");
     expect(csp).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline/);

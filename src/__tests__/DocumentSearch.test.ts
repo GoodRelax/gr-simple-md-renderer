@@ -11,6 +11,8 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import DocumentSearch, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS } from "../js/classes/DocumentSearch.ts";
 import { CONFIG } from "../js/config.ts";
+import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
+import type BackgroundTask from "../js/classes/BackgroundTask.ts";
 import type { Mock } from "vitest";
 import type { TokensList } from "marked";
 
@@ -46,7 +48,7 @@ function render(body: string) {
   renderer.renderBlocks(model);
 }
 
-function setup() {
+function setup(regexTask: BackgroundTask = fakeBackground().task) {
   const make = (tag: string, id: string, attrs = {}) => Object.assign(document.createElement(tag), { id }, attrs);
   els = {
     button: make("button", "searchBtn"),
@@ -86,7 +88,7 @@ function setup() {
     }),
   };
   memento = new ScrollMemento(preview);
-  search = new DocumentSearch(els as unknown as ConstructorParameters<typeof DocumentSearch>[0], memento, documents, host, M);
+  search = new DocumentSearch(els as unknown as ConstructorParameters<typeof DocumentSearch>[0], memento, documents, host, M, regexTask);
   search.documents = documents;
 }
 
@@ -151,6 +153,8 @@ describe("DocumentSearch (INV-80)", () => {
     expect(marked().textContent).toContain("The cat sat.");
 
     els.regex.click(); // a toggle searches again at once
+    expect(els.count.textContent).toBe(""); // Why: The worker has not answered yet (INV-128).
+    await frame();
     expect(els.count.textContent).toBe(M.count(1, "4"));
     type("^## (\\w+)$");
     expect(els.count.textContent).toBe("");
@@ -525,5 +529,197 @@ describe("DocumentSearch in the code editor (SC-27, INV-80, INV-88)", () => {
     expect(marked().textContent).toBe("view text");
     els.replaceOne.click();
     expect(search.documents.replaceBody).not.toHaveBeenCalled();
+  });
+});
+
+// Spec: INV-128, AT-SRCH-24, AT-SRCH-25, AT-SRCH-26, AT-SRCH-27, AT-SRCH-28, AT-SRCH-29, AT-SRCH-30, AT-SRCH-31.
+describe("DocumentSearch: regular expressions in the background (INV-128)", () => {
+  let workers: ReturnType<typeof fakeBackground>["workers"];
+
+  /** Summary: The function shall put the search together again over this background. */
+  function over(background: { task: BackgroundTask; workers: typeof workers }) {
+    search.hide();
+    els.button.remove();
+    els.column.remove();
+    setup(background.task);
+    workers = background.workers;
+    search.setMode("markdown");
+    search.setReplaceEnabled(true);
+    search.open();
+  }
+
+  /** Summary: The function shall type a regular expression and let its worker start. */
+  async function typeRegex(query: string) {
+    if (els.regex.getAttribute("aria-pressed") !== "true") els.regex.click();
+    type(query);
+    await wait(REGEX_TYPING_PAUSE_MS + 30);
+    workers.at(-1)?.send({ kind: "started" });
+  }
+
+  const answer = async () => {
+    (workers.at(-1) as (typeof workers)[number]).answer();
+    await frame();
+  };
+
+  it("AT-SRCH-24 the page's own thread runs no regular expression of the user; a plain query is still searched at once and starts no worker", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    type("cat");
+    expect(els.count.textContent).toBe("4");
+    expect(workers).toHaveLength(0);
+    type(""); // Why: Pressing [.*] with a query would search it at once and start a worker of its own.
+    exec.mockClear();
+    await typeRegex("c.t");
+    expect(workers).toHaveLength(1);
+    expect(exec.mock.contexts.filter((re) => (re as RegExp).source === "c.t")).toEqual([]);
+    expect(els.count.textContent).toBe("");
+    await answer();
+    expect(els.count.textContent).toBe(M.count(1, "4"));
+    expect(workers[0].isEnded).toBe(true);
+  });
+
+  it("AT-SRCH-25 after the time limit: the worker ends, the count says so and never No results or a part of the matches; a change of the text asks to search again", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    els.regex.click();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      type("(a+)+$");
+      await vi.advanceTimersByTimeAsync(REGEX_TYPING_PAUSE_MS);
+      workers[0].send({ kind: "started" });
+      await vi.advanceTimersByTimeAsync(CONFIG.search.regexLimitMs - 1);
+      expect([els.count.textContent, workers[0].isEnded]).toEqual(["", false]);
+      await vi.advanceTimersByTimeAsync(2);
+      expect([els.count.textContent, workers[0].isEnded]).toEqual([M.tooSlow, true]);
+      key("ArrowDown");
+      els.replaceAll.click();
+      await vi.advanceTimersByTimeAsync(50);
+      expect([els.count.textContent, workers.length, replaced]).toEqual([M.tooSlow, 1, []]);
+      render(`${DOC}\nMore.\n`);
+      search.refresh();
+      expect(els.count.textContent).toBe(M.stale);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AT-SRCH-26 no worker in this browser: the count says so, and a plain query still works", async () => {
+    render(DOC);
+    over({ task: refusedBackground(), workers: [] });
+    await typeRegex("c.t");
+    expect(els.count.textContent).toBe(M.unavailable);
+    els.replaceAll.click();
+    await frame();
+    expect(replaced).toEqual([]);
+    els.regex.click();
+    type("cat");
+    expect(els.count.textContent).toBe("4");
+  });
+
+  it("AT-SRCH-27 another query, closing the box and a change of the text end the search at work, and its late answer shows nothing", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    type("c.");
+    expect([workers[0].isEnded, els.count.textContent]).toEqual([true, ""]);
+    workers[0].answer();
+    await wait(REGEX_TYPING_PAUSE_MS + 30);
+    expect(els.count.textContent).toBe("");
+    expect(workers).toHaveLength(2);
+    workers[1].send({ kind: "started" });
+    render(`${DOC}\nMore.\n`);
+    search.refresh();
+    expect([workers[1].isEnded, els.count.textContent]).toEqual([true, M.stale]);
+    key("ArrowDown");
+    await frame();
+    workers[2].send({ kind: "started" });
+    search.hide();
+    expect(workers[2].isEnded).toBe(true);
+    workers[2].answer();
+    await frame();
+    expect(marked()).toBeNull();
+  });
+
+  it("AT-SRCH-28 Down pressed while it searches moves as far when the matches come", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    key("ArrowDown");
+    await frame();
+    key("ArrowDown");
+    await frame();
+    expect(workers).toHaveLength(1);
+    await answer();
+    expect(els.count.textContent).toBe(M.count(3, "4"));
+  });
+
+  it("AT-SRCH-29 All: the toast's count is the number replaced; over the time limit nothing is replaced and a toast says so, with the matches still there", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c(a)t");
+    await answer();
+    (els.replaceInput as HTMLInputElement).value = "[$1]";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      els.replaceAll.click();
+      await vi.advanceTimersByTimeAsync(0);
+      workers[1].send({ kind: "started" });
+      await vi.advanceTimersByTimeAsync(CONFIG.search.regexLimitMs + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(replaced).toEqual([]);
+    expect(host.toast.mock.calls).toEqual([[M.replaceStopped]]);
+    expect(els.count.textContent).toBe(M.count(1, "4"));
+    els.replaceAll.click();
+    await frame();
+    workers[2].send({ kind: "started" });
+    await answer();
+    expect(replaced[0].body).toBe(DOC.replace(/c(a)t/gi, "[$1]"));
+    expect(host.toast).toHaveBeenLastCalledWith(M.replaced(4));
+  });
+
+  it("AT-SRCH-30 the text changed, or edit mode ended, while it replaces: nothing is written over it", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    els.replaceAll.click();
+    await frame();
+    workers[1].send({ kind: "started" });
+    render(`${DOC}\nTyped since.\n`); // Why: The code editor tells a change only at the typing pause, so no refresh comes here.
+    await answer();
+    expect([replaced, host.toast.mock.calls, els.count.textContent]).toEqual([[], [], M.stale]);
+    key("ArrowDown");
+    await frame();
+    workers[2].send({ kind: "started" });
+    await answer();
+    els.replaceOne.click();
+    await frame();
+    workers[3].send({ kind: "started" });
+    search.setReplaceEnabled(false);
+    await answer();
+    expect(replaced).toEqual([]);
+  });
+
+  it("AT-SRCH-31 a second press of Replace while the first one works does not cancel it", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    (els.replaceInput as HTMLInputElement).value = "dog";
+    els.replaceOne.click();
+    await frame();
+    els.replaceOne.click();
+    await frame();
+    expect(workers).toHaveLength(2);
+    workers[1].send({ kind: "started" });
+    await answer();
+    workers[2].send({ kind: "started" });
+    await answer();
+    expect(replaced).toHaveLength(1);
+    expect(replaced[0].body).toContain("The dog sat.");
+    expect(els.count.textContent).toBe(M.count(1, "3"));
   });
 });

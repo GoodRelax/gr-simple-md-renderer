@@ -12,6 +12,16 @@ declare module "grsmd-spell-dictionary" {
   export default packed;
 }
 
+// Why: vite.config.js serves these virtual modules (workerSources): the worker's script as text, and highlight.js as text for the dev server only.
+declare module "grsmd-worker-source" {
+  const source: string;
+  export default source;
+}
+declare module "grsmd-hljs-source" {
+  const source: string;
+  export default source;
+}
+
 // Why: main.ts imports KaTeX's style sheet for Vite to inline; TypeScript 7 checks side-effect imports, and the import has no value.
 declare module "katex/dist/katex.min.css";
 

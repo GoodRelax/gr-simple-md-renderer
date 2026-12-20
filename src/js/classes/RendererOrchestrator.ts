@@ -481,6 +481,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   clearDocument() {
+    this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
     this._generation++;
     this._currentModel = null;
     this._renderedModel = null;
@@ -555,6 +556,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   renderAll(): Promise<void> {
+    this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
     this._generation++;
     this._pendingAnchor = null;
     this._forgetHistory();

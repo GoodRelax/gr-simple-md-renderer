@@ -2,9 +2,13 @@ import { EXT_TO_HLJS, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
 import { escapeHtml, formatDateTime, applyTheme, showToast } from "../utils.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import { textChange } from "./CodeEditHistory.ts";
 import type { HLJSApi } from "highlight.js";
 import type { CONFIG } from "../config.ts";
 import type { Library } from "../libraryNames.ts";
+import type BackgroundTask from "./BackgroundTask.ts";
+import type { Outcome } from "./BackgroundTask.ts";
+import type { ColorResult, ColorTask } from "../backgroundTasks.ts";
 
 /**
  * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
@@ -70,6 +74,16 @@ export interface CodeViewMeta {
   updatedAtStr: string;
 }
 
+/** Spec: INV-127. */
+export interface CodeColoringListener {
+  /** Summary: The method shall come when a view shown plain got its colors. */
+  viewRecolored: (metadata: CodeViewMeta) => void;
+  /** Summary: The method shall come when the colors of this whole text, or the word that it gets none, are there for the code editor. */
+  editorColorsChanged: (text: string) => void;
+}
+
+type ColoringJob = { text: string; language: string; isForEditor: boolean };
+
 /**
  * Summary: The class shall own the code body only, because UIController manages the UI chrome (fileInfo, keyHint).
  */
@@ -87,6 +101,13 @@ export default class SourceFileRenderer {
   declare _file: File | null;
   declare _meta: CodeViewMeta | null;
   declare _lastScrollTop: number;
+  declare _background: BackgroundTask | null;
+  declare _listener: CodeColoringListener | null;
+  declare _job: ColoringJob | null;
+  declare _colored: { text: string; language: string; html: string } | null;
+  declare _measured: { text: string; language: string; ms: number } | null;
+  declare _offLanguage: string | null;
+  declare _toldEditingOff: boolean;
 
   /**
    * @param config - global CONFIG object
@@ -95,6 +116,7 @@ export default class SourceFileRenderer {
    * @param fileHandleSupported - a drop gives a file handle (CON-01)
    * @param loadHljs - () => Promise of highlight.js; the code view waits for it
    *   (owner ruling 2026-10-25), at most config.codeView.highlightWaitMs (INV-81 (3))
+   * @param background - colors a long text (INV-127); null: every text is colored here and now
    * @purity non-pure
    */
   constructor(
@@ -103,13 +125,14 @@ export default class SourceFileRenderer {
     hljs: HLJSApi | null,
     fileHandleSupported: boolean = FILE_SYSTEM_HANDLE_SUPPORTED,
     loadHljs: (() => Promise<HLJSApi | null>) | null = null,
+    background: BackgroundTask | null = null,
   ) {
     this._cfg = config;
     this._fileHandleSupported = fileHandleSupported;
     this._previewEl = previewEl;
     this._hljs = hljs;
     this._loadHljs = loadHljs;
-    this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js is awaited.
+    this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js or the colors of a long text are awaited.
     this._missing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
     this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
     this._fileHandle = null;
@@ -117,6 +140,18 @@ export default class SourceFileRenderer {
     this._file = null;
     this._meta = null;
     this._lastScrollTop = 0;
+    this._background = background;
+    this._listener = null;
+    this._job = null; // Summary: The field shall hold the text being colored in the background, or null.
+    this._colored = null; // Summary: The field shall hold the last text colored in the background with its colors.
+    this._measured = null; // Summary: The field shall hold the last text short enough to edit in color whose coloring was measured.
+    this._offLanguage = null; // Summary: The field shall hold the language whose coloring this document was given up in, or null.
+    this._toldEditingOff = false; // Summary: The field shall be true once the toast that colors are off while editing was shown for this document.
+  }
+
+  /** @purity non-pure */
+  setColoringListener(listener: CodeColoringListener) {
+    this._listener = listener;
   }
 
   /**
@@ -134,13 +169,20 @@ export default class SourceFileRenderer {
     text: string | undefined = undefined,
   ): Promise<CodeViewMeta | null> {
     const shownText = text ?? (await file.text());
+    const waitStartedAt = performance.now();
     await this._hljsReady();
     if (!isCurrent()) return null;
     this._fileHandle = fileHandle;
     this._fileName = file.name;
     this._file = file;
     this._lastScrollTop = 0;
-    return this._show(shownText, file, theme);
+    this._forgetColoring();
+    if (this._backgroundLanguage(shownText, file.name) === null) return this._show(shownText, file, theme);
+    this._applyCodeTheme(theme); // Why: A theme pressed during the wait stays, so the theme is not applied again after it.
+    await this._waitForColors(shownText, file.name, waitStartedAt);
+    if (!isCurrent()) return null;
+    // Why: Who started to edit during the wait keeps the editor, and its end draws the view.
+    return this._show(shownText, file, null, !this._isEditorShown());
   }
 
   /**
@@ -200,10 +242,21 @@ export default class SourceFileRenderer {
     const text = await readText(file);
     if (text === null) return null;
     this._lastScrollTop = window.scrollY; // Why: Code edit mode may have ended during readText, so the scroll position is read after it.
+    const waitStartedAt = performance.now();
     await this._hljsReady();
     if (!isCurrent()) return null;
+    this._forgetColoring();
+    let newTheme: 'light' | 'dark' | null = theme;
+    if (this._backgroundLanguage(text, file.name) !== null) {
+      this._applyCodeTheme(theme);
+      newTheme = null;
+      await this._waitForColors(text, file.name, waitStartedAt);
+      // Why: Who started to edit during the wait would lose what was typed, so this reload stops.
+      if (!isCurrent() || this._isEditorShown()) return null;
+      if (this._previewEl.querySelector("#codeViewBody")) this._lastScrollTop = window.scrollY;
+    }
     this._file = file;
-    const metadata = this._show(text, file, theme);
+    const metadata = this._show(text, file, newTheme);
     window.scrollTo(0, this._lastScrollTop);
     return metadata;
   }
@@ -217,6 +270,11 @@ export default class SourceFileRenderer {
     // Why: While the editor takes the view's place nothing is colored here, because the view is drawn again, colored, when edit mode ends.
     if (!this._shown || !this._hljs || !this._previewEl.querySelector("#codeViewBody")) return null;
     const { text, file } = this._shown;
+    const language = this._backgroundLanguage(text, file.name);
+    if (language !== null && this._backgroundColors(text, language) === null) {
+      this._startColoring(text, language);
+      return null;
+    }
     const scrollTop = window.scrollY;
     const metadata = this._show(text, file, null);
     window.scrollTo(0, scrollTop);
@@ -234,18 +292,58 @@ export default class SourceFileRenderer {
   }
 
   /**
-   * Spec: INV-86.
-   * Summary: The method shall return null when highlight.js is not there (yet) or has no such language.
+   * Spec: INV-86, INV-127 (4).
+   * Summary: The method shall return null when highlight.js is not there (yet), has no such language, or colors this long text in the background first (editorColorsChanged follows).
+   * Why: A long text known to be fast, with a short change since, is colored here and now, so the colors do not go away at a typing pause.
    * @param language - a highlight.js language id
-   * @purity semi-pure-immutable
+   * @purity non-pure
    */
   highlightText(text: string, language: string | null): string | null {
     if (!language || !this._hljs?.getLanguage(language)) return null;
-    try {
-      return this._hljs.highlight(text, { language }).value;
-    } catch (_) {
-      return null;
+    if (!this._isForBackground(text, language)) return this._highlightNow(text, language);
+    if (this.isColoringOff(text, language)) return null;
+    const ready = this._backgroundColors(text, language);
+    if (ready !== null) return ready;
+    if (this._isKnownFast(text, language)) {
+      const startedAt = performance.now();
+      const html = this._highlightNow(text, language);
+      this._measured = { text, language, ms: performance.now() - startedAt };
+      if (html !== null) this._colored = { text, language, html };
+      if (this._isSlowToEdit(language)) this._tellEditingOff();
+      return html;
     }
+    this._startColoring(text, language, true);
+    return null;
+  }
+
+  /**
+   * Spec: INV-127 (4).
+   * Summary: The method shall tell the code editor to show its text plain, because the coloring of the document was given up or takes longer than a typing pause allows.
+   * Why: The answer is about coloring this whole text at once; a short text, or a part given to highlightText, is colored all the same.
+   * @purity semi-pure-mutable
+   */
+  isColoringOff(text: string, language: string | null): boolean {
+    if (language === null || !this._isForBackground(text, language)) return false;
+    return this._offLanguage === language || this._isSlowToEdit(language);
+  }
+
+  /**
+   * Spec: INV-127 (3)(4).
+   * Summary: When code edit mode starts, the method shall stop the coloring that only the view asked for, and tell when the editor shows no colors although the view did.
+   * @purity non-pure
+   */
+  editingStarted() {
+    if (this._job && !this._job.isForEditor) this.stopColoring();
+    if (this._file && this._isSlowToEdit(languageOfFileName(this._fileName))) this._tellEditingOff();
+  }
+
+  /**
+   * Spec: INV-127 (3).
+   * @purity non-pure
+   */
+  stopColoring() {
+    this._job = null;
+    this._background?.cancel();
   }
 
   /**
@@ -260,6 +358,7 @@ export default class SourceFileRenderer {
    * @purity non-pure
    */
   destroy() {
+    this._forgetColoring();
     releaseCodeView(this._previewEl);
     this._previewEl.innerHTML = "";
     this._fileHandle = null;
@@ -279,17 +378,20 @@ export default class SourceFileRenderer {
 
   /**
    * Summary: When theme is null (recolor), the method shall keep the theme.
+   * @param isDrawn - false: the screen stays, and only the metadata follows the file
    * @purity non-pure
    */
-  _show(text: string, file: File, theme: 'light' | 'dark' | null): CodeViewMeta {
+  _show(text: string, file: File, theme: 'light' | 'dark' | null, isDrawn = true): CodeViewMeta {
     const { html, lineCount, language } = this._buildCodeBody(text, file);
-    releaseCodeView(this._previewEl);
-    this._previewEl.innerHTML = html;
-    this._markHiddenChars(text);
+    if (isDrawn) {
+      releaseCodeView(this._previewEl);
+      this._previewEl.innerHTML = html;
+      this._markHiddenChars(text);
+      const plain = !this._hljs && this._loadHljs !== null;
+      this._shown = plain || this._awaitColors(text, file.name) ? { text, file } : null;
+      if (plain) this._missing = true;
+    }
     if (theme) this._applyCodeTheme(theme);
-    const plain = !this._hljs && this._loadHljs !== null;
-    this._shown = plain ? { text, file } : null;
-    if (plain) this._missing = true;
     this._meta = {
       fileName: file.name,
       fileSize: file.size,
@@ -343,17 +445,10 @@ export default class SourceFileRenderer {
     // Why: Unknown extensions and languages missing from the bundle are shown as
     // plaintext, because highlightAuto is slow on large files and guesses unreliably.
     let lang = mapped && this._hljs?.getLanguage(mapped) ? mapped : null;
-    let highlighted;
-    try {
-      highlighted = lang
-        ? (this._hljs as HLJSApi).highlight(text, { language: lang }).value
-        : escapeHtml(text);
-    } catch (_) {
-      lang = null;
-      highlighted = escapeHtml(text);
-    }
+    const highlighted = lang && (this._isForBackground(text, lang) ? this._backgroundColors(text, lang) : this._highlightNow(text, lang));
+    if (highlighted === null) lang = null;
 
-    const lines = this._splitHighlightedLines(highlighted);
+    const lines = this._splitHighlightedLines(highlighted ?? escapeHtml(text));
 
     const lineHtml = lines
       .map((line) => `<span class="code-line">${line}</span>`)
@@ -366,6 +461,159 @@ export default class SourceFileRenderer {
       lineCount,
       language: lang || "plaintext",
     };
+  }
+
+  /**
+   * @purity semi-pure-immutable
+   * @returns null when highlight.js threw
+   */
+  _highlightNow(text: string, language: string): string | null {
+    try {
+      return (this._hljs as HLJSApi).highlight(text, { language }).value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Section: the colors of a long text (INV-127)
+
+  /**
+   * Why: Plain text (a .txt file) has no colors to wait for, and no worker can be missing for it.
+   * @purity semi-pure-immutable
+   */
+  _isForBackground(text: string, language: string): boolean {
+    return this._background !== null && language !== "plaintext" && text.length > this._cfg.codeView.backgroundColorChars;
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the language to color the text in, in the background, or null when it is colored here and now or stays plain
+   */
+  _backgroundLanguage(text: string, fileName: string): string | null {
+    const language = languageOfFileName(fileName);
+    return language && this._isForBackground(text, language) && this._hljs?.getLanguage(language) ? language : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _backgroundColors(text: string, language: string): string | null {
+    return this._colored?.language === language && this._colored.text === text ? this._colored.html : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _isSlowToEdit(language: string | null): boolean {
+    return this._measured?.language === language && this._measured !== null && this._measured.ms > this._cfg.codeView.editingColorMaxMs;
+  }
+
+  /**
+   * Why: A large paste can be of any content, so it is measured in the background first.
+   * @purity semi-pure-mutable
+   */
+  _isKnownFast(text: string, language: string): boolean {
+    if (this._measured?.language !== language || this._isSlowToEdit(language)) return false;
+    return textChange(this._measured.text, text).inserted.length <= this._cfg.codeView.backgroundColorChars;
+  }
+
+  /** @purity semi-pure-immutable */
+  _isEditorShown(): boolean {
+    return this._previewEl.querySelector("#codeEditBody") !== null;
+  }
+
+  /**
+   * Summary: For another document or a Reload, the method shall stop the coloring and drop all that is known about the colors of the one before.
+   * @purity non-pure
+   */
+  _forgetColoring() {
+    this.stopColoring();
+    this._shown = null;
+    this._colored = null;
+    this._measured = null;
+    this._offLanguage = null;
+    this._toldEditingOff = false;
+  }
+
+  /**
+   * Spec: INV-81 (3), INV-127 (1).
+   * Summary: The method shall wait for the colors of a long text at most config.codeView.colorWaitMs, and no longer than what the wait for highlight.js left of config.codeView.highlightWaitMs.
+   * Why: The owner ruled 3 s as the longest time without the text, so the two waits share it; the coloring goes on after the wait.
+   * @param waitStartedAt - performance.now() when the wait for highlight.js began
+   * @purity non-pure
+   */
+  async _waitForColors(text: string, fileName: string, waitStartedAt: number) {
+    const { colorWaitMs, highlightWaitMs } = this._cfg.codeView;
+    const waitMs = Math.max(0, Math.min(colorWaitMs, highlightWaitMs - (performance.now() - waitStartedAt)));
+    let timer = 0;
+    /** @purity non-pure */
+    const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)));
+    await Promise.race([this._startColoring(text, this._backgroundLanguage(text, fileName) as string), limit]);
+    clearTimeout(timer);
+  }
+
+  /**
+   * Summary: The method shall return whether the text just shown still gets its colors, and color it in the background when no one does yet.
+   * @purity non-pure
+   */
+  _awaitColors(text: string, fileName: string): boolean {
+    if (this._background === null) return false;
+    const language = this._backgroundLanguage(text, fileName);
+    if (language === null || this._backgroundColors(text, language) !== null || this._offLanguage === language) {
+      this.stopColoring();
+      if (text.length > this._cfg.codeEdit.highlightMaxChars) this._colored = null; // Why: Only a text short enough to edit in color is asked for again; the colors of a long one take many times its size.
+      return false;
+    }
+    void this._startColoring(text, language);
+    return true;
+  }
+
+  /**
+   * Summary: The method shall share the coloring that already runs for the same text.
+   * @purity non-pure
+   * @param isForEditor - the editor waits for it, else the view
+   */
+  _startColoring(text: string, language: string, isForEditor = false): Promise<void> {
+    if (this._job?.text === text && this._job.language === language) {
+      this._job.isForEditor = isForEditor;
+      return Promise.resolve();
+    }
+    const job: ColoringJob = { text, language, isForEditor };
+    this._job = job;
+    const task: ColorTask = { kind: "color", text, language };
+    /** @purity non-pure */
+    return (this._background as BackgroundTask).run(task, this._cfg.codeView.colorLimitMs).then((outcome) => {
+      if (this._job !== job) return; // Why: The document, its text or the view changed, so these colors are stale.
+      this._job = null;
+      this._coloringEnded(job, outcome);
+    });
+  }
+
+  /** @purity non-pure */
+  _coloringEnded({ text, language, isForEditor }: ColoringJob, outcome: Outcome<ColorResult>) {
+    if (outcome.kind === "done") {
+      this._colored = { text, language, html: outcome.value.html };
+      if (text.length <= this._cfg.codeEdit.highlightMaxChars) this._measured = { text, language, ms: outcome.value.ms };
+    } else {
+      this._offLanguage = language;
+      this._toast(outcome.kind === "unavailable" ? this._cfg.codeView.colorUnavailableMsg : this._cfg.codeView.colorTooSlowMsg);
+    }
+    if (isForEditor) {
+      if (this._isSlowToEdit(language)) this._tellEditingOff();
+      this._listener?.editorColorsChanged(text);
+    } else if (this._shown?.text === text) {
+      const metadata = outcome.kind === "done" ? this.recolor() : null;
+      if (metadata) this._listener?.viewRecolored(metadata);
+      else this._shown = null;
+    }
+  }
+
+  /** @purity non-pure */
+  _tellEditingOff() {
+    if (this._toldEditingOff || this._offLanguage !== null) return;
+    this._toldEditingOff = true;
+    this._toast(this._cfg.codeView.editingColorsOffMsg);
+  }
+
+  /** @purity non-pure */
+  _toast(message: string) {
+    showToast(message, this._cfg.codeView.toastDurationMs);
   }
 
   /** @purity pure */

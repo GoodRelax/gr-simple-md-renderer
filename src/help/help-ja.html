@@ -119,12 +119,12 @@
               <li>
                 コードビュー: <code>[Edit]</code> / <code>E</code> でファイル全体を編集します。<code>Tab</code> / <code>Shift+Tab</code> で字下げ、
                 <code>Enter</code> は字下げを引き継ぎ、<code>Esc</code> で入力欄から抜けます。Save は文字コード・BOM・改行を保ち（UTF-8 でなければ保存の文字コードを聞き、書けない字があれば UTF-8 で保存するか聞きます）、Save as では拡張子を変えられます
-                （<code>.md</code> の名前は UTF-8 で保存し、Markdown で開き直します）。UTF-8 でないファイルや改行が混ざったファイルは、開くときに読み方を聞きます。200 KB 以上のファイルは、表示や編集に時間がかかります（編集を始めるときにトーストで知らせます）。とても長い行があるファイルでは、字をカーソルの所に保つために、編集の間だけ色を出さないことがあります（主に Safari。トーストで知らせます）。
+                （<code>.md</code> の名前は UTF-8 で保存し、Markdown で開き直します）。UTF-8 でないファイルや改行が混ざったファイルは、開くときに読み方を聞きます。200 KB 以上のファイルは、表示や編集に時間がかかります（編集を始めるときにトーストで知らせます）。色付けに 10 秒を超えるファイルは、色なしで出します（トーストで知らせます）。とても長い行があるファイルでは、字をカーソルの所に保つために、編集の間だけ色を出さないことがあります（主に Safari。トーストで知らせます）。
                 JSON: <code>Ctrl+&larr;</code> / <code>Ctrl+&rarr;</code>（Mac は <code>Option</code>。入力欄の中では <code>Ctrl+Shift+[</code> / <code>]</code>、Mac は
                 <code>Cmd+Option+[</code> / <code>]</code>）か <code>[Commands]</code> / <code>P</code> で、1 段ずつ 1 行にまとめる / 開く
               </li>
               <li>
-                <code>[Find]</code> / <code>F</code> : Markdown の原文（コードビューではファイル）から文字を探します。<code>Aa</code> で大文字と小文字を区別し、<code>.*</code> で正規表現にします。検索欄の <code>&darr;</code> / <code>&uarr;</code> で次 / 前へ移ります。編集モードでは <code>Ctrl+F</code>（Mac は <code>Cmd+F</code>）でも開け、<code>Replace</code> / <code>All</code> で置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。検索欄の <code>Esc</code> で閉じます。時間のかかる正規表現（長い行に当てる、繰り返しの入れ子など）では、ページが固まることがあります。正規表現で置き換える前に保存してください。
+                <code>[Find]</code> / <code>F</code> : Markdown の原文（コードビューではファイル）から文字を探します。<code>Aa</code> で大文字と小文字を区別し、<code>.*</code> で正規表現にします。検索欄の <code>&darr;</code> / <code>&uarr;</code> で次 / 前へ移ります。編集モードでは <code>Ctrl+F</code>（Mac は <code>Cmd+F</code>）でも開け、<code>Replace</code> / <code>All</code> で置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。検索欄の <code>Esc</code> で閉じます。2 秒で終わらない正規表現（長い行に当てる、繰り返しの入れ子など）は止め、そのことを検索の箱に出します。
               </li>
               <li>
                 <code>[Spelling]</code> : つづりの怪しい英語の語の一覧を、検索の下に出す・消す（同じ語は 1 行）。行を押すと、その語の所へ行き（もう一度押すと次の所）、候補を 5 つまで出します。編集モードでは、候補を押すと、その所の語を置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。<code>Ignore</code> を押すと、その語をタブを閉じるまで出しません（何も保存しません）。コード・HTML・URL・画像・数式・3 字以下の語・大文字だけの語（<code>HTML</code>）・<code>fooBar</code> の形の名前は調べません。日本語も調べません。正しい名前や専門の語も出ることがあります。そのときは <code>Ignore</code> を押します。辞書（米と英のつづり。SCOWL を元にした物）は GRSMD の中にあり、文はどこにも送りません。

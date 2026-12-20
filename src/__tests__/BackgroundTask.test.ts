@@ -1,0 +1,201 @@
+// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import hljs from "highlight.js/lib/common";
+import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
+import { runTask } from "../js/backgroundTasks.ts";
+import { startScriptWorker } from "../js/scriptWorker.ts";
+import { CONFIG } from "../js/config.ts";
+import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
+import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
+import type { FakeWorker } from "./helpers/fakeWorker.ts";
+import type { FindTask } from "../js/backgroundTasks.ts";
+import type { Outcome } from "../js/classes/BackgroundTask.ts";
+import type { Transition } from "../js/stateTable.ts";
+
+const LIMIT_MS = 2000;
+const TASK: FindTask = { kind: "find", text: "a cat", source: "c.t", flags: "gm", limit: 10 };
+
+// Why: The table is written out here once more, so a change of the code's table alone fails.
+const STOP = "stopWorker";
+const REPLACED: [string, string[]] = ["starting", [STOP, "answerCanceled", "startWorker"]];
+const TABLE: Record<string, ([to: string, actions: string[]] | null)[]> = {
+  taskRequested: [["starting", ["startWorker"]], REPLACED, REPLACED],
+  workerStarted: [null, ["running", ["sendTask"]], null],
+  taskAnswered: [null, null, ["idle", [STOP, "answerDone"]]],
+  taskFailed: [null, null, ["idle", [STOP, "answerFailed"]]],
+  workerFailed: [null, ["idle", [STOP, "answerUnavailable"]], ["idle", [STOP, "answerFailed"]]],
+  limitPassed: [null, ["idle", [STOP, "answerUnavailable"]], ["idle", [STOP, "answerTooSlow"]]],
+  taskCanceled: [null, ["idle", [STOP, "answerCanceled"]], ["idle", [STOP, "answerCanceled"]]],
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** Summary: The function shall return a background task in a state, with the worker and the outcomes of its first task. */
+function inState(state: string) {
+  const { task, workers } = fakeBackground("waits");
+  const outcomes: Outcome<unknown>[] = [];
+  if (state !== "idle") void task.run(TASK, LIMIT_MS).then((o) => outcomes.push(o));
+  if (state === "running") workers[0].send({ kind: "started" });
+  expect(task._currentBackgroundTaskState).toBe(state);
+  return { task, workers, outcomes };
+}
+
+describe("BackgroundTask (11-j)", () => {
+  it("AT-BGT-01 the table of the code is the one of the spec, and every cell moves and acts as it says", async () => {
+    expect(BACKGROUND_TASK_STATES).toEqual(["idle", "starting", "running"]);
+    expect(Object.keys(backgroundTaskStateMachine)).toEqual(Object.keys(TABLE));
+    let cells = 0;
+    for (const [event, row] of Object.entries(TABLE)) {
+      for (const [i, expected] of row.entries()) {
+        const state = BACKGROUND_TASK_STATES[i];
+        const cell = backgroundTaskStateMachine[event][state] as Transition | null;
+        expect(cell && [cell.to, [...cell.actions]], `${event} in ${state}`).toEqual(expected);
+        const { task, workers } = inState(state);
+        const actions: string[] = [];
+        const original = task._runAction.bind(task);
+        vi.spyOn(task, "_runAction").mockImplementation((action, input) => {
+          actions.push(action);
+          original(action, input);
+        });
+        const request = { task: TASK, limitMs: LIMIT_MS, settle: vi.fn() };
+        task._dispatch(event, event === "taskRequested" ? { request } : {});
+        expect(actions, `${event} in ${state}`).toEqual(expected?.[1] ?? []);
+        expect(task._currentBackgroundTaskState).toBe(expected?.[0] ?? state);
+        expect(task.isBusy()).toBe((expected?.[0] ?? state) !== "idle");
+        expect(workers.filter((w) => !w.isEnded)).toHaveLength(task.isBusy() ? 1 : 0); // Why: A worker never outlives its task.
+        task.cancel();
+        cells++;
+      }
+    }
+    expect(cells).toBe(21);
+  });
+
+  it("AT-BGT-02 the diagram of the spec has the transitions of the table", () => {
+    expect(diagramTransitions("11-j").filter((t) => !t.startsWith("[*]")).sort()).toEqual(tableTransitions(backgroundTaskStateMachine).sort());
+  });
+
+  it("AT-BGT-03 a task done: the whole result, the worker ended and its blob URL released", async () => {
+    const { task, workers } = fakeBackground();
+    await expect(task.run(TASK, LIMIT_MS)).resolves.toEqual({ kind: "done", value: [{ index: 2, 0: "cat" }] });
+    expect(workers[0]).toMatchObject({ isEnded: true, released: 1 });
+    expect(task.isBusy()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("AT-BGT-04 the time limit counts from the start of the work: tooSlow, the worker ended; a late answer changes nothing", async () => {
+    const { task, workers, outcomes } = inState("starting");
+    await vi.advanceTimersByTimeAsync(LIMIT_MS + 500); // Why: The start of the worker is not the task's time.
+    expect(outcomes).toEqual([]);
+    workers[0].send({ kind: "started" });
+    await vi.advanceTimersByTimeAsync(LIMIT_MS - 1);
+    expect(outcomes).toEqual([]);
+    expect(workers[0].isEnded).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(outcomes).toEqual([{ kind: "tooSlow" }]);
+    expect(workers[0]).toMatchObject({ isEnded: true, released: 1 });
+    workers[0].answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcomes).toHaveLength(1);
+    expect(task.isBusy()).toBe(false);
+  });
+
+  it("AT-BGT-05 no worker: a throw, an error before the start and a silent one all end as unavailable; the error is kept from the console", async () => {
+    await expect(refusedBackground().run(TASK, LIMIT_MS)).resolves.toEqual({ kind: "unavailable" });
+    const failing = inState("starting");
+    expect(failing.workers[0].fail()).toHaveBeenCalledTimes(1);
+    const silent = inState("starting");
+    await vi.advanceTimersByTimeAsync(CONFIG.background.startLimitMs + 1);
+    expect([failing.outcomes, silent.outcomes]).toEqual([[{ kind: "unavailable" }], [{ kind: "unavailable" }]]);
+    expect(silent.workers[0].isEnded).toBe(true);
+  });
+
+  it("AT-BGT-06 work that throws ends as failed, and so does a worker that dies at work", async () => {
+    const { task } = fakeBackground("answers", null);
+    await expect(task.run({ kind: "color", text: "x", language: "js" }, LIMIT_MS)).resolves.toEqual({ kind: "failed" });
+    const { workers, outcomes } = inState("running");
+    workers[0].fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcomes).toEqual([{ kind: "failed" }]);
+  });
+
+  it("AT-BGT-07 another task or cancel stops the one at work, and a message of the old worker does not answer for the new one", async () => {
+    const { task, workers, outcomes } = inState("running");
+    const second = task.run({ ...TASK, text: "two cats" }, LIMIT_MS);
+    expect(workers.map((w: FakeWorker) => w.isEnded)).toEqual([true, false]);
+    workers[1].send({ kind: "started" });
+    workers[0].answer();
+    expect(task.isBusy()).toBe(true);
+    workers[1].answer();
+    await expect(second).resolves.toEqual({ kind: "done", value: [{ index: 4, 0: "cat" }] });
+    expect(outcomes).toEqual([{ kind: "canceled" }]);
+    const third = task.run(TASK, LIMIT_MS);
+    task.cancel();
+    await expect(third).resolves.toEqual({ kind: "canceled" });
+    expect(workers[2].isEnded).toBe(true);
+  });
+
+  it("AT-BGT-08 the work: the same colors as highlight.js in the page, the same matches and replacements as textSearch", () => {
+    const code = "const a = /x/; // note\n";
+    expect(runTask({ kind: "color", text: code, language: "javascript" }, hljs)).toMatchObject({ html: hljs.highlight(code, { language: "javascript" }).value });
+    expect(runTask({ kind: "find", text: "a\nb\nc", source: "^", flags: "gm", limit: 2 }, null)).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
+    const replace = { kind: "replace", text: "cat cot", source: "c(.)t", flags: "gim", template: "[$1]" } as const;
+    expect(runTask({ ...replace, index: null }, null)).toEqual({ text: "[a] [o]", count: 2 });
+    expect(runTask({ ...replace, index: 4 }, null)).toEqual({ text: "cat [o]", count: 1 });
+  });
+
+  it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a quick no match, and another engine, do not", () => {
+    const webKit = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15";
+    const chrome = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36";
+    const find = { kind: "find", text: "xa", source: "z", flags: "gm", limit: 5 } as const;
+    let stepMs = 0;
+    let now = 0;
+    vi.stubGlobal("performance", { now: () => (now += stepMs) });
+    const run = (userAgent: string, ms: number, task: Parameters<typeof runTask>[0]) => {
+      vi.stubGlobal("navigator", { userAgent });
+      stepMs = ms;
+      return () => runTask(task, null);
+    };
+    expect(run(webKit, 700, find)).toThrow("gave up");
+    expect(run(webKit, 700, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", index: null })).toThrow("gave up");
+    expect(run(webKit, 20, find)()).toEqual([]);
+    expect(run(chrome, 700, find)()).toEqual([]);
+  });
+
+  it("AT-BGT-11 (INV-127 (2)) highlight.js that caught an error of the engine and returned plain text: the task throws, so the user is told", () => {
+    const stopped = { highlight: () => ({ value: "x", errorRaised: new Error("too much recursion") }) } as unknown as typeof hljs;
+    expect(() => runTask({ kind: "color", text: "x", language: "csharp" }, stopped)).toThrow("gave up");
+  });
+
+  it("AT-BGT-09 the worker comes from one blob of the checked scripts in their order, and the URL is released when the browser refuses it", async () => {
+    const made: Blob[] = [];
+    const revoked: string[] = [];
+    vi.stubGlobal("URL", { createObjectURL: (b: Blob) => `blob:${made.push(b)}`, revokeObjectURL: (u: string) => void revoked.push(u) });
+    const started = vi.fn();
+    vi.stubGlobal("Worker", class {
+      constructor(url: string) {
+        started(url);
+      }
+    });
+    const { release } = startScriptWorker(["first()", "second() // end"]);
+    expect(started).toHaveBeenCalledWith("blob:1");
+    expect(made[0].type).toBe("text/javascript");
+    expect(made[0].size).toBe("first()\n;\nsecond() // end".length);
+    expect(revoked).toEqual([]);
+    release();
+    expect(revoked).toEqual(["blob:1"]);
+    vi.stubGlobal("Worker", class {
+      constructor() {
+        throw new Error("refused");
+      }
+    });
+    expect(() => startScriptWorker(["x"])).toThrow("refused");
+    expect(revoked).toEqual(["blob:1", "blob:2"]);
+  });
+});
