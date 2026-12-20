@@ -414,6 +414,38 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(restore).toHaveBeenCalledWith(wanted);
   });
 
+  it("AT-BEC-TS-24 a second Enter, whose caret goes to its line only after the browser's input event: the view follows the caret's last place", async () => {
+    linesHigh();
+    s = await setupEdit("# Title\n\nHello  \nworld.\n");
+    const { ta } = open(isType("paragraph"));
+    // Summary: The stand-in shall insert as the browser does: the caret after the inserted text, then one input event.
+    const insertText = vi.fn((_command: string, _ui?: boolean, text?: string) => {
+      typeAtCaret(ta, text as string);
+      return true;
+    });
+    document.execCommand = insertText as unknown as typeof document.execCommand;
+    vi.spyOn(BlockCaretMap, "caretLineTopIn").mockImplementation((editor, offset) => (editor.value.slice(0, offset).split("\n").length - 1) * 20);
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
+    ta.getBoundingClientRect = () => ({ top: 540, bottom: 540 + parseFloat(ta.style.height) }) as DOMRect;
+    vi.spyOn(s.scrollMemento, "save").mockReturnValue(120);
+    s.preview.dispatchEvent(new Event("scroll"));
+    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(0);
+    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(590);
+    const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
+    ta.setSelectionRange("Hello  \n".length, "Hello  \n".length);
+    try {
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    } finally {
+      delete (document as Partial<Document>).execCommand;
+    }
+    expect(insertText).toHaveBeenCalledTimes(1);
+    expect(ta.value).toBe("Hello\n\nworld.");
+    expect(ta.selectionEnd).toBe("Hello\n\n".length);
+    // Why: The caret's last line ends at 540 + 40 + 20 = 600, 10 below 590; its line at the input event ended at 580, in view.
+    expect(restore.mock.calls).toEqual([[130]]);
+  });
+
   it("AT-BEC-TS-22 a deletion: the view is read again with the new height, as growing again can move it (Chromium's scroll anchoring); the caret's line is in view where it was: it goes back there", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));

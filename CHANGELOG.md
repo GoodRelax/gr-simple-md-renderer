@@ -155,6 +155,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   enough to show it.
   Known limit: in a very long text block (over 20,000 characters before
   the cursor) the cursor can still end up below the screen.
+- On touch screens, a tap on a table's "Markdown" tab, or on another block
+  while you edit one, opened the editor but your typing did not go into it
+  until you tapped again. It now does at once.
 - A click on a relative link in your document (such as `[notes](b.md)`) no
   longer takes you to a "not found" page and closes your document. GRSMD
   stays on the page and says why it can't open the link. A link with an

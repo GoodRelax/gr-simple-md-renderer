@@ -172,6 +172,8 @@ test.describe("touch", () => {
     const para = page.locator("#preview > .md-block", { hasText: "Para one." }).first();
     const p = await para.boundingBox();
     const at = { x: p.x + 10, y: p.y + p.height / 2 };
+    const p2 = await page.locator("#preview > .md-block", { hasText: "Para two." }).first().boundingBox();
+    const elsewhere = { x: p2.x + 10, y: p2.y + p2.height / 2 };
     // AQ3: a touch double tap on the preview starts no editing
     await page.touchscreen.tap(at.x, at.y);
     await page.touchscreen.tap(at.x, at.y);
@@ -201,12 +203,13 @@ test.describe("touch", () => {
     await page.waitForTimeout(LONG_PRESS_MS + 100);
     await expectMinimized(page, true);
     // grip, preview, grip: the press on the preview breaks the pair (coordinator's ruling Q1)
+    // Why: The press is on another paragraph, not at the open editor's caret: there Firefox shows its own handle to drag the caret, and a tap on that handle sends the page no event at all.
     await page.touchscreen.tap(c.x, c.y);
-    await page.touchscreen.tap(at.x, at.y);
+    await page.touchscreen.tap(elsewhere.x, elsewhere.y);
     await page.touchscreen.tap(c.x, c.y);
     await page.clock.runFor(LONG_PRESS_MS + 100);
     await page.waitForTimeout(LONG_PRESS_MS + 100);
     await expectMinimized(page, true);
-    await expect(blockEditor(page)).toHaveCount(1);
+    await expect(blockEditor(page)).toHaveValue("Para two."); // Why: The middle tap did reach the page.
   });
 });

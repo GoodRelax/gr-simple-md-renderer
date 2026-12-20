@@ -60,7 +60,10 @@ The timed unit tests (vitest) run alone, one file after the other, with `npm run
   Firefox 153, 2026-12-20): `fireClipboardEvent` (a paste or copy event a script makes has an
   empty `clipboardData` there), `touchDevice` (its phone emulation does not lay the page out
   980 px wide) and `pressOnTouchDevice` (a click in that emulation sends no pointer events).
-  Use them for a new paste, copy or phone test.
+  Use them for a new paste, copy or phone test. `tapOn` makes a real tap in every browser: the
+  browser itself sends the mouse events and the click after it, which `click()` does not show.
+  After a tap in a text field, Firefox shows its own handle at the caret, and a tap on that
+  handle sends the page no event: tap somewhere else.
 - `pausedServer.js`: a small server on `127.0.0.1` (a free port) for `fastStartup.e2e.js`. It
   sends the built file up to a given point (before the core, or before the first library's
   data) and holds the rest until the test resumes it, so a test sees the page while the file

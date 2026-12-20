@@ -815,6 +815,67 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
   });
 });
 
+describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)", () => {
+  /** Summary: The function shall send a mousedown to a node and return whether its default, the move of the focus, was stopped. */
+  const isStopped = (node: EventTarget) => {
+    const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    node.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const paraOf = (start: string) => s.block(isPara(start)).el.firstElementChild as HTMLElement;
+
+  it.each(["touch", "pen"])("a %s tap opened a block and the mousedown lands beside its editor: stopped, once", async (pointerType) => {
+    s = await setupEdit(DOC);
+    tap(paraOf("Hello"), { pointerType });
+    expect(s.editor()).not.toBeNull();
+    expect(isStopped(s.preview)).toBe(true);
+    expect(isStopped(s.preview)).toBe(false);
+  });
+
+  it("a tap on another block while one is edited: stopped too", async () => {
+    s = await setupEdit(DOC);
+    tap(paraOf("Hello"), { pointerType: "touch" });
+    tap(paraOf("Third"), { pointerType: "touch" });
+    expect(s.editor().value).toBe("Third para.");
+    expect(isStopped(s.preview)).toBe(true);
+  });
+
+  it("the mousedown lands in the editor or on the palette: left alone, and it ends the watch", async () => {
+    s = await setupEdit(DOC);
+    tap(paraOf("Hello"), { pointerType: "touch" });
+    expect(isStopped(s.editor())).toBe(false);
+    expect(isStopped(s.preview)).toBe(false);
+    tap(paraOf("Third"), { pointerType: "touch" });
+    expect(isStopped(s.host.palette.querySelector("button") as HTMLElement)).toBe(false);
+  });
+
+  it("a mouse click that opens a block, and a later press of any kind, are left alone", async () => {
+    s = await setupEdit(DOC);
+    tap(paraOf("Hello"));
+    expect(s.editor()).not.toBeNull();
+    expect(isStopped(s.preview)).toBe(false);
+    tap(paraOf("Third"), { pointerType: "touch" });
+    pointer(s.preview, "pointerdown", { pointerType: "mouse", button: 2 });
+    expect(isStopped(s.preview)).toBe(false);
+  });
+
+  it("a finger that moved (a scroll) or a tap that opens nothing is left alone", async () => {
+    s = await setupEdit(DOC);
+    tap(paraOf("Hello"), { pointerType: "touch", dy: 40 });
+    expect(s.editor()).toBeNull();
+    expect(isStopped(s.preview)).toBe(false);
+    tap(s.preview, { pointerType: "touch" });
+    expect(s.editor()).toBeNull();
+    expect(isStopped(s.preview)).toBe(false);
+  });
+
+  it("outside the edit mode nothing listens", async () => {
+    s = await setupEdit(DOC, { editMode: false });
+    tap(paraOf("Hello"), { pointerType: "touch" });
+    expect(isStopped(s.preview)).toBe(false);
+  });
+});
+
 describe("AT-BEC-36 CON-17: the block editor turns the browser spell checker off", () => {
   it.each([
     ["a paragraph", isPara("Hello")],

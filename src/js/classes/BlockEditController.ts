@@ -407,6 +407,8 @@ export default class BlockEditController {
   declare _onPointerDown: (e: PointerEvent) => void;
   declare _onPointerUp: (e: PointerEvent) => void;
   declare _onPointerCancel: () => void;
+  declare _onMouseDown: (e: MouseEvent) => void;
+  declare _hasTapOpened: boolean;
   declare _onKeyDown: (e: KeyboardEvent) => void;
   declare _onInput: () => void;
   declare _onPaste: (e: ClipboardEvent) => void;
@@ -459,6 +461,8 @@ export default class BlockEditController {
     /** @purity non-pure */
     this._onPointerUp = (e: PointerEvent) => this._handlePointerUp(e);
     this._onPointerCancel = () => this._forgetPress();
+    this._onMouseDown = (e: MouseEvent) => this._handleMouseDown(e);
+    this._hasTapOpened = false; // Spec: INV-131.
     /** @purity non-pure */
     this._onKeyDown = (e: KeyboardEvent) => this._handleKeyDown(e);
     this._onInput = () => this._handleInput();
@@ -1146,13 +1150,16 @@ export default class BlockEditController {
       document.addEventListener("pointerdown", this._onPointerDown, true);
       document.addEventListener("pointerup", this._onPointerUp, true);
       document.addEventListener("pointercancel", this._onPointerCancel, true);
+      document.addEventListener("mousedown", this._onMouseDown, true);
     } else if (!wasBrowsing && next === BROWSING) {
       this._gaps.disable();
       this._ranges.disable();
       document.removeEventListener("pointerdown", this._onPointerDown, true);
       document.removeEventListener("pointerup", this._onPointerUp, true);
       document.removeEventListener("pointercancel", this._onPointerCancel, true);
+      document.removeEventListener("mousedown", this._onMouseDown, true);
       this._press = null;
+      this._hasTapOpened = false;
     }
     // Spec: INV-74.
     // Why: A block range exists only in editModeIdle, so an editor or a cell takes it away.
@@ -1525,6 +1532,7 @@ export default class BlockEditController {
 
   /** @purity non-pure */
   _handlePointerDown(e: PointerEvent) {
+    this._hasTapOpened = false;
     const node = e.target as Node | null;
     const onGapLine = this._gaps.isLineNode(node);
     if (!onGapLine) this._gaps.hide(); // Why: A touch shows the line until the next press, so this press hides it.
@@ -1574,13 +1582,25 @@ export default class BlockEditController {
       if (gap) this._gaps.show(gap);
       return;
     }
-    if (isEditing && press.outside && press.pointerType !== "mouse") {
-      this.dispatch(isTap ? (this._tapEvent(target as BlockEditTarget, true) as string) : "pointerPressedOutside", target);
-      return;
-    }
-    if (!isTap) return;
-    const event = this._tapEvent(target as BlockEditTarget, false);
-    if (event) this.dispatch(event, target);
+    const isOutsideTouch = isEditing && press.outside && press.pointerType !== "mouse";
+    if (!isTap && !isOutsideTouch) return;
+    const event = isTap ? this._tapEvent(target as BlockEditTarget, isOutsideTouch) : "pointerPressedOutside";
+    if (!event) return;
+    this.dispatch(event, target);
+    this._hasTapOpened = isTap && press.pointerType !== "mouse" && (this._editor !== null || this._cells.isOpen());
+  }
+
+  /**
+   * Spec: INV-131.
+   * Why: After a tap the browser sends a mousedown to the same point; the opened editor changed the layout, so it can land beside the editor and would take the focus away.
+   * Why: Only the mousedown is stopped, not the touchend, as the click that lands in an editor is what can show the on-screen keyboard of an iPad.
+   * @purity non-pure
+   */
+  _handleMouseDown(e: MouseEvent) {
+    if (!this._hasTapOpened) return;
+    this._hasTapOpened = false;
+    const node = e.target as Node | null;
+    if (!this._isInEditor(node) && !this._cells.containsNode(node) && !this.host.isPaletteNode(node)) e.preventDefault();
   }
 
   /**
@@ -1723,9 +1743,13 @@ export default class BlockEditController {
       if (!byBrowser) textarea.value = edit.text;
       this.editGeneration++; // Why: An assigned value fires no input event, so the generation moves here too.
     }
+    const insertedEnd = textarea.selectionEnd;
     textarea.setSelectionRange(edit.selStart, edit.selEnd);
     textarea.focus({ preventScroll: true });
     (this._editor as OpenEditor).overlay?.refresh(); // Why: An assigned value fires no input event, so the overlay is refreshed by hand.
+    // Spec: INV-40.
+    // Why: The browser's input event ran with the caret after the changed range; a second Enter changes the marks of the line above, so its caret goes a line further down only here.
+    if (byBrowser && edit.selStart === edit.selEnd && insertedEnd !== edit.selEnd) this._fitKeepingView(true);
     return byBrowser;
   }
 
@@ -1790,14 +1814,15 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-40.
+   * @param isCaretPlaced - the caret was put elsewhere after the input, maybe on another line
    * @purity non-pure
    */
-  _fitKeepingView() {
+  _fitKeepingView(isCaretPlaced: boolean = false) {
     const { scrolls } = this._editor as OpenEditor;
     // Why: The view before this input is where it was at its last scroll, because reading it now would lay out the document once more (G10).
     const before = scrolls ? scrolls.last() : null;
     const now = this._fitHeight(before);
-    if (now) this._keepViewAcrossInput(before as number, now);
+    if (now) this._keepViewAcrossInput(before as number, { ...now, caretLineMoved: now.caretLineMoved || isCaretPlaced });
   }
 
   /**
