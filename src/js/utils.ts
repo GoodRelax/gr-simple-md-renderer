@@ -202,6 +202,19 @@ export function shortcutLetter(e: {
   return m ? m[1].toLowerCase() : null;
 }
 
+/**
+ * Spec: INV-58, INV-14 (2).
+ * Why: With AltGr a layout types letters (Polish AltGr+S), and the browser gives Ctrl+Alt for it, so a press with AltGraph, or with any other letter, is left to the typing.
+ * Why: On Apple platforms Option types letters too, and no key of GRSMD there but the fold keys uses it.
+ * @purity semi-pure-mutable
+ */
+export function isSecondSaveAsKey(e: KeyboardEvent, isApple: boolean): boolean {
+  const { key, ctrlKey, altKey, shiftKey } = CONFIG.secondSaveAsKey;
+  if (isApple || e.isComposing || e.keyCode === 229) return false;
+  if (e.ctrlKey !== ctrlKey || e.altKey !== altKey || e.shiftKey !== shiftKey || e.metaKey) return false;
+  return e.key.toLowerCase() === key && !e.getModifierState("AltGraph");
+}
+
 /** @purity pure */
 function urlOrNull(address: string, baseUrl?: string): URL | null {
   try {

@@ -1,5 +1,5 @@
 import { CONFIG, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
-import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
@@ -980,11 +980,23 @@ export default class UIController {
    * @purity non-pure
    */
   _handlePrimaryShortcut(e: KeyboardEvent): boolean {
-    const run = this._primaryShortcutAction(shortcutLetter(e, this._isApple), e);
+    const run = isSecondSaveAsKey(e, this._isApple) ? this._saveKeyAction(true) : this._primaryShortcutAction(shortcutLetter(e, this._isApple), e);
     if (!run) return false;
     e.preventDefault();
     if (!e.repeat) run();
     return true;
+  }
+
+  /**
+   * Spec: INV-58, INV-90, INV-33.
+   * Why: Owner ruling, 2026-10-21: the key is taken in every view, it saves in the Markdown view and the code view, and it starts inside the keydown.
+   * @purity semi-pure-mutable
+   */
+  _saveKeyAction(isSaveAs: boolean): () => void {
+    if (this.orchestrator.isPreRenderState()) return noAction;
+    if (this.orchestrator.isCodeViewActive() && !this.codeEdit) return noAction;
+    /** @purity non-pure */
+    return () => (isSaveAs ? this.requestSaveAs() : this.requestSave());
   }
 
   /**
@@ -993,14 +1005,7 @@ export default class UIController {
    * @purity semi-pure-mutable
    */
   _primaryShortcutAction(letter: string | null, e: KeyboardEvent): (() => void) | null {
-    if (letter === "s") {
-      // Spec: INV-58, INV-90, INV-33.
-      // Why: Owner ruling, 2026-10-21: it is taken in every view, it saves in the Markdown view and the code view, and it starts inside the keydown.
-      if (this.orchestrator.isPreRenderState()) return noAction;
-      if (this.orchestrator.isCodeViewActive() && !this.codeEdit) return noAction;
-      /** @purity non-pure */
-      return () => (e.shiftKey ? this.requestSaveAs() : this.requestSave());
-    }
+    if (letter === "s") return this._saveKeyAction(e.shiftKey);
     if (letter === "f" && !e.shiftKey) {
       // Spec: INV-80.
       // Why: Owner ruling S6: in edit mode the primary + F opens Search, also from the block editor, and elsewhere the browser's find stays.

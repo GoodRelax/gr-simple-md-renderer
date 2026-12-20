@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.81
+**バージョン:** 2.83
 **日付:** 2026-12-21 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -170,6 +170,8 @@
 > v2.79 の変更 (2026-12-21、統合した版のレビューの M1・M2 と参考 1・2。仕様の INV-30・INV-78・INV-121 (2)・INV-126 (5)・3.5 の改め): AT の目録の AT-BEC に 40、AT-ORC に 38・39、AT-PAN に 06、AT-SM に 51 を足した。e2e に presses.e2e.js (新) を足し、jumps.e2e.js に、後から届いた数式の描き直しの間の移動を足した。PRT-U39 に、行を足してから押す手順を足した。
 
 > v2.81 の変更 (2026-12-21、リンクの Enter と、押している間に描き直したリンク。仕様の INV-30・3.5 の改め): AT-UTL に 09 を足し、AT-BEC-40 と AT-PAN-06 に「`detail` が 1 で `pointerType` が空の `click`」を足した。AT-BEC-40 に、押した後に作り直したリンクの場合も足した。e2e の presses.e2e.js に、本物のキーの Enter (編集モード、編集欄を開いたまま、図をパンした後) と、タップの間の描き直しを足した。PRT-U の手順は変えていない。v2.80 は、並べて進む直しの枝が使う。
+
+> v2.83 の変更 (2026-12-21、Save as の 2 つ目のキー Ctrl+Alt+S。仕様の INV-58・INV-14 (2) の改め。オーナーの裁定 JGQA 問 KD3 = a): PRT-X13 に手順 11・12 を足し、PRT-L01 のヘルプの行を改めた。AT-KEY に 10〜12 を足し、AT-KEY-02 の AltGr の場合と AT-PAL-03 のツールチップを改めた。e2e の save.e2e.js に、本物のキーの試験を足した。v2.82 は、並べて進む直しの枝が使う。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -707,7 +709,7 @@
 |              | - Ctrl+D: テーマ切替が発生しない (ブラウザのブックマーク等)             |
 |              | - Ctrl+C: クリアが発生しない (通常のコピー動作)                         |
 |              | - Ctrl+R: リロードが発生しない (ブラウザのリロード)                     |
-| **備考** | 要求: INV-14 (修飾キーのガード)。自動では AT-KEY-09。Ctrl+C などは従来どおりブラウザに委ねる。例外は次だけ: 主 + S / Shift+S (INV-58)、Z / Shift+Z / Y (INV-59)、B / I (INV-60。ブロック編集欄とセルの中だけ) は PRT-X13、編集モードの主 + F (INV-80 (7)) は PRT-AD06、編集モードでブロックの範囲を選んでいる間の主 + C / X (INV-74 (4)) は PRT-Z02 で確かめる |
+| **備考** | 要求: INV-14 (修飾キーのガード)。自動では AT-KEY-09。Ctrl+C などは従来どおりブラウザに委ねる。例外は次だけ: 主 + S / Shift+S と Ctrl+Alt+S (INV-58)、Z / Shift+Z / Y (INV-59)、B / I (INV-60。ブロック編集欄とセルの中だけ) は PRT-X13、編集モードの主 + F (INV-80 (7)) は PRT-AD06、編集モードでブロックの範囲を選んでいる間の主 + C / X (INV-74 (4)) は PRT-Z02 で確かめる |
 
 ---
 
@@ -785,7 +787,7 @@
 |              | - 窓の EN / JP の "Details" / "詳細" に [Edit] / E の行がある (「See Editing」/「「編集」を参照」は無い) |
 |              | - 窓の EN / JP の "Details" / "詳細" の [Edit] / E の行の次に、編集の始め方の行がある: マウスはプレビューのダブルクリック、タッチとペンは [Edit] を押してからブロックをタップ (オーナーの裁定 AQ4・AQ13) |
 |              | - 窓の EN / JP の "Details" / "詳細" の編集の始め方の行の次に、[Save] の行がある: Ctrl+S と同じ。GRSMD がファイルの場所を知っているときはパスをクリップボードに入れ、Ctrl+V でファイル名に貼る。起動役の名は無い (INV-105 (7)。オーナーの裁定 PL-23。2026-10-30 に足した。判定は空欄) |
-|              | - 窓の EN / JP の "Details" / "詳細" に Ctrl+S / Ctrl+Shift+S の行がある (Mac は Cmd) |
+|              | - 窓の EN / JP の "Details" / "詳細" に Ctrl+S / Ctrl+Shift+S (または Ctrl+Alt+S) の行がある (Mac は Cmd+S / Cmd+Shift+S) |
 |              | - 窓の EN "Privacy & Security" / JP "プライバシーとセキュリティ" に、ダウンロードのボタンが GitHub (github.com) を開き、押すまで何も送らない文がある |
 |              | - 窓の EN "Privacy & Security" / JP "プライバシーとセキュリティ" に、「リンクを貼る」(Paste copied link) がクリップボードを読み、goodrelax.github.io で開いているとき Chrome / Edge では許可が同じサイトの他のページにも及ぶこと、その取り消し方 (サイトの設定の「クリップボード」) の 1 項目がある (CON-12 の注、INV-69。「編集」の章から移した) |
 |              | - × ボタン (キーボードで Tab で移り、Enter で押せる)、背景のクリック、Esc のどれでもモーダルが閉じる |
@@ -3144,6 +3146,8 @@
 | | 8. ロシア語の配列にして Ctrl+S を押す |
 | | 9. Ctrl+S を押し続ける。編集欄で語を選び、Ctrl+B を押し続ける (Firefox でも) |
 | | 10. 編集欄で語を選び、Ctrl+Shift+B と Ctrl+Shift+I (macOS は Cmd+Shift+B / Cmd+Shift+I) を押す |
+| | 11. Windows の **Edge** で、段落を開いて 1 語変え、Ctrl+Alt+S を押す。コードのファイルを開いて [Edit] を押し、Ctrl+Alt+S を押す |
+| | 12. 初期状態で Ctrl+Alt+S を押す。macOS で、文書を開いて Ctrl+Option+S を押す |
 | **期待結果** | - 1 で Save と同じに動き、ブラウザの「ページを保存」は開かない |
 | | - 2 で、何も戻らない (編集モードでないときの Ctrl+Z は横取りしない。裁定 Q3) |
 | | - 3 で、どれも `#editor` のブラウザ既定のまま (Ctrl+Z は `#editor` を戻す) |
@@ -3154,6 +3158,8 @@
 | | - 8 で、保存が動く (`event.code` で判定する) |
 | | - 9 で、Bold は 1 回だけ適用され、Firefox のサイドバーは開かない。保存は 1 回だけで、押し続けている間もブラウザの「ページを保存」は開かない (`repeat` は既定の動作だけを止める) |
 | | - 10 で、ブラウザの既定のとおり動き (Windows の Chrome ではブックマークバーと開発者ツール。macOS ではブラウザごとの既定、割り当てが無ければ何も起きない)、選んだ語に書式は付かない (裁定 R3) |
+| | - 11 で、どちらも Save as の保存ダイアログが開く。Edge の画面の切り取りもメニューも開かない **[要検証]** (Edge か Windows がこのキーを使っていないこと) |
+| | - 12 で、保存は動かない |
 | **備考** | 要求: INV-14、INV-58、INV-59、INV-60、INV-90 (コードビューの Ctrl+S) |
 
 ---
@@ -5542,7 +5548,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-SSM | 11-e 保存の処理のステートマシン (09 は 2026-12-12 に `pushing` と一緒に外した。番号は使い回さない) | 11-e、INV-54 | UIController.save.test.ts | 01〜08 (01 と 02 は 1 つの試験) |
 | AT-DLC | `DocumentLifecycle` (23: ドロップした `.md` を次の保存のダイアログのために覚える (INV-79)。UI を介さない。5.14.11 の行、文書 ID、Reload の読み込みと読む間の変化 (`reloadTarget` / `readFile` / `isStale`。08: `readFile` は中身を読む前の確かめ `check` をそのまま渡す (INV-18 (8)))、保存の順と結果) (25: `openFile`・`reload` は基準のバイト列を作り、`diskTarget()` はそのハンドルと基準、26: 2026-12-12 に外した (番号は使い回さない)、27: ハンドルか基準の無い文書と保存中は `diskTarget()` が null。INV-111、INV-112) | 5.14.11、11-e、INV-33、INV-54、INV-55、INV-56、INV-79、INV-108 (20・24。20: `downloadOffer` を結果に渡す、24: 上書きの No は渡さない) | DocumentLifecycle.test.ts | 01〜27 |
 | AT-UI | `UIController` (結線、未保存、文書の置き換えの順序、同期、パレットのボタン、リンクのボタン。14: Clear (確認、初期状態、OS の配色の `applySystemTheme`)、38: 何も保存しない。70: 大きな本文は確定のたびに `#editor` へ書かず、フォーカス・ドラッグ・保存・描画のときに書く、71: 空の `#editor` を空でない文書へ取り込む前の確認、72: コードビューの #fileInfo の文字、73: キーヒントをスクロール・指の移動・クリック・キーで消し、見張りを外す、74: ドロップしたファイルの振り分け (`.md`・`.markdown`、コードビュー、表に無いファイル (`notAllowed`)、読み解いた文字の U+0000 (ダイアログと確認の前)、5 MB。2026-10-30))、113: 遅れた色で描き直したコードビューが検索へ知らせる (INV-80 (4)) | INV-04 (38)、INV-12・INV-13 (14)、INV-21、INV-22、INV-31、INV-33、INV-45、INV-47、INV-50、INV-52、INV-54〜56、INV-69、FS-03 (72)、FS-03・5.7 (73)、INV-11・INV-17・INV-18・INV-89 (8) (74)、INV-85〜INV-92 (34、75〜106)、INV-108 (65、107〜110)、INV-110 (111)、INV-121 (112) | UIController.document.test.ts、UIController.crossUnit.test.ts、UIController.editMode.test.ts、UIController.save.test.ts (65、107、108、110 など)、UIController.palette.test.ts、UIController.link.test.ts、UIController.handleRender.test.ts、UIController.setupFileDrop.test.ts、UIController.math.test.ts、UIController.editorDeferredSync.test.ts (70)、UIController.emptyEditorConfirm.test.ts (71)、UIController.formatFileInfo.test.ts (72)、UIController.showKeyHint.test.ts (73)、UIController.setupFileDrop.test.ts (74)、UIController.codeEdit.test.ts (75〜83、109)、UIController.formatFileInfo.test.ts (84)、UIController.codeEditor.test.ts (85〜106)、UIController.imageReload.test.ts (111)、UIController.document.test.ts (112) | 01〜112 (112: 変更も描き直しも画面に出せない時、トーストを 1 回出し、`#editor` と未保存の印は変更を持つ。25 は欠番。41 は AT.1 の注。36a〜36j・37a は AT.1 の枝番。68: 行内の数式のボタン (大きなブロックでは無効で、位置を字句解析しない)、69: 数式ボックスのボタン (6 ブロック、何も開かない、Undo 1 回と Redo、最後に開いたブロック、空の文書の空のブロックと、すき間の編集欄)。34: コードの文書の部品が無い構成のコードビュー ([Edit] は無効)。75〜84: コードの文書の結線 (開くダイアログ・ファイル情報の文字コードと改行・未保存・Reload・保存中・Save as・`.md` の開き直し)。85〜98: コード編集モード (パレット・Undo・保存・Esc の順・折りたたみのキー (Mac)・`p`・目次・検索、98: Redo と Find のボタン)。99〜106: レビュー 1 回目の直し (99: Reload が確認の後 (コード編集モードが終わった後) に失敗したとき表示を描き直す、100: 打つ間の未保存の印、101: Mac のキーのヒント、102: UTF-16 の BOM の知らない拡張子、103: 押し続けた折りたたみのキーと IME、104: 編集欄の中の `e` / `p`、105: 主 + Shift + S、106: 打つのが止まったときの目次)。SC-27。65・107〜109: 保存のダイアログの `AbortError` (65: "Not saved." と [Download] のトースト、107: [Download] でダウンロードして `downloadStarted`、未保存のまま、108: 上書きの No では何も出さない、109: コードの文書、110: トーストの中の押下は、開いたブロックを確定しない。INV-108。111: [Reload] の画像の印 (本文・`#editor`・保存の中身に入らない、テーマの切り替えと確定で保つ、2 回目の Reload で新しい印、Reload の後の同意でも付く、別の `.md`・Clear・ペーストで消す、ブロック編集欄の原文に入らない、表のセルの画像は別のセルの確定で印を保ち、画像のセルの原文・表の原文に入らない。INV-110)) |
-| AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索の箱などの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)) | INV-13 (09)、INV-14、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (02) | UIController.shortcuts.test.ts、UIController.keyboard.test.ts (09) | 01〜09 |
+| AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索の箱などの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)。10: Save as の 2 つ目のキーの判定 `isSecondSaveAsKey` (AltGr・ほかの字・IME・Mac は当たらない)。11: Ctrl+Alt+S は、どの画面でも主 + Shift + S と同じに動く。12: ヘルプと README のキーの表記が `CONFIG.secondSaveAsKey` と同じ) | INV-13 (09)、INV-14、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (02) | UIController.shortcuts.test.ts、UIController.keyboard.test.ts (09) | 01〜12 |
 | AT-DBL | 編集モードでないときのダブルクリック (裁定 AQ3: 08: タッチと空の pointerType のダブルタップでは編集を始めない、13: タッチのダブルタップの後のブラウザの dblclick では何も開かない、15: タッチの押下の後でもマウスのダブルクリックは開く (最後の押下で決める)、16: タッチで [Edit] の後のブロックのタップで開く、17: 初期状態で `#editor` が空のとき、タッチのダブルタップで空の文書を始めない。ペンはタッチと同じ (裁定 AQ13): 18: ペンのダブルタップで編集を始めず、[Edit] の後のペンのタップで開く、19: 初期状態でペンのダブルタップで空の文書を始めない) | INV-29 (16)、INV-31、INV-57 | UIController.doubleClick.test.ts | 01〜19 |
 | AT-PAN | `DiagramPanController` (図のパンの終わり 01〜03、始まりは閾値を超えたとき (5px ちょうどでは始まらない。`utils.isPastActivation`) 04)。04 の閾値の決まりそのもの (INV-29・INV-68・INV-74 (2)・3.5 の図のパンに共通) は utils.test.ts の `isPastActivation` の試験。05: パンを作るのは `pointer: fine` かつ `any-pointer: coarse` でないときだけ、ズームとコピーは `pointer: fine` のとき (`utils.diagramControllersFor`。`main.ts` が使う) | INV-16 (05)、INV-16b (05)、FS-09、INV-29、INV-68、INV-74 | DiagramPanController.test.ts (06: パンの終わりの `click` だけを止め、次の押下と Enter は止めない)、utils.test.ts (`isPastActivation`、05) | 01〜06 |
 | AT-SFR | `SourceFileRenderer` (01・07: コードビューの Reload。02: コンストラクタ、03: `destroy` (Clear)、04: 色付け (束に無い言語と表に無い拡張子は plaintext)、05: 外からの import が無い、06: 色付けの HTML を行に分ける。08〜13: 読んだ文字の受け取り、`readText`、`showText`、`retarget`、`highlightText`、編集欄の上に色付けし直さない。14: 表示の行を最後の行から外す (WebKit の 2 乗の時間。レビュー 1 回目の M1))。15〜27: 長いコードの裏の色付け (INV-127): 15: 長い文字だけが Worker へ行く、16: 遅れた色、17: 10 秒であきらめる、18: Worker を使えない、19・20: 別の文書・[Clear] で止める、21: 待つ間のテーマ、22: Reload と、待つ間に始めた編集、23: 編集欄の色、24: 遅い文字の編集欄は色なし、25: 編集の出入り、26: highlight.js の待ちと合わせて 3 秒まで、27: 途中の失敗、28: 編集欄のための色付けをあきらめたときは、知らせる文を渡すだけで自分ではトーストを出さない。表示のためのときは出す (INV-130 (5))、29: highlight.js を待つ間に始めた編集 | INV-15 (01・07)、FS-04 (07)、FS-03・5.5 (02・06)、FS-07・INV-13 (03)、FS-03・INV-05・5.3 (04)、INV-07 (05)、INV-86・INV-89・INV-90 (08〜14) | SourceFileRenderer.test.ts (01〜14)、SourceFileRenderer.background.test.ts (15〜29) | 01〜29 |
@@ -5653,7 +5659,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | hiddenChars.e2e.js | 見えない文字の知らせ (INV-101): `.md` のドロップで 1 回のトーストと並びの前の枠の印 (ラベルは CSS で描き、選んだ文字にラベルが入らない)、コードビューの印と行の高さ、コード編集モードの中に印が無く表示に戻ると出ること、印刷でも印が出て、絵文字と旗には印が無いこと (AT-HID-07・09・11・12) | PRT-AL04、PRT-AL05、PRT-AL06 |
 | externalConsent.e2e.js | 外部画像と PlantUML は、同意の前・拒否の後に通信しない (INV-01、INV-03、INV-19) | PRT-T02、PRT-M02 |
 | imageReload.e2e.js | [Reload] で外部画像を読み直す (INV-110): 試験が立てた 127.0.0.1 のサーバー (ページと画像。ページの CSP は `http:` の画像を同じオリジンからだけ通す) が、1 年の `Cache-Control` の SVG を出す。試験の土台の要求の横取り (route) は HTTP のキャッシュを切るので、この 2 件は横取りの無い自前のコンテキストで流す (ほかのホストへの要求は閉じたポートの proxy へ向けて止め、最後に要求と、コンソールのエラー・ページのエラー・CSP の違反が無いことを確かめる)。偽の保存のダイアログで Save as した後に [Reload] する。(1) 同じ文書: 画像を出した後にサーバーの画像を差し替え、[Reload] すると新しい幅の画像が出て、2 回目の要求は `?grsmd=<数字>` を持ち、`#editor` は書いたままの URL を持つ (Chromium と WebKit)。(2) HTTP のキャッシュ: 1 つ目のページで画像を読んで閉じ、差し替える。2 つ目のページ (新しい文書) では、ブラウザのキャッシュが要求なしに古い画像を出し、[Reload] すると新しい画像が出る (Chromium だけ。Windows の Playwright の WebKit は、新しい文書で画像を取り直し、文書をまたぐ HTTP のキャッシュを持たない (2026-11-13 の実測) ので飛ばす) | PRT-T05 |
-| save.e2e.js | (2026-12-12、INV-111・INV-112) 偽のハンドルでドロップした `.md` の、中身の変化の窓・[Cancel]・[Overwrite]・時刻だけの変化 (窓を出さない)・タブに戻った時のトーストと [Reload]。Save as のダウンロードと保存ダイアログ (偽の picker)。INV-108: 保存のダイアログの `AbortError` で "Not saved." と [Download] が出て、本当の押下でダウンロードする。INV-109: 保存の段ごとの 4 行 (`info`、名前・中身なし、画面とストレージに無い) と、`AbortError` の失敗の行 | PRT-W06 (ダウンロード)、PRT-W24・W25 (偽の保存のダイアログ。本物の Edge の失敗は PRT で見る)。偽の picker の試験は、PRT-W05 / W16 などの Save as で選んだファイルへ書き込む経路と同じ (本物の保存ダイアログは自動にできないので、ダイアログそのものは PRT で確かめる) |
+| save.e2e.js | (2026-12-12、INV-111・INV-112) 偽のハンドルでドロップした `.md` の、中身の変化の窓・[Cancel]・[Overwrite]・時刻だけの変化 (窓を出さない)・タブに戻った時のトーストと [Reload]。Save as のダウンロードと保存ダイアログ (偽の picker)。INV-108: 保存のダイアログの `AbortError` で "Not saved." と [Download] が出て、本当の押下でダウンロードする。INV-58: Ctrl+Alt+S の本物のキー (表示、ブロック、セル、コード編集、初期状態、Mac) と、AltGr の字。INV-109: 保存の段ごとの 4 行 (`info`、名前・中身なし、画面とストレージに無い) と、`AbortError` の失敗の行 | PRT-W06 (ダウンロード)、PRT-W24・W25 (偽の保存のダイアログ。本物の Edge の失敗は PRT で見る)。偽の picker の試験は、PRT-W05 / W16 などの Save as で選んだファイルへ書き込む経路と同じ (本物の保存ダイアログは自動にできないので、ダイアログそのものは PRT で確かめる) |
 | theme.e2e.js | 配色 (ライト・ダーク・コードビュー) と印刷の色、印刷に出ないもの。本文の行間 (実ブラウザで字の大きさの 1.6 倍。5.8.2)。OS の配色 (`colorScheme` のダークとライト): 最初の表示と、ライトで描いた後の Clear (INV-12)、初期状態の `.md` のドロップとペースト (INV-08) | PRT-X16、PRT-X19、PRT-V13、PRT-A01、PRT-B01、PRT-C01、PRT-H01 |
 | uiFixes.e2e.js | UI の直し: Esc で反映して Ctrl+Z / Redo、ポップオーバー → ブロック → パレットの Esc の順 (D9)、編集欄の中の Redo はブラウザ (M5)、IME の変換中の Esc (Chromium)、Undo / Redo の単位、表の原文の Enter / Shift+Enter、文字色、すき間からの挿入 (マウスとタッチ)、点線の上のホイールでスクロールし、図の上の Ctrl+ホイールはズームのまま (AT-GAP-03 / 04、裁定 AQ8)、Pixel 7 の上部バーの上ではすき間が反応しない (M1、Chromium)、1 MB でマウスの移動 1 回の処理 (M3。`GRSMD_PERF=1`、Chromium) | PRT-Y01、Y03 (M5 の部分)、Y05〜Y08、PRT-U05 |
 | blockRange.e2e.js | ブロックの範囲: マウスのドラッグで枠と帯 (選択の下)、[削除] / Delete / Backspace、Undo / Redo、Ctrl+C / Ctrl+X と帯の [カット] / [コピー] の原文 (Chromium は本物のクリップボードも)、✓、表・コード・リスト・図を含む範囲、Ctrl+A と Delete (INV-49)、Esc の順、すき間の「+」を出さない、編集モードの外ではブラウザのまま、`#editor` の未描画の変更 (INV-45)、帯の上下の位置 (下に場所の無い段落で必ず上)、ブラウザの `copy` の事象 (メニュー・吹き出しのコピー) も原文、Shift+Delete、タッチのタップ、1 MB の Ctrl+A の後のフレーム (50 ms) と全部の削除の時間 (300 ms)、1 MB でマウスのドラッグが選択を広げる 1 フレームが 4 ms 以内 (INV-74 (性能) (a)、INV-73) (時間の試験はどれも `GRSMD_PERF=1`、Chromium)、帯の上のホイールでプレビューがスクロールし、帯と枠が付いていく (AT-RNG-53。INV-74 (2))。テストの名は確かめる INV-74 の細目を持つ | PRT-Z01〜Z07 |

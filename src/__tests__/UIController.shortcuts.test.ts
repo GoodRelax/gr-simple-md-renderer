@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 vi.mock("../js/utils.ts", async () => {
   const actual = await vi.importActual("../js/utils.ts");
@@ -20,7 +23,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
-import { shortcutLetter } from "../js/utils.ts";
+import { shortcutLetter, isSecondSaveAsKey } from "../js/utils.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred } from "./helpers/fakeFs.ts";
@@ -183,15 +186,93 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("not taken with Alt (AltGr) or during IME; a repeat is taken but saves nothing; a non-Latin layout uses the code", async () => {
+  it("not taken with AltGr or during IME; a repeat is taken but saves nothing; a non-Latin layout uses the code", async () => {
     await withDocument();
     const save = vi.spyOn(app.ui, "requestSave");
-    expect(ctrl(document.body, "s", { altKey: true }).defaultPrevented).toBe(false);
+    expect(ctrl(document.body, "s", { altKey: true, modifierAltGraph: true }).defaultPrevented).toBe(false);
     expect(ctrl(document.body, "s", { repeat: true }).defaultPrevented).toBe(true);
     expect(ctrl(document.body, "s", { isComposing: true }).defaultPrevented).toBe(false);
     expect(save).not.toHaveBeenCalled();
     expect(keydown(document.body, "\u044b", { ctrlKey: true, code: "KeyS" }).defaultPrevented).toBe(true);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AT-KEY-10 isSecondSaveAsKey: Ctrl+Alt+S, not a letter typed with AltGr (INV-58)", () => {
+  const press = (key: string, init: KeyboardEventInit = {}) => new KeyboardEvent("keydown", { key, code: "KeyS", ctrlKey: true, altKey: true, ...init });
+  it.each([
+    ["Ctrl+Alt+S", press("s"), false, true],
+    ["with Caps Lock", press("S"), false, true],
+    ["a repeat (the caller takes it and runs nothing)", press("s", { repeat: true }), false, true],
+    ["AltGr+S that types a letter (Polish)", press("\u015b", { modifierAltGraph: true }), false, false],
+    ["AltGr+S on a layout with nothing there", press("s", { modifierAltGraph: true }), false, false],
+    ["another letter and no sign of AltGr: the typing goes first", press("\u015b"), false, false],
+    ["a dead key", press("Dead"), false, false],
+    ["with Shift", press("S", { shiftKey: true }), false, false],
+    ["with Meta", press("s", { metaKey: true }), false, false],
+    ["without Ctrl", press("s", { ctrlKey: false }), false, false],
+    ["without Alt", press("s", { altKey: false }), false, false],
+    ["another key", press("a", { code: "KeyA" }), false, false],
+    ["IME isComposing", press("s", { isComposing: true }), false, false],
+    ["IME keyCode 229", press("s", { keyCode: 229 }), false, false],
+    ["a Mac", press("s"), true, false],
+  ])("%s", (_name, e, isApple, expected) => {
+    expect(isSecondSaveAsKey(e, isApple)).toBe(expected);
+  });
+});
+
+describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-58, INV-90)", () => {
+  const KEYS: [name: string, init: KeyboardEventInit][] = [["Ctrl+Shift+S", { key: "S", shiftKey: true }], ["Ctrl+Alt+S", { altKey: true }]];
+
+  it.each(KEYS)("%s: nothing in the initial state; Save as in the Markdown view, the top box, an open block and cell; the repeats do nothing", async (_name, init) => {
+    access = fakeFileAccess();
+    app = await setupApp({ fileAccess: access });
+    const saveAs = vi.spyOn(app.ui, "requestSaveAs").mockResolvedValue(undefined);
+    const save = vi.spyOn(app.ui, "requestSave").mockResolvedValue(undefined);
+    expect(ctrl(document.body, "s", init).defaultPrevented).toBe(true);
+    expect(saveAs).not.toHaveBeenCalled();
+    document.dispatchEvent(dropEvent(new File(["Hello word here.\n\n| a |\n|---|\n| b |\n"], "doc.md"), null));
+    await settle();
+    ctrl(document.body, "s", init);
+    expect(ctrl(document.body, "s", { ...init, repeat: true }).defaultPrevented).toBe(true);
+    expect(saveAs).toHaveBeenCalledTimes(1);
+    ctrl(app.elements.editor, "s", init);
+    showPalette();
+    ctrl(open(isPara("Hello")), "s", init);
+    tap(app.preview.querySelector("td") as HTMLElement);
+    ctrl(app.preview.querySelector(".grsmd-cell-editing") as HTMLElement, "s", init);
+    expect(saveAs).toHaveBeenCalledTimes(4);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(KEYS)("%s: Save as of the code file, in the view and in the code editor", async (_name, init) => {
+    access = fakeFileAccess();
+    app = await setupApp({ fileAccess: access, codeDialog: { askOpen: vi.fn(), askSaveEncoding: vi.fn() }, codeEditor: true, withIndex: true, withSearch: true });
+    document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py"), null));
+    await settle();
+    const saveAs = vi.spyOn(app.ui, "requestSaveAs").mockResolvedValue(undefined);
+    ctrl(document.body, "s", init);
+    showPalette();
+    const textarea = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
+    expect(ctrl(textarea, "s", init).defaultPrevented).toBe(true);
+    expect(saveAs).toHaveBeenCalledTimes(2);
+  });
+
+  it("a Mac: Ctrl+Option+S and Cmd+Option+S are left to the typing", async () => {
+    await withDocument({ isApple: true });
+    const saveAs = vi.spyOn(app.ui, "requestSaveAs");
+    expect(ctrl(document.body, "s", { altKey: true }).defaultPrevented).toBe(false);
+    expect(keydown(document.body, "s", { metaKey: true, altKey: true, code: "KeyS" }).defaultPrevented).toBe(false);
+    expect(saveAs).not.toHaveBeenCalled();
+  });
+});
+
+describe("AT-KEY-12 the help and README name the second key of Save as that the app listens for (INV-58)", () => {
+  it.each([["../help/help-en.html", 2], ["../help/help-ja.html", 2], ["../../README.md", 2]])("%s, beside each Ctrl+Shift+S", (file, count) => {
+    const text = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), file), "utf8").replace(/<\/?code>|`/g, "");
+    const lines = text.split("\n").filter((line) => line.includes("Ctrl+Shift+S"));
+    expect(lines).toHaveLength(count);
+    for (const line of lines) expect(line).toContain(CONFIG.secondSaveAsKey.label);
   });
 });
 
