@@ -204,6 +204,60 @@ test("INV-128 (3) (review H1): every search that ends in time can also replace, 
   await expect(count).toHaveText("Stopped: too slow");
 });
 
+// Why: The page's own worker script runs here without the page around it, so each length costs one run of the engine and not a file, a search and a replace.
+test("INV-128 (2)(3) (review 3): a replace with no places ends as a whole or not at all, at whatever length of a slow line the browser's engine gives up", async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      window.__workerScript = blob;
+      return make(blob);
+    };
+  });
+  await page.goto("/");
+  await libraryRan(page);
+  await renderMarkdown(page, "# Doc\n\nThe cat sat.\n");
+  await page.locator("#searchBtn").click();
+  await page.locator("#searchRegex").click();
+  await page.locator("#searchInput").fill("c.t");
+  await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+  const ends = await page.evaluate(async () => {
+    const LIMIT_MS = 2000; // Spec: INV-128 (2).
+    const run = (text, template) =>
+      new Promise((resolve) => {
+        const url = URL.createObjectURL(window.__workerScript);
+        const worker = new Worker(url);
+        let timer = 0;
+        const end = (how) => {
+          clearTimeout(timer);
+          worker.terminate();
+          URL.revokeObjectURL(url);
+          resolve(how);
+        };
+        worker.onerror = () => end("no worker");
+        worker.onmessage = ({ data }) => {
+          if (data.kind === "started") {
+            timer = setTimeout(() => end("stopped"), LIMIT_MS);
+            worker.postMessage({ kind: "replace", text, source: "x|(a+)+$", flags: "gim", template, starts: null });
+          } else if (data.kind === "failed") end("failed");
+          else {
+            const whole = text.replaceAll("x", template === "y" ? "y" : "xy");
+            end(data.value.text === whole && data.value.count === 10052 ? "whole" : `IN PART, ${data.value.count} told`);
+          }
+        };
+      });
+    const ends = [];
+    for (let n = 10; n <= 32; n++) {
+      const text = `${"x ".repeat(10050)}${"a".repeat(n)}! x x`;
+      const [plain, expanded] = await Promise.all([run(text, "y"), run(text, "$&y")]);
+      ends.push([n, plain, expanded]);
+    }
+    return ends;
+  });
+  console.log(browserName, "a replace with no places, by the length of the slow line:", JSON.stringify(ends));
+  expect(ends[0]).toEqual([10, "whole", "whole"]);
+  expect(ends.filter(([, ...how]) => how.some((end) => !["whole", "failed", "stopped"].includes(end)))).toEqual([]);
+});
+
 // Why: The test keeps the worker's answer back and lets it go between two real keys, so "typed while it searches" does not depend on how fast the machine is.
 test.describe("an answer that comes while the user types", () => {
   test.beforeEach(async ({ page }) => {

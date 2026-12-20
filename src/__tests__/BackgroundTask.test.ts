@@ -1,4 +1,4 @@
-// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-SRCH-04.
+// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-BGT-14, AT-SRCH-04.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
@@ -15,6 +15,19 @@ import type { Transition } from "../js/stateTable.ts";
 
 const LIMIT_MS = 2000;
 const TASK: FindTask = { kind: "find", text: "a cat", source: "c.t", flags: "gm", limit: 10 };
+
+const WEBKIT = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15";
+const CHROME = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36";
+
+/** Summary: The function shall run the work as in a browser of this user agent. */
+function inBrowser<T>(userAgent: string, work: () => T): T {
+  vi.stubGlobal("navigator", { userAgent });
+  try {
+    return work();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
 
 /** Summary: The function shall return the places that the search finds, in any case of the letters. */
 const startsOf = (text: string, source: string) =>
@@ -158,8 +171,6 @@ describe("BackgroundTask (11-j)", () => {
   });
 
   it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a quick no match, and another engine, do not", () => {
-    const webKit = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15";
-    const chrome = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36";
     const find = { kind: "find", text: "xa", source: "z", flags: "gm", limit: 5 } as const;
     let stepMs = 0;
     let now = 0;
@@ -169,10 +180,10 @@ describe("BackgroundTask (11-j)", () => {
       stepMs = ms;
       return () => runTask(task, null);
     };
-    expect(run(webKit, 700, find)).toThrow("gave up");
-    expect(run(webKit, 700, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", starts: null })).toThrow("gave up");
-    expect(run(webKit, 20, find)()).toEqual([]);
-    expect(run(chrome, 700, find)()).toEqual([]);
+    expect(run(WEBKIT, 700, find)).toThrow("gave up");
+    expect(run(WEBKIT, 700, { kind: "replace", text: "xa", source: "x", flags: "gm", template: "y", starts: null })).toThrow("gave up");
+    expect(run(WEBKIT, 20, find)()).toEqual([]);
+    expect(run(CHROME, 700, find)()).toEqual([]);
   });
 
   it("AT-BGT-12 (INV-128 (3)) a replace runs the expression only at the places the search found, so it ends when the search did; both with and without places as the browser's own replace", () => {
@@ -185,19 +196,54 @@ describe("BackgroundTask (11-j)", () => {
       const got = runTask({ ...task, starts: found.map((m) => m.index) }, null);
       const runsAtPlaces = exec.mock.contexts.filter((re) => (re as RegExp).source === new RegExp(source).source).length;
       exec.mockRestore();
-      expect([got, runTask({ ...task, starts: null }, null)], source).toEqual([expected, expected]);
+      const withoutPlaces = [WEBKIT, CHROME].map((userAgent) => inBrowser(userAgent, () => runTask({ ...task, starts: null }, null)));
+      expect([got, ...withoutPlaces], source).toEqual([expected, expected, expected]);
       expect(runsAtPlaces, source).toBe(found.length);
     }
   });
 
-  it("AT-BGT-13 (INV-128 (3)) a replace with no places (10,000 matches or more) gives the browser's replace an expression whose exec is its own, which the browser runs fast; the count has no limit", () => {
+  it("AT-BGT-13 (INV-128 (3)) a replace with no places (10,000 matches or more) gives the browser's replace an expression with the exec of every expression, which the browser runs fast; only in WebKit the expression watches each match; the count has no limit", () => {
     const text = "x".repeat(10050);
-    const replace = vi.spyOn(String.prototype, "replace");
-    const result = replaced(text, "x", "$&y", null);
-    const given = replace.mock.calls.map(([pattern]) => pattern as unknown).filter((pattern) => pattern instanceof RegExp && pattern.source === "x");
-    replace.mockRestore();
-    expect(result).toEqual({ text: "xy".repeat(10050), count: 10050 });
-    expect(given.map((pattern) => Object.hasOwn(pattern as RegExp, "exec"))).toEqual([false]);
+    for (const userAgent of [CHROME, WEBKIT]) {
+      const replace = vi.spyOn(String.prototype, "replace");
+      const result = inBrowser(userAgent, () => replaced(text, "x", "$&y", null));
+      const given = replace.mock.calls.map(([pattern]) => pattern as unknown).filter((pattern) => pattern instanceof RegExp && pattern.source === "x");
+      replace.mockRestore();
+      expect(result).toEqual({ text: "xy".repeat(10050), count: 10050 });
+      expect(given.map((pattern) => Object.hasOwn(pattern as RegExp, "exec")), userAgent).toEqual([userAgent === WEBKIT]);
+    }
+  });
+
+  it("AT-BGT-14 (INV-128 (2)(3)) WebKit's engine gives up in the middle of the replace itself, after a walk that went well: the task fails, so no text that is replaced only in part comes back", async () => {
+    const { exec, replace } = { exec: RegExp.prototype.exec, replace: String.prototype.replace };
+    let now = 0;
+    let runsLeft = Infinity;
+    vi.stubGlobal("performance", { now: () => now });
+    vi.stubGlobal("navigator", { userAgent: WEBKIT });
+    const spies = [
+      vi.spyOn(String.prototype, "replace").mockImplementation(function (this: string, ...args: unknown[]) {
+        runsLeft = 2;
+        return Reflect.apply(replace, this, args) as string;
+      }),
+      vi.spyOn(RegExp.prototype, "exec").mockImplementation(function (this: RegExp, text: string) {
+        if (this.source === "x" && runsLeft-- === 0) {
+          now += 700;
+          return null;
+        }
+        return Reflect.apply(exec, this, [text]) as RegExpExecArray | null;
+      }),
+    ];
+    let outcome: unknown;
+    try {
+      const { task, workers } = fakeBackground("waits");
+      const running = task.run({ kind: "replace", text: "x x x", source: "x", flags: "gim", template: "y", starts: null }, LIMIT_MS);
+      workers[0].send({ kind: "started" });
+      workers[0].answer();
+      outcome = await running;
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(outcome).toEqual({ kind: "failed" });
   });
 
   it.each([
