@@ -583,7 +583,7 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
       return 1000;
     });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      return { top: this.matches("textarea") ? -8 - 500 * 20 : 0, height: isGutter(this) ? 1000 : 0 } as DOMRect; // 500 lines of 20 px scrolled up
+      return { top: this.matches("textarea") ? -8 - 500 * 20 : 0, height: isGutter(this) ? 1000 : 0 } as DOMRect; // Why: 500 lines of 20 px are scrolled up.
     });
     Range.prototype.getBoundingClientRect = function (this: Range) {
       if (this.startOffset === 0) firstLines++;

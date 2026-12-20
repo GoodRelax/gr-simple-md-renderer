@@ -15,7 +15,8 @@ const EDIT_MAX = CONFIG.codeEdit.highlightMaxChars;
 const code = (chars: number, name = "a") => `const ${name} = 1;\n`.repeat(Math.ceil(chars / `const ${name} = 1;\n`.length));
 const SHORT = code(100);
 const LONG = code(C.backgroundColorChars + 1);
-const HUGE = code(EDIT_MAX + 1);
+// Why: jsdom takes its time for each line, so this text is over the limit with few lines.
+const HUGE = `const a = "${"x".repeat(100)}";\n`.repeat(Math.ceil(EDIT_MAX / 100));
 
 let preview: HTMLDivElement;
 let recolored: CodeViewMeta[];

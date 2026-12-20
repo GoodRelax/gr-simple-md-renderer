@@ -624,7 +624,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
     vi.stubGlobal("scrollTo", vi.fn());
     const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, null, refusedBackground());
-    const text = "const a = 1;\n".repeat(5000);
+    const text = `const a = "${"x".repeat(100)}";\n`.repeat(600); // Why: jsdom takes its time for each line, so the text is over 48 KB with few lines.
     withEditor((shown, language) => renderer.highlightText(shown, language));
     ctrl._isColoringOff = (shown, language) => renderer.isColoringOff(shown, language);
     ctrl._isColoringGivenUp = () => renderer.isColoringGivenUp();
