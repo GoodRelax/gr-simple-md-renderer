@@ -288,6 +288,16 @@ export function isPastActivation(from: { x: number; y: number }, to: { x: number
 }
 
 /**
+ * Spec: INV-30, 3.5.
+ * Summary: The function shall return true for the click that Enter, Space or a script makes, and false for the click of a mouse, a finger or a pen.
+ * Why: Firefox gives Enter on a link the detail 1 of a real press, and only its pointerType is empty (measured 2026-12-21). An old browser whose click has no pointerType at all is judged by the detail alone.
+ * @purity pure
+ */
+export function isPointerlessClick(e: MouseEvent): boolean {
+  return e.detail === 0 || (e as PointerEvent).pointerType === "";
+}
+
+/**
  * Spec: INV-16, INV-16b.
  * @purity pure
  * @param pointers - "(pointer: fine)"

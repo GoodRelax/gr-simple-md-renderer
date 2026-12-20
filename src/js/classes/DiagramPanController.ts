@@ -1,4 +1,4 @@
-import { isPastActivation } from "../utils.ts";
+import { isPastActivation, isPointerlessClick } from "../utils.ts";
 
 export default class DiagramPanController {
   declare preview: HTMLElement;
@@ -67,12 +67,12 @@ export default class DiagramPanController {
     });
 
     // Spec: 3.5.
-    // Why: The diagram moves with the pointer, so the release lands on the link where the drag began, and the browser makes a click of it; Enter on a link is a click without a press (detail 0).
+    // Why: The diagram moves with the pointer, so the release lands on the link where the drag began, and the browser makes a click of it.
     /** @purity non-pure */
     this.preview.addEventListener(
       "click",
       (e) => {
-        if (this.hasPanned && e.detail > 0) e.preventDefault();
+        if (this.hasPanned && !isPointerlessClick(e)) e.preventDefault();
       },
       true,
     );

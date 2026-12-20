@@ -177,6 +177,7 @@ describe("a press on a link of the document (INV-124)", () => {
     await open("[x](#far)\n\npara\n\n## Far\n\nNEEDLE **bold**\n", { withIndex: true, withSearch: true });
     // Why: jsdom's Range has no boxes, and Find goes to a range.
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => document.body.getBoundingClientRect();
     const retarget = vi.spyOn(app.orchestrator, "retargetPendingAnchor");
     const idOf = (text: string) => app.block((b) => b.raw.startsWith(text)).block.id;
     press("a");
@@ -190,6 +191,7 @@ describe("a press on a link of the document (INV-124)", () => {
     app.orchestrator.keepJump(document.body);
     expect(retarget).toHaveBeenCalledTimes(3);
     delete (Range.prototype as Partial<Range>).getClientRects;
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect;
   });
 
   it("AT-LNK-06 a right click and a press beside a link do nothing", async () => {

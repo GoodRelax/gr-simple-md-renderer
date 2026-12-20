@@ -132,6 +132,25 @@ test.describe("a press while a changed block is open", () => {
   });
 });
 
+test("INV-30, INV-124, INV-126 (5): Enter on a link works in edit mode, and leaves an open block open", async ({ page, context }) => {
+  const dialogs = await open(page, context);
+  const enterBoth = async () => {
+    await link(page, "rel").focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => dialogs.splice(0)).toEqual([["alert", CONFIG.messages.link.notOpened("b.md")]]);
+    await link(page, "jump").focus();
+    await page.keyboard.press("Enter");
+    await expectAtHeading(page);
+  };
+  await page.click("#editBtn");
+  await settled(page);
+  await enterBoth();
+  await page.locator("#preview").evaluate((el) => (el.scrollTop = 0));
+  await edit(page);
+  await enterBoth();
+  await expect(editor(page)).toHaveValue("edit me\nmore");
+});
+
 test("INV-124: selecting text from beside a link to the link follows nothing", async ({ page, context }) => {
   const dialogs = await open(page, context);
   const rel = await link(page, "rel").boundingBox();
@@ -160,6 +179,20 @@ test("3.5: a drag that pans a diagram and ends on its link follows nothing; a cl
   expect(dialogs).toEqual([]);
   await node.click();
   await expect.poll(() => dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b3.md")]]);
+});
+
+test("3.5: Enter on a link after a pan works", async ({ page, context }) => {
+  const rows = Array.from({ length: 14 }, (_, i) => `  N${i}[Node_${i}] --> N${i + 1}[Node_${i + 1}]`).join("\n");
+  const dialogs = await open(page, context, `# Start\n\n\`\`\`mermaid\nflowchart TD\n${rows}\n\`\`\`\n\n[rel](b.md)\n\n${FILLER}`);
+  const box = await page.locator("#preview .mermaid .node", { hasText: "Node_3" }).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => page.locator("#preview").evaluate((el) => el.scrollTop)).toBeGreaterThan(30);
+  await link(page, "rel").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b.md")]]);
 });
 
 test.describe("real taps", () => {
@@ -202,4 +235,26 @@ test.describe("real taps", () => {
     expect(under, "a link has moved under the finger, so the test means something").not.toBeNull();
     expect(dialogs).toEqual([]);
   });
+
+  // Why: A late library or a theme switch draws a block again at a time of its own, and the page does it here at the press, after the app has seen the press.
+  for (const [what, removesFirst, names] of [["made again under the finger is followed", false, ["one.md"]], ["that takes the place of the pressed one, drawn away, is not followed", true, []]]) {
+    test(`INV-30: a tap on a link while the page is drawn again: a link ${what}`, async ({ page, context, browserName }) => {
+      const dialogs = await open(page, context, `# Start\n\n[one](one.md)\n\n[two](two.md)\n\n${FILLER}`);
+      await tapAndWait(page, browserName, page.locator("#editBtn"));
+      await settled(page);
+      await page.evaluate((removes) => {
+        window.__clicks = [];
+        window.addEventListener("click", (e) => window.__clicks.push(e.target.closest("a")?.textContent), true);
+        const redraw = (e) => {
+          const block = e.target.closest(".md-block");
+          if (removes) block.remove();
+          else block.innerHTML = block.innerHTML;
+        };
+        window.addEventListener("pointerdown", redraw, { once: true });
+      }, removesFirst);
+      await tapAndWait(page, browserName, link(page, "one"));
+      expect(await page.evaluate(() => window.__clicks), "the browser made the click, so the test means something").toEqual([removesFirst ? "two" : "one"]);
+      expect(dialogs).toEqual(names.map((name) => ["alert", CONFIG.messages.link.notOpened(name)]));
+    });
+  }
 });
