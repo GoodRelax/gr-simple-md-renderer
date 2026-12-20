@@ -14,11 +14,16 @@
   4. 時間軸の高さ（48 px）。同じく段から決める。
 - 計画の中身（タスク・グループ・依存・実績・基準線）は落ちていない。
 
+## 点検に使う schema の版
+
+- 点検は gr-scheduler の commit `999d000ec` の `docs/spec/_source/grs-document.schema.json`（CR-905 の前）で回す。`git -C <gs> show 999d000ec:docs/spec/_source/grs-document.schema.json > <一時ファイル>` で取り出し、下の 1 と 2 に渡す（gr-scheduler は書き換えない）。
+- 理由: 公開中の GRS に合わせて、計画は β 版（`schemaVersionUtc`）のままにする。gr-scheduler の develop は CR-905（12-20）で `grsJsonVersion` 1.0.0 を必須にしたので、今の develop の schema ではこの計画に誤りが出る。公開中の GRS が 1.0.0 になったら、計画を変換し、この節を直す。
+
 ## 点検（書くたびに 4 つ）
 
 gr-scheduler の checkout を `<gs>` とする（読むだけ。書き換えない）。
 
-1. `node tools/check-plan.cjs <gs>/node_modules/ajv <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`（今の schema と構造の確かめ）
+1. `node tools/check-plan.cjs <gs>/node_modules/ajv <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`（schema と構造の確かめ）
 2. `python -I <gs>/tools/schema-only-writer/validate.py <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`
 3. `node tools/delays.cjs grsmd-plan.json`（遅れの数え）
 4. 個人情報の数え（名前・絶対パス・メール・秘密 = 0 件）
