@@ -19,16 +19,45 @@ export function languageOfFileName(fileName: string): string | null {
   return EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null;
 }
 
+// Spec: 5.19.5.
+// Summary: The lines shall be removed in pieces of this many, each one timed.
+const RELEASE_PIECE_LINES = 256;
+// Why: The other end is timed on this many lines only, because it can be the slow one (WebKit from the first down: about 14 ms a line at 100,000 lines).
+const RELEASE_SAMPLE_LINES = 4;
+// Summary: After RELEASE_SLOW_PIECES pieces in a row that take RELEASE_SLOW_PIECE_MS or more each, the other end shall be timed, and the end shall change when the last piece took this many times as long a line.
+const RELEASE_SLOWER_RATIO = 4;
+// Why: Under this a piece is fast in any way, and the clock (1 ms in some browsers) cannot tell the two ends apart.
+const RELEASE_SLOW_PIECE_MS = 8;
+// Why: One slow piece alone is often a pause of the browser's own (a garbage collection) in the fast end, where timing the other end would cost more than it saves.
+const RELEASE_SLOW_PIECES = 2;
+
 /**
- * Why: The lines are removed from the last up, because WebKit takes time growing with the
- * square of the number of lines to remove CSS-counter lines from the first down
- * (a 1 MB file: about 40 s), while from the last up it is linear (M1).
+ * Spec: 5.19.5.
+ * Summary: The function shall remove the code view's lines from the last up in timed pieces, and turn to the first down when a piece is slow and the first down is faster there.
+ * Why: Each end takes time growing with the square of the number of lines in one browser and not in another: WebKit from the first down (a 1 MB file: about 40 s, M1), Firefox from the last up (100,000 lines: 10 to 45 s, measured 2026-12-21). The body removed at once is slow in WebKit too.
+ * Why: The other end is timed only after slow pieces in a row, so the browser that is fast from the last up pays nothing; another task can slow down one timing, so every such run times the other end again, and a wrong choice costs two pieces.
  * @purity non-pure
+ * @param now - the clock, in ms
  */
-export function releaseCodeView(previewEl: HTMLElement) {
+export function releaseCodeView(previewEl: HTMLElement, now: () => number = () => performance.now()) {
   const body = previewEl.querySelector("#codeViewBody");
   if (!body) return;
-  while (body.lastChild) body.lastChild.remove();
+  /** @purity non-pure */
+  const msPerLine = (isFromEnd: boolean, lines: number): number => {
+    const start = now();
+    let removed = 0;
+    for (; removed < lines && body.lastChild; removed++) (isFromEnd ? body.lastChild : (body.firstChild as ChildNode)).remove();
+    return removed === 0 ? 0 : (now() - start) / removed;
+  };
+  let isFromEnd = true;
+  let slowPieces = 0;
+  while (body.lastChild) {
+    const used = msPerLine(isFromEnd, RELEASE_PIECE_LINES);
+    slowPieces = used * RELEASE_PIECE_LINES < RELEASE_SLOW_PIECE_MS ? 0 : slowPieces + 1;
+    if (slowPieces < RELEASE_SLOW_PIECES) continue;
+    slowPieces = 0;
+    if (used > RELEASE_SLOWER_RATIO * msPerLine(!isFromEnd, RELEASE_SAMPLE_LINES)) isFromEnd = !isFromEnd;
+  }
   body.remove();
 }
 

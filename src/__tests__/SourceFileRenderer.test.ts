@@ -368,4 +368,72 @@ describe("SourceFileRenderer", () => {
       expect((previewEl.querySelector("#codeViewBody") as Element).innerHTML).toContain("hljs-keyword");
     });
   });
+
+  // Spec: 5.19.5.
+  describe("AT-SFR-30 releaseCodeView takes the view's lines away from the last up in timed pieces, and turns to the first down after two slow pieces in a row when that end is faster", () => {
+    const LINES = 3000;
+    let clock: number;
+    let taken: ("end" | "start")[];
+
+    /** Summary: The function shall fake a browser whose removal at each end costs what the cost functions say, for the lines left; the last line, at both ends, is not counted. */
+    function fakeBrowser(cost: { end: (left: number) => number; start: (left: number) => number }) {
+      const preview = document.createElement("div");
+      preview.innerHTML = `<div id="codeViewBody">${'<span class="code-line">x</span>'.repeat(LINES)}</div>`;
+      const body = preview.firstChild as Element;
+      const original = Element.prototype.remove;
+      vi.spyOn(Element.prototype, "remove").mockImplementation(function (this: Element) {
+        if (this.parentNode === body && body.childNodes.length > 1) {
+          const isEnd = this === body.lastChild;
+          taken.push(isEnd ? "end" : "start");
+          clock += isEnd ? cost.end(body.childNodes.length) : cost.start(body.childNodes.length);
+        }
+        return original.call(this);
+      });
+      return preview;
+    }
+    const counts = () => ({ end: taken.filter((at) => at === "end").length, start: taken.filter((at) => at === "start").length });
+
+    beforeEach(() => {
+      clock = 0;
+      taken = [];
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("(a) the start slow (WebKit): all from the end, the start never timed", async () => {
+      const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
+      const preview = fakeBrowser({ end: () => 0.001, start: (left) => left * 0.001 });
+      releaseCodeView(preview, () => clock);
+      expect([counts(), preview.querySelector("#codeViewBody")]).toEqual([{ end: LINES - 1, start: 0 }, null]);
+    });
+
+    it("(b) the end slow (Firefox): two pieces of 256 from the end, the rest from the start", async () => {
+      const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
+      const preview = fakeBrowser({ end: (left) => left * 0.001, start: () => 0.001 });
+      releaseCodeView(preview, () => clock);
+      expect(counts()).toEqual({ end: 512, start: LINES - 1 - 512 });
+    });
+
+    it("(c) a timing of the start slowed down by another task keeps the slow end for two more pieces, whose timing turns to the start", async () => {
+      const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
+      let disturbed = 4;
+      const preview = fakeBrowser({ end: (left) => left * 0.001, start: () => (disturbed-- > 0 ? 100 : 0.001) });
+      releaseCodeView(preview, () => clock);
+      expect(counts()).toEqual({ end: 1024, start: LINES - 1 - 1024 });
+    });
+
+    it("(e) one slow piece alone (a pause of the browser) in the fast end: the start is not timed", async () => {
+      const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
+      let removals = 0;
+      const preview = fakeBrowser({ end: () => (++removals % 512 === 0 ? 50 : 0.001), start: (left) => left * 0.001 });
+      releaseCodeView(preview, () => clock);
+      expect(counts()).toEqual({ end: LINES - 1, start: 0 });
+    });
+
+    it("(d) both ends fast, or a clock that tells nothing: from the end, as before", async () => {
+      const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
+      const preview = fakeBrowser({ end: () => 0, start: () => 0 });
+      releaseCodeView(preview, () => clock);
+      expect(counts()).toEqual({ end: LINES - 1, start: 0 });
+    });
+  });
 });
