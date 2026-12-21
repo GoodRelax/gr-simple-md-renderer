@@ -82,6 +82,20 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     expect(window.confirm).not.toHaveBeenCalled();
   }, HEAVY_TEST_TIMEOUT_MS);
 
+  it("(c) the full render of a new document and a delete of every block read neither children nor childNodes of the preview where no ResizeObserver is (jsdom slows down each removal after such a read; AT-PERF-12)", async () => {
+    stack = realStack();
+    const reads: string[] = [];
+    for (const name of ["children", "childNodes"]) {
+      const getter = (Object.getOwnPropertyDescriptor(Element.prototype, name) ?? Object.getOwnPropertyDescriptor(Node.prototype, name))?.get as () => unknown;
+      Object.defineProperty(stack.preview, name, { configurable: true, get: () => (reads.push(name), getter.call(stack.preview)) });
+    }
+    await stack.orchestrator.loadMarkdown("# A\n\nOne $x$.\n\nTwo.\n\nThree.\n", "light");
+    const blocks = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+    await stack.orchestrator.deleteBlocks(blocks[0].id, (blocks.at(-1) as Readonly<MarkdownBlock>).id);
+    expect(reads).toEqual([]);
+    stack.preview.remove();
+  });
+
   it("(a) editing a PlantUML block never asks or sends: the block shows the pending box (INV-23)", async () => {
     stack = realStack();
     await stack.orchestrator.loadMarkdown("Intro\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n", "light");

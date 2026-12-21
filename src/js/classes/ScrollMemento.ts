@@ -212,7 +212,8 @@ export default class ScrollMemento {
     /** @purity non-pure */
     const follow = () => {
       observer?.disconnect();
-      for (const child of this.container.children) observer?.observe(child);
+      // Why: Without an observer the children are not read, because a read of them makes jsdom slow down each removal after it (AT-PERF-12).
+      if (observer) for (const child of this.container.children) observer.observe(child);
       restore();
     };
     follow();
