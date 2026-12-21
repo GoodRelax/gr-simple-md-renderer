@@ -309,7 +309,7 @@ export const CONFIG = {
     },
     // Spec: INV-124 (2).
     link: {
-      notOpened: (name: string) => `GRSMD can't open ${name || "this link"} because the browser gives GRSMD only the files you open yourself.`,
+      notOpened: (name: string) => (name ? `GRSMD can't open ${name} from a link. Open ${name} in GRSMD directly.` : "GRSMD can't open this link. Open the file in GRSMD directly."),
     },
     // Spec: INV-74.
     // Why: coordinator ruling U1: the bar has icons only, so these are their tooltips and aria-labels.

@@ -186,7 +186,8 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   until you tapped again. It now does at once.
 - A click on a relative link in your document (such as `[notes](b.md)`) no
   longer takes you to a "not found" page and closes your document. GRSMD
-  stays on the page and says why it can't open the link. A link with an
+  stays on the page and tells you to open the file in GRSMD directly
+  ("GRSMD can't open b.md from a link. Open b.md in GRSMD directly."). A link with an
   empty address no longer reloads the page. Web links and mail links work as
   before.
 - Links to headings in your document (such as `[Chapter 2](#chapter-2)`) now
