@@ -111,12 +111,12 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(app.preview.innerHTML).toBe(before);
   });
 
-  it("AT-LNK-04 the alert is one sentence; an address without a name says \"this link\"", async () => {
+  it("AT-LNK-04 the alert says the name twice, as the owner ruled (KD8); an address without a name says \"this link\" and \"the file\"", async () => {
     await open("[x]()\n");
     expect(press("a")).toBe(true);
     expect(alertSpy.mock.calls).toEqual([[notOpened("")]]);
-    expect(notOpened("")).toContain("this link");
-    for (const name of ["", "b"]) expect(notOpened(name).match(/[.!?](\s|$)/g)).toHaveLength(1);
+    expect(notOpened("b.md")).toBe("GRSMD can't open b.md from a link. Open b.md in GRSMD directly.");
+    expect(notOpened("")).toBe("GRSMD can't open this link. Open the file in GRSMD directly.");
   });
 
   it.each([["https://example.com/b.md"], ["mailto:a@example.com"]])("AT-LNK-05 a press on %s is the browser's, as before", async (href) => {

@@ -27,7 +27,7 @@
 ### 既知の不具合の直し：相対リンクと、起動役で開いたタブの [New Tab]（2026-12-20）
 - [x] R8：相対リンクを押すと 404 へ移り、文書が消えた → ページを移さず、理由を 1 文の alert で示す（INV-124。オーナーの裁定 RL-11）
 - [x] R7：起動役が写しを消した後の [New Tab] が「ファイルが無い」になった → 元の `GRSMD.html` を開く（INV-125、起動役の FR-L33。オーナーの裁定 RL-12）
-- [ ] alert の文（`CONFIG.messages.link.notOpened`）をオーナーが確かめる
+- [x] alert の文（`CONFIG.messages.link.notOpened`）をオーナーが確かめる → 2026-12-21: "GRSMD can't open b.md from a link. Open b.md in GRSMD directly."（名前が無い時は "GRSMD can't open this link. Open the file in GRSMD directly."）に改めた（オーナーの裁定 JGQA 問 KD8）
 - [x] 見出しへのリンク `[x](#見出し)` が動かない → GitHub と同じ名前で探し、目次と同じに飛ぶ（INV-126。オーナーの裁定 JGQA 問 KD7 = a）
 - [x] 変更のあるブロックを開いたまま（または Undo の直後に）目次・検索・スペルで飛ぶと、元の所へ戻された → 飛んだ先のブロックを部分描画の基準にする（INV-46）
 - [x] Edge 156 で、保存のダイアログの [保存] を押しても Edge が `AbortError` を返してファイルを作らない（R5、BI-23） → 2026-12-21: Edge の不具合として閉じた。今のトースト "Not saved." と [Download] を残す（仕様 INV-108 (6)。オーナーの裁定 JGQA 問 KD5 = a）

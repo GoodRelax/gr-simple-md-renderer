@@ -250,7 +250,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L09 | Where the `-NoStart` switch is off, the launcher shall open the temporary copy with the browser that `-Browser` chooses: `Default` = the program that Windows associates with `.html`; `Edge` / `Chrome` / `Firefox` = the program of FR-L16, with the `file:///` URL of the copy. | UC-1.OK | PL-7 |
 | FR-L23 | When the launcher has started the browser, the launcher shall print the line "Opened in GRSMD" of 5.2. | UC-1.OK | — |
 | FR-L10 | The launcher shall put the full path of the target file in the launch block (`data-path`, 5.3), for the [Save] of GRSMD (main spec INV-105). | UC-2.OK | PL-19, PL-22 |
-| FR-L33 | The launcher shall put the `file:` URL of the `GRSMD.html` of FR-L05 in the launch block (`data-grsmd-url`, 5.3), for the [New Tab] of GRSMD (main spec INV-125). | UC-1.OK | RL-12 |
+| FR-L33 | The launcher shall put the `file:` URL of the `GRSMD.html` of FR-L05 in the launch block (`data-grsmd-url`, 5.3), for the [New Tab] of GRSMD (main spec INV-125). | UC-1.OK | RL-12; owner ruling JGQA KD9 = a, 2026-12-21 |
 | FR-L34 | If the path of `GRSMD.html` has no `file:` URL (example: a path that starts with `\\?\`), then the launcher shall leave out `data-grsmd-url`. | UC-1.OK | ADR-L11 |
 | FR-L21 | When the launcher has started the browser, the launcher shall print the [Save] line of 5.2. | UC-2.OK | PL-22 |
 | FR-L12 | Where the `-NoStart` switch is on, the launcher shall print the line `Temporary copy: <full path>` of 5.2 instead of starting a browser. | UC-1.OK | — |
