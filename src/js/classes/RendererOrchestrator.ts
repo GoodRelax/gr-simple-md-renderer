@@ -1041,7 +1041,9 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _renderChange(generation: number, force: boolean): Promise<void> {
-    const oldNodes = [...this.preview.childNodes];
+    // Why: The nodes are walked one by one, because a read of childNodes makes jsdom slow down each removal after it (AT-PERF-12: every block of 1 MB took 4.4 s instead of 0.15 s).
+    const oldNodes: ChildNode[] = [];
+    for (let node = this.preview.firstChild; node; node = node.nextSibling) oldNodes.push(node);
     try {
       await this._renderPartial(generation, force);
     } catch (error) {
