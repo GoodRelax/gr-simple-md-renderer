@@ -24,7 +24,7 @@ export function languageOfFileName(fileName: string): string | null {
 const RELEASE_PIECE_LINES = 256;
 // Why: The other end is timed on this many lines only, because it can be the slow one (WebKit from the first down: about 14 ms a line at 100,000 lines).
 const RELEASE_SAMPLE_LINES = 4;
-// Summary: After RELEASE_SLOW_PIECES pieces in a row that take RELEASE_SLOW_PIECE_MS or more each, the other end shall be timed, and the end shall change when the last piece took this many times as long a line.
+// Summary: When RELEASE_SLOW_PIECES pieces in a row take RELEASE_SLOW_PIECE_MS or more each, the function shall time the other end, and change the end when the last piece took this many times as long a line.
 const RELEASE_SLOWER_RATIO = 4;
 // Why: Under this a piece is fast in any way, and the clock (1 ms in some browsers) cannot tell the two ends apart.
 const RELEASE_SLOW_PIECE_MS = 8;
