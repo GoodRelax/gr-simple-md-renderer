@@ -5,6 +5,7 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
+import { useLongTextRules } from "../../js/longTextRules.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const docsDir = resolve(here, "../../../docs");
@@ -49,6 +50,7 @@ export function withBom(s: string): Uint8Array<ArrayBuffer> {
 export function makeLexer() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
+  useLongTextRules();
   marked.use(nestingLimit(CONFIG.nesting));
   return (src: string) => marked.lexer(src);
 }

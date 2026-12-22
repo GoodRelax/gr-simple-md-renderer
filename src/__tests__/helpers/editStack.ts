@@ -15,6 +15,7 @@ import BlockEditController from "../../js/classes/BlockEditController.ts";
 import BlockRangeSelection from "../../js/classes/BlockRangeSelection.ts";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
+import { useLongTextRules } from "../../js/longTextRules.ts";
 import { viewPortOf } from "./viewPort.ts";
 import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
@@ -105,6 +106,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
+  useLongTextRules();
   marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);

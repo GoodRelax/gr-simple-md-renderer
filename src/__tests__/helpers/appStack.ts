@@ -24,6 +24,7 @@ import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/textTransforms.ts";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
+import { useLongTextRules } from "../../js/longTextRules.ts";
 import { fakeBackground } from "./fakeWorker.ts";
 import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
@@ -144,6 +145,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const preview = elements.preview;
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
+  useLongTextRules();
   marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);

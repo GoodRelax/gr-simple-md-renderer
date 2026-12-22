@@ -70,6 +70,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- A document with one very large picture written into the text (a data URI
+  of about 8 MB or more) shows; before, Chrome and Firefox showed
+  an error ("Couldn't read this Markdown: ...") instead of the whole
+  document. Any other paragraph of that length (a long link, a
+  code span, text without line breaks) failed in the same way and now shows
+  too.
 - A document with many Mermaid diagrams shows as soon as the diagrams on
   screen are drawn; before, nothing showed until all of them were (100
   diagrams took 21 seconds in the WebKit of our tests, now under 1). The

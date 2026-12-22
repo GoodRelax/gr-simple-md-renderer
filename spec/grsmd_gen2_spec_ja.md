@@ -234,6 +234,8 @@
 
 **改訂:** 2026-12-22 — **検索の部品の名を Find にそろえる (付録 B.1 の改めと、本文の名の置き換え。指摘の台帳の RVF-20)。** 動きと画面の字は変えない。`DocumentSearch` を `DocumentFind`、要素の ID 10 個 (`searchBtn` ほか) を `findBtn` ほかにした。残した名と理由は、付録 B.1 の行に置く。
 
+**改訂:** 2026-12-23 — **既知の不具合の直し: とても長い文字 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-136 (新):** 約 8 MB を超える埋め込みの画像が 1 つあると、marked の正規表現がブラウザの戻り先の記憶 (64 MB) を使い切り、文書の全体がエラーになった (Chromium と Firefox)。画像でない長い段落・リンク・コードの字も同じだった。`src/js/longTextRules.ts` (新) が、marked の 7 つの式を、同じ字に当たり、戻り先を字ごとに積まない式に替える。上限と画面の文は足さない。原文を変えず、普通の文書の字句は前と同じである。SC-41・FS-39・5.13.2 を足し、1.9・2.1・2.2・3.2 を合わせる。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -274,6 +276,7 @@
    - 5.12 ユーティリティ関数
    - 5.13 AI出力前処理 (preprocessInput)
    - 5.13.1 入れ子の上限 (nestingLimit)
+   - 5.13.2 長い文字の式 (longTextRules)
    - 5.14 Markdown その場編集
    - 5.15 編集パレット
    - 5.16 SW設計原則 準拠確認
@@ -496,6 +499,7 @@ gr-simple-md-renderer/
 │   │   ├── earlyInput.ts         # drop and paste rules shared by the receiver and UIController
 │   │   ├── lazyMath.ts           # math drawn when KaTeX has run (INV-81 (3))
 │   │   ├── nestingLimit.ts       # very deep nesting stays text (INV-122, INV-123)
+│   │   ├── longTextRules.ts      # very long text is read without using up the stack (INV-136)
 │   │   ├── libraryNames.ts       # on-demand library names and id prefixes (INV-81)
 │   │   ├── lazy/                 # one entry per on-demand library (INV-81, 5.17)
 │   │   │   ├── mermaid.ts
@@ -658,6 +662,7 @@ gr-simple-md-renderer/
 | SC-38 | 裏の仕事: 大きなコードの色付けと、正規表現の検索・置換を、Web Worker で動かし、時間で止める。ページは、仕事の間も操作に答える (INV-127〜INV-129。2026-12-20。オーナーの裁定 JGQA 問 KD1・問 KD6) |
 | SC-39 | とても長い行の編集: 色の付いた字がカーソルから離れる行があるファイルは、編集の間だけ色を出さず、見える字をカーソルの所に保つ。ずれなくなれば色を戻す (INV-130。オーナーの裁定 JGQA 問 KD2 = a、2026-12-20) |
 | SC-40 | 見出しへのリンク: 文書の中の `[x](#chapter-2)` を押すと、GitHub と同じ決まりの名前の見出し、または HTML で書いた `id`・`name` の場所へ、目次と同じに飛ぶ (INV-126。2026-12-20。オーナーの裁定 JGQA 問 KD7 = a) |
+| SC-41 | とても長い文字の表示: 1 つの段落・見出し・項目・セルが、数百万字の続いた文字 (例: 文書に埋め込んだ大きな画像) を持つ文書も、エラーにせずに表示し、編集できる (INV-136) |
 
 #### スコープ外
 
@@ -812,7 +817,7 @@ XML の個人の情報: vitest の reporter は、属性 `hostname` に機械の
 | 中断 | INV-25・INV-108 (保存のキャンセル)、INV-34・INV-35 (ボタンの外で離す)、INV-28 (IME の変換中) | 無い |
 | 同時操作 | INV-54 (保存中の置き換え)、INV-47 (描画のキュー)、INV-39・INV-111・INV-112 (ほかのプログラムかほかのタブがファイルを変えた時) | 同じファイルを開いた 2 つのタブの間で、編集中の内容を合わせない。1 つのページが 1 つの文書だけを扱うため (OS-04)。後から保存するタブは、INV-111 の確認で変化を知る |
 | 権限不足 | INV-25 (書き込みの許可の拒否)、INV-33 (保存のたびに許可を求める)、INV-21・INV-112 (許可が無くて読めない時)、INV-69 (クリップボード) | 許可の期限を見張らない。保存のたびに許可を求める。Reload と INV-112 は許可を求めずに読み、読めない時は INV-21・INV-112 に従う |
-| データ不整合 | INV-18 (5) (文字でないファイル)、INV-89 (文字コードと改行の混在)、INV-122・INV-123 (深い入れ子)、INV-121 (描画の失敗) | 無い |
+| データ不整合 | INV-18 (5) (文字でないファイル)、INV-89 (文字コードと改行の混在)、INV-122・INV-123 (深い入れ子)、INV-136 (長い文字)、INV-121 (描画の失敗) | 1 つの段落が約 100 万を超える行か区切りの字を持つ文書は、エラーになる (5.13.2 の既知の制限)。marked の式が行ごとに戻り先を積むためと、実際の文書に見つけていないため |
 | 資源枯渇 | INV-11 (ファイルの大きさの上限)、INV-25 (ディスクの空きが無い時の書き込みの失敗) | ブラウザのメモリの不足を見張らない。JavaScript からメモリの残りを読む標準の方法が無く、メモリが足りない時はブラウザがタブを止めるため。ファイルの大きさの上限が、起きる見込みを下げる |
 | 重複 | INV-54 と 11-e (保存の連打)、INV-21 (ドロップの重なり) | 無い |
 
@@ -972,6 +977,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-133 | イベント駆動 | もしパレットの操作の処理が例外を投げた場合、システムは、次の押下を受け付けること (指のタッチでは `pointerId` が変わるので、押下の途中の状態を残さない。11-d の故障の扱い。レビューの台帳の RVF-72)。 |
 | INV-134 | イベント駆動 | もしブロックの編集の処理 (確定・挿入・削除・Undo・Redo と、編集欄かセルを開く処理) が例外を投げた場合、システムは、編集の状態を、画面の編集欄・セル・パレットに合わせること (11-c の故障の扱い。レビューの台帳の RVF-72)。 |
 | INV-135 | 常時 / イベント駆動 | 外部画像の同意がない間、システムは、Mermaid の図から外部へ通信しないこと (INV-19、CON-12。しくみは 5.28)。**(1) 枠:** システムは、mermaid を、隠した枠の文書の中だけで動かすこと。(1-a) 図を描き終えたとき、システムは、枠の `body` を空にすること。**(2) 枠の守り:** システムは、枠の CSP を、`img-src 'none'`、`connect-src 'none'`、本体の CSP のほかの指示とすること。(2-a) システムは、mermaid を動かす前に、枠の関所を付けること。(2-b) もし枠の中で属性か CSS の値が通信を起こしうる場合、システムは、通信を起こしうる値を落とすこと。**(3) 本体に入れる前:** mermaid が SVG を返したとき、システムは、SVG を掃除した断片だけを本体に入れること。(3-a) (3) のとき、システムは、図の `<style>` から、図の id で始まらないセレクターを持つ規則を消すこと (`@keyframes` は残す)。(3-b) (3) のとき、システムは、`target` を持つリンクを `target="_blank" rel="noopener"` にすること。(3-c) (3) のとき、システムは、`grsmd-` で始まる id を消すこと (INV-81 (5))。**(4) 外部の画像:** 外部画像の同意がない間、システムは、図の下に外部画像の代替表示を出すこと (INV-19 (2))。(4-a) 利用者が同意したとき、システムは、外部の画像を持つ図を描き直すこと。(4-b) システムは、図の CSS の `url(...)`・`<feImage>`・`poster` が名指す外部の画像を、同意の後も出さないこと。**(5) 画像の大きさ:** 図が画像を持つとき、システムは、画像を本体で読み、大きさだけを枠に渡すこと。(5-a) 画像を読む間、システムは、ほかの図と次の描画を進めること。(5-b) もし画像が 5 秒で答えない場合、システムは、読めない画像として扱うこと。**(6) 描けない時:** もし図の絵が無い場合、システムは、描けなかったことと図の原文を出すこと。(6-a) もし図の描画が 5 秒で終わらない場合、システムは、描画をやめること。**(7) 1 つずつ:** 図を描く前に、システムは、mermaid の設定を始めの値に戻すこと。(7-a) もし図の描画を (6-a) でやめた場合、システムは、枠を作り直すこと。**(8) ツールチップ:** システムは、ノードのツールチップを文字だけで出すこと。**(9) WebKit:** もし WebKit がゼロ幅スペースの字の高さを 0 と答えた場合、システムは、枠の中で高さを補うこと。 |
+| INV-136 | 望ましくない動作 | もし 1 つの段落・見出し・項目・セルが、区切りの字 (改行・`\`・`[`・`(`・バッククォート) を含まない、`longTextChars` (2.2) までの長さの続いた字 (例: `data:` の画像 1 つの行き先) を持つ場合、システムは、文書をエラーにせずに、文書のすべてのブロックを表示すること (前は、marked の正規表現がブラウザの戻り先の記憶を使い切り、約 8 MB の画像 1 つで文書の全体がエラーになった)。**(1) 原文:** システムは、原文を 1 字も変えないこと。**(2) 範囲:** システムは、長い文字を、Markdown を字句解析するすべての道 (INV-122 (3)) で同じに読むこと。**(3) 普通の文書:** システムは、どの文書の字句も、marked の元の式で読んだときと同じにすること。作りは 5.13.2。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
 
@@ -1035,6 +1041,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | SC-38 | G-06 |
 | SC-39 | G-10 |
 | SC-40 | G-05 |
+| SC-41 | G-05 |
 
 **制約の親:**
 
@@ -1181,6 +1188,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-133 | SC-23 |
 | INV-134 | SC-22 |
 | INV-135 | G-01, SC-02 |
+| INV-136 | SC-41 |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
@@ -1218,6 +1226,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | FS-36 | SC-38 |
 | FS-37 | SC-39 |
 | FS-38 | SC-02, SC-14 |
+| FS-39 | SC-41 |
 
 ### 2.2 目標と許容差の表 (2026-12-22 追記)
 
@@ -1246,6 +1255,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | `WIDTH_ROUNDING_PX` | 1 px | 同じ字の 2 つの幅を同じと見なす、丸めの差 (`ColorStandOff.ts` の定数) |
 | `editorOpenTestLimitMs` | 80 ms | ダブルクリックから編集欄が開くまでの、試験の上限 |
 | `rangeUndoMemoryLimit` | 4 MiB | 範囲の削除を `undoMaxSteps` 回くり返した時の、Undo の記録の上限 |
+| `longTextChars` | 10,485,760 字 | エラーにせずに表示する、区切りの字を含まない続いた字の長さ (INV-136) |
 
 大文字の名前は、コードのファイルの中の定数である。ほかは、この仕様だけの名前で、コードは持たない。「1 MB の文書」と「10 KB の編集欄」は、時間を測る条件の名である。
 
@@ -2590,6 +2600,7 @@ classDiagram
 | `hiddenChars.ts` / `hiddenCharMarks.ts` (2026-10-30。INV-101) | `findHiddenRuns(text, {textStart})` → `[{start, end, label}]` / `countHiddenRuns(text)` / `hiddenRunLabel(codePoints)` / `flagTagLength(text, i)` (INV-101 (2) (b) の旗の長さ。InvisibleCharOverlay も使う) / `mayHoldHiddenChars(text)` (すべて `@purity pure`。5.21.1・5.21.2)。`markHiddenChars(root, {skip, textStart})` / `unmarkHiddenChars(root)` (印の要素は作ったものを参照で知る。文書が書いた同じ class の `span` は印として扱わない。5.21.4)。`MarkdownRenderer` は `markHiddenChars(root)` / `unmarkHiddenChars(root)` を持ち (付けない所を除く)、`TableCellEditor` がセルを開く前と閉じた後、その場で書いた後に使う。`SourceFileRenderer` はコードの行を描くたびに付ける |
 | `fileOpenChecks.ts` (2026-10-30。INV-18) | ファイルを開くときの確かめ (ドロップと Reload で共に使う)。`classifyDroppedFile(fileName, fileSize)` → `"tooLarge"` / `"markdown"` / `"code"` / `"notAllowed"` (`@purity semi-pure-immutable`。5.4 の判定の規則) / `checkFileToOpen(file)` (読む前。大きさと名前。断れば `FileRefusal` を投げ、ほかは開き方を返す。`@purity semi-pure-immutable`) / `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げ、ほかは同じ文字を返す。`@purity pure`)。UIController と `CodeEditController.read` が使う。alert は UIController の `_alertRefusal` が 1 か所で出す |
 | `nestingLimit.ts` (2026-12-20。INV-122・INV-123) | `nestingLimit({maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes})` → marked の拡張 (`@purity pure`。返す拡張は、読んでいる段の数を持つ)。動きは 5.13.1 |
+| `longTextRules.ts` (2026-12-23。INV-136) | `takeRuns(rule, sets)` → 1 字ずつ取る選択を、続いた字を取る選択に替えた式 (`@purity pure`)。`useLongTextRules()` → なし (`@purity non-pure`。marked の表 `Lexer.rules` の 7 つの式を替える)。`BLOCK_SETS` / `INLINE_SETS` (替える式の名と、字の組)。動きは 5.13.2 |
 | `FileRefusal` (2026-10-31。INV-18) | `Error` の子 (`classes/FileRefusal.ts`。CON-09 の 1 ファイル 1 クラス)。コンストラクタ `(reason)`。`reason` は `CONFIG.fileDrop.messages` のキー `"tooLarge"` / `"notAllowed"` / `"binaryFile"`。`fileOpenChecks.ts` の確かめが投げ、UIController が受ける |
 | `LongLineColors` (UI 層。2026-11-07) | コンストラクタ `(layer)`。`+isSupported()$` / `+colorNearScreen()` / `+colorNearScreenSoon()` / `+makeLayerLine(html)` / `+readColoredPlaces(elements)` / `+releaseChunks(elements)` / `+putChunks(elements, coloredPlaces, edit)` / `+noteEdit(node, at, removed, inserted)` / `+colorAll()` / `+clear()` / `+stop()`。純粋な関数は `longLineTokens.ts` に置く: `lineTokens(html)`、`layerLineHtml(html, graphemes)`、`isChunkedLine(html)`、`editedTokens(tokens, at, removed, inserted)`、`tokensByLine(tokens, starts, ends)`、`tokensFromJson(value)`、`tokensJson(tokens)`、`charSpacingPx(widthPx, stepPx, marginPx)` (`pure`。字の幅を step のすぐ下にそろえる `letter-spacing` の px を返す)、`linesOver(text, length)` (`length` より長い行)、`blockCounts(lines, size)`。編集欄の長い行の色 (INV-86 (e)。5.19.12) |
 | `ColorStandOff` (UI 層。2026-12-20) | コンストラクタ `(host)` (見本を入れる要素。編集欄の字の設定を継ぐ)。`+standsOff(text)` → 真偽 (INV-130 の 1 か所の判定。文字の長さによらない。1 打鍵の処理の中では呼ばない) / `+spacingPx(text)` → px か null (INV-86 (e) の `letter-spacing`) / `+caretPlacePx(before)` → 行の初めから `before` を並べた所のカーソルの左の位置、px (INV-86 (2)。2026-12-21) / `+viewChanged()` (幅の足し算の誤差の有無と、覚えた行の差を捨てる)。`CodeEditor` が編集の開始に 1 つ作り、終わりに捨てる |
@@ -2695,6 +2706,7 @@ classDiagram
 | `lazyMath.ts` | Adapter | KaTeX が届くまで、数式を TeX のまま出す |
 | `libraryNames.ts` | Adapter | 遅れて届くライブラリの名前と型を持つ |
 | `nestingLimit.ts` | Adapter | marked に、入れ子の上限を加える |
+| `longTextRules.ts` | Adapter | marked に、とても長い文字を読む式を加える |
 | `scriptWorker.ts` | Adapter | 確かめた文字から Worker を作る |
 | `utils.ts` | Adapter | DOM とブラウザの API の補助を持つ |
 | `boot.ts` | Framework | 中核より前に、ドロップ・ペースト・ライブラリの到着を受ける |
@@ -6071,6 +6083,28 @@ Feature: 画面の近くの図から描く
     And 1 番目と 3 番目の図は描かれる
 ```
 
+### FS-39: とても長い文字の表示
+
+追跡 (要求 / 不変条件 / 自動の試験): SC-41 / INV-136 / AT-LTX-01〜08
+
+```gherkin
+Feature: とても長い文字の表示
+  画像を文書に埋め込む人として
+  大きな画像が 1 つあっても、文書の全体を読み、直したい
+
+  Scenario: 大きな画像を埋め込んだ文書
+    Given 見出しと、10 MB の画像を `data:` で埋め込んだ段落と、後ろの段落がある
+    When ユーザーが文書を編集欄に貼り付けて [Light] を押す
+    Then 見出しと画像と後ろの段落が出る
+    And 文書の原文は 1 字も変わらない
+
+  Scenario: 大きな画像の隣の段落の編集
+    Given 10 MB の画像を埋め込んだ文書を編集モードで表示している
+    When ユーザーが後ろの段落に字を足して確定し、Undo を押す
+    Then 後ろの段落は元の字に戻る
+    And 画像は出たままである
+```
+
 ## 5. 実装仕様
 
 ### 5.1 UI要素マップ
@@ -7970,6 +8004,27 @@ UIController.preprocessInput() は、AIツールが出力する外側のMarkdown
 - 実測 (2026-12-20、Node。字句解析と HTML): 30 段から 1 行ごとに浅くなる引用を 30 個並べた文書 (18,298 字) は、決まった合計だけの上限で 8,067 ms、長さに比例する上限を足して 356 ms。100 個 (60,998 字) は 1,303 ms。`{`・`\sqrt{`・`\frac{`・`^{`・`\text{`・`\left(`・`\begin{matrix}` を 100〜50,000 段重ねた数式は、どれも 1 つ 0.8 s 以下 (一番長いのは `\frac{` の 10,000 段の 727 ms)。300 段まではどれも数式として描き、3,000 段からはどれも赤い原文になる。
 - 実測 (2026-12-20、開発サーバー。描き終わるまで。Chromium / Firefox / WebKit): 上の引用 30 個の文書は 315 / 367 / 598 ms、50,000 段の `{` は 53 / 52 / 509 ms、5,000 段の `\frac{` は 220 / 582 / 1,559 ms。どれも、数式の後の文字と次の段落を描く。赤い原文に変わる段数は、ブラウザのスタックの大きさで違う (5,000 段の `{` は、WebKit では数式として描き、Chromium と Firefox では赤い原文になる)。
 - **既知の制限:** 1 行ごとに浅くなる深い引用を並べた文書は、長さに比例して時間がかかる。200 段から浅くなる引用を 30 個並べた文書 (635,848 字) は約 16.8 s、`> ` を 50,000 個並べた行の後に記号の無い行が続く文書 (約 100,000 字) は約 2.2 s かかる (Node)。ブロックごとに、上限まで読み直すためである。
+
+#### 5.13.2 長い文字の式 (`longTextRules`。INV-136。2026-12-23 追記)
+
+`main.ts` は、数式の拡張の後に `useLongTextRules()` を 1 回呼ぶ。関数は、marked の表 (`Lexer.rules` の `block.gfm` と `inline.gfm`) の 7 つの式を、同じ字に当たる別の式に替える。
+
+- 原因: marked の式の `(?:\\[\s\S]|[^\[\]\\])*` の形は、くり返しの 1 回で 1 字を取る。V8 (Chromium) と Firefox の正規表現は、選択のあるくり返しの 1 回ごとに戻り先を積む。積む場所は 64 MB で、いっぱいになると「Maximum call stack size exceeded」(Firefox は「too much recursion」) を投げる。式ごとに、約 800 万字か、その半分で届く。
+- 直し: `takeRuns` は、選択の中の字の組 `[^…]` を `[^…]+(?![^…])` に改める。続いた字を 1 回で取るので、戻り先は続いた字の数でなく、区切りの字の数だけ増える。
+
+| 式 | 読む物 | 続けて取る字 |
+| --- | --- | --- |
+| `lheading` | 下線の見出し。どの段落でも試す | 改行でない字 |
+| `def` | 参照リンクの定義 | ラベルと題名の字 |
+| `blockSkip` | 強調を探す前に隠すリンク・コードの字・HTML | リンクの文字と行き先の字 |
+| `link` | リンクと画像 | 文字・`<>` の行き先・題名の字 |
+| `reflink`・`nolink`・`reflinkSearch` | 参照リンク | ラベルの字 |
+
+- 同じ字に当たる理由: 上の選択のほかの枝と、くり返しの後に続く部分は、どれも字の組に無い字で始まる。続いた字の途中で止まる当たり方は元の式にも無い。`(?!…)` は、続いた字を 2 通りに分けることを防ぐので、当たらない文字の時間は増えない。`marked` の式 `del` は、後に続く部分が同じ組の字で始まるので、替えられない (marked は使っていない)。
+- 表を直接替える理由: marked の字句解析は、`blockSkip` を、拡張のどの関数よりも先に読む。表はブロックの式にもインラインの式にも効く、ただ 1 つの場所である。2 回呼んでも同じ式になる。
+- marked を更新するとき: 式の書き方が変わると、`takeRuns` は字の組を見つけず、式を元のまま返す。AT-LTX-05 が落ちて知らせる。
+- 実測 (2026-12-23、この PC、ビルドした 1 ファイル。10 MB の画像 1 つを `#editor` に入れて [Light] を押してから、画像が出るまで): Chromium 1.1 s、Firefox 1.2 s、WebKit 2.2 s。直す前は、9 MB の画像で Chromium と Firefox がエラーを出し、WebKit は表示した。約 1 MB の普通の文書の字句解析は 58.8 → 58.5 ms (Node の中央値)。60 MB の画像の字句解析と HTML は 0.4 s (Node)。
+- **既知の制限:** 1 つの段落が約 100 万を超える行か区切りの字 (`[`・`(`・バッククォート) を持つと、行か区切りの字ごとの戻り先が 64 MB を超え、前と同じに文書の全体がエラーになる。実測 (2026-12-23、Node、式だけ): 行とコードの字の組は 100 万で読め、200 万で読めない。`[a]` と `(a)` は 200 万で読め、300 万で読めない。リンクの文字の中の `\a` は 500 万でも読める。元の式も、同じ数までに読めなくなる (`\a` は 300 万で読めなかった)。
 
 ### 5.14 Markdown その場編集
 

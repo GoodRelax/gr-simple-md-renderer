@@ -19,6 +19,7 @@ import { applyTheme, diagramControllersFor, isApplePlatform, showToast, waitForD
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import { nestingLimit } from "./nestingLimit.ts";
+import { useLongTextRules } from "./longTextRules.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
 import BackgroundTask from "./classes/BackgroundTask.ts";
@@ -102,6 +103,7 @@ const libraries = new LibraryLoader(boot, document, {
 
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 marked.use(math.extension);
+useLongTextRules(); // Spec: INV-136.
 marked.use(nestingLimit(CONFIG.nesting)); // Spec: INV-122, INV-123.
 
 const state = new ApplicationState();
