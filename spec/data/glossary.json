@@ -147,6 +147,28 @@
       }
     },
     {
+      "key": "mermaidFrame",
+      "label": {
+        "en": "MermaidFrame",
+        "ja": "MermaidFrame"
+      },
+      "definition": {
+        "en": "A class of the adapter layer. It runs Mermaid in the hidden frame and returns the cleaned diagrams one by one (5.28).",
+        "ja": "クラス (Adapter 層)。Mermaid を隠した枠の中で動かし、掃除した図を 1 つずつ返す (5.28)。"
+      }
+    },
+    {
+      "key": "hiddenFrame",
+      "label": {
+        "en": "Hidden frame",
+        "ja": "隠した枠"
+      },
+      "definition": {
+        "en": "The `<iframe>` outside the screen in which Mermaid draws the diagrams and measures their text. Its CSP allows no image and no connection (5.28).",
+        "ja": "Mermaid が図を描いて字を測る、画面の外の `<iframe>`。枠の CSP は画像も通信も許さない (5.28)。"
+      }
+    },
+    {
       "key": "waitingBox",
       "label": {
         "en": "Waiting box",

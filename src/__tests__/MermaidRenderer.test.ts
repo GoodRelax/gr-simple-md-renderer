@@ -3,49 +3,23 @@ import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import NearView from "../js/classes/NearView.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import { CONFIG } from "../js/config.ts";
-import type { Mermaid } from "mermaid";
-
-describe("AT-MMD-01 MermaidRenderer.initializeMermaid (CON-12)", () => {
-  function initConfig(theme = "light") {
-    const mermaid = { initialize: vi.fn(), run: vi.fn() };
-    new MermaidRenderer(document.createElement("div"), mermaid as unknown as Mermaid).initializeMermaid(theme);
-    return mermaid.initialize.mock.calls[0][0];
-  }
-
-  it("drops <img> in labels (external images, CON-12) and keeps mermaid's <style> rule", () => {
-    expect(initConfig().dompurifyConfig.FORBID_TAGS).toEqual(["style", "img"]);
-  });
-
-  it("does not let an %%{init}%% directive override dompurifyConfig", () => {
-    const { secure } = initConfig();
-    expect(secure).toContain("dompurifyConfig");
-    // mermaid's own default secure keys stay protected
-    ["secure", "securityLevel", "startOnLoad", "maxTextSize"].forEach((key) =>
-      expect(secure).toContain(key),
-    );
-  });
-
-  it("maps the theme", () => {
-    expect(initConfig("dark").theme).toBe("dark");
-    expect(initConfig("light").theme).toBe("default");
-  });
-});
+import { drawingOf } from "./helpers/fakeDrawer.ts";
+import type { DiagramDrawer, Drawing } from "../js/classes/MermaidFrame.ts";
 
 describe("AT-MMD-02 the boxes keep their heights while a full render draws them again (INV-120 (4))", () => {
-  /** Summary: The function shall return a preview with count diagram sources and what a run of mermaid saw of the boxes' heights. */
-  function setup(count: number, run: () => Promise<void> = () => Promise.resolve()) {
+  /** Summary: The function shall return a preview with count diagram sources and what each drawing saw of the boxes' heights. */
+  function setup(count: number, draw: () => Drawing = drawingOf) {
     const preview = document.createElement("div");
     preview.innerHTML = '<pre><code class="language-mermaid">flowchart TD</code></pre>'.repeat(count);
     const minHeights = () => Array.from(preview.querySelectorAll<HTMLElement>(".mermaid"), (box) => box.style.minHeight);
     const seen: string[][] = [];
-    const mermaid = {
-      initialize: vi.fn(),
-      run: vi.fn(() => {
+    const mermaid: DiagramDrawer = {
+      draw: async () => {
         seen.push(minHeights());
-        return run();
-      }),
+        return draw();
+      },
     };
-    return { preview, minHeights, seen, renderer: new MermaidRenderer(preview, mermaid as unknown as Mermaid) };
+    return { preview, minHeights, seen, renderer: new MermaidRenderer(preview, mermaid) };
   }
 
   it("(a) each box has at least its height from before until all are drawn, and none afterwards", async () => {
@@ -65,11 +39,13 @@ describe("AT-MMD-02 the boxes keep their heights while a full render draws them 
     expect(partial.seen).toEqual([[fixed]]);
   });
 
-  it("(c) a drawing that fails lets the boxes go too", async () => {
-    const t = setup(1, () => Promise.reject(new Error("boom")));
+  it("(c) a drawing that fails lets the box go too, which says so and shows the source (5.28 (6))", async () => {
+    const t = setup(1, () => ({ content: null, error: new Error("boom") }));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     await t.renderer.render("dark", t.preview, [100]);
     expect(t.minHeights()).toEqual([""]);
+    expect(t.preview.querySelector(".mermaid")?.textContent).toBe(`${CONFIG.messages.diagram.drawFailed}\n\nflowchart TD`);
+    expect(consoleError.mock.calls).toEqual([[expect.stringMatching(/^Mermaid [\w ]+:$/), "Error"]]);
     consoleError.mockRestore();
   });
 
@@ -141,27 +117,34 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     Object.defineProperty(preview, "clientHeight", { value: VIEW_PX });
     fill();
     const drawn: string[] = [];
-    const hidden: string[] = [];
     // Summary: The diagram "image" shall wait for this promise, as one with an image shape waits for its image.
     let imageArrives = () => {};
     const image = new Promise<void>((resolve) => (imageArrives = resolve));
-    const mermaid = {
-      initialize: vi.fn(),
-      run: vi.fn(async ({ nodes }: { nodes: HTMLElement[] }) => {
-        for (const box of nodes) {
-          drawn.push(box.textContent as string);
-          if (drawn.at(-1) === "image") await image;
-          hidden.push([...preview.children].map((block) => (block.classList.contains("drawing") ? "D" : "-")).join(""));
-          box.innerHTML = "<svg><style>s</style><g></g></svg>";
-          if (drawn.at(-1) === "bad") throw new Error("syntax");
-        }
-      }),
+    const redraws: (() => void)[] = [];
+    const mermaid: DiagramDrawer = {
+      draw: async (source) => {
+        drawn.push(source);
+        const drawing = drawingOf("<svg><style>s</style><g></g></svg>");
+        if (source === "stuck") await new Promise(() => {});
+        if (source === "image") return { content: null, again: () => image.then(() => drawing) };
+        if (source === "bad") return { ...drawing, error: new Error("syntax") };
+        if (source !== "held") return drawing;
+        const placeholder = document.createElement("span");
+        placeholder.className = "held";
+        return {
+          ...drawing,
+          held: (redraw) => {
+            redraws.push(() => redraw(placeholder));
+            return placeholder;
+          },
+        };
+      },
     };
     const scroll = new ScrollMemento(preview);
     const near = NearView.create(scroll) as NearView;
-    const renderer = new MermaidRenderer(preview, mermaid as unknown as Mermaid, near);
+    const renderer = new MermaidRenderer(preview, mermaid, near);
     const box = (i: number) => preview.children[i].querySelector(".mermaid") as HTMLElement;
-    return { preview, fill, drawn, hidden, near, renderer, box, scroll, imageArrives: () => imageArrives() };
+    return { preview, fill, drawn, near, renderer, box, scroll, redraws, imageArrives: () => imageArrives() };
   }
 
   it("(a) a render draws the diagrams on screen only; the others say Loading, keep a height and are watched", async () => {
@@ -249,6 +232,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     t.preview.scrollTop = 120 + 2 * FIXED_PX - 30;
     t.imageArrives();
     await drawing;
+    await vi.waitFor(() => expect(t.box(2).querySelector("svg")).not.toBeNull());
     expect(t.box(4).getBoundingClientRect().top).toBe(30);
   });
 
@@ -308,18 +292,28 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(target.getBoundingClientRect().top).toBe(20);
   });
 
-  it("(c7) while a diagram waits for its image its box keeps its height, and the ones drawn before it get their own", async () => {
+  it("(c7) a diagram that waits for its image keeps its waiting box, and neither the others nor the caller wait for it", async () => {
     const t = setup(["a", "b", "c", "image", "e"]);
     await t.renderer.render("light", t.preview);
-    const drawing = t.renderer.drawIn("light", t.preview);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(t.box(2).style.height).toBe("");
-    expect(t.box(3).style.height).toBe(`${FIXED_PX}px`);
-    expect(t.box(3).style.overflow).toBe("hidden");
-    expect(t.box(4).classList.contains("mermaid-loading")).toBe(true);
+    await t.renderer.drawIn("light", t.preview);
+    expect([2, 3, 4].map((i) => t.box(i).style.minHeight)).toEqual(["", `${FIXED_PX}px`, ""]);
+    expect([2, 3, 4].map((i) => t.box(i).textContent)).toEqual(["s", CONFIG.messages.diagram.loading, "s"]);
     t.imageArrives();
-    await drawing;
-    expect([3, 4].map((i) => t.box(i).style.height + t.box(i).style.overflow)).toEqual(["", ""]);
+    await vi.waitFor(() => expect(t.box(3).querySelector("svg")).not.toBeNull());
+    expect(t.box(3).style.minHeight).toBe("");
+  });
+
+  it("(c8) a diagram with held images gets their placeholder under it; after the consent it waits with its height and is drawn again", async () => {
+    const t = setup(["held", "b", "c"]);
+    await t.renderer.render("light", t.preview);
+    expect(t.box(0).nextElementSibling?.className).toBe("held");
+    t.redraws[0]();
+    expect(t.box(0).nextElementSibling).toBeNull();
+    expect(t.box(0).textContent).toBe(CONFIG.messages.diagram.loading);
+    expect(t.box(0).style.minHeight).toBe("60px");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(t.drawn).toEqual(["held", "b", "held"]);
+    expect(t.box(0).querySelector("svg")).not.toBeNull();
   });
 
   it("(d) after a reload of a changed document, a waiting diagram keeps the height its source had", async () => {
@@ -347,57 +341,51 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     const closed = t.box(2);
     (closed as { checkVisibility: () => boolean }).checkVisibility = () => false;
     expect(await t.renderer.drawIn("light", t.preview)).toBe(false);
-    await t.renderer.drawAll("light", true);
+    await t.renderer.drawAll("light");
     expect(t.drawn).toEqual(["a", "b"]);
     expect(closed.classList.contains("mermaid-loading")).toBe(true);
   });
 
-  it("(f2) drawAll at a diagram that waits for its image puts everything back in the same task, and what is not drawn has its source for the paper", async () => {
+  it("(f) drawAll draws every waiting diagram in the same task; one that waits for its image has its source for the paper", async () => {
     const t = setup(["a", "b", "c", "image", "e"]);
     await t.renderer.render("light", t.preview);
     const atNextTask = new Promise((resolve) => {
       const channel = new MessageChannel();
       channel.port1.onmessage = () => {
         channel.port1.close();
-        resolve({
-          isHiding: t.preview.classList.contains("drawing-all"),
-          shown: t.preview.querySelectorAll(".drawing").length,
-          styles: t.preview.querySelectorAll(".mermaid > svg > style").length,
-          sources: [0, 1, 2, 3, 4].map((i) => t.box(i).dataset.waitingSource),
-        });
+        resolve([0, 1, 2, 3, 4].map((i) => t.box(i).dataset.waitingSource ?? t.box(i).querySelectorAll("svg").length));
       };
       channel.port2.postMessage(0);
     });
     void t.renderer.drawAll("light");
-    expect(await atNextTask).toEqual({ isHiding: false, shown: 0, styles: 3, sources: [undefined, undefined, undefined, "image", "e"] });
+    expect(await atNextTask).toEqual([1, 1, 1, "image", 1]);
     t.imageArrives();
-    await t.renderer.drawAll("light", true);
+    await vi.waitFor(() => expect(t.box(3).querySelector("svg")).not.toBeNull());
     expect(t.drawn).toEqual(["a", "b", "c", "image", "e"]);
     expect(t.box(3).dataset.waitingSource).toBeUndefined();
     expect(t.box(3).style.minHeight).toBe("");
   });
 
-  it("(f3) drawAll that waits goes on after the image", async () => {
-    const t = setup(["a", "b", "image", "d"]);
+  it("(f2) the drawings that are ready are shown while another one does not end", async () => {
+    const t = setup(["a", "b", "c", "stuck", "e"]);
     await t.renderer.render("light", t.preview);
-    const all = t.renderer.drawAll("light", true);
-    setTimeout(t.imageArrives, 0);
-    await all;
-    expect(t.drawn).toEqual(["a", "b", "image", "d"]);
-    expect(t.renderer.hasLoadingBoxes()).toBe(false);
+    void t.renderer.drawAll("light");
+    await vi.waitFor(() => expect(t.box(2).querySelector("svg")).not.toBeNull());
+    expect([3, 4].map((i) => t.box(i).textContent)).toEqual(Array(2).fill(CONFIG.messages.diagram.loading));
   });
 
-  it("(f) drawAll draws every waiting diagram with only its own block shown, and leaves no trace", async () => {
+  it("(f3) a box that left the page before its turn is not drawn, and waits again for when it comes back", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);
-    await t.renderer.drawAll("light");
+    const [box, block] = [t.box(3), t.preview.children[3]];
+    const all = t.renderer.drawAll("light");
+    block.remove();
+    await all;
+    expect(t.drawn).toEqual(["a", "b", "c"]);
+    t.preview.append(block);
+    expect(watched.has(box)).toBe(true);
+    await t.renderer.drawIn("light", block);
     expect(t.drawn).toEqual(["a", "b", "c", "d"]);
-    expect(t.hidden.slice(2)).toEqual(["--D-", "---D"]);
-    expect(t.preview.querySelectorAll(".mermaid > svg > style:first-child")).toHaveLength(4);
-    expect(t.preview.querySelectorAll(".drawing")).toHaveLength(0);
-    expect(t.preview.classList.contains("drawing-all")).toBe(false);
-    expect(t.renderer.hasLoadingBoxes()).toBe(false);
-    expect(t.box(3).style.minHeight).toBe("");
   });
 
   it("(g) a diagram with an error is drawn once and does not stop the others", async () => {
@@ -419,7 +407,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     report(t.box(0), true);
     expect(await t.renderer.drawNearest("light")).toBe(false);
     t.renderer.showLoadFailed();
-    expect([0, 1].map((i) => t.box(i).textContent)).toEqual(Array(2).fill(CONFIG.messages.diagram.loadFailed));
+    expect([0, 1].map((i) => t.box(i).textContent)).toEqual(["a", "b"].map((source) => `${CONFIG.messages.diagram.loadFailed}\n\n${source}`));
     expect(t.box(0).style.minHeight).toBe("");
     expect(t.box(0).dataset.waitingSource).toBeUndefined();
   });

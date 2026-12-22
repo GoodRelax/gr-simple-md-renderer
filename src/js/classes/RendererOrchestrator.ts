@@ -914,11 +914,10 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: INV-132 (6).
-   * @param waits - true: the promise settles when every diagram that is not in a closed details is drawn; false (beforeprint): the drawing ends in this task, at a diagram that waits for an image
    * @purity non-pure
    */
-  drawAllDiagrams(waits = false): Promise<void> {
-    return this.mermaidRenderer.drawAll(this.state.currentTheme, waits);
+  drawAllDiagrams(): Promise<void> {
+    return this.mermaidRenderer.drawAll(this.state.currentTheme);
   }
 
   /**

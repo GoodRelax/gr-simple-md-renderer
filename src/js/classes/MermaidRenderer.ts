@@ -1,64 +1,39 @@
-import DiagramRenderer from "./DiagramRenderer.ts";
 import { CONFIG } from "../config.ts";
 import { replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
-import type { KeptPlace } from "./ScrollMemento.ts";
-import type { Mermaid as MermaidApi } from "mermaid";
+import type { DiagramDrawer, Drawing } from "./MermaidFrame.ts";
 
-// Spec: INV-132 (6).
-// Summary: The classes shall mark the preview while every diagram is drawn, and the block whose diagram is drawn (style.css).
-const DRAWING_ALL_CLASS = "drawing-all";
-const DRAWING_CLASS = "drawing";
-// Summary: The constant shall be far more turns than the largest diagram takes, and about 0.1 s of them.
-const MAX_TURNS = 1_000_000;
+// Summary: The constant shall be how often the drawings that are ready are shown while another one does not end.
+const SHOW_EVERY_MS = 100;
 
-/**
- * Spec: INV-132 (6).
- * Summary: The function shall tell whether the work ends without waiting for a task (a request, a timer), and answer in this task too.
- * Why: Work that awaits promises only goes on by one turn while this loop does, so work that did not end in so many turns waits for something else.
- * @purity non-pure
- */
-async function endsInThisTask(work: Promise<void>): Promise<boolean> {
-  let hasEnded = false;
-  /** @purity non-pure */
-  void work.then(() => {
-    hasEnded = true;
-  });
-  for (let turn = 0; turn < MAX_TURNS && !hasEnded; turn++) await null;
-  return hasEnded;
-}
+type Drawn = { box: HTMLElement; source: string; drawing: Drawing };
 
-export default class MermaidRenderer extends DiagramRenderer {
+export default class MermaidRenderer {
   declare preview: HTMLElement;
-  declare mermaid: MermaidApi | null;
+  declare mermaid: DiagramDrawer | null;
   declare nearView: NearView | null;
   declare _loading: WeakMap<Element, string>;
   declare _missing: boolean;
   declare _heights: Map<string, number>;
-  declare _drawing: Map<HTMLElement, string>;
-  declare _running: Promise<void>;
 
   /**
-   * @param mermaid - null until mermaid has run (useLibrary, INV-81)
+   * @param mermaid - the frame mermaid runs in (5.28), or null until it has run (useLibrary, INV-81)
    * @param nearView - null: every diagram is drawn at once
    * @purity non-pure
    */
-  constructor(preview: HTMLElement, mermaid: MermaidApi | null, nearView: NearView | null = null) {
-    super();
+  constructor(preview: HTMLElement, mermaid: DiagramDrawer | null, nearView: NearView | null = null) {
     this.preview = preview;
     this.mermaid = mermaid;
     this.nearView = nearView;
     this._heights = new Map(); // Summary: The field shall hold the height of each diagram drawn, by its source (INV-132 (2)).
-    this._drawing = new Map(); // Summary: The field shall hold the boxes whose drawing began and has not ended, with their sources.
-    this._running = Promise.resolve(); // Summary: The field shall settle when the last drawing asked for has ended (mermaid draws one after the other).
     // Why: The map holds the loading boxes made here with their diagram source, so a user-written .mermaid-loading element is not in it and is never drawn.
     this._loading = new WeakMap();
     this._missing = false;
   }
 
   /** @purity non-pure */
-  useLibrary(name: string, library: MermaidApi) {
+  useLibrary(name: string, library: DiagramDrawer) {
     if (name === "mermaid") this.mermaid = library;
   }
 
@@ -92,14 +67,11 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
+   * Spec: INV-81 (3), 5.28 (6).
    * @purity non-pure
    */
   showLoadFailed() {
-    for (const box of this._waitingIn(this.preview)) {
-      box.textContent = CONFIG.messages.diagram.loadFailed;
-      delete box.dataset.waitingSource;
-      box.style.minHeight = "";
-    }
+    for (const box of this._waitingIn(this.preview)) this._letGo(box, `${CONFIG.messages.diagram.loadFailed}\n\n${this._loading.get(box)}`);
   }
 
   /**
@@ -165,66 +137,13 @@ export default class MermaidRenderer extends DiagramRenderer {
 
   /**
    * Spec: INV-132 (6).
-   * Summary: The method shall draw every waiting diagram, and stop at one that waits for a request, unless waits is given.
-   * @param waits - true: go on after such a diagram, so that all are drawn when the promise settles (not for beforeprint, which waits for nothing)
+   * Summary: The method shall draw every waiting diagram in this task, except the ones that wait for an image.
+   * Why: The browser lays out the paper before the next task, and a box that still waits then shows its source there (data-waiting-source, style.css).
    * @purity non-pure
    */
-  async drawAll(theme: string, waits = false) {
+  async drawAll(theme: string) {
     if (!this.mermaid) return;
-    do {
-      await this._drawInThisTask(theme);
-      if (waits) await this._running;
-    } while (waits && (this._drawing.size > 0 || this._waitingIn(this.preview).some(NearView.isRendered)));
-  }
-
-  /**
-   * Spec: INV-132 (6).
-   * Summary: The method shall draw the waiting diagrams until one does not end in this task, with the other blocks out of the layout meanwhile, and put everything back before the task ends.
-   * Why: Each diagram brings a style element, and the browser then works out the style of every element shown again (WebKit: 0.2 s with 100 diagrams), so only the block being drawn is shown, and the style elements of the drawn ones are put back at the end.
-   * Why: A diagram with an image shape awaits the image. The browser lays out the paper meanwhile, so nothing may be left hidden, and mermaid draws no other diagram before that one.
-   * Summary: What is not drawn then shall show its source on paper (data-waiting-source, style.css).
-   * @purity non-pure
-   */
-  async _drawInThisTask(theme: string) {
-    const styles: { svg: Element; style: Element }[] = [];
-    /** @purity non-pure */
-    const takeStyles = (element: Element) => {
-      for (const style of element.querySelectorAll(".mermaid > svg > style:first-child")) {
-        styles.push({ svg: style.parentElement as Element, style });
-        style.remove();
-      }
-    };
-    const boxes = this._waitingIn(this.preview).filter(NearView.isRendered);
-    const drawn: HTMLElement[] = [];
-    if (boxes.length > 0) {
-      const place = this.nearView?.scroll.keepPlace();
-      this.initializeMermaid(theme);
-      this.preview.classList.add(DRAWING_ALL_CLASS);
-      takeStyles(this.preview);
-      try {
-        for (const box of boxes) {
-          let block: Element = box;
-          while (block.parentElement !== this.preview) block = block.parentElement as Element;
-          block.classList.add(DRAWING_CLASS);
-          this._begin(box);
-          const run = this.renderMermaid([box]);
-          const hasEnded = await endsInThisTask(run);
-          block.classList.remove(DRAWING_CLASS);
-          if (!hasEnded) {
-            /** @purity non-pure */
-            this._running = run.then(() => this._end([box]));
-            break;
-          }
-          takeStyles(block);
-          drawn.push(box);
-        }
-      } finally {
-        for (const { svg, style } of styles) svg.prepend(style);
-        this.preview.classList.remove(DRAWING_ALL_CLASS);
-      }
-      this._end(drawn, place);
-    }
-    for (const [box, source] of this._drawing) box.dataset.waitingSource = source;
+    await this._draw(theme, this._waitingIn(this.preview).filter(NearView.isRendered));
   }
 
   /**
@@ -243,78 +162,80 @@ export default class MermaidRenderer extends DiagramRenderer {
   }
 
   /**
-   * Spec: INV-120 (4), INV-132 (3)(7).
-   * Summary: The method shall draw waiting boxes one after the other and let go of their heights together, or, when a diagram waits for a request, those of the ones drawn before it in the meantime.
+   * Spec: INV-132 (3)(4), 5.28 (5)(6).
+   * Summary: The method shall draw waiting boxes and put them into the page together, and each one that waits for an image when that has arrived, which the promise does not wait for.
+   * Why: Each style element put into the page makes the browser work out the style of all of it (WebKit: 0.2 s with 100 diagrams), and those of one task do so once.
+   * Why: A drawing that ends takes no task, so the timer fires only while one does not end, and then shows the ones drawn before it.
    * @purity non-pure
    */
-  _draw(theme: string, boxes: HTMLElement[]): Promise<void> {
+  async _draw(theme: string, boxes: HTMLElement[]) {
     /** @purity non-pure */
-    const draw = async () => {
-      let drawn: HTMLElement[] = [];
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      /** @purity non-pure */
-      const endDrawn = () => {
-        clearTimeout(timer);
-        timer = undefined;
-        const ended = drawn;
-        drawn = [];
-        if (ended.length > 0) this._end(ended);
-      };
-      try {
-        this.initializeMermaid(theme);
-      } catch (error) {
-        console.error("Mermaid rendering error:", errorNameForLog(error));
+    const taken = boxes.filter((box) => this._loading.has(box)).map((box) => {
+      const source = this._loading.get(box) as string;
+      this._loading.delete(box);
+      this.nearView?.unwatch(box);
+      return { box, source, width: box.getBoundingClientRect().width };
+    });
+    const drawn: Drawn[] = [];
+    const timer = setInterval(() => this._show(theme, drawn.splice(0)), SHOW_EVERY_MS);
+    for (const { box, source, width } of taken) {
+      if (!this.preview.contains(box)) {
+        this._wait(box, source); // Why: An open editor keeps a block aside, and it can come back.
+        continue;
       }
-      for (const box of boxes) {
-        if (!this._loading.has(box)) continue; // Why: A print can have drawn it while an earlier one waited.
-        this._begin(box);
-        await this.renderMermaid([box]);
-        drawn.push(box);
-        timer ??= setTimeout(endDrawn, 0);
-      }
-      endDrawn();
-    };
-    this._running = draw();
-    return this._running;
+      const drawing = await (this.mermaid as DiagramDrawer).draw(source, box, width, theme);
+      if (drawing.again) void drawing.again().then((last) => this._show(theme, [{ box, source, drawing: last }]));
+      else drawn.push({ box, source, drawing });
+    }
+    clearInterval(timer);
+    this._show(theme, drawn);
   }
 
   /**
-   * Spec: INV-132 (3)(7).
-   * Summary: When its drawing begins, the box shall get its source, keep its height as it is, and wait no more, also when mermaid finds an error in it.
-   * Why: With a fixed height nothing outside the box moves before _end(), however long the drawing takes.
+   * Spec: INV-132 (3)(7), 5.28 (4)(6).
+   * Summary: The method shall put drawings into their boxes, note the heights they have now, and bring the view back to its place.
    * @purity non-pure
    */
-  _begin(box: HTMLElement) {
-    const source = this._loading.get(box) as string;
-    this._loading.delete(box);
-    this._drawing.set(box, source);
-    this.nearView?.unwatch(box);
-    box.classList.remove("mermaid-loading");
+  _show(theme: string, drawn: Drawn[]) {
+    if (drawn.length === 0) return;
+    const scroll = this.nearView?.scroll;
+    const place = scroll?.keepPlace();
+    for (const { box, source, drawing } of drawn) {
+      const { content, held, error } = drawing;
+      if (error) console.error("Mermaid execution error:", errorNameForLog(error));
+      this._letGo(box, content ?? `${CONFIG.messages.diagram.drawFailed}\n\n${source}`);
+      if (content) box.classList.remove("mermaid-loading");
+      if (held) box.after(held((placeholder) => this._drawAgain(theme, box, source, placeholder)));
+    }
+    if (place) scroll?.returnTo(place);
+    if (!scroll) return;
+    for (const { box, source } of drawn) {
+      const { height } = box.getBoundingClientRect();
+      if (height > 0) this._heights.set(source, height);
+    }
+  }
+
+  /**
+   * Summary: The method shall end the waiting of a box with what it shows from now on.
+   * @purity non-pure
+   */
+  _letGo(box: HTMLElement, content: DocumentFragment | string) {
+    box.replaceChildren(content);
+    box.style.minHeight = "";
     delete box.dataset.waitingSource;
-    box.textContent = source;
-    box.style.height = box.style.minHeight;
-    box.style.overflow = "hidden";
   }
 
   /**
-   * Spec: INV-132 (3).
-   * Summary: The method shall let go of the heights of drawn boxes, note the ones they have now, and bring the view back to its place.
-   * @param place - read right before the heights go, unless the caller read it before it hid the blocks
+   * Spec: 5.28 (4).
+   * Summary: When the consent has come, the method shall make a waiting box of a drawn diagram, and draw it when it is on screen or comes near.
    * @purity non-pure
    */
-  _end(boxes: HTMLElement[], place: KeptPlace | null | undefined = this.nearView?.scroll.keepPlace()) {
-    for (const box of boxes) {
-      box.style.minHeight = "";
-      box.style.height = "";
-      box.style.overflow = "";
-      delete box.dataset.waitingSource;
-    }
-    if (place) this.nearView?.scroll.returnTo(place);
-    for (const box of boxes) {
-      const height = this.nearView ? box.getBoundingClientRect().height : 0;
-      if (height > 0) this._heights.set(this._drawing.get(box) as string, height);
-      this._drawing.delete(box);
-    }
+  _drawAgain(theme: string, box: HTMLElement, source: string, placeholder: HTMLElement) {
+    placeholder.remove();
+    const { height } = box.getBoundingClientRect();
+    box.textContent = source;
+    this._showLoading(box, height);
+    void this._drawShown(theme, [box]);
   }
 
   /**
@@ -334,41 +255,6 @@ export default class MermaidRenderer extends DiagramRenderer {
     for (const source of this._heights.keys()) if (!sources.has(source)) this._heights.delete(source);
   }
 
-  /** @purity non-pure */
-  initializeMermaid(theme: string) {
-    (this.mermaid as MermaidApi).initialize({
-      startOnLoad: false,
-      theme: theme === "dark" ? "dark" : "default",
-      // Spec: CON-12, INV-19.
-      // Why: Mermaid inserts labels itself (even for text measurement), out of reach of the external image gate, so <img> in labels is dropped; "style" is mermaid's own default.
-      dompurifyConfig: { FORBID_TAGS: ["style", "img"] },
-      // Why: The list holds mermaid's default secure keys plus dompurifyConfig, so that an %%{init}%% directive in the document cannot loosen it.
-      secure: [
-        "secure",
-        "securityLevel",
-        "startOnLoad",
-        "maxTextSize",
-        "suppressErrorRendering",
-        "maxEdges",
-        "dompurifyConfig",
-      ],
-    });
-  }
-
-  /**
-   * @param containers - the .mermaid elements to draw
-   * @purity non-pure
-   */
-  async renderMermaid(containers: HTMLElement[]) {
-    try {
-      await (this.mermaid as MermaidApi).run({
-        nodes: containers,
-      });
-    } catch (error) {
-      console.error("Mermaid execution error:", errorNameForLog(error));
-    }
-  }
-
   /**
    * Spec: INV-132 (2).
    * Why: The box shows "Loading diagram..." while it waits (owner ruling 2026-10-25), and its source is kept for the drawing.
@@ -378,11 +264,16 @@ export default class MermaidRenderer extends DiagramRenderer {
    */
   _showLoading(box: HTMLElement, height: number | null) {
     const source = box.textContent as string;
-    this._loading.set(box, source);
     box.classList.add("mermaid-loading");
     box.textContent = CONFIG.messages.diagram.loading;
     box.dataset.waitingSource = source;
     box.style.minHeight = `${height ?? this._heights.get(source) ?? CONFIG.rendering.waitingDiagramHeightPx}px`;
+    this._wait(box, source);
+  }
+
+  /** @purity non-pure */
+  _wait(box: HTMLElement, source: string) {
+    this._loading.set(box, source);
     this.nearView?.watch(box);
   }
 

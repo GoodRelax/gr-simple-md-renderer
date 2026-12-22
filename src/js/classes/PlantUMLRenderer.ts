@@ -1,4 +1,3 @@
-import DiagramRenderer from "./DiagramRenderer.ts";
 import { CONFIG } from "../config.ts";
 import { replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
@@ -17,7 +16,7 @@ function isKeptForRender(keepRender: Map<string, Set<string>> | null, code: stri
   return keepRender?.get(theme)?.has(code) ?? false;
 }
 
-export default class PlantUMLRenderer extends DiagramRenderer {
+export default class PlantUMLRenderer {
   declare preview: HTMLElement;
   declare encoder: PlantUmlEncoder | null;
   declare _pending: WeakMap<Element, PendingEntry>;
@@ -31,7 +30,6 @@ export default class PlantUMLRenderer extends DiagramRenderer {
    * @purity non-pure
    */
   constructor(preview: HTMLElement, plantumlEncoder: PlantUmlEncoder | null) {
-    super();
     this.preview = preview;
     this.encoder = plantumlEncoder;
     // Spec: INV-23.

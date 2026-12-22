@@ -3,8 +3,8 @@ import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import { CONFIG } from "../js/config.ts";
+import { fakeDrawer } from "./helpers/fakeDrawer.ts";
 import type { Mock } from "vitest";
-import type { Mermaid } from "mermaid";
 
 const SERVER = CONFIG.plantuml.serverUrl;
 const PUML = (body: string) => `<pre><code class="language-plantuml">@startuml\n${body}\n@enduml</code></pre>`;
@@ -113,31 +113,31 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   });
 
   it("AT-DG-05a Mermaid converts and runs only the diagrams inside the root", async () => {
-    const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+    const mermaid = fakeDrawer();
     const [a, b] = blocks(MERMAID("A-->B"), MERMAID("C-->D"));
-    await new MermaidRenderer(preview, mermaid as unknown as Mermaid).render("light", b);
+    await new MermaidRenderer(preview, mermaid).render("light", b);
     expect(a.querySelector("code.language-mermaid")).not.toBeNull();
     expect(b.querySelector("code.language-mermaid")).toBeNull();
-    const nodes = [...mermaid.run.mock.calls[0][0].nodes];
+    const nodes = mermaid.draw.mock.calls.map(([, box]) => box);
     expect(nodes).toHaveLength(1);
     expect(b.contains(nodes[0])).toBe(true);
     expect(nodes[0].title).toBe(CONFIG.messages.diagram.tooltip);
   });
 
   it("AT-DG-05b Mermaid accepts a list of roots", async () => {
-    const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+    const mermaid = fakeDrawer();
     const [a, b, c] = blocks(MERMAID("A-->B"), MERMAID("C-->D"), MERMAID("E-->F"));
-    await new MermaidRenderer(preview, mermaid as unknown as Mermaid).render("light", [a, c]);
-    expect(mermaid.run.mock.calls.flatMap(([{ nodes }]) => [...nodes])).toHaveLength(2);
+    await new MermaidRenderer(preview, mermaid).render("light", [a, c]);
+    expect(mermaid.draw).toHaveBeenCalledTimes(2);
     expect(b.querySelector("code.language-mermaid")).not.toBeNull();
   });
 
   it("AT-DG-06 without a root, the whole preview is rendered (unchanged behaviour)", async () => {
-    const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+    const mermaid = fakeDrawer();
     blocks(MERMAID("A-->B"), MERMAID("C-->D"));
-    await new MermaidRenderer(preview, mermaid as unknown as Mermaid).render("dark");
-    expect(mermaid.run.mock.calls.flatMap(([{ nodes }]) => [...nodes])).toHaveLength(2);
-    expect(mermaid.initialize.mock.calls[0][0].theme).toBe("dark");
+    await new MermaidRenderer(preview, mermaid).render("dark");
+    expect(mermaid.draw).toHaveBeenCalledTimes(2);
+    expect(mermaid.draw.mock.calls[0][3]).toBe("dark");
   });
 
   it("AT-DG-07 the placeholder flow sends nothing: no fetch, no server URL in the DOM (INV-01)", async () => {

@@ -38,6 +38,8 @@ const CSS_ATTRS = [
   "marker-end",
   "cursor",
 ];
+const HREFS = ["href", "xlink:href"];
+const GATED_ATTRS = [...FETCHING_ATTRS, ...HREFS, ...CSS_ATTRS];
 
 /** @purity pure */
 function isLocalUrl(value: string) {
@@ -73,6 +75,20 @@ function isLocalSrcset(srcset: string): boolean {
 }
 
 /**
+ * Spec: INV-19.
+ * Summary: The function shall tell whether an attribute (a lowercase name) with this value can make the browser fetch something.
+ * Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
+ * @purity pure
+ */
+export function canAttributeFetch(node: Element, name: string, value: string): boolean {
+  if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
+  if (HREFS.includes(name)) {
+    return node.namespaceURI === SVG_NS && node.nodeName.toLowerCase() !== "a" && !stripUrlEnds(value).startsWith("#") && !isLocalUrl(value);
+  }
+  return CSS_ATTRS.includes(name) && canCssValueFetch(value);
+}
+
+/**
  * @returns host name for display, or the raw value if unparsable
  * @purity semi-pure-immutable
  */
@@ -92,7 +108,7 @@ export default class ExternalImageGate {
   declare preview: HTMLElement;
   declare _granted: boolean;
   declare _reloadMark: string | null;
-  declare _held: WeakMap<HTMLElement, { img: HTMLImageElement }>;
+  declare _held: WeakMap<HTMLElement, (placeholder: HTMLElement) => void>;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement) {
@@ -120,9 +136,14 @@ export default class ExternalImageGate {
 
   // Section: Queries
 
-  /** @purity semi-pure-mutable */
-  isGranted(): boolean {
-    return this._granted;
+  /**
+   * Spec: INV-19, INV-110 (1).
+   * @returns the URL to load an image of the document from now, or null while it waits for the consent
+   * @purity semi-pure-mutable
+   */
+  addressOf(url: string): string | null {
+    if (isLocalUrl(url)) return url;
+    return this._granted ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
   }
 
   // Section: Commands
@@ -144,29 +165,11 @@ export default class ExternalImageGate {
     if (tag === "img" && node.namespaceURI !== SVG_NS) {
       this._holdAttribute(node, "src", PENDING_SRC);
       this._holdAttribute(node, "srcset", PENDING_SRCSET);
-    } else {
-      for (const name of FETCHING_ATTRS) {
-        const value = node.getAttribute(name);
-        if (value === null) continue;
-        const isLocal = name === "srcset" ? isLocalSrcset(value) : isLocalUrl(value);
-        if (!isLocal) node.removeAttribute(name);
-      }
     }
 
-    // Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
-    if (node.namespaceURI === SVG_NS && tag !== "a") {
-      for (const name of ["href", "xlink:href"]) {
-        const value = node.getAttribute(name);
-        if (value === null) continue;
-        if (!stripUrlEnds(value).startsWith("#") && !isLocalUrl(value)) {
-          node.removeAttribute(name);
-        }
-      }
-    }
-
-    for (const name of CSS_ATTRS) {
+    for (const name of GATED_ATTRS) {
       const value = node.getAttribute(name);
-      if (value !== null && canCssValueFetch(value)) node.removeAttribute(name);
+      if (value !== null && canAttributeFetch(node, name, value)) node.removeAttribute(name);
     }
 
     // Why: A style sheet holds text only, so a <style> with child elements is emptied without reading it.
@@ -187,7 +190,7 @@ export default class ExternalImageGate {
       if (this._granted) {
         this._restoreImage(img);
       } else {
-        img.replaceWith(this._createPlaceholder(img));
+        img.replaceWith(this._placeholderOfImage(img));
       }
     });
   }
@@ -208,12 +211,7 @@ export default class ExternalImageGate {
 
     this._granted = true;
     /** @purity non-pure */
-    placeholders.forEach((placeholder) => {
-      const entry = this._held.get(placeholder);
-      if (!entry) return;
-      this._restoreImage(entry.img);
-      placeholder.replaceWith(entry.img);
-    });
+    placeholders.forEach((placeholder) => this._held.get(placeholder)?.(placeholder));
     return true;
   }
 
@@ -263,7 +261,7 @@ export default class ExternalImageGate {
   }
 
   /** @purity non-pure */
-  _createPlaceholder(img: HTMLImageElement): HTMLSpanElement {
+  _placeholderOfImage(img: HTMLImageElement): HTMLSpanElement {
     const urls = [];
     const src = img.getAttribute(PENDING_SRC);
     if (src !== null) urls.push(src);
@@ -272,6 +270,19 @@ export default class ExternalImageGate {
       const external = srcsetUrls(srcset).filter((u) => !isLocalUrl(u));
       urls.push(...(external.length > 0 ? external : approximateSrcsetUrls(srcset)));
     }
+    /** @purity non-pure */
+    return this.placeholderOf(urls, (placeholder) => {
+      this._restoreImage(img);
+      placeholder.replaceWith(img);
+    }, img.getAttribute("alt")?.trim());
+  }
+
+  /**
+   * Spec: INV-19, 5.28 (4).
+   * @param show - called after the consent, with the placeholder in its place
+   * @purity non-pure
+   */
+  placeholderOf(urls: string[], show: (placeholder: HTMLElement) => void, alt?: string): HTMLSpanElement {
     const hosts = [...new Set(urls.filter((u) => !isLocalUrl(u)).map(hostOf))];
 
     // Why: A span, not a <button>, because badges are often wrapped in <a>, and a button
@@ -280,14 +291,10 @@ export default class ExternalImageGate {
     placeholder.className = PLACEHOLDER_CLASS;
     placeholder.setAttribute("role", "button");
     placeholder.tabIndex = 0;
-    const alt = img.getAttribute("alt")?.trim();
-    placeholder.textContent = CONFIG.messages.externalImage.placeholder(
-      alt as string,
-      hosts.join(", "),
-    );
+    placeholder.textContent = CONFIG.messages.externalImage.placeholder(alt, hosts.join(", "));
     placeholder.title = CONFIG.messages.externalImage.placeholderTitle;
 
-    this._held.set(placeholder, { img });
+    this._held.set(placeholder, show);
     return placeholder;
   }
 

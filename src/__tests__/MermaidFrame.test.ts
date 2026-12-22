@@ -1,0 +1,347 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
+import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
+import MermaidFrame, { preparedSource } from "../js/classes/MermaidFrame.ts";
+import { CONFIG } from "../js/config.ts";
+import type { Token } from "marked";
+import type { Drawing } from "../js/classes/MermaidFrame.ts";
+
+// Spec: 5.28, INV-19, CON-12.
+// Why: jsdom runs the script in the frame but has no layout and no policy, so the real mermaid, the policy and the requests are mermaidFrame.e2e.js.
+
+const LIMIT_MS = 5000;
+const SHARED = { dompurify: DOMPurify, marked: new Marked() };
+
+/** Summary: The text shall be the script of a stand-in for mermaid, whose render(id, text, host) is the body given. */
+const script = (render: string, more = "") => `
+  window.calls = [];
+  ${more}
+  __grsmdBoot.provide("mermaid", {
+    mermaidAPI: { reset: () => calls.push(["reset"]) },
+    initialize: (config) => calls.push(["initialize", config]),
+    render: async (id, text, host) => { calls.push(["render", id, text]); ${render} },
+  });`;
+
+describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothing (5.28)", () => {
+  let preview: HTMLElement;
+  let gate: ExternalImageGate;
+  let box: HTMLElement;
+
+  beforeEach(() => {
+    // Why: jsdom has no style sheet made from a text; its own sheet of a style element has the same rules.
+    vi.stubGlobal("CSSStyleSheet", class {
+      sheet: CSSStyleSheet | null = null;
+      replaceSync(text: string) {
+        const style = document.createElement("style");
+        style.textContent = text;
+        document.head.append(style);
+        this.sheet = style.sheet;
+        style.remove();
+      }
+      get cssRules() {
+        return this.sheet?.cssRules;
+      }
+      deleteRule(index: number) {
+        this.sheet?.deleteRule(index);
+      }
+    });
+    document.body.innerHTML = '<div id="preview"><blockquote class="q"><div class="mermaid"></div></blockquote></div>';
+    preview = document.getElementById("preview") as HTMLElement;
+    box = preview.querySelector(".mermaid") as HTMLElement;
+    gate = new ExternalImageGate(preview);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+    document.head.innerHTML = "";
+  });
+
+  const open = (render: string, more?: string) => new MermaidFrame(script(render, more), SHARED, gate);
+  const frameWindow = () => document.querySelector("iframe")?.contentWindow as Window & { calls: unknown[][] };
+  const htmlOf = ({ content }: Drawing) => {
+    const holder = document.createElement("div");
+    if (content) holder.append(document.importNode(content, true));
+    return holder.innerHTML;
+  };
+
+  it("AT-MMF-01 the frame is hidden, takes the page's policy with no image and no fetch in front, and the page gets no mermaid", () => {
+    document.head.innerHTML = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:"><style>p { color: red }</style>`;
+    open("");
+    const element = document.querySelector("iframe") as HTMLIFrameElement;
+    expect(element.getAttribute("aria-hidden")).toBe("true");
+    expect(element.tabIndex).toBe(-1);
+    const doc = element.contentDocument as Document;
+    expect(doc.compatMode).toBe("CSS1Compat");
+    expect(doc.querySelector("meta")?.content).toBe("img-src 'none'; connect-src 'none'; default-src 'none'; img-src https:");
+    expect(doc.querySelector("style")?.textContent).toBe("p { color: red }");
+    expect(window).not.toHaveProperty("calls");
+  });
+
+  it("AT-MMF-02 a script that hands nothing over makes no frame to draw with", () => {
+    expect(() => new MermaidFrame("", SHARED, gate)).toThrow("mermaid did not run");
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("AT-MMF-03 a drawing: the box's place and theme are copied, mermaid starts afresh with its fixed settings, and the frame is empty afterwards", async () => {
+    document.body.className = "dark";
+    const frame = open('window.seen = host.parentElement.outerHTML + document.body.className; host.innerHTML = "<p>left</p>"; return { svg: "<svg><g></g></svg>" };');
+    const drawing = await frame.draw("a", box, 300, "dark");
+    expect(htmlOf(drawing)).toBe("<svg><g></g></svg>");
+    const win = frameWindow() as unknown as { seen: string; calls: unknown[][]; document: Document };
+    expect(win.seen).toBe('<blockquote class="q"><div class="mermaid" style="width: 300px;"></div></blockquote>dark');
+    expect(win.calls.map(([name]) => name)).toEqual(["reset", "initialize", "render"]);
+    const config = win.calls[1][1] as { theme: string; dompurifyConfig: object; secure: string[] };
+    expect(config.theme).toBe("dark");
+    expect(config.dompurifyConfig).toEqual({ FORBID_TAGS: ["style", "img"] });
+    // Why: The first ones are mermaid's own default secure keys.
+    for (const key of ["secure", "securityLevel", "startOnLoad", "maxTextSize", "dompurifyConfig"]) expect(config.secure).toContain(key);
+    expect(win.document.body.childElementCount).toBe(0);
+    document.body.className = "";
+  });
+
+  it("AT-MMF-04 every diagram gets an id of its own, and the light theme is mermaid's default", async () => {
+    const frame = open('return { svg: "<svg></svg>" };');
+    await Promise.all([frame.draw("a", box, 1, "light"), frame.draw("b", box, 1, "light")]);
+    const { calls } = frameWindow();
+    const ids = calls.filter(([name]) => name === "render").map(([, id]) => id);
+    expect(new Set(ids).size).toBe(2);
+    expect((calls[1][1] as { theme: string }).theme).toBe("default");
+  });
+
+  it.each([
+    ["\n  a\n    b\n  ", "a\n  b"],
+    ["a\n  b\n c", "a\n b\nc"],
+    ["a", "a"],
+    ["x<br>y<BR />z", "x<br/>y<br/>z"],
+  ])("AT-MMF-05 the source is prepared as mermaid.run does: %j", (source, expected) => {
+    expect(preparedSource(source)).toBe(expected);
+  });
+
+  it("AT-MMF-06 the setters of the frame drop what can fetch and keep the rest", async () => {
+    const frame = open(`
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("fill", "url(https://a.invalid/x)");
+      g.setAttribute("stroke", "url(#ok)");
+      g.setAttributeNS(null, "style", "background:url(https://a.invalid/x)");
+      g.style.setProperty("mask", "url(https://a.invalid/x)");
+      g.style.setProperty("color", "red");
+      const b = document.createElement("div");
+      b.innerHTML = '<b style="background:url(https://a.invalid/x)">t</b><i background="//a.invalid/x">u</i>';
+      window.seen = [g.outerHTML, b.innerHTML];
+      return { svg: "<svg></svg>" };`);
+    await frame.draw("a", box, 1, "light");
+    const { seen } = frameWindow() as unknown as { seen: string[] };
+    expect(seen).toEqual(['<g stroke="url(#ok)" style="color: red;"></g>', "<b>t</b><i>u</i>"]);
+  });
+
+  it("AT-MMF-07 what mermaid returns is cleaned again before it can come into the page: scripts, images of labels, values that can fetch, and ids of the app", async () => {
+    const frame = open(`return { svg: '<svg onload="x()"><script>x()</script><g filter="url(https://a.invalid/x#f)" fill="url(#g)"></g><foreignObject><img src="https://a.invalid/x"><b id="grsmd-lib-katex" style="background:url(https://a.invalid/x)">t</b></foreignObject></svg>' };`);
+    const html = htmlOf(await frame.draw("a", box, 1, "light"));
+    expect(html).toBe('<svg><g fill="url(#g)"></g><foreignObject><b>t</b></foreignObject></svg>');
+  });
+
+  it.each([
+    ["the element and what is in it", "#ID .a, #ID:not(.b, .c) > p[title='x,y'] { fill: red }", true],
+    ["an animation", "@keyframes k { from { opacity: 0 } }", true],
+    ["another element", "body { display: none }", false],
+    ["a list with another element", "#ID .a, p { fill: red }", false],
+    ["a longer id", "#ID0 { fill: red }", false],
+    ["an element that has the diagram", ":is(#ID, body) { fill: red }", false],
+    ["a rule in a media query", "@media all { body { fill: red } }", false],
+    ["a font", "@font-face { font-family: Q; src: local(Q) }", false],
+  ])("AT-MMF-14 the style sheet of a diagram keeps the rules for the diagram only: %s", async (_name, css, isKept) => {
+    const frame = open(`return { svg: "<svg id='" + id + "'><style>#" + id + "{fill:blue} " + "${css}".replaceAll("ID", id) + "</style></svg>" };`);
+    const { content } = await frame.draw("a", box, 1, "light");
+    const text = content?.querySelector("style")?.textContent ?? "";
+    expect(text).toContain("blue");
+    expect(/red|opacity|local/.test(text)).toBe(isKept);
+  });
+
+  it("AT-MMF-15 a link of a label keeps its target and its rel, so it opens beside GRSMD", async () => {
+    const frame = open(`return { svg: '<svg><foreignObject><a href="https://a.invalid/" target="_blank" rel="noopener">t</a></foreignObject></svg>' };`);
+    const link = (await frame.draw("a", box, 1, "light")).content?.querySelector("a");
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noopener");
+  });
+
+  const IMAGE = (url: string) => `
+    const image = new Image();
+    image.src = ${JSON.stringify(url)};
+    await image.decode();
+    const node = document.createElementNS("http://www.w3.org/2000/svg", "image");
+    node.setAttribute("href", ${JSON.stringify(url)});
+    node.setAttribute("width", image.naturalWidth);
+    return { svg: "<svg>" + node.outerHTML + "</svg>" };`;
+
+  it("AT-MMF-08 an external image is held: a fixed size, no URL, and the placeholder of the gate, whose consent asks for the drawing again", async () => {
+    const frame = open(IMAGE("https://a.invalid/x.png"));
+    const drawing = await frame.draw("a", box, 1, "light");
+    expect(htmlOf(drawing)).toBe('<svg><image width="80"></image></svg>');
+    const redraw = vi.fn();
+    const placeholder = (drawing.held as NonNullable<Drawing["held"]>)(redraw);
+    expect(placeholder.textContent).toBe(CONFIG.messages.externalImage.placeholder("", "a.invalid"));
+    preview.append(placeholder);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    expect(gate.requestConsent()).toBe(true);
+    expect(redraw).toHaveBeenCalledExactlyOnceWith(placeholder);
+  });
+
+  it("AT-MMF-09 after the consent, and for a data: image, the page reads the size and the diagram is drawn with it", async () => {
+    const read: string[] = [];
+    vi.stubGlobal("Image", class {
+      naturalWidth = 33;
+      naturalHeight = 22;
+      src = "";
+      async decode() {
+        read.push(this.src);
+      }
+    });
+    vi.spyOn(gate, "addressOf").mockImplementation((url) => `${url}?marked`);
+    const drawing = await open(IMAGE("https://a.invalid/x.png")).draw("a", box, 1, "light");
+    expect(drawing.content).toBeNull();
+    const last = await (drawing.again as NonNullable<Drawing["again"]>)();
+    expect(read).toEqual(["https://a.invalid/x.png?marked"]);
+    expect(htmlOf(last)).toBe('<svg><image width="33" href="https://a.invalid/x.png?marked"></image></svg>');
+    expect(last.held).toBeUndefined();
+    expect(last.again).toBeUndefined();
+  });
+
+  it("AT-MMF-10 an image that cannot be read makes the drawing fail once, without another try", async () => {
+    vi.stubGlobal("Image", class {
+      async decode() {
+        throw new Error("no image");
+      }
+    });
+    const drawing = await open(IMAGE("data:image/png,x")).draw("a", box, 1, "light");
+    const last = await (drawing.again as NonNullable<Drawing["again"]>)();
+    expect(last.content).toBeNull();
+    expect(last.error).toBeDefined();
+    expect(last.again).toBeUndefined();
+  });
+
+  it("AT-MMF-16 an image that never answers is given up after the limit", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("Image", class {
+      decode() {
+        return new Promise(() => {});
+      }
+    });
+    const drawing = await open(IMAGE("data:image/png,x")).draw("a", box, 1, "light");
+    const last = (drawing.again as NonNullable<Drawing["again"]>)();
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect((await last).content).toBeNull();
+    expect((await last).error).toBeDefined();
+  });
+
+  it("AT-MMF-17 the consent that comes while an image is read: the other images are read too", async () => {
+    vi.stubGlobal("Image", class {
+      naturalWidth = 33;
+      naturalHeight = 22;
+      async decode() {
+        granted = true;
+      }
+    });
+    let granted = false;
+    vi.spyOn(gate, "addressOf").mockImplementation((url) => (url.startsWith("data:") || granted ? url : null));
+    const frame = open(`
+      const widths = [];
+      for (const url of ["data:image/png,x", "https://a.invalid/x.png"]) {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        widths.push(image.naturalWidth);
+      }
+      return { svg: "<svg><text>" + widths.join() + "</text></svg>" };`);
+    const drawing = await frame.draw("a", box, 1, "light");
+    expect(htmlOf(await (drawing.again as NonNullable<Drawing["again"]>)())).toBe("<svg><text>33,33</text></svg>");
+  });
+
+  it("AT-MMF-11 a syntax error gives mermaid's picture of it; without a picture there is no content", async () => {
+    const frame = open('if (text === "bad") host.innerHTML = "<svg class=\\"bomb\\"></svg>"; throw new Error("syntax");');
+    const bad = await frame.draw("bad", box, 1, "light");
+    expect(htmlOf(bad)).toBe('<svg class="bomb"></svg>');
+    expect(bad.error).toBeDefined();
+    const none = await frame.draw("none", box, 1, "light");
+    expect(none.content).toBeNull();
+    expect(none.error).toBeDefined();
+  });
+
+  it("AT-MMF-12 a drawing that does not end is given up after the limit, and the next one gets a new frame", async () => {
+    vi.useFakeTimers();
+    const frame = open('if (text === "stuck") await new Promise(() => {}); return { svg: "<svg></svg>" };');
+    const before = document.querySelector("iframe");
+    const stuck = frame.draw("stuck", box, 1, "light");
+    const next = frame.draw("next", box, 1, "light");
+    await vi.advanceTimersByTimeAsync(LIMIT_MS);
+    expect(await stuck).toMatchObject({ content: null });
+    expect((await stuck).error).toBeDefined();
+    expect(htmlOf(await next)).toBe("<svg></svg>");
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
+    expect(document.querySelector("iframe")).not.toBe(before);
+  });
+
+  it("AT-MMF-13 the tooltip of a node becomes a title with its text only; a title inside a label stays an attribute", async () => {
+    const frame = open(`return { svg: '<svg><g title="one&lt;br&gt;&lt;b&gt;two&lt;/b&gt;"><path></path></g><foreignObject><b title="x">t</b></foreignObject></svg>' };`);
+    expect(htmlOf(await frame.draw("a", box, 1, "light"))).toBe(
+      '<svg><g><title>one\ntwo</title><path></path></g><foreignObject><b title="x">t</b></foreignObject></svg>',
+    );
+  });
+
+  /** Summary: The function shall return what mermaid makes of a token of a label. */
+  const labelOf = (token: Token): string => {
+    const within = () => (("tokens" in token && token.tokens) || []).map(labelOf).join("");
+    if (token.type === "text") return token.text.replace(/\n */g, "<br/>");
+    if (token.type === "strong" || token.type === "em") return `<${token.type}>${within()}</${token.type}>`;
+    if (token.type === "paragraph") return `<p>${within()}</p>`;
+    if (token.type === "space") return "";
+    return token.type === "html" || token.type === "escape" ? token.text : token.raw;
+  };
+
+  // Why: Mermaid 11.17.2 brings marked 16.4.2, and the values are what that one gives, except "&#39;", which it left as it is written.
+  it.each([
+    ["**bold** text", "<p><strong>bold</strong> text</p>"],
+    ["*it* and `code`", "<p><em>it</em> and `code`</p>"],
+    ["`code`", "<p>`code`</p>"],
+    ["a `b c` d", "<p>a `b c` d</p>"],
+    ["- one\n- two", "- one\n- two"],
+    ["- one\n- two\n\ntail", "- one\n- two<p>tail</p>"],
+    ["1. one\n2. two", "1. one\n2. two"],
+    ["* one", "* one"],
+    ["line 1\nline 2", "<p>line 1<br/>line 2</p>"],
+    ["line 1<br/>line 2", "<p>line 1<br/>line 2</p>"],
+    ["line 1\n\nline 2", "<p>line 1</p><p>line 2</p>"],
+    ["# Head\ntext", "# Head\n<p>text</p>"],
+    ["# Head", "# Head"],
+    ["> quote", "> quote"],
+    ["> quote\ntail", "> quote\ntail"],
+    ["a **b\nc** d", "<p>a <strong>b<br/>c</strong> d</p>"],
+    ["https://x.invalid/a_b_c", "<p>https://x.invalid/a_b_c</p>"],
+    ["me@x.invalid", "<p>me@x.invalid</p>"],
+    ["[link](https://x.invalid)", "<p>[link](https://x.invalid)</p>"],
+    ["~~gone~~", "<p>~~gone~~</p>"],
+    ["a | b", "<p>a | b</p>"],
+    ["|a|b|\n|-|-|\n|1|2|", "|a|b|\n|-|-|\n|1|2|"],
+    ["```\ncode\n```", "```\ncode\n```"],
+    ["text\n```\ncode\n```", "<p>text</p>```\ncode\n```"],
+    ["it's", "<p>it's</p>"],
+    ["a &amp; b", "<p>a &amp; b</p>"],
+    ["&#39;q&#39;", "<p>'q'</p>"],
+    ["<b>x</b> y", "<p><b>x</b> y</p>"],
+    ["<b>x</b>\n\ny", "<p><b>x</b></p><p>y</p>"],
+    ["- [x] done", "- [x] done"],
+    ["a\n---\nb", "a\n---\n<p>b</p>"],
+    ["---", "---"],
+    ["\u65e5\u672c\u8a9e **\u592a\u5b57** \u3067\u3059", "<p>\u65e5\u672c\u8a9e <strong>\u592a\u5b57</strong> \u3067\u3059</p>"],
+    ["**\u592a\u5b57**\u3067\u3059", "<p><strong>\u592a\u5b57</strong>\u3067\u3059</p>"],
+    ["snake_case_name", "<p>snake_case_name</p>"],
+    ["2 * 3 * 4", "<p>2 * 3 * 4</p>"],
+    ["a\\*b", "<p>a*b</p>"],
+    ["  lead", "<p>  lead</p>"],
+    ["trail  ", "<p>trail  </p>"],
+    ["- a\n  - b", "- a\n  - b"],
+  ])("AT-MMF-18 the core's marked splits an ordinary label as the one of mermaid does: %j", (label, expected) => {
+    expect(SHARED.marked.lexer(label).map(labelOf).join("")).toBe(expected);
+  });
+});

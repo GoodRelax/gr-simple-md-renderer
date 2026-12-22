@@ -1,45 +1,8 @@
-import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { test as base, expect, renderMarkdown } from "./fixtures.js";
+import { HOST, HTTPS_PAGE, PAGES, SETTLE_MS, test } from "./countedRequests.js";
+import { expect, renderMarkdown } from "./fixtures.js";
 
 // Spec: INV-19.
-// Why: The documents name another host in their CSS, and they are opened on an https: page and on a file: page, because the browsers treat images of the two pages differently.
 // Why: Firefox does not show the requests of a file: page to the route in every case, so the tests also expect that no element keeps the host in a CSS attribute.
-// Why: The route does not show every connection of a browser, so the browser also gets a local proxy that refuses and counts each one.
-// Why: Nothing leaves this PC, because the fixtures abort every request that these tests do not serve and the proxy refuses the rest.
-
-const BUILT_FILE = resolve("output/e2e/index.html");
-const HTTPS_PAGE = "https://grsmd.test/";
-const HOST = "leak.invalid";
-const SETTLE_MS = 500;
-
-// Why: Firefox asks for its own updates by itself, which is no request of the page.
-const BROWSER_OWN = /(?:^|\.)(?:mozilla\.(?:org|com|net)|firefox\.com)(?::\d+)?$/;
-
-const test = base.extend({
-  connections: async ({}, use) => {
-    const hosts = [];
-    const count = (host) => {
-      if (!BROWSER_OWN.test(host)) hosts.push(host);
-    };
-    const server = createServer((request, response) => {
-      count(new URL(request.url).host);
-      response.writeHead(403).end();
-    });
-    server.on("connect", (request, socket) => {
-      count(request.url);
-      socket.on("error", () => {});
-      socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
-    });
-    await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
-    await use({ hosts, proxy: { server: `http://127.0.0.1:${server.address().port}` } });
-    server.closeAllConnections();
-    await new Promise((closed) => server.close(closed));
-  },
-  proxy: async ({ connections }, use) => use(connections.proxy),
-});
 
 const u = (name) => `https://${HOST}/${name}.png`;
 const styled = (css) => `<p style="${css.replaceAll('"', "&quot;")}">x</p>`;
@@ -85,11 +48,6 @@ const FRAGMENTS = [
   `<svg width="20" height="20"><style>rect{fill:u<g>x</g>rl(${u("split-sheet")})}</style><rect width="9" height="9"/></svg>`,
 ];
 const DOCUMENT = `# CSS\n\n${FRAGMENTS.join("\n\n")}\n\nend\n`;
-
-const PAGES = [
-  ["an https: page", HTTPS_PAGE, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: readFileSync(BUILT_FILE) })],
-  ["a file: page", pathToFileURL(BUILT_FILE).href, (route) => route.continue()],
-];
 
 /** Summary: The function shall return the attributes and style sheets of the preview that still name the host. */
 const cssWithHost = (page) =>

@@ -36,8 +36,6 @@ export interface GrsmdBoot {
   data: Map<string, Element>;
   /** Summary: The field shall map a name to the library its script handed over. */
   provided: Map<string, Library>;
-  /** Summary: The field shall hold what the core lends the libraries (DOMPurify for mermaid). */
-  shared: Record<string, unknown>;
   onArrive: ((name: string) => void) | null;
   early: EarlyInput | null;
   /** Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125). */
@@ -72,7 +70,6 @@ export function installBoot(win: Window) {
     arrived: new Set(),
     data: new Map(), // Why: A name maps to its data block by reference, so a document's id never stands in (INV-81 (5)).
     provided: new Map(),
-    shared: {},
     onArrive: null,
     early: null,
     grsmdUrl: null,

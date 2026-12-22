@@ -8,7 +8,6 @@ import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
-import type { Mermaid } from "mermaid";
 
 // Spec: CON-03, AT-ELN-01, AT-ELN-02, AT-ELN-03, AT-ELN-04.
 
@@ -30,9 +29,9 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
   it("AT-ELN-02 CON-03 a Mermaid syntax error that quotes the diagram puts only the error's name on the console", async () => {
     const preview = document.createElement("div");
     preview.innerHTML = '<pre><code class="language-mermaid">flowchart TD\n  secret text --&gt;</code></pre>';
-    const mermaid = { initialize: vi.fn(), run: vi.fn(async () => { throw new Error("Parse error on line 2: secret text -->"); }) };
+    const mermaid = { draw: async () => ({ content: null, error: new Error("Parse error on line 2: secret text -->") }) };
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    await new MermaidRenderer(preview, mermaid as unknown as Mermaid).render("light");
+    await new MermaidRenderer(preview, mermaid).render("light");
     expect(logged.mock.calls).toEqual([["Mermaid execution error:", "Error"]]);
     logged.mockRestore();
   });

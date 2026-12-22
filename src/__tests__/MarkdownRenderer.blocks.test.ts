@@ -292,7 +292,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
 
     vi.spyOn(window, "confirm").mockReturnValue(true);
     (preview.querySelector(".external-image-placeholder") as HTMLElement).click();
-    expect(renderer.imageGate.isGranted()).toBe(true);
+    expect(renderer.imageGate.addressOf("https://example.com/a.png")).not.toBeNull();
 
     const m3 = m2.withBody("Intro\n\n![s](https://example.com/b.png)\n", lexer, MAX).model;
     renderer.replaceBlocks(m2, m3);

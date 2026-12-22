@@ -1,0 +1,278 @@
+import { HOST, HTTPS_PAGE, PAGES, SETTLE_MS, httpsPage, pageWithMermaid, test } from "./countedRequests.js";
+import { afterFullRender, diagramsOnScreenDrawn, drawAllDiagrams, expect, renderMarkdown, settled } from "./fixtures.js";
+
+// Spec: 5.28, INV-19.
+// Why: The real mermaid, the policy of the frame, and the requests need a browser; the steps themselves are AT-MMF and AT-MMD.
+
+const u = (name) => `https://${HOST}/${name}.png`;
+const fence = (source) => `\`\`\`mermaid\n${source}\n\`\`\``;
+const label = (html) => `flowchart LR\n  A["${html}"] --> B`;
+const init = (config, body = "flowchart LR\n  A[one] --> B[two]") => `%%{init: ${JSON.stringify(config)}}%%\n${body}`;
+const doc = (sources) => `# T\n\n${sources.map(fence).join("\n\n")}\n\nend\n`;
+const svgUrl = (inner) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg"><style>@import "${u("inner")}";</style>${inner}</svg>`).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
+
+// Why: One diagram for each place that can hold a URL.
+const DIAGRAMS = [
+  `flowchart LR\n  A@{ img: "${u("shape")}", label: "x" }\n  A --> B`,
+  `flowchart LR\n  A@{ img: "rel/shape.png", label: "x" }`,
+  `sequenceDiagram\n  participant A\n  A->>B: hi\n  properties A: {"icon": "${u("actor")}"}`,
+  `C4Context\n  Person(a, "A", "d", "${u("sprite")}")\n  System(b, "B", "d")\n  Rel(a, b, "u")`,
+  label(`<svg width='9' height='9'><image href='${u("image")}' width='9' height='9'/><filter id='f'><feImage href='${u("fe")}'/></filter></svg>`),
+  label(`<b style='background:url(${u("label")})'>x</b>`),
+  label(`<svg width='9' height='9'><rect width='9' height='9' fill='url(${u("fill")}#a)' mask='url(${u("mask")}#c)'/></svg>`),
+  label(`<b style='filter:url("${svgUrl("<filter id='f'/>").replaceAll('"', "")}#f")'>x</b>`),
+  label(`<video poster='${u("poster")}' src='${u("video")}'></video><input type='image' src='${u("input")}'><table background='${u("table")}'></table>`),
+  label(`<img src='${u("img")}'><link rel='stylesheet' href='${u("link")}'><iframe src='${u("iframe")}'></iframe>`),
+  label(`$$\\includegraphics{${u("math")}}$$`),
+  `flowchart LR\n  A --> B\n  style A background-image:url(${u("style")})\n  linkStyle 0 stroke:url(${u("line")})`,
+  `stateDiagram-v2\n  [*] --> A\n  classDef c background-image:u<g>x</g>rl(${u("class")})\n  class A c`,
+  `block-beta\n  a["A"]\n  classDef c background-image:url(${u("block")});\n  class a c`,
+  `gantt\n  dateFormat YYYY-MM-DD\n  todayMarker stroke-width:5px,background-image:url(${u("today")})\n  section S\n  T :a1, 2026-01-01, 30d`,
+  `architecture-beta\n  service a("<b style='background:url(${u("icon")})'>x</b>")[S]`,
+  `timeline\n  2026 : <svg><image href='${u("event")}'/></svg>`,
+  init({ themeCSS: `@import url(${u("import")}); @font-face { font-family: Q; src: url(${u("font")}); } .node rect, p { background-image: url(${u("theme-css")}); font-family: Q }` }),
+  init({ themeCSS: `@media all { rect { fill: url(${u("nested")}#g) } }` }),
+  init({ fontFamily: `serif; background-image: url(${u("family")})` }),
+  init({ securityLevel: "loose", dompurifyConfig: { ADD_TAGS: ["img"] }, secure: [] }, label(`<img src='${u("loose")}'>`)),
+  init({ securityLevel: "sandbox" }),
+  `flowchart LR\n  A[<svg><image href='${u("error")}'/></svg> (((`,
+  `flowchart LR\n  A --> B\n  click A href "https://ok.invalid/" "<b style='background:url(${u("tip")})'>t</b>"`,
+];
+
+/** Summary: The function shall return what of the drawn diagrams still names the host in a place the browser may read, and the elements that load by themselves. */
+const leftInPage = (page) =>
+  page.locator("#preview").evaluate(
+    (preview, host) =>
+      [...preview.querySelectorAll(".mermaid *")].flatMap((el) => [
+        ...(/^(?:link|script|meta|base|iframe|object|embed|img)$/.test(el.localName) ? [el.localName] : []),
+        ...[...el.attributes].filter((a) => a.value.includes(host) && !(el.localName === "a" && a.name.endsWith("href"))).map((a) => `${el.localName} ${a.name}`),
+        ...(el.localName === "style" && el.textContent.includes(host) ? ["style"] : []),
+      ]),
+    HOST,
+  );
+
+/** Summary: The function shall return the page's problems but the names of mermaid's own errors, which some of the diagrams have. */
+const problemsOf = (pageProblems) => pageProblems.filter((text) => !/^console\.error: Mermaid [\w ]+: \w+$/.test(text));
+
+for (const [name, url, serve] of PAGES) {
+  test.describe(name, () => {
+    test.use({ allowPageProblems: true });
+
+    test("5.28 (1)-(4): diagrams that name another site are drawn without a request and without a connection", async ({ context, page, externalRequests, connections, pageProblems }) => {
+      await context.route((requested) => requested.href === url, serve);
+      await page.goto(url);
+      await renderMarkdown(page, doc(DIAGRAMS));
+      await drawAllDiagrams(page);
+      expect(await page.locator("#preview .mermaid").evaluateAll((boxes) => boxes.map((box, at) => (box.querySelector("svg") ? null : at)).filter((at) => at !== null))).toEqual([]);
+      for (const node of await page.locator("#preview .mermaid a .node, #preview .mermaid .node.clickable").all()) await node.hover({ force: true });
+      await page.waitForTimeout(SETTLE_MS);
+      expect(externalRequests).toEqual([]);
+      expect(connections.hosts).toEqual([]);
+      expect(await leftInPage(page)).toEqual([]);
+      expect(problemsOf(pageProblems)).toEqual([]);
+      // Summary: The page shall have the one frame, with nothing in it between two drawings.
+      expect(await page.locator("iframe").evaluateAll((frames) => frames.map((frame) => frame.contentDocument.body.childElementCount))).toEqual([0]);
+    });
+  });
+}
+
+/** Summary: The function shall open the built page with this script in the place of mermaid's. */
+async function openWith(context, page, script) {
+  const html = pageWithMermaid(script);
+  const [, url, serve] = httpsPage(() => html);
+  await context.route((requested) => requested.href === url, serve);
+  await page.goto(url);
+}
+const standIn = (render) => `__grsmdBoot.provide("mermaid",{mermaidAPI:{reset(){}},initialize(){},render:async(id,text)=>{${render}}})`;
+
+test("5.28 (3): the last cleaning alone stops what the guards of the frame did not see", async ({ context, page, externalRequests, connections }) => {
+  // Why: This stand-in returns the source as the SVG, so nothing passes the setters of the frame.
+  await openWith(context, page, standIn("return {svg:text}"));
+  const svg = (css, body = "") => `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><style>${css}</style><foreignObject width="40" height="40"><p class="q">x</p></foreignObject>${body}</svg>`;
+  const svgs = [
+    svg(`.q{background:u<g>x</g>rl(${u("split")})}`),
+    svg(`.q{background:u<script>x</script>rl(${u("script")})}`),
+    svg(`@import "${u("import")}";.q{color:red}`),
+    svg(`/*url(#*/.q{background:url(${u("comment")})}`),
+    svg(`.q{background:u<![CDATA[rl(]]>${u("cdata")})}`),
+    svg(`@media all{.q{color:red;& {background:url(${u("nested")})}}}`),
+    svg("", `<image width="9" height="9" href="${u("image")}"/><rect width="9" height="9" fill="url(${u("fill")}#a)" style="mask:url(${u("mask")})"/>`),
+    svg("", `<foreignObject width="9" height="9"><img src="${u("img")}"><input type="image" src="${u("input")}"></foreignObject>`),
+  ];
+  await renderMarkdown(page, doc(svgs));
+  await drawAllDiagrams(page);
+  await expect(page.locator("#preview .mermaid > svg")).toHaveCount(svgs.length);
+  await page.waitForTimeout(SETTLE_MS);
+  expect(externalRequests).toEqual([]);
+  expect(connections.hosts).toEqual([]);
+  expect(await leftInPage(page)).toEqual([]);
+  // Summary: Only the rule that names the host shall go.
+  await expect(page.locator("#preview .mermaid > svg style").nth(2)).toHaveText(/color: red/);
+});
+
+test.describe("5.28 (4)(5): the images of a diagram", () => {
+  const SIZED = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70"><rect width="120" height="70" fill="teal"/></svg>';
+  const image = page => page.locator("#preview .mermaid image");
+
+  test("an external image waits for the consent under its diagram; then it is asked for once and drawn in its own size, and a theme switch keeps it", async ({ context, page, connections }) => {
+    const asked = [];
+    await context.route(`https://${HOST}/**`, (route) => {
+      asked.push(route.request().url());
+      return route.fulfill({ contentType: "image/svg+xml", headers: { "cache-control": "max-age=600" }, body: SIZED });
+    });
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.goto("/");
+    await renderMarkdown(page, doc([`flowchart LR\n  A@{ img: "${u("shape")}", label: "x" } --> B`, "flowchart LR\n  C --> D"]));
+    await diagramsOnScreenDrawn(page);
+    const placeholder = page.locator("#preview .mermaid + .external-image-placeholder");
+    await expect(placeholder).toHaveText(`Image from another site (${HOST}) - click to show`);
+    await expect(page.locator("#preview .mermaid > svg")).toHaveCount(2);
+    await expect(image(page)).toHaveAttribute("width", "80");
+    await expect(image(page)).not.toHaveAttribute("href");
+    expect(asked).toEqual([]);
+    await placeholder.click();
+    await expect(image(page)).toHaveAttribute("width", "120");
+    await expect(image(page)).toHaveAttribute("href", u("shape"));
+    await expect(placeholder).toHaveCount(0);
+    expect(new Set(asked)).toEqual(new Set([u("shape")]));
+    await afterFullRender(page, () => page.locator("#renderDark").click());
+    await expect(image(page)).toHaveAttribute("href", u("shape"));
+    await expect(placeholder).toHaveCount(0);
+    expect(connections.hosts).toEqual([]);
+  });
+
+  test("an image inside the document needs no consent and is drawn in its own size", async ({ page }) => {
+    await page.goto("/");
+    const png = await page.evaluate(() => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 90, height: 40 });
+      canvas.getContext("2d").fillRect(0, 0, 9, 9);
+      return canvas.toDataURL("image/png");
+    });
+    await renderMarkdown(page, doc([`flowchart LR\n  A@{ img: "${png}", label: "x" } --> B`]));
+    await expect(image(page)).toHaveAttribute("width", "90");
+    await expect(image(page)).toHaveAttribute("href", png);
+    await expect(page.locator("#preview .external-image-placeholder")).toHaveCount(0);
+  });
+});
+
+test("5.28 (3): the style sheet of a diagram reaches nothing outside the diagram", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, doc(["stateDiagram-v2\n  [*] --> A\n  classDef c --x:a#125; body#123; display:none;;\n  class A c", "flowchart LR\n  A --> B"]));
+  await expect(page.locator("#preview .mermaid > svg")).toHaveCount(2);
+  await expect(page.locator("body")).toBeVisible();
+  await expect(page.locator("#preview p", { hasText: "end" })).toBeVisible();
+  // Summary: Every rule of the page's diagrams shall be for its own diagram, or an animation.
+  const outside = await page.locator("#preview .mermaid > svg").evaluateAll((svgs) =>
+    svgs.flatMap((svg) => [...svg.querySelector("style").sheet.cssRules].filter((rule) => rule.type !== CSSRule.KEYFRAMES_RULE && !rule.selectorText?.startsWith(`#${svg.id}`)).map((rule) => rule.cssText)),
+  );
+  expect(outside).toEqual([]);
+});
+
+test("5.28 (3): a link of a label opens in another tab, without a way back to GRSMD", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, doc([label("<a href='https://ok.invalid/' target='_blank'>link</a>")]));
+  const link = page.locator("#preview .mermaid foreignObject a");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", /\bnoopener\b/);
+});
+
+test("5.28 (5): an image that never answers stops no other diagram and no later render, and its own diagram is given up", async ({ context, page }) => {
+  await context.route(`https://${HOST}/**`, () => {});
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/");
+  const shape = `flowchart LR\n  A@{ img: "${u("shape")}", label: "x" } --> B`;
+  await renderMarkdown(page, doc([shape, "flowchart LR\n  C --> D"]));
+  await page.locator("#preview .mermaid + .external-image-placeholder").click();
+  await expect(page.locator("#preview .mermaid").first()).toHaveText("Loading diagram...");
+  await afterFullRender(page, () => page.locator("#renderDark").click());
+  await expect(page.locator("#preview .mermaid").nth(1).locator("> svg")).toHaveCount(1);
+  await expect(page.locator("#preview .mermaid").first()).toHaveText("Loading diagram...");
+  await expect(page.locator("#preview .mermaid").first().locator("svg, :scope:has-text('could not be drawn')").first()).toBeVisible({ timeout: 12_000 });
+});
+
+test("5.28 (8): the tooltip of a node is a title with its text, and the page gets no tooltip element", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, doc(['flowchart LR\n  A[Node_A] --> B\n  click A href "https://ok.invalid/" "one <b>two</b>"']));
+  await expect(page.locator("#preview .mermaid g:has(> title)")).toContainText("Node_A");
+  expect(await page.locator("#preview .mermaid g > title").textContent()).toBe("one two");
+  await page.locator("#preview .mermaid .node", { hasText: "Node_A" }).hover();
+  await expect(page.locator(".mermaidTooltip")).toHaveCount(0);
+});
+
+test.describe("5.28 (6)(7)(9): errors", () => {
+  test.use({ allowPageProblems: true });
+
+  test("a diagram whose settings break the theme says that it could not be drawn, and the next one is drawn", async ({ page }) => {
+    await page.goto("/");
+    const broken = init({ theme: "base", themeVariables: { primaryColor: "nocolor(" } });
+    await renderMarkdown(page, doc([broken, "flowchart LR\n  A --> B"]));
+    await diagramsOnScreenDrawn(page).catch(() => {});
+    await expect(page.locator("#preview .mermaid").first()).toContainText("This diagram could not be drawn.");
+    await expect(page.locator("#preview .mermaid").first()).toContainText("nocolor(");
+    await expect(page.locator("#preview .mermaid").nth(1).locator("> svg .node")).toHaveCount(2);
+  });
+
+  test("an event modeling diagram is drawn", async ({ page, pageProblems }) => {
+    await page.goto("/");
+    await renderMarkdown(page, doc(["eventmodeling\n\ntf 01 ui CartUI\ntf 02 cmd AddItem\ntf 03 evt ItemAdded"]));
+    await expect(page.locator("#preview .mermaid > svg")).toContainText("AddItem");
+    expect(pageProblems).toEqual([]);
+  });
+
+  test("mermaid that does not run leaves the source and says so", async ({ context, page }) => {
+    await openWith(context, page, "/* hands nothing over */");
+    await renderMarkdown(page, doc(["flowchart LR\n  A --> B"]));
+    await expect(page.locator("#preview .mermaid")).toHaveText(/The diagram library could not be loaded\.\s+flowchart LR\s+A --> B/);
+  });
+
+  test("a drawing that never ends is given up, with its source, and the next one is drawn in a new frame", async ({ context, page }) => {
+    await openWith(context, page, standIn('if(text.includes("stuck"))await new Promise(()=>{});return {svg:"<svg><g></g></svg>"}'));
+    await page.locator("iframe").evaluate((frame) => (frame.dataset.first = "1"));
+    await renderMarkdown(page, doc(["stuck", "fine"]));
+    await expect(page.locator("#preview .mermaid").first()).toHaveText(/This diagram could not be drawn\.\s+stuck/, { timeout: 10_000 });
+    await expect(page.locator("#preview .mermaid").nth(1).locator("> svg")).toHaveCount(1);
+    await expect(page.locator("iframe")).toHaveCount(1);
+    await expect(page.locator("iframe[data-first]")).toHaveCount(0);
+  });
+});
+
+test("INV-132 (6), 5.28 (5): a print shows the source of a diagram whose image has not arrived, and the others drawn", async ({ page }) => {
+  await page.goto("/");
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const plain = (i) => `flowchart LR\n  A${i} --> B`;
+  await renderMarkdown(page, doc([...Array.from({ length: 12 }, (_, i) => plain(i)), `flowchart LR\n  A@{ img: "${png}" }`, plain(99)]));
+  await settled(page);
+  const boxes = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve([...document.querySelectorAll("#preview .mermaid")].slice(-3).map((box) => box.dataset.waitingSource?.slice(0, 9) ?? box.firstElementChild.localName));
+        window.dispatchEvent(new Event("beforeprint"));
+        channel.port2.postMessage(0);
+      }),
+  );
+  expect(boxes).toEqual(["svg", "flowchart", "svg"]);
+  await expect(page.locator("#preview .mermaid > svg")).toHaveCount(14);
+});
+
+test.describe("guard check", () => {
+  test.use({ allowExternalRequests: true, allowPageProblems: true });
+
+  test("a request of an image in the page itself is seen", async ({ context, page, externalRequests }) => {
+    const [, url, serve] = PAGES[0];
+    await context.route((requested) => requested.href === url, serve);
+    await page.goto(HTTPS_PAGE);
+    await page.evaluate((src) => void (new Image().src = src), u("control"));
+    await expect.poll(() => externalRequests).toEqual([u("control")]);
+  });
+
+  test("a connection that Firefox makes for an SVG in a data: URL is counted, though the route does not show it", async ({ browserName, context, page, connections, externalRequests }) => {
+    test.skip(browserName !== "firefox", "the other browsers make no such connection");
+    const [, url, serve] = PAGES[0];
+    await context.route((requested) => requested.href === url, serve);
+    await page.goto(HTTPS_PAGE);
+    await page.evaluate((src) => (document.body.style.filter = `url("${src}#f")`), svgUrl('<filter id="f"><feFlood/></filter>'));
+    await expect.poll(() => connections.hosts).toContain(`${HOST}:443`);
+    expect(externalRequests).toEqual([]);
+  });
+});

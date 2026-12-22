@@ -189,7 +189,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       (placeholders()[0] as HTMLElement).click();
       expect(liveImages().length).toBe(0);
       expect(placeholders().length).toBe(1);
-      expect(renderer.imageGate.isGranted()).toBe(false);
+      expect(renderer.imageGate.addressOf("https://example.com/a.png")).toBeNull();
     });
 
     it("does not follow a surrounding link when the placeholder is clicked", async () => {

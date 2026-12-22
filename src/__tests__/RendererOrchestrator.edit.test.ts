@@ -890,7 +890,7 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     void t.orchestrator.commitBlock(t.idOf("B"), "B2");
     await flush();
     void t.orchestrator.drawAllDiagrams();
-    expect(drawAll.mock.calls).toEqual([["light", false]]);
+    expect(drawAll.mock.calls).toEqual([["light"]]);
     stable.resolve(true);
     await flush();
   });

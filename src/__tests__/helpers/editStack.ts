@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
@@ -18,7 +19,6 @@ import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
-import type { Mermaid } from "mermaid";
 
 /** Summary: The type shall be a spelling service made of spies, which a test puts on the host (InvisibleCharOverlay.spell.test.ts). */
 type SpellingFake = { ignored: Set<string>; lex: (text: string) => unknown; peek: Mock; load: Mock };
@@ -35,7 +35,7 @@ export interface EditStack {
   orchestrator: RendererOrchestrator;
   markdownRenderer: MarkdownRenderer;
   scrollMemento: ScrollMemento;
-  mermaidLib: { initialize: Mock; run: Mock };
+  mermaidLib: ReturnType<typeof fakeDrawer>;
   host: ReturnType<typeof fakeHost> & { spelling: SpellingFake };
   bec: BlockEditController;
   ranges: BlockRangeSelection;
@@ -104,13 +104,13 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   marked.use(nestingLimit(CONFIG.nesting));
-  const mermaidLib = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+  const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
   const scrollMemento = new ScrollMemento(preview);
   const orchestrator = new RendererOrchestrator(
     new ApplicationState(),
     markdownRenderer,
-    new MermaidRenderer(preview, mermaidLib as unknown as Mermaid),
+    new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     scrollMemento,
     preview,

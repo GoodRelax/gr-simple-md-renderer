@@ -81,24 +81,28 @@ const noExternalImports = {
 // runs right after the markup; mermaid, highlight.js, KaTeX and the PlantUML
 // encoder are each built alone (an IIFE) and put after it as data blocks
 // that run on demand (src/js/classes/LibraryLoader.ts). The layout is in
-// tools/fastStartup.mjs. mermaid's "dompurify" is the core's (one copy, as
-// before), and marked-katex-extension's "katex" in the core is a stand-in:
+// tools/fastStartup.mjs. mermaid's "dompurify" and "marked" are the
+// core's (one copy each), and marked-katex-extension's "katex" in the core is a stand-in:
 // src/js/lazyMath.ts draws with the KaTeX that runs on demand.
-const SHARED_DOMPURIFY = `${APP_VIRTUAL}shared-dompurify`;
+const SHARED_PACKAGES = new Map([
+  ["dompurify", "export default globalThis.__grsmdBoot.shared.dompurify;"],
+  ["marked", "export const { marked } = globalThis.__grsmdBoot.shared;"],
+]);
+const SHARED_PREFIX = `${APP_VIRTUAL}shared-`;
 const KATEX_STAND_IN = `${APP_VIRTUAL}katex-stand-in`;
 const ON_DEMAND_PACKAGES = /[\\/]node_modules[\\/](?:mermaid|highlight\.js|katex|plantuml-encoder)[\\/]/;
 
 /** @satisfies {Plugin} */
-const sharedDompurify = {
-  name: "shared-dompurify",
+const sharedPackages = {
+  name: "shared-packages",
   enforce: "pre",
   /** @purity pure */
   resolveId(source) {
-    return source === "dompurify" ? SHARED_DOMPURIFY : null;
+    return SHARED_PACKAGES.has(source) ? SHARED_PREFIX + source : null;
   },
   /** @purity pure */
   load(id) {
-    return id === SHARED_DOMPURIFY ? "export default globalThis.__grsmdBoot.shared.dompurify;" : null;
+    return id.startsWith(SHARED_PREFIX) ? (SHARED_PACKAGES.get(id.slice(SHARED_PREFIX.length)) ?? null) : null;
   },
 };
 
@@ -151,17 +155,17 @@ export function spellDictionary(projectDir) {
 /**
  * @param {string} projectDir
  * @param {string} entry
- * @param {boolean} sharesDompurify
+ * @param {boolean} sharesPackages
  * @param {Plugin[]} [extraPlugins]
  * @purity non-pure
  */
-export async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) {
+export async function buildIife(projectDir, entry, sharesPackages, extraPlugins = []) {
   const result = await viteBuild({
     configFile: false,
     logLevel: "warn",
     root: projectDir,
     publicDir: false,
-    plugins: [...(sharesDompurify ? [sharedDompurify] : []), ...extraPlugins],
+    plugins: [...(sharesPackages ? [sharedPackages] : []), ...extraPlugins],
     build: {
       write: false,
       minify: true,
@@ -181,15 +185,17 @@ export async function buildIife(projectDir, entry, sharesDompurify, extraPlugins
 /** Spec: INV-129, 5.23.2. */
 const WORKER_SOURCE_ID = "grsmd-worker-source";
 const HLJS_SOURCE_ID = "grsmd-hljs-source";
+const MERMAID_SOURCE_ID = "grsmd-mermaid-source";
 const TEXT_OF_SCRIPT = new Map([
   [WORKER_SOURCE_ID, "src/js/workerScript.ts"],
   [HLJS_SOURCE_ID, "src/js/lazy/hljs.ts"],
+  [MERMAID_SOURCE_ID, "src/js/lazy/mermaid.ts"],
 ]);
 
 /**
  * Spec: INV-20, INV-129, CON-03, 5.23.2.
  * Why: The core carries the worker's script as text, where the check of the finished page would not see an import behind the escaped quotes, so the script is checked before it becomes text.
- * Why: The dev server has no data block of highlight.js, so src/js/lazy/dev.ts reads the same script as text.
+ * Why: The dev server has no data blocks, so src/js/lazy/dev.ts reads the scripts of highlight.js and mermaid as text.
  * @param {string} projectDir
  * @purity pure
  */
@@ -205,7 +211,7 @@ export function workerSources(projectDir) {
       const source = id.startsWith(APP_VIRTUAL) ? id.slice(APP_VIRTUAL.length) : "";
       const entry = TEXT_OF_SCRIPT.get(source);
       if (!entry) return null;
-      const { code, modules } = await buildIife(projectDir, entry, false);
+      const { code, modules } = await buildIife(projectDir, entry, source === MERMAID_SOURCE_ID);
       if (hasExternalImport(code)) this.error(`External import or "cdnjs" found in ${source}`);
       // Why: The third-party notices do not see the modules of this text.
       const bundled = source === WORKER_SOURCE_ID && modules.find((m) => /[\\/]node_modules[\\/]/.test(m.id));
@@ -241,8 +247,8 @@ export function fastStartup() {
       const boot = await buildIife(projectDir, "src/js/bootScript.ts", false);
       const libraries = [];
       lazyModules = [];
-      for (const { name, entry, sharesDompurify } of LAZY_LIBRARIES) {
-        const built = await buildIife(projectDir, entry, sharesDompurify);
+      for (const { name, entry, sharesPackages } of LAZY_LIBRARIES) {
+        const built = await buildIife(projectDir, entry, sharesPackages);
         if (hasExternalImport(built.code)) this.error(`External import or "cdnjs" found in ${name}`);
         libraries.push({ name, code: withSilentConsole(built.code) });
         lazyModules.push(...built.modules);

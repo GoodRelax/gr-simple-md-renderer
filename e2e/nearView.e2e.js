@@ -513,7 +513,6 @@ test.describe("INV-132 (6): the browser's own print", () => {
         window.__e2ePrinted = {
           waiting: preview.querySelectorAll(".mermaid-loading").length,
           withoutSource: preview.querySelectorAll(".mermaid-loading:not([data-waiting-source])").length,
-          hidden: preview.classList.contains("drawing-all"),
           styles: preview.querySelectorAll(".mermaid > svg").length - preview.querySelectorAll(".mermaid > svg > style").length,
         };
       });
@@ -525,7 +524,7 @@ test.describe("INV-132 (6): the browser's own print", () => {
   test("has every diagram", async ({ page }) => {
     await openDocument(page);
     expect(await waiting(page).count()).toBeGreaterThan(0);
-    expect(await printed(page)).toMatchObject({ waiting: 0, hidden: false, styles: 0 });
+    expect(await printed(page)).toMatchObject({ waiting: 0, styles: 0 });
   });
 
   test("without the app's own step the diagrams would be missing (the check above can fail)", async ({ page }) => {
@@ -534,18 +533,22 @@ test.describe("INV-132 (6): the browser's own print", () => {
     expect((await printed(page)).waiting).toBeGreaterThan(0);
   });
 
-  test("with a diagram that waits for an image nothing stays hidden, and what is not drawn is there as its source", async ({ page }) => {
+  test("a diagram that waits for an image is there as its source, and the ones after it are drawn", async ({ page }) => {
     let answer = () => {};
     const asked = new Promise((resolve) => (answer = resolve));
-    await page.route("**/slow.png", async (route) => {
-      await asked;
+    await page.route("**/*.png", async (route) => {
+      if (route.request().url().endsWith("/slow.png")) await asked;
       await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>' });
     });
+    page.on("dialog", (dialog) => dialog.accept());
     const url = new URL("/slow.png", test.info().project.use.baseURL).href;
     const image = `\`\`\`mermaid\nflowchart TD\n  A@{ img: "${url}", label: "Picture", w: 60, h: 60 }\n\`\`\``;
-    await openDocument(page, `${DOC}\n${image}\n\n## Behind\n\n${diagram(88, 2)}\n`);
+    await openDocument(page, `![first](/first.png)\n\n${DOC}\n${image}\n\n## Behind\n\n${diagram(88, 2)}\n`);
+    // Why: Without the consent the image of the diagram is held, and the diagram does not wait for it.
+    await page.locator("#preview .external-image-placeholder").click();
+    await expect(page.locator("#preview p > img")).toBeVisible();
     const paper = await printed(page);
-    expect(paper).toMatchObject({ waiting: 1, withoutSource: 0, hidden: false, styles: 0 });
+    expect(paper).toMatchObject({ waiting: 1, withoutSource: 0, styles: 0 });
     expect(paper.pages, "the text and the diagrams are on the paper").toBeGreaterThan(5);
     answer();
     await page.locator("#preview").evaluate((preview) => (preview.scrollTop = preview.scrollHeight));

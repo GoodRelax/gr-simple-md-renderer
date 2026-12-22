@@ -283,9 +283,6 @@
   "src/__tests__/MarkdownTextOps.test.ts": {
     "kind": 1
   },
-  "src/__tests__/MermaidRenderer.test.ts": {
-    "kind": 1
-  },
   "src/__tests__/ModalController.test.ts": {
     "kind": 15
   },

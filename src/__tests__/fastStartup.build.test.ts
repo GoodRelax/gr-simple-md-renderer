@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import createDOMPurify from "dompurify";
+import { Marked } from "marked";
 import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
@@ -243,7 +244,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const pageConsole = window.console as unknown as Record<string, (...args: unknown[]) => void>;
     for (const method of Object.keys(pageConsole)) pageConsole[method] = (...args) => void lines.push([method, ...args]);
     const given = {} as { katex: KatexLike; hljs: HLJSApi; mermaid: Mermaid; plantuml: { encode(source: string): string } };
-    const boot = { shared: { dompurify: createDOMPurify(window) }, provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
+    const boot = { shared: { dompurify: createDOMPurify(window), marked: new Marked() }, provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
     Object.assign(window, { __grsmdBoot: boot });
     // Why: jsdom has no layout, and mermaid measures what it draws.
     Object.assign(window.SVGElement.prototype, { getBBox: () => ({ x: 0, y: 0, width: 10, height: 10 }), getComputedTextLength: () => 10 });

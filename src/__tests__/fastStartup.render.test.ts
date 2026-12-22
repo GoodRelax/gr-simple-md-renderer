@@ -28,6 +28,8 @@ import { deferred } from "./helpers/fakeFs.ts";
 import LibraryLoader from "../js/classes/LibraryLoader.ts";
 import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot, arriveData } from "./helpers/fakeBoot.ts";
+import { drawingOf } from "./helpers/fakeDrawer.ts";
+import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
 import type { CodeViewMeta } from "../js/classes/SourceFileRenderer.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { PlantUmlEncoder } from "../js/classes/PlantUMLRenderer.ts";
@@ -58,17 +60,14 @@ const DOC = [
   "",
 ].join("\n");
 
-/** mermaid stand-in: draws an <svg> into each node it is given. */
+/** mermaid stand-in: notes the source of each diagram it is asked for. */
 function fakeMermaid() {
-  const drawn: (string | null)[] = [];
+  const drawn: string[] = [];
   return {
     drawn,
-    initialize: vi.fn(),
-    run: vi.fn(async ({ nodes }) => {
-      for (const node of nodes) {
-        drawn.push(node.textContent);
-        node.innerHTML = "<svg></svg>";
-      }
+    draw: vi.fn<DiagramDrawer["draw"]>(async (source) => {
+      drawn.push(source);
+      return drawingOf();
     }),
   };
 }
@@ -255,7 +254,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     await orchestrator.renderAll();
     libraries.arrive("mermaid");
     await settle();
-    expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(CONFIG.messages.diagram.loadFailed);
+    expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(`${CONFIG.messages.diagram.loadFailed}\n\nflowchart LR\n  A --> B\n`);
   });
 
   it("AT-FAST-49 (M3) after mermaid failed, the next render (a theme switch) says so at once, not Loading", async () => {
@@ -265,7 +264,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     libraries.arrive("mermaid");
     await settle();
     await orchestrator.reRender("dark");
-    expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(CONFIG.messages.diagram.loadFailed);
+    expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(`${CONFIG.messages.diagram.loadFailed}\n\nflowchart LR\n  A --> B\n`);
   });
 
   it("AT-FAST-23 a user-written .mermaid-loading is never drawn or changed", async () => {
@@ -758,16 +757,16 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-23 (INV-02, INV-81 (3), G6, review L1) the libraries settle while a full render draws its diagrams: its PlantUML step and the queued KaTeX redraw join one dialog", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const mermaid = fakeMermaid();
-    const draw = mermaid.run;
+    const { draw } = mermaid;
     let libraries = null as unknown as RealLibraries;
     // the full render yields inside mermaid's step; KaTeX and the encoder arrive and run meanwhile
-    mermaid.run = vi.fn(async (options) => {
+    mermaid.draw = vi.fn(async (...args) => {
       if (libraries.libraryState("plantuml") === "notArrived") {
         libraries.arrive("katex");
         libraries.arrive("plantuml");
         await settle();
       }
-      return draw(options);
+      return draw(...args);
     });
     const parts = stack({ mermaid });
     libraries = parts.libraries;
@@ -779,7 +778,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     orchestrator.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}\n\`\`\`mermaid\nflowchart LR\n  A --> B\n\`\`\`\n`);
     await orchestrator.renderAll();
     await settle();
-    expect(mermaid.run).toHaveBeenCalled();
+    expect(mermaid.draw).toHaveBeenCalled();
     expect(libraries.isSettled()).toBe(true);
     expect(preview.querySelector(".katex")).not.toBeNull();
     expect(confirm).toHaveBeenCalledTimes(1);

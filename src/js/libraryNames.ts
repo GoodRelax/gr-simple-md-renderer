@@ -1,4 +1,5 @@
 import type { Mermaid } from "mermaid";
+import type { DiagramDrawer } from "./classes/MermaidFrame.ts";
 import type { HLJSApi } from "highlight.js";
 import type { KatexLike } from "./lazyMath.ts";
 import type { PackedDictionary } from "./spellPack.ts";
@@ -32,7 +33,7 @@ export const DICTIONARY_NAMES = Object.freeze(["spell"]);
  * Summary: The type shall map each name to what its script hands over (boot.ts provide).
  */
 type LibraryByName = {
-  mermaid: Mermaid;
+  mermaid: Mermaid | DiagramDrawer; // Why: The script hands mermaid over in the frame, and the frame stands in for it in the page (5.28).
   hljs: HLJSApi;
   katex: KatexLike;
   plantuml: { encode(text: string): string };

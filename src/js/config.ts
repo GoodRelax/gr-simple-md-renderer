@@ -143,6 +143,7 @@ export const CONFIG = {
       copyFailed: "Failed",
       loading: "Loading diagram...", // Spec: INV-81.
       loadFailed: "The diagram library could not be loaded.",
+      drawFailed: "This diagram could not be drawn.", // Spec: 5.28 (6).
     },
     index: {
       empty: "This document has no headings.",

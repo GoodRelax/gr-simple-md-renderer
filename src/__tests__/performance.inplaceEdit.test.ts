@@ -21,10 +21,10 @@ import { CONFIG } from "../js/config.ts";
 import { loadSampleLf, makeLexer, makeOneMegabyteDoc, makeDocWithDuplicateDefs, makeOneMegabyteTextDoc } from "./helpers/samples.ts";
 import { setupEdit, drawn } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
+import { fakeDrawer } from "./helpers/fakeDrawer.ts";
 import type { TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
-import type { Mermaid } from "mermaid";
 
 // Heavy setup (whole-document renders in jsdom) gets an explicit timeout so CPU
 // load cannot fail it; the global 5 s default stays.
@@ -37,12 +37,12 @@ function realStack() {
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  const mermaidLib = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+  const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
   const orchestrator = new RendererOrchestrator(
     new ApplicationState(),
     markdownRenderer,
-    new MermaidRenderer(preview, mermaidLib as unknown as Mermaid),
+    new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     new ScrollMemento(preview),
     preview,
@@ -73,12 +73,12 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
       .find((b) => b.type === "paragraph" && b.raw.length > 40) as Readonly<MarkdownBlock>;
     const sanitize = vi.spyOn(stack.markdownRenderer.purify, "sanitize");
     const highlight = vi.spyOn(hljs, "highlightElement");
-    stack.mermaidLib.run.mockClear();
+    stack.mermaidLib.draw.mockClear();
     vi.mocked(window.confirm).mockClear();
     await stack.orchestrator.commitBlock(para.id, para.raw.replace(/\w+/, "Changed"));
     expect(sanitize).toHaveBeenCalledTimes(1);
     expect(highlight).not.toHaveBeenCalled();
-    expect(stack.mermaidLib.run).not.toHaveBeenCalled();
+    expect(stack.mermaidLib.draw).not.toHaveBeenCalled();
     expect(window.confirm).not.toHaveBeenCalled();
   }, HEAVY_TEST_TIMEOUT_MS);
 

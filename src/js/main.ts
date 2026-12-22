@@ -1,7 +1,7 @@
 // Section: Vendored libraries
 // Spec: INV-81.
 // Summary: The core shall hold marked, DOMPurify and the math tokenizer, while mermaid, highlight.js, KaTeX and the PlantUML encoder sit in the file after the core and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
-import { marked } from "marked";
+import { Marked, marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import DOMPurify from "dompurify";
 
@@ -24,6 +24,7 @@ import BackgroundTask from "./classes/BackgroundTask.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
+import MermaidFrame from "./classes/MermaidFrame.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
 import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
@@ -87,10 +88,14 @@ const elements = {
 } as UIElements;
 
 // Summary: src/js/boot.ts shall make window.__grsmdBoot before the core runs.
-// Why: mermaid sanitizes its labels with the core's DOMPurify, so the file keeps one copy.
 const boot = window.__grsmdBoot;
-boot.shared.dompurify = DOMPurify;
-const libraries = new LibraryLoader(boot);
+const libraries = new LibraryLoader(boot, document, {
+  runners: {
+    // Spec: 5.28.
+    // Why: Mermaid cleans and splits its labels with the core's packages, so the file keeps one copy of each, and its marked is one that the extensions of the core do not touch.
+    mermaid: (code) => new MermaidFrame(code, { dompurify: DOMPurify, marked: new Marked() }, markdownRenderer.imageGate),
+  },
+});
 
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 marked.use(math.extension);

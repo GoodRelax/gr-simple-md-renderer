@@ -133,6 +133,7 @@ export default class LibraryLoader {
   declare boot: GrsmdBoot;
   declare doc: Document;
   declare idle: (task: () => void) => void;
+  declare runners: Record<string, (code: string) => Library>;
   declare _host: LibraryHost | null;
   declare _currentLibraryStateByName: Map<string, string>;
   declare _currentPageStartupState: string;
@@ -144,13 +145,14 @@ export default class LibraryLoader {
 
   /**
    * @param boot - window.__grsmdBoot
-   * @param options - idle: runs a task when the page is idle
+   * @param options - idle: runs a task when the page is idle; runners: what runs the script of a library elsewhere than in the page (5.28)
    * @purity non-pure
    */
-  constructor(boot: GrsmdBoot, doc: Document = document, { idle = whenIdle }: { idle?: (task: () => void) => void } = {}) {
+  constructor(boot: GrsmdBoot, doc: Document = document, { idle = whenIdle, runners = {} }: { idle?: (task: () => void) => void; runners?: Record<string, (code: string) => Library> } = {}) {
     this.boot = boot;
     this.doc = doc;
     this.idle = idle;
+    this.runners = runners;
     this._host = null;
     this._currentLibraryStateByName = new Map(LIBRARY_NAMES.map((name) => [name, initialLibraryState(boot, name)]));
     this._currentPageStartupState = RECEIVING;
@@ -523,12 +525,17 @@ export default class LibraryLoader {
     const data = this.boot.data.get(name);
     if (!data) throw new Error(`no data block for ${name}`);
     this.boot.data.delete(name);
-    const script = this.doc.createElement("script");
-    script.textContent = data.textContent;
-    if (name === WORKER_LIBRARY_NAME) this._workerLibraryText = data.textContent;
-    this.doc.head.append(script);
-    script.remove();
     data.remove();
+    const code = data.textContent as string;
+    if (name === WORKER_LIBRARY_NAME) this._workerLibraryText = code;
+    const runner = this.runners[name];
+    if (runner) this.boot.provide(name, runner(code));
+    else {
+      const script = this.doc.createElement("script");
+      script.textContent = code;
+      this.doc.head.append(script);
+      script.remove();
+    }
     const library = this.boot.provided.get(name);
     if (!library) throw new Error(`${name} did not run (blocked by the CSP, or an error)`);
     performance.mark(`grsmd-ran-${name}`);

@@ -18,7 +18,6 @@ export function fakeBoot({ provided = {} }: { provided?: object } = {}): GrsmdBo
     arrived: new Set(),
     data: new Map(),
     provided: new Map(Object.entries(provided)),
-    shared: {},
     onArrive: null,
     early: null,
     grsmdUrl: null,

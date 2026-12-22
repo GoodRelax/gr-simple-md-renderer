@@ -2309,9 +2309,11 @@ body.dark.edit-mode #preview > .md-block-empty.md-block-editing {
   cursor: default;
 }
 
-/* the height kept for the diagram is the whole box (INV-132 (2)) */
+/* the height kept for the diagram is the whole box (INV-132 (2)); a box whose
+   diagram could not be drawn shows its source (5.28 (6)) */
 .mermaid.mermaid-loading {
   box-sizing: border-box;
+  white-space: pre-wrap;
 }
 
 /* a browser that lays out the paper before the diagrams are drawn prints the
@@ -2332,16 +2334,6 @@ body.dark.edit-mode #preview > .md-block-empty.md-block-editing {
     font-size: 13px;
     white-space: pre-wrap;
   }
-}
-
-/* every diagram is being drawn, for a print (INV-132 (6)); nothing of this is
-   painted. The scroll bar stays, so the width does not change. */
-#preview.drawing-all {
-  overflow-y: scroll;
-}
-
-#preview.drawing-all > :not(.drawing) {
-  display: none;
 }
 
 /* nothing to copy yet: the bar keeps its room and shows once it is drawn */

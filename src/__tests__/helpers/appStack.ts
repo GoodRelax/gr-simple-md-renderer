@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
@@ -35,7 +36,6 @@ import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
 import type SmoothScrollEngine from "../../js/classes/SmoothScrollEngine.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
 import type { CodeViewMeta } from "../../js/classes/SourceFileRenderer.ts";
-import type { Mermaid } from "mermaid";
 
 export { createUiElements, trackGlobalListeners };
 
@@ -67,7 +67,7 @@ export interface TestApp {
   scrollEngine: Record<"startScroll" | "stopScroll" | "destroy", Mock>;
   fileAccess: MarkdownFileAccess;
   documents: DocumentLifecycle;
-  mermaidLib: Record<"initialize" | "run", Mock>;
+  mermaidLib: ReturnType<typeof fakeDrawer>;
   codeEdit: CodeEditController;
   commandsBtn: HTMLButtonElement;
   commandsBox: HTMLElement;
@@ -144,7 +144,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   marked.use(nestingLimit(CONFIG.nesting));
-  const mermaidLib = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
+  const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
   const scrollMemento = new ScrollMemento(preview);
   const meta = { fileName: "a.py", fileSize: 10, lineCount: 1, language: "python", lastModified: 0, updatedAtStr: "x" };
@@ -178,7 +178,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const orchestrator = new RendererOrchestrator(
     state,
     markdownRenderer,
-    new MermaidRenderer(preview, mermaidLib as unknown as Mermaid),
+    new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     scrollMemento,
     preview,

@@ -23,10 +23,10 @@ import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libra
 export { DATA_ID_PREFIX };
 
 /**
- * Summary: The constant shall hold the on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.ts), where mermaid's "dompurify" is the core's.
+ * Summary: The constant shall hold the on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.ts), where mermaid's "dompurify" and "marked" are the core's.
  */
 export const LAZY_LIBRARIES = Object.freeze(
-  LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.ts`, sharesDompurify: name === "mermaid" })),
+  LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.ts`, sharesPackages: name === "mermaid" })),
 );
 
 /**
