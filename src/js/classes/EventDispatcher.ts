@@ -20,7 +20,7 @@ export default class EventDispatcher<EventName extends string, Input = null> {
   /**
    * Summary: The method shall queue the event and return at once, before the event is handled.
    * @param then - runs when the event and all that came from it are done; what reads their result belongs here
-   * @param failed - runs in place of then when any of them threw
+   * @param failed - runs once when any of them, or then, threw (EventTurn.add)
    * @purity non-pure
    */
   post(event: EventName, input: Input | null = null, then?: () => void, failed?: () => void) {
