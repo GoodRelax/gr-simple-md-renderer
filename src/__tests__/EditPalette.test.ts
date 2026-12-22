@@ -1028,7 +1028,7 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
       return null;
     };
     expect(rule(".edit-palette-btn[hidden]")).toMatch(/display:\s*none/);
-    expect(rule(".edit-palette.edit-palette-code .edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(6, 28px\)/);
+    expect(rule(".edit-palette.edit-palette-code .edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(6, var\(--grsmd-palette-button\)\)/);
     expect(rule(".edit-palette.edit-palette-code .edit-palette-row + .edit-palette-row")).toMatch(/display:\s*none/);
   });
 

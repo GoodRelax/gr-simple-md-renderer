@@ -4,6 +4,7 @@ import { forwardWheel } from "../wheelForwarding.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 
 // Summary: The constant shall be the room left between the end of the line and a table's tab.
+// Provisional: OPI-8
 const TAB_MARGIN_PX = 8;
 
 // Spec: INV-29.

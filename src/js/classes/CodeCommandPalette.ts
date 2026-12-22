@@ -2,7 +2,7 @@ import { clamp } from "../clamp.ts";
 import type { CONFIG } from "../config.ts";
 
 // Spec: INV-92.
-// Summary: The palette shall be a small box under the [Commands] button, opened by the button or `p` and closed by Esc or a press outside (NE-13, NE-14), with the commands as buttons (for now: fold and unfold one level of a JSON file).
+// Summary: The palette shall be a small box under the [Commands] button, opened by the button or `p` and closed by Esc or a press outside (NE-13, NE-14), with the commands as buttons (fold and unfold one level of a JSON file).
 // Why: It stays open after a command, so a fold can be pressed again.
 
 /** Summary: GAP_PX shall be the room between the button and the box, and MARGIN_PX the room between the box and the window's edges. */

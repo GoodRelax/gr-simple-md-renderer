@@ -697,7 +697,8 @@ describe("style.css for in-place editing", () => {
 
   it("the palette is a 7-column grid with no separators; minimized and swatch rules exist (5.15.1, INV-68)", () => {
     expect(css).not.toContain("edit-palette-sep");
-    expect(ruleBody(css, ".edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(7, 28px\)/);
+    expect(ruleBody(css, ".edit-palette-popover")).toMatch(/--grsmd-palette-button:\s*28px;/);
+    expect(ruleBody(css, ".edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(7, var\(--grsmd-palette-button\)\)/);
     expect(css).toMatch(/\.edit-palette\.edit-palette-minimized\.edit-palette-unsaved \.edit-palette-grip::after/);
     // Minimized: everything but the grip is hidden (the other buttons, the second row, the status).
     const hiding = ruleBody(css, ".edit-palette.edit-palette-minimized .edit-palette-row > :not(.edit-palette-grip)");

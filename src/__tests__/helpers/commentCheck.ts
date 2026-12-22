@@ -41,6 +41,12 @@ const OPEN_ITEM_KINDS = new Set(["Unimplemented", "Provisional"]);
 // Why: The upstream template names the first two columns of the open item list; the files stay ASCII, so the Japanese column name is escaped.
 const OPEN_ITEM_HEADER = /^\|\s*(?:\*\*)?ID(?:\*\*)?\s*\|\s*(?:\*\*)?(?:\u6c7a\u307e\u3063\u3066\u3044\u306a\u3044\u3053\u3068|Undecided point)(?:\*\*)?\s*\|/;
 const OPEN_ITEM_ROW = /^\|\s*(?:\*\*)?(OPI-\d+)(?:\*\*)?\s*\|/;
+// Why: The comment signs are /*, *, <!--, #, <# and //, and a mark may stand behind code; a "*" opens a comment line only at the start of a line, and a "#" only at the start or after a space.
+const OPEN_ITEM_COMMENT = /(?:^\s*\*|(?<!\S)#|\/\*+|<!--|<#|\/\/)\s*(?:Unimplemented|Provisional):\s*(.*?)\s*(?=\*\/|-->|#>|$)/g;
+// Why: A provisional sentence of a spec ends with this mark (upstream standard, appendix A.3); the Japanese form is escaped.
+const OPEN_ITEM_SENTENCE_MARK = /[\uff08(](?:\u4eee|provisional)[:\uff1a]\s*([^\uff09)]*)[\uff09)]/g;
+// Why: A revision history line of a spec records the marks of its day, which may be closed since; the escapes are the Japanese word for "revision".
+const HISTORY_LINE = /^\*\*\u6539\u8a02:\*\*/;
 const FENCE_LINE = /^\s*(?:`{3,}|~{3,})/;
 
 // Section: comment text
@@ -190,6 +196,27 @@ export function judgeOpenItemMark(
   if (known.openItems?.has(id)) return [];
   if (known.openItemMentions?.has(id)) return [{ item: "closed-open-item", reason: `${id} is gone from the open item list` }];
   return [{ item: "open-item", reason: `${id} is not in the open item list` }];
+}
+
+/**
+ * Summary: The function shall return the marks of the open items in a text, each with its line and the text after the kind: a comment that starts with Unimplemented or Provisional, alone or behind code, and the mark at the end of a provisional sentence.
+ * Why: Outside JavaScript (CSS, HTML, Markdown, PowerShell, Gherkin) only the marks are judged, whatever the comment sign is.
+ * Why: In Markdown a mark in a code span is a quotation of the form, and a history line is a record.
+ */
+export function openItemMarksIn(source: string, { isMarkdown = false }: { isMarkdown?: boolean } = {}): { line: number; text: string }[] {
+  return source.split("\n").flatMap((line, i) => {
+    if (isMarkdown && HISTORY_LINE.test(line)) return [];
+    const read = isMarkdown ? line.replace(/`[^`]*`/g, "``") : line;
+    return [OPEN_ITEM_COMMENT, OPEN_ITEM_SENTENCE_MARK].flatMap((form) => [...read.matchAll(form)].map((mark) => ({ line: i + 1, text: mark[1].trim() })));
+  });
+}
+
+/** Summary: The function shall return the src/ files that each row of the open item lists names, by the ID of the row. */
+export function filesOfOpenItems(texts: string[]): { id: string; file: string }[] {
+  return texts.flatMap((text) => text.split("\n")).flatMap((line) => {
+    const row = OPEN_ITEM_ROW.exec(line);
+    return row ? [...line.matchAll(/`(src\/[\w./-]+)`/g)].map((match) => ({ id: row[1], file: match[1] })) : [];
+  });
 }
 
 // Section: judging one comment

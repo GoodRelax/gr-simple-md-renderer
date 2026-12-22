@@ -10,12 +10,14 @@ import {
   COMMENT_ITEMS,
   citedIds,
   collectSpecIds,
+  filesOfOpenItems,
   commentLines,
   countByFile,
   countSentences,
   extractComments,
   judgeComment,
   judgeOpenItemMark,
+  openItemMarksIn,
   literalRanges,
   lowerBaseline,
   maskRanges,
@@ -354,6 +356,47 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     it("fails any mark while the list is empty, as the real spec files are today", () => {
       expect(judgeOpenItemMark("OPI-1", { openItems: new Set(), openItemMentions: new Set() }).map((v) => v.item)).toEqual(["open-item"]);
       expect(judgeOpenItemMark("OPI-1", {}).map((v) => v.item)).toEqual(["open-item"]);
+    });
+
+    it("finds the marks of files that are no JavaScript, and reads only the kind at the start of a comment", () => {
+      const text = ["/* Provisional: OPI-7 */", "  <!-- Unimplemented: OPI-1 -->", "# Provisional: OPI-2 by name", "/*", " * Provisional: OPI-4", " */", "a Provisional: OPI-5", "/* the size is Provisional: OPI-5 */"].join("\n");
+      expect(openItemMarksIn(text)).toEqual([
+        { line: 1, text: "OPI-7" },
+        { line: 2, text: "OPI-1" },
+        { line: 3, text: "OPI-2 by name" },
+        { line: 5, text: "OPI-4" },
+      ]);
+    });
+
+    it("finds a mark behind code and the mark of a provisional sentence, and judges both by the same rule", () => {
+      const judged = (text: string, isMarkdown = false) => openItemMarksIn(text, { isMarkdown }).map((mark) => [mark.line, mark.text, judgeOpenItemMark(mark.text, LIST_FIXTURE).map((v) => v.item)]);
+      // Why: The planted marks are in CSS behind a value, two in one line, and in HTML and PowerShell behind code.
+      expect(judged(".a {\n  width: 28px; /* Provisional: OPI-99 */\n  height: 28px; /* Provisional: OPI-1 */\n}")).toEqual([[2, "OPI-99", ["open-item"]], [3, "OPI-1", []]]);
+      expect(judged("a { b: 1; /* Provisional: OPI-1 */ c: 2; /* Unimplemented: OPI-3 */ }")).toEqual([[1, "OPI-1", []], [1, "OPI-3", ["closed-open-item"]]]);
+      expect(judged("<p>a</p> <!-- Provisional: by name -->\n$a = 1 # Provisional: OPI-77\r\nconst a = 8; // Provisional: OPI-2 as b")).toEqual([
+        [1, "by name", ["open-item"]],
+        [2, "OPI-77", ["open-item"]],
+        [3, "OPI-2 as b", ["open-item"]],
+      ]);
+      // Why: The Japanese mark is escaped to keep the file ASCII (AT-STA-20).
+      const spec = ["| G-1 | A goal\uff08\u4eee: OPI-4\uff09 |", "A goal\uff08\u4eee: OPI-99\uff09", "A goal (provisional: JGQA KD18).", "A goal (provisional: OPI-1, OPI-2).", "The form is `\uff08\u4eee: OPI-n\uff09` or `// Provisional: OPI-n`.", "**\u6539\u8a02:** 2026-12-22 (provisional: OPI-3)"].join("\n");
+      expect(judged(spec, true)).toEqual([[1, "OPI-4", []], [2, "OPI-99", ["open-item"]], [3, "JGQA KD18", ["open-item"]], [4, "OPI-1, OPI-2", ["open-item"]]]);
+    });
+
+    it("the marks of the CSS, the HTML, the help, the launcher and the three specs each name one open item of the list", () => {
+      const files = [...listFiles(resolve(repoRoot, "src"), /\.(?:css|html|md)$/), ...listFiles(resolve(repoRoot, "launcher"), /\.(?:ps1|psm1|md)$/), ...SPEC_FILES.map((name) => resolve(repoRoot, "spec", name))];
+      expect(files.length).toBeGreaterThan(3);
+      const wrong = files.flatMap((full) =>
+        openItemMarksIn(readFileSync(full, "utf8"), { isMarkdown: full.endsWith(".md") }).flatMap(({ line, text }) => judgeOpenItemMark(text, known).map((v) => `${relative(repoRoot, full)}:${line} ${v.reason}`)),
+      );
+      expect(wrong).toEqual([]);
+    });
+
+    it("each file of src that a row of the open item list names holds the mark of that row", () => {
+      const named = filesOfOpenItems(SPEC_FILES.map((name) => readFileSync(resolve(repoRoot, "spec", name), "utf8")));
+      expect(named.length).toBeGreaterThan(0);
+      const unmarked = named.filter(({ id, file }) => !openItemMarksIn(readFileSync(resolve(repoRoot, file), "utf8")).some(({ text }) => text.replace(/\.$/, "") === id));
+      expect(unmarked).toEqual([]);
     });
   });
 

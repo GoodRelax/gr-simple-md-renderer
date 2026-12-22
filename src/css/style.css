@@ -2385,6 +2385,7 @@ div.math-pending {
 
 .edit-palette,
 .edit-palette-popover {
+  --grsmd-palette-button: 28px; /* Provisional: OPI-7 */
   -webkit-touch-callout: none; /* INV-68: no callout on a touch long press */
 }
 
@@ -2396,7 +2397,7 @@ div.math-pending {
 /* 7 columns x 2 rows, no separators (5.15.1) */
 .edit-palette-row {
   display: grid;
-  grid-template-columns: repeat(7, 28px);
+  grid-template-columns: repeat(7, var(--grsmd-palette-button));
   align-items: center;
   gap: 4px;
 }
@@ -2408,7 +2409,7 @@ div.math-pending {
 }
 
 .edit-palette.edit-palette-code .edit-palette-row {
-  grid-template-columns: repeat(6, 28px);
+  grid-template-columns: repeat(6, var(--grsmd-palette-button));
 }
 
 .edit-palette.edit-palette-code .edit-palette-row + .edit-palette-row {
@@ -2417,8 +2418,8 @@ div.math-pending {
 
 .edit-palette-btn {
   box-sizing: border-box;
-  width: 28px;
-  height: 28px;
+  width: var(--grsmd-palette-button);
+  height: var(--grsmd-palette-button);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -2479,8 +2480,8 @@ div.math-pending {
 
 .edit-palette-grip {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: var(--grsmd-palette-button);
+  height: var(--grsmd-palette-button);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2495,7 +2496,7 @@ div.math-pending {
 
 /* Minimized (INV-68, 11-f): the grip only; a dot while unsaved */
 .edit-palette.edit-palette-minimized .edit-palette-row:first-child {
-  grid-template-columns: 28px;
+  grid-template-columns: var(--grsmd-palette-button);
 }
 
 .edit-palette.edit-palette-minimized .edit-palette-row > :not(.edit-palette-grip),
@@ -2602,8 +2603,6 @@ div.math-pending {
 .dark .edit-palette-status {
   color: #9198a1;
 }
-
-/* Touch: larger buttons are a PRT-V09 decision (spec 5.15.1); 28 px for now. */
 
 @media print {
   .edit-palette,
