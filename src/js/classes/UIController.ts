@@ -3,6 +3,8 @@ import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, sh
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
+import HelpPress from "./HelpPress.ts";
+import PromptCopy from "./PromptCopy.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
@@ -114,15 +116,13 @@ export function renderRouteFor(isCodeView: boolean, isPreRender: boolean): "them
 const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"]);
 
 /**
- * Summary: The class shall translate UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals, long-press) and manage the view mode chrome via setViewMode() and showKeyHint().
+ * Summary: The class shall translate UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals) and manage the view mode chrome via setViewMode() and showKeyHint().
  */
 export default class UIController {
   declare orchestrator: RendererOrchestrator;
   declare state: ApplicationState;
   declare elements: UIElements;
   declare scrollEngine: SmoothScrollEngine;
-  declare longPressTimer: number | null;
-  declare isLongPress: boolean;
   declare _keyHintTimer: number | null;
   declare documents: DocumentLifecycle;
   declare _saveConflict: SaveConflictDialog | null;
@@ -141,6 +141,8 @@ export default class UIController {
   declare _chosenTheme: { theme: 'light' | 'dark' } | null;
   declare _spelling: SpellingService | null;
   declare topEditor: TopEditor;
+  declare helpPress: HelpPress;
+  declare promptCopy: PromptCopy;
   declare palette: EditPalette;
   declare blockEdit: BlockEditController;
   declare documentFind: DocumentFind | null;
@@ -173,8 +175,6 @@ export default class UIController {
     this.state = state;
     this.elements = elements;
     this.scrollEngine = scrollEngine;
-    this.longPressTimer = null;
-    this.isLongPress = false;
     this._keyHintTimer = null;
     this._keyHintDismissHandler = null;
 
@@ -198,6 +198,8 @@ export default class UIController {
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
     this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
+    this.helpPress = new HelpPress(elements.helpBtn, elements.helpModal, elements.promptModal);
+    this.promptCopy = new PromptCopy(elements.copyPromptBtn, elements.promptText, elements.promptModal);
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
     this.documentFind = services.createFind ? services.createFind(this._findHost()) : null;
@@ -210,7 +212,7 @@ export default class UIController {
 
     this.setupEventListeners();
     this.setupModals();
-    this.setupPromptText();
+    this.promptCopy.fillPromptText();
 
     this._showAffordance();
     this.setViewMode("unrendered");
@@ -220,8 +222,8 @@ export default class UIController {
   setupEventListeners() {
     this.setupRenderButtons();
     this.setupUtilityButtons();
-    this.setupHelpButton();
-    this.setupPromptButton();
+    this.helpPress.listen();
+    this.promptCopy.listen();
     this.setupFileDrop();
     this.setupAutoRenderOnPaste();
     this.setupKeyboard();
@@ -2019,67 +2021,6 @@ export default class UIController {
   }
 
   /** @purity non-pure */
-  setupHelpButton() {
-    this.elements.helpBtn.addEventListener("mousedown", (e) =>
-      this.startPress(e),
-    );
-    this.elements.helpBtn.addEventListener("mouseup", () =>
-      this.cancelPress(),
-    );
-    this.elements.helpBtn.addEventListener("mouseleave", () =>
-      this.cancelPress(),
-    );
-
-    this.elements.helpBtn.addEventListener("touchstart", (e) =>
-      this.startPress(e),
-    );
-    /** @purity non-pure */
-    this.elements.helpBtn.addEventListener("touchend", (e) => {
-      this.cancelPress();
-      // Why: Taken either way, because after a long press the browser's click (and the mouse events) would land on the prompt's overlay and close it.
-      e.preventDefault();
-      if (this.isLongPress) this.isLongPress = false;
-      else this.handleHelpClick(e);
-    });
-
-    this.elements.helpBtn.addEventListener("click", (e) =>
-      this.handleHelpClick(e),
-    );
-  }
-
-  /** @purity non-pure */
-  setupPromptButton() {
-    /** @purity non-pure */
-    this.elements.copyPromptBtn.addEventListener("click", async () => {
-      const text = this.elements.promptText.value;
-      if (navigator.clipboard) {
-        try {
-          await navigator.clipboard.writeText(text);
-          this.showCopySuccess();
-          return;
-        } catch {
-          // Why: The browser refused the write, so the execCommand fallback below runs.
-        }
-      }
-      this.elements.promptText.select();
-      this.elements.promptText.setSelectionRange(
-        0,
-        CONFIG.ui.maxTextSelection,
-      );
-      try {
-        const ok = document.execCommand("copy");
-        if (ok) {
-          this.showCopySuccess();
-        } else {
-          alert(CONFIG.messages.copy.failed);
-        }
-      } catch (err) {
-        alert(CONFIG.messages.copy.blocked);
-      }
-    });
-  }
-
-  /** @purity non-pure */
   setupModals() {
     const helpCloseBtn = this.elements.helpModal.querySelector(".close-btn") as HTMLElement;
     const promptCloseBtn = this.elements.promptModal.querySelector(".prompt-close") as HTMLElement;
@@ -2089,50 +2030,5 @@ export default class UIController {
     ModalController.setupModal(this.elements.promptModal, [
       promptCloseBtn,
     ]);
-  }
-
-  /** @purity non-pure */
-  setupPromptText() {
-    this.elements.promptText.value = CONFIG.messages.prompt.body;
-  }
-
-  /** @purity non-pure */
-  startPress(e: Event) {
-    if (e.type === "mousedown" && (e as MouseEvent).button !== 0) return;
-    this.isLongPress = false;
-    /** @purity non-pure */
-    this.longPressTimer = setTimeout(() => {
-      this.isLongPress = true;
-      // Spec: 5.11.
-      // Summary: When the prompt closes, the focus shall go back to [?].
-      ModalController.show(this.elements.promptModal, this.elements.helpBtn);
-    }, CONFIG.ui.longPressDuration);
-  }
-
-  /** @purity non-pure */
-  cancelPress() {
-    clearTimeout(this.longPressTimer as number);
-  }
-
-  /** @purity non-pure */
-  handleHelpClick(e: Event) {
-    if (this.isLongPress) {
-      e.preventDefault();
-      e.stopPropagation();
-      this.isLongPress = false;
-      return;
-    }
-    ModalController.show(this.elements.helpModal, this.elements.helpBtn);
-  }
-
-  /** @purity non-pure */
-  showCopySuccess() {
-    const original = this.elements.copyPromptBtn.textContent;
-    this.elements.copyPromptBtn.textContent = CONFIG.messages.prompt.copied;
-    /** @purity non-pure */
-    setTimeout(() => {
-      this.elements.copyPromptBtn.textContent = original;
-      ModalController.hide(this.elements.promptModal);
-    }, CONFIG.ui.copyFeedbackDuration);
   }
 }

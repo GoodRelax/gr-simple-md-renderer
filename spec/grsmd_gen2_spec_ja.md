@@ -238,6 +238,8 @@
 
 **改訂:** 2026-12-23 — **オーナーの答えを入れる (JGQA 問 OP1 = a・KD18 = a・SZ1 = a、2026-12-23)。** 動きは変えない。**OP1:** 目的 PUR-01 の文を決まった文にした。G-02 は「数秒以内」をやめ、INV-81 (6) の目標を指す。G-10 は PUR-01 を直接の親にする。G-05 は、確かめるシナリオを書いた。**KD18:** 変わった文書を [Reload] した時に、読んでいた文を同じ所に保つ (INV-120 (2-b)〜(2-h))。仮の印を外した。未決事項の OPI-4・OPI-5・OPI-6・OPI-12 を閉じた。**SZ1:** 配布物の gzip の上限を 1,610 kB から 1,620 kB に上げた (レビュー基準 T4)。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **[?] の押し方を 1 つの状態で持ち、プロンプトのコピーを分ける (11-n (新)、3.1・3.2・5.16 の改め。指摘の台帳の RVF-66・RVF-36 の一部)。** 動きは変えない。`UIController` の終わりの処理を、新しい `HelpPress` と `PromptCopy` に移した。真偽 `isLongPress` は、11-n の状態になった。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -541,6 +543,8 @@ gr-simple-md-renderer/
 │   │       ├── SpellPanel.ts
 │   │       ├── UIController.ts
 │   │       ├── TopEditor.ts
+│   │       ├── HelpPress.ts
+│   │       ├── PromptCopy.ts
 │   │       ├── DiagramZoomController.ts
 │   │       ├── DiagramPanController.ts
 │   │       ├── DiagramCopyController.ts
@@ -1285,6 +1289,8 @@ graph TB
         subgraph GRSMD_SPA["GRSMD Single Page Application"]
             UI["UIController<br/>(Event Wiring)"]:::framework
             TOPEDITOR["TopEditor<br/>(Text of the top box and the body)"]:::framework
+            HELPPRESS["HelpPress<br/>(Short and long press of the help button)"]:::framework
+            PROMPTCOPY["PromptCopy<br/>(Prompt to the clipboard)"]:::framework
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(marked.js + DOMPurify + hljs)"]:::adapter
@@ -1356,6 +1362,10 @@ graph TB
     UI -->|"delegates render"| ORCH
     UI -->|"reads and writes"| STATE
     UI -->|"owns (top box)"| TOPEDITOR
+    UI -->|"owns (help button)"| HELPPRESS
+    UI -->|"owns (prompt)"| PROMPTCOPY
+    HELPPRESS -->|"opens the help and the prompt"| MODAL
+    PROMPTCOPY -->|"closes the prompt"| MODAL
     TOPEDITOR -->|"reads the body, renders the top box text"| ORCH
     TOPEDITOR -->|"writes the text"| STATE
     UI -->|"scroll commands"| SCROLL
@@ -1847,8 +1857,6 @@ classDiagram
         -state : ApplicationState
         -elements : object
         -scrollEngine : SmoothScrollEngine
-        -longPressTimer : number
-        -isLongPress : boolean
         +setupEventListeners() : void
         +preprocessInput(rawText) : string
         +handleRender(theme) : void
@@ -1866,12 +1874,27 @@ classDiagram
         -setupFileDrop() : void
         -setupAutoRenderOnPaste() : void
         -setupKeyboard() : void
-        -setupHelpButton() : void
-        -setupPromptButton() : void
         -setupModals() : void
-        -setupPromptText() : void
         +setupDoubleClickGestures() : void
         +isSameLinkTarget(a, b)$ boolean
+    }
+
+    class HelpPress {
+        -helpBtn : HTMLButtonElement
+        -helpModal : HTMLElement
+        -promptModal : HTMLElement
+        -currentHelpPressState : string
+        +listen() void
+        -_dispatch(event, click) void
+    }
+
+    class PromptCopy {
+        -copyBtn : HTMLButtonElement
+        -promptText : HTMLTextAreaElement
+        -promptModal : HTMLElement
+        +listen() void
+        +fillPromptText() void
+        +showCopySuccess() void
     }
 
     class TopEditor {
@@ -2345,6 +2368,10 @@ classDiagram
     UIController --> RendererOrchestrator : delegates to
     UIController --> ApplicationState : reads the theme
     UIController --> TopEditor : owns
+    UIController --> HelpPress : owns
+    UIController --> PromptCopy : owns
+    HelpPress ..> ModalController : static calls
+    PromptCopy ..> ModalController : static calls
     TopEditor --> RendererOrchestrator : reads the body, renders
     TopEditor --> ApplicationState : writes the text
     UIController --> SmoothScrollEngine : scroll commands
@@ -2483,6 +2510,8 @@ classDiagram
     style SmoothScrollEngine fill:#90EE90,stroke:#333,color:#000
     style ModalController fill:#90EE90,stroke:#333,color:#000
     style HelpLanguageSwitch fill:#87CEEB,stroke:#333,color:#000
+    style HelpPress fill:#87CEEB,stroke:#333,color:#000
+    style PromptCopy fill:#87CEEB,stroke:#333,color:#000
     style DocumentIndex fill:#87CEEB,stroke:#333,color:#000
     style DocumentFind fill:#87CEEB,stroke:#333,color:#000
     style SpellPanel fill:#87CEEB,stroke:#333,color:#000
@@ -2554,6 +2583,8 @@ classDiagram
 | `ScrollAnchor` (新しい値の型) | `{ offsetTop : number }` (押下・確定の時点の、基準のブロックの上端の画面上の位置)。描画の時点の基準の要素は `ModelChange.anchorBlockId` で決める (INV-46) |
 | `UIController` | `+onDrawFailed() void` (`ModelChangedPort` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `+onModelChanged(change) void` (`ModelChangedPort` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`ModelChangedPort` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-_confirmDiscardIfDirty() boolean` / `-_isDocumentDirty() boolean` / `-documents : DocumentLifecycle` / `-topEditor : TopEditor` |
 | `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message)}` (`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
+| `HelpPress` (Framework 層) | コンストラクタ `(helpBtn, helpModal, promptModal)`。`listen()` が [?] のマウス・タッチ・`click` の事象を 11-n の出来事にする。責務: [?] の押し方を、ヘルプとプロンプトの窓に分けることだけ (11-n) |
+| `PromptCopy` (Framework 層) | コンストラクタ `(copyBtn, promptText, promptModal)`。`fillPromptText()` が欄に文を入れ、`listen()` が [Copy to Clipboard] の押下を受ける。責務: プロンプトの文をクリップボードへ写すことだけ (FS-11) |
 | `DocumentLifecycle` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。値を変えるのは下のメソッドだけ) / `-_nextDocumentId : number` / `+openFile(fileText, hasBom, lastModified, fileName, fileHandle) void` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+reload(loaded) void` / `+startPasted(bodyText) void` / `+close() void` / `+save(event, steps) Promise` / `+finishSave(outcome) SaveResult\|null` |
 
 **実装で確定したメンバと決めごと (その場編集):**
@@ -2679,8 +2710,10 @@ classDiagram
 | `EditPalette` | Framework | 編集パレットを出す | SC-23 |
 | `FileRefusal` | Framework | ファイルを断る理由を運ぶ | INV-18 |
 | `HelpLanguageSwitch` | Framework | ヘルプの言語を切り替える | SC-16 |
+| `HelpPress` | Framework | [?] の押し方を、ヘルプとプロンプトの窓に分ける | SC-16, SC-17 |
 | `InvisibleCharOverlay` | Framework | 編集欄の後ろに印の層を描く | INV-70, INV-114 |
 | `LongLineColors` | Framework | とても長い行に色を付ける | INV-86 |
+| `PromptCopy` | Framework | プロンプトの文をクリップボードへ写す | SC-17 |
 | `SaveConflictDialog` | Framework | 上書きの前に利用者に聞く | INV-111 |
 | `SpellPanel` | Framework | 怪しい語の一覧を出す | SC-30 |
 | `TableCellEditor` | Framework | 表のセルを編集させる | INV-62 |
@@ -2768,7 +2801,7 @@ classDiagram
 - 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
 - 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
 
-**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-m の 12 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-n の 13 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
 
 **イベントの列 (2026-12-23。レビュー基準の「R4 ステートマシン（複数のステートマシン）」)**
 
@@ -3472,6 +3505,49 @@ stateDiagram-v2
   - (2) 利用者が Reload の後、読み終わる前に配色を変えた場合、システムは、変えた配色で描くこと。
   - (3) 利用者が [Clear] を押したとき、システムは、読んでいるファイルのために押した配色を忘れること。
 - 試験: AT-TSM (`RendererOrchestrator.themeStateMachine.test.ts`。4 の交点のすべて、仕様の図と表の一致、テーマを書き、画面に当てる所が 1 つだけ)。ブラウザでは themeChoice.e2e.js。
+
+**11-n [?] の押し方のステートマシン (2026-12-23、SC-16・SC-17)**
+
+定義の名前は `helpPressStateMachine`、今の状態を持つ変数は `currentHelpPressState` (`HelpPress` の `_currentHelpPressState`)。[?] の押し方を 1 つの状態で持つ。状態: `released` (押していない)、`pressing` (押している)、`promptOpened` (長押しがプロンプトの窓を開き、その押下の終わりがまだ来ていない)。はじめの状態は `released`。
+
+**Help press state machine:**
+
+```mermaid
+stateDiagram-v2
+    [*] --> released : appStarted
+    released --> pressing : pressStarted
+    pressing --> pressing : pressStarted
+    promptOpened --> pressing : pressStarted
+    released --> promptOpened : longPressElapsed
+    pressing --> promptOpened : longPressElapsed
+    promptOpened --> promptOpened : longPressElapsed
+    released --> released : pointerReleased
+    pressing --> released : pointerReleased
+    promptOpened --> promptOpened : pointerReleased
+    released --> released : touchReleased
+    pressing --> released : touchReleased
+    promptOpened --> released : touchReleased
+    released --> released : clicked
+    pressing --> pressing : clicked
+    promptOpened --> released : clicked
+```
+
+| 出来事 \ 今の状態 | released | pressing | promptOpened |
+| --- | --- | --- | --- |
+| pressStarted (左のボタンの `mousedown`、`touchstart`) | → pressing / startLongPressTimer | → pressing / startLongPressTimer | → pressing / startLongPressTimer |
+| longPressElapsed (押した時から `CONFIG.ui.longPressDuration` が過ぎた) | → promptOpened / openPrompt | → promptOpened / openPrompt | → promptOpened / openPrompt |
+| pointerReleased (`mouseup`、`mouseleave`) | → released / stopLongPressTimer | → released / stopLongPressTimer | → promptOpened / stopLongPressTimer |
+| touchReleased (`touchend`) | → released / stopLongPressTimer, openHelp | → released / stopLongPressTimer, openHelp | → released / stopLongPressTimer |
+| clicked (`click`。キーボードの Enter と Space を含む) | → released / openHelp | → pressing / openHelp | → released / stopClick |
+
+- 交点は 15 で、`—` は無い。ガードは無い。
+- 処理: `startLongPressTimer` は、`CONFIG.ui.longPressDuration` のタイマーを始める。`stopLongPressTimer` は、最後に始めたタイマーを止める。`openHelp` は、ヘルプの窓を開く。`openPrompt` は、プロンプトの窓を開く。`stopClick` は、`click` の既定の動きと伝わりを止める。
+- どちらの窓も、閉じた時のフォーカスの戻り先は [?] である (5.11)。
+- `touchend` は、どの状態でも `preventDefault()` する。互換の `click` が、開いた窓のオーバーレイに当たって窓を閉じないためである (FS-11)。
+- `released` と `promptOpened` でも `longPressElapsed` が起きる。2 本目の指で押すと、1 本目の指のタイマーが残るためである。
+- 状態は、処理より先に次の状態へ移る。
+- 故障の扱い: 11-n は故障の出来事を持たない。処理は窓とタイマーだけに触れ、ファイル・通信・ライブラリを待たない。
+- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。15 の交点のすべてをブラウザの事象で、図と表の一致)。ブラウザでは eventOrder.e2e.js。
 
 ### 3.4 シーケンス図
 
@@ -8365,7 +8441,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定された機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`handleRender()` はキーとボタンで共用。                                                                                                                                                                             |
 | **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は UIController に委譲）。SmoothScrollEngine: アニメーション物理のみ。UIController: イベント配線 + ビューモード管理（setViewMode, showKeyHint）。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 全定数を集約。 |
-| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIControllerはUI表示変更時のみ変更。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の状態だけ (5.14.11、11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
+| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIControllerはUI表示変更時のみ変更。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の状態だけ (5.14.11、11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
 | **OCP**      | EXT_TO_HLJSへの拡張子追加にロジック変更は不要。新レンダラーはUIControllerを変更せずRendererOrchestratorに追加可能。                                                                                                                                                                                                 |
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
 | **ISP**      | 描き手ごとに 1 つのポートを置く。ポートは、RendererOrchestrator が呼ぶメソッドだけを持つ。画面の部品だけが使うメソッド (例: `MarkdownRenderer.inlineHtml`) は、ポートに無い。 |
@@ -9484,7 +9560,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | --- | --- | --- | --- | --- |
 | 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
 | ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
-| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-m の 12。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-m (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-n の 13。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-n (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
 - 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。
