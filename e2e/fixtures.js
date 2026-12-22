@@ -209,6 +209,34 @@ export async function settled(page, quietMs = 300) {
 }
 
 /**
+ * Spec: INV-132 (1).
+ * Summary: The function shall wait until no diagram on screen waits to be drawn.
+ * @param {import("@playwright/test").Page} page
+ */
+export async function diagramsOnScreenDrawn(page) {
+  await expect(async () => {
+    const left = await page.evaluate(
+      () => [...document.querySelectorAll("#preview .mermaid-loading")].filter((box) => {
+        const { top, bottom } = box.getBoundingClientRect();
+        return bottom > 0 && top < innerHeight && box.checkVisibility();
+      }).length,
+    );
+    expect(left).toBe(0);
+  }).toPass();
+}
+
+/**
+ * Spec: INV-132 (6).
+ * Summary: The function shall have every diagram drawn, as before a print.
+ * @param {import("@playwright/test").Page} page
+ */
+export async function drawAllDiagrams(page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(page.locator("#preview .mermaid-loading")).toHaveCount(0);
+  await settled(page);
+}
+
+/**
  * Run action (a theme switch: d / l), which renders the whole document
  * again, and wait until that render has replaced the blocks and settled: a
  * wait for the new theme class or for an element alone can be met by the

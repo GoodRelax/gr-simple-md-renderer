@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { applyTheme, waitForDOMStability } from "../utils.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
+import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import { errorNameForLog } from "../textTransforms.ts";
@@ -9,7 +10,7 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type MermaidRenderer from "./MermaidRenderer.ts";
 import type PlantUMLRenderer from "./PlantUMLRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
-import type { PlaceHold } from "./ScrollMemento.ts";
+import type { BlockPlace, PlaceHold } from "./ScrollMemento.ts";
 import type SourceFileRenderer from "./SourceFileRenderer.ts";
 import type { CodeViewMeta } from "./SourceFileRenderer.ts";
 import type LibraryLoader from "./LibraryLoader.ts";
@@ -102,6 +103,8 @@ export default class RendererOrchestrator {
   declare _redrawsAll: boolean;
   declare _lexer: (src: string) => TokensList;
   declare libraries: LibraryLoader | null;
+  declare _isNearDrawingAsked: boolean;
+  declare _isFromElsewhere: boolean;
 
   /**
    * @param libraries - the libraries that run on demand (INV-81); null: the renderers have them
@@ -143,6 +146,8 @@ export default class RendererOrchestrator {
     this._redrawsAll = false;
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
+    this._isNearDrawingAsked = false; // Summary: The field shall be true from drawNearDiagrams until its drawing has ended.
+    this._isFromElsewhere = false; // Summary: The field shall be true from the opening of another document until its full render (INV-120 (2)).
   }
 
   // Section: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
@@ -250,17 +255,19 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-78.
    * Summary: When draw drew something, the method shall wait until the page is stable and put the view back at the place being read before, or at the user's last place when the user moved the view meanwhile.
-   * @param draw - resolves true when it drew something
+   * @param draw - resolves true when it drew something; goBack brings the view back at once, for draw to call before it chooses what is on screen
    * @returns what draw resolved to
    * @purity non-pure
    */
-  async _keepPlaceWhile(draw: () => Promise<boolean>): Promise<boolean> {
+  async _keepPlaceWhile(draw: (goBack: () => void) => Promise<boolean>): Promise<boolean> {
     const place = this.scrollManager.captureReadingAnchor();
     const userMoves = this.scrollManager.watchUserMoves();
+    /** @purity non-pure */
+    const goBack = () => this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
     try {
-      if (!(await draw())) return false;
+      if (!(await draw(goBack))) return false;
       await waitForDOMStability(this.preview);
-      this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
+      goBack();
       return true;
     } finally {
       userMoves.stop();
@@ -322,10 +329,13 @@ export default class RendererOrchestrator {
     }
     if (!this._renderedModel) return false;
     if (name === "hljs") this.markdownRenderer.highlightPending();
-    if (name === "mermaid") await this.mermaidRenderer.renderLoading(this.state.currentTheme);
+    if (name === "mermaid") {
+      await this.mermaidRenderer.renderLoading(this.state.currentTheme);
+      this.drawNearDiagrams(); // Why: The boxes near the view came near before mermaid had run, and that is told once.
+    }
     if (name !== "katex") return false;
     /** @purity non-pure */
-    return step === "loaded" ? this._keepPlaceWhile(() => this._redrawMath(step)) : this._redrawMath(step);
+    return step === "loaded" ? this._keepPlaceWhile((goBack) => this._redrawMath(step, goBack)) : this._redrawMath(step);
   }
 
   /**
@@ -336,14 +346,14 @@ export default class RendererOrchestrator {
    * @returns true when blocks were replaced
    * @purity non-pure
    */
-  async _redrawMath(step: "full" | "partial" | "loaded"): Promise<boolean> {
+  async _redrawMath(step: "full" | "partial" | "loaded", goBack: () => void = () => {}): Promise<boolean> {
     const model = this._renderedModel as MarkdownBlockModel;
     const keepRender = step === "loaded" ? this.plantumlRenderer.heldForRender() : null;
     const replaced = this.markdownRenderer.replaceBlocks(model, model, this._heldBlockId);
     if (replaced.length === 0) return false;
     if (step === "full") return true;
     const theme = this.state.currentTheme;
-    await this.mermaidRenderer.render(theme, replaced);
+    await this.mermaidRenderer.render(theme, replaced, [], goBack);
     await this._settleLibraries("partial");
     await this._plantUmlStep(theme, replaced, step === "loaded" ? "consent" : "placeholder", keepRender);
     return true;
@@ -416,6 +426,7 @@ export default class RendererOrchestrator {
     this.state.setMarkdownText(text);
     this.state.setTheme(theme as "dark" | "light");
     applyTheme(theme as "dark" | "light");
+    if (!isReload) this._isFromElsewhere = true;
     await this.renderAll();
   }
 
@@ -829,13 +840,14 @@ export default class RendererOrchestrator {
    * Spec: INV-46.
    * Summary: The method shall make the block just opened, or just jumped to (keepJump), the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
    * Why: With a mouse the commit happens at pointerdown, and its render can be waiting for the DOM when pointerup opens the block.
+   * @param offsetTop - the top the block is wanted at; left out, the one it has
    * @purity non-pure
    */
-  retargetPendingAnchor(blockId: number) {
+  retargetPendingAnchor(blockId: number, offsetTop?: number) {
     if (!this._pendingAnchor && !this._renderingAnchor) return;
     const element = this.markdownRenderer.getBlockElement(blockId);
     if (!element) return;
-    const anchor = { scroll: this.scrollManager.captureAnchor(element), blockId };
+    const anchor = { scroll: offsetTop === undefined ? this.scrollManager.captureAnchor(element) : { offsetTop }, blockId };
     if (this._pendingAnchor) this._pendingAnchor = anchor;
     if (this._renderingAnchor) this._renderingAnchor = anchor;
   }
@@ -845,9 +857,9 @@ export default class RendererOrchestrator {
    * Summary: After a jump of the view, the method shall make the block of the target the anchor of the partial render still to end.
    * @purity non-pure
    */
-  keepJump(target: Element | Range) {
+  keepJump(target: Element | Range, blockTop?: number) {
     const blockId = this.markdownRenderer.findBlockIdAt(target instanceof Range ? target.startContainer : target);
-    if (blockId !== null) this.retargetPendingAnchor(blockId);
+    if (blockId !== null) this.retargetPendingAnchor(blockId, blockTop);
   }
 
   /**
@@ -872,6 +884,50 @@ export default class RendererOrchestrator {
       const moved = memento.movedBy(places[i]);
       if (moved !== 0) anchors[i].scroll = { ...anchors[i].scroll, offsetTop: anchors[i].scroll.offsetTop + moved };
     }
+  }
+
+  // Section: Diagrams that wait until they are near (INV-132)
+  // Why: They are drawn outside the render queue, because the queue can wait 5 s for a PlantUML image and a print waits for nothing. Mermaid draws one diagram after the other by itself, and a box whose drawing began is not drawn twice.
+
+  /**
+   * Spec: INV-132 (1)(4).
+   * Summary: The method shall draw the waiting diagrams near the view, the ones on screen first and then one by one, each time in a task of its own.
+   * Why: The turn goes back to the browser between them, so scrolling, typing and a render that was asked for meanwhile come first.
+   * @purity non-pure
+   */
+  drawNearDiagrams() {
+    if (this._isNearDrawingAsked) return;
+    this._isNearDrawingAsked = true;
+    /** @purity non-pure */
+    setTimeout(async () => {
+      let isDrawn = false;
+      try {
+        isDrawn = await this.mermaidRenderer.drawNearest(this.state.currentTheme);
+      } catch (error) {
+        console.error("Mermaid rendering error:", errorNameForLog(error));
+      } finally {
+        this._isNearDrawingAsked = false;
+      }
+      if (isDrawn) this.drawNearDiagrams();
+    }, 0);
+  }
+
+  /**
+   * Spec: INV-132 (6).
+   * @param waits - true: the promise settles when every diagram that is not in a closed details is drawn; false (beforeprint): the drawing ends in this task, at a diagram that waits for an image
+   * @purity non-pure
+   */
+  drawAllDiagrams(waits = false): Promise<void> {
+    return this.mermaidRenderer.drawAll(this.state.currentTheme, waits);
+  }
+
+  /**
+   * Spec: INV-132 (5).
+   * @returns true when a diagram in element waited and is drawn now
+   * @purity non-pure
+   */
+  drawDiagramsIn(element: Element): Promise<boolean> {
+    return this.mermaidRenderer.drawIn(this.state.currentTheme, element);
   }
 
   // Section: internals
@@ -949,6 +1005,7 @@ export default class RendererOrchestrator {
     this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
     this.state.setMarkdownText(change.model.toBody());
     this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId } : null;
+    this.scrollManager.letGoOfPlace();
     if (this._modelChangedListener) this._modelChangedListener.onModelChanged(change);
     this._noticeWholeDocument(previous, change.model);
     const generation = this._generation;
@@ -985,7 +1042,7 @@ export default class RendererOrchestrator {
    * Spec: 5.14.4, INV-02, INV-81 (3), 11-g.
    * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that runWaiting's one dialog answers it.
    * Why: A full render queued for an older generation is skipped: the newer one draws the same model, and PlantUML asks once.
-   * Summary: The method shall hold the view at the block being read from the first frame on when the document is the same (INV-120), and put the scroll position back at the end when it is another one.
+   * Summary: The method shall hold the view at the block being read from the first frame on when the new document has it too (INV-120), and put the scroll position back when it has none of the blocks shown: as soon as the diagrams have their heights, or at the end when the document has no diagram or is too short until then.
    * @purity non-pure
    */
   async _renderFull(generation: number): Promise<void> {
@@ -996,27 +1053,59 @@ export default class RendererOrchestrator {
     // Spec: INV-78.
     const userMoves = this.scrollManager.watchUserMoves();
     // Spec: INV-120.
-    const kept = this._isSameDocument(this._renderedModel, model) ? this.scrollManager.captureBlockPlace() : null;
-    const heights = kept ? this.mermaidRenderer.diagramHeights() : [];
+    const isSame = this._isSameDocument(this._renderedModel, model);
+    const kept = isSame ? this.scrollManager.captureBlockPlace() : this._shownBlockIn(model);
+    const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
+    this._isFromElsewhere = false;
     let hold: PlaceHold | null = null;
+    let isBack = kept !== null;
+    // Why: The diagrams on screen are chosen right after this, so the view must be where it stays.
+    /** @purity non-pure */
+    const goToPlace = () => {
+      if (!isBack && !userMoves.place()) {
+        this.scrollManager.restore(scrollTop);
+        isBack = !this.scrollManager.isPulledBackFrom(scrollTop);
+        if (isBack) {
+          hold?.stop();
+          hold = this.scrollManager.holdPlace(this.scrollManager.captureBlockPlace());
+        }
+      }
+      hold?.follow();
+    };
     try {
       this.markdownRenderer.renderBlocks(model);
       this._renderedModel = model;
       this._redrawsAll = false;
       hold = this.scrollManager.holdPlace(kept);
       if (await this._settleLibraries("full")) hold.follow();
-      await this.mermaidRenderer.render(this.state.currentTheme, this.preview, heights);
+      await this.mermaidRenderer.render(this.state.currentTheme, this.preview, heights, goToPlace);
       if (await this._settleLibraries("full")) hold.follow();
       await this._plantUmlStep(this.state.currentTheme, this.preview, "consent");
       await waitForDOMStability(this.preview);
       hold.stop();
       const place = userMoves.place();
       if (place) this.scrollManager.restoreReadingAnchor(place);
-      else if (!kept) this.scrollManager.restore(scrollTop);
+      else if (!isBack) this.scrollManager.restore(scrollTop);
     } finally {
       hold?.stop();
       userMoves.stop();
     }
+  }
+
+  /**
+   * Spec: INV-120 (2).
+   * Summary: The method shall return the first block shown now that the changed document has too, with its number there and the top it has now, or null without one, at the head of the document, and for a document from elsewhere.
+   * Why: Who reads the head sees what was added there.
+   * @purity semi-pure-mutable
+   */
+  _shownBlockIn(model: MarkdownBlockModel): BlockPlace | null {
+    const before = this._renderedModel?.getBlocks() ?? [];
+    const after = model.getBlocks();
+    if (this._isFromElsewhere || this.scrollManager.save() <= 0 || before.length === 0 || before.length !== this.preview.children.length) return null;
+    const pairs = BlockDiff.diffBlocks(before, after, CONFIG.edit.diffMaxCells);
+    const indexAfter = new Map(pairs.map(({ oldIndex, newIndex }) => [oldIndex, newIndex]));
+    const place = this.scrollManager.captureShownBlocks().find(({ index }) => indexAfter.has(index));
+    return place ? { ...place, index: indexAfter.get(place.index) as number, count: after.length } : null;
   }
 
   /**
@@ -1078,6 +1167,7 @@ export default class RendererOrchestrator {
     if (!target || !this._renderedModel || (target === this._renderedModel && !force)) return;
     this._renderingAnchor = this._pendingAnchor;
     this._pendingAnchor = null;
+    this.scrollManager.letGoOfPlace(true);
     const before = this._renderedModel;
     let replaced: HTMLElement[];
     try {
@@ -1099,7 +1189,7 @@ export default class RendererOrchestrator {
     const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
     if (shown.length > 0) {
       const theme = this.state.currentTheme;
-      await this.mermaidRenderer.render(theme, shown);
+      await this.mermaidRenderer.render(theme, shown, [], () => this._restoreAnchor(this._renderingAnchor, generation));
       await this._settleLibraries("partial");
       await this._plantUmlStep(theme, shown, "placeholder");
     }

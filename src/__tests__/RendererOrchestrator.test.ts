@@ -38,6 +38,9 @@ function createOrchestrator() {
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
     captureBlockPlace: vi.fn().mockReturnValue(null),
+    captureShownBlocks: vi.fn(() => []),
+    isPulledBackFrom: vi.fn(() => false),
+    letGoOfPlace: vi.fn(),
     holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
   };
   const preview = document.createElement("div");
@@ -350,6 +353,7 @@ describe("RendererOrchestrator", () => {
       t.markdownRenderer.renderBlocks.mockImplementation(() => void order.push("renderBlocks"));
       t.mermaidRenderer.render.mockImplementation(async () => void order.push("mermaid"));
       t.scrollManager.restore.mockClear();
+      t.scrollManager.holdPlace.mockClear();
       return { ...t, order, hold };
     }
 
@@ -358,7 +362,7 @@ describe("RendererOrchestrator", () => {
       await t.orchestrator.reRender("dark");
       expect(t.order).toEqual(["capture", "heights", "renderBlocks", "hold", "mermaid", "stop"]);
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
-      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, [120]);
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, [120], expect.any(Function));
       expect(t.scrollManager.restore).not.toHaveBeenCalled();
     });
 
@@ -376,8 +380,75 @@ describe("RendererOrchestrator", () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       await t.orchestrator.loadMarkdown(body, "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
-      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", t.preview, []);
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", t.preview, [], expect.any(Function));
       expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
+    });
+
+    /** Summary: The function shall say which blocks are shown, each 100 px under the one before it, from the top 40. */
+    const shows = (t: Awaited<ReturnType<typeof loadedWith>>, indexes: number[]) => {
+      t.scrollManager.save.mockReturnValue(500);
+      t.preview.innerHTML = "<div></div>".repeat(3);
+      Object.assign(t.scrollManager, { captureShownBlocks: vi.fn(() => indexes.map((index, i) => ({ element: {}, index, count: 3, offsetTop: 40 + 100 * i }))) });
+    };
+
+    it.each([
+      ["the first block shown is there too, further down", [1, 2], "# New\n\n# A\n\nB\n\nC\n", { index: 2, count: 4, offsetTop: 40 }],
+      ["the first one shown changed: the next one that is there", [1, 2], "# New\n\n# A\n\nB2\n\nC\n", { index: 3, count: 4, offsetTop: 140 }],
+    ])("(e) a reload of a changed document, %s: that block is held from the first frame to the end, and no old scroll position is written (INV-120 (2))", async (_n, shown, body, place) => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      shows(t, shown);
+      await t.orchestrator.loadMarkdown(body, "light", { isReload: true });
+      expect(t.scrollManager.holdPlace).toHaveBeenCalledTimes(1);
+      expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(expect.objectContaining(place));
+      expect(t.scrollManager.restore).not.toHaveBeenCalled();
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", t.preview, [], expect.any(Function));
+    });
+
+    it("(f) none of the blocks shown is there, or the document is from elsewhere: the scroll position comes back at the end", async () => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      shows(t, [1]);
+      await t.orchestrator.loadMarkdown("# A\n\nX\n\nY\n\nC\n", "light", { isReload: true });
+      expect(t.scrollManager.holdPlace).toHaveBeenLastCalledWith(null);
+      const other = await loadedWith("# A\n\nB\n\nC\n");
+      shows(other, [1, 2]);
+      await other.orchestrator.loadMarkdown("# New\n\n# A\n\nB\n\nC\n", "light");
+      expect(other.scrollManager.holdPlace).toHaveBeenLastCalledWith(null);
+      expect(other.scrollManager.restore).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["long enough then: it is not written again", false, ["restore", "hold block", "follow", "drawing", "stop"]],
+      ["too short then: it is written at the end too", true, ["restore", "follow", "drawing", "stop", "restore"]],
+    ])("(g) the old scroll position comes back before the diagrams on screen are chosen, and the block there is held; a document %s", async (_n, isShort, expected) => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      const steps: string[] = [];
+      let isPlaced = false;
+      const step = (name: string) => vi.fn(() => void (isPlaced && steps.push(name)));
+      const hold = { follow: step("follow"), stop: vi.fn(() => void (steps.at(-1) === "drawing" && steps.push("stop"))) };
+      t.scrollManager.save.mockReturnValue(500);
+      t.scrollManager.isPulledBackFrom.mockReturnValue(isShort);
+      t.scrollManager.restore.mockImplementation(step("restore"));
+      t.scrollManager.holdPlace.mockImplementation((place) => {
+        if (place === PLACE) steps.push("hold block");
+        return hold;
+      });
+      t.mermaidRenderer.render.mockImplementation(async (...args: unknown[]) => {
+        isPlaced = true;
+        (args[3] as () => void)();
+        steps.push("drawing");
+      });
+      await t.orchestrator.loadMarkdown("# X\n\nY\n\nZ\n", "light");
+      expect(steps).toEqual(expected);
+      expect(t.scrollManager.restore).toHaveBeenCalledWith(500);
+    });
+
+    it("(h) a reload at the head of the document stays at the head, though a block shown is further down now", async () => {
+      const t = await loadedWith("# A\n\nB\n\nC\n");
+      shows(t, [0, 1, 2]);
+      t.scrollManager.save.mockReturnValue(0);
+      await t.orchestrator.loadMarkdown("New\n\n# A\n\nB\n\nC\n", "light", { isReload: true });
+      expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
+      expect(t.scrollManager.restore).toHaveBeenLastCalledWith(0);
     });
 
     it("(d) a render that fails lets go of the place", async () => {

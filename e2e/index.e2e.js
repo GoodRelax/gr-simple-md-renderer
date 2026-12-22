@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, drawAllDiagrams } from "./fixtures.js";
 
 // The Index (INV-77, owner rulings T1 to T8, 2026-10-25) in a real browser:
 // it floats at the right edge, 25 % see-through, scrolls by itself, and a
@@ -97,6 +97,7 @@ ${DIAGRAMS}`,
   );
   expect(drawnAtPress, "the press came before the diagrams were drawn").toBe(0);
   await settled(page);
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
   expect(Math.abs((await headingTop(page, "Section 30")) - 8)).toBeLessThanOrEqual(1);
 });
@@ -283,6 +284,7 @@ test("INV-78 (M1): a wheel turn of 100 px during a theme switch is kept at the r
   await page.setViewportSize({ width: 1280, height: 720 });
   await renderMarkdown(page, MOVED_DOC);
   await settled(page);
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
   // The browser's scroll anchoring off: the place must come back by INV-78
   // itself (not every browser anchors, and anchoring gives up when its
@@ -292,6 +294,7 @@ test("INV-78 (M1): a wheel turn of 100 px during a theme switch is kept at the r
   await toDiagram(page, 5);
   expect(await switchThemeWith(page, "wheel"), "the act came before the diagrams were drawn").toBe(0);
   await settled(page);
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
   const mark = await page.evaluate(() => {
     const { el, top } = window.__e2eMark;
@@ -310,10 +313,12 @@ for (const [act, name] of [
     await page.setViewportSize({ width: 1280, height: 720 });
     await renderMarkdown(page, MOVED_DOC);
     await settled(page);
+    await drawAllDiagrams(page);
     await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
     const before = await toDiagram(page, 30);
     expect(await switchThemeWith(page, act), "the act came before the diagrams were drawn").toBe(0);
     await settled(page);
+    await drawAllDiagrams(page);
     await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
     const after = await page.evaluate(() => document.querySelector("#preview").scrollTop);
     expect(Math.abs(after - before)).toBeLessThanOrEqual(1);

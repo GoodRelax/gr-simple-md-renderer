@@ -136,6 +136,28 @@
       }
     },
     {
+      "key": "nearView",
+      "label": {
+        "en": "NearView",
+        "ja": "NearView"
+      },
+      "definition": {
+        "en": "A class of the adapter layer. It answers which waiting boxes are near what is shown (INV-132). It holds no position: `ScrollMemento` holds that.",
+        "ja": "クラス (Adapter 層)。待ちの枠のうち、見えている範囲に近い物を答える (INV-132)。位置は `ScrollMemento` が持つ。"
+      }
+    },
+    {
+      "key": "waitingBox",
+      "label": {
+        "en": "Waiting box",
+        "ja": "待ちの枠"
+      },
+      "definition": {
+        "en": "The box that takes the place of a Mermaid diagram not drawn yet (class `mermaid-loading`). It shows \"Loading diagram...\" until its diagram is drawn (INV-132).",
+        "ja": "まだ描いていない Mermaid の図の場所を取る枠 (class `mermaid-loading`)。図を描くまで「Loading diagram...」を出す (INV-132)。"
+      }
+    },
+    {
       "key": "uiController",
       "label": {
         "en": "UIController",

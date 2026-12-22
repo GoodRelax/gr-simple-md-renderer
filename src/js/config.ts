@@ -62,6 +62,7 @@ export const CONFIG = {
     // Summary: The renderer shall detect the language of a block without one from its first highlightDetectChars characters, and leave a block longer than highlightMaxChars plain.
     highlightDetectChars: 3072,
     highlightMaxChars: 20480,
+    waitingDiagramHeightPx: 400, // Spec: INV-132 (2).
   },
   // Spec: INV-122, INV-123, 5.13.1.
   nesting: {

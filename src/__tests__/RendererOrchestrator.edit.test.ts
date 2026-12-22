@@ -74,6 +74,9 @@ function setup() {
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
     captureBlockPlace: vi.fn().mockReturnValue(null),
+    captureShownBlocks: vi.fn(() => []),
+    isPulledBackFrom: vi.fn(() => false),
+    letGoOfPlace: vi.fn(),
     holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
     captureAnchor: vi.fn((el) => {
       calls.push(`capture:${el?.name ?? "null"}`);
@@ -475,7 +478,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     await t.orchestrator.reRender("dark");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");
-    expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, []);
+    expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, [], expect.any(Function));
     expect(t.plantumlRenderer.render).toHaveBeenCalledWith("dark", t.preview, "consent", null); // no loader: the page counts as settled (11-g)
     expect(t.scrollManager.save).toHaveBeenCalled();
     expect(t.scrollManager.restore).toHaveBeenCalled();
@@ -486,7 +489,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     const t = await loaded();
     await t.orchestrator.commitBlock(t.idOf("B"), "B2");
     const replaced = t.markdownRenderer.replaceBlocks.mock.results[0].value;
-    expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", replaced);
+    expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", replaced, [], expect.any(Function));
     expect(t.plantumlRenderer.render).toHaveBeenCalledWith("light", replaced, "placeholder", null);
     expect(t.plantumlRenderer.render).toHaveBeenCalledTimes(1);
   });
@@ -821,5 +824,122 @@ describe("AT-ORC-39 the waiting PlantUML boxes drawn late keep the view at the u
     await flush();
     expect(t.scrollManager.restoreReadingAnchor.mock.calls).toEqual([[expected]]);
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Spec: INV-132.
+describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
+  const task = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("(a) the near diagrams are drawn one a task, and a change asked for meanwhile comes between them", async () => {
+    const t = await loaded();
+    let left = 3;
+    const drawNearest = vi.fn(async () => {
+      t.calls.push(left > 0 ? "near" : "none");
+      return left-- > 0;
+    });
+    Object.assign(t.mermaidRenderer, { drawNearest });
+    // Summary: Asked for twice before the task came, it shall be one drawing.
+    t.orchestrator.drawNearDiagrams();
+    t.orchestrator.drawNearDiagrams();
+    await task();
+    expect(t.calls).toEqual(["near"]);
+    void t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await flush();
+    expect(t.calls).toContain("replaceBlocks");
+    expect(drawNearest).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(t.calls.at(-1)).toBe("none"));
+    expect(drawNearest).toHaveBeenCalledTimes(4);
+  });
+
+  it("(a2) they are drawn while the render queue waits for a PlantUML image", async () => {
+    const t = await loaded();
+    const drawNearest = vi.fn(async () => false);
+    Object.assign(t.mermaidRenderer, { drawNearest });
+    const image = deferred<undefined>();
+    t.plantumlRenderer.render.mockReturnValueOnce(image.promise);
+    const rendering = t.orchestrator.renderAll();
+    await flush();
+    t.orchestrator.drawNearDiagrams();
+    await task();
+    expect(drawNearest.mock.calls).toEqual([["light"]]);
+    image.resolve(undefined);
+    await rendering;
+  });
+
+  it("(a3) a drawing that throws does not end the drawing for good", async () => {
+    const t = await loaded();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const drawNearest = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue(false);
+    Object.assign(t.mermaidRenderer, { drawNearest });
+    t.orchestrator.drawNearDiagrams();
+    await task();
+    await flush();
+    t.orchestrator.drawNearDiagrams();
+    await task();
+    expect(drawNearest).toHaveBeenCalledTimes(2);
+    consoleError.mockRestore();
+  });
+
+  it("(b) a print draws all at once, also while the render queue waits", async () => {
+    const t = await loaded();
+    const drawAll = vi.fn(async () => {});
+    Object.assign(t.mermaidRenderer, { drawAll });
+    const stable = deferred<boolean>();
+    vi.mocked(waitForDOMStability).mockReturnValue(stable.promise);
+    void t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await flush();
+    void t.orchestrator.drawAllDiagrams();
+    expect(drawAll.mock.calls).toEqual([["light", false]]);
+    stable.resolve(true);
+    await flush();
+  });
+
+  it("(c) drawDiagramsIn answers whether a diagram of the block waited", async () => {
+    const t = await loaded();
+    const block = document.createElement("div");
+    const drawIn = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    Object.assign(t.mermaidRenderer, { drawIn });
+    expect(await t.orchestrator.drawDiagramsIn(block)).toBe(true);
+    expect(await t.orchestrator.drawDiagramsIn(block)).toBe(false);
+    expect(drawIn.mock.calls).toEqual([["light", block], ["light", block]]);
+  });
+});
+
+// Spec: INV-132 (3).
+describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", () => {
+  it("(a) a change lets go of it at once, also one that is no act of the user; its render lets go of what was kept meanwhile, but not of a jump", async () => {
+    const t = await loaded();
+    const rendering = t.orchestrator.replaceBody("A\n\nB2\n\nC\n", 3);
+    expect(t.scrollManager.letGoOfPlace.mock.calls).toEqual([[]]);
+    await rendering;
+    expect(t.scrollManager.letGoOfPlace.mock.calls).toEqual([[], [true]]);
+  });
+
+  it("(b) the anchor of a change is restored when its diagrams have their heights, before the ones on screen are chosen", async () => {
+    const t = await loaded();
+    t.mermaidRenderer.render.mockImplementation((async (...args: unknown[]) => {
+      t.calls.push("boxes");
+      (args[3] as () => void)();
+      t.calls.push("drawing");
+    }) as never);
+    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    const at = t.calls.indexOf("boxes");
+    expect(t.calls.slice(at, at + 3)).toEqual(["boxes", expect.stringMatching(/^restore:/), "drawing"]);
+  });
+
+  it("(c) the blocks drawn again for the late KaTeX: the view goes back when their diagrams have their heights, and once more at the end", async () => {
+    const t = await loaded();
+    const place = { element: {}, anchor: { offsetTop: 5 } };
+    Object.assign(t.scrollManager, { captureReadingAnchor: vi.fn(() => place), restoreReadingAnchor: vi.fn(() => void t.calls.push("back")) });
+    Object.assign(t.plantumlRenderer, { heldForRender: vi.fn(() => null) });
+    t.markdownRenderer.replaceBlocks.mockReturnValueOnce([t.elementFor(1)]);
+    t.mermaidRenderer.render.mockImplementation((async (...args: unknown[]) => {
+      (args[3] as () => void)();
+      t.calls.push("drawing");
+    }) as never);
+    t.orchestrator.redrawShownWithout("katex", null);
+    await flush();
+    expect(t.calls.filter((call) => call === "back" || call === "drawing")).toEqual(["back", "drawing", "back"]);
   });
 });

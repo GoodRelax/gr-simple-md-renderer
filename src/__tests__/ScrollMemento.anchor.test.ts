@@ -250,15 +250,19 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   });
 
-  it("AT-SM-16 the anchor is gone (no longer in the document): the scroll position does not change", () => {
+  it("AT-SM-16 the anchor is gone (no longer in the document): the block with its number stands for it (INV-78); with another number of blocks the scroll position does not change", () => {
     let grown = false;
     const container = scrolled([{ h: 100 }, { h: 100 }], 120, () => (grown ? 30 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     const saved = memento.captureReadingAnchor() as ReadingPlace;
     (saved.element as unknown as FakeBox).isConnected = false;
     grown = true;
+    const [other] = container.children.splice(1, 1);
     memento.restoreReadingAnchor(saved);
     expect(container.scrollTop).toBe(120);
+    container.children.push(other);
+    memento.restoreReadingAnchor(saved);
+    expect(container.scrollTop).toBe(150);
   });
 
   it("AT-SM-17 the content moves inside its block (the 20 px strip above a table): the content is what is put back", () => {
@@ -799,9 +803,9 @@ describe("ScrollMemento user moves (INV-78)", () => {
     vi.spyOn(memento, "restoreAnchor").mockImplementation(() => void order.push("moved"));
     const target = document.createElement("p");
     memento.scrollTargetTo(target, 8);
-    memento.setJumpListener((jumpedTo) => order.push(jumpedTo));
+    memento.setJumpListener((jumpedTo, blockTop) => order.push(jumpedTo, blockTop));
     memento.scrollTargetTo(target, 8);
-    expect(order).toEqual(["moved", "moved", target]);
+    expect(order).toEqual(["moved", "moved", target, undefined]);
   });
 });
 
@@ -1045,5 +1049,51 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     hold.follow();
     expect(c.scrollTop).toBe(50);
     hold.stop();
+  });
+
+  // Spec: INV-120 (1), INV-78.
+  describe("AT-SM-52 one list longer than the view: the text read inside it is held, not the top of the list", () => {
+    /** Summary: The function shall make the one block a list whose items are a diagram and a text in turn, with the heights given; bars adds the copy buttons, which take 25 px. */
+    function drawList(parts: number[], bars: boolean) {
+      c.innerHTML = `<div class="md-block"><ul>${parts.map((h, i) => (i % 2 === 0 ? `<li>${bars ? '<div class="diagram-copy-bar" data-h="25"></div>' : ""}<div class="mermaid" data-h="${h}"></div></li>` : `<li><p data-h="${h}">Text ${i}</p></li>`)).join("")}</ul></div>`;
+      const leaves = [...c.querySelectorAll<HTMLElement>("[data-h]")];
+      heights = leaves.map((leaf) => Number(leaf.dataset.h));
+      const heightOf = (el: Element) => leaves.filter((leaf) => el.contains(leaf)).reduce((sum, leaf) => sum + Number(leaf.dataset.h), 0);
+      for (const el of c.querySelectorAll("*")) {
+        el.getClientRects = () => [{}] as unknown as DOMRectList;
+        el.getBoundingClientRect = () => {
+          const first = leaves.findIndex((leaf) => el.contains(leaf));
+          const top = leaves.slice(0, first).reduce((sum, leaf) => sum + Number(leaf.dataset.h), 0) - c.scrollTop;
+          return { top, bottom: top + heightOf(el), height: heightOf(el) } as DOMRect;
+        };
+      }
+    }
+    const textTop = () => c.querySelectorAll("p")[2].getBoundingClientRect().top;
+
+    it("(a) in a full render, though the diagrams above it come back with other heights and copy buttons", () => {
+      drawList([300, 40, 300, 40, 900, 40, 3000], true);
+      c.scrollTop = 1640;
+      const top = textTop();
+      expect(top).toBeGreaterThan(0);
+      const place = memento.captureBlockPlace();
+      drawList([300, 40, 300, 40, 300, 40, 3000], false);
+      const hold = memento.holdPlace(place);
+      expect(textTop()).toBe(top);
+      drawList([300, 40, 300, 40, 300, 40, 3000], true);
+      hold.follow();
+      expect(textTop()).toBe(top);
+      hold.stop();
+      expect(textTop()).toBe(top);
+    });
+
+    it("(b) when its block is drawn again for the late KaTeX", () => {
+      drawList([300, 40, 300, 40, 900, 40, 3000], true);
+      c.scrollTop = 1640;
+      const top = textTop();
+      const saved = memento.captureReadingAnchor();
+      drawList([300, 80, 300, 80, 900, 40, 3000], true);
+      memento.restoreReadingAnchor(saved);
+      expect(textTop()).toBe(top);
+    });
   });
 });
