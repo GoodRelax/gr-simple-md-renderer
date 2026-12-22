@@ -25,6 +25,8 @@ after it.
 - item one
 - item two
   - nested
+- [ ] a task
+- [x] a task that is done
 
 > a quote
 
@@ -48,8 +50,10 @@ $$
 `;
 
 // Why: The inner layers name these types (MarkdownBlockModel, MarkdownTextOps, InlineRuns, spellWords), so a renamed one must fail here.
-const BLOCK_TYPES = ["blockKatex", "blockquote", "code", "def", "heading", "html", "list", "list_item", "paragraph", "space", "table"];
-const INLINE_TYPES = ["br", "codespan", "del", "em", "escape", "image", "inlineKatex", "link", "strong", "text"];
+const BLOCK_TYPES = ["blockKatex", "blockquote", "code", "def", "heading", "hr", "html", "list", "list_item", "paragraph", "space", "table"];
+const INLINE_TYPES = ["br", "checkbox", "codespan", "del", "em", "escape", "image", "inlineKatex", "link", "strong", "text"];
+// Why: The inner layers read the text of these (InlineRuns, MarkdownTextOps, spellWords), so it must be there.
+const TYPES_WITH_TEXT = new Set(["codespan", "escape", "link", "paragraph", "text"]);
 
 /** Summary: The function shall return a token and all the tokens inside it, by the fields that the shapes name. */
 function withInner(token: DocumentToken): DocumentToken[] {
@@ -65,7 +69,7 @@ function misfits(token: DocumentToken): string[] {
   const fits: [keyof DocumentToken, (value: unknown) => boolean][] = [
     ["type", isText],
     ["raw", isText],
-    ["text", (value) => value === undefined || isText(value)],
+    ["text", (value) => (value === undefined && !TYPES_WITH_TEXT.has(token.type)) || isText(value)],
     ["tokens", (value) => value === undefined || isList(value)],
     ["items", (value) => (token.type === "list" ? isList(value) : value === undefined)],
     ["header", (value) => (token.type === "table" ? isList(value) : token.type === "list_item" || value === undefined)],

@@ -1902,6 +1902,7 @@ classDiagram
     }
     class ModelChange {
         +model : MarkdownBlockModel
+        +body : string
         +isChanged : boolean
         +anchorBlockId : number
         +keptId : boolean
@@ -8370,7 +8371,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | 対象 | 持つ所 | 無効化の契機 | 許容する陳腐化 |
 | --- | --- | --- | --- |
 | ブロックの HTML (鍵は、原文と、参照リンクの定義の番号) | `MarkdownRenderer._htmlCache` | 全体の描画と文書の作り直しで空にする。部分描画の終わりに、今のモデルに無い鍵を消す。KaTeX が届いた時に、数式が仮の表示の HTML を消す | 0。鍵が違えば作り直す |
-| 今のモデルの本文の全体の文字列 | `RendererOrchestrator._currentBody` (`getBody()` が返す) | 今のモデルを代入する所で、一緒に代入する | 0 |
+| 今のモデルの本文の全体の文字列 | `RendererOrchestrator._currentBody` (`getBody()` が返す) | 今のモデルを代入する所で、一緒に代入する。値は、変更の結果の `body` か、Undo と Redo では戻したモデルの `toBody()` である | 0 |
 | 編集欄の文字の、ブロックの葉の位置の表 (鍵は文字。直近の 2 つの文字だけを持つ) | `BlockEditController._lexers` の `leafTableOf` | 文字が違えば作り直し、古い方を捨てる。編集欄を閉じると、全部を捨てる | 0 |
 | ブロックの要素の並び (すき間の探索に使う) | `MarkdownRenderer._blockElements` | 描画がブロックの順を変えた時と、ほかのビューがプレビューを書き換えた時に捨てる | 0 |
 | 編集欄の文字の字句解析 (鍵は文字。直近の 2 つの文字だけを持つ) | `BlockEditController._lexers` | 文字が違えば作り直し、古い方を捨てる。編集欄を閉じると、全部を捨てる | 0 |

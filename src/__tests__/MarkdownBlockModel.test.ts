@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { loadFixtureLf, makeLexer } from "./helpers/samples.ts";
-import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
+import type { BlockChange, MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
 const lexer = makeLexer();
 const MAX = 250000;
@@ -245,17 +245,20 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     ["replaceBlock", (m) => m.replaceBlock(3, "other", lexer, MAX)],
     ["replaceBlock with the same text", (m) => m.replaceBlock(3, "para", lexer, MAX)],
     ["planTableReplace", (m) => m.planTableReplace(2, "| a |\n| --- |\n| c |", lexer, MAX)],
+    ["planTableReplace that ends the table", (m) => m.planTableReplace(2, "no table", lexer, MAX)],
     ["insertAfter", (m) => m.insertAfter(null, "new", lexer, MAX)],
     ["insertAt", (m) => m.insertAt(5, "new", lexer, MAX)],
     ["removeRange", (m) => m.removeRange(1, 3, lexer, MAX)],
     ["rangeSource", (m) => m.rangeSource(1, 3)],
     ["gapOffset", (m) => m.gapOffset(99)],
     ["startsWithBom", (m) => m.startsWithBom()],
-  ])("AT-BM-27 %s joins the body at most once (review P-5, INV-51)", (_name, run) => {
+  ])("AT-BM-27 %s joins the body at most once, and a change hands the new body over (review P-5, INV-51)", (_name, run) => {
     const toBody = vi.spyOn(MarkdownBlockModel.prototype, "toBody");
     try {
-      run(model(BODY));
+      const result = run(model(BODY)) as Partial<BlockChange> | null;
       expect(toBody.mock.calls.length).toBeLessThanOrEqual(1);
+      // Why: The body that a change hands over must be the body of its model.
+      if (result?.isChanged) expect(result.body).toBe(result.model?.toBody());
     } finally {
       toBody.mockRestore();
     }

@@ -15,8 +15,11 @@ export type BlockLinks = LinkDefinitions;
 /** Summary: The function shall be marked.lexer, which gives the top-level tokens of a text, with links. */
 export type BlockLexer = (src: string) => DocumentTokens;
 
-/** Summary: The type shall hold the result of a change of a model. */
-export type BlockChange = { model: MarkdownBlockModel; isChanged: boolean; anchorBlockId: number | null };
+/**
+ * Summary: The type shall hold the result of a change of a model, where body is the body of the new model.
+ * Why: The change was made from that body, so nobody joins it again; body is left out when the change made none (nothing changed, or an Undo).
+ */
+export type BlockChange = { model: MarkdownBlockModel; body?: string; isChanged: boolean; anchorBlockId: number | null };
 
 export type TableReplacePlan = BlockChange & { keptId: boolean };
 
@@ -334,7 +337,7 @@ export default class MarkdownBlockModel {
   withBody(bodyText: string, lexer: BlockLexer, maxCells: number): BlockChange {
     const model = this._relex(bodyText, lexer, maxCells);
     const first = model._blocks[0];
-    return { model, isChanged: bodyText !== this.toBody(), anchorBlockId: first ? first.id : null };
+    return { model, body: bodyText, isChanged: bodyText !== this.toBody(), anchorBlockId: first ? first.id : null };
   }
 
   /**
@@ -348,7 +351,7 @@ export default class MarkdownBlockModel {
     const { body, start, isChanged } = this._bodyReplacing(index, newRaw);
     if (!isChanged) return { model: this, isChanged: false, anchorBlockId: blockId };
     const model = this._relex(body, lexer, maxCells);
-    return { model, isChanged: true, anchorBlockId: model._blockIdAt(start) };
+    return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(start) };
   }
 
   /**
@@ -364,12 +367,12 @@ export default class MarkdownBlockModel {
     const { body, start, isChanged } = this._bodyReplacing(index, newRaw);
     if (!isChanged) return { model: this, isChanged: false, anchorBlockId: blockId, keptId: true };
     const local = this._localTableModel(index, newRaw, lexer);
-    if (local) return { model: local, isChanged: true, anchorBlockId: blockId, keptId: true };
+    if (local) return { model: local, body, isChanged: true, anchorBlockId: blockId, keptId: true };
     const split = splitBody(body, lexer);
     const kept = this._keptTableBlocks(index, split.blocks);
     if (!kept) {
       const model = this._relex(body, lexer, maxCells);
-      return { model, isChanged: true, anchorBlockId: model._blockIdAt(start), keptId: false };
+      return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(start), keptId: false };
     }
     const model = new MarkdownBlockModel(
       ownString(split.leading),
@@ -378,7 +381,7 @@ export default class MarkdownBlockModel {
       sameLinks(this.links, split.links),
       split.isWholeDocument,
     );
-    return { model, isChanged: true, anchorBlockId: blockId, keptId: true };
+    return { model, body, isChanged: true, anchorBlockId: blockId, keptId: true };
   }
 
   /**
@@ -412,7 +415,7 @@ export default class MarkdownBlockModel {
     const insertedBlockId = model._blockIdAt(edit.selEnd - raw.length);
     const lastInsertedBlockId = raw === "" ? insertedBlockId : model._blockIdAt(edit.selEnd - 1);
     const anchorBlockId = anchorOffset === undefined ? insertedBlockId : model._blockIdAt(anchorOffset);
-    return { model, isChanged: true, anchorBlockId, insertedBlockId, lastInsertedBlockId };
+    return { model, body: edit.text, isChanged: true, anchorBlockId, insertedBlockId, lastInsertedBlockId };
   }
 
   /**
@@ -426,9 +429,10 @@ export default class MarkdownBlockModel {
     const last = this.findIndexById(lastId);
     if (first < 0 || last < first) return { model: this, isChanged: false, anchorBlockId: null };
     const start = this._offsetOf(first);
-    const body = this.toBody();
-    const model = this._relex(body.slice(0, start) + body.slice(this._endOf(last)), lexer, maxCells);
-    return { model, isChanged: true, anchorBlockId: model._blockIdAt(start) };
+    const oldBody = this.toBody();
+    const body = oldBody.slice(0, start) + oldBody.slice(this._endOf(last));
+    const model = this._relex(body, lexer, maxCells);
+    return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(start) };
   }
 
   /**

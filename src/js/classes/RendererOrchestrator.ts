@@ -1150,13 +1150,13 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-47.
-   * Why: force renders even when the model is the one last rendered, because an undo right after a cell commit brings back that very model while the cell was written in place.
+   * Why: force draws a model that comes back whatever was drawn last, because a cell is written in place outside the queue (writeHeldInterior), so the difference to the model last rendered does not tell what is on screen.
    * @purity non-pure
    */
   _applyChange(change: BlockChange, scroll: CapturedAnchor | null, anchorBlockId: number | null, force = false): Promise<void> {
     const previous = this._currentModel;
     this._currentModel = change.model;
-    this._currentBody = change.model.toBody();
+    this._currentBody = change.body ?? change.model.toBody();
     this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
     this.state.setMarkdownText(this._currentBody);
     this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId } : null;
@@ -1317,7 +1317,7 @@ export default class RendererOrchestrator implements LibraryHost {
   /**
    * Spec: 5.14.3, INV-23, 11-g.
    * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
-   * Why: force runs the render even when the model is the one last rendered, because a held block was released or an undo brought that model back (_applyChange).
+   * Why: force runs the render even when the model is the one last rendered, because a held block was released or an Undo or a Redo brought a model back (_applyChange).
    * @param oldBlocks - what was on screen before a first try that failed, put back when the blocks cannot be placed this time either
    * @purity non-pure
    */

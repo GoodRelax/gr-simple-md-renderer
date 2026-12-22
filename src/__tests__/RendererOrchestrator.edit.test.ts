@@ -945,7 +945,7 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
     expect(t.calls.filter((call) => call === "back" || call === "drawing")).toEqual(["back", "drawing", "back"]);
   });
 
-  it("AT-ORC-43 (5.16.5) getBody() is the body of the current model after each change, and joins nothing by itself", async () => {
+  it("AT-ORC-43 (5.16.5) getBody() is the body of the current model after each change, joins nothing by itself, and a change joins once at most", async () => {
     const t = await loaded();
     const o = t.orchestrator;
     const toBody = vi.spyOn(MarkdownBlockModel.prototype, "toBody");
@@ -968,7 +968,9 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
         () => o.loadMarkdown("New\n", "light"),
         () => o.clearDocument(),
       ]) {
+        toBody.mockClear();
         const change = step();
+        expect(toBody.mock.calls.length).toBeLessThanOrEqual(1);
         same();
         await change;
       }
