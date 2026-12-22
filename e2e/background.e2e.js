@@ -461,6 +461,7 @@ test.describe("the browser refuses a worker", () => {
 
   test("INV-130 (5): code over 48 KB whose coloring the view gave up with a toast: [Edit] shows no second toast that colors are off", async ({ page }) => {
     await page.addInitScript(() => {
+      if (window !== top) return; // Why: The hidden frame of the diagrams runs this script too and has no toasts.
       window.__toasts = [];
       addEventListener("DOMContentLoaded", () =>
         new MutationObserver((records) => {
