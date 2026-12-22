@@ -189,6 +189,24 @@ test("5.28 (8): the tooltip of a node is a title with its text, and the page get
   await expect(page.locator(".mermaidTooltip")).toHaveCount(0);
 });
 
+for (const width of [1280, 800]) {
+  test(`5.28 (11): a Gantt chart is as wide as its box and its dates do not overlap, in a window of ${width} px`, async ({ context, page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await openPage(context, page);
+    await renderMarkdown(page, doc(["gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Work\n  A task :a1, 2026-01-01, 30d\n  Another task :after a1, 20d"]));
+    const box = page.locator("#preview .mermaid");
+    await expect(box.locator("> svg .tick text").first()).toBeVisible();
+    const chart = await box.evaluate((element) => ({
+      box: element.clientWidth,
+      svg: element.querySelector("svg").getBoundingClientRect().width,
+      dates: [...element.querySelectorAll(".tick text")].map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })),
+    }));
+    expect(Math.abs(chart.svg - chart.box)).toBeLessThanOrEqual(1);
+    expect(chart.dates.length).toBeGreaterThan(2);
+    expect(chart.dates.slice(1).filter(({ left }, at) => left < chart.dates[at].right)).toEqual([]);
+  });
+}
+
 test.describe("5.28 (5)-(7), (9): errors", () => {
   test.use({ allowPageProblems: true });
 
