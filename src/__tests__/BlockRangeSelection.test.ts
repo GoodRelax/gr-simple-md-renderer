@@ -405,7 +405,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
 
   it("AT-RNG-29 with an unrendered #editor change: a delete or a cut does the full render only (INV-45); a copy still copies", async () => {
     s = await setupEdit(DOC);
-    s.host.editorChanged = true;
+    s.typeInTopEditor();
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     const range = s.bec.readBlockRange();
     s.bec.dispatch("blockRangeDeleteRequested", range);

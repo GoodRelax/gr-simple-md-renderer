@@ -1,12 +1,16 @@
 import { CONFIG } from "../config.ts";
+import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { normalizeLineEndings } from "../textTransforms.ts";
+import type { TableEntry } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 
+/** Spec: 11-c. */
+export type BlockEditEventOfTopEditor = "editorFocused" | "fullRenderRequested" | "topEditorChanged" | "topEditorMatched";
+
 /** Summary: UIController shall give the top box these functions of the other parts of the page. */
 type TopEditorHost = {
-  isBlockEditing: () => boolean;
-  dispatchBlockEdit: (event: "editorFocused" | "fullRenderRequested") => void;
+  dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => void;
   refreshDirtyMark: () => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
@@ -17,8 +21,61 @@ function isHistoryInput(e: InputEvent): boolean {
   return e.inputType === "historyUndo" || e.inputType === "historyRedo";
 }
 
+const WRITTEN = "writtenByApp";
+const TYPED = "typed";
+const RENDERED = "typedAndRendered";
+const BEHIND = "behindModel";
+const UNDONE = "undoneByBrowser";
+// Spec: INV-45.
+const UNRENDERED_STATES = new Set([TYPED, UNDONE]);
+// Spec: 5.7 (6).
+const STALE_HISTORY_STATES = new Set([WRITTEN, UNDONE]);
+/** @purity pure */
+const topTransitions = (...cells: (TableEntry | null)[]) => row([WRITTEN, TYPED, RENDERED, BEHIND, UNDONE], cells);
+
 /**
- * Spec: 5.7, INV-45, INV-47, INV-56.
+ * Spec: 11-l, 5.7, INV-45, INV-47.
+ * Why: One state in place of three yes / no fields, whose combinations held some that cannot be.
+ */
+export const topEditorStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
+  textTyped: topTransitions(
+    cell(TYPED, ["sendTopEditorChanged"]),
+    cell(TYPED, []),
+    cell(TYPED, ["sendTopEditorChanged"]),
+    // Why: A key, a focus or a drag writes the body first (textNeeded), so this text went into old text, which must not come into the document.
+    cell(TYPED, ["writeBody", "sendTopEditorChanged"]),
+    cell(TYPED, []),
+  ),
+  // Spec: 5.7 (6).
+  // Why: An Undo of the browser that could not be stopped changes the text too, but it takes the history no nearer to a text of the app.
+  historyApplied: topTransitions(
+    cell(UNDONE, ["sendTopEditorChanged"]),
+    cell(TYPED, []),
+    cell(TYPED, ["sendTopEditorChanged"]),
+    cell(UNDONE, ["writeBody", "sendTopEditorChanged"]),
+    cell(UNDONE, []),
+  ),
+  textRendered: topTransitions(null, cell(RENDERED, ["sendTopEditorMatched"]), null, null, cell(WRITTEN, ["sendTopEditorMatched"])),
+  textWritten: topTransitions(
+    cell(WRITTEN, ["writeText"]),
+    cell(WRITTEN, ["writeText", "sendTopEditorMatched"]),
+    cell(WRITTEN, ["writeText"]),
+    cell(WRITTEN, ["writeText"]),
+    cell(WRITTEN, ["writeText", "sendTopEditorMatched"]),
+  ),
+  // Spec: INV-47.
+  modelChanged: topTransitions(
+    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
+    choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["writeText", "sendTopEditorMatched"])),
+    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
+    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
+    choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["writeText", "sendTopEditorMatched"])),
+  ),
+  textNeeded: topTransitions(null, null, null, cell(WRITTEN, ["writeBody"]), null),
+});
+
+/**
+ * Spec: 5.7, 11-l, INV-45, INV-47, INV-56.
  * Summary: The class shall keep the text of the top box (#editor) and the body of the document the same.
  */
 export default class TopEditor {
@@ -26,9 +83,7 @@ export default class TopEditor {
   declare orchestrator: RendererOrchestrator;
   declare state: ApplicationState;
   declare host: TopEditorHost;
-  declare _isChangedSinceRender: boolean;
-  declare _isHistoryStale: boolean;
-  declare _isTextStale: boolean;
+  declare _currentTopEditorState: string;
 
   /**
    * @param editor - #editor
@@ -39,41 +94,70 @@ export default class TopEditor {
     this.orchestrator = orchestrator;
     this.state = state;
     this.host = host;
-    this._isChangedSinceRender = false; // Spec: INV-45.
-    this._isHistoryStale = false; // Summary: The field shall be true when #editor's undo history is stale after a system write (5.7 (6)).
-    this._isTextStale = false; // Summary: The field shall be true when #editor is not yet given the body after a large commit (INV-47).
+    this._currentTopEditorState = RENDERED; // Why: At the start nobody but the user has written into #editor, so its undo history fits its text.
   }
 
   /**
-   * Spec: 5.7 (2), 5.7 (5), 5.7 (6), INV-45.
-   * Summary: The method shall mark unrendered changes on #editor input, and commit an open block editor when a focus moves into #editor (editorFocused).
+   * Spec: 11-l.
+   * Why: The state moves before the actions run, because the events sent to 11-c can come back here (a commit there writes #editor).
+   * @purity non-pure
+   * @param text - what textWritten and modelChanged write
+   */
+  _dispatch(event: string, text = "") {
+    const isLargeBody = () => text.length > CONFIG.edit.editorSyncMaxChars; // Why: It is the only guard of the table.
+    const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], isLargeBody);
+    if (!next) return;
+    this._currentTopEditorState = next.to;
+    for (const action of next.actions) {
+      switch (action) {
+        case "writeText":
+          this.editor.value = text;
+          break;
+        case "writeBody":
+          this.editor.value = this.orchestrator.getBody();
+          break;
+        case "sendTopEditorChanged":
+          this.host.dispatchBlockEdit("topEditorChanged");
+          break;
+        case "sendTopEditorMatched":
+          this.host.dispatchBlockEdit("topEditorMatched");
+          break;
+      }
+    }
+  }
+
+  /**
+   * Spec: 5.7 (2), 5.7 (5), 5.7 (6), INV-45, INV-47.
+   * Summary: The method shall tell the state machine of the input into #editor, and commit an open block editor when a focus moves into #editor (editorFocused).
    * Why: The browser's Undo / Redo can act on #editor while the focus is elsewhere (Chromium sends historyUndo to the last edited textarea), so the block editor's undo history is kept away from #editor, and only an Undo / Redo typed in #editor itself may change it, and only after the user's own input since the last system write.
    * @purity non-pure
    */
   listen() {
     /** @purity non-pure */
     this.editor.addEventListener("beforeinput", (e) => {
-      if (this._isTextStale) {
+      if (this._currentTopEditorState === BEHIND) {
         // Why: Input without focus or drag (defensive) would land in old text.
         e.preventDefault();
-        this._syncText();
+        this._dispatch("textNeeded");
         return;
       }
       if (!isHistoryInput(e)) return;
-      if (document.activeElement !== this.editor || this._isHistoryStale) e.preventDefault();
+      if (document.activeElement !== this.editor || STALE_HISTORY_STATES.has(this._currentTopEditorState)) e.preventDefault();
     });
     /** @purity non-pure */
-    this.editor.addEventListener("dragenter", () => this._syncText());
+    this.editor.addEventListener("dragenter", () => this._dispatch("textNeeded"));
     /** @purity non-pure */
     this.editor.addEventListener("input", (e) => {
-      if (!isHistoryInput(e)) this._isHistoryStale = false;
-      this._isChangedSinceRender = true;
-      this.host.refreshDirtyMark();
+      try {
+        this._dispatch(isHistoryInput(e) ? "historyApplied" : "textTyped");
+      } finally {
+        this.host.refreshDirtyMark(); // Why: The text is typed even when the commit of an open block fails (11-c topEditorChanged).
+      }
     });
     /** @purity non-pure */
     this.editor.addEventListener("focusin", () => {
-      if (this.host.isBlockEditing()) this.host.dispatchBlockEdit("editorFocused");
-      this._syncText(); // Spec: INV-47.
+      this.host.dispatchBlockEdit("editorFocused");
+      this._dispatch("textNeeded");
     });
   }
 
@@ -83,30 +167,17 @@ export default class TopEditor {
    * @purity semi-pure-mutable
    */
   isChangedSinceRender(): boolean {
-    return this._isChangedSinceRender;
-  }
-
-  /**
-   * Spec: INV-45.
-   * @purity non-pure
-   */
-  markRendered() {
-    this._isChangedSinceRender = false;
+    return UNRENDERED_STATES.has(this._currentTopEditorState);
   }
 
   /**
    * Spec: INV-47.
+   * Why: Writing a large body into #editor costs a long layout on each commit, so it is written before the user can use #editor (textNeeded), and the system reads the model meanwhile (text).
    * @purity non-pure
    * @param body - the body of a model that a commit, an insert or an undo just changed
    */
   followModel(body: string) {
-    if (body.length > CONFIG.edit.editorSyncMaxChars) {
-      // Why: #editor is written before the user can use it (_syncText), and the system reads the model meanwhile (text).
-      this._isTextStale = true;
-    } else {
-      this.setText(body);
-    }
-    this._isChangedSinceRender = false;
+    this._dispatch("modelChanged", body);
   }
 
   /**
@@ -128,7 +199,7 @@ export default class TopEditor {
    */
   takeIntoModel(theme: "light" | "dark"): Promise<void> {
     this.state.setMarkdownText(normalizeLineEndings(this.text()));
-    this._isChangedSinceRender = false;
+    this._dispatch("textRendered");
     const rendering = this.orchestrator.reRender(theme);
     this.host.refreshDirtyMark();
     return rendering;
@@ -145,14 +216,31 @@ export default class TopEditor {
   }
 
   /**
+   * Spec: INV-33 (0), INV-56, INV-80 (5).
+   * Summary: The method shall ask as confirmIntoDocument does before a save or a replace takes the typed text in, and ask nothing when no typed text waits.
+   * @returns true to go on
+   * @purity non-pure
+   */
+  confirmTypedText(): boolean {
+    return !this.isChangedSinceRender() || this.confirmIntoDocument();
+  }
+
+  /**
+   * Spec: 5.7 (4), INV-80 (5).
+   * @purity non-pure
+   */
+  takeTypedText(theme: "light" | "dark") {
+    if (this.isChangedSinceRender()) void this.takeIntoModel(theme);
+  }
+
+  /**
    * Spec: 5.7 (6).
+   * Summary: The method shall write the text into #editor, where nothing then waits to be rendered.
    * Why: A system write leaves the browser's undo history of #editor not matching its text, so #editor's own Undo / Redo waits until the user types in #editor again.
    * @purity non-pure
    */
   setText(text: string) {
-    this.editor.value = text;
-    this._isHistoryStale = true;
-    this._isTextStale = false;
+    this._dispatch("textWritten", text);
   }
 
   /**
@@ -161,15 +249,7 @@ export default class TopEditor {
    * @purity semi-pure-mutable
    */
   text(): string {
-    return this._isTextStale ? this.orchestrator.getBody() : this.editor.value;
-  }
-
-  /**
-   * Spec: INV-47.
-   * @purity non-pure
-   */
-  _syncText() {
-    if (this._isTextStale) this.setText(this.orchestrator.getBody());
+    return this._currentTopEditorState === BEHIND ? this.orchestrator.getBody() : this.editor.value;
   }
 
   /**
@@ -185,7 +265,6 @@ export default class TopEditor {
     if (!isEditorBlank || isDocumentBlank) return true;
     if (window.confirm(CONFIG.messages.edit.emptyEditorConfirm)) return true;
     this.setText(this.orchestrator.getBody());
-    this._isChangedSinceRender = false;
     this.host.refreshDirtyMark();
     return false;
   }

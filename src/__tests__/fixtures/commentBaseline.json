@@ -131,7 +131,7 @@
     "kind": 14
   },
   "src/__tests__/BlockEditController.stateMachine.test.ts": {
-    "kind": 36
+    "kind": 35
   },
   "src/__tests__/BlockEditController.tableFormat.test.ts": {
     "kind": 2

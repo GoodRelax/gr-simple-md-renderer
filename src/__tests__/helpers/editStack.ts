@@ -42,6 +42,7 @@ export interface EditStack {
   frame: () => void;
   block: (pred: (block: MarkdownBlock) => boolean) => ShownBlock;
   editor: () => HTMLTextAreaElement;
+  typeInTopEditor: () => void;
   teardown: () => void;
 }
 
@@ -63,7 +64,6 @@ export function fakeHost() {
     palette,
     popover,
     shown: false,
-    editorChanged: false,
     showPalette: vi.fn(() => {
       host.shown = true;
     }),
@@ -71,7 +71,6 @@ export function fakeHost() {
       host.shown = false;
     }),
     isPaletteNode: vi.fn((node: EventTarget | null): boolean => palette.contains(node as Node | null) || popover.contains(node as Node | null)),
-    isEditorChangedSinceRender: vi.fn((): boolean => host.editorChanged),
     renderFromEditor: vi.fn(),
     onEditorInput: vi.fn(),
     onEditStateChanged: vi.fn(),
@@ -145,6 +144,8 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   };
   /** The open block editor (the controller's own textarea), or null. */
   s.editor = () => preview.querySelector(".md-block-editing > textarea.md-block-editor") as HTMLTextAreaElement;
+  /** Summary: The function shall send what TopEditor sends for text typed into #editor (11-l); the fake renderFromEditor renders nothing, so it stays unrendered. */
+  s.typeInTopEditor = () => bec.dispatch("topEditorChanged");
   s.teardown = () => {
     bec.dispatch("documentCleared");
     preview.remove();

@@ -117,7 +117,6 @@ type BlockEditHost = {
   showPalette: () => void;
   hidePalette: () => void;
   isPaletteNode: (node: EventTarget | null) => boolean;
-  isEditorChangedSinceRender: () => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
   onEditStateChanged: () => void;
@@ -139,6 +138,15 @@ const BROWSING = "browsingPreview";
 const IDLE = "editModeIdle";
 const EDITING = "editingBlock";
 const CELL = "editingCell";
+// Spec: INV-45, 11-c.
+// Summary: The two states shall stand for BROWSING and IDLE while #editor holds text of the user that is not rendered yet.
+const BROWSING_UNRENDERED = "browsingWithUnrenderedEditor";
+const IDLE_UNRENDERED = "editModeIdleWithUnrenderedEditor";
+const BROWSING_STATES = new Set([BROWSING, BROWSING_UNRENDERED]);
+const IDLE_STATES = new Set([IDLE, IDLE_UNRENDERED]);
+// Spec: 11-l.
+// Summary: The set shall list the events by which TopEditor tells that its text went off the document and came back to it.
+const TOP_EDITOR_EVENTS = new Set(["topEditorChanged", "topEditorMatched"]);
 
 // Spec: INV-64.
 // Summary: The map shall turn each INV-64 event into the direction that TableCellEditor.neighbour() takes.
@@ -203,7 +211,7 @@ const MATCHED_TEXT: Record<string, { text: string[]; box: string; padding?: bool
 // Why: A double click here keeps its own meaning, the zoom reset of a diagram.
 const DIAGRAM_SELECTOR = [".mermaid", ".plantuml-wrapper", ".plantuml-diagram", ".plantuml-pending"].join(", ");
 
-const STATES = [BROWSING, IDLE, EDITING, CELL];
+const STATES = [BROWSING, IDLE, EDITING, CELL, BROWSING_UNRENDERED, IDLE_UNRENDERED];
 /** @purity pure */
 const transitions = (...cells: (TableEntry | null)[]) => row(STATES, cells);
 
@@ -211,7 +219,6 @@ const transitions = (...cells: (TableEntry | null)[]) => row(STATES, cells);
 // Summary: The map shall give for each guard that is the opposite of another the guard it is the opposite of.
 // Why: The alternatives of one pair (a state and an event) must not overlap, so each names its whole condition and none relies on the order.
 const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
-  isEditorRendered: "hasUnrenderedEditor",
   isSourceOnlyTable: "isCellEditableTable",
   isInOtherTable: "isInSessionTable",
   isTableIdLost: "canKeepTableId",
@@ -232,28 +239,39 @@ function moveCells(guard: string): ReadonlyArray<Transition> {
 
 /**
  * Spec: 11-c, INV-45.
+ * Why: With text in #editor that is not rendered yet, a press that would open or change a block renders that text first; the two states ...WithUnrenderedEditor hold that, so no guard asks TopEditor.
  * Why: The caller (TopEditor) does "enqueueFullRender" after dispatch returns and "showToast" is part of host.renderFromEditor(), so _run() does nothing for these two actions.
  */
 export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
-  paletteShown: transitions(cell(IDLE, []), null, null, null),
+  paletteShown: transitions(cell(IDLE, []), null, null, null, cell(IDLE_UNRENDERED, []), null),
   paletteHidden: transitions(
     null,
     cell(BROWSING, []),
     cell(BROWSING, ["commitBlock"]),
     cell(BROWSING, ["commitCell", "endTableSession"]),
+    null,
+    cell(BROWSING_UNRENDERED, []),
   ),
-  emptyDocumentStarted: transitions(cell(IDLE, ["startEmptyDocument", "showPalette"]), cell(IDLE, ["startEmptyDocument"]), null, null),
+  emptyDocumentStarted: transitions(
+    cell(IDLE, ["startEmptyDocument", "showPalette"]),
+    cell(IDLE, ["startEmptyDocument"]),
+    null,
+    null,
+    cell(IDLE_UNRENDERED, ["startEmptyDocument", "showPalette"]),
+    cell(IDLE_UNRENDERED, ["startEmptyDocument"]),
+  ),
   // Spec: INV-31, 11-k.
   // Why: The empty first block exists only after the full render.
   // Why: Text typed into #editor since then is what the user does now, so nothing takes the focus from it.
-  emptyBlockRendered: transitions(null, choice(cell(IDLE, [], "hasUnrenderedEditor"), cell(EDITING, ["openBlockEditor"])), null, null),
-  blockTapped: transitions(null, cell(EDITING, ["openBlockEditor"]), null, null),
-  blockTappedWithUnrenderedEditor: transitions(null, cell(IDLE, ["renderFromEditor", "showToast"]), null, null),
+  emptyBlockRendered: transitions(null, cell(EDITING, ["openBlockEditor"]), null, null, null, null),
+  blockTapped: transitions(null, cell(EDITING, ["openBlockEditor"]), null, null, null, cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"])),
   otherBlockTapped: transitions(
     null,
     null,
     cell(EDITING, ["commitBlock", "resolveBlockById", "openBlockEditor"]),
     cell(EDITING, ["commitCell", "endTableSession", "resolveBlockById", "openBlockEditor"]),
+    null,
+    null,
   ),
   cellTapped: transitions(
     null,
@@ -271,22 +289,26 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
       cell(CELL, ["commitCell", "endTableSession", "resolveBlockById", "startTableSession", "openCell"], "isInOtherTable&&isCellEditableTable"),
       cell(EDITING, ["commitCell", "endTableSession", "resolveBlockById", "openTableSourceWithToast"]),
     ),
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
-  cellTappedWithUnrenderedEditor: transitions(null, cell(IDLE, ["renderFromEditor", "showToast"]), null, null),
   tableSourceTapped: transitions(
     null,
     cell(EDITING, ["openBlockEditor"]),
     cell(EDITING, ["commitBlock", "resolveBlockById", "openBlockEditor"]),
     cell(EDITING, ["commitCell", "endTableSession", "resolveBlockById", "openBlockEditor"]),
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
-  tableSourceTappedWithUnrenderedEditor: transitions(null, cell(IDLE, ["renderFromEditor", "showToast"]), null, null),
-  nextCellRequested: transitions(null, null, null, moveCells("hasNextCell")),
-  previousCellRequested: transitions(null, null, null, moveCells("hasPreviousCell")),
+  nextCellRequested: transitions(null, null, null, moveCells("hasNextCell"), null, null),
+  previousCellRequested: transitions(null, null, null, moveCells("hasPreviousCell"), null, null),
   cellBelowRequested: transitions(
     null,
     null,
     null,
     choice(...moveCells("hasCellBelow"), cell(IDLE, ["commitCell", "endTableSession"])),
+    null,
+    null,
   ),
   tableOperationRequested: transitions(
     null,
@@ -296,8 +318,10 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
       cell(CELL, ["commitCell", "applyTableOperation", "openCell"], "canApplyTableOperation&&canKeepTableId"),
       cell(IDLE, ["commitCell", "applyTableOperation", "endTableSession", "showTableEditEndedToast"], "canApplyTableOperation&&isTableIdLost"),
     ),
+    null,
+    null,
   ),
-  pointerPressedOutside: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
+  pointerPressedOutside: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
   // Spec: INV-28, INV-74.
   // Why: Esc applies and closes (owner ruling D1) and Ctrl+Z then takes it back; a block range is taken away first (owner ruling D14).
   escapePressed: transitions(
@@ -305,6 +329,8 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     choice(cell(IDLE, ["clearBlockRange"], "hasBlockRange"), cell(BROWSING, ["hidePalette"])),
     cell(IDLE, ["commitBlock"], "isImeIdle"),
     cell(IDLE, ["commitCell", "endTableSession"], "isImeIdle"),
+    null,
+    choice(cell(IDLE_UNRENDERED, ["clearBlockRange"], "hasBlockRange"), cell(BROWSING_UNRENDERED, ["hidePalette"])),
   ),
   // Spec: INV-48 (1).
   // Summary: On an undo request, the machine shall apply a changed editor or cell and undo that unit (Redo brings it back), and undo nothing when the commit made no unit (R1).
@@ -316,19 +342,23 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
       cell(IDLE, ["commitCell", "endTableSession", "undoJustCommitted"], "hasUncommittedChange"),
       cell(IDLE, ["commitCell", "endTableSession", "undoLastUnit"]),
     ),
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
   // Spec: INV-48, INV-59.
-  // Why: A changed editor or cell has nothing to redo (R2), so it stays open and the redo record is kept.
+  // Why: A changed editor or cell has nothing to redo (R2), so it stays open and the redo record is kept; text in #editor is rendered as on an Undo (R3).
   redoRequested: transitions(
     null,
     cell(IDLE, ["redoLastUnit"]),
     choice(cell(EDITING, [], "hasUncommittedChange"), cell(IDLE, ["commitBlock", "redoLastUnit"])),
     choice(cell(CELL, [], "hasUncommittedChange"), cell(IDLE, ["commitCell", "endTableSession", "redoLastUnit"])),
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
-  saveRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
-  saveAsRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
+  saveRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
+  saveAsRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
   // Spec: INV-80.
-  searchReplaceRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
+  searchReplaceRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
   // Spec: 11-k.
   // Why: The document is left in every state, so a render of it that something waits for opens nothing any more.
   documentReplaced: transitions(
@@ -336,39 +366,49 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     cell(IDLE, ["sendDocumentLeft"]),
     cell(IDLE, ["sendDocumentLeft", "discardBlockEditor"]),
     cell(IDLE, ["sendDocumentLeft", "discardCell", "endTableSession"]),
+    cell(BROWSING_UNRENDERED, ["sendDocumentLeft"]),
+    cell(IDLE_UNRENDERED, ["sendDocumentLeft"]),
   ),
   documentCleared: transitions(
     cell(BROWSING, ["sendDocumentLeft"]),
     cell(BROWSING, ["sendDocumentLeft", "hidePalette"]),
     cell(BROWSING, ["sendDocumentLeft", "discardBlockEditor", "hidePalette"]),
     cell(BROWSING, ["sendDocumentLeft", "discardCell", "endTableSession", "hidePalette"]),
+    cell(BROWSING_UNRENDERED, ["sendDocumentLeft"]),
+    cell(BROWSING_UNRENDERED, ["sendDocumentLeft", "hidePalette"]),
   ),
   viewSwitchedToCode: transitions(
     cell(BROWSING, ["sendDocumentLeft"]),
     cell(BROWSING, ["sendDocumentLeft", "hidePalette"]),
     cell(BROWSING, ["sendDocumentLeft", "discardBlockEditor", "hidePalette"]),
     cell(BROWSING, ["sendDocumentLeft", "discardCell", "endTableSession", "hidePalette"]),
+    cell(BROWSING_UNRENDERED, ["sendDocumentLeft"]),
+    cell(BROWSING_UNRENDERED, ["sendDocumentLeft", "hidePalette"]),
   ),
   fullRenderRequested: transitions(
     cell(BROWSING, ["enqueueFullRender"]),
     cell(IDLE, ["enqueueFullRender"]),
     cell(IDLE, ["commitBlock", "enqueueFullRender"]),
     cell(IDLE, ["commitCell", "endTableSession", "enqueueFullRender"]),
+    cell(BROWSING_UNRENDERED, ["enqueueFullRender"]),
+    cell(IDLE_UNRENDERED, ["enqueueFullRender"]),
   ),
-  editorFocused: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
+  editorFocused: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
   previewDoubleClicked: transitions(
     choice(
-      cell(IDLE, ["clearSelection", "showPalette", "renderFromEditor", "showToast"], "hasUnrenderedEditor"),
-      cell(CELL, ["clearSelection", "showPalette", "startTableSession", "openCell"], "isEditorRendered&&isCellTarget&&isCellEditableTable"),
+      cell(CELL, ["clearSelection", "showPalette", "startTableSession", "openCell"], "isCellTarget&&isCellEditableTable"),
       // Spec: INV-62 (1).
       // Why: A double click on a table not editable by cell opens what a click there opens (owner ruling Q-c).
-      cell(EDITING, ["clearSelection", "showPalette", "openTableSourceWithToast"], "isEditorRendered&&isCellTarget&&isSourceOnlyTable"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEditorRendered&&isEmptyDocument"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEditorRendered&&isBlockTarget"),
+      cell(EDITING, ["clearSelection", "showPalette", "openTableSourceWithToast"], "isCellTarget&&isSourceOnlyTable"),
+      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEmptyDocument"),
+      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isBlockTarget"),
       cell(IDLE, ["clearSelection", "showPalette"]),
     ),
     null,
     null,
+    null,
+    // Why: Wherever the double click is, on a blank area too.
+    cell(IDLE_UNRENDERED, ["clearSelection", "showPalette", "renderFromEditor", "showToast"]),
     null,
   ),
   // Spec: INV-52.
@@ -378,49 +418,66 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     cell(IDLE, ["insertBlock"]),
     choice(cell(IDLE, ["commitBlock", "insertBlock"], "canInsertBlock"), cell(EDITING, ["showInsertRefusedToast"])),
     null,
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
   // Spec: INV-73.
   // Why: Owner ruling B1: an open editor or cell is committed first as a change of its own, then an empty editor opens in that gap; what is typed goes in as a new block when it is committed, and an empty one changes nothing.
   gapInsertRequested: transitions(
     null,
-    choice(
-      cell(IDLE, ["renderFromEditor", "showToast"], "hasUnrenderedEditor"),
-      cell(EDITING, ["resolveBlockById", "openBlockEditor"]),
-    ),
+    cell(EDITING, ["resolveBlockById", "openBlockEditor"]),
     cell(EDITING, ["commitBlock", "resolveBlockById", "openBlockEditor"]),
     cell(EDITING, ["commitCell", "endTableSession", "resolveBlockById", "openBlockEditor"]),
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
   // Spec: INV-74, INV-45.
   // Why: Owner rulings D1 to D14: the blocks a selection touches in the preview are deleted, cut or copied as a whole; a delete or a cut is one unit, and with an unrendered #editor nothing happens but the full render.
   // Why: A copy changes nothing, so it copies what is on screen.
   blockRangeDeleteRequested: transitions(
     null,
-    choice(cell(IDLE, ["renderFromEditor", "showToast"], "hasUnrenderedEditor"), cell(IDLE, ["deleteBlockRange"])),
+    cell(IDLE, ["deleteBlockRange"]),
     null,
     null,
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
   blockRangeCutRequested: transitions(
     null,
-    choice(cell(IDLE, ["renderFromEditor", "showToast"], "hasUnrenderedEditor"), cell(IDLE, ["cutBlockRange"])),
+    cell(IDLE, ["cutBlockRange"]),
     null,
     null,
+    null,
+    cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
-  blockRangeCopyRequested: transitions(null, cell(IDLE, ["copyBlockRange"]), null, null),
+  blockRangeCopyRequested: transitions(null, cell(IDLE, ["copyBlockRange"]), null, null, null, cell(IDLE_UNRENDERED, ["copyBlockRange"])),
   // Spec: INV-52, 11-k.
   // Why: Text typed into #editor since the insert is what the user does now, so nothing opens over it.
   // Why: The math boxes open nothing so that they are seen drawn, and only get the least scroll that shows the first inserted block.
   insertedBlockRendered: transitions(
     null,
     choice(
-      cell(IDLE, [], "hasUnrenderedEditor"),
-      cell(IDLE, ["revealInsertedBlock"], "isEditorRendered&&isShowOnlyTarget"),
-      cell(CELL, ["startTableSession", "openCell", "revealOpened"], "isEditorRendered&&isCellTarget&&isCellEditableTable"),
-      cell(EDITING, ["openTableSourceWithToast", "revealOpened"], "isEditorRendered&&isCellTarget&&isSourceOnlyTable"),
+      cell(IDLE, ["revealInsertedBlock"], "isShowOnlyTarget"),
+      cell(CELL, ["startTableSession", "openCell", "revealOpened"], "isCellTarget&&isCellEditableTable"),
+      cell(EDITING, ["openTableSourceWithToast", "revealOpened"], "isCellTarget&&isSourceOnlyTable"),
       cell(EDITING, ["openBlockEditor", "revealOpened"]),
     ),
     null,
     null,
+    null,
+    null,
   ),
+  // Spec: INV-45, 11-l.
+  // Why: The focus into #editor closes an open editor or cell first (editorFocused), so one is open here only when a program puts text into #editor before its focus.
+  topEditorChanged: transitions(
+    cell(BROWSING_UNRENDERED, []),
+    cell(IDLE_UNRENDERED, []),
+    cell(IDLE_UNRENDERED, ["commitBlock"]),
+    cell(IDLE_UNRENDERED, ["commitCell", "endTableSession"]),
+    null,
+    null,
+  ),
+  topEditorMatched: transitions(null, null, null, null, cell(BROWSING, []), cell(IDLE, [])),
 });
 
 const NOT_WAITING = "notWaiting";
@@ -490,6 +547,7 @@ export default class BlockEditController {
   declare _spellTimer: number;
   declare _lastOpenedBlockId: number | null;
   declare _transitionDepth: number;
+  declare _waitingEvents: string[];
   declare _insertPlans: WeakMap<object, ReturnType<typeof MarkdownTextOps.planBlockInsert>>;
   declare _currentRenderWaitState: string;
   declare _latestWait: RenderWait | null;
@@ -543,6 +601,7 @@ export default class BlockEditController {
     this._spellTimer = 0;
     this._lastOpenedBlockId = null;
     this._transitionDepth = 0; // Spec: INV-45.
+    this._waitingEvents = []; // Summary: The field shall hold the events of TopEditor that came in the middle of a transition.
     this._insertPlans = new WeakMap(); // Spec: INV-52.
     this._currentRenderWaitState = NOT_WAITING; // Spec: 11-k.
     this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
@@ -576,7 +635,7 @@ export default class BlockEditController {
       isSuppressed: () => this._ranges.hasRange(), // Spec: INV-74.
     });
     this._ranges = createRanges({
-      canSelect: () => this._currentBlockEditState === IDLE && !this.isEditing(),
+      canSelect: () => IDLE_STATES.has(this._currentBlockEditState) && !this.isEditing(),
       /** @purity non-pure */
       isPaletteNode: (node: Node) => this.host.isPaletteNode(node),
       /** @purity non-pure */
@@ -597,18 +656,60 @@ export default class BlockEditController {
    * @param target - the tapped block
    */
   dispatch(event: string, target: BlockEditTarget | null = null) {
-    const cells = blockEditStateMachine[event];
-    if (!cells) throw new Error(`Unknown block edit event: ${event}`);
-    const next = selectCell(cells[this._currentBlockEditState], this._guardReader(target));
+    if (!blockEditStateMachine[event]) throw new Error(`Unknown block edit event: ${event}`);
+    // Why: The transition that renders #editor makes the text match in its middle, and its own next state would overwrite the state of that event.
+    if (this._transitionDepth > 0 && TOP_EDITOR_EVENTS.has(event)) {
+      this._waitingEvents.push(event);
+      return;
+    }
+    const next = this._nextTransition(event, target);
     if (!next) return;
     // Spec: INV-45.
     // Why: The host defers the palette's button states while a crossing runs (a cell closes before the next one opens, K-1), and gets them once at the end of the outermost one, because a crossing can dispatch another.
+    // Why: An error stops none of the rest, so that no event of TopEditor waits for ever; the first one is thrown at the end.
+    const errors: unknown[] = [];
+    /** @purity non-pure */
+    const attempt = (work: () => void) => {
+      try {
+        work();
+      } catch (error) {
+        errors.push(error);
+      }
+    };
     this._transitionDepth++;
+    attempt(() => this._cross(next, target, event));
+    while (this._transitionDepth === 1 && this._waitingEvents.length > 0) {
+      const waiting = this._waitingEvents.shift() as string;
+      const following = this._nextTransition(waiting, null);
+      if (following) attempt(() => this._cross(following, null, waiting));
+    }
+    this._transitionDepth--;
+    if (this._transitionDepth === 0) attempt(() => this.host.onTransitionEnded?.());
+    if (errors.length > 0) throw errors[0];
+  }
+
+  /**
+   * Summary: The method shall return what the event does in the current state, or null when it changes nothing.
+   * @purity non-pure
+   */
+  _nextTransition(event: string, target: BlockEditTarget | null): Transition | null {
+    return selectCell(blockEditStateMachine[event][this._currentBlockEditState], this._guardReader(target));
+  }
+
+  /**
+   * Spec: 11-c, 11-l, INV-45.
+   * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same; else a later commit would write over that text without a word.
+   * @purity non-pure
+   */
+  _cross(next: Transition, target: BlockEditTarget | null, event: string) {
     try {
       this._run(next, target, event);
-    } finally {
-      this._transitionDepth--;
-      if (this._transitionDepth === 0) this.host.onTransitionEnded?.();
+    } catch (error) {
+      if (event === "topEditorChanged") {
+        this._settle(next.to);
+        this._cells.endSession();
+      }
+      throw error;
     }
   }
 
@@ -619,7 +720,7 @@ export default class BlockEditController {
    */
   isBlockAboutToOpen(): boolean {
     // Why: Outside edit mode nothing opens; the wait itself stays, because [Edit] can come back before the render ends.
-    return this._currentRenderWaitState !== NOT_WAITING && this._currentBlockEditState !== BROWSING;
+    return this._currentRenderWaitState !== NOT_WAITING && !BROWSING_STATES.has(this._currentBlockEditState);
   }
 
   /** @purity semi-pure-mutable */
@@ -945,8 +1046,6 @@ export default class BlockEditController {
         return !this._composing && !this._cells.isComposing();
       case "hasUncommittedChange":
         return this.hasUncommittedChange();
-      case "hasUnrenderedEditor":
-        return this.host.isEditorChangedSinceRender();
       case "isEmptyDocument":
         return target?.kind === "empty";
       case "isBlockTarget":
@@ -1022,9 +1121,8 @@ export default class BlockEditController {
           window.getSelection()?.removeAllRanges();
           break;
         case "undoLastUnit":
-          // Spec: INV-48 (2), INV-45.
-          if (this.host.isEditorChangedSinceRender()) this.host.renderFromEditor();
-          else this.orchestrator.undoLastCommit();
+          // Spec: INV-48 (2).
+          this.orchestrator.undoLastCommit();
           break;
         case "undoJustCommitted":
           // Spec: INV-48 (1).
@@ -1032,9 +1130,7 @@ export default class BlockEditController {
           if (this.orchestrator.getModel() !== modelBefore) this.orchestrator.undoLastCommit();
           break;
         case "redoLastUnit":
-          // Why: As in undoLastUnit, #editor changes are rendered instead (R3).
-          if (this.host.isEditorChangedSinceRender()) this.host.renderFromEditor();
-          else this.orchestrator.redoLastCommit();
+          this.orchestrator.redoLastCommit();
           break;
         case "startTableSession":
           // Why: When the tapped table is gone because the commit before changed it, nothing opens.
@@ -1305,9 +1401,10 @@ export default class BlockEditController {
       this.host.onEditStateChanged();
     }
     const next = (to === EDITING && !this._editor) || (to === CELL && !this._cells.isOpen()) ? IDLE : to;
-    const wasBrowsing = this._currentBlockEditState === BROWSING;
+    const wasBrowsing = BROWSING_STATES.has(this._currentBlockEditState);
+    const isBrowsing = BROWSING_STATES.has(next);
     this._currentBlockEditState = next;
-    if (wasBrowsing && next !== BROWSING) {
+    if (wasBrowsing && !isBrowsing) {
       this._gaps.enable();
       this._ranges.enable();
       document.addEventListener("pointerdown", this._onPointerDown, true);
@@ -1315,7 +1412,7 @@ export default class BlockEditController {
       document.addEventListener("mousedown", this._onMouseDown, true);
       for (const type of PRESS_LOST_TYPES) document.addEventListener(type, this._onPointerCancel, true);
       for (const type of CLICK_TYPES) document.addEventListener(type, this._onClick as EventListener, true);
-    } else if (!wasBrowsing && next === BROWSING) {
+    } else if (!wasBrowsing && isBrowsing) {
       this._gaps.disable();
       this._ranges.disable();
       document.removeEventListener("pointerdown", this._onPointerDown, true);
@@ -1807,20 +1904,18 @@ export default class BlockEditController {
   /**
    * Spec: INV-30.
    * Summary: whileEditing shall name a touch tap outside the open editor or cell, which commits there.
-   * Why: The *WithUnrenderedEditor events come from editModeIdle only, because #editor focus ends editing.
    * @purity semi-pure-mutable
    */
   _tapEvent(target: BlockEditTarget, whileEditing: boolean): string | null {
-    const unrendered = !whileEditing && this.host.isEditorChangedSinceRender() ? "WithUnrenderedEditor" : "";
     switch (target.kind) {
       case "cell":
-        return `cellTapped${unrendered}`;
+        return "cellTapped";
       case "tableSource":
-        return `tableSourceTapped${unrendered}`;
+        return "tableSourceTapped";
       case "tableMargin":
         return whileEditing ? "pointerPressedOutside" : null; // Why: Rulings W6 / M1 decided that a table's margin opens nothing.
       default:
-        return whileEditing ? "otherBlockTapped" : `blockTapped${unrendered}`;
+        return whileEditing ? "otherBlockTapped" : "blockTapped";
     }
   }
 
