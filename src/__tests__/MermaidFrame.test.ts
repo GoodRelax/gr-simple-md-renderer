@@ -90,7 +90,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     const drawing = await frame.draw("a", box, 300, "dark");
     expect(htmlOf(drawing)).toBe("<svg><g></g></svg>");
     const win = frameWindow() as unknown as { seen: string; calls: unknown[][]; document: Document };
-    expect(win.seen).toBe('<blockquote class="q"><div class="mermaid" style="width: 300px;"></div></blockquote>dark');
+    expect(win.seen).toBe('<blockquote class="q"><div class="mermaid" style="width: 300px; display: block;"></div></blockquote>dark');
     expect(win.calls.map(([name]) => name)).toEqual(["reset", "initialize", "render"]);
     const config = win.calls[1][1] as { theme: string; dompurifyConfig: object; secure: string[] };
     expect(config.theme).toBe("dark");
@@ -99,6 +99,14 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     for (const key of ["secure", "securityLevel", "startOnLoad", "maxTextSize", "dompurifyConfig"]) expect(config.secure).toContain(key);
     expect(win.document.body.childElementCount).toBe(0);
     document.body.className = "";
+  });
+
+  it("AT-MMF-20 the box in the frame is a block of the given width, whatever the page's styles say, so that a Gantt chart gets the whole width", async () => {
+    document.head.innerHTML = "<style>.mermaid { display: flex }</style>";
+    const frame = open('const { display, width } = getComputedStyle(host); window.seen = [display, width]; return { svg: "<svg></svg>" };');
+    await frame.draw("a", box, 640, "light");
+    expect(getComputedStyle(box).display).toBe("flex");
+    expect((frameWindow() as unknown as { seen: string[] }).seen).toEqual(["block", "640px"]);
   });
 
   it("AT-MMF-04 every diagram gets an id of its own, and the light theme is mermaid's default", async () => {

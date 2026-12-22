@@ -452,6 +452,9 @@ export default class MermaidFrame implements DiagramDrawer {
     const host = doc.createElement("div");
     host.className = "mermaid";
     host.style.width = `${width}px`;
+    // Spec: 5.28 (11).
+    // Why: Mermaid puts a div of its own in here and draws a Gantt chart as wide as that div; in the page's flex box the div would shrink to 300 px.
+    host.style.display = "block";
     let top: Element = host;
     for (let outer = box.parentElement; outer && outer !== document.body; outer = outer.parentElement) {
       const copy = doc.importNode(outer, false);
