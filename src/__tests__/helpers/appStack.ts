@@ -16,6 +16,7 @@ import MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import UIController from "../../js/classes/UIController.ts";
 import DocumentIndex from "../../js/classes/DocumentIndex.ts";
 import DocumentSearch from "../../js/classes/DocumentSearch.ts";
+import SpellPanel from "../../js/classes/SpellPanel.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
@@ -48,6 +49,8 @@ export const BASE_TITLE = "GRSMD";
 /** Summary: The type shall hold the fakes of the code view that setupApp gives the app. */
 type FakeSourceFileRenderer = Record<"render" | "reload" | "destroy" | "showText" | "retarget", Mock>;
 type SearchElements = ConstructorParameters<typeof DocumentSearch>[0];
+type SpellElements = ConstructorParameters<typeof SpellPanel>[0];
+type SpellHost = ConstructorParameters<typeof SpellPanel>[3];
 
 /**
  * Summary: The type shall hold the composed app, where the parts of an option are there when setupApp gets that option.
@@ -73,6 +76,7 @@ export interface TestApp {
   indexPanel: HTMLElement;
   search: DocumentSearch;
   searchEl: SearchElements;
+  spellEl: SpellElements;
   paletteRoot: () => HTMLElement;
   blockEditor: () => HTMLTextAreaElement;
   block: (pred: (block: MarkdownBlock) => boolean) => ShownBlock;
@@ -118,9 +122,10 @@ export async function settle() {
  *   code editor and the command palette (SC-27) as main.ts composes them; the
  *   fake code view then draws the text's lines (#codeViewBody > .code-line);
  *   saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks);
- *   grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125)
+ *   grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125);
+ *   spelling: the spelling service; with it, the Spelling window (INV-113) as main.ts composes it (app.spellEl)
  */
-export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null, grsmdUrl = null }: {
+export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null, grsmdUrl = null, spelling = null }: {
   fileAccess?: Partial<MarkdownFileAccess>;
   isApple?: boolean;
   clipboard?: Partial<Clipboard> | null;
@@ -130,6 +135,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   codeEditor?: boolean;
   saveConflict?: Partial<SaveConflictDialog> | null;
   grsmdUrl?: string | null;
+  spelling?: SpellHost["spelling"] | null;
 } = {}): Promise<TestApp> {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   document.title = BASE_TITLE;
@@ -232,6 +238,13 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       replaceAll: find("replaceAllBtn"),
     };
   }
+  const spellEl: SpellElements = { button: make("button", "spellBtn"), column, panel: make("div", "spellPanel"), close: make("button", "spellClose"), status: make("p", "spellStatus"), list: make("ul", "spellList") };
+  if (spelling) {
+    spellEl.panel.hidden = true;
+    spellEl.panel.append(spellEl.close, spellEl.status, spellEl.list);
+    column.append(spellEl.panel);
+    elements._bar.prepend(spellEl.button);
+  }
   const { result: ui, dispose } = trackGlobalListeners(
     () =>
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
@@ -258,6 +271,24 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                 ),
             }
           : {}),
+        ...(spelling
+          ? {
+              spelling: spelling as ConstructorParameters<typeof UIController>[4]["spelling"],
+              createSpell: (host: SpellHost) =>
+                new SpellPanel(
+                  spellEl,
+                  scrollMemento,
+                  {
+                    getModel: () => orchestrator.getModel(),
+                    blockElement: (id) => markdownRenderer.getBlockElement(id),
+                    replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
+                  },
+                  host,
+                  CONFIG.messages.spell,
+                  CONFIG.spell,
+                ),
+            }
+          : {}),
         ...(codeDialog
           ? {
               createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) =>
@@ -279,6 +310,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentSearch, searchEl });
+  if (spelling) Object.assign(app, { spellEl });
   app.paletteRoot = () => document.body.querySelector(":scope > div.edit-palette") as HTMLElement;
   app.blockEditor = () => preview.querySelector(".md-block-editing > textarea.md-block-editor") as HTMLTextAreaElement;
   app.block = (pred) => {
@@ -294,6 +326,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     for (const el of document.body.querySelectorAll(":scope > div.edit-palette-popover")) el.remove();
     documentIndex?.hide();
     ui.documentSearch?.hide();
+    ui.spellPanel?.hide();
     column.remove();
     ui.codeCommands?.hide();
     commandsBox.remove();
