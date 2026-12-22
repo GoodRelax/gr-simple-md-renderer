@@ -53,6 +53,7 @@ export function problemsOf(rows) {
   const problems = [];
   const ids = new Set();
   const matches = new Set();
+  /** @purity non-pure */
   rows.forEach((row, i) => {
     const at = `row ${i + 1}`;
     if (row === null || typeof row !== "object" || Array.isArray(row)) {
@@ -178,7 +179,10 @@ export function withEolOf(text, current) {
  * @purity non-pure
  */
 export function outputsOf(root) {
-  /** @param {string} path */
+  /**
+   * @param {string} path
+   * @purity semi-pure-mutable
+   */
   const read = (path) => {
     try {
       return readFileSync(resolve(root, path), "utf8");
@@ -190,6 +194,7 @@ export function outputsOf(root) {
   /**
    * @param {string} path
    * @param {(actual: string|null) => string} make
+   * @purity semi-pure-mutable
    */
   const made = (path, make) => {
     const actual = read(path);

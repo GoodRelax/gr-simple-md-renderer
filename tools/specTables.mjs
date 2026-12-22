@@ -169,11 +169,14 @@ function optionalTermProblems(term, at) {
   }
   const renames = arrayOf(term, "renames", at);
   problems.push(...renames.problems);
+  /** @purity non-pure */
   renames.list.forEach((entry, i) => {
     const where = `${at}.renames[${i}]`;
     const own = keyProblems(entry, ["from", "version", "reason", "basis"], [], where);
     problems.push(...own);
     if (!isObject(entry)) return;
+    if ("xTo" in entry && (typeof entry.xTo !== "string" || entry.xTo === "")) problems.push(`${where}: xTo is not a name`);
+    if ("xIsDone" in entry && typeof entry.xIsDone !== "boolean") problems.push(`${where}: xIsDone is not a boolean`);
     if (typeof entry.from !== "string" || entry.from === "") problems.push(`${where}: from is not a name`);
     if (typeof entry.version !== "string" || !VERSION.test(entry.version)) problems.push(`${where}: version is neither YYYYMMDDTHHMMSSZ nor unreleased`);
     if ("reason" in entry) problems.push(...textProblems(entry.reason, `${where}.reason`, BOTH));
@@ -194,6 +197,7 @@ export function glossaryProblems(doc) {
   if (!Array.isArray(doc.terms)) return ["glossary: terms is not an array"];
   /** @type {string[]} */
   const problems = [];
+  /** @purity non-pure */
   doc.terms.forEach((term, i) => {
     const at = `terms[${i}]`;
     const own = keyProblems(term, ["key", "label", "definition"], ["id", "avoid", "renames", "checkedBasis", "provisional"], at);
@@ -234,6 +238,7 @@ export function idRegistryProblems(doc) {
   if (!Array.isArray(doc.prefixes)) return ["registry: prefixes is not an array"];
   /** @type {string[]} */
   const problems = [];
+  /** @purity non-pure */
   doc.prefixes.forEach((row, i) => {
     const at = `prefixes[${i}]`;
     problems.push(...keyProblems(row, ["prefix", "standsFor", "meaning", "section"], [], at));
@@ -244,6 +249,7 @@ export function idRegistryProblems(doc) {
   });
   const tags = arrayOf(doc, "xRecordTags", "registry");
   problems.push(...tags.problems);
+  /** @purity non-pure */
   tags.list.forEach((row, i) => {
     const at = `xRecordTags[${i}]`;
     problems.push(...keyProblems(row, ["tag", "meaning", "source"], ["standsFor"], at));
@@ -339,6 +345,7 @@ function noteProblems(row, at) {
  */
 function transitionProblems(m, at, triggers) {
   const finals = Array.isArray(m.finalStates) ? m.finalStates : [];
+  /** @purity pure */
   return m.transitions.flatMap((t, i) => {
     const where = `${at}.transitions[${i}]`;
     const problems = keyProblems(t, ["source", "target", "trigger"], ["guard", "effect"], where);
@@ -366,6 +373,7 @@ function transitionProblems(m, at, triggers) {
  * @purity pure
  */
 function unhandledProblems(unhandled, m, at, triggers) {
+  /** @purity pure */
   return unhandled.flatMap((u, i) => {
     const where = `${at}.unhandled[${i}]`;
     const problems = keyProblems(u, ["source", "trigger", "handling"], ["guard"], where);
@@ -403,6 +411,7 @@ function machineProblems(value, at) {
   problems.push(...unhandled.problems);
   const xTriggers = arrayOf(m, "xTriggers", at);
   problems.push(...xTriggers.problems);
+  /** @purity non-pure */
   xTriggers.list.forEach((t, i) => {
     const where = `${at}.xTriggers[${i}]`;
     if (!isObject(t) || typeof t.trigger !== "string" || !CAMEL.test(t.trigger)) problems.push(`${where}: not an object with a camelCase trigger`);
@@ -463,6 +472,7 @@ function alternativeText(alternative) {
 export function stateMachineTable(machine) {
   const notes = new Map((machine.xTriggers ?? []).map((t) => [t.trigger, t.note?.ja ?? null]));
   const states = machine.states.filter((s) => !(machine.finalStates ?? []).includes(s));
+  /** @purity pure */
   const rows = triggersOf(machine).map((trigger) => {
     const head = notes.get(trigger) ? `${trigger} (${notes.get(trigger)})` : trigger;
     const cells = states.map((source) => alternativesOf(machine, source, trigger).map(alternativeText).join(JA.separator));

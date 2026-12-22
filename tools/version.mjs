@@ -94,6 +94,7 @@ export function stampBuildVersion(html, { kind, instant }) {
   if (slots.length !== 2) {
     throw new Error(`the help needs 2 version slots (data-build-version), found ${slots.length}`);
   }
+  /** @purity pure */
   return html.replace(SLOT, (whole, inner) => {
     for (const each of BUILD_KINDS) {
       const count = (inner.match(KIND_SPAN(each)) ?? []).length;

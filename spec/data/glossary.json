@@ -47,6 +47,8 @@
       "renames": [
         {
           "from": "initial",
+          "xTo": "unrendered",
+          "xIsDone": true,
           "version": "unreleased",
           "reason": {
             "en": "The view kind state took the name \"initial\", which the upstream review standard (appendix A.6) keeps for the initial pseudo state of a state machine; the code value of this state became \"unrendered\" (RendererOrchestrator._currentViewState, setViewMode, the body class view-unrendered).",

@@ -28,14 +28,14 @@ function headingText(heading: HTMLElement): string {
   return textWithTex(heading).replace(/\s+/g, " ").trim();
 }
 
-/** @purity semi-pure-immutable */
+/** @purity semi-pure-mutable */
 function isBlock(node: Node): node is HTMLElement {
   return node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList.contains("md-block");
 }
 
 /**
  * Summary: The function shall put the later sibling first.
- * @purity semi-pure-immutable
+ * @purity semi-pure-mutable
  */
 function laterFirst(a: Node, b: Node): number {
   return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1;
@@ -105,7 +105,7 @@ export default class DocumentIndex {
     this.panel.addEventListener("click", (e) => this._onEntryClick(e));
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   isShown() {
     return !this.panel.hidden;
   }
@@ -299,7 +299,7 @@ export default class DocumentIndex {
     return entries;
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity non-pure */
   _fragment(nodes: HTMLElement[]): DocumentFragment {
     const fragment = document.createDocumentFragment();
     for (const node of nodes) fragment.append(node);
@@ -308,7 +308,7 @@ export default class DocumentIndex {
 
   /**
    * Summary: The method shall return null when no later block has entries.
-   * @purity semi-pure-immutable
+   * @purity semi-pure-mutable
    */
   _firstEntryAfter(block: HTMLElement): HTMLButtonElement | null {
     for (let next = block.nextElementSibling; next; next = next.nextElementSibling) {

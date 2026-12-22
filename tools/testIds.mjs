@@ -75,7 +75,7 @@ function walk(node, visit) {
 export function testIdsOfSource(src) {
   /** @type {{id: string, name: string, line: number, start: number, end: number}[]} */
   const out = [];
-  walk(parseAst(src, { lang: "ts" }), (node) => {
+  walk(parseAst(src, { lang: "ts" }), /** @purity non-pure */ (node) => {
     if (node.type !== "CallExpression" || !isTestCallee(node.callee)) return;
     const arg = node.arguments[0];
     const name = nameText(arg);
@@ -96,7 +96,10 @@ export function testIdsOfSource(src) {
 export function listTestFiles(root) {
   /** @type {string[]} */
   const files = [];
-  /** @param {string} dir */
+  /**
+   * @param {string} dir
+   * @purity non-pure
+   */
   const visit = (dir) => {
     for (const name of readdirSync(dir)) {
       const full = resolve(dir, name);

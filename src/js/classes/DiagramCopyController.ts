@@ -4,6 +4,79 @@ import { errorNameForLog } from "../textTransforms.ts";
 const DIAGRAM_SELECTOR = ".mermaid, .plantuml-wrapper";
 const D = CONFIG.messages.diagram;
 
+const COPIED_STYLE_PROPERTIES = [
+  "fill", "fill-opacity", "stroke", "stroke-width",
+  "font-family", "font-size", "font-weight", "font-style",
+  "text-anchor", "dominant-baseline", "opacity", "visibility",
+];
+
+type Box = { x: number; y: number; width: number; height: number };
+type LabelLayout = { x: number; y: number; lineHeight: number; lines: string[] };
+type Label = { box: Box; text: string; fontSize: string; fontFamily: string; fill: string };
+
+/**
+ * Summary: The function shall return where the SVG text that stands in for a foreignObject goes: centred in the box, with several lines centred as one block.
+ * @param text - not empty
+ * @purity pure
+ */
+export function labelLayout(box: Box, text: string, fontSize: string): LabelLayout {
+  const lines = text.split(/[\n\r]+/).map((l) => l.trim()).filter(Boolean);
+  const x = box.x + box.width / 2;
+  const middle = box.y + box.height / 2;
+  if (lines.length === 1) return { x, y: middle, lineHeight: 0, lines };
+  const lineHeight = parseFloat(fontSize) * 1.2;
+  return { x, y: middle - ((lines.length - 1) * lineHeight) / 2, lineHeight, lines };
+}
+
+/**
+ * Summary: The function shall read what a foreignObject shows, or return null when it shows no text.
+ * @purity semi-pure-mutable
+ */
+function readLabel(foreignObject: Element): Label | null {
+  const text = (foreignObject.textContent || "").trim().replace(/\s+/g, " ");
+  if (!text) return null;
+  const s = getComputedStyle(foreignObject.querySelector("span, p, div") || foreignObject);
+  /** @purity semi-pure-mutable */
+  const numberOf = (name: string) => parseFloat((foreignObject.getAttribute(name) || 0) as string);
+  return {
+    box: { x: numberOf("x"), y: numberOf("y"), width: numberOf("width"), height: numberOf("height") },
+    text,
+    fontSize: s.getPropertyValue("font-size") || "14px",
+    fontFamily: s.getPropertyValue("font-family") || "sans-serif",
+    fill: s.getPropertyValue("color") || "#000000",
+  };
+}
+
+/**
+ * Summary: The function shall return the SVG text element of a label.
+ * @purity semi-pure-immutable
+ */
+function svgTextOf({ box, text, fontSize, fontFamily, fill }: Label): Element {
+  const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  textEl.setAttribute("text-anchor", "middle");
+  textEl.setAttribute("dominant-baseline", "middle");
+  textEl.setAttribute("font-size", fontSize);
+  textEl.setAttribute("font-family", fontFamily);
+  textEl.setAttribute("fill", fill);
+
+  const { x, y, lineHeight, lines } = labelLayout(box, text, fontSize);
+  textEl.setAttribute("x", String(x));
+  textEl.setAttribute("y", String(y));
+  if (lines.length === 1) {
+    textEl.textContent = lines[0];
+  } else {
+    /** @purity non-pure */
+    lines.forEach((line, j) => {
+      const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+      tspan.setAttribute("x", String(x));
+      tspan.setAttribute("dy", j === 0 ? "0" : String(lineHeight));
+      tspan.textContent = line;
+      textEl.appendChild(tspan);
+    });
+  }
+  return textEl;
+}
+
 export default class DiagramCopyController {
   declare preview: HTMLElement;
   declare observer: MutationObserver;
@@ -75,80 +148,39 @@ export default class DiagramCopyController {
     (container.parentElement as HTMLElement).insertBefore(bar, container);
   }
 
-  /** @purity semi-pure-mutable */
+  /**
+   * Summary: The method shall read the styles of every element first and write them to the clone after.
+   * @purity semi-pure-mutable
+   */
   inlineSvgStyles(svg: SVGSVGElement): SVGSVGElement {
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    const origEls = [...svg.querySelectorAll("*")];
-    const cloneEls = [...clone.querySelectorAll("*")];
-    const props = [
-      "fill", "fill-opacity", "stroke", "stroke-width",
-      "font-family", "font-size", "font-weight", "font-style",
-      "text-anchor", "dominant-baseline", "opacity", "visibility",
-    ];
-    /** @purity non-pure */
-    origEls.forEach((orig, i) => {
+    // Consistency: one synchronous run over the drawn SVG, read whole before the clone is written.
+    /** @purity semi-pure-mutable */
+    const styles = [...svg.querySelectorAll("*")].map((orig) => {
       const s = getComputedStyle(orig);
-      /** @purity non-pure */
-      props.forEach((p) => {
-        const v = s.getPropertyValue(p);
-        if (v) cloneEls[i].setAttribute(p, v);
-      });
+      return COPIED_STYLE_PROPERTIES.map((p) => [p, s.getPropertyValue(p)]);
+    });
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    const cloneEls = [...clone.querySelectorAll("*")];
+    /** @purity non-pure */
+    styles.forEach((values, i) => {
+      for (const [p, v] of values) if (v) cloneEls[i].setAttribute(p, v);
     });
     return clone;
   }
 
   /** @purity non-pure */
   convertForeignObjects(svgClone: SVGSVGElement, svgOrig: SVGSVGElement) {
-    const origFOs = [...svgOrig.querySelectorAll("foreignObject")];
+    // Consistency: one synchronous run over the drawn SVG, read whole before the clone is written.
+    /** @purity semi-pure-mutable */
+    const labels = [...svgOrig.querySelectorAll("foreignObject")].map((origFO) => readLabel(origFO));
     const cloneFOs = [...svgClone.querySelectorAll("foreignObject")];
 
     /** @purity non-pure */
-    origFOs.forEach((origFO, i) => {
+    labels.forEach((label, i) => {
       const cloneFO = cloneFOs[i];
       if (!cloneFO) return;
-
-      const x = parseFloat((origFO.getAttribute("x") || 0) as string);
-      const y = parseFloat((origFO.getAttribute("y") || 0) as string);
-      const w = parseFloat((origFO.getAttribute("width") || 0) as string);
-      const h = parseFloat((origFO.getAttribute("height") || 0) as string);
-
-      const text = (origFO.textContent || "").trim().replace(/\s+/g, " ");
-      if (!text) { cloneFO.remove(); return; }
-
-      const innerEl = origFO.querySelector("span, p, div") || origFO;
-      const s = getComputedStyle(innerEl);
-      const fontSize = s.getPropertyValue("font-size") || "14px";
-      const fontFamily = s.getPropertyValue("font-family") || "sans-serif";
-      const fill = s.getPropertyValue("color") || "#000000";
-
-      const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      textEl.setAttribute("text-anchor", "middle");
-      textEl.setAttribute("dominant-baseline", "middle");
-      textEl.setAttribute("font-size", fontSize);
-      textEl.setAttribute("font-family", fontFamily);
-      textEl.setAttribute("fill", fill);
-
-      const lines = text.split(/[\n\r]+/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length === 1) {
-        textEl.setAttribute("x", String(x + w / 2));
-        textEl.setAttribute("y", String(y + h / 2));
-        textEl.textContent = lines[0];
-      } else {
-        const lineH = parseFloat(fontSize) * 1.2;
-        const totalH = (lines.length - 1) * lineH;
-        textEl.setAttribute("x", String(x + w / 2));
-        textEl.setAttribute("y", String(y + h / 2 - totalH / 2));
-        /** @purity non-pure */
-        lines.forEach((line, j) => {
-          const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
-          tspan.setAttribute("x", String(x + w / 2));
-          tspan.setAttribute("dy", j === 0 ? "0" : String(lineH));
-          tspan.textContent = line;
-          textEl.appendChild(tspan);
-        });
-      }
-
-      (cloneFO.parentElement as HTMLElement).replaceChild(textEl, cloneFO);
+      if (!label) { cloneFO.remove(); return; }
+      (cloneFO.parentElement as HTMLElement).replaceChild(svgTextOf(label), cloneFO);
     });
   }
 

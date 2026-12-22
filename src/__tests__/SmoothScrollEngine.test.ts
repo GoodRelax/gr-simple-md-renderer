@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
+import SmoothScrollEngine, { frameStepMs, nextVelocity, isMotionContinued } from "../js/classes/SmoothScrollEngine.ts";
 
 describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   const mockConfig = {
@@ -342,5 +342,27 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(steps(el)).toHaveLength(1);
       expect(requestAnimationFrame).toHaveBeenCalledOnce();
     });
+  });
+});
+
+describe("AT-SSE-08 the motion rules are pure functions (FS-05, R7 functional core)", () => {
+  const config = { acceleration: 0.001, maxSpeed: 0.5, friction: 0.5, reducedMotionStepPx: 40 };
+
+  it("caps a frame step at 50 ms", () => {
+    expect(frameStepMs(116, 100)).toBe(16);
+    expect(frameStepMs(1000, 100)).toBe(50);
+  });
+
+  it("speeds up to the limit while the key is held, and slows by friction after it", () => {
+    expect(nextVelocity(0.1, 16, true, config)).toBeCloseTo(0.116);
+    expect(nextVelocity(0.49, 50, true, config)).toBe(0.5);
+    expect(nextVelocity(0.4, 16.67, false, config)).toBeCloseTo(0.2);
+    expect(nextVelocity(0.4, 33.34, false, { ...config, friction: 0.1 })).toBeCloseTo(0.004, 5);
+  });
+
+  it("goes on while the key is held or the speed is over the stop speed", () => {
+    expect(isMotionContinued(0, true)).toBe(true);
+    expect(isMotionContinued(0.006, false)).toBe(true);
+    expect(isMotionContinued(0.005, false)).toBe(false);
   });
 });

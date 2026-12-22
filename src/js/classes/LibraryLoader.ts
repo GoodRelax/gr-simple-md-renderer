@@ -59,7 +59,7 @@ export const libraryStateMachine = Object.freeze({
     cell(READY, ["handToRenderers", "redrawShownWithout"]),
     cell(FAILED, ["showFailure"]),
   ),
-  idleTurn: library(null, cell(ARRIVED, ["runLibrary"])),
+  idleTurnGranted: library(null, cell(ARRIVED, ["runLibrary"])),
   libraryRan: library(null, cell(READY, ["handToRenderers", "redrawShownWithout", "settleWaiters", "requestIdleTurn", "checkSettled"])),
   libraryRunFailed: library(null, cell(FAILED, ["logRunError", "showFailure", "settleWaiters", "requestIdleTurn", "checkSettled"])),
   parsingEnded: library(cell(FAILED, ["logNotArrived", "showFailure", "settleWaiters", "checkSettled"])),
@@ -432,7 +432,7 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: The method shall run one idle turn at a time, and send idleTurn for the first arrived library in LIBRARY_NAMES order (none: nothing is sent).
+   * Summary: The method shall run one idle turn at a time, and send idleTurnGranted for the first arrived library in LIBRARY_NAMES order (none: nothing is sent).
    * @purity non-pure
    */
   _requestIdleTurn() {
@@ -442,7 +442,7 @@ export default class LibraryLoader {
     this.idle(() => {
       this._idleTurnRequested = false;
       const name = LIBRARY_NAMES.find((n) => this._currentLibraryStateByName.get(n) === ARRIVED);
-      if (name) this.dispatch(name, "idleTurn");
+      if (name) this.dispatch(name, "idleTurnGranted");
     });
   }
 

@@ -52,7 +52,7 @@ const LIBRARY_TABLE: Record<string, Record<string, ExpectedCell | { shown: Expec
     ready: ["ready", ["handToRenderers", "redrawShownWithout"]],
     failed: ["failed", ["showFailure"]],
   },
-  idleTurn: { notArrived: null, arrived: ["arrived", ["runLibrary"]], ready: null, failed: null },
+  idleTurnGranted: { notArrived: null, arrived: ["arrived", ["runLibrary"]], ready: null, failed: null },
   libraryRan: {
     notArrived: null,
     arrived: ["ready", ["handToRenderers", "redrawShownWithout", "settleWaiters", "requestIdleTurn", "checkSettled"]],
