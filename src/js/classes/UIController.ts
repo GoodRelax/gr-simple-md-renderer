@@ -747,9 +747,15 @@ export default class UIController {
    * @param handlePromise - taken before the first await (CON-01)
    * @param fullPath - the file's full path, from the launcher
    *   only (INV-105); kept with the document for [Save]
+   * @param lastModified - the base time of a Markdown document (INV-111); null: not known
    * @purity non-pure
    */
-  async _handleDroppedFile(file: File, handlePromise: Promise<FileSystemHandle | null> | null, fullPath: string | null = null) {
+  async _handleDroppedFile(
+    file: File,
+    handlePromise: Promise<FileSystemHandle | null> | null,
+    fullPath: string | null = null,
+    lastModified: number | null = file.lastModified,
+  ) {
     let kind;
     let text;
     let hasBom = false;
@@ -782,7 +788,7 @@ export default class UIController {
     this.codeEdit?.close();
     if (kind === "markdown") {
       this.blockEdit.dispatch("documentReplaced");
-      this.documents.openFile(text as string, hasBom, file.lastModified, file.name, fileHandle, fullPath, fileBytes);
+      this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
       this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
       await this._showOpenedSessionBody(systemTheme());
       return;
@@ -1990,7 +1996,8 @@ export default class UIController {
         if (languageChanged) this.documentSearch?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       },
       // Summary: The host shall open a file saved as .md in the Markdown view, as a drop (NE-19).
-      reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null) => this._handleDroppedFile(file, Promise.resolve(fileHandle)),
+      reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null, lastModified: number | null) =>
+        this._handleDroppedFile(file, Promise.resolve(fileHandle), null, lastModified),
       codeEditModeChanged: (isEditing: boolean) => this._codeEditModeChanged(isEditing),
       /** @purity non-pure */
       showCodeText: (text: string, isEdited: boolean) => {

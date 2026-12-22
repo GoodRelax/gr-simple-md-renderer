@@ -27,7 +27,7 @@ export type SaveOutcome = {
 };
 
 /**
- * Spec: 5.14.7, INV-26, INV-33, INV-108.
+ * Spec: 5.14.7, INV-24, INV-26, INV-33, INV-108.
  * Why: The use case never touches the UI, so the caller shows the outcome.
  * Why: permissionOrPicker is the save-dialog promise, already started by the caller inside the press handler, so the use case never opens the dialog itself.
  * Summary: Only when the save dialog ended with AbortError, the result shall hold downloadOffer, whose start() the caller calls inside a press to download the file text of this save instead.

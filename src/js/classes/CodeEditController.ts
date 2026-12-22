@@ -31,12 +31,19 @@ interface CodeEditHost {
   toast: (message: string) => void;
   offerDownload: (offer: { fileName: string; start: () => void }) => void;
   codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => void;
-  reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle) => Promise<void>;
+  reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) => Promise<void>;
   codeEditModeChanged: (isEditing: boolean) => void;
   showCodeText: (text: string, isEdited: boolean) => void;
   codeTextChanged: () => void;
   codeTextSettled: () => void;
 }
+
+type EncodedText = { bytes: Uint8Array; encoding: string; unencodableLines: null };
+
+type UnencodableText = { bytes: null; encoding: string; unencodableLines: number[] };
+
+/** Why: A File always has a time, so lastModified tells apart a time that could not be read after the write (null). */
+type WrittenFile = { file: File; fileHandle: FileSystemFileHandle; lastModified: number | null };
 
 type CreateEditor = (host: CodeEditorHost) => Editor;
 
@@ -76,6 +83,14 @@ function extensionOf(name: string): string {
 /** @purity pure */
 function isMarkdownName(name: string): boolean {
   return name.toLowerCase().endsWith(".md");
+}
+
+/**
+ * @purity non-pure
+ * @param lastModified - null: not known, so the file gets the time now
+ */
+function fileOfBytes(bytes: Uint8Array, name: string, lastModified: number | null): File {
+  return new File([bytes as Uint8Array<ArrayBuffer>], name, lastModified === null ? {} : { lastModified });
 }
 
 /**
@@ -295,8 +310,8 @@ export default class CodeEditController {
     event: "editToggled" | "reloadStarted" | "documentReplaced",
     input: { document?: CodeDocument | null } = {},
   ): boolean {
-    const state = this.isEditing() ? EDITING : VIEWING;
-    const next = selectCell(codeEditModeStateMachine[event][state], (guard) => this._isGuardTrue(guard));
+    const currentCodeEditModeState = this.isEditing() ? EDITING : VIEWING;
+    const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
     if (!next) return false;
     const run = { text: "" };
     for (const action of next.actions) this._runAction(action, input, run);
@@ -616,7 +631,7 @@ export default class CodeEditController {
     } finally {
       this._saving = false;
     }
-    if (reopen) await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle);
+    if (reopen) await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
   }
 
   /**
@@ -643,7 +658,7 @@ export default class CodeEditController {
    */
   async _write(
     { isSaveAs, encoding: asked, generation, remember: answer }: { isSaveAs: boolean; encoding: string; generation: number; remember: "original" | "utf-8" | null },
-  ): Promise<{ file: File; fileHandle: FileSystemFileHandle } | null> {
+  ): Promise<WrittenFile | null> {
     const doc = this._document as CodeDocument;
     const text = this.currentText();
     const access = this._fileAccess;
@@ -663,36 +678,20 @@ export default class CodeEditController {
       if (encoded.unencodableLines) return this._unencodable(encoded);
     }
     if (download) {
-      access.startDownload(name, encoded.bytes, CONFIG.codeEdit.downloadMimeType);
-      // Spec: INV-26.
-      // Why: The base (unsaved) stays; the answer is kept for the next Save.
-      if (remember && generation === this._generation) this._document = (this._document as CodeDocument).withSaveEncoding(remember);
-      this._host.toast(CONFIG.messages.edit.downloadStarted(name));
+      this._startDownload(name, encoded, generation, remember);
       this._toastIfMadeUtf8(chosen, encoded.encoding);
       return null;
     }
     let fileHandle: FileSystemFileHandle = this._fileHandle as FileSystemFileHandle;
-    const offered = this._offeredName(name);
-    // Spec: INV-109 (4).
-    // Summary: The document's own name shall stay out of the save log too.
-    const started = inPlace ? access.startPermissionRequest(fileHandle) : access.startSavePicker(offered, this._pickerTypes(offered), [name]);
+    const started = inPlace ? access.startPermissionRequest(fileHandle) : this._startSavePicker(name);
     let lastModified;
     try {
       if (inPlace) {
         if (!(await this._mayOverwrite(started as Promise<string>, fileHandle, doc))) return null;
       } else {
-        try {
-          fileHandle = await (started as Promise<FileSystemFileHandle>);
-        } catch (error) {
-          if ((error as Error)?.name !== "AbortError") throw error;
-          // Spec: INV-108.
-          // Why: A cancel and a save the browser did not write (Edge, R5) both end so.
-          const { bytes } = encoded;
-          /** @purity non-pure */
-          const start = () => access.startDownload(name, bytes, CONFIG.codeEdit.downloadMimeType);
-          this._host.offerDownload({ fileName: name, start });
-          return null;
-        }
+        const picked = await this._pickedOrOffer(started as Promise<FileSystemFileHandle>, name, encoded.bytes);
+        if (picked === null) return null;
+        fileHandle = picked;
         if (isMarkdownName(fileHandle.name) && encoded.encoding !== "utf-8") {
           encoded = this._encode(doc, text, "utf-8", fileHandle.name);
           if (encoded.unencodableLines) return this._unencodable(encoded); // Why: Only a lone surrogate remains unencodable here.
@@ -703,26 +702,97 @@ export default class CodeEditController {
       this._host.toast(this._failureMessage(error));
       return null;
     }
-    const { bytes, encoding } = encoded;
     const savedName = inPlace ? name : fileHandle.name;
-    if (generation === this._generation) {
-      const saved = (this._document as CodeDocument).withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
-      // Why: When UTF-8 was chosen, the document is UTF-8 now, so nothing is left to remember.
-      this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
-      this._fileHandle = fileHandle;
-    }
+    if (generation === this._generation) this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember });
     this._host.toast(CONFIG.messages.edit.saved(savedName));
-    this._toastIfMadeUtf8(chosen, encoding);
-    const file = new File([bytes as Uint8Array<ArrayBuffer>], savedName, lastModified === null ? {} : { lastModified });
-    if (isMarkdownName(savedName) && generation === this._generation) return { file, fileHandle };
-    const languageChanged = languageOfFileName(doc.fileName) !== languageOfFileName(savedName);
+    this._toastIfMadeUtf8(chosen, encoded.encoding);
     if (generation !== this._generation) return null;
+    const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
+    if (isMarkdownName(savedName)) return written;
+    this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName));
+    return null;
+  }
+
+  /**
+   * Spec: INV-26.
+   * Summary: The method shall start the download of the encoded text and tell it, and remember the answer to the encoding question.
+   * Why: The base (unsaved) stays; the answer is kept for the next Save.
+   * @purity non-pure
+   * @param generation - of the document the save started from
+   * @param remember - Save asked: the answer to remember
+   */
+  _startDownload(name: string, encoded: EncodedText, generation: number, remember: "original" | "utf-8" | null) {
+    this._fileAccess.startDownload(name, encoded.bytes, CONFIG.codeEdit.downloadMimeType);
+    if (remember && generation === this._generation) this._document = (this._document as CodeDocument).withSaveEncoding(remember);
+    this._host.toast(CONFIG.messages.edit.downloadStarted(name));
+  }
+
+  /**
+   * Summary: The method shall open the save dialog with the offered name and its file type.
+   * Why: The document's own name goes along so that it stays out of the save log too.
+   * Spec: INV-109 (4).
+   * @purity non-pure
+   * @param name - the file's name now
+   */
+  _startSavePicker(name: string): Promise<FileSystemFileHandle> {
+    const offered = this._offeredName(name);
+    return this._fileAccess.startSavePicker(offered, this._pickerTypes(offered), [name]);
+  }
+
+  /**
+   * Spec: INV-108.
+   * Summary: The method shall return the file chosen in the save dialog, or offer the encoded bytes as a download and return null when the dialog ends with AbortError; any other error passes through.
+   * Why: A cancel and a save the browser did not write (Edge, R5) both end so.
+   * @purity non-pure
+   * @param picker - the save dialog, started in the press
+   */
+  async _pickedOrOffer(picker: Promise<FileSystemFileHandle>, name: string, bytes: Uint8Array): Promise<FileSystemFileHandle | null> {
+    try {
+      return await picker;
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") throw error;
+      /** @purity non-pure */
+      const start = () => this._fileAccess.startDownload(name, bytes, CONFIG.codeEdit.downloadMimeType);
+      this._host.offerDownload({ fileName: name, start });
+      return null;
+    }
+  }
+
+  /**
+   * Spec: INV-24, INV-90, INV-111 (6).
+   * Summary: The method shall make the written text, name, time, encoding and bytes the base of the document, and the written file its target.
+   * Why: When UTF-8 was chosen, the document is UTF-8 now, so nothing is left to remember.
+   * @purity non-pure
+   * @param w.remember - Save asked: the answer to remember
+   */
+  _takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }: {
+    text: string;
+    savedName: string;
+    lastModified: number | null;
+    encoded: EncodedText;
+    fileHandle: FileSystemFileHandle;
+    remember: "original" | "utf-8" | null;
+  }) {
+    const doc = this._document as CodeDocument;
+    const { bytes, encoding } = encoded;
+    const saved = doc.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
+    this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
+    this._fileHandle = fileHandle;
+  }
+
+  /**
+   * Spec: INV-90 (7).
+   * Summary: The method shall tell the host of the written file, after it colored the text of a changed language again.
+   * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellPlain follows it.
+   * @purity non-pure
+   * @param languageChanged - Save as gave a name of another language
+   */
+  _tellCodeFileSaved({ file, fileHandle }: WrittenFile, languageChanged: boolean) {
     if (languageChanged) {
-      this.editor?.recolor(); // Spec: INV-90 (7).
-      this._tellPlain(); // Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2))
+      this.editor?.recolor();
+      this._tellPlain();
     }
     this._host.codeFileSaved(file, fileHandle, languageChanged);
-    return null;
   }
 
   /**
@@ -738,7 +808,7 @@ export default class CodeEditController {
     text: string,
     chosen: string,
     name: string,
-  ): { bytes: Uint8Array; encoding: string; unencodableLines: null } | { bytes: null; encoding: string; unencodableLines: number[] } {
+  ): EncodedText | UnencodableText {
     const encoding = isMarkdownName(name) ? "utf-8" : chosen;
     const { bytes, unencodableLines } = doc.toBytes(text, encoding);
     return unencodableLines.length > 0 ? { bytes: null, encoding, unencodableLines } : { bytes, encoding, unencodableLines: null };

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
 import FileChangeCheck, { sameBytes, sameStamp } from "../js/classes/FileChangeCheck.ts";
-import { LAST_MODIFIED_UNKNOWN } from "../js/classes/DocumentSession.ts";
 import { domError } from "./helpers/fakeFs.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -111,12 +110,10 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2500]);
   });
 
-  it("AT-FCC-10 the modal gets the reason and both times; a baseline time that is unknown (symbol or null) is null", async () => {
-    for (const baselineTime of [LAST_MODIFIED_UNKNOWN, null]) {
-      const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
-      await new FileChangeCheck(access(diskFile("# Other\n", 2000))).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime, confirmer });
-      expect(confirmer.confirmOverwrite).toHaveBeenCalledWith({ reason: "changed", baselineTime: null, diskTime: 2000 });
-    }
+  it("AT-FCC-10 the modal gets the reason and both times; a baseline time that is not known is null", async () => {
+    const unknown = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
+    await new FileChangeCheck(access(diskFile("# Other\n", 2000))).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: null, confirmer: unknown });
+    expect(unknown.confirmOverwrite).toHaveBeenCalledWith({ reason: "changed", baselineTime: null, diskTime: 2000 });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
     await new FileChangeCheck(access(domError("NotReadableError"))).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledWith({ reason: "unreadable", baselineTime: 1000, diskTime: null });

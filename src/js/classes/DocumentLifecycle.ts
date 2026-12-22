@@ -165,13 +165,14 @@ export default class DocumentLifecycle {
    * Why: The handle is kept so that the next save dialog starts in its folder (INV-79), and the bytes read are kept as the baseline of the check before a save (INV-111).
    * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
+   * @param lastModified - the file time; null: not known
    * @param fullPath - from the launcher (INV-105)
    * @param fileBytes - the whole file as read
    */
   openFile(
     fileText: string,
     hasBom: boolean,
-    lastModified: number,
+    lastModified: number | null,
     fileName: string,
     fileHandle: FileSystemFileHandle | null,
     fullPath: string | null = null,
@@ -305,7 +306,7 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Spec: 11-e, INV-54.
+   * Spec: 11-e, INV-24, INV-54.
    * Summary: The method shall change the session and the target only for the document the save started from, and leave it unsaved on a failure.
    * @purity non-pure
    * @returns null when
