@@ -360,24 +360,25 @@ describe("AT-HB the start of a line and the selection's end (INV-71 (1))", () =>
   });
 });
 
-describe("AT-HB the lexing kept per text (review P-4, INV-51)", () => {
-  it("AT-HB-60 with the same block tokens, the per-line table is worked out once (the button states ask every frame)", () => {
+describe("AT-HB the leaf table kept per text by the caller (review P-4, INV-51)", () => {
+  it("AT-HB-60 with a reader of kept tables, the per-line table is not worked out again (the button states ask every frame)", () => {
     const text = Array.from({ length: 50 }, (_, i) => `- item ${i} with words`).join("\n");
     const tokens = lexBlocks(text);
-    const cachedLex = () => tokens;
+    const table = MarkdownTextOps.leafTable(text, tokens);
+    const leafTableOf = vi.fn(() => table);
     const map = vi.spyOn(MarkdownTextOps, "_mapLeaves");
     try {
       const at = text.indexOf("item 20");
-      expect(MarkdownTextOps.canFormatRange(text, at, at + 4, cachedLex)).toBe(true);
-      const calls = map.mock.calls.length;
-      expect(MarkdownTextOps.canFormatRange(text, at + 1, at + 6, cachedLex)).toBe(true);
-      expect((MarkdownTextOps.insertHardBreak(text, at + 2, at + 2, { lexBlocks: cachedLex, lexInline }) as TextEdit).text).toContain(`it${S}\nem 20`);
-      expect(map.mock.calls.length).toBe(calls);
-      // the same tokens object given for another text: the kept table is not
-      // taken for it (the tokens do not add up to that text: no range)
-      expect(MarkdownTextOps.canFormatRange(`${text}x`, at, at + 4, cachedLex)).toBe(false);
-      expect(MarkdownTextOps._leafTable(`${text}x`, cachedLex)).toBe(null);
-      expect(MarkdownTextOps._leafTable(text, cachedLex)).not.toBe(null);
+      expect(MarkdownTextOps.canFormatRange(text, at, at + 4, lexBlocks, leafTableOf)).toBe(true);
+      expect((MarkdownTextOps.insertHardBreak(text, at + 2, at + 2, { lexBlocks, lexInline, leafTableOf }) as TextEdit).text).toContain(`it${S}\nem 20`);
+      expect(MarkdownTextOps.hardBreakLines(`a  \n${text}`, lexBlocks, leafTableOf)).toHaveLength(51);
+      expect(leafTableOf).toHaveBeenCalledTimes(3);
+      expect(map).not.toHaveBeenCalled();
+      // Why: Without a reader, each call works the table out, with the same answer.
+      expect(MarkdownTextOps.canFormatRange(text, at, at + 4, lexBlocks)).toBe(true);
+      expect(map).toHaveBeenCalled();
+      // Why: The tokens of another text do not add up to this one, so there is no table.
+      expect(MarkdownTextOps.leafTable(`${text}x`, tokens)).toBe(null);
     } finally {
       map.mockRestore();
     }

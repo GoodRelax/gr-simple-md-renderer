@@ -5,7 +5,7 @@
 
 import type MarkdownBlockModel from "./classes/MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./classes/MarkdownBlockModel.ts";
-import type { Token, TokensList } from "marked";
+import type { DocumentToken, DocumentTokens } from "./documentTokens.ts";
 
 /** Summary: The type shall stand for something on screen (a block, a diagram, a range), which the use case hands on and never looks into. */
 export type DrawnBlock = object;
@@ -26,18 +26,18 @@ export type KeptForRender = Map<string, Set<string>>;
 
 /** Spec: INV-67, INV-71. */
 export interface MarkdownLexers {
-  lexBlocks: (src: string) => TokensList;
-  lexInline: (src: string) => Token[];
-  lexFull: (src: string) => TokensList;
-  walkTokens: (tokens: Token[] | TokensList, fn: (token: Token) => void) => void;
+  lexBlocks: (src: string) => DocumentTokens;
+  lexInline: (src: string) => DocumentToken[];
+  lexFull: (src: string) => DocumentTokens;
+  walkTokens: (tokens: DocumentToken[], fn: (token: DocumentToken) => void) => void;
 }
 
 /** Summary: MarkdownRenderer shall implement the port. */
 export interface MarkdownDrawingPort {
-  lex(src: string): TokensList;
-  lexInline(src: string, links?: BlockLinks): Token[];
-  lexFull(src: string): TokensList;
-  walkTokens(tokens: Token[] | TokensList, fn: (token: Token) => void): void;
+  lex(src: string): DocumentTokens;
+  lexInline(src: string, links?: BlockLinks): DocumentToken[];
+  lexFull(src: string): DocumentTokens;
+  walkTokens(tokens: DocumentToken[], fn: (token: DocumentToken) => void): void;
   renderBlocks(model: MarkdownBlockModel): void;
   replaceBlocks(renderedModel: MarkdownBlockModel, currentModel: MarkdownBlockModel, keepBlockId?: number | null): DrawnBlock[];
   redrawBlocks(model: MarkdownBlockModel, keepBlockId?: number | null): DrawnBlock[];

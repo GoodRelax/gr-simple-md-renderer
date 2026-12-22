@@ -1,7 +1,7 @@
 import InlineRuns, { rawOf } from "./InlineRuns.ts";
 import { endOfRun, indexRange, startOfRun } from "../ranges.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
-import type { Token, Tokens } from "marked";
+import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 import type { InlineLink, InlineMarks, InlineOp, InlineRun } from "./InlineRuns.ts";
 
 // Spec: INV-67 (6).
@@ -39,13 +39,13 @@ const STRIP_MAX_LEXES = 8;
 // Summary: The pattern shall match what may follow the closing "$" of inline math (marked-katex-extension's inline rule without nonStandard).
 const MATH_CLOSE_FOLLOW = /^[\s?!.,:\uff1f\uff01\u3002\uff0c\uff1a]/;
 
-type Tok = { type: string; raw: string; text?: string; tokens?: Tok[]; items?: Tok[] };
+type Tok = DocumentToken;
 
 type ListTok = Tok & { items: Tok[] };
 
 export type Lexer = (src: string) => Tok[];
 
-type LexContext = { lexBlocks: Lexer; lexInline: Lexer; colors?: string[]; localCheck?: boolean };
+type LexContext = { lexBlocks: Lexer; lexInline: Lexer; leafTableOf?: LeafTableReader; colors?: string[]; localCheck?: boolean };
 
 type Run = InlineRun & { srcFrom: number; top: number };
 
@@ -58,6 +58,9 @@ type Region = { from: number; to: number; srcFrom: number; srcTo: number };
 type LeafInfo = { leaf: Tok | null; index: number; count: number; prefix: number; quote: boolean; list: boolean };
 
 type LeafTable = { info: Array<LeafInfo | null>; lines: string[]; starts: number[] };
+
+/** Summary: The function shall return the leaf table of a text, worked out or kept by the caller, or null when the tokens do not add up to the text. */
+export type LeafTableReader = (text: string) => LeafTable | null;
 
 type InlineRange = { segments: Seg[]; s: number; e: number; inTableCell: boolean };
 
@@ -112,14 +115,10 @@ function withoutClosingHashes(text: string): string {
   return before === "" || kept.length < before.length ? kept : text;
 }
 
-// Spec: INV-51.
-// Why: The leaf table of a text (_leafTable) is kept by the identity of its block tokens, so a lexer that keeps its tokens per text (the block editor's) finds it again when the button states ask every frame; it is only read, and the result is the same as working it out again.
-const LEAF_TABLES: WeakMap<Tok[], { text: string; table: LeafTable | null }> = new WeakMap();
-
 /**
  * Spec: 5.14.5, INV-52, INV-67, INV-71.
  * Summary: An edit shall return a TextEdit { text, selStart, selEnd }, or null when it does not apply, while planBlockInsert() returns where an insert goes, insertOffset() that place as an offset, and cutLineEndBreak() how many characters of a line break go before it.
- * Why: The class is pure: no DOM, no CONFIG (templates, colors and lexers come in as arguments); the only state is LEAF_TABLES, a cache that does not change any result.
+ * Why: The class is pure: no DOM, no CONFIG (templates, colors and lexers come in as arguments) and no state; a caller that asks often keeps the leaf tables and hands their reader in (leafTableOf).
  */
 export default class MarkdownTextOps {
   /**
@@ -403,7 +402,7 @@ export default class MarkdownTextOps {
       const lines = text.split("\n");
       const n = MarkdownTextOps._lineIndexAt(text, c);
       if (lines[n].trim() !== "") return null;
-      if (text.trim() !== "" && MarkdownTextOps._leafLines(text, context.lexBlocks)?.[n]?.leaf) return null;
+      if (text.trim() !== "" && MarkdownTextOps._leafReaderOf(context)(text)?.info[n]?.leaf) return null;
       return { lexed: null };
     }
     if (!lexed.segments.some((g) => g.from <= c && c <= g.to)) return null;
@@ -520,7 +519,7 @@ export default class MarkdownTextOps {
     if (rawOf(check) !== next || !hasToken(check, "inlineKatex", math)) return null;
     // Summary: Without the inserted runs (spaces and the math atom), the runs shall read as before.
     const added = math.length + lead.length + trail.length;
-    const now = InlineRuns.fromTokens(check as Token[], { colors }) as Run[];
+    const now = InlineRuns.fromTokens(check, { colors }) as Run[];
     const atom = now.filter((r) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " "));
     if (atom.length !== 1 || atom[0].type !== "atom" || atom[0].src !== math || atom[0].srcFrom !== at) return null;
     const rest = now.filter((r) => r.srcFrom < o || r.srcFrom >= o + added);
@@ -600,7 +599,7 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static canRemoveLink(text: string, selStart: number, selEnd: number, context: LexContext): boolean {
-    const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, context.lexBlocks, selStart === selEnd);
+    const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf(context), selStart === selEnd);
     if (!range) return false;
     // Why: No link can be written without one of these, so no inline lexing is needed then.
     if (!range.segments.some((g) => /[[<:@]|www\./i.test(text.slice(g.from, g.to)))) return false;
@@ -664,14 +663,14 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static _lexedRange(text: string, selStart: number, selEnd: number, context: LexContext, allowEmpty: boolean): Lexed | null {
-    const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, context.lexBlocks, allowEmpty);
+    const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf(context), allowEmpty);
     if (!range) return null;
     const { segments } = range;
     const inline = segments.map((g) => text.slice(g.from, g.to)).join("\n");
     const tokens = context.lexInline(inline);
     if (rawOf(tokens) !== inline) return null;
     const colors = context.colors ?? [];
-    return { range, segments, inline, tokens, runs: InlineRuns.fromTokens(tokens as Token[], { colors }) as Run[], colors };
+    return { range, segments, inline, tokens, runs: InlineRuns.fromTokens(tokens, { colors }) as Run[], colors };
   }
 
   /** @purity pure */
@@ -727,8 +726,8 @@ export default class MarkdownTextOps {
    * Why: Bold / Italic / colors need the selection in one inline range; only the blocks are lexed.
    * @purity pure
    */
-  static canFormatRange(text: string, selStart: number, selEnd: number, lexBlocks: Lexer): boolean {
-    return MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, lexBlocks) !== null;
+  static canFormatRange(text: string, selStart: number, selEnd: number, lexBlocks: Lexer, leafTableOf?: LeafTableReader): boolean {
+    return MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf({ lexBlocks, leafTableOf })) !== null;
   }
 
   /**
@@ -745,7 +744,7 @@ export default class MarkdownTextOps {
   ): TextEdit | null {
     const s = MarkdownTextOps._clamp(Math.min(selStart, selEnd), text);
     const e = MarkdownTextOps._clamp(Math.max(selStart, selEnd), text);
-    const table = MarkdownTextOps._leafTable(text, lexers.lexBlocks);
+    const table = MarkdownTextOps._leafReaderOf(lexers)(text);
     if (!table) return null;
     const { info } = table;
     const n = MarkdownTextOps._lineAt(table.starts, s);
@@ -824,7 +823,7 @@ export default class MarkdownTextOps {
     // Spec: INV-51.
     // Why: A line of paragraph text that is not the last line of its paragraph is expected to make a line break; the others are expected not to.
     // Why: Each group is tried at once and halved only when that fails, so a usual block is lexed two or three times.
-    const info = MarkdownTextOps._leafLines(raw, () => tokens);
+    const info = MarkdownTextOps.leafTable(raw, tokens)?.info;
     /** @purity pure */
     const breaksAt = (n: number) =>
       PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string) &&
@@ -863,11 +862,11 @@ export default class MarkdownTextOps {
    * Summary: The method shall return, per line, whether it ends with a line break mark (two or more spaces) in paragraph text, not in code, HTML or math.
    * @purity pure
    */
-  static hardBreakLines(text: string, lexBlocks: Lexer): boolean[] {
+  static hardBreakLines(text: string, lexBlocks: Lexer, leafTableOf?: LeafTableReader): boolean[] {
     const lines = text.split("\n");
     const ends = lines.map((line) => MarkdownTextOps.lineBreakSpaceCount(line) > 0);
     if (!ends.includes(true)) return ends; // Why: There is nothing to mark, so the cost of lexing is saved.
-    const info = MarkdownTextOps._leafLines(text, lexBlocks);
+    const info = MarkdownTextOps._leafReaderOf({ lexBlocks, leafTableOf })(text)?.info;
     return ends.map((end, n) => end && PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string));
   }
 
@@ -878,7 +877,7 @@ export default class MarkdownTextOps {
    * Summary: The method shall tell whether the paragraph that holds line k starts with a line of only "$" or "$$" (a math block typed but not closed yet).
    * Why: marked-katex-extension makes a math block only of a "$" or "$$" line that ends there, so two spaces would keep it a paragraph
    * @purity pure
-   * @param table - from _leafTable
+   * @param table - from leafTable
    * @param k - a line of paragraph text
    */
   static _opensMath(table: { info: Array<LeafInfo | null>; lines: string[] }, k: number): boolean {
@@ -1113,32 +1112,28 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Summary: The method shall return per line its leaf block (index is the line within the leaf, prefix the length of the list / quote marks in front), a null leaf where the leaf's line is not found in the text, and null when it is blank, or null altogether when the tokens do not add up to the text.
+   * Summary: The method shall return the lines of text, where each starts (starts has one more entry: the end) and per line its leaf block, or null when the tokens do not add up to the text.
+   * Why: In info, index is the line within the leaf and prefix the length of the list / quote marks in front; a leaf is null where its line is not found in the text, and the whole entry is null for a blank line.
    * @purity pure
+   * @param tokens - the block tokens of text
    */
-  static _leafLines(text: string, lexBlocks: Lexer): Array<LeafInfo | null> | null {
-    return MarkdownTextOps._leafTable(text, lexBlocks)?.info ?? null;
+  static leafTable(text: string, tokens: Tok[]): LeafTable | null {
+    if (rawOf(tokens) !== text) return null;
+    const lines = text.split("\n");
+    const starts = [0];
+    for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
+    const info = new Array(lines.length).fill(null);
+    MarkdownTextOps._mapLeaves(tokens, 0, lines, info, { quote: false, list: false });
+    return { info, lines, starts };
   }
 
   /**
-   * Summary: The method shall return _leafLines with the lines of text and where each starts (starts has one more entry: the end), or null when the tokens do not add up to the text, kept per block tokens (LEAF_TABLES).
+   * Spec: INV-51.
+   * Summary: The method shall return the reader that the caller handed in, or one that works each table out.
    * @purity pure
    */
-  static _leafTable(text: string, lexBlocks: Lexer): LeafTable | null {
-    const tokens = lexBlocks(text);
-    const kept = LEAF_TABLES.get(tokens);
-    if (kept && kept.text === text) return kept.table;
-    let table: LeafTable | null = null;
-    if (rawOf(tokens) === text) {
-      const lines = text.split("\n");
-      const starts = [0];
-      for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
-      const info = new Array(lines.length).fill(null);
-      MarkdownTextOps._mapLeaves(tokens, 0, lines, info, { quote: false, list: false });
-      table = { info, lines, starts };
-    }
-    LEAF_TABLES.set(tokens, { text, table });
-    return table;
+  static _leafReaderOf({ lexBlocks, leafTableOf }: Pick<LexContext, "lexBlocks" | "leafTableOf">): LeafTableReader {
+    return leafTableOf ?? ((text) => MarkdownTextOps.leafTable(text, lexBlocks(text)));
   }
 
   /**
@@ -1264,7 +1259,7 @@ export default class MarkdownTextOps {
         if (token.type !== "link") return true;
         // Why: A text with \[ \] (InlineRuns.linkOf maps it) has the destination after its "]", so o is compared with the end of the mapped text.
         if (token.raw.startsWith("[")) {
-          const link = InlineRuns.linkOf(token as Tokens.Link);
+          const link = InlineRuns.linkOf(token as LinkToken);
           return !link || o > from + 1 + link.innerSrc.length;
         }
         return false; // Why: A bare URL or an autolink has its text as characters (the brackets are at its edges).
@@ -1322,7 +1317,7 @@ export default class MarkdownTextOps {
       pos = to;
       if (o < from || o > to) continue;
       if (token.type === "link") {
-        const link = InlineRuns.linkOf(token as Tokens.Link);
+        const link = InlineRuns.linkOf(token as LinkToken);
         const textFrom = from + (link ? link.innerFrom : 0);
         const textTo = link ? textFrom + link.innerSrc.length : to;
         if ((from < o && o < to) || (link && textFrom <= o && o <= textTo)) return { from, to };
@@ -1361,7 +1356,7 @@ export default class MarkdownTextOps {
     text: string,
     selStart: number,
     selEnd: number,
-    lexBlocks: Lexer,
+    leafTableOf: LeafTableReader,
     allowEmpty = false,
   ): InlineRange | null {
     let s = MarkdownTextOps._clamp(Math.min(selStart, selEnd), text);
@@ -1369,7 +1364,7 @@ export default class MarkdownTextOps {
     if (e > s && text[e - 1] === "\n") e--;
     if (e > s && text[s] === "\n") s++;
     if (allowEmpty ? s > e : s >= e) return null;
-    const table = MarkdownTextOps._leafTable(text, lexBlocks);
+    const table = leafTableOf(text);
     if (!table) return null;
     const { info, lines, starts } = table;
     const ls = MarkdownTextOps._lineAt(starts, s);

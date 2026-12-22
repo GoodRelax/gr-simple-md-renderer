@@ -1,5 +1,5 @@
 import { endOfRun, indexRange, startOfRun } from "../ranges.ts";
-import type { Token, Tokens } from "marked";
+import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 
 // Spec: INV-67 (1).
 // Summary: The constant shall hold the formats of the normal form, from the outside in.
@@ -134,7 +134,7 @@ export default class InlineRuns {
    * Summary: The method shall return runs from marked inline tokens, with srcFrom / srcTo as source offsets (from options.offset) and top as the index of the top-level token, and read a color span as a color only for a palette color (options.colors).
    * @purity pure
    */
-  static fromTokens(tokens: Token[], options: { colors?: string[]; offset?: number } = {}): InlineRun[] {
+  static fromTokens(tokens: DocumentToken[], options: { colors?: string[]; offset?: number } = {}): InlineRun[] {
     const colors = (options.colors ?? []).map((c) => c.toLowerCase());
     const runs: InlineRun[] = [];
     InlineRuns._collect(tokens, options.offset ?? 0, NO_MARKS, colors, runs, null);
@@ -166,7 +166,7 @@ export default class InlineRuns {
    * Summary: The method shall return a link token's notation {kind, href, title, innerFrom, innerSrc, ...}, or null when its text cannot be found in its source.
    * @purity pure
    */
-  static linkOf(token: Tokens.Link): InlineLink | null {
+  static linkOf(token: LinkToken): InlineLink | null {
     return InlineRuns._linkOf(token);
   }
 
@@ -175,11 +175,11 @@ export default class InlineRuns {
    * Summary: The method shall return the links of inline tokens in source order (the a elements of the rendered HTML in the same order), each with its notation, or null for a link whose notation is not known.
    * @purity pure
    */
-  static linksOf(tokens: Token[]): Array<InlineLink | null> {
+  static linksOf(tokens: DocumentToken[]): Array<InlineLink | null> {
     const out: Array<InlineLink | null> = [];
     for (const token of tokens) {
-      if (token.type === "link") out.push(InlineRuns._linkOf(token as Tokens.Link));
-      else if ((token as { tokens?: Token[] }).tokens) out.push(...InlineRuns.linksOf((token as { tokens?: Token[] }).tokens as Token[]));
+      if (token.type === "link") out.push(InlineRuns._linkOf(token as LinkToken));
+      else if (token.tokens) out.push(...InlineRuns.linksOf(token.tokens));
     }
     return out;
   }
@@ -595,7 +595,7 @@ export default class InlineRuns {
   }
 
   /** @purity pure */
-  static _collect(tokens: Token[], start: number, marks: InlineMarks, colors: string[], runs: InlineRun[], top: number | null) {
+  static _collect(tokens: DocumentToken[], start: number, marks: InlineMarks, colors: string[], runs: InlineRun[], top: number | null) {
     let pos = start;
     const spans: InlineSpan[] = [];
     for (const [k, token] of tokens.entries()) {
@@ -615,10 +615,10 @@ export default class InlineRuns {
           break;
         }
         case "escape":
-          add("text", token.text, token.raw);
+          add("text", token.text as string, token.raw);
           break;
         case "codespan":
-          add("code", token.text, token.raw);
+          add("code", token.text as string, token.raw);
           break;
         case "br":
           add("br", "", token.raw);
@@ -636,13 +636,13 @@ export default class InlineRuns {
           break;
         }
         case "link": {
-          const link = InlineRuns._linkOf(token as Tokens.Link);
+          const link = InlineRuns._linkOf(token as LinkToken);
           if (link && !link.textMap) {
-            InlineRuns._collect((token as Tokens.Link).tokens, from + link.innerFrom, { ...marks, link }, colors, runs, at);
+            InlineRuns._collect((token as LinkToken).tokens, from + link.innerFrom, { ...marks, link }, colors, runs, at);
           } else {
             // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
             const inner: InlineRun[] = [];
-            if (link) InlineRuns._collect((token as Tokens.Link).tokens, 0, { ...marks, link }, colors, inner, at);
+            if (link) InlineRuns._collect((token as LinkToken).tokens, 0, { ...marks, link }, colors, inner, at);
             const mapped = link && InlineRuns._mapLinkText(inner, link, from + link.innerFrom);
             if (mapped) runs.push(...mapped);
             else add("atom", token.raw, token.raw);
@@ -816,7 +816,7 @@ export default class InlineRuns {
    * Spec: INV-72 (a).
    * @purity pure
    */
-  static _linkOf(token: Tokens.Link): InlineLink | null {
+  static _linkOf(token: LinkToken): InlineLink | null {
     if (!token.tokens) return null;
     const raw = token.raw;
     const inner = rawOf(token.tokens);

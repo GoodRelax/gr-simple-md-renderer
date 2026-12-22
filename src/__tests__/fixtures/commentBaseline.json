@@ -269,7 +269,7 @@
     "kind": 5
   },
   "src/__tests__/MarkdownTextOps.insertHardBreak.test.ts": {
-    "kind": 7
+    "kind": 6
   },
   "src/__tests__/MarkdownTextOps.link.test.ts": {
     "kind": 10

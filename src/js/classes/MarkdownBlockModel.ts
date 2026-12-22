@@ -1,7 +1,7 @@
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
-import type { Links, Token, TokensList } from "marked";
+import type { DocumentToken, DocumentTokens, LinkDefinitions } from "../documentTokens.ts";
 
 /** Summary: The type shall be a block before it gets an id. */
 type RawBlock = { type: string; raw: string; separatorAfter: string };
@@ -10,10 +10,10 @@ type RawBlock = { type: string; raw: string; separatorAfter: string };
 export type MarkdownBlock = { id: number; type: string; raw: string; separatorAfter: string };
 
 /** Summary: The type shall hold the reference link definitions (marked tokens.links). */
-export type BlockLinks = Links;
+export type BlockLinks = LinkDefinitions;
 
 /** Summary: The function shall be marked.lexer, which gives the top-level tokens of a text, with links. */
-export type BlockLexer = (src: string) => TokensList;
+export type BlockLexer = (src: string) => DocumentTokens;
 
 /** Summary: The type shall hold the result of a change of a model. */
 export type BlockChange = { model: MarkdownBlockModel; isChanged: boolean; anchorBlockId: number | null };
@@ -51,7 +51,7 @@ function tagBalance(raw: string): number {
  * @purity pure
  * @param tokens - marked.lexer() output
  */
-function tokensToBlocks(tokens: Token[]): { leading: string; blocks: RawBlock[] } {
+function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: RawBlock[] } {
   let leading = "";
   const blocks: RawBlock[] = [];
   let depth = 0; // Summary: The variable shall count the tags that the last block, an html block, still leaves open.
@@ -97,7 +97,7 @@ const GAP_WINDOW_MAX = 4096;
  * Summary: The function shall return the first token of a short window of the body (up to and including the next blank line), lexed on its own, when it is a reference definition or a blank, else null.
  * @purity pure
  */
-function gapToken(body: string, pos: number, lexer: BlockLexer): Token | null {
+function gapToken(body: string, pos: number, lexer: BlockLexer): DocumentToken | null {
   const blank = body.slice(pos, pos + GAP_WINDOW_MAX).indexOf("\n\n");
   if (blank < 0 && pos + GAP_WINDOW_MAX < body.length) return null;
   const end = blank < 0 ? body.length : pos + blank + 2;
@@ -111,8 +111,8 @@ function gapToken(body: string, pos: number, lexer: BlockLexer): Token | null {
  * Summary: The function shall line up the tokens of one lexing (part, lexed from start) with the body, filling each gap that marked left with gap tokens and going on with the tokens of part after it, and stop where a gap cannot be filled that way.
  * @purity pure
  */
-function alignPart(body: string, start: number, part: TokensList, lexer: BlockLexer): { tokens: Token[]; pos: number } {
-  const tokens: Token[] = [];
+function alignPart(body: string, start: number, part: DocumentTokens, lexer: BlockLexer): { tokens: DocumentToken[]; pos: number } {
+  const tokens: DocumentToken[] = [];
   let pos = start;
   for (const token of part) {
     let raw = rawAt(body, pos, token.raw);
@@ -143,8 +143,8 @@ function alignPart(body: string, start: number, part: TokensList, lexer: BlockLe
  * Why: The first definition of a label wins in links, as in one parse of the whole body.
  * @purity pure
  */
-function lexAligned(body: string, lexer: BlockLexer): { tokens: Token[]; links: BlockLinks } | null {
-  let tokens: Token[] = [];
+function lexAligned(body: string, lexer: BlockLexer): { tokens: DocumentToken[]; links: BlockLinks } | null {
+  let tokens: DocumentToken[] = [];
   const links: BlockLinks = {};
   let pos = 0;
   while (pos < body.length) {
@@ -213,9 +213,6 @@ function sameLinks(kept: BlockLinks, fresh: BlockLinks): BlockLinks {
   return kept;
 }
 
-// Why: A model is frozen, so its body is joined once, on the first toBody(), and kept here.
-const BODIES: WeakMap<MarkdownBlockModel, string> = new WeakMap();
-
 // Why: Below this length an engine copies a substring anyway (V8: 13), so a shorter string needs no own copy.
 const SHORT_STRING = 16;
 
@@ -281,15 +278,6 @@ export default class MarkdownBlockModel {
     return trimTrailingRun(raw, "\n");
   }
 
-  /**
-   * Spec: INV-48.
-   * Summary: The method shall return the same model as a new value whose body text is not joined yet, for the undo record, with the blocks shared.
-   * @purity pure
-   */
-  withoutJoinedBody(): MarkdownBlockModel {
-    return new MarkdownBlockModel(this._leading, this._blocks, this._nextBlockId, this.links, this.isWholeDocument);
-  }
-
   /** @purity pure */
   getBlocks(): ReadonlyArray<Readonly<MarkdownBlock>> {
     return this._blocks;
@@ -305,12 +293,13 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-48.
-   * Why: Undo keeps the app-wide counter, so the next id of an older model is raised to at least n and an id given later never repeats one given elsewhere.
+   * Summary: The method shall return a new value of this model, with the blocks shared, whose next id is at least n.
+   * Why: Undo keeps the app-wide counter, so an id given later never repeats one given elsewhere.
+   * Why: The value is new even when no id moves, because who waits for a render, and the undo record, tell one state of the document from another by its model.
    * @purity pure
    */
   withNextBlockId(n: number): MarkdownBlockModel {
-    if (n <= this._nextBlockId) return this;
-    return new MarkdownBlockModel(this._leading, this._blocks, n, this.links, this.isWholeDocument);
+    return new MarkdownBlockModel(this._leading, this._blocks, Math.max(n, this._nextBlockId), this.links, this.isWholeDocument);
   }
 
   /**
@@ -322,17 +311,20 @@ export default class MarkdownBlockModel {
   }
 
   /**
-   * Spec: INV-51.
-   * Why: A model does not change, so the body text is joined once; the unsaved check and the commits ask for it many times.
+   * Spec: INV-41, INV-51.
+   * Why: Each call joins the text again, so who often asks for the current body reads RendererOrchestrator.getBody(), which keeps it.
    * @purity pure
    */
   toBody(): string {
-    let body = BODIES.get(this);
-    if (body === undefined) {
-      body = this._leading + this._blocks.map((b) => b.raw + b.separatorAfter).join("");
-      BODIES.set(this, body);
-    }
-    return body;
+    return this._leading + this._blocks.map((b) => b.raw + b.separatorAfter).join("");
+  }
+
+  /**
+   * Why: The first character tells it, so the body is not joined for it.
+   * @purity pure
+   */
+  startsWithBom(): boolean {
+    return (this._leading || (this._blocks[0]?.raw ?? "")).charCodeAt(0) === 0xfeff;
   }
 
   /**
@@ -353,8 +345,8 @@ export default class MarkdownBlockModel {
   replaceBlock(blockId: number, newRaw: string, lexer: BlockLexer, maxCells: number): BlockChange {
     const index = this.findIndexById(blockId);
     if (index < 0) return { model: this, isChanged: false, anchorBlockId: null };
-    const { body, start } = this._bodyReplacing(index, newRaw);
-    if (body === this.toBody()) return { model: this, isChanged: false, anchorBlockId: blockId };
+    const { body, start, isChanged } = this._bodyReplacing(index, newRaw);
+    if (!isChanged) return { model: this, isChanged: false, anchorBlockId: blockId };
     const model = this._relex(body, lexer, maxCells);
     return { model, isChanged: true, anchorBlockId: model._blockIdAt(start) };
   }
@@ -369,8 +361,8 @@ export default class MarkdownBlockModel {
   planTableReplace(blockId: number, newRaw: string, lexer: BlockLexer, maxCells: number): TableReplacePlan {
     const index = this.findIndexById(blockId);
     if (index < 0) return { model: this, isChanged: false, anchorBlockId: null, keptId: false };
-    const { body, start } = this._bodyReplacing(index, newRaw);
-    if (body === this.toBody()) return { model: this, isChanged: false, anchorBlockId: blockId, keptId: true };
+    const { body, start, isChanged } = this._bodyReplacing(index, newRaw);
+    if (!isChanged) return { model: this, isChanged: false, anchorBlockId: blockId, keptId: true };
     const local = this._localTableModel(index, newRaw, lexer);
     if (local) return { model: local, isChanged: true, anchorBlockId: blockId, keptId: true };
     const split = splitBody(body, lexer);
@@ -396,7 +388,7 @@ export default class MarkdownBlockModel {
    */
   insertAfter(blockId: number | null, raw: string, lexer: BlockLexer, maxCells: number): BlockInsertChange {
     const index = blockId === null ? -1 : this.findIndexById(blockId);
-    const offset = index < 0 ? this.toBody().length : this._endOf(index);
+    const offset = index < 0 ? this._offsetOf(this._blocks.length) : this._endOf(index);
     return this.insertAt(offset, raw, lexer, maxCells);
   }
 
@@ -460,7 +452,7 @@ export default class MarkdownBlockModel {
   gapOffset(afterBlockId: number | null): number {
     if (afterBlockId === null) return this._offsetOf(0);
     const index = this.findIndexById(afterBlockId);
-    return index < 0 ? this.toBody().length : this._endOf(index);
+    return index < 0 ? this._offsetOf(this._blocks.length) : this._endOf(index);
   }
 
   /**
@@ -496,19 +488,19 @@ export default class MarkdownBlockModel {
   // Section: internals (pure)
 
   /**
-   * Summary: The method shall return the body with block index's raw replaced by an editor text (its trailing newlines kept; an empty text removes the block and its separator) and start, the block's offset.
+   * Summary: The method shall return the body with block index's raw replaced by an editor text (its trailing newlines kept; an empty text removes the block and its separator), start, the block's offset, and whether the body changes.
    * @purity pure
    */
-  _bodyReplacing(index: number, newRaw: string): { body: string; start: number } {
+  _bodyReplacing(index: number, newRaw: string): { body: string; start: number; isChanged: boolean } {
     const block = this._blocks[index];
     const start = this._offsetOf(index);
     const text = MarkdownBlockModel.toEditableText(newRaw);
     const oldBody = this.toBody();
-    if (text === "") {
-      return { body: oldBody.slice(0, start) + oldBody.slice(start + block.raw.length + block.separatorAfter.length), start };
-    }
-    const trailing = trailingRun(block.raw, "\n");
-    return { body: oldBody.slice(0, start) + text + trailing + oldBody.slice(start + block.raw.length), start };
+    const isGone = text === "";
+    const raw = isGone ? "" : text + trailingRun(block.raw, "\n");
+    const end = start + block.raw.length + (isGone ? block.separatorAfter.length : 0);
+    const body = oldBody.slice(0, start) + raw + oldBody.slice(end);
+    return { body, start, isChanged: body !== oldBody };
   }
 
   /**
@@ -554,6 +546,7 @@ export default class MarkdownBlockModel {
 
   /**
    * @purity pure
+   * @param index - the number of blocks stands for the end of the body
    * @returns the body offset where block index starts, so the block and its separator are [_offsetOf(index), _endOf(index))
    */
   _offsetOf(index: number): number {

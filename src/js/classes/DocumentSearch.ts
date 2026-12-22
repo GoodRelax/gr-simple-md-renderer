@@ -32,6 +32,7 @@ type SearchElements = {
 };
 type SearchDocuments = {
   getModel: () => MarkdownBlockModel | null;
+  getBody: () => string;
   blockElement: (blockId: number) => HTMLElement | null;
   replaceBody: (text: string, offset: number, newOffset?: number) => Promise<void>;
   /** Spec: INV-46 (20). */
@@ -157,7 +158,7 @@ export default class DocumentSearch {
    *   matchCase, regex, count, prev, next, close, replaceRow, replaceInput,
    *   replaceOne, replaceAll
    * @param scrollMemento - where the view is and how it scrolls
-   * @param documents - getModel() (MarkdownBlockModel|null),
+   * @param documents - getModel() (MarkdownBlockModel|null), getBody(),
    *   blockElement(blockId), replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
    * @param host - beforeReplace(): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
@@ -366,7 +367,7 @@ export default class DocumentSearch {
    */
   _documentText() {
     if (this._codeEditor) return this._codeEditor.text();
-    if (this._mode === "markdown") return this.documents.getModel()?.toBody() ?? "";
+    if (this._mode === "markdown") return this.documents.getBody();
     return Array.from(this._codeLines(), (line) => line.textContent).join("\n");
   }
 

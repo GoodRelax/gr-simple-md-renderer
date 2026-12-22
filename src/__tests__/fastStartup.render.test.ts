@@ -281,7 +281,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
   it("AT-FAST-24 a block written in place with a pending formula is drawn again when KaTeX runs", () => {
     const { preview, markdownRenderer } = stack();
     const block = { id: 1, raw: "| a |\n|---|\n| $x$ |\n", type: "table" };
-    const model = { links: {}, getBlocks: () => [block] };
+    const model = { links: {}, getBlocks: () => [block], startsWithBom: () => false };
     markdownRenderer.renderBlocks(model as unknown as MarkdownBlockModel);
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(1);
     markdownRenderer.markWrittenInPlace(block, model.links);

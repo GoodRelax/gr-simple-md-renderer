@@ -79,6 +79,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   host = { beforeReplace: vi.fn(() => true), toast: vi.fn() };
   const documents = {
     getModel: () => model,
+    getBody: () => model?.toBody() ?? "",
     blockElement: (id: number) => renderer.getBlockElement(id),
     offsetsToHold: vi.fn((offset: number) => [offset]),
     replaceBody: vi.fn((body, offset, newOffset) => {

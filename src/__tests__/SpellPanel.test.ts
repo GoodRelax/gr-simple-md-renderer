@@ -36,12 +36,12 @@ function setup(body: string, { loaded = true, fails = false }: { loaded?: boolea
   const draw = () => preview.replaceChildren(...blocksOf().map((b) => Object.assign(document.createElement("p"), { textContent: b.text })));
   draw();
   const model = {
-    toBody: () => doc.body,
     blockIdAt: (offset: number) => [...blocksOf()].reverse().find((b) => b.start <= offset)?.id ?? null,
     startOffsetOf: (id: number) => blocksOf()[id].start,
   };
   const documents = {
     getModel: () => model,
+    getBody: () => doc.body,
     blockElement: (id: number) => preview.children[id] ?? null,
     replaceBody: vi.fn((text) => {
       doc.body = text;

@@ -1,4 +1,4 @@
-import type { Token, Tokens } from "marked";
+import type { DocumentToken } from "./documentTokens.ts";
 
 // Summary: The module shall find the words of a Markdown text that the spelling checker looks at, and where they are.
 // Spec: INV-113 (2), 5.22.1.
@@ -111,7 +111,7 @@ function wordsOfProse(text: string, offset: number, out: Array<{ word: string; s
  * @purity pure
  * @param token - a marked token
  */
-function piecesOf(token: Tokens.Generic, out: Array<{ prose: boolean; raw: string }>) {
+function piecesOf(token: DocumentToken, out: Array<{ prose: boolean; raw: string }>) {
   if (SKIPPED_TYPES.has(token.type)) {
     out.push({ prose: false, raw: token.raw ?? "" });
     return;
@@ -123,7 +123,7 @@ function piecesOf(token: Tokens.Generic, out: Array<{ prose: boolean; raw: strin
       out.push({ prose: false, raw });
       return;
     }
-    for (const child of token.tokens ?? []) piecesOf(child as Tokens.Generic, out);
+    for (const child of token.tokens ?? []) piecesOf(child, out);
     const close = raw.lastIndexOf("]");
     if (close >= 0 && close < raw.length - 1) out.push({ prose: false, raw: raw.slice(close + 1) });
     return;
@@ -138,7 +138,7 @@ function piecesOf(token: Tokens.Generic, out: Array<{ prose: boolean; raw: strin
     return;
   }
   if (Array.isArray(token.tokens) && token.tokens.length > 0) {
-    for (const child of token.tokens) piecesOf(child as Tokens.Generic, out);
+    for (const child of token.tokens) piecesOf(child, out);
     return;
   }
   // Why: a leaf of an unknown kind is skipped, so new token kinds never bring code into the check.
@@ -205,7 +205,7 @@ function locate(source: string, raw: string, cursor: number): { parts: Array<{ a
  * @param offset - where the block starts in the whole text
  */
 function wordsOfBlock(
-  token: Tokens.Generic,
+  token: DocumentToken,
   source: string,
   offset: number,
   out: Array<{ word: string; start: number; length: number }>,
@@ -229,7 +229,7 @@ function wordsOfBlock(
  */
 export function spellWordsOf(
   text: string,
-  lex: (text: string) => Token[],
+  lex: (text: string) => DocumentToken[],
 ): Array<{ word: string; start: number; length: number }> {
   const out: Array<{ word: string; start: number; length: number }> = [];
   let cursor = 0;
@@ -240,7 +240,7 @@ export function spellWordsOf(
     if (at < 0 || raw === "") continue;
     cursor = at + raw.length;
     if (SKIPPED_TYPES.has(token.type)) continue;
-    wordsOfBlock(token as Tokens.Generic, raw, at, out);
+    wordsOfBlock(token, raw, at, out);
   }
   return out;
 }

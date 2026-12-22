@@ -239,19 +239,32 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(m.links.d.href).toBe("https://example.com/x");
   });
 
-  it("AT-BM-27 toBody() joins the blocks once per model (review P-5, INV-51)", () => {
-    const body = "# A\n\npara\n\n- x\n";
-    const m = model(body);
-    const join = vi.spyOn(Array.prototype, "join");
+  const BODY = "# A\n\n| a |\n| --- |\n| b |\n\npara\n\n- x\n";
+  it.each<[string, (m: MarkdownBlockModel) => unknown]>([
+    ["withBody", (m) => m.withBody(`${BODY}more\n`, lexer, MAX)],
+    ["replaceBlock", (m) => m.replaceBlock(3, "other", lexer, MAX)],
+    ["replaceBlock with the same text", (m) => m.replaceBlock(3, "para", lexer, MAX)],
+    ["planTableReplace", (m) => m.planTableReplace(2, "| a |\n| --- |\n| c |", lexer, MAX)],
+    ["insertAfter", (m) => m.insertAfter(null, "new", lexer, MAX)],
+    ["insertAt", (m) => m.insertAt(5, "new", lexer, MAX)],
+    ["removeRange", (m) => m.removeRange(1, 3, lexer, MAX)],
+    ["rangeSource", (m) => m.rangeSource(1, 3)],
+    ["gapOffset", (m) => m.gapOffset(99)],
+    ["startsWithBom", (m) => m.startsWithBom()],
+  ])("AT-BM-27 %s joins the body at most once (review P-5, INV-51)", (_name, run) => {
+    const toBody = vi.spyOn(MarkdownBlockModel.prototype, "toBody");
     try {
-      const first = m.toBody();
-      const calls = join.mock.calls.length;
-      expect(m.toBody()).toBe(first);
-      expect(m.toBody()).toBe(body);
-      expect(join.mock.calls.length).toBe(calls);
+      run(model(BODY));
+      expect(toBody.mock.calls.length).toBeLessThanOrEqual(1);
     } finally {
-      join.mockRestore();
+      toBody.mockRestore();
     }
+  });
+
+  it("AT-BM-43 gapOffset and insertAfter take the end of the body for an unknown block", () => {
+    expect(model(BODY).gapOffset(99)).toBe(BODY.length);
+    expect(model("").gapOffset(99)).toBe(0);
+    expect(model(BODY).insertAfter(99, "new", lexer, MAX).model.toBody().startsWith(BODY)).toBe(true);
   });
 });
 
@@ -359,15 +372,19 @@ describe("AT-BM-34 the undo record shares the blocks (INV-48, 30 units on 1 MB)"
     expect(m2.toBody()).toBe("# T\n\nA changed paragraph that is longer than sixteen characters.\n\nB\n");
   });
 
-  it("withoutJoinedBody is a new value with the same blocks, links and counter", () => {
+  it.each([[1], [40]])("withNextBlockId(%i) is a new value with the same blocks and links, and the higher counter", (n) => {
     const m1 = model("[x]: https://example.com\n\nSee [x].\n", 5);
-    const copy = m1.withoutJoinedBody();
+    const copy = m1.withNextBlockId(n);
     expect(copy).not.toBe(m1);
     expect(copy.getBlocks()).toEqual(m1.getBlocks());
     copy.getBlocks().forEach((b, i) => expect(b).toBe(m1.getBlocks()[i]));
     expect(copy.links).toBe(m1.links);
-    expect(copy.getNextBlockId()).toBe(m1.getNextBlockId());
+    expect(copy.getNextBlockId()).toBe(Math.max(n, m1.getNextBlockId()));
     expect(copy.toBody()).toBe(m1.toBody());
+  });
+
+  it("startsWithBom looks at the first character of the body only", () => {
+    expect(["\ufeffA\n", "\n\n\ufeffA\n", "A\ufeff\n", ""].map((body) => model(body).startsWithBom())).toEqual([true, false, false, false]);
   });
 });
 

@@ -13,12 +13,12 @@ vi.mock("../js/utils.ts", async () => {
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
 import { waitForDOMStability } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { deferred } from "./helpers/fakeFs.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
-import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { Mock } from "vitest";
 import type { BlockChange, MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -943,5 +943,37 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
     t.orchestrator.redrawShownWithout("katex", null);
     await flush();
     expect(t.calls.filter((call) => call === "back" || call === "drawing")).toEqual(["back", "drawing", "back"]);
+  });
+
+  it("AT-ORC-43 (5.16.5) getBody() is the body of the current model after each change, and joins nothing by itself", async () => {
+    const t = await loaded();
+    const o = t.orchestrator;
+    const toBody = vi.spyOn(MarkdownBlockModel.prototype, "toBody");
+    const same = () => {
+      const model = o.getModel();
+      toBody.mockClear();
+      const body = o.getBody();
+      expect(toBody).not.toHaveBeenCalled();
+      expect(body).toBe(model?.toBody() ?? "");
+    };
+    try {
+      same();
+      for (const step of [
+        () => o.commitBlock(t.idOf("B"), "B2"),
+        () => o.insertAfter(null, "D"),
+        () => o.replaceBody("X\n\nC\n", 0),
+        () => o.undoLastCommit(),
+        () => o.undoLastCommit(),
+        () => o.redoLastCommit(),
+        () => o.loadMarkdown("New\n", "light"),
+        () => o.clearDocument(),
+      ]) {
+        const change = step();
+        same();
+        await change;
+      }
+    } finally {
+      toBody.mockRestore();
+    }
   });
 });

@@ -408,7 +408,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
 
 describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 only)", () => {
   // The heap the records keep after 30 commits, as RendererOrchestrator
-  // records them (withoutJoinedBody). A record must not keep a whole body:
+  // records them (the models themselves). A record must not keep a whole body:
   // not through a block's raw, the leading blank lines or a link's text.
   const RECORD_BUDGET_MIB = 4;
   const MEMORY_TIMEOUT_MS = 120000;
@@ -444,7 +444,7 @@ describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 o
       const target = (model.getBlocks().find((b) => b.raw === raw) ?? model.getBlocks().find((b) => b.type === "paragraph")) as Readonly<MarkdownBlock>;
       model.toBody(); // the current model's body is joined, as in the app
       const change = model.replaceBlock(target.id, `${target.raw.trimEnd()} edit${i}`, lexer, CONFIG.edit.diffMaxCells);
-      record.push(model.withoutJoinedBody());
+      record.push(model);
       model = change.model;
     }
     const withRecord = heap();
@@ -511,7 +511,7 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
       const at = Math.floor(((i + 1) * blocks.length) / 32);
       model.toBody();
       const change = model.removeRange(blocks[at].id, blocks[at + 19].id, lexer, CONFIG.edit.diffMaxCells);
-      record.push(model.withoutJoinedBody());
+      record.push(model);
       model = change.model;
     }
     let withRecord = heap();
@@ -523,7 +523,7 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
     const ends = [model.getBlocks()[0].id, (model.getBlocks().at(-1) as Readonly<MarkdownBlock>).id]; // no reference to the blocks is kept
     model.toBody();
     const empty = model.removeRange(ends[0], ends[1], lexer, CONFIG.edit.diffMaxCells).model;
-    const one = [model.withoutJoinedBody()];
+    const one = [model];
     model = null;
     withRecord = heap();
     one.length = 0;

@@ -19,18 +19,6 @@ const COMPOSER = "main.ts";
 const LAYERS = ["Entity", "Use Case", "Adapter", "Framework"];
 const USE_CASE = LAYERS.indexOf("Use Case");
 
-/**
- * Summary: The list shall hold what still breaks the rule for the inner layers, each with the step of the ca-ports work that ends it.
- * Why: A line that is done must go from the list, or the test fails, so the list only gets shorter.
- */
-const OPEN: { file: string; imports: string; endsWith: string }[] = [
-  { file: "classes/InlineRuns.ts", imports: "marked", endsWith: "C3" },
-  { file: "classes/MarkdownBlockModel.ts", imports: "marked", endsWith: "C3" },
-  { file: "classes/MarkdownTextOps.ts", imports: "marked", endsWith: "C3" },
-  { file: "renderingPorts.ts", imports: "marked", endsWith: "C3" },
-  { file: "spellWords.ts", imports: "marked", endsWith: "C3" },
-];
-
 // Why: File and FileSystemFileHandle are not in the pattern, because the save use cases hand a file on and touch no page with it.
 const PAGE_NAMES =
   /^(?:globalThis|self|document|window|navigator|alert|confirm|prompt|matchMedia|getComputedStyle|getSelection|(?:request|cancel)(?:AnimationFrame|IdleCallback)|scroll(?:To|By)|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
@@ -124,10 +112,9 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect(FILES.flatMap((file) => outwardImports(file, sourceOf(file)))).toEqual([]);
   });
 
-  it("AT-LAY-04 the inner layers import no package, but for the open list", () => {
-    const found = FILES.filter(isInner).flatMap((file) => packagesOf(file, sourceOf(file)));
-    expect(found.sort()).toEqual(OPEN.map(({ file, imports }) => `${file} -> ${imports}`).sort());
-    for (const { file, endsWith } of OPEN) expect(endsWith, file).toMatch(/^C[3-8][a-i]?$/);
+  it("AT-LAY-04 the inner layers import no package, types included", () => {
+    expect(FILES.filter(isInner).flatMap((file) => packagesOf(file, sourceOf(file)))).toEqual([]);
+    expect(packagesOf("textSearch.ts", 'import type { Token } from "marked";')).toEqual(["textSearch.ts -> marked"]);
   });
 
   it("AT-LAY-05 the inner layers name no page, element, node, range or event", () => {

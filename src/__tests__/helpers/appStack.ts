@@ -263,6 +263,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   scrollMemento,
                   {
                     getModel: () => orchestrator.getModel(),
+                    getBody: () => orchestrator.getBody(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
                     replaceBody: (body, offset, newOffset) => orchestrator.replaceBody(body, offset, newOffset),
                     offsetsToHold: (offset) => orchestrator.offsetsToHold(offset),
@@ -282,6 +283,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   scrollMemento,
                   {
                     getModel: () => orchestrator.getModel(),
+                    getBody: () => orchestrator.getBody(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
                     replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
                   },

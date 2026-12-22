@@ -12,7 +12,7 @@ import type ScrollMemento from "./ScrollMemento.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { CONFIG } from "../config.ts";
-import type { Token } from "marked";
+import type { DocumentToken } from "../documentTokens.ts";
 
 type SpellPlace = { word: string; start: number; length: number };
 type SpellEntry = { key: string; word: string; places: SpellPlace[] };
@@ -26,6 +26,7 @@ type SpellElements = {
 };
 type SpellDocuments = {
   getModel: () => MarkdownBlockModel | null;
+  getBody: () => string;
   blockElement: (blockId: number) => HTMLElement | null;
   replaceBody: (text: string, offset: number) => Promise<void>;
 };
@@ -34,7 +35,7 @@ type SpellHost = {
   spelling: {
     load: () => Promise<SpellDictionary>;
     peek: () => SpellDictionary | null;
-    lex: (text: string) => Token[];
+    lex: (text: string) => DocumentToken[];
     ignored: ReadonlySet<string>;
     ignore: (key: string) => void;
   };
@@ -122,7 +123,7 @@ export default class SpellPanel {
 
   /**
    * @param elements - button, column, panel, close, status, list
-   * @param documents - getModel() (MarkdownBlockModel|null), blockElement(blockId), replaceBody(text, offset) -> Promise
+   * @param documents - getModel() (MarkdownBlockModel|null), getBody(), blockElement(blockId), replaceBody(text, offset) -> Promise
    * @param host - beforeReplace(): boolean, spelling ({load, peek, lex, ignored, ignore}), onIgnoredChanged()
    * @param messages - CONFIG.messages.spell
    * @param limits - CONFIG.spell
@@ -303,7 +304,7 @@ export default class SpellPanel {
    * @purity semi-pure-immutable
    */
   _bodyText(): string {
-    return this.documents.getModel()?.toBody() ?? "";
+    return this.documents.getBody();
   }
 
   /**

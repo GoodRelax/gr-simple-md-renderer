@@ -272,6 +272,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       scrollManager,
       {
         getModel: () => orchestrator.getModel(),
+        getBody: () => orchestrator.getBody(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
         replaceBody: (body: string, offset: number, newOffset?: number) => orchestrator.replaceBody(body, offset, newOffset),
         offsetsToHold: (offset: number) => orchestrator.offsetsToHold(offset),
@@ -294,6 +295,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       scrollManager,
       {
         getModel: () => orchestrator.getModel(),
+        getBody: () => orchestrator.getBody(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
         replaceBody: (body: string, offset: number) => orchestrator.replaceBody(body, offset),
       },

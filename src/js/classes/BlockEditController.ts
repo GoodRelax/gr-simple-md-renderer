@@ -21,9 +21,9 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type { GapTarget } from "./BlockGapInsert.ts";
 import type { BlockRange, BlockRangeHost } from "./BlockRangeSelection.ts";
-import type { Lexer, TextEdit } from "./MarkdownTextOps.ts";
+import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
 import type { TableOperation } from "./TableCellEditor.ts";
-import type { Token } from "marked";
+import type { DocumentToken } from "../documentTokens.ts";
 
 type PlaceAnchor = { offsetTop: number } | null;
 
@@ -109,7 +109,7 @@ type OpenEditor = {
 type BlockEditSpelling = {
   peek: () => { isKnown: (word: string, ignored?: ReadonlySet<string>) => boolean } | null;
   load: () => Promise<unknown>;
-  lex: (text: string) => Token[];
+  lex: (text: string) => DocumentToken[];
   ignored: ReadonlySet<string>;
 };
 
@@ -532,7 +532,7 @@ export default class BlockEditController {
   declare createOverlay: (textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay;
   declare _currentBlockEditState: string;
   declare _editor: OpenEditor | null;
-  declare _lexers: ReturnType<RendererOrchestrator["textLexers"]> | null;
+  declare _lexers: (ReturnType<RendererOrchestrator["textLexers"]> & { leafTableOf: LeafTableReader }) | null;
   declare _press: {
     pointerId: number;
     x: number;
@@ -852,7 +852,8 @@ export default class BlockEditController {
     if (!range || range.selStart === range.selEnd) return false;
     // Why: In a huge block (isHugeBlock) any selection counts, so no lexing runs here and the format checks when pressed.
     if (this._isHugeBlock()) return true;
-    return MarkdownTextOps.canFormatRange(range.text, range.selStart, range.selEnd, this._textLexers().lexBlocks);
+    const { lexBlocks, leafTableOf } = this._textLexers();
+    return MarkdownTextOps.canFormatRange(range.text, range.selStart, range.selEnd, lexBlocks, leafTableOf);
   }
 
   /**
@@ -1006,9 +1007,9 @@ export default class BlockEditController {
   }
 
   /** @purity non-pure */
-  _formatContext(): { lexBlocks: Lexer; lexInline: Lexer; colors: string[] } {
-    const { lexBlocks, lexInline } = this._textLexers();
-    return { lexBlocks, lexInline, colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
+  _formatContext(): { lexBlocks: Lexer; lexInline: Lexer; leafTableOf: LeafTableReader; colors: string[] } {
+    const { lexBlocks, lexInline, leafTableOf } = this._textLexers();
+    return { lexBlocks, lexInline, leafTableOf, colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
   }
 
   /**
@@ -1020,7 +1021,7 @@ export default class BlockEditController {
     if (this._lexers) return this._lexers;
     const lexers = this.orchestrator.textLexers();
     // Spec: INV-69, INV-51.
-    // Why: The cache holds the last two texts, so the editor's text and a rewrite of it checked in the same frame (a link on an empty line) do not push each other out; the inline lexing works the same way, so the button states of one frame lex the inline range once; the tokens are only read.
+    // Why: The cache holds the last two texts, so the editor's text and a rewrite of it checked in the same frame (a link on an empty line) do not push each other out; the inline lexing works the same way, so the button states of one frame lex the inline range once and work the leaf table out once; the tokens and the tables are only read.
     /** @purity non-pure */
     const cached = <T>(lex: (src: string) => T): (src: string) => T => {
       let cache: Array<{ src: string; tokens: T }> = [];
@@ -1033,7 +1034,9 @@ export default class BlockEditController {
         return tokens;
       };
     };
-    this._lexers = { ...lexers, lexBlocks: cached(lexers.lexBlocks), lexInline: cached(lexers.lexInline) };
+    const lexBlocks = cached(lexers.lexBlocks);
+    const leafTableOf = cached((src: string) => MarkdownTextOps.leafTable(src, lexBlocks(src)));
+    this._lexers = { ...lexers, lexBlocks, lexInline: cached(lexers.lexInline), leafTableOf };
     return this._lexers;
   }
 
@@ -1738,7 +1741,7 @@ export default class BlockEditController {
     if (!closed) return null;
     if (closed.gap) return this._commitGap(closed as { text: string; gap: { afterBlockId: number | null } }, model, anchor ?? null);
     const kept = {
-      start: !model ? 0 : closed.blockId === null ? model.toBody().length : model.startOffsetOf(closed.blockId),
+      start: !model ? 0 : closed.blockId === null ? this.orchestrator.getBody().length : model.startOffsetOf(closed.blockId),
       text: closed.blockId === null ? "" : closed.original,
       anchor: anchor ?? null,
     };
@@ -1823,7 +1826,10 @@ export default class BlockEditController {
    */
   _attachOverlay(textarea: HTMLTextAreaElement, blockType: string | null) {
     /** @purity non-pure */
-    const lineEndMarks = (value: string) => MarkdownTextOps.hardBreakLines(value, this._textLexers().lexBlocks);
+    const lineEndMarks = (value: string) => {
+      const { lexBlocks, leafTableOf } = this._textLexers();
+      return MarkdownTextOps.hardBreakLines(value, lexBlocks, leafTableOf);
+    };
     const overlay = this.createOverlay(textarea, {
       maxChars: CONFIG.edit.invisibleMarkMaxChars,
       maxMarks: CONFIG.edit.invisibleMarkMaxMarks,

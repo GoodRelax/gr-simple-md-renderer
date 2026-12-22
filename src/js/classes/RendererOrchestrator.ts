@@ -135,6 +135,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare sourceFileRenderer: CodeDrawingPort;
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
+  declare _currentBody: string;
   declare _renderedModel: MarkdownBlockModel | null;
   declare _undoModels: MarkdownBlockModel[];
   declare _redoModels: MarkdownBlockModel[];
@@ -177,6 +178,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._currentViewState = UNRENDERED; // Spec: 11-i.
     // Spec: INV-47, INV-48.
     this._currentModel = null;
+    this._currentBody = ""; // Summary: The field shall hold the body of _currentModel, joined once and set wherever that is set (5.16.5).
     this._renderedModel = null;
     this._undoModels = []; // Summary: The field shall hold the undo record, the models before each unit, oldest first (INV-48).
     this._redoModels = []; // Summary: The field shall hold the redo record, the models an undo left, oldest first.
@@ -422,7 +424,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity semi-pure-mutable
    */
   getBody(): string {
-    return this._currentModel ? this._currentModel.toBody() : "";
+    return this._currentBody;
   }
 
   /**
@@ -611,6 +613,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
     this._generation++;
     this._currentModel = null;
+    this._currentBody = "";
     this._renderedModel = null;
     this._forgetHistory();
     this._pendingAnchor = null;
@@ -682,7 +685,8 @@ export default class RendererOrchestrator implements LibraryHost {
     this._pendingAnchor = null;
     this._forgetHistory();
     const previous = this._currentModel;
-    this._currentModel = this._newModel(this.state.markdownText);
+    this._currentBody = this.state.markdownText;
+    this._currentModel = this._newModel(this._currentBody);
     this._noticeWholeDocument(previous, this._currentModel);
     const generation = this._generation;
     return this._enqueue("full render", () => this._renderFull(generation));
@@ -792,7 +796,8 @@ export default class RendererOrchestrator implements LibraryHost {
     const id = newOffset === undefined ? idAtOffset : this._blockIdToHold(idAtOffset, change.model); // Why: The view can have moved since the caller chose the place (a slow regular expression), and a block that does not change needs no newOffset.
     const scroll = this._capture(this.markdownRenderer.getBlockElement(id));
     const newId = change.model.blockIdAfterChange(id, newOffset ?? offset);
-    this._heldPairs.set(this._recordUnit(model), [newId, id]);
+    this._recordUnit(model);
+    this._heldPairs.set(model, [newId, id]);
     return this._applyChange(change, scroll, newId);
   }
 
@@ -924,9 +929,8 @@ export default class RendererOrchestrator implements LibraryHost {
     const current = this._currentModel;
     if (!current || this._undoModels.length === 0) return Promise.resolve();
     const previous = this._undoModels.pop() as MarkdownBlockModel;
-    const left = current.withoutJoinedBody();
-    this._redoModels.push(left);
-    return this._restoreModel(previous, left);
+    this._redoModels.push(current);
+    return this._restoreModel(previous, current);
   }
 
   /**
@@ -937,9 +941,8 @@ export default class RendererOrchestrator implements LibraryHost {
     const current = this._currentModel;
     if (!current || this._redoModels.length === 0) return Promise.resolve();
     const next = this._redoModels.pop() as MarkdownBlockModel;
-    const left = current.withoutJoinedBody();
-    this._undoModels.push(left);
-    return this._restoreModel(next, left);
+    this._undoModels.push(current);
+    return this._restoreModel(next, current);
   }
 
   /**
@@ -1063,17 +1066,14 @@ export default class RendererOrchestrator implements LibraryHost {
   /**
    * Spec: INV-48.
    * Summary: The method shall record a new change of the model: the model before it goes on the undo record (the oldest beyond CONFIG.edit.undoMaxSteps goes) and the redo record is emptied.
-   * Why: A record keeps no joined body text (1 MB each for a 1 MB document); it shares the blocks with the models around it.
-   * @returns the record
+   * Why: A model holds no joined body text (1 MB each for a 1 MB document); it shares the blocks with the models around it.
    * @purity non-pure
    */
-  _recordUnit(before: MarkdownBlockModel): MarkdownBlockModel {
-    const record = before.withoutJoinedBody();
-    this._undoModels.push(record);
+  _recordUnit(before: MarkdownBlockModel) {
+    this._undoModels.push(before);
     const extra = this._undoModels.length - CONFIG.edit.undoMaxSteps;
     if (extra > 0) this._undoModels.splice(0, extra);
     this._redoModels = [];
-    return record;
   }
 
   /**
@@ -1156,8 +1156,9 @@ export default class RendererOrchestrator implements LibraryHost {
   _applyChange(change: BlockChange, scroll: CapturedAnchor | null, anchorBlockId: number | null, force = false): Promise<void> {
     const previous = this._currentModel;
     this._currentModel = change.model;
+    this._currentBody = change.model.toBody();
     this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
-    this.state.setMarkdownText(change.model.toBody());
+    this.state.setMarkdownText(this._currentBody);
     this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId } : null;
     this.scrollManager.letGoOfPlace();
     if (this._modelChangedListener) this._modelChangedListener.onModelChanged(change);

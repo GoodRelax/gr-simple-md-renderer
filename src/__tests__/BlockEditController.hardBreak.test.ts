@@ -299,6 +299,21 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     expect(s.bec._lexers).toBeNull();
   });
 
+  it("(d5b) an open editor works the leaf table of a text out once, however often the button states ask (INV-51, 5.16.5)", async () => {
+    s = await setupEdit(DOC);
+    const ta = open(byStart("Hello"));
+    typeText(ta, "Hello again, word");
+    ta.setSelectionRange(0, 5);
+    const map = vi.spyOn(MarkdownTextOps, "leafTable");
+    try {
+      for (let i = 0; i < 3; i++) expect(s.bec.canFormatSelection()).toBe(true);
+      s.bec.canRemoveLink();
+      expect(map.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      map.mockRestore();
+    }
+  });
+
   // Spec: INV-71 (6).
   it.each([
     ["paragraph", "Hello", `a\n$$${S}\nb${S}`, `a\n$$${S}\nb`],

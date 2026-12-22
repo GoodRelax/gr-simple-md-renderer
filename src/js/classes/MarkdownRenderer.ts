@@ -270,7 +270,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   renderBlocks(model: MarkdownBlockModel) {
     this._forgetBlocks();
-    this._bodyStartsWithBom = model.toBody?.().charCodeAt(0) === 0xfeff; // Why: A model made in a test may have no body, so toBody is called optionally.
+    this._bodyStartsWithBom = model.startsWithBom();
     const signature = assignLinksId(model.links);
     const elements = model
       .getBlocks()
@@ -297,7 +297,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     keepBlockId: number | null = null,
   ): HTMLElement[] {
     void renderedModel; // Why: renderedModel is unused, because the wrappers on screen are tracked by id.
-    this._bodyStartsWithBom = currentModel.toBody?.().charCodeAt(0) === 0xfeff;
+    this._bodyStartsWithBom = currentModel.startsWithBom();
     const signature = assignLinksId(currentModel.links);
     const replaced: HTMLElement[] = [];
     const order: HTMLElement[] = [];

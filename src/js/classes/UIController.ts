@@ -1201,7 +1201,7 @@ export default class UIController {
    * @purity non-pure
    */
   onModelChanged(change: { model: MarkdownBlockModel }) {
-    this.topEditor.followModel(change.model.toBody());
+    this.topEditor.followModel(this.orchestrator.getBody());
     this._refreshDirtyMark();
     this.documentSearch?.refresh();
     this.spellPanel?.refresh();
