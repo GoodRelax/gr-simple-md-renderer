@@ -141,19 +141,6 @@ async function readSize(address: string): Promise<Size | null> {
 }
 
 /**
- * Spec: 5.28 (10).
- * Summary: The function shall write markup with RUN_JOBS into the document of a window, and tell whether that ran the promise jobs of the window.
- * Why: Where the page and the frame share one queue, and where the browser stopped the parser, the job waits.
- * @purity non-pure
- */
-function runsJobs(win: FrameWindow, markup: string): boolean {
-  let isRun = false;
-  void win.Promise.resolve().then(/** @purity non-pure */ () => void (isRun = true));
-  win.document.write(markup);
-  return isRun;
-}
-
-/**
  * Spec: 5.28.
  * Summary: The class shall run mermaid in a hidden frame that loads nothing, and give each diagram as a cleaned fragment for the page.
  * Why: Mermaid measures its labels in a live document, so it gets one of its own, whose policy and setters let nothing load, and the page only gets what was cleaned.
@@ -236,7 +223,10 @@ export default class MermaidFrame implements DiagramDrawer {
     const selector = 'meta[http-equiv="Content-Security-Policy"]';
     const policy = FRAME_POLICY + (document.querySelector<HTMLMetaElement>(selector)?.content ?? "").replace(REPLACED_DIRECTIVES, "");
     doc.open();
-    const hasOwnJobs = runsJobs(win, `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"></head><body>${RUN_JOBS}</body></html>`);
+    let hasOwnJobs = false;
+    // Why: The other browsers run the jobs of the frame with those of the page, so there this one waits.
+    void win.Promise.resolve().then(/** @purity non-pure */ () => void (hasOwnJobs = true));
+    doc.write(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"></head><body>${RUN_JOBS}</body></html>`);
     // Why: A document that still takes markup keeps the load event of the page waiting, so before that event it is closed.
     this._jobs = !hasOwnJobs ? "shared" : document.readyState === "complete" ? "own" : "late";
     if (this._jobs !== "own") doc.close();
@@ -393,13 +383,17 @@ export default class MermaidFrame implements DiagramDrawer {
    * Summary: The method shall tell whether a new frame can run its promise jobs, which this one cannot.
    * Why: When the reader stops the loading of the page (Esc), WebKit stops the parser of the frame too; its document then says "loading" for good and takes no markup.
    * Why: Markup written into a document that was closed takes the place of all that is in it.
+   * Why: The markup itself is looked for, not a promise job: WebKit queues the job of a function that ran about 100 times with the page's.
    * @purity non-pure
    */
   _isOutOfUse(): boolean {
     if (this._jobs === "late") return document.readyState === "complete";
     if (this._jobs !== "own") return false;
-    const win = this._element?.contentWindow as FrameWindow;
-    return win.document.readyState !== "loading" || !runsJobs(win, RUN_JOBS);
+    const doc = this._element?.contentDocument as Document;
+    if (doc.readyState !== "loading") return true;
+    doc.body.replaceChildren();
+    doc.write(RUN_JOBS);
+    return doc.body.childElementCount === 0;
   }
 
   /** @purity non-pure */
