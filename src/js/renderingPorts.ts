@@ -52,6 +52,7 @@ export interface MarkdownDrawingPort {
   hasPendingHighlight(): boolean;
   highlightPending(): void;
   takeMissingLibraries(): string[];
+  useLibrary(name: string, library: OpaqueLibrary | null): void;
   resetExternalImageConsent(): void;
   setImageReloadMark(mark: string | null): void;
 }
@@ -70,6 +71,7 @@ export interface MermaidDrawingPort {
   hasLoadingBoxes(): boolean;
   showLoadFailed(): void;
   takeMissingLibraries(): string[];
+  useLibrary(name: string, library: OpaqueLibrary | null): void;
 }
 
 /**
@@ -82,6 +84,7 @@ export interface PlantUmlDrawingPort {
   heldForRender(): KeptForRender;
   runWaiting(): Promise<boolean>;
   turnHeldToRender(): void;
+  useLibrary(name: string, library: OpaqueLibrary | null): void;
 }
 
 export interface CodeViewMeta {
@@ -102,6 +105,7 @@ export interface CodeDrawingPort {
   stopColoring(): void;
   isWaitingForHljs(): boolean;
   takeMissingLibraries(): string[];
+  useLibrary(name: string, library: OpaqueLibrary | null): void;
   destroy(): void;
 }
 

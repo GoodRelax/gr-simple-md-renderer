@@ -8399,7 +8399,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 
 試験 AT-LAY (`src/__tests__/layerRule.test.ts`) が、3.2 の要素の一覧とモジュールの一覧から層を読み、`src/js` の全部のファイルを調べる。
 
-- 層の順は、内側から Entity・Use Case・Adapter・Framework である。ファイルは、同じ層か内側の層のファイルだけを import する。型だけの import も数える。
+- 層の順は、内側から Entity・Use Case・Adapter・Framework である。ファイルは、同じ層か内側の層のファイルだけを import する。型だけの import も数える。層の無いファイル (例: CSS) への import と、行き先を文字列で書かない `import(...)` も、違反に数える。
 - 一覧に無いファイルがあると、試験は落ちる。ファイルを足す人は、一覧に行と層を書く。
 - Entity と Use Case は、外のパッケージを import せず、ページ・要素・ノード・範囲・事象の名前を書かない。
 - `main.ts` は層の外に立つ。どのファイルも `main.ts` を import しない。

@@ -14,7 +14,7 @@ import { countHiddenRuns } from "../hiddenChars.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
-import type { CodeViewMeta } from "../renderingPorts.ts";
+import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
@@ -28,7 +28,6 @@ import type DocumentLifecycle from "./DocumentLifecycle.ts";
 import type { DiskTarget, SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { TableOperation } from "./TableCellEditor.ts";
-import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 
@@ -63,7 +62,7 @@ export interface UIElements {
 interface SpellingService {
   ignored: ReadonlySet<string>;
   ignore: (key: string) => void;
-  lex: (text: string) => ReturnType<MarkdownRenderer["lexFull"]>;
+  lex: (text: string) => ReturnType<MarkdownLexers["lexFull"]>;
   peek: () => SpellDictionary | null;
   load: () => Promise<SpellDictionary>;
 }

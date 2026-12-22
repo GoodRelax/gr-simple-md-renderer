@@ -224,7 +224,7 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   handToRenderers(name: string, library: OpaqueLibrary | null) {
     for (const renderer of [this.markdownRenderer, this.mermaidRenderer, this.plantumlRenderer, this.sourceFileRenderer]) {
-      (renderer as { useLibrary?: (name: string, library: OpaqueLibrary | null) => void }).useLibrary?.(name, library);
+      renderer.useLibrary(name, library);
     }
   }
 

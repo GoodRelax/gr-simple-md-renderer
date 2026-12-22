@@ -33,7 +33,7 @@ const OPEN: { file: string; imports: string; endsWith: string }[] = [
 
 // Why: File and FileSystemFileHandle are not in the pattern, because the save use cases hand a file on and touch no page with it.
 const PAGE_NAMES =
-  /^(?:document|window|navigator|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
+  /^(?:globalThis|self|document|window|navigator|alert|confirm|prompt|matchMedia|getComputedStyle|getSelection|(?:request|cancel)(?:AnimationFrame|IdleCallback)|scroll(?:To|By)|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
 
 /** Summary: The function shall read the layer of each file from the lists of the spec (3.2), by its path under src/js; a name that ends with "/" stands for a folder. */
 function readLayers(): Map<string, number> {
@@ -52,6 +52,9 @@ const FILES = listFiles(jsDir, /\.ts$/).map(pathOf).filter((path) => path !== CO
 const layers = readLayers();
 const layerOf = (path: string): number | undefined => layers.get(path) ?? layers.get(`${path.split("/")[0]}/`);
 
+// Why: Nobody can tell where such an import leads, so it counts as an import of the outermost.
+const COMPUTED = "import(...) of something else than a plain string";
+
 type Read = { imports: string[]; names: Set<string> };
 
 /** Summary: The function shall return what a source imports, types included, and the names it uses as variables and types. */
@@ -62,7 +65,7 @@ function read(source: string): Read {
     const target = from ?? argument;
     if (/^(?:Import|Export|TSImport)/.test(node.type) && isAstNode(target)) {
       const value = (target as { value?: unknown; literal?: { value?: unknown } }).value ?? (target as { literal?: { value?: unknown } }).literal?.value;
-      if (typeof value === "string") found.imports.push(value);
+      found.imports.push(typeof value === "string" ? value : COMPUTED);
     }
     const isPart = (parentKey === "property" || parentKey === "key") && !(parent as { computed?: boolean } | null)?.computed;
     if (node.type === "Identifier" && !isPart) found.names.add((node as { name: string }).name);
@@ -79,7 +82,24 @@ function importedPath(file: string, specifier: string): string | null {
   return specifier.startsWith(".") ? pathOf(resolve(jsDir, dirname(file), specifier)) : null;
 }
 
-const readFile = (path: string) => read(readFileSync(resolve(jsDir, path), "utf8"));
+const sourceOf = (path: string) => readFileSync(resolve(jsDir, path), "utf8");
+const isInner = (file: string) => (layerOf(file) as number) <= USE_CASE;
+
+/** Summary: The function shall return the imports of a file that lead further out, to a file without a layer, or nobody knows where. */
+function outwardImports(file: string, source: string): string[] {
+  const isOutward = (specifier: string) => {
+    if (specifier === COMPUTED) return true;
+    const path = importedPath(file, specifier);
+    return path !== null && (layerOf(path) ?? LAYERS.length) > (layerOf(file) as number);
+  };
+  return read(source).imports.filter(isOutward).map((specifier) => `${file} -> ${importedPath(file, specifier) ?? specifier}`);
+}
+
+/** Summary: The function shall return the packages that a file imports. */
+const packagesOf = (file: string, source: string) =>
+  [...new Set(read(source).imports)].filter((specifier) => specifier !== COMPUTED && importedPath(file, specifier) === null).map((specifier) => `${file} -> ${specifier}`);
+
+const pageNamesOf = (source: string) => [...read(source).names].filter((name) => PAGE_NAMES.test(name));
 
 describe("AT-LAY the dependency rule (5.16.7)", () => {
   it("AT-LAY-01 the reader finds imports of values, of types and at run time, and tells a name from a part of another", () => {
@@ -100,29 +120,39 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect([...layers.keys()].filter((name) => !FILES.some((path) => path === name || (name.endsWith("/") && path.startsWith(name))))).toEqual([]);
   });
 
-  it("AT-LAY-03 no file imports a file of a layer further out, types included", () => {
-    const outward = FILES.flatMap((file) =>
-      readFile(file).imports
-        .map((specifier) => importedPath(file, specifier))
-        .filter((path): path is string => path !== null)
-        .filter((path) => path === COMPOSER || (layerOf(path) as number) > (layerOf(file) as number))
-        .map((path) => `${file} -> ${path}`),
-    );
-    expect(outward).toEqual([]);
+  it("AT-LAY-03 no file imports a file of a layer further out or of none, types included", () => {
+    expect(FILES.flatMap((file) => outwardImports(file, sourceOf(file)))).toEqual([]);
   });
 
   it("AT-LAY-04 the inner layers import no package, but for the open list", () => {
-    const found = FILES.filter((file) => (layerOf(file) as number) <= USE_CASE).flatMap((file) =>
-      [...new Set(readFile(file).imports)].filter((specifier) => importedPath(file, specifier) === null).map((specifier) => `${file} -> ${specifier}`),
-    );
+    const found = FILES.filter(isInner).flatMap((file) => packagesOf(file, sourceOf(file)));
     expect(found.sort()).toEqual(OPEN.map(({ file, imports }) => `${file} -> ${imports}`).sort());
     for (const { file, endsWith } of OPEN) expect(endsWith, file).toMatch(/^C[3-8][a-i]?$/);
   });
 
   it("AT-LAY-05 the inner layers name no page, element, node, range or event", () => {
-    const found = FILES.filter((file) => (layerOf(file) as number) <= USE_CASE).flatMap((file) =>
-      [...readFile(file).names].filter((name) => PAGE_NAMES.test(name)).map((name) => `${file}: ${name}`),
-    );
-    expect(found).toEqual([]);
+    expect(FILES.filter(isInner).flatMap((file) => pageNamesOf(sourceOf(file)).map((name) => `${file}: ${name}`))).toEqual([]);
+  });
+
+  it.each([
+    ["a layer further out", 'import type A from "./MarkdownFileAccess.ts";', "classes/MarkdownFileAccess.ts"],
+    ["the composer", 'import "../main.ts";', "main.ts"],
+    ["a style sheet", 'import "../../css/style.css";', "../css/style.css"],
+    ["the text of a file", 'import a from "../textSearch.ts?raw";', "textSearch.ts?raw"],
+    ["a computed name", "const load = (name: string) => import(name);", COMPUTED],
+    ["a template", "const load = () => import(`../utils.ts`);", COMPUTED],
+  ])("AT-LAY-06 a planted import of %s is found", (_name, source, to) => {
+    expect(outwardImports("classes/SaveDocument.ts", source)).toEqual([`classes/SaveDocument.ts -> ${to}`]);
+  });
+
+  it.each([
+    ["globalThis.document.title", "globalThis"],
+    ["getComputedStyle(a)", "getComputedStyle"],
+    ["requestAnimationFrame(a)", "requestAnimationFrame"],
+    ["alert(a)", "alert"],
+    ["document.body", "document"],
+    ["(a as HTMLElement)", "HTMLElement"],
+  ])("AT-LAY-07 a planted %s is found", (source, name) => {
+    expect(pageNamesOf(`${source};`)).toEqual([name]);
   });
 });

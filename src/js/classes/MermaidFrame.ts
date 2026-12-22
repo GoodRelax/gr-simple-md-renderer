@@ -223,7 +223,7 @@ export default class MermaidFrame implements DiagramDrawer {
     for (const style of document.querySelectorAll("head style")) doc.head.append(doc.importNode(style, true));
     /** @purity non-pure */
     const provide = (_name: string, library: Library) => void (this._mermaid = library as MermaidApi);
-    win.__grsmdBoot = { shared: this._shared, provide } as unknown as FrameWindow["__grsmdBoot"];
+    Object.assign(win, { __grsmdBoot: { shared: this._shared, provide } });
     const script = doc.createElement("script");
     script.textContent = this._code;
     doc.head.append(script);
