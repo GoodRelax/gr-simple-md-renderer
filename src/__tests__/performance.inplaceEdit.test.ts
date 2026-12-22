@@ -19,7 +19,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import BlockDiff from "../js/classes/BlockDiff.ts";
 import { CONFIG } from "../js/config.ts";
 import { loadSampleLf, makeLexer, makeOneMegabyteDoc, makeDocWithDuplicateDefs, makeOneMegabyteTextDoc } from "./helpers/samples.ts";
-import { setupEdit } from "./helpers/editStack.ts";
+import { setupEdit, drawn } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
@@ -337,7 +337,8 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
       ta.value = ta.value.replace(/\w+/, `Changed${i}`);
       ta.setSelectionRange(2, 2);
       const t0 = performance.now();
-      await s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
+      s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
+      await drawn(s);
       times.push(performance.now() - t0);
       expect(s.bec.isEditingCell()).toBe(true);
       s.bec.dispatch("escapePressed");

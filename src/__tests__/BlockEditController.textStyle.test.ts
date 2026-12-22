@@ -6,7 +6,7 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
-import { setupEdit } from "./helpers/editStack.ts";
+import { setupEdit, drawn } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -123,7 +123,8 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
   it("AT-BEC-TS-13 the first block of an empty document: the body text (ESF-7)", async () => {
     s = await setupEdit(null, { editMode: false });
     fakeComputedStyles();
-    await s.bec.dispatch("emptyDocumentStarted");
+    s.bec.dispatch("emptyDocumentStarted");
+    await drawn(s);
     const ta = s.editor();
     expect(ta.value).toBe("");
     expect(ta.style.fontFamily).toBe("BodySans");

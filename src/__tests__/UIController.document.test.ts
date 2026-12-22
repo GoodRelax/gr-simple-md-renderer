@@ -480,7 +480,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     editBlock("Hello", "Committed by render.");
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
     const rendering = app.ui.handleRender("dark");
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(app.orchestrator.getBody()).toContain("Committed by render.");
     await rendering;
     expect(confirmSpy).not.toHaveBeenCalled();
@@ -555,13 +555,13 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     vi.mocked(waitForDOMStability).mockReturnValueOnce(gate.promise);
     const rendering = app.ui.handleRender("light");
     expect(app.ui._isDocumentDirty()).toBe(true); // body now differs from the baseline
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     typeInEditor(app.elements.editor.value + "B\n");
-    expect(app.ui._editorChangedSinceRender).toBe(true);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
     expect(isDirtyTitle()).toBe(true);
     gate.resolve(true);
     await rendering;
-    expect(app.ui._editorChangedSinceRender).toBe(true);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
   });
 
   it("AT-UI-46a markdown view: a body that starts with a markdown example and ends with a code block keeps its fences; an initial paste of it is split", async () => {
@@ -645,7 +645,7 @@ describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
     await act();
     await settle();
     expect(confirmSpy).toHaveBeenCalledTimes(1);
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(isDirtyTitle()).toBe(false);
     expect(beforeUnloadPrevented()).toBe(false);
     if (opensBlock) {
@@ -662,9 +662,9 @@ describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
     ["an empty document", async () => app.ui._startEmptyDocument()],
   ])("%s (entry point): the mark is down", async (_name, act) => {
     app = await setupApp();
-    app.ui._editorChangedSinceRender = true;
+    app.ui.topEditor._isChangedSinceRender = true;
     await act();
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(isDirtyTitle()).toBe(false);
   });
 });

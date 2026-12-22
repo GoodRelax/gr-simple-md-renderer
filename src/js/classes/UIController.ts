@@ -2,6 +2,7 @@ import { CONFIG, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
 import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
+import TopEditor from "./TopEditor.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import { dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
@@ -82,11 +83,6 @@ interface UIServices {
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
 }
 
-/** @purity pure */
-function isHistoryInput(e: InputEvent): boolean {
-  return e.inputType === "historyUndo" || e.inputType === "historyRedo";
-}
-
 /**
  * Spec: INV-58.
  * @purity pure
@@ -113,7 +109,7 @@ export function renderRouteFor(isCodeView: boolean, isPreRender: boolean): "them
 }
 
 // Spec: 5.11, INV-52.
-// Why: These one-key shortcuts wait until an inserted block's cell or source has opened (owner ruling D5).
+// Why: These one-key shortcuts wait while a block is about to open: an inserted one, or the first one of an empty document (owner ruling D5).
 const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"]);
 
 /**
@@ -133,7 +129,6 @@ export default class UIController {
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
   declare _clipboard: () => Clipboard | null | undefined;
-  declare _editorChangedSinceRender: boolean;
   declare _paletteStatesPending: boolean;
   declare _buttonStatesDeferred: boolean;
   declare _isReadingClipboard: boolean;
@@ -142,9 +137,8 @@ export default class UIController {
   declare _copyEvent: ClipboardEvent | null;
   declare _baseTitle: string;
   declare _lastPressPointerType: string | null;
-  declare _isEditorHistoryStale: boolean;
-  declare _isEditorTextStale: boolean;
   declare _spelling: SpellingService | null;
+  declare topEditor: TopEditor;
   declare palette: EditPalette;
   declare blockEdit: BlockEditController;
   declare documentSearch: DocumentSearch | null;
@@ -190,7 +184,6 @@ export default class UIController {
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
     this._clipboard = "clipboard" in services ? () => services.clipboard : () => navigator.clipboard;
-    this._editorChangedSinceRender = false; // Spec: INV-45.
     this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
     this._buttonStatesDeferred = false; // Summary: The field shall be true when the button states are asked for inside an 11-c crossing (K-1).
     this._isReadingClipboard = false; // Summary: The field shall be true while Paste link waits for the clipboard (INV-69).
@@ -199,9 +192,8 @@ export default class UIController {
     this._copyEvent = null; // Summary: The field shall hold a copy event the browser started while blocks are selected (INV-74).
     this._baseTitle = document.title;
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
-    this._isEditorHistoryStale = false; // Summary: The field shall be true when #editor's undo history is stale after a system write (5.7 (6)).
-    this._isEditorTextStale = false; // Summary: The field shall be true when #editor is not yet given the body after a large commit (INV-47).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
+    this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
     this.documentSearch = services.createSearch ? services.createSearch(this._searchHost()) : null;
@@ -231,7 +223,8 @@ export default class UIController {
     this.setupKeyboard();
     this.setupBlockRangeCopy();
     this.setupTouchPasteAssist();
-    this.setupEditorSync();
+    this.topEditor.listen();
+    this.setupSelectionStates();
     this.setupDoubleClickGestures();
     this.setupDocumentLinks();
     this.setupUnloadGuard();
@@ -592,8 +585,8 @@ export default class UIController {
       applyTheme(theme);
       this.state.setTheme(theme);
     } else if (route === "editorIntoDocument") {
-      if (!this._confirmEditorIntoDocument()) return;
-      await this._renderEditorIntoDocument(theme);
+      if (!this.topEditor.confirmIntoDocument()) return;
+      await this.topEditor.renderIntoDocument(theme);
     } else {
       await this._startPastedDocument(this.elements.editor.value, theme);
     }
@@ -705,10 +698,10 @@ export default class UIController {
   _resetToInitial() {
     this.blockEdit.dispatch("documentCleared");
     this.documents.close();
-    this._editorChangedSinceRender = false;
+    this.topEditor.markRendered();
     this.scrollEngine.destroy();
     this.orchestrator.clear();
-    this._setEditorText("");
+    this.topEditor.setText("");
     applySystemTheme();
     this._showAffordance();
     this.setViewMode("unrendered");
@@ -795,8 +788,8 @@ export default class UIController {
     }
     this.blockEdit.dispatch("viewSwitchedToCode");
     this.documents.close();
-    this._editorChangedSinceRender = false;
-    this._setEditorText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
+    this.topEditor.markRendered();
+    this.topEditor.setText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
     let rendering;
     if (codeDocument) {
       (this.codeEdit as CodeEditController).opened(codeDocument, fileHandle, fullPath);
@@ -883,8 +876,8 @@ export default class UIController {
       if (this._handleCodeFoldKey(e)) return; // Summary: The fold key shall run before the modifier guard (INV-92).
       if (e.ctrlKey || e.metaKey || e.altKey) return; // Spec: INV-14.
       // Spec: INV-52.
-      // Why: Until the inserted block's cell or source opens, a typed letter is not a shortcut (owner ruling D5).
-      if (this.blockEdit.isInsertPending() && ONE_KEY_SHORTCUTS.has(e.key)) return;
+      // Why: Until the block that is about to open has opened, a typed letter is not a shortcut (owner ruling D5).
+      if (this.blockEdit.isBlockAboutToOpen() && ONE_KEY_SHORTCUTS.has(e.key)) return;
 
       switch (e.key) {
         case "ArrowUp":
@@ -1178,7 +1171,7 @@ export default class UIController {
     }
     if (this.orchestrator.isPreRenderState()) {
       if (this.elements.editor.value.trim() === "") {
-        await this._startEmptyDocument();
+        this._startEmptyDocument();
         return;
       }
       await this.handleRender(systemTheme());
@@ -1195,14 +1188,7 @@ export default class UIController {
    * @purity non-pure
    */
   onModelChanged(change: { model: MarkdownBlockModel }) {
-    const body = change.model.toBody();
-    if (body.length > CONFIG.edit.editorSyncMaxChars) {
-      // Why: #editor is written before the user can use it (_syncEditorText), and the system reads the model meanwhile (_editorText).
-      this._isEditorTextStale = true;
-    } else {
-      this._setEditorText(body);
-    }
-    this._editorChangedSinceRender = false;
+    this.topEditor.followModel(change.model.toBody());
     this._refreshDirtyMark();
     this.documentSearch?.refresh();
     this.spellPanel?.refresh();
@@ -1226,39 +1212,12 @@ export default class UIController {
   }
 
   /**
-   * Spec: 5.7 (2), 5.7 (5), 5.7 (6), INV-45.
-   * Summary: The method shall mark unrendered changes on #editor input, and commit an open block editor when a focus moves into #editor (editorFocused).
-   * Why: The browser's Undo / Redo can act on #editor while the focus is elsewhere (Chromium sends historyUndo to the last edited textarea), so the block editor's undo history is kept away from #editor, and only an Undo / Redo typed in #editor itself may change it, and only after the user's own input since the last system write.
+   * Spec: 5.15.5, INV-51.
+   * Summary: Bold / Italic shall follow the editor's selection, once per frame.
+   * Why: The listener uses capture, so it also sees the event when it is fired at the textarea.
    * @purity non-pure
    */
-  setupEditorSync() {
-    /** @purity non-pure */
-    this.elements.editor.addEventListener("beforeinput", (e) => {
-      if (this._isEditorTextStale) {
-        // Why: Input without focus or drag (defensive) would land in old text.
-        e.preventDefault();
-        this._syncEditorText();
-        return;
-      }
-      if (!isHistoryInput(e)) return;
-      if (document.activeElement !== this.elements.editor || this._isEditorHistoryStale) e.preventDefault();
-    });
-    /** @purity non-pure */
-    this.elements.editor.addEventListener("dragenter", () => this._syncEditorText());
-    /** @purity non-pure */
-    this.elements.editor.addEventListener("input", (e) => {
-      if (!isHistoryInput(e)) this._isEditorHistoryStale = false;
-      this._editorChangedSinceRender = true;
-      this._refreshDirtyMark();
-    });
-    /** @purity non-pure */
-    this.elements.editor.addEventListener("focusin", () => {
-      if (this.blockEdit.isEditing()) this.blockEdit.dispatch("editorFocused");
-      this._syncEditorText(); // Spec: INV-47.
-    });
-    // Spec: 5.15.5, INV-51.
-    // Summary: Bold / Italic shall follow the editor's selection, once per frame.
-    // Why: The listener uses capture, so it also sees the event when it is fired at the textarea.
+  setupSelectionStates() {
     /** @purity non-pure */
     document.addEventListener(
       "selectionchange",
@@ -1342,16 +1301,15 @@ export default class UIController {
    * Spec: INV-31.
    * @purity non-pure
    */
-  _startEmptyDocument(): Promise<void> {
-    if (this._rejectWhileSaving()) return Promise.resolve();
+  _startEmptyDocument() {
+    if (this._rejectWhileSaving()) return;
     this.documents.startPasted("");
-    this._setEditorText("");
-    this._editorChangedSinceRender = false;
+    this.topEditor.setText("");
+    this.topEditor.markRendered();
     this.setViewMode("markdown");
     this.showKeyHint("markdown");
-    const opening = this.blockEdit.dispatch("emptyDocumentStarted");
+    this.blockEdit.dispatch("emptyDocumentStarted");
     this._refreshDirtyMark();
-    return opening ?? Promise.resolve();
   }
 
   /**
@@ -1392,88 +1350,6 @@ export default class UIController {
   }
 
   /**
-   * Spec: 5.14.11.
-   * Why: Ruling T33: only line endings are normalized and the wrapper is not split again, and the session and its baseline stay.
-   * @purity non-pure
-   */
-  async _renderEditorIntoDocument(theme: 'light' | 'dark') {
-    this.blockEdit.dispatch("fullRenderRequested");
-    const rendering = this._takeEditorIntoModel(theme);
-    this.setViewMode("markdown");
-    this.showKeyHint("markdown");
-    await rendering;
-  }
-
-  /**
-   * Why: Ruling T33: only line endings are normalized, and the mark drops here (T32).
-   * @returns the queued render
-   * @purity non-pure
-   */
-  _takeEditorIntoModel(theme: 'light' | 'dark'): Promise<void> {
-    this.state.setMarkdownText(normalizeLineEndings(this._editorText()));
-    this._editorChangedSinceRender = false;
-    const rendering = this.orchestrator.reRender(theme);
-    this._refreshDirtyMark();
-    return rendering;
-  }
-
-  /**
-   * Spec: INV-45.
-   * @purity non-pure
-   */
-  _renderFromEditorFirst() {
-    if (!this._confirmEditorIntoDocument()) return;
-    this._renderEditorIntoDocument(this.state.currentTheme);
-    this._toast(CONFIG.messages.edit.editorRenderedFirst);
-  }
-
-  /**
-   * Spec: 5.7 (6).
-   * Why: A system write leaves the browser's undo history of #editor not matching its text, so #editor's own Undo / Redo waits until the user types in #editor again.
-   * @purity non-pure
-   */
-  _setEditorText(text: string) {
-    this.elements.editor.value = text;
-    this._isEditorHistoryStale = true;
-    this._isEditorTextStale = false;
-  }
-
-  /**
-   * Spec: INV-47.
-   * Summary: The method shall return the body while a large commit has not been written into #editor yet, and otherwise what #editor shows.
-   * @purity semi-pure-mutable
-   */
-  _editorText(): string {
-    return this._isEditorTextStale ? this.orchestrator.getBody() : this.elements.editor.value;
-  }
-
-  /**
-   * Spec: INV-47.
-   * @purity non-pure
-   */
-  _syncEditorText() {
-    if (this._isEditorTextStale) this._setEditorText(this.orchestrator.getBody());
-  }
-
-  /**
-   * Spec: INV-56.
-   * Why: An empty #editor (whitespace only) taken into a document that is not empty would empty the document, so it asks first, before anything changes.
-   * Summary: On Cancel, the method shall put the document back into #editor (a value assignment: no input event, so the mark stays down), recompute the unsaved mark, and leave the model, an open block editor and the save state as they were.
-   * @returns true to go on
-   * @purity non-pure
-   */
-  _confirmEditorIntoDocument(): boolean {
-    const isEditorBlank = this._editorText().trim() === "";
-    const isDocumentBlank = this.orchestrator.getBody().trim() === "";
-    if (!isEditorBlank || isDocumentBlank) return true;
-    if (window.confirm(CONFIG.messages.edit.emptyEditorConfirm)) return true;
-    this._setEditorText(this.orchestrator.getBody());
-    this._editorChangedSinceRender = false;
-    this._refreshDirtyMark();
-    return false;
-  }
-
-  /**
    * Spec: INV-21, INV-47, INV-110 (1).
    * Summary: The method shall run everything up to the render synchronously.
    * @param options - isReload: [Reload] read the text again
@@ -1481,8 +1357,8 @@ export default class UIController {
    */
   async _showSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
     const body = (this.documents.session as NonNullable<DocumentLifecycle["session"]>).getBodyText();
-    this._setEditorText(body);
-    this._editorChangedSinceRender = false;
+    this.topEditor.setText(body);
+    this.topEditor.markRendered();
     const rendering = this.orchestrator.loadMarkdown(body, theme, { isReload });
     this._refreshDirtyMark();
     this.setViewMode("markdown");
@@ -1538,7 +1414,7 @@ export default class UIController {
     return (
       this.documents.isBodyChanged(this.orchestrator.getBody()) ||
       this.blockEdit.hasUncommittedChange() ||
-      this._editorChangedSinceRender
+      this.topEditor.isChangedSinceRender()
     );
   }
 
@@ -1691,9 +1567,9 @@ export default class UIController {
     return {
       /** @purity non-pure */
       beforeReplace: () => {
-        if (this._editorChangedSinceRender && !this._confirmEditorIntoDocument()) return false;
+        if (this.topEditor.isChangedSinceRender() && !this.topEditor.confirmIntoDocument()) return false;
         this.blockEdit.dispatch("searchReplaceRequested");
-        if (this._editorChangedSinceRender) this._takeEditorIntoModel(this.state.currentTheme);
+        if (this.topEditor.isChangedSinceRender()) this.topEditor.takeIntoModel(this.state.currentTheme);
         return true;
       },
       toast: (message: string) => this._toast(message),
@@ -1709,6 +1585,23 @@ export default class UIController {
       beforeReplace: () => this._searchHost().beforeReplace(),
       spelling: this._spelling as SpellingService,
       onIgnoredChanged: () => this.blockEdit.refreshSpelling?.(),
+    };
+  }
+
+  /**
+   * @purity non-pure
+   */
+  _topEditorHost() {
+    return {
+      isBlockEditing: () => this.blockEdit.isEditing(),
+      dispatchBlockEdit: (event: "editorFocused" | "fullRenderRequested") => this.blockEdit.dispatch(event), // Spec: 11-c.
+      refreshDirtyMark: () => this._refreshDirtyMark(),
+      /** @purity non-pure */
+      showMarkdownView: () => {
+        this.setViewMode("markdown");
+        this.showKeyHint("markdown");
+      },
+      toast: (message: string) => this._toast(message),
     };
   }
 
@@ -1731,9 +1624,9 @@ export default class UIController {
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.contains(node as Node | null) || isInActionToast(node as Node | null),
-      isEditorChangedSinceRender: () => this._editorChangedSinceRender,
+      isEditorChangedSinceRender: () => this.topEditor.isChangedSinceRender(),
       spelling: this._spelling, // Spec: INV-114.
-      renderFromEditor: () => this._renderFromEditorFirst(),
+      renderFromEditor: () => this.topEditor.renderFirst(),
       // Spec: INV-51.
       // Summary: While typing, the host shall update the button states once per frame.
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),
@@ -1817,10 +1710,10 @@ export default class UIController {
         this.documentSearch?.open();
         break;
       case "insertTable":
-        void this._insertBlock(CONFIG.edit.tableTemplate, "cell");
+        this._insertBlock(CONFIG.edit.tableTemplate, "cell");
         break;
       case "insertMermaid":
-        void this._insertBlock((CONFIG.edit.mermaidSamples as Record<string, string>)[arg as string], "source");
+        this._insertBlock((CONFIG.edit.mermaidSamples as Record<string, string>)[arg as string], "source");
         break;
       case "insertInlineMath":
         // Spec: INV-52.
@@ -1829,7 +1722,7 @@ export default class UIController {
         else this._toast(CONFIG.messages.edit.mathNotInsertable);
         break;
       case "insertMathBox":
-        void this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none");
+        this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none");
         break;
       default:
         break;
@@ -1934,18 +1827,16 @@ export default class UIController {
   /**
    * Spec: INV-52, 11-c.
    * Summary: opens shall tell what is opened after the render, which is a table's first cell ("cell"), the Mermaid block's source ("source") or nothing ("none", the math boxes).
-   * @returns settles when the opening after the render is done
    * @purity non-pure
    */
-  _insertBlock(blockText: string, opens: "cell" | "source" | "none"): Promise<void> {
-    if (this.blockEdit.isEditingCell()) return Promise.resolve(); // Why: No insert while a cell is open (W7).
-    if (!this.blockEdit.isEditing() && this._editorChangedSinceRender) {
-      this._renderFromEditorFirst();
-      return Promise.resolve();
+  _insertBlock(blockText: string, opens: "cell" | "source" | "none") {
+    if (this.blockEdit.isEditingCell()) return; // Why: No insert while a cell is open (W7).
+    if (!this.blockEdit.isEditing() && this.topEditor.isChangedSinceRender()) {
+      this.topEditor.renderFirst();
+      return;
     }
-    const opening = this.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: blockText, opens });
+    this.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: blockText, opens });
     this._refreshDirtyMark();
-    return opening ?? Promise.resolve();
   }
 
   // Section: Save (11-e, 5.14.7)
@@ -2102,11 +1993,11 @@ export default class UIController {
     return {
       // Spec: INV-56.
       // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
-      confirmStart: () => !this._editorChangedSinceRender || this._confirmEditorIntoDocument(),
+      confirmStart: () => !this.topEditor.isChangedSinceRender() || this.topEditor.confirmIntoDocument(),
       /** @purity non-pure */
       commitEdits: (event: "saveRequested" | "saveAsRequested") => {
         this.blockEdit.dispatch(event);
-        if (this._editorChangedSinceRender) this._takeEditorIntoModel(this.state.currentTheme);
+        if (this.topEditor.isChangedSinceRender()) this.topEditor.takeIntoModel(this.state.currentTheme);
       },
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,

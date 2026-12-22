@@ -100,7 +100,7 @@ export function fakeEditServices() {
     isEditingCell: vi.fn(() => false),
     cellState: vi.fn(() => null),
     getLastOpenedBlockId: vi.fn(() => null),
-    isInsertPending: vi.fn(() => false),
+    isBlockAboutToOpen: vi.fn(() => false),
   };
   const fileAccess = { readFile: vi.fn(), noteFile: vi.fn() };
   return {

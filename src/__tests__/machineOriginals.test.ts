@@ -23,7 +23,7 @@ import {
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf, expandHelp, readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { specTableLines, parseTransitionTable, contentOf, diagramInitials } from "./helpers/transitionTableText.ts";
 import { diagramTransitions } from "./helpers/specDiagram.ts";
-import { blockEditStateMachine } from "../js/classes/BlockEditController.ts";
+import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
 import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
@@ -39,7 +39,7 @@ const readText = (path: string) => readFileSync(resolve(root, path), "utf8").rep
 const machines = (): StateMachine[] => readOriginal(root, "states").doc.stateMachines;
 const machine = (name: string) => machines().find((m) => m.name === name) as StateMachine;
 
-// Why: The code keeps eight of the nine tables as data; 11-i has none (spec 11-i, known limitation).
+// Why: The code keeps nine of the ten tables as data; 11-i has none (spec 11-i, known limitation).
 const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>> = {
   blockEditStateMachine,
   paletteGestureStateMachine,
@@ -49,6 +49,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   pageStartupStateMachine,
   codeEditModeStateMachine,
   backgroundTaskStateMachine,
+  renderWaitStateMachine,
 };
 const TABLE_ONLY_IN_SPEC = ["viewStateMachine"];
 
