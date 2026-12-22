@@ -2,7 +2,7 @@
 // Why: Code that other tools already bundled into a package's dist never shows up as a module, so tools/third-party-extras.mjs lists it by hand and the build checks that list three ways (marks in the bundled files, declared dependencies that are not modules, a per-version record of what each prebuilt dist holds); a dependency update cannot add unlisted code silently.
 // Why: Two stages keep reading apart from deciding: readInputs reads every file the notices need (non-pure), then noticesOf decides from that snapshot alone (pure). Nothing here touches the network.
 
-import { escapeHtml } from "../src/js/utils.ts";
+import { escapeHtml } from "../src/js/textTransforms.ts";
 import {
   BUILD_HELPERS,
   DIST_RECORDS,
