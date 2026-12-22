@@ -5,14 +5,14 @@ import { CONFIG } from "../js/config.ts";
 const limits = { step: 0.1, min: 0.5, max: 2 };
 
 describe("AT-DZC-01 the zoom rules are pure functions (FS-09, R7 functional core)", () => {
-  it("one step in or out, rounded to hundredths and kept inside the limits", () => {
+  it("should go one step in or out, rounded to hundredths and kept inside the limits", () => {
     expect(nextZoomScale(1.1, 1, limits)).toBe(1.2);
     expect(nextZoomScale(1, -1, limits)).toBe(0.9);
     expect(nextZoomScale(2, 1, limits)).toBe(2);
     expect(nextZoomScale(0.5, -1, limits)).toBe(0.5);
   });
 
-  it("scale 1 gives the styles back; another scale sets the width from the base width", () => {
+  it("should give the styles back at scale 1, and set the width from the base width at another scale", () => {
     const cleared = { width: "", height: "", flexShrink: "" };
     expect(zoomStyle(1, 200, "", "IMG")).toEqual({ ...cleared, maxWidth: "" });
     expect(zoomStyle(1, null, null, "IMG")).toEqual({ ...cleared, maxWidth: "100%" });
@@ -22,7 +22,7 @@ describe("AT-DZC-01 the zoom rules are pure functions (FS-09, R7 functional core
     expect(zoomStyle(1.5, null, "", "svg")).toBeNull();
   });
 
-  it("zooming a diagram writes the styles, and zooming back to 1.0 gives its own styles back", () => {
+  it("should write the styles when a diagram is zoomed, and give its own styles back when it is zoomed to 1.0 again", () => {
     const controller = new DiagramZoomController(document.createElement("div"));
     const image = document.createElement("img");
     image.style.maxWidth = "80%";

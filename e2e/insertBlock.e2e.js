@@ -1,14 +1,9 @@
 import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 
-// Insert table / Mermaid (INV-52, request 1) in real browsers: the open
-// editor is committed and cut at a line boundary, the table's Col1 opens
-// selected (typing replaces it), code / math / HTML / a table's source
-// refuse with a toast, Undo takes only the inserted block away, and the
-// opened cell is scrolled into view the least. No request leaves the page
-// (the fixture checks it).
+// Spec: INV-52.
 
 const T = "| Col1 | Col2 | Col3 |";
-// CONFIG.edit.tableTemplate: the whole table as inserted (nothing typed in it)
+// Why: This is CONFIG.edit.tableTemplate as inserted, with nothing typed in it.
 const TABLE = `${T}\n|---|---|---|\n|  |  |  |\n|  |  |  |\n|  |  |  |`;
 const REFUSED = "Can't insert here. Try outside this block.";
 
@@ -19,7 +14,6 @@ async function openEditMode(page, markdown) {
   await expect(page.locator("#paletteSave")).toBeVisible();
 }
 
-/** Open the block whose text starts with start, put text in it and the caret at caret. */
 async function editBlock(page, start, text, caret) {
   await page.locator("#preview > .md-block", { hasText: start }).first().click();
   const ta = page.locator("textarea.md-block-editor");
@@ -38,66 +32,65 @@ async function editBlock(page, start, text, caret) {
   return ta;
 }
 
-const body = (page) => page.locator("#editor").inputValue();
+const expectBody = (page, markdown) => expect(page.locator("#editor")).toHaveValue(markdown);
 const selected = (page) => page.evaluate(() => window.getSelection().toString());
 const editingCell = (page) => page.locator("#preview .grsmd-cell-editing");
 
-test("an empty document: Edit, Insert table: the table only, Col1 open and selected, typing replaces it", async ({ page }) => {
+test("INV-52 should insert the table only, with Col1 open and selected so that typing replaces it, for Insert table in an empty document", async ({ page }) => {
   await page.goto("/");
   await page.locator("#editBtn").click();
   await expect(page.locator("textarea.md-block-editor")).toBeVisible();
   await page.locator("#paletteTable").click();
   await expect(editingCell(page)).toHaveText("Col1");
-  expect(await selected(page)).toBe("Col1");
+  await expect.poll(() => selected(page)).toBe("Col1");
   await page.keyboard.type("Name");
   await page.keyboard.press("Tab");
   await expect(page.locator("#preview table tr").first().locator("th").first()).toHaveText("Name");
-  expect(await page.locator("textarea.md-block-editor").count()).toBe(0);
-  expect((await body(page)).startsWith("| Name")).toBe(true);
+  await expect(page.locator("textarea.md-block-editor")).toHaveCount(0);
+  await expectBody(page, /^\| Name/);
 });
 
 test.describe("while editing a block: cut at a line boundary", () => {
   const DOC = "# Doc\n\nPara one.\n\nEnd.\n";
-  // the whole body after the insert: both parts of the cut, the table between
   const doc = (middle) => `# Doc\n\n${middle}\n\nEnd.\n`;
   for (const [name, text, caret, expected] of [
-    ["the caret in the first line", "Line one\nLine two", 4, doc(`Line one\n\n${TABLE}\n\nLine two`)],
-    ["the caret at the start of the second line", "Line one\nLine two", 9, doc(`Line one\n\n${TABLE}\n\nLine two`)],
-    ["the caret at the very start: above", "Line one\nLine two", 0, doc(`${TABLE}\n\nLine one\nLine two`)],
-    ["the caret in the last line: below", "Line one\nLine two", 13, doc(`Line one\nLine two\n\n${TABLE}`)],
-    ["a list: two lists", "- a\n- b", 3, doc(`- a\n\n${TABLE}\n\n- b`)],
-    ["a list item of two lines: cut after the item", "- a\n  more\n- b", 3, doc(`- a\n  more\n\n${TABLE}\n\n- b`)],
-    ["a quote: two quotes", "> a\n> b", 3, doc(`> a\n\n${TABLE}\n\n> b`)],
-    ["bold over two lines is not cut: below the paragraph", "alpha **beta\ngamma** delta", 3, doc(`alpha **beta\ngamma** delta\n\n${TABLE}`)],
-    ["a backslash line break at the cut goes", "one\\\ntwo", 2, doc(`one\n\n${TABLE}\n\ntwo`)],
+    ["cut after the line of the caret in the first line", "Line one\nLine two", 4, doc(`Line one\n\n${TABLE}\n\nLine two`)],
+    ["cut before the second line when the caret is at its start", "Line one\nLine two", 9, doc(`Line one\n\n${TABLE}\n\nLine two`)],
+    ["go above when the caret is at the very start", "Line one\nLine two", 0, doc(`${TABLE}\n\nLine one\nLine two`)],
+    ["go below when the caret is in the last line", "Line one\nLine two", 13, doc(`Line one\nLine two\n\n${TABLE}`)],
+    ["cut a list into two lists", "- a\n- b", 3, doc(`- a\n\n${TABLE}\n\n- b`)],
+    ["cut after a list item of two lines", "- a\n  more\n- b", 3, doc(`- a\n  more\n\n${TABLE}\n\n- b`)],
+    ["cut a quote into two quotes", "> a\n> b", 3, doc(`> a\n\n${TABLE}\n\n> b`)],
+    ["go below the paragraph, and not cut, when bold runs over two lines", "alpha **beta\ngamma** delta", 3, doc(`alpha **beta\ngamma** delta\n\n${TABLE}`)],
+    ["take away a backslash line break at the cut", "one\\\ntwo", 2, doc(`one\n\n${TABLE}\n\ntwo`)],
   ]) {
-    test(name, async ({ page }) => {
+    test(`INV-52 should insert the table and ${name}`, async ({ page }) => {
       await openEditMode(page, DOC);
       await editBlock(page, "Para one.", text, caret);
       await page.locator("#paletteTable").click();
       await expect(editingCell(page)).toHaveText("Col1");
-      expect(await selected(page)).toBe("Col1");
-      expect(await body(page)).toBe(expected);
+      await expect.poll(() => selected(page)).toBe("Col1");
+      await expectBody(page, expected);
     });
   }
 
-  test("an underlined heading is not cut: the table goes below it", async ({ page }) => {
+  test("INV-52 should put the table below an underlined heading, and not cut the heading", async ({ page }) => {
     await openEditMode(page, "Title\n=====\n\nEnd.\n");
     await editBlock(page, "Title", null, 3);
     await page.locator("#paletteTable").click();
     await expect(editingCell(page)).toHaveText("Col1");
-    expect(await body(page)).toBe(`Title\n=====\n\n${TABLE}\n\nEnd.\n`);
+    await expectBody(page, `Title\n=====\n\n${TABLE}\n\nEnd.\n`);
   });
 
-  test("a cut drops the line end spaces that no longer break a line", async ({ page }) => {
+  test("INV-52, INV-71 (6) should drop the line end spaces that no longer break a line after a cut", async ({ page }) => {
     await openEditMode(page, DOC);
     await editBlock(page, "Para one.", "x  \ny", 1);
     await page.locator("#paletteTable").click();
     await expect(editingCell(page)).toHaveText("Col1");
-    expect(await body(page)).toContain(`# Doc\n\nx\n\n${T}`);
+    await expectBody(page, `# Doc\n\nx\n\n${TABLE}\n\ny\n\nEnd.\n`);
   });
 
-  test("letters typed right after the press are not shortcuts (no new tab, no Clear)", async ({ page, context }) => {
+  test("INV-52 should not take letters typed right after the press for shortcuts (no new tab, no Clear)", async ({ page, context }) => {
     await openEditMode(page, DOC);
     let dialogs = 0;
     page.on("dialog", (dialog) => {
@@ -111,31 +104,31 @@ test.describe("while editing a block: cut at a line boundary", () => {
       () => false,
     );
     await page.keyboard.type("ncrd", { delay: 0 });
-    // the letters typed before the cell opened are dropped; the rest replace Col1
+    // Why: The letters typed before the cell opened are dropped, and the rest replace Col1.
     await expect(editingCell(page)).toHaveText(/^(Col1|n?c?r?d)$/);
-    expect(await popup).toBe(false);
+    expect(await popup).toBe(false); // Why: The promise has waited 1 s for a new tab itself.
     expect(context.pages()).toHaveLength(1);
     expect(dialogs).toBe(0);
     await expect(page.locator("#paletteSave")).toBeVisible();
   });
 
-  test("Undo once: only the table goes; the edit made before it stays (a unit of its own: the next Undo)", async ({ page }) => {
+  test("INV-52, INV-48 should take away only the table at the first Undo, and the edit made before it at the next Undo", async ({ page }) => {
     await openEditMode(page, DOC);
     await editBlock(page, "Para one.", "Line one\nLine two", 4);
     await page.locator("#paletteTable").click();
     await expect(editingCell(page)).toHaveText("Col1");
-    await page.keyboard.press("Escape"); // the cell is unchanged: nothing more
+    await page.keyboard.press("Escape");
     await page.locator("#paletteUndo").click();
     await settled(page);
-    expect(await body(page)).toBe("# Doc\n\nLine one\nLine two\n\nEnd.\n");
+    await expectBody(page, "# Doc\n\nLine one\nLine two\n\nEnd.\n");
     await expect(page.locator("#paletteUndo")).not.toHaveAttribute("aria-disabled", "true");
     await page.locator("#paletteUndo").click();
     await settled(page);
-    expect(await body(page)).toBe(DOC);
+    await expectBody(page, DOC);
     await expect(page.locator("#paletteUndo")).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("Mermaid: the sample's source opens, the caret at the end of `flowchart TD`", async ({ page }) => {
+  test("INV-52 should open the sample's source with the caret at the end of `flowchart TD` for Mermaid", async ({ page }) => {
     await openEditMode(page, DOC);
     await editBlock(page, "Para one.", null, 3);
     await page.locator("#paletteMermaid").click();
@@ -144,7 +137,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
     await expect(ta).toHaveValue(/^```mermaid\nflowchart TD\n/);
     const caret = await ta.evaluate((el) => [el.selectionStart, el.selectionEnd]);
     expect(caret).toEqual(["```mermaid\nflowchart TD".length, "```mermaid\nflowchart TD".length]);
-    expect(await body(page)).toContain("Para one.\n\n```mermaid\nflowchart TD");
+    await expectBody(page, /Para one\.\n\n```mermaid\nflowchart TD/);
   });
 });
 
@@ -206,7 +199,7 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
     ["indented code", "indented code line", 6],
     ["code in a quote", "quoted", 18],
   ]) {
-    test(name, async ({ page }) => {
+    test(`INV-52 should refuse in ${name}`, async ({ page }) => {
       await openEditMode(page, DOC);
       if (open) await editBlock(page, open, null, caret);
       else {
@@ -217,12 +210,12 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
       await page.locator("#paletteTable").click();
       await expect(page.locator("#toastContainer")).toContainText(REFUSED);
       await expect(page.locator("textarea.md-block-editor")).toHaveValue(before);
-      expect(await body(page)).toBe(DOC);
-      expect(await editingCell(page).count()).toBe(0);
+      await expectBody(page, DOC);
+      await expect(editingCell(page)).toHaveCount(0);
     });
   }
 
-  test("a Mermaid block", async ({ page }) => {
+  test("INV-52 should refuse in a Mermaid block", async ({ page }) => {
     await openEditMode(page, DOC);
     await page.locator("#preview > .md-block", { has: page.locator(".mermaid") }).click();
     const ta = page.locator("textarea.md-block-editor");
@@ -231,15 +224,15 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
     await page.locator("#paletteTable").click();
     await expect(page.locator("#toastContainer")).toContainText(REFUSED);
     await expect(ta).toHaveValue(/^```mermaid/);
-    expect(await body(page)).toBe(DOC);
+    await expectBody(page, DOC);
   });
 
-  test("a PlantUML block (its consent refused: nothing is sent, the fixture checks it)", async ({ page }) => {
+  test("INV-52, INV-02 should refuse in a PlantUML block whose consent was refused (nothing is sent, the fixture checks it)", async ({ page }) => {
     const markdown = "# Doc\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n";
     const dialogs = [];
     page.on("dialog", (dialog) => {
       dialogs.push(dialog.message());
-      void dialog.dismiss(); // Cancel: the diagram is not sent (INV-02)
+      void dialog.dismiss(); // Why: A dismissed question refuses the consent, so the diagram is not sent (INV-02).
     });
     await openEditMode(page, markdown);
     await expect(page.locator("#preview .plantuml-error")).toBeVisible();
@@ -251,36 +244,35 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
     await page.locator("#paletteTable").click();
     await expect(page.locator("#toastContainer")).toContainText(REFUSED);
     await expect(ta).toHaveValue(/^```plantuml/);
-    expect(await body(page)).toBe(markdown);
-    expect(dialogs).toHaveLength(1); // no new consent dialog either
+    await expectBody(page, markdown);
+    expect(dialogs).toHaveLength(1); // Why: The refusal must not ask for the consent again.
   });
 
-  test("a table's source", async ({ page }) => {
+  test("INV-52 should refuse in a table's source", async ({ page }) => {
     await openEditMode(page, DOC);
     await page.locator("#preview > .md-block-table .grsmd-table-tab").click();
     await page.locator("textarea.md-block-editor").evaluate((el) => el.setSelectionRange(3, 3));
     await page.locator("#paletteTable").click();
     await expect(page.locator("#toastContainer")).toContainText(REFUSED);
     await expect(page.locator("textarea.md-block-editor")).toHaveValue(/^\| A \| B \|/);
-    expect(await body(page)).toBe(DOC);
+    await expectBody(page, DOC);
   });
 });
 
-test("the opened cell is scrolled into view the least, and not at all when it is in view", async ({ page }) => {
+test("INV-52, INV-46 should scroll the opened cell into view the least, and not at all when it is in view", async ({ page }) => {
   const paras = Array.from({ length: 80 }, (_, i) => `Paragraph ${i} of the long document.`);
   await openEditMode(page, `${paras.join("\n\n")}\n`);
-  // in view: nothing moves (the edited block keeps its top)
   const top = await page.locator("#preview > .md-block", { hasText: /^Paragraph 2 of/ }).evaluate((el) => el.getBoundingClientRect().top);
   const scroll = await page.locator("#preview").evaluate((el) => el.scrollTop);
   await editBlock(page, /^Paragraph 2 of/, null, 5);
   await page.locator("#paletteTable").click();
   await expect(editingCell(page)).toHaveText("Col1");
+  // Why: The view has moved by the time the cell is open, and a view that comes back later would hide the move.
   expect(await page.locator("#preview").evaluate((el) => el.scrollTop)).toBe(scroll);
   const after = await page.locator("#preview > .md-block", { hasText: /^Paragraph 2 of/ }).evaluate((el) => el.getBoundingClientRect().top);
   expect(Math.abs(after - top)).toBeLessThanOrEqual(1);
   await page.keyboard.press("Escape");
-  // out of view: the last opened block sits at the bottom edge; the new
-  // table goes after it, and its Col1 comes just to the bottom edge
+  // Why: The last opened block sits at the bottom edge, so the new table after it starts out of view.
   const target = page.locator("#preview > .md-block", { hasText: /^Paragraph 40 of/ });
   await target.click();
   await page.keyboard.press("Escape");

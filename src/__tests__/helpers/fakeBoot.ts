@@ -3,11 +3,7 @@ import { DATA_ID_PREFIX } from "../../js/libraryNames.ts";
 import type { GrsmdBoot } from "../../js/boot.ts";
 import type { Library } from "../../js/libraryNames.ts";
 
-// A stand-in for window.__grsmdBoot (src/js/boot.ts) in the test's own
-// document, where scripts do not run: a library "arrives" with a data block
-// and its arrival note, and what the block's script would hand over through
-// provide() is put in place beforehand (LibraryLoader reads it only after it
-// ran the block, so the states are the same as in the page).
+// Why: Scripts do not run in the test's own document, so this file stands in for window.__grsmdBoot (src/js/boot.ts): a library "arrives" with a data block and its arrival note, and what its script would hand over through provide() is in place beforehand; LibraryLoader reads it only after it ran the block, so the states are those of the page.
 
 /**
  * @param options - libraries the page provides from the start (the dev server)
@@ -31,9 +27,8 @@ export function fakeBoot({ provided = {} }: { provided?: object } = {}): GrsmdBo
 }
 
 /**
- * The data block of a library and its arrival note.
+ * Summary: The function shall make the data block of a library and its arrival note, and return the block.
  * @param library - what its script hands over; an Error: it hands over nothing (blocked, failing)
- * @returns the data block
  */
 export function arriveData(boot: GrsmdBoot, name: string, library: object | Error): HTMLScriptElement {
   const data = document.createElement("script");

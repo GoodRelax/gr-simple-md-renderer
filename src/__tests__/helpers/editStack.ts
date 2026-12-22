@@ -48,13 +48,9 @@ export interface EditStack {
   teardown: () => void;
 }
 
-// Test files that use this helper must mock utils.waitForDOMStability
-// (jsdom has no ResizeObserver), as performance.inplaceEdit.test.ts does.
+// Why: jsdom has no ResizeObserver, so a test file that uses this helper mocks utils.waitForDOMStability, as performance.inplaceEdit.test.ts does.
 
-/**
- * A fake BlockEditHost (the port UIController implements in unit f).
- * The palette and the popover are real elements outside the preview, found by reference.
- */
+/** Summary: The function shall make a fake BlockEditHost (the port that UIController implements), with a real palette and popover outside the preview, found by reference. */
 export function fakeHost() {
   const palette = document.createElement("div");
   palette.setAttribute("role", "toolbar");
@@ -78,13 +74,13 @@ export function fakeHost() {
     onEditorInput: vi.fn(),
     onEditStateChanged: vi.fn(),
     showToast: vi.fn(),
-    writeClipboardNow: vi.fn((_text: string) => true), // a block range's source (INV-74)
+    writeClipboardNow: vi.fn((_text: string) => true), // Spec: INV-74.
     writeClipboardLater: vi.fn((_text: string) => Promise.resolve(true)),
   };
   return host;
 }
 
-/** Let the render queue (partial renders) finish. */
+/** Summary: The function shall let the render queue (partial renders) finish. */
 export async function flush() {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 }
@@ -95,7 +91,7 @@ export async function drawn(s: EditStack) {
 }
 
 /**
- * Real renderer stack + real orchestrator + BlockEditController with a fake host.
+ * Summary: The function shall set up a BlockEditController with a fake host on the real renderers and the real orchestrator.
  * @param md - document to load
  * @param opts - editMode: the palette is shown (paletteShown dispatched)
  */
@@ -121,7 +117,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
   );
   const host = fakeHost();
-  // the block range's frames are run by s.frame() (INV-74: shown once per frame)
+  // Why: A block range is shown once per frame (INV-74), and s.frame() runs the frames.
   const frames: (() => void)[] = [];
   let ranges: BlockRangeSelection | null = null;
   /** @purity non-pure */
@@ -132,21 +128,21 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   const bec = new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host, undefined, undefined, createRanges);
   if (md !== null) await orchestrator.loadMarkdown(md, "light");
   if (editMode) {
-    host.shown = true; // UIController shows the palette, then tells the controller
+    host.shown = true; // Why: UIController shows the palette first, and then tells the controller.
     bec.dispatch("paletteShown");
   }
   const s = { preview, orchestrator, markdownRenderer, scrollMemento, mermaidLib, host, bec, ranges } as unknown as EditStack;
-  /** Run the frames asked for so far, then show the selection now (BlockRangeSelection.update). */
+  /** Summary: The function shall run the frames asked for so far, and then show the selection now (BlockRangeSelection.update). */
   s.frame = () => {
     frames.splice(0).forEach((fn) => fn());
     (ranges as BlockRangeSelection).update();
   };
-  /** First block matching pred, with its wrapper on screen. */
+  /** Summary: The function shall return the first block that pred takes, with its wrapper on screen. */
   s.block = (pred) => {
     const block = (orchestrator.getModel() as MarkdownBlockModel).getBlocks().find(pred);
     return { block, el: block ? markdownRenderer.getBlockElement(block.id) : null } as ShownBlock;
   };
-  /** The open block editor (the controller's own textarea), or null. */
+  /** Summary: The function shall return the open block editor (the controller's own textarea), or null. */
   s.editor = () => preview.querySelector(".md-block-editing > textarea.md-block-editor") as HTMLTextAreaElement;
   /** Summary: The function shall send what TopEditor sends for text typed into #editor (11-l); the fake renderFromEditor renders nothing, so it stays unrendered. */
   s.typeInTopEditor = () => bec.dispatch("topEditorChanged");

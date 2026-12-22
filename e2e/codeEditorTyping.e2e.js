@@ -10,6 +10,10 @@ const PAUSE_MS = 500; // Spec: PRT-AJ19.
 // Why: the ink of the layer and of the textarea differ at the glyphs' soft edges only
 const MAX_DIFFERING_SHARE = 0.35;
 const SETTLE_MS = 300; // Why: over the 200 ms of CONFIG.codeEdit.highlightPauseMs, so the pause has come
+// Why: The pause writes the layer again, and nothing tells that it did.
+const pausePassed = (page) => page.waitForTimeout(SETTLE_MS);
+// Why: The PRT presses a key each half second, so that the pause comes between two keys, and nothing tells that it did.
+const halfSecond = (page) => page.waitForTimeout(PAUSE_MS);
 
 const JS_TEXT = `/*
  * A sample file.
@@ -488,7 +492,7 @@ for (const round of [
       await page.keyboard.press(key);
       const now = await screen(page);
       expect(changedPixels(base, now, await skip())).toBe(0);
-      await page.waitForTimeout(Math.max(0, PAUSE_MS - (Date.now() - began)));
+      await page.waitForTimeout(Math.max(0, PAUSE_MS - (Date.now() - began))); // Why: The screen took a part of the half second between two keys.
     }
   }
   const spelled = (text) => [...text].map((c) => (c === " " ? "Space" : c));
@@ -499,7 +503,7 @@ for (const round of [
     const rowOf = (needle) => () => probe(page, "rectOf", needle);
     const base = await screen(page);
 
-    // Spec: PRT-AJ19 step 1.
+    // Spec: PRT-AJ19 (step 1).
     await page.evaluate((skipLine) => window.__probe.watch({ skipLine }), line);
     await typeWithPauses(page, spelled(typed), rowOf("const sum"), base);
     const keyed = await probe(page, "stop");
@@ -507,7 +511,7 @@ for (const round of [
     const word = '<span class="hljs-keyword">const</span>';
     expect(keyed.typed[4].split(word)).toHaveLength(3);
     expect(keyed.typed[typed.length - 2]).toContain(`<span class="hljs-number">${digit}</span>`);
-    await page.waitForTimeout(SETTLE_MS);
+    await pausePassed(page);
     const number = await probe(page, "rectOf", `${typed}`);
     const numberRect = { ...number, x: number.x + (number.width * (typed.length - 2)) / typed.length, width: number.width / typed.length };
     const numberColor = rgb(await probe(page, "colorOf", ".hljs-number", digit));
@@ -516,11 +520,11 @@ for (const round of [
     await expectWordColored(page, shown, "function", ".hljs-keyword");
     expect(pixelsNear(shown, numberRect, rgb(await probe(page, "plainColor")), 24)).toBe(0);
 
-    // Spec: PRT-AJ19 step 2.
+    // Spec: PRT-AJ19 (step 2).
     const value = await editor(page).inputValue();
     await page.evaluate((skipLine) => window.__probe.watch({ skipLine }), line);
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(PAUSE_MS);
+    await halfSecond(page);
     await expect(editor(page)).toHaveValue(value.replace(`${typed}\n`, `${typed}\n  \n`)); // Spec: INV-87.
     await expect.poll(() => probe(page, "lineCount")).toBe(value.split("\n").length + 1);
     // Why: Firefox puts the line feed and the indent in with one input event, Chromium and WebKit with two; the text is the same.
@@ -529,13 +533,13 @@ for (const round of [
     await page.evaluate((skipLine) => window.__probe.watch({ skipLine, goingLine: skipLine + 1 }), line);
     for (let i = 0; i < 3; i++) {
       await page.keyboard.press("Backspace");
-      await page.waitForTimeout(PAUSE_MS);
+      await halfSecond(page);
     }
     await expect(editor(page)).toHaveValue(value);
     expectCleanWatch(await probe(page, "stop"), 3);
     await expectTextInPlace(page);
 
-    // Spec: PRT-AJ19 step 3.
+    // Spec: PRT-AJ19 (step 3).
     const commentLine = await caretAfter(page, "A sample file.");
     const before = await screen(page);
     await page.evaluate((skipLine) => window.__probe.watch({ skipLine }), commentLine);
@@ -543,14 +547,14 @@ for (const round of [
     const inComment = await probe(page, "stop");
     expectCleanWatch(inComment, 3);
     for (const html of inComment.typed) expect(html).toContain('class="hljs-comment"');
-    await page.waitForTimeout(SETTLE_MS);
+    await pausePassed(page);
     const commentRect = await probe(page, "rectOf", `file.${comment}`);
     const commentColor = rgb(await probe(page, "colorOf", ".hljs-comment", `file.${comment}`));
     await expect.poll(async () => pixelsNear(await screen(page), commentRect, commentColor)).toBeGreaterThan(3);
     expect(pixelsNear(await screen(page), commentRect, rgb(await probe(page, "plainColor")), 24)).toBe(0);
   }
 
-  test(`INV-86, PRT-AJ19 steps 1 to 3 (${round.theme}): a .js, one key each half second: the text colored at once, the other lines the same on every frame and on the screen, Enter and Backspace keep the characters in place, the block comment's color`, async ({ page, browserName }) => {
+  test(`INV-86, PRT-AJ19 steps 1 to 3 should color the text of a .js at once for one key each half second in the ${round.theme} theme, keep the other lines the same on every frame and on the screen, keep the characters in place at Enter and Backspace, and take the block comment's color in it`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     await drop(page, "sample.js", JS_TEXT);
@@ -563,13 +567,13 @@ for (const round of [
   });
 }
 
-test("INV-86, PRT-AJ19 step 4: after the dark round, leave edit mode, [Light], [Edit]: the same typing keeps the text colored and the other lines unchanged", async ({ page }) => {
+test("INV-86, PRT-AJ19 step 4 should keep the text colored and the other lines unchanged for the same typing after the dark round, leaving edit mode, [Light] and [Edit]", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");
   await drop(page, "sample.js", JS_TEXT);
   await openEditor(page);
   await page.keyboard.type("x");
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   await leaveEditor(page);
   await page.locator("#renderLight").click();
   await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
@@ -588,7 +592,7 @@ test("INV-86, PRT-AJ19 step 4: after the dark round, leave edit mode, [Light], [
   for (const key of ["l", "e", "t", "Space"]) {
     await page.keyboard.press(key);
     expect(changedPixels(base, await screen(page), await probe(page, "rectOf", "return sum;"))).toBe(0);
-    await page.waitForTimeout(PAUSE_MS);
+    await halfSecond(page);
   }
   const typed = await probe(page, "stop");
   expectCleanWatch(typed, 4);
@@ -600,7 +604,7 @@ test("INV-86, PRT-AJ19 step 4: after the dark round, leave edit mode, [Light], [
 });
 
 for (const driver of ["DevTools protocol", "synthetic events"]) {
-  test(`INV-86 (c), PRT-AJ19 step 5 (${driver}): a composition in a .json's string value: underlined on the screen, the other lines the same; committed: no underline, the text in the string's color, in place`, async ({ page, browserName }) => {
+  test(`INV-86 (c), PRT-AJ19 step 5 should underline a composition (${driver}) in a .json's string value on the screen with the other lines the same, and show it committed with no underline, in the string's color and in place`, async ({ page, browserName }) => {
     test.skip(driver === "DevTools protocol" && browserName !== "chromium", "the protocol's IME input is Chromium's");
     await page.goto("/");
     await drop(page, "data.json", JSON_TEXT);
@@ -616,18 +620,18 @@ for (const driver of ["DevTools protocol", "synthetic events"]) {
     await compose.update(KANA[0]);
     await compose.update(KANA);
     await expect.poll(() => probe(page, "underlined")).toBe(KANA);
-    await page.waitForTimeout(PAUSE_MS);
+    await halfSecond(page);
     expect(await probe(page, "underlined")).toBe(KANA);
     const composing = await screen(page);
     const rect = await probe(page, "rectOf", KANA);
     expect(hasUnderline(composing, rect, background)).toBe(true);
     expect(changedPixels(base, composing, rect)).toBe(0);
-    expect(await probe(page, "lineWith", KANA)).toContain('class="hljs-string"');
+    await expect.poll(() => probe(page, "lineWith", KANA)).toContain('class="hljs-string"');
 
     await compose.commit(KANA);
     await expect(editor(page)).toHaveValue(JSON_TEXT.replace('"value2', `"value2${KANA}`));
     await expect.poll(() => probe(page, "underlined")).toBeNull();
-    await page.waitForTimeout(PAUSE_MS);
+    await halfSecond(page);
     const seen = await probe(page, "stop");
     expect(seen.bad).toEqual([]);
     const kanaRect = await probe(page, "rectOf", KANA);
@@ -644,7 +648,7 @@ const noCssHighlights = () => {
   Object.defineProperty(CSS, "highlights", { value: undefined, configurable: true });
 };
 
-test("INV-86 (c), PRT-AJ19 step 10 (below Safari 17.2, no CSS highlights): a composition shows no underline and no error, the layer follows the text", async ({ page }) => {
+test("INV-86 (c), PRT-AJ19 step 10 should show no underline and no error for a composition, and let the layer follow the text, below Safari 17.2 (no CSS highlights)", async ({ page }) => {
   await page.addInitScript(noCssHighlights);
   await page.goto("/");
   await drop(page, "data.json", JSON_TEXT);
@@ -655,31 +659,31 @@ test("INV-86 (c), PRT-AJ19 step 10 (below Safari 17.2, no CSS highlights): a com
   await page.evaluate((skipLine) => window.__probe.watch({ skipLine }), line);
   await compose.start();
   await compose.update(KANA);
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   expect(await probe(page, "underlined")).toBeNull();
   await compose.commit(KANA);
   await expect(editor(page)).toHaveValue(JSON_TEXT.replace('"value2', `"value2${KANA}`));
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   expect((await probe(page, "stop")).bad).toEqual([]);
 });
 
-test("INV-86 (e), below Safari 17.2: a long line keeps its spans, so its colors, and typing writes into them", async ({ page }) => {
+test("INV-86 (e) should keep the spans of a long line, so its colors, and write typed keys into them, below Safari 17.2", async ({ page }) => {
   await page.addInitScript(noCssHighlights);
   await page.goto("/");
   await drop(page, "min.json", ONE_LINE);
   await openEditor(page);
   await installProbes(page);
-  expect(await probe(page, "spanCount", ".code-edit-chunk")).toBe(0);
-  expect(await probe(page, "spanCount", ".hljs-string")).toBeGreaterThanOrEqual(ITEMS);
+  await expect.poll(() => probe(page, "spanCount", ".code-edit-chunk")).toBe(0);
+  await expect.poll(() => probe(page, "spanCount", ".hljs-string")).toBeGreaterThanOrEqual(ITEMS);
   const line = await caretAfter(page, '"name":"item565');
   await page.evaluate((skipLine) => window.__probe.watch({ skipLine }), line);
   await page.keyboard.press("a");
-  await page.waitForTimeout(PAUSE_MS);
+  await halfSecond(page);
   expectCleanWatch(await probe(page, "stop"), 1);
   await expect.poll(() => probe(page, "spanCount", ".hljs-string")).toBeGreaterThanOrEqual(ITEMS);
 });
 
-test("INV-86 (e), PRT-AJ19 steps 7 and 8: a one-line JSON of 30 KB: keys in a value in the middle, Enter and Backspace, each after a half second: the line in chunks, colored on every frame and on the screen; each key's character takes the color of its word; the pause gives the typed text its color", async ({ page }) => {
+test("INV-86 (e), PRT-AJ19 steps 7 and 8 should keep a one-line JSON of 30 KB in chunks, colored on every frame and on the screen, for keys in a value in the middle, Enter and Backspace, each after a half second; give each key's character the color of its word; and give the typed text its color at the pause", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");
   expect(ONE_LINE.length).toBeGreaterThan(30 * 1000);
@@ -692,11 +696,11 @@ test("INV-86 (e), PRT-AJ19 steps 7 and 8: a one-line JSON of 30 KB: keys in a va
     const ta = document.querySelector("#codeEditBody textarea");
     ta.setSelectionRange(ta.selectionStart - 3, ta.selectionStart - 3);
   });
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain('"item565"');
-  expect(await probe(page, "spanCount", ".hljs-string")).toBe(0);
+  await expect.poll(() => probe(page, "spanCount", ".hljs-string")).toBe(0);
   await page.evaluate((minTokens) => window.__probe.watch({ skipLine: 0, minTokens }), TOKENS);
   const coloredNow = async () => {
     const image = await screen(page);
@@ -708,43 +712,48 @@ test("INV-86 (e), PRT-AJ19 steps 7 and 8: a one-line JSON of 30 KB: keys in a va
     ["c", '"itemabc565"'],
   ]) {
     await page.keyboard.press(key);
+    // Why: The key itself colors its text, and a later read would see the colors of the pause.
     expect(await probe(page, "coloredTexts", "string")).toContain(word);
     expect(await coloredNow()).toBeGreaterThan(50);
-    await page.waitForTimeout(PAUSE_MS);
+    await halfSecond(page);
   }
   await page.keyboard.press("Enter");
   await expect.poll(() => probe(page, "lineCount")).toBe(2);
+  // Why: Enter itself keeps the colors, and a later read would see the colors of the pause.
   expect(await coloredNow()).toBeGreaterThan(50);
-  await page.waitForTimeout(PAUSE_MS);
+  await halfSecond(page);
   await page.keyboard.press("Backspace");
   await expect.poll(() => probe(page, "lineCount")).toBe(1);
+  // Why: Backspace itself keeps the colors, and a later read would see the colors of the pause.
   expect(await coloredNow()).toBeGreaterThan(50);
-  await page.waitForTimeout(PAUSE_MS);
+  await halfSecond(page);
   const seen = await probe(page, "stop");
   expectCleanWatch(seen, 5);
   await expect(editor(page)).toHaveValue(/"itemabc565"/);
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain('"itemabc565"');
 });
 
-test("INV-86 (e): only the chunks near the screen have ranges; a scroll to the end of the line finds it colored", async ({ page }) => {
+test("INV-86 (e) should hold ranges only for the chunks near the screen, and show the end of the line colored after a scroll to it", async ({ page }) => {
   await page.goto("/");
   await drop(page, "min.json", ONE_LINE);
   await openEditor(page);
   await installProbes(page);
   await expect.poll(() => probe(page, "rangeCount")).toBeGreaterThan(0);
+  // Why: A range too many is the defect at any moment, and a later read could miss it.
   expect(await probe(page, "rangeCount")).toBeLessThan(TOKENS / 4);
   await page.evaluate(() => {
     const preview = document.querySelector("#preview");
     preview.scrollLeft = preview.scrollWidth;
   });
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain(`"item${ITEMS - 1}"`);
+  // Why: The scroll that colors the new place gives up the old one, and a later read could miss ranges that stay too long.
   expect(await probe(page, "coloredTexts", "string")).not.toContain('"item0"');
   expect(await probe(page, "rangeCount")).toBeLessThan(TOKENS / 4);
   const image = await screen(page);
   expect(pixelsNear(image, { x: image.left, y: image.top, width: image.width, height: image.height }, DARK_STRING)).toBeGreaterThan(50);
 });
 
-test("INV-86 (e): the start and jumps show no frame with a chunk uncolored: colored in the start's task, and in the scroll's", async ({ page }) => {
+test("INV-86 (e) should show no frame with a chunk uncolored at the start and at jumps: colored in the start's task, and in the scroll's", async ({ page }) => {
   await page.goto("/");
   await drop(page, "min.json", ONE_LINE);
   await page.evaluate(() => {
@@ -765,7 +774,7 @@ test("INV-86 (e): the start and jumps show no frame with a chunk uncolored: colo
   });
   await openEditor(page);
   await expect.poll(() => page.evaluate(() => window.__startFrames.length)).toBe(10);
-  expect(await page.evaluate(() => window.__startFrames)).toEqual(Array(10).fill(0));
+  await expect.poll(() => page.evaluate(() => window.__startFrames)).toEqual(Array(10).fill(0));
   await installProbes(page);
   await page.evaluate(() => window.__probe.watch());
   for (const place of [1, 0, 0.5, 0.25, 1]) {
@@ -773,12 +782,12 @@ test("INV-86 (e): the start and jumps show no frame with a chunk uncolored: colo
       const preview = document.querySelector("#preview");
       preview.scrollLeft = (preview.scrollWidth - preview.clientWidth) * place;
     }, place);
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(150); // Why: The probe reads each frame after the jump, and an uncolored one would come within these.
   }
   expect((await probe(page, "stop")).bad).toEqual([]);
 });
 
-test("INV-86 (e): Enter in a long line and keys before the pause: the layer holds the text on every key and frame, no tag among it; the pause writes it colored", async ({ page }) => {
+test("INV-86 (e) should hold the text in the layer on every key and frame, with no tag among it, for Enter in a long line and keys before the pause, and write it colored at the pause", async ({ page }) => {
   // Why: a loaded machine takes over 200 ms between two keys; the held timer keeps every key before the pause, and the frames stay real
   await page.addInitScript((delay) => {
     const realSet = window.setTimeout;
@@ -809,7 +818,7 @@ test("INV-86 (e): Enter in a long line and keys before the pause: the layer hold
     ta.setSelectionRange(at, at);
     ta.focus();
   }, at);
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   // Why: no other line to keep, so every bad key and frame counts
   await page.evaluate(() => {
     window.__holdPause = true;
@@ -823,10 +832,11 @@ test("INV-86 (e): Enter in a long line and keys before the pause: the layer hold
   await page.keyboard.type("Zy");
   await page.keyboard.press("Enter");
   await page.keyboard.type("x");
+  // Why: The test holds the pause, and its release below writes the layer again.
   expect(await page.evaluate(() => document.querySelector("#codeEditBody .code-edit-layer").textContent)).not.toContain("code-edit-chunk");
   expect(await page.evaluate(() => window.__gutterAtKey), "every key came before the pause").toEqual([1, 1, 1, 1, 1]);
   await page.evaluate(() => window.__releasePause());
-  await page.waitForTimeout(PAUSE_MS);
+  await halfSecond(page);
   const seen = await probe(page, "stop");
   expect(seen.keys).toBe(5);
   expect(seen.bad).toEqual([]);
@@ -834,7 +844,7 @@ test("INV-86 (e): Enter in a long line and keys before the pause: the layer hold
   await expect.poll(() => probe(page, "lineCount")).toBe(3);
 });
 
-test("INV-86 (e): keys that take a line over CONFIG.codeEdit.longLineChars, within the pause: the new chunk colored from its key, on every frame and on the screen", async ({ page }) => {
+test("INV-86 (e) should color the new chunk from its key, on every frame and on the screen, when keys within the pause take a line over CONFIG.codeEdit.longLineChars", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");
   const head = `{\n  "a": 1,\n  "b": "${"w".repeat(240)}`;
@@ -843,7 +853,7 @@ test("INV-86 (e): keys that take a line over CONFIG.codeEdit.longLineChars, with
   await installProbes(page);
   // Why: at the string's start the caret stays on the screen, so no scroll colors the line
   const line = await caretAfter(page, '"b": "');
-  expect(await probe(page, "spanCount", ".code-edit-chunk")).toBe(0);
+  await expect.poll(() => probe(page, "spanCount", ".code-edit-chunk")).toBe(0);
   await page.evaluate((skipLine) => window.__probe.watch({ skipLine }), line);
   for (const key of [..."abcdefghijklmnop"]) {
     await page.keyboard.press(key);
@@ -851,18 +861,19 @@ test("INV-86 (e): keys that take a line over CONFIG.codeEdit.longLineChars, with
   }
   const seen = await probe(page, "stop");
   expectCleanWatch(seen, 16);
+  // Why: The keys make the chunk, and a later read would see the one of the pause.
   expect(await probe(page, "spanCount", ".code-edit-chunk")).toBe(1);
   const image = await screen(page);
   expect(pixelsNear(image, { x: image.left, y: image.top, width: image.width, height: image.height }, DARK_STRING)).toBeGreaterThan(50);
 });
 
-test("INV-86 (e): lines removed above a long line far below the screen bring it up with no scroll: colored on every frame", async ({ page }) => {
+test("INV-86 (e) should color a long line far below the screen on every frame when removed lines above bring it up with no scroll", async ({ page }) => {
   await page.goto("/");
   const short = '  "x": 1,\n';
   await drop(page, "far.json", `{\n${short.repeat(60)}  "y": "${"w".repeat(600)}"\n}\n`);
   await openEditor(page);
   await installProbes(page);
-  expect(await probe(page, "rangeCount")).toBe(0);
+  await expect.poll(() => probe(page, "rangeCount")).toBe(0);
   await editor(page).evaluate((ta, end) => {
     ta.blur();
     ta.setSelectionRange(2, end);
@@ -870,15 +881,15 @@ test("INV-86 (e): lines removed above a long line far below the screen bring it 
   }, 2 + short.length * 50);
   await page.evaluate(() => window.__probe.watch());
   await page.keyboard.press("Delete");
-  await page.waitForTimeout(PAUSE_MS);
+  await halfSecond(page);
   const seen = await probe(page, "stop");
   expect(seen.bad).toEqual([]);
   expect(seen.checkedAfterKey[0]).toBeGreaterThanOrEqual(1);
-  expect(await probe(page, "rangeCount")).toBeGreaterThan(0);
+  await expect.poll(() => probe(page, "rangeCount")).toBeGreaterThan(0);
 });
 
 // Spec: INV-86 (b-1)
-test("INV-86 (b-1): 46,000 empty lines pasted into a long line, then an edit over two blocks before the pause: the layer follows, no error", async ({ page }) => {
+test("INV-86 (b-1) should let the layer follow with no error when 46,000 empty lines are pasted into a long line and an edit runs over two blocks before the pause", async ({ page }) => {
   test.slow(); // Why: the browser lays out 46,000 lines of the layer, seconds each time
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -900,11 +911,11 @@ test("INV-86 (b-1): 46,000 empty lines pasted into a long line, then an edit ove
   expect(seen).toEqual({ pasted: true, overBlocks: true });
   // Why: the cut leaves an empty part for each empty line; the pause writes those lines with no part
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("#codeEditBody .code-edit-chunk")].filter((chunk) => chunk.textContent === "").length), { timeout: 30000 }).toBe(0);
-  expect(await page.evaluate(() => document.querySelector("#codeEditBody .code-edit-layer").textContent === `${document.querySelector("#codeEditBody textarea").value}\n`)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.querySelector("#codeEditBody .code-edit-layer").textContent === `${document.querySelector("#codeEditBody textarea").value}\n`)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-test("INV-86 (e): the mouse wheel scrolls along a long line: colored on every frame", async ({ page }) => {
+test("INV-86 (e) should color a long line on every frame while the mouse wheel scrolls along it", async ({ page }) => {
   await page.goto("/");
   await drop(page, "min.json", ONE_LINE);
   await openEditor(page);
@@ -914,16 +925,16 @@ test("INV-86 (e): the mouse wheel scrolls along a long line: colored on every fr
   await page.evaluate(() => window.__probe.watch());
   for (let i = 0; i < 8; i++) {
     await page.mouse.wheel(2500, 0);
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(100); // Why: The probe reads the frames between two turns of the wheel, as a hand makes them.
   }
   const seen = await probe(page, "stop");
   expect(seen.bad).toEqual([]);
-  expect(await page.evaluate(() => document.querySelector("#preview").scrollLeft)).toBeGreaterThan(10000);
+  await expect.poll(() => page.evaluate(() => document.querySelector("#preview").scrollLeft)).toBeGreaterThan(10000);
   const image = await screen(page);
   expect(pixelsNear(image, { x: image.left, y: image.top, width: image.width, height: image.height }, DARK_STRING)).toBeGreaterThan(50);
 });
 
-test("INV-86 (e): a key in a short line beside a long line (the long line has a block of its own), and Search in the long line: the chunks stay colored", async ({ page }) => {
+test("INV-86 (e) should keep the chunks colored for a key in a short line beside a long line (the long line has a block of its own), and for Search in the long line", async ({ page }) => {
   await page.goto("/");
   await drop(page, "mixed.json", `{\n"a": 1,\n"b": ${ONE_LINE.slice(0, 2000).replace(/,[^,]*$/, "")}}]\n}\n`);
   await openEditor(page);
@@ -936,8 +947,8 @@ test("INV-86 (e): a key in a short line beside a long line (the long line has a 
     window.addEventListener("input", () => (window.__coloredAtKey = window.__probe.coloredTexts("string")), { once: true });
   }, line);
   await page.keyboard.press("7");
-  expect(await page.evaluate(() => window.__coloredAtKey)).toContain('"item1"');
-  await page.waitForTimeout(PAUSE_MS);
+  await expect.poll(() => page.evaluate(() => window.__coloredAtKey)).toContain('"item1"');
+  await halfSecond(page);
   expect((await probe(page, "stop")).bad).toEqual([]);
   await page.keyboard.press("Control+f");
   await page.keyboard.type("item12");
@@ -946,7 +957,7 @@ test("INV-86 (e): a key in a short line beside a long line (the long line has a 
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain('"item1"');
 });
 
-test("INV-86 (c)(e): a composition in a long line: underlined there, and committed its text takes the string's color", async ({ page }) => {
+test("INV-86 (c)(e) should underline a composition in a long line there, and give its text the string's color when it is committed", async ({ page }) => {
   await page.goto("/");
   await drop(page, "min.json", ONE_LINE);
   await openEditor(page);
@@ -957,15 +968,13 @@ test("INV-86 (c)(e): a composition in a long line: underlined there, and committ
   await compose.start();
   await compose.update(KANA);
   await expect.poll(() => probe(page, "underlined")).toBe(KANA);
-  expect(await probe(page, "coloredTexts", "string")).toContain(`"item3${KANA}"`);
+  await expect.poll(() => probe(page, "coloredTexts", "string")).toContain(`"item3${KANA}"`);
   await compose.commit(KANA);
   await expect.poll(() => probe(page, "underlined")).toBeNull();
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain(`"item3${KANA}"`);
 });
 
-/**
- * Spec: INV-86 (performance).
- */
+/** Spec: INV-86. */
 async function clockKeys(page) {
   await page.evaluate(() => {
     window.__keys = [];
@@ -1026,14 +1035,14 @@ for (const [label, name, text, needle] of [
   ["45 KB, 150 lines of 300 characters", "lines.json", Array.from({ length: 150 }, (_, i) => JSON_LINE(i)).join(""), '"id":0,'],
   ["40 KB of lines, typed right above a line of 3 KB of tokens", "nearjson.json", `${'"value": 12345,\n'.repeat(1200)}"near": 1,\n${ONE_LINE.slice(0, 3000)}\n${'"value": 12345,\n'.repeat(1200)}`, '"near": 1'],
 ]) {
-  test(`INV-86 (performance), PRT-AJ19 step 8: ${label}: alone on the machine (npm run test:e2e:perf), the app's work of a key stays at 4 ms (median) and its way to the frame within the limit; every key has its frame`, async ({ page, browserName }) => {
+  test(`INV-86 (performance), PRT-AJ19 step 8 should keep the app's work of a key at 4 ms (median) and its way to the frame within the limit, with a frame for every key, in ${label}, alone on the machine (npm run test:e2e:perf)`, async ({ page, browserName }) => {
     // Why: a loaded machine says nothing of these times, and the test holds a worker for seconds; tools/e2ePerf.mjs sets GRSMD_PERF=1
     test.skip(process.env.GRSMD_PERF !== "1", "the time of keys runs alone: npm run test:e2e:perf");
     test.setTimeout(60000);
     await page.goto("/");
     await drop(page, name, text);
     await openEditor(page);
-    await page.waitForTimeout(SETTLE_MS);
+    await pausePassed(page);
     await editor(page).evaluate((ta, needle) => {
       const at = ta.value.indexOf(needle) + needle.length;
       ta.setSelectionRange(at, at);
@@ -1042,13 +1051,13 @@ for (const [label, name, text, needle] of [
     }, needle);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
-    await page.waitForTimeout(SETTLE_MS);
+    await pausePassed(page);
     await clockKeys(page);
     const ranges = await page.evaluate(() => [...CSS.highlights].reduce((sum, [name, set]) => sum + (name.startsWith("grsmd-code-") ? set.size : 0), 0));
     const keys = ["a", "Enter", "Backspace", "b", "Enter", "Backspace"];
     for (let i = 0; i < 18; i++) {
       await page.keyboard.press(keys[i % keys.length]);
-      await page.waitForTimeout(SETTLE_MS + 50);
+      await page.waitForTimeout(SETTLE_MS + 50); // Why: The work of the pause must not run into the time of the next key.
     }
     const seen = await page.evaluate(() => window.__keys.map((key) => ({ app: key.handlers - key.browser, frame: key.frame })));
     expect(seen).toHaveLength(18);
@@ -1086,7 +1095,7 @@ async function driftAt(page, at, background, minHeight) {
     ta.setSelectionRange(at + 1, at + 1);
     ta.focus();
   }, at);
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   await probe(page, "centerOn", at);
   await probe(page, "centerOn", at); // Why: the first move may stop short at a zoom
   const layered = blockMiddle(await screen(page), background, minHeight);
@@ -1143,7 +1152,7 @@ async function expectCharactersAtCaret(page, browserName, label, text, isOff, pl
   await installProbes(page);
   const toasts = page.locator("#toastContainer .toast", { hasText: COLORS_OFF });
   await expect(toasts).toHaveCount(isOff && fileName.endsWith(".json") ? 1 : 0); // Spec: INV-130 (5) (7).
-  expect(await probe(page, "isPlain"), "the colors are off").toBe(isOff);
+  await expect.poll(() => probe(page, "isPlain"), "the colors are off").toBe(isOff);
   const background = rgb(await probe(page, "background"));
   const offsets = {};
   for (const at of places) offsets[at] = await markOffCaret(page, at, background, minHeight);
@@ -1157,7 +1166,7 @@ for (const [label, text] of [
   ["ASCII", ONE_LINE],
   ["tabs", ONE_LINE_TABS],
 ]) {
-  test(`INV-86 (e), PRT-AJ19 step 9: a one-line JSON of 30 KB (${label}): the colored layer stays over the textarea's text all along the line, and after typing, Enter and Backspace`, async ({ page, browserName }) => {
+  test(`INV-86 (e), PRT-AJ19 step 9 should keep the colored layer over the textarea's text all along a one-line JSON of 30 KB (${label}), and after typing, Enter and Backspace`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     const { drifts, background } = await driftsOf(page, text);
@@ -1177,7 +1186,7 @@ for (const [label, text] of [
       ta.focus();
     });
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(SETTLE_MS);
+    await pausePassed(page);
     await editor(page).evaluate((ta) => {
       ta.blur();
       ta.setSelectionRange(14998, 14998);
@@ -1203,14 +1212,14 @@ for (const [label, text, places, offIn] of [
   ["35 KB with kana", ONE_LINE_KANA, PLACES, ["webkit"]],
   ["mostly kana", ONE_LINE_MOSTLY_KANA, PLACES, ["webkit"]],
 ]) {
-  test(`INV-130, INV-86 (e), PRT-AJ19 step 9: a one-line JSON of ${label}: the characters shown stand at the caret's places all along the line, the colors off only where they stand off`, async ({ page, browserName }) => {
+  test(`INV-130, INV-86 (e), PRT-AJ19 step 9 should show the characters at the caret's places all along a one-line JSON of ${label}, with the colors off only where they stand off`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     await expectCharactersAtCaret(page, browserName, label, text, offIn.includes(browserName), places);
   });
 }
 
-test("INV-86 (e), PRT-AJ19 step 9: while keys go on, before the pause, the layer stays over the textarea's text", async ({ page }) => {
+test("INV-86 (e), PRT-AJ19 step 9 should keep the layer over the textarea's text while keys go on, before the pause", async ({ page }) => {
   test.setTimeout(60000);
   // Why: Playwright's clock, paused before the keys: two screenshots can take over 200 ms in WebKit, and the pause's timer must not come
   await page.clock.install();
@@ -1219,7 +1228,7 @@ test("INV-86 (e), PRT-AJ19 step 9: while keys go on, before the pause, the layer
   await openEditor(page);
   await installProbes(page);
   const background = rgb(await probe(page, "background"));
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   await editor(page).evaluate((ta) => {
     ta.blur();
     ta.setSelectionRange(14990, 14990);
@@ -1235,6 +1244,7 @@ test("INV-86 (e), PRT-AJ19 step 9: while keys go on, before the pause, the layer
   await page.evaluate(() => document.querySelector("#codeEditBody").classList.add("code-edit-plain"));
   const plain = blockMiddle(await screen(page), background);
   await page.evaluate(() => document.querySelector("#codeEditBody").classList.remove("code-edit-plain"));
+  // Why: The clock stands before the pause, and this read proves that the two screens came before it.
   expect(await page.evaluate(() => window.__chunkBefore.isConnected), "read before the pause").toBe(true);
   expect(layered).toEqual(expect.any(Number));
   expect(plain).toEqual(expect.any(Number));
@@ -1243,7 +1253,7 @@ test("INV-86 (e), PRT-AJ19 step 9: while keys go on, before the pause, the layer
   await expect.poll(() => page.evaluate(() => window.__chunkBefore.isConnected), "the pause comes after it").toBe(false);
 });
 
-test("INV-86 (e), PRT-AJ19 step 9: keys that take a line over CONFIG.codeEdit.snapLineChars: no spacing before, and after the pause the end of the line stays over the textarea's text", async ({ page }) => {
+test("INV-86 (e), PRT-AJ19 step 9 should have no spacing before, and keep the end of the line over the textarea's text after the pause, when keys take a line over CONFIG.codeEdit.snapLineChars", async ({ page }) => {
   test.setTimeout(60000);
   await page.goto("/");
   const length = 2995;
@@ -1252,19 +1262,19 @@ test("INV-86 (e), PRT-AJ19 step 9: keys that take a line over CONFIG.codeEdit.sn
   await openEditor(page);
   await installProbes(page);
   const background = rgb(await probe(page, "background"));
-  expect(await probe(page, "spacing")).toBe("normal");
+  await expect.poll(() => probe(page, "spacing")).toBe("normal");
   await editor(page).evaluate((ta) => {
     ta.blur();
     ta.setSelectionRange(ta.value.length, ta.value.length);
     ta.focus();
   });
   await page.keyboard.type("0123456789");
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   expect(Math.abs(await driftAt(page, at, background))).toBeLessThanOrEqual(1);
 });
 
 for (const length of [2999, 3001]) {
-  test(`INV-86 (e), PRT-AJ19 step 9: a line of ${length} characters, by CONFIG.codeEdit.snapLineChars: the end of the line stays over the textarea's text`, async ({ page }) => {
+  test(`INV-86 (e), PRT-AJ19 step 9 should keep the end of a line of ${length} characters over the textarea's text, by CONFIG.codeEdit.snapLineChars`, async ({ page }) => {
     await page.goto("/");
     const at = length - 2;
     await drop(page, "min.json", `${ONE_LINE.slice(0, at)}${FULL_BLOCK}${ONE_LINE.slice(at + 1, length)}`);
@@ -1276,7 +1286,7 @@ for (const length of [2999, 3001]) {
 }
 
 for (const zoom of [0.67, 1.1, 1.125, 1.25, 1.5, 2]) {
-  test(`INV-130, INV-86 (e), PRT-AJ19 step 9: CSS zoom ${zoom}, which lays the page out in Chromium as its zoom does: the characters shown stand at the caret's places in a one-line JSON of 30 KB`, async ({ page, browserName }) => {
+  test(`INV-130, INV-86 (e), PRT-AJ19 step 9 should show the characters at the caret's places in a one-line JSON of 30 KB at CSS zoom ${zoom}, which lays the page out in Chromium as its zoom does`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     await page.evaluate((zoom) => (document.documentElement.style.zoom = String(zoom)), zoom);
@@ -1290,7 +1300,7 @@ for (const [label, text, places, offIn] of [
   ["48 KB, half-width", ONE_LINE_48K, PLACES_48K, []],
   ["48 KB with kana", ONE_LINE_KANA_48K, PLACES_48K, ["webkit"]],
 ]) {
-  test(`INV-130 (7): a .txt of one line, ${label}, which has no colors: the characters shown stand at the caret's places all along the line, with no toast`, async ({ page, browserName }) => {
+  test(`INV-130 (7) should show the characters at the caret's places all along a .txt of one line, ${label}, which has no colors, with no toast`, async ({ page, browserName }) => {
     test.setTimeout(60000);
     await page.goto("/");
     await expectCharactersAtCaret(page, browserName, `.txt, ${label}`, text, offIn.includes(browserName), places, undefined, "notes.txt");
@@ -1298,7 +1308,7 @@ for (const [label, text, places, offIn] of [
 }
 
 // Spec: INV-130 (6).
-test("INV-130 (6): the Search's mark stands on its characters all along a very long line, with the colors on or off", async ({ page, browserName }) => {
+test("INV-130 (6) should put the Search's mark on its characters all along a very long line, with the colors on or off", async ({ page, browserName }) => {
   test.setTimeout(60000);
   const places = [1000, 15000, 29000];
   const word = (index) => `QQ${index}QQ`;
@@ -1307,7 +1317,7 @@ test("INV-130 (6): the Search's mark stands on its characters all along a very l
   await drop(page, "min.json", text);
   await openEditor(page);
   await installProbes(page);
-  expect(await probe(page, "isPlain")).toBe(browserName === "webkit");
+  await expect.poll(() => probe(page, "isPlain")).toBe(browserName === "webkit");
   const background = rgb(await probe(page, "background"));
   const boxWidth = Math.floor((await probe(page, "charWidth")) * 5) - 2;
   await page.locator("#findBtn").click();
@@ -1360,13 +1370,13 @@ for (const [label, text, places] of [
   ["100 KB in one line with kana", FAR_PLACES.reduce((line, at, index) => `${line.slice(0, at)}${FIND(index)}${line.slice(at + 5)}`, ONE_LINE_KANA.repeat(4).slice(0, 100000)), FAR_PLACES],
   ["30,000 lines", MANY_LINES.map((line, i) => (FAR_LINES.includes(i) ? `\t${FIND(FAR_LINES.indexOf(i))} = 1;` : line)).join("\n"), FAR_LINES],
 ]) {
-  test(`INV-80 (5), INV-86 (2): Search in a text over 48 KB, ${label}: the current match is marked on its characters, at a new zoom too; a key takes the mark away, and only that match is in the layer`, async ({ page }) => {
+  test(`INV-80 (5), INV-86 (2) should mark the current match of Search on its characters in a text over 48 KB, ${label}, at a new zoom too, keep only that match in the layer, and take the mark away at a key`, async ({ page }) => {
     test.setTimeout(90000);
     await page.goto("/");
     await drop(page, "big.js", text);
     await openEditor(page);
     await installProbes(page);
-    expect(await probe(page, "isPlain")).toBe(true);
+    await expect.poll(() => probe(page, "isPlain")).toBe(true);
     await page.locator("#findBtn").click();
     const expectMarkOnSelection = async (index, at) => {
       // Why: a textarea with the focus paints its selection over the mark; while one searches, the focus is in the panel
@@ -1399,6 +1409,7 @@ for (const [label, text, places] of [
       for (let i = 0; i < 5; i++) preview.scrollTop += (match.getBoundingClientRect().top - 300) / 1.5;
     }, SETTLE_MS);
     await expectMarkOnSelection(places.length - 1, text.indexOf(FIND(places.length - 1)));
+    // Why: The text of every other match is the defect at any moment, and a later read could miss it.
     expect(await page.evaluate(() => document.querySelector(".code-edit-layer").textContent.length)).toBeLessThan(100);
     await editor(page).press("ArrowRight");
     await page.keyboard.press("y");
@@ -1406,7 +1417,7 @@ for (const [label, text, places] of [
   });
 }
 
-test("INV-130 (3)(4)(5): colors go at the pause after a paste makes a long line stand off and come back when it is gone; the caret, the selection, the Undo and the view's place stay; one toast a file", async ({ page, browserName }) => {
+test("INV-130 (3)(4)(5) should turn the colors off at the pause after a paste makes a long line stand off, and on when it is gone, keep the caret, the selection, the Undo and the view's place, and show one toast a file", async ({ page, browserName }) => {
   test.skip(browserName !== "webkit", "the colors stand off in WebKit only");
   test.setTimeout(60000);
   await page.goto("/");
@@ -1424,13 +1435,14 @@ test("INV-130 (3)(4)(5): colors go at the pause after a paste makes a long line 
   await editor(page).evaluate((ta) => ta.setSelectionRange(0, 0));
   await editor(page).evaluate((ta, text) => document.execCommand("insertText", false, text), standsOff);
   await expect.poll(() => probe(page, "isPlain")).toBe(true);
+  // Why: The colors have just gone, and that must not move the caret even for a moment.
   expect(await state()).toEqual({ value: standsOff + JSON_TEXT, start: standsOff.length, end: standsOff.length, focused: true });
   await page.keyboard.type("1"); // Why: the first key brings the caret into view, so the place is read after it
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   const left = await page.evaluate(() => document.querySelector("#preview").scrollLeft);
   expect(left).toBeGreaterThan(1000);
   await page.keyboard.type("2");
-  await page.waitForTimeout(SETTLE_MS);
+  await pausePassed(page);
   expect(Math.abs((await page.evaluate(() => document.querySelector("#preview").scrollLeft)) - left), "the view's place sideways").toBeLessThan(40);
   const k = await page.evaluate(() => (/Mac/.test(navigator.platform) ? "Meta" : "Control"));
   for (let i = 0; i < 4 && (await state()).value !== JSON_TEXT; i++) await page.keyboard.press(`${k}+z`);
@@ -1439,24 +1451,26 @@ test("INV-130 (3)(4)(5): colors go at the pause after a paste makes a long line 
   await expectTextInPlace(page);
   for (let i = 0; i < 2; i++) await page.keyboard.press(`${k}+Shift+z`);
   await expect.poll(() => probe(page, "isPlain")).toBe(true);
+  // Why: The observer counts each toast of the file, and the colors have gone off for the second time by now.
   expect(await page.evaluate(() => window.offToasts)).toBe(1);
 });
 
 test.describe("INV-86 (e), a touch screen (any-pointer: coarse): the body scrolls, not #preview", () => {
   test.use({ hasTouch: true, viewport: { width: 1194, height: 834 } });
 
-  test("the end of a long line has its colors when the page is scrolled there", async ({ page }) => {
+  test("should color the end of a long line when the page is scrolled there", async ({ page }) => {
     await page.goto("/");
-    expect(await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);
+    await expect.poll(() => page.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);
     await drop(page, "min.json", ONE_LINE);
     await openEditor(page);
     await installProbes(page);
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#preview")).overflowX)).toBe("visible");
+    await expect(page.locator("#preview")).toHaveCSS("overflow-x", "visible");
     await page.evaluate(() => window.__probe.watch());
     await page.evaluate(() => window.scrollTo(document.documentElement.scrollWidth, 0));
     await expect.poll(() => probe(page, "coloredTexts", "string")).toContain(`"item${ITEMS - 1}"`);
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // Why: The probe reads the frames after the scroll, and an uncolored one would come within these.
     expect((await probe(page, "stop")).bad).toEqual([]);
+    // Why: The scroll that colors the new place gives up the old one, and a later read could miss ranges that stay too long.
     expect(await probe(page, "coloredTexts", "string")).not.toContain('"item0"');
     const image = await screen(page);
     expect(pixelsNear(image, { x: image.left, y: image.top, width: image.width, height: image.height }, DARK_STRING)).toBeGreaterThan(50);
@@ -1468,7 +1482,7 @@ test.describe("INV-86, PRT-AJ19 step 9, the iPad's screen and touch (WebKit, emu
   const { defaultBrowserType: _ignored, ...iPad } = devices["iPad Pro 11 landscape"];
   test.use(iPad);
 
-  test("[Edit] by a tap, a key after a half second: the layer stays shown and in place, the other lines the same", async ({ page, browserName }) => {
+  test("should keep the layer shown and in place, and the other lines the same, for [Edit] by a tap and a key after each half second", async ({ page, browserName }) => {
     test.skip(browserName !== "webkit", "the emulation stands for Safari on an iPad");
     await page.goto("/");
     await drop(page, "sample.js", JS_TEXT);
@@ -1481,7 +1495,7 @@ test.describe("INV-86, PRT-AJ19 step 9, the iPad's screen and touch (WebKit, emu
     for (const key of ["l", "e", "t"]) {
       await page.keyboard.press(key);
       expect(changedPixels(base, await screen(page), await probe(page, "rectOf", "const sum"))).toBe(0);
-      await page.waitForTimeout(PAUSE_MS);
+      await halfSecond(page);
     }
     expectCleanWatch(await probe(page, "stop"), 3);
     await expectTextInPlace(page);

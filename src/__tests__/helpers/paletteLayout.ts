@@ -1,11 +1,7 @@
 import { vi } from "vitest";
 
-// Fake layout for EditPalette (jsdom has none). The palette and the popovers
-// are placed by their style.left / style.top. The palette's grip and buttons
-// sit in a grid of 7 columns, 28 px square every 32 px, starting 4 px from
-// the corner; a popover's buttons sit in one line. The minimized palette
-// (grip only) is MINIMIZED_SIZE, with its grip 6 px from the corner (so that
-// keeping the grip in place moves the palette by 2 px).
+// Why: jsdom has no layout, so the palette and the popovers stand where their style.left and style.top put them: the grip and the buttons in a grid of 7 columns, 28 px square every 32 px, 4 px from the corner, and a popover's buttons in one line.
+// Why: The grip of the minimized palette is 6 px from the corner, so keeping it in place moves the palette by 2 px.
 export const PALETTE_SIZE = { width: 232, height: 80 };
 export const POPOVER_SIZE = { width: 200, height: 150 };
 export const MINIMIZED_SIZE = { width: 40, height: 40 };
@@ -14,7 +10,7 @@ const BUTTON_STEP = 32;
 const COLUMNS = 7;
 
 /**
- * The palette root and the popovers (children of body that EditPalette appended).
+ * Summary: The function shall return the palette root and the popovers, which EditPalette appends to body.
  * Why: The types leave null out, because a missing element fails the test at its first use.
  */
 export function paletteElements() {
@@ -27,7 +23,7 @@ export function paletteElements() {
   };
 }
 
-/** Remove every palette element EditPalette appended to body. */
+/** Summary: The function shall remove every palette element that EditPalette appended to body. */
 export function removePaletteElements() {
   for (const el of document.body.querySelectorAll(":scope > div.edit-palette, :scope > div.edit-palette-popover")) el.remove();
 }
@@ -46,9 +42,8 @@ function boxOf(el: HTMLElement, statusHeight: number): DOMRect {
 }
 
 /**
- * Stub getBoundingClientRect and pointer capture. Restore with vi.restoreAllMocks.
- * @param opts - the palette grows by this much while
- *   its status text is not empty (default 0: a fixed size)
+ * Summary: The function shall put a fake layout under getBoundingClientRect and the pointer capture, until vi.restoreAllMocks() takes it away.
+ * @param opts - the palette grows by this much while its status text is not empty (default 0: a fixed size)
  */
 export function fakePaletteLayout({ statusHeight = 0 }: { statusHeight?: number } = {}) {
   const original = Element.prototype.getBoundingClientRect;
@@ -83,13 +78,11 @@ export function fakePaletteLayout({ statusHeight = 0 }: { statusHeight?: number 
   };
 }
 
-/** Center of an element in the fake layout. */
 export function centerOf(el: Element): { x: number; y: number } {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-/** Current top-left of the palette or popover. */
 export function positionOf(el: HTMLElement): { left: number; top: number } {
   return { left: parseFloat(el.style.left), top: parseFloat(el.style.top) };
 }

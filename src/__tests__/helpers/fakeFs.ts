@@ -1,5 +1,4 @@
-// Fakes for the File System Access API (test code only).
-// Every call is recorded in a shared `calls` array so tests can check the order.
+// Why: Every call goes into a shared `calls` array, so that a test can check the order.
 
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import type { SavePickerType } from "../../js/classes/MarkdownFileAccess.ts";
@@ -32,7 +31,7 @@ export interface FakeFileAccessOptions {
   writtenLastModified?: number | null;
 }
 
-/** A promise whose settlement the test controls. */
+/** Summary: The function shall return a promise that the test settles. */
 export function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   let reject!: (reason?: unknown) => void;
@@ -47,7 +46,6 @@ export function domError(name: string, message = name): DOMException {
   return new DOMException(message, name);
 }
 
-/** Fake FileSystemFileHandle. */
 export function fakeFileHandle(opts: {
   name?: string;
   content?: BlobPart[];
@@ -103,10 +101,7 @@ export function fakeFileHandle(opts: {
   return handle as unknown as FakeFileHandle;
 }
 
-/**
- * Fake MarkdownFileAccess for the save use cases. Each method records its
- * call; behaviour is set per test.
- */
+/** Summary: The function shall make a fake MarkdownFileAccess for the save use cases, which records each call and behaves as the test sets it. */
 export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess {
   const calls = opts.calls ?? [];
   return {
@@ -124,8 +119,8 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
       calls.push("startPermissionRequest");
       return opts.permission ?? Promise.resolve("granted");
     },
-    pickerTypes: [] as FakeFileAccess["pickerTypes"], // the types argument of each startSavePicker (undefined: the Markdown default)
-    downloadTypes: [] as FakeFileAccess["downloadTypes"], // the mimeType argument of each startDownload
+    pickerTypes: [] as FakeFileAccess["pickerTypes"], // Why: undefined stands for the Markdown default.
+    downloadTypes: [] as FakeFileAccess["downloadTypes"],
     startSavePicker(this: FakeFileAccess, name: string, types?: SavePickerType[]) {
       calls.push(`startSavePicker:${name}`);
       this.pickerTypes.push(types);
@@ -136,14 +131,14 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
       if (opts.readLastModifiedError) throw opts.readLastModifiedError;
       return opts.lastModified ?? 1000;
     },
-    // Summary: the file on the fake disk (a fake handle's content, read without the handle's own call record); opts.lastModified, when given, is the disk's file time (INV-111).
+    // Why: A real disk is read without the handle's own call record, and opts.lastModified is the disk's file time (INV-111).
     async getFile(handle: FakeFileHandle) {
       calls.push("getFile");
       if (opts.getFileError) throw opts.getFileError;
       if (!handle.state) return handle.getFile();
       return new File(handle.state.content, handle.name, { lastModified: opts.lastModified ?? handle.state.lastModified });
     },
-    // Summary: a write also replaces the content of a fake handle, so the next read sees what was written, as on a real disk.
+    // Why: On a real disk the next read sees what was written, so a write replaces the content of a fake handle too.
     async writeFile(this: FakeFileAccess, handle: FakeFileHandle, text: string | Uint8Array<ArrayBuffer>) {
       calls.push(`writeFile:${handle.name}`);
       if (opts.writeError) throw opts.writeError;
@@ -158,7 +153,7 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
     async readFile(handle: FileSystemFileHandle, check: (file: File) => void = () => {}) {
       calls.push("readFile");
       const file = await handle.getFile();
-      check(file); // as MarkdownFileAccess.readFile: before the text is read (INV-18 on Reload)
+      check(file); // Why: MarkdownFileAccess.readFile checks before it reads the text (INV-18 on Reload).
       const bytes = new Uint8Array(await file.arrayBuffer());
       return {
         bytes,

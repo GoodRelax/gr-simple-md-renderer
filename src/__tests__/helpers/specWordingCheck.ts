@@ -11,7 +11,7 @@ export const WORDING_ITEMS: { key: string; rule: string }[] = [
   { key: "shite-wa-naranai", rule: "R1 Requirements notation (EARS)" },
 ];
 
-// Why: The word nado (U+306A U+3069) means "and so on".
+// Why: U+306A U+3069 is the Japanese for "and so on", in escapes because this file stays ASCII.
 const NADO = /\u306a\u3069/g;
 // Why: The kanji tou (U+7B49) means "and so on" alone, and other words in compounds such as the ones for "equal", "even", "monospace" and "grade".
 const TOU = /(?<![\u540c\u5e73\u5747\u5bfe\u4e0a\u9ad8\u521d\u52a3\u512a\u76f8\u4e0d\u4e00\u4e8c\u4e09])\u7b49(?![\u5e45\u3057\u4fa1\u53f7\u9593\u5206\u500d\u7d1a\u5f0f\u8eab\u5727\u901f\u89d2\u6bd4\u5dee\u8fba\u8cea])/g;
