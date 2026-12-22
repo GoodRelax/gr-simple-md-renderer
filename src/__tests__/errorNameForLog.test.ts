@@ -67,9 +67,10 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
 });
 
 /**
- * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, a number of milliseconds, and the save log's line (INV-109 (4)).
+ * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, which of two waits ended (inserted or empty), a number of milliseconds, and the save log's line (INV-109 (4)).
  */
 const LISTED_VALUES: Record<string, string[]> = {
+  "classes/BlockEditController.ts": ["opened"],
   "classes/LibraryLoader.ts": ["name", "action"],
   "classes/SaveTrace.ts": ["line"],
   "utils.ts": ["timeout"],
