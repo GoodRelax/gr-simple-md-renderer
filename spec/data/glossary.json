@@ -41,8 +41,8 @@
         "ja": "プレレンダー状態"
       },
       "definition": {
-        "en": "The first state of the application: nothing is drawn (`_currentViewState === 'unrendered'`). The upper input box (`#editor`) may hold text (a paste draws by itself only when the box is empty, INV-08). The code value `unrendered` means that nothing is drawn in the preview yet; it differs from \"`#editor` has an unrendered change\" of the guard `hasUnrenderedEditor` and the event `blockTappedWithUnrenderedEditor`.",
-        "ja": "アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、ガード `hasUnrenderedEditor` と出来事 `blockTappedWithUnrenderedEditor` の「`#editor` に未描画の変更がある」とは別。"
+        "en": "The first state of the application: nothing is drawn (`_currentViewState === 'unrendered'`). The upper input box (`#editor`) may hold text (a paste draws by itself only when the box is empty, INV-08). The code value `unrendered` means that nothing is drawn in the preview yet; it differs from \"`#editor` has text that is not rendered yet\" of the states `browsingWithUnrenderedEditor` and `editModeIdleWithUnrenderedEditor` (11-c).",
+        "ja": "アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。"
       },
       "renames": [
         {

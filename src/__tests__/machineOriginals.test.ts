@@ -29,6 +29,7 @@ import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
 import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
+import { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import type { TableEntry, Transition } from "../js/stateTable.ts";
 import type { IdRegistry, MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
@@ -39,7 +40,7 @@ const readText = (path: string) => readFileSync(resolve(root, path), "utf8").rep
 const machines = (): StateMachine[] => readOriginal(root, "states").doc.stateMachines;
 const machine = (name: string) => machines().find((m) => m.name === name) as StateMachine;
 
-// Why: The code keeps nine of the ten tables as data; 11-i has none (spec 11-i, known limitation).
+// Why: The code keeps ten of the eleven tables as data; 11-i has none (spec 11-i, known limitation).
 const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>> = {
   blockEditStateMachine,
   paletteGestureStateMachine,
@@ -50,6 +51,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   codeEditModeStateMachine,
   backgroundTaskStateMachine,
   renderWaitStateMachine,
+  topEditorStateMachine,
 };
 const TABLE_ONLY_IN_SPEC = ["viewStateMachine"];
 

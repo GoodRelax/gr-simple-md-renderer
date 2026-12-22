@@ -142,7 +142,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
 
   it("with unrendered #editor changes: #editor is rendered instead (INV-45); outside edit mode nothing happens", async () => {
     s = await setupEdit(DOC);
-    s.host.editorChanged = true;
+    s.typeInTopEditor();
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     expect(s.host.renderFromEditor).toHaveBeenCalledTimes(1);
     expect(s.editor()).toBeNull();

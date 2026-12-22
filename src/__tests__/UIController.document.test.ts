@@ -662,7 +662,8 @@ describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
     ["an empty document", async () => app.ui._startEmptyDocument()],
   ])("%s (entry point): the mark is down", async (_name, act) => {
     app = await setupApp();
-    app.ui.topEditor._isChangedSinceRender = true;
+    typeInEditor(" ");
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
     await act();
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(isDirtyTitle()).toBe(false);

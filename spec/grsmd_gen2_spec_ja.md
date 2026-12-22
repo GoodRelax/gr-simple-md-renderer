@@ -284,7 +284,7 @@
 | GRSMD                    | GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。                                                                                          |
 | コードビュー (Code View) | 非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。                                                                                        |
 | Markdownプレビュー       | Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。                                                                                              |
-| プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、ガード `hasUnrenderedEditor` と出来事 `blockTappedWithUnrenderedEditor` の「`#editor` に未描画の変更がある」とは別。                                                                                              |
+| プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。                                                                                              |
 | fileHandle               | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。                                                                 |
 | SourceFileRenderer       | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。                |
 | CodeViewMeta             | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
@@ -1727,7 +1727,6 @@ classDiagram
         -host : TopEditorHost
         +listen() void
         +isChangedSinceRender() boolean
-        +markRendered() void
         +followModel(body) void
         +renderIntoDocument(theme) Promise
         +takeIntoModel(theme) Promise
@@ -1735,7 +1734,9 @@ classDiagram
         +setText(text) void
         +text() string
         +confirmIntoDocument() boolean
-        -_syncText() void
+        +confirmTypedText() boolean
+        +takeTypedText(theme) void
+        -_dispatch(event, text) void
     }
 
     class MarkdownBlockModel {
@@ -2054,7 +2055,6 @@ classDiagram
         +showPalette() void
         +hidePalette() void
         +isPaletteNode(node) boolean
-        +isEditorChangedSinceRender() boolean
         +renderFromEditor() void
         +onEditorInput() void
         +onEditStateChanged() void
@@ -2347,7 +2347,7 @@ classDiagram
 | `ScrollMemento` | `+captureBlockPlace()` (INV-120 (1) の基準のブロック: 要素、何番目か、ブロックの数、上端。ブロックが無ければ `null`) / `+holdPlace(kept) {follow, stop}` (INV-120。`watchUserMoves` が覚えた利用者の所か、無ければ `kept` へ、すぐに 1 回と、`ResizeObserver` がブロックの高さの変化を知らせるたびに戻す。知らせは配置の後で描画の前に来るので、ずれた画面は出ない。`follow()` は差し替わったブロックを見直し、`stop()` は足した余白を消して位置を戻し、見るのをやめる。ブロックが差し替わったら、同じ番目のブロックを使う。ブロックの数が変わったら何もしない) / `+captureAnchor(element) ScrollAnchor` (`@purity semi-pure-mutable`。要素の上端の画面上の位置を読む) / `+captureReadingAnchor()` / `+restoreReadingAnchor(saved)` / `+capturePlaceAt(top)` / `+movedBy(saved)` (読んでいる位置: 表示の上端に掛かる最初の子の中身の上端。表示の上端は、Markdown の表示の上端 (タッチ端末で document がスクロールするときは、上に貼り付く `#topbar` の下端)。子を半分ずつ探し、各子を読むのは高々 1 回。表示されていない子 (`display: none`。閲覧中の隠れたブロックなど) と、編集モードの間だけ見えるブロック (`.md-block-hidden` / `.md-block-empty`) は飛ばす。戻す時点で基準の要素が表示されていなければ、何もしない。`capturePlaceAt(top)` は、その位置がブロックの中なら、そこに掛かる流れの中の表示中の子 (表のつまみは流れの外なので選ばない。無ければブロック) を、ブロックの間 (編集モードだけの帯や余白) なら、その前のブロックの下端を返す。5.1 の表のつまみ、PRT-X08) / `+restoreAnchor(anchor, element) void` (基準の要素は呼び出し側が `anchorBlockId` で探して渡す。要素が無いか、箱を持たない (閲覧中の隠れたブロックなど) なら補正しない。タッチ端末で document がスクロールするとき、スクロールが刻みで止まるブラウザ (viewport の meta が無く縮めて表示する WebKit。刻みは、Playwright の WebKit の実測で画面の 1 px (縮尺の逆数。約 2.5 CSS px で、DPR によらない) で、切り捨てる。実機の刻みは PRT-X08 で記録する) でも、基準がいちばん近くに来る位置に止める (頼んだ位置から目標の側へ数 px の範囲を試す)。これにより、出るたびに元の位置へ戻り、何度出入りしても、ずれは溜まらない。編集モードの間のずれは、刻みの半分以内 (ブラウザが止められる、いちばん近い位置) に収まる。試す範囲は刻み (画面の 1 px) と 1 px (`1 / 縮尺` の切り上げ + 1。2〜32 px。`devicePixelRatio` は、Playwright の WebKit では縮尺を含んだ値になり、実機での出方も分からないので使わない)。最初の 1 回で動かず、範囲の先でも動かなければ、文書の端として止める。`restore(pos)` も同じく、`save()` が読んだ位置に戻るまで、範囲の中で試す) (INV-46。タッチ端末では document のスクロールを使う既存の切り替えに従う) / `+reveal(element) void` (INV-52。要素が表示の中 (表示の上端から、プレビューの下端、または document がスクロールするときは画面の下端まで) にあれば何もしない。外にあれば、近い方の端がその端に来るだけスクロールする (表示より高ければ上端をそろえる)。滑らかなスクロールはしない) / `+watchUserMoves()` / `+scrollTargetTo(target, offsetPx)` (INV-78。目次・見出しへのリンク・検索・スペルで飛ぶ) / `+setJumpListener(listener)` (飛ぶたびに、動かした後で行き先を渡す。main.ts が `RendererOrchestrator.keepJump` につなぐ。INV-46) / `+shownTop()` / `+shownRight()` (見えている範囲の上端と右端。右端はスクロールバーの左、タッチ端末では文書の幅。INV-77 (6)) / `+shownBottom()` (見えている範囲の下端。プレビューの下端、タッチ端末では visual viewport の下端 (画面のキーボードの上)。無ければ画面の下端。INV-40) / `+noteScrolls()` (INV-40。編集欄を開いている間、スクロールのたびに位置を覚え、`last()` で配置せずに返す) / `+isPulledBackFrom(pos)` (INV-40。ビューが pos より上で、かつ終わりにある。今の配置の中で読む) / `+isScrollbarPress(e)` (コンテナかページのスクロールバーの押下。INV-30 の「外側」でなく、INV-78 の動かす操作) |
 | `ScrollAnchor` (新しい値の型) | `{ offsetTop : number }` (押下・確定の時点の、基準のブロックの上端の画面上の位置)。描画の時点の基準の要素は `ModelChange.anchorBlockId` で決める (INV-46) |
 | `UIController` | `+onDrawFailed() void` (`ModelChangedPort` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `+onModelChanged(change) void` (`ModelChangedPort` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`ModelChangedPort` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-_confirmDiscardIfDirty() boolean` / `-_isDocumentDirty() boolean` / `-documents : DocumentLifecycle` / `-topEditor : TopEditor` |
-| `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{isBlockEditing(), dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message)}` (`event` は 11-c の `editorFocused` か `fullRenderRequested`)。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `markRendered()` (その印を下ろす) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `takeIntoModel(theme)` (改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
+| `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message)}` (`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
 | `DocumentLifecycle` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。値を変えるのは下のメソッドだけ) / `-_nextDocumentId : number` / `+openFile(fileText, hasBom, lastModified, fileName, fileHandle) void` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+reload(loaded) void` / `+startPasted(bodyText) void` / `+close() void` / `+save(event, steps) Promise` / `+finishSave(outcome) SaveResult\|null` |
 
 **実装で確定したメンバと決めごと (その場編集):**
@@ -2523,7 +2523,7 @@ stateDiagram-v2
 | `—` | 無視: その状態でも起きうる出来事で、システムは何も変えない | `ignore` |
 | `異常` | その状態で起きれば不具合になる出来事 | `error` |
 
-原本の `unhandled[]` は 201 行で、どの行も `ignore` である。`error` の行は 0 である。
+原本の `unhandled[]` は 246 行で、どの行も `ignore` である。`error` の行は 0 である。
 
 図は表のすべての遷移 (`—` 以外) を載せる。
 
@@ -2536,11 +2536,11 @@ stateDiagram-v2
 - 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
 - 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
 
-**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-k の 10 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする (11-i はコードにデータが無いので、変数 `currentViewState` から `viewStateMachine` とする)。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-l の 11 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする (11-i はコードにデータが無いので、変数 `currentViewState` から `viewStateMachine` とする)。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
 
 **11-c ブロック編集のステートマシン**
 
-定義の名前は `blockEditStateMachine`、今の状態を持つ変数は `currentBlockEditState` (`BlockEditController` の `_currentBlockEditState`)。状態: `browsingPreview` (編集モードでない)、`editModeIdle` (編集モード、編集欄なし)、`editingBlock` (編集モード、編集欄あり)、`editingCell` (編集モード、表のセルを編集中。INV-62)。コードビューのコード編集モード (11-h) の間は、編集パレットを `CodeEditController` が出すが、このステートマシンは `browsingPreview` のまま (コードビューにはブロックが無い。2026-10-29)。
+定義の名前は `blockEditStateMachine`、今の状態を持つ変数は `currentBlockEditState` (`BlockEditController` の `_currentBlockEditState`)。状態: `browsingPreview` (編集モードでない)、`editModeIdle` (編集モード、編集欄なし)、`editingBlock` (編集モード、編集欄あり)、`editingCell` (編集モード、表のセルを編集中。INV-62)、`browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` (`browsingPreview` と `editModeIdle` のうち、`#editor` に、利用者が入れてまだ描画していない文字がある間。INV-45)。後の 2 つには、11-l が起こす `topEditorChanged` で入り、`topEditorMatched` で出る。このステートマシンは 11-l の状態を読まない。コードビューのコード編集モード (11-h) の間は、編集パレットを `CodeEditController` が出すが、このステートマシンは `browsingPreview` (`#editor` に未描画の文字があれば `browsingWithUnrenderedEditor`) のまま (コードビューにはブロックが無い。2026-10-29)。
 
 **Block edit state machine (図。表のすべての `—` 以外の遷移):**
 
@@ -2550,29 +2550,23 @@ stateDiagram-v2
     browsingPreview --> editModeIdle : paletteShown
     browsingPreview --> editModeIdle : emptyDocumentStarted
     browsingPreview --> browsingPreview : fullRenderRequested
-    browsingPreview --> editModeIdle : previewDoubleClicked if hasUnrenderedEditor
-    browsingPreview --> editingCell : previewDoubleClicked if isEditorRendered and isCellTarget and isCellEditableTable
-    browsingPreview --> editingBlock : previewDoubleClicked if isEditorRendered and isCellTarget and isSourceOnlyTable
-    browsingPreview --> editingBlock : previewDoubleClicked if isEditorRendered and isEmptyDocument
-    browsingPreview --> editingBlock : previewDoubleClicked if isEditorRendered and isBlockTarget
+    browsingPreview --> editingCell : previewDoubleClicked if isCellTarget and isCellEditableTable
+    browsingPreview --> editingBlock : previewDoubleClicked if isCellTarget and isSourceOnlyTable
+    browsingPreview --> editingBlock : previewDoubleClicked if isEmptyDocument
+    browsingPreview --> editingBlock : previewDoubleClicked if isBlockTarget
     browsingPreview --> editModeIdle : previewDoubleClicked else
     editModeIdle --> browsingPreview : paletteHidden
     editModeIdle --> editModeIdle : emptyDocumentStarted
-    editModeIdle --> editModeIdle : emptyBlockRendered if hasUnrenderedEditor
-    editModeIdle --> editingBlock : emptyBlockRendered else
+    editModeIdle --> editingBlock : emptyBlockRendered
     editModeIdle --> editingBlock : blockTapped
-    editModeIdle --> editModeIdle : blockTappedWithUnrenderedEditor
     editModeIdle --> editingCell : cellTapped if isCellEditableTable
     editModeIdle --> editingBlock : cellTapped else
-    editModeIdle --> editModeIdle : cellTappedWithUnrenderedEditor
     editModeIdle --> editingBlock : tableSourceTapped
-    editModeIdle --> editModeIdle : tableSourceTappedWithUnrenderedEditor
     editModeIdle --> editModeIdle : escapePressed if hasBlockRange
     editModeIdle --> browsingPreview : escapePressed else
     editModeIdle --> editModeIdle : undoRequested
     editModeIdle --> editModeIdle : redoRequested
-    editModeIdle --> editModeIdle : gapInsertRequested if hasUnrenderedEditor
-    editModeIdle --> editingBlock : gapInsertRequested else
+    editModeIdle --> editingBlock : gapInsertRequested
     browsingPreview --> browsingPreview : documentReplaced
     browsingPreview --> browsingPreview : documentCleared
     browsingPreview --> browsingPreview : viewSwitchedToCode
@@ -2581,15 +2575,12 @@ stateDiagram-v2
     editModeIdle --> browsingPreview : viewSwitchedToCode
     editModeIdle --> editModeIdle : fullRenderRequested
     editModeIdle --> editModeIdle : blockInsertRequested
-    editModeIdle --> editModeIdle : insertedBlockRendered if hasUnrenderedEditor
-    editModeIdle --> editModeIdle : insertedBlockRendered if isEditorRendered and isShowOnlyTarget
-    editModeIdle --> editingCell : insertedBlockRendered if isEditorRendered and isCellTarget and isCellEditableTable
-    editModeIdle --> editingBlock : insertedBlockRendered if isEditorRendered and isCellTarget and isSourceOnlyTable
+    editModeIdle --> editModeIdle : insertedBlockRendered if isShowOnlyTarget
+    editModeIdle --> editingCell : insertedBlockRendered if isCellTarget and isCellEditableTable
+    editModeIdle --> editingBlock : insertedBlockRendered if isCellTarget and isSourceOnlyTable
     editModeIdle --> editingBlock : insertedBlockRendered else
-    editModeIdle --> editModeIdle : blockRangeDeleteRequested if hasUnrenderedEditor
-    editModeIdle --> editModeIdle : blockRangeDeleteRequested else
-    editModeIdle --> editModeIdle : blockRangeCutRequested if hasUnrenderedEditor
-    editModeIdle --> editModeIdle : blockRangeCutRequested else
+    editModeIdle --> editModeIdle : blockRangeDeleteRequested
+    editModeIdle --> editModeIdle : blockRangeCutRequested
     editModeIdle --> editModeIdle : blockRangeCopyRequested
     editingBlock --> browsingPreview : paletteHidden
     editingBlock --> editingBlock : otherBlockTapped
@@ -2644,56 +2635,86 @@ stateDiagram-v2
     editingCell --> browsingPreview : viewSwitchedToCode
     editingCell --> editModeIdle : fullRenderRequested
     editingCell --> editModeIdle : editorFocused
+    browsingPreview --> browsingWithUnrenderedEditor : topEditorChanged
+    editModeIdle --> editModeIdleWithUnrenderedEditor : topEditorChanged
+    editingBlock --> editModeIdleWithUnrenderedEditor : topEditorChanged
+    editingCell --> editModeIdleWithUnrenderedEditor : topEditorChanged
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : paletteShown
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentReplaced
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : fullRenderRequested
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : previewDoubleClicked
+    browsingWithUnrenderedEditor --> browsingPreview : topEditorMatched
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : paletteHidden
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : cellTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : tableSourceTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasBlockRange
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : escapePressed else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : documentReplaced
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : fullRenderRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : undoRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : redoRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : gapInsertRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockInsertRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeDeleteRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCutRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCopyRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdle : topEditorMatched
 ```
 
-| 出来事 \ 今の状態 | browsingPreview | editModeIdle | editingBlock | editingCell |
-| --- | --- | --- | --- | --- |
-| paletteShown | → editModeIdle | — | — | — |
-| paletteHidden | — | → browsingPreview | → browsingPreview / commitBlock | → browsingPreview / commitCell, endTableSession |
-| emptyDocumentStarted | → editModeIdle / startEmptyDocument, showPalette | → editModeIdle / startEmptyDocument | — | — |
-| emptyBlockRendered (空の文書の描画の後。11-k。INV-31) | — | [hasUnrenderedEditor] → editModeIdle (何も開かない)・[else] → editingBlock / openBlockEditor | — | — |
-| blockTapped | — (既存の閲覧操作) | → editingBlock / openBlockEditor | — | — |
-| blockTappedWithUnrenderedEditor | — | → editModeIdle / renderFromEditor, showToast (INV-45) | — | — |
-| otherBlockTapped | — | — | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor |
-| cellTapped (INV-29 (a)) | — | [isCellEditableTable] → editingCell / startTableSession, openCell・[else] → editingBlock / openTableSourceWithToast | [isCellEditableTable] → editingCell / commitBlock, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitBlock, resolveBlockById, openTableSourceWithToast | [isInSessionTable かつ canKeepTableId] → editingCell / commitCell, openCell・[isInSessionTable かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[isInOtherTable かつ isCellEditableTable] → editingCell / commitCell, endTableSession, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitCell, endTableSession, resolveBlockById, openTableSourceWithToast |
-| cellTappedWithUnrenderedEditor | — | → editModeIdle / renderFromEditor, showToast (INV-45) | — | — |
-| tableSourceTapped (INV-29 (b)、表のつまみ) | — | → editingBlock / openBlockEditor | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor |
-| tableSourceTappedWithUnrenderedEditor | — | → editModeIdle / renderFromEditor, showToast (INV-45) | — | — |
-| nextCellRequested (Tab、INV-64) | — | — | — | [hasNextCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasNextCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast |
-| previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast |
-| cellBelowRequested (Enter) | — | — | — | [hasCellBelow かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasCellBelow かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] → editModeIdle / commitCell, endTableSession |
-| tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast |
-| pointerPressedOutside | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession |
-| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | → editModeIdle [isImeIdle] / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1) | → editModeIdle [isImeIdle] / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5) |
-| saveRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession |
-| saveAsRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession |
-| searchReplaceRequested (検索と置換の [Replace] / [All]。INV-80) | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession |
-| documentReplaced (Reload、`.md` ドロップ) | → browsingPreview / sendDocumentLeft | → editModeIdle / sendDocumentLeft | → editModeIdle / sendDocumentLeft, discardBlockEditor | → editModeIdle / sendDocumentLeft, discardCell, endTableSession |
-| documentCleared | → browsingPreview / sendDocumentLeft | → browsingPreview / sendDocumentLeft, hidePalette | → browsingPreview / sendDocumentLeft, discardBlockEditor, hidePalette | → browsingPreview / sendDocumentLeft, discardCell, endTableSession, hidePalette |
-| viewSwitchedToCode | → browsingPreview / sendDocumentLeft | → browsingPreview / sendDocumentLeft, hidePalette | → browsingPreview / sendDocumentLeft, discardBlockEditor, hidePalette | → browsingPreview / sendDocumentLeft, discardCell, endTableSession, hidePalette |
-| fullRenderRequested (`#editor` からの全体描画: [Light] / [Dark] / `l` / `d`。テーマの切り替えを含む) | → browsingPreview / enqueueFullRender | → editModeIdle / enqueueFullRender | → editModeIdle / commitBlock, enqueueFullRender (INV-47、5.7 (3)) | → editModeIdle / commitCell, endTableSession, enqueueFullRender |
-| editorFocused (`#editor` の `focusin`。キーボードによるフォーカスの移動を含む) | — | — | → editModeIdle / commitBlock (5.7 (5)。マウスでは先に pointerPressedOutside で確定しているので、この交点に来るのはキーボードの場合だけ) | → editModeIdle / commitCell, endTableSession |
-| undoRequested (パレットの Undo、INV-59 (c) の Ctrl+Z) | — | → editModeIdle / undoLastUnit | [hasUncommittedChange] → editModeIdle / commitBlock, undoJustCommitted・[else] → editModeIdle / commitBlock, undoLastUnit | [hasUncommittedChange] → editModeIdle / commitCell, endTableSession, undoJustCommitted・[else] → editModeIdle / commitCell, endTableSession, undoLastUnit |
-| redoRequested (INV-59 (c) の Redo のキー。オーナーの裁定 D5 / D7) | — | → editModeIdle / redoLastUnit | [hasUncommittedChange] → editingBlock (何もしない。Redo の記録は残す。R2)・[else] → editModeIdle / commitBlock, redoLastUnit | [hasUncommittedChange] → editingCell (何もしない。R2)・[else] → editModeIdle / commitCell, endTableSession, redoLastUnit |
-| gapInsertRequested (すき間の点線の押下。INV-73、オーナーの裁定 B1) | — | [hasUnrenderedEditor] → editModeIdle / renderFromEditor, showToast (INV-45)・[else] → editingBlock / resolveBlockById, openBlockEditor | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor |
-| previewDoubleClicked (INV-57) | [hasUnrenderedEditor] → editModeIdle / clearSelection, showPalette, renderFromEditor, showToast・[isEditorRendered かつ isCellTarget かつ isCellEditableTable] → editingCell / clearSelection, showPalette, startTableSession, openCell・[isEditorRendered かつ isCellTarget かつ isSourceOnlyTable] → editingBlock / clearSelection, showPalette, openTableSourceWithToast (表がセルの編集の条件を満たさない。クリックと同じ。オーナーの裁定 Q-c)・[isEditorRendered かつ isEmptyDocument] → editingBlock / clearSelection, showPalette, openBlockEditor・[isEditorRendered かつ isBlockTarget] → editingBlock / clearSelection, showPalette, openBlockEditor・[else] → editModeIdle / clearSelection, showPalette | — | — | — |
-| blockInsertRequested (Insert table / Mermaid の雛形 / 数式ボックス。INV-52) | — | → editModeIdle / insertBlock | [canInsertBlock] → editModeIdle / commitBlock, insertBlock・[else] → editingBlock / showInsertRefusedToast | — (ボタンは無効。W7) |
-| insertedBlockRendered (挿入したブロックの描画の後。11-k。INV-52) | — | [hasUnrenderedEditor] → editModeIdle (何も開かない)・[isEditorRendered かつ isShowOnlyTarget] → editModeIdle / revealInsertedBlock・[isEditorRendered かつ isCellTarget かつ isCellEditableTable] → editingCell / startTableSession, openCell, revealOpened・[isEditorRendered かつ isCellTarget かつ isSourceOnlyTable] → editingBlock / openTableSourceWithToast, revealOpened・[else] → editingBlock / openBlockEditor, revealOpened | — | — |
-| blockRangeDeleteRequested (ブロックの範囲の削除: Delete / Backspace / 帯の削除。INV-74) | — | [hasUnrenderedEditor] → editModeIdle / renderFromEditor, showToast (INV-45)・[else] → editModeIdle / deleteBlockRange | — | — |
-| blockRangeCutRequested (ブロックの範囲のカット: 主 + X / 帯のカット。INV-74) | — | [hasUnrenderedEditor] → editModeIdle / renderFromEditor, showToast (INV-45)・[else] → editModeIdle / cutBlockRange | — | — |
-| blockRangeCopyRequested (ブロックの範囲のコピー: 主 + C / 帯のコピー / 範囲がある間のブラウザの `copy` の事象。INV-74) | — | → editModeIdle / copyBlockRange | — | — |
+| 出来事 \ 今の状態 | browsingPreview | editModeIdle | editingBlock | editingCell | browsingWithUnrenderedEditor | editModeIdleWithUnrenderedEditor |
+| --- | --- | --- | --- | --- | --- | --- |
+| paletteShown | → editModeIdle | — | — | — | → editModeIdleWithUnrenderedEditor | — |
+| paletteHidden | — | → browsingPreview | → browsingPreview / commitBlock | → browsingPreview / commitCell, endTableSession | — | → browsingWithUnrenderedEditor |
+| emptyDocumentStarted | → editModeIdle / startEmptyDocument, showPalette | → editModeIdle / startEmptyDocument | — | — | → editModeIdleWithUnrenderedEditor / startEmptyDocument, showPalette | → editModeIdleWithUnrenderedEditor / startEmptyDocument |
+| emptyBlockRendered (空の文書の描画の後。11-k。INV-31) | — | → editingBlock / openBlockEditor | — | — | — | — (何も開かない) |
+| blockTapped | — (既存の閲覧操作) | → editingBlock / openBlockEditor | — | — | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| otherBlockTapped | — | — | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | — |
+| cellTapped (INV-29 (a)) | — | [isCellEditableTable] → editingCell / startTableSession, openCell・[else] → editingBlock / openTableSourceWithToast | [isCellEditableTable] → editingCell / commitBlock, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitBlock, resolveBlockById, openTableSourceWithToast | [isInSessionTable かつ canKeepTableId] → editingCell / commitCell, openCell・[isInSessionTable かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[isInOtherTable かつ isCellEditableTable] → editingCell / commitCell, endTableSession, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitCell, endTableSession, resolveBlockById, openTableSourceWithToast | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| tableSourceTapped (INV-29 (b)、表のつまみ) | — | → editingBlock / openBlockEditor | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| nextCellRequested (Tab、INV-64) | — | — | — | [hasNextCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasNextCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast | — | — |
+| previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast | — | — |
+| cellBelowRequested (Enter) | — | — | — | [hasCellBelow かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasCellBelow かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] → editModeIdle / commitCell, endTableSession | — | — |
+| tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast | — | — |
+| pointerPressedOutside | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
+| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | → editModeIdle [isImeIdle] / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1) | → editModeIdle [isImeIdle] / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5) | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[else] → browsingWithUnrenderedEditor / hidePalette |
+| saveRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
+| saveAsRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
+| searchReplaceRequested (検索と置換の [Replace] / [All]。INV-80) | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
+| documentReplaced (Reload、`.md` ドロップ) | → browsingPreview / sendDocumentLeft | → editModeIdle / sendDocumentLeft | → editModeIdle / sendDocumentLeft, discardBlockEditor | → editModeIdle / sendDocumentLeft, discardCell, endTableSession | → browsingWithUnrenderedEditor / sendDocumentLeft | → editModeIdleWithUnrenderedEditor / sendDocumentLeft |
+| documentCleared | → browsingPreview / sendDocumentLeft | → browsingPreview / sendDocumentLeft, hidePalette | → browsingPreview / sendDocumentLeft, discardBlockEditor, hidePalette | → browsingPreview / sendDocumentLeft, discardCell, endTableSession, hidePalette | → browsingWithUnrenderedEditor / sendDocumentLeft | → browsingWithUnrenderedEditor / sendDocumentLeft, hidePalette |
+| viewSwitchedToCode | → browsingPreview / sendDocumentLeft | → browsingPreview / sendDocumentLeft, hidePalette | → browsingPreview / sendDocumentLeft, discardBlockEditor, hidePalette | → browsingPreview / sendDocumentLeft, discardCell, endTableSession, hidePalette | → browsingWithUnrenderedEditor / sendDocumentLeft | → browsingWithUnrenderedEditor / sendDocumentLeft, hidePalette |
+| fullRenderRequested (`#editor` からの全体描画: [Light] / [Dark] / `l` / `d`。テーマの切り替えを含む) | → browsingPreview / enqueueFullRender | → editModeIdle / enqueueFullRender | → editModeIdle / commitBlock, enqueueFullRender (INV-47、5.7 (3)) | → editModeIdle / commitCell, endTableSession, enqueueFullRender | → browsingWithUnrenderedEditor / enqueueFullRender | → editModeIdleWithUnrenderedEditor / enqueueFullRender |
+| editorFocused (`#editor` の `focusin`。キーボードによるフォーカスの移動を含む) | — | — | → editModeIdle / commitBlock (5.7 (5)。マウスでは先に pointerPressedOutside で確定しているので、この交点に来るのはキーボードの場合だけ) | → editModeIdle / commitCell, endTableSession | — | — |
+| undoRequested (パレットの Undo、INV-59 (c) の Ctrl+Z) | — | → editModeIdle / undoLastUnit | [hasUncommittedChange] → editModeIdle / commitBlock, undoJustCommitted・[else] → editModeIdle / commitBlock, undoLastUnit | [hasUncommittedChange] → editModeIdle / commitCell, endTableSession, undoJustCommitted・[else] → editModeIdle / commitCell, endTableSession, undoLastUnit | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45、INV-48 (2)) |
+| redoRequested (INV-59 (c) の Redo のキー。オーナーの裁定 D5 / D7) | — | → editModeIdle / redoLastUnit | [hasUncommittedChange] → editingBlock (何もしない。Redo の記録は残す。R2)・[else] → editModeIdle / commitBlock, redoLastUnit | [hasUncommittedChange] → editingCell (何もしない。R2)・[else] → editModeIdle / commitCell, endTableSession, redoLastUnit | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45。R3) |
+| gapInsertRequested (すき間の点線の押下。INV-73、オーナーの裁定 B1) | — | → editingBlock / resolveBlockById, openBlockEditor | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| previewDoubleClicked (INV-57) | [isCellTarget かつ isCellEditableTable] → editingCell / clearSelection, showPalette, startTableSession, openCell・[isCellTarget かつ isSourceOnlyTable] → editingBlock / clearSelection, showPalette, openTableSourceWithToast (表がセルの編集の条件を満たさない。クリックと同じ。オーナーの裁定 Q-c)・[isEmptyDocument] → editingBlock / clearSelection, showPalette, openBlockEditor・[isBlockTarget] → editingBlock / clearSelection, showPalette, openBlockEditor・[else] → editModeIdle / clearSelection, showPalette | — | — | — | → editModeIdleWithUnrenderedEditor / clearSelection, showPalette, renderFromEditor, showToast (押した所を問わない。INV-45) | — |
+| blockInsertRequested (Insert table / Mermaid の雛形 / 数式ボックス。INV-52) | — | → editModeIdle / insertBlock | [canInsertBlock] → editModeIdle / commitBlock, insertBlock・[else] → editingBlock / showInsertRefusedToast | — (ボタンは無効。W7) | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| insertedBlockRendered (挿入したブロックの描画の後。11-k。INV-52) | — | [isShowOnlyTarget] → editModeIdle / revealInsertedBlock・[isCellTarget かつ isCellEditableTable] → editingCell / startTableSession, openCell, revealOpened・[isCellTarget かつ isSourceOnlyTable] → editingBlock / openTableSourceWithToast, revealOpened・[else] → editingBlock / openBlockEditor, revealOpened | — | — | — | — (何も開かない) |
+| blockRangeDeleteRequested (ブロックの範囲の削除: Delete / Backspace / 帯の削除。INV-74) | — | → editModeIdle / deleteBlockRange | — | — | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| blockRangeCutRequested (ブロックの範囲のカット: 主 + X / 帯のカット。INV-74) | — | → editModeIdle / cutBlockRange | — | — | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
+| blockRangeCopyRequested (ブロックの範囲のコピー: 主 + C / 帯のコピー / 範囲がある間のブラウザの `copy` の事象。INV-74) | — | → editModeIdle / copyBlockRange | — | — | — | → editModeIdleWithUnrenderedEditor / copyBlockRange (INV-74 (6)) |
+| topEditorChanged (`#editor` に、まだ描画していない文字が入った。11-l。INV-45) | → browsingWithUnrenderedEditor | → editModeIdleWithUnrenderedEditor | → editModeIdleWithUnrenderedEditor / commitBlock (入力がフォーカスより先に来た時だけ) | → editModeIdleWithUnrenderedEditor / commitCell, endTableSession (入力がフォーカスより先に来た時だけ) | — | — |
+| topEditorMatched (`#editor` の文字を文書に取り込んだか、文書の本文で上書きした。11-l) | — | — | — | — | → browsingPreview | → editModeIdle |
 
-同じ交点のガードは互いに重ならないので、真になる枝は 1 つだけで、評価の順に依らない。`[else]` は、同じ交点のほかのガードがどれも偽のとき。各ガードは、出来事ごとに 1 回だけ読む。「A かつ B」は両方が真のとき (3 つでも同じ。定義では `"A&&B"` と書き、図では `if A and B`)。ガードの無い交点の「ガードに外れた場合」は `—` (何もしない)。ガード (すべて `is` / `has` / `can` で始める): `isImeIdle` (IME の変換中でない。ブロック編集欄とセルの両方)、`hasUncommittedChange` (開いている編集欄・セルの内容が開いた時点と異なる。INV-62 の変更の判定)、`hasUnrenderedEditor` (`#editor` に未描画の変更がある。INV-45)、`isEditorRendered` (`hasUnrenderedEditor` の逆)、`isEmptyDocument` / `isBlockTarget` / `isCellTarget` (INV-57 の対象の分類。`BlockEditController.doubleClickTarget(event)` が `{kind: "empty"}` / `{kind: "block", id}` / `{kind: "cell", id, row, col, caret}` / `{kind: "none"}` を返し (表のブロックの余白とつまみは `{kind: "none"}`)、プレビューのスクロールバーでの押下 (`offsetX` / `offsetY` が `clientWidth` / `clientHeight` を超える。INV-30 の判定と同じ)、除外対象と図の内側では `null` を返して出来事を起こさない)、`isShowOnlyTarget` (`insertedBlockRendered` の対象が、何も開かないブロック (数式ボックス) である)、`isCellEditableTable` (押したセルの表が INV-62 の構造の確認の (1) を満たす。セルごとの描画の確認 (2) は `openCell` の中で行い、合わなければ原文のセルとして開く (遷移は変わらない))、`isSourceOnlyTable` (`isCellEditableTable` の逆。`isCellTarget` と組で使う)、`isInSessionTable` (押したセルが、今の表の編集の表のもの)、`isInOtherTable` (`isInSessionTable` の逆)、`canKeepTableId` (この交点で行うすべての確定 (開いているセルの確定と、INV-65 の操作の確定。確定が無い場合は真) の後で、表のブロック ID を引き継げる。`tableOperationRequested` では、セルの確定の後のモデルに操作を適用した最終の原文で `MarkdownBlockModel.planTableReplace` を求め、2 回の確定のどちらかで引き継げなければ偽。INV-42 / 62)、`isTableIdLost` (`canKeepTableId` の逆)、`hasNextCell` / `hasPreviousCell` / `hasCellBelow` (INV-64 の移動先がある)、`canApplyTableOperation` (INV-65 の制限 D2 を満たす)、`canInsertBlock` (開いている編集欄で、INV-52 の位置が決まる (断る場合に当たらない)。位置の計画は `MarkdownTextOps.planBlockInsert` で、押下ごとに 1 回求め、続く `insertBlock` が使う)、`hasBlockRange` (その時点の選択がブロックの範囲を作る。INV-74 (1)。`BlockRangeSelection.readRange()` で選択を読み直す。表示は変えない)。処理 `undoLastUnit` は、INV-45 の分岐を含む (`#editor` に未描画の変更があれば `renderFromEditor`、無ければ `RendererOrchestrator.undoLastCommit()`)。`undoJustCommitted` は、同じ交点の `commitBlock` / `commitCell` がモデルを変えた (変更の単位を作った) ときだけ `undoLastCommit()` を行う (確定が単位にならない場合 (例: 行末の空白だけを足し、INV-71 (6) で原文と同じになった) は、それより前の単位を戻さない。R1)。`redoLastUnit` は `undoLastUnit` と同じ INV-45 の分岐を持ち、無ければ `RendererOrchestrator.redoLastCommit()` (R3)。`gapInsertRequested` の `resolveBlockById` は、すき間を今のモデルの上で決め直す (INV-73: 文書の先頭と末尾のすき間はそのまま、ほかは上のブロックが残っていればその後ろ、無ければ下のブロックの前。どちらも無ければ `null` で何も開かない)。`openBlockEditor` は、すき間の対象 (`{kind: "gap", afterBlockId, beforeBlockId}`) なら、そのすき間に空のブロック編集欄を開く (INV-73)。`clearSelection` は、ダブルクリックでブラウザが作った選択を解除する。表の処理: `startTableSession` (表のブロックの保持を始める。INV-47) / `endTableSession` (保持を解く) / `openCell` (INV-62) / `commitCell` (変わっていれば確定、変わっていなければ退避した子要素を戻す) / `discardCell` (確定せずに捨て、退避した子要素を戻す) / `moveToCell` (INV-64 の移動先。開いているセルを閉じる前に求める) / `applyTableOperation` (INV-65) / `openTableSourceWithToast` (表の原文の編集欄を開き、トースト `messages.edit.tableNotCellEditable`) / `showTableEditEndedToast` (ID を引き継げずに表の編集を終えたことを知らせる。`messages.edit.tableEditEnded`)。ブロックの範囲の処理 (INV-74): `clearBlockRange` (選択を解き、枠と帯を消す)、`copyBlockRange` (INV-74 (4) のコピー)、`cutBlockRange` (INV-74 (4) のカット。書けたときだけ `deleteBlockRange` と同じく消す)、`deleteBlockRange` (INV-74 (3)。選択を解き、`RendererOrchestrator.deleteBlocks` で範囲を 1 つの変更の単位として消す)。どれも、出来事の対象 `{kind: "blockRange", firstId, lastId}` の ID が今のモデルに無ければ何もしない。コピーが `#editor` の未描画の変更で全体描画をしないことは INV-74 (6)。挿入の処理: `insertBlock` (INV-52。直前の `commitBlock` があれば、確定した文字列の中の計画の位置 (`MarkdownTextOps.insertOffset`) に、無ければ最後に開いたブロックの後ろに `RendererOrchestrator.insertBlock` で挿入する。割った上の部分の最後の行の、改行でなくなる行末の空白と `\` (`MarkdownTextOps.cutLineEndBreak`) は、同じ変更で除く (`removeBefore`)。挿入したブロックを最後に開いたブロックとする。描画を始めたことを 11-k の `insertRenderStarted` で知らせ、描画の後に 11-k が `insertedBlockRendered` を起こす) / `showInsertRefusedToast` (`messages.edit.insertNotPossible`)。`insertedBlockRendered` の対象は、表なら `{kind: "cell", id, row: 0, col: 0, selectAll: true}`、Mermaid なら `{kind: "block", id, caretAfterLines: 2}` (`openBlockEditor` がカーソルを初めの 2 行の末尾に置く)、数式ボックスなら `{kind: "showOnly", id}`。`revealInsertedBlock` は、挿入した最初のブロックが見えるまで、最小のスクロールをする。`revealOpened` は、開いた編集欄またはセルに同じことをする (INV-52)。`sendDocumentLeft` は、文書を離れたことを 11-k の `documentLeft` で知らせる (どの状態でも行う。離れた文書の描画を待たないため)。
+同じ交点のガードは互いに重ならないので、真になる枝は 1 つだけで、評価の順に依らない。`[else]` は、同じ交点のほかのガードがどれも偽のとき。各ガードは、出来事ごとに 1 回だけ読む。「A かつ B」は両方が真のとき (3 つでも同じ。定義では `"A&&B"` と書き、図では `if A and B`)。ガードの無い交点の「ガードに外れた場合」は `—` (何もしない)。ガード (すべて `is` / `has` / `can` で始める): `isImeIdle` (IME の変換中でない。ブロック編集欄とセルの両方)、`hasUncommittedChange` (開いている編集欄・セルの内容が開いた時点と異なる。INV-62 の変更の判定)、`isEmptyDocument` / `isBlockTarget` / `isCellTarget` (INV-57 の対象の分類。`BlockEditController.doubleClickTarget(event)` が `{kind: "empty"}` / `{kind: "block", id}` / `{kind: "cell", id, row, col, caret}` / `{kind: "none"}` を返し (表のブロックの余白とつまみは `{kind: "none"}`)、プレビューのスクロールバーでの押下 (`offsetX` / `offsetY` が `clientWidth` / `clientHeight` を超える。INV-30 の判定と同じ)、除外対象と図の内側では `null` を返して出来事を起こさない)、`isShowOnlyTarget` (`insertedBlockRendered` の対象が、何も開かないブロック (数式ボックス) である)、`isCellEditableTable` (押したセルの表が INV-62 の構造の確認の (1) を満たす。セルごとの描画の確認 (2) は `openCell` の中で行い、合わなければ原文のセルとして開く (遷移は変わらない))、`isSourceOnlyTable` (`isCellEditableTable` の逆。`isCellTarget` と組で使う)、`isInSessionTable` (押したセルが、今の表の編集の表のもの)、`isInOtherTable` (`isInSessionTable` の逆)、`canKeepTableId` (この交点で行うすべての確定 (開いているセルの確定と、INV-65 の操作の確定。確定が無い場合は真) の後で、表のブロック ID を引き継げる。`tableOperationRequested` では、セルの確定の後のモデルに操作を適用した最終の原文で `MarkdownBlockModel.planTableReplace` を求め、2 回の確定のどちらかで引き継げなければ偽。INV-42 / 62)、`isTableIdLost` (`canKeepTableId` の逆)、`hasNextCell` / `hasPreviousCell` / `hasCellBelow` (INV-64 の移動先がある)、`canApplyTableOperation` (INV-65 の制限 D2 を満たす)、`canInsertBlock` (開いている編集欄で、INV-52 の位置が決まる (断る場合に当たらない)。位置の計画は `MarkdownTextOps.planBlockInsert` で、押下ごとに 1 回求め、続く `insertBlock` が使う)、`hasBlockRange` (その時点の選択がブロックの範囲を作る。INV-74 (1)。`BlockRangeSelection.readRange()` で選択を読み直す。表示は変えない)。処理 `undoLastUnit` は `RendererOrchestrator.undoLastCommit()` を行う (`#editor` に未描画の文字がある時は、`editModeIdleWithUnrenderedEditor` の交点が代わりに `renderFromEditor` を行う。INV-45)。`undoJustCommitted` は、同じ交点の `commitBlock` / `commitCell` がモデルを変えた (変更の単位を作った) ときだけ `undoLastCommit()` を行う (確定が単位にならない場合 (例: 行末の空白だけを足し、INV-71 (6) で原文と同じになった) は、それより前の単位を戻さない。R1)。`redoLastUnit` は `RendererOrchestrator.redoLastCommit()` を行う (未描画の文字がある時は `undoRequested` と同じ。R3)。`gapInsertRequested` の `resolveBlockById` は、すき間を今のモデルの上で決め直す (INV-73: 文書の先頭と末尾のすき間はそのまま、ほかは上のブロックが残っていればその後ろ、無ければ下のブロックの前。どちらも無ければ `null` で何も開かない)。`openBlockEditor` は、すき間の対象 (`{kind: "gap", afterBlockId, beforeBlockId}`) なら、そのすき間に空のブロック編集欄を開く (INV-73)。`clearSelection` は、ダブルクリックでブラウザが作った選択を解除する。表の処理: `startTableSession` (表のブロックの保持を始める。INV-47) / `endTableSession` (保持を解く) / `openCell` (INV-62) / `commitCell` (変わっていれば確定、変わっていなければ退避した子要素を戻す) / `discardCell` (確定せずに捨て、退避した子要素を戻す) / `moveToCell` (INV-64 の移動先。開いているセルを閉じる前に求める) / `applyTableOperation` (INV-65) / `openTableSourceWithToast` (表の原文の編集欄を開き、トースト `messages.edit.tableNotCellEditable`) / `showTableEditEndedToast` (ID を引き継げずに表の編集を終えたことを知らせる。`messages.edit.tableEditEnded`)。ブロックの範囲の処理 (INV-74): `clearBlockRange` (選択を解き、枠と帯を消す)、`copyBlockRange` (INV-74 (4) のコピー)、`cutBlockRange` (INV-74 (4) のカット。書けたときだけ `deleteBlockRange` と同じく消す)、`deleteBlockRange` (INV-74 (3)。選択を解き、`RendererOrchestrator.deleteBlocks` で範囲を 1 つの変更の単位として消す)。どれも、出来事の対象 `{kind: "blockRange", firstId, lastId}` の ID が今のモデルに無ければ何もしない。`#editor` に未描画の文字があっても、コピーは全体描画をしない (INV-74 (6))。挿入の処理: `insertBlock` (INV-52。直前の `commitBlock` があれば、確定した文字列の中の計画の位置 (`MarkdownTextOps.insertOffset`) に、無ければ最後に開いたブロックの後ろに `RendererOrchestrator.insertBlock` で挿入する。割った上の部分の最後の行の、改行でなくなる行末の空白と `\` (`MarkdownTextOps.cutLineEndBreak`) は、同じ変更で除く (`removeBefore`)。挿入したブロックを最後に開いたブロックとする。描画を始めたことを 11-k の `insertRenderStarted` で知らせ、描画の後に 11-k が `insertedBlockRendered` を起こす) / `showInsertRefusedToast` (`messages.edit.insertNotPossible`)。`insertedBlockRendered` の対象は、表なら `{kind: "cell", id, row: 0, col: 0, selectAll: true}`、Mermaid なら `{kind: "block", id, caretAfterLines: 2}` (`openBlockEditor` がカーソルを初めの 2 行の末尾に置く)、数式ボックスなら `{kind: "showOnly", id}`。`revealInsertedBlock` は、挿入した最初のブロックが見えるまで、最小のスクロールをする。`revealOpened` は、開いた編集欄またはセルに同じことをする (INV-52)。`sendDocumentLeft` は、文書を離れたことを 11-k の `documentLeft` で知らせる (どの状態でも行う。離れた文書の描画を待たないため)。
 
-注: `documentReplaced` / `documentCleared` は、INV-21 の確認で OK が選ばれた後にだけ起きる。`fullRenderRequested` は未保存の確認を出さない (INV-45)。`#editor` が空で本文が空でない場合は、INV-56 の確認で OK が選ばれた後にだけ `fullRenderRequested` が起きる (Cancel なら出来事は起きない)。`renderFromEditor` も、INV-56 の確認で Cancel なら `#editor` を本文に戻すだけで、全体描画もトーストも行わない (editModeIdle のまま)。編集欄を開いたまま、Tab または Shift+Tab などでフォーカスを編集欄の外 (本体) へ移した場合も (Tab はパレットへ移らない。INV-53)、キーは document に届く。そのときの `l` / `d` / [Light] / [Dark] (キーボードでの押下を含む) は `fullRenderRequested`、`e` は `paletteHidden`、`r` / `c` / ドロップは INV-21 の確認を経て `documentReplaced` / `documentCleared` / `viewSwitchedToCode` になる (裁定 T1)。本体にフォーカスがある間の Esc は、5.11 の「ブロック編集中」の列のとおり `escapePressed` (反映して閉じる) になる。`#editor` にフォーカスが入ると `editorFocused` で確定する (裁定 T19)。`emptyDocumentStarted` は INV-31。`blockTapped` と `blockTappedWithUnrenderedEditor` は、開始ジェスチャ (INV-29) の時点で `TopEditor.isChangedSinceRender()` が偽か真かで分かれる。`cellTapped` / `cellTappedWithUnrenderedEditor`、`tableSourceTapped` / `tableSourceTappedWithUnrenderedEditor`、`previewDoubleClicked` の [hasUnrenderedEditor] も同じ。`#editor` に入力するとフォーカスで `editorFocused` が起きて editModeIdle になるので、`…WithUnrenderedEditor` は editModeIdle の列でだけ起きる。INV-56 の確認は `renderFromEditor` に含まれる。表のブロックの余白の押下は、編集中 (editingBlock / editingCell) なら `pointerPressedOutside`、editModeIdle なら何も起こさない (W6 / M1)。`pointerPressedOutside` は、マウスでは `pointerdown`、タッチとペンでは移動の少ない `pointerup` で起きる (INV-30)。editingCell では、表の編集の対象の `table` 要素の内側の押下は外側としない (同じ表の別のセルは `pointerup` で `cellTapped`。開いているセルの中の押下は何も起こさない)。Undo (パレットの Undo、INV-59 の (c) の Ctrl+Z) は `undoRequested`、Redo (INV-59 の (c) の Redo のキー) は `redoRequested` としてこの表を通す。browsingPreview では起きない (パレットが無く、Ctrl+Z / Redo のキーは横取りしない。裁定 Q3)。editingBlock の [hasUncommittedChange] の交点は、パレットの Undo か、編集欄の外にフォーカスがあるときの Ctrl+Z / Redo のキーから起きる (編集欄の中の Ctrl+Z (変更あり) と Redo のキー (いつも) はブラウザの文字単位の Undo / Redo。INV-59 の (b)、裁定 M5)。editingBlock の `redoRequested` の [else] の交点は、変更の無い編集欄に対し、フォーカスが欄の外にあるときの Redo のキーから起きる。editingCell では、セルの中の Ctrl+Z も単位の Undo (INV-59 の (c))、セルの中の Redo のキーは TableCellEditor が止めて `redoRequested` を起こす。`searchReplaceRequested` は、検索と置換の [Replace] / [All] の押下 (INV-80 (5)) で、置き換えの前に開いている編集欄・セルを確定する (`saveRequested` と同じ交点)。`gapInsertRequested` は、編集中なら先に開いている編集欄・セルを確定し (それ自体が 1 つの変更の単位)、すき間に空の編集欄を開く。すき間の編集欄の確定 (`commitBlock`) は、入れた文字があれば挿入 (`RendererOrchestrator.insertBlock`) を 1 つの変更の単位として行い、空 (空白だけ) なら何も変えない。`previewDoubleClicked` は browsingPreview の列にだけ交点がある (編集モードのダブルクリックは開始ジェスチャ 2 回)。`#editor` に未描画の変更があるときの Undo と挿入は、INV-45 により `fullRenderRequested` と同じ全体描画 (editModeIdle の自己遷移) になる。`commitBlock` と `commitCell` は同期でモデルを更新する (INV-47)。ID を引き継げるかは、確定の前にガード `canKeepTableId` で決める (`planTableReplace` の結果を `commitCell` / `applyTableOperation` が使い回す)。引き継げない枝の `commitCell` と `applyTableOperation` は、モデルの確定 (同期) だけを行い、INV-47 の例外の同期の描き直し (`writeHeldInterior`) をしない (ID が変わると保持の条件を外れるため)。DOM は、続く `endTableSession` で保持を解いた後の、キューの部分描画で更新される。引き継げない場合の行き先は表の交点 (editModeIdle、`showTableEditEndedToast`) で決まり、表の外で状態を変える経路は無い。editingCell から表の編集を終える他の交点 (外側の押下・保存など) は、引き継げるかによらず表の編集を終えるので、このガードを持たない。`openCell` でセルが開かなかった場合 (セルの要素が無い場合など) は、表の編集を終えて editModeIdle になる。ポップオーバーを開いている間の Esc は 11-f で処理し、この表の `escapePressed` は起きない (INV-53)。`blockInsertRequested` の editingBlock の交点は editModeIdle へ移り、描画の後の `insertedBlockRendered` で editingCell (表) または editingBlock (Mermaid) になる。`insertedBlockRendered` は、描画が終わった時点で、モデルが挿入の時のままで、挿入したブロックがその種類のままのときだけ 11-k が起こす。その間に編集欄やセルが開いたか、編集モードを抜けたか、`#editor` に未描画の変更ができていれば、この表の交点のとおり何も開かない (その間の操作を優先する。INV-52)。それまでの間と、空の文書の描画の後に `emptyBlockRendered` が起きるまでの間、1 文字のショートカットは止める (編集モードの間だけで、文書を離れたら終わる。11-k、INV-52)。`#editor` に未描画の変更があるときの挿入は、上のとおり INV-45 の全体描画になる (UIController が `blockInsertRequested` を起こさずに `renderFromEditor` を行う。ブロック編集中は `#editor` の変更が無いので当たらない)。
+注: `documentReplaced` / `documentCleared` は、INV-21 の確認で OK が選ばれた後にだけ起きる。`fullRenderRequested` は未保存の確認を出さない (INV-45)。`#editor` が空で本文が空でない場合は、INV-56 の確認で OK が選ばれた後にだけ `fullRenderRequested` が起きる (Cancel なら出来事は起きない)。`renderFromEditor` も、INV-56 の確認で Cancel なら `#editor` を本文に戻すだけで、全体描画もトーストも行わない。OK でも Cancel でも、`renderFromEditor` の中で `#editor` が文書とそろうので、11-l が `topEditorMatched` を起こし、遷移の後の状態は `editModeIdle` になる。編集欄を開いたまま、Tab または Shift+Tab などでフォーカスを編集欄の外 (本体) へ移した場合も (Tab はパレットへ移らない。INV-53)、キーは document に届く。そのときの `l` / `d` / [Light] / [Dark] (キーボードでの押下を含む) は `fullRenderRequested`、`e` は `paletteHidden`、`r` / `c` / ドロップは INV-21 の確認を経て `documentReplaced` / `documentCleared` / `viewSwitchedToCode` になる (裁定 T1)。本体にフォーカスがある間の Esc は、5.11 の「ブロック編集中」の列のとおり `escapePressed` (反映して閉じる) になる。`#editor` にフォーカスが入ると `editorFocused` で確定する (裁定 T19)。`emptyDocumentStarted` は INV-31。`…WithUnrenderedEditor` の 2 つの状態の間は、ブロックを開く・変える出来事 (`blockTapped`・`cellTapped`・`tableSourceTapped`・`gapInsertRequested`・`blockInsertRequested`・`blockRangeDeleteRequested`・`blockRangeCutRequested`・`undoRequested`・`redoRequested`・`previewDoubleClicked`) が、開く・変える代わりに `renderFromEditor` を行う (INV-45)。`previewDoubleClicked` は、押した所を問わない (余白でも行う)。`#editor` にフォーカスが入ると `editorFocused` が先に編集欄とセルを確定するので、`editingBlock` / `editingCell` で `topEditorChanged` が起きるのは、入力がフォーカスより先に来た時だけである (例: 拡張機能が値を代入して `input` を起こす。文字のドロップは、ページがいつも止めるので当たらない)。その時は確定して閉じる。確定でモデルが変われば、`#editor` は本文で書き換わり (INV-47)、続く `topEditorMatched` で `editModeIdle` になる。変わらなければ、入った文字を残して `editModeIdleWithUnrenderedEditor` に留まる。確定が例外を投げた時も、`editModeIdleWithUnrenderedEditor` に移ってから例外を投げ直す (入った文字を、後の確定が黙って上書きしないため)。INV-56 の確認は `renderFromEditor` に含まれる。表のブロックの余白の押下は、編集中 (editingBlock / editingCell) なら `pointerPressedOutside`、editModeIdle なら何も起こさない (W6 / M1)。`pointerPressedOutside` は、マウスでは `pointerdown`、タッチとペンでは移動の少ない `pointerup` で起きる (INV-30)。editingCell では、表の編集の対象の `table` 要素の内側の押下は外側としない (同じ表の別のセルは `pointerup` で `cellTapped`。開いているセルの中の押下は何も起こさない)。Undo (パレットの Undo、INV-59 の (c) の Ctrl+Z) は `undoRequested`、Redo (INV-59 の (c) の Redo のキー) は `redoRequested` としてこの表を通す。browsingPreview では起きない (パレットが無く、Ctrl+Z / Redo のキーは横取りしない。裁定 Q3)。editingBlock の [hasUncommittedChange] の交点は、パレットの Undo か、編集欄の外にフォーカスがあるときの Ctrl+Z / Redo のキーから起きる (編集欄の中の Ctrl+Z (変更あり) と Redo のキー (いつも) はブラウザの文字単位の Undo / Redo。INV-59 の (b)、裁定 M5)。editingBlock の `redoRequested` の [else] の交点は、変更の無い編集欄に対し、フォーカスが欄の外にあるときの Redo のキーから起きる。editingCell では、セルの中の Ctrl+Z も単位の Undo (INV-59 の (c))、セルの中の Redo のキーは TableCellEditor が止めて `redoRequested` を起こす。`searchReplaceRequested` は、検索と置換の [Replace] / [All] の押下 (INV-80 (5)) で、置き換えの前に開いている編集欄・セルを確定する (`saveRequested` と同じ交点)。`gapInsertRequested` は、編集中なら先に開いている編集欄・セルを確定し (それ自体が 1 つの変更の単位)、すき間に空の編集欄を開く。すき間の編集欄の確定 (`commitBlock`) は、入れた文字があれば挿入 (`RendererOrchestrator.insertBlock`) を 1 つの変更の単位として行い、空 (空白だけ) なら何も変えない。`previewDoubleClicked` は browsingPreview の列にだけ交点がある (編集モードのダブルクリックは開始ジェスチャ 2 回)。`commitBlock` と `commitCell` は同期でモデルを更新する (INV-47)。ID を引き継げるかは、確定の前にガード `canKeepTableId` で決める (`planTableReplace` の結果を `commitCell` / `applyTableOperation` が使い回す)。引き継げない枝の `commitCell` と `applyTableOperation` は、モデルの確定 (同期) だけを行い、INV-47 の例外の同期の描き直し (`writeHeldInterior`) をしない (ID が変わると保持の条件を外れるため)。DOM は、続く `endTableSession` で保持を解いた後の、キューの部分描画で更新される。引き継げない場合の行き先は表の交点 (editModeIdle、`showTableEditEndedToast`) で決まり、表の外で状態を変える経路は無い。editingCell から表の編集を終える他の交点 (外側の押下・保存など) は、引き継げるかによらず表の編集を終えるので、このガードを持たない。`openCell` でセルが開かなかった場合 (セルの要素が無い場合など) は、表の編集を終えて editModeIdle になる。ポップオーバーを開いている間の Esc は 11-f で処理し、この表の `escapePressed` は起きない (INV-53)。`blockInsertRequested` の editingBlock の交点は editModeIdle へ移り、描画の後の `insertedBlockRendered` で editingCell (表) または editingBlock (Mermaid) になる。`insertedBlockRendered` は、描画が終わった時点で、モデルが挿入の時のままで、挿入したブロックがその種類のままのときだけ 11-k が起こす。その間に編集欄やセルが開いたか、編集モードを抜けたか、`#editor` に未描画の文字が入っていれば、この表の交点のとおり何も開かない (その間の操作を優先する。INV-52)。それまでの間と、空の文書の描画の後に `emptyBlockRendered` が起きるまでの間、1 文字のショートカットは止める (編集モードの間だけで、文書を離れたら終わる。11-k、INV-52)。
 
 注: 閲覧中 (`browsingPreview`。パレットが出ていない) の Esc は、`escapePressed` を送らない (表の `—`)。UIController がその前に、検索の箱が出ていれば検索を閉じ、出ていなければ目次を閉じる (INV-80 (6)、INV-77 (4)。5.11)。パレットが出ているときの Esc は `escapePressed` だけを送り、検索と目次は閉じない (調整役の裁定 2026-10-25、レビュー 1 回目の Q2)。
 
-通知の契約: 編集欄・セルを閉じる処理 (`commitBlock`、`discardBlockEditor`、`commitCell`、`discardCell`、`endTableSession`) は、`dispatch` の処理の途中で `BlockEditHost.onEditStateChanged()` と、確定でモデルが変わった場合の `onModelChanged` を呼ぶ。これらの通知は、`currentBlockEditState` を表の次の状態に更新する **前** に出る。通知の受け手は `currentBlockEditState` を読まず、編集欄・セルが開いているかどうか (`isEditing()`。編集欄・セルを閉じた時点で偽になる。セルはその確定のモデルの更新より前に閉じる) だけを読むこと。パレットのボタンの状態 (5.15.5) は、`dispatch` の途中 (`BlockEditController.isInTransition()` が真。`dispatch` の中の `dispatch` を含む) では更新せず、いちばん外側の `dispatch` の終わりに `BlockEditHost.onTransitionEnded()` で 1 回だけ更新する (未保存の印と状態の文字は途中でも更新する)。セルを閉じてから次のセルを開くまでの間の状態で開き手を無効と判定して、開いているポップオーバーを閉じないためである (11-f の `openerDisabled` は、遷移の後の状態で判定する)。
+通知の契約: 編集欄・セルを閉じる処理 (`commitBlock`、`discardBlockEditor`、`commitCell`、`discardCell`、`endTableSession`) は、`dispatch` の処理の途中で `BlockEditHost.onEditStateChanged()` と、確定でモデルが変わった場合の `onModelChanged` を呼ぶ。これらの通知は、`currentBlockEditState` を表の次の状態に更新する **前** に出る。通知の受け手は `currentBlockEditState` を読まず、編集欄・セルが開いているかどうか (`isEditing()`。編集欄・セルを閉じた時点で偽になる。セルはその確定のモデルの更新より前に閉じる) だけを読むこと。パレットのボタンの状態 (5.15.5) は、`dispatch` の途中 (`BlockEditController.isInTransition()` が真。`dispatch` の中の `dispatch` を含む) では更新せず、いちばん外側の `dispatch` の終わり (待たせた `topEditorChanged`・`topEditorMatched` を処理した後) に `BlockEditHost.onTransitionEnded()` で 1 回だけ更新する (未保存の印と状態の文字は途中でも更新する)。セルを閉じてから次のセルを開くまでの間の状態で開き手を無効と判定して、開いているポップオーバーを閉じないためである (11-f の `openerDisabled` は、遷移の後の状態で判定する)。
 
 注: 描画の失敗は、この表の出来事にしない。`RendererOrchestrator` の描画の約束は、失敗しても解決し、拒否しない (INV-121)。`commitBlock`・`insertBlock`・`deleteBlockRange`・`undoLastUnit`・`redoLastUnit` の後、状態は描画を待たずに表の次の状態へ移るので、描画が失敗しても `editingBlock` に留まらない。挿入したブロックが画面に無ければ、`insertedBlockRendered` の後の状態は `editModeIdle` のままになる。
 
-実装では、この表を `blockEditStateMachine` というデータとして持ち、出来事の入口 (`BlockEditController.dispatch`) が表を引いて動く。表の `enqueueFullRender` は、`dispatch` が戻った後で呼び出し側 (TopEditor) が行い、`showToast` は `renderFromEditor` に含まれる。`emptyDocumentStarted` は editModeIdle へ移り、全体描画の後に 11-k が起こす `emptyBlockRendered` で、空の最初のブロックの編集欄を開いて editingBlock になる。`dispatch` は何も返さない (描画の後に開くことは、11-k の出来事で続ける)。UI から到達しない交点 (例: editModeIdle × emptyDocumentStarted) も、`dispatch` を直接呼べば表のとおりに動く。
+実装では、この表を `blockEditStateMachine` というデータとして持ち、出来事の入口 (`BlockEditController.dispatch`) が表を引いて動く。表の `enqueueFullRender` は、`dispatch` が戻った後で呼び出し側 (TopEditor) が行い、`showToast` は `renderFromEditor` に含まれる。`emptyDocumentStarted` は editModeIdle へ移り、全体描画の後に 11-k が起こす `emptyBlockRendered` で、空の最初のブロックの編集欄を開いて editingBlock になる。`dispatch` は何も返さない (描画の後に開くことは、11-k の出来事で続ける)。`topEditorChanged` と `topEditorMatched` が遷移の途中に来たら、`dispatch` はそれを待たせ、いちばん外側の遷移の後に、来た順で処理する (例: `renderFromEditor` の途中の `topEditorMatched`)。途中で例外が出ても、待つ出来事を最後まで処理し、`onTransitionEnded()` を呼んでから、最初の例外を投げる。UI から到達しない交点 (例: editModeIdle × emptyDocumentStarted) も、`dispatch` を直接呼べば表のとおりに動く。
 
 **11-d パレットのジェスチャのステートマシン**
 
@@ -3091,12 +3112,68 @@ stateDiagram-v2
 
 - ガード: `isLatestWait` は、終わった描画が、いちばん新しく覚えた待ちの描画である時に真。前の描画の終わりは何も変えない。`isAwaitedBlockCurrent` は、モデルが待ちを始めた時のままで、挿入ならそのブロックがその種類のまま (表なら `table`、Mermaid なら `code`。数式ボックスは種類を見ない) の時に真。`isAwaitedBlockGone` はその逆。どちらも値を比べるだけで、ほかのステートマシンの状態を読まない。
 - 処理: `keepWait` は、描画の後に開く物を覚える。`dropWait` は、それを忘れる (覚えたままだと、待ちを始めた時のモデルがメモリに残る)。`sendInsertedBlockRendered` は 11-c の `insertedBlockRendered` を、`sendEmptyBlockRendered` は 11-c の `emptyBlockRendered` を起こす。状態は、処理より先に次の状態へ移る (開く途中で例外が出ても、待ちは終わる)。
-- 開くかどうかは 11-c が決める: 編集欄やセルが開いているか、編集モードを抜けていれば、11-c の `—` で何も開かない。`#editor` に未描画の変更があれば、挿入したブロックも空の文書のブロックも、11-c の [hasUnrenderedEditor] で開かない。
+- 開くかどうかは 11-c が決める: 編集欄やセルが開いているか、編集モードを抜けていれば、11-c の `—` で何も開かない。`#editor` に未描画の文字があれば (11-c の `editModeIdleWithUnrenderedEditor`)、挿入したブロックも空の文書のブロックも、同じく `—` で開かない。
 - 文書を離れたら (`documentLeft`: Clear、Reload、`.md` のドロップ、コードビューへの切り替え)、挿入の待ちも空の文書の待ちも終わる。その描画が長くかかっても、1 文字のショートカットはすぐ効く。
 - 描画の失敗は、この表の出来事にしない。`RendererOrchestrator` の描画の約束は、失敗しても解決する (INV-121)。
 - 開く途中の例外は、`Opening the inserted block failed:` か `Opening the empty block failed:` と例外の名前だけをコンソールに書く (CON-03)。
 - `BlockEditController.isBlockAboutToOpen()` は、状態が `waitingForInsertedBlock` か `waitingForEmptyBlock` で、編集モードの間だけ真 (意味は 1 つ: これからブロックが開く)。編集モードを抜けても待ちは続き、描画が終わる前に編集モードへ戻れば、ブロックが開く。UIController は、この間、1 文字のショートカットを止める (INV-52、オーナーの裁定 D5)。フォーカスが入力欄に無ければ、打った文字は捨てる。すでに開いている編集欄に打つ文字は、その欄に入る。
 - 試験: AT-RWM (`BlockEditController.renderWait.test.ts`。12 の交点のすべて、図と表の一致、続けて 2 回の挿入、開く途中の例外、待つ間に文書を離れること)。
+
+**11-l 上の入力欄のステートマシン (2026-12-22、INV-45・INV-47)**
+
+定義の名前は `topEditorStateMachine`、今の状態を持つ変数は `currentTopEditorState` (`TopEditor` の `_currentTopEditorState`)。上部の入力欄 (`#editor`) の文字と、文書の本文との関係を 1 つの状態で持つ。状態: `writtenByApp` (最後に書いたのはアプリで、ブラウザの Undo の履歴は文字と合わない。5.7 (6))、`typed` (利用者が入れた文字を、まだ描画していない。INV-45)、`typedAndRendered` (利用者が入れた文字を、文書に取り込んだ。Undo の履歴は文字と合う)、`behindModel` (大きな本文の確定の後で、`#editor` にはまだ前の文字がある。INV-47)、`undoneByBrowser` (アプリが書いた後の文字を、止められなかったブラウザの Undo / Redo が変え、まだ描画していない。Undo の履歴は、まだ文字と合わない。5.7 (6))。はじめの状態は `typedAndRendered` (アプリは `#editor` にまだ何も書いていない)。
+
+**Top editor state machine:**
+
+```mermaid
+stateDiagram-v2
+    [*] --> typedAndRendered : appStarted
+    writtenByApp --> typed : textTyped
+    writtenByApp --> undoneByBrowser : historyApplied
+    writtenByApp --> writtenByApp : textWritten
+    writtenByApp --> behindModel : modelChanged if isLargeBody
+    writtenByApp --> writtenByApp : modelChanged else
+    typed --> typed : textTyped
+    typed --> typed : historyApplied
+    typed --> typedAndRendered : textRendered
+    typed --> writtenByApp : textWritten
+    typed --> behindModel : modelChanged if isLargeBody
+    typed --> writtenByApp : modelChanged else
+    typedAndRendered --> typed : textTyped
+    typedAndRendered --> typed : historyApplied
+    typedAndRendered --> writtenByApp : textWritten
+    typedAndRendered --> behindModel : modelChanged if isLargeBody
+    typedAndRendered --> writtenByApp : modelChanged else
+    behindModel --> typed : textTyped
+    behindModel --> undoneByBrowser : historyApplied
+    behindModel --> writtenByApp : textWritten
+    behindModel --> behindModel : modelChanged if isLargeBody
+    behindModel --> writtenByApp : modelChanged else
+    behindModel --> writtenByApp : textNeeded
+    undoneByBrowser --> typed : textTyped
+    undoneByBrowser --> undoneByBrowser : historyApplied
+    undoneByBrowser --> writtenByApp : textRendered
+    undoneByBrowser --> writtenByApp : textWritten
+    undoneByBrowser --> behindModel : modelChanged if isLargeBody
+    undoneByBrowser --> writtenByApp : modelChanged else
+```
+
+| 出来事 \ 今の状態 | writtenByApp | typed | typedAndRendered | behindModel | undoneByBrowser |
+| --- | --- | --- | --- | --- | --- |
+| textTyped (`#editor` の `input`。ブラウザの Undo / Redo を除く) | → typed / sendTopEditorChanged | → typed | → typed / sendTopEditorChanged | → typed / writeBody, sendTopEditorChanged (`beforeinput` を伴わない入力だけ) | → typed |
+| historyApplied (`#editor` の `input` のうち、ブラウザの Undo / Redo (`historyUndo`・`historyRedo`)) | → undoneByBrowser / sendTopEditorChanged | → typed | → typed / sendTopEditorChanged | → undoneByBrowser / writeBody, sendTopEditorChanged (`beforeinput` を伴わない入力だけ) | → undoneByBrowser |
+| textRendered (`#editor` の文字を文書に取り込んだ。`takeIntoModel`) | — | → typedAndRendered / sendTopEditorMatched | — | — | → writtenByApp / sendTopEditorMatched |
+| textWritten (文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel。`setText`) | → writtenByApp / writeText | → writtenByApp / writeText, sendTopEditorMatched | → writtenByApp / writeText | → writtenByApp / writeText | → writtenByApp / writeText, sendTopEditorMatched |
+| modelChanged (確定・挿入・Undo・Redo・置換でモデルが変わった。`followModel`。INV-47) | [isLargeBody] → behindModel・[else] → writtenByApp / writeText | [isLargeBody] → behindModel / sendTopEditorMatched・[else] → writtenByApp / writeText, sendTopEditorMatched | [isLargeBody] → behindModel・[else] → writtenByApp / writeText | [isLargeBody] → behindModel・[else] → writtenByApp / writeText | [isLargeBody] → behindModel / sendTopEditorMatched・[else] → writtenByApp / writeText, sendTopEditorMatched |
+| textNeeded (`#editor` の `focusin`・`dragenter`・`beforeinput`。INV-47) | — | — | — | → writtenByApp / writeBody | — |
+
+- ガード: `isLargeBody` は、`modelChanged` の持つ本文が `CONFIG.edit.editorSyncMaxChars` 文字を超える時に真。渡された値だけを見る。
+- 処理: `writeText` は、出来事の持つ文字を `#editor` に書く。`writeBody` は、今の本文を `#editor` に書く。`sendTopEditorChanged` と `sendTopEditorMatched` は、11-c の `topEditorChanged` と `topEditorMatched` を起こす。未描画の 2 つの状態 (`typed`・`undoneByBrowser`) に入る時と出る時にだけ起こし、2 つの間の移動では起こさない。
+- 状態は、処理より先に次の状態へ移る。11-c が `topEditorChanged` で編集欄を確定すると、その中で `modelChanged` が起きるためである。
+- `beforeinput` は、`behindModel` では止めて `textNeeded` を起こす (古い文字に入力させない)。ほかの状態では、`historyUndo` / `historyRedo` を、フォーカスが `#editor` に無い時と、`writtenByApp`・`undoneByBrowser` の時に止める (5.7 (6))。
+- `behindModel` で `textTyped`・`historyApplied` が起きるのは、`beforeinput` を伴わない入力 (例: 拡張機能が値を代入して `input` を起こす) の時だけである。古い文字を文書に入れないために、本文を書く。
+- 保存と置換は、`TopEditor.confirmTypedText()` (未描画の 2 つの状態の時だけ INV-56 の確認) と `TopEditor.takeTypedText(theme)` (同じ時だけ取り込む) を呼ぶ。UIController は、行き先を選ぶために状態を読まない。未保存の印 (11-e) だけが `isChangedSinceRender()` (未描画の 2 つの状態か) を読む。
+- 試験: AT-TEM (`TopEditor.stateMachine.test.ts`。30 の交点のすべてをガードの枝ごとに、図と表の一致、状態ごとの Undo の扱い、11-c と組んだ動き)。
 
 ### 3.4 シーケンス図
 
@@ -6675,7 +6752,7 @@ class SmoothScrollEngine {
 
 `_currentViewState === 'markdown'` の中には、ブロック編集の状態 (`currentBlockEditState`: `browsingPreview` / `editModeIdle` / `editingBlock` / `editingCell`。3.3 の 11-c) がある。`_currentViewState` の値は増やさない。
 
-`#editor` (上部の入力欄) はペーストの入口として残す。`#editor` と文書は、`TopEditor` が次の規則で同期する: (1) ブロックの確定・Undo・挿入では、その操作のイベントハンドラの中で同期的にモデルを更新し、`onModelChanged` で UIController が `TopEditor.followModel` を呼び、`#editor.value` を本文で書き換え (本文が `CONFIG.edit.editorSyncMaxChars` を超える場合は、INV-47 のとおり `#editor` を使えるようになる前まで遅らせる)、未描画の変更の印 (`TopEditor.isChangedSinceRender()`) を下ろす (INV-47)。描画を待ってから書き換えることはしないので、確定の直後に `#editor` へ打ち込んだ文字は上書きされない。(2) `#editor` の `input` イベントで印を立てる。(3) `#editor` からの全体描画 ([Light] / [Dark] / `l` / `d`) は、開いている編集欄を同期的に確定してから行い (描画はキューに入れる)、未保存の確認は出さない (INV-45)。ただし `#editor` が空で本文が空でない場合は、確定より前に INV-56 の確認を出し、Cancel なら `#editor` を本文に戻して印を下ろすだけにする。システムが `#editor.value` を代入する場合の一つであり、(6) のガードはそのまま働く。印は、`#editor` の内容をモデルに取り込んだ時点で (同期。描画の完了は待たない) 下ろす。 また、システムが `#editor.value` を書き換えるとき (確定・Undo・挿入の `onModelChanged`、文書の作り直し (`.md` のドロップ、Reload、初期状態からのペーストと描画、空の文書の開始)、Clear、コードビューへの切り替え) にも同期的に下ろす (INV-45 の「最後の全体描画またはブロックの確定の後の `input`」の定義にそろえる)。その後の `#editor` の `input` は、描画中であっても印をもう一度立てる (裁定 T32)。(4) 編集モードでブロックの開始ジェスチャが行われたとき、印が立っていれば、先に `#editor` の内容で全体を描画し直す (INV-45)。 (5) ブロック編集欄を開いたまま `#editor` にフォーカスが入った場合 (Shift+Tab などのキーボード操作を含む) は、その `focusin` のハンドラの中で編集欄を同期的に確定する (`#editor` への入力が、後の確定による `#editor.value` の書き換えで失われないため。裁定 T19)。(6) ブラウザの Undo / Redo の履歴は、ページの中で 1 本である (Chromium では、ブロック編集欄の履歴が尽きた後の Ctrl+Z が、以前に入力した `#editor` に `historyUndo` として届き、フォーカスも `#editor` へ移る)。システムが `#editor.value` を代入すると、それより前の `#editor` の Undo の履歴は文書と対応しなくなる。そこで `TopEditor` は `#editor` の `beforeinput` で、`inputType` が `historyUndo` / `historyRedo` で、かつフォーカス (`document.activeElement`) が `#editor` でないものを `preventDefault()` する。また、システムが `#editor.value` を代入した後は (`onModelChanged`、文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel での戻し)、利用者が `#editor` に自分で入力する (`inputType` が `historyUndo` / `historyRedo` 以外の `input` が起きる) までの間、`#editor` の中で押した Undo / Redo も `preventDefault()` する (Chromium では、代入の前の履歴が代入の後の文字列に当てはめられ、本文が二重になることがある [検証済: INV-56 の Cancel の後])。それ以外の入力は妨げない。ブロック編集欄・パレット・本体での Ctrl+Z が、`#editor` と文書をずらすことはない (INV-45、INV-47、PRT-U36)。残る制限 (受容): 利用者が `#editor` に入力した後の Undo は、その入力を戻した後、代入より前の古い履歴まで進むことがある。
+`#editor` (上部の入力欄) はペーストの入口として残す。`#editor` と文書は、`TopEditor` が次の規則で同期する: (1) ブロックの確定・Undo・挿入では、その操作のイベントハンドラの中で同期的にモデルを更新し、`onModelChanged` で UIController が `TopEditor.followModel` を呼び、`#editor.value` を本文で書き換え (本文が `CONFIG.edit.editorSyncMaxChars` を超える場合は、INV-47 のとおり `#editor` を使えるようになる前まで遅らせる)、未描画の変更の印 (`TopEditor.isChangedSinceRender()`。11-l の状態が `typed` か `undoneByBrowser` の時に立つ) を下ろす (INV-47)。描画を待ってから書き換えることはしないので、確定の直後に `#editor` へ打ち込んだ文字は上書きされない。(2) `#editor` の `input` イベントで印を立てる。(3) `#editor` からの全体描画 ([Light] / [Dark] / `l` / `d`) は、開いている編集欄を同期的に確定してから行い (描画はキューに入れる)、未保存の確認は出さない (INV-45)。ただし `#editor` が空で本文が空でない場合は、確定より前に INV-56 の確認を出し、Cancel なら `#editor` を本文に戻して印を下ろすだけにする。システムが `#editor.value` を代入する場合の一つであり、(6) のガードはそのまま働く。印は、`#editor` の内容をモデルに取り込んだ時点で (同期。描画の完了は待たない) 下ろす。 また、システムが `#editor.value` を書き換えるとき (確定・Undo・挿入の `onModelChanged`、文書の作り直し (`.md` のドロップ、Reload、初期状態からのペーストと描画、空の文書の開始)、Clear、コードビューへの切り替え) にも同期的に下ろす (INV-45 の「最後の全体描画またはブロックの確定の後の `input`」の定義にそろえる)。その後の `#editor` の `input` は、描画中であっても印をもう一度立てる (裁定 T32)。(4) 編集モードでブロックの開始ジェスチャが行われたとき、印が立っていれば、先に `#editor` の内容で全体を描画し直す (INV-45)。 (5) ブロック編集欄を開いたまま `#editor` にフォーカスが入った場合 (Shift+Tab などのキーボード操作を含む) は、その `focusin` のハンドラの中で編集欄を同期的に確定する (`#editor` への入力が、後の確定による `#editor.value` の書き換えで失われないため。裁定 T19)。(6) ブラウザの Undo / Redo の履歴は、ページの中で 1 本である (Chromium では、ブロック編集欄の履歴が尽きた後の Ctrl+Z が、以前に入力した `#editor` に `historyUndo` として届き、フォーカスも `#editor` へ移る)。システムが `#editor.value` を代入すると、それより前の `#editor` の Undo の履歴は文書と対応しなくなる。そこで `TopEditor` は `#editor` の `beforeinput` で、`inputType` が `historyUndo` / `historyRedo` で、かつフォーカス (`document.activeElement`) が `#editor` でないものを `preventDefault()` する。また、システムが `#editor.value` を代入した後は (`onModelChanged`、文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel での戻し)、利用者が `#editor` に自分で入力する (`inputType` が `historyUndo` / `historyRedo` 以外の `input` が起きる) までの間、`#editor` の中で押した Undo / Redo も `preventDefault()` する (Chromium では、代入の前の履歴が代入の後の文字列に当てはめられ、本文が二重になることがある [検証済: INV-56 の Cancel の後])。それ以外の入力は妨げない。ブロック編集欄・パレット・本体での Ctrl+Z が、`#editor` と文書をずらすことはない (INV-45、INV-47、PRT-U36)。残る制限 (受容): 利用者が `#editor` に入力した後の Undo は、その入力を戻した後、代入より前の古い履歴まで進むことがある。
 
 **RendererOrchestrator ビュー状態:**
 
@@ -7358,10 +7435,9 @@ doClear() {
 _resetToInitial() {
   this.blockEdit.dispatch("documentCleared"); // closes the editor, the cell and the palette (11-c)
   this.documents.close();
-  this.topEditor.markRendered();
   this.scrollEngine.destroy();
   this.orchestrator.clear();
-  this.topEditor.setText("");
+  this.topEditor.setText(""); // nothing then waits to be rendered (11-l)
   applySystemTheme();
   this._showAffordance();
   this.setViewMode("unrendered"); // also closes and disables Index and Search
@@ -7618,7 +7694,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 - 開始ジェスチャ (INV-29): 編集モードの間に、プレビュー内で主ボタンの `pointerdown` から `pointerup` までの移動が `CONFIG.pan.activationThresholdPx` 以下で、`pointerup` の時点で `window.getSelection()` が空で、対象が INV-29 の除外対象の内側でない場合 (除外対象の列挙は INV-29 だけに置く)。ブロック ID は `pointerdown` の時点で取る (INV-29)。
 - 外側 (INV-30): ブロック編集欄、編集パレット、ポップオーバー以外の要素 (上部バー、スクロールバー以外のプレビュー、モーダル、トーストを含む)。マウスでは `pointerdown` で、タッチとペン (`pointerType !== "mouse"`) では移動が閾値以下の `pointerup` で確定する (指でのスクロールでは確定しない)。
 - 確定 (11-c の `commitBlock`) は同期でモデルを更新する (描画の完了は待たない。INV-47)。確定・Undo・Redo は `dispatch` で表を通してだけ行う (表の外で状態を変える入口は持たない)。
-- `#editor` の `focusin` は `TopEditor` が受け、ブロック編集中なら `BlockEditController.dispatch("editorFocused")` で確定する (5.7 (5)、INV-30)。
+- `#editor` の `focusin` は `TopEditor` が受け、いつも `BlockEditController.dispatch("editorFocused")` を呼ぶ。編集欄かセルが開いていれば 11-c が確定し、開いていなければ無視する (5.7 (5)、INV-30)。
 - `getSelectionRange()` / `applyTextEdit(edit)` で選択範囲と文字列だけを受け渡し、編集欄の要素は外へ渡さない (LoD)。
 - 編集欄の Undo の対象 (INV-52、OS-18): `applyTextEdit` (パレットの書式・挿入・リンクを貼る・外す)、INV-69 の Ctrl+V のリンク、表の原文の中の Shift+Enter (`<br>`)、段落・リスト・引用と種類の無い編集欄 (INV-73 (5)) の Enter / Shift+Enter (INV-71 の改行の印) は、`MarkdownTextOps.changedRange` で変わる区間だけを `setSelectionRange` で選び、`document.execCommand("insertText", false, text)` で入れる (ブラウザの編集欄の Undo の履歴に載る。非推奨の API だが代わりが無い)。`execCommand` が無い、`false` を返す、例外を投げる、または入れた結果が求める文字列と違う場合は、`value` の代入にフォールバックする (その場合はその変更を Ctrl+Z で戻せない)。その後で選択範囲を `edit` のとおりにする。
 - IME: `compositionstart` から `compositionend` までと、`event.isComposing` が真、または `keyCode === 229` の `keydown` は処理しない (INV-27 / INV-28)。
@@ -8815,7 +8891,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | --- | --- | --- | --- | --- |
 | 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
 | ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
-| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-k の 10。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-k (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-l の 11。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-l (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
 - 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。

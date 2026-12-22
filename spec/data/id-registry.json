@@ -47,6 +47,7 @@
     {"prefix": "AT-BCM", "standsFor": "Block Caret Map", "meaning": {"en": "Mapping between rendered characters and the source", "ja": "描画された字と原文の対応"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BSM", "standsFor": "Block edit State Machine", "meaning": {"en": "The block edit state machine (11-c)", "ja": "ブロック編集のステートマシン (11-c)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-RWM", "standsFor": "Render Wait Machine", "meaning": {"en": "The render wait state machine (11-k)", "ja": "描画の後に開くのを待つステートマシン (11-k)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-TEM", "standsFor": "Top Editor Machine", "meaning": {"en": "The top editor state machine (11-l)", "ja": "上の入力欄のステートマシン (11-l)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-GAP", "standsFor": "Gap", "meaning": {"en": "BlockGapInsert", "ja": "BlockGapInsert"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-RNG", "standsFor": "Range", "meaning": {"en": "Block ranges", "ja": "ブロックの範囲"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-HBK", "standsFor": "Hard Break Keys", "meaning": {"en": "Enter in block editors", "ja": "ブロック編集欄の Enter"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

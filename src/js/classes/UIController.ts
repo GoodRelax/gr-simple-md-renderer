@@ -18,6 +18,7 @@ import type { CodeViewMeta } from "./SourceFileRenderer.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
+import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type DocumentSearch from "./DocumentSearch.ts";
 import type SpellPanel from "./SpellPanel.ts";
@@ -698,7 +699,6 @@ export default class UIController {
   _resetToInitial() {
     this.blockEdit.dispatch("documentCleared");
     this.documents.close();
-    this.topEditor.markRendered();
     this.scrollEngine.destroy();
     this.orchestrator.clear();
     this.topEditor.setText("");
@@ -788,7 +788,6 @@ export default class UIController {
     }
     this.blockEdit.dispatch("viewSwitchedToCode");
     this.documents.close();
-    this.topEditor.markRendered();
     this.topEditor.setText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
     let rendering;
     if (codeDocument) {
@@ -1305,7 +1304,6 @@ export default class UIController {
     if (this._rejectWhileSaving()) return;
     this.documents.startPasted("");
     this.topEditor.setText("");
-    this.topEditor.markRendered();
     this.setViewMode("markdown");
     this.showKeyHint("markdown");
     this.blockEdit.dispatch("emptyDocumentStarted");
@@ -1358,7 +1356,6 @@ export default class UIController {
   async _showSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
     const body = (this.documents.session as NonNullable<DocumentLifecycle["session"]>).getBodyText();
     this.topEditor.setText(body);
-    this.topEditor.markRendered();
     const rendering = this.orchestrator.loadMarkdown(body, theme, { isReload });
     this._refreshDirtyMark();
     this.setViewMode("markdown");
@@ -1567,9 +1564,9 @@ export default class UIController {
     return {
       /** @purity non-pure */
       beforeReplace: () => {
-        if (this.topEditor.isChangedSinceRender() && !this.topEditor.confirmIntoDocument()) return false;
+        if (!this.topEditor.confirmTypedText()) return false;
         this.blockEdit.dispatch("searchReplaceRequested");
-        if (this.topEditor.isChangedSinceRender()) this.topEditor.takeIntoModel(this.state.currentTheme);
+        this.topEditor.takeTypedText(this.state.currentTheme);
         return true;
       },
       toast: (message: string) => this._toast(message),
@@ -1593,8 +1590,7 @@ export default class UIController {
    */
   _topEditorHost() {
     return {
-      isBlockEditing: () => this.blockEdit.isEditing(),
-      dispatchBlockEdit: (event: "editorFocused" | "fullRenderRequested") => this.blockEdit.dispatch(event), // Spec: 11-c.
+      dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
       refreshDirtyMark: () => this._refreshDirtyMark(),
       /** @purity non-pure */
       showMarkdownView: () => {
@@ -1624,7 +1620,6 @@ export default class UIController {
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.contains(node as Node | null) || isInActionToast(node as Node | null),
-      isEditorChangedSinceRender: () => this.topEditor.isChangedSinceRender(),
       spelling: this._spelling, // Spec: INV-114.
       renderFromEditor: () => this.topEditor.renderFirst(),
       // Spec: INV-51.
@@ -1831,10 +1826,6 @@ export default class UIController {
    */
   _insertBlock(blockText: string, opens: "cell" | "source" | "none") {
     if (this.blockEdit.isEditingCell()) return; // Why: No insert while a cell is open (W7).
-    if (!this.blockEdit.isEditing() && this.topEditor.isChangedSinceRender()) {
-      this.topEditor.renderFirst();
-      return;
-    }
     this.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: blockText, opens });
     this._refreshDirtyMark();
   }
@@ -1993,11 +1984,11 @@ export default class UIController {
     return {
       // Spec: INV-56.
       // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
-      confirmStart: () => !this.topEditor.isChangedSinceRender() || this.topEditor.confirmIntoDocument(),
+      confirmStart: () => this.topEditor.confirmTypedText(),
       /** @purity non-pure */
       commitEdits: (event: "saveRequested" | "saveAsRequested") => {
         this.blockEdit.dispatch(event);
-        if (this.topEditor.isChangedSinceRender()) this.topEditor.takeIntoModel(this.state.currentTheme);
+        this.topEditor.takeTypedText(this.state.currentTheme);
       },
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,

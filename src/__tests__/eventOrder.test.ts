@@ -1382,3 +1382,302 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 });
+
+// Why: The text of #editor that waits to be rendered is a state of its own (11-l), and a quick second operation finds the state that the first one left.
+describe("AT-ORD today's order: quick operations with text in #editor that is not rendered (INV-45, INV-56, 11-c, 11-l)", () => {
+  const TYPED_DOC = "New text.\n\n| N | M |\n|---|---|\n| n | m |\n";
+  const MATH_DOC = "Para one.\n\n$$\nx^2\n$$\n";
+
+  it("AT-ORD-54 editing, #editor unrendered: two quick presses on a cell; the first renders #editor, the second opens the cell of the new document (INV-45)", async () => {
+    await openForEditing();
+    await typeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(async () => {
+      await press(cell(1, 0));
+      await press(cell(1, 0));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [pointerup]
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after pointerup]
+        drawn: 4 blocks out, 2 in
+      [pointerup]
+        cell "n" opened
+        focus: cell "n"
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons pressed: AlignNone
+    `);
+  });
+
+  it("AT-ORD-55 reading, #editor unrendered: a double click on a cell, then a press on it at once; rendered once, then the cell opens (INV-45)", async () => {
+    await openForReading();
+    await typeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(async () => {
+      await doubleClick(cell(1, 0));
+      await press(cell(1, 0));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [dblclick]
+        edit mode on
+        palette shown
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after dblclick]
+        drawn: 4 blocks out, 2 in
+      [pointerup]
+        cell "n" opened
+        focus: cell "n"
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons pressed: AlignNone
+    `);
+  });
+
+  it("AT-ORD-56 reading, #editor unrendered: a double click on a formula; as on a cell (INV-45)", async () => {
+    await openForReading(MATH_DOC);
+    await typeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(() => doubleClick(app.preview.querySelector(".katex") as HTMLElement));
+
+    expect(record).toMatchInlineSnapshot(`
+      [dblclick]
+        edit mode on
+        palette shown
+        model: line 1, "Para one. /  / $$ / x^2 / $$" -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after dblclick]
+        drawn: 2 blocks out, 2 in
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Mermaid Table MathBox
+    `);
+  });
+
+  it("AT-ORD-57 #editor unrendered: Undo, then Undo again at once; rendered once, and nothing of the time before is undone (INV-45, INV-48)", async () => {
+    await openForEditing();
+    await commitThenTypeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(async () => {
+      await press(paletteButton("paletteUndo"));
+      await press(paletteButton("paletteUndo"));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [pointerup]
+        model: line 1, "# Title /  / Para two. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after pointerup]
+        drawn: 4 blocks out, 2 in
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Mermaid Table MathBox
+    `);
+  });
+
+  it("AT-ORD-58 #editor emptied: two quick presses on a paragraph, answered Cancel; one question, then the block opens (INV-56)", async () => {
+    await openForEditing();
+    await typeInTopEditor("");
+    answerQuestions("Cancel");
+
+    const record = await recordOf(async () => {
+      await press(paragraph("Para"));
+      await press(paragraph("Para"));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [pointerup]
+        question: emptyEditorConfirm, answered Cancel
+        #editor gets the document's text
+        unsaved mark off
+      [pointerup]
+        block editor opened: "Para one."
+        focus: block editor
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Format Mermaid Table MathBox
+    `);
+  });
+
+  it("AT-ORD-59 #editor unrendered: Esc, [Edit], then a press on a cell; the text still waits and is rendered (INV-45)", async () => {
+    await openForEditing();
+    await typeInTopEditor(TYPED_DOC);
+    app.elements.editor.blur();
+
+    const record = await recordOf(async () => {
+      await pressKey("Escape");
+      await press(app.elements.editBtn);
+      await press(cell(1, 0));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [Escape]
+        palette hidden
+        edit mode off
+      [click]
+        edit mode on
+        palette shown
+      [pointerup]
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after pointerup]
+        drawn: 4 blocks out, 2 in
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Mermaid Table MathBox
+    `);
+  });
+
+  it("AT-ORD-60 #editor unrendered: a press on Insert table; the text of #editor is rendered and no table goes in (INV-45, INV-52)", async () => {
+    await openForEditing();
+    await typeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(() => press(paletteButton("paletteTable")));
+
+    expect(record).toMatchInlineSnapshot(`
+      [pointerup]
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after pointerup]
+        drawn: 4 blocks out, 2 in
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Mermaid Table MathBox
+    `);
+  });
+
+  it("AT-ORD-61 editing, #editor unrendered: [Dark], then a press on a cell at once; rendered once, with no toast, and the cell opens (INV-45)", async () => {
+    await openForEditing();
+    await typeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(async () => {
+      await press(app.elements.renderDarkBtn);
+      await press(cell(1, 0));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [click]
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+      [after click]
+        drawn: 4 blocks out, 2 in
+      [pointerup]
+        cell "n" opened
+        focus: cell "n"
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons pressed: AlignNone
+    `);
+  });
+
+  it("AT-ORD-62 editing, #editor unrendered: a dropped file, answered OK, then a press on a paragraph; the block of the new file opens (INV-21)", async () => {
+    await openForEditing();
+    await typeInTopEditor(TYPED_DOC);
+
+    const record = await recordOf(async () => {
+      await send("drop", () => drop("Dropped.\n", "other.md"), SETTLE_MS);
+      await press(paragraph("Dropped"));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [after drop]
+        question: unsavedConfirm, answered OK
+        #editor gets the document's text
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "Dropped."
+        drawn: 4 blocks out, 1 in
+        unsaved mark off
+      [pointerup]
+        block editor opened: "Dropped."
+        focus: block editor
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Format Mermaid Table MathBox
+    `);
+  });
+
+  it("AT-ORD-63 a large document changed, then text typed into #editor: a press on [Save]; the file gets the typed text (INV-47, INV-33)", async () => {
+    await openForEditing(LARGE_DOC);
+    await commitThenTypeInTopEditor("New text.\n");
+
+    const record = await recordOf(() => press(paletteButton("paletteSave")));
+
+    expect(record).toMatchInlineSnapshot(`
+      [pointerup]
+        file access: startPermissionRequest
+        model: line 1, "Para two. /  / word word word word word word word word word ..." -> "New text."
+      [after pointerup]
+        drawn: 2 blocks out, 1 in
+        file access: getFile
+        file access: writeFile:doc.md
+        toast: Saved: doc.md
+        unsaved mark off
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Mermaid Table MathBox
+    `);
+  });
+
+  /** Why: The page stops every drop of text, so only text that a program puts into #editor (e.g. an extension) comes before its focus. */
+  const putIntoTopEditor = (text: string) =>
+    send("text before focus", () => {
+      type(app.elements.editor, text);
+      app.elements.editor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+
+  it("AT-ORD-64 a changed block open: text comes into #editor before its focus; the block is committed and #editor follows the document (INV-47)", async () => {
+    await openForEditing();
+    await changeParagraph();
+
+    const record = await recordOf(async () => {
+      await putIntoTopEditor(TYPED_DOC);
+      await press(paragraph("End"));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [text before focus]
+        #editor gets the document's text
+        block editor closed
+        model: line 3, "Para one." -> "Para two."
+        #editor gets the document's text
+      [after text before focus]
+        drawn: 1 blocks out, 1 in
+      [pointerup]
+        block editor opened: "End."
+        focus: block editor
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Format Mermaid Table Undo MathBox
+    `);
+  });
+
+  it("AT-ORD-65 an unchanged block open: text comes into #editor before its focus; the block closes, and the next press renders the text (INV-45)", async () => {
+    await openForEditing();
+    await press(paragraph("Para"));
+
+    const record = await recordOf(async () => {
+      await putIntoTopEditor(TYPED_DOC);
+      await press(paragraph("End"));
+    });
+
+    expect(record).toMatchInlineSnapshot(`
+      [text before focus]
+        #editor gets the document's text
+        block editor closed
+        unsaved mark on
+      [pointerup]
+        model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "New text. /  / | N | M | / |---|---| / | n | m |"
+        toast: editorRenderedFirst
+      [after pointerup]
+        drawn: 4 blocks out, 2 in
+      [at the end]
+        palette shown, menu open: none
+        buttons on: Mermaid Table MathBox
+    `);
+  });
+});
