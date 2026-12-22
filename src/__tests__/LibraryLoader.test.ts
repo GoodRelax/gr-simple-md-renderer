@@ -94,7 +94,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(lib).toEqual({ name: "hljs", runs: 1 });
     await expect(got).resolves.toBe(lib);
     expect(loader.get("hljs")).toBe(got); // the same promise
-    loader.dispatch("hljs", "needed"); // ready: not run again
+    loader.dispatch("hljs", "libraryRequested"); // ready: not run again
     expect(window.runs).toBe(1);
     expect(window.document.querySelectorAll('script[type="text/plain"]')).toHaveLength(0);
   });
@@ -125,7 +125,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     await expect(got).rejects.toThrow(/mermaid could not run/);
     expect(error).toHaveBeenCalledTimes(1);
     expect(error.mock.calls[0]).toEqual(["Library mermaid could not run:", "Error"]); // Spec: CON-03.
-    loader.dispatch("mermaid", "needed");
+    loader.dispatch("mermaid", "libraryRequested");
     await expect(loader.get("mermaid")).rejects.toThrow(/mermaid could not run/);
     expect(window.tried).toBe(1);
     expect(error).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(loaded.map((l) => l[0])).toEqual(["mermaid", "hljs"]);
     // katex runs meanwhile because a render needed it
     addData("katex");
-    loader.dispatch("katex", "needed");
+    loader.dispatch("katex", "libraryRequested");
     addData("plantuml");
     while (runIdle()) await flush();
     expect(loaded.map((l) => l[0])).toEqual(["mermaid", "hljs", "katex", "plantuml"]);
@@ -199,8 +199,8 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     const { window, loader, addData } = await page(doc);
     addData("katex");
     addData("mermaid");
-    loader.dispatch("katex", "needed");
-    loader.dispatch("mermaid", "needed");
+    loader.dispatch("katex", "libraryRequested");
+    loader.dispatch("mermaid", "libraryRequested");
     expect(loader.peek("katex")).toEqual({ name: "katex", runs: 1 });
     expect(loader.peek("mermaid")).toEqual({ name: "mermaid", runs: 2 });
     expect(window.hijacked).toBeUndefined();

@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("../js/utils.ts", async () => ({
   ...(await vi.importActual("../js/utils.ts")),
   applyTheme: vi.fn(),
-  applySystemTheme: vi.fn(),
   showToast: vi.fn(),
   waitForDOMStability: vi.fn().mockResolvedValue(true),
 }));

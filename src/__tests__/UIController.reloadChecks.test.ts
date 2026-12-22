@@ -5,7 +5,6 @@ vi.mock("../js/utils.ts", async () => {
   return {
     ...actual,
     applyTheme: vi.fn(),
-    applySystemTheme: vi.fn(),
     showToast: vi.fn(),
     waitForDOMStability: vi.fn().mockResolvedValue(true),
   };
@@ -144,7 +143,7 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     await drop("let a = 1;\n", "a.js", handle);
     app.codeEdit.updateText("let a = 2;\n");
     app.ui._refreshDirtyMark();
-    app.sourceFileRenderer.reload.mockImplementation(async (theme, isCurrent, readText = (file: File) => file.text()) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText = (file: File) => file.text()) => {
       await readText(await handle.getFile());
       return { fileName: handle.name, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "y" };
     });
@@ -193,7 +192,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     type("let a = 2;\n");
     app.ui._refreshDirtyMark();
     expect(app.codeEdit.isEditing()).toBe(true);
-    app.sourceFileRenderer.reload.mockImplementation(async (theme, isCurrent, readText = (file: File) => file.text()) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText = (file: File) => file.text()) => {
       const text = await readText(await handle.getFile());
       if (text === null) return null;
       return { fileName: handle.name, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "y" };
@@ -269,8 +268,8 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     const handle = await openEditingCode();
     handle.state.content = [`let a${ZWSP} = 3;\n`]; // the toast would tell 1 place
     const reload = app.sourceFileRenderer.reload.getMockImplementation() as SourceFileRenderer["reload"];
-    app.sourceFileRenderer.reload.mockImplementation(async (theme, isCurrent, readText) =>
-      reload(theme, isCurrent, async (file: File) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) =>
+      reload(isCurrent, async (file: File) => {
         await drop(content, name); // asks about the unsaved code (OK)
         if (name.endsWith(".js")) keydown(document.body, "e"); // the new code document is edited
         vi.mocked(window.confirm).mockClear();

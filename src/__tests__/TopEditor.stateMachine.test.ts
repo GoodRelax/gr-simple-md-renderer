@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../js/utils.ts", async () => {
   const actual = await vi.importActual("../js/utils.ts");
-  return { ...actual, applyTheme: vi.fn(), applySystemTheme: vi.fn(), showToast: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
+  return { ...actual, applyTheme: vi.fn(), showToast: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
@@ -52,7 +52,7 @@ function setupTopEditor() {
   document.body.append(editor);
   const sent: string[] = [];
   const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
-  const state = { setMarkdownText: vi.fn(), currentTheme: "light" };
+  const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
   const host = { dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host);
   top.listen();

@@ -626,7 +626,7 @@ export default class CodeEditController {
       }
       reopen = await this._write({ isSaveAs, encoding, generation, remember });
     } catch (error) {
-      console.error("Save error:", errorNameForLog(error));
+      console.error(`Saving code document ${generation} failed:`, errorNameForLog(error));
       this._host.toast(CONFIG.messages.edit.saveFailed);
     } finally {
       this._saving = false;

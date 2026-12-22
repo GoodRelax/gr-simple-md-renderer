@@ -9,55 +9,31 @@ vi.mock("../js/utils.ts", () => ({
   waitForDOMStability: vi.fn().mockResolvedValue(true),
 }));
 
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import RendererOrchestrator, { viewStateMachine } from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
-import { cell } from "../js/stateTable.ts";
 import { CONFIG } from "../js/config.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
+import { readOriginal } from "../../tools/specTables.mjs";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import type { MockInstance } from "vitest";
-import type { Transition } from "../js/stateTable.ts";
+import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
 // Spec: 11-i, AT-VSM.
-// Summary: Every cell of the 4 x 3 table is reached through the four methods of RendererOrchestrator, and the state is judged from outside.
+// Summary: Every cell of the 4 x 3 table of the original (spec/data/state-machines.json) is reached through the four methods of RendererOrchestrator, and the state is judged from outside.
 
 const UNRENDERED = "unrendered";
 const MARKDOWN = "markdown";
 const CODE = "code";
 const STATES = [UNRENDERED, MARKDOWN, CODE];
 
-// Why: The code keeps no table as data (the known limit of 11-i), so the spec table is written here and is the one to match.
-const LOAD = ["setReloadMark", "keepTextAndTheme", "renderAll"];
-const EMPTY = ["clearReloadMark", "keepEmptyText", "renderAll"];
-const CODE_VIEW = ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"];
-const CLEAR = ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"];
-const TABLE: Record<string, Record<string, Transition>> = {
-  markdownLoadRequested: {
-    [UNRENDERED]: cell(MARKDOWN, LOAD),
-    [MARKDOWN]: cell(MARKDOWN, LOAD),
-    [CODE]: cell(MARKDOWN, LOAD),
-  },
-  emptyDocumentRequested: {
-    [UNRENDERED]: cell(MARKDOWN, EMPTY),
-    [MARKDOWN]: cell(MARKDOWN, EMPTY),
-    [CODE]: cell(MARKDOWN, EMPTY),
-  },
-  codeViewRequested: {
-    [UNRENDERED]: cell(CODE, CODE_VIEW),
-    [MARKDOWN]: cell(CODE, CODE_VIEW),
-    [CODE]: cell(CODE, CODE_VIEW),
-  },
-  viewClearRequested: {
-    [UNRENDERED]: cell(UNRENDERED, CLEAR),
-    [MARKDOWN]: cell(UNRENDERED, CLEAR),
-    [CODE]: cell(UNRENDERED, CLEAR),
-  },
-};
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const original = (readOriginal(root, "states").doc.stateMachines as StateMachine[]).find((m) => m.name === "viewStateMachine") as StateMachine;
+const CELLS = original.transitions.filter((t: MachineTransition) => t.source !== "initial");
 
 const lexer = makeLexer();
 
@@ -137,7 +113,7 @@ function expectActionsRan(
   if (event === "markdownLoadRequested") {
     expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
     expect(state.markdownText).toBe("# a");
-    expect(state.currentTheme).toBe("light");
+    expect(state.currentThemeState).toBe("light");
     expect(renderAll).toHaveBeenCalledOnce();
   } else if (event === "emptyDocumentRequested") {
     expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
@@ -145,7 +121,7 @@ function expectActionsRan(
     expect(renderAll).toHaveBeenCalledOnce();
   } else if (event === "codeViewRequested") {
     expect(orchestrator._generation).toBe(generationBefore + 1);
-    expect(state.currentTheme).toBe(CONFIG.codeView.defaultTheme);
+    expect(state.currentThemeState).toBe(CONFIG.codeView.defaultTheme);
     expect(sourceFileRenderer.render).toHaveBeenCalledOnce();
     expect(renderAll).not.toHaveBeenCalled();
     expect(sourceFileRenderer.destroy).not.toHaveBeenCalled();
@@ -166,37 +142,28 @@ describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
   });
 
   it("covers 12 cells, and the table has no '-'", () => {
-    let cells = 0;
-    for (const byState of Object.values(TABLE)) {
-      expect(Object.keys(byState)).toEqual(STATES);
-      for (const entry of Object.values(byState)) {
-        expect(entry).not.toBeNull();
-        cells++;
-      }
-    }
-    expect(cells).toBe(12);
+    expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(12);
+    expect(original.unhandled ?? []).toEqual([]);
   });
 
-  for (const [event, byState] of Object.entries(TABLE)) {
-    for (const from of STATES) {
-      it(`${from} x ${event} -> ${byState[from].to}`, async () => {
-        const made = await inState(from);
-        const generationBefore = made.orchestrator._generation;
-        await fire(made.orchestrator, event);
-        expect(observedState(made.orchestrator)).toBe(byState[from].to);
-        expect(made.orchestrator._currentViewState).toBe(byState[from].to);
-        expectActionsRan(made, event, generationBefore);
-      });
-    }
-  }
+  it.each(CELLS)("$source x $trigger -> $target", async ({ source, trigger, target, effect }) => {
+    const made = await inState(source);
+    const { orchestrator } = made;
+    const generationBefore = orchestrator._generation;
+    const ran = vi.spyOn(orchestrator, "_runViewAction");
+    await fire(orchestrator, trigger);
+    expect(observedState(orchestrator)).toBe(target);
+    expect(orchestrator._currentViewState).toBe(target);
+    expect(ran.mock.calls.map(([action]) => action)).toEqual(effect);
+    expectActionsRan(made, trigger, generationBefore);
+  });
 });
 
 describe("AT-VSM the code writes only the states of the table (11-i)", () => {
-  it("every write of _currentViewState in RendererOrchestrator.ts is one of the 3 states, from the constructor and the 4 methods", () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const source = readFileSync(resolve(here, "../js/classes/RendererOrchestrator.ts"), "utf8");
+  it("RendererOrchestrator.ts writes _currentViewState in the constructor and from the table only", () => {
+    const source = readFileSync(resolve(root, "src/js/classes/RendererOrchestrator.ts"), "utf8");
     const writes = [...source.matchAll(/this\._currentViewState\s*=(?!=)\s*([^;]+);/g)].map((m) => m[1].trim());
-    expect(writes).toEqual(['"unrendered"', '"markdown"', '"markdown"', '"code"', '"unrendered"']);
+    expect(writes).toEqual(["UNRENDERED", "next.to"]);
   });
 });
 
@@ -207,8 +174,7 @@ type SpecCells = Record<string, Record<string, { to: string; actions: string[] }
  * @param title - e.g. "11-i"
  */
 function specTableCells(title: string): SpecCells {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const text = readFileSync(resolve(here, "../../spec/grsmd_gen2_spec_ja.md"), "utf8").replace(/\r\n/g, "\n");
+  const text = readFileSync(resolve(root, "spec/grsmd_gen2_spec_ja.md"), "utf8").replace(/\r\n/g, "\n");
   const start = text.indexOf(`\n**${title} `);
   if (start < 0) throw new Error(`No section ${title} in the spec`);
   const lines = text.slice(start).split("\n");
@@ -230,17 +196,12 @@ function specTableCells(title: string): SpecCells {
   return out;
 }
 
-describe("AT-VSM the table here matches the spec (11-i)", () => {
+describe("AT-VSM the table of the code matches the spec (11-i)", () => {
   it("11-b: the spec diagram shows exactly the transitions of the table", () => {
-    expect(diagramTransitions("11-i")).toEqual(tableTransitions(TABLE));
+    expect(diagramTransitions("11-i")).toEqual(tableTransitions(viewStateMachine));
   });
 
-  it("the spec table has the same events, next states and actions as the table here", () => {
-    const expected: SpecCells = {};
-    for (const [event, byState] of Object.entries(TABLE)) {
-      expected[event] = {};
-      for (const [state, c] of Object.entries(byState)) expected[event][state] = { to: c.to, actions: [...c.actions] };
-    }
-    expect(specTableCells("11-i")).toEqual(expected);
+  it("the spec table has the same events, next states and actions as the table of the code", () => {
+    expect(specTableCells("11-i")).toEqual(JSON.parse(JSON.stringify(viewStateMachine)));
   });
 });

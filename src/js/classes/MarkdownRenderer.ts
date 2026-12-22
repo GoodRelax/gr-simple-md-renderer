@@ -1,4 +1,4 @@
-import { escapeHtml } from "../utils.ts";
+import { escapeHtml, placeIn } from "../utils.ts";
 import { CONFIG } from "../config.ts";
 import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
@@ -229,8 +229,9 @@ export default class MarkdownRenderer {
    * Why: The inline tokens use the same marked setup (KaTeX included), the document's reference definitions and the same private DOMPurify with its hook, so a cell renders as in the document; the caller writes the HTML and then runs the image gate on it.
    * @purity semi-pure-immutable
    * @param links - MarkdownBlockModel.links
+   * @param blockId - the table's block, for the console line of a failure
    */
-  inlineHtml(cellRaw: string, links?: BlockLinks): string {
+  inlineHtml(cellRaw: string, links?: BlockLinks, blockId?: number): string {
     try {
       const lexer = new this.marked.Lexer(this.marked.defaults);
       Object.assign(lexer.tokens.links, links || {});
@@ -239,7 +240,7 @@ export default class MarkdownRenderer {
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
       return this.purify.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
     } catch (error) {
-      console.error("Markdown parse error:", errorNameForLog(error));
+      console.error(`Markdown parse of a table cell in block ${blockId} failed:`, errorNameForLog(error));
       return escapeHtml(cellRaw);
     }
   }
@@ -255,7 +256,7 @@ export default class MarkdownRenderer {
   async render(markdownText: string) {
     this._forgetBlocks();
     const { html, error } = this.documentHtml(markdownText);
-    if (error) console.error("Markdown parse error:", errorNameForLog(error));
+    if (error) console.error("Markdown parse of the whole document failed:", errorNameForLog(error));
     this._bodyStartsWithBom = markdownText.charCodeAt(0) === 0xfeff;
     this.preview.innerHTML = html;
     this._afterInsert(this.preview);
@@ -533,7 +534,7 @@ export default class MarkdownRenderer {
    * @purity non-pure
    * @param links - MarkdownBlockModel.links
    */
-  cachedBlockHtml(block: { raw: string }, links: BlockLinks): string {
+  cachedBlockHtml(block: { id: number; raw: string }, links: BlockLinks): string {
     return this._cachedHtml(block, links, assignLinksId(links));
   }
 
@@ -600,25 +601,20 @@ export default class MarkdownRenderer {
    */
   highlightPending() {
     if (!this.hljs) return;
-    try {
-      (this.preview.querySelectorAll(HIGHLIGHT_SELECTOR) as NodeListOf<HTMLElement>).forEach(/** @purity non-pure */ (block) => {
-        if (!block.classList.contains("hljs")) this._highlight(block);
-      });
-    } catch (hljsError) {
-      console.error("Syntax highlighting error:", errorNameForLog(hljsError));
-    }
+    this._highlightAll([...this.preview.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR)].filter((block) => !block.classList.contains("hljs")));
   }
 
   // Section: internals
 
   /** @purity non-pure */
-  _cachedHtml(block: { raw: string }, links: BlockLinks, signature: string): string {
+  _cachedHtml(block: { id: number; raw: string }, links: BlockLinks, signature: string): string {
     const key = `${block.raw}\u0000${signature}`;
     let html = this._htmlCache.get(key);
     if (html === undefined) {
       const before = this.math?.pendingCount() ?? 0;
       const result = this.blockHtml(block.raw, links);
-      if (result.error) console.error("Markdown parse error:", errorNameForLog(result.error));
+      const { id } = block;
+      if (result.error) console.error(`Markdown parse of block ${id} failed:`, errorNameForLog(result.error));
       html = result.html;
       this._htmlCache.set(key, html);
       if ((this.math?.pendingCount() ?? 0) > before) this._mathPendingHtml.add(html);
@@ -756,19 +752,24 @@ export default class MarkdownRenderer {
   /** @purity non-pure */
   _afterInsert(root: HTMLElement) {
     this.imageGate.apply(root);
-    try {
-      const blocks = root.querySelectorAll(HIGHLIGHT_SELECTOR) as NodeListOf<HTMLElement>;
-      if (!this.hljs) {
-        // Spec: INV-81.
-        if (blocks.length > 0) this._missing.add("hljs");
-      } else {
-        /** @purity non-pure */
-        blocks.forEach((block) => this._highlight(block));
-      }
-    } catch (hljsError) {
-      console.error("Syntax highlighting error:", errorNameForLog(hljsError));
-    }
+    const blocks = root.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR);
+    if (this.hljs) this._highlightAll(blocks);
+    else if (blocks.length > 0) this._missing.add("hljs"); // Spec: INV-81.
     this.markHiddenChars(root); // Why: The colors write the code again, so the INV-101 (4) marks run after them.
+  }
+
+  /**
+   * Summary: The method shall color the code blocks until one fails, and log the place of that one among those of the page, counted from 1.
+   * @purity non-pure
+   */
+  _highlightAll(blocks: Iterable<HTMLElement>) {
+    let last: HTMLElement | null = null;
+    try {
+      for (const block of blocks) this._highlight((last = block));
+    } catch (error) {
+      const place = placeIn(this.preview, HIGHLIGHT_SELECTOR, last);
+      console.error(`Coloring of code block ${place} failed:`, errorNameForLog(error));
+    }
   }
 
   /**

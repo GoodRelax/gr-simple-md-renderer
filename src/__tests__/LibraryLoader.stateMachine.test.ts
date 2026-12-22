@@ -46,7 +46,7 @@ const LIBRARY_TABLE: Record<string, Record<string, ExpectedCell | { shown: Expec
     ready: null,
     failed: null,
   },
-  needed: {
+  libraryRequested: {
     notArrived: null,
     arrived: ["arrived", ["runLibrary"]],
     ready: ["ready", ["handToRenderers", "redrawShownWithout"]],
@@ -477,7 +477,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(idle).toHaveLength(1); // requestIdleTurn ran
     expect(loader.currentPageStartupState).toBe("answering"); // Why: checkSettled ran and moved the page on.
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
-    await expect(loader.dispatch(LIB, "needed", STEP)).resolves.toBe(false); // a rejected redraw resolves as false
+    await expect(loader.dispatch(LIB, "libraryRequested", STEP)).resolves.toBe(false); // a rejected redraw resolves as false
     expect(errors.mock.calls.map((c) => c[0])).toEqual(["LibraryHost handToRenderers failed:", "LibraryHost redrawShownWithout failed:", "LibraryHost handToRenderers failed:", "LibraryHost redrawShownWithout failed:"]);
   });
 

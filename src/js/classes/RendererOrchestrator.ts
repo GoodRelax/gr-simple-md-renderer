@@ -5,6 +5,8 @@ import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import { cell, row } from "../stateTable.ts";
+import type { TableEntry, Transition } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type MermaidRenderer from "./MermaidRenderer.ts";
@@ -31,6 +33,39 @@ type ModelChangedPort = {
   onDrawFailed: () => void;
   onCodeViewRecolored?: (metadata: CodeViewMeta) => void;
 };
+
+type Theme = "light" | "dark";
+type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
+/** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
+type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; fileHandle?: FileSystemFileHandle | null };
+
+const UNRENDERED = "unrendered";
+const MARKDOWN = "markdown";
+const CODE = "code";
+const VIEW_STATES = [UNRENDERED, MARKDOWN, CODE];
+/**
+ * Why: The next kind of view depends on the event only.
+ * @purity pure
+ */
+const view = (to: string, actions: string[]) => row(VIEW_STATES, VIEW_STATES.map(() => cell(to, actions)));
+
+/** Spec: 11-i. */
+export const viewStateMachine: StateTable = Object.freeze({
+  markdownLoadRequested: view(MARKDOWN, ["setReloadMark", "keepTextAndTheme", "renderAll"]),
+  emptyDocumentRequested: view(MARKDOWN, ["clearReloadMark", "keepEmptyText", "renderAll"]),
+  codeViewRequested: view(CODE, ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"]),
+  viewClearRequested: view(UNRENDERED, ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]),
+});
+
+const THEMES = ["light", "dark"];
+/** @purity pure */
+const themeRow = (to: Theme) => row(THEMES, THEMES.map(() => cell(to, ["showTheme"])));
+
+/** Spec: 11-m. */
+export const themeStateMachine: StateTable = Object.freeze({
+  lightThemeRequested: themeRow("light"),
+  darkThemeRequested: themeRow("dark"),
+});
 
 // Spec: PRT-U25, 5.14.3.
 // Summary: The measure shall run from the start of a commit to the DOM swap of its partial render, with only the last one kept and nothing leaving the page.
@@ -127,7 +162,7 @@ export default class RendererOrchestrator {
     this.scrollManager = scrollManager;
     this.preview = preview;
     this.sourceFileRenderer = sourceFileRenderer;
-    this._currentViewState = "unrendered"; // Spec: 11-i.
+    this._currentViewState = UNRENDERED; // Spec: 11-i.
     // Spec: INV-47, INV-48.
     this._currentModel = null;
     this._renderedModel = null;
@@ -188,7 +223,7 @@ export default class RendererOrchestrator {
    */
   redrawShownWithout(name: string, step: "full" | "partial" | null): Promise<boolean> | undefined {
     if (step) return this._redrawShownWithout(name, step);
-    this._enqueue(() => this._redrawShownWithout(name, "loaded"));
+    this._enqueue(`redraw for ${name}`, () => this._redrawShownWithout(name, "loaded"));
     return undefined;
   }
 
@@ -234,7 +269,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   runWaitingPlantUml() {
-    this._enqueue(() => this._runWaitingPlantUml());
+    this._enqueue("waiting PlantUML", () => this._runWaitingPlantUml());
   }
 
   /**
@@ -302,7 +337,7 @@ export default class RendererOrchestrator {
 
   /**
    * Spec: 11-g.
-   * Summary: After a render step, the method shall give needed to each library it lacked and resolve true when blocks were drawn again (a block passed to it may have left the page).
+   * Summary: After a render step, the method shall send libraryRequested to each library it lacked and resolve true when blocks were drawn again (a block passed to it may have left the page).
    * Why: An arrived library runs now and is drawn again inside this step, so no frame shows the page without it; a notArrived one is drawn again when it is ready, and a failed one says so at once.
    * @purity non-pure
    */
@@ -310,7 +345,7 @@ export default class RendererOrchestrator {
     if (!this.libraries) return false;
     let redrawn = false;
     const names = new Set([...this.markdownRenderer.takeMissingLibraries(), ...this.mermaidRenderer.takeMissingLibraries()]);
-    for (const name of names) redrawn = (await this.libraries.dispatch(name, "needed", { step })) || redrawn;
+    for (const name of names) redrawn = (await this.libraries.dispatch(name, "libraryRequested", { step })) || redrawn;
     return redrawn;
   }
 
@@ -320,7 +355,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _redrawShownWithout(name: string, step: "full" | "partial" | "loaded"): Promise<boolean> {
-    if (name === "hljs" && this._currentViewState === "code") {
+    if (name === "hljs" && this.isCodeViewActive()) {
       // Spec: 5.17.3.
       // Why: The code view was shown plain after its wait, so it is colored now.
       const metadata = this.sourceFileRenderer.recolor();
@@ -330,7 +365,7 @@ export default class RendererOrchestrator {
     if (!this._renderedModel) return false;
     if (name === "hljs") this.markdownRenderer.highlightPending();
     if (name === "mermaid") {
-      await this.mermaidRenderer.renderLoading(this.state.currentTheme);
+      await this.mermaidRenderer.renderLoading(this.state.currentThemeState);
       this.drawNearDiagrams(); // Why: The boxes near the view came near before mermaid had run, and that is told once.
     }
     if (name !== "katex") return false;
@@ -352,7 +387,7 @@ export default class RendererOrchestrator {
     const replaced = this.markdownRenderer.replaceBlocks(model, model, this._heldBlockId);
     if (replaced.length === 0) return false;
     if (step === "full") return true;
-    const theme = this.state.currentTheme;
+    const theme = this.state.currentThemeState;
     await this.mermaidRenderer.render(theme, replaced, [], goBack);
     await this._settleLibraries("partial");
     await this._plantUmlStep(theme, replaced, step === "loaded" ? "consent" : "placeholder", keepRender);
@@ -363,12 +398,12 @@ export default class RendererOrchestrator {
 
   /** @purity semi-pure-mutable */
   isPreRenderState(): boolean {
-    return this._currentViewState === "unrendered";
+    return this._currentViewState === UNRENDERED;
   }
 
   /** @purity semi-pure-mutable */
   isCodeViewActive(): boolean {
-    return this._currentViewState === "code";
+    return this._currentViewState === CODE;
   }
 
   /**
@@ -406,6 +441,88 @@ export default class RendererOrchestrator {
   // Section: Commands
 
   /**
+   * Spec: 11-i.
+   * Why: The state moves before the actions, with no await between, so that all they start belongs to the new kind of view.
+   * @returns what the last action returned
+   * @purity non-pure
+   */
+  _dispatchView(event: string, input: ViewInput = {}): unknown {
+    const next = viewStateMachine[event][this._currentViewState] as Transition;
+    this._currentViewState = next.to;
+    let result: unknown;
+    for (const action of next.actions) result = this._runViewAction(action, input, result);
+    return result;
+  }
+
+  /**
+   * Spec: 11-i.
+   * @param before - what the action before it returned
+   * @returns the promise of the drawing, from an action that draws
+   * @purity non-pure
+   */
+  _runViewAction(action: string, input: ViewInput, before: unknown): unknown {
+    const { text, isReload, file, fileHandle } = input;
+    switch (action) {
+      case "setReloadMark": // Spec: INV-110 (1).
+        this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
+        break;
+      case "clearReloadMark": // Spec: INV-110 (5).
+        this.markdownRenderer.setImageReloadMark(null);
+        break;
+      case "keepTextAndTheme":
+        this.state.setMarkdownText(text as string);
+        this.requestTheme(input.theme as Theme);
+        if (!isReload) this._isFromElsewhere = true;
+        break;
+      case "keepEmptyText":
+        this.state.setMarkdownText("");
+        break;
+      case "renderAll":
+        return this.renderAll();
+      case "clearDocument":
+        this.clearDocument();
+        break;
+      case "applyCodeTheme":
+        this.requestTheme(CONFIG.codeView.defaultTheme as Theme);
+        break;
+      case "renderCodeFile":
+        return this.sourceFileRenderer.render(
+          file as File,
+          fileHandle as FileSystemFileHandle | null,
+          this._codeViewIsCurrent(),
+          ...(text === undefined ? [] : [text]),
+        );
+      case "settleCodeView":
+        /** @purity non-pure */
+        return (before as Promise<CodeViewMeta | null>).then((metadata) => {
+          this._settleCodeView();
+          return metadata;
+        });
+      case "resetImageConsent":
+        this.markdownRenderer.resetExternalImageConsent();
+        break;
+      case "destroyCodeView":
+        this.sourceFileRenderer.destroy();
+        break;
+      default:
+        throw new Error(`Unknown view action: ${action}`);
+    }
+    return undefined;
+  }
+
+  /**
+   * Spec: 11-m.
+   * Summary: The method shall be the only one that changes the theme, so the diagrams are drawn in the theme that the page shows, and the last request wins.
+   * @purity non-pure
+   */
+  requestTheme(theme: Theme) {
+    const next = themeStateMachine[`${theme}ThemeRequested`][this.state.currentThemeState] as Transition;
+    const to = next.to as Theme;
+    this.state.setTheme(to);
+    if (next.actions.includes("showTheme")) applyTheme(to);
+  }
+
+  /**
    * @param listener - ModelChangedPort
    * @purity non-pure
    */
@@ -421,13 +538,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async loadMarkdown(text: string, theme: string, { isReload = false }: { isReload?: boolean } = {}) {
-    this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
-    this._currentViewState = "markdown";
-    this.state.setMarkdownText(text);
-    this.state.setTheme(theme as "dark" | "light");
-    applyTheme(theme as "dark" | "light");
-    if (!isReload) this._isFromElsewhere = true;
-    await this.renderAll();
+    await this._dispatchView("markdownLoadRequested", { text, theme: theme as Theme, isReload });
   }
 
   /**
@@ -455,10 +566,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   startEmptyDocument(): Promise<void> {
-    this.markdownRenderer.setImageReloadMark(null); // Spec: INV-110 (5).
-    this._currentViewState = "markdown";
-    this.state.setMarkdownText("");
-    return this.renderAll();
+    return this._dispatchView("emptyDocumentRequested") as Promise<void>;
   }
 
   /**
@@ -467,19 +575,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async renderCodeView(file: File, fileHandle: FileSystemFileHandle | null, text?: string): Promise<CodeViewMeta | null> {
-    this.clearDocument();
-    this._currentViewState = "code";
-    applyTheme(CONFIG.codeView.defaultTheme as "dark" | "light");
-    this.state.setTheme(CONFIG.codeView.defaultTheme as "dark" | "light");
-    const metadata = await this.sourceFileRenderer.render(
-      file,
-      fileHandle,
-      CONFIG.codeView.defaultTheme as "dark" | "light",
-      this._codeViewIsCurrent(),
-      ...(text === undefined ? [] : [text]),
-    );
-    this._settleCodeView();
-    return metadata;
+    return await (this._dispatchView("codeViewRequested", { file, fileHandle, text }) as Promise<CodeViewMeta | null>);
   }
 
   /**
@@ -490,17 +586,17 @@ export default class RendererOrchestrator {
    */
   _codeViewIsCurrent(): () => boolean {
     const generation = this._generation;
-    return () => generation === this._generation && this._currentViewState === "code";
+    return () => generation === this._generation && this.isCodeViewActive();
   }
 
   /**
    * Spec: 11-g.
-   * Summary: When the code view was shown plain (highlight.js did not come within its wait), the method shall send needed and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
+   * Summary: When the code view was shown plain (highlight.js did not come within its wait), the method shall send libraryRequested and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
    * @purity non-pure
    */
   _settleCodeView() {
     if (!this.libraries) return;
-    for (const name of this.sourceFileRenderer.takeMissingLibraries?.() ?? []) this.libraries.dispatch(name, "needed");
+    for (const name of this.sourceFileRenderer.takeMissingLibraries?.() ?? []) this.libraries.dispatch(name, "libraryRequested");
   }
 
   /**
@@ -524,11 +620,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   clear() {
-    this.clearDocument();
-    this._currentViewState = "unrendered";
-    this.markdownRenderer.resetExternalImageConsent();
-    this.markdownRenderer.setImageReloadMark(null); // Spec: INV-110 (5).
-    this.sourceFileRenderer.destroy();
+    this._dispatchView("viewClearRequested");
   }
 
   /**
@@ -537,20 +629,18 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async reRender(theme: 'light' | 'dark') {
-    this.state.setTheme(theme);
-    applyTheme(theme);
+    this.requestTheme(theme);
     await this.renderAll();
   }
 
   /**
    * Spec: 5.8.
-   * Summary: The method shall reload the current code view with a new theme and return CodeViewMeta for UIController to update #fileInfo, or null when there is no file to reload or another document was opened meanwhile.
+   * Summary: The method shall reload the current code view and return CodeViewMeta for UIController to update #fileInfo, or null when there is no file to reload or another document was opened meanwhile.
    * @param readText - (file) => Promise of the decoded LF text (INV-89)
    * @purity non-pure
    */
-  async reloadCodeView(theme: 'light' | 'dark', readText?: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null> {
+  async reloadCodeView(readText?: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null> {
     const metadata = await this.sourceFileRenderer.reload(
-      theme,
       this._codeViewIsCurrent(),
       ...(readText === undefined ? [] : [readText]),
     );
@@ -592,7 +682,7 @@ export default class RendererOrchestrator {
     this._currentModel = this._newModel(this.state.markdownText);
     this._noticeWholeDocument(previous, this._currentModel);
     const generation = this._generation;
-    return this._enqueue(() => this._renderFull(generation));
+    return this._enqueue("full render", () => this._renderFull(generation));
   }
 
   /**
@@ -833,7 +923,7 @@ export default class RendererOrchestrator {
     this.libraries?.dispatchPage("blockReleased");
     if (id === null || !this.markdownRenderer.isStale(id)) return;
     const generation = this._generation;
-    this._enqueue(() => this._renderChange(generation, true));
+    this._enqueue("released block", () => this._renderChange(generation, true, id));
   }
 
   /**
@@ -870,7 +960,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   keepReadingPosition(change: () => void) {
-    if (this._currentViewState !== "markdown") {
+    if (this._currentViewState !== MARKDOWN) {
       change();
       return;
     }
@@ -901,10 +991,11 @@ export default class RendererOrchestrator {
     /** @purity non-pure */
     setTimeout(async () => {
       let isDrawn = false;
+      const generation = this._generation;
       try {
-        isDrawn = await this.mermaidRenderer.drawNearest(this.state.currentTheme);
+        isDrawn = await this.mermaidRenderer.drawNearest(this.state.currentThemeState);
       } catch (error) {
-        console.error("Mermaid rendering error:", errorNameForLog(error));
+        console.error(`Drawing the diagrams near the view of render generation ${generation} failed:`, errorNameForLog(error));
       } finally {
         this._isNearDrawingAsked = false;
       }
@@ -918,7 +1009,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   drawAllDiagrams(waits = false): Promise<void> {
-    return this.mermaidRenderer.drawAll(this.state.currentTheme, waits);
+    return this.mermaidRenderer.drawAll(this.state.currentThemeState, waits);
   }
 
   /**
@@ -927,7 +1018,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   drawDiagramsIn(element: Element): Promise<boolean> {
-    return this.mermaidRenderer.drawIn(this.state.currentTheme, element);
+    return this.mermaidRenderer.drawIn(this.state.currentThemeState, element);
   }
 
   // Section: internals
@@ -1009,7 +1100,7 @@ export default class RendererOrchestrator {
     if (this._modelChangedListener) this._modelChangedListener.onModelChanged(change);
     this._noticeWholeDocument(previous, change.model);
     const generation = this._generation;
-    return this._enqueue(() => this._renderChange(generation, force));
+    return this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
   }
 
   /**
@@ -1025,13 +1116,15 @@ export default class RendererOrchestrator {
 
   /**
    * Why: A failure is logged and the queue goes on, so one failed task does not stop the queue (Q11).
+   * @param step - names the task in that line (CON-03: a fixed text, or the name of a library)
    * @purity non-pure
    */
-  _enqueue(task: () => unknown): Promise<void> {
+  _enqueue(step: string, task: () => unknown): Promise<void> {
+    const generation = this._generation;
     const run = this._renderQueue.then(task).catch(
       /** @purity non-pure */
       (error) => {
-        console.error("Rendering orchestration error:", errorNameForLog(error));
+        console.error(`Render step "${step}" of render generation ${generation} failed:`, errorNameForLog(error));
       },
     ) as Promise<void>;
     this._renderQueue = run;
@@ -1078,9 +1171,9 @@ export default class RendererOrchestrator {
       this._redrawsAll = false;
       hold = this.scrollManager.holdPlace(kept);
       if (await this._settleLibraries("full")) hold.follow();
-      await this.mermaidRenderer.render(this.state.currentTheme, this.preview, heights, goToPlace);
+      await this.mermaidRenderer.render(this.state.currentThemeState, this.preview, heights, goToPlace);
       if (await this._settleLibraries("full")) hold.follow();
-      await this._plantUmlStep(this.state.currentTheme, this.preview, "consent");
+      await this._plantUmlStep(this.state.currentThemeState, this.preview, "consent");
       await waitForDOMStability(this.preview);
       hold.stop();
       const place = userMoves.place();
@@ -1127,16 +1220,18 @@ export default class RendererOrchestrator {
    * Summary: The method shall show a change with a partial render, draw every block again once when that fails, and tell the listener when that fails too.
    * Why: The model holds the change already, so without a second try or a word the screen would show an older document than the one that is saved.
    * Why: When the document was replaced meanwhile, its own full render is in the queue, so nothing is tried or said.
+   * @param blockId - the block of the change as it was asked for, for the console line: the anchors move on to other blocks meanwhile
    * @purity non-pure
    */
-  async _renderChange(generation: number, force: boolean): Promise<void> {
+  async _renderChange(generation: number, force: boolean, blockId: number | null): Promise<void> {
     // Why: The nodes are walked one by one, because a read of childNodes makes jsdom slow down each removal after it (AT-PERF-12: every block of 1 MB took 4.4 s instead of 0.15 s).
     const oldNodes: ChildNode[] = [];
     for (let node = this.preview.firstChild; node; node = node.nextSibling) oldNodes.push(node);
     try {
       await this._renderPartial(generation, force);
     } catch (error) {
-      console.error("Rendering a change failed:", errorNameForLog(error));
+      const id = blockId ?? 0;
+      console.error(`Drawing a change of render generation ${generation} at block ${id} failed:`, errorNameForLog(error));
       if (generation !== this._generation) return;
       this._redrawsAll = true;
       const scrollTop = this.scrollManager.save();
@@ -1146,7 +1241,7 @@ export default class RendererOrchestrator {
         await this._renderPartial(generation, true, oldNodes);
         if (!anchor && generation === this._generation) this.scrollManager.restore(scrollTop);
       } catch (again) {
-        console.error("Rendering orchestration error:", errorNameForLog(again));
+        console.error(`Drawing every block of render generation ${generation} again failed:`, errorNameForLog(again));
         if (generation === this._generation) this._modelChangedListener?.onDrawFailed();
       }
     } finally {
@@ -1188,7 +1283,7 @@ export default class RendererOrchestrator {
     // Why: A block drawn again with its math (settled above) left the page, so only the connected elements are rendered.
     const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
     if (shown.length > 0) {
-      const theme = this.state.currentTheme;
+      const theme = this.state.currentThemeState;
       await this.mermaidRenderer.render(theme, shown, [], () => this._restoreAnchor(this._renderingAnchor, generation));
       await this._settleLibraries("partial");
       await this._plantUmlStep(theme, shown, "placeholder");

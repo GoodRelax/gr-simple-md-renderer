@@ -28,7 +28,6 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 

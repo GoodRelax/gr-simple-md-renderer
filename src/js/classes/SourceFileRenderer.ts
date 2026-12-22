@@ -1,5 +1,5 @@
 import { EXT_TO_HLJS, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
-import { escapeHtml, formatDateTime, applyTheme, showToast } from "../utils.ts";
+import { escapeHtml, formatDateTime, showToast } from "../utils.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { textChange } from "./CodeEditHistory.ts";
@@ -203,7 +203,6 @@ export default class SourceFileRenderer {
   async render(
     file: File,
     fileHandle: FileSystemFileHandle | null,
-    theme: 'light' | 'dark',
     isCurrent: () => boolean = () => true,
     text: string | undefined = undefined,
   ): Promise<CodeViewMeta | null> {
@@ -217,11 +216,10 @@ export default class SourceFileRenderer {
     this._lastScrollTop = 0;
     this._forgetColoring();
     // Why: Who started to edit during a wait (for highlight.js, or for the colors below) keeps the editor, and its end draws the view.
-    if (this._backgroundLanguage(shownText, file.name) === null) return this._show(shownText, file, theme, !this._isEditorShown());
-    this._applyCodeTheme(theme); // Why: A theme pressed during the wait stays, so the theme is not applied again after it.
+    if (this._backgroundLanguage(shownText, file.name) === null) return this._show(shownText, file, !this._isEditorShown());
     await this._waitForColors(shownText, file.name, waitStartedAt);
     if (!isCurrent()) return null;
-    return this._show(shownText, file, null, !this._isEditorShown());
+    return this._show(shownText, file, !this._isEditorShown());
   }
 
   /**
@@ -234,7 +232,7 @@ export default class SourceFileRenderer {
   showText(text: string): CodeViewMeta | null {
     if (!this._file) return null;
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, this._file, null);
+    const metadata = this._show(text, this._file);
     window.scrollTo(0, scrollTop);
     return metadata;
   }
@@ -265,7 +263,6 @@ export default class SourceFileRenderer {
    * @purity non-pure
    */
   async reload(
-    theme: 'light' | 'dark',
     isCurrent: () => boolean = () => true,
     readText: (file: File) => Promise<string | null> = (file) => file.text(),
   ): Promise<CodeViewMeta | null> {
@@ -286,16 +283,13 @@ export default class SourceFileRenderer {
     // Why: Who started to edit during a wait would lose what was typed, so this reload stops.
     if (!isCurrent() || this._isEditorShown()) return null;
     this._forgetColoring();
-    let newTheme: 'light' | 'dark' | null = theme;
     if (this._backgroundLanguage(text, file.name) !== null) {
-      this._applyCodeTheme(theme);
-      newTheme = null;
       await this._waitForColors(text, file.name, waitStartedAt);
       if (!isCurrent() || this._isEditorShown()) return null;
       if (this._previewEl.querySelector("#codeViewBody")) this._lastScrollTop = window.scrollY;
     }
     this._file = file;
-    const metadata = this._show(text, file, newTheme);
+    const metadata = this._show(text, file);
     window.scrollTo(0, this._lastScrollTop);
     return metadata;
   }
@@ -315,7 +309,7 @@ export default class SourceFileRenderer {
       return null;
     }
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, file, null);
+    const metadata = this._show(text, file);
     window.scrollTo(0, scrollTop);
     return metadata;
   }
@@ -425,11 +419,10 @@ export default class SourceFileRenderer {
   // Section: private helpers
 
   /**
-   * Summary: When theme is null (recolor), the method shall keep the theme.
    * @param isDrawn - false: the screen stays, and only the metadata follows the file
    * @purity non-pure
    */
-  _show(text: string, file: File, theme: 'light' | 'dark' | null, isDrawn = true): CodeViewMeta {
+  _show(text: string, file: File, isDrawn = true): CodeViewMeta {
     const { html, lineCount, language } = this._buildCodeBody(text, file);
     if (isDrawn) {
       releaseCodeView(this._previewEl);
@@ -439,7 +432,6 @@ export default class SourceFileRenderer {
       this._shown = plain || this._awaitColors(text, file.name) ? { text, file } : null;
       if (plain) this._missing = true;
     }
-    if (theme) this._applyCodeTheme(theme);
     this._meta = {
       fileName: file.name,
       fileSize: file.size,
@@ -479,7 +471,7 @@ export default class SourceFileRenderer {
       const hljs = await Promise.race([this._loadHljs(), limit]);
       if (hljs) this._hljs = hljs;
     } catch (error) {
-      console.error("highlight.js could not be loaded:", errorNameForLog(error));
+      console.error("Loading highlight.js for the code view failed:", errorNameForLog(error));
     } finally {
       this._hljsWaits--;
       clearTimeout(timer);
@@ -666,10 +658,5 @@ export default class SourceFileRenderer {
   /** @purity pure */
   _splitHighlightedLines(html: string): string[] {
     return splitHighlightedLines(html).lines;
-  }
-
-  /** @purity non-pure */
-  _applyCodeTheme(theme: 'light' | 'dark') {
-    applyTheme(theme);
   }
 }

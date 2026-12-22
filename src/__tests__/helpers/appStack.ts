@@ -41,7 +41,7 @@ export { createUiElements, trackGlobalListeners };
 
 // The whole app as main.ts composes it, with a fake SourceFileRenderer and
 // fake scroll engine. Test files that use it must mock utils.ts partially
-// (waitForDOMStability, showToast, applyTheme, applySystemTheme) and mock
+// (waitForDOMStability, showToast, applyTheme) and mock
 // ModalController.
 
 export const BASE_TITLE = "GRSMD";
@@ -156,14 +156,14 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   };
   let shownFile: File | null = null; // the file the fake code view shows (Reload reads it again)
   const sourceFileRenderer = {
-    render: vi.fn(async (file: File, _handle: FileSystemFileHandle | null, _theme: string, _isCurrent: () => boolean, text?: string) => {
+    render: vi.fn(async (file: File, _handle: FileSystemFileHandle | null, _isCurrent: () => boolean, text?: string) => {
       shownFile = file;
       if (codeEditor && text !== undefined) drawCode(text);
       return meta;
     }),
     // as SourceFileRenderer.reload: readText runs the caller's checks and
     // questions (INV-21 (2)-(4)); null stops the reload
-    reload: vi.fn(async (_theme: string, _isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
+    reload: vi.fn(async (_isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
       if (readText && shownFile && (await readText(shownFile)) === null) return null;
       return meta;
     }),

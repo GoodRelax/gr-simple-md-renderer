@@ -28,7 +28,6 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 

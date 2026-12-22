@@ -16,7 +16,6 @@ describe("UIController.preprocessInput", () => {
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
@@ -54,7 +53,7 @@ describe("UIController.preprocessInput", () => {
     };
 
     const mockState = {
-      currentTheme: "light",
+      currentThemeState: "light",
       markdownText: "",
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),

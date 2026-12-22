@@ -25,7 +25,7 @@ describe("UIController.setupFileDrop", () => {
     readMarkdownFile: Mock;
     clear: Mock;
   };
-  let mockState: { currentTheme: string; markdownText: string; setTheme: Mock; setMarkdownText: Mock };
+  let mockState: { currentThemeState: string; markdownText: string; setTheme: Mock; setMarkdownText: Mock };
   let mockElements: UIElements;
   let mockScrollEngine: { startScroll: Mock; stopScroll: Mock; destroy: Mock };
   let alertSpy: MockInstance<typeof window.alert>;
@@ -38,7 +38,6 @@ describe("UIController.setupFileDrop", () => {
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
@@ -76,7 +75,7 @@ describe("UIController.setupFileDrop", () => {
     };
 
     mockState = {
-      currentTheme: "light",
+      currentThemeState: "light",
       markdownText: "",
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),

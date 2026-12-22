@@ -193,7 +193,7 @@ describe("RendererOrchestrator", () => {
 
       await orchestrator.reRender("dark");
 
-      expect(state.currentTheme).toBe("dark");
+      expect(state.currentThemeState).toBe("dark");
       expect(applyTheme).toHaveBeenCalledWith("dark");
       // Full renders draw by block (spec 5.14.4).
       expect(markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# Hello");
@@ -223,23 +223,33 @@ describe("RendererOrchestrator", () => {
     });
   });
 
-  describe("reloadCodeView(theme)", () => {
-    it("calls sourceFileRenderer.reload(theme)", async () => {
+  it("AT-ORC-42 an error before the first await of renderCodeView rejects its promise, so the drop shows its alert", async () => {
+    const { orchestrator, sourceFileRenderer } = createOrchestrator();
+    sourceFileRenderer.stopColoring = vi.fn(() => {
+      throw new Error("worker lost");
+    });
+    let rendering: Promise<unknown> | undefined;
+    expect(() => (rendering = orchestrator.renderCodeView(new File(["x"], "a.py"), null, "x"))).not.toThrow();
+    await expect(rendering).rejects.toThrow("worker lost");
+  });
+
+  describe("reloadCodeView()", () => {
+    it("calls sourceFileRenderer.reload()", async () => {
       const { orchestrator, sourceFileRenderer } = createOrchestrator();
 
       orchestrator._currentViewState = "code";
 
-      await orchestrator.reloadCodeView("light");
+      await orchestrator.reloadCodeView();
 
-      // the second argument tells whether this code view is still the one to show (INV-81 (3))
-      expect(sourceFileRenderer.reload).toHaveBeenCalledWith("light", expect.any(Function));
+      // the argument tells whether this code view is still the one to show (INV-81 (3))
+      expect(sourceFileRenderer.reload).toHaveBeenCalledWith(expect.any(Function));
       expect(sourceFileRenderer.reload).toHaveBeenCalledOnce();
     });
 
     it("returns metadata from sourceFileRenderer.reload()", async () => {
       const { orchestrator } = createOrchestrator();
       orchestrator._currentViewState = "code";
-      const result = await orchestrator.reloadCodeView("dark");
+      const result = await orchestrator.reloadCodeView();
       expect(result).toEqual(expect.objectContaining({ fileName: "test.py" }));
     });
   });
@@ -249,10 +259,10 @@ describe("RendererOrchestrator", () => {
       const { orchestrator, sourceFileRenderer } = createOrchestrator();
       const file = new File(["x"], "a.txt");
       await orchestrator.renderCodeView(file, null, "decoded");
-      expect(sourceFileRenderer.render).toHaveBeenCalledWith(file, null, "dark", expect.any(Function), "decoded");
+      expect(sourceFileRenderer.render).toHaveBeenCalledWith(file, null, expect.any(Function), "decoded");
       const readText = async () => "t";
-      await orchestrator.reloadCodeView("light", readText);
-      expect(sourceFileRenderer.reload).toHaveBeenCalledWith("light", expect.any(Function), readText);
+      await orchestrator.reloadCodeView(readText);
+      expect(sourceFileRenderer.reload).toHaveBeenCalledWith(expect.any(Function), readText);
     });
 
     it("AT-ORC-30 showCodeText and retargetCodeView give the renderer's metadata", () => {

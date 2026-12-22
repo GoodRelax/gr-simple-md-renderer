@@ -53,7 +53,7 @@ const library = (...cells: (TableEntry | null)[]): TransitionRow => row(LIBRARY_
 /** Spec: 11-g (1). */
 export const libraryStateMachine = Object.freeze({
   dataArrived: library(choice(cell(ARRIVED, ["runLibrary"], "isShownWithout"), cell(ARRIVED, ["requestIdleTurn"]))),
-  needed: library(
+  libraryRequested: library(
     null,
     cell(ARRIVED, ["runLibrary"]),
     cell(READY, ["handToRenderers", "redrawShownWithout"]),
@@ -252,12 +252,12 @@ export default class LibraryLoader {
   }
 
   /**
-   * Summary: The method shall send needed and return the same promise for every call, resolved when the library is ready and rejected when it failed.
+   * Summary: The method shall send libraryRequested and return the same promise for every call, resolved when the library is ready and rejected when it failed.
    * @purity non-pure
    */
   get(name: string): Promise<Library> {
     const waiter = this._waiter(name);
-    this.dispatch(name, "needed");
+    this.dispatch(name, "libraryRequested");
     return waiter.promise;
   }
 

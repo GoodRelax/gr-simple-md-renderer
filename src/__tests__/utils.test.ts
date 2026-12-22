@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { escapeHtml, formatDateTime, formatTime, applyTheme, systemTheme, applySystemTheme, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
+import { escapeHtml, formatDateTime, formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
@@ -137,6 +137,16 @@ describe("AT-UTL-05 INV-12, FS-06: systemTheme", () => {
     }) as unknown as MediaQueryList;
     const result = systemTheme();
     expect(["light", "dark"]).toContain(result);
+  });
+});
+
+describe("AT-UTL-10 CON-03 placeIn: the place of an element for a console line", () => {
+  it("counts in the block of the preview, takes the id that the app wrote, and gives 0 for an element out of the preview", () => {
+    const preview = document.createElement("div");
+    preview.innerHTML = '<div data-block-id="3"><i></i></div><div data-block-id="5"><p data-block-id="secret"><i></i><i class="it"></i></p></div>';
+    expect(placeIn(preview, "i", preview.querySelector(".it"))).toBe("2 in block 5");
+    expect(placeIn(preview, "i", document.createElement("i"))).toBe("0 in block 0");
+    expect(placeIn(preview, "i", null)).toBe("0 in block 0");
   });
 });
 

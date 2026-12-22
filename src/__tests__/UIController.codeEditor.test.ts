@@ -5,7 +5,6 @@ vi.mock("../js/utils.ts", async () => {
   return {
     ...actual,
     applyTheme: vi.fn(),
-    applySystemTheme: vi.fn(),
     showToast: vi.fn(),
     waitForDOMStability: vi.fn().mockResolvedValue(true),
   };
@@ -166,7 +165,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py", content: ["a\n"] }));
     keydown(document.body, "e");
     type("typed\n");
-    app.sourceFileRenderer.reload.mockImplementation(async (theme, isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) => {
       await readText(new File(["a\n"], "a.py")); // read, checked, asked: edit mode ends
       throw new Error("gone");
     });

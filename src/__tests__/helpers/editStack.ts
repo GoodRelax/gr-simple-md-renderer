@@ -70,6 +70,7 @@ export function fakeHost() {
     hidePalette: vi.fn(() => {
       host.shown = false;
     }),
+    isPaletteShown: () => host.shown,
     isPaletteNode: vi.fn((node: EventTarget | null): boolean => palette.contains(node as Node | null) || popover.contains(node as Node | null)),
     renderFromEditor: vi.fn(),
     onEditorInput: vi.fn(),

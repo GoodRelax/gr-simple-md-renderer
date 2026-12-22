@@ -133,13 +133,16 @@ describe("AT-DCC-03 R3 Resource Lifecycle (RVF-55): the blob URL of Copy PNG is 
     const m = document.createElement("div");
     m.className = "mermaid";
     m.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><text>secret text</text></svg>';
-    preview.append(m);
+    const block = document.createElement("div");
+    block.dataset.blockId = "7";
+    block.append(m);
+    preview.append(block);
     const btn = document.createElement("button");
     await ctrl.copyAsPng(m, btn);
     expect(made).toHaveLength(1);
     expect(freed).toEqual(made);
     expect(btn.textContent).toBe(CONFIG.messages.diagram.copyFailed);
-    expect(logged).toHaveBeenCalledWith("PNG copy failed:", "Error");
+    expect(logged).toHaveBeenCalledWith("PNG copy of diagram 1 in block 7 failed:", "Error");
     vi.unstubAllGlobals();
   });
 });

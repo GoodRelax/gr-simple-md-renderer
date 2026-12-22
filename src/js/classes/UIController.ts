@@ -1,5 +1,5 @@
 import { CONFIG, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
-import { applyTheme, applySystemTheme, systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
@@ -138,6 +138,7 @@ export default class UIController {
   declare _copyEvent: ClipboardEvent | null;
   declare _baseTitle: string;
   declare _lastPressPointerType: string | null;
+  declare _chosenTheme: { theme: 'light' | 'dark' } | null;
   declare _spelling: SpellingService | null;
   declare topEditor: TopEditor;
   declare palette: EditPalette;
@@ -192,6 +193,7 @@ export default class UIController {
     this._clipboardTextWaiting = null; // Summary: The field shall hold a block range's source for the copy event that execCommand fires (INV-74).
     this._copyEvent = null; // Summary: The field shall hold a copy event the browser started while blocks are selected (INV-74).
     this._baseTitle = document.title;
+    this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
     this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
@@ -229,7 +231,7 @@ export default class UIController {
     this.setupDoubleClickGestures();
     this.setupDocumentLinks();
     this.setupUnloadGuard();
-    applySystemTheme();
+    this.orchestrator.requestTheme(systemTheme());
   }
 
   /**
@@ -442,11 +444,11 @@ export default class UIController {
   setupRenderButtons() {
     /** @purity non-pure */
     this.elements.renderLightBtn.addEventListener("click", async () => {
-      await this.handleRender("light");
+      await this._chooseTheme("light");
     });
     /** @purity non-pure */
     this.elements.renderDarkBtn.addEventListener("click", async () => {
-      await this.handleRender("dark");
+      await this._chooseTheme("dark");
     });
   }
 
@@ -572,6 +574,16 @@ export default class UIController {
   }
 
   /**
+   * Spec: 11-m.
+   * Summary: The method shall render in the theme the user pressed, and keep it for a dropped file that is still read.
+   * @purity non-pure
+   */
+  _chooseTheme(theme: 'light' | 'dark'): Promise<void> {
+    this._chosenTheme = { theme };
+    return this.handleRender(theme);
+  }
+
+  /**
    * Spec: 5.8, INV-45, INV-56.
    * Summary: The method shall toggle the theme only in the code view (CSS only, no DOM rebuild), put the #editor text into the same document in the Markdown view (an open block editor is committed first), and start a new document from the initial state with editor content.
    * @purity non-pure
@@ -583,8 +595,7 @@ export default class UIController {
     );
     if (route === "theme") {
       // Why: The code view's hljs uses CSS classes, so toggling body.dark is enough.
-      applyTheme(theme);
-      this.state.setTheme(theme);
+      this.orchestrator.requestTheme(theme);
     } else if (route === "editorIntoDocument") {
       if (!this.topEditor.confirmIntoDocument()) return;
       await this.topEditor.renderIntoDocument(theme);
@@ -600,9 +611,8 @@ export default class UIController {
    */
   async handleReload() {
     if (this.orchestrator.isPreRenderState()) return;
-    const theme = this.state.currentTheme;
     if (this.orchestrator.isCodeViewActive()) {
-      await this._reloadCodeView(theme);
+      await this._reloadCodeView();
       return;
     }
     const target = this.documents.reloadTarget();
@@ -631,7 +641,7 @@ export default class UIController {
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
     this.blockEdit.dispatch("documentReplaced");
     this.documents.reload(loaded);
-    await this._showOpenedSessionBody(theme, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
+    await this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
   }
 
   /**
@@ -639,7 +649,7 @@ export default class UIController {
    * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.reloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * @purity non-pure
    */
-  async _reloadCodeView(theme: 'light' | 'dark') {
+  async _reloadCodeView() {
     const reader = this.codeEdit?.reloadReader() ?? null;
     const decode: (file: File) => Promise<string> = reader ? reader.readText : (file) => file.text();
     let text = null as string | null;
@@ -658,7 +668,7 @@ export default class UIController {
     };
     let metadata;
     try {
-      metadata = await this.orchestrator.reloadCodeView(theme, readText);
+      metadata = await this.orchestrator.reloadCodeView(readText);
     } catch (error) {
       if (wasEditing) (this.codeEdit as CodeEditController).showDocumentText(); // Why: The editor left the view empty, so its text is shown again.
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
@@ -697,12 +707,13 @@ export default class UIController {
    * @purity non-pure
    */
   _resetToInitial() {
+    this._chosenTheme = null;
     this.blockEdit.dispatch("documentCleared");
     this.documents.close();
     this.scrollEngine.destroy();
     this.orchestrator.clear();
     this.topEditor.setText("");
-    applySystemTheme();
+    this.orchestrator.requestTheme(systemTheme());
     this._showAffordance();
     this.setViewMode("unrendered");
     this._refreshDirtyMark();
@@ -749,6 +760,7 @@ export default class UIController {
     fullPath: string | null = null,
     lastModified: number | null = file.lastModified,
   ) {
+    const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
     let kind;
     let text;
     let hasBom = false;
@@ -779,11 +791,12 @@ export default class UIController {
 
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
     this.codeEdit?.close();
+    const chosen = this._chosenTheme === before ? null : this._chosenTheme;
     if (kind === "markdown") {
       this.blockEdit.dispatch("documentReplaced");
       this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
       this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
-      await this._showOpenedSessionBody(systemTheme());
+      await this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
       return;
     }
     this.blockEdit.dispatch("viewSwitchedToCode");
@@ -796,6 +809,7 @@ export default class UIController {
     } else {
       rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
     }
+    if (chosen) this.orchestrator.requestTheme(chosen.theme);
     this._refreshDirtyMark();
     let metadata;
     try {
@@ -897,10 +911,10 @@ export default class UIController {
           this.documentSearch?.open();
           break;
         case "l":
-          this.handleRender("light");
+          this._chooseTheme("light");
           break;
         case "d":
-          this.handleRender("dark");
+          this._chooseTheme("dark");
           break;
         case "r":
           this.handleReload();
@@ -1566,7 +1580,7 @@ export default class UIController {
       beforeReplace: () => {
         if (!this.topEditor.confirmTypedText()) return false;
         this.blockEdit.dispatch("searchReplaceRequested");
-        this.topEditor.takeTypedText(this.state.currentTheme);
+        this.topEditor.takeTypedText(this.state.currentThemeState);
         return true;
       },
       toast: (message: string) => this._toast(message),
@@ -1617,6 +1631,7 @@ export default class UIController {
         this.orchestrator.keepReadingPosition(() => this.palette.hide());
         this._setReplaceEnabled(false);
       },
+      isPaletteShown: () => this.palette.isShown(),
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.contains(node as Node | null) || isInActionToast(node as Node | null),
@@ -1988,7 +2003,7 @@ export default class UIController {
       /** @purity non-pure */
       commitEdits: (event: "saveRequested" | "saveAsRequested") => {
         this.blockEdit.dispatch(event);
-        this.topEditor.takeTypedText(this.state.currentTheme);
+        this.topEditor.takeTypedText(this.state.currentThemeState);
       },
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,

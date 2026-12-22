@@ -1,6 +1,6 @@
 import DiagramRenderer from "./DiagramRenderer.ts";
 import { CONFIG } from "../config.ts";
-import { replaceCodeBlock, queryAllIn } from "../utils.ts";
+import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 
 export type PlantUmlEncoder = { encode(text: string): string };
@@ -8,6 +8,8 @@ type PendingEntry = { code: string; theme: string };
 type WaitingEntry = { code: string; theme: string; later: "consent" | "render" };
 
 const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
+// Why: An image that failed leaves its error inside its wrapper, and the two are one diagram.
+const DIAGRAMS_SELECTOR = `${PLANTUML_SELECTOR}, .plantuml-loading, .plantuml-pending, .plantuml-wrapper, :not(.plantuml-wrapper) > .plantuml-error`;
 
 /**
  * @purity pure
@@ -55,17 +57,18 @@ export default class PlantUMLRenderer extends DiagramRenderer {
     mode: "consent" | "placeholder" = "consent",
     keepRender: Map<string, Set<string>> | null = null,
   ) {
+    let block: HTMLElement | null = null;
     try {
       const blocks = queryAllIn(root, PLANTUML_SELECTOR) as HTMLElement[];
       if (blocks.length === 0) return;
 
       if (!this.encoder) {
-        for (const block of blocks) replaceCodeBlock(block, this._encodingFailedElement());
+        for (block of blocks) replaceCodeBlock(block, this._encodingFailedElement());
         return;
       }
 
-      const asked = [];
-      for (const block of blocks) {
+      const asked: HTMLElement[] = [];
+      for (block of blocks) {
         if (mode === "placeholder" || isKeptForRender(keepRender, block.textContent, theme)) {
           replaceCodeBlock(block, this.createPendingElement(block.textContent, theme));
         } else {
@@ -75,13 +78,13 @@ export default class PlantUMLRenderer extends DiagramRenderer {
       if (asked.length === 0) return;
 
       if (!this.askConsent()) {
-        /** @purity non-pure */
-        asked.forEach((block) => replaceCodeBlock(block, this._canceledElement()));
+        for (block of asked) replaceCodeBlock(block, this._canceledElement());
         return;
       }
-      await Promise.allSettled(asked.map((block) => this._send(block, block.textContent, theme)));
+      await Promise.allSettled(asked.map((each) => this._send((block = each), each.textContent, theme)));
     } catch (error) {
-      console.error("PlantUML rendering error:", errorNameForLog(error));
+      const place = placeIn(this.preview, DIAGRAMS_SELECTOR, block);
+      console.error(`PlantUML ${mode} step failed at diagram ${place}:`, errorNameForLog(error));
     }
   }
 
@@ -204,7 +207,8 @@ export default class PlantUMLRenderer extends DiagramRenderer {
     try {
       img = this.createImage(this.applyTheme(code, theme));
     } catch (error) {
-      console.error("PlantUML encoding error:", errorNameForLog(error));
+      const place = placeIn(this.preview, DIAGRAMS_SELECTOR, target);
+      console.error(`PlantUML encoding of diagram ${place} failed:`, errorNameForLog(error));
       replaceCodeBlock(target, this._encodingFailedElement());
       return Promise.resolve(false);
     }
