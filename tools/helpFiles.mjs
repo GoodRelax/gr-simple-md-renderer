@@ -39,6 +39,7 @@ export function helpPartsOf(text, name = "help file") {
   let current = null;
   /** @type {string[]} */
   let lines = [];
+  /** @purity non-pure */
   const close = () => {
     if (current !== null) parts.set(current, lines.join("\n"));
   };
@@ -70,6 +71,7 @@ export function expandHelp(html, readHelp) {
   const eol = html.includes("\r\n") ? "\r\n" : "\n";
   const files = new Map(HELP_LANGUAGES.map((lang) => [lang, helpPartsOf(readHelp(lang).replace(/\r\n/g, "\n"), helpFileOf(lang))]));
   const seen = new Set();
+  /** @purity non-pure */
   const lines = html.split(eol).map((line) => {
     const mark = MARK_LINE.exec(line);
     if (!mark) return line;

@@ -70,7 +70,10 @@ export function newestChangelogVersion(text) {
  * @purity pure
  */
 export function withPackageVersion(text, version, { lock }) {
-  /** @param {Record<string, unknown>} obj */
+  /**
+   * @param {Record<string, unknown>} obj
+   * @purity pure
+   */
   const withName = (obj) => {
     const { name, version: _old, ...rest } = obj;
     return { name, version, ...rest };

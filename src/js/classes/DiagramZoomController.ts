@@ -1,5 +1,35 @@
 import { CONFIG } from "../config.ts";
 
+type ZoomLimits = { step: number; min: number; max: number };
+type ZoomStyle = { maxWidth: string; width: string; height: string; flexShrink: string };
+
+/**
+ * Summary: The function shall return the scale one step in or out from the current one, kept inside the limits and rounded to hundredths.
+ * @param direction - +1 = zoom in, -1 = zoom out
+ * @purity pure
+ */
+export function nextZoomScale(current: number, direction: number, limits: ZoomLimits): number {
+  const raw = current + direction * limits.step;
+  return Math.round(Math.max(limits.min, Math.min(limits.max, raw)) * 100) / 100;
+}
+
+/**
+ * Summary: The function shall return the styles of a diagram at the scale, or null when a scale other than 1 has no base width.
+ * @purity pure
+ */
+export function zoomStyle(
+  scale: number,
+  baseWidth: number | undefined,
+  origMaxWidth: string | undefined,
+  tagName: string,
+): ZoomStyle | null {
+  if (scale === 1.0) {
+    return { maxWidth: origMaxWidth ?? (tagName === "IMG" ? "100%" : ""), width: "", height: "", flexShrink: "" };
+  }
+  if (baseWidth === undefined) return null;
+  return { maxWidth: "none", width: `${Math.round(baseWidth * scale)}px`, height: "auto", flexShrink: "0" };
+}
+
 export default class DiagramZoomController {
   declare preview: HTMLElement;
   declare scales: WeakMap<HTMLElement | SVGElement, number>;
@@ -58,11 +88,7 @@ export default class DiagramZoomController {
     }
 
     const current = this.scales.get(el) ?? 1.0;
-    const raw = current + direction * CONFIG.zoom.step;
-    const next =
-      Math.round(
-        Math.max(CONFIG.zoom.min, Math.min(CONFIG.zoom.max, raw)) * 100,
-      ) / 100;
+    const next = nextZoomScale(current, direction, CONFIG.zoom);
 
     this.scales.set(el, next);
     this.applyScale(el, next);
@@ -79,20 +105,7 @@ export default class DiagramZoomController {
 
   /** @purity non-pure */
   applyScale(el: HTMLElement | SVGElement, scale: number) {
-    if (scale === 1.0) {
-      el.style.width = "";
-      el.style.height = "";
-      el.style.flexShrink = "";
-      el.style.maxWidth =
-        this.origMaxWidths.get(el) ??
-        (el.tagName === "IMG" ? "100%" : "");
-    } else {
-      const baseWidth = this.baseWidths.get(el);
-      if (baseWidth === undefined) return;
-      el.style.maxWidth = "none";
-      el.style.height = "auto";
-      el.style.width = `${Math.round(baseWidth * scale)}px`;
-      el.style.flexShrink = "0";
-    }
+    const style = zoomStyle(scale, this.baseWidths.get(el), this.origMaxWidths.get(el), el.tagName);
+    if (style) Object.assign(el.style, style);
   }
 }

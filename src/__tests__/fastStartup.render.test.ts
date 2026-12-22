@@ -226,7 +226,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     expect(libraries.ran).toEqual(["katex"]);
   });
 
-  it("AT-FAST-21 a library that ran on an idle turn redraws only what waited for it (11-g idleTurn, redrawShownWithout)", async () => {
+  it("AT-FAST-21 a library that ran on an idle turn redraws only what waited for it (11-g idleTurnGranted, redrawShownWithout)", async () => {
     const { preview, libraries, orchestrator, markdownRenderer } = stack();
     orchestrator.state.setMarkdownText("# A\n\nInline $x$.\n");
     await orchestrator.renderAll();

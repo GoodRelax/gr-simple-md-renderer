@@ -71,6 +71,7 @@ export function packDictionary(levels) {
   for (const word of order) {
     if (used.has(word)) continue;
     let flags = "";
+    /** @purity non-pure */
     forms(word).forEach((form, i) => {
       if (form !== word && levels.has(form) && !used.has(form)) {
         used.add(form);

@@ -62,15 +62,16 @@ function oldValueLines(text: string, isSelf: boolean) {
 }
 
 describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
-  it("AT-PUR-01 every function and method in src/js has exactly one valid @purity tag", () => {
+  it("AT-PUR-01 every function and method in src/js, tools and vite.config.js has exactly one valid @purity tag", () => {
     let total = 0;
     let tagged = 0;
     const violations = [];
-    for (const file of listFiles(srcJs, /\.ts$/)) {
+    const product = [...listFiles(srcJs, /\.ts$/), ...listFiles(resolve(repoRoot, "tools"), /\.mjs$/), resolve(repoRoot, "vite.config.js")];
+    for (const file of product) {
       const r = checkPuritySource(readFileSync(file, "utf8"));
       total += r.total;
       tagged += r.tagged;
-      const rel = relative(srcJs, file).replace(/\\/g, "/");
+      const rel = relative(repoRoot, file).replace(/\\/g, "/");
       for (const v of r.violations) violations.push(`${rel}:${v.line} ${v.name}: ${v.reason}`);
     }
     const pct = total === 0 ? 100 : (tagged / total) * 100;

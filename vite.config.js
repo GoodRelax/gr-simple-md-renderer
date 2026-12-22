@@ -21,6 +21,7 @@ import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, pa
 /** @satisfies {import("postcss").Plugin} */
 const katexWoff2Only = {
   postcssPlugin: "katex-woff2-only",
+  /** @purity non-pure */
   Declaration(decl) {
     if (decl.prop !== "src" || !decl.value.includes("woff2")) return;
     const woff2 = decl.value.split(",").filter((part) => part.includes("woff2"));
@@ -35,6 +36,7 @@ const katexWoff2Only = {
 /** @satisfies {import("postcss").Plugin} */
 export const noHljsThemeCss = {
   postcssPlugin: "no-hljs-theme-css",
+  /** @purity pure */
   Once(root) {
     const file = root.source?.input?.file ?? "";
     const match = /[\\/]highlight\.js[\\/]styles[\\/](.+)$/.exec(file);
@@ -54,6 +56,7 @@ const REMOTE_IMPORT = /\bimport\b[^;]*?\bfrom\s*["']https?:\/\/|\bimport\s*\(\s*
 /**
  * @param {string} code
  * @returns {boolean}
+ * @purity pure
  */
 export function hasExternalImport(code) {
   return REMOTE_IMPORT.test(code) || code.includes("cdnjs");
@@ -63,6 +66,7 @@ export function hasExternalImport(code) {
 const noExternalImports = {
   name: "no-external-imports",
   enforce: "post",
+  /** @purity non-pure */
   generateBundle(_options, bundle) {
     for (const file of Object.values(bundle)) {
       const code = file.type === "chunk" ? file.code : String(file.source);
@@ -88,9 +92,11 @@ const ON_DEMAND_PACKAGES = /[\\/]node_modules[\\/](?:mermaid|highlight\.js|katex
 const sharedDompurify = {
   name: "shared-dompurify",
   enforce: "pre",
+  /** @purity pure */
   resolveId(source) {
     return source === "dompurify" ? SHARED_DOMPURIFY : null;
   },
+  /** @purity pure */
   load(id) {
     return id === SHARED_DOMPURIFY ? "export default globalThis.__grsmdBoot.shared.dompurify;" : null;
   },
@@ -104,11 +110,15 @@ const sharedDompurify = {
 export const SPELL_DICTIONARY_ID = "grsmd-spell-dictionary";
 const SPELL_DICTIONARY_RESOLVED = `${APP_VIRTUAL}spell-dictionary`;
 
-/** @param {string} projectDir */
+/**
+ * @param {string} projectDir
+ * @purity non-pure
+ */
 export function spellDictionary(projectDir) {
   const root = join(projectDir, "node_modules", DICTIONARY_PACKAGE);
   /** @type {{code: string, sources: {id: string, renderedLength: number}[]}|null} */
   let built = null;
+  /** @purity non-pure */
   const make = () => {
     if (built) return built;
     const files = dictionaryFiles().map(({ file, level }) => ({ id: join(root, file).replace(/\\/g, "/"), level }));
@@ -124,9 +134,11 @@ export function spellDictionary(projectDir) {
   return {
     plugin: /** @satisfies {Plugin} */ ({
       name: "spell-dictionary",
+      /** @purity pure */
       resolveId(source) {
         return source === SPELL_DICTIONARY_ID ? SPELL_DICTIONARY_RESOLVED : null;
       },
+      /** @purity non-pure */
       load(id) {
         return id === SPELL_DICTIONARY_RESOLVED ? make().code : null;
       },
@@ -141,6 +153,7 @@ export function spellDictionary(projectDir) {
  * @param {string} entry
  * @param {boolean} sharesDompurify
  * @param {Plugin[]} [extraPlugins]
+ * @purity non-pure
  */
 export async function buildIife(projectDir, entry, sharesDompurify, extraPlugins = []) {
   const result = await viteBuild({
@@ -178,13 +191,16 @@ const TEXT_OF_SCRIPT = new Map([
  * Why: The core carries the worker's script as text, where the check of the finished page would not see an import behind the escaped quotes, so the script is checked before it becomes text.
  * Why: The dev server has no data block of highlight.js, so src/js/lazy/dev.ts reads the same script as text.
  * @param {string} projectDir
+ * @purity pure
  */
 export function workerSources(projectDir) {
   return /** @satisfies {Plugin} */ ({
     name: "worker-sources",
+    /** @purity pure */
     resolveId(source) {
       return TEXT_OF_SCRIPT.has(source) ? `${APP_VIRTUAL}${source}` : null;
     },
+    /** @purity non-pure */
     async load(id) {
       const source = id.startsWith(APP_VIRTUAL) ? id.slice(APP_VIRTUAL.length) : "";
       const entry = TEXT_OF_SCRIPT.get(source);
@@ -201,6 +217,7 @@ export function workerSources(projectDir) {
 
 // lazyModules() gives the modules of the on-demand scripts to the
 // third-party notices.
+/** @purity non-pure */
 export function fastStartup() {
   let projectDir = "";
   /** @type {Parameters<typeof layoutForFastStartup>[1]|null} */
@@ -214,9 +231,11 @@ export function fastStartup() {
     apply: "build",
     enforce: "post",
     lazyModules: () => lazyModules,
+    /** @purity non-pure */
     configResolved(config) {
       projectDir = dirname(config.root); // root is <project>/src
     },
+    /** @purity non-pure */
     async buildStart() {
       coreModules.length = 0;
       const boot = await buildIife(projectDir, "src/js/bootScript.ts", false);
@@ -238,10 +257,12 @@ export function fastStartup() {
       }
       parts = { boot: boot.code, libraries, dictionaries };
     },
+    /** @purity non-pure */
     renderChunk(_code, chunk) {
       coreModules.push(...Object.keys(chunk.modules));
       return null;
     },
+    /** @purity non-pure */
     generateBundle(_options, bundle) {
       // the KaTeX CSS (no fonts) stays in the core's <style>
       const heavy = coreModules.filter((id) => ON_DEMAND_PACKAGES.test(id) && !/\.css($|\?)/.test(id));
@@ -264,10 +285,12 @@ const katexStandIn = {
   name: "katex-stand-in",
   apply: "build",
   enforce: "pre",
+  /** @purity pure */
   resolveId(source, importer) {
     if (source === "katex" && /marked-katex-extension/.test(importer ?? "")) return KATEX_STAND_IN;
     return null;
   },
+  /** @purity pure */
   load(id) {
     if (id !== KATEX_STAND_IN) return null;
     return 'export default { renderToString() { throw new Error("KaTeX runs on demand (src/js/lazyMath.ts)"); } };';
@@ -280,6 +303,7 @@ const katexStandIn = {
 const devLibraries = {
   name: "dev-libraries",
   apply: "serve",
+  /** @purity pure */
   transformIndexHtml() {
     return [{ tag: "script", attrs: { type: "module", src: "/js/lazy/dev.ts" }, injectTo: "head" }];
   },
@@ -296,6 +320,7 @@ const devLibraries = {
  * @param {string} mode
  * @param {{readPackage: () => {version?: string}, headEpochSeconds: () => number}} sources
  * @returns {{kind: "release"|"dev", instant: string}}
+ * @purity semi-pure-mutable
  */
 export function buildVersionOf(mode, { readPackage, headEpochSeconds }) {
   if (mode === "release") {
@@ -308,6 +333,7 @@ export function buildVersionOf(mode, { readPackage, headEpochSeconds }) {
   return { kind: "dev", instant: separatedOfEpochSeconds(headEpochSeconds()) };
 }
 
+/** @purity non-pure */
 export function buildVersion() {
   let mode = "";
   let projectDir = "";
@@ -316,10 +342,12 @@ export function buildVersion() {
     Number(execFileSync("git", ["log", "-1", "--format=%ct"], { cwd: projectDir, encoding: "utf8" }).trim());
   return /** @satisfies {Plugin} */ ({
     name: "build-version",
+    /** @purity non-pure */
     configResolved(config) {
       mode = config.mode;
       projectDir = dirname(config.root); // root is <project>/src
     },
+    /** @purity semi-pure-mutable */
     transformIndexHtml(html) {
       try {
         return stampBuildVersion(html, buildVersionOf(mode, { readPackage, headEpochSeconds }));
@@ -418,6 +446,7 @@ const SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/java
 /**
  * @param {string[]} scriptHashes
  * @returns {string}
+ * @purity pure
  */
 export function buildCsp(scriptHashes) {
   return [
@@ -443,6 +472,7 @@ export function buildCsp(scriptHashes) {
 /**
  * @param {string} html
  * @returns {[attributes: string, text: string][]}
+ * @purity pure
  */
 export function scriptElementsOf(html) {
   /** @type {[attributes: string, text: string][]} */
@@ -458,6 +488,7 @@ export const contentSecurityPolicy = {
   name: "content-security-policy",
   apply: "build",
   enforce: "post",
+  /** @purity non-pure */
   generateBundle(_options, bundle) {
     for (const file of Object.values(bundle)) {
       if (file.type !== "asset" || !file.fileName.endsWith(".html")) continue;
