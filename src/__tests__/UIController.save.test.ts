@@ -176,7 +176,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     typeInEditor(app.elements.editor.value + "XYZ\n");
     press(paletteButton(button));
     expect(app.orchestrator.getBody()).toContain("XYZ");
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     permission.resolve("granted");
     await settle();
     expect(written(access)).toContain("XYZ");
@@ -616,9 +616,9 @@ describe("the handwritten save steps follow the 11-e action names", () => {
       steps.push("commitOpenBlock");
       return Object.getPrototypeOf(app.orchestrator).commitBlock.apply(app.orchestrator, args);
     });
-    vi.spyOn(app.ui, "_takeEditorIntoModel").mockImplementation(function (...args) {
+    vi.spyOn(app.ui.topEditor, "takeIntoModel").mockImplementation(function (...args) {
       steps.push("applyEditorText");
-      return Object.getPrototypeOf(app.ui)._takeEditorIntoModel.apply(app.ui, args);
+      return Object.getPrototypeOf(app.ui.topEditor).takeIntoModel.apply(app.ui.topEditor, args);
     });
     vi.spyOn(app.ui.documents.saveDocument, "execute").mockImplementation(() => (steps.push("runSaveDocument"), new Promise(() => {})));
     vi.spyOn(app.ui.documents.saveDocumentAs, "execute").mockImplementation(() => (steps.push("runSaveDocumentAs"), new Promise(() => {})));

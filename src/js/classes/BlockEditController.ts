@@ -60,6 +60,9 @@ type TableMarginTarget = { kind: "tableMargin"; id: number };
 
 type InsertTarget = { kind: "insert"; raw: string; opens: "cell" | "source" | "none"; id?: undefined };
 
+/** Summary: The target shall be an inserted block that opens nothing and is only brought into view. */
+type ShowOnlyTarget = { kind: "showOnly"; id: number };
+
 type RangeTarget = BlockRange & { id?: undefined };
 
 type TableOperationTarget = { op: TableOperation; kind?: undefined; id?: undefined };
@@ -73,6 +76,7 @@ export type BlockEditTarget =
   | TableMarginTarget
   | GapTarget & { id?: undefined }
   | InsertTarget
+  | ShowOnlyTarget
   | RangeTarget
   | TableOperationTarget;
 
@@ -81,6 +85,11 @@ type BlockIdTarget = BlockTarget | CellTarget | TableSourceTarget | TableMarginT
 type PlacedTarget = BlockTarget | CellTarget | TableSourceTarget;
 
 type BlockLinkTarget = { kind: "block"; blockId: number | null; generation: number; start: number; end: number };
+
+/** Summary: The type shall hold what opens once a render is done, an inserted block or the empty first block, and the model it is in. */
+type RenderWait =
+  | { kind: "insertedBlock"; blockId: number; model: MarkdownBlockModel; target: InsertTarget }
+  | { kind: "emptyBlock"; model: MarkdownBlockModel };
 
 type OpenEditor = {
   textarea: HTMLTextAreaElement;
@@ -198,7 +207,7 @@ const STATES = [BROWSING, IDLE, EDITING, CELL];
 /** @purity pure */
 const transitions = (...cells: (TableEntry | null)[]) => row(STATES, cells);
 
-// Spec: 11-c.
+// Spec: 11-c, 11-k.
 // Summary: The map shall give for each guard that is the opposite of another the guard it is the opposite of.
 // Why: The alternatives of one pair (a state and an event) must not overlap, so each names its whole condition and none relies on the order.
 const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
@@ -206,6 +215,7 @@ const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
   isSourceOnlyTable: "isCellEditableTable",
   isInOtherTable: "isInSessionTable",
   isTableIdLost: "canKeepTableId",
+  isAwaitedBlockGone: "isAwaitedBlockCurrent",
 });
 
 /**
@@ -222,7 +232,7 @@ function moveCells(guard: string): ReadonlyArray<Transition> {
 
 /**
  * Spec: 11-c, INV-45.
- * Why: The caller (UIController) does "enqueueFullRender" after dispatch returns and "showToast" is part of host.renderFromEditor(), so _run() does nothing for these two actions.
+ * Why: The caller (TopEditor) does "enqueueFullRender" after dispatch returns and "showToast" is part of host.renderFromEditor(), so _run() does nothing for these two actions.
  */
 export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
   paletteShown: transitions(cell(IDLE, []), null, null, null),
@@ -232,12 +242,11 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     cell(BROWSING, ["commitBlock"]),
     cell(BROWSING, ["commitCell", "endTableSession"]),
   ),
-  emptyDocumentStarted: transitions(
-    cell(EDITING, ["startEmptyDocument", "showPalette", "openBlockEditor"]),
-    cell(EDITING, ["startEmptyDocument", "openBlockEditor"]),
-    null,
-    null,
-  ),
+  emptyDocumentStarted: transitions(cell(IDLE, ["startEmptyDocument", "showPalette"]), cell(IDLE, ["startEmptyDocument"]), null, null),
+  // Spec: INV-31, 11-k.
+  // Why: The empty first block exists only after the full render.
+  // Why: Text typed into #editor since then is what the user does now, so nothing takes the focus from it.
+  emptyBlockRendered: transitions(null, choice(cell(IDLE, [], "hasUnrenderedEditor"), cell(EDITING, ["openBlockEditor"])), null, null),
   blockTapped: transitions(null, cell(EDITING, ["openBlockEditor"]), null, null),
   blockTappedWithUnrenderedEditor: transitions(null, cell(IDLE, ["renderFromEditor", "showToast"]), null, null),
   otherBlockTapped: transitions(
@@ -320,18 +329,25 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   saveAsRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
   // Spec: INV-80.
   searchReplaceRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
-  documentReplaced: transitions(null, null, cell(IDLE, ["discardBlockEditor"]), cell(IDLE, ["discardCell", "endTableSession"])),
+  // Spec: 11-k.
+  // Why: The document is left in every state, so a render of it that something waits for opens nothing any more.
+  documentReplaced: transitions(
+    cell(BROWSING, ["sendDocumentLeft"]),
+    cell(IDLE, ["sendDocumentLeft"]),
+    cell(IDLE, ["sendDocumentLeft", "discardBlockEditor"]),
+    cell(IDLE, ["sendDocumentLeft", "discardCell", "endTableSession"]),
+  ),
   documentCleared: transitions(
-    null,
-    cell(BROWSING, ["hidePalette"]),
-    cell(BROWSING, ["discardBlockEditor", "hidePalette"]),
-    cell(BROWSING, ["discardCell", "endTableSession", "hidePalette"]),
+    cell(BROWSING, ["sendDocumentLeft"]),
+    cell(BROWSING, ["sendDocumentLeft", "hidePalette"]),
+    cell(BROWSING, ["sendDocumentLeft", "discardBlockEditor", "hidePalette"]),
+    cell(BROWSING, ["sendDocumentLeft", "discardCell", "endTableSession", "hidePalette"]),
   ),
   viewSwitchedToCode: transitions(
-    null,
-    cell(BROWSING, ["hidePalette"]),
-    cell(BROWSING, ["discardBlockEditor", "hidePalette"]),
-    cell(BROWSING, ["discardCell", "endTableSession", "hidePalette"]),
+    cell(BROWSING, ["sendDocumentLeft"]),
+    cell(BROWSING, ["sendDocumentLeft", "hidePalette"]),
+    cell(BROWSING, ["sendDocumentLeft", "discardBlockEditor", "hidePalette"]),
+    cell(BROWSING, ["sendDocumentLeft", "discardCell", "endTableSession", "hidePalette"]),
   ),
   fullRenderRequested: transitions(
     cell(BROWSING, ["enqueueFullRender"]),
@@ -390,18 +406,59 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
   ),
   blockRangeCopyRequested: transitions(null, cell(IDLE, ["copyBlockRange"]), null, null),
-  // Spec: INV-52.
-  // Summary: When the inserted block has been drawn and nothing else happened meanwhile, the caller shall send this event, but never for the math boxes, which open nothing.
+  // Spec: INV-52, 11-k.
+  // Why: Text typed into #editor since the insert is what the user does now, so nothing opens over it.
+  // Why: The math boxes open nothing so that they are seen drawn, and only get the least scroll that shows the first inserted block.
   insertedBlockRendered: transitions(
     null,
     choice(
-      cell(CELL, ["startTableSession", "openCell"], "isCellEditableTable"),
-      cell(EDITING, ["openTableSourceWithToast"], "isCellTarget&&isSourceOnlyTable"),
-      cell(EDITING, ["openBlockEditor"]),
+      cell(IDLE, [], "hasUnrenderedEditor"),
+      cell(IDLE, ["revealInsertedBlock"], "isEditorRendered&&isShowOnlyTarget"),
+      cell(CELL, ["startTableSession", "openCell", "revealOpened"], "isEditorRendered&&isCellTarget&&isCellEditableTable"),
+      cell(EDITING, ["openTableSourceWithToast", "revealOpened"], "isEditorRendered&&isCellTarget&&isSourceOnlyTable"),
+      cell(EDITING, ["openBlockEditor", "revealOpened"]),
     ),
     null,
     null,
   ),
+});
+
+const NOT_WAITING = "notWaiting";
+const WAITING_FOR_INSERTED = "waitingForInsertedBlock";
+const WAITING_FOR_EMPTY = "waitingForEmptyBlock";
+const WAIT_STATES = [NOT_WAITING, WAITING_FOR_INSERTED, WAITING_FOR_EMPTY];
+/** @purity pure */
+const waitTransitions = (...cells: (TableEntry | null)[]) => row(WAIT_STATES, cells);
+
+/**
+ * Spec: 11-k, INV-52, INV-31.
+ * Why: What opens after an insert or in a new empty document is on the page only after the render, and only the latest of them opens.
+ * Why: No event stands for a failed render, because the render queue of RendererOrchestrator settles all the same (INV-121).
+ */
+export const renderWaitStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
+  insertRenderStarted: waitTransitions(
+    cell(WAITING_FOR_INSERTED, ["keepWait"]),
+    cell(WAITING_FOR_INSERTED, ["keepWait"]),
+    cell(WAITING_FOR_INSERTED, ["keepWait"]),
+  ),
+  emptyRenderStarted: waitTransitions(
+    cell(WAITING_FOR_EMPTY, ["keepWait"]),
+    cell(WAITING_FOR_EMPTY, ["keepWait"]),
+    cell(WAITING_FOR_EMPTY, ["keepWait"]),
+  ),
+  renderFinished: waitTransitions(
+    null,
+    choice(
+      cell(NOT_WAITING, ["dropWait", "sendInsertedBlockRendered"], "isLatestWait&&isAwaitedBlockCurrent"),
+      cell(NOT_WAITING, ["dropWait"], "isLatestWait&&isAwaitedBlockGone"),
+    ),
+    choice(
+      cell(NOT_WAITING, ["dropWait", "sendEmptyBlockRendered"], "isLatestWait&&isAwaitedBlockCurrent"),
+      cell(NOT_WAITING, ["dropWait"], "isLatestWait&&isAwaitedBlockGone"),
+    ),
+  ),
+  // Why: The old render can take seconds, and the one-key shortcuts must not wait for it.
+  documentLeft: waitTransitions(null, cell(NOT_WAITING, ["dropWait"]), cell(NOT_WAITING, ["dropWait"])),
 });
 
 /**
@@ -434,7 +491,8 @@ export default class BlockEditController {
   declare _lastOpenedBlockId: number | null;
   declare _transitionDepth: number;
   declare _insertPlans: WeakMap<object, ReturnType<typeof MarkdownTextOps.planBlockInsert>>;
-  declare _insertsPending: number;
+  declare _currentRenderWaitState: string;
+  declare _latestWait: RenderWait | null;
   declare editGeneration: number;
   declare _onPointerDown: (e: PointerEvent) => void;
   declare _onPointerUp: (e: PointerEvent) => void;
@@ -486,7 +544,8 @@ export default class BlockEditController {
     this._lastOpenedBlockId = null;
     this._transitionDepth = 0; // Spec: INV-45.
     this._insertPlans = new WeakMap(); // Spec: INV-52.
-    this._insertsPending = 0; // Summary: The field shall hold the count of the inserts whose opening after the render has not run.
+    this._currentRenderWaitState = NOT_WAITING; // Spec: 11-k.
+    this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
     this.editGeneration = 0; // Spec: INV-69.
     /** @purity non-pure */
     this._onPointerDown = (e: PointerEvent) => this._handlePointerDown(e);
@@ -532,20 +591,21 @@ export default class BlockEditController {
   // Section: state machine (11-c)
 
   /**
-   * Summary: The method shall handle one 11-c event, change nothing for a "-" cell, and return a Promise only for emptyDocumentStarted and blockInsertRequested, whose editor or cell opens after the render.
+   * Summary: The method shall handle one 11-c event, and change nothing for a "-" cell.
+   * Why: It returns nothing, because what opens after a render (11-k) comes with an event of its own.
    * @purity non-pure
    * @param target - the tapped block
    */
-  dispatch(event: string, target: BlockEditTarget | null = null): Promise<void> | undefined {
+  dispatch(event: string, target: BlockEditTarget | null = null) {
     const cells = blockEditStateMachine[event];
     if (!cells) throw new Error(`Unknown block edit event: ${event}`);
     const next = selectCell(cells[this._currentBlockEditState], this._guardReader(target));
-    if (!next) return undefined;
+    if (!next) return;
     // Spec: INV-45.
     // Why: The host defers the palette's button states while a crossing runs (a cell closes before the next one opens, K-1), and gets them once at the end of the outermost one, because a crossing can dispatch another.
     this._transitionDepth++;
     try {
-      return this._run(next, target, event);
+      this._run(next, target, event);
     } finally {
       this._transitionDepth--;
       if (this._transitionDepth === 0) this.host.onTransitionEnded?.();
@@ -553,12 +613,13 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-52.
-   * Why: An insert's block is not drawn yet and its cell or source opens after the render, so the page's one-key shortcuts wait meanwhile (owner ruling D5).
+   * Spec: INV-52, 11-k.
+   * Why: The cell, the source or the empty block opens only after the render, so a letter typed for it before that must not run a one-key shortcut of the page (owner ruling D5).
    * @purity semi-pure-mutable
    */
-  isInsertPending(): boolean {
-    return this._insertsPending > 0;
+  isBlockAboutToOpen(): boolean {
+    // Why: Outside edit mode nothing opens; the wait itself stays, because [Edit] can come back before the render ends.
+    return this._currentRenderWaitState !== NOT_WAITING && this._currentBlockEditState !== BROWSING;
   }
 
   /** @purity semi-pure-mutable */
@@ -892,6 +953,8 @@ export default class BlockEditController {
         return target?.kind === "block";
       case "isCellTarget":
         return target?.kind === "cell";
+      case "isShowOnlyTarget":
+        return target?.kind === "showOnly";
       case "isCellEditableTable":
         return target?.kind === "cell" && this._cells.isCellEditableTable(target.id);
       case "isInSessionTable":
@@ -916,14 +979,12 @@ export default class BlockEditController {
   }
 
   /** @purity non-pure */
-  _run(next: Transition, target: BlockEditTarget | null, event: string): Promise<void> | undefined {
+  _run(next: Transition, target: BlockEditTarget | null, event: string) {
     let resolved = target;
     // Spec: INV-64.
     // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
     const move = MOVE_EVENTS[event] ? this._cellTarget(this._cells.neighbour(MOVE_EVENTS[event] as "next" | "previous" | "below")) : null;
-    let rendering = null;
     let committed = null;
-    let inserting = null; // Summary: The variable shall hold { rendering, blockId, model } of insertBlock.
     const modelBefore = this.orchestrator.getModel();
     // Spec: INV-46, PRT-U07.
     const tapped = this._tappedPlace(next, target);
@@ -942,14 +1003,16 @@ export default class BlockEditController {
           this.host.hidePalette();
           break;
         case "startEmptyDocument":
-          rendering = this.orchestrator.startEmptyDocument();
-          resolved = { kind: "empty" };
+          this._startEmptyDocument();
+          break;
+        case "sendDocumentLeft":
+          this._dispatchRenderWait("documentLeft");
           break;
         case "resolveBlockById":
           resolved = this._resolve(resolved);
           break;
         case "openBlockEditor":
-          if (!rendering) this._openBlockEditor(resolved, tapped);
+          this._openBlockEditor(resolved, tapped);
           break;
         case "renderFromEditor":
           this.host.renderFromEditor();
@@ -1009,7 +1072,13 @@ export default class BlockEditController {
           this.host.showToast(CONFIG.messages.edit.tableEditEnded);
           break;
         case "insertBlock":
-          inserting = this._insertBlock(target as InsertTarget, committed);
+          this._insertBlock(target as InsertTarget, committed);
+          break;
+        case "revealInsertedBlock":
+          this.scrollMemento.reveal(this.blockLocator.getBlockElement((target as ShowOnlyTarget).id));
+          break;
+        case "revealOpened":
+          this.scrollMemento.reveal(this._editor?.textarea ?? this._cells.openCellElement());
           break;
         case "showInsertRefusedToast":
           this.host.showToast(CONFIG.messages.edit.insertNotPossible);
@@ -1034,22 +1103,91 @@ export default class BlockEditController {
     // Spec: 11-c.
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
-    if (inserting) {
-      this._settle(next.to);
-      this._insertsPending++;
-      return inserting.rendering
-        .then(() => this._openInsertedAfterRender(inserting, target as InsertTarget))
-        .catch((error) => console.error("Opening the inserted block failed:", errorNameForLog(error)))
-        .finally(() => this._insertsPending--);
-    }
-    if (!rendering) {
-      this._settle(next.to);
-      return undefined;
-    }
-    // Why: The empty block exists only after the full render.
-    this._settle(IDLE);
-    return rendering.then(() => this._openEmptyAfterRender());
+    this._settle(next.to);
   }
+
+  // Section: state machine (11-k)
+
+  /**
+   * Spec: INV-31, 11-k.
+   * @purity non-pure
+   */
+  _startEmptyDocument() {
+    const rendering = this.orchestrator.startEmptyDocument();
+    this._waitForRender("emptyRenderStarted", rendering, { kind: "emptyBlock", model: this.orchestrator.getModel() as MarkdownBlockModel });
+  }
+
+  /**
+   * Spec: 11-k.
+   * Summary: The method shall send the start of a render that something opens after, and its end when it is done.
+   * @purity non-pure
+   */
+  _waitForRender(started: "insertRenderStarted" | "emptyRenderStarted", rendering: Promise<void>, wait: RenderWait) {
+    this._dispatchRenderWait(started, wait);
+    const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
+    rendering
+      .then(() => this._dispatchRenderWait("renderFinished", wait))
+      .catch((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error))); // Spec: CON-03.
+  }
+
+  /**
+   * Spec: 11-k.
+   * Why: The state moves before the actions run, so that a failed opening ends the wait too.
+   * @purity non-pure
+   * @param wait - what the render of this event opens; null: the event is of no render
+   */
+  _dispatchRenderWait(event: string, wait: RenderWait | null = null) {
+    /** @purity semi-pure-mutable */
+    const isTrue = (name: string): boolean => {
+      if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
+      return name === "isLatestWait" ? wait === this._latestWait : this._isAwaitedBlockCurrent(wait);
+    };
+    const next = selectCell(renderWaitStateMachine[event][this._currentRenderWaitState], (guard) => guard.split("&&").every(isTrue));
+    if (!next) return;
+    this._currentRenderWaitState = next.to;
+    for (const action of next.actions) {
+      switch (action) {
+        case "keepWait":
+          this._latestWait = wait;
+          break;
+        case "dropWait":
+          this._latestWait = null; // Why: The wait holds a model, which the page would keep in memory.
+          break;
+        case "sendInsertedBlockRendered":
+          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", BlockEditController._insertedTarget(wait.blockId, wait.target.opens));
+          break;
+        case "sendEmptyBlockRendered":
+          this.dispatch("emptyBlockRendered", { kind: "empty" });
+          break;
+      }
+    }
+  }
+
+  /**
+   * Spec: INV-52, 11-k.
+   * Summary: The method shall return true when the model is the one the wait began with, and an inserted block is of the inserted kind (a whole document that could not be split is not).
+   * @purity semi-pure-mutable
+   */
+  _isAwaitedBlockCurrent(wait: RenderWait | null): boolean {
+    if (!wait || this.orchestrator.getModel() !== wait.model) return false;
+    if (wait.kind === "emptyBlock") return true;
+    const { opens } = wait.target;
+    if (opens === "none") return true;
+    const block = wait.model.getBlocks()[wait.model.findIndexById(wait.blockId)];
+    return block?.type === (opens === "cell" ? "table" : "code");
+  }
+
+  /**
+   * Spec: INV-52.
+   * Summary: The method shall return the target of insertedBlockRendered: the first cell with its text selected, the source with the caret at the end of its second line, or a block that is only shown.
+   * @purity pure
+   */
+  static _insertedTarget(id: number, opens: InsertTarget["opens"]): BlockEditTarget {
+    if (opens === "none") return { kind: "showOnly", id };
+    return opens === "cell" ? { kind: "cell", id, row: 0, col: 0, caret: null, selectAll: true } : { kind: "block", id, caretAfterLines: 2 };
+  }
+
+  // Section: internals: the block range (INV-74)
 
   /**
    * Spec: INV-74 (4).
@@ -1098,14 +1236,7 @@ export default class BlockEditController {
     return this.orchestrator.readBlocksSource(target.firstId, target.lastId);
   }
 
-  /**
-   * @purity non-pure
-   */
-  _openEmptyAfterRender() {
-    if (this._currentBlockEditState !== IDLE || this._editor) return;
-    this._openBlockEditor({ kind: "empty" });
-    this._settle(EDITING);
-  }
+  // Section: internals: insert (INV-52)
 
   /**
    * Spec: INV-52.
@@ -1136,7 +1267,7 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-52, INV-46.
-   * Summary: The method shall put target.raw in as one change of its own, where the plan puts it in the committed text after a commit, else after the last opened block or at the end, make the inserted block (the last one when raw has more blocks) the last opened one, and return null without a model.
+   * Summary: The method shall put target.raw in as one change of its own, where the plan puts it in the committed text after a commit, else after the last opened block or at the end, make the inserted block (the last one when raw has more blocks) the last opened one, and wait for its render (11-k), or do nothing without a model.
    * Summary: After a commit the plan shall cut that block in two and drop the line end spaces that no longer break a line.
    * Summary: The block at the committed block's start shall keep its place: its upper part, or the inserted block when it went above.
    * @purity non-pure
@@ -1144,7 +1275,7 @@ export default class BlockEditController {
   _insertBlock(
     target: InsertTarget,
     committed: { start: number; text: string; anchor: CapturedAnchor | null } | null,
-  ): { rendering: Promise<void>; blockId: number; model: MarkdownBlockModel } | null {
+  ) {
     const plan = this._insertPlans.get(target);
     let at: Parameters<RendererOrchestrator["insertBlock"]>[1] = { afterBlockId: this._lastOpenedBlockId };
     if (committed && plan) {
@@ -1157,33 +1288,14 @@ export default class BlockEditController {
       };
     }
     const { rendering, blockId, lastBlockId } = this.orchestrator.insertBlock(target.raw, at);
-    if (blockId === null) return null;
+    if (blockId === null) return;
     this._lastOpenedBlockId = lastBlockId; // Why: The next insert goes after this block, so its id is kept (review L5).
-    return { rendering, blockId, model: this.orchestrator.getModel() as MarkdownBlockModel };
-  }
-
-  /**
-   * Spec: INV-52.
-   * Summary: The method shall open nothing when something happened since the insert (another state, an open editor or cell, another model, an unrendered #editor change) or when the block is not of the inserted kind (a whole document that could not be split).
-   * Why: The math boxes (opens "none") open nothing so that they are seen drawn, and only get the least scroll that shows the first inserted block.
-   * @purity non-pure
-   */
-  _openInsertedAfterRender(inserting: { blockId: number; model: MarkdownBlockModel }, target: InsertTarget) {
-    if (this._currentBlockEditState !== IDLE || this.isEditing()) return;
-    if (this.orchestrator.getModel() !== inserting.model || this.host.isEditorChangedSinceRender()) return;
-    const id = inserting.blockId;
-    if (target.opens === "none") {
-      this.scrollMemento.reveal(this.blockLocator.getBlockElement(id));
-      return;
-    }
-    const block = inserting.model.getBlocks()[inserting.model.findIndexById(id)];
-    if (block?.type !== (target.opens === "cell" ? "table" : "code")) return;
-    const opened: BlockEditTarget =
-      target.opens === "cell"
-        ? { kind: "cell", id, row: 0, col: 0, caret: null, selectAll: true }
-        : { kind: "block", id, caretAfterLines: 2 };
-    this.dispatch("insertedBlockRendered", opened);
-    this.scrollMemento.reveal(this._editor?.textarea ?? this._cells.openCellElement());
+    this._waitForRender("insertRenderStarted", rendering, {
+      kind: "insertedBlock",
+      blockId,
+      model: this.orchestrator.getModel() as MarkdownBlockModel,
+      target,
+    });
   }
 
   /** @purity non-pure */

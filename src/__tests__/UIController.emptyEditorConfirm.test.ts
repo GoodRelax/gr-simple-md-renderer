@@ -126,7 +126,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       await settle();
       expect(confirmCalls()).toHaveLength(1);
       expect(app.elements.editor.value).toBe(DOC);
-      expect(app.ui._editorChangedSinceRender).toBe(false);
+      expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
       expect(app.ui._isDocumentDirty()).toBe(false);
       expect(document.title).toBe(BASE_TITLE);
       expect(snapshot()).toEqual(before);
@@ -155,7 +155,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       await settle();
       expect(confirmCalls()).toHaveLength(1);
       expect(app.orchestrator.getBody()).toBe("");
-      expect(app.ui._editorChangedSinceRender).toBe(false);
+      expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     });
   });
 
@@ -232,7 +232,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     await settle();
     expect(confirmCalls()).toHaveLength(1);
     expect(app.elements.editor.value).toBe(body);
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   });
 

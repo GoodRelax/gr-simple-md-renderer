@@ -87,6 +87,11 @@ export async function flush() {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
+/** Summary: The function shall wait until the renders asked for so far are done, and what opens after them (11-k) is open. */
+export async function drawn(s: EditStack) {
+  await s.orchestrator._renderQueue;
+}
+
 /**
  * Real renderer stack + real orchestrator + BlockEditController with a fake host.
  * @param md - document to load

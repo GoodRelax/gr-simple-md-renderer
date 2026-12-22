@@ -18,7 +18,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
-import { showToast } from "../js/utils.ts";
+import { showToast, waitForDOMStability } from "../js/utils.ts";
 import ModalController from "../js/classes/ModalController.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
@@ -551,5 +551,147 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     vi.mocked(showToast).mockClear();
     app.ui._runPaletteCommand("bold");
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe("AT-UI-116 / 117 quick presses while the render before an opening block runs (11-k, INV-31, INV-52)", () => {
+  const RENDER_MS = 20;
+
+  beforeEach(() => {
+    vi.mocked(waitForDOMStability).mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(true), RENDER_MS)));
+  });
+
+  afterEach(() => {
+    vi.mocked(waitForDOMStability).mockResolvedValue(true);
+  });
+
+  /** Summary: The function shall let the first render start and draw, but not end. */
+  const drawFirst = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const drawnAll = () => new Promise((resolve) => setTimeout(resolve, 10 * RENDER_MS));
+  const startEmpty = async () => {
+    app.elements.editBtn.click();
+    await drawFirst();
+  };
+
+  it("AT-UI-116a [Edit] on the start screen, then Insert table at once: the first cell of the table opens on the page", async () => {
+    app = await setupApp();
+    await startEmpty();
+    press(btn("paletteTable"));
+    await drawnAll();
+    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(openCellEl().textContent).toBe("Col1");
+  });
+
+  it("AT-UI-116b [Edit], [Clear], [Edit] at once: the empty block opens on the page", async () => {
+    app = await setupApp();
+    await startEmpty();
+    app.elements.clearBtn.click();
+    app.elements.editBtn.click();
+    await drawnAll();
+    expect(app.blockEditor()).not.toBeNull();
+    expect(document.activeElement).toBe(app.blockEditor());
+  });
+
+  it.each([
+    ["[Edit] on the start screen", async () => {
+      app = await setupApp();
+      await startEmpty();
+    }],
+    ["Insert table, [Clear], [Edit]", async () => {
+      await withDocument();
+      await drawnAll();
+      press(btn("paletteTable"));
+      await drawFirst();
+      app.elements.clearBtn.click();
+      app.elements.editBtn.click();
+    }],
+  ])("AT-UI-117a %s, then l at once: the key is no shortcut, and the empty block opens; later l is one again (D5)", async (_name, act) => {
+    await act();
+    const render = vi.spyOn(app.ui, "handleRender").mockResolvedValue(undefined);
+    keydown(document.body, "l");
+    expect(render).not.toHaveBeenCalled();
+    await drawnAll();
+    expect(app.blockEditor()).not.toBeNull();
+    keydown(app.blockEditor(), "Escape");
+    keydown(document.body, "l");
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("AT-UI-117b Insert table, then another block opened: a letter goes into that editor", async () => {
+    await withDocument();
+    await drawnAll();
+    press(btn("paletteTable"));
+    await drawFirst();
+    tap(app.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
+    const editor = app.blockEditor();
+    expect(app.ui.blockEdit.isBlockAboutToOpen()).toBe(true);
+    expect(keydown(editor, "c").defaultPrevented).toBe(false);
+    await drawnAll();
+    expect(app.blockEditor()).toBe(editor);
+    expect(document.activeElement).toBe(editor);
+  });
+});
+
+describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the render before an opening block runs (11-k, L1)", () => {
+  let endRenders: () => void;
+
+  beforeEach(() => {
+    const waiting = new Promise<boolean>((resolve) => (endRenders = () => resolve(true)));
+    vi.mocked(waitForDOMStability).mockImplementation(() => waiting);
+  });
+
+  afterEach(() => {
+    endRenders();
+    vi.mocked(waitForDOMStability).mockResolvedValue(true);
+  });
+
+  const dropFile = async (name: string) => {
+    document.dispatchEvent(dropEvent(new File(["# B\n\nPara b.\n"], name), null));
+    await settle();
+  };
+  const LEAVING: [name: string, leave: () => unknown][] = [
+    ["[Clear]", () => app.elements.clearBtn.click()],
+    ["a .md dropped", () => dropFile("b.md")],
+    ["a code file dropped", () => dropFile("b.py")],
+    ["Esc", () => keydown(document.body, "Escape")],
+  ];
+
+  it.each(LEAVING)("AT-UI-118a [Edit] on the start screen, then %s before the render ends: l works at once, and no editor is open afterwards", async (_name, leave) => {
+    app = await setupApp();
+    app.elements.editBtn.click();
+    await settle();
+    await leave();
+    const render = vi.spyOn(app.ui, "handleRender").mockResolvedValue(undefined);
+    keydown(document.body, "l");
+    expect(render).toHaveBeenCalledTimes(1);
+    endRenders();
+    await settle();
+    expect(app.ui.blockEdit.isEditing()).toBe(false);
+  });
+
+  it("AT-UI-118b the theme switched with [Light] before the render ends: no editor is left open off the page", async () => {
+    app = await setupApp();
+    app.elements.editBtn.click();
+    await settle();
+    app.elements.renderLightBtn.click();
+    endRenders();
+    await settle();
+    expect(app.ui.blockEdit.isEditing()).toBe(false);
+    tap(app.preview.querySelector(".md-block-empty") as HTMLElement);
+    expect(app.blockEditor()).not.toBeNull();
+  });
+
+  it("AT-UI-119 [Edit] on the start screen, then typing in #editor before the render ends: the focus and the text stay there", async () => {
+    app = await setupApp();
+    app.elements.editBtn.click();
+    await settle();
+    app.elements.editor.focus();
+    app.elements.editor.value = "typed";
+    app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
+    endRenders();
+    await settle();
+    expect(document.activeElement).toBe(app.elements.editor);
+    expect(app.elements.editor.value).toBe("typed");
+    expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 });

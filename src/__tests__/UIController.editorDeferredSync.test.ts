@@ -86,7 +86,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     expect(app.orchestrator.getBody()).toBe(COMMITTED);
     expect(write).not.toHaveBeenCalled();
     expect(app.elements.editor.value).toBe(before);
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
   });
 
@@ -102,7 +102,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     commit("Hello", "Hello changed.");
     app.elements.editor.focus();
     expect(app.elements.editor.value).toBe(COMMITTED);
-    expect(app.ui._editorChangedSinceRender).toBe(false);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
   });
 
   it("focus while a block editor is open: the open block is committed, then the body is written", async () => {
@@ -164,7 +164,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
   it("the INV-56 check reads the model while #editor is stale: an old empty-looking #editor does not ask", async () => {
     await withDocument();
     commit("Hello", "Hello changed.");
-    expect(app.ui._editorText()).toBe(COMMITTED);
+    expect(app.ui.topEditor.text()).toBe(COMMITTED);
   });
 
   it("a new document (drop) or Clear writes #editor and ends the stale state", async () => {
@@ -173,6 +173,6 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     app.ui.doClear();
     await settle();
     expect(app.elements.editor.value).toBe("");
-    expect(app.ui._editorText()).toBe("");
+    expect(app.ui.topEditor.text()).toBe("");
   });
 });

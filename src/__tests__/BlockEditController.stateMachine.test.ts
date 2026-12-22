@@ -7,7 +7,7 @@ vi.mock("../js/utils.ts", async () => {
 
 import { blockEditStateMachine } from "../js/classes/BlockEditController.ts";
 import { CONFIG } from "../js/config.ts";
-import { setupEdit, flush } from "./helpers/editStack.ts";
+import { setupEdit, drawn, flush } from "./helpers/editStack.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import { pointer, tap, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
@@ -17,10 +17,11 @@ import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type { Mock } from "vitest";
 import type { BlockEditTarget } from "../js/classes/BlockEditController.ts";
 
-// Spec 11-c: every cell of the 33 x 4 table (AT-BSM-01..18, AT-BSM-19..25
+// Spec 11-c: every cell of the 34 x 4 table (AT-BSM-01..18, AT-BSM-19..25
 // for the table cells, AT-BSM-26..27 for the inserts, AT-BSM-28 Redo,
 // AT-BSM-29 the gap insert, AT-BSM-30..32 the block range, AT-BSM-33 the
-// replace of Search (INV-80); 15 is the
+// replace of Search (INV-80), AT-BSM-34 the empty block after its render;
+// 15 is the
 // definition check). The state is judged
 // from outside only:
 //   browsingPreview = a tap on a block opens nothing
@@ -151,6 +152,11 @@ const TARGETS: Record<string, () => BlockEditTarget> = {
   tableOperationRequested: () => ({ op: { kind: "insertRow" } }),
   blockInsertRequested: () => ({ kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" }),
   insertedBlockRendered: () => ({ ...cellTarget(0, 0), selectAll: true }),
+  // Why: DOC has no empty block, so another element stands for it
+  emptyBlockRendered: () => {
+    vi.spyOn(s.markdownRenderer, "getEmptyBlockElement").mockReturnValue(helloEl());
+    return { kind: "empty" };
+  },
   // the gap between Hello and Second (in editingBlock, Hello's commit gives it a new id)
   gapInsertRequested: () => ({
     kind: "gap",
@@ -176,12 +182,14 @@ type ExpectedCell = [next: string, effects: string[]];
 const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   paletteShown: { [B]: [I, []], [I]: null, [E]: null, [C]: null },
   paletteHidden: { [B]: null, [I]: [B, []], [E]: [B, ["commitBlock"]], [C]: [B, ["replaceTableBlock"]] },
+  // Why: Judged before the render: the emptyBlockRendered after it is AT-BSM-03a and AT-BSM-34
   emptyDocumentStarted: {
-    [B]: [E, ["showPalette", "startEmptyDocument"]],
-    [I]: [E, ["startEmptyDocument"]],
+    [B]: [I, ["showPalette", "startEmptyDocument"]],
+    [I]: [I, ["startEmptyDocument"]],
     [E]: null,
     [C]: null,
   },
+  emptyBlockRendered: { [B]: null, [I]: [E, []], [E]: null, [C]: null },
   blockTapped: { [B]: null, [I]: [E, []], [E]: null, [C]: null },
   blockTappedWithUnrenderedEditor: { [B]: null, [I]: [I, ["renderFromEditor"]], [E]: null, [C]: null },
   otherBlockTapped: { [B]: null, [I]: null, [E]: [E, ["commitBlock"]], [C]: [E, ["replaceTableBlock"]] },
@@ -201,9 +209,9 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   saveRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]] },
   saveAsRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]] },
   searchReplaceRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]] },
-  documentReplaced: { [B]: null, [I]: null, [E]: [I, []], [C]: [I, []] },
-  documentCleared: { [B]: null, [I]: [B, ["hidePalette"]], [E]: [B, ["hidePalette"]], [C]: [B, ["hidePalette"]] },
-  viewSwitchedToCode: { [B]: null, [I]: [B, ["hidePalette"]], [E]: [B, ["hidePalette"]], [C]: [B, ["hidePalette"]] },
+  documentReplaced: { [B]: [B, []], [I]: [I, []], [E]: [I, []], [C]: [I, []] },
+  documentCleared: { [B]: [B, []], [I]: [B, ["hidePalette"]], [E]: [B, ["hidePalette"]], [C]: [B, ["hidePalette"]] },
+  viewSwitchedToCode: { [B]: [B, []], [I]: [B, ["hidePalette"]], [E]: [B, ["hidePalette"]], [C]: [B, ["hidePalette"]] },
   fullRenderRequested: { [B]: [B, []], [I]: [I, []], [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]] },
   editorFocused: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]] },
   // E and C have a change: [hasUncommittedChange] applies it and undoes that
@@ -215,7 +223,7 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   previewDoubleClicked: { [B]: [I, ["showPalette"]], [I]: null, [E]: null, [C]: null },
   // judged before the render: the insertedBlockRendered after it is AT-BSM-27
   blockInsertRequested: { [B]: null, [I]: [I, ["insertBlock"]], [E]: [I, ["commitBlock", "insertBlock"]], [C]: null },
-  // [isCellEditableTable]
+  // [isEditorRendered and isCellTarget and isCellEditableTable]
   insertedBlockRendered: { [B]: null, [I]: [C, []], [E]: null, [C]: null },
   // [else]: an empty editor opens in the gap (INV-73)
   gapInsertRequested: { [B]: null, [I]: [E, []], [E]: [E, ["commitBlock"]], [C]: [E, ["replaceTableBlock"]] },
@@ -259,25 +267,27 @@ const IDS: Record<string, string> = {
   blockRangeCutRequested: "AT-BSM-31",
   blockRangeCopyRequested: "AT-BSM-32",
   searchReplaceRequested: "AT-BSM-33",
+  emptyBlockRendered: "AT-BSM-34",
 };
 
 const CELLS = Object.entries(TABLE).flatMap(([event, row]) =>
   STATES.map((state): [id: string, event: string, state: string, cell: ExpectedCell | null] => [IDS[event], event, state, row[state]]),
 );
 
-describe("AT-BSM 11-c block edit state machine: all 132 cells", () => {
-  it("covers 33 events x 4 states", () => {
-    expect(CELLS).toHaveLength(132);
+describe("AT-BSM 11-c block edit state machine: all 136 cells", () => {
+  it("covers 34 events x 4 states", () => {
+    expect(CELLS).toHaveLength(136);
   });
 
   it.each(CELLS)("%s %s in %s", async (_id, event, state, cell) => {
     await inState(state);
     const spies = spyAll();
+    // Why: An empty model has no block to press, so the render of the empty document never ends here and DOC stays.
+    if (event === "emptyDocumentStarted") spies.startEmptyDocument.mockReturnValue(new Promise(() => {}));
     const body = s.orchestrator.getBody();
     const stimulus = DOM_STIMULI[event]?.[state];
-    const ret = stimulus ? stimulus() : s.bec.dispatch(event, TARGETS[event]?.() ?? null);
-    if (event !== "blockInsertRequested") await ret;
-    if (event === "emptyDocumentStarted") await flush();
+    if (stimulus) stimulus();
+    else s.bec.dispatch(event, TARGETS[event]?.() ?? null);
 
     if (cell === null) {
       // "-": no state change and no side effect at all
@@ -289,7 +299,7 @@ describe("AT-BSM 11-c block edit state machine: all 132 cells", () => {
     const [next, effects] = cell;
     expect(calledNames(spies).filter((n) => !["insertAfter", "replaceBlocks", "onEditorInput"].includes(n))).toEqual(effects);
     expect(observedState()).toBe(next);
-    await ret;
+    await drawn(s);
   });
 });
 
@@ -361,9 +371,11 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () =
     ]);
     const shown = blockEditStateMachine.insertedBlockRendered[I] as Transition[];
     expect(shown.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
-      [C, "isCellEditableTable", ["startTableSession", "openCell"]],
-      [E, "isCellTarget&&isSourceOnlyTable", ["openTableSourceWithToast"]],
-      [E, "else", ["openBlockEditor"]],
+      [I, "hasUnrenderedEditor", []],
+      [I, "isEditorRendered&&isShowOnlyTarget", ["revealInsertedBlock"]],
+      [C, "isEditorRendered&&isCellTarget&&isCellEditableTable", ["startTableSession", "openCell", "revealOpened"]],
+      [E, "isEditorRendered&&isCellTarget&&isSourceOnlyTable", ["openTableSourceWithToast", "revealOpened"]],
+      [E, "else", ["openBlockEditor", "revealOpened"]],
     ]);
     const op = blockEditStateMachine.tableOperationRequested[C] as Transition[];
     expect(op.map((c) => [c.to, c.guard, c.actions])).toEqual([
@@ -380,7 +392,7 @@ describe("AT-BSM-15 the guards of one pair do not overlap", () => {
     ["isCellEditableTable", "isSourceOnlyTable"],
     ["isInSessionTable", "isInOtherTable"],
     ["canKeepTableId", "isTableIdLost"],
-    ["isCellTarget", "isEmptyDocument", "isBlockTarget"],
+    ["isCellTarget", "isEmptyDocument", "isBlockTarget", "isShowOnlyTarget"],
   ];
   const excludes = (a: string, b: string) => {
     const [inA, inB] = [a.split("&&"), b.split("&&")];
@@ -426,7 +438,8 @@ describe("AT-BSM cell details", () => {
 
   it("AT-BSM-03a emptyDocumentStarted opens the editor on the empty first block, focused; typing then committing inserts it", async () => {
     s = await setupEdit(null, { editMode: false });
-    await s.bec.dispatch("emptyDocumentStarted");
+    s.bec.dispatch("emptyDocumentStarted");
+    await drawn(s);
     expect(s.host.shown).toBe(true);
     const ta = s.editor();
     expect(ta).not.toBeNull();
@@ -441,11 +454,21 @@ describe("AT-BSM cell details", () => {
 
   it("AT-BSM-03b an empty commit on the empty block changes nothing", async () => {
     s = await setupEdit(null, { editMode: false });
-    await s.bec.dispatch("emptyDocumentStarted");
+    s.bec.dispatch("emptyDocumentStarted");
+    await drawn(s);
     const insert = vi.spyOn(s.orchestrator, "insertAfter");
     pointer(document.body, "pointerdown");
     expect(insert).not.toHaveBeenCalled();
     expect(s.bec.isEditing()).toBe(false);
+  });
+
+  it("AT-BSM-34a #editor typed in before the empty block's render: nothing opens and the focus stays", async () => {
+    s = await setupEdit(null, { editMode: false });
+    s.bec.dispatch("emptyDocumentStarted");
+    s.host.editorChanged = true;
+    await drawn(s);
+    expect(s.editor()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("AT-BSM-04 a tap on the empty block of an empty document opens it (INV-49)", async () => {
@@ -684,8 +707,8 @@ describe("AT-BSM cell details", () => {
 });
 
 describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () => {
-  it("has the same 33 events, and the same next state in all 132 cells (the first alternative of a choice)", () => {
-    expect(Object.keys(TABLE)).toHaveLength(33);
+  it("has the same 34 events, and the same next state in all 136 cells (the first alternative of a choice)", () => {
+    expect(Object.keys(TABLE)).toHaveLength(34);
     expect(Object.keys(blockEditStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
@@ -696,9 +719,10 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
           // the cell the TABLE above expects: the else of a double click without
           // a target, the [else] of Enter on the last row, else the first one
           let expected = cells[0];
-          const lastOnes = ["previewDoubleClicked", "cellBelowRequested", "gapInsertRequested", "escapePressed", "blockRangeDeleteRequested", "blockRangeCutRequested"];
+          const lastOnes = ["previewDoubleClicked", "cellBelowRequested", "gapInsertRequested", "escapePressed", "blockRangeDeleteRequested", "blockRangeCutRequested", "emptyBlockRendered"];
           if (lastOnes.includes(event)) expected = cells[cells.length - 1];
           if (event === "cellTapped" && state !== C) expected = cells[0];
+          if (event === "insertedBlockRendered") expected = cells[2];
           expect(expected.to, `${event} x ${state}`).toBe((row[state] as ExpectedCell)[0]);
         }
       }
@@ -708,8 +732,12 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
   it("lists the actions of the spec table for each cell", () => {
     const act = (event: string, state: string) => (blockEditStateMachine[event][state] as Transition).actions;
     expect(act("paletteHidden", E)).toEqual(["commitBlock"]);
-    expect(act("emptyDocumentStarted", B)).toEqual(["startEmptyDocument", "showPalette", "openBlockEditor"]);
-    expect(act("emptyDocumentStarted", I)).toEqual(["startEmptyDocument", "openBlockEditor"]);
+    expect(act("emptyDocumentStarted", B)).toEqual(["startEmptyDocument", "showPalette"]);
+    expect(act("emptyDocumentStarted", I)).toEqual(["startEmptyDocument"]);
+    expect((blockEditStateMachine.emptyBlockRendered[I] as Transition[]).map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
+      [I, "hasUnrenderedEditor", []],
+      [E, "else", ["openBlockEditor"]],
+    ]);
     expect(act("blockTapped", I)).toEqual(["openBlockEditor"]);
     expect(act("blockTappedWithUnrenderedEditor", I)).toEqual(["renderFromEditor", "showToast"]);
     expect(act("otherBlockTapped", E)).toEqual(["commitBlock", "resolveBlockById", "openBlockEditor"]);
@@ -732,9 +760,9 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
     expect((blockEditStateMachine.escapePressed[E] as Transition).guard).toBe("isImeIdle");
     expect(act("escapePressed", C)).toEqual(["commitCell", "endTableSession"]);
     expect((blockEditStateMachine.escapePressed[C] as Transition).guard).toBe("isImeIdle");
-    expect(act("documentReplaced", E)).toEqual(["discardBlockEditor"]);
-    expect(act("documentCleared", E)).toEqual(["discardBlockEditor", "hidePalette"]);
-    expect(act("viewSwitchedToCode", E)).toEqual(["discardBlockEditor", "hidePalette"]);
+    expect(act("documentReplaced", E)).toEqual(["sendDocumentLeft", "discardBlockEditor"]);
+    expect(act("documentCleared", E)).toEqual(["sendDocumentLeft", "discardBlockEditor", "hidePalette"]);
+    expect(act("viewSwitchedToCode", E)).toEqual(["sendDocumentLeft", "discardBlockEditor", "hidePalette"]);
     expect(act("fullRenderRequested", B)).toEqual(["enqueueFullRender"]);
     expect(act("fullRenderRequested", E)).toEqual(["commitBlock", "enqueueFullRender"]);
     expect(act("editorFocused", E)).toEqual(["commitBlock"]);
@@ -753,8 +781,8 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     tap(s.block((b) => b.type === "code").el.firstElementChild as HTMLElement);
     const ta = s.editor();
     ta.setSelectionRange(8, 8);
-    const ret = s.bec.dispatch("blockInsertRequested", insertTable());
-    expect(ret).toBeUndefined();
+    s.bec.dispatch("blockInsertRequested", insertTable());
+    expect(s.bec.isBlockAboutToOpen()).toBe(false);
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.insertNotPossible);
     expect(s.editor()).toBe(ta);
     expect(s.orchestrator.getBody()).toBe("```js\nconst a = 1;\n```\n");
@@ -767,7 +795,8 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     s.editor().setSelectionRange(4, 4);
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     const insert = vi.spyOn(s.orchestrator, "insertBlock");
-    await s.bec.dispatch("blockInsertRequested", insertTable());
+    s.bec.dispatch("blockInsertRequested", insertTable());
+    await drawn(s);
     expect(commit).toHaveBeenCalledTimes(1);
     expect(insert).toHaveBeenCalledTimes(1);
     expect(s.orchestrator.getBody()).toBe(`Line one\n\n${CONFIG.edit.tableTemplate}\n\nLine two\n`);
@@ -776,18 +805,18 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
 
   it("AT-BSM-27a not opened when another tap came before the render (the tapped block stays open)", async () => {
     s = await setupEdit(DOC, { editMode: true });
-    const opening = s.bec.dispatch("blockInsertRequested", insertTable());
+    s.bec.dispatch("blockInsertRequested", insertTable());
     tapSecond();
-    await opening;
+    await drawn(s);
     expect(s.bec.isEditingCell()).toBe(false);
     expect(s.editor().value).toBe("Second para.");
   });
 
   it("AT-BSM-27b not opened when the model changed before the render (an Undo)", async () => {
     s = await setupEdit(DOC, { editMode: true });
-    const opening = s.bec.dispatch("blockInsertRequested", insertTable());
+    s.bec.dispatch("blockInsertRequested", insertTable());
     s.bec.dispatch("undoRequested");
-    await opening;
+    await drawn(s);
     expect(s.bec.isEditing()).toBe(false);
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
@@ -795,7 +824,8 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
   it("AT-BSM-27c a Mermaid sample opens its source, the caret at the end of the diagram's first line, scrolled into view the least", async () => {
     s = await setupEdit(DOC, { editMode: true });
     const reveal = vi.spyOn(s.scrollMemento, "reveal");
-    await s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.mermaidSamples.state, opens: "source" });
+    s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.mermaidSamples.state, opens: "source" });
+    await drawn(s);
     const ta = s.editor();
     expect(ta.value).toBe(CONFIG.edit.mermaidSamples.state);
     const end = "```mermaid\nstateDiagram-v2".length;
@@ -804,18 +834,45 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
   });
 });
 
+describe("AT-BSM-27 an inserted block that opens nothing (INV-52)", () => {
+  const mathBoxes = { kind: "insert" as const, raw: CONFIG.edit.mathBoxesTemplate, opens: "none" as const };
+
+  it("AT-BSM-27e the math boxes: the first one is only scrolled into view", async () => {
+    s = await setupEdit(DOC, { editMode: true });
+    const reveal = vi.spyOn(s.scrollMemento, "reveal").mockImplementation(() => {});
+    s.bec.dispatch("blockInsertRequested", mathBoxes);
+    const first = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("Maxwell")) as Readonly<MarkdownBlock>;
+    await drawn(s);
+    expect(reveal.mock.calls).toEqual([[s.markdownRenderer.getBlockElement(first.id)]]);
+    expect(s.bec.isEditing()).toBe(false);
+  });
+
+  it.each([
+    ["the math boxes", mathBoxes],
+    ["a table", { kind: "insert" as const, raw: CONFIG.edit.tableTemplate, opens: "cell" as const }],
+  ])("AT-BSM-27f %s, and #editor typed in before the render: nothing opens and nothing scrolls", async (_name, target) => {
+    s = await setupEdit(DOC, { editMode: true });
+    const reveal = vi.spyOn(s.scrollMemento, "reveal").mockImplementation(() => {});
+    s.bec.dispatch("blockInsertRequested", target);
+    s.host.editorChanged = true;
+    await drawn(s);
+    expect(reveal).not.toHaveBeenCalled();
+    expect(s.bec.isEditing()).toBe(false);
+  });
+});
+
 describe("AT-BSM-26 / 27 inserts after the first review", () => {
   const insertTable = () => ({ kind: "insert" as const, raw: CONFIG.edit.tableTemplate, opens: "cell" as const });
 
   it("AT-BSM-26c the inserted block is the last opened one at once (review L5), and an insert is pending until it opens (D5)", async () => {
     s = await setupEdit(DOC, { editMode: true });
-    expect(s.bec.isInsertPending()).toBe(false);
-    const opening = s.bec.dispatch("blockInsertRequested", insertTable());
+    expect(s.bec.isBlockAboutToOpen()).toBe(false);
+    s.bec.dispatch("blockInsertRequested", insertTable());
     const table = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("| Col1")) as Readonly<MarkdownBlock>;
     expect(s.bec.getLastOpenedBlockId()).toBe(table.id);
-    expect(s.bec.isInsertPending()).toBe(true);
-    await opening;
-    expect(s.bec.isInsertPending()).toBe(false);
+    expect(s.bec.isBlockAboutToOpen()).toBe(true);
+    await drawn(s);
+    expect(s.bec.isBlockAboutToOpen()).toBe(false);
     expect(s.bec.isEditingCell()).toBe(true);
   });
 
@@ -824,7 +881,8 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "x  \ny";
     s.editor().setSelectionRange(1, 1);
-    await s.bec.dispatch("blockInsertRequested", insertTable());
+    s.bec.dispatch("blockInsertRequested", insertTable());
+    await drawn(s);
     expect(s.orchestrator.getBody()).toBe(`x\n\n${CONFIG.edit.tableTemplate}\n\ny\n`);
     s.bec.dispatch("escapePressed");
     s.bec.dispatch("undoRequested");
@@ -836,11 +894,12 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     const para = s.block((b) => b.raw.startsWith("Hello")).block;
     vi.spyOn(s.orchestrator, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });
     const reveal = vi.spyOn(s.scrollMemento, "reveal");
-    await s.bec.dispatch("blockInsertRequested", insertTable());
+    s.bec.dispatch("blockInsertRequested", insertTable());
+    await drawn(s);
     expect(s.bec.isEditing()).toBe(false);
     expect(s.host.showToast).not.toHaveBeenCalled();
     expect(reveal).not.toHaveBeenCalled();
-    expect(s.bec.isInsertPending()).toBe(false);
+    expect(s.bec.isBlockAboutToOpen()).toBe(false);
   });
 });
 
