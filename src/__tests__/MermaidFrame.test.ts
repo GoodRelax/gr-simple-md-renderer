@@ -291,16 +291,14 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     let first = document.querySelector("iframe") as HTMLIFrameElement;
     let state = "loading";
     let isStopped = false;
-    /** Summary: The function shall make the frame one with a queue of its own, whose jobs run when markup is written into it. */
+    /** Summary: The function shall make the frame one with a queue of its own, whose document takes markup until it is stopped. */
     const separate = () => {
       first = document.querySelector("iframe") as HTMLIFrameElement;
-      const { document: doc, Promise: Own } = first.contentWindow as Window & typeof globalThis;
+      const doc = first.contentDocument as Document;
       Object.defineProperty(doc, "readyState", { get: () => state });
-      const jobs: (() => void)[] = [];
-      vi.spyOn(Own, "resolve").mockReturnValue({ then: (job: () => void) => jobs.push(job) } as never);
       frame._jobs = "own";
       return vi.spyOn(doc, "write").mockImplementation(() => {
-        if (!isStopped) for (const job of jobs.splice(0)) job();
+        if (!isStopped) doc.body.append(doc.createElement("script"));
       });
     };
     const write = separate();

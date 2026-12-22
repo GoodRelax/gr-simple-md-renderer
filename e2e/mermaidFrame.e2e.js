@@ -296,6 +296,12 @@ test.describe("5.28 (10): a file: page", () => {
     await renderMarkdown(page, doc(MANY));
     await diagramsOnScreenDrawn(page);
     await settled(page);
+    // Why: WebKit runs a function in another way after about 100 calls, and the frame must not be made again for that.
+    await renderMarkdown(page, doc(Array.from({ length: 150 }, (_, i) => `flowchart LR\n  C${i} --> D`)));
+    await drawAllDiagrams(page);
+    await renderMarkdown(page, doc(MANY));
+    await diagramsOnScreenDrawn(page);
+    await settled(page);
     expect(await frame.evaluate((element) => element.isConnected)).toBe(true);
     await page.evaluate(() => {
       window.stop();
