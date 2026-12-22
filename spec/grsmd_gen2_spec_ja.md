@@ -2007,6 +2007,16 @@ classDiagram
         +selStart : number
         +selEnd : number
     }
+    class EventTurn {
+        +run(handler) void
+        +add(work, then, failed) void
+        +transit(transition) void
+        +checkBetweenTransitions(what) void
+        +setEndListener(listener) void
+    }
+    class EventDispatcher {
+        +post(event, input, then, failed) void
+    }
     class DocumentSession {
         +documentId : number
         +wrapperPrefix : string
@@ -2553,6 +2563,8 @@ classDiagram
 | `textTransforms.ts` | `escapeHtml(str)` / `formatDateTime(ms)` (5.12。`formatDateTime` だけ `semi-pure-immutable`。その土地の時刻を読む) / `errorNameForLog(error)` (コンソールの行に出す例外の名前。message を出さない。CON-03) / `splitMarkdownWrapper(text)` / `detectLineEnding(text)` / `normalizeLineEndings(text)` / `convertLineEndings(lfText, lineEnding)` / `hasUtf8Bom(bytes)` / `trailingRunLength(text, chars)` / `trimTrailingRun(text, chars)` / `trailingRun(text, chars)` (末尾の `chars` の文字の並びの長さ・それを除いた文字列・その並び。末尾から数え、並びの長さに比例する時間。`MarkdownTextOps`・`MarkdownBlockModel`・`MarkdownTable`・`InvisibleCharOverlay` の行末の空白と末尾の改行は、これで求める。正規表現の `/[ \t]+$/` などは長い並びで 2 乗の時間になり、後ろ読みは Safari 16.4 より前で使えないため。AT-RUN、AT-STA-19)。ほかはすべて `@purity pure` (5.13、5.14.1) |
 | `clamp.ts` | `clamp(value, min, max)` (`@purity pure`。`value` を `min` から `max` までに収める。`max` が `min` より小さければ `min`。`EditPalette`・`CodeCommandPalette`・`floatingPlacement.ts` が使う) |
 | `ranges.ts` | `indexRange(start, end)` (添字 `[start, end)` の配列) / `endOfRun(items, start, holds)` / `startOfRun(items, end, holds)` (条件が続く並び `[start, end)` の端)。どれも `@purity pure`。`InlineRuns`・`MarkdownTextOps`・`CodeEditor`・`textEncoding.ts` が使う |
+| `EventTurn` (Entity) | コンストラクタ `({startsItself})` (`startsItself` が真なら、`run` の外の `add` がマイクロタスクで列を動かし始める。偽 (既定) なら例外を投げる)。`run(handler)` (入口だけが呼ぶ。`handler` を動かし、列を空にし、終わりの受け手を 1 回呼び、最初の例外を投げる) / `add(work, then, failed)` (遷移でない仕事を列に入れて、すぐ戻る) / `transit(transition)` (1 つの遷移を動かす。遷移の途中なら例外) / `checkBetweenTransitions(what)` (遷移の途中なら例外。表示の値を返すメソッドが先頭で呼ぶ) / `setEndListener(listener)`。決まりは 3.3 の「イベントの列」 |
+| `EventDispatcher` (Entity) | コンストラクタ `(turn, step)` (`step(event, input)` は、部品の表を引いて交点を動かす)。`post(event, input, then, failed)` (イベントを列に入れて、すぐ戻る。`step` は列が `transit` で呼ぶ)。部品 1 つに 1 つ置く |
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTop()` / `shownRight()` から読む)。INV-77 (6)、INV-80 (8) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText})` (main.ts が組み立てる。`emptyText` は `CONFIG.messages.index.empty`)。`isShown()` / `setAvailable(isAvailable)` / `toggle()` / `show()` / `hide()`。見出しは、ブロックの直下の子のうち h1〜h6 (子を順に見る。選択子は使わない)。作り直しは `utils.nextFrame` で 1 フレームに 1 回、`MutationObserver` の記録から変わったブロックの分だけ。飛ぶのは `scrollMemento.scrollTargetTo(見出し, 8)`。見出しに ID を付けず、要素を直接持つ (INV-77) **(2026-10-29、INV-91)** コンストラクタの第 3 引数に `emptyCodeText` (`CONFIG.messages.index.emptyCode`)。`setCodeOutline(outline)` (`{entries(), place(line), picked(line)}` か null。コードの目次の間は `MutationObserver` を止め、項目を `index-h1` / `index-h2` で並べる) / `refresh()` (出ているコードの目次だけを作り直す)。項目を押すと、`place(line)` (編集欄) があればそこへ、無ければ表示の n 番目の `.code-line` へ飛び、`picked(line)` (カーソルをその行の頭へ) を呼ぶ。`jumpTo(element)` は、要素を見えている範囲の上端の 8 px 下へ動かす (目次を出していなくても動く。見出しの項目と、UIController の見出しへのリンク (INV-126) が使う) |
@@ -2622,6 +2634,8 @@ classDiagram
 | `CodeDocument` | Entity | コードの文書 1 つの値を持つ | SC-27 |
 | `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | INV-88 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | INV-55 |
+| `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | SC-22, SC-23 |
+| `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
 | `MarkdownTable` | Entity | 表を解析し、整える | INV-61 |
@@ -2755,6 +2769,20 @@ classDiagram
 - 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
 
 **機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-m の 12 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+
+**イベントの列 (2026-12-23。レビュー基準の「R4 ステートマシン（複数のステートマシン）」)**
+
+**遷移** は、状態遷移表の 1 つの交点を動かすことを指す。**入口** は、ブラウザが GRSMD を呼ぶ所 (画面の事象、タイマー、Promise の続き、Worker の知らせ) を指す。クラス `EventTurn` は、1 回の入口から生まれる仕事を 1 本の列に並べ、ブラウザに戻る前に空にする。クラス `EventDispatcher` は、部品のイベントを、その列に入れる。
+
+1. `post` と `add` は、仕事を列に入れて、すぐ戻る。動いている仕事が入れた仕事は、その仕事のすぐ後ろに、入れた順で並ぶ。前から待つ仕事は、その後になる。
+2. `run` は入口だけが呼ぶ。`run` が動いている間に入口が呼ばれたら (例: `focus()` が起こす `focusin`)、`run` はその処理だけを動かし、列は外側の `run` が空にする。
+3. `then` は、その仕事と、その仕事から生まれた仕事が全部終わってから動く。結果を読む続きは `then` に書く。
+4. 仕事か、その仕事から生まれた仕事が例外を投げたら、`then` を捨て、`failed` を動かす。ほかの仕事は続ける。`run` は、列を空にした後で最初の例外を投げる。
+5. `run` の外の `post` と `add` は例外を投げる。`startsItself` の列だけは、マイクロタスクで動き始める (利用者の押下の中で終わる必要が無いステートマシンのため)。
+6. 1 回の `run` の仕事は 100 件まで。超えたら残りを捨て、例外を投げる (1 回の操作の仕事は 20 件に届かないので、超えるのはプログラムの誤りだけである)。
+7. 遷移の途中に別の遷移を直接始めたら、`transit` が例外を投げる。遷移の途中に表示の値を尋ねたら、`checkBetweenTransitions` が例外を投げる。
+
+試験は AT-EVQ (`EventTurn.test.ts`)。2026-12-23 の時点で、ステートマシンはまだこの列を使っていない (ca-ports の段 C4e-2 と C5-e で載せる)。
 
 **11-c ブロック編集のステートマシン**
 
