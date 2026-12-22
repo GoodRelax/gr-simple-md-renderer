@@ -1,11 +1,13 @@
 {
   "prefixes": [
+    {"prefix": "PUR", "standsFor": "Purpose", "meaning": {"en": "The purpose of GRSMD", "ja": "GRSMD の目的"}, "section": "spec/grsmd_gen2_spec_ja.md 1.1"},
     {"prefix": "ISS", "standsFor": "Issue", "meaning": {"en": "An issue that GRSMD solves", "ja": "GRSMD が解く課題"}, "section": "spec/grsmd_gen2_spec_ja.md 1.2"},
     {"prefix": "G", "standsFor": "Goal", "meaning": {"en": "A goal of GRSMD", "ja": "GRSMD の目標"}, "section": "spec/grsmd_gen2_spec_ja.md 1.3"},
     {"prefix": "SC", "standsFor": "Scope", "meaning": {"en": "An item in scope", "ja": "スコープ内の項目"}, "section": "spec/grsmd_gen2_spec_ja.md 1.5"},
     {"prefix": "OS", "standsFor": "Out of Scope", "meaning": {"en": "An item out of scope", "ja": "スコープ外の項目"}, "section": "spec/grsmd_gen2_spec_ja.md 1.5"},
     {"prefix": "CON", "standsFor": "Constraint", "meaning": {"en": "A constraint", "ja": "制約事項"}, "section": "spec/grsmd_gen2_spec_ja.md 1.6"},
     {"prefix": "INV", "standsFor": "Invariant", "meaning": {"en": "An invariant requirement (EARS)", "ja": "不変要件 (EARS)"}, "section": "spec/grsmd_gen2_spec_ja.md 2"},
+    {"prefix": "OPI", "standsFor": "Open Item", "meaning": {"en": "An undecided point (the numbers go on from the launcher spec)", "ja": "未決事項 (番号は起動役の仕様から続く)"}, "section": "spec/grsmd_gen2_spec_ja.md A.4"},
     {"prefix": "FS", "standsFor": "Functional Scenario", "meaning": {"en": "A functional scenario (Gherkin)", "ja": "機能シナリオ (Gherkin)"}, "section": "spec/grsmd_gen2_spec_ja.md 4"},
     {"prefix": "FT", "standsFor": "File Type", "meaning": {"en": "A row of the file type table", "ja": "ファイルの種類の表の行"}, "section": "spec/grsmd_gen2_spec_ja.md 5.4"},
     {"prefix": "P", "standsFor": "Precondition", "meaning": {"en": "A precondition of the pre-release test", "ja": "プレリリース総合テストの前提条件"}, "section": "spec/gen2_prerelease_test_spec_ja.md 前提条件"},
