@@ -263,7 +263,8 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   {
                     getModel: () => orchestrator.getModel(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
-                    replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
+                    replaceBody: (body, offset, newOffset) => orchestrator.replaceBody(body, offset, newOffset),
+                    offsetsToHold: (offset) => orchestrator.offsetsToHold(offset),
                   },
                   host,
                   CONFIG.messages.search,

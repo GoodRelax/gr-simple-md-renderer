@@ -253,7 +253,8 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       {
         getModel: () => orchestrator.getModel(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
-        replaceBody: (body: string, offset: number) => orchestrator.replaceBody(body, offset),
+        replaceBody: (body: string, offset: number, newOffset?: number) => orchestrator.replaceBody(body, offset, newOffset),
+        offsetsToHold: (offset: number) => orchestrator.offsetsToHold(offset),
         drawDiagramsIn: (element: Element) => orchestrator.drawDiagramsIn(element),
       },
       host,

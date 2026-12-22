@@ -7,13 +7,17 @@ import type { TextMatch } from "./textSearch.ts";
 
 export type ColorTask = { kind: "color"; text: string; language: string };
 export type FindTask = { kind: "find"; text: string; source: string; flags: string; limit: number };
-/** Summary: The starts shall be the places of the matches to replace, or null for every match when the search did not count them all. */
-export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; starts: number[] | null };
+/**
+ * Summary: The starts shall be the places of the matches to replace, or null for every match when the search did not count them all.
+ * Summary: The before shall be the places of the matches to replace that come before the place to keep; starts does not list them again.
+ */
+export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; starts: number[] | null; before?: number[] };
 export type WorkerTask = ColorTask | FindTask | ReplaceTask;
 
 /** Summary: The ms shall be the time highlight.js took, without the start of the worker. */
 export type ColorResult = { html: string; ms: number };
-export type ReplaceResult = { text: string; count: number };
+/** Summary: The moved shall say how far the replacements in before moved the place to keep. */
+export type ReplaceResult = { text: string; count: number; moved: number };
 export type ResultOf<T extends WorkerTask> = T extends ColorTask ? ColorResult : T extends FindTask ? TextMatch[] : ReplaceResult;
 
 /** Spec: 11-j. */
@@ -71,7 +75,7 @@ function color({ text, language }: ColorTask, hljs: HLJSApi | null): ColorResult
  * Why: String.prototype.replace takes each match from the expression's own exec, so the browser still expands the template.
  * @purity semi-pure-mutable
  */
-function replaceAt(text: string, pattern: RegExp, template: string, starts: number[]): ReplaceResult {
+function replaceAt(text: string, pattern: RegExp, template: string, starts: number[]): string {
   const at = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}y`);
   const found = new RegExp(pattern.source, pattern.flags);
   let next = 0;
@@ -83,7 +87,7 @@ function replaceAt(text: string, pattern: RegExp, template: string, starts: numb
     if (!match) throw new Error("a match is not there any more");
     return match;
   };
-  return { text: text.replace(found, template), count: starts.length };
+  return text.replace(found, template);
 }
 
 /**
@@ -92,7 +96,7 @@ function replaceAt(text: string, pattern: RegExp, template: string, starts: numb
  * Why: WebKit's own replace tells nobody that it gave up, so a text replaced only up to that place would go into the document with a count that looks complete.
  * @purity semi-pure-mutable
  */
-function replaceWatched(text: string, pattern: RegExp, template: string): ReplaceResult {
+function replaceWatched(text: string, pattern: RegExp, template: string): Omit<ReplaceResult, "moved"> {
   const watched = new RegExp(pattern.source, pattern.flags);
   const exec = checkedExec(text);
   let count = 0;
@@ -126,13 +130,19 @@ function countMatches(text: string, pattern: RegExp): number {
  * Spec: INV-128 (2)(3).
  * Why: With no places there are 10,000 matches or more, and an own exec makes the replace of Chromium up to three times as slow in millions of them (measured 2026-12-21), so there one walk counts and the browser's replace runs as it is.
  * Why: Only WebKit gives up without an error, so only WebKit needs the slower walk that watches each match.
+ * Why: The matches in before and the rest are replaced in two walks and put together, so the new offset of the place to keep is known and the expression still runs once at each match.
  * @purity semi-pure-mutable
  */
-function replace({ text, source, flags, template, starts }: ReplaceTask): ReplaceResult {
+function replace({ text, source, flags, template, starts, before = [] }: ReplaceTask): ReplaceResult {
   const pattern = new RegExp(source, flags);
-  if (starts) return replaceAt(text, pattern, template, starts);
-  if (isWebKit(navigator.userAgent)) return replaceWatched(text, pattern, template);
-  return { text: text.replace(pattern, template), count: countMatches(text, pattern) };
+  const head = before.length > 0 ? replaceAt(text, pattern, template, before) : text;
+  const moved = head.length - text.length;
+  if (starts) {
+    const at = starts[0] ?? text.length;
+    return { text: head.slice(0, at + moved) + replaceAt(text, pattern, template, starts).slice(at), count: before.length + starts.length, moved };
+  }
+  if (isWebKit(navigator.userAgent)) return { ...replaceWatched(text, pattern, template), moved };
+  return { text: text.replace(pattern, template), count: countMatches(text, pattern), moved };
 }
 
 /**

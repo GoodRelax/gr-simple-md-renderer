@@ -33,7 +33,9 @@ type SearchElements = {
 type SearchDocuments = {
   getModel: () => MarkdownBlockModel | null;
   blockElement: (blockId: number) => HTMLElement | null;
-  replaceBody: (text: string, offset: number) => Promise<void>;
+  replaceBody: (text: string, offset: number, newOffset?: number) => Promise<void>;
+  /** Spec: INV-46 (20). */
+  offsetsToHold: (offset: number) => number[];
   /** Spec: INV-132 (5). */
   drawDiagramsIn?: (element: Element) => Promise<boolean>;
 };
@@ -46,7 +48,7 @@ type SearchCodeEditor = {
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
 type SearchConditions = { query: string; isRegex: boolean; matchCase: boolean };
-type ReplacePress = SearchConditions & { template: string };
+type ReplacePress = SearchConditions & { template: string; editor: SearchCodeEditor | null };
 /** Spec: INV-80 (2), INV-128. */
 type SearchProblem = "invalid" | "tooSlow" | "unavailable";
 
@@ -72,7 +74,7 @@ const REVEAL_MIN_PX = 8;
 
 /**
  * Summary: The function shall return no range when the rendered text differs from the source (markup).
- * @purity semi-pure-immutable
+ * @purity semi-pure-mutable
  */
 export function textRanges(element: HTMLElement, text: string, matchCase: boolean, atLeast: number): Range[] {
   if (text === "") return [];
@@ -156,7 +158,7 @@ export default class DocumentSearch {
    *   replaceOne, replaceAll
    * @param scrollMemento - where the view is and how it scrolls
    * @param documents - getModel() (MarkdownBlockModel|null),
-   *   blockElement(blockId), replaceBody(text, offset) -> Promise
+   *   blockElement(blockId), replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
    * @param host - beforeReplace(): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
    * @param messages - CONFIG.messages.search
@@ -245,7 +247,7 @@ export default class DocumentSearch {
     });
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   isShown() {
     return !this.el.panel.hidden;
   }
@@ -337,12 +339,12 @@ export default class DocumentSearch {
 
   // Section: internals
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   _isOn(toggle: HTMLElement): boolean {
     return toggle.getAttribute("aria-pressed") === "true";
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   _conditions(): SearchConditions {
     return { query: this.el.input.value, isRegex: this._isOn(this.el.regex), matchCase: this._isOn(this.el.matchCase) };
   }
@@ -353,14 +355,14 @@ export default class DocumentSearch {
   }
 
   /**
-   * @purity semi-pure-immutable
+   * @purity semi-pure-mutable
    */
   _isSearched() {
     return this._searched !== null && DocumentSearch._same(this._searched, this._conditions());
   }
 
   /**
-   * @purity semi-pure-immutable
+   * @purity semi-pure-mutable
    */
   _documentText() {
     if (this._codeEditor) return this._codeEditor.text();
@@ -368,7 +370,7 @@ export default class DocumentSearch {
     return Array.from(this._codeLines(), (line) => line.textContent).join("\n");
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   _codeLines() {
     return this.el.preview.querySelector("#codeViewBody")?.children ?? [];
   }
@@ -461,7 +463,7 @@ export default class DocumentSearch {
   /**
    * Spec: INV-80 (4), INV-128 (4).
    * Why: A search can end after the user has gone on to type elsewhere, and a selection or a scroll then would take the place typed at away, with the next key deleting the match.
-   * @purity semi-pure-immutable
+   * @purity semi-pure-mutable
    */
   _isTypingElsewhere(): boolean {
     const active = document.activeElement;
@@ -624,7 +626,7 @@ export default class DocumentSearch {
     return { target, box: (current ? current.startContainer.parentElement : target) as HTMLElement };
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   _blockPlace(match: TextMatch): { element: HTMLElement; start: number } | null {
     const model = this.documents.getModel();
     const id = model ? model.blockIdAt(match.index) : null;
@@ -632,7 +634,7 @@ export default class DocumentSearch {
     return element ? { element, start: (model as MarkdownBlockModel).startOffsetOf(id as number) } : null;
   }
 
-  /** @purity semi-pure-immutable */
+  /** @purity semi-pure-mutable */
   _codePlace(match: TextMatch): { element: HTMLElement; start: number } | null {
     let line = 0;
     let start = 0;
@@ -646,7 +648,7 @@ export default class DocumentSearch {
 
   /**
    * Summary: The method shall count the first two source lines for the header (the header and the delimiter row), then one a row.
-   * @purity semi-pure-immutable
+   * @purity semi-pure-mutable
    * @param before - the block's source up to the match
    */
   _tableRow(element: HTMLElement, before: string): HTMLTableRowElement | null {
@@ -676,9 +678,13 @@ export default class DocumentSearch {
     const editor = this._codeEditor;
     if ((this._mode !== "markdown" && !editor) || this.el.replaceOne.disabled || this._isReplacing) return;
     this._cancelPending();
-    const pressed: ReplacePress = { ...this._conditions(), template: this.el.replaceInput.value };
+    const pressed: ReplacePress = { ...this._conditions(), template: this.el.replaceInput.value, editor };
     const current = this._isSearched() ? this._current : -1;
-    if (!editor && !this.host.beforeReplace()) return;
+    if (!editor && !this.host.beforeReplace()) {
+      // Why: The press stopped a search, or the wait for one, and without its matches the count would stay empty.
+      if (pressed.query !== "" && !this._isSearched()) this._leaveStale();
+      return;
+    }
     // Why: The commit may have changed the text; a regular expression is then
     // not searched again by itself (M2), so the press searches it.
     this._isReplacing = pressed.isRegex;
@@ -703,17 +709,21 @@ export default class DocumentSearch {
     const pattern = this._pattern;
     if (!pattern || this._matches.length === 0) return this._showCount();
     if (!all && this._current < 0) return this._step(1);
-    const { template } = pressed;
+    const { template, editor } = pressed;
     const match = this._matches[Math.max(this._current, 0)];
+    const offset = all && !editor ? this._offsetToHold(match) : match.index;
+    const places = all ? this._matches.map((m) => m.index) : [];
+    const before = places.filter((index) => index < offset);
     if (!pressed.isRegex) {
       const replaced = all
-        ? replaceAll(this._text, pattern, template)
-        : { text: replaceOne(this._text, match, template), count: 1 };
-      return this._showReplaced(all, pressed, match, replaced);
+        ? { ...replaceAll(this._text, pattern, template), moved: before.length * (template.length - match[0].length) } // Why: A plain query has one length at every match.
+        : { text: replaceOne(this._text, match, template), count: 1, moved: 0 };
+      return this._showReplaced(all, pressed, match, offset, replaced);
     }
-    const editor = this._codeEditor;
     const { source, flags } = pattern;
-    const task: ReplaceTask = { kind: "replace", text: this._text, source, flags, template, starts: this._startsToReplace(all, match) };
+    // Why: With starts null the search stopped at MAX_MATCHES, so the replace looks for the rest itself.
+    const starts = !all ? [match.index] : places.length < MAX_MATCHES ? places.slice(before.length) : null;
+    const task: ReplaceTask = { kind: "replace", text: this._text, source, flags, template, starts, before };
     /** @purity non-pure */
     return this._inBackground(task, (outcome) => {
       if (outcome.kind !== "done") {
@@ -722,27 +732,30 @@ export default class DocumentSearch {
       }
       // Why: The document stays usable during the work, so the text, the editor or the edit mode may be another now, and the new text would undo what was typed since.
       // Why: beforeReplace closes the open block editor, so for someone who types in it by now the next keys would act as shortcuts.
-      if (this._isTypingElsewhere()) return this._leaveStale();
-      if (this.el.replaceOne.disabled || this._codeEditor !== editor || (!editor && !this.host.beforeReplace())) return;
+      // Spec: INV-128 (3).
+      if (this._isTypingElsewhere() || this.el.replaceOne.disabled || this._codeEditor !== editor) return this._leaveStale();
+      if (!editor && !this.host.beforeReplace()) return this._showCount();
       if (this._documentText() !== this._text) return this._leaveStale();
-      return this._showReplaced(all, pressed, match, outcome.value);
+      return this._showReplaced(all, pressed, match, offset, outcome.value);
     });
   }
 
   /**
-   * Spec: INV-128 (3).
-   * @returns null: the search stopped at MAX_MATCHES, so the replace looks for the rest itself
+   * Spec: INV-46 (20).
+   * Why: Past the last match counted, it is not known how far the replacements move a place, and a place inside a match goes with it.
    * @purity semi-pure-mutable
    */
-  _startsToReplace(all: boolean, match: TextMatch): number[] | null {
-    if (!all) return [match.index];
-    return this._matches.length < MAX_MATCHES ? this._matches.map((m) => m.index) : null;
+  _offsetToHold(match: TextMatch): number {
+    const last = this._matches.length < MAX_MATCHES ? Infinity : this._matches[MAX_MATCHES - 1].index;
+    /** @purity pure */
+    const isInside = (at: number) => this._matches.some((m) => m.index < at && at < m.index + m[0].length);
+    return this.documents.offsetsToHold(match.index).find((at) => at <= last && !isInside(at)) ?? match.index;
   }
 
   /** @purity non-pure */
-  _showReplaced(all: boolean, pressed: SearchConditions, match: TextMatch, { text, count }: ReplaceResult): Promise<void> {
+  _showReplaced(all: boolean, pressed: SearchConditions, match: TextMatch, offset: number, { text, count, moved }: ReplaceResult): Promise<void> {
     if (all) {
-      const shown = this._replaceText(text, match.index);
+      const shown = this._replaceText(text, offset, offset + moved);
       this.host.toast(this.messages.replaced(count));
       return shown;
     }
@@ -765,13 +778,15 @@ export default class DocumentSearch {
   }
 
   /**
-   * Summary: The method shall make the text after a replace the document's (the Markdown body, a full render queued) or the code editor's (one undo step, the caret at offset).
-   * @param offset - where the (first) replaced match was
+   * Summary: The method shall make the text after a replace the document's (the Markdown body, a full render queued) or the code editor's (one undo step, the caret at newOffset, else at offset).
+   * @param offset - where the current match, or the block to keep in place, was
+   * @param newOffset - for a replace of all: where it is in text
    * @purity non-pure
    */
-  _replaceText(text: string, offset: number): Promise<void> {
-    if (!this._codeEditor) return this.documents.replaceBody(text, offset);
-    this._codeEditor.setText(text, offset, offset);
+  _replaceText(text: string, offset: number, newOffset?: number): Promise<void> {
+    if (!this._codeEditor) return this.documents.replaceBody(text, offset, newOffset);
+    const caret = newOffset ?? offset;
+    this._codeEditor.setText(text, caret, caret);
     return Promise.resolve();
   }
 }
