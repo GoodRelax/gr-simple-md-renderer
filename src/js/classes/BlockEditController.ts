@@ -40,7 +40,8 @@ type BlockTarget = {
   id: number;
   textPlace?: TextPlace | null;
   place?: TappedPlace | null;
-  caretLineEnd?: number;
+  /** Summary: The caret shall go to the end of the first caretAfterLines lines. */
+  caretAfterLines?: number;
 };
 
 type CellTarget = {
@@ -197,6 +198,16 @@ const STATES = [BROWSING, IDLE, EDITING, CELL];
 /** @purity pure */
 const transitions = (...cells: (TableEntry | null)[]) => row(STATES, cells);
 
+// Spec: 11-c.
+// Summary: The map shall give for each guard that is the opposite of another the guard it is the opposite of.
+// Why: The alternatives of one pair (a state and an event) must not overlap, so each names its whole condition and none relies on the order.
+const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
+  isEditorRendered: "hasUnrenderedEditor",
+  isSourceOnlyTable: "isCellEditableTable",
+  isInOtherTable: "isInSessionTable",
+  isTableIdLost: "canKeepTableId",
+});
+
 /**
  * Spec: INV-64, 11-c.
  * @purity pure
@@ -205,7 +216,7 @@ const transitions = (...cells: (TableEntry | null)[]) => row(STATES, cells);
 function moveCells(guard: string): ReadonlyArray<Transition> {
   return choice(
     cell(CELL, ["commitCell", "moveToCell", "openCell"], `${guard}&&canKeepTableId`),
-    cell(IDLE, ["commitCell", "endTableSession", "showTableEditEndedToast"], guard),
+    cell(IDLE, ["commitCell", "endTableSession", "showTableEditEndedToast"], `${guard}&&isTableIdLost`),
   );
 }
 
@@ -247,8 +258,8 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     ),
     choice(
       cell(CELL, ["commitCell", "openCell"], "isInSessionTable&&canKeepTableId"),
-      cell(IDLE, ["commitCell", "endTableSession", "showTableEditEndedToast"], "isInSessionTable"),
-      cell(CELL, ["commitCell", "endTableSession", "resolveBlockById", "startTableSession", "openCell"], "isCellEditableTable"),
+      cell(IDLE, ["commitCell", "endTableSession", "showTableEditEndedToast"], "isInSessionTable&&isTableIdLost"),
+      cell(CELL, ["commitCell", "endTableSession", "resolveBlockById", "startTableSession", "openCell"], "isInOtherTable&&isCellEditableTable"),
       cell(EDITING, ["commitCell", "endTableSession", "resolveBlockById", "openTableSourceWithToast"]),
     ),
   ),
@@ -274,7 +285,7 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     choice(
       cell(CELL, ["commitCell", "applyTableOperation", "openCell"], "canApplyTableOperation&&canKeepTableId"),
-      cell(IDLE, ["commitCell", "applyTableOperation", "endTableSession", "showTableEditEndedToast"], "canApplyTableOperation"),
+      cell(IDLE, ["commitCell", "applyTableOperation", "endTableSession", "showTableEditEndedToast"], "canApplyTableOperation&&isTableIdLost"),
     ),
   ),
   pointerPressedOutside: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"])),
@@ -332,12 +343,12 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   previewDoubleClicked: transitions(
     choice(
       cell(IDLE, ["clearSelection", "showPalette", "renderFromEditor", "showToast"], "hasUnrenderedEditor"),
-      cell(CELL, ["clearSelection", "showPalette", "startTableSession", "openCell"], "isCellTarget&&isCellEditableTable"),
+      cell(CELL, ["clearSelection", "showPalette", "startTableSession", "openCell"], "isEditorRendered&&isCellTarget&&isCellEditableTable"),
       // Spec: INV-62 (1).
       // Why: A double click on a table not editable by cell opens what a click there opens (owner ruling Q-c).
-      cell(EDITING, ["clearSelection", "showPalette", "openTableSourceWithToast"], "isCellTarget"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEmptyDocument"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isBlockTarget"),
+      cell(EDITING, ["clearSelection", "showPalette", "openTableSourceWithToast"], "isEditorRendered&&isCellTarget&&isSourceOnlyTable"),
+      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEditorRendered&&isEmptyDocument"),
+      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEditorRendered&&isBlockTarget"),
       cell(IDLE, ["clearSelection", "showPalette"]),
     ),
     null,
@@ -385,7 +396,7 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     choice(
       cell(CELL, ["startTableSession", "openCell"], "isCellEditableTable"),
-      cell(EDITING, ["openTableSourceWithToast"], "isCellTarget"),
+      cell(EDITING, ["openTableSourceWithToast"], "isCellTarget&&isSourceOnlyTable"),
       cell(EDITING, ["openBlockEditor"]),
     ),
     null,
@@ -528,9 +539,7 @@ export default class BlockEditController {
   dispatch(event: string, target: BlockEditTarget | null = null): Promise<void> | undefined {
     const cells = blockEditStateMachine[event];
     if (!cells) throw new Error(`Unknown block edit event: ${event}`);
-    /** @purity non-pure */
-    const isTrue = (guard: string) => guard.split("&&").every((g) => this._isGuardTrue(g, target));
-    const next = selectCell(cells[this._currentBlockEditState], isTrue);
+    const next = selectCell(cells[this._currentBlockEditState], this._guardReader(target));
     if (!next) return undefined;
     // Spec: INV-45.
     // Why: The host defers the palette's button states while a crossing runs (a cell closes before the next one opens, K-1), and gets them once at the end of the outermost one, because a crossing can dispatch another.
@@ -849,7 +858,25 @@ export default class BlockEditController {
 
   /**
    * Spec: 11-c.
-   * @purity semi-pure-mutable
+   * Summary: The method shall return the function that tells whether a guard of the table ("A", or "A&&B" for both) is true for this event.
+   * Why: Each guard is read once per event, because canKeepTableId plans the commit (it lexes the text) and more than one alternative asks for it.
+   * @purity pure
+   */
+  _guardReader(target: BlockEditTarget | null): (guard: string) => boolean {
+    const read: Map<string, boolean> = new Map();
+    /** @purity non-pure */
+    const isTrue = (name: string): boolean => {
+      if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
+      const value = read.get(name) ?? this._isGuardTrue(name, target);
+      read.set(name, value);
+      return value;
+    };
+    return (guard) => guard.split("&&").every(isTrue);
+  }
+
+  /**
+   * Spec: 11-c.
+   * @purity non-pure
    */
   _isGuardTrue(guard: string, target: BlockEditTarget | null): boolean {
     switch (guard) {
@@ -1154,7 +1181,7 @@ export default class BlockEditController {
     const opened: BlockEditTarget =
       target.opens === "cell"
         ? { kind: "cell", id, row: 0, col: 0, caret: null, selectAll: true }
-        : { kind: "block", id, caretLineEnd: 1 };
+        : { kind: "block", id, caretAfterLines: 2 };
     this.dispatch("insertedBlockRendered", opened);
     this.scrollMemento.reveal(this._editor?.textarea ?? this._cells.openCellElement());
   }
@@ -1326,47 +1353,18 @@ export default class BlockEditController {
    */
   _openBlockEditor(target: BlockEditTarget | null, tapped: TappedPlace | null = null) {
     if (!target || this._editor) return;
-    let wrapper;
-    let raw = "";
-    let blockId = null;
-    let blockType = null;
-    if (target.kind === "empty") {
-      wrapper = this.blockLocator.getEmptyBlockElement();
-    } else if (target.kind === "gap") {
-      // Spec: INV-73.
-      wrapper = document.createElement("div");
-      wrapper.className = "md-block md-block-gap";
-      this.blockLocator.placeGapEditor(wrapper, target.afterBlockId, target.beforeBlockId);
-    } else {
-      const model = this.orchestrator.getModel();
-      const index = model ? model.findIndexById(target.id as number) : -1;
-      if (index < 0) return;
-      const block = (model as MarkdownBlockModel).getBlocks()[index];
-      wrapper = this.blockLocator.getBlockElement(block.id);
-      raw = MarkdownBlockModel.toEditableText(block.raw);
-      blockId = block.id;
-      blockType = block.type;
-    }
-    if (!wrapper) return;
-
+    const place = this._editorPlaceOf(target);
+    if (!place) return;
+    const { wrapper, blockId, blockType, original } = place;
     const anchor = tapped && tapped.wrapper === wrapper ? tapped.anchor : this.scrollMemento.captureAnchor(wrapper);
     // Spec: INV-83, INV-84.
     const textStyle = this._matchedTextStyle(wrapper, blockType, blockId === null);
-    const place = blockId !== null && textStyle && (target as BlockTarget).textPlace ? (target as BlockTarget).textPlace : null;
-    // Why: The block's text is as it was at the press, the same unless a commit at that press changed this block too, and then the caret is a little off.
-    const renderedText = place ? place.text : "";
-    const textarea = document.createElement("textarea");
-    textarea.className = "md-block-editor";
-    textarea.spellcheck = false;
-    textarea.rows = 1;
-    textarea.value = raw;
-    textarea.style.overflowY = "hidden"; // Spec: INV-40.
-    if (textStyle) Object.assign(textarea.style, textStyle);
+    const textarea = BlockEditController._makeTextarea(original, textStyle);
     const savedNodes = [...wrapper.childNodes];
     wrapper.replaceChildren(textarea);
     wrapper.classList.add("md-block-editing");
     const gap = target.kind === "gap" ? { afterBlockId: target.afterBlockId } : null;
-    this._editor = { textarea, wrapper, blockId, blockType, original: raw, savedNodes, overlay: null, gap, matched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
+    this._editor = { ...place, textarea, savedNodes, overlay: null, gap, matched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
     this._gaps.hide();
     this._composing = false;
     this.editGeneration++;
@@ -1375,32 +1373,86 @@ export default class BlockEditController {
       this._lastOpenedBlockId = blockId;
     }
 
-    textarea.addEventListener("keydown", this._onKeyDown);
-    textarea.addEventListener("input", this._onInput);
-    textarea.addEventListener("paste", this._onPaste);
-    textarea.addEventListener("compositionstart", this._onCompositionStart);
-    textarea.addEventListener("compositionend", this._onCompositionEnd);
+    this._listenTo(textarea);
     this._fitHeight();
     this._attachOverlay(textarea, blockType);
     textarea.focus({ preventScroll: true });
-    let kept = anchor;
-    if (typeof (target as BlockTarget).caretLineEnd === "number") {
-      // Spec: INV-52.
-      const end = raw.split("\n").slice(0, ((target as BlockTarget).caretLineEnd as number) + 1).join("\n").length;
-      textarea.setSelectionRange(end, end);
-    } else if (place) {
-      // Spec: INV-84.
-      const offset = sourceOffsetFor(raw, renderedText, blockType, place.count, place.afterSpace, place.index);
-      textarea.setSelectionRange(offset, offset);
-      const line = anchor ? this._editorLineOffset(this._editor, offset) : null;
-      if (line !== null) kept = { offsetTop: (anchor as { offsetTop: number }).offsetTop + place.lineOffset - line };
-    }
-    this.scrollMemento.restoreAnchor(kept, wrapper);
+    this.scrollMemento.restoreAnchor(this._placeOpeningCaret(this._editor, target, anchor), wrapper);
     // Spec: INV-40.
     // Why: This runs after the anchor, so the view is where it stays while typing.
     this._editor.scrolls = this.scrollMemento.noteScrolls();
     if (blockId !== null) this.orchestrator.retargetPendingAnchor(blockId);
     this.host.onEditStateChanged();
+  }
+
+  /**
+   * Spec: INV-46, INV-73.
+   * Summary: The method shall return the element an editor opens in with the block and the text it edits (no block: an empty document, a gap), after putting a gap's element on the page, or null when the target is gone.
+   * @purity non-pure
+   */
+  _editorPlaceOf(target: BlockEditTarget): Pick<OpenEditor, "wrapper" | "blockId" | "blockType" | "original"> | null {
+    if (target.kind === "empty") {
+      const wrapper = this.blockLocator.getEmptyBlockElement();
+      return wrapper && { wrapper, blockId: null, blockType: null, original: "" };
+    }
+    if (target.kind === "gap") {
+      const wrapper = document.createElement("div");
+      wrapper.className = "md-block md-block-gap";
+      this.blockLocator.placeGapEditor(wrapper, target.afterBlockId, target.beforeBlockId);
+      return { wrapper, blockId: null, blockType: null, original: "" };
+    }
+    const model = this.orchestrator.getModel();
+    const index = model ? model.findIndexById(target.id as number) : -1;
+    if (index < 0) return null;
+    const block = (model as MarkdownBlockModel).getBlocks()[index];
+    const wrapper = this.blockLocator.getBlockElement(block.id);
+    return wrapper && { wrapper, blockId: block.id, blockType: block.type, original: MarkdownBlockModel.toEditableText(block.raw) };
+  }
+
+  /**
+   * @purity non-pure
+   * @param textStyle - _matchedTextStyle
+   */
+  static _makeTextarea(text: string, textStyle: Record<string, string> | null): HTMLTextAreaElement {
+    const textarea = document.createElement("textarea");
+    textarea.className = "md-block-editor";
+    textarea.spellcheck = false;
+    textarea.rows = 1;
+    textarea.value = text;
+    textarea.style.overflowY = "hidden"; // Spec: INV-40.
+    if (textStyle) Object.assign(textarea.style, textStyle);
+    return textarea;
+  }
+
+  /** @purity non-pure */
+  _listenTo(textarea: HTMLTextAreaElement) {
+    textarea.addEventListener("keydown", this._onKeyDown);
+    textarea.addEventListener("input", this._onInput);
+    textarea.addEventListener("paste", this._onPaste);
+    textarea.addEventListener("compositionstart", this._onCompositionStart);
+    textarea.addEventListener("compositionend", this._onCompositionEnd);
+  }
+
+  /**
+   * Spec: INV-52, INV-84.
+   * Summary: The method shall put the caret of an editor just opened where the target wants it (after its first lines, or at the pressed place of the rendered text), and return the anchor that keeps the pressed line, or else the block, in its place on screen.
+   * @purity non-pure
+   * @param anchor - the block's place before it opened
+   */
+  _placeOpeningCaret(editor: OpenEditor, target: BlockEditTarget, anchor: PlaceAnchor): PlaceAnchor {
+    const { textarea, original, blockId, blockType, matched } = editor;
+    const { caretAfterLines, textPlace } = target as BlockTarget;
+    if (caretAfterLines !== undefined) {
+      const end = original.split("\n").slice(0, caretAfterLines).join("\n").length;
+      textarea.setSelectionRange(end, end);
+      return anchor;
+    }
+    if (!textPlace || blockId === null || !matched) return anchor;
+    // Why: The block's text is as it was at the press, the same unless a commit at that press changed this block too, and then the caret is a little off.
+    const offset = sourceOffsetFor(original, textPlace.text, blockType, textPlace.count, textPlace.afterSpace, textPlace.index);
+    textarea.setSelectionRange(offset, offset);
+    const line = anchor ? this._editorLineOffset(editor, offset) : null;
+    return anchor && line !== null ? { offsetTop: anchor.offsetTop + textPlace.lineOffset - line } : anchor;
   }
 
   /** @purity non-pure */

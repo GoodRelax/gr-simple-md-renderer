@@ -6,6 +6,7 @@ import { SEARCH_HIGHLIGHTS } from "./DocumentSearch.ts";
 import ColorStandOff from "./ColorStandOff.ts";
 import LongLineColors from "./LongLineColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
+import { indexRange } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
@@ -48,6 +49,7 @@ export interface CodeEditorHost {
 /** @purity pure */
 function lineStartOffset(text: string, line: number): number {
   let at = 0;
+  // Why: The index loop is kept, because the iterator form is 113 % slower (measured 2026-12-22).
   for (let n = 0; n < line; n++) {
     const next = text.indexOf("\n", at);
     if (next < 0) return text.length;
@@ -644,16 +646,14 @@ export default class CodeEditor {
   _joinBlocks(span: { from: number; to: number }): { el: Element; count: number } {
     const blocks = this._blocks;
     const block = blocks[span.from];
-    const moved = blocks.slice(span.from + 1, span.to + 1).map(({ el }) => el);
-    if (moved.length > 0) this._dropSearchMarks((node) => moved.some((el) => el.contains(node)));
-    for (let b = span.from + 1; b <= span.to; b++) {
+    const moved = blocks.splice(span.from, span.to - span.from, block).slice(1);
+    if (moved.length > 0) this._dropSearchMarks((node) => moved.some(({ el }) => el.contains(node)));
+    for (const { el, count } of moved) {
       // Why: one node a call: a paste into a long line can leave more children in a block than a call takes as arguments
-      const source = blocks[b].el;
-      for (let node = source.firstChild; node; node = source.firstChild) block.el.append(node);
-      blocks[b].el.remove();
-      block.count += blocks[b].count;
+      for (let node = el.firstChild; node; node = el.firstChild) block.el.append(node);
+      el.remove();
+      block.count += count;
     }
-    blocks.splice(span.from + 1, span.to - span.from);
     return block;
   }
 
@@ -679,11 +679,10 @@ export default class CodeEditor {
    */
   _takeLinesFromLayer(span: { from: number; to: number; start: number }) {
     let start = span.start;
-    for (let b = span.from; b <= span.to; b++) {
-      const { el, count } = this._blocks[b];
+    for (const { el, count } of this._blocks.slice(span.from, span.to)) {
       if (this._lines.slice(start, start + count).includes(null)) {
         const { lines, carried } = splitHighlightedLines(el.innerHTML);
-        for (let n = 0; n < count; n++) {
+        for (const n of indexRange(0, count)) {
           if (this._lines[start + n] !== null) continue;
           this._lines[start + n] = lines[n];
           this._carried[start + n] = carried[n] || this._carried[start + n]; // Why: A block cut alone loses the context, so an earlier carried value is kept when the new one is empty.
@@ -694,23 +693,20 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return the blocks that hold count lines from the line first: the indexes of the first and the last, the line the first starts with, and their lines in all; null when the layer does not hold those lines (a block missing, or taken off the layer).
+   * Summary: The method shall return the blocks that hold count lines from the line first: their indexes [from, to), the line the first starts with, and their lines in all; null when the layer does not hold those lines (a block missing, or taken off the layer).
    * @purity semi-pure-mutable
+   * @param count - at least 1
    */
   _blockSpan(first: number, count: number): { from: number; to: number; start: number; count: number } | null {
     const blocks = this._blocks;
-    let from = 0;
-    let start = 0;
-    while (from < blocks.length && start + blocks[from].count <= first) start += blocks[from++].count;
-    let to = from;
     let lines = 0;
-    for (; to < blocks.length; to++) {
-      lines += blocks[to].count;
-      if (start + lines >= first + count) break;
-    }
-    if (to >= blocks.length) return null;
-    for (let b = from; b <= to; b++) if (!blocks[b].el.isConnected) return null;
-    return { from, to, start, count: lines };
+    const ends = blocks.map((block) => (lines += block.count)); // Summary: The constant shall hold for each block the line after its last.
+    if (lines < first + count) return null;
+    const from = ends.findIndex((end) => end > first);
+    const to = ends.findIndex((end) => end >= first + count) + 1;
+    if (blocks.slice(from, to).some(({ el }) => !el.isConnected)) return null;
+    const start = ends[from] - blocks[from].count;
+    return { from, to, start, count: ends[to - 1] - start };
   }
 
   /**
@@ -728,10 +724,10 @@ export default class CodeEditor {
     const size = CONFIG.codeEdit.layerBlockLines;
     const lines = this._lines.slice(span.start, span.start + count) as string[];
     const block = blocks[span.from];
-    const oldElements = blocks.slice(span.from, span.to + 1).map(({ el }) => el);
+    const oldElements = blocks.slice(span.from, span.to).map(({ el }) => el);
     const coloredPlaces = this._colors?.readColoredPlaces(oldElements);
     this._colors?.releaseChunks(oldElements);
-    if (span.from === span.to && count <= size && (count === 1 || !lines.some(isChunkedLine))) {
+    if (oldElements.length === 1 && count <= size && (count === 1 || !lines.some(isChunkedLine))) {
       block.el.innerHTML = blockInnerHtml(lines); // Spec: INV-19.
       block.count = count;
       this._colors?.putChunks([block.el], coloredPlaces as Map<number, Set<number>>, edit);
@@ -742,15 +738,16 @@ export default class CodeEditor {
     fresh.innerHTML = blocksHtml(lines, counts);
     const written = [...fresh.content.children];
     block.el.before(fresh.content);
-    for (let b = span.from; b <= span.to; b++) blocks[b].el.remove();
-    blocks.splice(span.from, span.to - span.from + 1, ...written.map((el, i) => ({ el, count: counts[i] })));
+    for (const el of oldElements) el.remove();
+    blocks.splice(span.from, oldElements.length, ...written.map((el, i) => ({ el, count: counts[i] })));
     this._colors?.putChunks(written, coloredPlaces as Map<number, Set<number>>, edit);
   }
 
   /**
    * Spec: INV-86 (b).
    * Summary: The method shall return one line colored alone, in the tags open at its start (carried): inside a scope of text (a comment, a string) in that scope's color, else colored by highlight.js in the innermost sub-language open (or the file's language) and wrapped in those tags.
-   * @purity semi-pure-immutable
+   * Why: The purity is that of highlight, which the host gives (it may keep measurements and start coloring in the background).
+   * @purity non-pure
    * @param carried - the tags open at the line's start
    * @param scope - carriedScope(carried)
    */

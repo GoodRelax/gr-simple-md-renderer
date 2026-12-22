@@ -334,24 +334,24 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () =
     const d = blockEditStateMachine.previewDoubleClicked[B] as Transition[];
     expect(d.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
       [I, "hasUnrenderedEditor", ["clearSelection", "showPalette", "renderFromEditor", "showToast"]],
-      [C, "isCellTarget&&isCellEditableTable", ["clearSelection", "showPalette", "startTableSession", "openCell"]],
-      [E, "isCellTarget", ["clearSelection", "showPalette", "openTableSourceWithToast"]], // owner ruling Q-c
-      [E, "isEmptyDocument", ["clearSelection", "showPalette", "openBlockEditor"]],
-      [E, "isBlockTarget", ["clearSelection", "showPalette", "openBlockEditor"]],
+      [C, "isEditorRendered&&isCellTarget&&isCellEditableTable", ["clearSelection", "showPalette", "startTableSession", "openCell"]],
+      [E, "isEditorRendered&&isCellTarget&&isSourceOnlyTable", ["clearSelection", "showPalette", "openTableSourceWithToast"]], // owner ruling Q-c
+      [E, "isEditorRendered&&isEmptyDocument", ["clearSelection", "showPalette", "openBlockEditor"]],
+      [E, "isEditorRendered&&isBlockTarget", ["clearSelection", "showPalette", "openBlockEditor"]],
       [I, "else", ["clearSelection", "showPalette"]],
     ]);
     expect(blockEditStateMachine.undoRequested[I]).toMatchObject({ to: I, actions: ["undoLastUnit"] });
     const t = blockEditStateMachine.cellTapped[C] as Transition[];
     expect(t.map((c) => [c.to, c.guard ?? "else"])).toEqual([
       [C, "isInSessionTable&&canKeepTableId"],
-      [I, "isInSessionTable"],
-      [C, "isCellEditableTable"],
+      [I, "isInSessionTable&&isTableIdLost"],
+      [C, "isInOtherTable&&isCellEditableTable"],
       [E, "else"],
     ]);
     const below = blockEditStateMachine.cellBelowRequested[C] as Transition[];
     expect(below.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
       [C, "hasCellBelow&&canKeepTableId", ["commitCell", "moveToCell", "openCell"]],
-      [I, "hasCellBelow", ["commitCell", "endTableSession", "showTableEditEndedToast"]],
+      [I, "hasCellBelow&&isTableIdLost", ["commitCell", "endTableSession", "showTableEditEndedToast"]],
       [I, "else", ["commitCell", "endTableSession"]],
     ]);
     const ins = blockEditStateMachine.blockInsertRequested[E] as Transition[];
@@ -362,14 +362,56 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () =
     const shown = blockEditStateMachine.insertedBlockRendered[I] as Transition[];
     expect(shown.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
       [C, "isCellEditableTable", ["startTableSession", "openCell"]],
-      [E, "isCellTarget", ["openTableSourceWithToast"]],
+      [E, "isCellTarget&&isSourceOnlyTable", ["openTableSourceWithToast"]],
       [E, "else", ["openBlockEditor"]],
     ]);
     const op = blockEditStateMachine.tableOperationRequested[C] as Transition[];
     expect(op.map((c) => [c.to, c.guard, c.actions])).toEqual([
       [C, "canApplyTableOperation&&canKeepTableId", ["commitCell", "applyTableOperation", "openCell"]],
-      [I, "canApplyTableOperation", ["commitCell", "applyTableOperation", "endTableSession", "showTableEditEndedToast"]],
+      [I, "canApplyTableOperation&&isTableIdLost", ["commitCell", "applyTableOperation", "endTableSession", "showTableEditEndedToast"]],
     ]);
+  });
+});
+
+describe("AT-BSM-15 the guards of one pair do not overlap", () => {
+  // Summary: Of each group at most one guard shall be true at a time.
+  const EXCLUSIVE = [
+    ["hasUnrenderedEditor", "isEditorRendered"],
+    ["isCellEditableTable", "isSourceOnlyTable"],
+    ["isInSessionTable", "isInOtherTable"],
+    ["canKeepTableId", "isTableIdLost"],
+    ["isCellTarget", "isEmptyDocument", "isBlockTarget"],
+  ];
+  const excludes = (a: string, b: string) => {
+    const [inA, inB] = [a.split("&&"), b.split("&&")];
+    return EXCLUSIVE.some((group) => group.some((x) => inA.includes(x) && group.some((y) => y !== x && inB.includes(y))));
+  };
+
+  it("any two guards of a pair hold guards that exclude each other, and at most the last alternative has none (else)", () => {
+    const overlaps: string[] = [];
+    for (const [event, row] of Object.entries(blockEditStateMachine)) {
+      for (const [state, entry] of Object.entries(row)) {
+        const guards = (Array.isArray(entry) ? (entry as Transition[]) : []).map((c) => c.guard);
+        expect(guards.slice(0, -1), `${event} x ${state}`).not.toContain(undefined);
+        const named = guards.filter((g) => g !== undefined);
+        named.forEach((a, i) => named.slice(i + 1).forEach((b) => excludes(a, b) || overlaps.push(`${event} x ${state}: ${a} / ${b}`)));
+      }
+    }
+    expect(overlaps).toEqual([]);
+  });
+
+  it.each([
+    ["nextCellRequested", null],
+    ["tableOperationRequested", { op: { kind: "insertRow" } }],
+  ] as [string, BlockEditTarget | null][])("%s with a lost table id plans the commit once and ends the table session", async (event, target) => {
+    s = await setupEdit(DOC, { editMode: true });
+    tap(cellEl(0, 0));
+    expect(s.bec.isEditingCell()).toBe(true);
+    const plan = vi.spyOn(s.bec._cells, "planFor").mockReturnValue(false);
+    s.bec.dispatch(event, target);
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableEditEnded);
+    expect(observedState()).toBe(I);
   });
 });
 
