@@ -35,8 +35,8 @@ const repoRoot = resolve(here, "../..");
 const BASELINE_PATH = resolve(here, "fixtures/commentBaseline.json");
 const SPEC_FILES = ["grsmd_gen2_spec_ja.md", "gen2_prerelease_test_spec_ja.md", "grsmd_launcher_spec_en.md"];
 const SCOPE_DIRS = ["src", "tools", "e2e"];
-// Why: The generated file follows its generator, as in the R7 exclusion table.
-const EXCLUDED = new Set(["src/js/fileTypes.ts"]);
+// Why: A generated file follows its generator, as in the R7 exclusion table.
+const EXCLUDED = new Set(["src/js/fileTypes.ts", "src/js/uiTexts.ts"]);
 
 /** @returns the comments of one source */
 function commentsOf(src: string): { line: number; text: string }[] {

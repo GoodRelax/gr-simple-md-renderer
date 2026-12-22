@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readMarks } from "./textMarks.mjs";
 
 /**
  * Summary: The types shall hold the rows of the originals, as the tables read them once the checks pass, where the x keys are the project keys.
@@ -70,7 +71,7 @@ const BOTH = Object.freeze(["en", "ja"]);
  * @returns {value is Record<string, unknown>}
  * @purity pure
  */
-function isObject(value) {
+export function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -83,7 +84,7 @@ function isObject(value) {
  * @returns {string[]}
  * @purity pure
  */
-function keyProblems(object, required, optional, at) {
+export function keyProblems(object, required, optional, at) {
   if (!isObject(object)) return [`${at}: not an object`];
   const problems = required.filter((key) => !(key in object)).map((key) => `${at}: missing key "${key}"`);
   for (const key of Object.keys(object)) {
@@ -128,7 +129,7 @@ function cellTextProblems(text, at) {
  * @returns {unknown[]}
  * @purity pure
  */
-function duplicates(values) {
+export function duplicates(values) {
   const seen = new Set();
   const twice = new Set();
   for (const value of values) (seen.has(value) ? twice : seen).add(value);
@@ -152,6 +153,33 @@ function arrayOf(object, key, at) {
 // Section: glossary
 
 /**
+ * Summary: The function shall return the problems of the old names of one row (A.6 "renames[]").
+ * @param {unknown} renames
+ * @param {string} at
+ * @returns {string[]}
+ * @purity pure
+ */
+export function renameProblems(renames, at) {
+  if (!Array.isArray(renames)) return [`${at}: renames is not an array`];
+  /** @type {string[]} */
+  const problems = [];
+  /** @purity non-pure */
+  renames.forEach((entry, i) => {
+    const where = `${at}.renames[${i}]`;
+    const own = keyProblems(entry, ["from", "version", "reason", "basis"], [], where);
+    problems.push(...own);
+    if (!isObject(entry)) return;
+    if ("xTo" in entry && (typeof entry.xTo !== "string" || entry.xTo === "")) problems.push(`${where}: xTo is not a name`);
+    if ("xIsDone" in entry && typeof entry.xIsDone !== "boolean") problems.push(`${where}: xIsDone is not a boolean`);
+    if (typeof entry.from !== "string" || entry.from === "") problems.push(`${where}: from is not a name`);
+    if (typeof entry.version !== "string" || !VERSION.test(entry.version)) problems.push(`${where}: version is neither YYYYMMDDTHHMMSSZ nor unreleased`);
+    if ("reason" in entry) problems.push(...textProblems(entry.reason, `${where}.reason`, BOTH));
+    if (typeof entry.basis !== "string" || entry.basis.trim() === "") problems.push(`${where}: basis is not a non-empty string`);
+  });
+  return problems;
+}
+
+/**
  * Summary: The function shall return the problems of the optional keys of one term (A.6: id, avoid, renames, checkedBasis, provisional).
  * @param {Record<string, unknown>} term
  * @param {string} at
@@ -167,21 +195,7 @@ function optionalTermProblems(term, at) {
   if ("avoid" in term && !(Array.isArray(term.avoid) && term.avoid.every((word) => typeof word === "string" && word.trim() !== ""))) {
     problems.push(`${at}: avoid is not an array of words`);
   }
-  const renames = arrayOf(term, "renames", at);
-  problems.push(...renames.problems);
-  /** @purity non-pure */
-  renames.list.forEach((entry, i) => {
-    const where = `${at}.renames[${i}]`;
-    const own = keyProblems(entry, ["from", "version", "reason", "basis"], [], where);
-    problems.push(...own);
-    if (!isObject(entry)) return;
-    if ("xTo" in entry && (typeof entry.xTo !== "string" || entry.xTo === "")) problems.push(`${where}: xTo is not a name`);
-    if ("xIsDone" in entry && typeof entry.xIsDone !== "boolean") problems.push(`${where}: xIsDone is not a boolean`);
-    if (typeof entry.from !== "string" || entry.from === "") problems.push(`${where}: from is not a name`);
-    if (typeof entry.version !== "string" || !VERSION.test(entry.version)) problems.push(`${where}: version is neither YYYYMMDDTHHMMSSZ nor unreleased`);
-    if ("reason" in entry) problems.push(...textProblems(entry.reason, `${where}.reason`, BOTH));
-    if (typeof entry.basis !== "string" || entry.basis.trim() === "") problems.push(`${where}: basis is not a non-empty string`);
-  });
+  if ("renames" in term) problems.push(...renameProblems(term.renames, at));
   return problems;
 }
 
@@ -221,7 +235,7 @@ export function glossaryProblems(doc) {
  * @purity pure
  */
 export function glossaryTable(doc) {
-  return [JA.glossaryHead, "| --- | --- |", ...doc.terms.map((t) => `| ${t.xSpecTerm ?? t.label.ja} | ${t.definition.ja} |`)];
+  return [JA.glossaryHead, "| --- | --- |", ...doc.terms.map((t) => `| ${t.xSpecTerm ?? t.label.ja} | ${readMarks(t.definition.ja)} |`)];
 }
 
 // Section: ID registry

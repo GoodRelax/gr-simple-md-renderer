@@ -140,7 +140,7 @@ describe("AT-RNM-05 names that are not identifiers are replaced in one pass, as 
 
 describe("AT-RNM-06 a done rename is not written again, and the files can be limited", () => {
   const terms = [{ key: "job", renames: [{ from: "task" }] }, { key: "state", renames: [{ from: "old", xTo: "fresh", xIsDone: true }] }];
-  const files = { "src/a.ts": "task old\n", "tools/b.mjs": "task\n", "src/js/fileTypes.ts": "task\n", "tools/third-party-licenses/c.json": "task\n" };
+  const files = { "src/a.ts": "task old\n", "tools/b.mjs": "task\n", "src/js/fileTypes.ts": "task\n", "src/js/uiTexts.ts": "task\n", "tools/third-party-licenses/c.json": "task\n" };
   const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
 
   it("refuses --write for a rename with xIsDone, which the dry run marks", () => {
@@ -155,7 +155,7 @@ describe("AT-RNM-06 a done rename is not written again, and the files can be lim
     expect(run(root, ["--from", "task", "--path", "tools/", "--write"]).code).toBe(0);
     expect([read(root, "tools/b.mjs"), read(root, "src/a.ts")]).toEqual(["job\n", "task old\n"]);
     expect(run(root, ["--from", "task", "--write"]).code).toBe(0);
-    for (const path of ["src/js/fileTypes.ts", "tools/third-party-licenses/c.json"]) expect(read(root, path)).toBe("task\n");
+    for (const path of ["src/js/fileTypes.ts", "src/js/uiTexts.ts", "tools/third-party-licenses/c.json"]) expect(read(root, path)).toBe("task\n");
     expect(run(root, ["--path", "nowhere"]).code).toBe(1);
   });
 });

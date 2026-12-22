@@ -236,6 +236,8 @@
 
 **改訂:** 2026-12-23 — **既知の不具合の直し: とても長い文字 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-136 (新):** 約 8 MB を超える埋め込みの画像が 1 つあると、marked の正規表現がブラウザの戻り先の記憶 (64 MB) を使い切り、文書の全体がエラーになった (Chromium と Firefox)。画像でない長い段落・リンク・コードの字も同じだった。`src/js/longTextRules.ts` (新) が、marked の 7 つの式を、同じ字に当たり、戻り先を字ごとに積まない式に替える。上限と画面の文は足さない。原文を変えず、普通の文書の字句は前と同じである。SC-41・FS-39・5.13.2 を足し、1.9・2.1・2.2・3.2 を合わせる。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **画面の文と名前の原本を 1 つにする (CON-18 (新)・5.2.1 (新)、5.2・3.2・付録 B の改め。指摘の台帳の RVF-10・RVF-13・RVF-14)。** 動きと画面の字は変えない。原本 `spec/data/ui-texts.json` (新) が、画面の部品の名とメッセージの 239 行を、文言 ID を付けて持つ。用語集の 62 語にも ID を付けた。道具 `tools/uiTexts.mjs` (新) が、`src/js/uiTexts.ts` と 5.2.1 の表を原本から作る。`src/index.html` とヘルプは、名を ID の印で引き、ビルドが字に替える。5.2 の `CONFIG` の写しから文を外した。写しは、コードと食い違っていた (例: `codeEdit.unencodable` の文が古く、`diagram.drawFailed` の行が無い)。AI 用プロンプトの本文は `src/help/ai-prompt-en.md` に移した。[Render Light]・[Render Dark]・[Search] の改名の行は、付録 B.1 から原本の `renames[]` へ移した。
+
 ---
 
 ## 目次
@@ -473,6 +475,7 @@ gr-simple-md-renderer/
 │   ├── js/
 │   │   ├── main.ts               # entry point: imports the libraries and composes the classes
 │   │   ├── config.ts             # CONFIG, EXT_TO_HLJS
+│   │   ├── uiTexts.ts            # the texts of the screen (generated, 5.2.1)
 │   │   ├── utils.ts              # utility functions (applyTheme, showToast, etc.)
 │   │   ├── documentTokens.ts     # the shapes of the Markdown tokens as the inner layers read them (types only, 5.16.7)
 │   │   ├── renderingPorts.ts     # the ports of the drawing use case (types only, 5.16.7)
@@ -710,6 +713,7 @@ gr-simple-md-renderer/
 | CON-15 | 製品コード (`src/js/`) のすべての関数とメソッドは、JSDoc のコメント内に `@purity` タグをちょうど 1 つ持つこと。値は `pure` / `semi-pure-immutable` / `semi-pure-mutable` / `non-pure` の 4 値とする (レビュー基準 `spec/grsmd_review_standards_ja.md` の「R7 純粋性の分類」と「R7 `@purity` タグ」)。既存コードにも適用する。数え方と検査の方法は 5.16 に定める |
 | CON-16 | (欠番) **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | CON-17 | システムは、利用者が文を打つ欄のすべてで、ブラウザのスペル検査を切ること (`spellcheck="false"`)。対象: 貼り付け欄 `#editor`、ブロック編集欄、セルの編集 (開いている間だけ。閉じる時に、開く前の値 (無いときは無し) に戻す)、コード編集の欄 (`#codeEditBody` の `textarea`)、検索と置換の箱。読むだけの欄 (`readonly`) は対象の外。理由: ブラウザの検査は、打った文をブラウザの会社のサーバーへ送りうる (Edge の既定の Microsoft Editor、Chrome の「拡張スペルチェック」)。ページはその送信を CSP で止められず、`spellcheck` 属性だけが手段である。CON-12 の「同意なしに送らない」を守るため (オーナーの裁定 JGQA 問 S1 = a、2026-12-12)。開発者は、文を打つ欄を新しく足す時も、同じく切ること。確かめる試験: AT-STA-23 (`src/index.html` の欄)、AT-BEC-36 (ブロック編集欄)、AT-TCE-37 (セル)、AT-TCE-38 (e2e。実ブラウザの `#editor` とセル)、AT-CED (コード編集の欄) |
+| CON-18 | 開発者は、画面の部品の名とメッセージの原本を、`spec/data/ui-texts.json` だけとすること (5.2.1。レビュー基準の「NDD 機械が読む原本」「NDD 文言 ID」「NDD 変わりやすい名前の ID」)。(1) 開発者は、文の 1 行ごとに文言 ID を 1 つ振ること。(2) 開発者は、コード・`src/index.html`・ヘルプに出す部品の名を、原本から作るか、文言 ID の印で引くこと。(3) もし作った物が原本と食い違う場合、または仕様・試験仕様・README が囲んだ前の名を持つ場合、試験は失敗すること |
 
 ### 1.7 バージョンの規則
 
@@ -983,7 +987,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 
 子は、下の表で親の ID を引く。親の行は、子の ID を持たない。子を探す人は、親の ID をこの節で検索する。要求 (INV と CON) を足す人は、同じ差分でこの表に 1 行を足す。
 
-鎖は PUR → ISS → G → SC → CON / INV / FS → 5 章・コードの `Spec:`・試験 (AT / PRT) の順である。CON-06・CON-09・CON-15 (コードの書き方の決まり) と OS (スコープ外) は、鎖の外に置く。
+鎖は PUR → ISS → G → SC → CON / INV / FS → 5 章・コードの `Spec:`・試験 (AT / PRT) の順である。CON-06・CON-09・CON-15・CON-18 (コードと原本の書き方の決まり) と OS (スコープ外) は、鎖の外に置く。
 
 **課題・目標・スコープの親:**
 
@@ -2678,7 +2682,7 @@ classDiagram
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する |
 | `clamp.ts` | Entity | 値を 2 つの端の間に収める |
 | `codeOutline.ts` | Entity | コードから目次の項目を拾う |
-| `config.ts` | Entity | 定数と画面の文を持つ |
+| `config.ts` | Entity | 定数を持ち、画面の文を `uiTexts.ts` から受けて渡す |
 | `cssFetch.ts` | Entity | CSS の値が通信を起こすかを判じる |
 | `documentTokens.ts` | Entity | 内側の層が読む Markdown のトークンの形を持つ (型だけ) |
 | `fileTypes.ts` | Entity | ファイルの種類の表を持つ |
@@ -2697,6 +2701,7 @@ classDiagram
 | `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る |
 | `textTransforms.ts` | Entity | 文字列と日時を、書き出しの形に変える |
 | `textWidth.ts` | Entity | 文字列の表示の幅を数える |
+| `uiTexts.ts` | Entity | 画面の文を持つ (生成物。5.2.1) |
 | `urlEnds.ts` | Entity | URL の両端の、読まれない文字を除く |
 | `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) |
 | `backgroundTasks.ts` | Adapter | Worker の中で、色付け・検索・置換を行う |
@@ -6229,12 +6234,7 @@ const CONFIG = {
   // A dropped file (INV-11, INV-18): the file types that open are FILE_TYPES (5.4, INV-102)
   fileDrop: {
     maxBytes: 5 * 1024 * 1024, // 5 MB
-    messages: {
-      tooLarge: "This file is too big. The limit is 5 MB.",
-      readError: "Couldn't read this file.",
-      binaryFile: "GRSMD can only open text files.", // the decoded text holds U+0000 (INV-18 (5))
-      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // not in FILE_TYPES (INV-18 (4))
-    },
+    messages: UI_TEXTS.fileDrop.messages, // the texts are in 5.2.1
   },
   // Smooth scroll physics parameters (tuned via poc/smooth-scroll-poc.html)
   // All values are configurable constants; adjust and re-test if feel is wrong.
@@ -6246,19 +6246,15 @@ const CONFIG = {
   },
   // New: Code View behavior settings
   codeView: {
+    ...UI_TEXTS.codeView, // 5.2.1
     defaultTheme: "dark",
     keyHintDurationMs: 5000,
     toastDurationMs: 3000,
-    reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
-    reloadNoFileMsg: "No file to reload. Drop a file first.",
     highlightWaitMs: 3000, // the code view waits this long for highlight.js, then shows the code plain (INV-81 (3))
     backgroundColorChars: 20480, // INV-127: a longer text is colored in a Web Worker
     colorWaitMs: 700, // INV-127 (1): the wait for those colors before the code shows plain (with highlightWaitMs: 3000 ms in all)
     colorLimitMs: 10000, // INV-127 (2): then the worker is stopped (owner ruling JGQA KD1 = a)
     editingColorMaxMs: 1000, // INV-127 (4): a text slower than this is plain in the code editor
-    colorTooSlowMsg: "Colors are off: coloring this file takes too long.",
-    colorUnavailableMsg: "Colors are off: this browser can't color large files.",
-    editingColorsOffMsg: "Colors are off while editing: coloring this file takes too long.",
   },
   find: {
     regexLimitMs: 2000, // INV-128 (2): then the worker is stopped (owner ruling JGQA KD6 = a)
@@ -6305,6 +6301,7 @@ const CONFIG = {
   },
   // In-place Markdown editing (SC-22 to SC-24)
   edit: {
+    ...UI_TEXTS.edit, // 5.2.1
     paletteMarginPx: 16, // gap from viewport bottom-right (INV-32)
     paletteLongPressMs: 500, // grip long press toggles minimized (INV-68)
     paletteDoubleTapMs: 500, // max time between the presses of a touch / pen double tap on the grip (INV-68; a mouse uses the OS double-click time)
@@ -6318,7 +6315,6 @@ const CONFIG = {
     caretLineMaxChars: 20000, // INV-84: a wrapping text longer than this before the caret keeps the block's top
     linkSchemes: ["http:", "https:", "mailto:"], // a text that is a link URL (INV-69, INV-72 (a))
     maxPastedUrlLength: 2048, // INV-69
-    defaultFileName: "untitled.md",
     savePickerId: "grsmd-markdown", // INV-79: the browser remembers the save dialog's last folder by this id
     saveAbortedToastMs: 10000, // INV-108: the toast with [Download] stays this long
     diskChangedToastMs: 10000, // INV-112: the toast with [Reload] stays this long
@@ -6326,7 +6322,6 @@ const CONFIG = {
     // Provisional: OPI-11
     editorSyncMaxChars: 100000, // longer bodies: #editor is written when it can be used (INV-47)
     diffMaxCells: 250000, // max LCS table cells for the middle range (INV-42)
-    titleUnsavedPrefix: "* ", // document.title prefix while dirty (INV-50)
     undoMaxSteps: 30, // Undo and Redo keep this many units each; the oldest goes first (INV-48)
     // Provisional: OPI-9
     gapHitPx: 6, // B1: the insert line shows within this distance of a gap between blocks (INV-73)
@@ -6385,256 +6380,21 @@ const CONFIG = {
     },
   },
   // Keyboard hint text per view mode (2-line for narrow browsers)
-  keyHints: {
-    markdown: "[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;",
-    code: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);",
-    // a Mac: the fold keys are Option+Left / Right (INV-92, NE-23)
-    codeApple: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);",
-  },
+  keyHints: UI_TEXTS.keyHints, // 5.2.1
   // The spelling checker (INV-113, INV-114). Nothing is stored.
   spell: {
     maxListed: 500, // kinds of suspect words in the window (INV-113 (4))
     maxSuggestions: 5, // INV-113 (6)
     squigglePauseMs: 500, // a typing pause before a block editor is checked (INV-114 (1))
   },
-  // Every text the user sees from JS (R15). Toasts and confirms use
-  // contractions with the ASCII apostrophe (R13).
-  messages: {
-    plantuml: {
-      // CON-04, INV-02: asked with window.confirm before anything is sent
-      consent:
-        "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?",
-      canceled: "PlantUML diagram (not sent)",
-      encodingFailed: "Couldn't prepare this PlantUML diagram.",
-      timeout: (seconds) => `The PlantUML server didn't answer in ${seconds} seconds.`,
-      serverError: "Couldn't get the diagram from the PlantUML server.",
-      diagramAlt: "PlantUML Diagram", // alt of the server image
-    },
-    hiddenChars: {
-      // INV-101: the toast at open and on Reload, once, when there is at least one run
-      // Some places get no mark (diagram and math sources, link targets, HTML comments),
-      // so the text says only those in the text are marked (review L1).
-      found: (count) =>
-        count === 1
-          ? "Hidden characters in 1 place. If it is in the text, it is marked in the view."
-          : `Hidden characters in ${count} places. Those in the text are marked in the view.`,
-    },
-    externalImage: {
-      // CON-12, INV-19: one fixed sentence; the hosts are on the placeholders
-      consent: "Is it OK to get images from other sites?",
-      placeholder: (alt, hosts) =>
-        `Image from another site${alt ? `: ${alt}` : ""} (${hosts}) - click to show`,
-      placeholderTitle: "Click to show images from other sites (asks you first)",
-    },
-    diagram: {
-      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // Mermaid and PlantUML
-      copySvg: "Copy SVG", // DiagramCopyController buttons
-      copyPng: "Copy PNG",
-      copied: "Copied!",
-      copyFailed: "Failed",
-      loading: "Loading diagram...", // a Mermaid box before mermaid has run (INV-81)
-      loadFailed: "The diagram library could not be loaded.",
-    },
-    index: {
-      empty: "This document has no headings.", // DocumentIndex with no heading (INV-77)
-      emptyCode: "Nothing to list in this file.", // the code view's Index with no entry (INV-91)
-    },
-    find: { // DocumentFind: the count beside the query, and a toast (INV-80)
-      count: (current, total) => (current > 0 ? `${current} / ${total}` : total),
-      none: "No results",
-      invalid: "Invalid pattern",
-      stale: "Down: search again", // a regular expression after the text changed (INV-80 (3))
-      tooSlow: "Stopped: too slow", // a regular expression over find.regexLimitMs (INV-128 (2))
-      unavailable: "Regex not available", // the browser refuses the worker (INV-128 (2))
-      replaceStopped: "The pattern is too slow. Nothing was replaced.", // toast (INV-128 (3))
-      replaced: (count) => `Replaced ${count}.`,
-    },
-    spell: { // SpellPanel (INV-113)
-      loading: "Loading dictionary...",
-      failed: "The dictionary could not be loaded.",
-      none: "No spelling problems found.",
-      more: (shown) => `Showing the first ${shown} words.`,
-      noSuggestions: "No suggestions",
-      editOnly: "Press Edit to replace words.",
-      ignore: "Ignore",
-      count: (times) => `(${times})`, // the times a word appears, after it (2 or more; ASCII only)
-    },
-    markdown: {
-      parseError: (message) => `Couldn't read this Markdown: ${message}`, // marked threw
-    },
-    // Initial state hint in #preview (FS-16). The four steps are padded to
-    // the same length (spec 5.10). Step 4: owner ruling AQ4.
-    startScreen:
-      "Get started:\n\n" +
-      "  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n" +
-      "  2. Drop a .md file          ->  Markdown Preview                     \n" +
-      "  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n" +
-      "  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ",
-    fileInfo: { // #fileInfo of the code view
-      lines: (count) => `${count} lines`,
-      size: (kb) => `${kb} KB`,
-      updated: (when) => `Updated: ${when}`,
-      // INV-89: the second line also shows the encoding and the line endings
-      encoding: (name, bom) => (bom ? `${name} BOM` : name),
-      lineEndings: { "\r\n": "CRLF", "\n": "LF", "\r": "CR", keep: "Mixed (kept)" },
-    },
-    // Code files (SC-27): the open dialog (INV-89), the save encoding
-    // question and the save stop (INV-90). The fixed labels are in index.html.
-    codeEdit: {
-      encodingNames: { "utf-8": "UTF-8", shift_jis: "Shift_JIS", "euc-jp": "EUC-JP", "utf-16le": "UTF-16LE", "utf-16be": "UTF-16BE" },
-      bom: (has) => (has ? "BOM: yes" : "BOM: no"),
-      lineEndingCounts: (counts) => `CRLF ${counts.crlf}, LF ${counts.lf}, CR ${counts.cr}`,
-      saveQuestion: (name) => `This file is in ${name}. Save it in ${name} or in UTF-8?`,
-      saveOriginal: (name) => `${name} (original)`,
-      unencodable: (name, lines) =>
-        `Not saved: some characters can't be written in ${name} (lines ${lines}). Change them, or save in UTF-8.`,
-      fileType: (ext) => `${ext} file`, // the file type name in the save dialog (Save as, NE-8)
-      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // NE-30
-      editorLabel: "Code editor", // the aria-label of the editor's textarea (INV-85)
-      // INV-92: JSON fold and unfold (toasts)
-      foldJsonOnly: "Folding works on JSON files.",
-      foldInvalid: "This JSON can't be read, so it wasn't folded.",
-      nothingToFold: "Nothing more to fold.",
-      nothingToUnfold: "Nothing more to unfold.",
-    },
-    // The command palette of the code view (INV-92, NE-13): [Commands] / p.
-    // key is the fold modifier shown: Ctrl, or Option on Apple platforms.
-    codeCommands: {
-      title: "Commands",
-      modifier: { apple: "Option", other: "Ctrl" },
-      fold: (key) => `Fold one level (${key}+Left)`,
-      unfold: (key) => `Unfold one level (${key}+Right)`,
-    },
-    copy: {
-      failed: "Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).",
-      blocked: "Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).",
-    },
-    prompt: { // the AI prompt dialog (long press on [?])
-      copied: "Copied!",
-      body: PROMPT_BODY, // const PROMPT_BODY above CONFIG in config.ts: the MCBSMD output rules
-    },
-    edit: {
-      unsavedConfirm: "You have unsaved changes. Discard them?",
-      // INV-111: the save conflict modal (the buttons are in index.html)
-      saveConflict: {
-        changedTitle: "This file changed after you opened it",
-        changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
-        unreadableTitle: "GRSMD can't check this file",
-        unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.",
-        baselineTime: (time) => `File time when GRSMD read or saved it: ${time}`,
-        diskTime: (time) => `File time now: ${time}`,
-        unknownTime: "unknown",
-      },
-      // INV-112: the file changed while the tab was away
-      diskChanged: "This file changed on disk.",
-      diskChangedReload: "Reload",
-      saved: (name) => `Saved: ${name}`,
-      downloadStarted: (name) => `Downloading: ${name}. It's still not saved.`,
-      savingInProgress: "Still saving. Try again in a moment.",
-      reloadFailed: "Couldn't reload the file.",
-      reloadCanceled: "Reload stopped: the document changed.",
-      saveFailed: "Couldn't save. Your changes are kept.",
-      saveDenied: "Save not allowed. Your changes are kept.",
-      saveNotFound: "Couldn't find the file. Use Save as.",
-      saveActivationLost: "Save couldn't start. Press Save again.",
-      saveAborted: "Not saved.", // INV-108: the save dialog ended with AbortError
-      saveAbortedDownload: "Download", // INV-108: the toast's button
-      editorRenderedFirst: "Updated from the top box. Try again.", // INV-45: the pressed action did not run
-      blockSplitFailed: "You'll edit this document as one block.",
-      drawFailed: "Couldn't show the change. Save the file.", // INV-121: the change is in the document, but not on screen
-      emptyEditorConfirm:
-        "The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.",
-      plantumlPending: "PlantUML diagram (not sent)",
-      plantumlRenderButton: "Render",
-      hiddenLinkDefinition: "Hidden link address",
-      hiddenHtml: "Hidden HTML",
-      tableTab: "Markdown", // the tab of a table block (7.1)
-      saveFileType: "Markdown", // the file type name in the save dialog (Save as)
-      tableSourceTab: "Edit the table as Markdown",
-      tableNotCellEditable: "Can't edit by cell. Opened as Markdown.",
-      tableEditEnded: "No longer a table. Table editing ended.",
-      noUrlInClipboard: "Couldn't find a copied link.", // INV-69 (also when reading was refused)
-      linkTargetChanged: "The text changed, so no link was added.", // INV-69
-      linkNotPastable: "You can't paste a link here.", // INV-69 (owner ruling F-R2)
-      formatNotApplicable: "You can't use this format here.", // INV-71 huge blocks (owner ruling Q-f)
-      linkNotRemovable: "There's no link to remove here.", // INV-71 huge blocks (as Q-f)
-      insertNotPossible: "Can't insert here. Try outside this block.", // an insert the block cannot take
-      mathNotInsertable: "You can't insert math here.", // inline math that would not read as math there (INV-52)
-      gapInsert: "Insert a block here", // the line and "+" between blocks (INV-73)
-      statusUnsaved: (name) => `${name} * unsaved`,
-      statusSaved: (name) => `${name} - saved`,
-    },
-    // The tooltip of the top bar's [Save] (INV-105, owner rulings PL-19 to
-    // PL-21). mod as in palette. With a path: the launcher opened the file
-    // and [Save] puts its full path on the clipboard. Download: the browser
-    // cannot write a chosen file (Firefox), so a save downloads it and asks
-    // where only when the browser is set to ask.
-    saveButton: {
-      title: (mod) => `Save (${mod}+S)`,
-      titleWithPath: (mod) =>
-        `Save (${mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with ${mod}+V.`,
-      titleWithPathDownload: (mod) =>
-        `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
-    },
-    link: { // a relative link of the document was pressed (INV-124 (2))
-      notOpened: (name) => (name ? `GRSMD can't open ${name} from a link. Open ${name} in GRSMD directly.` : "GRSMD can't open this link. Open the file in GRSMD directly."),
-    },
-    // The bar of a block range (INV-74, owner ruling U1): icons only, these
-    // are their tooltips and aria-labels. mod as in palette.
-    blockRange: {
-      bar: "Selected blocks",
-      delete: "Delete blocks (Delete)",
-      cut: (mod) => `Cut blocks (${mod}+X)`,
-      copy: (mod) => `Copy blocks (${mod}+C)`,
-      copyFailed: "Couldn't copy the blocks.", // the clipboard refused the write (toast)
-      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // ... so the cut deleted nothing (toast)
-    },
-    // Tooltips and aria-labels of the edit palette (5.15.3). mod is the
-    // primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
-    palette: {
-      modifier: { apple: "Cmd", other: "Ctrl" }, // the primary modifier key in the tooltips (INV-14)
-      root: "Edit palette",
-      grip: "Move palette (double-click or long press: minimize / restore)", // INV-68
-      bold: (mod) => `Bold (${mod}+B)`,
-      italic: (mod) => `Italic (${mod}+I)`,
-      format: "Text format", // the button and its popover
-      mermaid: "Insert Mermaid sample",
-      save: (mod) => `Save (${mod}+S)`,
-      saveAs: (mod, secondKey) => `Save as (${mod}+Shift+S${secondKey ? ` or ${secondKey}` : ""})`, // secondKey: CONFIG.secondSaveAsKey.label, null on Apple platforms (INV-58)
-      insertTable: "Insert table",
-      insertRow: "Insert row",
-      rowDelete: "Delete row",
-      insertColumn: "Insert column",
-      columnDelete: "Delete column",
-      tableOptions: "Align column", // the button and its popover (R6)
-      undo: (mod) => `Undo (${mod}+Z)`,
-      redo: (mod) => `Redo (${mod}+Shift+Z)`, // the code editor's palette only (NE-2)
-      find: (mod) => `Find (${mod}+F)`, // the code editor's palette only (NE-2)
-      mermaidMenu: "Mermaid samples",
-      flowchart: "Flowchart",
-      sequence: "Sequence diagram",
-      state: "State diagram",
-      class: "Class diagram",
-      colorRed: "Text color: Red",
-      colorBlue: "Text color: Blue",
-      colorGreen: "Text color: Green",
-      colorNone: "Remove text color",
-      linkPaste: "Paste copied link", // R5
-      linkRemove: "Remove link",
-      alignLeft: "Align left",
-      alignCenter: "Align center",
-      alignRight: "Align right",
-      alignNone: "Remove alignment", // R6
-      inlineMath: "Insert inline math: Euler's number (Napier's constant)", // owner ruling 2026-10-25
-      mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger",
-    },
-  },
+  // Every text the user sees from JS (R15)
+  messages: UI_TEXTS.messages, // 5.2.1
 };
 ```
 
 CONFIGはすべてのマジックナンバーとユーザー向けメッセージを集約する。変更はこのオブジェクトに局所化され、影響範囲を最小化する。
 
-JS が画面に出す文言 (トースト・確認・alert・図とプレビューの中の文字・tooltip・aria-label・初期画面の案内・`#fileInfo`・AI 用プロンプトの本文) は、すべて `config.ts` (`CONFIG.messages` と `fileDrop.messages`・`codeView` の 2 つのトースト) に置き、クラスの中に英文を書かない (オーナーの裁定 R15、2026-10-23。AT-STA-15 が検査する)。`console.*` と例外のメッセージは開発者向けなので対象外。`src/index.html` と `src/help` に書いた文字 (上部のボタン、placeholder、ヘルプ、AI 用プロンプトの画面の説明) は HTML に置く。文言は短いふだんの英語とし、短縮形 (it's, can't, couldn't, don't) を ASCII の `'` で書く (R13)。トーストはファイル名を除いて 40 文字以内を目安とする (R11)。外部画像の同意の文 (`messages.externalImage.consent`) は固定の 1 文で、ホスト名の一覧を含めない (R14。ホスト名は代替表示に出す)。
+画面の文と名前は、5.2.1 の原本が持つ。`CONFIG` は、JS が出す文を、生成した `src/js/uiTexts.ts` の `UI_TEXTS` から受ける。ほかのコードは、文を `CONFIG` から読む (例: `CONFIG.messages.edit.saveFailed`)。クラスの中に英文を書かない (オーナーの裁定 R15、2026-10-23。AT-STA-15 が検査する)。`console.*` と例外のメッセージは開発者向けなので対象外。文言は短いふだんの英語とし、短縮形 (it's, can't, couldn't, don't) を ASCII の `'` で書く (R13)。トーストはファイル名を除いて 40 文字以内を目安とする (R11)。外部画像の同意の文 (`messages.externalImage.consent`) は固定の 1 文で、ホスト名の一覧を含めない (R14。ホスト名は代替表示に出す)。
 
 `MarkdownTextOps` は CONFIG を直接読まない。雛形や `tableLineBreak` は呼び出し側が引数で渡す (R7 外部読取の引き上げ。`MarkdownTextOps` を `pure` に保つ)。
 
@@ -6659,7 +6419,295 @@ JS が画面に出す文言 (トースト・確認・alert・図とプレビュ�
 - `blockRangeBarGapPx` は 6 px、`blockRangeBarMarginPx` は 8 px とする（仮: OPI-10）。
 - `editorSyncMaxChars` は 100,000 字とする（仮: OPI-11）。
 
-**(コードの編集。2026-10-29 追記)** `CONFIG.codeEdit` の数値は SC-27 の値 (`highlightMaxChars` は 48 KB。NE-3 のとおり測って決めた。5.19.12)。Undo の回数は `CONFIG.edit.undoMaxSteps` (30) を共用する。`keyHints.code` に `[I] Index;`・`[P] Commands;`・`[E] Edit;` と折りたたみのキーを足した (Mac (INV-14 の判定式) では `keyHints.codeApple` を出し、折りたたみのキーを Option と書く。`showKeyHint` が選ぶ。レビュー 1 回目の L12)。開くダイアログと保存の問いの固定の文 (見出し・ボタンの名前) は `src/index.html` に置き (R15)、ファイルによって変わる部分 (文字コードの名前・見本・数・問い) だけを `messages.codeEdit` から入れる。
+**(コードの編集。2026-10-29 追記)** `CONFIG.codeEdit` の数値は SC-27 の値 (`highlightMaxChars` は 48 KB。NE-3 のとおり測って決めた。5.19.12)。Undo の回数は `CONFIG.edit.undoMaxSteps` (30) を共用する。`keyHints.code` に `[I] Index;`・`[P] Commands;`・`[E] Edit;` と折りたたみのキーを足した (Mac (INV-14 の判定式) では `keyHints.codeApple` を出し、折りたたみのキーを Option と書く。`showKeyHint` が選ぶ。レビュー 1 回目の L12)。開くダイアログと保存の問いの固定の文 (見出し・ボタンの名前) は `src/index.html` の印 (5.2.1) が引き、ファイルによって変わる部分 (文字コードの名前・見本・数・問い) だけを `messages.codeEdit` から入れる。
+
+#### 5.2.1 画面の文と名前の原本 (CON-18。2026-12-23 追記)
+
+画面の部品の名とメッセージの原本は、`spec/data/ui-texts.json` の `texts[]` である。1 行が 1 つの文を持つ。用語の原本は `spec/data/glossary.json` である。
+
+| キー | 中身 |
+| --- | --- |
+| `id` | 文言 ID (`TXT-n`)。名前を変えても変えない。消した行の番号は使い回さない |
+| `text`・`variants`・`term`・`file` | どれか 1 つを持つ。`text` は英語の文、`variants` は値で分かれる文の組、`term` は用語集の語をそのまま出す行の用語の ID (`TRM-n`)、`file` は長い文 (AI 用プロンプト) のファイル |
+| `parameters` | 文に差し込む値の名と、TypeScript の型。文は値を `{名}` で書く |
+| `codeKey` | `CONFIG` の中の場所。HTML だけが出す文と、ほかの文とヘルプだけが引く名は、`codeKey` を持たない |
+| `roles`・`shownIn` | 出方と、出る所。語の一覧は、同じファイルの `roles[]` と `places[]` が持つ |
+| `specs` | 文を定める要求か節 |
+| `brokenFrom` | 2 行に割った札が、割る前の名を指す ID |
+| `relatedTerm` | 文が指す物を定める用語の ID |
+| `renames[]`・`provisional`・`note` | 前の字と根拠、仮マーク、訳 (わけ) |
+
+**名前を引く印:** 名前を引く所は、印 `{{TXT-16 Edit}}` を書く。ID が正で、ID の後ろの字は読む人のための写しである。印を使う所は、次の 4 つである。
+
+- 原本のほかの文 (例: `Press {{TXT-16 Edit}} to replace words.`)
+- 用語集の定義
+- `src/index.html` の字と、`title`・`aria-label`・`placeholder` の値
+- `src/help` の 2 つのファイルの、画面の部品の名
+
+ビルドは、`src/index.html` とヘルプの印を、ほかの処理より先に字へ替える (`tools/helpFiles.mjs` の `help-files`)。配布ファイルは ID を持たない。仕様・試験仕様・README は人が Markdown のまま読むので、印を置かずに名前をじかに書く。文の中の用語 (例: 「編集モード」) も、文法で形が変わるので、じかに書く。
+
+**道具:** `node tools/uiTexts.mjs` が、次の 3 つを原本から作る。`--check` は、原本の形、作った物の食い違い、文書に残った前の名を調べる。
+
+1. `src/js/uiTexts.ts` (`UI_TEXTS`。`config.ts` だけが読む)
+2. 下の表
+3. 印の中の写し
+
+**1 つの名前を変える手順:**
+
+1. 変える人は、原本の 1 行の字を変え、前の字を `renames[]` に書く。
+2. 変える人は、`node tools/uiTexts.mjs --spread` を実行する。道具は、画面・ヘルプ・下の表に新しい字を出し、仕様・試験仕様・README の本文で囲んだ前の字 (`[ ]`・`" "`・バッククォート・「 」) を新しい字に替える。改訂の履歴の行は替えない。
+3. 変える人は、`node tools/uiTexts.mjs --check` と試験を実行し、囲まずに書いた所と試験の期待の字を直す。
+
+用語集の語の改名は、`tools/rename.mjs` が受け持つ。
+
+**原本に入れない物:** 文書へ挿す雛形 (表・Mermaid・数式)、ヘルプの本文、検索エンジン向けの説明の文 (製品の名だけを印で引く)、起動役の文 (起動役の仕様が持つ)。
+
+<!-- ui-texts:begin (generated by tools/uiTexts.mjs from spec/data/ui-texts.json; do not edit by hand) -->
+生成した表。手で直さない (spec/data/ui-texts.json から tools/uiTexts.mjs が作る)
+
+| 文言 ID | 画面の英語 | 出方 | 出る所 | `CONFIG` の名 | 要求 |
+| --- | --- | --- | --- | --- | --- |
+| TXT-1 | `GR Simple Markdown` | 部品の名（札・見出し） | 上部バー・ヘルプの窓・検索エンジンとリンクの見出し | — | 5.1・FS-10 |
+| TXT-2 | `GR Simple Markdown (GRSMD) \| Free Markdown Viewer & Editor - Mermaid, PlantUML & Math` | 部品の名（札・見出し） | ブラウザのタブ・検索エンジンとリンクの見出し | — | INV-50 |
+| TXT-3 | `© 2026 GoodRelax. Apache-2.0.` | 部品の名（札・見出し） | 上部バー・AI 用プロンプトの窓 | — | 5.1・FS-11 |
+| TXT-4 | `Paste Markdown...` | 空の欄の案内 | 上部バー | — | 5.1・INV-08 |
+| TXT-5 | `Index` | 部品の名（札・見出し）・読み上げの名 | 上部バー・キーの案内・目次 | — | SC-25・INV-77 |
+| TXT-6 | `Find` | 部品の名（札・見出し）・読み上げの名・空の欄の案内 | 上部バー・キーの案内・検索の箱・編集パレット | — | SC-26・INV-80 |
+| TXT-7 | `Spelling` | 部品の名（札・見出し）・読み上げの名 | 上部バー・スペルの窓 | — | SC-30・INV-113 |
+| TXT-8 | `Spell-\ning` | 部品の名（札・見出し） | 上部バー | — | INV-113 |
+| TXT-9 | `Commands` | 部品の名（札・見出し）・読み上げの名 | 上部バー・キーの案内・コマンドパレット | `messages.codeCommands.title` | INV-92 |
+| TXT-10 | `Light` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | SC-08 |
+| TXT-11 | `Dark` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | SC-08 |
+| TXT-12 | `Reload` | 部品の名（札・見出し） | キーの案内・トースト | `messages.edit.diskChangedReload` | SC-07・INV-112 |
+| TXT-13 | `Re-\nload` | 部品の名（札・見出し） | 上部バー | — | SC-07 |
+| TXT-14 | `New Tab` | 部品の名（札・見出し） | キーの案内 | — | FS-08 |
+| TXT-15 | `New\nTab` | 部品の名（札・見出し） | 上部バー | — | FS-08 |
+| TXT-16 | `Edit` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | INV-31・INV-85 |
+| TXT-17 | `Save` | 部品の名（札・見出し） | 上部バー・編集パレット | — | SC-24・INV-105 |
+| TXT-18 | `Save as` | ツールチップ・読み上げの名 | 編集パレット | — | SC-24・INV-58 |
+| TXT-19 | `Clear` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | FS-07 |
+| TXT-20 | `?` | 部品の名（札・見出し） | 上部バー | — | FS-10 |
+| TXT-21 | `Help` | ツールチップ | 上部バー | — | FS-10 |
+| TXT-22 | `Aa` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-23 | `Match case` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-24 | `.*` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-25 | `Regular expression` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-26 | `↑` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-27 | `Previous` | 読み上げの名 | 検索の箱 | — | INV-80 |
+| TXT-28 | `Previous (Up)` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-29 | `↓` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-30 | `Next` | 読み上げの名 | 検索の箱 | — | INV-80 |
+| TXT-31 | `Next (Down)` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-32 | `×` | 部品の名（札・見出し） | 検索の箱・スペルの窓・ヘルプの窓・詳しい使い方の窓・AI 用プロンプトの窓 | — | INV-80・INV-113・FS-10 |
+| TXT-33 | `Close` | 読み上げの名 | 検索の箱・スペルの窓・ヘルプの窓・詳しい使い方の窓・AI 用プロンプトの窓 | — | INV-80・INV-113・FS-10 |
+| TXT-34 | `Close (Esc)` | ツールチップ | 検索の箱・スペルの窓 | — | INV-80・INV-113 |
+| TXT-35 | `Replace` | 部品の名（札・見出し）・読み上げの名 | 検索の箱 | — | INV-80 |
+| TXT-36 | `Replace (edit mode)` | 空の欄の案内 | 検索の箱 | — | INV-80 |
+| TXT-37 | `All` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-38 | `Language` | 読み上げの名 | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-39 | `English` | 部品の名（札・見出し） | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-40 | `Japanese` | 部品の名（札・見出し） | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-41 | `More Details` | 部品の名（札・見出し） | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-42 | `Prompt for AI Markdown Generation` | 部品の名（札・見出し） | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-43 | `The prompt below improves the quality of the AI's Markdown output by reducing errors.` | メッセージ | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-44 | `Copy this prompt and instruct your AI to output in MCBSMD format.` | メッセージ | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-45 | `Copy to Clipboard` | 部品の名（札・見出し） | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-46 | `Open file` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-47 | `This file isn't valid UTF-8. Check its encoding.` | メッセージ | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-48 | `Encoding` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-49 | `First lines` | 読み上げの名 | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-50 | `Line endings:` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-51 | `This file mixes line endings. Saving writes them the way you choose here.` | メッセージ | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-52 | `Unify to CRLF` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-53 | `Unify to LF` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-54 | `Keep as is` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-55 | `Open` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-56 | `Cancel` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・保存の衝突の窓 | — | INV-89・INV-90・INV-111 |
+| TXT-57 | `Save encoding` | 部品の名（札・見出し） | 保存の文字コードを聞く窓 | — | INV-90 |
+| TXT-58 | `Overwrite` | 部品の名（札・見出し） | 保存の衝突の窓 | — | INV-111 |
+| TXT-59 | `This file is too big. The limit is 5 MB.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.tooLarge` | INV-11 |
+| TXT-60 | `Couldn't read this file.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.readError` | INV-11 |
+| TXT-61 | `GRSMD can only open text files.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.binaryFile` | INV-18 |
+| TXT-62 | `GRSMD can't open this type of file. It opens only known text file types.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.notAllowed` | INV-18 |
+| TXT-63 | `Reload works only in Chrome and Edge.` | メッセージ | トースト | `codeView.reloadUnavailableMsg` | SC-07 |
+| TXT-64 | `No file to reload. Drop a file first.` | メッセージ | トースト | `codeView.reloadNoFileMsg` | FS-04 |
+| TXT-65 | `Colors are off: coloring this file takes too long.` | メッセージ | トースト | `codeView.colorTooSlowMsg` | INV-127 |
+| TXT-66 | `Colors are off: this browser can't color large files.` | メッセージ | トースト | `codeView.colorUnavailableMsg` | INV-127 |
+| TXT-67 | `Colors are off while editing: coloring this file takes too long.` | メッセージ | トースト | `codeView.editingColorsOffMsg` | INV-127 |
+| TXT-68 | `untitled.md` | ファイル名 | 上部バーのファイルの行・ブラウザの保存の窓 | `edit.defaultFileName` | SC-24 |
+| TXT-69 | `* ` | 印 | ブラウザのタブ | `edit.titleUnsavedPrefix` | INV-50 |
+| TXT-70 | `[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;` | メッセージ | キーの案内 | `keyHints.markdown` | 5.11 |
+| TXT-71 | `[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);` | メッセージ | キーの案内 | `keyHints.code` | 5.11・INV-92 |
+| TXT-72 | `[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);` | メッセージ | キーの案内 | `keyHints.codeApple` | 5.11・INV-92 |
+| TXT-73 | `Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?` | メッセージ | ブラウザの確認の窓 | `messages.plantuml.consent` | CON-04・INV-02 |
+| TXT-74 | `PlantUML diagram (not sent)` | メッセージ | プレビュー | `messages.plantuml.canceled` | INV-02 |
+| TXT-75 | `Couldn't prepare this PlantUML diagram.` | メッセージ | プレビュー | `messages.plantuml.encodingFailed` | FS-02 |
+| TXT-76 | `The PlantUML server didn't answer in {seconds} seconds.` | メッセージ | プレビュー | `messages.plantuml.timeout` | FS-02 |
+| TXT-77 | `Couldn't get the diagram from the PlantUML server.` | メッセージ | プレビュー | `messages.plantuml.serverError` | FS-02 |
+| TXT-78 | `PlantUML Diagram` | 画像の代わりの字 | プレビュー | `messages.plantuml.diagramAlt` | FS-02 |
+| TXT-79 | `count` が 1: `Hidden characters in 1 place. If it is in the text, it is marked in the view.`<br>ほか: `Hidden characters in {count} places. Those in the text are marked in the view.` | メッセージ | トースト | `messages.hiddenChars.found` | INV-101 |
+| TXT-80 | `Is it OK to get images from other sites?` | メッセージ | ブラウザの確認の窓 | `messages.externalImage.consent` | CON-12・INV-19 |
+| TXT-81 | `alt` がある: `Image from another site: {alt} ({hosts}) - click to show`<br>ほか: `Image from another site ({hosts}) - click to show` | 部品の名（札・見出し） | プレビュー | `messages.externalImage.placeholder` | INV-19 |
+| TXT-82 | `Click to show images from other sites (asks you first)` | ツールチップ | プレビュー | `messages.externalImage.placeholderTitle` | INV-19 |
+| TXT-83 | `Ctrl+wheel: zoom \| Double-click: reset \| Drag: move` | ツールチップ | プレビュー | `messages.diagram.tooltip` | FS-09 |
+| TXT-84 | `Copy SVG` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copySvg` | FS-09 |
+| TXT-85 | `Copy PNG` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copyPng` | FS-09 |
+| TXT-86 | `Copied!` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copied` | FS-09 |
+| TXT-87 | `Failed` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copyFailed` | FS-09 |
+| TXT-88 | `Loading diagram...` | メッセージ | プレビュー | `messages.diagram.loading` | INV-81・INV-132 |
+| TXT-89 | `The diagram library could not be loaded.` | メッセージ | プレビュー | `messages.diagram.loadFailed` | INV-81 |
+| TXT-90 | `This diagram could not be drawn.` | メッセージ | プレビュー | `messages.diagram.drawFailed` | 5.28 |
+| TXT-91 | `This document has no headings.` | メッセージ | 目次 | `messages.index.empty` | INV-77 |
+| TXT-92 | `Nothing to list in this file.` | メッセージ | 目次 | `messages.index.emptyCode` | INV-91 |
+| TXT-93 | `current` が 1 以上: `{current} / {total}`<br>ほか: `{total}` | メッセージ | 検索の箱 | `messages.find.count` | INV-80 |
+| TXT-94 | `No results` | メッセージ | 検索の箱 | `messages.find.none` | INV-80 |
+| TXT-95 | `Invalid pattern` | メッセージ | 検索の箱 | `messages.find.invalid` | INV-80 |
+| TXT-96 | `Down: search again` | メッセージ | 検索の箱 | `messages.find.stale` | INV-80 |
+| TXT-97 | `Stopped: too slow` | メッセージ | 検索の箱 | `messages.find.tooSlow` | INV-128 |
+| TXT-98 | `Regex not available` | メッセージ | 検索の箱 | `messages.find.unavailable` | INV-128 |
+| TXT-99 | `The pattern is too slow. Nothing was replaced.` | メッセージ | トースト | `messages.find.replaceStopped` | INV-128 |
+| TXT-100 | `Replaced {count}.` | メッセージ | トースト | `messages.find.replaced` | INV-80 |
+| TXT-101 | `Loading dictionary...` | メッセージ | スペルの窓 | `messages.spell.loading` | INV-113 |
+| TXT-102 | `The dictionary could not be loaded.` | メッセージ | スペルの窓 | `messages.spell.failed` | INV-113 |
+| TXT-103 | `No spelling problems found.` | メッセージ | スペルの窓 | `messages.spell.none` | INV-113 |
+| TXT-104 | `Showing the first {shown} words.` | メッセージ | スペルの窓 | `messages.spell.more` | INV-113 |
+| TXT-105 | `No suggestions` | メッセージ | スペルの窓 | `messages.spell.noSuggestions` | INV-113 |
+| TXT-106 | `Press Edit to replace words.` | メッセージ | スペルの窓 | `messages.spell.editOnly` | INV-113 |
+| TXT-107 | `Ignore` | 部品の名（札・見出し） | スペルの窓 | `messages.spell.ignore` | INV-113 |
+| TXT-108 | `({times})` | メッセージ | スペルの窓 | `messages.spell.count` | INV-113 |
+| TXT-109 | `Couldn't read this Markdown: {message}` | メッセージ | プレビュー | `messages.markdown.parseError` | FS-01 |
+| TXT-110 | `Get started:\n\n  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n  2. Drop a .md file          ->  Markdown Preview                     \n  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ` | メッセージ | プレビュー | `messages.startScreen` | FS-16・5.10 |
+| TXT-111 | `{count} lines` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lines` | SC-06 |
+| TXT-112 | `{kb} KB` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.size` | SC-06 |
+| TXT-113 | `Updated: {when}` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.updated` | SC-06 |
+| TXT-114 | `bom` が真: `{name} BOM`<br>ほか: `{name}` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.encoding` | INV-89 |
+| TXT-115 | `CRLF` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.\r\n` | INV-89 |
+| TXT-116 | `LF` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.\n` | INV-89 |
+| TXT-117 | `CR` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.\r` | INV-89 |
+| TXT-118 | `Mixed (kept)` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.keep` | INV-89 |
+| TXT-119 | `UTF-8` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.utf-8` | INV-89・INV-90 |
+| TXT-120 | `Shift_JIS` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.shift_jis` | INV-89・INV-90 |
+| TXT-121 | `EUC-JP` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.euc-jp` | INV-89・INV-90 |
+| TXT-122 | `UTF-16LE` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.utf-16le` | INV-89・INV-90 |
+| TXT-123 | `UTF-16BE` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.utf-16be` | INV-89・INV-90 |
+| TXT-124 | `has` が真: `BOM: yes`<br>ほか: `BOM: no` | メッセージ | ファイルの読み方を聞く窓 | `messages.codeEdit.bom` | INV-89 |
+| TXT-125 | `CRLF {counts.crlf}, LF {counts.lf}, CR {counts.cr}` | メッセージ | ファイルの読み方を聞く窓 | `messages.codeEdit.lineEndingCounts` | INV-89 |
+| TXT-126 | `This file is in {name}. Save it in {name} or in UTF-8?` | メッセージ | 保存の文字コードを聞く窓 | `messages.codeEdit.saveQuestion` | INV-90 |
+| TXT-127 | `{name} (original)` | 部品の名（札・見出し） | 保存の文字コードを聞く窓 | `messages.codeEdit.saveOriginal` | INV-90 |
+| TXT-128 | `Not saved: {name} can't write lines {lines}. Change them.` | メッセージ | ブラウザの知らせの窓 | `messages.codeEdit.unencodable` | INV-90 |
+| TXT-129 | `{name} can't write some characters (lines {lines}). Save in UTF-8?` | メッセージ | ブラウザの確認の窓 | `messages.codeEdit.unencodableAsk` | INV-90 |
+| TXT-130 | `Save in UTF-8` | 部品の名（札・見出し） | 保存の文字コードを聞く窓 | `messages.codeEdit.saveInUtf8` | INV-90 |
+| TXT-131 | `This file is 200 KB or larger. Showing and editing it may take time.` | メッセージ | トースト | `messages.codeEdit.slowEdit` | INV-85 |
+| TXT-132 | `Colors are off while editing text over {kb} KB.` | メッセージ | トースト | `messages.codeEdit.colorsOff` | INV-86 |
+| TXT-133 | `Colors are off while editing text with a very long line.` | メッセージ | トースト | `messages.codeEdit.colorsOffLongLine` | INV-130 |
+| TXT-134 | `{ext} file` | 部品の名（札・見出し） | ブラウザの保存の窓 | `messages.codeEdit.fileType` | INV-90 |
+| TXT-135 | `Saved in UTF-8: .md files are always UTF-8.` | メッセージ | トースト | `messages.codeEdit.savedMarkdownUtf8` | INV-90 |
+| TXT-136 | `Code editor` | 読み上げの名 | コードの編集欄 | `messages.codeEdit.editorLabel` | INV-85 |
+| TXT-137 | `Folding works on JSON files.` | メッセージ | トースト | `messages.codeEdit.foldJsonOnly` | INV-92 |
+| TXT-138 | `This JSON can't be read, so it wasn't folded.` | メッセージ | トースト | `messages.codeEdit.foldInvalid` | INV-92 |
+| TXT-139 | `Nothing more to fold.` | メッセージ | トースト | `messages.codeEdit.nothingToFold` | INV-92 |
+| TXT-140 | `Nothing more to unfold.` | メッセージ | トースト | `messages.codeEdit.nothingToUnfold` | INV-92 |
+| TXT-141 | `Option` | キーの名 | コマンドパレット | `messages.codeCommands.modifier.apple` | INV-92 |
+| TXT-142 | `Ctrl` | キーの名 | コマンドパレット | `messages.codeCommands.modifier.other` | INV-92 |
+| TXT-143 | `Fold one level ({key}+Left)` | 部品の名（札・見出し） | コマンドパレット | `messages.codeCommands.fold` | INV-92 |
+| TXT-144 | `Unfold one level ({key}+Right)` | 部品の名（札・見出し） | コマンドパレット | `messages.codeCommands.unfold` | INV-92 |
+| TXT-145 | `Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).` | メッセージ | ブラウザの知らせの窓 | `messages.copy.failed` | FS-11 |
+| TXT-146 | `Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).` | メッセージ | ブラウザの知らせの窓 | `messages.copy.blocked` | FS-11 |
+| TXT-147 | `Copied!` | 部品の名（札・見出し） | AI 用プロンプトの窓 | `messages.prompt.copied` | FS-11 |
+| TXT-148 | `src/help/ai-prompt-en.md` の全文 | 写す文 | AI 用プロンプトの窓 | `messages.prompt.body` | FS-11 |
+| TXT-149 | `You have unsaved changes. Discard them?` | メッセージ | ブラウザの確認の窓 | `messages.edit.unsavedConfirm` | FS-20 |
+| TXT-150 | `This file changed after you opened it` | 部品の名（札・見出し） | 保存の衝突の窓 | `messages.edit.saveConflict.changedTitle` | INV-111 |
+| TXT-151 | `Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.changedBody` | INV-111 |
+| TXT-152 | `GRSMD can't check this file` | 部品の名（札・見出し） | 保存の衝突の窓 | `messages.edit.saveConflict.unreadableTitle` | INV-111 |
+| TXT-153 | `GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.unreadableBody` | INV-111 |
+| TXT-154 | `File time when GRSMD read or saved it: {time}` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.baselineTime` | INV-111 |
+| TXT-155 | `File time now: {time}` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.diskTime` | INV-111 |
+| TXT-156 | `unknown` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.unknownTime` | INV-111 |
+| TXT-157 | `This file changed on disk.` | メッセージ | トースト | `messages.edit.diskChanged` | INV-112 |
+| TXT-158 | `Saved: {name}` | メッセージ | トースト | `messages.edit.saved` | SC-24 |
+| TXT-159 | `Downloading: {name}. It's still not saved.` | メッセージ | トースト | `messages.edit.downloadStarted` | SC-24 |
+| TXT-160 | `Still saving. Try again in a moment.` | メッセージ | トースト | `messages.edit.savingInProgress` | INV-54 |
+| TXT-161 | `Couldn't reload the file.` | メッセージ | トースト | `messages.edit.reloadFailed` | FS-04 |
+| TXT-162 | `Reload stopped: the document changed.` | メッセージ | トースト | `messages.edit.reloadCanceled` | FS-04 |
+| TXT-163 | `Couldn't save. Your changes are kept.` | メッセージ | トースト | `messages.edit.saveFailed` | FS-19 |
+| TXT-164 | `Save not allowed. Your changes are kept.` | メッセージ | トースト | `messages.edit.saveDenied` | FS-19 |
+| TXT-165 | `Couldn't find the file. Use Save as.` | メッセージ | トースト | `messages.edit.saveNotFound` | FS-19 |
+| TXT-166 | `Save couldn't start. Press Save again.` | メッセージ | トースト | `messages.edit.saveActivationLost` | FS-19 |
+| TXT-167 | `Not saved.` | メッセージ | トースト | `messages.edit.saveAborted` | INV-108 |
+| TXT-168 | `Download` | 部品の名（札・見出し） | トースト | `messages.edit.saveAbortedDownload` | INV-108 |
+| TXT-169 | `Updated from the top box. Try again.` | メッセージ | トースト | `messages.edit.editorRenderedFirst` | INV-45 |
+| TXT-170 | `You'll edit this document as one block.` | メッセージ | トースト | `messages.edit.blockSplitFailed` | 5.14.2 |
+| TXT-171 | `Couldn't show the change. Save the file.` | メッセージ | トースト | `messages.edit.drawFailed` | INV-121 |
+| TXT-172 | `The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.` | メッセージ | ブラウザの確認の窓 | `messages.edit.emptyEditorConfirm` | INV-45 |
+| TXT-173 | `PlantUML diagram (not sent)` | メッセージ | プレビュー | `messages.edit.plantumlPending` | INV-03 |
+| TXT-174 | `Render` | 部品の名（札・見出し） | プレビュー | `messages.edit.plantumlRenderButton` | INV-03 |
+| TXT-175 | `Hidden link address` | 部品の名（札・見出し） | プレビュー | `messages.edit.hiddenLinkDefinition` | INV-41 |
+| TXT-176 | `Hidden HTML` | 部品の名（札・見出し） | プレビュー | `messages.edit.hiddenHtml` | INV-41 |
+| TXT-177 | `Markdown` | 部品の名（札・見出し） | プレビュー | `messages.edit.tableTab` | INV-62 |
+| TXT-178 | `Markdown` | 部品の名（札・見出し） | ブラウザの保存の窓 | `messages.edit.saveFileType` | SC-24 |
+| TXT-179 | `Edit the table as Markdown` | ツールチップ | プレビュー | `messages.edit.tableSourceTab` | INV-62 |
+| TXT-180 | `Can't edit by cell. Opened as Markdown.` | メッセージ | トースト | `messages.edit.tableNotCellEditable` | INV-62 |
+| TXT-181 | `No longer a table. Table editing ended.` | メッセージ | トースト | `messages.edit.tableEditEnded` | INV-62 |
+| TXT-182 | `Couldn't find a copied link.` | メッセージ | トースト | `messages.edit.noUrlInClipboard` | INV-69 |
+| TXT-183 | `The text changed, so no link was added.` | メッセージ | トースト | `messages.edit.linkTargetChanged` | INV-69 |
+| TXT-184 | `You can't paste a link here.` | メッセージ | トースト | `messages.edit.linkNotPastable` | INV-69 |
+| TXT-185 | `You can't use this format here.` | メッセージ | トースト | `messages.edit.formatNotApplicable` | INV-71 |
+| TXT-186 | `There's no link to remove here.` | メッセージ | トースト | `messages.edit.linkNotRemovable` | INV-71 |
+| TXT-187 | `Can't insert here. Try outside this block.` | メッセージ | トースト | `messages.edit.insertNotPossible` | INV-52 |
+| TXT-188 | `You can't insert math here.` | メッセージ | トースト | `messages.edit.mathNotInsertable` | INV-52 |
+| TXT-189 | `Insert a block here` | ツールチップ | プレビュー | `messages.edit.gapInsert` | INV-73 |
+| TXT-190 | `{name} * unsaved` | メッセージ | 編集パレット | `messages.edit.statusUnsaved` | 5.15.1 |
+| TXT-191 | `{name} - saved` | メッセージ | 編集パレット | `messages.edit.statusSaved` | 5.15.1 |
+| TXT-192 | `Save ({mod}+S)` | ツールチップ | 上部バー | `messages.saveButton.title` | INV-105 |
+| TXT-193 | `Save ({mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with {mod}+V.` | ツールチップ | 上部バー | `messages.saveButton.titleWithPath` | INV-105 |
+| TXT-194 | `Save ({mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with {mod}+V.` | ツールチップ | 上部バー | `messages.saveButton.titleWithPathDownload` | INV-105 |
+| TXT-195 | `name` がある: `GRSMD can't open {name} from a link. Open {name} in GRSMD directly.`<br>ほか: `GRSMD can't open this link. Open the file in GRSMD directly.` | メッセージ | ブラウザの知らせの窓 | `messages.link.notOpened` | INV-124 |
+| TXT-196 | `Selected blocks` | 読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.bar` | INV-74 |
+| TXT-197 | `Delete blocks (Delete)` | ツールチップ・読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.delete` | INV-74 |
+| TXT-198 | `Cut blocks ({mod}+X)` | ツールチップ・読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.cut` | INV-74 |
+| TXT-199 | `Copy blocks ({mod}+C)` | ツールチップ・読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.copy` | INV-74 |
+| TXT-200 | `Couldn't copy the blocks.` | メッセージ | トースト | `messages.blockRange.copyFailed` | INV-74 |
+| TXT-201 | `Couldn't cut the blocks. Nothing was deleted.` | メッセージ | トースト | `messages.blockRange.cutFailed` | INV-74 |
+| TXT-202 | `Cmd` | キーの名 | 編集パレット・上部バー・ブロックの範囲の帯 | `messages.palette.modifier.apple` | INV-14 |
+| TXT-203 | `Ctrl` | キーの名 | 編集パレット・上部バー・ブロックの範囲の帯 | `messages.palette.modifier.other` | INV-14 |
+| TXT-204 | `Edit palette` | 読み上げの名 | 編集パレット | `messages.palette.root` | 5.15.3 |
+| TXT-205 | `Move palette (double-click or long press: minimize / restore)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.grip` | INV-68 |
+| TXT-206 | `Bold ({mod}+B)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.bold` | 5.15.3 |
+| TXT-207 | `Italic ({mod}+I)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.italic` | 5.15.3 |
+| TXT-208 | `Text format` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.format` | 5.15.3 |
+| TXT-209 | `Insert Mermaid sample` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.mermaid` | 5.15.3 |
+| TXT-210 | `Save ({mod}+S)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.save` | 5.15.3 |
+| TXT-211 | `secondKey` がある: `Save as ({mod}+Shift+S or {secondKey})`<br>ほか: `Save as ({mod}+Shift+S)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.saveAs` | INV-58 |
+| TXT-212 | `Insert table` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertTable` | 5.15.3 |
+| TXT-213 | `Insert row` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertRow` | 5.15.3 |
+| TXT-214 | `Delete row` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.rowDelete` | 5.15.3 |
+| TXT-215 | `Insert column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertColumn` | 5.15.3 |
+| TXT-216 | `Delete column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.columnDelete` | 5.15.3 |
+| TXT-217 | `Align column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.tableOptions` | 5.15.3 |
+| TXT-218 | `Undo ({mod}+Z)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.undo` | 5.15.3 |
+| TXT-219 | `Redo ({mod}+Shift+Z)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.redo` | 5.15.3 |
+| TXT-220 | `Find ({mod}+F)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.find` | 5.15.3 |
+| TXT-221 | `Mermaid samples` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.mermaidMenu` | 5.15.3 |
+| TXT-222 | `Flowchart` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.flowchart` | 5.15.3 |
+| TXT-223 | `Sequence diagram` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.sequence` | 5.15.3 |
+| TXT-224 | `State diagram` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.state` | 5.15.3 |
+| TXT-225 | `Class diagram` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.class` | 5.15.3 |
+| TXT-226 | `Text color: Red` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorRed` | 5.15.3 |
+| TXT-227 | `Text color: Blue` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorBlue` | 5.15.3 |
+| TXT-228 | `Text color: Green` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorGreen` | 5.15.3 |
+| TXT-229 | `Remove text color` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorNone` | 5.15.3 |
+| TXT-230 | `Paste copied link` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.linkPaste` | INV-69 |
+| TXT-231 | `Remove link` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.linkRemove` | INV-69 |
+| TXT-232 | `Align left` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignLeft` | 5.15.3 |
+| TXT-233 | `Align center` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignCenter` | 5.15.3 |
+| TXT-234 | `Align right` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignRight` | 5.15.3 |
+| TXT-235 | `Remove alignment` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignNone` | 5.15.3 |
+| TXT-236 | `Insert inline math` | ツールチップ・読み上げの名 | 編集パレット | — | 5.15.3 |
+| TXT-237 | `Insert inline math: Euler's number (Napier's constant)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.inlineMath` | 5.15.3 |
+| TXT-238 | `Insert math boxes` | ツールチップ・読み上げの名 | 編集パレット | — | 5.15.3 |
+| TXT-239 | `Insert math boxes: Maxwell, Einstein, Schroedinger` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.mathBox` | 5.15.3 |
+
+<!-- ui-texts:end -->
 
 ### 5.3 EXT_TO_HLJS マッピング
 
@@ -8387,7 +8435,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 
 オーナーの裁定 JGQA 問 N1 = b、問 N2、問 N3 = a。vitest の試験 `src/__tests__/commentKinds.test.ts` (AT-CMT) が、新しく書くコメントに R3 コメントの形を守らせる。新しい依存は足さない (G4)。
 
-- 対象: `src/`・`tools/`・`e2e/` の `.ts`・`.js`・`.mjs` (製品のコードと試験のコード。問 N2。型の宣言だけの `.d.ts` を除く)。生成物の `src/js/fileTypes.ts` を除く。
+- 対象: `src/`・`tools/`・`e2e/` の `.ts`・`.js`・`.mjs` (製品のコードと試験のコード。問 N2。型の宣言だけの `.d.ts` を除く)。生成物の `src/js/fileTypes.ts` と `src/js/uiTexts.ts` を除く。
 - 判定の中心: `src/__tests__/helpers/commentCheck.ts`。import を持たない純粋な関数の集まりで、コメント 1 本の文字列と、3 つの仕様 (この仕様・試験仕様・`grsmd_launcher_spec_en.md`) から集めた ID を受ける。ほかのチームが写せるように、構文解析器から切り離す (AST を ESTree の形で受け、各ノードの `start`・`end` の位置 (acorn の形) を読む。GRSMD は vite の `parseAst` の結果を渡す)。
 - 取り出し: AST の位置で、文字列・正規表現・テンプレートの字を空白に替え、残りから `//` と `/* */` を拾う。先頭の `#!` の行 (hashbang) は拾わない。自分の行だけを占める `//` が隣の行に続くとき、それらを 1 本のコメントとする。
 - 種類の無い行は、前の行の種類の続きとする。種類で始まる行は、新しいコメントを始める。種類は、コメントの最初の中身のある行 (JSDoc の `/**` の次の行、続けた `//` の 1 行目) に書く (上流の R3 コメント（種類）の 3 つ目の項目)。lint は、最初の中身のある行が種類で始まらないコメントを kind の違反にする。中身の無いコメント (`//`・`/**/`・`/** */`) は、どの項目でも違反にしない。
@@ -9058,7 +9106,7 @@ C の仲間の決まり:
 | `InvisibleCharOverlay` (変更) | UI 層 | 印の層に、外から渡す語の場所 (`spellMarks`) を `.spell-miss` で描く (INV-114 (2)) |
 | `BlockEditController` (変更) | UI 層 | 文を書く編集欄で、打つのが止まった時に語を調べ、層に渡す (INV-114 (1)) |
 | `LibraryLoader` (変更) | Infrastructure 層 | 辞書のデータの塊を受け、初めて要る時に 1 回だけ動かす (`runDictionary`。INV-115 (2))。11-g のステートマシンには入れない |
-| `UIController` / `main.ts` / `config.ts` / `index.html` / `style.css` (変更) | — | [Spelling] (`spellBtn`)、`spellPanel` の要素、Esc の順 (INV-113 (10))、`CONFIG.spell` と `CONFIG.messages.spell` (R15: 画面の文は `config.ts` だけ) |
+| `UIController` / `main.ts` / `config.ts` / `index.html` / `style.css` (変更) | — | [Spelling] (`spellBtn`)、`spellPanel` の要素、Esc の順 (INV-113 (10))、`CONFIG.spell` と `CONFIG.messages.spell` (R15: 画面の文は 5.2.1 の原本だけ) |
 | `vite.config.js` / `tools/fastStartup.mjs` / `src/js/libraryNames.ts` (変更) | ビルド | 辞書の module (仮想の module) を作り、辞書のデータの塊を置き (5.22.4)、元の JSON の id を `onDemand.lazyModules` に入れる |
 | `tools/third-party-extras.mjs` (変更) | ビルド | `PACKAGE_OVERRIDES` に `wordlist-english` (5.22.5) |
 
@@ -9456,7 +9504,8 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 
 | 原本 | 置き場 | 中身 | 表を置く節 | 道具と試験 |
 | --- | --- | --- | --- | --- |
-| 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
+| 用語集 | `spec/data/glossary.json` | `terms[]` (62 語。用語の ID `id` (`TRM-n`)・`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字。定義は画面の部品の名を印 (5.2.1) で引く) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
+| 画面の文と名前 | `spec/data/ui-texts.json` | `texts[]` (文言 ID `TXT-n` を持つ行)、`roles[]`、`places[]` | 5.2.1 | `tools/uiTexts.mjs`、AT-UIT |
 | ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
 | 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-m の 12。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-m (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
@@ -9466,12 +9515,10 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 
 ### B.1 改名の履歴 (2026-12-22 追記)
 
-用語集の行を持つ語の改名は、原本の `renames[]` に置く。用語集の行を持たない名前の改名は、次の表に置く。古い名前は、別の物に使い回さない。
+用語集か画面の文 (5.2.1) の行を持つ名前の改名は、原本の `renames[]` に置く。行を持たない名前の改名は、次の表に置く。古い名前は、別の物に使い回さない。
 
 | 古い名前 | 今の名前 | 日付 | 理由と記録 |
 | --- | --- | --- | --- |
-| [Render Light] / [Render Dark] (ボタン) | [Light] / [Dark] | 2026-11-01 | オーナーの言葉「ボタン名。 Render Light Render Dark は Light Darkだけにする。」 |
-| [Search] (ボタン) | [Find] | 2026-10-31 | 画面に出る Search の名を Find に改めた (2026-10-31 の改訂)。コードの名は次の行 |
 | `DocumentSearch`・`searchBtn`・`searchPanel` ほかの検索の部品の名 | `DocumentFind`・`findBtn`・`findPanel` ほか | 2026-12-22 | ボタンの名 [Find] にそろえた (指摘の台帳の RVF-20)。部品のクラス・型・要素の ID・CSS のクラスと色の名・`CONFIG.find`・`CONFIG.messages.find`・パレットのコマンドの名を Find にした。探す動作の名 (`textSearch.ts`・`searchPattern`・`_search`)、イベント `searchReplaceRequested`、試験の ID の族 `AT-SRCH` と試験の補助の名 (`withSearch`・`searchEl`)、ARIA の `role="search"` は Search のまま使う |
 | 状態機械 | ステートマシン | 2026-11-15 | 上流のレビュー基準の語にそろえた (2026-11-15 の改訂) |
 | `_blockEditState`・`_paletteGestureState`・`_paletteDisplayState`・`_saveOperationState`・`_pageStartupState`・`_libraryStates` | `_currentBlockEditState`・`_currentPaletteGestureState`・`_currentPaletteDisplayState`・`_currentSaveOperationState`・`_currentPageStartupState`・`_currentLibraryStateByName` | 2026-12-12 | レビュー基準の「R4 ステートマシン（命名）」(段階 F) |

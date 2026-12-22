@@ -1,15 +1,15 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import SaveConflictDialog from "../js/classes/SaveConflictDialog.ts";
 import { CONFIG } from "../js/config.ts";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { formatDateTime } from "../js/textTransforms.ts";
 
 // Summary: AT-SCD-01..06 run the save conflict modal (INV-111) on the real modal of src/index.html.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
+const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 const M = CONFIG.messages.edit.saveConflict;
 
 function setup() {

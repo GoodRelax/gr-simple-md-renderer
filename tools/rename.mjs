@@ -35,6 +35,7 @@ const EXCLUDED = Object.freeze([
   "tools/rename.mjs",
   // Why: These are generated or copied from the packages, so their names are not the project's to change.
   "src/js/fileTypes.ts",
+  "src/js/uiTexts.ts",
   "tools/third-party-licenses/",
 ]);
 

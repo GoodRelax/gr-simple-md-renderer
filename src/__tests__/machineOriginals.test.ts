@@ -21,6 +21,7 @@ import {
   triggersOf,
 } from "../../tools/specTables.mjs";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf, expandHelp, readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
+import { withUiTexts } from "../../tools/uiTexts.mjs";
 import { specTableLines, parseTransitionTable, contentOf, diagramInitials } from "./helpers/transitionTableText.ts";
 import { diagramTransitions } from "./helpers/specDiagram.ts";
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
@@ -348,7 +349,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     try {
       mkdirSync(join(copy, "tools"));
       mkdirSync(join(copy, "spec/data"), { recursive: true });
-      copyFileSync(script, join(copy, "tools/specTables.mjs"));
+      for (const tool of ["specTables.mjs", "textMarks.mjs"]) copyFileSync(resolve(root, "tools", tool), join(copy, "tools", tool));
       for (const path of Object.values(SOURCES)) copyFileSync(resolve(root, path), join(copy, path));
       writeFileSync(join(copy, SOURCES.ids), "{ not json");
       const broken = run(join(copy, "tools/specTables.mjs"), "--check");
@@ -382,8 +383,8 @@ describe("AT-MRO-09 the help in one file per language (src/help, English the ori
     const guide = page.slice(page.indexOf('<div id="guideModal"'));
     const parts = files();
     for (const lang of HELP_LANGUAGES) {
-      expect(help.split((parts.get(lang) as Map<string, string>).get("modal") as string), `${lang} modal`).toHaveLength(2);
-      expect(guide.split((parts.get(lang) as Map<string, string>).get("guide") as string), `${lang} guide`).toHaveLength(2);
+      expect(help.split(withUiTexts(root, (parts.get(lang) as Map<string, string>).get("modal") as string)), `${lang} modal`).toHaveLength(2);
+      expect(guide.split(withUiTexts(root, (parts.get(lang) as Map<string, string>).get("guide") as string)), `${lang} guide`).toHaveLength(2);
     }
     expect(page).not.toMatch(/<!-- help(?:-part)?: /);
   });

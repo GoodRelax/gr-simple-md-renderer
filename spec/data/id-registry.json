@@ -10,6 +10,8 @@
     {"prefix": "OPI", "standsFor": "Open Item", "meaning": {"en": "An undecided point (the numbers go on from the launcher spec)", "ja": "未決事項 (番号は起動役の仕様から続く)"}, "section": "spec/grsmd_gen2_spec_ja.md A.4"},
     {"prefix": "FS", "standsFor": "Functional Scenario", "meaning": {"en": "A functional scenario (Gherkin)", "ja": "機能シナリオ (Gherkin)"}, "section": "spec/grsmd_gen2_spec_ja.md 4"},
     {"prefix": "FT", "standsFor": "File Type", "meaning": {"en": "A row of the file type table", "ja": "ファイルの種類の表の行"}, "section": "spec/grsmd_gen2_spec_ja.md 5.4"},
+    {"prefix": "TXT", "standsFor": "Text", "meaning": {"en": "A name or a text of the screen (its wording ID)", "ja": "画面の名か文 (文言 ID)"}, "section": "spec/grsmd_gen2_spec_ja.md 5.2.1"},
+    {"prefix": "TRM", "standsFor": "Term", "meaning": {"en": "A term of the glossary (its wording ID)", "ja": "用語集の語 (文言 ID)"}, "section": "spec/grsmd_gen2_spec_ja.md 5.2.1"},
     {"prefix": "P", "standsFor": "Precondition", "meaning": {"en": "A precondition of the pre-release test", "ja": "プレリリース総合テストの前提条件"}, "section": "spec/gen2_prerelease_test_spec_ja.md 前提条件"},
     {"prefix": "PRT", "standsFor": "Pre-Release Test", "meaning": {"en": "A manual pre-release test case (PRT-<section letters><number>)", "ja": "手で行うプレリリースの試験のケース (PRT-<セクションの英字><番号>)"}, "section": "spec/gen2_prerelease_test_spec_ja.md セクション A〜AN"},
     {"prefix": "SC-L", "standsFor": "Scope, Launcher", "meaning": {"en": "An in-scope item of the launcher spec that the main specs cite", "ja": "主の仕様が引く、起動役の仕様のスコープ内の項目"}, "section": "spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)"},
@@ -134,6 +136,7 @@
     {"prefix": "AT-DTK", "standsFor": "Document Tokens", "meaning": {"en": "The token shapes of the inner layers and the real marked (5.16.7)", "ja": "内側の層が読むトークンの形と本物の marked (5.16.7)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-ORD", "standsFor": "Order", "meaning": {"en": "Order of what a user can notice", "ja": "利用者が気付ける事の順番"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DZC", "standsFor": "Diagram Zoom Controller", "meaning": {"en": "DiagramZoomController", "ja": "DiagramZoomController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-UIT", "standsFor": "User Interface Text", "meaning": {"en": "The original of the screen texts (spec/data/ui-texts.json) and tools/uiTexts.mjs", "ja": "画面の文の原本 (spec/data/ui-texts.json) と tools/uiTexts.mjs"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-RNM", "standsFor": "Rename", "meaning": {"en": "The bulk rename tool (tools/rename.mjs)", "ja": "名前の一括置き換えの道具 (tools/rename.mjs)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"}
   ],
   "xRecordTags": [
