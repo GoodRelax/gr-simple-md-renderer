@@ -1,17 +1,26 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { MockInstance } from "vitest";
 import EventTurn from "../js/classes/EventTurn.ts";
 import EventDispatcher from "../js/classes/EventDispatcher.ts";
 
 // Spec: 3.3, AT-EVQ.
 
 const LIMIT = 100;
+const LIMIT_AFTER_FAILURE = 20;
 
 let turn: EventTurn;
 let log: string[];
+let consoleError: MockInstance<typeof console.error>;
 
 beforeEach(() => {
   turn = new EventTurn();
   log = [];
+  // Why: A turn writes its second and later errors there.
+  consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const note = (line: string) => () => void log.push(line);
@@ -129,10 +138,20 @@ describe("AT-EVQ the queue of events: errors", () => {
     expect(log).toEqual(["first", "failed", "second", "other"]);
   });
 
-  it("AT-EVQ-08 an error in then: the then of what it came from is dropped too", () => {
-    const run = () => turn.run(() => turn.add(() => turn.add(note("inner"), fail("then of inner")), note("never"), note("failed")));
+  it("AT-EVQ-08a an error in then: failed of the same work runs once, and the then of what it came from is dropped", () => {
+    const run = () => turn.run(() => turn.add(() => turn.add(note("inner"), fail("then of inner"), note("failed of inner")), note("never"), note("failed")));
     expect(run).toThrow("then of inner");
-    expect(log).toEqual(["inner", "then of inner", "failed"]);
+    expect(log).toEqual(["inner", "then of inner", "failed of inner", "failed"]);
+  });
+
+  it("AT-EVQ-08b an error in what then added: failed of the same work runs once too", () => {
+    expect(() => turn.run(() => turn.add(note("work"), () => turn.add(fail("from then")), note("failed")))).toThrow("from then");
+    expect(log).toEqual(["work", "from then", "failed"]);
+  });
+
+  it("AT-EVQ-08c an error in failed itself: it does not run again", () => {
+    expect(() => turn.run(() => turn.add(fail("work"), undefined, fail("failed")))).toThrow("work");
+    expect(log).toEqual(["work", "failed"]);
   });
 
   it("AT-EVQ-09 an error in the handler: the work added before it still runs, and so does the end listener; the next turn is clean", () => {
@@ -161,11 +180,50 @@ describe("AT-EVQ the queue of events: errors", () => {
       turn.add(loop);
       turn.add(loop);
     };
-    expect(() => turn.run(loop)).toThrow(`More than ${LIMIT} pieces of work`);
+    expect(() => turn.run(loop)).toThrow("Too many pieces of work");
     expect(count).toBe(LIMIT + 1); // Why: The handler itself is one more.
     const works = Array.from({ length: LIMIT }, (_, i) => note(String(i)));
     expect(() => turn.run(() => works.forEach((work) => turn.add(work)))).not.toThrow();
     expect(log).toHaveLength(LIMIT);
+  });
+});
+
+describe("AT-EVQ the queue of events: after the limit, and more than one error", () => {
+  const loop = () => turn.add(loop);
+
+  it("AT-EVQ-18a the limit is passed: failed of the dropped work runs, and what it adds, what the failed of its parent adds and what the end listener adds still run", () => {
+    turn.setEndListener(() => turn.add(note("from the end listener")));
+    const run = () =>
+      turn.run(() => {
+        turn.add(loop, note("never"), () => turn.add(note("from failed of the loop")));
+        turn.add(note("dropped"), note("never"), () => turn.add(note("from failed of the dropped")));
+      });
+    expect(run).toThrow("Too many pieces of work");
+    expect(log).toEqual(["from failed of the loop", "from failed of the dropped", "from the end listener"]);
+  });
+
+  it("AT-EVQ-18b a loop in failed, and one in the end listener, end too", () => {
+    let count = 0;
+    const retry = () => {
+      count++;
+      turn.add(fail("again"), undefined, retry);
+    };
+    expect(() => turn.run(() => turn.add(fail("first"), undefined, retry))).toThrow("first");
+    expect(count).toBe(LIMIT_AFTER_FAILURE + 1);
+    turn.setEndListener(loop);
+    expect(() => turn.run(() => {})).toThrow("Too many pieces of work");
+  });
+
+  it("AT-EVQ-19 of more than one error the first is thrown, and the others are in the console by their names only (CON-03)", () => {
+    const run = () =>
+      turn.run(() => {
+        turn.add(fail("text of the document"));
+        turn.add(() => {
+          throw new TypeError("text of the document");
+        });
+      });
+    expect(run).toThrow("text of the document");
+    expect(consoleError.mock.calls).toEqual([["Another error in the same turn:", "TypeError"]]);
   });
 });
 
@@ -199,6 +257,18 @@ describe("AT-EVQ the queue of events: a turn that starts itself", () => {
     expect(log).toEqual(["page"]);
     await Promise.resolve();
     expect(log).toEqual(["page", "library"]);
+  });
+});
+
+describe("AT-EVQ a turn that starts itself, and run()", () => {
+  it("AT-EVQ-20 work added before a run() runs before the work of that run(), and the microtask then has nothing to do", async () => {
+    const own = new EventTurn({ startsItself: true });
+    own.setEndListener(note("end"));
+    own.add(note("a"));
+    own.run(() => own.add(note("b")));
+    expect(log).toEqual(["a", "b", "end"]);
+    await Promise.resolve();
+    expect(log).toEqual(["a", "b", "end"]);
   });
 });
 

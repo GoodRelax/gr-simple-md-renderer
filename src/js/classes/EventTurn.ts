@@ -1,8 +1,19 @@
-/** Summary: The type shall be a piece of work in the queue, with what follows when it and all that came from it are done, or when any of them threw. */
+import { errorNameForLog } from "../textTransforms.ts";
+
+/** Summary: The type shall be a piece of work in the queue, with what follows when it and all that came from it are done, or when any of them, or what follows, threw. */
 type QueuedWork = { work: () => void; then?: () => void; failed?: () => void };
 
-/** Why: One operation of the user makes fewer than 20 pieces, so only a loop in the program comes to this number. */
+/** Summary: The type shall hold how many more pieces may run. */
+type Allowance = { left: number };
+
+// Why: By an estimate, one operation of the user makes fewer than 20 pieces, so only a loop in the program should come to this number.
 const MAX_WORKS_PER_TURN = 100;
+// Why: What cleans up after a failure and what ends the turn must work after a loop used up the rest too, and may not loop either.
+const MAX_WORKS_AFTER_FAILURE = 20;
+const MAX_WORKS_AT_END = 20;
+
+/** @purity pure */
+const noWork = () => {};
 
 /**
  * Spec: 3.3, AT-EVQ.
@@ -14,7 +25,8 @@ export default class EventTurn {
   declare _added: QueuedWork[] | null;
   /** Summary: The field shall hold the work that waits for a turn of its own (startsItself). */
   declare _waiting: QueuedWork[];
-  declare _workCount: number;
+  /** Summary: The field shall hold what is left for the work that failed callbacks add in this turn. */
+  declare _failureAllowance: Allowance;
   declare _errors: unknown[];
   declare _isInTransition: boolean;
   declare _endListener: (() => void) | null;
@@ -27,14 +39,14 @@ export default class EventTurn {
     this._startsItself = startsItself;
     this._added = null;
     this._waiting = [];
-    this._workCount = 0;
+    this._failureAllowance = { left: 0 };
     this._errors = [];
     this._isInTransition = false;
     this._endListener = null;
   }
 
   /**
-   * Summary: The method shall run the handler of an entry (an event of the page, a timer, a promise, a message of a worker), then empty the queue, call the end listener once, and throw the first error.
+   * Summary: The method shall run the handler of an entry (an event of the page, a timer, a promise, a message of a worker), then empty the queue, call the end listener once, write the names of all errors but the first to the console, and throw the first.
    * Summary: While a turn runs already, the method shall run the handler only, and the outer turn empties the queue.
    * Why: The queue is empty before the browser gets the control back, so what needs the user's press starts within it (INV-33, INV-69), and preventDefault() still works.
    * @purity non-pure
@@ -44,12 +56,18 @@ export default class EventTurn {
       handler();
       return;
     }
-    this._workCount = 0;
+    this._failureAllowance = { left: MAX_WORKS_AFTER_FAILURE };
     this._errors = [];
-    this._perform({ work: handler });
-    if (this._endListener) this._perform({ work: this._endListener });
+    /** @purity non-pure */
+    const withWaiting = () => {
+      this._added?.push(...this._waiting.splice(0)); // Why: It was added first.
+      handler();
+    };
+    this._perform({ work: withWaiting }, { left: MAX_WORKS_PER_TURN });
+    if (this._endListener) this._perform({ work: this._endListener }, { left: MAX_WORKS_AT_END });
     const errors = this._errors;
     this._errors = []; // Why: An error can hold objects of the page, which the field would keep in memory.
+    for (const error of errors.slice(1)) console.error("Another error in the same turn:", errorNameForLog(error)); // Spec: CON-03.
     if (errors.length > 0) throw errors[0];
   }
 
@@ -57,7 +75,7 @@ export default class EventTurn {
    * Summary: The method shall queue the work right behind the piece that adds it, in the order of adding, before all that waited already, and return at once.
    * Why: Work added outside a turn would never run, so a forgotten run() shows at once.
    * @param then - runs when the work and all that came from it are done
-   * @param failed - runs in place of then when any of them threw
+   * @param failed - runs once when any of them, or then, threw, or when the work was dropped (the limit of a turn)
    * @purity non-pure
    */
   add(work: () => void, then?: () => void, failed?: () => void) {
@@ -67,8 +85,11 @@ export default class EventTurn {
     }
     if (!this._startsItself) throw new Error("Work was added outside a turn (EventTurn.run)");
     this._waiting.push({ work, then, failed });
+    if (this._waiting.length > 1) return;
     /** @purity non-pure */
-    if (this._waiting.length === 1) queueMicrotask(() => this.run(() => this._added?.push(...this._waiting.splice(0))));
+    queueMicrotask(() => {
+      if (this._waiting.length > 0) this.run(noWork);
+    });
   }
 
   /**
@@ -109,26 +130,41 @@ export default class EventTurn {
    * @returns true when nothing threw
    * @purity non-pure
    */
-  _perform({ work, then, failed }: QueuedWork): boolean {
+  _perform({ work, then, failed }: QueuedWork, allowance: Allowance): boolean {
+    let isDone = this._performWithAdded(work, allowance);
+    if (isDone && then) isDone = this._performWithAdded(then, allowance);
+    if (!isDone) this._performFailed(failed);
+    return isDone;
+  }
+
+  /** @purity non-pure */
+  _performFailed(failed: (() => void) | undefined) {
+    if (failed) this._performWithAdded(failed, this._failureAllowance);
+  }
+
+  /**
+   * Summary: The method shall run the work, and then the work it added.
+   * Summary: When the allowance is used up, the method shall drop the added work, with one error for all of it, and run its failed.
+   * Why: Work dropped after a failure gets no failed any more, because that could go on for ever.
+   * @returns true when nothing threw and nothing was dropped
+   * @purity non-pure
+   */
+  _performWithAdded(work: () => void, allowance: Allowance): boolean {
     const added: QueuedWork[] = [];
     this._added = added;
     let isDone = this._attempt(work);
     this._added = null;
-    for (const next of added) isDone = this._performAdded(next) && isDone;
-    const follower = isDone ? then : failed;
-    if (!follower) return isDone;
-    return this._perform({ work: follower }) && isDone;
-  }
-
-  /**
-   * Summary: The method shall drop the work past the limit of a turn, with one error for all of it.
-   * @purity non-pure
-   */
-  _performAdded(added: QueuedWork): boolean {
-    this._workCount++;
-    if (this._workCount <= MAX_WORKS_PER_TURN) return this._perform(added);
-    if (this._workCount === MAX_WORKS_PER_TURN + 1) this._errors.push(new Error(`More than ${MAX_WORKS_PER_TURN} pieces of work in one turn`));
-    return false;
+    for (const next of added) {
+      allowance.left--;
+      if (allowance.left >= 0) {
+        isDone = this._perform(next, allowance) && isDone;
+        continue;
+      }
+      isDone = false;
+      if (allowance.left === -1) this._errors.push(new Error("Too many pieces of work in one turn"));
+      if (allowance !== this._failureAllowance) this._performFailed(next.failed);
+    }
+    return isDone;
   }
 
   /** @purity non-pure */
