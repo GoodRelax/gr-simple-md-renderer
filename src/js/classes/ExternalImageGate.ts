@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.ts";
+import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { srcsetCandidates } from "../srcset.ts";
 import { stripUrlEnds } from "../urlEnds.ts";
@@ -24,7 +25,7 @@ const PLACEHOLDER_CLASS = "external-image-placeholder";
 // (no media-src).
 const FETCHING_ATTRS = ["src", "srcset", "poster", "background"];
 
-// Why: The browser parses these attributes as CSS, where url(...) or image-set(...) can fetch a remote resource, so only same-document fragments (url(#id)), data: and blob: survive.
+// Why: The browser parses these attributes as CSS, where url(...) or image-set(...) can fetch a remote resource, so only same-document fragments (url(#id)) and raster images in a data: URL survive (cssFetch.ts).
 const CSS_ATTRS = [
   "style",
   "fill",
@@ -37,11 +38,6 @@ const CSS_ATTRS = [
   "marker-end",
   "cursor",
 ];
-// Spec: INV-19.
-const CSS_URL = /url\([\t\n\f\r ]*(['"]?)[\t\n\f\r ]*([^'")\t\n\f\r ]*)/gi;
-// Why: CSS escapes (u\72l) and string-taking image functions are too easy to
-// smuggle a URL through, so any declaration that uses them is dropped.
-const CSS_SUSPICIOUS = /\\|image-set\(|\bimage\(|cross-fade\(|\bsrc\(|@import/i;
 
 /** @purity pure */
 function isLocalUrl(value: string) {
@@ -74,16 +70,6 @@ function approximateSrcsetUrls(srcset: string): string[] {
  */
 function isLocalSrcset(srcset: string): boolean {
   return srcsetUrls(srcset).every(isLocalUrl) && approximateSrcsetUrls(srcset).every(isLocalUrl);
-}
-
-/** @purity pure */
-function hasRemoteCssRef(value: string) {
-  if (CSS_SUSPICIOUS.test(value)) return true;
-  for (const match of value.matchAll(CSS_URL)) {
-    const target = match[2];
-    if (!target.startsWith("#") && !isLocalUrl(target)) return true;
-  }
-  return false;
 }
 
 /**
@@ -172,7 +158,7 @@ export default class ExternalImageGate {
       for (const name of ["href", "xlink:href"]) {
         const value = node.getAttribute(name);
         if (value === null) continue;
-        if (!value.trim().startsWith("#") && !isLocalUrl(value)) {
+        if (!stripUrlEnds(value).startsWith("#") && !isLocalUrl(value)) {
           node.removeAttribute(name);
         }
       }
@@ -180,7 +166,12 @@ export default class ExternalImageGate {
 
     for (const name of CSS_ATTRS) {
       const value = node.getAttribute(name);
-      if (value !== null && hasRemoteCssRef(value)) node.removeAttribute(name);
+      if (value !== null && canCssValueFetch(value)) node.removeAttribute(name);
+    }
+
+    // Why: A style sheet holds text only, so a <style> with child elements is emptied without reading it.
+    if (tag === "style" && (node.childElementCount > 0 || canStyleSheetFetch(node.textContent ?? ""))) {
+      node.textContent = "";
     }
   }
 

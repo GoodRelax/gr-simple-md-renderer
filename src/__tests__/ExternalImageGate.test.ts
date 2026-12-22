@@ -384,8 +384,8 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
   describe("AT-EIG-05 CSS url() with a leading Unicode space is a relative URL (INV-19)", () => {
     // Spec: INV-19.
     it.each([
-      ["url( U+00A0 data:)", "background-image:url(\u00a0data:x)"],
-      ["url(\" U+00A0 data:\")", 'background-image:url(&quot;\u00a0data:x&quot;)'],
+      ["url( U+00A0 data:)", "background-image:url(\u00a0data:image/png,x)"],
+      ["url(\" U+00A0 data:\")", 'background-image:url(&quot;\u00a0data:image/png,x&quot;)'],
       ["url( U+3000 blob:)", "background-image:url(\u3000blob:x)"],
     ])("(a) %s is removed before consent", async (_, css) => {
       await renderer.render(`<span style="${css}">a</span>`);
@@ -396,8 +396,196 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
 
     // Spec: INV-19.
     it("(b) CSS whitespace before data: is skipped, so the value stays local", async () => {
-      await renderer.render('<span style="background-image:url(\tdata:x)">a</span>');
-      expect((preview.querySelector("span") as HTMLSpanElement).getAttribute("style")).toContain("data:x");
+      await renderer.render('<span style="background-image:url(\tdata:image/png,x)">a</span>');
+      expect((preview.querySelector("span") as HTMLSpanElement).getAttribute("style")).toContain("data:image/png,x");
+    });
+  });
+
+  describe("AT-EIG-06 the CSS allow list (INV-19)", () => {
+    const U = "https://one.example/a.png";
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const gate = () => renderer.imageGate;
+
+    /** Summary: The function shall return the value that stays on an attribute after the gate, or null. */
+    const attributeAfter = (name: string, value: string) => {
+      const el = name === "style" ? document.createElement("span") : document.createElementNS(SVG_NS, "rect");
+      el.setAttribute(name, value);
+      gate().neutralize(el);
+      return el.getAttribute(name);
+    };
+
+    // Spec: INV-19.
+    const DROPPED = [
+      ["an external url()", `background:url(${U})`],
+      ["a url() in upper case", `background:URL(${U})`],
+      ["a url() of a relative path", "background:url(a.png)"],
+      ["a url() with white space before its argument", `background:url(\n\t ${U} )`],
+      ["a url() in double quotes", `background:url("${U}")`],
+      ["a url() in single quotes", `background:url('${U}')`],
+      ["a comment beside a url()", `/*url(#*/background:url(${U})`],
+      ["a comment that holds a data: url()", `/*url(data:*/background:url(${U})`],
+      ["a comment beside a local url()", "/* a */background:url(#a)"],
+      ["a comment inside url()", "background:url(/**/#a)"],
+      ["an unclosed comment and a url()", "background:url(#a)/*"],
+      ["a string that holds the start of a url()", `--a:"url(#";background:url(${U})`],
+      ["a string that holds the start of a quoted url()", `--a:"url('data:";background:url(${U});--b:"')"`],
+      ["a local url() followed by an external one", `background:url(#a),url(${U})`],
+      ["a url() inside a local url()", `background:url(#a url(${U}))`],
+      ["a url() whose fragment comes after another part", "background:url(a.svg#b)"],
+      ["an unclosed url()", `background:url(${U}`],
+      ["an unclosed local url()", "background:url(#a"],
+      ["an unclosed quote in a local url()", 'background:url("#a)'],
+      ["a line end inside a quoted local url()", 'background:url("#a\n")'],
+      ["text after the string of a local url()", 'background:url("#a" b)'],
+      ["an escape in a function name", `background:u\\72l(${U})`],
+      ["an escape in a local url()", "background:url(#a\\29)"],
+      ["image-set()", `background-image:image-set("${U}" 1x)`],
+      ["-webkit-image-set() in mixed case", `background-image:-WebKit-Image-Set("${U}" 1x)`],
+      ["image()", `background-image:image("${U}")`],
+      ["src()", `background-image:src("${U}")`],
+      ["cross-fade()", `background-image:cross-fade("${U}",red)`],
+      ["-webkit-cross-fade()", `background-image:-webkit-cross-fade(url(#a),url(#b),50%)`],
+      ["a data: URL of an SVG", "filter:url('data:image/svg+xml,x#f')"],
+      ["a data: URL of an SVG in upper case", "background:url(DATA:IMAGE/SVG+XML;base64,AAAA)"],
+      ["a data: URL without a type", "background:url(data:,x)"],
+      ["a data: URL of HTML", 'background:url("data:text/html,x")'],
+      ["a data: URL whose type only starts like a raster type", "background:url(data:image/png+xml,x)"],
+      ["a data: URL with white space in its type", 'background:url("data: image/png,x")'],
+      ["a blob: URL", "background:url(blob:https://one.example/0000)"],
+      ["filter() as an image", `background-image:filter("${U}",blur(1px))`],
+      ["attr()", "background-image:attr(data-u type(*))"],
+      ["@import", `@import "${U}"`],
+    ];
+
+    it.each(DROPPED)("(a) %s: the style attribute is dropped whole", (_, css) => {
+      expect(attributeAfter("style", `color:red;${css}`)).toBeNull();
+    });
+
+    // Spec: INV-19.
+    const KEPT = [
+      ["a color", "color:#ff0000"],
+      ["the palette's text color", "color:var(--text-red)"],
+      ["a comment and no url()", "/* a note */color:red"],
+      ["a CSS filter property", "filter:blur(1px) drop-shadow(0 0 2px red)"],
+      ["a gradient", "background-image:linear-gradient(90deg,rgba(0,0,0,.5),hsl(0 0% 50%))"],
+      ["calc() and a transform", "width:calc(100% - 2px);transform:rotate(45deg)"],
+      ["a KaTeX length", "height:0.8141em;vertical-align:-0.0833em"],
+      ["a fragment", "fill:url(#marker)"],
+      ["a quoted fragment", "fill:url( \"#marker\" )"],
+      ["an upper case url() of a fragment", "fill:URL(#marker)"],
+      ["a data: URL", `background:url(${PNG_DATA})`],
+      ["a data: URL in upper case", "background:url(DATA:IMAGE/PNG;base64,AAAA)"],
+      ["a quoted data: URL", 'background:url( "data:image/webp;base64,AAAA" )'],
+      ["a data: URL without base64", "background:url(data:image/gif,x)"],
+      ["a data: URL of a JPEG", "background:url(data:image/jpeg;base64,AAAA)"],
+      ["two local urls", "fill:url(#a);background:url('data:image/avif;base64,AAAA')"],
+    ];
+
+    it.each(KEPT)("(b) %s: the style attribute stays as written", (_, css) => {
+      expect(attributeAfter("style", css)).toBe(css);
+    });
+
+    // Spec: INV-19.
+    it.each(["fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end", "cursor"])(
+      "(c) the SVG attribute %s follows the same rule",
+      (name) => {
+        expect(attributeAfter(name, "url(#a)")).toBe("url(#a)");
+        expect(attributeAfter(name, `url(${U})`)).toBeNull();
+        expect(attributeAfter(name, `/*url(#*/url(${U})`)).toBeNull();
+      },
+    );
+
+    /** Summary: The function shall return the text of a <style> after the gate. */
+    const sheetAfter = (inner: string) => {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      const style = document.createElementNS(SVG_NS, "style");
+      svg.appendChild(style);
+      for (const part of inner.split("|")) {
+        if (!part.startsWith("<")) style.append(part);
+        else style.append(document.createElementNS(SVG_NS, part.slice(1)));
+      }
+      gate().neutralize(style);
+      expect(style.childElementCount).toBe(0);
+      return style.textContent;
+    };
+
+    // Spec: INV-19.
+    it.each([
+      ["an external url()", `.a{background:url(${U})}`],
+      ["@import", `@import "${U}";.a{color:red}`],
+      ["an escape", ".a{background:\\75rl(x)}"],
+      ["a comment beside a url()", `/*url(#*/.a{background:url(${U})}`],
+      ["a comment and no url()", "/* a */.a{color:red}"],
+      ["a child element in a harmless sheet", ".a{color:|<g|red}"],
+      ["a child element that splits a word", `.a{background:u|<g|rl(${U})}`],
+    ])("(d) a <style> with %s is emptied", (_, css) => {
+      expect(sheetAfter(css)).toBe("");
+    });
+
+    // Spec: INV-19.
+    it("(e) a harmless <style> stays as written", () => {
+      const css =
+        ".a{color:rgba(0,0,0,.5);filter:drop-shadow(0 0 2px var(--c))}@keyframes k{to{transform:rotate(9deg)}}@media print{.b{fill:none}}";
+      expect(sheetAfter(css)).toBe(css);
+      const marker = "#m .edge{marker-end:url(#m_arrow);background:url(data:image/png;base64,AAAA)}";
+      expect(sheetAfter(marker)).toBe(marker);
+    });
+
+    // Spec: INV-19.
+    it("(f) the rule holds for a rendered document, and color spans and formulas stay", async () => {
+      await renderer.render(
+        `<p style="/*url(#*/background:url(${U})">a</p>\n\n` +
+          '<span style="color:#cf222e">red</span> $\\sqrt{x}$\n\n' +
+          '<svg><rect fill="url(#g)"></rect></svg>',
+      );
+      expect(preview.innerHTML).not.toContain("one.example");
+      expect((preview.querySelector("span[style]") as HTMLElement).getAttribute("style")).toBe("color:#cf222e");
+      expect((preview.querySelector("rect") as SVGElement).getAttribute("fill")).toBe("url(#g)");
+      expect(preview.querySelectorAll(".katex [style]").length).toBeGreaterThan(0);
+    });
+
+    // Spec: INV-19.
+    it("(h) every style that KaTeX and the palette write stays as written", async () => {
+      const formulas = [
+        "\\frac{a}{b}",
+        "\\sqrt[3]{x+y}",
+        "\\overbrace{a+b}^{n}",
+        "\\color{red}{x}",
+        "\\colorbox{yellow}{y}",
+        "\\cancel{x}",
+        "\\left(\\int_0^1 x\\right)",
+        "\\widehat{abc}\\xrightarrow{f}",
+        "\\rule{1em}{2pt}\\kern3pt\\underline{q}",
+      ];
+      const colors = ["red", "blue", "green"].map((c) => `<span style="color:${c}">c</span>`);
+      const md = [...formulas.map((f) => `$${f}$`), colors.join(" ")].join("\n\n");
+      const raw = document.createElement("div");
+      raw.innerHTML = createMarked().parse(md) as string;
+      const styles = (root: Element) => [...root.querySelectorAll("[style]")].map((el) => el.getAttribute("style"));
+      await renderer.render(md);
+      expect(styles(raw).length).toBeGreaterThan(50);
+      expect(styles(preview)).toEqual(styles(raw));
+    });
+
+    // Spec: INV-19.
+    it("(i) an SVG href is a fragment only when # comes first after the characters URL parsing strips", () => {
+      const hrefAfter = (value: string) => {
+        const image = document.createElementNS(SVG_NS, "image");
+        image.setAttribute("href", value);
+        gate().neutralize(image);
+        return image.getAttribute("href");
+      };
+      expect(hrefAfter(" #a")).toBe(" #a");
+      expect(hrefAfter("\u00a0#a")).toBeNull();
+      expect(hrefAfter("\u3000#a")).toBeNull();
+    });
+
+    // Spec: INV-19.
+    it("(g) a long value with many local urls is read in a moment", () => {
+      const css = "background:" + "url('#".repeat(20000) + "\"".repeat(20000);
+      const start = performance.now();
+      expect(attributeAfter("style", css)).toBeNull();
+      expect(performance.now() - start).toBeLessThan(1000);
     });
   });
 });
