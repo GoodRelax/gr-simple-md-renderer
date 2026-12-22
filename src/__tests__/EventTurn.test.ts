@@ -1,0 +1,250 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import EventTurn from "../js/classes/EventTurn.ts";
+import EventDispatcher from "../js/classes/EventDispatcher.ts";
+
+// Spec: 3.3, AT-EVQ.
+
+const LIMIT = 100;
+
+let turn: EventTurn;
+let log: string[];
+
+beforeEach(() => {
+  turn = new EventTurn();
+  log = [];
+});
+
+const note = (line: string) => () => void log.push(line);
+const fail = (line: string) => () => {
+  log.push(line);
+  throw new Error(line);
+};
+
+describe("AT-EVQ the queue of events: order", () => {
+  it("AT-EVQ-01 add() returns before the work runs, and run() returns after all of it ran", () => {
+    turn.run(() => {
+      turn.add(note("work"));
+      log.push("handler ends");
+    });
+    log.push("run returned");
+    expect(log).toEqual(["handler ends", "work", "run returned"]);
+  });
+
+  it("AT-EVQ-02 what a piece adds comes right behind it, in the order of adding, before what waited already", () => {
+    turn.run(() => {
+      turn.add(() => {
+        log.push("a");
+        turn.add(() => {
+          log.push("a1");
+          turn.add(note("a1x"));
+        });
+        turn.add(note("a2"));
+      });
+      turn.add(note("b"));
+    });
+    expect(log).toEqual(["a", "a1", "a1x", "a2", "b"]);
+  });
+
+  it("AT-EVQ-03 then runs when the work and all that came from it are done, and what then adds comes before the next work", () => {
+    turn.run(() => {
+      turn.add(
+        () => {
+          log.push("a");
+          turn.add(note("from a"));
+        },
+        () => {
+          log.push("then of a");
+          turn.add(note("from then"));
+        },
+      );
+      turn.add(note("b"));
+    });
+    expect(log).toEqual(["a", "from a", "then of a", "from then", "b"]);
+  });
+
+  it("AT-EVQ-04 an entry in the middle of a piece: its handler runs at once, and its work comes with that of the piece (focus() that fires focusin)", () => {
+    turn.run(() => {
+      turn.add(() => {
+        turn.add(note("before"));
+        turn.run(() => {
+          log.push("inner handler");
+          turn.add(note("inner work"));
+        });
+        turn.add(note("after"));
+        log.push("piece ends");
+      });
+      turn.add(note("last"));
+    });
+    expect(log).toEqual(["inner handler", "piece ends", "before", "inner work", "after", "last"]);
+  });
+
+  it("AT-EVQ-05 the end listener runs once per outermost turn, after everything, and the work it adds runs too", () => {
+    turn.setEndListener(() => {
+      log.push("end");
+      turn.add(note("from the end listener"));
+    });
+    turn.run(() => {
+      turn.run(note("inner"));
+      turn.add(note("work"));
+    });
+    expect(log).toEqual(["inner", "work", "end", "from the end listener"]);
+  });
+
+  it("AT-EVQ-06 in any tree of works the order is depth first, each then right after its own tree (200 random trees)", () => {
+    let seed = 1;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    type Tree = { name: string; children: Tree[]; follower: Tree | null };
+    let made = 0;
+    const tree = (depth: number): Tree => {
+      const name = `w${made++}`;
+      const children = depth === 0 ? [] : Array.from({ length: Math.floor(random() * 3) }, () => tree(depth - 1));
+      return { name, children, follower: depth > 0 && random() < 0.4 ? tree(depth - 1) : null };
+    };
+    const orderOf = ({ name, children, follower }: Tree): string[] => [name, ...children.flatMap(orderOf), ...(follower ? orderOf(follower) : [])];
+    const workOf = ({ name, children }: Tree) => () => {
+      log.push(name);
+      for (const child of children) addTree(child);
+    };
+    const addTree = (t: Tree) => turn.add(workOf(t), t.follower ? workOf(t.follower) : undefined);
+    // Why: The follower of a follower is not in the reach of add(), so the trees leave it out.
+    const cut = (t: Tree): Tree => ({ ...t, children: t.children.map(cut), follower: t.follower && { ...cut(t.follower), follower: null } });
+    for (let i = 0; i < 200; i++) {
+      const t = cut(tree(3));
+      log = [];
+      turn.run(() => addTree(t));
+      expect(log).toEqual(orderOf(t));
+    }
+  });
+});
+
+describe("AT-EVQ the queue of events: errors", () => {
+  it("AT-EVQ-07 an error in the work or in what came from it: then is dropped, failed runs, the others go on, and run() throws the first error at the end", () => {
+    const run = () =>
+      turn.run(() => {
+        turn.add(() => turn.add(fail("first")), note("never"), note("failed"));
+        turn.add(fail("second"), note("never"));
+        turn.add(note("other"));
+      });
+    expect(run).toThrow("first");
+    expect(log).toEqual(["first", "failed", "second", "other"]);
+  });
+
+  it("AT-EVQ-08 an error in then: the then of what it came from is dropped too", () => {
+    const run = () => turn.run(() => turn.add(() => turn.add(note("inner"), fail("then of inner")), note("never"), note("failed")));
+    expect(run).toThrow("then of inner");
+    expect(log).toEqual(["inner", "then of inner", "failed"]);
+  });
+
+  it("AT-EVQ-09 an error in the handler: the work added before it still runs, and so does the end listener; the next turn is clean", () => {
+    turn.setEndListener(note("end"));
+    const run = () =>
+      turn.run(() => {
+        turn.add(note("work"));
+        throw new Error("handler");
+      });
+    expect(run).toThrow("handler");
+    expect(log).toEqual(["work", "end"]);
+    expect(() => turn.run(() => turn.add(note("next")))).not.toThrow();
+  });
+
+  it("AT-EVQ-10 work added outside a turn throws, so a missing run() shows at once", () => {
+    expect(() => turn.add(note("work"))).toThrow("outside a turn");
+    turn.run(() => {});
+    expect(() => turn.add(note("work"))).toThrow("outside a turn");
+    expect(log).toEqual([]);
+  });
+
+  it("AT-EVQ-11 a loop of works ends at the limit with one error, and the next turn is clean", () => {
+    let count = 0;
+    const loop = () => {
+      count++;
+      turn.add(loop);
+      turn.add(loop);
+    };
+    expect(() => turn.run(loop)).toThrow(`More than ${LIMIT} pieces of work`);
+    expect(count).toBe(LIMIT + 1); // Why: The handler itself is one more.
+    const works = Array.from({ length: LIMIT }, (_, i) => note(String(i)));
+    expect(() => turn.run(() => works.forEach((work) => turn.add(work)))).not.toThrow();
+    expect(log).toHaveLength(LIMIT);
+  });
+});
+
+describe("AT-EVQ the queue of events: a turn that starts itself", () => {
+  it("AT-EVQ-12 work added outside a turn runs in a microtask, all in one turn, in the order of adding", async () => {
+    const own = new EventTurn({ startsItself: true });
+    own.setEndListener(note("end"));
+    own.add(() => {
+      log.push("a");
+      own.add(note("from a"));
+    });
+    own.add(note("b"), note("then of b"));
+    log.push("added");
+    await Promise.resolve();
+    expect(log).toEqual(["added", "a", "from a", "b", "then of b", "end"]);
+    own.add(note("c"));
+    await Promise.resolve();
+    expect(log.slice(-2)).toEqual(["c", "end"]);
+  });
+
+  it("AT-EVQ-13 it is a queue of its own: a transition of the page that adds to it does not wait for it", async () => {
+    const own = new EventTurn({ startsItself: true });
+    turn.run(() =>
+      turn.add(() =>
+        turn.transit(() => {
+          own.add(() => own.transit(note("library")));
+          log.push("page");
+        }),
+      ),
+    );
+    expect(log).toEqual(["page"]);
+    await Promise.resolve();
+    expect(log).toEqual(["page", "library"]);
+  });
+});
+
+describe("AT-EVQ the guards of a transition, and EventDispatcher", () => {
+  it("AT-EVQ-14 a transition started in the middle of another one throws, and the guard is free again after an error", () => {
+    expect(() => turn.transit(() => turn.transit(note("inner")))).toThrow("In the middle of a transition: a transition");
+    expect(log).toEqual([]);
+    turn.transit(note("next"));
+    expect(log).toEqual(["next"]);
+  });
+
+  it("AT-EVQ-15 a value to show asked for in the middle of a transition throws, also from an entry that the transition fired; between transitions it does not", () => {
+    const ask = () => turn.checkBetweenTransitions("the button states");
+    expect(() => turn.transit(ask)).toThrow("In the middle of a transition: the button states");
+    expect(() => turn.transit(() => turn.run(ask))).toThrow("the button states");
+    turn.setEndListener(ask);
+    expect(() => turn.run(() => turn.add(ask))).not.toThrow();
+  });
+
+  it("AT-EVQ-16 post() queues the event with its input as one transition; an event posted by a transition is handled after it (run to completion)", () => {
+    let state = "closed";
+    const door = new EventDispatcher<"knocked" | "opened", string>(turn, (event, input) => {
+      log.push(`${event} ${input ?? "-"} in ${state}`);
+      if (event !== "knocked") return;
+      door.post("opened");
+      state = "opening";
+    });
+    turn.run(() => {
+      door.post("knocked", "twice", note("then"));
+      log.push("posted");
+    });
+    expect(log).toEqual(["posted", "knocked twice in closed", "opened - in opening", "then"]);
+  });
+
+  it("AT-EVQ-17 a transition that throws: failed runs in place of then, and the later events are handled", () => {
+    const step = vi.fn((event: "good" | "bad") => {
+      if (event === "bad") throw new Error("bad");
+    });
+    const dispatcher = new EventDispatcher<"good" | "bad">(turn, step);
+    const run = () =>
+      turn.run(() => {
+        dispatcher.post("bad", null, note("never"), note("failed"));
+        dispatcher.post("good", null, note("then of good"));
+      });
+    expect(run).toThrow("bad");
+    expect(log).toEqual(["failed", "then of good"]);
+    expect(step.mock.calls.map(([event]) => event)).toEqual(["bad", "good"]);
+  });
+});
