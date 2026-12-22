@@ -471,6 +471,22 @@ export default class MarkdownBlockModel {
     return this._blockIdAt(offset);
   }
 
+  /**
+   * Spec: INV-46 (2).
+   * Summary: The method shall return the block that stands now for block id of the model before: itself, or the one with offset in its text, or, when that text is gone, the next one, or the last.
+   * @param offset - where the text of the block, or a part of it, is in this body
+   * @purity pure
+   */
+  blockIdAfterChange(id: number | null, offset: number): number | null {
+    if (this.findIndexById(id as number) >= 0) return id;
+    let start = this._leading.length;
+    for (const b of this._blocks) {
+      if (offset <= start + MarkdownBlockModel.toEditableText(b.raw).length) return b.id;
+      start += b.raw.length + b.separatorAfter.length;
+    }
+    return this._blocks.at(-1)?.id ?? null;
+  }
+
   /** @purity pure */
   startOffsetOf(blockId: number): number {
     const index = this.findIndexById(blockId);

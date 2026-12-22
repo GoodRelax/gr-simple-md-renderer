@@ -22,6 +22,8 @@ import type { Token, TokensList } from "marked";
 
 type TablePlan = TableReplacePlan & { base: MarkdownBlockModel };
 export type CapturedAnchor = { offsetTop: number; line?: { offset: number; sourceOffset: number } };
+/** Summary: The type shall hold the id of the block on screen and the id of the block that comes back for it (null: none is left). */
+type HeldPair = [shownId: number | null, comingId: number | null];
 type PendingAnchor = {
   scroll: CapturedAnchor | null;
   blockId: number;
@@ -127,6 +129,7 @@ export default class RendererOrchestrator {
   declare _renderedModel: MarkdownBlockModel | null;
   declare _undoModels: MarkdownBlockModel[];
   declare _redoModels: MarkdownBlockModel[];
+  declare _heldPairs: WeakMap<MarkdownBlockModel, HeldPair>;
   declare _renderQueue: Promise<unknown>;
   declare _generation: number;
   declare _pendingAnchor: PendingAnchor | null;
@@ -168,6 +171,7 @@ export default class RendererOrchestrator {
     this._renderedModel = null;
     this._undoModels = []; // Summary: The field shall hold the undo record, the models before each unit, oldest first (INV-48).
     this._redoModels = []; // Summary: The field shall hold the redo record, the models an undo left, oldest first.
+    this._heldPairs = new WeakMap(); // Summary: The field shall hold, for a model in the undo or the redo record whose unit is a replace, the block to keep in place when it comes back.
     this._renderQueue = Promise.resolve();
     this._generation = 0; // Summary: The field shall hold a number that goes up when the document is rebuilt or dropped.
     this._pendingAnchor = null; // Summary: The field shall hold the { scroll, blockId } of the latest request.
@@ -735,13 +739,48 @@ export default class RendererOrchestrator {
   }
 
   /**
+   * Spec: INV-46 (20)(21).
+   * Summary: The method shall return the ids of the blocks that start in what is shown, in their order.
+   * @purity semi-pure-mutable
+   */
+  _shownBlockIds(): (number | null)[] {
+    const top = this.scrollManager.shownTop();
+    return this.scrollManager.captureShownBlocks().filter((place) => place.offsetTop >= top).map((place) => this.markdownRenderer.findBlockIdAt(place.element));
+  }
+
+  /**
+   * Spec: INV-46 (20)(21).
+   * Summary: The method shall return id when its block starts in what is shown, else the first block that starts there and is in the model too, or id without one.
+   * Why: A replace of all changes blocks above the view too, and with a block out of the view held the text being read would move by all the heights between.
+   * @purity semi-pure-mutable
+   */
+  _blockIdToHold(id: number | null, model: MarkdownBlockModel): number | null {
+    const shown = this._shownBlockIds();
+    return shown.includes(id) ? id : (shown.find((other) => model.findIndexById(other as number) >= 0) ?? id);
+  }
+
+  /**
+   * Spec: INV-46 (20), INV-80 (5).
+   * Summary: The method shall return the places that a replace of all can keep on screen, best first: offset when its block starts in what is shown, else the start of each block that starts there.
+   * Why: A block committed just before is on screen with its old id still, which the model does not have.
+   * @param offset - the current match, a body offset
+   * @purity semi-pure-mutable
+   */
+  offsetsToHold(offset: number): number[] {
+    const model = this._currentModel as MarkdownBlockModel;
+    const shown = this._shownBlockIds();
+    return shown.includes(model.blockIdAt(offset)) ? [offset] : shown.map((id) => model.startOffsetOf(id as number)).filter((start) => start >= 0);
+  }
+
+  /**
    * Spec: INV-80, INV-42, INV-46.
    * Summary: The method shall replace the whole body as one undoable change (search and replace), where blocks whose text did not change keep their ids, so the render is partial, and the block at offset keeps its place on screen.
-   * @param offset - a body offset in the changed part
+   * @param offset - a body offset in that block
+   * @param newOffset - for a replace of all: the same place in the new body; without it the block at offset is held also when it does not start in what is shown (INV-46 (2))
    * @returns settles when the render is done
    * @purity non-pure
    */
-  replaceBody(body: string, offset: number): Promise<void> {
+  replaceBody(body: string, offset: number, newOffset?: number): Promise<void> {
     const model = this._currentModel;
     if (!model) return Promise.resolve();
     markCommitStart();
@@ -750,9 +789,12 @@ export default class RendererOrchestrator {
       clearCommitMark();
       return Promise.resolve();
     }
-    const scroll = this._capture(this.markdownRenderer.getBlockElement(model.blockIdAt(offset)));
-    this._recordUnit(model);
-    return this._applyChange(change, scroll, change.model.blockIdAt(offset));
+    const idAtOffset = model.blockIdAt(offset);
+    const id = newOffset === undefined ? idAtOffset : this._blockIdToHold(idAtOffset, change.model); // Why: The view can have moved since the caller chose the place (a slow regular expression), and a block that does not change needs no newOffset.
+    const scroll = this._capture(this.markdownRenderer.getBlockElement(id));
+    const newId = change.model.blockIdAfterChange(id, newOffset ?? offset);
+    this._heldPairs.set(this._recordUnit(model), [newId, id]);
+    return this._applyChange(change, scroll, newId);
   }
 
   /**
@@ -888,8 +930,9 @@ export default class RendererOrchestrator {
     const current = this._currentModel;
     if (!current || this._undoModels.length === 0) return Promise.resolve();
     const previous = this._undoModels.pop() as MarkdownBlockModel;
-    this._redoModels.push(current.withoutJoinedBody());
-    return this._restoreModel(previous);
+    const left = current.withoutJoinedBody();
+    this._redoModels.push(left);
+    return this._restoreModel(previous, left);
   }
 
   /**
@@ -900,8 +943,9 @@ export default class RendererOrchestrator {
     const current = this._currentModel;
     if (!current || this._redoModels.length === 0) return Promise.resolve();
     const next = this._redoModels.pop() as MarkdownBlockModel;
-    this._undoModels.push(current.withoutJoinedBody());
-    return this._restoreModel(next);
+    const left = current.withoutJoinedBody();
+    this._undoModels.push(left);
+    return this._restoreModel(next, left);
   }
 
   /**
@@ -1027,13 +1071,16 @@ export default class RendererOrchestrator {
    * Spec: INV-48.
    * Summary: The method shall record a new change of the model: the model before it goes on the undo record (the oldest beyond CONFIG.edit.undoMaxSteps goes) and the redo record is emptied.
    * Why: A record keeps no joined body text (1 MB each for a 1 MB document); it shares the blocks with the models around it.
+   * @returns the record
    * @purity non-pure
    */
-  _recordUnit(before: MarkdownBlockModel) {
-    this._undoModels.push(before.withoutJoinedBody());
+  _recordUnit(before: MarkdownBlockModel): MarkdownBlockModel {
+    const record = before.withoutJoinedBody();
+    this._undoModels.push(record);
     const extra = this._undoModels.length - CONFIG.edit.undoMaxSteps;
     if (extra > 0) this._undoModels.splice(0, extra);
     this._redoModels = [];
+    return record;
   }
 
   /**
@@ -1047,13 +1094,21 @@ export default class RendererOrchestrator {
   /**
    * Spec: INV-48, INV-42, INV-46.
    * Summary: The method shall make a recorded model current again (Undo or Redo), numbered from the current counter so no id comes back, with the partial render.
-   * Summary: The anchor shall be the first block that comes back, or, when only blocks go, the block that now takes the place of the first one gone.
+   * Summary: The anchor shall be the first block that comes back, or, when only blocks go, the block that now takes the place of the first one gone, or, for a replace, the block of _heldPairNow.
+   * @param left - the record of the model that goes, for the way back
    * @purity non-pure
    */
-  _restoreModel(recorded: MarkdownBlockModel): Promise<void> {
+  _restoreModel(recorded: MarkdownBlockModel, left: MarkdownBlockModel): Promise<void> {
     const current = this._currentModel as MarkdownBlockModel;
     const restored = recorded.withNextBlockId(this._nextBlockId);
     const restoredBlocks = restored.getBlocks();
+    const pair = this._heldPairs.get(recorded);
+    if (pair) {
+      const [shownId, comingId] = this._heldPairNow(pair, current, restored);
+      this._heldPairs.set(left, [comingId, shownId]);
+      const scroll = this._capture(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
+      return this._applyChange({ model: restored, isChanged: true, anchorBlockId: comingId }, scroll, comingId, true);
+    }
     let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
     if (index < 0) {
       const removed = current.getBlocks().findIndex((b) => restored.findIndexById(b.id) < 0);
@@ -1071,6 +1126,21 @@ export default class RendererOrchestrator {
     const scroll = this._capture(element);
     const change = { model: restored, isChanged: true, anchorBlockId };
     return this._applyChange(change, scroll, anchorBlockId, true);
+  }
+
+  /**
+   * Spec: INV-46 (21).
+   * Summary: The method shall return the block to keep in place over the Undo or the Redo of a replace, as it is shown and as it comes back: the one the replace kept when it starts in what is shown, else the first that starts there and comes back as it is, else the first that starts there when the number of blocks stays, else the one the replace kept.
+   * Why: A replace changes the text of blocks and seldom their number, so with the same number of blocks each comes back at its own place in the order.
+   * @purity semi-pure-mutable
+   */
+  _heldPairNow(pair: HeldPair, current: MarkdownBlockModel, restored: MarkdownBlockModel): HeldPair {
+    const id = this._blockIdToHold(pair[0], restored);
+    if (id !== pair[0]) return [id, id];
+    const shown = this._shownBlockIds();
+    const blocks = restored.getBlocks();
+    const index = shown.includes(id) || blocks.length !== current.getBlocks().length ? -1 : current.findIndexById(shown[0] as number);
+    return index >= 0 ? [shown[0], blocks[index].id] : pair;
   }
 
   /** @purity non-pure */

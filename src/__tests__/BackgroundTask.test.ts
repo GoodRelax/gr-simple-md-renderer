@@ -32,8 +32,8 @@ function inBrowser<T>(userAgent: string, work: () => T): T {
 /** Summary: The function shall return the places that the search finds, in any case of the letters. */
 const startsOf = (text: string, source: string) =>
   (runTask({ kind: "find", text, source, flags: "gim", limit: 100 }, null) as TextMatch[]).map((m) => m.index);
-const replaced = (text: string, source: string, template: string, starts: number[] | null) =>
-  runTask({ kind: "replace", text, source, flags: "gim", template, starts }, null) as ReplaceResult;
+const replaced = (text: string, source: string, template: string, starts: number[] | null, before: number[] = []) =>
+  runTask({ kind: "replace", text, source, flags: "gim", template, starts, before }, null) as ReplaceResult;
 
 // Why: The table is written out here once more, so a change of the code's table alone fails.
 const STOP = "stopWorker";
@@ -166,8 +166,8 @@ describe("BackgroundTask (11-j)", () => {
     expect(runTask({ kind: "color", text: code, language: "javascript" }, hljs)).toMatchObject({ html: hljs.highlight(code, { language: "javascript" }).value });
     expect(runTask({ kind: "find", text: "a\nb\nc", source: "^", flags: "gm", limit: 2 }, null)).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
     const replace = { kind: "replace", text: "cat cot", source: "c(.)t", flags: "gim", template: "[$1]" } as const;
-    expect(runTask({ ...replace, starts: null }, null)).toEqual({ text: "[a] [o]", count: 2 });
-    expect(runTask({ ...replace, starts: [4] }, null)).toEqual({ text: "cat [o]", count: 1 });
+    expect(runTask({ ...replace, starts: null }, null)).toEqual({ text: "[a] [o]", count: 2, moved: 0 });
+    expect(runTask({ ...replace, starts: [4] }, null)).toEqual({ text: "cat [o]", count: 1, moved: 0 });
   });
 
   it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a no match that went through the text does not, however long it took; another engine is not asked", () => {
@@ -192,7 +192,7 @@ describe("BackgroundTask (11-j)", () => {
       expect([run(WEBKIT, false, find)(), run(WEBKIT, false, none)()]).toEqual([[{ index: 1, 0: "x" }], []]);
       const atEnd = { kind: "find", text: "a\n", source: "^", flags: "gm", limit: 5 } as const; // Why: The empty match at the end leaves the place past the text.
       expect(run(WEBKIT, false, atEnd)()).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
-      expect(run(WEBKIT, false, { ...atEnd, kind: "replace", template: "> ", starts: null })()).toEqual({ text: "> a\n> ", count: 2 });
+      expect(run(WEBKIT, false, { ...atEnd, kind: "replace", template: "> ", starts: null })()).toEqual({ text: "> a\n> ", count: 2, moved: 0 });
       expect(run(CHROME, true, find)()).toEqual([]);
     } finally {
       execs.mockRestore();
@@ -204,7 +204,7 @@ describe("BackgroundTask (11-j)", () => {
     for (const [source, template] of [["c(.)t", "[$1|$&|$`]"], ["^", "> "], ["(?<=c.)t", "$<x>T"], ["c(?<v>.)t", "$<v>$$$10"]]) {
       const task = { kind: "replace", text, source, flags: "gim", template } as const;
       const found = runTask({ kind: "find", text, source, flags: "gim", limit: 100 }, null) as { index: number }[];
-      const expected = { text: text.replace(new RegExp(source, "gim"), template), count: found.length };
+      const expected = { text: text.replace(new RegExp(source, "gim"), template), count: found.length, moved: 0 };
       const exec = vi.spyOn(RegExp.prototype, "exec");
       const got = runTask({ ...task, starts: found.map((m) => m.index) }, null);
       const runsAtPlaces = exec.mock.contexts.filter((re) => (re as RegExp).source === new RegExp(source).source).length;
@@ -215,6 +215,17 @@ describe("BackgroundTask (11-j)", () => {
     }
   });
 
+  it("AT-BGT-15 (INV-128 (3), INV-46) the current match in the middle: the answer says how far the replacements before it moved it, and the expression still runs once at each match", () => {
+    const text = "cat cot cut cot";
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    const got = replaced(text, "c(.)t", "[$1$1$`]", [8, 12], [0, 4]);
+    const runs = exec.mock.contexts.filter((re) => (re as RegExp).source === "c(.)t").length;
+    exec.mockRestore();
+    expect(got.text).toBe(text.replace(/c(.)t/g, "[$1$1$`]"));
+    expect(got.text.slice(8 + got.moved)).toBe("[uucat cot ] [oocat cot cut ]");
+    expect([got.count, runs]).toEqual([4, 4]);
+  });
+
   it("AT-BGT-13 (INV-128 (3)) a replace with no places (10,000 matches or more) gives the browser's replace an expression with the exec of every expression, which the browser runs fast; only in WebKit the expression watches each match; the count has no limit", () => {
     const text = "x".repeat(10050);
     for (const userAgent of [CHROME, WEBKIT]) {
@@ -222,7 +233,7 @@ describe("BackgroundTask (11-j)", () => {
       const result = inBrowser(userAgent, () => replaced(text, "x", "$&y", null));
       const given = replace.mock.calls.map(([pattern]) => pattern as unknown).filter((pattern) => pattern instanceof RegExp && pattern.source === "x");
       replace.mockRestore();
-      expect(result).toEqual({ text: "xy".repeat(10050), count: 10050 });
+      expect(result).toEqual({ text: "xy".repeat(10050), count: 10050, moved: 0 });
       expect(given.map((pattern) => Object.hasOwn(pattern as RegExp, "exec")), userAgent).toEqual([userAgent === WEBKIT]);
     }
   });
@@ -267,7 +278,12 @@ describe("BackgroundTask (11-j)", () => {
     const all = text.replace(new RegExp(source, "gim"), template);
     const starts = startsOf(text, source);
     expect(replaced(text, source, template, starts.slice(0, 1)).text).toBe(text.replace(new RegExp(source, "im"), template));
-    expect([starts, null].map((at) => replaced(text, source, template, at))).toEqual(Array(2).fill({ text: all, count: starts.length }));
+    expect([starts, null].map((at) => replaced(text, source, template, at))).toEqual(Array(2).fill({ text: all, count: starts.length, moved: 0 }));
+    // Why: Each match can be the current one, and the text is the same whichever it is.
+    for (let at = 1; at < starts.length; at++) {
+      const moved = replaced(text, source, template, starts.slice(0, at)).text.length - text.length;
+      expect([starts.slice(at), null].map((rest) => replaced(text, source, template, rest, starts.slice(0, at)))).toEqual(Array(2).fill({ text: all, count: starts.length, moved }));
+    }
   });
 
   it("AT-SRCH-04b (INV-80 (5)) one match is replaced where it is: ^ and a look-behind see the text around it", () => {

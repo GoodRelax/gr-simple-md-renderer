@@ -32,7 +32,7 @@ let model: MarkdownBlockModel;
 let search: DocumentSearch;
 let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; preview: HTMLDivElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
 let host: { beforeReplace: Mock<() => boolean>; toast: Mock };
-let replaced: { body: string; offset: number }[];
+let replaced: { body: string; offset: number; newOffset: number }[];
 let memento: ScrollMemento;
 
 class FakeHighlight {
@@ -80,8 +80,9 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   const documents = {
     getModel: () => model,
     blockElement: (id: number) => renderer.getBlockElement(id),
-    replaceBody: vi.fn((body, offset) => {
-      replaced.push({ body, offset });
+    offsetsToHold: vi.fn((offset: number) => [offset]),
+    replaceBody: vi.fn((body, offset, newOffset) => {
+      replaced.push({ body, offset, newOffset });
       render(body); // as the orchestrator does; UIController.onModelChanged refreshes
       search.refresh();
       return Promise.resolve();
@@ -700,7 +701,7 @@ describe("DocumentSearch: regular expressions in the background (INV-128)", () =
     workers[3].send({ kind: "started" });
     search.setReplaceEnabled(false);
     await answer();
-    expect(replaced).toEqual([]);
+    expect([replaced, host.toast.mock.calls, els.count.textContent]).toEqual([[], [], M.stale]);
   });
 
   it("AT-SRCH-31 a second press of Replace while the first one works does not cancel it", async () => {
@@ -864,6 +865,131 @@ describe("DocumentSearch: regular expressions in the background (INV-128)", () =
     await frame();
     workers.at(-1)?.send({ kind: "started" });
     expect(workers.at(-1)?.tasks[0]).toMatchObject({ kind: "replace", starts: null });
+  });
+
+  it("AT-SRCH-41 (INV-128 (3-m)) the code editor is another one, or gone, when the replace is ready, with the same text: nothing is replaced, and the count asks to search again", async () => {
+    for (const next of ["another", "none"]) {
+      over(fakeBackground("waits"));
+      const { box, editor } = codeEditor("a cat");
+      await typeRegex("c.t");
+      await answer();
+      els.replaceAll.click();
+      await frame();
+      workers[1].send({ kind: "started" });
+      const other = { ...editor };
+      if (next === "another") search.setCodeEditor(other);
+      else {
+        preview.innerHTML = '<div id="codeViewBody"><span class="code-line">a cat</span></div>';
+        search.setCodeEditor(null);
+        search.setReplaceEnabled(false);
+      }
+      expect(els.count.textContent, next).toBe("");
+      await answer();
+      expect([editor.setText.mock.calls.length, host.toast.mock.calls, els.count.textContent], next).toEqual([0, [], M.stale]);
+      box.remove();
+    }
+  });
+
+  it("AT-SRCH-42 (INV-80 (5-v)) the user refuses the question of INV-56 after the search or the replace of a press: nothing is replaced, and the count is there", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    render(`${DOC}\nOne more cat.\n`);
+    search.refresh();
+    expect(els.count.textContent).toBe(M.stale);
+    host.beforeReplace.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    els.replaceAll.click();
+    workers[1].send({ kind: "started" });
+    await answer();
+    expect(els.count.textContent).toBe("");
+    workers[2].send({ kind: "started" });
+    await answer();
+    expect([replaced, host.beforeReplace.mock.calls.length, els.count.textContent]).toEqual([[], 2, "5"]);
+  });
+
+  it("AT-SRCH-45 (INV-80 (5-x)) the user refuses the question of INV-56 while a regular expression is searched, or before its search began: the count asks to search again, and Down does; without a query nothing is said", async () => {
+    render(DOC);
+    for (const isSearching of [true, false]) {
+      over(fakeBackground("waits"));
+      if (isSearching) await typeRegex("c.t");
+      else {
+        els.regex.click();
+        type("c.t");
+      }
+      expect(workers).toHaveLength(isSearching ? 1 : 0);
+      host.beforeReplace.mockReturnValueOnce(false);
+      els.replaceAll.click();
+      expect(els.count.textContent, `${isSearching}`).toBe(M.stale);
+      await wait(REGEX_TYPING_PAUSE_MS + 30);
+      expect(workers).toHaveLength(isSearching ? 1 : 0);
+      key("ArrowDown");
+      await frame();
+      workers.at(-1)?.send({ kind: "started" });
+      await answer();
+      expect(els.count.textContent, `${isSearching}`).toBe(M.count(1, "4"));
+    }
+    type("");
+    host.beforeReplace.mockReturnValueOnce(false);
+    els.replaceAll.click();
+    expect(els.count.textContent).toBe("");
+  });
+
+  it("AT-SRCH-46 (INV-46 (20)) All holds the block the document names: the places before its start are counted, also with none after it, and past the last match counted the current match is held", async () => {
+    const text = "cat\n\ncat\n\nEnd.\n";
+    render(text);
+    for (const isRegex of [false, true])
+      for (const [held, newOffset] of [[0, 0], [5, 8], [10, 16]]) {
+        over(fakeBackground());
+        (search.documents.offsetsToHold as Mock).mockReturnValue([held]);
+        if (isRegex) els.regex.click();
+        type(isRegex ? "c.t" : "cat");
+        await wait(REGEX_TYPING_PAUSE_MS);
+        await frame();
+        (els.replaceInput as HTMLInputElement).value = "badger";
+        els.replaceAll.click();
+        await frame();
+        expect(replaced, `${isRegex} ${held}`).toEqual([{ body: text.replaceAll("cat", "badger"), offset: held, newOffset }]);
+        render(text);
+      }
+    render("x ".repeat(10050));
+    over(fakeBackground());
+    (search.documents.offsetsToHold as Mock).mockReturnValue([20020]);
+    type("x");
+    await wait(TYPING_PAUSE_MS + 50);
+    (els.replaceInput as HTMLInputElement).value = "yy";
+    els.replaceAll.click();
+    expect(replaced.map((r) => [r.offset, r.newOffset])).toEqual([[0, 0]]);
+  });
+
+  it("AT-SRCH-43 (INV-80 (5), INV-46, INV-88) All with the third match as the current one: the document and the code editor are told where that match was and where its replacement is, for a plain query and a regular expression", async () => {
+    const text = "cat cat cat cat\n";
+    for (const isRegex of [false, true])
+      for (const template of ["", "ox", "elephant"]) {
+        render(text);
+        over(fakeBackground());
+        if (isRegex) els.regex.click();
+        type(isRegex ? "c.t" : "cat");
+        for (let i = 0; i < 3; i++) key("ArrowDown");
+        await wait(isRegex ? REGEX_TYPING_PAUSE_MS : 40);
+        await frame();
+        expect(els.count.textContent).toBe(M.count(3, "4"));
+        (els.replaceInput as HTMLInputElement).value = template;
+        els.replaceAll.click();
+        await frame();
+        const newOffset = 8 + 2 * (template.length - 3);
+        expect(replaced, `${isRegex} ${template}`).toEqual([{ body: text.replaceAll("cat", template), offset: 8, newOffset }]);
+
+        const { box, editor } = codeEditor(text);
+        type(isRegex ? "c.t" : "cat");
+        for (let i = 0; i < 3; i++) key("ArrowDown");
+        await wait(isRegex ? REGEX_TYPING_PAUSE_MS : 40);
+        await frame();
+        els.replaceAll.click();
+        await frame();
+        expect(editor.setText.mock.calls, `${isRegex} ${template}`).toEqual([[text.replaceAll("cat", template), newOffset, newOffset]]);
+        box.remove();
+      }
   });
 });
 
