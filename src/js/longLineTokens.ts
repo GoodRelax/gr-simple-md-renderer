@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { ZWJ, isLowSurrogate } from "./hiddenChars.ts";
-import { escapeHtml } from "./utils.ts";
+import { escapeHtml } from "./textTransforms.ts";
 
 // Spec: INV-86 (e).
 // Summary: The module shall be the pure core of a long line's colors, apart from the DOM and the ranges of LongLineColors (spec 5.16).

@@ -5,6 +5,7 @@ import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import ColorStandOff from "../js/classes/ColorStandOff.ts";
 import { CONFIG } from "../js/config.ts";
+import { showToast } from "../js/utils.ts";
 import { encodeText } from "../js/textEncoding.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
@@ -623,7 +624,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const preview = document.createElement("div");
     document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
     vi.stubGlobal("scrollTo", vi.fn());
-    const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, null, refusedBackground());
+    const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, showToast, null, refusedBackground());
     const text = `const a = "${"x".repeat(100)}";\n`.repeat(600); // Why: jsdom takes its time for each line, so the text is over 48 KB with few lines.
     withEditor((shown, language) => renderer.highlightText(shown, language));
     ctrl._isColoringOff = (shown, language) => renderer.isColoringOff(shown, language);
@@ -655,7 +656,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   });
 
   it("AT-CEC-67 (INV-130 (7), review H4) a long line that stands off in a .txt, with the real SourceFileRenderer (highlight.js gives plaintext back as it is, not null): plain with no toast; a Save as to a language with colors tells then", async () => {
-    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), hljs as HLJSApi);
+    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), hljs as HLJSApi, false, vi.fn());
     const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
     vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);

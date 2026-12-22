@@ -2,10 +2,9 @@ import DocumentSession from "./DocumentSession.ts";
 import DocumentLocation from "./DocumentLocation.ts";
 import { errorNameForLog, hasUtf8Bom } from "../textTransforms.ts";
 import { cell } from "../stateTable.ts";
-import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
 import type SaveDocument from "./SaveDocument.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
-import type { EditMessages, OverwriteConfirmPort, SaveOutcome } from "./SaveDocumentAs.ts";
+import type { EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome } from "./SaveDocumentAs.ts";
 
 /**
  * Spec: 11-e.
@@ -67,7 +66,7 @@ const SAVE_EVENT_BY_STATUS = Object.freeze({
  * Summary: SaveResult.applied shall tell that the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
  */
 export default class DocumentLifecycle {
-  declare fileAccess: MarkdownFileAccess;
+  declare fileAccess: FileAccessPort;
   declare saveDocument: SaveDocument;
   declare saveDocumentAs: SaveDocumentAs;
   declare _messages: EditMessages;
@@ -82,7 +81,7 @@ export default class DocumentLifecycle {
    * @param deps.messages - CONFIG.messages.edit
    * @param deps.defaultFileName - CONFIG.edit.defaultFileName
    */
-  constructor(fileAccess: MarkdownFileAccess, { saveDocument, saveDocumentAs, messages, defaultFileName }: {
+  constructor(fileAccess: FileAccessPort, { saveDocument, saveDocumentAs, messages, defaultFileName }: {
     saveDocument: SaveDocument;
     saveDocumentAs: SaveDocumentAs;
     messages: EditMessages;

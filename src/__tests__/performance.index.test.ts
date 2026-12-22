@@ -17,6 +17,7 @@ import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -38,7 +39,7 @@ function realStack() {
     new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     new ScrollMemento(preview),
-    preview,
+    viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
   );
   return { preview, orchestrator };

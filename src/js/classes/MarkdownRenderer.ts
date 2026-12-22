@@ -1,9 +1,9 @@
-import { escapeHtml, placeIn } from "../utils.ts";
+import { placeIn } from "../utils.ts";
 import { CONFIG } from "../config.ts";
 import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
-import { errorNameForLog, normalizeLineEndings } from "../textTransforms.ts";
+import { errorNameForLog, escapeHtml, normalizeLineEndings } from "../textTransforms.ts";
 import type { HLJSApi as HljsApi } from "highlight.js";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
@@ -11,6 +11,7 @@ import type { Marked, Token, TokensList } from "marked";
 import type { Config, DOMPurify } from "dompurify";
 import type { KatexLike, LazyMath } from "../lazyMath.ts";
 import type { Library } from "../libraryNames.ts";
+import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 
 // Why: Without the MathML wrappers KaTeX emits (<semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>), DOMPurify unwraps <annotation> and leaves the raw TeX as stray text inside <math>, which screen readers then read aloud.
 // Why: <annotation> holds text only, and <annotation-xml> (the HTML integration point) stays forbidden.
@@ -58,7 +59,7 @@ function assignLinksId(links?: BlockLinks): string {
   return `#${id}`;
 }
 
-export default class MarkdownRenderer {
+export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare preview: HTMLElement;
   declare marked: MarkedApi;
   declare hljs: HljsApi | null;
@@ -375,10 +376,23 @@ export default class MarkdownRenderer {
 
   /**
    * Spec: INV-121 (2).
+   * Summary: The method shall return what is on screen now, for putBackBlocks when the next draw fails.
+   * Why: The nodes are walked one by one, because a read of childNodes makes jsdom slow down each removal after it (AT-PERF-12: every block of 1 MB took 4.4 s instead of 0.15 s).
+   * @purity semi-pure-mutable
+   * @returns the children of the preview, in their order
+   */
+  keepShownBlocks(): ChildNode[] {
+    const nodes: ChildNode[] = [];
+    for (let node = this.preview.firstChild; node; node = node.nextSibling) nodes.push(node);
+    return nodes;
+  }
+
+  /**
+   * Spec: INV-121 (2).
    * Summary: The method shall show what was on screen before a draw that failed, and record its blocks again, so that a press finds them.
    * Why: The failed draw dropped the records with the elements, and a block without a record opens no editor.
    * Why: The numbers are read from the wrappers, which only this class makes as children of the preview, so no text of the document stands in for them.
-   * @param nodes - the children of the preview before the draw
+   * @param nodes - from keepShownBlocks() before the draw
    * @purity non-pure
    */
   putBackBlocks(nodes: ChildNode[]) {
@@ -402,9 +416,20 @@ export default class MarkdownRenderer {
 
   // Section: Block identity (Q1): by reference, never by attributes
 
-  /** @purity semi-pure-mutable */
-  findBlockIdAt(node: Node | null): number | null {
-    let el = node;
+  /**
+   * Summary: The method shall return the given wrappers that are still in the page, in their order.
+   * @purity semi-pure-mutable
+   */
+  stillShown(blocks: HTMLElement[]): HTMLElement[] {
+    return blocks.filter((el) => el.isConnected);
+  }
+
+  /**
+   * Summary: The method shall return the id of the block that holds a node, or the start of a range, or null outside the blocks.
+   * @purity semi-pure-mutable
+   */
+  findBlockIdAt(place: Node | Range | null): number | null {
+    let el = place instanceof Range ? place.startContainer : place;
     while (el && el.parentNode !== this.preview) el = el.parentNode;
     if (!el) return null;
     const id = this._idByWrapper.get(el as Element);

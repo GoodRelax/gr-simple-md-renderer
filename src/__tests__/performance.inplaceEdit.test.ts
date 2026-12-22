@@ -22,6 +22,7 @@ import { loadSampleLf, makeLexer, makeOneMegabyteDoc, makeDocWithDuplicateDefs, 
 import { setupEdit, drawn } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type { TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -45,7 +46,7 @@ function realStack() {
     new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     new ScrollMemento(preview),
-    preview,
+    viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
   );
   return { preview, orchestrator, markdownRenderer, mermaidLib };

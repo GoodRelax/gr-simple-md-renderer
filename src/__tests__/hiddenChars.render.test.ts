@@ -17,7 +17,7 @@ import { setupEdit, flush } from "./helpers/editStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { HLJSApi } from "highlight.js";
-import type { CodeViewMeta } from "../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
 
 // INV-101 (4)(5)(7), spec 5.21.4: the marks in the Markdown preview, the
@@ -216,7 +216,7 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
   it("open, the edited text, the colors that came late; a U+FEFF at the text's start has none", async () => {
     const previewEl = document.createElement("div");
     const hljs = { getLanguage: () => ({}), highlight: (text: string) => ({ value: `<span class="hljs-string">${text}</span>` }) };
-    const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, () => new Promise(() => {}));
+    const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
     const text = `\ufeffa${ZWSP}b\nc${tags("hi")}d`;
     await renderer.render(new File(["x"], "a.py"), null, () => true, text);
     const lines = () => [...previewEl.querySelectorAll("#codeViewBody .code-line")];
@@ -234,7 +234,7 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
 
   it("the line count and the lines' text do not change", async () => {
     const previewEl = document.createElement("div");
-    const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false);
+    const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn());
     const meta = await renderer.render(new File(["x"], "a.txt"), null, () => true, `a${ZWSP}\n${RLO}b\n`) as CodeViewMeta;
     expect(meta.lineCount).toBe(3);
     expect((previewEl.querySelector("#codeViewBody") as Element).textContent).toBe(`a${ZWSP}${RLO}b`);

@@ -1,5 +1,5 @@
 import ModalController from "./ModalController.ts";
-import { formatDateTime } from "../utils.ts";
+import { formatDateTime } from "../textTransforms.ts";
 import type { EditMessages } from "./SaveDocumentAs.ts";
 
 /**

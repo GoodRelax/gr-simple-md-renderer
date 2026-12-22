@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
-import { escapeHtml, shortcutLetter } from "../utils.ts";
+import { shortcutLetter } from "../utils.ts";
+import { escapeHtml } from "../textTransforms.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
 import { textChange } from "./CodeEditHistory.ts";
 import { SEARCH_HIGHLIGHTS } from "./DocumentSearch.ts";

@@ -3,10 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../js/config.ts";
+import { showToast } from "../js/utils.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import type { HLJSApi } from "highlight.js";
 import type { ColorTask } from "../js/backgroundTasks.ts";
-import type { CodeViewMeta } from "../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 const C = CONFIG.codeView;
 const EDIT_MAX = CONFIG.codeEdit.highlightMaxChars;
@@ -41,7 +42,7 @@ afterEach(() => {
 });
 
 function setup(mode: "answers" | "waits" = "waits", background = fakeBackground(mode, hljs as HLJSApi)) {
-  const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, null, background.task);
+  const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, showToast, null, background.task);
   renderer.setColoringListener({ viewRecolored: (m) => recolored.push(m), editorColorsChanged: (t) => editorTexts.push(t) });
   renderer.setEditorColorsOffTeller((message) => editorTold.push(message));
   return { renderer, workers: background.workers };
@@ -93,7 +94,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     await finish(workers);
     expect(recolored.map((m) => m.language)).toEqual(["javascript"]);
     const direct = document.createElement("div");
-    const here = new SourceFileRenderer(CONFIG, direct, hljs as HLJSApi, true);
+    const here = new SourceFileRenderer(CONFIG, direct, hljs as HLJSApi, true, showToast);
     await here.render(fileOf(), null, () => true, HUGE);
     expect(preview.innerHTML).toBe(direct.innerHTML);
     expect(workers[0].isEnded).toBe(true);
@@ -107,7 +108,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
       preview.innerHTML = "";
       const background = fakeBackground("waits", hljs as HLJSApi);
       const load = () => new Promise<HLJSApi>((resolve) => setTimeout(() => resolve(hljs as HLJSApi), ms));
-      const renderer = new SourceFileRenderer(CONFIG, preview, null, true, load, background.task);
+      const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load, background.task);
       const startedAt = performance.now();
       let shownAt = -1;
       void renderer.render(fileOf(), null, () => true, text).then(() => (shownAt = performance.now()));
@@ -167,7 +168,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     const load = () => new Promise<HLJSApi>((resolve) => (arrive = resolve));
     const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
     const editor = '<div id="codeEditBody">typed</div>';
-    const opened = new SourceFileRenderer(CONFIG, preview, null, true, load, fakeBackground("waits").task);
+    const opened = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load, fakeBackground("waits").task);
     const rendering = opened.render(fileOf(), handle, () => true, SHORT);
     await vi.advanceTimersByTimeAsync(1);
     preview.innerHTML = editor;
@@ -175,7 +176,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect((await rendering)?.lineCount).toBe(SHORT.split("\n").length);
     expect(preview.innerHTML).toBe(editor);
 
-    const reloaded = new SourceFileRenderer(CONFIG, preview, null, true, load, fakeBackground("waits").task);
+    const reloaded = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load, fakeBackground("waits").task);
     reloaded._fileHandle = handle;
     const reloading = reloaded.reload(() => true, async () => SHORT);
     await vi.advanceTimersByTimeAsync(1);

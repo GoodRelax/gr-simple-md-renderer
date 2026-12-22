@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Mock } from "vitest";
-import type { CodeViewMeta } from "../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
 import type { HLJSApi } from "highlight.js";
 
@@ -27,17 +27,9 @@ describe("SourceFileRenderer", () => {
       })),
     };
 
-    // Mock utils.ts
-    vi.doMock("../js/utils.ts", () => ({
-      escapeHtml: (s: string) =>
-        s
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;"),
+    vi.doMock("../js/textTransforms.ts", async () => ({
+      ...(await vi.importActual("../js/textTransforms.ts")),
       formatDateTime: vi.fn(() => "2024-01-01 12:00:00"),
-      applyTheme: vi.fn(),
-      showToast: showToastMock,
     }));
 
     const mod = await import("../js/classes/SourceFileRenderer.ts");
@@ -56,7 +48,7 @@ describe("SourceFileRenderer", () => {
     };
     const previewEl = document.createElement("div");
     return {
-      renderer: new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, false),
+      renderer: new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, false, showToastMock),
       previewEl,
       config,
     };
@@ -263,7 +255,7 @@ describe("SourceFileRenderer", () => {
 
     it("AT-SFR-01 where drops give file handles, a file without one says there is no file (release test N5)", async () => {
       const { config, previewEl } = createRenderer();
-      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, true);
+      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, true, showToastMock);
       await renderer.reload();
       expect(showToastMock).toHaveBeenCalledWith(config.codeView.reloadNoFileMsg, config.codeView.toastDurationMs);
       expect(showToastMock).not.toHaveBeenCalledWith(config.codeView.reloadUnavailableMsg, expect.anything());
@@ -350,14 +342,14 @@ describe("SourceFileRenderer", () => {
       expect(renderer.highlightText("x", "json")).toBeNull();
       expect(renderer.highlightText("x", null)).toBeNull();
       const config = { codeView: { highlightWaitMs: 10 } };
-      const waiting = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], document.createElement("div"), null, false, () => new Promise(() => {}));
+      const waiting = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], document.createElement("div"), null, false, vi.fn(), () => new Promise(() => {}));
       expect(waiting.highlightText("x", "python")).toBeNull();
     });
 
     it("AT-SFR-13 recolor (highlight.js came late) does not draw over the code editor: only while the view's body is shown", async () => {
       const config = { codeView: { highlightWaitMs: 1 } };
       const previewEl = document.createElement("div");
-      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, () => new Promise(() => {}));
+      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
       await renderer.render(new File(["a"], "a.py"), null, () => true, "a");
       renderer.useLibrary("hljs", hljsMock as unknown as Library);
       previewEl.innerHTML = '<div id="codeEditBody"></div>';

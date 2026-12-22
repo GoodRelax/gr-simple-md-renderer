@@ -4,7 +4,7 @@ import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
-import type { CodeViewMeta } from "../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;

@@ -1,4 +1,4 @@
-import type { OverwriteConfirmPort } from "./SaveDocumentAs.ts";
+import type { FileAccessPort, OverwriteConfirmPort } from "./SaveDocumentAs.ts";
 
 /**
  * Summary: Before a save overwrites a file, the class shall read the file again and compare its bytes with the baseline (the bytes GRSMD read or wrote last).
@@ -13,13 +13,13 @@ export type InspectResult = {
 };
 
 export default class FileChangeCheck {
-  declare fileAccess: { getFile: (fileHandle: FileSystemFileHandle) => Promise<File> };
+  declare fileAccess: Pick<FileAccessPort, "getFile">;
 
   /**
    * @purity non-pure
-   * @param fileAccess - MarkdownFileAccess
+   * @param fileAccess - FileAccessPort
    */
-  constructor(fileAccess: { getFile: (fileHandle: FileSystemFileHandle) => Promise<File> }) {
+  constructor(fileAccess: Pick<FileAccessPort, "getFile">) {
     this.fileAccess = fileAccess;
   }
 

@@ -2,7 +2,6 @@ import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { canAttributeFetch } from "./ExternalImageGate.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
-import type { GrsmdBoot } from "../boot.ts";
 import type { Library } from "../libraryNames.ts";
 import type { DOMPurify } from "dompurify";
 import type { Marked } from "marked";
@@ -224,7 +223,7 @@ export default class MermaidFrame implements DiagramDrawer {
     for (const style of document.querySelectorAll("head style")) doc.head.append(doc.importNode(style, true));
     /** @purity non-pure */
     const provide = (_name: string, library: Library) => void (this._mermaid = library as MermaidApi);
-    win.__grsmdBoot = { shared: this._shared, provide } as unknown as GrsmdBoot;
+    win.__grsmdBoot = { shared: this._shared, provide } as unknown as FrameWindow["__grsmdBoot"];
     const script = doc.createElement("script");
     script.textContent = this._code;
     doc.head.append(script);

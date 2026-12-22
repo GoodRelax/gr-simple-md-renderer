@@ -107,10 +107,10 @@ type OpenEditor = {
 };
 
 type BlockEditSpelling = {
-  peek: () => { isKnown: (word: string, ignored?: Set<string>) => boolean } | null;
+  peek: () => { isKnown: (word: string, ignored?: ReadonlySet<string>) => boolean } | null;
   load: () => Promise<unknown>;
   lex: (text: string) => Token[];
-  ignored: Set<string>;
+  ignored: ReadonlySet<string>;
 };
 
 type BlockEditHost = {

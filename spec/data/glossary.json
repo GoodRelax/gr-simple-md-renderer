@@ -87,8 +87,8 @@
         "ja": "CodeViewMeta"
       },
       "definition": {
-        "en": "A data transfer object (DTO) that SourceFileRenderer returns. It holds fileName, fileSize, lineCount, language and updatedAtStr. updatedAtStr is file.lastModified formatted by formatDateTime().",
-        "ja": "SourceFileRenderer が返すデータ転送オブジェクト (DTO)。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。"
+        "en": "A data transfer object (DTO) that SourceFileRenderer returns. `renderingPorts.ts` holds its type. It holds fileName, fileSize, lineCount, language and updatedAtStr. updatedAtStr is file.lastModified formatted by formatDateTime().",
+        "ja": "SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。"
       }
     },
     {
@@ -197,8 +197,8 @@
         "ja": "RendererOrchestrator"
       },
       "definition": {
-        "en": "A class. It owns the renderer instances, manages the view state and coordinates the rendering pipeline. It does not change the DOM classList, and it returns a CodeViewMeta.",
-        "ja": "クラス。レンダラーインスタンスを所有し、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。"
+        "en": "A class. It gets the renderers through ports, manages the view state and coordinates the rendering pipeline. It does not change the DOM classList, and it returns a CodeViewMeta.",
+        "ja": "クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。"
       }
     },
     {

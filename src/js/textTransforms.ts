@@ -99,3 +99,23 @@ export function errorNameForLog(error: unknown): string {
   const raw = error !== null && typeof error === "object" && "name" in error ? String(error.name) : typeof error;
   return raw.replace(/[^A-Za-z0-9_]/g, "").slice(0, 64) || "unknown";
 }
+
+/** @purity pure */
+export function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** @purity semi-pure-immutable */
+export function formatDateTime(ms: number): string {
+  const d = new Date(ms);
+  const pad: (n: number) => string = (n) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  );
+}

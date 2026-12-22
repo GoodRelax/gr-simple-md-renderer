@@ -315,7 +315,7 @@
     "kind": 19
   },
   "src/__tests__/SourceFileRenderer.test.ts": {
-    "kind": 12
+    "kind": 11
   },
   "src/__tests__/SpellPanel.test.ts": {
     "summary-form": 10

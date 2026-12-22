@@ -3,7 +3,7 @@ import { JSDOM } from "jsdom";
 import { installBoot } from "../js/boot.ts";
 import { LAUNCH_BLOCK_ID, isLaunchBlock, readGrsmdUrl, readLaunchBlock } from "../js/earlyInput.ts";
 import { LAUNCH_SLOT, launchSlot, launchSlotError } from "../../vite.config.js";
-import type { EarlyInput } from "../js/boot.ts";
+import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
 
 // The GRSMD side of the PowerShell launcher (INV-104; launcher spec FR-G01
 // to FR-G05, SC-L08, SC-L09): the receiver takes the launch block as the

@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import type { PlantUmlDrawingPort } from "../renderingPorts.ts";
 
 export type PlantUmlEncoder = { encode(text: string): string };
 type PendingEntry = { code: string; theme: string };
@@ -18,7 +19,7 @@ function isKeptForRender(keepRender: Map<string, Set<string>> | null, code: stri
   return keepRender?.get(theme)?.has(code) ?? false;
 }
 
-export default class PlantUMLRenderer {
+export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   declare preview: HTMLElement;
   declare encoder: PlantUmlEncoder | null;
   declare _pending: WeakMap<Element, PendingEntry>;

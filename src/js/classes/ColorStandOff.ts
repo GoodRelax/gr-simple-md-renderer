@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { charSpacingPx, layerLineHtml, linesOver } from "../longLineTokens.ts";
-import { escapeHtml } from "../utils.ts";
+import { escapeHtml } from "../textTransforms.ts";
 
 // Why: A long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none), so the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too.
 const CHAR_SAMPLE_CLASS = "code-edit-char-sample";

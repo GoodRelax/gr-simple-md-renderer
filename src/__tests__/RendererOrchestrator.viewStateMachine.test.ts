@@ -15,6 +15,7 @@ import { CONFIG } from "../js/config.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import { readOriginal } from "../../tools/specTables.mjs";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -46,6 +47,7 @@ function createOrchestrator() {
     renderBlocks: vi.fn(),
     replaceBlocks: vi.fn().mockReturnValue([]),
     getBlockElement: vi.fn().mockReturnValue(null),
+    keepShownBlocks: vi.fn(() => []),
     resetExternalImageConsent: vi.fn(),
     setImageReloadMark: vi.fn(),
   };
@@ -70,7 +72,7 @@ function createOrchestrator() {
     { render: vi.fn().mockResolvedValue(undefined) } as unknown as MermaidRenderer,
     { render: vi.fn().mockResolvedValue(undefined) } as unknown as PlantUMLRenderer,
     scrollManager as unknown as ScrollMemento,
-    document.createElement("div"),
+    viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
   );
   return { orchestrator, state, markdownRenderer, sourceFileRenderer };

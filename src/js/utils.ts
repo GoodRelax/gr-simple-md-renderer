@@ -1,26 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { stripUrlEnds } from "./urlEnds.ts";
 
-/** @purity pure */
-export function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/** @purity semi-pure-immutable */
-export function formatDateTime(ms: number): string {
-  const d = new Date(ms);
-  const pad: (n: number) => string = (n) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
-    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  );
-}
-
 /** @purity semi-pure-immutable */
 export function formatTime(date: Date): string {
   const pad: (n: number) => string = (n) => String(n).padStart(2, "0");

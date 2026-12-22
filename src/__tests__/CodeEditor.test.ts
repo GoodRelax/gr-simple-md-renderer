@@ -5,7 +5,7 @@ import { charSpacingPx } from "../js/longLineTokens.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import { SEARCH_HIGHLIGHTS } from "../js/classes/DocumentSearch.ts";
 import { CONFIG } from "../js/config.ts";
-import { escapeHtml } from "../js/utils.ts";
+import { escapeHtml } from "../js/textTransforms.ts";
 import { keydown } from "./helpers/editDom.ts";
 import { watchWholeTextWork } from "./helpers/wholeText.ts";
 import type { Mock } from "vitest";

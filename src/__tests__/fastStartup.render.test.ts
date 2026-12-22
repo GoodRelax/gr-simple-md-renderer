@@ -29,8 +29,9 @@ import LibraryLoader from "../js/classes/LibraryLoader.ts";
 import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot, arriveData } from "./helpers/fakeBoot.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
-import type { CodeViewMeta } from "../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { PlantUmlEncoder } from "../js/classes/PlantUMLRenderer.ts";
 import type { HLJSApi } from "highlight.js";
@@ -105,10 +106,10 @@ function stack(libs = {}) {
   const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
   const mermaidRenderer = new MermaidRenderer(preview, null);
   const plantumlRenderer = new PlantUMLRenderer(preview, null);
-  const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, () => libraries.get("hljs") as Promise<HLJSApi>);
+  const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
-  const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, preview, sourceFileRenderer, libraries);
+  const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, libraries);
   libraries.connect(orchestrator);
   libraries.dispatchPage("coreStarted", {});
   return { preview, libraries, orchestrator, markdownRenderer, mermaidRenderer, plantumlRenderer, sourceFileRenderer, mermaidLib, scrollManager };
@@ -316,14 +317,14 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
 
   it("AT-FAST-51 (L1) the Index lists a heading's math as its TeX, the same before and after KaTeX", async () => {
     const { default: DocumentIndex } = await import("../js/classes/DocumentIndex.ts");
-    const { preview, libraries, orchestrator } = stack();
+    const { preview, libraries, orchestrator, scrollManager } = stack();
     const panel = document.createElement("div");
     panel.hidden = true;
     const column = document.createElement("div");
     column.append(panel);
     document.body.append(column);
     const button = document.createElement("button");
-    const index = new DocumentIndex({ button, panel, column, preview }, orchestrator.scrollManager, { emptyText: "none" });
+    const index = new DocumentIndex({ button, panel, column, preview }, scrollManager, { emptyText: "none" });
     orchestrator.state.setMarkdownText("# Fast $a+b$\n\nText.\n");
     await orchestrator.renderAll();
     index.setAvailable(true);
@@ -487,7 +488,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-27 the code view waits for highlight.js and is drawn once, colored, with its language (owner ruling 2026-10-25)", async () => {
     const preview = document.createElement("div");
     const load = deferred<HLJSApi | null>();
-    const r = new SourceFileRenderer(CONFIG, preview, null, false, () => load.promise);
+    const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
     const rendering = r.render(file, null);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -561,7 +562,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     try {
       const preview = document.createElement("div");
       const load = deferred<HLJSApi | null>();
-      const r = new SourceFileRenderer(CONFIG, preview, null, false, () => load.promise);
+      const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       expect(r.isWaitingForHljs()).toBe(false);
       const first = r.render(file, null, () => false); // another document was opened meanwhile
@@ -584,7 +585,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-28 the code view without highlight.js (it could not load) is plain text", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const preview = document.createElement("div");
-    const r = new SourceFileRenderer(CONFIG, preview, null, false, () => Promise.reject(new Error("no")));
+    const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => Promise.reject(new Error("no")));
     await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), null);
     expect(preview.textContent).toContain("const a = 1;");
     expect(preview.querySelector(".hljs-keyword")).toBeNull();
@@ -828,7 +829,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
     const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoder);
     const sent = sentCodes(plantumlRenderer);
-    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), preview, new SourceFileRenderer(CONFIG, preview, null, false, () => libraries.get("hljs") as Promise<HLJSApi>), libraries);
+    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>), libraries);
     libraries.connect(orchestrator);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);

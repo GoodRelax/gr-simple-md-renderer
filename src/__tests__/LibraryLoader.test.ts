@@ -12,8 +12,8 @@ import { installBoot } from "../js/boot.ts";
 import { LIBRARY_NAMES, DATA_ID_PREFIX } from "../js/libraryNames.ts";
 import { LAZY_LIBRARIES, DATA_ID_PREFIX as BUILD_DATA_ID_PREFIX, arrivalNote } from "../../tools/fastStartup.mjs";
 import type { Library } from "../js/libraryNames.ts";
-import type { EarlyInput } from "../js/boot.ts";
-import type { LibraryHost } from "../js/classes/LibraryLoader.ts";
+import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
+import type { LibraryHost } from "../js/renderingPorts.ts";
 
 /** Summary: The type shall be the window of the test's page, with the globals that the libraries' data blocks set. */
 type TestWindow = Window & typeof globalThis & { marks: string[]; runs?: number; tried?: number; hijacked?: unknown };

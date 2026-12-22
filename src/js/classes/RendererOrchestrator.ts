@@ -1,24 +1,33 @@
 import { CONFIG } from "../config.ts";
-import { applyTheme, waitForDOMStability } from "../utils.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
-import BlockCaretMap from "./BlockCaretMap.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
-import type MarkdownRenderer from "./MarkdownRenderer.ts";
-import type MermaidRenderer from "./MermaidRenderer.ts";
-import type PlantUMLRenderer from "./PlantUMLRenderer.ts";
-import type ScrollMemento from "./ScrollMemento.ts";
-import type { BlockPlace, PlaceHold } from "./ScrollMemento.ts";
-import type SourceFileRenderer from "./SourceFileRenderer.ts";
-import type { CodeViewMeta } from "./SourceFileRenderer.ts";
-import type LibraryLoader from "./LibraryLoader.ts";
 import type { BlockChange, TableReplacePlan } from "./MarkdownBlockModel.ts";
-import type { Library } from "../libraryNames.ts";
-import type { Token, TokensList } from "marked";
+import type {
+  CodeDrawingPort,
+  CodeViewMeta,
+  DrawnBlock,
+  KeptForRender,
+  LibraryHost,
+  LibraryPort,
+  LinePlace,
+  MarkdownDrawingPort,
+  MarkdownLexers,
+  MermaidDrawingPort,
+  OpaqueLibrary,
+  PlaceHold,
+  PlantUmlDrawingPort,
+  PlantUmlMode,
+  PlantUmlStepInput,
+  ScrollPort,
+  ShownPlace,
+  Theme,
+  ViewPort,
+} from "../renderingPorts.ts";
 
 type TablePlan = TableReplacePlan & { base: MarkdownBlockModel };
 export type CapturedAnchor = { offsetTop: number; line?: { offset: number; sourceOffset: number } };
@@ -27,7 +36,7 @@ type HeldPair = [shownId: number | null, comingId: number | null];
 type PendingAnchor = {
   scroll: CapturedAnchor | null;
   blockId: number;
-  found?: { element: Element; place: { count: number; afterSpace: boolean } | null };
+  found?: { element: DrawnBlock; place: LinePlace | null };
 };
 type ModelChangedPort = {
   onModelChanged: (change: BlockChange) => void;
@@ -36,7 +45,6 @@ type ModelChangedPort = {
   onCodeViewRecolored?: (metadata: CodeViewMeta) => void;
 };
 
-type Theme = "light" | "dark";
 type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
 type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; fileHandle?: FileSystemFileHandle | null };
@@ -113,17 +121,18 @@ function measureCommit() {
  * Spec: 5.14.3, INV-47.
  * Summary: The class shall coordinate the full rendering pipeline and own all renderer instances, the view state, the scroll manager and the block model of the Markdown document.
  * Why: UIController owns the UI chrome and the DOM classList changes, so this class does not touch them.
+ * Why: The class knows the outer parts by their ports only (renderingPorts.ts), and what is on screen as values it never looks into.
  * Summary: On a commit, insert, undo or redo, the class shall update the model synchronously inside the caller's event handler and tell the ModelChangedPort, and put only the DOM work into one serial render queue.
  * Summary: Each render shall go from the last rendered model to the model current at that time, and a new document (or none) starts a new generation, so renders and anchors queued for an older generation are dropped.
  */
-export default class RendererOrchestrator {
+export default class RendererOrchestrator implements LibraryHost {
   declare state: ApplicationState;
-  declare markdownRenderer: MarkdownRenderer;
-  declare mermaidRenderer: MermaidRenderer;
-  declare plantumlRenderer: PlantUMLRenderer;
-  declare scrollManager: ScrollMemento;
-  declare preview: HTMLElement;
-  declare sourceFileRenderer: SourceFileRenderer;
+  declare markdownRenderer: MarkdownDrawingPort;
+  declare mermaidRenderer: MermaidDrawingPort;
+  declare plantumlRenderer: PlantUmlDrawingPort;
+  declare scrollManager: ScrollPort;
+  declare view: ViewPort;
+  declare sourceFileRenderer: CodeDrawingPort;
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
   declare _renderedModel: MarkdownBlockModel | null;
@@ -139,8 +148,8 @@ export default class RendererOrchestrator {
   declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
   declare _redrawsAll: boolean;
-  declare _lexer: (src: string) => TokensList;
-  declare libraries: LibraryLoader | null;
+  declare _lexer: MarkdownLexers["lexBlocks"];
+  declare libraries: LibraryPort | null;
   declare _isNearDrawingAsked: boolean;
   declare _isFromElsewhere: boolean;
 
@@ -150,20 +159,20 @@ export default class RendererOrchestrator {
    */
   constructor(
     state: ApplicationState,
-    markdownRenderer: MarkdownRenderer,
-    mermaidRenderer: MermaidRenderer,
-    plantumlRenderer: PlantUMLRenderer,
-    scrollManager: ScrollMemento,
-    preview: HTMLElement,
-    sourceFileRenderer: SourceFileRenderer,
-    libraries: LibraryLoader | null = null,
+    markdownRenderer: MarkdownDrawingPort,
+    mermaidRenderer: MermaidDrawingPort,
+    plantumlRenderer: PlantUmlDrawingPort,
+    scrollManager: ScrollPort,
+    view: ViewPort,
+    sourceFileRenderer: CodeDrawingPort,
+    libraries: LibraryPort | null = null,
   ) {
     this.state = state;
     this.markdownRenderer = markdownRenderer;
     this.mermaidRenderer = mermaidRenderer;
     this.plantumlRenderer = plantumlRenderer;
     this.scrollManager = scrollManager;
-    this.preview = preview;
+    this.view = view;
     this.sourceFileRenderer = sourceFileRenderer;
     this._currentViewState = UNRENDERED; // Spec: 11-i.
     // Spec: INV-47, INV-48.
@@ -213,9 +222,9 @@ export default class RendererOrchestrator {
    * Spec: 11-g.
    * @purity non-pure
    */
-  handToRenderers(name: string, library: Library | null) {
+  handToRenderers(name: string, library: OpaqueLibrary | null) {
     for (const renderer of [this.markdownRenderer, this.mermaidRenderer, this.plantumlRenderer, this.sourceFileRenderer]) {
-      (renderer as { useLibrary?: (name: string, library: Library | null) => void }).useLibrary?.(name, library);
+      (renderer as { useLibrary?: (name: string, library: OpaqueLibrary | null) => void }).useLibrary?.(name, library);
     }
   }
 
@@ -245,12 +254,7 @@ export default class RendererOrchestrator {
    * Summary: As holdPlantUml, the method shall make the PlantUML step only show "Loading diagram..." (no dialog, nothing sent, not awaited) before the held boxes are dealt with (loading, and a "consent" step in answering).
    * @purity non-pure
    */
-  holdPlantUml({ theme, root, mode, keepRender = null }: {
-    theme: string;
-    root: ParentNode | ParentNode[];
-    mode: "consent" | "placeholder";
-    keepRender?: Map<string, Set<string>> | null;
-  }) {
+  holdPlantUml({ theme, root, mode, keepRender = null }: PlantUmlStepInput) {
     this.plantumlRenderer.hold(theme, root, mode, keepRender);
   }
 
@@ -258,12 +262,7 @@ export default class RendererOrchestrator {
    * Spec: 11-g.
    * @purity non-pure
    */
-  runPlantUmlStep({ theme, root, mode, keepRender = null }: {
-    theme: string;
-    root: ParentNode | ParentNode[];
-    mode: "consent" | "placeholder";
-    keepRender?: Map<string, Set<string>> | null;
-  }): Promise<void> {
+  runPlantUmlStep({ theme, root, mode, keepRender = null }: PlantUmlStepInput): Promise<void> {
     return this.plantumlRenderer.render(theme, root, mode, keepRender);
   }
 
@@ -305,7 +304,7 @@ export default class RendererOrchestrator {
     const goBack = () => this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
     try {
       if (!(await draw(goBack))) return false;
-      await waitForDOMStability(this.preview);
+      await this.view.waitForStable();
       goBack();
       return true;
     } finally {
@@ -326,14 +325,14 @@ export default class RendererOrchestrator {
    * Spec: 11-g.
    * Summary: The method shall run the PlantUML step of a render (plantUmlStepReached): held while the page is loading (in answering a "consent" step too), run when it is settled.
    * Why: Without a loader the renderers have their libraries and the page counts as settled.
-   * Summary: keepRender shall name the diagrams that wait for [Render] and keep waiting for it.
+   * Summary: keepRender shall name the diagrams that wait for [Render] and keep waiting for it, and a root left out stands for the whole preview.
    * @purity non-pure
    */
   _plantUmlStep(
     theme: string,
-    root: ParentNode | ParentNode[],
-    mode: "consent" | "placeholder",
-    keepRender: Map<string, Set<string>> | null = null,
+    root: DrawnBlock | DrawnBlock[] | undefined,
+    mode: PlantUmlMode,
+    keepRender: KeptForRender | null = null,
   ): Promise<unknown> {
     if (!this.libraries) return this.plantumlRenderer.render(theme, root, mode, keepRender);
     return this.libraries.dispatchPage("plantUmlStepReached", { theme, root, mode, keepRender });
@@ -523,7 +522,7 @@ export default class RendererOrchestrator {
     const next = themeStateMachine[`${theme}ThemeRequested`][this.state.currentThemeState] as Transition;
     const to = next.to as Theme;
     this.state.setTheme(to);
-    if (next.actions.includes("showTheme")) applyTheme(to);
+    if (next.actions.includes("showTheme")) this.view.applyTheme(to);
   }
 
   /**
@@ -858,18 +857,13 @@ export default class RendererOrchestrator {
    * Summary: The method shall return the lexers the block editor's text edits use: blocks only (as the model), inline tokens with the document's reference definitions, blocks and inline tokens, and marked.walkTokens.
    * @purity semi-pure-mutable
    */
-  textLexers(): {
-    lexBlocks: (src: string) => TokensList;
-    lexInline: (src: string) => Token[];
-    lexFull: (src: string) => TokensList;
-    walkTokens: (tokens: Token[] | TokensList, fn: (token: Token) => void) => void;
-  } {
+  textLexers(): MarkdownLexers {
     const renderer = this.markdownRenderer;
     return {
       lexBlocks: this._lexer,
-      lexInline: (src: string) => renderer.lexInline(src, this._currentModel?.links),
-      lexFull: (src: string) => renderer.lexFull(src),
-      walkTokens: (tokens: Token[] | TokensList, fn: (token: Token) => void) => renderer.walkTokens(tokens, fn),
+      lexInline: (src) => renderer.lexInline(src, this._currentModel?.links),
+      lexFull: (src) => renderer.lexFull(src),
+      walkTokens: (tokens, fn) => renderer.walkTokens(tokens, fn),
     };
   }
 
@@ -991,8 +985,8 @@ export default class RendererOrchestrator {
    * Summary: After a jump of the view, the method shall make the block of the target the anchor of the partial render still to end.
    * @purity non-pure
    */
-  keepJump(target: Element | Range, blockTop?: number) {
-    const blockId = this.markdownRenderer.findBlockIdAt(target instanceof Range ? target.startContainer : target);
+  keepJump(target: DrawnBlock, blockTop?: number) {
+    const blockId = this.markdownRenderer.findBlockIdAt(target);
     if (blockId !== null) this.retargetPendingAnchor(blockId, blockTop);
   }
 
@@ -1060,7 +1054,7 @@ export default class RendererOrchestrator {
    * @returns true when a diagram in element waited and is drawn now
    * @purity non-pure
    */
-  drawDiagramsIn(element: Element): Promise<boolean> {
+  drawDiagramsIn(element: DrawnBlock): Promise<boolean> {
     return this.mermaidRenderer.drawIn(this.state.currentThemeState, element);
   }
 
@@ -1150,7 +1144,7 @@ export default class RendererOrchestrator {
   }
 
   /** @purity non-pure */
-  _capture(element: Element | null): CapturedAnchor | null {
+  _capture(element: DrawnBlock | null): CapturedAnchor | null {
     return element ? this.scrollManager.captureAnchor(element) : null;
   }
 
@@ -1241,10 +1235,10 @@ export default class RendererOrchestrator {
       this._redrawsAll = false;
       hold = this.scrollManager.holdPlace(kept);
       if (await this._settleLibraries("full")) hold.follow();
-      await this.mermaidRenderer.render(this.state.currentThemeState, this.preview, heights, goToPlace);
+      await this.mermaidRenderer.render(this.state.currentThemeState, undefined, heights, goToPlace);
       if (await this._settleLibraries("full")) hold.follow();
-      await this._plantUmlStep(this.state.currentThemeState, this.preview, "consent");
-      await waitForDOMStability(this.preview);
+      await this._plantUmlStep(this.state.currentThemeState, undefined, "consent");
+      await this.view.waitForStable();
       hold.stop();
       const place = userMoves.place();
       if (place) this.scrollManager.restoreReadingAnchor(place);
@@ -1261,13 +1255,15 @@ export default class RendererOrchestrator {
    * Why: Who reads the head sees what was added there.
    * @purity semi-pure-mutable
    */
-  _shownBlockIn(model: MarkdownBlockModel): BlockPlace | null {
+  _shownBlockIn(model: MarkdownBlockModel): ShownPlace | null {
     const before = this._renderedModel?.getBlocks() ?? [];
     const after = model.getBlocks();
-    if (this._isFromElsewhere || this.scrollManager.save() <= 0 || before.length === 0 || before.length !== this.preview.children.length) return null;
+    if (this._isFromElsewhere || this.scrollManager.save() <= 0 || before.length === 0) return null;
+    const shown = this.scrollManager.captureShownBlocks();
+    if (shown.length === 0 || shown[0].count !== before.length) return null;
     const pairs = BlockDiff.diffBlocks(before, after, CONFIG.edit.diffMaxCells);
     const indexAfter = new Map(pairs.map(({ oldIndex, newIndex }) => [oldIndex, newIndex]));
-    const place = this.scrollManager.captureShownBlocks().find(({ index }) => indexAfter.has(index));
+    const place = shown.find(({ index }) => indexAfter.has(index));
     return place ? { ...place, index: indexAfter.get(place.index) as number, count: after.length } : null;
   }
 
@@ -1294,9 +1290,7 @@ export default class RendererOrchestrator {
    * @purity non-pure
    */
   async _renderChange(generation: number, force: boolean, blockId: number | null): Promise<void> {
-    // Why: The nodes are walked one by one, because a read of childNodes makes jsdom slow down each removal after it (AT-PERF-12: every block of 1 MB took 4.4 s instead of 0.15 s).
-    const oldNodes: ChildNode[] = [];
-    for (let node = this.preview.firstChild; node; node = node.nextSibling) oldNodes.push(node);
+    const oldBlocks = this.markdownRenderer.keepShownBlocks();
     try {
       await this._renderPartial(generation, force);
     } catch (error) {
@@ -1308,7 +1302,7 @@ export default class RendererOrchestrator {
       const anchor = this._pendingAnchor ?? this._renderingAnchor;
       this._pendingAnchor = anchor;
       try {
-        await this._renderPartial(generation, true, oldNodes);
+        await this._renderPartial(generation, true, oldBlocks);
         if (!anchor && generation === this._generation) this.scrollManager.restore(scrollTop);
       } catch (again) {
         console.error(`Drawing every block of render generation ${generation} again failed:`, errorNameForLog(again));
@@ -1323,10 +1317,10 @@ export default class RendererOrchestrator {
    * Spec: 5.14.3, INV-23, 11-g.
    * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
    * Why: force runs the render even when the model is the one last rendered, because a held block was released or an undo brought that model back (_applyChange).
-   * @param oldNodes - what was on screen before a first try that failed, put back when the blocks cannot be placed this time either
+   * @param oldBlocks - what was on screen before a first try that failed, put back when the blocks cannot be placed this time either
    * @purity non-pure
    */
-  async _renderPartial(generation: number, force = false, oldNodes: ChildNode[] | null = null): Promise<void> {
+  async _renderPartial(generation: number, force = false, oldBlocks: DrawnBlock[] | null = null): Promise<void> {
     if (generation !== this._generation) return;
     const target = this._currentModel;
     if (!target || !this._renderedModel || (target === this._renderedModel && !force)) return;
@@ -1334,14 +1328,14 @@ export default class RendererOrchestrator {
     this._pendingAnchor = null;
     this.scrollManager.letGoOfPlace(true);
     const before = this._renderedModel;
-    let replaced: HTMLElement[];
+    let replaced: DrawnBlock[];
     try {
       replaced = this._redrawsAll
         ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
         : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
     } catch (error) {
       // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
-      if (oldNodes) this.markdownRenderer.putBackBlocks(oldNodes);
+      if (oldBlocks) this.markdownRenderer.putBackBlocks(oldBlocks);
       throw error;
     }
     measureCommit();
@@ -1350,22 +1344,22 @@ export default class RendererOrchestrator {
     // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
     const line = Boolean(this._renderingAnchor?.scroll?.line);
     if (line || !this._onlyAnchorChanged(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
-    // Why: A block drawn again with its math (settled above) left the page, so only the connected elements are rendered.
-    const shown = redrawn ? replaced.filter((el) => el.isConnected) : replaced;
+    // Why: A block drawn again with its math (settled above) left the page, so only the blocks still in it are rendered.
+    const shown = redrawn ? this.markdownRenderer.stillShown(replaced) : replaced;
     if (shown.length > 0) {
       const theme = this.state.currentThemeState;
       await this.mermaidRenderer.render(theme, shown, [], () => this._restoreAnchor(this._renderingAnchor, generation));
       await this._settleLibraries("partial");
       await this._plantUmlStep(theme, shown, "placeholder");
     }
-    await waitForDOMStability(this.preview);
+    await this.view.waitForStable();
     // Why: An editor opened meanwhile may have retargeted the anchor, so it is read again.
     this._restoreAnchor(this._renderingAnchor, generation);
     this._redrawsAll = false;
   }
 
   /** @purity semi-pure-mutable */
-  _onlyAnchorChanged(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: HTMLElement[]): boolean {
+  _onlyAnchorChanged(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: DrawnBlock[]): boolean {
     const anchor = this._renderingAnchor;
     if (!anchor || replaced.length !== 1) return false;
     if (before.getBlocks().length !== target.getBlocks().length) return false;
@@ -1388,7 +1382,7 @@ export default class RendererOrchestrator {
    * Why: The anchor is restored again when the DOM is stable, so the place found is noted on it (anchor.found), once per rendered block.
    * @purity non-pure
    */
-  _lineAnchor(anchor: PendingAnchor, element: Element | null): { offsetTop: number } | null {
+  _lineAnchor(anchor: PendingAnchor, element: DrawnBlock | null): { offsetTop: number } | null {
     if (!anchor.scroll?.line) return anchor.scroll;
     const model = this._renderedModel;
     const index = model ? model.findIndexById(anchor.blockId) : -1;
@@ -1396,8 +1390,8 @@ export default class RendererOrchestrator {
     if (!element) return anchor.scroll;
     if (anchor.found?.element !== element) {
       const block = (model as MarkdownBlockModel).getBlocks()[index];
-      anchor.found = { element, place: BlockCaretMap.placeOfLine(anchor.scroll.line, element, MarkdownBlockModel.toEditableText(block.raw), block.type) };
+      anchor.found = { element, place: this.view.placeOfLine(anchor.scroll.line, element, MarkdownBlockModel.toEditableText(block.raw), block.type) };
     }
-    return BlockCaretMap.lineAnchor(anchor.scroll, element, anchor.found.place);
+    return this.view.lineAnchor(anchor.scroll, element, anchor.found.place);
   }
 }

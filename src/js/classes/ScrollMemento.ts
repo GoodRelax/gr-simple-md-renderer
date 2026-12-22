@@ -1,4 +1,5 @@
 import { isTypingTarget } from "../utils.ts";
+import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
 
 // Why: The top bar stays at the top when the document scrolls (style.css, touch), so what is shown starts under it.
 const STICKY_BAR_ID = "topbar";
@@ -40,9 +41,7 @@ const KEPT_PLACE_ENDERS = ["wheel", "touchmove", "pointerdown", "click", "keydow
 // Summary: The field top shall hold the scroll position when the user began to move the view, or at the last place noted.
 type ScrollWatch = { moving: boolean; top: number; place: ReadingPlace | null; block: BlockPlace | null };
 
-export type PlaceHold = { follow: () => void; stop: () => void };
-
-export default class ScrollMemento {
+export default class ScrollMemento implements ScrollPort {
   declare container: HTMLElement;
   declare useDocumentScroll: boolean;
   declare _watch: ScrollWatch | null;

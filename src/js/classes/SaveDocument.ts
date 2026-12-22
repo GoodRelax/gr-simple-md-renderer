@@ -1,7 +1,6 @@
 import SaveDocumentAs, { utf8BytesOf } from "./SaveDocumentAs.ts";
 import FileChangeCheck from "./FileChangeCheck.ts";
-import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
-import type { EditMessages, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
+import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
 
 /**
  * Summary: The class shall overwrite the document's own file in the order permission, content check, write, new baseline.
@@ -10,7 +9,7 @@ import type { EditMessages, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts
  * Summary: request.permissionOrPicker shall be the permission promise when there is a handle, else the save-dialog promise, which the caller starts inside the press handler.
  */
 export default class SaveDocument {
-  declare fileAccess: MarkdownFileAccess;
+  declare fileAccess: FileAccessPort;
   declare messages: EditMessages;
   declare saveAs: SaveDocumentAs;
   declare changeCheck: FileChangeCheck;
@@ -20,7 +19,7 @@ export default class SaveDocument {
    * @param messages - CONFIG.messages.edit
    * @param defaultFileName - CONFIG.edit.defaultFileName
    */
-  constructor(fileAccess: MarkdownFileAccess, messages: EditMessages, defaultFileName: string) {
+  constructor(fileAccess: FileAccessPort, messages: EditMessages, defaultFileName: string) {
     this.fileAccess = fileAccess;
     this.messages = messages;
     this.saveAs = new SaveDocumentAs(fileAccess, messages, defaultFileName);

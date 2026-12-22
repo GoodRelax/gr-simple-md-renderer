@@ -10,16 +10,10 @@ import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { Library } from "../libraryNames.ts";
-import type { EarlyInput, GrsmdBoot } from "../boot.ts";
+import type { LibraryHost, LibraryPort, PlantUmlStepInput } from "../renderingPorts.ts";
 
 type TransitionRow = Readonly<Record<string, TableEntry | null>>;
 type TransitionTable = Readonly<Record<string, TransitionRow>>;
-type PlantUmlStepInput = {
-  theme: string;
-  root: ParentNode | ParentNode[];
-  mode: "consent" | "placeholder";
-  keepRender?: Map<string, Set<string>> | null;
-};
 type LoaderInput = Partial<PlantUmlStepInput> & {
   step?: "full" | "partial" | null;
   library?: Library;
@@ -28,16 +22,32 @@ type LoaderInput = Partial<PlantUmlStepInput> & {
 };
 type LoaderEvent = { name: string | null; event: string; input: LoaderInput };
 type Waiter = { promise: Promise<Library>; resolve: (library: Library) => void; reject: (error: Error) => void };
-/** Summary: The port shall be the drawing side as the loader calls it (spec 11-g). */
-export interface LibraryHost {
-  isShownWithout: (name: string) => boolean;
-  handToRenderers: (name: string, library: Library | null) => void;
-  redrawShownWithout: (name: string, step: "full" | "partial" | null) => Promise<boolean> | undefined | void;
-  showFailure: (name: string) => void;
-  holdPlantUml: (input: PlantUmlStepInput) => void;
-  runPlantUmlStep: (input: PlantUmlStepInput) => Promise<unknown>;
-  runWaitingPlantUml: () => void;
-  turnHeldPlantUmlToRender: () => void;
+
+/**
+ * Spec: INV-81 (4).
+ * Summary: The value shall hold the last drop or paste made before the core ran.
+ */
+export type EarlyInput = {
+  kind: "drop";
+  file: File;
+  handlePromise: Promise<FileSystemHandle | null> | null;
+  launchPath?: string | null;
+} | { kind: "paste"; text: string };
+
+/**
+ * Spec: INV-81 (4).
+ * Summary: The port shall be what the loader reads of the receiver (boot.ts implements it).
+ */
+export interface LibrarySourcePort {
+  /** Summary: The field shall hold the libraries whose data block is all in. */
+  arrived: Set<string>;
+  /** Summary: The field shall map a name to its data block. */
+  data: Map<string, Element>;
+  /** Summary: The field shall map a name to the library its script handed over. */
+  provided: Map<string, Library>;
+  onArrive: ((name: string) => void) | null;
+  provide: (name: string, library: Library) => void;
+  takeEarlyInput: () => EarlyInput | null;
 }
 
 const NOT_ARRIVED = "notArrived";
@@ -129,8 +139,8 @@ function isFinal(state: string): boolean {
  * Summary: keepRender shall be a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
  * Why: A host action that throws is logged, so the loader's own actions still run.
  */
-export default class LibraryLoader {
-  declare boot: GrsmdBoot;
+export default class LibraryLoader implements LibraryPort {
+  declare boot: LibrarySourcePort;
   declare doc: Document;
   declare idle: (task: () => void) => void;
   declare runners: Record<string, (code: string) => Library>;
@@ -148,7 +158,7 @@ export default class LibraryLoader {
    * @param options - idle: runs a task when the page is idle; runners: what runs the script of a library elsewhere than in the page (5.28)
    * @purity non-pure
    */
-  constructor(boot: GrsmdBoot, doc: Document = document, { idle = whenIdle, runners = {} }: { idle?: (task: () => void) => void; runners?: Record<string, (code: string) => Library> } = {}) {
+  constructor(boot: LibrarySourcePort, doc: Document = document, { idle = whenIdle, runners = {} }: { idle?: (task: () => void) => void; runners?: Record<string, (code: string) => Library> } = {}) {
     this.boot = boot;
     this.doc = doc;
     this.idle = idle;

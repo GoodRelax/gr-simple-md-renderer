@@ -182,7 +182,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
   });
 
   it("AT-ELN-09 CON-03 the code view, its colors for the editor and the PlantUML encoder: no console line", async () => {
-    const view = new SourceFileRenderer(CONFIG, preview, hljs, false);
+    const view = new SourceFileRenderer(CONFIG, preview, hljs, false, vi.fn());
     for (const name of ["a.js", "a.secret", "a.txt"]) {
       const file = new File(["let secret = 1; \u79d8"], name);
       await view.render(file, null, undefined, "let secret = 1; \u79d8");

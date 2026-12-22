@@ -547,7 +547,3 @@ export const FILE_TYPE_BY_MATCH = new Map(FILE_TYPES.map((t) => [t.match, t]));
 // Spec: 5.3.
 // Summary: The map shall leave out a file type of no colors.
 export const EXT_TO_HLJS = Object.fromEntries(FILE_TYPES.filter((t) => t.hljs !== null).map((t) => [t.match, t.hljs]));
-
-// Spec: CON-01.
-// Summary: The receiver before the core shall use it too (earlyInput.ts).
-export { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";

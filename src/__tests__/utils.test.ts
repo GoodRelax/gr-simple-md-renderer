@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { escapeHtml, formatDateTime, formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
+import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
+import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {

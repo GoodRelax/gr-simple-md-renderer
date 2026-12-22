@@ -16,6 +16,7 @@ import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
 import type { HLJSApi } from "highlight.js";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
@@ -154,7 +155,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       { drawNearest: fail } as unknown as MermaidRenderer,
       { runWaiting: fail } as unknown as PlantUMLRenderer,
       { save: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,
-      document.createElement("div"),
+      viewPortOf(document.createElement("div")),
       {} as SourceFileRenderer,
     );
     expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual([['Render step "full render" of render generation 1 failed:', "RangeError"]]);

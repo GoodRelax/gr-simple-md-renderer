@@ -1,7 +1,6 @@
-import { EXT_TO_HLJS, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
-import { escapeHtml, formatDateTime, showToast } from "../utils.ts";
+import { EXT_TO_HLJS } from "../config.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
-import { errorNameForLog } from "../textTransforms.ts";
+import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.ts";
 import { textChange } from "./CodeEditHistory.ts";
 import type { HLJSApi } from "highlight.js";
 import type { CONFIG } from "../config.ts";
@@ -9,6 +8,7 @@ import type { Library } from "../libraryNames.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
 import type { ColorResult, ColorTask } from "../backgroundTasks.ts";
+import type { CodeDrawingPort, CodeViewMeta } from "../renderingPorts.ts";
 
 /**
  * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
@@ -95,14 +95,6 @@ export function splitHighlightedLines(html: string): { lines: string[]; carried:
   return { lines, carried };
 }
 
-export interface CodeViewMeta {
-  fileName: string;
-  fileSize: number;
-  lineCount: number;
-  language: string;
-  updatedAtStr: string;
-}
-
 /** Spec: INV-127. */
 export interface CodeColoringListener {
   /** Summary: The method shall come when a view shown plain got its colors. */
@@ -116,10 +108,11 @@ type ColoringJob = { text: string; language: string; isForEditor: boolean };
 /**
  * Summary: The class shall own the code body only, because UIController manages the UI chrome (fileInfo, keyHint).
  */
-export default class SourceFileRenderer {
+export default class SourceFileRenderer implements CodeDrawingPort {
   declare _cfg: typeof CONFIG;
   declare _fileHandleSupported: boolean;
   declare _previewEl: HTMLElement;
+  declare _tellUser: (message: string, durationMs: number) => void;
   declare _hljs: HLJSApi | null;
   declare _loadHljs: (() => Promise<HLJSApi | null>) | null;
   declare _shown: { text: string; file: File } | null;
@@ -143,6 +136,7 @@ export default class SourceFileRenderer {
    * @param previewEl - #preview element
    * @param hljs - highlight.js (shared with MarkdownRenderer); null: loadHljs gives it
    * @param fileHandleSupported - a drop gives a file handle (CON-01)
+   * @param tellUser - shows a toast
    * @param loadHljs - () => Promise of highlight.js; the code view waits for it
    *   (owner ruling 2026-10-25), at most config.codeView.highlightWaitMs (INV-81 (3))
    * @param background - colors a long text (INV-127); null: every text is colored here and now
@@ -152,13 +146,15 @@ export default class SourceFileRenderer {
     config: typeof CONFIG,
     previewEl: HTMLElement,
     hljs: HLJSApi | null,
-    fileHandleSupported: boolean = FILE_SYSTEM_HANDLE_SUPPORTED,
+    fileHandleSupported: boolean,
+    tellUser: (message: string, durationMs: number) => void,
     loadHljs: (() => Promise<HLJSApi | null>) | null = null,
     background: BackgroundTask | null = null,
   ) {
     this._cfg = config;
     this._fileHandleSupported = fileHandleSupported;
     this._previewEl = previewEl;
+    this._tellUser = tellUser;
     this._hljs = hljs;
     this._loadHljs = loadHljs;
     this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js or the colors of a long text are awaited.
@@ -268,7 +264,7 @@ export default class SourceFileRenderer {
   ): Promise<CodeViewMeta | null> {
     if (!this._fileHandle) {
       const codeView = this._cfg.codeView;
-      showToast(
+      this._tellUser(
         this._fileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
         codeView.toastDurationMs,
       );
@@ -652,7 +648,7 @@ export default class SourceFileRenderer {
 
   /** @purity non-pure */
   _toast(message: string) {
-    showToast(message, this._cfg.codeView.toastDurationMs);
+    this._tellUser(message, this._cfg.codeView.toastDurationMs);
   }
 
   /** @purity pure */

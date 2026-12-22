@@ -51,8 +51,10 @@ function setup(body: string, { loaded = true, fails = false }: { loaded?: boolea
   };
   let ready = loaded ? dictionary : null;
   let resolveLoad: () => void;
+  const ignored = new Set<string>();
   const spelling = {
-    ignored: new Set(),
+    ignored,
+    ignore: (key: string) => void ignored.add(key),
     lex,
     peek: () => ready,
     load: vi.fn(() =>

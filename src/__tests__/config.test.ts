@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as configModule from "../js/config.ts";
-import { CONFIG, EXT_TO_HLJS, FILE_TYPES, FILE_SYSTEM_HANDLE_SUPPORTED } from "../js/config.ts";
+import { CONFIG, EXT_TO_HLJS, FILE_TYPES } from "../js/config.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED } from "../js/earlyInput.ts";
 
 describe("AT-CFG-11 INV-11, INV-18, CON-08: CONFIG file drop settings", () => {
   it("CONFIG.fileDrop.messages has no unused unsupportedType key", () => {

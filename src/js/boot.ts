@@ -16,33 +16,14 @@ import {
 } from "./earlyInput.ts";
 import { DATA_ID_PREFIX } from "./libraryNames.ts";
 import type { Library } from "./libraryNames.ts";
-
-/**
- * Spec: INV-81 (4).
- * Summary: The value shall hold the last drop or paste made before the core ran.
- */
-export type EarlyInput = {
-  kind: "drop";
-  file: File;
-  handlePromise: Promise<FileSystemHandle | null> | null;
-  launchPath?: string | null;
-} | { kind: "paste"; text: string };
+import type { EarlyInput, LibrarySourcePort } from "./classes/LibraryLoader.ts";
 
 /** Spec: INV-81 (4). */
-export interface GrsmdBoot {
-  /** Summary: The field shall hold the libraries whose data block is all in. */
-  arrived: Set<string>;
-  /** Summary: The field shall map a name to its data block. */
-  data: Map<string, Element>;
-  /** Summary: The field shall map a name to the library its script handed over. */
-  provided: Map<string, Library>;
-  onArrive: ((name: string) => void) | null;
+export interface GrsmdBoot extends LibrarySourcePort {
   early: EarlyInput | null;
   /** Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125). */
   grsmdUrl: string | null;
   arrive: (name: string, data: Element | null) => void;
-  provide: (name: string, library: Library) => void;
-  takeEarlyInput: () => EarlyInput | null;
 }
 
 /** @purity semi-pure-immutable */

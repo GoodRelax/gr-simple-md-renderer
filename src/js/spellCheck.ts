@@ -101,7 +101,7 @@ export class SpellDictionary {
    * @purity semi-pure-immutable
    * @param ignored - lookup forms (lookupForm) the user ignored
    */
-  isKnown(word: string, ignored: Set<string> = new Set()): boolean {
+  isKnown(word: string, ignored: ReadonlySet<string> = new Set()): boolean {
     const form = lookupForm(word);
     // Why: an ignored word counts as a dictionary word, so its possessive and contractions are known too (Firefox's).
     /** @purity semi-pure-immutable */

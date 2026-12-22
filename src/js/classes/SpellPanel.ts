@@ -35,7 +35,8 @@ type SpellHost = {
     load: () => Promise<SpellDictionary>;
     peek: () => SpellDictionary | null;
     lex: (text: string) => Token[];
-    ignored: Set<string>;
+    ignored: ReadonlySet<string>;
+    ignore: (key: string) => void;
   };
   onIgnoredChanged: () => void;
 };
@@ -75,8 +76,8 @@ const PRESS_END_EVENTS = ["click", "pointercancel", "contextmenu"];
  */
 export function suspectEntries(
   words: Array<{ word: string; start: number; length: number }>,
-  dictionary: { isKnown: (word: string, ignored: Set<string>) => boolean },
-  ignored: Set<string>,
+  dictionary: { isKnown: (word: string, ignored: ReadonlySet<string>) => boolean },
+  ignored: ReadonlySet<string>,
 ): Array<{ key: string; word: string; places: Array<{ word: string; start: number; length: number }> }> {
   const byKey: Map<string, SpellEntry> = new Map();
   const known: Map<string, boolean> = new Map(); // Why: A word is judged once, so it costs one dictionary lookup however often it appears.
@@ -122,7 +123,7 @@ export default class SpellPanel {
   /**
    * @param elements - button, column, panel, close, status, list
    * @param documents - getModel() (MarkdownBlockModel|null), blockElement(blockId), replaceBody(text, offset) -> Promise
-   * @param host - beforeReplace(): boolean, spelling ({load, peek, lex, ignored}), onIgnoredChanged()
+   * @param host - beforeReplace(): boolean, spelling ({load, peek, lex, ignored, ignore}), onIgnoredChanged()
    * @param messages - CONFIG.messages.spell
    * @param limits - CONFIG.spell
    * @purity non-pure
@@ -291,7 +292,7 @@ export default class SpellPanel {
    * Summary: The method shall return the ignored words as lookup forms, kept in memory only.
    * @purity semi-pure-immutable
    */
-  ignoredWords(): Set<string> {
+  ignoredWords(): ReadonlySet<string> {
     return this.host.spelling.ignored;
   }
 
@@ -477,7 +478,7 @@ export default class SpellPanel {
    * @purity non-pure
    */
   _ignore(key: string) {
-    this.host.spelling.ignored.add(key);
+    this.host.spelling.ignore(key);
     if (this._selected === key) {
       this._selected = null;
       this._place = -1;

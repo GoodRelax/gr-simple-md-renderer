@@ -341,8 +341,8 @@ describe("UIController.setupFileDrop", () => {
     it("a drop whose file handle cannot be had goes on without one", async () => {
       // a browser whose drops give handles (jsdom gives none)
       vi.resetModules();
-      vi.doMock("../js/config.ts", async () => ({ ...(await vi.importActual("../js/config.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
-      onTestFinished(() => vi.doUnmock("../js/config.ts"));
+      vi.doMock("../js/earlyInput.ts", async () => ({ ...(await vi.importActual("../js/earlyInput.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
+      onTestFinished(() => vi.doUnmock("../js/earlyInput.ts"));
       UIController = (await import("../js/classes/UIController.ts")).default;
       createController();
       const file = new File(["print(1)"], "script.py", { type: "text/plain" });
@@ -359,8 +359,8 @@ describe("UIController.setupFileDrop", () => {
 
     it("a .md drop whose handle is refused at once: no unhandled rejection while the file is read (review L1)", async () => {
       vi.resetModules();
-      vi.doMock("../js/config.ts", async () => ({ ...(await vi.importActual("../js/config.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
-      onTestFinished(() => vi.doUnmock("../js/config.ts"));
+      vi.doMock("../js/earlyInput.ts", async () => ({ ...(await vi.importActual("../js/earlyInput.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
+      onTestFinished(() => vi.doUnmock("../js/earlyInput.ts"));
       UIController = (await import("../js/classes/UIController.ts")).default;
       createController();
       const unhandled: unknown[] = [];

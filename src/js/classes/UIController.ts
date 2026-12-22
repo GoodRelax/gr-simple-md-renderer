@@ -1,11 +1,11 @@
-import { CONFIG, FILE_SYSTEM_HANDLE_SUPPORTED } from "../config.ts";
+import { CONFIG } from "../config.ts";
 import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import ClipboardLink from "./ClipboardLink.ts";
-import { dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
 import FileRefusal from "./FileRefusal.ts";
@@ -14,7 +14,7 @@ import { countHiddenRuns } from "../hiddenChars.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
-import type { CodeViewMeta } from "./SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../renderingPorts.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
@@ -61,7 +61,8 @@ export interface UIElements {
 
 /** Summary: main.ts shall share this spelling service between the window and the block editor. */
 interface SpellingService {
-  ignored: Set<string>;
+  ignored: ReadonlySet<string>;
+  ignore: (key: string) => void;
   lex: (text: string) => ReturnType<MarkdownRenderer["lexFull"]>;
   peek: () => SpellDictionary | null;
   load: () => Promise<SpellDictionary>;

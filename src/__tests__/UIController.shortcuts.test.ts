@@ -12,8 +12,8 @@ vi.mock("../js/utils.ts", async () => {
     waitForDOMStability: vi.fn().mockResolvedValue(true),
   };
 });
-vi.mock("../js/config.ts", async () => ({
-  ...(await vi.importActual("../js/config.ts")),
+vi.mock("../js/earlyInput.ts", async () => ({
+  ...(await vi.importActual("../js/earlyInput.ts")),
   FILE_SYSTEM_HANDLE_SUPPORTED: true,
 }));
 vi.mock("../js/classes/ModalController.ts", () => ({

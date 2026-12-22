@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import SaveConflictDialog from "../js/classes/SaveConflictDialog.ts";
 import { CONFIG } from "../js/config.ts";
-import { formatDateTime } from "../js/utils.ts";
+import { formatDateTime } from "../js/textTransforms.ts";
 
 // Summary: AT-SCD-01..06 run the save conflict modal (INV-111) on the real modal of src/index.html.
 

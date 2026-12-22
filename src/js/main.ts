@@ -15,7 +15,8 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
-import { isApplePlatform, diagramControllersFor } from "./utils.ts";
+import { applyTheme, diagramControllersFor, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import { nestingLimit } from "./nestingLimit.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
@@ -31,6 +32,7 @@ import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
 import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
 import SourceFileRenderer from "./classes/SourceFileRenderer.ts";
 import RendererOrchestrator from "./classes/RendererOrchestrator.ts";
+import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
@@ -57,6 +59,7 @@ import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import type { UIElements } from "./classes/UIController.ts";
 import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
+import type { ViewPort } from "./renderingPorts.ts";
 import type { HLJSApi } from "highlight.js";
 
 // Section: Initialization
@@ -132,10 +135,19 @@ const sourceFileRenderer = new SourceFileRenderer(
   CONFIG,
   elements.preview,
   null,
-  undefined,
+  FILE_SYSTEM_HANDLE_SUPPORTED,
+  showToast,
   () => libraries.get("hljs") as Promise<HLJSApi | null>,
   coloring,
 );
+
+// Spec: 5.16.
+const view: ViewPort = {
+  applyTheme,
+  waitForStable: () => waitForDOMStability(elements.preview),
+  placeOfLine: (line, element, source, type) => BlockCaretMap.placeOfLine(line, element as Element, source, type),
+  lineAnchor: (anchor, element, place) => BlockCaretMap.lineAnchor(anchor, element as Element, place),
+};
 
 const orchestrator = new RendererOrchestrator(
   state,
@@ -143,7 +155,7 @@ const orchestrator = new RendererOrchestrator(
   mermaidRenderer,
   plantumlRenderer,
   scrollManager,
-  elements.preview,
+  view,
   sourceFileRenderer,
   libraries,
 );
@@ -192,8 +204,11 @@ const byId = (id: string) => document.getElementById(id) as HTMLElement;
 // Summary: The window and the wavy lines shall share the ignored words and the dictionary, which is unpacked once.
 let spellDictionary: SpellDictionary | null = null;
 let spellDictionaryLoad: Promise<SpellDictionary> | null = null;
+const ignoredWords = new Set<string>();
 const spelling = {
-  ignored: new Set<string>(),
+  ignored: ignoredWords as ReadonlySet<string>,
+  /** @purity non-pure */
+  ignore: (key: string) => void ignoredWords.add(key),
   lex: (text: string) => markdownRenderer.lexFull(text),
   peek: () => spellDictionary,
   /** @purity non-pure */

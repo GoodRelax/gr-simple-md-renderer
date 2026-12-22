@@ -10,8 +10,8 @@ vi.mock("../js/utils.ts", async () => {
     waitForDOMStability: vi.fn(),
   };
 });
-vi.mock("../js/config.ts", async () => ({
-  ...(await vi.importActual("../js/config.ts")),
+vi.mock("../js/earlyInput.ts", async () => ({
+  ...(await vi.importActual("../js/earlyInput.ts")),
   FILE_SYSTEM_HANDLE_SUPPORTED: true,
 }));
 vi.mock("../js/classes/ModalController.ts", () => ({
@@ -1150,8 +1150,10 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
   async function openSpellingThenChangeCell() {
     stubLayout();
     const dictionary = new SpellDictionary(["title", "para", "one", "receive"].map((word) => [word, 0]));
+    const ignored = new Set<string>();
     const spelling = {
-      ignored: new Set<string>(),
+      ignored,
+      ignore: (key: string) => void ignored.add(key),
       lex: (text: string) => app.markdownRenderer.lexFull(text),
       peek: () => dictionary,
       load: () => Promise.resolve(dictionary),

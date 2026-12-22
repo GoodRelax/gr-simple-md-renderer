@@ -1,5 +1,4 @@
 import DocumentLocation from "./DocumentLocation.ts";
-import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
 import type { CONFIG } from "../config.ts";
 import type DocumentSession from "./DocumentSession.ts";
 
@@ -8,6 +7,21 @@ export type EditMessages = typeof CONFIG.messages.edit;
 export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
 };
+
+/**
+ * Spec: 5.14.7.
+ * Summary: The port shall be the file access as the save and reload use cases call it (MarkdownFileAccess implements it).
+ */
+export interface FileAccessPort {
+  canWriteInPlace(): boolean;
+  noteFile(fileHandle: FileSystemFileHandle | null): void;
+  getFile(fileHandle: FileSystemFileHandle): Promise<File>;
+  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }>;
+  writeFile(fileHandle: FileSystemFileHandle, data: string): Promise<number | null>;
+  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
+  startSavePicker(suggestedName: string): Promise<FileSystemFileHandle>;
+  startDownload(suggestedName: string, data: string): void;
+}
 
 export type SaveRequest = {
   session: DocumentSession;
@@ -33,7 +47,7 @@ export type SaveOutcome = {
  * Summary: Only when the save dialog ended with AbortError, the result shall hold downloadOffer, whose start() the caller calls inside a press to download the file text of this save instead.
  */
 export default class SaveDocumentAs {
-  declare fileAccess: MarkdownFileAccess;
+  declare fileAccess: FileAccessPort;
   declare messages: EditMessages;
   declare defaultFileName: string;
 
@@ -42,7 +56,7 @@ export default class SaveDocumentAs {
    * @param messages - CONFIG.messages.edit
    * @param defaultFileName - CONFIG.edit.defaultFileName
    */
-  constructor(fileAccess: MarkdownFileAccess, messages: EditMessages, defaultFileName: string) {
+  constructor(fileAccess: FileAccessPort, messages: EditMessages, defaultFileName: string) {
     this.fileAccess = fileAccess;
     this.messages = messages;
     this.defaultFileName = defaultFileName;

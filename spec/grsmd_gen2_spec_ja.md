@@ -224,6 +224,8 @@
 
 **改訂:** 2026-12-22 — **Mermaid を、何も読み込まない隠した枠の中で描く (5.28 (新)、3.1〜3.4・5.12・5.27 の改め)。** `MermaidFrame` (新) が枠を作り、mermaid のスクリプトを枠の中だけで動かす。本体には、掃除した断片だけを入れる。画像の図形の外部画像は、Markdown の外部画像と同じ代替表示で同意を待つ。ノードのツールチップは、文字だけの SVG の `<title>` になる。壊れたテーマの設定が次の図に残らない。WebKit で eventmodeling の図が出る。描けない図は原文を出す。印刷のためにブロックを隠す道は、要らなくなったので消した。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-22 — **層の依存を内側へだけ向け、試験が見張る (5.16.7 (新)、3.1・3.2・5.5・5.12・5.16 の改め。指摘の台帳の RVF-44・RVF-45)。** 動きは変えない。`RendererOrchestrator` は、描き手・スクロール・ライブラリ・画面を、新しい `renderingPorts.ts` のポートだけで知り、`#preview` と要素に触れない。4 つの描き手と `BackgroundTask` を Adapter 層に移す (コードの置き場は同じ)。保存の use case は `FileAccessPort` でファイルに触れる。`SourceFileRenderer` は、トーストを出す関数を main.ts から受ける。`SpellPanel` は、無視する語を `spelling.ignore` で足す。3.2 に、クラスでないモジュールの一覧と層を足す。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -299,7 +301,7 @@
 | プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。                                                                                              |
 | fileHandle               | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。                                                                 |
 | SourceFileRenderer       | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。                |
-| CodeViewMeta             | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
+| CodeViewMeta             | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
 | setViewMode              | UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。                                                                                               |
 | showKeyHint              | UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。                                                                                                      |
 | SmoothScrollEngine       | JS クラス。requestAnimationFrame による速度＋摩擦モデルのキーボードスクロールアニメーション。Markdown ビューとコードビューの両方で使う。                                                                                                            |
@@ -309,7 +311,7 @@
 | 隠した枠 | Mermaid が図を描いて字を測る、画面の外の `<iframe>`。枠の CSP は画像も通信も許さない (5.28)。 |
 | 待ちの枠 | まだ描いていない Mermaid の図の場所を取る枠 (class `mermaid-loading`)。図を描くまで「Loading diagram...」を出す (INV-132)。 |
 | UIController             | クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。                                                                                                  |
-| RendererOrchestrator     | クラス。レンダラーインスタンスを所有し、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。                                                       |
+| RendererOrchestrator     | クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。                                                       |
 | CONFIG                   | `src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。                                                                                                       |
 | EXT_TO_HLJS              | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。                                                                                                                                            |
 | \_currentViewState              | RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。                                                                                                                            |
@@ -459,10 +461,11 @@ gr-simple-md-renderer/
 │   │   └── style.css
 │   ├── js/
 │   │   ├── main.ts               # entry point: imports the libraries and composes the classes
-│   │   ├── config.ts             # CONFIG, EXT_TO_HLJS, FILE_SYSTEM_HANDLE_SUPPORTED
+│   │   ├── config.ts             # CONFIG, EXT_TO_HLJS
 │   │   ├── utils.ts              # utility functions (applyTheme, showToast, etc.)
+│   │   ├── renderingPorts.ts     # the ports of the drawing use case (types only, 5.16.7)
 │   │   ├── stateTable.ts         # helpers for the transition tables (11-c to 11-g, 11-h)
-│   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console (pure)
+│   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
 │   │   ├── clamp.ts              # a number kept between two limits (pure)
 │   │   ├── ranges.ts             # index ranges [start, end) and the ends of a run (pure)
@@ -1241,7 +1244,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 
 ### 3.1 コンポーネント図
 
-**CA レイヤー凡例 (コンポーネント図・クラス図 共通):** Entity(橙) = ドメインデータ＋コアレンダリング / Use Case(金) = ビジネスロジック調整 / Adapter(緑) = ブラウザAPI適合 / Framework(青) = UIイベント・デバイス入力
+**CA レイヤー凡例 (コンポーネント図・クラス図 共通):** Entity(橙) = ドメインデータと、DOM に触れない計算 / Use Case(金) = ビジネスロジック調整 / Adapter(緑) = ブラウザの API とライブラリへの適合、描画 / Framework(青) = UIイベント・デバイス入力
 
 **GRSMDコンポーネントアーキテクチャ:**
 
@@ -1261,10 +1264,10 @@ graph TB
             TOPEDITOR["TopEditor<br/>(Text of the top box and the body)"]:::framework
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
-            MD["MarkdownRenderer<br/>(marked.js + DOMPurify + hljs)"]:::entity
-            MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::entity
-            PUML["PlantUMLRenderer<br/>(plantuml-encoder)"]:::entity
-            SRC["SourceFileRenderer<br/>(hljs Code View)"]:::entity
+            MD["MarkdownRenderer<br/>(marked.js + DOMPurify + hljs)"]:::adapter
+            MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
+            PUML["PlantUMLRenderer<br/>(plantuml-encoder)"]:::adapter
+            SRC["SourceFileRenderer<br/>(hljs Code View)"]:::adapter
             SCROLL["SmoothScrollEngine<br/>(RAF Physics)"]:::adapter
             SMGR["ScrollMemento<br/>(Position Save and Restore)"]:::adapter
             MFRAME["MermaidFrame<br/>(Mermaid in a hidden frame that loads nothing, 5.28)"]:::adapter
@@ -1283,7 +1286,9 @@ graph TB
             RANGE["BlockRangeSelection<br/>(Block range: frame and bar, INV-74)"]:::framework
             LIFECYCLE["DocumentLifecycle<br/>(Session, save target, save state)"]:::usecase
             SAVEDOC["SaveDocument and SaveDocumentAs<br/>(Save use cases)"]:::usecase
-            PORTS["ModelChangedPort and OverwriteConfirmPort<br/>(Ports owned by use cases)"]:::usecase
+            PORTS["ModelChangedPort, OverwriteConfirmPort, FileAccessPort<br/>(Ports owned by use cases)"]:::usecase
+            DRAWPORTS["renderingPorts.ts<br/>(Ports for drawing, scroll, libraries, the view)"]:::usecase
+            MAIN["main.ts<br/>(Wires the parts, outside the layers)"]
             BLOCKMODEL["MarkdownBlockModel<br/>(Source as blocks)"]:::entity
             TEXTOPS["MarkdownTextOps<br/>(Pure text edits)"]:::entity
             TABLE["MarkdownTable and textWidth<br/>(Pure table format, INV-61)"]:::entity
@@ -1301,7 +1306,7 @@ graph TB
             BLOCKAIDS["BlockGapInsert, BlockCaretMap, ClipboardLink<br/>(Gap line, caret places, link paste)"]:::framework
             BLOCKDIFF["BlockDiff<br/>(Matches two block lists, INV-42)"]:::entity
             LONGLINES["LongLineColors and ColorStandOff<br/>(Long lines, INV-86, INV-130)"]:::framework
-            WORKERTASK["BackgroundTask<br/>(One Worker job with a time limit, INV-127, INV-128)"]:::framework
+            WORKERTASK["BackgroundTask<br/>(One Worker job with a time limit, INV-127, INV-128)"]:::adapter
             CHANGECHECK["FileChangeCheck<br/>(Did the file change, INV-111)"]:::usecase
             CHANGEUI["DiskChangeNotice and SaveConflictDialog<br/>(Tells and asks about a changed file)"]:::framework
             REFUSAL["FileRefusal<br/>(Reason a file is refused, INV-18)"]:::framework
@@ -1342,11 +1347,14 @@ graph TB
     SPELL -->|"runs the dictionary when first needed (main.ts spelling)"| LOADER
     BLOCKEDIT -->|"wavy lines: finds and checks words (INV-114)"| SPELLPURE
     LOADER -->|"runs the dictionary data once"| SPELLDICT
-    ORCH -->|"markdown pipeline"| MD
-    ORCH -->|"diagram pipeline"| MERM
-    ORCH -->|"diagram pipeline"| PUML
-    ORCH -->|"code view"| SRC
-    ORCH -->|"scroll save and restore"| SMGR
+    ORCH -->|"draws, scrolls and runs libraries through"| DRAWPORTS
+    MD -->|"implements (markdown pipeline)"| DRAWPORTS
+    MERM -->|"implements (diagram pipeline)"| DRAWPORTS
+    PUML -->|"implements (diagram pipeline)"| DRAWPORTS
+    SRC -->|"implements (code view)"| DRAWPORTS
+    SMGR -->|"implements (scroll save and restore)"| DRAWPORTS
+    LOADER -->|"implements (runs on demand, draws again on arrival)"| DRAWPORTS
+    MAIN -->|"makes the view port, hands every port over"| DRAWPORTS
     MD -->|"uses"| MARKED
     MD -->|"sanitizes with"| PURIFY
     MD -->|"owns (sanitize hook)"| GATE
@@ -1357,8 +1365,7 @@ graph TB
     NEARVIEW -->|"reads what is shown"| SMGR
     SRC -->|"uses, once run (waits up to 3 s)"| HLJS
     PUML -->|"encodes with, once run"| PUMLENC
-    ORCH -->|"runs on demand, draws again on arrival"| LOADER
-    LOADER -->|"reads arrivals and libraries"| BOOT
+    BOOT -->|"implements LibrarySourcePort (arrivals and libraries)"| LOADER
     LOADER -->|"runs the data block"| Lazy_Libs
     Lazy_Libs -->|"provide(name, library)"| BOOT
     BOOT -->|"early drop or paste (main.ts hands it over)"| UI
@@ -1368,7 +1375,7 @@ graph TB
     UI -->|"rebuilds and saves the document"| LIFECYCLE
     LIFECYCLE -->|"runs save use cases"| SAVEDOC
     LIFECYCLE -->|"holds current value"| SESSION
-    LIFECYCLE -->|"reads for Reload, starts save access"| SAVER
+    LIFECYCLE -->|"reads for Reload, starts save access through"| PORTS
     BLOCKEDIT -->|"commits blocks"| ORCH
     BLOCKEDIT -->|"format edits"| TEXTOPS
     ORCH -->|"align tables (INV-61)"| TABLE
@@ -1379,12 +1386,11 @@ graph TB
     PALETTE -->|"invokes commands"| UI
     ORCH -->|"owns"| BLOCKMODEL
     ORCH -->|"notifies through"| PORTS
-    ORCH -->|"anchor and restore"| SMGR
     SAVEDOC -->|"reads and updates"| SESSION
-    SAVEDOC -->|"asks overwrite through"| PORTS
+    SAVEDOC -->|"asks overwrite and writes through"| PORTS
     UI -->|"implements"| PORTS
     UI -->|"undo and full render"| ORCH
-    SAVEDOC -->|"writes through"| SAVER
+    SAVER -->|"implements FileAccessPort"| PORTS
     SAVER -->|"reads and writes with permission"| LOCALFS
     UI -->|"routes the code view"| CODEEDIT
     CODEEDIT -->|"holds"| CODEDOC
@@ -1401,7 +1407,7 @@ graph TB
     SRC -->|"colors long code"| WORKERTASK
     SEARCH -->|"runs expressions"| WORKERTASK
     SAVEDOC -->|"asks if the file changed"| CHANGECHECK
-    CHANGECHECK -->|"reads the file"| SAVER
+    CHANGECHECK -->|"reads the file through"| PORTS
     UI -->|"tells and asks"| CHANGEUI
     UI -->|"catches"| REFUSAL
     SAVER -->|"writes the save log"| TRACE
@@ -1412,7 +1418,7 @@ graph TB
     classDef framework fill:#87CEEB,stroke:#333,color:#000
 ```
 
-UIControllerがユーザーイベントを受け取り、RendererOrchestratorに処理を委譲する。OrchestratorはMarkdown、Mermaid、PlantUMLのパイプラインを逐次実行し、スクロール位置を復元する。Diagram系コントローラ（Zoom/Pan/Copy）はRendererOrchestratorとの直接のコード依存はなく、`#preview` DOM要素を共有して監視・操作する（図中に矢印なし）。SourceFileRendererはMarkdownパイプラインとは独立してコードビューパスを処理する。TopEditor は UIController が作り、上部の入力欄 (`#editor`) の文字を文書の本文とそろえる (5.7)。画面のほかの部品には、UIController が渡す `TopEditorHost` の関数でだけ触る。SmoothScrollEngine は、Markdown ビューとコードビューの両方のキーボードスクロールを受け持つ。HelpLanguageSwitch も、main.ts が作り、ヘルプのモーダルの DOM だけを扱う (他のクラスとのコードの依存は無く、図中に矢印なし。SC-16)。DocumentIndex は main.ts が作って UIController に渡し、UIController が `i`・Esc・ビューの切り替えで呼ぶ。DocumentIndex はプレビューの DOM を読むだけで、RendererOrchestrator とモデルを知らない (INV-77)。DocumentSearch は UIController が作り (host は UIController)、文書には main.ts が渡す 3 つの関数 (`getModel`・`blockElement`・`replaceBody`) でだけ触る (INV-80)。SpellPanel は main.ts の `createSpell` で UIController が作り (host は UIController)、文書には DocumentSearch と同じ 3 つの関数でだけ触る。辞書と無視する語の組は main.ts の `spelling` が持ち (辞書は `LibraryLoader.runDictionary` で初めて要る時に 1 回だけ動かす。無視する語の組はメモリだけ)、SpellPanel と BlockEditController (波線) が共に使う (図は SpellPanel からの矢印だけを描く。INV-113〜INV-115)。辞書は 4 つのライブラリと別の枠 (Lazy_Data) に描く (11-g のライブラリに数えない。INV-115 (2))。ExternalImageGate は MarkdownRenderer が持ち、私用の DOMPurify のフックで、外部画像を同意まで読まない形にする (INV-19、INV-43)。
+RendererOrchestrator は、描き手・`ScrollMemento`・`LibraryLoader`・画面を、`renderingPorts.ts` のポートだけで知る。main.ts が、ポートに実装を渡す。画面の要素は、RendererOrchestrator の中では中身を見ない値 (`DrawnBlock`) である (5.16.7)。UIControllerがユーザーイベントを受け取り、RendererOrchestratorに処理を委譲する。OrchestratorはMarkdown、Mermaid、PlantUMLのパイプラインを逐次実行し、スクロール位置を復元する。Diagram系コントローラ（Zoom/Pan/Copy）はRendererOrchestratorとの直接のコード依存はなく、`#preview` DOM要素を共有して監視・操作する（図中に矢印なし）。SourceFileRendererはMarkdownパイプラインとは独立してコードビューパスを処理する。TopEditor は UIController が作り、上部の入力欄 (`#editor`) の文字を文書の本文とそろえる (5.7)。画面のほかの部品には、UIController が渡す `TopEditorHost` の関数でだけ触る。SmoothScrollEngine は、Markdown ビューとコードビューの両方のキーボードスクロールを受け持つ。HelpLanguageSwitch も、main.ts が作り、ヘルプのモーダルの DOM だけを扱う (他のクラスとのコードの依存は無く、図中に矢印なし。SC-16)。DocumentIndex は main.ts が作って UIController に渡し、UIController が `i`・Esc・ビューの切り替えで呼ぶ。DocumentIndex はプレビューの DOM を読むだけで、RendererOrchestrator とモデルを知らない (INV-77)。DocumentSearch は UIController が作り (host は UIController)、文書には main.ts が渡す 3 つの関数 (`getModel`・`blockElement`・`replaceBody`) でだけ触る (INV-80)。SpellPanel は main.ts の `createSpell` で UIController が作り (host は UIController)、文書には DocumentSearch と同じ 3 つの関数でだけ触る。辞書と無視する語の組は main.ts の `spelling` が持ち (辞書は `LibraryLoader.runDictionary` で初めて要る時に 1 回だけ動かす。無視する語の組はメモリだけ)、SpellPanel と BlockEditController (波線) が共に読む。SpellPanel は、語を `spelling.ignore` で足す (図は SpellPanel からの矢印だけを描く。INV-113〜INV-115)。辞書は 4 つのライブラリと別の枠 (Lazy_Data) に描く (11-g のライブラリに数えない。INV-115 (2))。ExternalImageGate は MarkdownRenderer が持ち、私用の DOMPurify のフックで、外部画像を同意まで読まない形にする (INV-19、INV-43)。
 
 **遅れて読むライブラリ (INV-81):** 受け口 (`boot.ts`) は中核より前に動き、`window.__grsmdBoot` を置く。中核より前のドロップとペーストは受け口が預かり、main.ts が `takeEarlyInput()` で受け取って UIController に渡す。mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは、配布ファイルの後ろの実行しないデータ (`src/js/lazy/` がそれぞれの入口) で、届くと受け口に知らせる。LibraryLoader は、描画が求めたとき (`libraryRequested`) か手が空いた時 (`idleTurnGranted`) に、それを 1 回だけ script として動かす。レンダラーは `useLibrary` で受け取るまで、数式を TeX のまま、図を「Loading diagram...」の枠、コードを色なしで出す。届いて動いたら、RendererOrchestrator が描き直す。PlantUML の確認と送信は、4 つが全部動いたか動かせないと決まった (11-g の `librariesSettled`) 後に始める。ページとライブラリ 1 つの状態は 3.3 の 11-g、流れは 3.4 の「起動と遅れて読むライブラリ」。
 
@@ -1460,7 +1466,10 @@ classDiagram
         +renderBlocks(model) void
         +replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]
         +redrawBlocks(model, keepBlockId) HTMLElement[]
+        +keepShownBlocks() ChildNode[]
         +putBackBlocks(nodes) void
+        +stillShown(blocks) HTMLElement[]
+        +findBlockIdAt(place) number
         +inlineHtml(cellRaw, links, blockId) string
         +getTableElement(blockId) HTMLTableElement
         +getBlockElements() HTMLElement[]
@@ -1599,15 +1608,92 @@ classDiagram
         -_splitHighlightedLines(html) : string_array
     }
 
+    class MarkdownDrawingPort {
+        <<port>>
+        +lex(src) TokensList
+        +renderBlocks(model) void
+        +replaceBlocks(renderedModel, currentModel, keepBlockId) DrawnBlock[]
+        +redrawBlocks(model, keepBlockId) DrawnBlock[]
+        +keepShownBlocks() DrawnBlock[]
+        +putBackBlocks(blocks) void
+        +stillShown(blocks) DrawnBlock[]
+        +getBlockElement(blockId) DrawnBlock
+        +findBlockIdAt(place) number
+    }
+
+    class MermaidDrawingPort {
+        <<port>>
+        +render(theme, root, heights, onPlaced) Promise
+        +drawNearest(theme) Promise
+        +drawIn(theme, element) Promise
+        +drawAll(theme) Promise
+        +diagramHeights() number[]
+    }
+
+    class PlantUmlDrawingPort {
+        <<port>>
+        +render(theme, root, mode, keepRender) Promise
+        +hold(theme, root, mode, keepRender) void
+        +runWaiting() Promise
+    }
+
+    class CodeDrawingPort {
+        <<port>>
+        +render(file, fileHandle, isCurrent, text) Promise
+        +reload(isCurrent, readText) Promise
+        +showText(text) CodeViewMeta
+        +destroy() void
+    }
+
+    class ScrollPort {
+        <<port>>
+        +save() number
+        +restore(pos) void
+        +holdPlace(kept) PlaceHold
+        +captureAnchor(element) object
+        +restoreAnchor(anchor, element) void
+    }
+
+    class LibraryPort {
+        <<port>>
+        +dispatch(name, event, input) Promise
+        +dispatchPage(event, input) Promise
+    }
+
+    class LibraryHost {
+        <<port>>
+        +isShownWithout(name) boolean
+        +handToRenderers(name, library) void
+        +redrawShownWithout(name, step) Promise
+        +runPlantUmlStep(step) Promise
+    }
+
+    class LibrarySourcePort {
+        <<port>>
+        +arrived : Set
+        +data : Map
+        +provided : Map
+        +provide(name, library) void
+        +takeEarlyInput() EarlyInput
+    }
+
+    class ViewPort {
+        <<port>>
+        +applyTheme(theme) void
+        +waitForStable() Promise
+        +placeOfLine(line, element, source, type) LinePlace
+        +lineAnchor(anchor, element, place) object
+    }
+
     class RendererOrchestrator {
         -state : ApplicationState
-        -markdownRenderer : MarkdownRenderer
-        -mermaidRenderer : MermaidRenderer
-        -plantumlRenderer : PlantUMLRenderer
-        -scrollManager : ScrollMemento
-        -preview : HTMLElement
-        -sourceFileRenderer : SourceFileRenderer
-        -libraries : LibraryLoader
+        -markdownRenderer : MarkdownDrawingPort
+        -mermaidRenderer : MermaidDrawingPort
+        -plantumlRenderer : PlantUmlDrawingPort
+        -scrollManager : ScrollPort
+        -view : ViewPort
+        -sourceFileRenderer : CodeDrawingPort
+        -libraries : LibraryPort
         -_currentViewState : string
         +isShownWithout(name) : boolean
         +handToRenderers(name, library) : void
@@ -1954,6 +2040,17 @@ classDiagram
         +onBlockSplitFailed() void
         +onDrawFailed() void
     }
+    class FileAccessPort {
+        <<port>>
+        +canWriteInPlace() boolean
+        +noteFile(fileHandle) void
+        +getFile(fileHandle) Promise
+        +readFile(fileHandle, check) Promise
+        +writeFile(fileHandle, data) Promise
+        +startPermissionRequest(fileHandle) Promise
+        +startSavePicker(suggestedName) Promise
+        +startDownload(suggestedName, data) void
+    }
     class OverwriteConfirmPort {
         +confirmOverwrite(facts) Promise~boolean~
     }
@@ -2223,8 +2320,10 @@ classDiagram
     UIController --> SpellPanel : owns (opens, hides, modes)
     SpellPanel --> RendererOrchestrator : replaceBody (through main.ts)
     RendererOrchestrator --> ApplicationState : owns
-    RendererOrchestrator --> MarkdownRenderer : owns
-    RendererOrchestrator --> MermaidRenderer : owns
+    RendererOrchestrator --> MarkdownDrawingPort : draws through
+    RendererOrchestrator --> MermaidDrawingPort : draws through
+    MarkdownRenderer ..|> MarkdownDrawingPort : implements
+    MermaidRenderer ..|> MermaidDrawingPort : implements
     MermaidRenderer --> MermaidFrame : draws each diagram in it (5.28)
     MermaidFrame --> ExternalImageGate : judges values, holds images (5.28)
     LibraryLoader ..> MermaidFrame : runs the script of mermaid in it (through main.ts)
@@ -2232,10 +2331,18 @@ classDiagram
     NearView --> ScrollMemento : reads what is shown
     MermaidRenderer ..> ScrollMemento : keepPlace, returnTo (through NearView, INV-132 (3))
     NearView ..> RendererOrchestrator : tells that a diagram came near (through main.ts)
-    RendererOrchestrator --> PlantUMLRenderer : owns
-    RendererOrchestrator --> ScrollMemento : owns
-    RendererOrchestrator --> SourceFileRenderer : owns
-    RendererOrchestrator --> LibraryLoader : runs libraries on demand (11-g, it is the LibraryHost)
+    RendererOrchestrator --> PlantUmlDrawingPort : draws through
+    RendererOrchestrator --> ScrollPort : keeps the place through
+    RendererOrchestrator --> CodeDrawingPort : shows code through
+    RendererOrchestrator --> LibraryPort : runs libraries on demand (11-g)
+    RendererOrchestrator --> ViewPort : shows the theme, waits, finds the line (main.ts makes it)
+    RendererOrchestrator ..|> LibraryHost : implements
+    PlantUMLRenderer ..|> PlantUmlDrawingPort : implements
+    ScrollMemento ..|> ScrollPort : implements
+    SourceFileRenderer ..|> CodeDrawingPort : implements
+    LibraryLoader ..|> LibraryPort : implements
+    LibraryLoader --> LibraryHost : tells the drawing side (11-g)
+    LibraryLoader --> LibrarySourcePort : reads arrivals (boot.ts implements it)
     RendererOrchestrator ..> CodeViewMeta : returns
     SourceFileRenderer ..> CodeViewMeta : creates
     UIController ..> CodeViewMeta : consumes
@@ -2247,7 +2354,6 @@ classDiagram
     SaveDocument --> SaveDocumentAs : delegates without a handle
     BlockEditController ..> BlockCaretMap : caret and line places
     TableCellEditor ..> BlockCaretMap : caret in a cell
-    RendererOrchestrator ..> BlockCaretMap : keeps the line
     MarkdownBlockModel *-- MarkdownBlock : contains
     MarkdownBlockModel ..> ModelChange : returns
     MarkdownBlockModel ..> BlockDiff : uses to keep ids
@@ -2257,8 +2363,9 @@ classDiagram
     SaveDocumentAs ..> SaveRequest : receives
     SaveDocument ..> SaveOutcome : returns
     SaveDocumentAs ..> SaveOutcome : returns
-    SaveDocument --> MarkdownFileAccess : writes through
-    SaveDocumentAs --> MarkdownFileAccess : writes through
+    SaveDocument --> FileAccessPort : writes through
+    MarkdownFileAccess ..|> FileAccessPort : implements
+    SaveDocumentAs --> FileAccessPort : writes through
     MarkdownFileAccess ..> LoadedFile : returns
     MarkdownFileAccess --> SaveTrace : logs each save step
     SaveDocument ..> DocumentSession : reads and replaces
@@ -2285,7 +2392,7 @@ classDiagram
     DocumentLifecycle --> SaveDocumentAs : runs
     DocumentLifecycle --> DocumentSession : holds current value
     DocumentLifecycle --> DocumentLocation : holds current value
-    DocumentLifecycle --> MarkdownFileAccess : reads for Reload, starts access
+    DocumentLifecycle --> FileAccessPort : reads for Reload, starts access
     DocumentLifecycle ..> SaveSteps : calls back
     UIController --> RendererOrchestrator : undo and full render
     RendererOrchestrator --> MarkdownBlockModel : owns current and rendered
@@ -2319,14 +2426,24 @@ classDiagram
     DocumentSearch --> CodeEditor : searches and replaces (edit mode)
 
     style ApplicationState fill:#FF8C00,stroke:#333,color:#000
-    style CodeViewMeta fill:#FF8C00,stroke:#333,color:#000
+    style CodeViewMeta fill:#FFD700,stroke:#333,color:#000
     style RendererOrchestrator fill:#FFD700,stroke:#333,color:#000
-    style MarkdownRenderer fill:#FF8C00,stroke:#333,color:#000
-    style MermaidRenderer fill:#FF8C00,stroke:#333,color:#000
+    style MarkdownDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style MermaidDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style PlantUmlDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style CodeDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style ScrollPort fill:#FFD700,stroke:#333,color:#000
+    style LibraryPort fill:#FFD700,stroke:#333,color:#000
+    style LibraryHost fill:#FFD700,stroke:#333,color:#000
+    style ViewPort fill:#FFD700,stroke:#333,color:#000
+    style FileAccessPort fill:#FFD700,stroke:#333,color:#000
+    style LibrarySourcePort fill:#90EE90,stroke:#333,color:#000
+    style MarkdownRenderer fill:#90EE90,stroke:#333,color:#000
+    style MermaidRenderer fill:#90EE90,stroke:#333,color:#000
     style MermaidFrame fill:#90EE90,stroke:#333,color:#000
     style NearView fill:#90EE90,stroke:#333,color:#000
-    style PlantUMLRenderer fill:#FF8C00,stroke:#333,color:#000
-    style SourceFileRenderer fill:#FF8C00,stroke:#333,color:#000
+    style PlantUMLRenderer fill:#90EE90,stroke:#333,color:#000
+    style SourceFileRenderer fill:#90EE90,stroke:#333,color:#000
     style ScrollMemento fill:#90EE90,stroke:#333,color:#000
     style SmoothScrollEngine fill:#90EE90,stroke:#333,color:#000
     style ModalController fill:#90EE90,stroke:#333,color:#000
@@ -2408,7 +2525,7 @@ classDiagram
 
 | クラス / モジュール | メンバと決めごと |
 | --- | --- |
-| `textTransforms.ts` | `errorNameForLog(error)` (コンソールの行に出す例外の名前。message を出さない。CON-03) / `splitMarkdownWrapper(text)` / `detectLineEnding(text)` / `normalizeLineEndings(text)` / `convertLineEndings(lfText, lineEnding)` / `hasUtf8Bom(bytes)` / `trailingRunLength(text, chars)` / `trimTrailingRun(text, chars)` / `trailingRun(text, chars)` (末尾の `chars` の文字の並びの長さ・それを除いた文字列・その並び。末尾から数え、並びの長さに比例する時間。`MarkdownTextOps`・`MarkdownBlockModel`・`MarkdownTable`・`InvisibleCharOverlay` の行末の空白と末尾の改行は、これで求める。正規表現の `/[ \t]+$/` などは長い並びで 2 乗の時間になり、後ろ読みは Safari 16.4 より前で使えないため。AT-RUN、AT-STA-19)。すべて `@purity pure` (5.13、5.14.1) |
+| `textTransforms.ts` | `escapeHtml(str)` / `formatDateTime(ms)` (5.12。`formatDateTime` だけ `semi-pure-immutable`。その土地の時刻を読む) / `errorNameForLog(error)` (コンソールの行に出す例外の名前。message を出さない。CON-03) / `splitMarkdownWrapper(text)` / `detectLineEnding(text)` / `normalizeLineEndings(text)` / `convertLineEndings(lfText, lineEnding)` / `hasUtf8Bom(bytes)` / `trailingRunLength(text, chars)` / `trimTrailingRun(text, chars)` / `trailingRun(text, chars)` (末尾の `chars` の文字の並びの長さ・それを除いた文字列・その並び。末尾から数え、並びの長さに比例する時間。`MarkdownTextOps`・`MarkdownBlockModel`・`MarkdownTable`・`InvisibleCharOverlay` の行末の空白と末尾の改行は、これで求める。正規表現の `/[ \t]+$/` などは長い並びで 2 乗の時間になり、後ろ読みは Safari 16.4 より前で使えないため。AT-RUN、AT-STA-19)。ほかはすべて `@purity pure` (5.13、5.14.1) |
 | `clamp.ts` | `clamp(value, min, max)` (`@purity pure`。`value` を `min` から `max` までに収める。`max` が `min` より小さければ `min`。`EditPalette`・`CodeCommandPalette`・`floatingPlacement.ts` が使う) |
 | `ranges.ts` | `indexRange(start, end)` (添字 `[start, end)` の配列) / `endOfRun(items, start, holds)` / `startOfRun(items, end, holds)` (条件が続く並び `[start, end)` の端)。どれも `@purity pure`。`InlineRuns`・`MarkdownTextOps`・`CodeEditor`・`textEncoding.ts` が使う |
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
@@ -2423,7 +2540,7 @@ classDiagram
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表を持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
 | `DocumentSearch` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が orchestrator と renderer から作る)、`host` = `{beforeReplace(), toast(message)}` (UIController。`beforeReplace` は 11-c の `searchReplaceRequested` と `#editor` の取り込みを行い、INV-56 で取り消されたら偽)、`messages` = `CONFIG.messages.search`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。関数 `textRanges(element, text, matchCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`) も export する (SpellPanel が語へ行く時に使う。INV-113 (5))。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
-| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentSearch と同じ `{getModel(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentSearch と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored}`。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentSearch と同じ道。INV-113 |
+| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentSearch と同じ `{getModel(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentSearch と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentSearch と同じ道。INV-113 |
 | `textWidth.ts` | `displayWidth(text)` / `codePointWidth(cp)` (`@purity pure`。INV-61、5.14.13。範囲表は Unicode 16.0.0 から作った定数) |
 | `MarkdownTable` | `+parse(raw)$` / `+format(table)$` / `+formatTablesIn(text, lexer)$` / `+trimCell(text)$` (セルの前後の空白とタブを除く。`parse` とセルの確定で同じ規則) / `+insertRow$` / `+deleteRow$` / `+insertColumn$` / `+deleteColumn$` / `+setAlignment$` (すべて `@purity pure`。5.14.13) |
 | `InlineRuns` | `+fromTokens(tokens, {colors, offset})$` (marked のインラインのトークンから並びを作る。各要素に原文の位置 `srcFrom` / `srcTo` と最上位のトークンの番号 `top`) / `+apply(runs, start, end, op, context)$` (表示の文字の位置で。セル用) / `+applyUnits(runs, from, to, op, context)$` (要素の番号で。原文の編集欄用) / `+expandRange(runs, from, to)$` (INV-67 (6) の切らないものを含むように範囲を広げる) / `+serialize(runs, options)$` / `+layout(runs, options)$` (書き出しと、各要素と強調の記号の位置) / `+signature(runs)$` (marked が示すものだけの列。書き直しの照合に使う) / `+unitRangeOfSource(runs, srcFrom, srcTo)$` / `+fromNodes(tree, linkInfo, {colors})$` (セルの DOM の写し (`snapshotNodes`) から並びを作る。INV-63。すべて原文なし (`src: null`) の新しい文字) / `+linksOf(tokens)$` (インラインのトークンのリンクを出現順に、その表記 (INV-72 (a)) と共に) / `+linkOf(token)$` (1 つのリンクのトークンの表記) / `+inlineLink(destination)$` (INV-69 で作る普通のリンク。`href` は行き先から `<>` を除いたもの) / `+hasLinkAt(runs, start, end)$` (選択がリンクに触れるか、カーソルがリンクの文字の上 (両端を含む) か。5.15.5) / `+insertLinkAt(runs, i, label, link, context)$` (要素の番号 `i` の前に新しいリンク。文字は `label`、他の書式は前の要素 (無ければ後の要素) のもの。リンクの中なら `null`。直前の `!` は `\!`。INV-69 (b)、オーナーの裁定 F-R1) / `+canInsertLinkAt(runs, i)$` / `+runIndexAt(runs, at, brWidth)$` (表示の位置の要素の番号。改行を `brWidth` と数える (セルのカーソルは 1)。コードスパンなどの途中なら -1) / `+textParts(raw)$` (text のトークンの原文を要素の片に分ける。1 つのコードポイントごと、実体参照は 1 つの片) / `+isBlank(run)$` (空白または改行の要素か。INV-67 (4)) / `+textAround(runs, from, to)$` (範囲を、その両隣のリンクでも空白でもない文字の要素まで広げる。marked の自動リンクが取りうる語。INV-69 のリンクを外すで、外した文字を自動リンクにしないために使う) / `+escapeCellPipes(text, options)$` (表のセルでは、逃がされていない `\|` の前に `\` を付ける。INV-72 (d)、5.14.14)。リンクの文字に `\[` / `\]` があるリンク (marked はそれを括弧として読んでから字句解析する) も、原文の位置に戻して読む (戻せなければ、そのまま書く 1 つの片)。`apply` / `applyUnits` の `op.kind` に `link` (`{link, url, strictEnds}`。範囲全体を `link` にし、範囲の中の裸の URL・`<URL>` は文字も `url` にする。`strictEnds` (Ctrl+V) では、端がコードスパンなど 1 つの要素の途中なら `null`) と `unlink` (範囲のリンクを外し、外した文字を自動リンクにしないよう逃がす。カーソルだけ (`start === end`) なら、その上のリンク) を加える。`layout` / `serialize` の `options.literalUrls` (WYSIWYG のセルで外した URL の文字。リンクの外にあるものは自動リンクにならないよう書く。INV-69)。すべて `@purity pure`、CONFIG を読まない (色の値は引数)。5.14.14 |
@@ -2470,7 +2587,7 @@ classDiagram
 | `CodeCommandPalette` (UI 層。2026-10-29) | コンストラクタ `({button, box}, host, labels, {isApple})`。`host` = `{runCommand(command)}`、`labels` = `CONFIG.messages.codeCommands`。`isShown()` / `setAvailable(isAvailable)` (偽: ボタンを無効にし、閉じる) / `toggle()` / `show()` / `hide({restoreFocus})`。開いている間だけ document の `pointerdown` (capture) と window の `resize` を聞く (INV-92 (5)) |
 | `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, {createEditor, highlight, now})` (`createEditor` が無ければコード編集モードは無い)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file, fileHandle), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file)` → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ UIController の `_alertRefusal` が出す。INV-18 (5)) / `opened(document, fileHandle)` / `close()` / `reloadReader()` → `{readText(file), isCurrent(), commit()}`。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `leaveEdit()` / `isEditing()` / `editor` / `undo()` / `redo()` / `canUndo()` / `canRedo()` / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`_generation`。開く・閉じる・Reload で増える) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: 編集欄に色が無いことのトーストを文書ごとに 1 回だけ出し、「もう知らせた」を覚える唯一の所。null は、表示がもう知らせたので覚えるだけ、の意味で、編集の始まりに `isColoringGivenUp` が真のとき、自分の知らせの前に渡す (INV-130 (5)) |
 
-**要素の一覧 (2026-12-22 追記):** `src/js/classes/` のクラスの層・責務・親の ID を、次の表に置く。公開面は、上のクラス図と、この節の「既存クラスに追加するメンバ」「新しいクラスとインターフェース」の表に置く。層の色は 3.1 の凡例と同じである。
+**要素の一覧 (2026-12-22 追記):** `src/js/classes/` のクラスの層・責務・親の ID を、次の表に置く。公開面は、上のクラス図と、この節の「既存クラスに追加するメンバ」「新しいクラスとインターフェース」の表に置く。層の色は 3.1 の凡例と同じである。層の列は、依存の向きの試験 AT-LAY が読む (5.16.7)。
 
 | 名前 | 層 | 責務 | 親の ID |
 | --- | --- | --- | --- |
@@ -2481,28 +2598,28 @@ classDiagram
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | INV-55 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
-| `MarkdownRenderer` | Entity | Markdown をサニタイズした HTML にする | SC-01 |
 | `MarkdownTable` | Entity | 表を解析し、整える | INV-61 |
 | `MarkdownTextOps` | Entity | 原文の文字列に書式の操作を当てる | INV-52 |
-| `MermaidRenderer` | Entity | Mermaid の図を描く | SC-02 |
-| `PlantUMLRenderer` | Entity | 同意の後に PlantUML の図を取り寄せる | SC-03 |
-| `SourceFileRenderer` | Entity | コードビューの本体を描く | SC-05 |
 | `DocumentLifecycle` | Use Case | 今の文書と保存の状態を 1 つずつ持つ | INV-54, INV-55 |
 | `DocumentLocation` | Use Case | 保存先を表す値を持つ | INV-55 |
 | `FileChangeCheck` | Use Case | ファイルが基準から変わったかを答える | INV-111 |
 | `RendererOrchestrator` | Use Case | 描画の順と、今のモデルを持つ | SC-01, INV-47 |
 | `SaveDocument` | Use Case | 文書を元のファイルへ書く | INV-33 |
 | `SaveDocumentAs` | Use Case | 文書を、利用者が選んだファイルへ書く | INV-33 |
+| `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
 | `ExternalImageGate` | Adapter | 外部画像を同意まで止める | INV-19 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | INV-81, INV-115 |
 | `MarkdownFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | SC-24 |
+| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | SC-01 |
 | `MermaidFrame` | Adapter | Mermaid を、何も読み込まない隠した枠の中で動かす | INV-19, 5.28 |
+| `MermaidRenderer` | Adapter | Mermaid の図を描く | SC-02 |
 | `ModalController` | Adapter | モーダルを開け閉めする | SC-16 |
 | `NearView` | Adapter | 待ちの枠のうち、見えている範囲に近い物を答える | INV-132 |
+| `PlantUMLRenderer` | Adapter | 同意の後に PlantUML の図を取り寄せる | SC-03 |
 | `SaveTrace` | Adapter | 保存の段のログを書く | INV-109 |
 | `ScrollMemento` | Adapter | スクロールの位置を覚えて戻す | INV-46, INV-120, INV-132 |
 | `SmoothScrollEngine` | Adapter | キーでビューを滑らかに動かす | SC-06 |
-| `BackgroundTask` | Framework | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
+| `SourceFileRenderer` | Adapter | コードビューの本体を描く | SC-05 |
 | `BlockCaretMap` | Framework | 描画した字と原文の位置を対応付ける | INV-84 |
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | SC-22 |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | INV-73 |
@@ -2529,6 +2646,52 @@ classDiagram
 | `TableCellEditor` | Framework | 表のセルを編集させる | INV-62 |
 | `TopEditor` | Framework | 文書全体の編集欄 `#editor` の文字と本文を合わせる | INV-45, INV-47, INV-56 |
 | `UIController` | Framework | 画面の出来事を各部品へ渡し、ビューの部品の表示を決める | SC-06, SC-15 |
+
+**モジュールの一覧 (2026-12-22 追記):** `src/js/` の、クラスでないモジュールの層と責務を、次の表に置く。層の列は、試験 AT-LAY が読む (5.16.7)。`main.ts` は層の外の組み立て役で、表に載らない: 全部の層を import し、ポートに実装を渡す。
+
+| 名前 | 層 | 責務 |
+| --- | --- | --- |
+| `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する |
+| `clamp.ts` | Entity | 値を 2 つの端の間に収める |
+| `codeOutline.ts` | Entity | コードから目次の項目を拾う |
+| `config.ts` | Entity | 定数と画面の文を持つ |
+| `cssFetch.ts` | Entity | CSS の値が通信を起こすかを判じる |
+| `fileTypes.ts` | Entity | ファイルの種類の表を持つ |
+| `floatingPlacement.ts` | Entity | 浮いた帯の位置を計算する |
+| `hiddenChars.ts` | Entity | 見えない文字の並びを見つける |
+| `indentText.ts` | Entity | 字下げの変化を計算する |
+| `jsonFold.ts` | Entity | JSON を 1 段たたみ、広げる |
+| `longLineTokens.ts` | Entity | 長い行の字句と断片の HTML を作る |
+| `ranges.ts` | Entity | 添字の範囲と並びの端を求める |
+| `spellCheck.ts` | Entity | 語のつづりを判じ、候補を出す |
+| `spellPack.ts` | Entity | 詰めた辞書を解く |
+| `spellWords.ts` | Entity | 調べる語を本文から切り出す |
+| `srcset.ts` | Entity | `srcset` の値を候補に分ける |
+| `stateTable.ts` | Entity | 状態遷移表の行と交点を作る |
+| `textEncoding.ts` | Entity | 文字コードと改行を変換する |
+| `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る |
+| `textTransforms.ts` | Entity | 文字列と日時を、書き出しの形に変える |
+| `textWidth.ts` | Entity | 文字列の表示の幅を数える |
+| `urlEnds.ts` | Entity | URL の両端の、読まれない文字を除く |
+| `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) |
+| `backgroundTasks.ts` | Adapter | Worker の中で、色付け・検索・置換を行う |
+| `documentAnchors.ts` | Adapter | `#` のリンクの行き先の要素を探す |
+| `hiddenCharMarks.ts` | Adapter | 見えない文字の前に印の要素を入れる |
+| `imageReloadMark.ts` | Adapter | 画像の URL に Reload の印を付ける |
+| `lazyMath.ts` | Adapter | KaTeX が届くまで、数式を TeX のまま出す |
+| `libraryNames.ts` | Adapter | 遅れて届くライブラリの名前と型を持つ |
+| `nestingLimit.ts` | Adapter | marked に、入れ子の上限を加える |
+| `scriptWorker.ts` | Adapter | 確かめた文字から Worker を作る |
+| `utils.ts` | Adapter | DOM とブラウザの API の補助を持つ |
+| `boot.ts` | Framework | 中核より前に、ドロップ・ペースト・ライブラリの到着を受ける |
+| `bootScript.ts` | Framework | 受け口をビルドする時の入口になる |
+| `earlyInput.ts` | Framework | ドロップとペーストの決まりを持つ |
+| `editorTextStyle.ts` | Framework | 編集欄がブロックから写す CSS の属性の名前を持つ |
+| `fileOpenChecks.ts` | Framework | 開くファイルを確かめ、断る |
+| `sidePanels.ts` | Framework | 右端の列の位置を決める |
+| `wheelForwarding.ts` | Framework | 帯と線の上のホイールをプレビューに渡す |
+| `workerScript.ts` | Framework | Worker のスクリプトをビルドする時の入口になる |
+| `lazy/` | Framework | 遅れて届くライブラリをビルドする時の入口になる (フォルダの全部のファイル) |
 
 既知の制限: `UIController` は、表の責務のほかに、保存の段の並び、パレットの命令の振り分け、範囲のクリップボードへの書き込みを持つ。分ける作業は ca-ports (指摘の台帳の RVF-36) が行う。
 
@@ -3288,13 +3451,13 @@ sequenceDiagram
     RendererOrchestrator->>LibraryLoader : the same for the diagrams
     RendererOrchestrator->>LibraryLoader : dispatchPage("plantUmlStepReached") (11-g)
     alt page settled
-        RendererOrchestrator->>PlantUMLRenderer : render(theme, preview, "consent")
+        RendererOrchestrator->>PlantUMLRenderer : render(theme, undefined, "consent")
         PlantUMLRenderer->>User : window.confirm (consent)
         User-->>PlantUMLRenderer : OK or Cancel
     else page loading or answering
         RendererOrchestrator->>PlantUMLRenderer : holdPlantUml: Loading diagram... boxes, no dialog, not awaited (AQ7). runWaitingPlantUml asks once later
     end
-    RendererOrchestrator->>RendererOrchestrator : waitForDOMStability(preview)
+    RendererOrchestrator->>RendererOrchestrator : view.waitForStable()
     RendererOrchestrator->>ScrollMemento : stop holding
     alt the user moved the view during the render
         RendererOrchestrator->>ScrollMemento : restoreReadingAnchor(place) (INV-78)
@@ -3379,7 +3542,7 @@ sequenceDiagram
     UIController->>RendererOrchestrator : reloadCodeView(readText)
     RendererOrchestrator->>SourceFileRenderer : reload(isCurrent, readText)
     alt fileHandle is null
-        SourceFileRenderer->>SourceFileRenderer : showToast(reloadNoFileMsg if the browser gives handles, else reloadUnavailableMsg)
+        SourceFileRenderer->>SourceFileRenderer : tellUser(reloadNoFileMsg if the browser gives handles, else reloadUnavailableMsg)
         SourceFileRenderer-->>RendererOrchestrator : null
     else fileHandle exists
         SourceFileRenderer->>UIController : fileHandle.getFile(), readText(file)
@@ -3443,11 +3606,11 @@ sequenceDiagram
     MarkdownRenderer->>DOM : hljs.highlightElement() for code blocks (when highlight.js has run)
     RendererOrchestrator->>ScrollMemento : holdPlace(place): from here on the view is put back in each frame where a block changes its height
     RendererOrchestrator->>LibraryLoader : dispatch(name, "libraryRequested") for missing libraries (11-g, INV-81)
-    RendererOrchestrator->>MermaidRenderer : render(theme, preview, heights)
+    RendererOrchestrator->>MermaidRenderer : render(theme, undefined, heights)
     MermaidRenderer->>DOM : a waiting box for each diagram, with its height (INV-132)
     MermaidRenderer->>MermaidRenderer : MermaidFrame.draw() for each diagram on screen, in the hidden frame (5.28)
     MermaidRenderer->>DOM : the cleaned diagrams together (the near ones follow through drawNearDiagrams)
-    RendererOrchestrator->>PlantUMLRenderer : render(theme, preview, "consent") when the page is settled (loading or answering: holdPlantUml, 11-g)
+    RendererOrchestrator->>PlantUMLRenderer : render(theme, undefined, "consent") when the page is settled (loading or answering: holdPlantUml, 11-g)
     alt PlantUML blocks exist
         PlantUMLRenderer->>User : window.confirm() consent dialog
         alt User accepts
@@ -3456,7 +3619,7 @@ sequenceDiagram
             PlantUMLRenderer->>DOM : Show PlantUML diagram (not sent)
         end
     end
-    RendererOrchestrator->>DOM : waitForDOMStability(preview)
+    RendererOrchestrator->>DOM : view.waitForStable()
     RendererOrchestrator->>ScrollMemento : stop holding, with the view at the place (INV-120), or restore(scrollTop) for another document
 ```
 
@@ -6645,11 +6808,13 @@ document.addEventListener("drop", async (e) => {
 class SourceFileRenderer {
   // hljs: highlight.js when it has run, else null (it comes later, INV-81 (3))
   // fileHandleSupported: a drop gives a file handle (CON-01; tests inject it)
+  // tellUser: shows a toast (main.ts gives showToast)
   // loadHljs: () => Promise of highlight.js (LibraryLoader); null in tests
-  constructor(config, previewEl, hljs, fileHandleSupported = FILE_SYSTEM_HANDLE_SUPPORTED, loadHljs = null) {
+  constructor(config, previewEl, hljs, fileHandleSupported, tellUser, loadHljs = null) {
     this._cfg = config;
     this._fileHandleSupported = fileHandleSupported;
     this._previewEl = previewEl;
+    this._tellUser = tellUser;
     this._hljs = hljs;
     this._loadHljs = loadHljs;
     this._shown = null; // { text, file } shown plain while highlight.js is awaited
@@ -6682,7 +6847,7 @@ class SourceFileRenderer {
     if (!this._fileHandle) {
       // as the Markdown Reload: no file (handles supported) or the browser
       const codeView = this._cfg.codeView;
-      showToast(
+      this._tellUser(
         this._fileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
         codeView.toastDurationMs,
       );
@@ -7589,7 +7754,7 @@ Reload ボタンのクリックハンドラは `this.handleReload()` を呼び�
 
 ### 5.12 ユーティリティ関数
 
-以下のユーティリティ関数は、`utils.ts` のモジュール関数 (クラスに属さない) とする。UI のメソッドにしない。
+以下のユーティリティ関数は、`utils.ts` のモジュール関数 (クラスに属さない) とする。UI のメソッドにしない。`formatDateTime` と `escapeHtml` だけは、DOM に触れないので `textTransforms.ts` に置く (内側の層も使う。5.16.7)。
 
 **showToast(message, durationMs):**
 
@@ -7626,7 +7791,7 @@ function systemTheme() {
 
 ```
 
-2 つとも `ApplicationState` に触れない。テーマを覚えるのは `RendererOrchestrator.requestTheme` (11-m) だけである。`applyTheme` を呼ぶのも `requestTheme` だけである。
+2 つとも `ApplicationState` に触れない。テーマを覚えるのは `RendererOrchestrator.requestTheme` (11-m) だけである。`applyTheme` を呼ぶのも `requestTheme` だけである (`ViewPort` を通す。5.16.7)。
 
 **formatDateTime(ms):**
 
@@ -7692,7 +7857,7 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 
 | 関数 | 決めごと |
 | --- | --- |
-| `escapeHtml(str)` | `@purity pure`。`&` `<` `>` `"` `'` を実体参照にする (コードビューの plaintext、5.5) |
+| `escapeHtml(str)` (`textTransforms.ts`) | `@purity pure`。`&` `<` `>` `"` `'` を実体参照にする (コードビューの plaintext、5.5) |
 | `queryAllIn(roots, selector)` | `@purity semi-pure-mutable`。1 つの根または根の配列の下の、選択子に合う要素の配列 |
 | `replaceCodeBlock(block, newElement)` | `@purity non-pure`。コードブロックの要素を (親が `pre` なら `pre` ごと) 差し替える (図の描画) |
 | `formatTime(date)` | `@purity semi-pure-immutable`。`HH:MM:SS`。製品のコードからは使わない (`utils.test.ts` だけが使う) |
@@ -8078,17 +8243,17 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定された機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`handleRender()` はキーとボタンで共用。                                                                                                                                                                             |
 | **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は UIController に委譲）。SmoothScrollEngine: アニメーション物理のみ。UIController: イベント配線 + ビューモード管理（setViewMode, showKeyHint）。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 全定数を集約。 |
-| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIControllerはUI表示変更時のみ変更。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の状態だけ (5.14.11、11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentSearch: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling.ignored`。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
+| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIControllerはUI表示変更時のみ変更。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の状態だけ (5.14.11、11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentSearch: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
 | **OCP**      | EXT_TO_HLJSへの拡張子追加にロジック変更は不要。新レンダラーはUIControllerを変更せずRendererOrchestratorに追加可能。                                                                                                                                                                                                 |
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
-| **ISP**      | 不要なインターフェースへの依存を強制するクラスはない。SourceFileRendererはダイアグラムレンダリングインターフェースに依存しない。                                                                                                                                                                                    |
-| **DIP**      | UIControllerはRendererOrchestrator抽象に依存し、具象レンダラーには直接依存しない。CONFIGはコンストラクタ経由でクラスに注入される。                                                                                                                                                                                  |
+| **ISP**      | 描き手ごとに 1 つのポートを置く。ポートは、RendererOrchestrator が呼ぶメソッドだけを持つ。画面の部品だけが使うメソッド (例: `MarkdownRenderer.inlineHtml`) は、ポートに無い。 |
+| **DIP**      | RendererOrchestrator は、`renderingPorts.ts` の型だけに依存し、具象の描き手を import しない。保存の use case は、`FileAccessPort` と `OverwriteConfirmPort` に依存する。UIController は、具象の描き手に直接依存しない。main.ts が、実装と `CONFIG` をコンストラクタで渡す。 |
 | **SLAP**     | 各メソッドは単一の抽象レベルで動作する。`render()` は `_buildCodeBody()` に委譲し CodeViewMeta を返す。`setViewMode()` はモードごとのUI設定に委譲する。                                                                                                                                      |
 | **LOD**      | UIControllerはRendererOrchestratorのパブリックメソッド (`reRender()`、`loadMarkdown()`、`reloadCodeView()`、`renderCodeView()`、`clear()`、`getBody()`、`keepReadingPosition()` など) のみを呼び出す。内部のSourceFileRendererへの直接アクセスは禁止。委譲深度は1レベル。 **(その場編集。2026-10-10 追記)** BlockEditController は編集欄の要素を外へ渡さず、`getSelectionRange()` / `applyTextEdit()` で値だけを受け渡す |
 | **CQS**      | `isPreRenderState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。`render()` / `reload()` はコマンド + CodeViewMeta 返却（CQS の実用的例外: レンダリング副作用とメタデータ返却を分離すると呼び出し側が複雑化するため）。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
 | **POLA**     | `L` = ライト、`D` = ダーク — 両ビューで一貫。`C` = 常にクリア。`N` = 常に新規タブ。Ctrl+C = ブラウザネイティブコピー（修飾キーガードにより bare key ショートカットと衝突しない）。`setViewMode()` で全ビュー切替を統一API化。リロードはファイルが読み込まれている場合のみ発火。 **(その場編集。2026-10-10 追記)** パレットのボタンは「押して離した」ときだけ動き、ずらすと移動になる。Esc は常に「閉じる」(ブロック編集欄・セルは反映して閉じる。D1)。閲覧中 (編集モードでない) のプレビューの操作は従来どおり |
 | **PIE**      | 自己説明的な命名: SourceFileRenderer、SmoothScrollEngine、EXT_TO_HLJS、keyHintDurationMs。CONFIGのキーは自然な英語として読める。                                                                                                                                                                                    |
-| **CA**       | 依存の方向は内側へ: Framework(UIController) → UseCase(Orchestrator) → Entity(Renderers, ApplicationState)。Renderers はドメインコアレンダリングのため Entity に分類。循環依存なし。CONFIGは境界上の純粋データオブジェクト。**意図的逸脱:** ScrollMemento は Adapter 層だが UseCase(Orchestrator) が直接所有する。2メソッドのクラスに対して Interface を挟むのはオーバーエンジニアリングのため、実用上許容する。 **(その場編集。2026-10-10 追記)** Entity: MarkdownBlockModel / BlockDiff / MarkdownTextOps / MarkdownTable / InlineRuns / DocumentSession (文書の値だけで、ブラウザの型を持たない)。UseCase: RendererOrchestrator / DocumentLifecycle / SaveDocument / SaveDocumentAs / DocumentLocation (保存先の値。fileHandle は不透明な参照として扱い、Entity からは使わない)。Adapter: MarkdownFileAccess / ScrollMemento。Framework: BlockEditController / EditPalette / UIController / InvisibleCharOverlay。UseCase の SaveDocument は UI を直接扱わず、`confirmOverwrite` のポートを通す。依存は内向き。BlockRangeSelection は Framework 層 (DOM の選択・枠・帯を扱う。範囲への操作は BlockEditController の 11-c を通す。2026-10-25)。TableCellEditor・BlockGapInsert・DocumentIndex・DocumentSearch・ModalController・HelpLanguageSwitch は Framework 層 (DOM のイベントと要素を扱う)。ExternalImageGate は Framework 層 (DOMPurify のフックと DOM の代替表示。MarkdownRenderer が持つ)。LibraryLoader は Adapter 層 (ページの `<script>` を足してライブラリを動かし、RendererOrchestrator へ渡す。INV-81)。ClipboardLink は URL の判定 (`pure`) とクリップボードの読み取りを持つ Adapter 層 |
+| **CA**       | 依存の方向は内側へだけ向く: Framework → Adapter → Use Case → Entity。クラスとモジュールの層は、3.2 の要素の一覧とモジュールの一覧を正とする。4 つの描き手 (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) は、DOM と外のライブラリを扱うので Adapter である (オーナーの裁定 JGQA 問 A 改、2026-11-07)。Use Case は、外側の部品をポートだけで知り、画面の要素の中身を見ない。`main.ts` が、ポートに実装を渡す。`CONFIG` は、全部の層が読む定数のデータである。import の循環は無い。`DocumentLocation` の fileHandle と、保存の use case が渡す `FileSystemFileHandle` は、中を見ない参照である。試験 AT-LAY が向きを見張る (5.16.7) |
 | **純粋性 (R7)** | **(その場編集。2026-10-10 追加)** `pure`: MarkdownBlockModel / BlockDiff / MarkdownTextOps / MarkdownTable / InlineRuns / DocumentSession (不変の値) / `splitMarkdownWrapper` 等の変換関数 / `textWidth.ts` の `displayWidth`。`semi-pure-mutable`: `ScrollMemento.captureAnchor`、`MarkdownFileAccess.readLastModified`。`non-pure`: 状態を持つコントローラ、書き込み、DOM の更新。純粋な core と非純粋な shell は別ファイル (R7 構造の分離（ファイル）)。`floatingPlacement.ts` の `placementNearLine` は `pure` (INV-74 の帯の位置。DOM を読む `BlockRangeSelection` から分けた。2026-10-25)。`caretMatching.ts` (描画された字と原文の対応) は `pure` で、DOM を読み測る `BlockCaretMap` から分けた (INV-84。2026-10-29)。`textSearch.ts` (検索の一致と置換の計算) は `pure` で、DOM を扱う `DocumentSearch` から分けた (INV-80)。`spellWords.ts`・`spellCheck.ts`・`spellPack.ts` (語の切り出し、判定と候補、辞書を解く) は `pure` で、DOM を扱う `SpellPanel` から分けた (INV-113。2026-12-13)。`wheelForwarding.ts` の `wheelScrollDelta` (ホイールの回転の量の計算) は `pure` で、同じファイルの `isScrollingElement` (`semi-pure-mutable`) と `forwardWheel` (`non-pure`) は事象と DOM を扱う。2 つのクラスが共有する小さなモジュール関数で、純粋な計算を先に置く (R7 構造の分離（並び順）。INV-73 (2)、INV-74 (2)。2026-10-29)。`BlockCaretMap` の測りは見えない写しを文書に足して外すので `non-pure`。**(コードの編集。2026-10-29)** `textEncoding.ts`・`indentText.ts`・`jsonFold.ts`・`codeOutline.ts` と `CodeDocument` は `pure` (逆引きの表をモジュールに持つ `encodeText` と `CodeDocument.toBytes` だけ `semi-pure-immutable`、表を作って持つ内部の関数は `non-pure`)。`CodeEditHistory` は状態を持つので `non-pure` (問いは `semi-pure-mutable`)。DOM に触れる `CodeEditor`・`CodeFileDialog`・`CodeCommandPalette`・`CodeEditController` は別のファイル。`longLineTokens.ts` (長い行の字句と断片の HTML、字の幅の計算) は `pure` と `semi-pure-immutable` で、DOM と範囲を持つ `LongLineColors` から分けた (INV-86 (e)。2026-11-10)。 |
 | **EARS** | 2 章の INV は、頭の文と番号付きの細目を、それぞれ応答が 1 つの EARS の文で書く (2 章の「番号付きの細目の決まり」)。**細目を別の INV に分けない理由 (2026-10-25、調整役の裁定 Q2):** 1 つずつの INV に分けると、互いの細目 (表示・削除・コピー・Esc) の参照が増えて読みにくくなるため。細目を「INV-73 (1)」の形で、1 つの細目から分けた続きの応答を「INV-73 (1-a)」の形で、2 組以上ある英字の細目を「INV-21 Reload (b)」「INV-74 (性能) (b)」の形で引くので、試験とコードは要求を 1 つずつ辿れる (2026-12-22、BOSS の決め) |
 | **命名規則** | CSS: 既存のcamelCase ID規約を維持。JS: メソッドはcamelCase、クラスはPascalCase、モジュールレベル定数はUPPER_SNAKE。                                                                                                                                                                                                 |
@@ -8114,6 +8279,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (見えない文字の知らせ) | 開いた時に、見えない文字の数をトーストで知らせるだけ | 不採用 (裁定 AQ10・AQ14)。数だけでは、利用者が場所と隠れた文を確かめられない (INV-101)。増えた要素とその理由: 並びを探してラベルを作る純粋な関数 (`hiddenChars.ts`。Markdown とコードの両方が 1 つの判定を使う)、描画の後に印を付ける関数 (`hiddenCharMarks.ts`。原文と保存の文字を変えない) |
 | 最小構成 (スペルチェッカー) | ブラウザのスペル検査に任せる | 不採用 (裁定 S2・S3、CON-17)。ブラウザの検査は、打った文を外部へ送りうる。増えた要素とその理由: 同梱の辞書とビルドの道具 (`spellDictionary.mjs`・`spellPack.ts`。通信せずに調べる。INV-115)、語の切り出しと判定の純粋な関数 (`spellWords.ts`・`spellCheck.ts`)、`SpellPanel` (一覧と置き換え。INV-113)、波線 (`InvisibleCharOverlay` の層を共に使う。INV-114) |
 | 最小構成 (起動役) | ファイルを確かめ、`GRSMD.html` の写しを書いて開き、待ってから消すだけ | 不採用 (起動役の仕様 3.6 の ADR-L0 に要素ごとの表)。増えた要素とその理由: 差し込み口とビルドの確かめ (古い `GRSMD.html` を、書く前に見分ける)、`-GrsmdPath` (PL-4)、`-Browser` (PL-7)、クリップボードのパス (PL-5)、古い写しの掃除と、名前の中の消してよい時刻 (PL-13。重なって動く別の実行の写しを消さない)、誤りと Ctrl+C でも消すこと (PL-13)、ブラウザを開くときの 5 秒の下限 (ブラウザが読む前に消さない)、`-NoStart` (ブラウザの窓とクリップボードを使わずに試す)、`grsmd-launcher-personal-help.md` (一時フォルダを %TEMP% の下に移した (PL-14) ので、そのフルパスを起動役の横に残す。PL-16〜PL-18) |
+| 最小構成 (層のポート) | ポートを置かず、Use Case が描き手を import する今までの形を、意図的逸脱として認めるだけ | 不採用。Use Case が DOM と外のライブラリの形を知り、内側の層の試験と作り替えが画面に引きずられる (指摘の台帳の RVF-44)。増えた物は型だけのファイル `renderingPorts.ts` と、main.ts の `view` の 4 行である |
 
 #### 5.16.2 `@purity` の検査 (CON-15)
 
@@ -8228,6 +8394,36 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 - ブラウザと JavaScript の標準の関数が返す `undefined` (例: `Map.get`) は、関数の中では `undefined` のまま使ってよい。公開面で返す時は `null` にする。
 - `null` は「無い」だけを表す。「不明」や「既定」には、名前の付いた値を使う。
 - 既知の違反: 公開面で `undefined` を返す所は、指摘の台帳の RVF-57 が追う。
+
+#### 5.16.7 依存の向きの見張り (レビュー基準の「R2 CA・Dependency Direction・SDP」。2026-12-22 追記)
+
+試験 AT-LAY (`src/__tests__/layerRule.test.ts`) が、3.2 の要素の一覧とモジュールの一覧から層を読み、`src/js` の全部のファイルを調べる。
+
+- 層の順は、内側から Entity・Use Case・Adapter・Framework である。ファイルは、同じ層か内側の層のファイルだけを import する。型だけの import も数える。
+- 一覧に無いファイルがあると、試験は落ちる。ファイルを足す人は、一覧に行と層を書く。
+- Entity と Use Case は、外のパッケージを import せず、ページ・要素・ノード・範囲・事象の名前を書かない。
+- `main.ts` は層の外に立つ。どのファイルも `main.ts` を import しない。
+
+**ポート:**
+
+| ポート | 持つファイル | 実装 |
+| --- | --- | --- |
+| `MarkdownDrawingPort` | `renderingPorts.ts` | `MarkdownRenderer` |
+| `MermaidDrawingPort` | `renderingPorts.ts` | `MermaidRenderer` |
+| `PlantUmlDrawingPort` | `renderingPorts.ts` | `PlantUMLRenderer` |
+| `CodeDrawingPort` | `renderingPorts.ts` | `SourceFileRenderer` |
+| `ScrollPort` | `renderingPorts.ts` | `ScrollMemento` |
+| `LibraryPort` | `renderingPorts.ts` | `LibraryLoader` |
+| `LibraryHost` | `renderingPorts.ts` | `RendererOrchestrator` |
+| `ViewPort` | `renderingPorts.ts` | main.ts の `view` (`utils.ts` と `BlockCaretMap` の関数) |
+| `FileAccessPort` | `SaveDocumentAs.ts` | `MarkdownFileAccess` |
+| `OverwriteConfirmPort` | `SaveDocumentAs.ts` | `UIController` |
+| `LibrarySourcePort` | `LibraryLoader.ts` | `boot.ts` |
+
+- `renderingPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
+- 画面の要素は、ポートの型では `DrawnBlock` (中を見ない `object`) である。描く範囲を省くと、描き手はプレビューの全体を描く。
+
+**既知の違反 (試験の `OPEN` の表):** 次の 5 つのファイルが、marked のトークンの型を import する: `InlineRuns`・`MarkdownBlockModel`・`MarkdownTextOps`・`spellWords.ts`・`renderingPorts.ts`。ca-ports の段 C3 が、トークンの型を内側の層の `documentTokens.ts` に移し、5 行を消す。直した行が表に残ると、試験は落ちる。
 
 ### 5.17 高速起動 (INV-81。2026-10-26)
 
@@ -8763,7 +8959,7 @@ C の仲間の決まり:
 | `src/js/lazy/spell.ts` | 遅れて動くデータ (INV-115 (2)) | 詰めた辞書の文字列を `__grsmdBoot.provide("spell", {packed})` で渡すだけ。検査のコードは持たない |
 | `src/js/spellWords.ts` | 純粋な関数 | 本文 (または編集欄の文字) から、調べる語とその場所を取る (INV-113 (2))。字句解析の関数は引数で受け取る (中核の marked と数式の字句解析を `main.ts` が渡す) |
 | `src/js/spellCheck.ts` | 純粋な関数とクラス `SpellDictionary` | 語の判定 (INV-113 (3)) と候補 (INV-113 (6)、5.22.3)。無視する語の組は持たない (呼ぶ側が渡す) |
-| `src/js/classes/SpellPanel.ts` | UI 層 | スペルの窓 (INV-113): 一覧・行く・候補・置き換え・[Ignore]・調べ直し・閉じる。[Ignore] は、main.ts の `spelling` が持つ無視する語の組 (`spelling.ignored`。メモリだけ。波線と共に使う) に足す。行くと色付けは `DocumentSearch` と同じ道 (描画された文字の n 番目、`ScrollMemento.scrollTargetTo`) を使う |
+| `src/js/classes/SpellPanel.ts` | UI 層 | スペルの窓 (INV-113): 一覧・行く・候補・置き換え・[Ignore]・調べ直し・閉じる。[Ignore] は、main.ts の `spelling` が持つ無視する語の組 (`spelling.ignored`。メモリだけ。波線と共に使う) に、`spelling.ignore` で足す。行くと色付けは `DocumentSearch` と同じ道 (描画された文字の n 番目、`ScrollMemento.scrollTargetTo`) を使う |
 | `InvisibleCharOverlay` (変更) | UI 層 | 印の層に、外から渡す語の場所 (`spellMarks`) を `.spell-miss` で描く (INV-114 (2)) |
 | `BlockEditController` (変更) | UI 層 | 文を書く編集欄で、打つのが止まった時に語を調べ、層に渡す (INV-114 (1)) |
 | `LibraryLoader` (変更) | Infrastructure 層 | 辞書のデータの塊を受け、初めて要る時に 1 回だけ動かす (`runDictionary`。INV-115 (2))。11-g のステートマシンには入れない |

@@ -11,8 +11,8 @@ import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot } from "./helpers/fakeBoot.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { Library } from "../js/libraryNames.ts";
-import type { LibraryHost } from "../js/classes/LibraryLoader.ts";
-import type { EarlyInput } from "../js/boot.ts";
+import type { LibraryHost } from "../js/renderingPorts.ts";
+import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
 import type { MockInstance } from "vitest";
 
 // Spec 3.3 11-g (owner rulings AQ2, AQ7): every cell of the library table

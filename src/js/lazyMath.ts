@@ -5,7 +5,7 @@
 // 2026-10-25), and the renderer draws it again later.
 // Why: The box keeps the formula's TeX (no delimiters) in data-tex, as KaTeX keeps it in its annotation, for the Index.
 
-import { escapeHtml } from "./utils.ts";
+import { escapeHtml } from "./textTransforms.ts";
 import type { MarkedExtension, Tokens } from "marked";
 import type markedKatexExtension from "marked-katex-extension";
 import type { MarkedKatexOptions } from "marked-katex-extension";

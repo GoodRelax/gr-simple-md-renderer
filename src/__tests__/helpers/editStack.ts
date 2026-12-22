@@ -15,6 +15,7 @@ import BlockEditController from "../../js/classes/BlockEditController.ts";
 import BlockRangeSelection from "../../js/classes/BlockRangeSelection.ts";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
+import { viewPortOf } from "./viewPort.ts";
 import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
@@ -114,7 +115,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
     new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     scrollMemento,
-    preview,
+    viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
   );
   const host = fakeHost();

@@ -7,6 +7,7 @@ import ApplicationState from "../js/classes/ApplicationState.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { readOriginal } from "../../tools/specTables.mjs";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
@@ -35,7 +36,7 @@ beforeEach(() => {
     {} as MermaidRenderer,
     {} as PlantUMLRenderer,
     {} as ScrollMemento,
-    document.createElement("div"),
+    viewPortOf(document.createElement("div")),
     {} as SourceFileRenderer,
   );
 });

@@ -10,6 +10,7 @@ import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { applyTheme, waitForDOMStability } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
+import { viewPortOf } from "./helpers/viewPort.ts";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -28,6 +29,7 @@ function createOrchestrator() {
     renderBlocks: vi.fn(),
     replaceBlocks: vi.fn().mockReturnValue([]),
     getBlockElement: vi.fn().mockReturnValue(null),
+    keepShownBlocks: vi.fn(() => []),
     resetExternalImageConsent: vi.fn(),
     setImageReloadMark: vi.fn(),
   };
@@ -43,7 +45,6 @@ function createOrchestrator() {
     letGoOfPlace: vi.fn(),
     holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
   };
-  const preview = document.createElement("div");
   const mockMetadata = {
     fileName: "test.py",
     fileSize: 1024,
@@ -64,7 +65,7 @@ function createOrchestrator() {
     mermaidRenderer as unknown as MermaidRenderer,
     plantumlRenderer as unknown as PlantUMLRenderer,
     scrollManager as unknown as ScrollMemento,
-    preview,
+    viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
   );
 
@@ -75,7 +76,6 @@ function createOrchestrator() {
     mermaidRenderer,
     plantumlRenderer,
     scrollManager,
-    preview,
     sourceFileRenderer,
   };
 }
@@ -372,7 +372,7 @@ describe("RendererOrchestrator", () => {
       await t.orchestrator.reRender("dark");
       expect(t.order).toEqual(["capture", "heights", "renderBlocks", "hold", "mermaid", "stop"]);
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
-      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", t.preview, [120], expect.any(Function));
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", undefined, [120], expect.any(Function));
       expect(t.scrollManager.restore).not.toHaveBeenCalled();
     });
 
@@ -390,14 +390,13 @@ describe("RendererOrchestrator", () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       await t.orchestrator.loadMarkdown(body, "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
-      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", t.preview, [], expect.any(Function));
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", undefined, [], expect.any(Function));
       expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
     });
 
     /** Summary: The function shall say which blocks are shown, each 100 px under the one before it, from the top 40. */
     const shows = (t: Awaited<ReturnType<typeof loadedWith>>, indexes: number[]) => {
       t.scrollManager.save.mockReturnValue(500);
-      t.preview.innerHTML = "<div></div>".repeat(3);
       Object.assign(t.scrollManager, { captureShownBlocks: vi.fn(() => indexes.map((index, i) => ({ element: {}, index, count: 3, offsetTop: 40 + 100 * i }))) });
     };
 
@@ -411,7 +410,7 @@ describe("RendererOrchestrator", () => {
       expect(t.scrollManager.holdPlace).toHaveBeenCalledTimes(1);
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(expect.objectContaining(place));
       expect(t.scrollManager.restore).not.toHaveBeenCalled();
-      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", t.preview, [], expect.any(Function));
+      expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", undefined, [], expect.any(Function));
     });
 
     it("(f) none of the blocks shown is there, or the document is from elsewhere: the scroll position comes back at the end", async () => {

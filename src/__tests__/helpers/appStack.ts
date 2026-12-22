@@ -21,11 +21,12 @@ import SpellPanel from "../../js/classes/SpellPanel.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
-import { escapeHtml } from "../../js/utils.ts";
+import { escapeHtml } from "../../js/textTransforms.ts";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
 import { fakeBackground } from "./fakeWorker.ts";
 import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
+import { viewPortOf } from "./viewPort.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
@@ -35,7 +36,7 @@ import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
 import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
 import type SmoothScrollEngine from "../../js/classes/SmoothScrollEngine.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
-import type { CodeViewMeta } from "../../js/classes/SourceFileRenderer.ts";
+import type { CodeViewMeta } from "../../js/renderingPorts.ts";
 
 export { createUiElements, trackGlobalListeners };
 
@@ -181,7 +182,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     new MermaidRenderer(preview, mermaidLib),
     new PlantUMLRenderer(preview, { encode: () => "ENC" }),
     scrollMemento,
-    preview,
+    viewPortOf(preview),
     sourceFileRenderer as unknown as SourceFileRenderer,
   );
   scrollMemento.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
