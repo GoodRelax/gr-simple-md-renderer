@@ -37,8 +37,9 @@ const HREFS = ["href", "xlink:href"];
 const IMAGE_ATTR = `data-${APP_ID_PREFIX}image`;
 const HELD_SIZE: Size = [80, 60];
 const LIMIT_MS = 5000; // Summary: The constant shall be the time that one drawing gets, and one image.
-/** Why: The page's own policy follows these, and in a policy the first directive of a name counts. */
 const FRAME_POLICY = "img-src 'none'; connect-src 'none'; ";
+// Why: These two of the page's own policy are left out of the frame's, because Chromium logs a second one of a name as an error.
+const REPLACED_DIRECTIVES = /(?:img|connect)-src[^;]*;?\s*/g;
 // Why: The type of a rule is the same number in every window, and its class is not.
 const KEYFRAMES_RULE = 7;
 // Why: These are mermaid's own settings for the SVG it returns, but for the target, and labels never hold an <img> (CON-12).
@@ -97,7 +98,8 @@ function cleanSheet(text: string, id: string | null): string {
     }
   };
   clean(sheet);
-  const rest = isWhole ? text : Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n");
+  // Why: A sheet made from a text has no rule for an @import, so the text can hold more than the rules.
+  const rest = isWhole && !canStyleSheetFetch(text) ? text : Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n");
   return canStyleSheetFetch(rest) ? "" : rest;
 }
 
@@ -215,7 +217,7 @@ export default class MermaidFrame implements DiagramDrawer {
     const win = element.contentWindow as FrameWindow;
     const doc = win.document;
     const selector = 'meta[http-equiv="Content-Security-Policy"]';
-    const policy = FRAME_POLICY + (document.querySelector<HTMLMetaElement>(selector)?.content ?? "");
+    const policy = FRAME_POLICY + (document.querySelector<HTMLMetaElement>(selector)?.content ?? "").replace(REPLACED_DIRECTIVES, "");
     doc.open();
     doc.write(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"></head><body></body></html>`);
     doc.close();
@@ -357,6 +359,11 @@ export default class MermaidFrame implements DiagramDrawer {
           if (url !== null) this._number(node, url, images);
         }
       }
+      // Why: Without noopener the page that a link opens could lead this tab away, and a target that is no "_blank" names a window of its own.
+      if (node.localName === "a" && node.hasAttribute("target")) {
+        node.setAttribute("target", "_blank");
+        node.setAttribute("rel", "noopener");
+      }
       this.gate.neutralize(node);
     }
   }
@@ -451,13 +458,14 @@ export default class MermaidFrame implements DiagramDrawer {
     const limit = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(/** @purity non-pure */ () => {
         host.replaceChildren();
-        reject(new Error("the drawing did not end"));
         // Why: Mermaid draws nothing more behind a drawing that never ends, so it gets a new frame; without one, every later diagram says that it could not be drawn.
         try {
           this._open();
         } catch {
           // Why: _render() says so for each diagram from now on.
         }
+        // Why: WebKit goes on with the next drawing while the script of the new frame runs, so this one ends after it.
+        reject(new Error("the drawing did not end"));
       }, LIMIT_MS);
     });
     try {

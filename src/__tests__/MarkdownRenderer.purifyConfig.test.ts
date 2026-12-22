@@ -72,6 +72,12 @@ describe("the private DOMPurify instance is configured once (render speed)", () 
     expect(renderer.purify.sanitize('<img src="https://example.com/a.png" alt="e">')).not.toMatch(/\ssrc="https:/);
   });
 
+  // Why: A named window would let the page that a link opens reach this tab.
+  it("a link of the document that names a window opens in this tab, without the name", () => {
+    const { renderer } = setup();
+    expect(renderer.purify.sanitize('<a href="https://example.com/" target="x" rel="opener">a</a>')).not.toContain("target");
+  });
+
   it("the shared DOMPurify (mermaid's) keeps its own defaults", () => {
     setup();
     expect(DOMPurify.sanitize("<p>a</p><style>x</style>")).toContain("<style>");

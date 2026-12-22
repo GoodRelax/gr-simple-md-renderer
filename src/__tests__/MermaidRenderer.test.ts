@@ -374,6 +374,14 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect([3, 4].map((i) => t.box(i).textContent)).toEqual(Array(2).fill(CONFIG.messages.diagram.loading));
   });
 
+  it("(f4) a box that left the preview but still has a place on screen is not drawn, and the drawing ends", async () => {
+    const t = setup(["a", "b", "c"]);
+    const outside = document.createElement("section");
+    document.body.append(outside);
+    await t.renderer.render("light", t.preview, [], () => outside.append(t.box(0).parentElement as Element));
+    expect(t.drawn).not.toContain("a");
+  });
+
   it("(f3) a box that left the page before its turn is not drawn, and waits again for when it comes back", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);

@@ -67,14 +67,14 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
   };
 
   it("AT-MMF-01 the frame is hidden, takes the page's policy with no image and no fetch in front, and the page gets no mermaid", () => {
-    document.head.innerHTML = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:"><style>p { color: red }</style>`;
+    document.head.innerHTML = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; connect-src https://a.invalid; script-src x"><style>p { color: red }</style>`;
     open("");
     const element = document.querySelector("iframe") as HTMLIFrameElement;
     expect(element.getAttribute("aria-hidden")).toBe("true");
     expect(element.tabIndex).toBe(-1);
     const doc = element.contentDocument as Document;
     expect(doc.compatMode).toBe("CSS1Compat");
-    expect(doc.querySelector("meta")?.content).toBe("img-src 'none'; connect-src 'none'; default-src 'none'; img-src https:");
+    expect(doc.querySelector("meta")?.content).toBe("img-src 'none'; connect-src 'none'; default-src 'none'; script-src x");
     expect(doc.querySelector("style")?.textContent).toBe("p { color: red }");
     expect(window).not.toHaveProperty("calls");
   });
@@ -159,11 +159,11 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(/red|opacity|local/.test(text)).toBe(isKept);
   });
 
-  it("AT-MMF-15 a link of a label keeps its target and its rel, so it opens beside GRSMD", async () => {
-    const frame = open(`return { svg: '<svg><foreignObject><a href="https://a.invalid/" target="_blank" rel="noopener">t</a></foreignObject></svg>' };`);
-    const link = (await frame.draw("a", box, 1, "light")).content?.querySelector("a");
-    expect(link?.getAttribute("target")).toBe("_blank");
-    expect(link?.getAttribute("rel")).toBe("noopener");
+  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 a link of a label with %s opens a new tab that cannot reach GRSMD", async (attributes) => {
+    const frame = open(`return { svg: '<svg><foreignObject><a href="https://a.invalid/" ${attributes}>t</a><a href="#b">u</a></foreignObject></svg>' };`);
+    const [link, plain] = (await frame.draw("a", box, 1, "light")).content?.querySelectorAll("a") ?? [];
+    expect([link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["_blank", "noopener"]);
+    expect(plain.hasAttribute("target")).toBe(false);
   });
 
   const IMAGE = (url: string) => `
