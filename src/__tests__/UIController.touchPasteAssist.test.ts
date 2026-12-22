@@ -29,7 +29,6 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 

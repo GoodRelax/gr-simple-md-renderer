@@ -218,6 +218,8 @@
 **改訂:** 2026-12-22 — **INV の細目を、1 つずつの要求にする (指摘の台帳の RVF-31。BOSS の決め)。** 動きは変えない。頭の文と番号付きの細目を、それぞれ応答が 1 つの EARS の文に分けた。前からある細目の番号は変えず、頭の文から分けた応答は最後の番号の後に、細目から分けた応答は (1-a) の形で細目の直後に置いた。読み方は 2 章の「番号付きの細目の決まり」に書いた。**後の決めに合わせた文:** INV-90 (9) は、コードの文書の保存のダイアログが `AbortError` で終わった時も INV-108 に従う。INV-77 (4) は、(5) の時も目次を閉じ、Esc の順にスペルの窓を足した。**描画の後に開くのを待つ決め (11-k):** INV-52 と INV-31 に足した。**3.2:** 要素の一覧に `TopEditor` を足した。クラス図の `baselineLastModified` の型を `number | null` に直した (RVF-8)。**2.1:** INV-16b と INV-18b の親を足した (RVF-30)。**表:** 段落が表の行に混ざる 3 か所と、縦棒で列が増える 1 行を直した。
 **改訂:** 2026-12-22 — **画面の近くの Mermaid の図から描く (INV-132・FS-38 (新)。オーナーの裁定 JGQA 問 KD16 = a、2026-12-22)。** 図が 100 個を超える文書で、描画の終わりまで画面が出なかった (Playwright の WebKit で、100 個が 21 秒、292 個が 120 秒超)。原因は、mermaid が図ごとに文書へ入れる `<style>` で、ブラウザが 1 回ごとに文書の全部の要素のスタイルを計算し直すことである。見えている図だけを描いて画面を出し、ほかは近づいた時に描く。印刷の前には全部描く。INV-120 (4)・3.2・3.4・5.2・5.14.3・5.14.4・5.17.3 を合わせ、5.27 を足す。画面の文と依存の追加はない (付録A 不変)。 INV-120 (2) も改める: 変わった文書の Reload では、スクロールの数値でなく、見えていたブロックを保つ (provisional: JGQA KD18)。
 
+**改訂:** 2026-12-22 — **配色を 1 つの状態で持ち、処理の失敗の後も操作を続けられるようにする (指摘の台帳の RVF-4・51・64・65・70・72)。** **配色の 2 つの不具合を直す:** OS が暗い配色の時、空の文書の Mermaid の図を明るい配色で描いた。ファイルを読む間に `l` / `d` を押すと、読み終わった時に前の配色へ戻った。11-m (テーマのステートマシン) を足し、INV-08・INV-12・FS-06 を合わせる。**INV-133 (新):** パレットの処理が例外を投げると、タッチでは、パレットを閉じるまで動かなかった。**INV-134 (新):** 確定の処理が例外を投げると、状態が画面と違ったまま残り、挿入を断り続けた。11-c・11-d に故障の扱いを書く。CON-03 に、失敗の行が段と対象を名指すことを足す (5.17.2)。**動きを変えない直し:** 11-i の表をコードがデータで持つ。11-g の出来事 `needed` を `libraryRequested` に改める。画面の文と依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -670,7 +672,7 @@ gr-simple-md-renderer/
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CON-01 | `DataTransferItem.getAsFileSystemHandle()` はdropイベントハンドラ内で、最初の `await` よりも前に同期的に呼び出す必要がある。返されたPromiseは保存し、後でawaitする。                      |
 | CON-02 | highlight.js 11.12.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
-| CON-03 | システムは、ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存しないこと (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.ts` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。システムは、同じ決まりをライブラリ (marked・DOMPurify・highlight.js・KaTeX・mermaid・plantuml-encoder) の書く行にも当てる (5.17.2 の「ライブラリのコンソールの行」。試験 AT-ELN・AT-FAST-63。2026-12-20)。システムは、同じ決まりを Web Worker の中にも当てる (INV-129。試験 AT-FAST-64)。範囲の外: ブラウザ自身が書く行 (例: 利用者が同意した外部画像の読み込みの失敗の行は、画像の URL を持つ) は GRSMD が止められないので、決まりの外に置く。                                                                        |
+| CON-03 | システムは、ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存しないこと (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.ts` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。システムは、同じ決まりをライブラリ (marked・DOMPurify・highlight.js・KaTeX・mermaid・plantuml-encoder) の書く行にも当てる (5.17.2 の「ライブラリのコンソールの行」。試験 AT-ELN・AT-FAST-63。2026-12-20)。システムは、同じ決まりを Web Worker の中にも当てる (INV-129。試験 AT-FAST-64)。処理が失敗したとき、システムは、失敗した段の名と、対象の番号・ID・名前のどれかを、コンソールの行に書く (5.17.2 の「GRSMD のコンソールの行」。試験 AT-ELN-11〜16。2026-12-22、RVF-51)。範囲の外: ブラウザ自身が書く行 (例: 利用者が同意した外部画像の読み込みの失敗の行は、画像の URL を持つ) は GRSMD が止められないので、決まりの外に置く。                                                                        |
 | CON-04 | システムは、PlantUML の図を送る前に、既存の同意ダイアログ (`window.confirm`) を出すこと (削除とバイパスをしない)。注: 4 つのライブラリが全部 ready か failed になるまで確認を遅らせること (INV-81 (3)、11-g の `librariesSettled`) は、バイパスではない (その間は送らない)。確認で許して描いた図の [Copy SVG] / [Copy PNG] が確認なしに図を取り直すことは、INV-02 の例外として許す (オーナーの裁定 AQ7)。 |
 | CON-05 | 本番リリースは単一HTMLファイルとすること。マルチファイル構成は開発時（Viteソース）だけで使い、リリースの前に 1 つに統合すること。                                                        |
 | CON-06 | すべてのソースコード、UIテキスト、コメント、インラインドキュメントはASCII英語のみとする。例外: [?]ヘルプモーダルと、その上に開く詳しい使い方の窓の日本語の本文（バイリンガル）。(PlantUML同意ダイアログの例外は、2026-10-23 に同意の文を ASCII の 1 文にしたため削除。オーナーの裁定 R14)            |
@@ -827,11 +829,11 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-05  | 常時         | システムはMarkdown、Mermaid、シンタックスハイライト、KaTeX数式をすべてクライアントサイドでレンダリングすること。 |
 | INV-06  | 常時         | 本番成果物はすべてのCSS、JavaScript、HTMLをインラインに含む単一HTMLファイルとすること。 |
 | INV-07  | 常時         | システムは、実行時にCDNからコードを取得しないこと (全ライブラリはバンドル済み)。(1) ビルド出力に外部URLのimport (`import ... from "https://..."`、`import("https://...")`。動的importはテンプレートリテラルの指定子も含む) または文字列 `cdnjs` が残っているとき、ビルドは、失敗すること (vite.config.js の `no-external-imports` プラグイン)。(2) ビルドは、遅れて読むライブラリのデータ (INV-81) も、(1) と同じく調べること。2026-07-16以前のSRI要件は廃止。 |
-| INV-08  | 状態駆動     | プレレンダー状態 (`_currentViewState === 'unrendered'`。用語集) の間、利用者が、上の入力欄 (`#editor`) が空のときにペーストしたとき、または Markdown のファイル (`.md`・`.markdown`。INV-18) をドロップしたとき、システムは、システムテーマで自動レンダリングを始めること (非 `.md` のドロップはコードビューの既定のダーク。FS-03)。 |
+| INV-08  | 状態駆動     | プレレンダー状態 (`_currentViewState === 'unrendered'`。用語集) の間、利用者が、上の入力欄 (`#editor`) が空のときにペーストしたとき、または Markdown のファイル (`.md`・`.markdown`。INV-18) をドロップしたとき、システムは、システムテーマで自動レンダリングを始めること (非 `.md` のドロップはコードビューの既定のダーク。FS-03)。**(1) 例外:** 利用者がファイルをドロップした後、システムがそのファイルを読み終わる前に、利用者が `l`・`d`・[Light]・[Dark] で配色を選んだ場合、システムは、最後に選んだ配色でそのファイルを開くこと (非 `.md` のファイルも同じ。11-m)。 |
 | INV-09 | イベント駆動 | システムがレンダリングを始めたとき、システムは、レンダリングパイプライン完了後にスクロール位置を保存・復元すること。**(1) システムがブロックの確定・Undo による部分描画を行うとき、システムは、INV-46 に従うこと。(2) 描画の間に利用者がビューを動かしたとき、システムは、INV-78 に従うこと (利用者が最後に動かした所へ戻す)。(3) 同じ文書と、変わった文書の描き直しの間、システムは、INV-120 に従うこと (途中のフレームでも、読んでいるブロックの位置を保つ)。** |
 | INV-10  | 異常系       | もしブラウザがPlantUML画像を `CONFIG.plantuml.imageLoadTimeout` 以内に読み込めなかった場合、システムはダイアグラムの代わりにタイムアウトエラー要素を表示すること。 |
 | INV-11  | イベント駆動 | 利用者がファイルをドロップしたとき、システムは、ファイルの大きさを `CONFIG.fileDrop.maxBytes` (5.2) と比べること。(1) もしファイルの大きさが上限を超えた場合、システムは、ファイルをアラートで拒否すること。 |
-| INV-12  | 常時         | システムは初回ページロード時およびクリア時にOSのカラースキーム設定（prefers-color-scheme）を適用すること。 |
+| INV-12  | 常時         | システムは初回ページロード時およびクリア時にOSのカラースキーム設定（prefers-color-scheme）を適用すること。(1) Mermaid か PlantUML の図を描くとき、システムは、画面と同じ配色で描くこと (11-m)。 |
 | INV-13 | イベント駆動 | ユーザーが [Clear] ボタンまたは `c` キーを押したとき、システムは、プレレンダー状態にリセットすること。(1) プレレンダー状態にリセットするとき、システムは、エディタtextareaをクリアすること。(2) プレレンダー状態にリセットするとき、システムは、現在のビューを破棄すること。(3) プレレンダー状態にリセットするとき、システムは、OSカラースキームを復元すること。(4) プレレンダー状態にリセットするとき、システムは、アフォーダンステキストを表示すること。**(5) INV-21 の確認でユーザーがキャンセルしたとき、システムは、何も変更しないこと。** |
 | INV-14 | イベント駆動 | INPUT 要素、TEXTAREA 要素 (ブロック編集欄を含む)、`isContentEditable` が真の要素、または編集パレット (`role="toolbar"`) の内側にフォーカスがある間、利用者がキーボードショートカットキー (i, f, l, d, r, n, c, e, p, Esc, ArrowUp, ArrowDown) を押したとき、システムは、キーイベントを document のショートカットとしてインターセプトしないこと。次の 4 点 ((1)〜(4)) を加える。(1) ブロック編集欄・セル・パレットの処理が既にキーの事象を処理したとき (`event.defaultPrevented` が真)、システムは、処理済みのキーの事象を document のショートカットとして扱わないこと。(2) システムは、INV-58〜60 の修飾キーの組み合わせと、編集モードの主 + F (INV-80) を、INV-14 のガードより先に、(2-a)〜(2-c) の判定式で処理すること。(2-a) システムは、主の修飾キーを、Mac (`navigator.userAgentData?.platform === "macOS"`、無ければ `/Mac\|iPhone\|iPad/.test(navigator.platform)`) では `metaKey && !ctrlKey`、Mac 以外では `ctrlKey && !metaKey` で判定すること。(2-b) `altKey` が真のとき、システムは、キーの事象を処理しないこと (Windows の AltGr は Ctrl+Alt として届くため)。(2-c) システムは、(2-b) の例外を、Save as の 2 つ目のキー Ctrl+Alt+S だけとすること (例外の判定は INV-58 に書く)。(2-d) `event.repeat` が真 (キーを押し続けた繰り返し) のとき、システムは、横取りする場面ではブラウザの既定の動作だけを止めること。(2-e) `event.repeat` が真のとき、システムは、横取りする場面では機能を実行しないこと (押し続けても機能は 1 回。オーナーの裁定 2026-10-21。コードの編集欄の中の主 + Z / Redo のキーと折りたたみのキーも同じ。INV-87 (4)(5)、2026-10-29)。(3) 利用者が Esc を押し続けた繰り返し (`event.repeat` が真) のとき、システムは、document の Esc (パレットを閉じる・反映して閉じる) でも、ブロック編集欄とセルの Esc (反映して閉じる) でも何もしないこと。(3-b) 利用者がブロック編集欄かセルで Esc を押し続けた繰り返しのとき、システムは、ブラウザの既定の動作を止めること。(3-a) 利用者が Esc を押し続けたとき、システムは、反映して閉じた後に編集モードまで抜けないこと (オーナーの裁定 Q-a、2026-10-22。D9)。(4) 編集モードで、ブロックの範囲 (INV-74) があるときに限り、利用者が Delete / Backspace (修飾キーなし) または主の修飾キー + C / + X (Shift なし) を押したとき、システムは、押したキーを横取りすること (INV-74 (3) (4)。(5) の「Ctrl+C はブラウザのネイティブコピー動作に委ねる」の例外)。(4-a) ブロックの範囲が無いとき、または入力要素にフォーカスがあるとき、システムは、(4) のキーを横取りしないこと。(4-b) システムは、キーの文字を、`event.key` を小文字にしたもので比べること。(4-c) `event.key` を小文字にしたものがラテン文字 (`a`〜`z`) でないとき (ロシア語などの配列) だけ、システムは、キーの文字を `event.code` (`KeyS` など) で比べること。(4-d) IME の変換中 (`isComposing` または `keyCode === 229`) の間、システムは、キーの事象を処理しないこと。(5) 利用者が修飾キー (Ctrl, Meta, Alt) を同時に押しているときも、システムは、キーイベントを document のショートカットとしてインターセプトしないこと (例: Ctrl+C はブラウザのネイティブコピー動作に委ねる)。(6) システムは、フォーカスの判定を、フォーカスのある要素に加えて、キーの事象の対象 (`event.target`) にも行うこと (ブロック編集欄の Esc で編集欄が閉じてフォーカスが外れた後に、同じキーが document に届いても、ショートカットとして動かないため)。 |
 | INV-15  | 異常系       | もしブラウザがFileSystemFileHandleをサポートしない場合、システムは、グレースフルデグレードすること。(1) もしブラウザがFileSystemFileHandleをサポートしない場合、システムは、コードビューにファイルを、サポートするブラウザと同じに表示すること。(2) もしブラウザがFileSystemFileHandleをサポートしない場合、システムは、ユーザーがリロードを試みたときにのみトースト通知を表示すること。 |
@@ -949,6 +951,8 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-130 | 状態駆動 | コード編集モードで、見える字 (色の層の字) がカーソルの所から、半角 1 字の幅の `standOffLimitChars` 倍を超えて離れる行が文字の中にある間、システムは、ファイルの全体を色なしで見せること (INV-86 (2) の見せ方。class `code-edit-plain`)。オーナーの裁定 JGQA 問 KD2 = a (2026-12-20) による。この裁定は、問 M1・M2 = a (2026-11-13。ずれを既知の制限として受け入れる) を改める。離れる大きさの上限は、オーナーの裁定 (JGQA 問 KD2 の問い直し = a、2026-12-21) による (定数は 1 つ)。理由: 見える字がカーソルから離れると、利用者が違う場所に打つ。半角の半分より小さいずれは見分けにくく、色が消えることの方が困る。**(1) 判定:** システムは、ずれを `ColorStandOff.standsOff(text)` の 1 か所で判定すること。(1-b) 判定するとき、システムは、ブラウザの名前と字の種類を読まないこと。(1-c) 判定するとき、システムは、行そのものを測ること。(1-d) `snapLineChars` より長い行ごとに、システムは、層と同じ断片 (`layerLineHtml`) を隠して並べること。(1-e) システムは、断片の左端 (見える字の所) とカーソルの所の差を、行に沿った `standOffPlaces` か所で、行の終わりから読むこと。(1-f) システムは、カーソルの所を、次の (i) と (ii) の 2 つで読むこと。(i) 行の初めからその断片までの字を入れた、隠した textarea の `scrollWidth`。(ii) 行の全体を入れた、隠した `div` の中の、その字の左端。(1-g) システムは、(ii) を、差を読む断片までの字を入れた `div` の幅が (i) と `WIDTH_ROUNDING_PX` (2.2) 以内で合うときだけ数えること (Chromium の `div` は textarea と違う幅に字を並べるので、カーソルの所にならない)。(1-h) (i) と (ii) のどちらかの差が上限を超えたとき、システムは、ずれると答えること。(1-j) (i) と (ii) のどちらかの差が上限を超えたとき、システムは、残りを読まないこと。(i) だけでは WebKit の拡大のずれを、(ii) だけでは Chromium のずれを正しく読めない (5.19.12)。(i) の値は CSS の px の整数なので、差には `WIDTH_ROUNDING_PX` までの丸めが入る。**(1-a) 色を消せば直ること:** システムは、textarea が自分の字を描く所を測れない (それを返す API が無い)。判定するとき、システムは、見える字の所を、textarea の描いた字でなくカーソルの所と比べること。Firefox では、幅の広い行で textarea の描く字だけがカーソルから離れ、層の字はカーソルの所にあるので、判定は「ずれない」と答え、色が残る。色を消したブラウザで、色の無い字がカーソルの所にあることは、`codeEditorTyping.e2e.js` が画面の画素で確かめる。**(2) 文字の長さ:** 判定は、文字の長さと言語によらず答えること。(2-a) `CONFIG.codeEdit.highlightMaxChars` を超える文字の色付けを足すとき、足す処理は、色を付ける前に (1) の判定を呼ぶこと。**(3) ちらつき:** 一度ずれると答えた後は、差が上限の `standOffReturnShare` 倍以下になるまでの間、システムは、ずれると答え続けること (境目の 1 打鍵ごとに色が消えたり戻ったりすることを防ぐ)。(3-a) 編集を始めるとき、または長い行が無くなったとき、システムは、ずれると答えた記憶を捨てること。**(4) 時機:** 編集を始めたとき、打つのが止まったとき (貼り付け・切り取り・折りたたみ・置換・Undo・Redo の後を含む)、窓の大きさの事象 (表示の倍率の変化を含む) が `highlightPauseMs` 止まったとき、または言語の変わる Save as で層を書き直すとき (INV-90 (7))、システムは、ずれを判定すること。(4-a) システムは、1 打鍵とスクロールの処理の中では、判定を呼ばないこと (INV-86 (性能))。(4-b) システムは、測った差を行ごとに覚えること。(4-c) システムは、前の判定から変わらない行を測り直さないこと。(4-d) 窓の大きさの事象の後、システムは、覚えた差を捨てること。(4-e) (4-d) の後に、システムは、行を測り直すこと。(4-f) (4-e) で答えが変わったときだけ、システムは、層を書き直すこと。(4-g) (4-f) で層を書き直したとき、システムは、検索と目次を合わせること。**(5) 知らせ:** 文字が初めて色なしになったとき、システムは、文書ごとに 1 回だけトーストを出すこと。(5-a) 色なしの理由が行のずれのとき、システムは、トーストに `messages.codeEdit.colorsOffLongLine` ("Colors are off while editing text with a very long line.") を出すこと。(5-b) 色なしの理由が長さのとき、システムは、トーストに INV-86 (2) の `colorsOff` を出すこと。(5-c) 色付けに時間がかかる理由 (`"slow"`) のとき、システムは、トーストを INV-127 (2)(4) が決める文で出すこと。(5-d) どの理由が先でも、システムは、編集の間に色なしを知らせるトーストを、文書ごとに 1 回にすること (理由が後で変わっても 2 回目は出さない)。(5-e) システムは、「もう知らせた」の記憶を、`CodeEditController` の 1 か所だけに持つこと。(5-f) `SourceFileRenderer` は、知らせる文を `CodeEditController` へ渡すこと (`tellColorsOff`)。(5-g) 表示の間に色付けをあきらめてトーストを出した文書では、編集欄を始めた後、理由を問わず自分の知らせを出す前に、`CodeEditController` は、色付けをあきらめたことを `SourceFileRenderer` に聞くこと (`isColoringGivenUp`)。(5-h) 表示の間に色付けをあきらめてトーストを出した文書では、`CodeEditController` は、2 回目のトーストを出さないこと。あきらめた時点で覚えないのは、後から来る Reload の確定が記憶を捨てるためである。(5-i) 別のファイルを開いたとき、Reload のとき、または [Clear] のとき、システムは、「もう知らせた」の記憶を捨てること。**(6) 保つ物:** 色が消えるときと戻るとき、システムは、文字・カーソル・選択・Undo の履歴・ビューの縦と横の位置を変えないこと。(6-a) 層を空にするとき、システムは、層を空にする前に編集欄の幅を決めること。(6-b) 長い行がある間、システムは、`letter-spacing` (INV-86 (e)) を、色なしでも保つこと。(6-c) 色が戻るとき、システムは、検索の今の一致と、変換中の字の下線を付け直すこと。(6-d) 行のずれで色なしの間も、システムは、層に文字の全体を透明な字で持つこと (断片に分けず、1 行を 1 つの箱で)。(6-e) 行のずれで色なしの間も、システムは、検索の範囲 (`rangeOf`) を返すこと。(6-f) 行のずれで色なしの間も、システムは、今の一致の印を見せること。(6-g) 行のずれで色なしの間、システムは、見える字を textarea の字にすること。理由: 層を空にすると、検索の印と横の移動が無くなる。(6-h) 行のずれで色なしの間に利用者が字を打つとき、システムは、INV-86 (d) と同じく層を隠すこと。(6-i) (6-h) の後に打つのが止まったとき、システムは、層を書き直すこと。(6-j) 印刷のとき、システムは、(6-d) の層の文字をそのまま出すこと。(6-k) 長さと `"slow"` で色なしの間、システムは、層に検索の今の一致だけを持つこと (INV-86 (2))。**(7) 色の無い文字:** システムは、色の無い層 (色の無い言語 `plaintext` のファイル (`.txt`・`.log`・`.csv`・`.tsv`)、裏の色付けを待つ間 (INV-127)、highlight.js が届く前 (INV-81)) にも、(1) と同じ判定を当てること。(7-a) 色の無い行が `snapLineChars` より長いとき、システムは、色の無い行も、色付きの行と同じ断片 (字句は空) で層に書くこと。理由: 断片に分けない行は 1 つの箱になり、Firefox と Chromium で、見える字がカーソルの所から離れる (5.19.12)。同じ断片なので、後から色が来ても字は動かない。(7-b) 言語が `plaintext` の間、システムは、色なしのトースト ((5)) を、行のずれでも長さでも出さないこと (消える色が無いため)。**(8) 色なしの理由:** `CodeEditor.plainReason` は、色なしの理由か、色付きなら null を返すこと。(8-a) システムは、色なしの理由を、`"length"` (INV-86 (2))、`"slow"` (色付けに時間がかかる。INV-127 (4))、`"longLine"` (この要求) の 3 つとすること。(8-b) 色なしの理由を判じるとき、システムは、(8-a) の順に判じて、初めに当たった理由を返すこと。(8-c) 表示に戻るとき、システムは、表示に色を付けること (INV-81 (3))。測った値は 5.19.12。AT-CSO、AT-CED-58、AT-CEC-64、`codeEditorTyping.e2e.js` の INV-130 の試験で確かめる。 |
 | INV-131 | イベント駆動 | 指かペンのタップがブロック編集欄か表のセルを開いたとき、システムは、タップの後の互換の事象が終わっても、フォーカスを開いた編集欄かセルに置くこと。**(1) 止める物:** ブラウザは `pointerup` の後に、同じ座標へ互換の `mousedown` を送る (`touchend`、`mousedown`、`mouseup`、`click` の順)。編集欄が開いて配置が変わったので `mousedown` が編集欄・セル・パレットの外に落ちたとき、システムは、外に落ちた 1 回の `mousedown` の既定の動き (フォーカスの移動) だけを `preventDefault()` で止めること。**(2) 止めない物:** 次の `pointerdown` が来たとき、システムは、(1) を終えること。(2-a) システムは、マウスの押下、字の選択、スクロール、長押し、つまみのドラッグ、編集欄の中に落ちた `mousedown` を、前と同じに動かすこと。(2-b) システムは、`touchend` を止めないこと (止めると、iPad で画面のキーボードが出なくなるおそれがある。実機では確かめていない)。e2e `touchFocus.e2e.js`。 |
 | INV-132 | 状態駆動 / イベント駆動 | システムは、Mermaid の図を、見えている範囲の近くから描くこと (オーナーの裁定 JGQA 問 KD16 = a、2026-12-22)。**(1) 描く時:** 描画 (全体と部分) のとき、システムは、枠の高さを決めて位置を戻した後に、見えている範囲に枠が掛かる図だけを描き終えてから、描画を先へ進めること (見えている範囲に待ちの枠が出るフレームは無い)。(1-a) 描画のとき、システムは、(1) で描かない図の枠 (待ちの枠) に「Loading diagram...」(`CONFIG.messages.diagram.loading`、class `mermaid-loading`) を出すこと。(1-b) 見えている範囲か、見えている範囲の上下 1 画面分に待ちの枠が掛かったとき、システムは、掛かった枠の図を描くこと。(1-c) 遠い図の枠が近づくまでの間、システムは、遠い図を描かないこと。(1-d) 閉じた `<details>` が開いて、中の図の枠が近づくまでの間、システムは、閉じた `<details>` の中の図を描かないこと。(1-e) もしブラウザに `IntersectionObserver` が無い場合、システムは、全部の図をその場で描くこと。**(2) 場所取り:** 同じ文書を描き直すとき、システムは、待ちの枠の高さを、描画の前の枠の高さとすること (INV-120 (4))。(2-a) (2) の高さが無く、同じ原文の図を前に描いたとき、システムは、待ちの枠の高さを、前に描いた図の高さとすること。(2-b) (2) の高さも (2-a) の高さも無いとき、システムは、待ちの枠の高さを `CONFIG.rendering.waitingDiagramHeightPx` (400 px) とすること。(2-c) システムは、図の高さの記録を、メモリの上だけに持つこと。(2-d) 次に全体を描画するとき、システムは、描画する文書に無い図の記録を捨てること。**(3) 位置:** 図を描いて枠の高さが変わるとき、システムは、画面に出る前に、保つ位置へビューを戻すこと。(3-a) システムは、保つ位置を 1 つだけ持つこと。(3-b) システムは、保つ位置を、要素と、要素の端があるべき画面上の所とで表すこと。(3-c) システムは、保つ位置に、要素を含む最上位のブロックも入れること (要素が描き直しで無くなった時のため)。(3-d) ビューが跳んだとき (INV-77 (3)・INV-80 (4)・INV-113 (5)・INV-126 (3))、システムは、跳んだ先の要素 (字へ跳んだ時は、字を含む要素) を保つ位置にすること。(3-e) 保つ位置が無いとき、システムは、見えている範囲で始まる最初の要素を保つ位置にすること。(3-f) (3-e) で、見えている範囲の上端にリスト・引用・開いた `<details>` が掛かるとき、システムは、掛かったブロックの中から要素を探すこと (1 つのリストに図と文が並んでも、読んでいる文が動かない)。(3-g) (3-e) で、見えている範囲で始まる要素が無いとき、システムは、見えている範囲の上端に掛かる要素を保つ位置にすること。(3-h) 利用者が操作したとき (ホイール、指の移動、押下、クリック、キー、入力、フォーカス、窓の大きさの変更)、システムは、保つ位置を捨てること。(3-i) 全体の描画を始めるとき、システムは、保つ位置を捨てること。(3-j) 文書が変わったとき、システムは、保つ位置を捨てること。(3-k) 文書の変更の部分描画を始めるとき、システムは、保つ位置を捨てること (変更より後の跳びは残す)。(3-l) スクロールの位置が、最後に合わせた所と違うとき、システムは、保つ位置を捨てること。(3-m) 跳んだ先が文書の終わりに近くて届かず、後から下の図を描いて文書が長くなったとき、システムは、跳んだ先を、あるべき所に合わせること。(3-n) 図を描き終えるまでの間、システムは、描いている図の枠の高さを変えないこと (画像の通信を待つ間も)。(3-o) 図を続けて描く間、システムは、同じ保つ位置を使い続けること。スクロールの位置の切り捨て (WebKit。整数、縮小した画面では約 2.5 px の段) によるずれは、図の数だけたまらない。(3-p) 図を描くとき、システムは、ブロックの確定の基準 (INV-46) を変えないこと。**(4) 順:** 見えている範囲に掛かる待ちの枠があるとき、システムは、見えている範囲に掛かる待ちの枠をまとめて先に描くこと。(4-a) 見えている範囲に掛かる待ちの枠が無いとき、システムは、一番近い枠を 1 つ描くこと。(4-b) 1 回描くたびに、システムは、ブラウザへ順番を返すこと (間に来た確定や全体の描画は、図と図の間に入る)。(4-c) 順番が戻ったとき、システムは、戻った時の画面で、描く図を選び直すこと (速いスクロールで通り過ぎた図は描かない)。(4-d) システムは、描画の列 (INV-47) を待たずに、近い図を描くこと (列は PlantUML の画像を最大 5 秒待つことがある)。(4-e) システムは、描き始めた枠を 2 度描かないこと。mermaid は図を 1 つずつ順に描くので、列の描画と重なってもよい。(4-f) 近い図の描画が終わるまでの間、システムは、次の近い図を始めないこと。**(5) 検索:** 検索の一致がある最上位のブロックに待ちの枠があるとき、システムは、一致があるブロックの図を全部描くこと。(5-a) (5) の後に、システムは、一致の字へビューを動かすこと (何番目の一致かを、図の中の字も数えて決めるため)。(5-b) (5) のとき、システムは、閉じた `<details>` の中の図を描かないこと。件数は原文で数えるので変わらない (INV-80)。**(6) 印刷:** `beforeprint` の事象が起きたとき、システムは、閉じた `<details>` の中を除く全部の図を描くこと。(6-a) (6) のとき、システムは、ブラウザへ順番を返さずに描くこと。(6-b) (6) で図を描く間、システムは、描いている図のブロックのほかを `display: none` にすること。(6-c) (6) で図を描く間、システムは、描き終えた図の `<style>` を外しておくこと。(6-d) (6) の描画が終わるとき、システムは、隠したブロックと、外した `<style>` を戻すこと (画面には出ない)。(6-e) (6) で図を描く間、システムは、読んでいる位置を (3) で保つこと。(6-f) もし描画が同じタスクの中で終わらない図 (画像の図形 `A@{ img: ... }` は画像の通信を待つ) に当たった場合、システムは、当たった図で描くのをやめること。(6-g) もし (6-f) で描くのをやめた場合、システムは、同じタスクの中で、隠したブロックと `<style>` を全部戻すこと。(6-h) もし (6-f) で描くのをやめた場合、システムは、当たった図と、まだ描いていない図について、「Loading diagram...」でなく図の原文を紙に出すこと (`@media print`、`data-waiting-source`)。**(7) 1 回だけ:** もし図に誤りがある場合、システムは、mermaid の誤りの絵を 1 回描くこと。(7-a) もし図に誤りがある場合、システムは、誤りのある図を待ちの枠に戻さないこと。(7-b) もし図に誤りがある場合、システムは、ほかの図の描画を続けること。(7-c) 図が待ちの枠の間、システムは、待ちの枠にコピーのボタンもズームも効かせないこと。**(8) ページの状態:** システムは、11-g の settled を、ライブラリと、待たせた PlantUML の図だけで決めること (待ちの枠が残っていても settled になる)。 |
+| INV-133 | イベント駆動 | もしパレットの操作の処理が例外を投げた場合、システムは、次の押下を受け付けること (指のタッチでは `pointerId` が変わるので、押下の途中の状態を残さない。11-d の故障の扱い。レビューの台帳の RVF-72)。 |
+| INV-134 | イベント駆動 | もしブロックの編集の処理 (確定・挿入・削除・Undo・Redo と、編集欄かセルを開く処理) が例外を投げた場合、システムは、編集の状態を、画面の編集欄・セル・パレットに合わせること (11-c の故障の扱い。レビューの台帳の RVF-72)。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
 
@@ -1155,6 +1159,8 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-130 | SC-39 |
 | INV-131 | SC-20, SC-22 |
 | INV-132 | SC-02, SC-14 |
+| INV-133 | SC-23 |
+| INV-134 | SC-22 |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
@@ -1402,7 +1408,7 @@ graph TB
 
 UIControllerがユーザーイベントを受け取り、RendererOrchestratorに処理を委譲する。OrchestratorはMarkdown、Mermaid、PlantUMLのパイプラインを逐次実行し、スクロール位置を復元する。Diagram系コントローラ（Zoom/Pan/Copy）はRendererOrchestratorとの直接のコード依存はなく、`#preview` DOM要素を共有して監視・操作する（図中に矢印なし）。SourceFileRendererはMarkdownパイプラインとは独立してコードビューパスを処理する。TopEditor は UIController が作り、上部の入力欄 (`#editor`) の文字を文書の本文とそろえる (5.7)。画面のほかの部品には、UIController が渡す `TopEditorHost` の関数でだけ触る。SmoothScrollEngine は、Markdown ビューとコードビューの両方のキーボードスクロールを受け持つ。HelpLanguageSwitch も、main.ts が作り、ヘルプのモーダルの DOM だけを扱う (他のクラスとのコードの依存は無く、図中に矢印なし。SC-16)。DocumentIndex は main.ts が作って UIController に渡し、UIController が `i`・Esc・ビューの切り替えで呼ぶ。DocumentIndex はプレビューの DOM を読むだけで、RendererOrchestrator とモデルを知らない (INV-77)。DocumentSearch は UIController が作り (host は UIController)、文書には main.ts が渡す 3 つの関数 (`getModel`・`blockElement`・`replaceBody`) でだけ触る (INV-80)。SpellPanel は main.ts の `createSpell` で UIController が作り (host は UIController)、文書には DocumentSearch と同じ 3 つの関数でだけ触る。辞書と無視する語の組は main.ts の `spelling` が持ち (辞書は `LibraryLoader.runDictionary` で初めて要る時に 1 回だけ動かす。無視する語の組はメモリだけ)、SpellPanel と BlockEditController (波線) が共に使う (図は SpellPanel からの矢印だけを描く。INV-113〜INV-115)。辞書は 4 つのライブラリと別の枠 (Lazy_Data) に描く (11-g のライブラリに数えない。INV-115 (2))。ExternalImageGate は MarkdownRenderer が持ち、私用の DOMPurify のフックで、外部画像を同意まで読まない形にする (INV-19、INV-43)。
 
-**遅れて読むライブラリ (INV-81):** 受け口 (`boot.ts`) は中核より前に動き、`window.__grsmdBoot` を置く。中核より前のドロップとペーストは受け口が預かり、main.ts が `takeEarlyInput()` で受け取って UIController に渡す。mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは、配布ファイルの後ろの実行しないデータ (`src/js/lazy/` がそれぞれの入口) で、届くと受け口に知らせる。LibraryLoader は、描画が求めたとき (`needed`) か手が空いた時 (`idleTurnGranted`) に、それを 1 回だけ script として動かす。レンダラーは `useLibrary` で受け取るまで、数式を TeX のまま、図を「Loading diagram...」の枠、コードを色なしで出す。届いて動いたら、RendererOrchestrator が描き直す。PlantUML の確認と送信は、4 つが全部動いたか動かせないと決まった (11-g の `librariesSettled`) 後に始める。ページとライブラリ 1 つの状態は 3.3 の 11-g、流れは 3.4 の「起動と遅れて読むライブラリ」。
+**遅れて読むライブラリ (INV-81):** 受け口 (`boot.ts`) は中核より前に動き、`window.__grsmdBoot` を置く。中核より前のドロップとペーストは受け口が預かり、main.ts が `takeEarlyInput()` で受け取って UIController に渡す。mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは、配布ファイルの後ろの実行しないデータ (`src/js/lazy/` がそれぞれの入口) で、届くと受け口に知らせる。LibraryLoader は、描画が求めたとき (`libraryRequested`) か手が空いた時 (`idleTurnGranted`) に、それを 1 回だけ script として動かす。レンダラーは `useLibrary` で受け取るまで、数式を TeX のまま、図を「Loading diagram...」の枠、コードを色なしで出す。届いて動いたら、RendererOrchestrator が描き直す。PlantUML の確認と送信は、4 つが全部動いたか動かせないと決まった (11-g の `librariesSettled`) 後に始める。ページとライブラリ 1 つの状態は 3.3 の 11-g、流れは 3.4 の「起動と遅れて読むライブラリ」。
 
 編集モード (パレットの表示中) の間だけ、BlockEditController がプレビューのクリックを編集の開始として扱う。すき間の点線 (`BlockGapInsert`) と範囲の帯 (`BlockRangeSelection`) は `body` の直下の要素なので、その上のホイールは、モジュールの関数 `wheelForwarding.ts` の `forwardWheel` がプレビューに渡す (INV-73 (2)、INV-74 (2)。5.12)。確定・挿入・Undo によるモデルの更新は同期的に行い、RendererOrchestrator が `ModelChangedPort` を通して知らせる (UIController がそのポートを実装する。ソースの依存は UI から UseCase への内向き)。DOM の描画だけを直列のキューで処理する (INV-47)。保存の手順 (権限、外部変更の確認、書き込み、基準の更新) は UseCase 層の SaveDocument / SaveDocumentAs が持ち、確認ダイアログは `OverwriteConfirmPort` (UIController が実装) を通して出す。現在の文書 (`DocumentSession`)、保存先 (`DocumentLocation`)、保存の状態 (11-e) は UseCase 層の DocumentLifecycle が持ち、保存先は DocumentLifecycle が持つ `DocumentLocation` だけを正とする (INV-55)。DocumentLifecycle は UI に触れず、保存の UI の手順 (INV-56 の確認、開いている編集欄の確定、結果のトースト) は `SaveSteps` で UIController を呼び返す。MarkdownFileAccess はローカルファイルの読み込み (Reload) と書き込み (保存) だけを行い、通信しない (CON-14)。
 
@@ -1417,7 +1423,7 @@ classDiagram
     direction TB
 
     class ApplicationState {
-        +currentTheme : string
+        +currentThemeState : string
         +markdownText : string
         +setTheme(theme) : void
         +setMarkdownText(text) : void
@@ -1449,7 +1455,7 @@ classDiagram
         +replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]
         +redrawBlocks(model, keepBlockId) HTMLElement[]
         +putBackBlocks(nodes) void
-        +inlineHtml(cellRaw, links) string
+        +inlineHtml(cellRaw, links, blockId) string
         +getTableElement(blockId) HTMLTableElement
         +getBlockElements() HTMLElement[]
         +placeGapEditor(element, afterBlockId, nextBlockId) void
@@ -1574,8 +1580,8 @@ classDiagram
         -_fileHandle : FileSystemFileHandle
         -_fileName : string
         -_lastScrollTop : number
-        +render(file, fileHandle, theme, isCurrent, text) : Promise~CodeViewMeta~
-        +reload(theme, isCurrent, readText) : Promise~CodeViewMeta~
+        +render(file, fileHandle, isCurrent, text) : Promise~CodeViewMeta~
+        +reload(isCurrent, readText) : Promise~CodeViewMeta~
         +showText(text) : CodeViewMeta
         +retarget(file, fileHandle) : CodeViewMeta
         +recolor() : CodeViewMeta
@@ -1586,7 +1592,6 @@ classDiagram
         +destroy() : void
         -_buildCodeBody(text, file) : object
         -_splitHighlightedLines(html) : string_array
-        -_applyCodeTheme(theme) : void
     }
 
     class RendererOrchestrator {
@@ -1613,7 +1618,8 @@ classDiagram
         +renderCodeView(file, fileHandle) : Promise~CodeViewMeta~
         +renderAll() : Promise
         +reRender(theme) : Promise
-        +reloadCodeView(theme) : Promise~CodeViewMeta~
+        +requestTheme(theme) : void
+        +reloadCodeView(readText) : Promise~CodeViewMeta~
         +clear() : void
         +planTableReplace(blockId, newRaw, base) object
         +replaceTableBlock(blockId, change) Promise
@@ -2200,7 +2206,7 @@ classDiagram
     DiagramRenderer <|-- MermaidRenderer : extends
     DiagramRenderer <|-- PlantUMLRenderer : extends
     UIController --> RendererOrchestrator : delegates to
-    UIController --> ApplicationState : reads and writes
+    UIController --> ApplicationState : reads the theme
     UIController --> TopEditor : owns
     TopEditor --> RendererOrchestrator : reads the body, renders
     TopEditor --> ApplicationState : writes the text
@@ -2416,8 +2422,8 @@ classDiagram
 | `MarkdownBlockModel` | `+toEditableText(raw)$` (末尾の改行を除いた、編集欄に入れる文字列。`replaceBlock` が元の末尾の改行を付け直す) / `+getNextBlockId()` / `+withNextBlockId(nextBlockId)` (Undo / Redo で戻したモデルに現在のカウンタを引き継ぐ。INV-48) / `+withoutJoinedBody()` (同じブロックを共有する新しい値で、本文の文字列をまだ結合していないもの。Undo / Redo の記録に積む。INV-48) / `+gapOffset(afterBlockId)` (すき間の本文の位置。`null` は最初のブロックの前、知らない ID は本文の末尾。INV-73) / 新しい本文から作るモデルは、前のモデルの同じ ID・同じ原文のブロックの値 (凍結したもの) と、同じ内容の参照リンクの定義 (凍結したもの) をそのまま共有し、ほかのブロックの原文と区切り、先頭の空行、参照リンクのラベル・行き先・タイトルは、新しい本文から切り出したままにせず自前の文字列にする (切り出した文字列が新しい本文全体を保持しないため。1 MB の文書で 30 件の記録 約 2.0 MiB。AT-PERF-11) / `+planTableReplace(blockId, newRaw, lexer, maxCells)` (`@purity pure`。`replaceBlock` と同じく本文全体を作り直して字句解析し、前後の一致 (BlockDiff と同じく原文の一致) を除いた区間が「元の表 1 × 種類が `table` の新しいブロック 1」なら、そのブロックに元の ID を与える。`{model, isChanged, anchorBlockId, keptId}` を返し、自身は変えない (R7 純粋側クラスの不変性)。表が空行の後 (または先頭) にあり、新しい原文を単独で字句解析して表 1 個だけになるときは、本文全体を字句解析せずに、その表の原文だけを差し替えたモデルを作る (本文全体の解析と同じ結果になる。表の原文は、前のブロックの終わりも自分の終わりも決めず、参照リンクの定義も持たないため。INV-51)。INV-42、11-c の `canKeepTableId`) / `+insertAt(offset, raw, lexer, maxCells, {anchorOffset?, removeBefore?})` (`@purity pure`。本文の位置 (行の終わり) に、前後の空行を補って挿入する。`removeBefore` の数だけ、位置の直前の文字を同じ変更で除く。ブロックの中なら、そのブロックを 2 つに割る。`insertedBlockId` は挿入したブロック (原文が複数のブロックなら先頭)、`lastInsertedBlockId` はその最後のブロック (1 ブロックなら `insertedBlockId` と同じ)、`anchorBlockId` は `anchorOffset` の位置のブロック (省けば挿入したブロック)。`insertAfter` はブロックの後ろの位置でこれを呼ぶ。INV-52) / `+startOffsetOf(blockId)` (ブロックの本文の中の開始位置。無ければ -1) / `+blockIdAt(offset)` (`@purity pure`。本文の位置を含むブロックの ID。末尾の後ろは最後のブロック、ブロックが無ければ `null`。INV-80 の置換と一致の枠) / `+removeRange(firstId, lastId, lexer, maxCells)` (`@purity pure`。最初から最後のブロックまでを、最後のブロックの後ろの区切りとともに除いた本文を、`replaceBlock` の空の確定と同じく本文全体で字句解析し直す。アンカーは消えた最初のブロックの位置に来たブロック。ID が無いか順が逆なら `isChanged` が偽で自身を返す。INV-74) / `+rangeSource(firstId, lastId)` (`@purity pure`。最初のブロックの始まりから最後のブロックの原文の終わり (末尾の改行を除く) までの本文。無ければ `null`。INV-74) |
 | `MarkdownRenderer` | `+lex(src)` (RendererOrchestrator がモデルを作るときの lexer。ブロックの字句解析だけを行い、インラインの解析はしない。ブロックの境界と参照リンクの定義は全体の解析と同じ。各ブロックの HTML は `blockHtml` がそのブロックを全体で解析して作る) / `+lexInline(src, links)` / `+lexFull(src)` / `+walkTokens(tokens, fn)` (同じ marked の設定。INV-67 / INV-71) / `+documentHtml(markdownText)` / `+blockHtml(raw, links)` (どちらも `{html, error}` を返し、DOM に書かない) / `+findBlockIdAt(node) number\|null` / `+getBlockElement(blockId) HTMLElement\|null` / `+getEmptyBlockElement() HTMLElement\|null` (ブロックの特定は、レンダラーが作った外枠の参照だけで行う。INV-29) / `+isStale(blockId) boolean` (編集中で差し替えなかった外枠が古い描画のままか。INV-47) / `+inlineHtml(cellRaw, links) string` (表のセル用。逃がした縦棒を `\|` に戻す前処理の後、同じ marked の設定 (KaTeX を含む) のインラインの字句解析と `Parser.parseInline`、同じ私的な DOMPurify とフック。DOM に書かない。INV-62) / `+getTableElement(blockId) HTMLTableElement\|null` (種類が `table` のブロックの外枠の直下の、描画が作った `table`) / `+isTableTab(node) boolean` (描画が作った表のつまみか。参照で判定。INV-29 (b)) / `+getBlockElements() ReadonlyArray<HTMLElement>` (画面のブロックの外枠を順に。空のブロックとすき間の編集欄は含まない。凍結した配列を、描画で順が変わるまで (または別のビューがプレビューを書き換えるまで) 同じものとして返す。INV-73、レビューの M3) / `+placeGapEditor(element, afterBlockId, nextBlockId)` / `+removeGapEditor()` (すき間の編集欄の外枠を置く・外す。置いている間、部分描画は `afterBlockId` のブロックの後ろ (`null` なら先頭) に置き続ける。INV-73) / `+applyImageGate(root)` (書き換えた範囲への ExternalImageGate。INV-47 の例外) / `+markWrittenInPlace(block, links)` (保持中の外枠をその原文で書いたことを記録する。その原文と参照リンクの定義が変わらない間、部分描画はその外枠を今の描画とみなし、そのブロックの HTML を作らない。原文が変われば、変わったブロックとして描く) / `+cachedBlockHtml(block, links) string` (キャッシュを通した `blockHtml`)。種類が `table` のブロックの外枠には、右上に表のつまみ (`span.grsmd-table-tab`、文字 `Markdown`、`title` は `messages.edit.tableSourceTab`) を作り、参照を保持する。外枠の印: 不可視のブロックは `.md-block-hidden` と `data-hidden-kind` (`link` / `html`) と `title` (`messages.edit.hiddenLinkDefinition` / `hiddenHtml`)。空の文書は ID を持たない `.md-block.md-block-empty`。編集中は `.md-block-editing` |
 | `PlantUMLRenderer` | `+askConsent()` / `+createPendingElement(code, theme)` (`.plantuml-pending`: `messages.edit.plantumlPending` の文と `plantumlRenderButton` のボタン)。[Render] の確認で Cancel を選んだ場合は、プレースホルダを残す (もう一度押せる) |
-| `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle})` (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` / `pageStartupStateMachine` を持ち、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host)` (`LibraryHost`。RendererOrchestrator。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+hasFailed(name)` (failed) / `+get(name)` (`needed` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに表と状態の名前を出す: `libraryStateMachine` / `pageStartupStateMachine` (11-g の表のデータ)、`LIBRARY_STATES` / `PAGE_STARTUP_STATES` (表の列の順の状態の名前)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
-| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (RendererOrchestrator が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` は `+takeMissingLibraries()` (前の呼び出しから、描画に要ったのに無かったライブラリの名前) を持つ。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, preview, hljs, fileHandleSupported, loadHljs)` は highlight.js を上限つきで待ち、`render(file, handle, theme, isCurrent)` / `reload(theme, isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` (色なしで出したコードに色を付け直し、CodeViewMeta を返す) と `+takeMissingLibraries()` を持つ。ModelChangedPort に任意の `onCodeViewRecolored(metadata)` がある (UIController が上の欄 (`#fileInfo`) を書き直す)。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`RendererOrchestrator` のコンストラクタの 8 番目は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
+| `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle})` (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` / `pageStartupStateMachine` を持ち、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host)` (`LibraryHost`。RendererOrchestrator。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+hasFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに表と状態の名前を出す: `libraryStateMachine` / `pageStartupStateMachine` (11-g の表のデータ)、`LIBRARY_STATES` / `PAGE_STARTUP_STATES` (表の列の順の状態の名前)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
+| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (RendererOrchestrator が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` は `+takeMissingLibraries()` (前の呼び出しから、描画に要ったのに無かったライブラリの名前) を持つ。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, preview, hljs, fileHandleSupported, loadHljs)` は highlight.js を上限つきで待ち、`render(file, handle, isCurrent)` / `reload(isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` (色なしで出したコードに色を付け直し、CodeViewMeta を返す) と `+takeMissingLibraries()` を持つ。ModelChangedPort に任意の `onCodeViewRecolored(metadata)` がある (UIController が上の欄 (`#fileInfo`) を書き直す)。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`RendererOrchestrator` のコンストラクタの 8 番目は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
 | `DiagramRenderer` / `MermaidRenderer` / `PlantUMLRenderer` | `render(theme, root)` の `root` は `Element` または `Element[]` (省略時は preview 全体)。要素の収集は `utils.queryAllIn(roots, selector)`。Mermaid は変換したコンテナだけを `mermaid.run` に渡す |
 | `RendererOrchestrator` | `+textLexers()` (`{lexBlocks, lexInline, lexFull, walkTokens}`: ブロックだけ (モデルと同じ)、文書の参照リンクの定義を入れたインライン、ブロックとインライン、`marked.walkTokens`。INV-67 / INV-71) / `+formatTableText(text) string` (表のブロックの編集欄の文字列の中の表を整える。モデルと同じ lexer で、その文字列だけを字句解析する。INV-61) / `+getModel() MarkdownBlockModel\|null` / `+replaceBody(body, offset) Promise` (INV-80 (5) の置換。本文全体を 1 つの変更の単位として置き換える。原文の変わらないブロックは ID を保ち、部分描画にする (INV-42)。`offset` の位置のブロックを画面の同じ高さに保つ (INV-46)) / `+resetExternalImageConsent() void` (`.md` のドロップで UIController が呼ぶ。INV-43) / `+holdBlock(blockId)` / `+releaseBlock()` (編集中のブロック・表の編集の表のブロックの外枠の保持。INV-47。`releaseBlock` は 11-g の `blockReleased` を送る) / `+planTableReplace(blockId, newRaw, base) object\|null` (`MarkdownBlockModel.planTableReplace` を base (既定は今のモデル。INV-65 の操作はセルの確定の後のモデル) で求め、`base` を添えて返す) / `+replaceTableBlock(blockId, change) Promise` (`commitBlock` の表版。計画の `base` が今のモデルのときだけ、同期でモデルを更新し (1 つの変更の単位)、部分描画をキューに入れる。スクロールの基準は取らない (保持中の表は内側だけが変わり、上端は動かない。大きな表の配置を読むと、その場で表の配置の計算が走る。INV-46 / 51)。前の確定が残した基準はそのまま残す。INV-47 / 48) / `+writeHeldInterior(blockId, write) boolean` (INV-47 の例外の入口。保持中のブロックのときだけ `write()` を呼び、`markWrittenInPlace` を記録する) / `+keepReadingPosition(change)` (編集モードの切り替え (`change`) の前後で、読んでいる位置を保つ。Markdown 表示中だけ。編集モードから出るときに確定したブロックのように、まだ描画していない部分描画の基準 (INV-46) は、切り替えの前の配置で測ってある。その基準の位置に掛かるブロックが切り替えで動いた分だけ、基準を動かす (動かさないと、その描画が読んでいる位置を戻してしまう)。5.1)。`clear()` は `clearDocument()` を呼ぶ。`renderCodeView()` も最初に `clearDocument()` を呼ぶ (`state.markdownText` は `""` になる) |
 | `BlockEditController` | コンストラクタ `(preview, orchestrator, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed()}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。UIController のキーと `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`isEditingCell()` / `cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`isInTransition()` は `dispatch` の処理の途中か (11-c の通知の契約)。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`isBlockAboutToOpen()` は、挿入したブロックか、空の文書の最初のブロックを開くのを待っている間か (編集モードの間だけ、UIController が 1 文字のショートカットを止める。11-k、INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
@@ -2436,8 +2442,8 @@ classDiagram
 | `SaveTrace` (Adapter。2026-11-01) | 保存のログ (INV-109)。コンストラクタ `(context, env)`: `context` = `{id, startIn, type, names}` (`id`・`startIn` は真偽か、保存のダイアログを使わない上書きの `null`。`names` はログから除く名前)、`env` = `SaveTrace.environment()` (`{now, log, userAgent, buildDate}`。`now` は `performance.now`、`log` は `console.info`、`buildDate` は `buildDateOf(document)`)。時計の起点はコンストラクタの時。`addName(name)` (選んだファイルの名前を除く名前に足す)、`ok(step)`、`fail(step, error)`、`permission(state)` (`granted` は ok、ほかは `fail state=<状態>`) が 1 行を `env.log` に渡す。行を作るか出す間の例外は捨てる (INV-109 (6))。`SaveTrace.silent()` は何も書かないトレースを返す。モジュール関数 (`@purity pure` か `semi-pure-mutable`): `browserOf(userAgent)`、`buildDateOf(document)`、`typeOf(typesOrName)`、`cleanMessage(message, names)` (名前を `<name>` に換え、`\`・`/`・`~` が残れば `<hidden>`。INV-109 (3)(4)) |
 | `ModalController` (2026-10-29) | `setupModal(modal, closeTriggers, onHide?)`: `onHide` は、開いていたモーダルが閉じるたびに (ボタン・Esc・外の押下のどれでも)、フォーカスを戻した後に呼ぶ (INV-89 のダイアログが、閉じ方によらず答えるため) |
 | `ModalController` (2026-10-30) | 開いているモーダルの積み重ね (`openModals`)。`show` で積み、`hide` で外す。キーは一番上のモーダルだけが受ける (5.11。詳しい使い方の窓がヘルプの上に開くため)。Tab の対象に `details > summary` を含める (ヘルプの折りたたんだライセンス。HT-1。2026-10-31) |
-| `SourceFileRenderer` (2026-10-29、SC-27) | `render(file, fileHandle, theme, isCurrent, text?)` (読んだ文字を受ける。無ければ `file.text()`) / `reload(theme, isCurrent, readText?)` (開いたときの文字コードで読む関数を受ける。`readText` は、読んで確かめた後に呼び手の問い (INV-21) を行い、null を返せば何も描かずに null を返す) / `showText(text)` (同じファイルの別の文字を同じ所に描く。名前・大きさ・日時は保ち、行数は従う) / `retarget(file, fileHandle)` (保存の後: Reload が書いたファイルを読む。描き直さない。言語は変えない) / `highlightText(text, language)` (編集欄の色。highlight.js の HTML、無ければ null。INV-86) / モジュール関数 `languageOfFileName(fileName)` (EXT_TO_HLJS の言語か null)。highlight.js が遅れて届いたときの色付け (INV-81 (3)) は `#codeViewBody` があるときだけ |
-| `RendererOrchestrator` (2026-10-29、SC-27) | `renderCodeView(file, fileHandle, text?)` / `reloadCodeView(theme, readText?)` / `showCodeText(text)` / `retargetCodeView(file, fileHandle)` (SourceFileRenderer へ渡すだけ) |
+| `SourceFileRenderer` (2026-10-29、SC-27) | `render(file, fileHandle, isCurrent, text?)` (読んだ文字を受ける。無ければ `file.text()`) / `reload(isCurrent, readText?)` (開いたときの文字コードで読む関数を受ける。`readText` は、読んで確かめた後に呼び手の問い (INV-21) を行い、null を返せば何も描かずに null を返す) / `showText(text)` (同じファイルの別の文字を同じ所に描く。名前・大きさ・日時は保ち、行数は従う) / `retarget(file, fileHandle)` (保存の後: Reload が書いたファイルを読む。描き直さない。言語は変えない) / `highlightText(text, language)` (編集欄の色。highlight.js の HTML、無ければ null。INV-86) / モジュール関数 `languageOfFileName(fileName)` (EXT_TO_HLJS の言語か null)。highlight.js が遅れて届いたときの色付け (INV-81 (3)) は `#codeViewBody` があるときだけ |
+| `RendererOrchestrator` (2026-10-29、SC-27) | `renderCodeView(file, fileHandle, text?)` / `reloadCodeView(readText?)` / `showCodeText(text)` / `retargetCodeView(file, fileHandle)` (SourceFileRenderer へ渡すだけ) |
 | `CodeDocument` (Entity、不変の値。2026-10-29) | `fromDecoded({fileName, lastModified, text, encoding, bom, lineEndingMode, fileBytes, diskBytes})` (静的。文字を LF にして文字と基準に入れる。`keep` なら元の行と改行を持つ。`diskBytes` は読んだファイルのバイト列で、INV-111 の基準。無ければ null) / `isDirty()` / `withText(text)` / `withSaveEncoding(choice)` (`"original"`) / `withReloaded(text, lastModified, bom, fileBytes, diskBytes)` (文字コードと改行の扱いは保つ) / `withSaved(text, fileName, lastModified, encoding, fileBytes, diskBytes)` (大きさは書いたバイト数 (NE-32)。`diskBytes` は書いたバイト列で、次の比べの基準 (INV-111)。別の文字コードで書いたらその文字コードにし、BOM なし、覚えた答えを消す。`keep` は書いた文字を新しい元にする) / `toBytes(text, encoding)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`: 逆引きの表をモジュールに持つ)。ほかは `@purity pure`。モジュール関数 `singleLineEnding(counts)` (1 種類の改行。無ければ LF)。fileHandle とブラウザの型は持たない (AT-STA の Entity の検査の対象) |
 | `CodeEditHistory` (2026-10-29) | コンストラクタ `({limit = 30, pauseMs = 1000, now})` (`now` は時計で、無ければ投げる。CodeEditController が `CONFIG.edit.undoMaxSteps` と `CONFIG.codeEdit.undoPauseMs` と単調時計 `performance.now` を渡す。経過時間を壁時計で測らない。2026-12-17、RVF-56)。`reset(text, selStart, selEnd)` / `recordTyping(...)` / `recordOperation(...)` / `noteCaretMove()` / `canUndo()` / `canRedo()` (`@purity semi-pure-mutable`) / `undo()` / `redo()` (→ `{text, selStart, selEnd}` か null)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (共通の前と後ろを除く。線形)。開いている打つ手順は、その前の文字を持ち、閉じるときに差分にする。上限は手順が閉じるときに当てる。DOM と CONFIG を使わない (INV-88) |
 | `textEncoding.ts` (2026-10-29) | `TEXT_ENCODINGS` / `detectBom(bytes)` / `decodeFileBytes(bytes)` → `{text, encoding, bom, valid}` / `decodeAs(bytes, encoding)` / `buildReverseTable(encoding)` (試験も使う) / `encodeText(text, encoding, bom)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`) / `countLineEndings(text)` → `{crlf, lf, cr}` / `hasMixedLineEndings(counts)` / `lineEndingsOf(text)` / `majorityLineEnding(counts)` (最も多い改行。同数なら LF、CRLF、CR の順で選ぶ。`detectLineEnding`・`singleLineEnding`・`applyLineEndings` が使う) / `applyLineEndings(lfText, mode, original)`。逆引きの表を作って持つ内部の関数だけ `non-pure`、ほかは `@purity pure`。5.19.2・5.19.3 |
@@ -2521,36 +2527,7 @@ classDiagram
 
 **閲覧の種類 (`currentViewState`):** プレビューが何を見せているか (`unrendered` / `markdown` / `code`) は、11-i のステートマシンで決める (図と表と注は 11-i。2026-12-12 に、ここにあった図を 11-i へ移した)。
 
-**テーマステート:**
-
-```mermaid
-stateDiagram-v2
-    [*] --> SystemTheme : App loaded (applySystemTheme)
-
-    state SystemTheme {
-        [*] --> Light : prefers-color-scheme is light
-        [*] --> Dark : prefers-color-scheme is dark
-    }
-
-    SystemTheme --> ForcedDark : Drop non-.md file (Code View)
-    SystemTheme --> Light : Press l or the Light button
-    SystemTheme --> Dark : Press d or the Dark button
-
-    ForcedDark --> Light : Press l or the Light button
-    ForcedDark --> Dark : Press d or the Dark button
-    Light --> ForcedDark : Drop non-.md file (Code View)
-    Dark --> ForcedDark : Drop non-.md file (Code View)
-    Light --> SystemTheme : Drop .md file
-    Dark --> SystemTheme : Drop .md file
-    ForcedDark --> SystemTheme : Drop .md file
-
-    Light --> Dark : Press d or the Dark button
-    Dark --> Light : Press l or the Light button
-
-    Light --> SystemTheme : Press c or Clear
-    Dark --> SystemTheme : Press c or Clear
-    ForcedDark --> SystemTheme : Press c or Clear
-```
+**テーマ (`currentThemeState`):** 文書をどちらの配色で描くか (`light` / `dark`) は、11-m のステートマシンで決める (図と表と注は 11-m。2026-12-22 に、ここにあった図を 11-m へ移した)。
 
 **11-b 状態遷移表の形式**
 
@@ -2577,7 +2554,7 @@ stateDiagram-v2
 - 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
 - 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
 
-**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-l の 11 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする (11-i はコードにデータが無いので、変数 `currentViewState` から `viewStateMachine` とする)。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-m の 12 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
 
 **11-c ブロック編集のステートマシン**
 
@@ -2755,6 +2732,18 @@ stateDiagram-v2
 
 注: 描画の失敗は、この表の出来事にしない。`RendererOrchestrator` の描画の約束は、失敗しても解決し、拒否しない (INV-121)。`commitBlock`・`insertBlock`・`deleteBlockRange`・`undoLastUnit`・`redoLastUnit` の後、状態は描画を待たずに表の次の状態へ移るので、描画が失敗しても `editingBlock` に留まらない。挿入したブロックが画面に無ければ、`insertedBlockRendered` の後の状態は `editModeIdle` のままになる。
 
+故障の扱い (2026-12-22 追記): 11-c は処理の後に状態を変えるので、処理が例外を投げると、状態が画面と違ったまま残りえた (例: 編集欄が閉じたのに `editingBlock`、パレットが出たのに `browsingPreview`)。`BlockEditController.dispatch` は、処理の例外を次のとおりに扱う (例外を投げ直す順は、下の実装の段落)。
+
+- (1) もし 11-c の処理が例外を投げ、編集欄が開いている場合、`BlockEditController.dispatch` は、状態を `editingBlock` にすること。
+- (2) もし 11-c の処理が例外を投げ、セルが開いている場合、`BlockEditController.dispatch` は、状態を `editingCell` にすること。
+- (3) もし 11-c の処理が例外を投げ、編集欄もセルも開いておらず、パレットが画面に在る場合、`BlockEditController.dispatch` は、状態を `editModeIdle` (`#editor` に未描画の文字があれば `editModeIdleWithUnrenderedEditor`) にすること。
+- (4) もし 11-c の処理が例外を投げ、編集欄もセルも開いておらず、パレットが画面に無い場合、`BlockEditController.dispatch` は、状態を `browsingPreview` (`#editor` に未描画の文字があれば `browsingWithUnrenderedEditor`) にすること。
+- (5) もし `topEditorChanged` の処理が例外を投げた場合、`BlockEditController.dispatch` は、(1)〜(4) によらず、状態を表の次の状態にすること (INV-45)。
+- (6) もし 11-c の処理が例外を投げ、編集欄もセルも開いていない場合、`BlockEditController.dispatch` は、表の編集 (`endTableSession`) を終えること。
+- (7) もし (1)〜(6) の途中でも例外が起きた場合、`BlockEditController.dispatch` は、初めの例外を投げること。
+
+試験: AT-BSM-37。
+
 実装では、この表を `blockEditStateMachine` というデータとして持ち、出来事の入口 (`BlockEditController.dispatch`) が表を引いて動く。表の `enqueueFullRender` は、`dispatch` が戻った後で呼び出し側 (TopEditor) が行い、`showToast` は `renderFromEditor` に含まれる。`emptyDocumentStarted` は editModeIdle へ移り、全体描画の後に 11-k が起こす `emptyBlockRendered` で、空の最初のブロックの編集欄を開いて editingBlock になる。`dispatch` は何も返さない (描画の後に開くことは、11-k の出来事で続ける)。`topEditorChanged` と `topEditorMatched` が遷移の途中に来たら、`dispatch` はそれを待たせ、いちばん外側の遷移の後に、来た順で処理する (例: `renderFromEditor` の途中の `topEditorMatched`)。途中で例外が出ても、待つ出来事を最後まで処理し、`onTransitionEnded()` を呼んでから、最初の例外を投げる。UI から到達しない交点 (例: editModeIdle × emptyDocumentStarted) も、`dispatch` を直接呼べば表のとおりに動く。
 
 **11-d パレットのジェスチャのステートマシン**
@@ -2820,7 +2809,13 @@ stateDiagram-v2
 
 実装では、この表を `paletteGestureStateMachine` というデータとして持つ。paletteHidden の行き先「(終了)」は、定義では `[*]` とし、`hide()` の後は次の `show()` に備えて idle に戻る。ポップオーバーのボタンも同じ表で動くが、押したボタンの外へずらしても、パレットは移動しない (INV-35。`pointerLeftPressedButton` の [else])。`releaseListeners` は、`show()` で登録した document と window のリスナー (11-f の分を含む) をすべて外す。
 
-故障の扱い (2026-12-22 追記。レビュー基準の「R4 ステートマシン（故障時）」): 11-d の故障の出来事は `pointerCanceled` (ブラウザがポインタを取り上げた) だけで、どの状態からも idle へ戻る。11-d はファイル・通信・ライブラリを待たないので、ほかの故障の出来事を持たない。既知の制限: `EditPalette.dispatch` は処理の後に状態を変えるので、処理が例外を投げると、状態が押下の途中のまま残る。タッチの次の押下は `pointerId` が変わり、`_handlePointerUp` と `_handlePointerCancel` が違う `pointerId` の出来事を捨てるので、`pointerCanceled` は状態を戻さない。タッチでは、`paletteHidden` (パレットを閉じる) だけが idle へ戻す (指摘の台帳の RVF-72 が追う)。
+故障の扱い (2026-12-22 追記。レビュー基準の「R4 ステートマシン（故障時）」): 11-d の故障の出来事は `pointerCanceled` (ブラウザがポインタを取り上げた) だけで、どの状態からも idle へ戻る。11-d はファイル・通信・ライブラリを待たないので、ほかの故障の出来事を持たない。`EditPalette.dispatch` は処理の後に状態を変えるので、処理の例外を次のとおりに扱う。
+
+- (1) もし 11-d の処理が例外を投げた場合、`EditPalette.dispatch` は、残りの処理を行わずに状態を idle にすること。
+- (2) もし 11-d の処理が例外を投げた場合、`EditPalette.dispatch` は、押下の記録 (`_gesture`) を捨てること。
+- (3) もし 11-d の処理が例外を投げた場合、`EditPalette.dispatch` は、その例外を呼び出し側に渡すこと。
+
+状態が押下の途中のまま残ると、タッチの次の押下は `pointerId` が変わるので、パレットは閉じるまで動かない (指摘の台帳の RVF-72)。試験: AT-PSM-12。
 
 **11-e 保存処理のステートマシン**
 
@@ -2923,7 +2918,7 @@ stateDiagram-v2
 | openerDisabled (開いているポップオーバーの開き手のボタンが無効になった) | — | — | → expanded / closePopover | → expanded / closePopover | → expanded / closePopover | — |
 | viewportResized | — | → expanded / clampIntoViewport | → mermaidMenuOpen / clampIntoViewport, placePopover | → formatMenuOpen / clampIntoViewport, placePopover | → tableMenuOpen / clampIntoViewport, placePopover | → minimized / clampIntoViewport |
 
-故障の扱い (2026-12-22 追記): 11-f は故障の出来事を持たない。11-f の処理は画面の部品を出し入れし、ほかに項目の命令を呼ぶ。命令の結果は待たない。ファイル・通信・ライブラリも待たない。`EditPalette.dispatchDisplay` は処理の前に状態を変えるので、処理が例外を投げても、状態は表の次の状態になる。
+故障の扱い (2026-12-22 追記): 11-f は故障の出来事を持たない。11-f の処理は画面の部品を出し入れし、ほかに項目の命令を呼ぶ。命令の結果は待たない。ファイル・通信・ライブラリも待たない。`EditPalette.dispatchDisplay` は処理の前に状態を変えるので、処理が例外を投げても、状態は表の次の状態になる (試験 AT-PDS-11)。
 
 注: `popoverEscapePressed` は INV-53 の Esc (document の capture。IME の変換中を除く)。`viewportResized` では、ポップオーバーを閉じずに、パレットとポップオーバーの位置を INV-37 のとおり補正する (スマートフォンのアドレスバーや画面のキーボードの出し入れで閉じないため)。`openerDisabled` は、例えば書式のポップオーバーを開いたまま Ctrl+S で編集欄が確定して閉じ、書式のボタン (編集中だけ有効。5.15.5) が無効になった場合や、Align column のポップオーバーを開いたまま、最後の行の Enter や Ctrl+S で表の編集が終わり、Align column のボタンが無効になった場合 (`setButtonStates` が起こす)。ポップオーバーの中の各ボタン (色・リンクを貼る・リンクを外す・配置) の無効は、ポップオーバーを閉じない (押しても何もしない。INV-34)。ポップオーバーが開いた遷移の後、`EditPalette` は表の actions の外で `EditPaletteHost.onPopoverOpened(key)` を呼び、UIController は、開いたのが書式のポップオーバーなら、その時点でボタンの状態を判定し直す (リンクのボタンの判定は書式のポップオーバーが開いている間だけ行うため。5.15.5、INV-51)。状態の遷移は変えない。クリップボードの読み取りを待つ間は、11-f の状態を変えず、UIController が「リンクを貼る」を無効にし (5.15.5)、その間の押下を無視する (読み取りは 1 回に 1 つ)。読み終えた時点の対象の照合は INV-69 の `linkTarget` で行う。`*ButtonRun` は開き手のボタン (Mermaid / Format / Align column) の 11-d の `runButtonCommand`、`popoverItemRun` はポップオーバーの中のボタンの `runButtonCommand` で起きる。`minimizeToggled` は 11-d の `longPressElapsed`、グリップのダブルクリック (`gripDoubleClicked` [isSecondMouseGripTap])、タッチとペンのダブルタップ (pressingGrip × `pointerReleased` [isQuickSecondGripTap]) で起きる。
 
@@ -2951,18 +2946,18 @@ stateDiagram-v2
     notArrived --> arrived : dataArrived if isShownWithout
     notArrived --> arrived : dataArrived else
     notArrived --> failed : parsingEnded
-    arrived --> arrived : needed
+    arrived --> arrived : libraryRequested
     arrived --> arrived : idleTurnGranted
     arrived --> ready : libraryRan
     arrived --> failed : libraryRunFailed
-    ready --> ready : needed
-    failed --> failed : needed
+    ready --> ready : libraryRequested
+    failed --> failed : libraryRequested
 ```
 
 | 出来事 \ 今の状態 | notArrived | arrived | ready | failed |
 | --- | --- | --- | --- | --- |
 | dataArrived (データの後ろの知らせ `arrive(name, data)`。受け口の `onArrive` から) | [isShownWithout] → arrived / runLibrary (待っている描画があるので、すぐ動かす)・[else] → arrived / requestIdleTurn | — (2 度目の知らせ。起きない) | — (開発サーバーには知らせが無い) | — |
-| needed (描画がそれを要った: 全体・部分の描画の `takeMissingLibraries`、コードビューの highlight.js の待ち) | — (届く前の表示のまま。ready に入るときに描き直す) | → arrived / runLibrary | → ready / handToRenderers, redrawShownWithout (開発サーバーの最初の描画など、まだ渡していないレンダラーに渡す) | → failed / showFailure (待たずに、すぐ失敗を出す) |
+| libraryRequested (描画がそれを求めた: 全体・部分の描画の `takeMissingLibraries`、コードビューの highlight.js の待ち) | — (届く前の表示のまま。ready に入るときに描き直す) | → arrived / runLibrary | → ready / handToRenderers, redrawShownWithout (開発サーバーの最初の描画など、まだ渡していないレンダラーに渡す) | → failed / showFailure (待たずに、すぐ失敗を出す) |
 | idleTurnGranted (ページの手が空き、このライブラリの順番が来た) | — | → arrived / runLibrary | — | — |
 | libraryRan (`runLibrary` の結果: ライブラリが `provide` で自分を渡した) | — | → ready / handToRenderers, redrawShownWithout, settleWaiters, requestIdleTurn, checkSettled | — | — |
 | libraryRunFailed (`runLibrary` の結果: データの塊が無い・CSP が止めた・例外) | — | → failed / logRunError, showFailure, settleWaiters, requestIdleTurn, checkSettled | — | — |
@@ -2970,7 +2965,7 @@ stateDiagram-v2
 
 ガードは上から順に評価する (11-b)。`isProvided` / `hasArrivedBefore` は上のはじめの状態の条件。`isShownWithout` は、そのライブラリを待つ届く前の表示が今の画面にあること (`RendererOrchestrator.isShownWithout(name)`。状態ではなく、レンダラーが自分で作った印から求める問い合わせ): katex は待ちの数式を含む HTML の集合 (5.17.3 の HTML のキャッシュ) が空でない、mermaid は `MermaidRenderer` が作った `.mermaid-loading` の枠がプレビューにある、hljs は色なしで出したコード (プレビューのコード、または色なしで出したコードビュー) がある、plantuml はいつも偽 (PlantUML は、エンコーダーではなく、4 つのライブラリが決まるのを待つ。下の (2))。迷う場合は真としてよい (早く動かすだけで、表示は変わらない)。
 
-処理: `runLibrary` は、データの塊 (受け口が参照で持つもの。5.17.2) の文字を新しい `<script>` に入れて動かし、塊と足した要素を外す。その結果で `libraryRan` か `libraryRunFailed` を送る。処理が起こした出来事は、今の遷移の処理が全部済んだ後に、同じ `dispatch` の呼び出しの中で、起きた順に扱う (入れ子にしない。同じタスクの中)。`handToRenderers` は、4 つのレンダラー (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) の `useLibrary(name, library)` を呼ぶ。`redrawShownWithout` は、届く前の表示で描いた所を描き直す (5.17.3): hljs はプレビューの色の無いコード (`highlightPending`) と、色なしで出したコードビュー (`recolor`)、mermaid は「Loading diagram...」の枠 (`renderLoading`)、katex は数式のあるブロック (`_redrawMath`)、plantuml は何もしない。描くものが無ければ何もしない。`needed` の出所が描画の段 (全体・部分の描画) なら、その段の中で描き直す (同じタスク。届く前の表示のフレームを挟まない)。ほか (`dataArrived`・`idleTurnGranted`) は描画の列 (render queue) に入れ、読んでいる位置は動かさない。どちらも、`dispatch` の中で LibraryLoader が描画の側 (ポート `LibraryHost`) を呼んで行う。描画の段の中の描き直しは、その結果 (`Promise`) を `dispatch` の戻り値にまとめる (描き直したら真)。描画の側の処理が例外を投げても (または `Promise` が reject されても)、LibraryLoader は `console.error` に出し、自分の処理 (`settleWaiters`・`requestIdleTurn`・`checkSettled`) と後の出来事を続ける (ページが必ず settled に向かうため)。`showFailure` は、mermaid なら枠に "The diagram library could not be loaded." を出し (`showLoadFailed`)、その後の描画でも同じ。katex は TeX のまま、hljs は色なし、plantuml は何も出さない (4 つが決まった後 (answering と settled) の PlantUML の段が、エンコードの失敗を出す)。`settleWaiters` は `get(name)` の Promise を解く (ready では解決、failed では reject)。`requestIdleTurn` は、ページの手が空いた時 (`requestIdleCallback`。無ければ `setTimeout` 0) に 1 回、`LIBRARY_NAMES` の並びで最初の arrived のライブラリに `idleTurnGranted` を送る。予約は 1 つだけ (予約があれば新しく取らない)。arrived が無ければ送らない (届く順と並びは同じ。O2。オーナーの裁定 2026-10-25 の「手が空いた時に 1 つずつ」)。`checkSettled` は、4 つが全部 ready か failed なら、ページの表に `librariesSettled` を送る。`logRunError` / `logNotArrived` は `console.error` を 1 回出す。
+処理: `runLibrary` は、データの塊 (受け口が参照で持つもの。5.17.2) の文字を新しい `<script>` に入れて動かし、塊と足した要素を外す。その結果で `libraryRan` か `libraryRunFailed` を送る。処理が起こした出来事は、今の遷移の処理が全部済んだ後に、同じ `dispatch` の呼び出しの中で、起きた順に扱う (入れ子にしない。同じタスクの中)。`handToRenderers` は、4 つのレンダラー (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) の `useLibrary(name, library)` を呼ぶ。`redrawShownWithout` は、届く前の表示で描いた所を描き直す (5.17.3): hljs はプレビューの色の無いコード (`highlightPending`) と、色なしで出したコードビュー (`recolor`)、mermaid は「Loading diagram...」の枠 (`renderLoading`)、katex は数式のあるブロック (`_redrawMath`)、plantuml は何もしない。描くものが無ければ何もしない。`libraryRequested` の出所が描画の段 (全体・部分の描画) なら、その段の中で描き直す (同じタスク。届く前の表示のフレームを挟まない)。ほか (`dataArrived`・`idleTurnGranted`) は描画の列 (render queue) に入れ、読んでいる位置は動かさない。どちらも、`dispatch` の中で LibraryLoader が描画の側 (ポート `LibraryHost`) を呼んで行う。描画の段の中の描き直しは、その結果 (`Promise`) を `dispatch` の戻り値にまとめる (描き直したら真)。描画の側の処理が例外を投げても (または `Promise` が reject されても)、LibraryLoader は `console.error` に出し、自分の処理 (`settleWaiters`・`requestIdleTurn`・`checkSettled`) と後の出来事を続ける (ページが必ず settled に向かうため)。`showFailure` は、mermaid なら枠に "The diagram library could not be loaded." を出し (`showLoadFailed`)、その後の描画でも同じ。katex は TeX のまま、hljs は色なし、plantuml は何も出さない (4 つが決まった後 (answering と settled) の PlantUML の段が、エンコードの失敗を出す)。`settleWaiters` は `get(name)` の Promise を解く (ready では解決、failed では reject)。`requestIdleTurn` は、ページの手が空いた時 (`requestIdleCallback`。無ければ `setTimeout` 0) に 1 回、`LIBRARY_NAMES` の並びで最初の arrived のライブラリに `idleTurnGranted` を送る。予約は 1 つだけ (予約があれば新しく取らない)。arrived が無ければ送らない (届く順と並びは同じ。O2。オーナーの裁定 2026-10-25 の「手が空いた時に 1 つずつ」)。`checkSettled` は、4 つが全部 ready か failed なら、ページの表に `librariesSettled` を送る。`logRunError` / `logNotArrived` は `console.error` を 1 回出す。
 
 **(2) ページのステートマシン**
 
@@ -3010,7 +3005,7 @@ stateDiagram-v2
 
 注: KaTeX は PlantUML のエンコーダーより先に届き (INV-81 (1))、4 つが決まった後にライブラリの状態は変わらない。そのため、本番の KaTeX が動いた後の描き直しは 4 つが決まる前に描画の列に入り、PlantUML の図は `holdPlantUml` の枠になる。列が混んでいて answering の間に動いても、answering の `holdPlantUml` で同じ組に入り、確認は 1 回。開発サーバー (始めから settled) では、最初の描画の段の中で KaTeX を渡して描き直し、その段の決まり (全体の描画は自分の 1 回の確認、部分の描画は [Render]) に従う。どちらでも、確認なしに図を送ることは無い (前の `"repeat"` の送り直しは無くなった。AQ7)。同意の後に確認なしでサーバーへ取りに行くのは、図の [Copy SVG] / [Copy PNG] だけ (INV-02、FS-09)。遅い回線の初回の訪問では、確認が出るのが遅れる (4 Mbps で最大およそ 3 秒。オーナーが受け入れた)。
 
-**実装:** 2 つの表は、`stateTable.ts` の補助 (`cell` / `choice`) で作るデータ `libraryStateMachine` と `pageStartupStateMachine` として `LibraryLoader.ts` が持つ (`DocumentLifecycle.ts` の `saveOperationStateMachine` と同じ形)。入口は `LibraryLoader.dispatch(name, event, input)` と `dispatchPage(event, input)`。状態は、1 つのライブラリにつき `_currentLibraryStateByName` の 1 つの値と、`_currentPageStartupState` の 1 つの値だけで持ち、ほかの Set・Map・真偽に分けない (R4 ステートマシン（状態の定義）。待ちの枠にもう答えたかは `answering` と `settled` で表す。前の `PlantUMLRenderer._waitingAnswered` は無くした。レビューの M1)。`peek` / `isArrived` / `hasFailed` / `isSettled` は、この値から求める。受け口の `data` (データの塊の参照) と `provided` (ライブラリの値) はデータで、状態ではない。受け口の `arrived` は、LibraryLoader を作るときに 1 回だけ読む (`hasArrivedBefore`)。`get(name)` の Promise は待つ側のためのもので、ライブラリごとに 1 つを作り、`settleWaiters` で解く (状態ではない)。`get(name)` は `needed` を送ってから、その Promise を返す。描画の側 (`isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure`・`runWaitingPlantUml`・`holdPlantUml`・`runPlantUmlStep`・`turnHeldPlantUmlToRender`) は、RendererOrchestrator が実装するポート (`LibraryHost`) を通して行い、main.ts が `coreStarted` より前に LibraryLoader とつなぐ。`waitingPlantUmlAnswered` (`runWaitingPlantUml` の中) と `blockReleased` (`releaseBlock`) は、RendererOrchestrator が `dispatchPage` で送る。`holdPlantUml` / `runPlantUmlStep` の入力の `keepRender` は、テーマ → 原文の集合の `Map` (`PlantUMLRenderer.heldForRender()` が作る)。
+**実装:** 2 つの表は、`stateTable.ts` の補助 (`cell` / `choice`) で作るデータ `libraryStateMachine` と `pageStartupStateMachine` として `LibraryLoader.ts` が持つ (`DocumentLifecycle.ts` の `saveOperationStateMachine` と同じ形)。入口は `LibraryLoader.dispatch(name, event, input)` と `dispatchPage(event, input)`。状態は、1 つのライブラリにつき `_currentLibraryStateByName` の 1 つの値と、`_currentPageStartupState` の 1 つの値だけで持ち、ほかの Set・Map・真偽に分けない (R4 ステートマシン（状態の定義）。待ちの枠にもう答えたかは `answering` と `settled` で表す。前の `PlantUMLRenderer._waitingAnswered` は無くした。レビューの M1)。`peek` / `isArrived` / `hasFailed` / `isSettled` は、この値から求める。受け口の `data` (データの塊の参照) と `provided` (ライブラリの値) はデータで、状態ではない。受け口の `arrived` は、LibraryLoader を作るときに 1 回だけ読む (`hasArrivedBefore`)。`get(name)` の Promise は待つ側のためのもので、ライブラリごとに 1 つを作り、`settleWaiters` で解く (状態ではない)。`get(name)` は `libraryRequested` を送ってから、その Promise を返す。描画の側 (`isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure`・`runWaitingPlantUml`・`holdPlantUml`・`runPlantUmlStep`・`turnHeldPlantUmlToRender`) は、RendererOrchestrator が実装するポート (`LibraryHost`) を通して行い、main.ts が `coreStarted` より前に LibraryLoader とつなぐ。`waitingPlantUmlAnswered` (`runWaitingPlantUml` の中) と `blockReleased` (`releaseBlock`) は、RendererOrchestrator が `dispatchPage` で送る。`holdPlantUml` / `runPlantUmlStep` の入力の `keepRender` は、テーマ → 原文の集合の `Map` (`PlantUMLRenderer.heldForRender()` が作る)。
 
 **試験 (G9):** 2 つの表の全交点 (ライブラリ 6 × 4 = 24、ページ 6 × 4 = 24。`—` とガードの枝を含む。ページの `earlyInputArrived` の行は受け口 (`installBoot`) で確かめる) を試験し、コードの表と仕様の表の一致を確かめる。はじめの状態の 3 つの枝 (`isProvided` / `hasArrivedBefore` / else) も試験する。11-b の既知の制限のとおり、図はこの表のすべての遷移を載せる。
 
@@ -3039,14 +3034,14 @@ stateDiagram-v2
 - ガード `canEdit`: 文書がある、かつ編集欄の作り手 (`createEditor`) がある (INV-85 (8))。
 - 処理: `dropViewFolds` は表示の折りたたみ (`_displayText`) を捨てる (INV-92 (2))。`startEditor` は編集欄を (初めてなら作って) 文書の文字と履歴で始める。`showCodePalette` / `hideCodePalette` は `CodeEditHost.codeEditModeChanged(true / false)` (パレットのコードのモード、検索と目次の向き先。INV-85 (4))。`stopEditor` は編集欄を止めて、編集した文字を返す (開いている打つ手順を閉じる。INV-88 (1))。`keepEditedText` はその文字を文書に入れる (未保存はそのまま)。`drawView` は表示をその文字で描き直す (`showCodeText(text, true)`)。`replaceDocument` は世代を進め、表示の折りたたみと表示の 1 段の文字を捨て、履歴を新しい文書の文字で始め直し、新しい文書 (無ければ null) にする。
 - reloadStarted は表示を描かない。Reload が読み直した文字で描く (INV-85 (3)。レビュー 1 回目の L5)。reloadStarted は読んで確かめた後なので、読めない・断るときはここに来ない (コード編集モードが続く)。その後に失敗したときは、UIController が `showDocumentText` で今の文書の文字を描き直す。
-- 故障の扱い (2026-12-22 追記): 11-h は故障の出来事を持たない。Reload の故障 (読めない・断る) は、`reloadStarted` の前に UIController が受ける (上の注)。色付けの故障は、INV-127 と INV-130 が色なしの表示にして、状態を変えない。
+- 故障の扱い (2026-12-22 追記): 11-h は故障の出来事を持たない。Reload の故障 (読めない・断る) は、`reloadStarted` の前に UIController が受ける (上の注)。`CodeEditController` は状態の変数を持たず、`CodeEditor` が動いているかで状態を決めるので、処理が例外を投げても、状態は画面と同じである。色付けの故障は、INV-127 と INV-130 が色なしの表示にして、状態を変えない。
 - 保存 (`_saving`) は状態を変えない (編集のまま保存できる。INV-90 (7))。`_saving` は 11-e の注のとおり表にしない。
 - コード編集モードの間、11-c は `browsingPreview` のまま (11-c の注)。パレットは 11-f の `hidden` / `expanded` / `minimized` だけを通る (11-f の注)。
 - 試験: AT-CEM (`CodeEditController.stateMachine.test.ts`。6 つの交点のすべて、ガード、図と表の一致)。結合は AT-CEC-26・27・30、AT-UI-85・88・99。
 
 **11-i 閲覧の種類のステートマシン (2026-12-12、段階 F。段階 E の監査の候補 2・3)**
 
-プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。読むのは `isPreRenderState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) だけで、UIController はこの 2 つで分岐する。状態: `unrendered` (プレレンダー状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、表に定義の名前は無い (コードは表をデータで持たない。下の既知の制限)。
+プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。読むのは `isPreRenderState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) だけで、UIController はこの 2 つで分岐する。状態: `unrendered` (プレレンダー状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。定義の名前は `viewStateMachine` (`RendererOrchestrator.ts` が持つ)。出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、メソッドは出来事の名を `_dispatchView(event, input)` に渡す。
 
 **View kind state machine:**
 
@@ -3075,13 +3070,13 @@ stateDiagram-v2
 | viewClearRequested (`clear`。`c` / [Clear]) | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView |
 
 - 交点は 12 で、`—` は無い。行き先は今の状態に依らず、出来事だけで決まる。ガードは無い。
-- 処理: `setReloadMark` は画像の読み直しの印を決める (Reload なら新しい印、ほかは無し。INV-110)。`clearReloadMark` は印を無しにする (INV-110 (5))。`keepTextAndTheme` は本文とテーマを `ApplicationState` に入れ、テーマを当てる。`keepEmptyText` は空の本文を入れる。`renderAll` は全体の描画 (5.14.4)。`clearDocument` は Markdown の文書を捨てる (モデル、Undo と Redo の記録、待っている部分の描画。世代を進める。INV-47)。`applyCodeTheme` は `CONFIG.codeView.defaultTheme` を当てる (FS-06)。`renderCodeFile` は `SourceFileRenderer.render` でコードビューを描く。`settleCodeView` は、色を付けずに描いたとき highlight.js へ `needed` を送る (11-g)。`resetImageConsent` は外部の画像の同意を取り消す (INV-43)。`destroyCodeView` は `SourceFileRenderer.destroy`。
-- 順序: `renderCodeView` は `clearDocument` の後で状態を `code` に書く。間に `await` は無く、同期の 1 つの流れなので、外からは「→ code / clearDocument, …」と同じに見える。ほかの 3 つは状態を先に書く。
-- 状態を変えない呼び出し: テーマの切り替え (`l` / `d`。`reRender` と `reloadCodeView`)、コードビューの Reload (`reloadCodeView`)、新しいタブ (`n`)、断ったドロップ (大きさの上限を超える、ファイルの種類の表に無い、U+0000 を含む。INV-11、INV-18) は表に載せない (この表の出来事ではない)。
+- 処理: `setReloadMark` は画像の読み直しの印を決める (Reload なら新しい印、ほかは無し。INV-110)。`clearReloadMark` は印を無しにする (INV-110 (5))。`keepTextAndTheme` は本文を `ApplicationState` に入れ、テーマを `requestTheme` で頼み (11-m)、Reload でなければ、ほかの文書から来た印を付ける (INV-120 (2))。`keepEmptyText` は空の本文を入れる。`renderAll` は全体の描画 (5.14.4)。`clearDocument` は Markdown の文書を捨てる (モデル、Undo と Redo の記録、待っている部分の描画。世代を進める。INV-47)。`applyCodeTheme` は `CONFIG.codeView.defaultTheme` を `requestTheme` で頼む (11-m、FS-06)。`renderCodeFile` は `SourceFileRenderer.render` でコードビューを描く。`settleCodeView` は、色を付けずに描いたとき highlight.js へ `libraryRequested` を送る (11-g)。`resetImageConsent` は外部の画像の同意を取り消す (INV-43)。`destroyCodeView` は `SourceFileRenderer.destroy`。
+- 順序: `_dispatchView` は、状態を次の状態に変えてから、処理を表の順に行う。間に `await` は無い。`settleCodeView` だけは、`renderCodeFile` の描画が終わった後に行う。
+- 状態を変えない呼び出し: テーマの切り替え (`l` / `d`。Markdown は `reRender`、コードビューは `requestTheme`)、コードビューの Reload (`reloadCodeView`)、新しいタブ (`n`)、断ったドロップ (大きさの上限を超える、ファイルの種類の表に無い、U+0000 を含む。INV-11、INV-18) は表に載せない (この表の出来事ではない)。
 - コードビューの中のコード編集モード (INV-85) は `code` のまま。その出入りは 11-h で決める (2026-10-29)。
 - UI から届かない交点 (例: `code` × emptyDocumentRequested) も、メソッドを直接呼べば表のとおりに動く。
-- **既知の制限 (表のデータ):** ほかのステートマシン (11-c〜11-h) と違い、コードはこの表を `stateTable.ts` のデータで持たない。4 つのメソッドが `_currentViewState` に直接書く。試験は、試験の中に書いた表を正として、4 つのメソッドで実際に通った遷移と比べ、`_currentViewState` に書く値がこの 3 つの状態だけであることも確かめる。表をデータにするのは、構造の直し (ca-ports) の候補とする。
-- 試験: AT-VSM (`RendererOrchestrator.viewStateMachine.test.ts`。12 の交点のすべて、書く値が 3 つの状態だけ、仕様の表 (次の状態と処理の列) と試験の表の一致、図と表の一致)。
+- 実装: この表を `viewStateMachine` というデータとして持つ。`_currentViewState` を書くのは、`constructor` と `_dispatchView` だけである。
+- 試験: AT-VSM (`RendererOrchestrator.viewStateMachine.test.ts`。12 の交点のすべて、`_currentViewState` を書く所が 2 つだけ、コードの表と仕様の図の一致。仕様の表・原本との一致は AT-MRO-03〜05)。
 
 **11-j 裏の仕事のステートマシン (2026-12-20、INV-127・INV-128)**
 
@@ -3216,6 +3211,40 @@ stateDiagram-v2
 - 保存と置換は、`TopEditor.confirmTypedText()` (未描画の 2 つの状態の時だけ INV-56 の確認) と `TopEditor.takeTypedText(theme)` (同じ時だけ取り込む) を呼ぶ。UIController は、行き先を選ぶために状態を読まない。未保存の印 (11-e) だけが `isChangedSinceRender()` (未描画の 2 つの状態か) を読む。
 - 試験: AT-TEM (`TopEditor.stateMachine.test.ts`。30 の交点のすべてをガードの枝ごとに、図と表の一致、状態ごとの Undo の扱い、11-c と組んだ動き)。
 
+**11-m テーマのステートマシン (2026-12-22、INV-08・INV-12)**
+
+定義の名前は `themeStateMachine` (`RendererOrchestrator.ts` が持つ)、今の状態を持つ変数は `currentThemeState` (`ApplicationState`)。文書をどちらの配色で描くかを 1 つの状態で持つ。状態: `light` (明るい配色)、`dark` (暗い配色)。はじめの状態は `light`。出来事は `RendererOrchestrator.requestTheme(theme)` の呼び出しで、引数の `"light"`・`"dark"` が下の表の 2 行にあたる。
+
+**Theme state machine:**
+
+```mermaid
+stateDiagram-v2
+    [*] --> light : appStarted
+    light --> light : lightThemeRequested
+    dark --> light : lightThemeRequested
+    light --> dark : darkThemeRequested
+    dark --> dark : darkThemeRequested
+```
+
+| 出来事 \ 今の状態 | light | dark |
+| --- | --- | --- |
+| lightThemeRequested (明るい配色にする: `l` / [Light]、OS が明るい配色の時の起動・Clear・`.md` のドロップ・ペースト、状態が `light` の時の Reload と `#editor` の取り込み) | → light / showTheme | → light / showTheme |
+| darkThemeRequested (暗い配色にする: `d` / [Dark]、OS が暗い配色の時の起動・Clear・`.md` のドロップ・ペースト、状態が `dark` の時の Reload と `#editor` の取り込み、コードビューを開く (`CONFIG.codeView.defaultTheme`。FS-06)) | → dark / showTheme | → dark / showTheme |
+
+- 交点は 4 で、`—` は無い。ガードは無い。
+- 処理: `showTheme` は、次の状態の配色を画面に当てる (`applyTheme`)。`body` の class `dark` だけを変える。
+- OS の配色 (`systemTheme()`) は、起動・Clear・`.md` のドロップ・ペーストの時に UIController が読み、`light` か `dark` の出来事にする (INV-08、INV-12)。ほかの時は、OS の配色が変わっても、出来事は起きない。
+- `requestTheme` は、状態を次の状態に変えてから、処理を行う。間に `await` は無い。
+- 11-i の処理 `keepTextAndTheme` と `applyCodeTheme` は、`requestTheme` を呼んでこのステートマシンに出来事を渡す。2 つのステートマシンは、互いの状態を読まない。
+- 故障の扱い: 11-m は故障の出来事を持たない。処理は `body` の class を変えるだけで、ファイル・通信・ライブラリを待たない。
+- 画面の配色と状態は、いつも同じである。`applyTheme` を呼ぶのは `requestTheme` だけで、`SourceFileRenderer` は配色を変えない。
+- 後から頼んだ配色が残る:
+  - (1) 利用者がファイルをドロップした後、読み終わる前に `l`・`d`・[Light]・[Dark] を押した場合、システムは、最後に押した配色でそのファイルを開くこと (`UIController._chosenTheme`。INV-08 (1))。
+  - (1-a) 読み終わる前に利用者が別のファイルをドロップした場合、システムは、それぞれのファイルについて、そのドロップの後に押した配色だけを使うこと。
+  - (2) 利用者が Reload の後、読み終わる前に配色を変えた場合、システムは、変えた配色で描くこと。
+  - (3) 利用者が [Clear] を押したとき、システムは、読んでいるファイルのために押した配色を忘れること。
+- 試験: AT-TSM (`RendererOrchestrator.themeStateMachine.test.ts`。4 の交点のすべて、仕様の図と表の一致、テーマを書き、画面に当てる所が 1 つだけ)。ブラウザでは themeChoice.e2e.js。
+
 ### 3.4 シーケンス図
 
 **Markdownペースト→レンダリングフロー:**
@@ -3238,14 +3267,14 @@ sequenceDiagram
     UIController->>DocumentLifecycle : startPasted(body)
     UIController->>UIController : editor.value = body
     UIController->>RendererOrchestrator : loadMarkdown(body, systemTheme)
-    RendererOrchestrator->>RendererOrchestrator : _currentViewState = "markdown", setTheme, applyTheme(theme)
+    RendererOrchestrator->>RendererOrchestrator : _dispatchView("markdownLoadRequested") (11-i), requestTheme(theme) (11-m)
     RendererOrchestrator->>RendererOrchestrator : renderAll() (new model, empty Undo and Redo records, enqueue _renderFull)
     UIController->>UIController : setViewMode("markdown"), showKeyHint("markdown")
     Note over RendererOrchestrator,PlantUMLRenderer : _renderFull, in the render queue
     RendererOrchestrator->>ScrollMemento : save(), watchUserMoves() (INV-78)
     RendererOrchestrator->>MarkdownRenderer : renderBlocks(model)
     RendererOrchestrator->>ScrollMemento : holdPlace(null): hold the user's own place (INV-120)
-    RendererOrchestrator->>LibraryLoader : dispatch(name, "needed") for a library the blocks lacked (11-g, INV-81)
+    RendererOrchestrator->>LibraryLoader : dispatch(name, "libraryRequested") for a library the blocks lacked (11-g, INV-81)
     RendererOrchestrator->>MermaidRenderer : render(theme)
     RendererOrchestrator->>LibraryLoader : the same for the diagrams
     RendererOrchestrator->>LibraryLoader : dispatchPage("plantUmlStepReached") (11-g)
@@ -3305,8 +3334,8 @@ sequenceDiagram
     UIController->>UIController : editor.value = "" (RTC2-07)
     UIController->>CodeEditController : opened(document, fileHandle)
     UIController->>RendererOrchestrator : renderCodeView(file, fileHandle, document.text)
-    RendererOrchestrator->>RendererOrchestrator : clearDocument(), _currentViewState = "code"
-    RendererOrchestrator->>RendererOrchestrator : applyTheme("dark")
+    RendererOrchestrator->>RendererOrchestrator : _dispatchView("codeViewRequested") (11-i), clearDocument()
+    RendererOrchestrator->>RendererOrchestrator : requestTheme("dark") (11-m)
     RendererOrchestrator->>SourceFileRenderer : render(file, fileHandle, "dark", isCurrent)
     SourceFileRenderer->>SourceFileRenderer : the decoded text given (INV-89)
     SourceFileRenderer->>LibraryLoader : Wait for highlight.js (at most codeView.highlightWaitMs, 3000 ms)
@@ -3314,7 +3343,7 @@ sequenceDiagram
         SourceFileRenderer-->>RendererOrchestrator : null (nothing shown)
     else
         SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file) (hljs.highlight, or plain without highlight.js)
-        SourceFileRenderer->>SourceFileRenderer : Inject into preview, _applyCodeTheme("dark")
+        SourceFileRenderer->>SourceFileRenderer : Inject into preview
         SourceFileRenderer-->>RendererOrchestrator : CodeViewMeta
     end
     RendererOrchestrator->>RendererOrchestrator : _settleCodeView() (shown plain: recolor() when highlight.js arrives)
@@ -3338,8 +3367,8 @@ sequenceDiagram
 
     User->>UIController : Press "r" or the Reload button
     UIController->>UIController : handleReload(): isCodeViewActive()
-    UIController->>RendererOrchestrator : reloadCodeView(theme, readText) (the current theme)
-    RendererOrchestrator->>SourceFileRenderer : reload(theme, isCurrent, readText)
+    UIController->>RendererOrchestrator : reloadCodeView(readText)
+    RendererOrchestrator->>SourceFileRenderer : reload(isCurrent, readText)
     alt fileHandle is null
         SourceFileRenderer->>SourceFileRenderer : showToast(reloadNoFileMsg if the browser gives handles, else reloadUnavailableMsg)
         SourceFileRenderer-->>RendererOrchestrator : null
@@ -3353,7 +3382,7 @@ sequenceDiagram
         end
         SourceFileRenderer->>SourceFileRenderer : Save scrollTop
         SourceFileRenderer->>SourceFileRenderer : Wait for highlight.js (as for a drop)
-        SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file), _applyCodeTheme(theme)
+        SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file)
         SourceFileRenderer->>SourceFileRenderer : Restore scrollTop
         SourceFileRenderer-->>RendererOrchestrator : CodeViewMeta (null when no longer current)
     end
@@ -3394,7 +3423,7 @@ sequenceDiagram
     TopEditor->>BlockEditController : dispatch("fullRenderRequested") through the host (commits an open editor)
     TopEditor->>ApplicationState : setMarkdownText(normalizeLineEndings(top box)) (no wrapper split, T33)
     TopEditor->>RendererOrchestrator : reRender(theme)
-    RendererOrchestrator->>ApplicationState : setTheme(theme)
+    RendererOrchestrator->>ApplicationState : setTheme(theme) (requestTheme, 11-m)
     RendererOrchestrator->>DOM : applyTheme(theme) (utils)
     RendererOrchestrator->>RendererOrchestrator : renderAll() (new model, enqueue _renderFull)
     Note over RendererOrchestrator,DOM : _renderFull, in the render queue
@@ -3404,7 +3433,7 @@ sequenceDiagram
     MarkdownRenderer->>DOM : div.md-block per block, innerHTML = sanitize(html) (private DOMPurify, ExternalImageGate)
     MarkdownRenderer->>DOM : hljs.highlightElement() for code blocks (when highlight.js has run)
     RendererOrchestrator->>ScrollMemento : holdPlace(place): from here on the view is put back in each frame where a block changes its height
-    RendererOrchestrator->>LibraryLoader : dispatch(name, "needed") for missing libraries (11-g, INV-81)
+    RendererOrchestrator->>LibraryLoader : dispatch(name, "libraryRequested") for missing libraries (11-g, INV-81)
     RendererOrchestrator->>MermaidRenderer : render(theme, preview, heights)
     MermaidRenderer->>DOM : a waiting box for each diagram, with its height (INV-132)
     MermaidRenderer->>MermaidRenderer : initializeMermaid(theme)
@@ -3435,7 +3464,7 @@ sequenceDiagram
     participant Worker as Web Worker
 
     User->>RendererOrchestrator : Drop a code file (over backgroundColorChars)
-    RendererOrchestrator->>SourceFileRenderer : render(file, handle, theme, isCurrent, text)
+    RendererOrchestrator->>SourceFileRenderer : render(file, handle, isCurrent, text)
     SourceFileRenderer->>BackgroundTask : run(color task, colorLimitMs)
     BackgroundTask->>Worker : new Worker(blob of the worker script and highlight.js)
     Worker->>BackgroundTask : started
@@ -3523,7 +3552,7 @@ sequenceDiagram
     RendererOrchestrator->>LibraryLoader : dispatchPage("waitingPlantUmlAnswered") (page settled)
     Note over RendererOrchestrator,PlantUMLRenderer : While the page is loading, a PlantUML step only shows Loading diagram... (holdPlantUml). No dialog, nothing is sent, and the render queue does not wait. While answering, a consent step is held too and joins the one dialog.
     Note over RendererOrchestrator,PlantUMLRenderer : A box an open editor kept aside becomes a Render box when the editor closes (blockReleased, turnHeldPlantUmlToRender).
-    Note over LibraryLoader,RendererOrchestrator : A render step that lacked a library sends needed. arrived runs it at once and the step draws again in the same task. failed shows the failure at once. notArrived keeps the pre-arrival display.
+    Note over LibraryLoader,RendererOrchestrator : A render step that lacked a library sends libraryRequested. arrived runs it at once and the step draws again in the same task. failed shows the failure at once. notArrived keeps the pre-arrival display.
 ```
 
 ライブラリ 1 つの状態とページの状態は、3.3 の 11-g の 2 つの表で決まる。この図は、ふつうの順 (知らせが届く順に動き、最後のエンコーダーで 4 つが決まり、answering を経て settled になる) を示す。4 つが決まる前に描画の列に入った KaTeX の後の描き直しが `runWaitingPlantUml` より先に動いても、その図は answering の `holdPlantUml` で待ちの枠に加わり、確認は 1 回。
@@ -3554,7 +3583,7 @@ sequenceDiagram
     RendererOrchestrator->>RendererOrchestrator : Enqueue the render and return
     RendererOrchestrator->>MarkdownRenderer : replaceBlocks(renderedModel, currentModel)
     MarkdownRenderer-->>RendererOrchestrator : Replaced block elements
-    RendererOrchestrator->>LibraryLoader : dispatch(name, "needed") for a library the blocks lacked (11-g, INV-81)
+    RendererOrchestrator->>LibraryLoader : dispatch(name, "libraryRequested") for a library the blocks lacked (11-g, INV-81)
     RendererOrchestrator->>ScrollMemento : restoreAnchor(anchor)
     RendererOrchestrator->>MermaidRenderer : render(theme, replaced elements)
     MermaidRenderer-->>RendererOrchestrator : Diagrams rendered
@@ -4030,7 +4059,7 @@ Feature: キーボードナビゲーション
 
 ### FS-06: テーマ管理
 
-追跡 (要求 / 不変条件 / 手で行う試験): SC-08 / INV-12 / PRT-D01・D02・F01・F02・O01
+追跡 (要求 / 不変条件 / 手で行う試験): SC-08 / INV-08・INV-12 / PRT-D01・D02・F01・F02・O01
 
 ```gherkin
 Feature: テーマ管理
@@ -4048,6 +4077,12 @@ Feature: テーマ管理
     Then コードビューがダークモードで表示される
     And bodyに class "dark" が設定される
 
+  Scenario: ファイルを読み終わる前に選んだ配色で開く
+    Given ユーザーが .py ファイルをドロップした
+    And アプリがまだファイルを読み終わっていない
+    When ユーザーが "l" を押す
+    Then コードビューがライトモードで表示される
+
   Scenario: クリアでOS設定に復元
     Given ダークモードでコードビューがアクティブである
     And ユーザーのOSがライトモードに設定されている
@@ -4058,6 +4093,12 @@ Feature: テーマ管理
     Given ユーザーが [Dark] をクリックした
     When Mermaidダイアグラムがレンダリングされる
     Then MermaidがダークテーマでMermaidを初期化する
+
+  Scenario: 空の文書の図が画面と同じ配色になる
+    Given ユーザーのOSがダークモードに設定されている
+    And ユーザーが空の文書を始めた
+    When ユーザーがMermaidの雛形を挿入する
+    Then Mermaidの図がダークテーマで描かれる
 
   Scenario: ダークテーマがPlantUMLに影響
     Given ユーザーが [Dark] をクリックした
@@ -6434,7 +6475,7 @@ flowchart TD
 - 名前が `.` で始まるファイル (`.gitignore` など) は、名前の全体が拡張子になる (表の拡張子の行で当たる)。
 - U+0000 の確かめは、判定と読み込みの段で、読み解いた文字の全体に行う (INV-18 (5))。Markdown は 5.14.1 の読み方の後、コードは `CodeEditController.read(file)` の中の文字コードの読み取りの後で、開くダイアログより前 (ダイアログで別の文字コードを選んだら、読み直した文字にもう一度行う)。どちらも `checkTextToOpen` が `FileRefusal("binaryFile")` を投げ、UIController の `_alertRefusal` が alert を出す (`read` は断りを戻り値で返さない)。
 - ペーストは、この判定を通らない (INV-18 (7))。
-- Reload (INV-18 (8)) も同じ確かめを通る。ドロップと Reload は、`fileOpenChecks.ts` のモジュール関数 `checkFileToOpen(file)` (読む前。名前と大きさ。`classifyDroppedFile` で判定し、`"tooLarge"` / `"notAllowed"` なら `FileRefusal` を投げ、ほかは開き方を返す) と `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げる) を共に使い、`FileRefusal` の `reason` (`CONFIG.fileDrop.messages` のキー) の alert を 1 か所 (`_alertRefusal`) で出す。Markdown の Reload は `documents.readFile(target, checkFileToOpen)` で読む前に確かめ、コードビューの Reload は `reloadCodeView(theme, readText)` に渡す `readText` の中で確かめる。
+- Reload (INV-18 (8)) も同じ確かめを通る。ドロップと Reload は、`fileOpenChecks.ts` のモジュール関数 `checkFileToOpen(file)` (読む前。名前と大きさ。`classifyDroppedFile` で判定し、`"tooLarge"` / `"notAllowed"` なら `FileRefusal` を投げ、ほかは開き方を返す) と `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げる) を共に使い、`FileRefusal` の `reason` (`CONFIG.fileDrop.messages` のキー) の alert を 1 か所 (`_alertRefusal`) で出す。Markdown の Reload は `documents.readFile(target, checkFileToOpen)` で読む前に確かめ、コードビューの Reload は `reloadCodeView(readText)` に渡す `readText` の中で確かめる。
 
 **ファイルの種類の表 (INV-18、INV-102):**
 
@@ -6615,20 +6656,20 @@ class SourceFileRenderer {
    * @param {Function} [isCurrent] - () => false when another document was opened meanwhile
    * @returns {Promise<CodeViewMeta|null>} null when it is no longer current
    */
-  async render(file, fileHandle, theme, isCurrent = () => true) {
+  async render(file, fileHandle, isCurrent = () => true) {
     const text = await file.text();
     await this._hljsReady(); // at most CONFIG.codeView.highlightWaitMs
     if (!isCurrent()) return null;
     this._fileHandle = fileHandle;
     this._fileName = file.name;
     this._lastScrollTop = 0;
-    return this._show(text, file, theme);
+    return this._show(text, file);
   }
 
   /**
    * @returns {Promise<CodeViewMeta|null>} null if fileHandle is unavailable, or not current
    */
-  async reload(theme, isCurrent = () => true) {
+  async reload(isCurrent = () => true) {
     if (!this._fileHandle) {
       // as the Markdown Reload: no file (handles supported) or the browser
       const codeView = this._cfg.codeView;
@@ -6643,7 +6684,7 @@ class SourceFileRenderer {
     const text = await file.text();
     await this._hljsReady();
     if (!isCurrent()) return null;
-    const metadata = this._show(text, file, theme);
+    const metadata = this._show(text, file);
     window.scrollTo(0, this._lastScrollTop);
     return metadata;
   }
@@ -6653,7 +6694,7 @@ class SourceFileRenderer {
     if (!this._shown || !this._hljs) return null;
     const { text, file } = this._shown;
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, file, null); // null: keep the theme
+    const metadata = this._show(text, file);
     window.scrollTo(0, scrollTop);
     return metadata;
   }
@@ -6683,10 +6724,9 @@ class SourceFileRenderer {
     if (name === "hljs") this._hljs = library;
   }
 
-  _show(text, file, theme) {
+  _show(text, file) {
     const { html, lineCount, language } = this._buildCodeBody(text, file);
     this._previewEl.innerHTML = html;
-    if (theme) this._applyCodeTheme(theme);
     const plain = !this._hljs && this._loadHljs !== null;
     this._shown = plain ? { text, file } : null;
     if (plain) this._missing = true;
@@ -6961,13 +7001,13 @@ _formatFileInfo(metadata) {
 
 | トリガー                                   | アクション                                                |
 | ------------------------------------------ | --------------------------------------------------------- |
-| HTMLページ読み込み                         | `applySystemTheme()` が `prefers-color-scheme` を読み取る |
-| コードファイルドロップ                     | `applyTheme('dark')` を強制適用                           |
-| `l` キーまたは [Light] (コードビュー)      | `applyTheme('light')` のみ (CSS切替、再読込なし)          |
-| `d` キーまたは [Dark] (コードビュー)       | `applyTheme('dark')` のみ (CSS切替、再読込なし)           |
+| HTMLページ読み込み                         | `orchestrator.requestTheme(systemTheme())` (11-m)。`systemTheme()` が `prefers-color-scheme` を読み取る |
+| コードファイルドロップ                     | `requestTheme('dark')` を強制適用                         |
+| `l` キーまたは [Light] (コードビュー)      | `orchestrator.requestTheme('light')` のみ (CSS切替、再読込なし) |
+| `d` キーまたは [Dark] (コードビュー)       | `orchestrator.requestTheme('dark')` のみ (CSS切替、再読込なし) |
 | `l` キーまたは [Light] (Markdown)          | `orchestrator.reRender('light')`                          |
 | `d` キーまたは [Dark] (Markdown)           | `orchestrator.reRender('dark')`                           |
-| `r` キーまたは Reload (コードビュー)       | `orchestrator.reloadCodeView(currentTheme, readText)` (`readText` はドロップと同じ確かめをして読む。INV-18 (8)) |
+| `r` キーまたは Reload (コードビュー)       | `orchestrator.reloadCodeView(readText)` (`readText` はドロップと同じ確かめをして読む。INV-18 (8)) |
 | `r` キーまたは Reload (Markdown)           | `documents.reloadTarget()` → `documents.readFile(target, checkFileToOpen)` → `checkTextToOpen` → `isStale`・保存中の拒否・未保存の確認 → `documents.reload(loaded)` → `loadMarkdown(body, theme, {isReload: true})` (INV-110) → 見えない文字のトースト (要fileHandle。INV-21 の Reload の順、INV-18 (8)、INV-101 (3)) |
 | `c` キーまたは Clear                       | `uiController.doClear()`                                  |
 
@@ -6983,8 +7023,7 @@ async handleRender(theme) {
   );
   if (route === "theme") {
     // Code view: CSS-only theme switch (no file re-read, no DOM rebuild)
-    applyTheme(theme);
-    this.state.setTheme(theme);
+    this.orchestrator.requestTheme(theme); // 11-m
   } else if (route === "editorIntoDocument") {
     // Markdown view: the same document (INV-56 asks first for an empty #editor)
     if (!this.topEditor.confirmIntoDocument()) return;
@@ -7003,14 +7042,13 @@ async handleRender(theme) {
 ```javascript
 async handleReload() {
   if (this.orchestrator.isPreRenderState()) return;
-  const theme = this.state.currentTheme;
   if (this.orchestrator.isCodeViewActive()) {
     // INV-21, INV-89 (6), in the order of a drop: reads with the checks of a
     // drop (INV-18 (8)), then refuses while saving and asks when unsaved,
     // then ends code edit mode and draws. A refusal shows the drop's alert,
     // a read error the reloadFailed toast; both change nothing (edit mode
     // goes on). The hidden characters are told
-    await this._reloadCodeView(theme);
+    await this._reloadCodeView();
     return;
   }
   // Markdown view (INV-21 Reload order, INV-55): (1) read the file of the save
@@ -7048,44 +7086,42 @@ async handleReload() {
   this.blockEdit.dispatch("documentReplaced");
   this.documents.reload(loaded);
   // #editor, loadMarkdown, view mode, key hint; then the hidden characters (INV-101 (3))
-  await this._showOpenedSessionBody(theme, null, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
+  await this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
 }
 ```
 
 **RendererOrchestrator ファサードメソッド (LOD準拠):**
 
 ```javascript
+// 11-m: the state moves, then the page shows it
+requestTheme(theme) { // "light" | "dark"
+  const next = themeStateMachine[`${theme}ThemeRequested`][this.state.currentThemeState];
+  this.state.setTheme(next.to);
+  if (next.actions.includes("showTheme")) applyTheme(next.to);
+}
+
 async reRender(theme) {
-  this.state.setTheme(theme);
-  applyTheme(theme);
+  this.requestTheme(theme);
   await this.renderAll();
 }
 
-async reloadCodeView(theme, readText) {
-  const metadata = await this.sourceFileRenderer.reload(theme, this._codeViewIsCurrent(), readText);
+async reloadCodeView(readText) {
+  const metadata = await this.sourceFileRenderer.reload(this._codeViewIsCurrent(), readText);
   this._settleCodeView(); // highlight.js still missing: recolor when it comes (INV-81 (3))
   return metadata;
 }
 
-async renderCodeView(file, fileHandle) {
-  this.clearDocument(); // no model, no Undo record (5.14.11)
-  this._currentViewState = "code";
-  applyTheme(CONFIG.codeView.defaultTheme);
-  this.state.setTheme(CONFIG.codeView.defaultTheme);
-  const metadata = await this.sourceFileRenderer.render(
-    file, fileHandle, CONFIG.codeView.defaultTheme, this._codeViewIsCurrent(),
-  ); // null when another document was opened meanwhile
-  this._settleCodeView();
-  return metadata;
+// 11-i: _dispatchView moves the state to the next one, runs the actions of the
+// table in order and returns what the last drawing action returned
+async renderCodeView(file, fileHandle, text) {
+  // clearDocument, applyCodeTheme, renderCodeFile, settleCodeView;
+  // null when another document was opened meanwhile
+  return await this._dispatchView("codeViewRequested", { file, fileHandle, text });
 }
 
 async loadMarkdown(text, theme, { isReload = false } = {}) {
-  this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null); // INV-110
-  this._currentViewState = "markdown";
-  this.state.setMarkdownText(text);
-  this.state.setTheme(theme);
-  applyTheme(theme);
-  await this.renderAll();
+  // setReloadMark (INV-110), keepTextAndTheme, renderAll
+  await this._dispatchView("markdownLoadRequested", { text, theme, isReload });
 }
 ```
 
@@ -7528,7 +7564,7 @@ _resetToInitial() {
   this.scrollEngine.destroy();
   this.orchestrator.clear();
   this.topEditor.setText(""); // nothing then waits to be rendered (11-l)
-  applySystemTheme();
+  this.orchestrator.requestTheme(systemTheme()); // 11-m
   this._showAffordance();
   this.setViewMode("unrendered"); // also closes and disables Index and Search
   this._refreshDirtyMark();
@@ -7566,11 +7602,11 @@ function showToast(msg, durationMs) {
 
 **isInActionToast(node) (2026-11-01。INV-108 (4)、`@purity semi-pure-mutable`):** `node` が `.toast-action` の中 (それ自身を含む) にあれば真を返す。text node は親の要素で見る。`null` は偽。UIController の `isPaletteNode` が使い、トーストの中の押下を、開いたブロックとブロックの範囲の外の押下にしない。
 
-**applyTheme(theme) / systemTheme() / applySystemTheme():**
+**applyTheme(theme) / systemTheme():**
 
 ```javascript
 function applyTheme(theme) {
-  // body.dark only; the caller keeps ApplicationState (state.setTheme)
+  // body.dark only; requestTheme keeps ApplicationState (11-m)
   if (theme === "dark") document.body.classList.add("dark");
   else document.body.classList.remove("dark");
 }
@@ -7579,12 +7615,9 @@ function systemTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function applySystemTheme() {
-  applyTheme(systemTheme());
-}
 ```
 
-3 つとも `ApplicationState` に触れない。テーマを覚えるのは呼ぶ側 (`RendererOrchestrator.reRender` などの `state.setTheme`)。
+2 つとも `ApplicationState` に触れない。テーマを覚えるのは `RendererOrchestrator.requestTheme` (11-m) だけである。`applyTheme` を呼ぶのも `requestTheme` だけである。
 
 **formatDateTime(ms):**
 
@@ -8041,7 +8074,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **LSP**      | MermaidRendererとPlantUMLRendererは共にDiagramRendererを継承し、互換性のある `render()` インターフェースを持つ。                                                                                                                                                                                                    |
 | **ISP**      | 不要なインターフェースへの依存を強制するクラスはない。SourceFileRendererはダイアグラムレンダリングインターフェースに依存しない。                                                                                                                                                                                    |
 | **DIP**      | UIControllerはRendererOrchestrator抽象に依存し、具象レンダラーには直接依存しない。CONFIGはコンストラクタ経由でクラスに注入される。                                                                                                                                                                                  |
-| **SLAP**     | 各メソッドは単一の抽象レベルで動作する。`render()` は `_buildCodeBody()` と `_applyCodeTheme()` に委譲し CodeViewMeta を返す。`setViewMode()` はモードごとのUI設定に委譲する。                                                                                                                                      |
+| **SLAP**     | 各メソッドは単一の抽象レベルで動作する。`render()` は `_buildCodeBody()` に委譲し CodeViewMeta を返す。`setViewMode()` はモードごとのUI設定に委譲する。                                                                                                                                      |
 | **LOD**      | UIControllerはRendererOrchestratorのパブリックメソッド (`reRender()`、`loadMarkdown()`、`reloadCodeView()`、`renderCodeView()`、`clear()`、`getBody()`、`keepReadingPosition()` など) のみを呼び出す。内部のSourceFileRendererへの直接アクセスは禁止。委譲深度は1レベル。 **(その場編集。2026-10-10 追記)** BlockEditController は編集欄の要素を外へ渡さず、`getSelectionRange()` / `applyTextEdit()` で値だけを受け渡す |
 | **CQS**      | `isPreRenderState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。`render()` / `reload()` はコマンド + CodeViewMeta 返却（CQS の実用的例外: レンダリング副作用とメタデータ返却を分離すると呼び出し側が複雑化するため）。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
 | **POLA**     | `L` = ライト、`D` = ダーク — 両ビューで一貫。`C` = 常にクリア。`N` = 常に新規タブ。Ctrl+C = ブラウザネイティブコピー（修飾キーガードにより bare key ショートカットと衝突しない）。`setViewMode()` で全ビュー切替を統一API化。リロードはファイルが読み込まれている場合のみ発火。 **(その場編集。2026-10-10 追記)** パレットのボタンは「押して離した」ときだけ動き、ずらすと移動になる。Esc は常に「閉じる」(ブロック編集欄・セルは反映して閉じる。D1)。閲覧中 (編集モードでない) のプレビューの操作は従来どおり |
@@ -8220,6 +8253,15 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
   - `arrive(name, data)`: データの後ろの 1 行のスクリプトが呼ぶ (`performance.mark("grsmd-arrived-<名前>")`)。`data` は直前の要素 (`document.currentScript.previousElementSibling`) で、`type="text/plain"` で名に合う id の `<script>` のときだけ `data` (名 → 要素) に持つ。
   - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。
   - `shared.dompurify`: 中核の DOMPurify。mermaid のビルドでは `dompurify` をこれに向ける (同梱は 1 つ。今までの重複の除き方と同じ)。
+- **GRSMD のコンソールの行 (CON-03。2026-12-22。台帳の RVF-51):** `src/js` の `console.error` の行は、次のとおりに作る。図とコードブロックの場所は、`utils.ts` の `placeIn` が、ブロックの中で何番目か (1 から数える) と、ブロックの ID (`data-block-id`) で書く。プレビューに無い物は、どちらも 0 とする。編集欄はブロックの中身をページから外すので、ページ全体では数えない。試験: AT-ELN-11〜16。
+  - (1) 処理が失敗したとき、クラスは、失敗した段の名を行に書くこと。
+  - (2) 図の描画かコピーが失敗したとき、`MermaidRenderer`・`PlantUMLRenderer`・`DiagramCopyController` は、図の場所を行に書くこと。
+  - (3) ブロックか表のセルの解析が失敗したとき、`MarkdownRenderer` は、ブロックの ID を行に書くこと。
+  - (4) 色付けが失敗したとき、`MarkdownRenderer` は、コードブロックの場所を行に書くこと。
+  - (5) 描画の列の仕事が失敗したとき、`RendererOrchestrator` は、仕事を頼んだ時の描画の世代 (`_generation`。行では render generation) を行に書くこと。
+  - (6) 変更の描画が失敗したとき、`RendererOrchestrator` は、変更を頼んだ時の、変更の基準のブロックの ID を行に書くこと (無ければ 0)。
+  - (7) 保存が失敗したとき、`DocumentLifecycle` は文書の ID (`documentId`) を、`CodeEditController` はコードの文書の番号 (`_generation`。行では code document) を行に書くこと。
+  - (8) コードビューが highlight.js を待つ間に失敗したとき、`SourceFileRenderer` は、ライブラリの名を行に書くこと。
 - **ライブラリのコンソールの行 (CON-03。2026-12-20):** ライブラリは、文書の文字を自分でコンソールに書くことがある。次の 2 つで止める。
   - 呼び方: `MarkdownRenderer` は、`highlightElement` が何もしない 3 つのコードブロックに、`highlightElement` を呼ばない: highlight.js の知らない言語、`data-highlighted` を持つ物 (HTML で書ける。前の物と合わせて、要素を丸ごとコンソールに書く)、`nohighlight` か `no-highlight` のクラスを持つ物。3 つとも、中の要素 (太字やリンク) を残す。色付けするコードブロックが要素を含むとき (HTML で書ける) は、文字だけにしてから渡す (`highlightElement` も文字だけを色付けする)。KaTeX には `lazyMath.ts` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は前と同じである (コードブロックは AT-ELN-10、数式は AT-ELN-07)。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
   - ビルド: `vite.config.js` は、遅れて読む 4 つのライブラリのスクリプトを、何も書かない `console` の中で動かす (`tools/fastStartup.mjs` の `withSilentConsole`)。mermaid が自分の中に持つ KaTeX・構文解析器・配置のライブラリは、行を止める設定を GRSMD に渡さないため。ライブラリの例外は今までどおり GRSMD に届き、GRSMD は名前だけを書く。開発サーバー (`npm run dev`) はビルドを通らないので、mermaid の中の行だけが残る。
@@ -8237,9 +8279,9 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 
 | 使う所 | 待ち方 |
 |---|---|
-| 全体の描画 (文書を開く・ペースト・テーマの切り替え・Reload・N) | 描いた後、足りなかったライブラリを調べ (`takeMissingLibraries`)、それぞれに `needed` を送る (11-g)。データが届いていれば (arrived)、その場で動かし、同じタスクの中で描き直す。届いていなければ (notArrived)、届く前の表示のまま描画を終え、ready になったときに描画の列 (render queue) で描き直す |
+| 全体の描画 (文書を開く・ペースト・テーマの切り替え・Reload・N) | 描いた後、足りなかったライブラリを調べ (`takeMissingLibraries`)、それぞれに `libraryRequested` を送る (11-g)。データが届いていれば (arrived)、その場で動かし、同じタスクの中で描き直す。届いていなければ (notArrived)、届く前の表示のまま描画を終え、ready になったときに描画の列 (render queue) で描き直す |
 | 部分の描画 (ブロックの確定・挿入・Undo・置換) | 全体の描画と同じ。描き直しで外れたブロックには、図を描かない |
-| 数式 | 数式のあるブロックだけを描き直す (`replaceBlocks`。ほかのブロックは要素ごと残る)。開いている編集欄のブロックは、閉じるまで古いまま (Q-d1)。その場で書いた表 (INV-51) も描き直す。描画の列の描き直し (KaTeX が手が空いた時に動いた) のブロックの PlantUML は、4 つのライブラリが決まる前なので、送らずに「Loading diagram...」の枠にし、4 つが決まるのを待つ (11-g の `holdPlantUml`。後の扱いは「確認」。確定などで「[Render]」を待っていた図は「[Render]」のまま)。描き直しが answering の間 (4 つが決まった後で、待ちの枠の段 `runWaitingPlantUml` より先) に動いても、図は待ちの枠になり、その段の 1 回の確認に入る (11-g の answering の `holdPlantUml`)。部分の描画の段の中の描き直し (その段の `needed` で KaTeX が動いた) の図は、その段と同じく [Render] (INV-23)。全体の描画の段の中の描き直しは、続くその全体の描画の PlantUML の段が扱う。前の送り直し (`"repeat"`) は無くした (オーナーの裁定 AQ7) |
+| 数式 | 数式のあるブロックだけを描き直す (`replaceBlocks`。ほかのブロックは要素ごと残る)。開いている編集欄のブロックは、閉じるまで古いまま (Q-d1)。その場で書いた表 (INV-51) も描き直す。描画の列の描き直し (KaTeX が手が空いた時に動いた) のブロックの PlantUML は、4 つのライブラリが決まる前なので、送らずに「Loading diagram...」の枠にし、4 つが決まるのを待つ (11-g の `holdPlantUml`。後の扱いは「確認」。確定などで「[Render]」を待っていた図は「[Render]」のまま)。描き直しが answering の間 (4 つが決まった後で、待ちの枠の段 `runWaitingPlantUml` より先) に動いても、図は待ちの枠になり、その段の 1 回の確認に入る (11-g の answering の `holdPlantUml`)。部分の描画の段の中の描き直し (その段の `libraryRequested` で KaTeX が動いた) の図は、その段と同じく [Render] (INV-23)。全体の描画の段の中の描き直しは、続くその全体の描画の PlantUML の段が扱う。前の送り直し (`"repeat"`) は無くした (オーナーの裁定 AQ7) |
 | HTML のキャッシュ (5.14.3) | KaTeX が動いた時に 1 回だけ、待ちの数式を含む HTML を無効にする: `_htmlCache` の項目、ブロックの今の HTML (`_htmlById`)、その場で書いたブロック (`_writtenKeys`)。選び方は文字の一致ではなく、作った時に覚えた集合 (`lazyMath.pendingCount` が増えた HTML と、その場で書いたブロックの ID)。文書が自分で `class="math-pending"` を書いても選ばれない。集合は、全体の描画とキャッシュの刈り込みで小さくなる |
 | コードの色 | プレビューの色の無いコードに、色を付ける (`highlightPending`) |
 | 図 (Mermaid) | 「Loading diagram...」の枠に、取っておいた原文を戻して、見えている図を描く (`renderLoading`)。ほかの図は近づいた時に描く (INV-132)。文書が自分で書いた `.mermaid-loading` は描かない |
@@ -9055,7 +9097,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | --- | --- | --- | --- | --- |
 | 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
 | ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
-| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-l の 11。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-l (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-m の 12。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-m (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
 - 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。

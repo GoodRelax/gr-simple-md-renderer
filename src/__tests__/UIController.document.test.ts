@@ -5,7 +5,6 @@ vi.mock("../js/utils.ts", async () => {
   return {
     ...actual,
     applyTheme: vi.fn(),
-    applySystemTheme: vi.fn(),
     showToast: vi.fn(),
     waitForDOMStability: vi.fn().mockResolvedValue(true),
   };
@@ -18,7 +17,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
-import { showToast, waitForDOMStability, applySystemTheme } from "../js/utils.ts";
+import { applyTheme, showToast, waitForDOMStability } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
@@ -367,12 +366,12 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await dropMd(DOC);
     const ta = editBlock("Hello", "Unsaved.");
     ta.blur(); // the editor keeps the keys while it has the focus (INV-14)
-    vi.mocked(applySystemTheme).mockClear();
+    vi.mocked(applyTheme).mockClear();
     confirmSpy.mockReturnValueOnce(false);
     keydown(document.body, "c");
     expect(app.blockEditor()).toBe(ta);
     expect(app.orchestrator.isPreRenderState()).toBe(false);
-    expect(applySystemTheme).not.toHaveBeenCalled();
+    expect(applyTheme).not.toHaveBeenCalled();
 
     const commit = vi.spyOn(app.orchestrator, "commitBlock");
     const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
@@ -387,7 +386,24 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(reset).toHaveBeenCalled();
     expect(app.ui._isDocumentDirty()).toBe(false);
     expect(document.title).toBe(BASE_TITLE);
-    expect(applySystemTheme).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(applyTheme).mock.calls).toEqual([["light"]]);
+  });
+
+  it("AT-UI-120 INV-08 (1), 11-m: d pressed while a .md file is read, then a drop that is refused: the first file still opens dark; the next drop opens in the system theme", async () => {
+    app = await setupApp();
+    let release = () => {};
+    const slow = mdFile("# Slow\n", "slow.md");
+    slow.arrayBuffer = () => new Promise((resolve) => (release = () => resolve(new TextEncoder().encode("# Slow\n").buffer)));
+    document.dispatchEvent(dropEvent(slow, fakeFileHandle({ name: "slow.md", content: ["# Slow\n"] })));
+    keydown(document.body, "d");
+    await dropMd("MZ", { name: "tool.exe" });
+    expect(window.alert).toHaveBeenCalledTimes(1);
+    release();
+    await settle();
+    expect(app.orchestrator.getBody()).toBe("# Slow\n");
+    expect(app.state.currentThemeState).toBe("dark");
+    await dropMd("# Next\n");
+    expect(app.state.currentThemeState).toBe("light");
   });
 
   it.each(["clear", "drop", "reload"])("AT-UI-15 no confirm when not unsaved: %s", async (what) => {
@@ -485,7 +501,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     await rendering;
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
-    expect(app.state.currentTheme).toBe("dark");
+    expect(app.state.currentThemeState).toBe("dark");
   });
 
   it("AT-UI-17 unrendered #editor changes: a block tap renders from #editor and toasts instead of opening", async () => {

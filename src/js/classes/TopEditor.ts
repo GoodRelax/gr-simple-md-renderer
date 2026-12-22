@@ -211,7 +211,7 @@ export default class TopEditor {
    */
   renderFirst() {
     if (!this.confirmIntoDocument()) return;
-    this.renderIntoDocument(this.state.currentTheme);
+    this.renderIntoDocument(this.state.currentThemeState);
     this.host.toast(CONFIG.messages.edit.editorRenderedFirst);
   }
 

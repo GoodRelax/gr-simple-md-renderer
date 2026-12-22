@@ -422,7 +422,7 @@ export default class TableCellEditor {
         (this._session as { blockId: number }).blockId,
         /** @purity non-pure */
         () => {
-          element.innerHTML = this.renderer.inlineHtml(text, links);
+          element.innerHTML = this.renderer.inlineHtml(text, links, this._session?.blockId);
           this.renderer.applyImageGate(element);
           this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
         },
@@ -739,7 +739,7 @@ export default class TableCellEditor {
   ): { nodes: Node[]; links: Map<Element, number>; linkInfo: Array<InlineLink | null> } | null {
     if (FOOTNOTE_REFERENCE.test(raw) || raw.includes(HTML_COMMENT)) return null;
     const links = this.orchestrator.getModel()?.links;
-    if (this._normalized(this.renderer.inlineHtml(raw, links)) !== element.innerHTML) return null;
+    if (this._normalized(this.renderer.inlineHtml(raw, links, this._session?.blockId)) !== element.innerHTML) return null;
     const linkInfo = InlineRuns.linksOf(this.orchestrator.textLexers().lexInline(raw.replace(/\\\|/g, "|")));
     const nodes = [...element.childNodes].map((n) => n.cloneNode(true));
     const holder = document.createElement("div");
@@ -749,7 +749,7 @@ export default class TableCellEditor {
     const map = new Map(anchors.map((a, i) => [a, i]));
     const tree = snapshotNodes(holder, { links: map, marks: this._marks, fillers: this._fillers });
     const runs = InlineRuns.fromNodes(tree, linkInfo, this._colors());
-    const html = this.renderer.inlineHtml(InlineRuns.serialize(runs, this._serializeOptions()), links);
+    const html = this.renderer.inlineHtml(InlineRuns.serialize(runs, this._serializeOptions()), links, this._session?.blockId);
     if (this._normalized(html) !== element.innerHTML && !(TableCellEditor._plainFormats(holder) && this._sameFormats(tree, runs, html, linkInfo))) {
       return null;
     }
@@ -1288,7 +1288,7 @@ export default class TableCellEditor {
       (this._session as { blockId: number }).blockId,
       /** @purity non-pure */
       () => {
-        cell.element.innerHTML = this.renderer.inlineHtml(markdown, defs);
+        cell.element.innerHTML = this.renderer.inlineHtml(markdown, defs, this._session?.blockId);
         this.renderer.applyImageGate(cell.element);
       },
     );

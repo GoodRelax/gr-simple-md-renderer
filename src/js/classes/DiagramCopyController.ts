@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import { placeIn } from "../utils.ts";
 
 const DIAGRAM_SELECTOR = ".mermaid, .plantuml-wrapper";
 const D = CONFIG.messages.diagram;
@@ -221,7 +222,8 @@ export default class DiagramCopyController {
       await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": blob })]);
       this.showFeedback(btn, D.copied, D.copySvg);
     } catch (err) {
-      console.error("SVG copy failed:", errorNameForLog(err));
+      const place = placeIn(this.preview, DIAGRAM_SELECTOR, container);
+      console.error(`SVG copy of diagram ${place} failed:`, errorNameForLog(err));
       this.showFeedback(btn, D.copyFailed, D.copySvg, CONFIG.ui.copyFeedbackDuration * 4);
     }
   }
@@ -262,7 +264,8 @@ export default class DiagramCopyController {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob as Blob })]);
       this.showFeedback(btn, D.copied, D.copyPng);
     } catch (err) {
-      console.error("PNG copy failed:", errorNameForLog(err));
+      const place = placeIn(this.preview, DIAGRAM_SELECTOR, container);
+      console.error(`PNG copy of diagram ${place} failed:`, errorNameForLog(err));
       this.showFeedback(btn, D.copyFailed, D.copyPng, CONFIG.ui.copyFeedbackDuration * 4);
     }
   }

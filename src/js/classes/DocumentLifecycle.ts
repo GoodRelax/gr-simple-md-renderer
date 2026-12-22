@@ -298,7 +298,8 @@ export default class DocumentLifecycle {
     try {
       outcome = await (isSaveAs ? this.saveDocumentAs : this.saveDocument).execute(request);
     } catch (error) {
-      console.error("Save error:", errorNameForLog(error));
+      const documentId = request.session?.documentId;
+      console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
       outcome = this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed);
     }
     const result = this.finishSave(outcome);

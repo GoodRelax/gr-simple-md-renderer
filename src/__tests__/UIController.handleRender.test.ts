@@ -18,7 +18,7 @@ describe("UIController.handleRender", () => {
     loadMarkdown: Mock;
     clear: Mock;
   };
-  let mockState: { currentTheme: string; markdownText: string; setTheme: Mock; setMarkdownText: Mock };
+  let mockState: { currentThemeState: string; markdownText: string; setTheme: Mock; setMarkdownText: Mock };
   let mockElements: UIElements;
   let mockScrollEngine: { startScroll: Mock; stopScroll: Mock; destroy: Mock };
 
@@ -30,7 +30,6 @@ describe("UIController.handleRender", () => {
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
@@ -67,7 +66,7 @@ describe("UIController.handleRender", () => {
     };
 
     mockState = {
-      currentTheme: "light",
+      currentThemeState: "light",
       markdownText: "",
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),
@@ -110,15 +109,14 @@ describe("UIController.handleRender", () => {
   }
 
   it("applies CSS-only theme toggle when code view is active (no DOM rebuild)", async () => {
-    const { applyTheme } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
-    vi.mocked(applyTheme).mockClear();
+    const { orchestrator } = ctrl;
+    vi.mocked(orchestrator.requestTheme).mockClear();
 
     await ctrl.handleRender("dark");
 
-    expect(applyTheme).toHaveBeenCalledWith("dark");
-    expect(mockState.setTheme).toHaveBeenCalledWith("dark");
+    expect(orchestrator.requestTheme).toHaveBeenCalledWith("dark");
     expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
     expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
   });

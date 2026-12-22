@@ -79,6 +79,19 @@ export function isInActionToast(node: Node | null): boolean {
   return Boolean(el?.closest?.(".toast-action"));
 }
 
+/**
+ * Spec: CON-03, 5.17.2.
+ * Summary: The function shall name the place of an element for a console line: its number among those of its block that match selector, and the id of the block, both 0 for an element out of the preview.
+ * Why: An open editor takes the content of its block out of the page, so a number counted over the whole page would change.
+ * @purity semi-pure-mutable
+ */
+export function placeIn(preview: Element, selector: string, element: Element | null | undefined): string {
+  let block = element as HTMLElement | null | undefined;
+  while (block && block.parentElement !== preview) block = block.parentElement;
+  const number = block ? [...block.querySelectorAll(selector)].indexOf(element as Element) + 1 : 0;
+  return `${number} in block ${Number(block?.dataset.blockId ?? 0)}`;
+}
+
 /** @purity non-pure */
 export function applyTheme(theme: 'light' | 'dark') {
   if (theme === "dark") {
@@ -93,13 +106,6 @@ export function systemTheme(): 'light' | 'dark' {
   return window.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"
     : "light";
-}
-
-/**
- * @purity non-pure
- */
-export function applySystemTheme() {
-  applyTheme(systemTheme());
 }
 
 /**

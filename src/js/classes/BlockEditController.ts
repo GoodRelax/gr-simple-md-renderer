@@ -116,6 +116,7 @@ type BlockEditSpelling = {
 type BlockEditHost = {
   showPalette: () => void;
   hidePalette: () => void;
+  isPaletteShown: () => boolean;
   isPaletteNode: (node: EventTarget | null) => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
@@ -699,18 +700,36 @@ export default class BlockEditController {
   /**
    * Spec: 11-c, 11-l, INV-45.
    * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same; else a later commit would write over that text without a word.
+   * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
+   * Why: A table session with no open cell ends, because it holds the table back from every later render.
    * @purity non-pure
    */
   _cross(next: Transition, target: BlockEditTarget | null, event: string) {
     try {
       this._run(next, target, event);
     } catch (error) {
-      if (event === "topEditorChanged") {
-        this._settle(next.to);
-        this._cells.endSession();
+      const isTextKept = event === "topEditorChanged";
+      try {
+        this._settle(isTextKept ? next.to : this._shownState());
+        if (isTextKept || !this.isEditing()) this._cells.endSession();
+      } catch {
+        // Why: The caller gets the first error, not one of its repair.
       }
       throw error;
     }
+  }
+
+  /**
+   * Spec: 11-c.
+   * Summary: The method shall return the state that fits what is on screen: the open editor or cell, else the palette, with the text of #editor as it was.
+   * @purity semi-pure-mutable
+   */
+  _shownState(): string {
+    if (this._editor) return EDITING;
+    if (this._cells.isOpen()) return CELL;
+    const isUnrendered = [BROWSING_UNRENDERED, IDLE_UNRENDERED].includes(this._currentBlockEditState);
+    if (this.host.isPaletteShown()) return isUnrendered ? IDLE_UNRENDERED : IDLE;
+    return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
   }
 
   /**

@@ -506,7 +506,7 @@
       "states": ["notArrived", "arrived", "ready", "failed"],
       "xTriggers": [
         {"trigger": "dataArrived", "note": {"ja": "データの後ろの知らせ `arrive(name, data)`。受け口の `onArrive` から"}},
-        {"trigger": "needed", "note": {"ja": "描画がそれを要った: 全体・部分の描画の `takeMissingLibraries`、コードビューの highlight.js の待ち"}},
+        {"trigger": "libraryRequested", "note": {"ja": "描画がそれを求めた: 全体・部分の描画の `takeMissingLibraries`、コードビューの highlight.js の待ち"}},
         {"trigger": "idleTurnGranted", "note": {"ja": "ページの手が空き、このライブラリの順番が来た"}},
         {"trigger": "libraryRan", "note": {"ja": "`runLibrary` の結果: ライブラリが `provide` で自分を渡した"}},
         {"trigger": "libraryRunFailed", "note": {"ja": "`runLibrary` の結果: データの塊が無い・CSP が止めた・例外"}},
@@ -518,9 +518,9 @@
         {"source": "initial", "target": "notArrived", "trigger": "loaderCreated", "guard": "else"},
         {"source": "notArrived", "target": "arrived", "trigger": "dataArrived", "guard": "isShownWithout", "effect": ["runLibrary"], "xNote": {"ja": "待っている描画があるので、すぐ動かす"}},
         {"source": "notArrived", "target": "arrived", "trigger": "dataArrived", "guard": "else", "effect": ["requestIdleTurn"]},
-        {"source": "arrived", "target": "arrived", "trigger": "needed", "effect": ["runLibrary"]},
-        {"source": "ready", "target": "ready", "trigger": "needed", "effect": ["handToRenderers", "redrawShownWithout"], "xNote": {"ja": "開発サーバーの最初の描画など、まだ渡していないレンダラーに渡す"}},
-        {"source": "failed", "target": "failed", "trigger": "needed", "effect": ["showFailure"], "xNote": {"ja": "待たずに、すぐ失敗を出す"}},
+        {"source": "arrived", "target": "arrived", "trigger": "libraryRequested", "effect": ["runLibrary"]},
+        {"source": "ready", "target": "ready", "trigger": "libraryRequested", "effect": ["handToRenderers", "redrawShownWithout"], "xNote": {"ja": "開発サーバーの最初の描画など、まだ渡していないレンダラーに渡す"}},
+        {"source": "failed", "target": "failed", "trigger": "libraryRequested", "effect": ["showFailure"], "xNote": {"ja": "待たずに、すぐ失敗を出す"}},
         {"source": "arrived", "target": "arrived", "trigger": "idleTurnGranted", "effect": ["runLibrary"]},
         {"source": "arrived", "target": "ready", "trigger": "libraryRan", "effect": ["handToRenderers", "redrawShownWithout", "settleWaiters", "requestIdleTurn", "checkSettled"]},
         {"source": "arrived", "target": "failed", "trigger": "libraryRunFailed", "effect": ["logRunError", "showFailure", "settleWaiters", "requestIdleTurn", "checkSettled"]},
@@ -530,7 +530,7 @@
         {"source": "arrived", "trigger": "dataArrived", "handling": "ignore", "xNote": {"ja": "2 度目の知らせ。起きない"}},
         {"source": "ready", "trigger": "dataArrived", "handling": "ignore", "xNote": {"ja": "開発サーバーには知らせが無い"}},
         {"source": "failed", "trigger": "dataArrived", "handling": "ignore"},
-        {"source": "notArrived", "trigger": "needed", "handling": "ignore", "xNote": {"ja": "届く前の表示のまま。ready に入るときに描き直す"}},
+        {"source": "notArrived", "trigger": "libraryRequested", "handling": "ignore", "xNote": {"ja": "届く前の表示のまま。ready に入るときに描き直す"}},
         {"source": "notArrived", "trigger": "idleTurnGranted", "handling": "ignore"},
         {"source": "ready", "trigger": "idleTurnGranted", "handling": "ignore"},
         {"source": "failed", "trigger": "idleTurnGranted", "handling": "ignore"},
@@ -760,6 +760,22 @@
         {"source": "typed", "trigger": "textNeeded", "handling": "ignore"},
         {"source": "typedAndRendered", "trigger": "textNeeded", "handling": "ignore"},
         {"source": "undoneByBrowser", "trigger": "textNeeded", "handling": "ignore"}
+      ]
+    },
+    {
+      "name": "themeStateMachine",
+      "xSection": "11-m",
+      "states": ["light", "dark"],
+      "xTriggers": [
+        {"trigger": "lightThemeRequested", "note": {"ja": "明るい配色にする: `l` / [Light]、OS が明るい配色の時の起動・Clear・`.md` のドロップ・ペースト、状態が `light` の時の Reload と `#editor` の取り込み"}},
+        {"trigger": "darkThemeRequested", "note": {"ja": "暗い配色にする: `d` / [Dark]、OS が暗い配色の時の起動・Clear・`.md` のドロップ・ペースト、状態が `dark` の時の Reload と `#editor` の取り込み、コードビューを開く (`CONFIG.codeView.defaultTheme`。FS-06)"}}
+      ],
+      "transitions": [
+        {"source": "initial", "target": "light", "trigger": "appStarted"},
+        {"source": "light", "target": "light", "trigger": "lightThemeRequested", "effect": ["showTheme"]},
+        {"source": "dark", "target": "light", "trigger": "lightThemeRequested", "effect": ["showTheme"]},
+        {"source": "light", "target": "dark", "trigger": "darkThemeRequested", "effect": ["showTheme"]},
+        {"source": "dark", "target": "dark", "trigger": "darkThemeRequested", "effect": ["showTheme"]}
       ]
     }
   ]

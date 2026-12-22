@@ -1,6 +1,6 @@
 import DiagramRenderer from "./DiagramRenderer.ts";
 import { CONFIG } from "../config.ts";
-import { replaceCodeBlock, queryAllIn } from "../utils.ts";
+import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
 import type { KeptPlace } from "./ScrollMemento.ts";
@@ -263,7 +263,8 @@ export default class MermaidRenderer extends DiagramRenderer {
       try {
         this.initializeMermaid(theme);
       } catch (error) {
-        console.error("Mermaid rendering error:", errorNameForLog(error));
+        const place = placeIn(this.preview, ".mermaid", boxes[0]);
+        console.error(`Mermaid setup before diagram ${place} failed:`, errorNameForLog(error));
       }
       for (const box of boxes) {
         if (!this._loading.has(box)) continue; // Why: A print can have drawn it while an earlier one waited.
@@ -365,7 +366,8 @@ export default class MermaidRenderer extends DiagramRenderer {
         nodes: containers,
       });
     } catch (error) {
-      console.error("Mermaid execution error:", errorNameForLog(error));
+      const place = placeIn(this.preview, ".mermaid", containers[0]);
+      console.error(`Mermaid drawing of diagram ${place} failed:`, errorNameForLog(error));
     }
   }
 
