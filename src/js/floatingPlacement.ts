@@ -1,3 +1,5 @@
+import { clamp } from "./clamp.ts";
+
 // Spec: INV-74 (2).
 // Why: Owner ruling D10 and coordinator ruling U4 decided this place.
 
@@ -18,7 +20,7 @@ export function placementNearLine(
 ): { left: number; top: number } {
   let top = line.bottom + gap;
   if (top + size.height > view.height - margin) top = line.top - gap - size.height;
-  top = Math.min(Math.max(top, margin), Math.max(view.height - size.height - margin, margin));
-  const left = Math.min(Math.max(line.x - size.width / 2, margin), Math.max(view.width - size.width - margin, margin));
+  top = clamp(top, margin, view.height - size.height - margin);
+  const left = clamp(line.x - size.width / 2, margin, view.width - size.width - margin);
   return { left, top };
 }

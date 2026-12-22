@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { nextFrame, cancelFrame, isPastActivation } from "../utils.ts";
+import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 
@@ -324,11 +325,6 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
     cell(MINIMIZED, ["clampIntoViewport"]),
   ),
 });
-
-/** @purity pure */
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max));
-}
 
 /**
  * Spec: INV-35.

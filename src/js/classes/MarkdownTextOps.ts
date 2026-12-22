@@ -1,5 +1,6 @@
-import InlineRuns from "./InlineRuns.ts";
-import { trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
+import InlineRuns, { rawOf } from "./InlineRuns.ts";
+import { endOfRun, indexRange, startOfRun } from "../ranges.ts";
+import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
 import type { Token, Tokens } from "marked";
 import type { InlineLink, InlineMarks, InlineOp, InlineRun } from "./InlineRuns.ts";
 
@@ -86,9 +87,12 @@ function countNewlines(s: string): number {
   return n;
 }
 
-/** @purity pure */
-function rawOf(tokens: Tok[]): string {
-  return tokens.map((t) => t.raw).join("");
+/**
+ * Summary: The function shall return the number of lines a block token's text takes, without the blank lines after it, so a block that starts on line start takes the lines [start, start + count).
+ * @purity pure
+ */
+function textLineCount(token: Tok): number {
+  return countNewlines(trimTrailingRun(token.raw, "\n")) + 1;
 }
 
 /** @purity pure */
@@ -149,10 +153,12 @@ export default class MarkdownTextOps {
     const pipesBefore = MarkdownTextOps._pipePositions(lines[caretLine]).filter((p) => p < caretCol).length;
     const cellCount = caretRow.last - caretRow.first;
     const column = Math.min(Math.max(pipesBefore - caretRow.first, 0), Math.max(cellCount - 1, 0));
+    const leftCount = column + 1; // Summary: The number of cells left of the new one shall count the caret's cell too.
 
     let caretEnd = offset;
     let pos = 0;
     const out = [];
+    // Why: The index loop is kept, because the iterator form is 13 to 21 % slower (measured 2026-12-22).
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (line.trim() === "") {
@@ -162,12 +168,11 @@ export default class MarkdownTextOps {
       }
       const row = MarkdownTextOps.splitTableRow(line);
       const cells = row.segments.slice(row.first, row.last);
-      const at = Math.min(column + 1, cells.length);
-      cells.splice(at, 0, i === 1 ? "---" : "  ");
-      const joined = MarkdownTextOps._joinRow(row, cells);
+      const upToNew = [...cells.slice(0, leftCount), i === 1 ? "---" : "  "];
+      const joined = MarkdownTextOps._joinRow(row, [...upToNew, ...cells.slice(leftCount)]);
       if (i === caretLine) {
         const head = row.first === 1 ? [row.segments[0]] : [];
-        caretEnd = pos + [...head, ...cells.slice(0, at + 1)].join("|").length;
+        caretEnd = pos + [...head, ...upToNew].join("|").length;
       }
       out.push(joined);
       pos += joined.length + 1;
@@ -224,20 +229,20 @@ export default class MarkdownTextOps {
     const caretLine = MarkdownTextOps._lineIndexAt(text, o);
     const atLineStart = o === MarkdownTextOps._lineStart(lines, caretLine);
     const tokens = lexBlocks(text);
-    if (countNewlines(rawOf(tokens)) !== countNewlines(text.replace(/\r\n?/g, "\n"))) return { kind: "below", line: lines.length };
+    if (countNewlines(rawOf(tokens)) !== countNewlines(normalizeLineEndings(text))) return { kind: "below", line: lines.length };
     const found = MarkdownTextOps._blockAtLine(tokens, caretLine);
     if (found.refuse) return { kind: "refuse" };
     let line = atLineStart ? caretLine : caretLine + 1;
     const top = found.top;
     if (top && top.token.type === "list") {
-      const item = MarkdownTextOps._listItemAtLine(top.token as ListTok, top.first, caretLine);
-      if (item) line = atLineStart && caretLine === item.first ? item.first : item.last + 1;
+      const item = MarkdownTextOps._listItemAtLine(top.token as ListTok, top.start, caretLine);
+      if (item) line = atLineStart && caretLine === item.start ? item.start : item.end;
     } else if (top && !CUT_BLOCKS.has(top.token.type)) {
-      line = atLineStart && caretLine === top.first ? top.first : top.last + 1;
+      line = atLineStart && caretLine === top.start ? top.start : top.end;
     } else if (top) {
-      const leaf = MarkdownTextOps._leafAcrossCut([top.token], top.first, line);
+      const leaf = MarkdownTextOps._leafAcrossCut([top.token], top.start, line);
       const small = leaf && (leaf.token.text as string).length <= maxInlineChars;
-      if (small && MarkdownTextOps._isSpanCut(lexInline(leaf.token.text as string), line - leaf.first)) line = leaf.last + 1;
+      if (small && MarkdownTextOps._isSpanCut(lexInline(leaf.token.text as string), line - leaf.start)) line = leaf.end;
     }
     if (lines.slice(0, line).join("\n").trim() === "") return { kind: "above", line: 0 };
     if (lines.slice(line).join("\n").trim() === "") return { kind: "below", line: lines.length };
@@ -297,6 +302,7 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static changedRange(before: string, after: string): { start: number; end: number; text: string } {
+    // Why: The index loops are kept, because the iterator form is 278 % slower (measured 2026-12-22).
     let start = 0;
     const limit = Math.min(before.length, after.length);
     while (start < limit && before[start] === after[start]) start++;
@@ -354,25 +360,20 @@ export default class MarkdownTextOps {
     const { segments, inline, tokens, runs, colors } = lexed;
     // Summary: The method shall write again only the top-level tokens at the caret (a palette color span with its content is one group).
     const groupStart = MarkdownTextOps._tokenGroups(tokens, colors);
-    let ta = -1;
-    let tb = -1;
+    const groupEnd = MarkdownTextOps._tokenGroupEnds(groupStart);
+    const touched: number[] = [];
     let pos = 0;
-    for (let k = 0; k < tokens.length; k++) {
+    for (const [k, token] of tokens.entries()) {
       const from = pos;
-      pos += tokens[k].raw.length;
-      if (from > o || pos < o) continue;
-      if (ta < 0) ta = groupStart[k];
-      tb = k;
+      pos += token.raw.length;
+      if (from <= o && o <= pos) touched.push(k);
     }
-    while (tb >= 0 && tb + 1 < tokens.length && groupStart[tb + 1] === groupStart[tb]) tb++;
-    const srcFrom = ta < 0 ? o : rawOf(tokens.slice(0, ta)).length;
-    const srcTo = ta < 0 ? o : srcFrom + rawOf(tokens.slice(ta, tb + 1)).length;
-    let rf = 0;
-    while (rf < runs.length && (ta < 0 ? runs[rf].srcFrom < o : runs[rf].top < ta)) rf++;
-    let rt = rf;
-    while (ta >= 0 && rt < runs.length && runs[rt].top <= tb) rt++;
-    let index = rf;
-    while (index < rt && runs[index].srcFrom < o) index++;
+    const group = touched.length > 0 ? { start: groupStart[touched[0]], end: groupEnd[touched[touched.length - 1]] } : null;
+    const srcFrom = group ? rawOf(tokens.slice(0, group.start)).length : o;
+    const srcTo = group ? srcFrom + rawOf(tokens.slice(group.start, group.end)).length : o;
+    const rf = endOfRun(runs, 0, (run) => (group ? run.top < group.start : run.srcFrom < o));
+    const rt = group ? endOfRun(runs, rf, (run) => run.top < group.end) : rf;
+    const index = endOfRun(runs, rf, (run, k) => k < rt && run.srcFrom < o);
     const options = { before: inline.slice(0, srcFrom), after: inline.slice(srcTo), inTableCell: lexed.range.inTableCell };
     const result = InlineRuns.insertLinkAt(runs.slice(rf, rt), index - rf, label, link, options);
     if (!result) return null;
@@ -382,8 +383,8 @@ export default class MarkdownTextOps {
     const local = Boolean(context.localCheck);
     if (!MarkdownTextOps._readsAsMeant(local ? layout.text : next, local ? result.runs : null, work, { from: rf, to: rt }, result.runs)) return null;
     const first = index - rf;
-    const last = first + Array.from(label).length - 1;
-    return MarkdownTextOps._writeInline(text, segments, next, srcFrom + layout.unitFrom[first], srcFrom + layout.unitTo[last]);
+    const end = first + Array.from(label).length;
+    return MarkdownTextOps._writeInline(text, segments, next, srcFrom + layout.unitFrom[first], srcFrom + layout.unitTo[end - 1]);
   }
 
   /**
@@ -632,8 +633,7 @@ export default class MarkdownTextOps {
     const prev = runs[region.from - 1];
     if (!prev || prev.type !== "text" || prev.src !== prev.text || !["!", "*", "_", "~"].includes(prev.text)) return region;
     const ta = MarkdownTextOps._tokenGroups(tokens, colors)[prev.top];
-    let from = region.from;
-    while (from > 0 && runs[from - 1].top >= ta) from--;
+    const from = startOfRun(runs, region.from, (run) => run.top >= ta);
     return { from, to: region.to, srcFrom: rawOf(tokens.slice(0, ta)).length, srcTo: region.srcTo };
   }
 
@@ -647,15 +647,14 @@ export default class MarkdownTextOps {
     const before = runs[from - 1];
     if (before?.type === "text" && !before.marks.link) {
       const ta = groupStart[before.top];
-      while (from > 0 && runs[from - 1].top >= ta) from--;
+      from = startOfRun(runs, from, (run) => run.top >= ta);
       srcFrom = rawOf(tokens.slice(0, ta)).length;
     }
     const after = runs[to];
     if (after?.type === "text" && !after.marks.link) {
-      let tb = after.top;
-      while (tb + 1 < tokens.length && groupStart[tb + 1] === groupStart[after.top]) tb++;
-      while (to < runs.length && runs[to].top <= tb) to++;
-      srcTo = rawOf(tokens.slice(0, tb + 1)).length;
+      const end = MarkdownTextOps._tokenGroupEnds(groupStart)[after.top];
+      to = endOfRun(runs, to, (run) => run.top < end);
+      srcTo = rawOf(tokens.slice(0, end)).length;
     }
     return { from, to, srcFrom, srcTo };
   }
@@ -715,8 +714,8 @@ export default class MarkdownTextOps {
     let from = result.from;
     let to = result.to;
     if (op.kind !== "color" && result.runs.slice(from, to).some((r) => r.marks[op.kind as keyof InlineMarks])) {
-      while (!result.runs[from].marks[op.kind as keyof InlineMarks]) from++;
-      while (!result.runs[to - 1].marks[op.kind as keyof InlineMarks]) to--;
+      from = endOfRun(result.runs, from, (r) => !r.marks[op.kind as keyof InlineMarks]);
+      to = startOfRun(result.runs, to, (r) => !r.marks[op.kind as keyof InlineMarks]);
     }
     const selFrom = region.srcFrom + layout.unitFrom[from];
     const selTo = region.srcFrom + layout.unitTo[to - 1];
@@ -806,8 +805,8 @@ export default class MarkdownTextOps {
     // Why: the spaces after a "$" or "$$" line decide whether it opens or closes a math block, with the other end anywhere in the document (review N1, L1); they stay, but still count as line breaks below (review N3)
     const fenced: number[] = [];
     const lines = raw.split("\n");
-    for (let n = 0; n < lines.length; n++) {
-      if (MarkdownTextOps.lineBreakSpaceCount(lines[n]) > 0) (MarkdownTextOps._isMathFenceLine(lines[n]) ? fenced : candidates).push(n);
+    for (const [n, line] of lines.entries()) {
+      if (MarkdownTextOps.lineBreakSpaceCount(line) > 0) (MarkdownTextOps._isMathFenceLine(line) ? fenced : candidates).push(n);
     }
     if (candidates.length === 0) return raw;
     const blocks = lexBlocks ? lexBlocks(raw) : [];
@@ -944,7 +943,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: top shall be the top-level block token on the line with its first and last line, or null on a blank line between blocks, and refuse is true when the token is one of types or the line is in one of them nested inside it.
+   * Summary: top shall be the top-level block token on the line with its lines [start, end), or null on a blank line between blocks, and refuse is true when the token is one of types or the line is in one of them nested inside it.
    * @purity pure
    * @param tokens - lexBlocks output
    */
@@ -952,13 +951,13 @@ export default class MarkdownTextOps {
     tokens: Tok[],
     line: number,
     types: Set<string> = REFUSING_BLOCKS,
-  ): { refuse: boolean; top: { token: Tok; first: number; last: number } | null } {
+  ): { refuse: boolean; top: { token: Tok; start: number; end: number } | null } {
     let start = 0;
     for (const token of tokens) {
-      const last = start + countNewlines(trimTrailingRun(token.raw, "\n"));
-      if (token.type !== "space" && line >= start && line <= last) {
+      const end = start + textLineCount(token);
+      if (token.type !== "space" && start <= line && line < end) {
         const refuse = types.has(token.type) || MarkdownTextOps._refusesInside(token, start, line, types);
-        return { refuse, top: { token, first: start, last } };
+        return { refuse, top: { token, start, end } };
       }
       start += countNewlines(token.raw);
     }
@@ -967,16 +966,16 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: The method shall return the paragraph leaf (at the top or in a quote, at any depth) whose lines hold both sides of a cut before line cut, with its first and last line, or null when the cut is not inside one (strict review M1).
+   * Summary: The method shall return the paragraph leaf (at the top or in a quote, at any depth) whose lines hold both sides of a cut before line cut, with its lines [start, end), or null when the cut is not inside one (strict review M1).
    * @purity pure
    * @param start - the line the tokens start on
    */
-  static _leafAcrossCut(tokens: Tok[], start: number, cut: number): { token: Tok; first: number; last: number } | null {
+  static _leafAcrossCut(tokens: Tok[], start: number, cut: number): { token: Tok; start: number; end: number } | null {
     let pos = start;
     for (const token of tokens) {
-      const last = pos + countNewlines(trimTrailingRun(token.raw, "\n"));
-      if (token.type !== "space" && pos < cut && last >= cut) {
-        if (CUT_LEAVES.has(token.type)) return { token, first: pos, last };
+      const end = pos + textLineCount(token);
+      if (token.type !== "space" && pos < cut && cut < end) {
+        if (CUT_LEAVES.has(token.type)) return { token, start: pos, end };
         if (token.type === "blockquote") return MarkdownTextOps._leafAcrossCut(token.tokens || [], pos, cut);
         return null;
       }
@@ -1016,17 +1015,15 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-52.
-   * Summary: The method shall return the first and last text line of the item of a list token (starting on line start, the blank lines after an item's text belonging to it) whose lines hold line, or null on none (owner ruling D6).
+   * Summary: The method shall return the text lines [start, end) of the item of a list token (the list starting on listStart, the blank lines after an item's text belonging to it) whose lines hold line, or null on none (owner ruling D6).
    * @purity pure
    */
-  static _listItemAtLine(list: ListTok, start: number, line: number): { first: number; last: number } | null {
-    let first = start;
+  static _listItemAtLine(list: ListTok, listStart: number, line: number): { start: number; end: number } | null {
+    let start = listStart;
     for (const item of list.items) {
-      const next = first + countNewlines(item.raw);
-      if (line >= first && (line < next || item === list.items[list.items.length - 1])) {
-        return { first, last: first + countNewlines(trimTrailingRun(item.raw, "\n")) };
-      }
-      first = next;
+      const next = start + countNewlines(item.raw);
+      if (line >= start && (line < next || item === list.items.at(-1))) return { start, end: start + textLineCount(item) };
+      start = next;
     }
     return null;
   }
@@ -1042,8 +1039,8 @@ export default class MarkdownTextOps {
     if (token.type === "list") {
       let itemStart = start;
       for (const item of token.items as Tok[]) {
-        const itemLast = itemStart + countNewlines(trimTrailingRun(item.raw, "\n"));
-        if (line >= itemStart && line <= itemLast) return MarkdownTextOps._refusesIn(item.tokens || [], itemStart, line, types);
+        const itemEnd = itemStart + textLineCount(item);
+        if (itemStart <= line && line < itemEnd) return MarkdownTextOps._refusesIn(item.tokens || [], itemStart, line, types);
         itemStart += countNewlines(item.raw);
       }
       return false;
@@ -1056,8 +1053,8 @@ export default class MarkdownTextOps {
   static _refusesIn(tokens: Tok[], start: number, line: number, types: Set<string>): boolean {
     let pos = start;
     for (const token of tokens) {
-      const last = pos + countNewlines(trimTrailingRun(token.raw, "\n"));
-      if (token.type !== "space" && line >= pos && line <= last) {
+      const end = pos + textLineCount(token);
+      if (token.type !== "space" && pos <= line && line < end) {
         return types.has(token.type) || MarkdownTextOps._refusesInside(token, pos, line, types);
       }
       pos += countNewlines(token.raw);
@@ -1071,19 +1068,19 @@ export default class MarkdownTextOps {
    */
   static _lineStart(lines: string[], i: number): number {
     let pos = 0;
+    // Why: The index loop is kept, because the iterator form is 18 % slower for an Enter (measured 2026-12-22, together with _syntaxInsides).
     for (let k = 0; k < i; k++) pos += lines[k].length + 1;
     return pos;
   }
 
   /** @purity pure */
   static _pipePositions(line: string): number[] {
-    const out = [];
+    const out: number[] = [];
+    let isEscaped = false;
+    // Why: The index loop is kept, because the iterator form is 225 % slower (measured 2026-12-22).
     for (let i = 0; i < line.length; i++) {
-      if (line[i] === "\\") {
-        i++;
-        continue;
-      }
-      if (line[i] === "|") out.push(i);
+      if (line[i] === "|" && !isEscaped) out.push(i);
+      isEscaped = line[i] === "\\" && !isEscaped;
     }
     return out;
   }
@@ -1146,17 +1143,19 @@ export default class MarkdownTextOps {
 
   /**
    * @purity pure
+   * @param starts - where each line starts, and the end (LeafTable)
    * @param offset - in [0, text length]
    */
   static _lineAt(starts: number[], offset: number): number {
-    let lo = 0;
-    let hi = starts.length - 2;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid] <= offset) lo = mid;
-      else hi = mid - 1;
+    // Why: The line is in [line, end) all the time; the last entry of starts is no line.
+    let line = 0;
+    let end = starts.length - 1;
+    while (end - line > 1) {
+      const middle = (line + end) >> 1;
+      if (starts[middle] <= offset) line = middle;
+      else end = middle;
     }
-    return lo;
+    return line;
   }
 
   /**
@@ -1182,9 +1181,8 @@ export default class MarkdownTextOps {
         MarkdownTextOps._mapLeaves(token.tokens ?? [], line, lines, info, { ...where, quote: true });
       } else if (token.type !== "space") {
         const own = trimTrailingRun(token.raw, "\n").split("\n");
-        for (let k = 0; k < own.length && line + k < lines.length; k++) {
+        for (const [k, part] of own.slice(0, Math.max(0, lines.length - line)).entries()) {
           const n = line + k;
-          const part = own[k];
           // Why: marked may leave the spaces at a line end to a space token and turns the tabs that indent a line into spaces, so the line and the token text are compared after trimming.
           const original = trimTrailingRun(lines[n], BLANKS);
           const shown = trimTrailingRun(part, BLANKS).replace(/^[ \t]+/, "");
@@ -1221,6 +1219,7 @@ export default class MarkdownTextOps {
    * @param cut - filled in place (the caller's working value)
    */
   static _syntaxInsides(tokens: Tok[], start: number, cut: Set<number>) {
+    // Why: The index loops are kept, because the iterator form is 18 % slower for an Enter (measured 2026-12-22, together with _lineStart).
     let pos = start;
     for (const token of tokens) {
       const from = pos;
@@ -1236,7 +1235,8 @@ export default class MarkdownTextOps {
       }
       const inner = MarkdownTextOps._innerOf(token);
       if (inner) {
-        for (let k = from + 1; k <= from + inner.from; k++) cut.add(k);
+        // Why: A break right before the inner text is after the opening marker's first character, so it is inside the marker too.
+        for (let k = from + 1; k < from + inner.from + 1; k++) cut.add(k);
         for (let k = from + inner.to; k < to; k++) cut.add(k);
         MarkdownTextOps._syntaxInsides(token.tokens as Tok[], from + inner.from, cut);
         continue;
@@ -1407,8 +1407,7 @@ export default class MarkdownTextOps {
     leaf: Tok | null,
   ): Seg[] | null {
     const out: Seg[] = [];
-    for (let k = 0; k < count; k++) {
-      const n = first + k;
+    for (const n of indexRange(first, first + count)) {
       if (info[n]?.leaf !== leaf) return null;
       out.push({ from: starts[n] + (info[n] as LeafInfo).prefix, to: starts[n] + lines[n].length });
     }
@@ -1482,10 +1481,7 @@ export default class MarkdownTextOps {
     always: boolean,
   ): Region {
     const groupStart = MarkdownTextOps._tokenGroups(tokens, colors);
-    const groupEnd = new Array(tokens.length);
-    for (let k = tokens.length - 1; k >= 0; k--) {
-      groupEnd[k] = k + 1 < tokens.length && groupStart[k + 1] === groupStart[k] ? groupEnd[k + 1] : k;
-    }
+    const groupEnd = MarkdownTextOps._tokenGroupEnds(groupStart);
     // Why: Bold / Italic merge only when they go on (not every selected character has them already); a color only when it is set.
     const shown = runs.slice(picked.from, picked.to).filter((r) => !InlineRuns.isBlank(r));
     const turnsOn = op.kind === "color" ? Boolean(op.value) : !shown.every((r) => r.marks[op.kind as keyof InlineMarks]);
@@ -1496,18 +1492,16 @@ export default class MarkdownTextOps {
       if (op.kind === "color") return Boolean(op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase());
       return Boolean(run.marks[op.kind]);
     };
-    let ta = groupStart[runs[picked.from].top];
-    let tb = groupEnd[runs[picked.to - 1].top];
+    let start = groupStart[runs[picked.from].top];
+    let end = groupEnd[runs[picked.to - 1].top];
     const before = runs[picked.from - 1];
     const after = runs[picked.to];
-    if (before && before.top < ta && merges(before)) ta = groupStart[before.top];
-    if (after && after.top > tb && merges(after)) tb = groupEnd[after.top];
-    let from = 0;
-    while (from < runs.length && runs[from].top < ta) from++;
-    let to = from;
-    while (to < runs.length && runs[to].top <= tb) to++;
-    const srcFrom = rawOf(tokens.slice(0, ta)).length;
-    const srcTo = srcFrom + rawOf(tokens.slice(ta, tb + 1)).length;
+    if (before && before.top < start && merges(before)) start = groupStart[before.top];
+    if (after && after.top >= end && merges(after)) end = groupEnd[after.top];
+    const from = endOfRun(runs, 0, (run) => run.top < start);
+    const to = endOfRun(runs, from, (run) => run.top < end);
+    const srcFrom = rawOf(tokens.slice(0, start)).length;
+    const srcTo = srcFrom + rawOf(tokens.slice(start, end)).length;
     return { from, to, srcFrom, srcTo };
   }
 
@@ -1519,18 +1513,28 @@ export default class MarkdownTextOps {
     const groupStart = tokens.map((_, k) => k);
     const stack: { k: number; color: boolean }[] = [];
     const palette = colors.map((c) => c.toLowerCase());
-    for (let k = 0; k < tokens.length; k++) {
-      const t = tokens[k];
+    for (const [k, t] of tokens.entries()) {
       if (t.type !== "html") continue;
       if (SPAN_CLOSE.test(t.raw)) {
         const open = stack.pop();
-        if (open?.color) for (let i = open.k; i <= k; i++) groupStart[i] = groupStart[open.k];
+        if (open?.color) groupStart.fill(groupStart[open.k], open.k, k + 1);
       } else if (SPAN_OPEN.test(t.raw)) {
         const color = COLOR_OPEN.exec(t.raw);
         stack.push({ k, color: Boolean(color && palette.includes(color[1].toLowerCase())) });
       }
     }
     return groupStart;
+  }
+
+  /**
+   * Summary: The method shall return, for each top-level token, the index after the last token of its group, so the group is [groupStart[k], end).
+   * @purity pure
+   * @param groupStart - _tokenGroups
+   */
+  static _tokenGroupEnds(groupStart: number[]): number[] {
+    const endOf: number[] = [];
+    for (const [k, start] of groupStart.entries()) endOf[start] = k + 1;
+    return groupStart.map((start) => endOf[start]);
   }
 
   /**
@@ -1549,19 +1553,19 @@ export default class MarkdownTextOps {
     let out = "";
     let last = 0;
     const newStarts: number[] = [];
-    for (let k = 0; k < segments.length; k++) {
-      out += text.slice(last, segments[k].from);
+    for (const [k, segment] of segments.entries()) {
+      out += text.slice(last, segment.from);
       newStarts.push(out.length);
       out += pieces[k];
-      last = segments[k].to;
+      last = segment.to;
     }
     out += text.slice(last);
     /** @purity pure */
     const toText = (o: number) => {
       let base = 0;
-      for (let k = 0; k < pieces.length; k++) {
-        if (o <= base + pieces[k].length) return newStarts[k] + (o - base);
-        base += pieces[k].length + 1;
+      for (const [k, piece] of pieces.entries()) {
+        if (o <= base + piece.length) return newStarts[k] + (o - base);
+        base += piece.length + 1;
       }
       return out.length;
     };

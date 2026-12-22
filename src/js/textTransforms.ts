@@ -1,3 +1,4 @@
+import { countLineEndings, majorityLineEnding } from "./textEncoding.ts";
 
 // Spec: 5.13.
 // Why: Each blank line is white space other than a newline, then the newline, so the
@@ -35,13 +36,12 @@ export function splitMarkdownWrapper(text: string): { prefix: string; body: stri
 
 /**
  * Spec: INV-44.
+ * Why: A file with mostly lone CRs is saved with LF, so CR has no vote.
  * @purity pure
  * @param text - decoded file text, before normalization
  */
 export function detectLineEnding(text: string): "\n" | "\r\n" {
-  const crlf = (text.match(/\r\n/g) || []).length;
-  const lf = (text.match(/\n/g) || []).length - crlf;
-  return crlf > lf ? "\r\n" : "\n";
+  return majorityLineEnding({ ...countLineEndings(text), cr: 0 }) as "\n" | "\r\n";
 }
 
 /**

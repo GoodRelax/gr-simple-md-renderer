@@ -3,7 +3,7 @@ import { CONFIG } from "../config.ts";
 import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
-import { errorNameForLog } from "../textTransforms.ts";
+import { errorNameForLog, normalizeLineEndings } from "../textTransforms.ts";
 import type { HLJSApi as HljsApi } from "highlight.js";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
@@ -161,7 +161,7 @@ export default class MarkdownRenderer {
    */
   lex(src: string): TokensList {
     const lexer = new this.marked.Lexer(this.marked.defaults);
-    lexer.blockTokens(src.replace(/\r\n?/g, "\n"), lexer.tokens);
+    lexer.blockTokens(normalizeLineEndings(src), lexer.tokens);
     return lexer.tokens;
   }
 

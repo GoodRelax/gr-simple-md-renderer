@@ -10,6 +10,7 @@ import {
   hasMixedLineEndings,
   lineEndingsOf,
   applyLineEndings,
+  majorityLineEnding,
 } from "../js/textEncoding.ts";
 
 // NE-6, NE-15, NE-16, NE-24, NE-25: reading and writing the text encodings
@@ -209,6 +210,10 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     expect(applyLineEndings("x\ny\nz", "keep", crlfCr)).toBe("x\r\ny\r\nz");
     const crOnly = { lines: ["a", "b", "c"], endings: ["\r", "\r"] };
     expect(applyLineEndings("x\ny\nz\n", "keep", crOnly)).toBe("x\ry\rz\r");
+    // Why: detectLineEnding, singleLineEnding and applyLineEndings share this rule.
+    expect(majorityLineEnding({ crlf: 2, lf: 2, cr: 2 })).toBe("\n");
+    expect(majorityLineEnding({ crlf: 2, lf: 1, cr: 2 })).toBe("\r\n");
+    expect(majorityLineEnding({ crlf: 2, lf: 2, cr: 3 })).toBe("\r");
     const none = { lines: ["a"], endings: [] };
     expect(applyLineEndings("a\nb", "keep", none)).toBe("a\nb");
   });

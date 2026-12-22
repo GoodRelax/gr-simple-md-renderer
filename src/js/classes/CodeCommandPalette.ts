@@ -1,3 +1,4 @@
+import { clamp } from "../clamp.ts";
 import type { CONFIG } from "../config.ts";
 
 // Spec: INV-92.
@@ -7,11 +8,6 @@ import type { CONFIG } from "../config.ts";
 /** Summary: GAP_PX shall be the room between the button and the box, and MARGIN_PX the room between the box and the window's edges. */
 const GAP_PX = 4;
 const MARGIN_PX = 8;
-
-/** @purity pure */
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max));
-}
 
 export default class CodeCommandPalette {
   declare button: HTMLButtonElement;

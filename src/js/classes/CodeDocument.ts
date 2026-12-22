@@ -1,5 +1,5 @@
 import { normalizeLineEndings } from "../textTransforms.ts";
-import { encodeText, lineEndingsOf, applyLineEndings } from "../textEncoding.ts";
+import { encodeText, lineEndingsOf, applyLineEndings, majorityLineEnding } from "../textEncoding.ts";
 
 /**
  * Spec: INV-89.
@@ -8,9 +8,7 @@ import { encodeText, lineEndingsOf, applyLineEndings } from "../textEncoding.ts"
  * @param counts - countLineEndings
  */
 export function singleLineEnding(counts: { crlf: number; lf: number; cr: number }): "\r\n" | "\n" | "\r" {
-  if (counts.crlf > 0) return "\r\n";
-  if (counts.cr > 0) return "\r";
-  return "\n";
+  return majorityLineEnding(counts);
 }
 
 /**
