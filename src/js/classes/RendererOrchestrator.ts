@@ -1065,7 +1065,8 @@ export default class RendererOrchestrator {
       if (!isBack && !userMoves.place()) {
         this.scrollManager.restore(scrollTop);
         isBack = !this.scrollManager.isPulledBackFrom(scrollTop);
-        if (isBack) {
+        // Why: At the head nothing is above the view, so it stays without a hold, and a read of the blocks makes jsdom slow down each removal after it (AT-PERF-12).
+        if (isBack && scrollTop > 0) {
           hold?.stop();
           hold = this.scrollManager.holdPlace(this.scrollManager.captureBlockPlace());
         }
