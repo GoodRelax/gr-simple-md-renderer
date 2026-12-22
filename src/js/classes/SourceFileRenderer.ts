@@ -200,7 +200,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     file: File,
     fileHandle: FileSystemFileHandle | null,
     isCurrent: () => boolean = () => true,
-    text: string | undefined = undefined,
+    text?: string,
   ): Promise<CodeViewMeta | null> {
     const shownText = text ?? (await file.text());
     const waitStartedAt = performance.now();

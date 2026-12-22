@@ -11,8 +11,8 @@ import type { Mermaid as MermaidApi } from "mermaid";
 type SharedPackages = { dompurify: DOMPurify; marked: Pick<Marked, "lexer"> };
 type FrameWindow = Window & typeof globalThis;
 type Size = [width: number, height: number];
-/** Summary: The type shall map the URL of an image that the page has read to its size, or to undefined when it could not be read. */
-type Sizes = Map<string, Size | undefined>;
+/** Summary: The type shall map the URL of an image that the page has read to its size, or to null when it could not be read. */
+type Sizes = Map<string, Size | null>;
 /** Summary: The type shall be what one drawing collects: the URLs of its images by their numbers, the sizes it has, and the URLs whose size it lacks. */
 type Collected = { images: string[]; sizes: Sizes; unread: Set<string> };
 
@@ -118,7 +118,7 @@ export function preparedSource(source: string): string {
  * Why: The page reads the image, because the frame loads none, and an answer that never comes must not keep the diagram waiting.
  * @purity non-pure
  */
-async function readSize(address: string): Promise<Size | undefined> {
+async function readSize(address: string): Promise<Size | null> {
   const image = new Image();
   image.src = address;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -131,7 +131,7 @@ async function readSize(address: string): Promise<Size | undefined> {
     return [image.naturalWidth, image.naturalHeight];
   } catch {
     image.src = "";
-    return undefined;
+    return null;
   } finally {
     clearTimeout(timer);
   }
@@ -276,7 +276,7 @@ export default class MermaidFrame implements DiagramDrawer {
       if (!canCssValueFetch(String(value))) setProperty.call(this, name, value, priority ?? "");
     };
     win.Image = class {
-      size: Size | undefined;
+      size: Size | null = null;
       /** @purity non-pure */
       set src(url: string) {
         this.size = frame._sizeOf(url, collected);
@@ -332,12 +332,12 @@ export default class MermaidFrame implements DiagramDrawer {
 
   /**
    * Spec: 5.28 (4)(5).
-   * @returns undefined for an image that could not be read
+   * @returns null for an image that could not be read
    * @purity non-pure
    */
-  _sizeOf(url: string, { sizes, unread }: Collected): Size | undefined {
+  _sizeOf(url: string, { sizes, unread }: Collected): Size | null {
     if (this.gate.addressOf(url) === null) return HELD_SIZE;
-    if (sizes.has(url)) return sizes.get(url);
+    if (sizes.has(url)) return sizes.get(url) as Size | null;
     unread.add(url);
     return HELD_SIZE;
   }

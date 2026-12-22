@@ -88,10 +88,10 @@ type InlineLayout = { text: string; unitFrom: number[]; unitTo: number[]; delimi
 type InlineSpan = { kind: string; value?: string; index: number };
 
 /**
- * Summary: The function shall return the source that the tokens cover, joined ("" for undefined, a token without child tokens).
+ * Summary: The function shall return the source that the tokens cover, joined ("" without tokens, for a token without child tokens).
  * @purity pure
  */
-export function rawOf(tokens: ReadonlyArray<{ raw: string }> | undefined): string {
+export function rawOf(tokens?: ReadonlyArray<{ raw: string }>): string {
   return (tokens ?? []).map((t) => t.raw).join("");
 }
 

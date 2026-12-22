@@ -65,8 +65,8 @@ export function isInActionToast(node: Node | null): boolean {
  * Why: An open editor takes the content of its block out of the page, so a number counted over the whole page would change.
  * @purity semi-pure-mutable
  */
-export function placeIn(preview: Element, selector: string, element: Element | null | undefined): string {
-  let block = element as HTMLElement | null | undefined;
+export function placeIn(preview: Element, selector: string, element: Element | null): string {
+  let block = element as HTMLElement | null;
   while (block && block.parentElement !== preview) block = block.parentElement;
   const number = block ? [...block.querySelectorAll(selector)].indexOf(element as Element) + 1 : 0;
   return `${number} in block ${Number(block?.dataset.blockId ?? 0)}`;

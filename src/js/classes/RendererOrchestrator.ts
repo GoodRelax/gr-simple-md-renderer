@@ -233,13 +233,13 @@ export default class RendererOrchestrator implements LibraryHost {
   /**
    * Spec: 11-g.
    * Why: Inside a render step ("full" / "partial") it is done in that step, so no frame shows it without; otherwise it goes into the render queue and the place being read stays where it is.
-   * @returns in a step: true when blocks were replaced (the math)
+   * @returns in a step: true when blocks were replaced (the math); null: it is queued
    * @purity non-pure
    */
-  redrawShownWithout(name: string, step: "full" | "partial" | null): Promise<boolean> | undefined {
+  redrawShownWithout(name: string, step: "full" | "partial" | null): Promise<boolean> | null {
     if (step) return this._redrawShownWithout(name, step);
     this._enqueue(`redraw for ${name}`, () => this._redrawShownWithout(name, "loaded"));
-    return undefined;
+    return null;
   }
 
   /**
@@ -705,7 +705,7 @@ export default class RendererOrchestrator implements LibraryHost {
   commitBlock(
     blockId: number,
     newRaw: string,
-    anchor: CapturedAnchor | null | undefined = undefined,
+    anchor?: CapturedAnchor | null,
   ): Promise<void> {
     const model = this._currentModel;
     if (!model || model.findIndexById(blockId) < 0) return Promise.resolve();

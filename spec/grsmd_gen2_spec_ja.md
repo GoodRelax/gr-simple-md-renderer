@@ -230,6 +230,8 @@
 
 **改訂:** 2026-12-22 — **仮に決めた所に印を付ける (付録 A.4、5.16.3、5.15.1、3.2 の `BlockGapInsert`、1.1〜1.3 の改め。指摘の台帳の RVF-62・RVF-90)。** 動きは変えない。未決事項の一覧に OPI-8 (すき間の点線の終わり)〜OPI-12 を足した。5.2 は、`CONFIG.edit` の数値を、決まった値と仮の値 (OPI-9〜OPI-11) に分ける。INV-120 (2-c) の仮の印を OPI-12 にした。仕様の仮の文に（仮: OPI-<番号>）を、`src/css/style.css`・`src/js/classes/BlockGapInsert.ts`・`src/js/config.ts`・`src/js/classes/RendererOrchestrator.ts`・試験仕様の PRT-V09 に `Provisional` を付けた。コメントの lint は、CSS・HTML・PowerShell・3 つの仕様の印も、コードの後ろの印も見る。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-22 — **公開面の「無い」の表し方を 5.16.6 にそろえる (5.16.6 の改め。指摘の台帳の RVF-57)。** 動きは変えない。公開面の 17 か所 (戻り値 1、結果の項目 1、引数 15) と内部のフィールド 5 つから、`undefined` の型を外した。5.16.6 に、省けない引数と、形によって無い項目の行を足した。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -8422,12 +8424,14 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | --- | --- | --- |
 | 戻り値と、クラスが持つフィールド | `null` | `DocumentLocation` の `fileHandle` |
 | 呼ぶ側が省ける引数と、`options` の項目 | 省略 (`undefined`)。型は `?` か既定値で書く | `BlockEditController` の `createOverlay` |
+| 呼ぶ側が省けない引数 | `null` | `utils.placeIn` の `element` |
+| 結果のオブジェクトと共用体の、形によって無い項目 | 項目を省く。型は `?` で書く。項目の無い形は `?: undefined` と書いてよい | `BlockChange` の `body`、`foldJsonOnce` の `error` |
 | `CONFIG` の項目 | `null` | ファイルの種類の表の `hljs` (言語が無い) |
 | `data-*` の属性 | 属性を書かない | `data-external-src` |
 
 - ブラウザと JavaScript の標準の関数が返す `undefined` (例: `Map.get`) は、関数の中では `undefined` のまま使ってよい。公開面で返す時は `null` にする。
 - `null` は「無い」だけを表す。「不明」や「既定」には、名前の付いた値を使う。
-- 既知の違反: 公開面で `undefined` を返す所は、指摘の台帳の RVF-57 が追う。
+- 試験 AT-STA-25 が、`src/js` の export する関数・クラス・型に `undefined` の型が無いことを確かめる。export しない型も、同じファイルの公開面が使えば見る。`_` で始まる内部のメンバと、関数の中は見ない。
 
 #### 5.16.7 依存の向きの見張り (レビュー基準の「R2 CA・Dependency Direction・SDP」。2026-12-22 追記)
 

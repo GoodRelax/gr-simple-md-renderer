@@ -72,7 +72,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(buildDateOf(document)).toBe("2026-11-01");
     document.body.innerHTML = '<p data-build-version><time></time></p>';
     expect(buildDateOf(document)).toBe("unknown");
-    expect(buildDateOf(undefined)).toBe("unknown");
+    expect(buildDateOf()).toBe("unknown");
   });
 
   it("AT-STR-05 (INV-109 (3)) the file type is an extension only: the first a save dialog offers, or a name's", () => {
@@ -115,7 +115,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     const { state, value } = env({ userAgent: "" });
     const trace = new SaveTrace({ id: true, startIn: true, type: ".md", names: ["untitled.md", ""] }, value);
     trace.addName("plan.md");
-    trace.addName(undefined);
+    trace.addName("");
     trace.fail("close", new DOMException("plan.md and untitled.md: \u3042", "InvalidStateError"));
     expect(state.lines).toEqual([
       'GRSMD save: close fail InvalidStateError "<name> and <name>: \\u3042" 0 ms id=yes startIn=yes type=.md unknown build=2026-11-01',

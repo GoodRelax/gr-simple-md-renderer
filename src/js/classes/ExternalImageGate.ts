@@ -291,7 +291,7 @@ export default class ExternalImageGate {
     placeholder.className = PLACEHOLDER_CLASS;
     placeholder.setAttribute("role", "button");
     placeholder.tabIndex = 0;
-    placeholder.textContent = CONFIG.messages.externalImage.placeholder(alt, hosts.join(", "));
+    placeholder.textContent = CONFIG.messages.externalImage.placeholder(alt ?? "", hosts.join(", "));
     placeholder.title = CONFIG.messages.externalImage.placeholderTitle;
 
     this._held.set(placeholder, show);

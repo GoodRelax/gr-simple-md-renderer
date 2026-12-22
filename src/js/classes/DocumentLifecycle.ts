@@ -43,7 +43,7 @@ export type SaveSteps = {
 /** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
 export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
 
-export type ReloadTarget = { location: DocumentLocation; documentId: number | undefined };
+export type ReloadTarget = { location: DocumentLocation; documentId: number | null };
 
 export type SaveResult = {
   applied: boolean;
@@ -190,7 +190,7 @@ export default class DocumentLifecycle {
   reloadTarget(): ReloadTarget | null {
     const location = this._location;
     if (!location || !location.fileHandle) return null;
-    return { location, documentId: this._session?.documentId };
+    return { location, documentId: this._session?.documentId ?? null };
   }
 
   /**
@@ -216,7 +216,7 @@ export default class DocumentLifecycle {
    * @purity semi-pure-mutable
    */
   isStale(target: ReloadTarget): boolean {
-    return this._location !== target.location || this._session?.documentId !== target.documentId;
+    return this._location !== target.location || (this._session?.documentId ?? null) !== target.documentId;
   }
 
   /**

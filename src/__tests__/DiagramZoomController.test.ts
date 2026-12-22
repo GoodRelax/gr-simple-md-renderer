@@ -15,11 +15,11 @@ describe("AT-DZC-01 the zoom rules are pure functions (FS-09, R7 functional core
   it("scale 1 gives the styles back; another scale sets the width from the base width", () => {
     const cleared = { width: "", height: "", flexShrink: "" };
     expect(zoomStyle(1, 200, "", "IMG")).toEqual({ ...cleared, maxWidth: "" });
-    expect(zoomStyle(1, undefined, undefined, "IMG")).toEqual({ ...cleared, maxWidth: "100%" });
-    expect(zoomStyle(1, undefined, undefined, "svg")).toEqual({ ...cleared, maxWidth: "" });
+    expect(zoomStyle(1, null, null, "IMG")).toEqual({ ...cleared, maxWidth: "100%" });
+    expect(zoomStyle(1, null, null, "svg")).toEqual({ ...cleared, maxWidth: "" });
     expect(zoomStyle(1.5, 200, "", "svg")).toEqual({ maxWidth: "none", width: "300px", height: "auto", flexShrink: "0" });
     expect(zoomStyle(1.5, 201, "", "svg")?.width).toBe("302px");
-    expect(zoomStyle(1.5, undefined, "", "svg")).toBeNull();
+    expect(zoomStyle(1.5, null, "", "svg")).toBeNull();
   });
 
   it("zooming a diagram writes the styles, and zooming back to 1.0 gives its own styles back", () => {

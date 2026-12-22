@@ -22,8 +22,8 @@ export function isOtherField(target: (EventTarget & { tagName?: string }) | null
  * Summary: The function shall return true when the top editor is empty and the text is not blank, and the caller checks the initial view.
  * @purity pure
  */
-export function pasteStartsDocument(editorValue: string, text: string | null | undefined): boolean {
-  return editorValue.trim() === "" && Boolean(text) && (text as string).trim() !== "";
+export function pasteStartsDocument(editorValue: string, text: string): boolean {
+  return editorValue.trim() === "" && text.trim() !== "";
 }
 
 /**
@@ -34,7 +34,7 @@ export function pasteStartsDocument(editorValue: string, text: string | null | u
  * @param supported - FILE_SYSTEM_HANDLE_SUPPORTED
  */
 export function dropHandlePromise(
-  item: DataTransferItem | undefined,
+  item: DataTransferItem | null,
   supported: boolean,
 ): Promise<FileSystemHandle | null> | null {
   return supported && typeof item?.getAsFileSystemHandle === "function"

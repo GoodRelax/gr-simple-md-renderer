@@ -129,7 +129,7 @@ export default class UIController {
   declare documentIndex: DocumentIndex | null;
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
-  declare _clipboard: () => Clipboard | null | undefined;
+  declare _clipboard: () => Clipboard | null;
   declare _paletteStatesPending: boolean;
   declare _buttonStatesDeferred: boolean;
   declare _isReadingClipboard: boolean;
@@ -147,7 +147,7 @@ export default class UIController {
   declare spellPanel: SpellPanel | null;
   declare codeEdit: CodeEditController | null;
   declare codeCommands: CodeCommandPalette | null;
-  declare _keyHintDismissHandler: ((e?: Event) => void) | null | undefined;
+  declare _keyHintDismissHandler: ((e?: Event) => void) | null;
 
   /**
    * @param services - in-place editing parts (composed in main.ts):
@@ -176,6 +176,7 @@ export default class UIController {
     this.longPressTimer = null;
     this.isLongPress = false;
     this._keyHintTimer = null;
+    this._keyHintDismissHandler = null;
 
     // Spec: INV-55, 11-e.
     this.documents = services.documents;
@@ -185,7 +186,7 @@ export default class UIController {
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
-    this._clipboard = "clipboard" in services ? () => services.clipboard : () => navigator.clipboard;
+    this._clipboard = "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null;
     this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
     this._buttonStatesDeferred = false; // Summary: The field shall be true when the button states are asked for inside an 11-c crossing (K-1).
     this._isReadingClipboard = false; // Summary: The field shall be true while Paste link waits for the clipboard (INV-69).
@@ -386,7 +387,7 @@ export default class UIController {
     let second = text.updated(updatedAtStr);
     if (encoding) {
       const name = (CONFIG.messages.codeEdit.encodingNames as Record<string, string>)[encoding] ?? encoding;
-      second += `  |  ${text.encoding(name, metadata.bom)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
+      second += `  |  ${text.encoding(name, metadata.bom ?? false)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
     }
     return `${fileName}  |  ${linesStr}  |  ${sizeStr}\n${second}`;
   }
@@ -737,7 +738,7 @@ export default class UIController {
 
       // Spec: CON-01.
       // Why: It is called synchronously before any await, the same rule as before the core ran (earlyInput.ts).
-      const handlePromise = dropHandlePromise((e.dataTransfer as DataTransfer).items?.[0], FILE_SYSTEM_HANDLE_SUPPORTED);
+      const handlePromise = dropHandlePromise((e.dataTransfer as DataTransfer).items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
 
       const file = (e.dataTransfer as DataTransfer).files[0];
       if (!file) return;

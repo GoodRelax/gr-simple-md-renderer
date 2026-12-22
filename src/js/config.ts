@@ -131,7 +131,7 @@ export const CONFIG = {
       // Spec: CON-12, INV-19.
       // Why: The question is one fixed sentence, so the hosts appear only on the placeholders.
       consent: "Is it OK to get images from other sites?",
-      placeholder: (alt: string | undefined, hosts: string) =>
+      placeholder: (alt: string, hosts: string) =>
         `Image from another site${alt ? `: ${alt}` : ""} (${hosts}) - click to show`,
       placeholderTitle: "Click to show images from other sites (asks you first)",
     },
@@ -188,7 +188,7 @@ export const CONFIG = {
       size: (kb: number | string) => `${kb} KB`,
       updated: (when: string) => `Updated: ${when}`,
       // Spec: INV-89.
-      encoding: (name: string, bom: boolean | undefined) => (bom ? `${name} BOM` : name),
+      encoding: (name: string, bom: boolean) => (bom ? `${name} BOM` : name),
       lineEndings: { "\r\n": "CRLF", "\n": "LF", "\r": "CR", keep: "Mixed (kept)" },
     },
     // Spec: SC-27, INV-89, INV-90.

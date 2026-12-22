@@ -90,7 +90,7 @@ export function installBoot(win: Window) {
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    const handlePromise = dropHandlePromise(e.dataTransfer.items?.[0], FILE_SYSTEM_HANDLE_SUPPORTED);
+    const handlePromise = dropHandlePromise(e.dataTransfer.items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
     boot.early = { kind: "drop", file, handlePromise };
   }
 

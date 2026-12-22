@@ -19,14 +19,14 @@ export function nextZoomScale(current: number, direction: number, limits: ZoomLi
  */
 export function zoomStyle(
   scale: number,
-  baseWidth: number | undefined,
-  origMaxWidth: string | undefined,
+  baseWidth: number | null,
+  origMaxWidth: string | null,
   tagName: string,
 ): ZoomStyle | null {
   if (scale === 1.0) {
     return { maxWidth: origMaxWidth ?? (tagName === "IMG" ? "100%" : ""), width: "", height: "", flexShrink: "" };
   }
-  if (baseWidth === undefined) return null;
+  if (baseWidth === null) return null;
   return { maxWidth: "none", width: `${Math.round(baseWidth * scale)}px`, height: "auto", flexShrink: "0" };
 }
 
@@ -106,7 +106,7 @@ export default class DiagramZoomController {
 
   /** @purity non-pure */
   applyScale(el: HTMLElement | SVGElement, scale: number) {
-    const style = zoomStyle(scale, this.baseWidths.get(el), this.origMaxWidths.get(el), el.tagName);
+    const style = zoomStyle(scale, this.baseWidths.get(el) ?? null, this.origMaxWidths.get(el) ?? null, el.tagName);
     if (style) Object.assign(el.style, style);
   }
 }

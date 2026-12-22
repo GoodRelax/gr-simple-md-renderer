@@ -74,7 +74,7 @@ export default class ClipboardLink {
    * @returns null: no URL, refused or failed
    */
   static async readUrlAndText(
-    clipboard: Clipboard | null | undefined,
+    clipboard: Clipboard | null,
     { schemes, maxLength, parseHtml = ClipboardLink._parseHtml }: { schemes: string[]; maxLength: number; parseHtml?: (html: string) => Document },
   ): Promise<{ url: string; text: string | null } | null> {
     if (!clipboard) return null;

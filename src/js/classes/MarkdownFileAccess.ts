@@ -61,7 +61,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
   startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string> {
     let trace: SaveTraceLike | null = null;
     try {
-      trace = this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name] });
+      trace = this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
       this._traces.set(fileHandle, trace);
       if (typeof fileHandle.requestPermission !== "function") return Promise.resolve("granted");
       return Promise.resolve(fileHandle.requestPermission({ mode: "readwrite" })).then(
@@ -105,7 +105,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
       return Promise.resolve((this._win.showSaveFilePicker as (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>)(options)).then(
         /** @purity non-pure */
         (handle) => {
-          (trace as SaveTraceLike).addName(handle?.name);
+          (trace as SaveTraceLike).addName(handle?.name ?? "");
           (trace as SaveTraceLike).ok("picker");
           if (handle && typeof handle === "object") this._traces.set(handle, trace as SaveTraceLike);
           this.noteFile(handle);
@@ -172,7 +172,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
   async writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<number | null> {
     const trace =
       this._traces.get(fileHandle) ??
-      this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name] });
+      this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
     this._traces.delete(fileHandle);
     let writable: FileSystemWritableFileStream;
     try {

@@ -386,9 +386,9 @@ export default class EditPalette {
   declare _onDocumentKeyDown: (e: KeyboardEvent) => void;
   declare _onResize: () => void;
   declare _onContextMenu: (e: Event) => void;
-  declare _cornerFrame: number | undefined;
-  declare _lastBox: { width: number; height: number; right: number; bottom: number } | undefined;
-  declare _grip: HTMLDivElement | undefined;
+  declare _cornerFrame: number;
+  declare _lastBox: { width: number; height: number; right: number; bottom: number } | null;
+  declare _grip: HTMLDivElement | null;
 
   /**
    * @param platform - isApple: show Cmd instead of
@@ -402,6 +402,9 @@ export default class EditPalette {
     this._gesture = null;
     this._longPressTimer = 0;
     this._gripTap = null;
+    this._cornerFrame = 0;
+    this._lastBox = null;
+    this._grip = null;
     this._buttons = new Map();
     this._openers = {}; // Summary: The field shall hold the opener button of each popover key.
     this._popovers = {};
@@ -481,7 +484,7 @@ export default class EditPalette {
    */
   hide() {
     if (!this.isShown()) return;
-    cancelFrame(this._cornerFrame as number);
+    cancelFrame(this._cornerFrame);
     this._cornerFrame = 0;
     this.dispatch("paletteHidden");
     this.dispatchDisplay("paletteHidden");

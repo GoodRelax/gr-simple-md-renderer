@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative } from "node:path";
+import { parseAst } from "vite";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/testIds.mjs";
 import { listFiles } from "./helpers/listFiles.ts";
@@ -825,5 +826,61 @@ describe("AT-STA-24 no two tests start their names with the same test ID (AT.1)"
   it("AT-STA-24b no two tests of src/__tests__ and e2e share an ID (the count stays 0)", () => {
     const shared = duplicateTestIds(testIdsOfRoot(resolve(here, "../.."))).map(([id, list]) => `${id}: ${list.map((t) => `${t.file}:${t.line}`).join(", ")}`);
     expect(shared).toEqual([]);
+  });
+});
+
+/**
+ * Summary: The function shall return the lines of the exported parts of a source, and of the types of the same file that they use, whose types name undefined, without the function bodies and the members that start with "_".
+ * Why: "?: undefined" says that this form of a union leaves the field out, so it is no value that is undefined.
+ */
+function publicUndefinedLines(source: string): number[] {
+  const { body } = parseAst(source, { lang: "ts" });
+  const localTypes = new Map<string, AstNode>();
+  for (const statement of body) if (statement.type === "TSTypeAliasDeclaration" || statement.type === "TSInterfaceDeclaration") localTypes.set(statement.id.name, statement as AstNode);
+  const lines: number[] = [];
+  const visit = (node: AstNode) => {
+    const { key, optional, typeAnnotation, typeName } = node as { key?: { name?: string }; optional?: boolean; typeAnnotation?: { typeAnnotation?: { type?: string } }; typeName?: { name?: string } };
+    if (node.type === "BlockStatement" || key?.name?.startsWith("_")) return;
+    if (node.type === "TSPropertySignature" && optional && typeAnnotation?.typeAnnotation?.type === "TSUndefinedKeyword") return;
+    if (node.type === "TSUndefinedKeyword") lines.push(source.slice(0, node.start).split("\n").length);
+    const used = node.type === "TSTypeReference" && typeName?.name ? localTypes.get(typeName.name) : null;
+    if (used) {
+      localTypes.delete(typeName?.name as string); // Why: A type counts once, and a type that names itself must end.
+      visit(used);
+    }
+    for (const child of Object.values(node).flat()) if (isAstNode(child)) visit(child);
+  };
+  for (const statement of body) if (statement.type.startsWith("Export")) visit(statement as AstNode);
+  return lines.sort((a, b) => a - b);
+}
+
+describe("AT-STA-25 the public side never writes undefined for \"nothing\" (5.16.6)", () => {
+  it("AT-STA-25a the check reads parameters, results, fields and types, and skips bodies, inner members and left out fields", () => {
+    const source = [
+      "export function f(a: number | undefined): string { let b: string | undefined; return b ?? ''; }",
+      "export class C { _p: number | undefined; q: number | undefined;",
+      "  _m(a: undefined) {}",
+      "  n(): string | undefined { return; } }",
+      "function g(a: undefined) {}",
+      "export type T = { a: string; b?: undefined } | { b: string | undefined };",
+      "export const o = { h: (x: string | undefined) => x };",
+    ].join("\n");
+    expect(publicUndefinedLines(source)).toEqual([1, 2, 4, 6, 7]);
+  });
+
+  it("AT-STA-25c the check follows the types of the same file that a public part uses, through other types too, and skips a type used only inside", () => {
+    const source = [
+      "type Sizes = Map<string, number | undefined>;",
+      "type Info = { sizes: Sizes; next: Info | null };",
+      "type Inner = { a: string | undefined };",
+      "interface Host { ask(b: string | undefined): void }",
+      "export default class C { _inner: Inner; constructor(host: Host) {}",
+      "  read(info: Info) { const a: Inner = { a: undefined }; } }",
+    ].join("\n");
+    expect(publicUndefinedLines(source)).toEqual([1, 4]);
+  });
+
+  it("AT-STA-25b no exported function, class or type of src/js names undefined: a result, a field and a needed argument say null, and what can be left out has a \"?\" or a default", () => {
+    expect(FILES.flatMap((f) => publicUndefinedLines(read(f)).map((line) => `${rel(f)}:${line}`))).toEqual([]);
   });
 });

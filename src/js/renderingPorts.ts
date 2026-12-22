@@ -171,7 +171,7 @@ export interface LibraryPort {
 export interface LibraryHost {
   isShownWithout: (name: string) => boolean;
   handToRenderers: (name: string, library: OpaqueLibrary | null) => void;
-  redrawShownWithout: (name: string, step: "full" | "partial" | null) => Promise<boolean> | undefined | void;
+  redrawShownWithout: (name: string, step: "full" | "partial" | null) => Promise<boolean> | null;
   showFailure: (name: string) => void;
   holdPlantUml: (input: PlantUmlStepInput) => void;
   runPlantUmlStep: (input: PlantUmlStepInput) => Promise<unknown>;

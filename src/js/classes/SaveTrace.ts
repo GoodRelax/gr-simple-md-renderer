@@ -4,10 +4,10 @@ const BROWSER_TOKENS = ["EdgA", "EdgiOS", "Edg", "OPR", "FxiOS", "Firefox", "Cri
 const MESSAGE_MAX_CHARS = 200;
 const HIDDEN_MESSAGE = "<hidden>"; // Spec: INV-109 (4).
 
-export type SaveTraceContext = { id: boolean | null; startIn: boolean | null; type: string; names?: (string | undefined)[] };
+export type SaveTraceContext = { id: boolean | null; startIn: boolean | null; type: string; names?: string[] };
 
 export type SaveTraceLike = {
-  addName: (name: string | undefined) => void;
+  addName: (name: string) => void;
   ok: (step: string) => void;
   fail: (step: string, error: unknown) => void;
   permission: (state: string) => void;
@@ -36,7 +36,7 @@ export default class SaveTrace {
    */
   constructor(context: SaveTraceContext, env: SaveTraceEnv = SaveTrace.environment()) {
     this._context = context;
-    this._names = (context.names ?? []).filter(Boolean) as string[];
+    this._names = (context.names ?? []).filter(Boolean);
     this._env = env;
     this._startedAt = env.now();
   }
@@ -69,7 +69,7 @@ export default class SaveTrace {
    * Summary: The method shall keep the chosen file's name out of the messages from now on.
    * @purity non-pure
    */
-  addName(name: string | undefined) {
+  addName(name: string) {
     if (name) this._names.push(name);
   }
 
@@ -132,7 +132,7 @@ export function browserOf(userAgent: string): string {
  * Summary: The function shall return "unknown" for the dev server before the slot is stamped, and for the tests.
  * @purity semi-pure-mutable
  */
-export function buildDateOf(doc: Document | undefined): string {
+export function buildDateOf(doc?: Document): string {
   const instant = doc?.querySelector?.("[data-build-version] time[datetime]")?.getAttribute("datetime") ?? "";
   return /^\d{4}-\d{2}-\d{2}/.test(instant) ? instant.slice(0, 10) : "unknown";
 }

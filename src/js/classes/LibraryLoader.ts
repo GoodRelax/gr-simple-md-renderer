@@ -135,7 +135,7 @@ function isFinal(state: string): boolean {
 
 /**
  * Spec: 11-g.
- * Summary: The host's redrawShownWithout(name, step) shall run inside the render step "full" / "partial" and return Promise<boolean> (blocks drawn again), and with null it is queued and returns nothing.
+ * Summary: The host's redrawShownWithout(name, step) shall run inside the render step "full" / "partial" and return Promise<boolean> (blocks drawn again), and with null it is queued and returns null.
  * Summary: keepRender shall be a Map<theme, Set<source>> of the diagrams that wait for [Render], or null.
  * Why: A host action that throws is logged, so the loader's own actions still run.
  */
