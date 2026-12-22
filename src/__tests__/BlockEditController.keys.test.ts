@@ -5,7 +5,7 @@ vi.mock("../js/utils.ts", async () => {
   return {
     ...actual,
     applyTheme: vi.fn(),
-    applySystemTheme: vi.fn(),
+    systemTheme: vi.fn(() => "light"),
     showToast: vi.fn(),
     waitForDOMStability: vi.fn().mockResolvedValue(true),
   };

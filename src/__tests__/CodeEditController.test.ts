@@ -635,7 +635,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const viewToasts = () => [...document.querySelectorAll(".toast")].map((t) => t.textContent);
     try {
       const source = file(utf8(text), "a.js");
-      const show = () => renderer.render(source, null, "dark", () => true, text);
+      const show = () => renderer.render(source, null, () => true, text);
       await show();
       await open(utf8(text), { name: "a.js" });
       expect(viewToasts()).toEqual([CONFIG.codeView.colorUnavailableMsg]);

@@ -54,6 +54,18 @@ const TABLE: Record<string, Record<string, ExpectedCell>> = {
   },
 };
 
+// Summary: The table shall name, per event, the action that reads the layout or calls out of the class.
+const ACTIONS_THAT_CAN_THROW: Record<string, string> = {
+  disabledButtonPressed: "rememberOffset",
+  gripPressed: "rememberOffset",
+  gapPressed: "rememberOffset",
+  pointerMoved: "movePaletteClamped",
+  longPressElapsed: "requestMinimizeToggle",
+  gripDoubleClicked: "requestMinimizeToggle",
+  pointerLeftPressedButton: "rememberOffset",
+  pointerReleasedInsideButton: "runButtonCommand",
+};
+
 let palette: EditPalette;
 let host: { runCommand: Mock };
 let layout: ReturnType<typeof fakePaletteLayout>;
@@ -455,6 +467,55 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(isQuickSecondGripTap(tap("pen", 0), tap("touch", 10))).toBe(false);
     expect(isQuickSecondGripTap(tap("mouse", 0), tap("mouse", 10))).toBe(false);
     expect(isQuickSecondGripTap(tap("touch", 0), tap("touch", 50), { paletteDoubleTapMs: 40 })).toBe(false);
+  });
+});
+
+describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
+  /** Summary: The function shall press the Table button with a finger of its own, and lift it. */
+  const touchTable = (pointerId: number) => {
+    const button = document.getElementById("paletteTable") as HTMLElement;
+    const { x, y } = centerOf(button);
+    pointer(button, "pointerdown", { x, y, pointerId, pointerType: "touch" });
+    pointer(button, "pointerup", { x, y, pointerId, pointerType: "touch" });
+  };
+
+  beforeEach(() => {
+    palette.show();
+    palette.setButtonStates({ insertTable: true });
+    host.runCommand.mockClear();
+  });
+
+  it("the error of a command reaches the browser, and the next touch runs its command", () => {
+    const errors: string[] = [];
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error.message);
+      e.preventDefault();
+    };
+    window.addEventListener("error", onError);
+    host.runCommand.mockImplementationOnce(() => {
+      throw new Error("insert failed");
+    });
+    touchTable(11);
+    window.removeEventListener("error", onError);
+    expect(errors).toEqual(["insert failed"]);
+    expect(observedState()).toBe(IDLE);
+    touchTable(12);
+    expect(host.runCommand).toHaveBeenCalledTimes(2);
+    expect(observedState()).toBe(IDLE);
+  });
+
+  it.each(CELLS.flatMap(([event, state, cell]) => (cell && ACTIONS_THAT_CAN_THROW[event] ? [[event, state] as const] : [])))("%s in %s: a throw leaves idle with no gesture and no timer", (event, state) => {
+    inState(state);
+    vi.spyOn(palette, "_runAction").mockImplementation((action) => {
+      if (action === "cancelLongPressTimer") clearTimeout(palette._longPressTimer);
+      if (action === ACTIONS_THAT_CAN_THROW[event]) throw new Error("action failed");
+    });
+    vi.spyOn(palette, "_isGestureGuardTrue").mockReturnValue(true);
+    if (event === "longPressElapsed") vi.clearAllTimers(); // Why: The event comes from the timer, which has fired by then.
+    expect(() => palette.dispatch(event, { x: 0, y: 0 })).toThrow("action failed");
+    expect(palette._currentPaletteGestureState).toBe(IDLE);
+    expect(palette._gesture).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

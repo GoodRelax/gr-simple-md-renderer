@@ -64,4 +64,87 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     await flush();
     expect(o.getBody()).toBe(body); // the Undo was the replace's, not a new one
   });
+
+  // Why: jsdom has no layout, so each block says the place it wants kept by the element asked for.
+  it.each([
+    ["longer text before it", "a cat\n\na cat\n\na cat\n", "a very long animal of the house", 2],
+    ["an empty text", "a cat\n\na cat\n\na cat\n", "", 2],
+    ["its block goes: the next one", "cat\n\ncat\n\ncat\n\nEnd.\n", "", 0],
+    ["its block goes and none follows: the last one", "Start.\n\ncat\n\ncat\n\ncat\n", "", 0],
+    ["more blocks before it", "a cat\n\na cat\n\na cat\n", "x\n\ny", 4],
+  ])("AT-SRCH-44 (INV-46 (2)) all replaced with the third match as the current one, %s: its block, and no other, comes back to the place", async (_name, body, template, index) => {
+    s = await setupEdit(body);
+    const o = s.orchestrator;
+    const at = [...body.matchAll(/cat/g)][2].index;
+    const replaced = body.replaceAll("cat", template);
+    const restore = vi.spyOn(o.scrollManager, "restoreAnchor");
+    await o.replaceBody(replaced, at, at + 2 * (template.length - 3));
+    await flush();
+    const blocks = [...s.preview.querySelectorAll(".md-block")];
+    expect(new Set(restore.mock.calls.map(([, element]) => blocks.indexOf(element as Element)))).toEqual(new Set([index]));
+  });
+
+  it.each([["before", true], ["after", false]])("AT-SRCH-47 (INV-46 (21)) an edit %s a replace that took a block away: Undo and Redo of the edit hold the edited block, and never the pair of the replace", async (_name, editsFirst) => {
+    s = await setupEdit("Intro\n\nneedle\n\nEnd.\n");
+    const o = s.orchestrator;
+    vi.spyOn(o.scrollManager, "shownBottom").mockReturnValue(600); // Why: Every top is 0 in jsdom, so every block starts in what is shown.
+    const restore = vi.spyOn(o.scrollManager, "restoreAnchor");
+    const held = async (step: () => Promise<void>) => {
+      restore.mockClear();
+      await step();
+      await flush();
+      return [...new Set(restore.mock.calls.map(([, element]) => (element as Element | null)?.textContent?.trim()))];
+    };
+    const edit = () => o.commitBlock(s.block((b) => b.raw.startsWith("Intro")).block.id, "Intro more");
+    const replace = () => o.replaceBody(o.getBody().replace("needle", ""), o.getBody().indexOf("needle"));
+    for (const step of editsFirst ? [edit, replace] : [replace, edit]) await held(step);
+    const undo = () => o.undoLastCommit();
+    const redo = () => o.redoLastCommit();
+    const heldBlocks = [await held(undo), await held(undo), await held(redo), await held(redo)];
+    expect(heldBlocks).toEqual(editsFirst ? [["needle"], ["Intro"], ["Intro more"], ["End."]] : [["Intro"], ["needle"], ["End."], ["Intro more"]]);
+  });
+
+  /** Summary: The function shall make the blocks of these texts, in this order, the ones that start in what is shown, and return what gives the texts of the blocks brought back to their place. */
+  function showOnly(...texts: string[]) {
+    const { scrollManager } = s.orchestrator;
+    const shown = () =>
+      texts.map((text, index) => ({ element: [...s.preview.querySelectorAll(".md-block")].find((block) => block.textContent?.trim() === text) as Element, index, count: texts.length, offsetTop: 0 }));
+    vi.spyOn(scrollManager, "captureShownBlocks").mockImplementation(shown);
+    vi.spyOn(scrollManager, "captureBlockPlace").mockImplementation(() => shown()[0]);
+    const restore = vi.spyOn(scrollManager, "restoreAnchor");
+    return () => [...new Set(restore.mock.calls.map(([, element]) => (element as Element | null)?.textContent?.trim()))];
+  }
+
+  it("AT-SRCH-48 (INV-46 (21-a)) Undo of a replace that took blocks away, scrolled away since: the first shown block that is in the model that comes back is held, though a changed one is above it", async () => {
+    const body = "needle\n\nTop.\n\nneedle\n\nb needle\n\nKept.\n";
+    s = await setupEdit(body);
+    const o = s.orchestrator;
+    await o.replaceBody(body.replaceAll("needle", ""), 0);
+    await flush();
+    const held = showOnly("b", "Kept.");
+    await o.undoLastCommit();
+    await flush();
+    expect(held()).toEqual(["Kept."]);
+  });
+
+  it("AT-SRCH-49 (INV-46 (20)) an open block committed in the same task as the replace: the screen still shows the block before the commit, so the first shown block that the model has is held", async () => {
+    s = await setupEdit("needle\n\nb needle\n\nKept.\n");
+    const o = s.orchestrator;
+    const held = showOnly("b needle", "Kept.");
+    void o.commitBlock(s.block((b) => b.raw.startsWith("b")).block.id, "b more needle");
+    const body = o.getBody();
+    const offset = o.offsetsToHold(body.lastIndexOf("needle"))[0];
+    await o.replaceBody(body.replaceAll("needle", ""), offset, offset - 12);
+    await flush();
+    expect(held()).toEqual(["Kept."]);
+  });
+
+  it("AT-SRCH-50 (INV-46 (2)) one match replaced in a paragraph that starts above what is shown: its own block is held, not the first one that starts there", async () => {
+    const body = "Long needle.\n\nKept.\n";
+    s = await setupEdit(body);
+    const held = showOnly("Kept.");
+    await s.orchestrator.replaceBody(body.replace("needle", "a much longer text"), body.indexOf("needle"));
+    await flush();
+    expect(held()).toEqual(["Long a much longer text."]);
+  });
 });

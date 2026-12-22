@@ -3,13 +3,25 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
 import { errorNameForLog } from "../js/textTransforms.ts";
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
+import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
+import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
+import { drawingOf } from "./helpers/fakeDrawer.ts";
+import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
+import type { HLJSApi } from "highlight.js";
+import type ScrollMemento from "../js/classes/ScrollMemento.ts";
+import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
-// Spec: CON-03, AT-ELN-01, AT-ELN-02, AT-ELN-03, AT-ELN-04.
+// Spec: CON-03, AT-ELN-01, AT-ELN-02, AT-ELN-03, AT-ELN-04, AT-ELN-11, AT-ELN-12, AT-ELN-13, AT-ELN-14, AT-ELN-15.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const srcJs = resolve(here, "../js");
@@ -28,11 +40,11 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
 
   it("AT-ELN-02 CON-03 a Mermaid syntax error that quotes the diagram puts only the error's name on the console", async () => {
     const preview = document.createElement("div");
-    preview.innerHTML = '<pre><code class="language-mermaid">flowchart TD\n  secret text --&gt;</code></pre>';
+    preview.innerHTML = '<div data-block-id="4"><pre><code class="language-mermaid">flowchart TD\n  secret text --&gt;</code></pre></div>';
     const mermaid = { draw: async () => ({ content: null, error: new Error("Parse error on line 2: secret text -->") }) };
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await new MermaidRenderer(preview, mermaid).render("light");
-    expect(logged.mock.calls).toEqual([["Mermaid execution error:", "Error"]]);
+    expect(logged.mock.calls).toEqual([["Mermaid drawing of diagram 1 in block 4 failed:", "Error"]]);
     logged.mockRestore();
   });
 
@@ -65,12 +77,113 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
   });
 });
 
+describe("AT-ELN a console line of an error names its step and the item it was at (CON-03, RVF-51)", () => {
+  const FILES = listFiles(srcJs, /\.ts$/).map((file) => relative(srcJs, file).replace(/\\/g, "/")).filter((file) => /console\.error\(/.test(readFileSync(resolve(srcJs, file), "utf8")));
+  // Summary: These lines shall name an item that is there once, so they have no number.
+  const ONLY_ONE = ["Markdown parse of the whole document failed:", "Markdown block split failed: the document is edited as one block.", "Loading highlight.js for the code view failed:"];
+
+  /** Summary: The function shall run work and return the console lines it left. */
+  async function linesOf(work: () => unknown): Promise<unknown[][]> {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await work();
+      return logged.mock.calls;
+    } finally {
+      logged.mockRestore();
+    }
+  }
+  // Why: marked.Lexer is called with new, so this is no arrow function.
+  function fail(): never {
+    throw new RangeError("secret text of the document");
+  }
+  const previewOf = (html: string) => {
+    const preview = document.createElement("div");
+    preview.innerHTML = html;
+    return preview;
+  };
+
+  it.each(FILES)("AT-ELN-11 RVF-51 every error line of %s holds the number, the id or the name of its item, or names an item that is there once", (file) => {
+    const { calls } = consoleUses(readFileSync(resolve(srcJs, file), "utf8"));
+    expect(calls.length).toBeGreaterThan(0);
+    const without = calls.filter(({ text }) => text.startsWith("console.error")).filter(({ args: [first] }) => !(first.type === "TemplateLiteral" && first.expressions.length > 0) && !(first.type === "Literal" && ONLY_ONE.includes(String(first.value))));
+    expect(without.map((call) => call.text)).toEqual([]);
+  });
+
+  it("AT-ELN-12 CON-03 the second of two Mermaid diagrams fails: the line names it by its block, also while the block above is open in an editor", async () => {
+    const html = '<div data-block-id="3"><pre><code class="language-mermaid">secret one</code></pre></div><div data-block-id="5"><pre><code class="language-mermaid">secret two</code></pre></div>';
+    const second = "Mermaid drawing of diagram 1 in block 5 failed:";
+    const mermaid: DiagramDrawer = { draw: async (source) => (source === "secret two" ? { content: null, error: new RangeError("secret") } : drawingOf()) };
+    expect(await linesOf(() => new MermaidRenderer(previewOf(html), mermaid).render("light"))).toEqual([[second, "RangeError"]]);
+    const edited = previewOf(html.replace(/<pre>.*?<\/pre>/, "<textarea></textarea>"));
+    expect(await linesOf(() => new MermaidRenderer(edited, mermaid).render("light"))).toEqual([[second, "RangeError"]]);
+  });
+
+  it("AT-ELN-13 CON-03 the second of two PlantUML diagrams cannot be encoded, and the step fails at the second one: both lines name diagram 2 of the block", async () => {
+    const html = '<div data-block-id="6"><pre><code class="language-plantuml">secret one</code></pre><pre><code class="language-puml">secret two</code></pre></div>';
+    const encoder = { encode: (text: string) => (text === "secret two" ? fail() : "x") as unknown as string };
+    vi.stubGlobal("confirm", () => true);
+    const encoding = new PlantUMLRenderer(previewOf(html), encoder);
+    vi.spyOn(encoding, "waitForImageLoad").mockResolvedValue(true);
+    expect(await linesOf(() => encoding.render("light"))).toEqual([["PlantUML encoding of diagram 2 in block 6 failed:", "RangeError"]]);
+    vi.unstubAllGlobals();
+    const placing = new PlantUMLRenderer(previewOf(html), encoder);
+    const createPendingElement = placing.createPendingElement.bind(placing);
+    vi.spyOn(placing, "createPendingElement").mockImplementation((code, theme) => (code === "secret two" ? fail() : createPendingElement(code, theme)) as HTMLDivElement);
+    expect(await linesOf(() => placing.render("light", undefined, "placeholder"))).toEqual([["PlantUML placeholder step failed at diagram 2 in block 6:", "RangeError"]]);
+  });
+
+  it("AT-ELN-14 CON-03 the parse of a block, of a table cell and of the document, and the coloring of a code block: the line names the block, the document or the code block", async () => {
+    const marked = new Marked();
+    const preview = document.createElement("div");
+    const hljs = { getLanguage: () => ({}), highlightElement: fail } as unknown as HLJSApi;
+    const renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+    const model = MarkdownBlockModel.fromBody("secret one\n\n```js\nsecret two\n```\n", (src) => marked.lexer(src), 7);
+    expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([["Coloring of code block 1 in block 8 failed:", "RangeError"]]);
+    vi.spyOn(marked, "Lexer").mockImplementation(fail);
+    vi.spyOn(marked, "parse").mockImplementation(fail);
+    expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([7, 8].map((id) => [`Markdown parse of block ${id} failed:`, "RangeError"]));
+    expect(await linesOf(() => renderer.inlineHtml("secret cell", undefined, 8))).toEqual([["Markdown parse of a table cell in block 8 failed:", "RangeError"]]);
+    expect(await linesOf(() => renderer.render("secret"))).toEqual([["Markdown parse of the whole document failed:", "RangeError"]]);
+    vi.restoreAllMocks();
+  });
+
+  it("AT-ELN-15 CON-03 a failed render step and a failed near draw: the line names the step and the render generation it began in", async () => {
+    const orchestrator = new RendererOrchestrator(
+      new ApplicationState(),
+      { setImageReloadMark: vi.fn(), lex: () => [], resetExternalImageConsent: vi.fn() } as unknown as MarkdownRenderer,
+      { drawNearest: fail } as unknown as MermaidRenderer,
+      { runWaiting: fail } as unknown as PlantUMLRenderer,
+      { save: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,
+      document.createElement("div"),
+      {} as SourceFileRenderer,
+    );
+    expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual([['Render step "full render" of render generation 1 failed:', "RangeError"]]);
+    expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator._renderQueue; })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
+    vi.useFakeTimers();
+    expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
+    vi.spyOn(orchestrator.mermaidRenderer, "drawNearest").mockImplementation(async () => {
+      orchestrator.clearDocument();
+      await null;
+      return fail();
+    });
+    expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
+    vi.useRealTimers();
+  });
+});
+
 /**
- * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, which of two waits ended (inserted or empty), a number of milliseconds, and the save log's line (INV-109 (4)).
+ * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, which of two waits ended (inserted or empty), a number of milliseconds, the place of a diagram or a code block (its number in its block and the id of the block), the id of a block, the number of a document or of a render generation since the start, and the save log's line (INV-109 (4)).
  */
 const LISTED_VALUES: Record<string, string[]> = {
   "classes/BlockEditController.ts": ["opened"],
+  "classes/CodeEditController.ts": ["generation"],
+  "classes/DiagramCopyController.ts": ["place"],
+  "classes/DocumentLifecycle.ts": ["documentId"],
   "classes/LibraryLoader.ts": ["name", "action"],
+  "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
+  "classes/MermaidRenderer.ts": ["place"],
+  "classes/PlantUMLRenderer.ts": ["mode", "place"],
+  "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
   "classes/SaveTrace.ts": ["line"],
   "utils.ts": ["timeout"],
 };

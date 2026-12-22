@@ -900,6 +900,92 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
   });
 });
 
+describe("AT-BSM-37 an error in a transition: the state follows what is open (RVF-72)", () => {
+  const fail = () => {
+    throw new Error("commit failed");
+  };
+  const insertTable = () => s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
+
+  it("the commit of a block fails after its editor closed: the next insert from the palette is not refused", async () => {
+    await inState(E);
+    vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(fail);
+    expect(() => s.bec.dispatch("pointerPressedOutside")).toThrow("commit failed");
+    expect(s.bec.isEditing()).toBe(false);
+    expect(s.bec._currentBlockEditState).toBe(I);
+    s.host.showToast.mockClear();
+    insertTable();
+    expect(s.host.showToast).not.toHaveBeenCalled();
+    expect(s.orchestrator.getBody()).toContain(CONFIG.edit.tableTemplate);
+  });
+
+  it("the commit of a cell fails after the cell closed: the table session ends, and the next tap opens a cell", async () => {
+    await inState(C);
+    vi.spyOn(s.orchestrator, "replaceTableBlock").mockImplementationOnce(fail);
+    expect(() => s.bec.dispatch("nextCellRequested")).toThrow("commit failed");
+    expect(s.bec.isEditing()).toBe(false);
+    expect(s.bec._currentBlockEditState).toBe(I);
+    tap(cellEl(0, 0));
+    expect(s.bec.isEditingCell()).toBe(true);
+  });
+
+  it("a cell fails to open after its table session began: the session ends, and a later Undo of the table shows", async () => {
+    await inState(C);
+    s.bec.dispatch("escapePressed");
+    await flush();
+    expect(cellEl(1, 0).textContent).toBe("x changed");
+    vi.spyOn(s.bec._cells, "openCell").mockImplementationOnce(fail);
+    expect(() => s.bec.dispatch("cellTapped", cellTarget(1, 1))).toThrow("commit failed");
+    expect(s.bec._currentBlockEditState).toBe(I);
+    expect(s.bec._cells.sessionBlockId()).toBeNull();
+    s.bec.dispatch("undoRequested");
+    await flush();
+    expect(cellEl(1, 0).textContent).toBe("x");
+  });
+
+  it("a double-click while browsing shows the palette, and the cell fails to open: edit mode is on, so an insert works", async () => {
+    await inState(B);
+    vi.spyOn(s.bec._cells, "openCell").mockImplementationOnce(fail);
+    expect(() => s.bec.dispatch("previewDoubleClicked", cellTarget(1, 0))).toThrow("commit failed");
+    expect(s.host.shown).toBe(true);
+    expect(s.bec._currentBlockEditState).toBe(I);
+    insertTable();
+    expect(s.orchestrator.getBody()).toContain(CONFIG.edit.tableTemplate);
+  });
+
+  it("the palette is not shown yet when the start of an empty document fails: browsing stays", async () => {
+    await inState(B);
+    vi.spyOn(s.orchestrator, "startEmptyDocument").mockImplementationOnce(fail);
+    expect(() => s.bec.dispatch("emptyDocumentStarted")).toThrow("commit failed");
+    expect(s.bec._currentBlockEditState).toBe(B);
+  });
+
+  it("the host fails too while the state is put right: the first error is thrown, and the state fits the screen", async () => {
+    await inState(C);
+    vi.spyOn(s.orchestrator, "replaceTableBlock").mockImplementationOnce(fail);
+    s.host.onEditStateChanged.mockImplementation(() => {
+      throw new Error("host failed");
+    });
+    vi.spyOn(s.orchestrator, "releaseBlock").mockImplementationOnce(() => {
+      throw new Error("release failed");
+    });
+    expect(() => s.bec.dispatch("nextCellRequested")).toThrow("commit failed");
+    s.host.onEditStateChanged.mockReset();
+    expect(s.bec.isEditing()).toBe(false);
+    expect(s.bec._currentBlockEditState).toBe(I);
+  });
+
+  it("the opening of a block fails after its editor is on the page: Esc commits that editor", async () => {
+    await inState(I);
+    vi.spyOn(s.bec, "_attachOverlay").mockImplementationOnce(fail);
+    expect(() => s.bec.dispatch("blockTapped", { kind: "block", id: s.block((b) => b.raw.startsWith("Hello")).block.id })).toThrow("commit failed");
+    expect(s.bec._currentBlockEditState).toBe(E);
+    s.editor().value = "Hello changed.";
+    s.bec.dispatch("escapePressed");
+    expect(s.orchestrator.getBody()).toContain("Hello changed.");
+    expect(s.bec._currentBlockEditState).toBe(I);
+  });
+});
+
 describe("AT-BSM-26 a huge paragraph (re-check N2)", () => {
   it("over CONFIG.edit.invisibleMarkMaxChars no inline lexing runs, and the paragraph is cut by line", async () => {
     s = await setupEdit("Para.\n", { editMode: true });

@@ -242,7 +242,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     expect(replace).toHaveBeenCalledTimes(1);
     expect(count(preview, ".katex")).toBe(1);
     expect(preview.querySelector("h1")).toBe(heading); // a block with no math is kept
-    libraries.dispatch("katex", "needed"); // ready: nothing more is drawn
+    libraries.dispatch("katex", "libraryRequested"); // ready: nothing more is drawn
     await settle();
     expect(replace.mock.results.slice(1).every((r) => r.value.length === 0)).toBe(true);
     expect(count(preview, ".katex")).toBe(1);
@@ -489,7 +489,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     const load = deferred<HLJSApi | null>();
     const r = new SourceFileRenderer(CONFIG, preview, null, false, () => load.promise);
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-    const rendering = r.render(file, null, "dark");
+    const rendering = r.render(file, null);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(preview.innerHTML).toBe("");
     load.resolve(hljs);
@@ -564,9 +564,9 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const r = new SourceFileRenderer(CONFIG, preview, null, false, () => load.promise);
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       expect(r.isWaitingForHljs()).toBe(false);
-      const first = r.render(file, null, "dark", () => false); // another document was opened meanwhile
+      const first = r.render(file, null, () => false); // another document was opened meanwhile
       await vi.advanceTimersByTimeAsync(1000);
-      const second = r.render(file, null, "dark");
+      const second = r.render(file, null);
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs - 1000);
       await expect(first).resolves.toBeNull(); // the first wait is over, nothing shown
@@ -585,7 +585,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const preview = document.createElement("div");
     const r = new SourceFileRenderer(CONFIG, preview, null, false, () => Promise.reject(new Error("no")));
-    await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), null, "dark");
+    await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), null);
     expect(preview.textContent).toContain("const a = 1;");
     expect(preview.querySelector(".hljs-keyword")).toBeNull();
   });

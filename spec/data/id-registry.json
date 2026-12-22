@@ -111,6 +111,7 @@
     {"prefix": "AT-CSO", "standsFor": "Color Stand-Off", "meaning": {"en": "ColorStandOff", "ja": "ColorStandOff"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-LLC", "standsFor": "Long Line Colors", "meaning": {"en": "LongLineColors", "ja": "LongLineColors"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CEM", "standsFor": "Code Edit Mode", "meaning": {"en": "The code edit mode state machine (11-h)", "ja": "コード編集モードのステートマシン (11-h)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-TSM", "standsFor": "Theme State Machine", "meaning": {"en": "The theme state machine (11-m)", "ja": "テーマのステートマシン (11-m)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-VSM", "standsFor": "View State Machine", "meaning": {"en": "The view kind state machine (11-i)", "ja": "閲覧の種類のステートマシン (11-i)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CCP", "standsFor": "Code Command Palette", "meaning": {"en": "CodeCommandPalette", "ja": "CodeCommandPalette"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-FT", "standsFor": "File Type", "meaning": {"en": "File type detection and the checks on opening", "ja": "ファイルの種類の判定と開くときの確かめ"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

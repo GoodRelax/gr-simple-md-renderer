@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import { replaceCodeBlock, queryAllIn } from "../utils.ts";
+import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
 import type { DiagramDrawer, Drawing } from "./MermaidFrame.ts";
@@ -202,7 +202,10 @@ export default class MermaidRenderer {
     const place = scroll?.keepPlace();
     for (const { box, source, drawing } of drawn) {
       const { content, held, error } = drawing;
-      if (error) console.error("Mermaid execution error:", errorNameForLog(error));
+      if (error) {
+        const place = placeIn(this.preview, ".mermaid", box);
+        console.error(`Mermaid drawing of diagram ${place} failed:`, errorNameForLog(error));
+      }
       this._letGo(box, content ?? `${CONFIG.messages.diagram.drawFailed}\n\n${source}`);
       if (content) box.classList.remove("mermaid-loading");
       if (held) box.after(held((placeholder) => this._drawAgain(theme, box, source, placeholder)));

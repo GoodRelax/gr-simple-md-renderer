@@ -16,7 +16,6 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 

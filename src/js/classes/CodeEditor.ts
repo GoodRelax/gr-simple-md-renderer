@@ -408,7 +408,7 @@ export default class CodeEditor {
   select(start: number, end: number) {
     if (!this._root) return;
     (this._history as CodeEditHistory).noteSelection(start, end); // Summary: First, a typing step shall end where its caret is.
-    (this._input as HTMLTextAreaElement).setSelectionRange(start, end);
+    this._putSelection(start, end);
   }
 
   /**
@@ -912,6 +912,18 @@ export default class CodeEditor {
   }
 
   /**
+   * Spec: INV-80 (5), INV-88 (7).
+   * Why: In Chromium a mouse press on a button leaves the selection of the page in the textarea, and that one then puts the caret back where it was, or at 0 after a write.
+   * @purity non-pure
+   */
+  _putSelection(start: number, end: number) {
+    const input = this._input as HTMLTextAreaElement;
+    const page = window.getSelection();
+    if (document.activeElement !== input && page?.anchorNode?.childNodes[page.anchorOffset] === input) page.removeAllRanges();
+    input.setSelectionRange(start, end);
+  }
+
+  /**
    * Why: setRangeText fires no input event, so writing the operation's changed part starts no typing step, and the history records that part, so the texts are not compared.
    * @purity non-pure
    * @param selStart - the selection after it
@@ -921,7 +933,7 @@ export default class CodeEditor {
     const before = [input.selectionStart, input.selectionEnd];
     (this._history as CodeEditHistory).noteCaretMove(); // Summary: An open typing step shall end with the selection before the edit.
     const text = this._writePart(change.at, change.removed, change.inserted);
-    input.setSelectionRange(selStart, selEnd);
+    this._putSelection(selStart, selEnd);
     (this._history as CodeEditHistory).recordOperation(text, selStart, selEnd, before, change);
     this._edited(change, text);
   }
@@ -941,7 +953,7 @@ export default class CodeEditor {
     };
     const step = redo ? (this._history as CodeEditHistory).redo(edit) : (this._history as CodeEditHistory).undo(edit);
     if (!step) return false;
-    (this._input as HTMLTextAreaElement).setSelectionRange(step.selStart, step.selEnd);
+    this._putSelection(step.selStart, step.selEnd);
     this._edited(change as { at: number; removed: string; inserted: string }, step.text);
     return true;
   }

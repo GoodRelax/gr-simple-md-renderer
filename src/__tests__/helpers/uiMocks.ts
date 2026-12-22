@@ -124,6 +124,7 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
     getModel: vi.fn(() => null),
     canUndo: vi.fn(() => false),
     resetExternalImageConsent: vi.fn(),
+    requestTheme: vi.fn(),
   };
   for (const [key, value] of Object.entries(defaults)) if (!(key in orchestrator)) (orchestrator as Record<string, unknown>)[key] = value;
   return orchestrator;

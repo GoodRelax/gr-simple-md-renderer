@@ -233,6 +233,20 @@ describe("AT-PDS actions", () => {
   });
 });
 
+describe("AT-PDS-11 an action that throws leaves the next state of the table (RVF-72)", () => {
+  it("the command of a popover item throws: the popover is closed, and its opener opens it again", () => {
+    palette.show();
+    palette.dispatchDisplay("mermaidButtonRun");
+    host.runCommand.mockImplementationOnce(() => {
+      throw new Error("insert failed");
+    });
+    expect(() => palette.dispatchDisplay("popoverItemRun", { command: "insertMermaid", arg: "flowchart" })).toThrow("insert failed");
+    expect(observedState()).toBe(EXPANDED);
+    palette.dispatchDisplay("mermaidButtonRun");
+    expect(observedState()).toBe(MERMAID);
+  });
+});
+
 describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec", () => {
   it("has the same events and the same next state in all cells", () => {
     expect(Object.keys(paletteDisplayStateMachine).sort()).toEqual(Object.keys(TABLE).sort());

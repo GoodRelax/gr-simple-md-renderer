@@ -89,7 +89,7 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
       const getter = (Object.getOwnPropertyDescriptor(Element.prototype, name) ?? Object.getOwnPropertyDescriptor(Node.prototype, name))?.get as () => unknown;
       Object.defineProperty(stack.preview, name, { configurable: true, get: () => (reads.push(name), getter.call(stack.preview)) });
     }
-    await stack.orchestrator.loadMarkdown("# A\n\nOne $x$.\n\nTwo.\n\nThree.\n", "light");
+    await stack.orchestrator.loadMarkdown("# A\n\nOne $x$.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nThree.\n", "light");
     const blocks = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
     await stack.orchestrator.deleteBlocks(blocks[0].id, (blocks.at(-1) as Readonly<MarkdownBlock>).id);
     expect(reads).toEqual([]);

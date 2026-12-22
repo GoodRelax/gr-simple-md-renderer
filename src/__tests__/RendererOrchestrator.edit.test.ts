@@ -75,6 +75,7 @@ function setup() {
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
     captureBlockPlace: vi.fn().mockReturnValue(null),
     captureShownBlocks: vi.fn(() => []),
+    shownTop: vi.fn(() => 0),
     isPulledBackFrom: vi.fn(() => false),
     letGoOfPlace: vi.fn(),
     holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),

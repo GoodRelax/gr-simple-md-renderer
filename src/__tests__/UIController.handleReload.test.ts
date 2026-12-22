@@ -20,7 +20,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     renderCodeView: Mock;
     clear: Mock;
   };
-  let mockState: { currentTheme: string; markdownText: string; setTheme: Mock; setMarkdownText: Mock };
+  let mockState: { currentThemeState: string; markdownText: string; setTheme: Mock; setMarkdownText: Mock };
   let mockElements: UIElements;
   let mockScrollEngine: { startScroll: Mock; stopScroll: Mock; destroy: Mock };
   let services: ReturnType<typeof fakeEditServices>;
@@ -32,7 +32,6 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
       applyTheme: vi.fn(),
-      applySystemTheme: vi.fn(),
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
@@ -69,7 +68,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     };
 
     mockState = {
-      currentTheme: "light",
+      currentThemeState: "light",
       markdownText: "",
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),
@@ -124,13 +123,12 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
 
   it("calls reloadCodeView when code view is active", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(true);
-    mockState.currentTheme = "dark";
     const ctrl = createController();
 
     await ctrl.handleReload();
 
     // readText decodes with the open checks of a drop (INV-18 on Reload)
-    expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith("dark", expect.any(Function));
+    expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(expect.any(Function));
   });
 
   /** A markdown document dropped from doc.md (its session and save target). */
@@ -141,7 +139,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
   it("markdown view: reads through MarkdownFileAccess.readFile, then loads the file body (wrapper split)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
-    mockState.currentTheme = "light";
+    mockState.currentThemeState = "light";
     const handle = { name: "doc.md" };
     services.fileAccess.readFile.mockResolvedValue({
       bytesHead: new Uint8Array([96, 96, 96]),

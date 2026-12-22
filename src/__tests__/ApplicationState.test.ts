@@ -3,9 +3,9 @@ import ApplicationState from "../js/classes/ApplicationState.ts";
 
 describe("AT-APS ApplicationState (spec 3.2; FS-01 the text, FS-06 the theme)", () => {
   describe("AT-APS-01 FS-01, FS-06 initial state", () => {
-    it("currentTheme defaults to 'light'", () => {
+    it("currentThemeState defaults to 'light'", () => {
       const state = new ApplicationState();
-      expect(state.currentTheme).toBe("light");
+      expect(state.currentThemeState).toBe("light");
     });
 
     it("markdownText defaults to empty string", () => {
@@ -15,23 +15,23 @@ describe("AT-APS ApplicationState (spec 3.2; FS-01 the text, FS-06 the theme)", 
   });
 
   describe("AT-APS-02 FS-06 setTheme()", () => {
-    it("changes currentTheme to 'dark'", () => {
+    it("changes currentThemeState to 'dark'", () => {
       const state = new ApplicationState();
       state.setTheme("dark");
-      expect(state.currentTheme).toBe("dark");
+      expect(state.currentThemeState).toBe("dark");
     });
 
-    it("changes currentTheme back to 'light'", () => {
+    it("changes currentThemeState back to 'light'", () => {
       const state = new ApplicationState();
       state.setTheme("dark");
       state.setTheme("light");
-      expect(state.currentTheme).toBe("light");
+      expect(state.currentThemeState).toBe("light");
     });
 
     it("accepts arbitrary string values", () => {
       const state = new ApplicationState();
       state.setTheme("high-contrast" as "dark");
-      expect(state.currentTheme).toBe("high-contrast");
+      expect(state.currentThemeState).toBe("high-contrast");
     });
   });
 

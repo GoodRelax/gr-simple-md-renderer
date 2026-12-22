@@ -613,6 +613,7 @@ export default class EditPalette {
   /**
    * Spec: 11-d.
    * Summary: A "-" cell shall change nothing.
+   * Why: An action that throws ends the gesture, because the next touch has another pointerId, so its events would be dropped until the palette is hidden.
    * @purity non-pure
    * @param input -
    *   A press (the *Pressed events) always carries pointerType and time
@@ -623,9 +624,14 @@ export default class EditPalette {
     if (!cells) throw new Error(`Unknown palette gesture event: ${event}`);
     const next = selectCell(cells[this._currentPaletteGestureState], (guard) => this._isGestureGuardTrue(guard, input as PaletteGestureFull));
     if (!next) return;
-    for (const action of next.actions) this._runAction(action, input as PaletteGestureFull);
-    this._currentPaletteGestureState = next.to === END ? IDLE : next.to;
-    if (this._currentPaletteGestureState === IDLE) this._gesture = null;
+    let to = IDLE;
+    try {
+      for (const action of next.actions) this._runAction(action, input as PaletteGestureFull);
+      if (next.to !== END) to = next.to;
+    } finally {
+      this._currentPaletteGestureState = to;
+      if (to === IDLE) this._gesture = null;
+    }
   }
 
   /**

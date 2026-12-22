@@ -49,12 +49,35 @@ const texts = () => [...s.preview.children].map((el) => (el.querySelector("table
 const firstId = () => s.block((b) => b.raw.startsWith("First")).block.id;
 
 describe("a change whose drawing fails (INV-121)", () => {
+  it("AT-ELN-16a CON-03 a later change is asked for while a change is drawn: the line names the block of the change that failed", async () => {
+    const first = firstId();
+    const last = s.block((b) => b.raw.startsWith("Last")).block.id;
+    vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockImplementationOnce(async () => {
+      void s.orchestrator.commitBlock(last, "Last changed.");
+      throw new RangeError("drawing refused");
+    });
+    await s.orchestrator.commitBlock(first, "First changed.");
+    expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator._generation} at block ${firstId()} failed:`, "RangeError"]);
+  });
+
   it("AT-ORC-33 an insert: every block is drawn again once, so the new block shows; nothing is said", async () => {
     failInsertions(1);
     await s.orchestrator.insertAfter(firstId(), TABLE);
     expect(texts()).toEqual(["First one.", "table", "diagram", "Last one."]);
     expect(drawFailed).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["before", "while"])("AT-ELN-16b CON-03 another block is opened %s a change is drawn, and the anchor moves to it: the line names the block of the change that failed", async (when) => {
+    const last = s.block((b) => b.raw.startsWith("Last")).block.id;
+    vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockImplementationOnce(async () => {
+      if (when === "while") s.orchestrator.retargetPendingAnchor(last);
+      throw new RangeError("drawing refused");
+    });
+    const rendering = s.orchestrator.commitBlock(firstId(), "First changed.");
+    if (when === "before") s.orchestrator.retargetPendingAnchor(last);
+    await rendering;
+    expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator._generation} at block ${firstId()} failed:`, "RangeError"]);
   });
 
   it.each([

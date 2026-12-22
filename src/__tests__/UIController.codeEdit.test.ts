@@ -5,7 +5,6 @@ vi.mock("../js/utils.ts", async () => {
   return {
     ...actual,
     applyTheme: vi.fn(),
-    applySystemTheme: vi.fn(),
     showToast: vi.fn(),
     showActionToast: vi.fn(),
     waitForDOMStability: vi.fn().mockResolvedValue(true),
@@ -73,7 +72,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     await drop(sjis(`x = "${A}"\r\n`), "a.py");
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
-    expect(app.sourceFileRenderer.render.mock.calls[0][4]).toBe(`x = "${A}"\n`);
+    expect(app.sourceFileRenderer.render.mock.calls[0][3]).toBe(`x = "${A}"\n`);
     expect(bodyView()).toBe("view-code");
     expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  Shift_JIS  |  CRLF");
   });
@@ -82,7 +81,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start();
     await drop(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0x0a]), "a.py");
     expect(dialog.askOpen).not.toHaveBeenCalled();
-    expect(app.sourceFileRenderer.render.mock.calls[0][4]).toBe("a\n");
+    expect(app.sourceFileRenderer.render.mock.calls[0][3]).toBe("a\n");
     expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  UTF-8 BOM  |  LF");
   });
 
@@ -134,7 +133,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
     const handle = fakeFileHandle({ name: "a.txt", content: [sjis(`${A}\n`)] });
     await drop(sjis(`${A}\n`), "a.txt", handle);
-    app.sourceFileRenderer.reload.mockImplementation(async (theme, isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) => {
       if ((await readText(new File([sjis(`${A}${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
     });
