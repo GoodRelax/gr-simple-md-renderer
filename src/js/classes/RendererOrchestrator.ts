@@ -1252,7 +1252,6 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-120 (2).
-   * Provisional: OPI-12
    * Summary: The method shall return the first block shown now that the changed document has too, with its number there and the top it has now, or null without one, at the head of the document, and for a document from elsewhere.
    * Why: Who reads the head sees what was added there.
    * @purity semi-pure-mutable

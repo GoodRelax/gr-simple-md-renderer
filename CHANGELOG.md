@@ -275,6 +275,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - Size limit of the built file: gzip 1,510 kB -> 1,610 kB, for the
   spelling dictionary. The build is now about 1,592 kB gzip (about
   1,498 kB before).
+- Size limit of the built file: gzip 1,610 kB -> 1,620 kB, for the
+  changes still to come before the release. The build was 1,607.66 kB on
+  2026-12-22.
 - Dependencies: `wordlist-english` 1.2.1 (exact version), for the
   spelling dictionary. When it was added, npm also copied
   `"license": "Apache-2.0"` from package.json into the root entry of
