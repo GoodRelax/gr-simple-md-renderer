@@ -1,5 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
+import NearView from "../js/classes/NearView.ts";
+import ScrollMemento from "../js/classes/ScrollMemento.ts";
+import { CONFIG } from "../js/config.ts";
 import type { Mermaid } from "mermaid";
 
 describe("AT-MMD-01 MermaidRenderer.initializeMermaid (CON-12)", () => {
@@ -48,17 +51,18 @@ describe("AT-MMD-02 the boxes keep their heights while a full render draws them 
   it("(a) each box has at least its height from before until all are drawn, and none afterwards", async () => {
     const t = setup(2);
     await t.renderer.render("dark", t.preview, [236.5, 80]);
-    expect(t.seen).toEqual([["236.5px", "80px"]]);
+    expect(t.seen).toEqual([["236.5px", "80px"], ["236.5px", "80px"]]);
     expect(t.minHeights()).toEqual(["", ""]);
   });
 
-  it("(b) another number of boxes, or no heights (a partial render): nothing is kept", async () => {
+  it("(b) another number of boxes, or no heights (a partial render): the fixed height is taken (INV-132 (2))", async () => {
+    const fixed = `${CONFIG.rendering.waitingDiagramHeightPx}px`;
     const t = setup(2);
     await t.renderer.render("dark", t.preview, [236]);
-    expect(t.seen).toEqual([["", ""]]);
+    expect(t.seen).toEqual([[fixed, fixed], [fixed, fixed]]);
     const partial = setup(1);
     await partial.renderer.render("dark", partial.preview);
-    expect(partial.seen).toEqual([[""]]);
+    expect(partial.seen).toEqual([[fixed]]);
   });
 
   it("(c) a drawing that fails lets the boxes go too", async () => {
@@ -76,5 +80,347 @@ describe("AT-MMD-02 the boxes keep their heights while a full render draws them 
       box.getBoundingClientRect = () => ({ height: 100 + i }) as DOMRect;
     });
     expect(t.renderer.diagramHeights()).toEqual([100, 101]);
+  });
+});
+
+// Spec: INV-132.
+describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132)", () => {
+  const VIEW_PX = 100;
+  const FIXED_PX = CONFIG.rendering.waitingDiagramHeightPx;
+  let told: IntersectionObserverCallback;
+  let watched: Set<Element>;
+
+  beforeEach(() => {
+    watched = new Set();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          told = callback;
+        }
+        observe(element: Element) {
+          watched.add(element);
+        }
+        unobserve(element: Element) {
+          watched.delete(element);
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+  });
+
+  const report = (element: Element, isIntersecting: boolean) =>
+    told([{ target: element, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+
+  /**
+   * Summary: The function shall return a preview of VIEW_PX whose blocks each hold one diagram and are laid out under each other: a waiting box is as high as its min-height, and a drawn one drawnPx.
+   */
+  function setup(sources: string[], drawnPx = 60) {
+    const preview = document.createElement("div");
+    document.body.append(preview);
+    const fill = () => {
+      preview.innerHTML = sources.map((source) => `<div class="md-block"><pre><code class="language-mermaid">${source}</code></pre></div>`).join("");
+    };
+    const heightOf = (block: Element) => {
+      const box = block.querySelector<HTMLElement>(".mermaid");
+      if (box?.style.height) return parseFloat(box.style.height);
+      return box?.querySelector("svg") ? Math.max(drawnPx, parseFloat(box.style.minHeight) || 0) : parseFloat(box?.style.minHeight ?? "") || 20;
+    };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this === preview) return { top: 0, bottom: VIEW_PX, height: VIEW_PX } as DOMRect;
+      const block = this.closest(".md-block") as Element;
+      let top = -preview.scrollTop;
+      for (let before = block.previousElementSibling; before; before = before.previousElementSibling) top += heightOf(before);
+      return { top, bottom: top + heightOf(block), height: heightOf(block) } as DOMRect;
+    });
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    Object.defineProperty(preview, "clientHeight", { value: VIEW_PX });
+    fill();
+    const drawn: string[] = [];
+    const hidden: string[] = [];
+    // Summary: The diagram "image" shall wait for this promise, as one with an image shape waits for its image.
+    let imageArrives = () => {};
+    const image = new Promise<void>((resolve) => (imageArrives = resolve));
+    const mermaid = {
+      initialize: vi.fn(),
+      run: vi.fn(async ({ nodes }: { nodes: HTMLElement[] }) => {
+        for (const box of nodes) {
+          drawn.push(box.textContent as string);
+          if (drawn.at(-1) === "image") await image;
+          hidden.push([...preview.children].map((block) => (block.classList.contains("drawing") ? "D" : "-")).join(""));
+          box.innerHTML = "<svg><style>s</style><g></g></svg>";
+          if (drawn.at(-1) === "bad") throw new Error("syntax");
+        }
+      }),
+    };
+    const scroll = new ScrollMemento(preview);
+    const near = NearView.create(scroll) as NearView;
+    const renderer = new MermaidRenderer(preview, mermaid as unknown as Mermaid, near);
+    const box = (i: number) => preview.children[i].querySelector(".mermaid") as HTMLElement;
+    return { preview, fill, drawn, hidden, near, renderer, box, scroll, imageArrives: () => imageArrives() };
+  }
+
+  it("(a) a render draws the diagrams on screen only; the others say Loading, keep a height and are watched", async () => {
+    const t = setup(["a", "b", "c", "d"]);
+    await t.renderer.render("light", t.preview);
+    // Why: a takes 60 of the 100 px when it is drawn, so b comes on screen.
+    expect(t.drawn).toEqual(["a", "b"]);
+    expect(t.box(2).textContent).toBe(CONFIG.messages.diagram.loading);
+    expect(t.box(2).classList.contains("mermaid-loading")).toBe(true);
+    expect(t.box(2).dataset.waitingSource).toBe("c");
+    expect(t.box(0).dataset.waitingSource).toBeUndefined();
+    expect(t.box(2).style.minHeight).toBe(`${FIXED_PX}px`);
+    expect([...watched]).toEqual([t.box(2), t.box(3)]);
+    expect(t.renderer.hasLoadingBoxes()).toBe(true);
+  });
+
+  it("(b) drawNearest draws one near diagram a call, the nearest first, and none that went by or left the page", async () => {
+    const t = setup(["a", "b", "c", "d", "e", "f"]);
+    const listener = vi.fn();
+    t.near.setListener(listener);
+    await t.renderer.render("light", t.preview);
+    for (const i of [5, 3, 2, 4]) report(t.box(i), true);
+    expect(listener).toHaveBeenCalledTimes(4);
+    report(t.box(4), false);
+    t.preview.children[5].remove();
+    expect(await t.renderer.drawNearest("light")).toBe(true);
+    expect(t.drawn.slice(2)).toEqual(["c"]);
+    expect(await t.renderer.drawNearest("light")).toBe(true);
+    expect(await t.renderer.drawNearest("light")).toBe(false);
+    expect(t.drawn.slice(2)).toEqual(["c", "d"]);
+  });
+
+  it("(b2) the near diagrams on screen are drawn in one go", async () => {
+    const t = setup(["a", "b", "c", "d", "e"]);
+    await t.renderer.render("light", t.preview);
+    t.preview.scrollTop = 60 + 60 + FIXED_PX - 10;
+    for (const i of [4, 2, 3]) report(t.box(i), true);
+    await t.renderer.drawNearest("light");
+    expect(t.drawn.slice(2).sort()).toEqual(["c", "d"]);
+  });
+
+  it("(b3) a report that comes after its diagram was drawn draws nothing again", async () => {
+    const t = setup(["a", "b", "c"]);
+    await t.renderer.render("light", t.preview);
+    const listener = vi.fn();
+    t.near.setListener(listener);
+    report(t.box(0), true);
+    expect(listener).not.toHaveBeenCalled();
+    expect(await t.renderer.drawNearest("light")).toBe(false);
+    expect(t.box(0).querySelector("svg")).not.toBeNull();
+  });
+
+  it("(c) a diagram drawn above what is shown does not move the block being read", async () => {
+    const t = setup(["a", "b", "c", "d"]);
+    await t.renderer.render("light", t.preview);
+    t.preview.scrollTop = 60 + 60 + FIXED_PX - 10;
+    expect(t.box(3).getBoundingClientRect().top).toBe(10);
+    report(t.box(2), true);
+    await t.renderer.drawNearest("light");
+    expect(t.drawn.at(-1)).toBe("c");
+    expect(t.box(3).getBoundingClientRect().top).toBe(10);
+  });
+
+  it.each([1, 2.5])("(c2) in a browser that scrolls by steps of %d px, the misses of many drawings do not add up", async (step) => {
+    const t = setup(["a", "b", "c", "d", "e", "f", "g", "h"], 60.4);
+    await t.renderer.render("light", t.preview);
+    let top = 0;
+    Object.defineProperty(t.preview, "scrollTop", { get: () => top, set: (value: number) => (top = Math.floor(value / step) * step) });
+    t.preview.scrollTop = 120.8 + 5 * FIXED_PX - 10;
+    const start = t.box(7).getBoundingClientRect().top;
+    for (const i of [2, 3, 4, 5, 6]) {
+      report(t.box(i), true);
+      await t.renderer.drawNearest("light");
+    }
+    expect(t.drawn).toHaveLength(7);
+    expect(Math.abs(t.box(7).getBoundingClientRect().top - start)).toBeLessThanOrEqual(step);
+  });
+
+  it("(c3) a scroll made while a diagram waits for its image is kept (INV-78)", async () => {
+    const t = setup(["a", "b", "image", "d", "e", "f"]);
+    await t.renderer.render("light", t.preview);
+    t.preview.scrollTop = 120 + FIXED_PX - 10;
+    report(t.box(2), true);
+    const drawing = t.renderer.drawNearest("light");
+    t.preview.scrollTop = 120 + 2 * FIXED_PX - 30;
+    t.imageArrives();
+    await drawing;
+    expect(t.box(4).getBoundingClientRect().top).toBe(30);
+  });
+
+  it("(c4) a jump that could not reach its heading reaches it when a tall diagram below is drawn, but not after the user moved (INV-77 (3))", async () => {
+    const t = setup(["a", "b", "c", "d"], 900);
+    await t.renderer.render("light", t.preview);
+    const { preview } = t;
+    let top = 0;
+    const end = () => Math.max(0, t.box(3).getBoundingClientRect().bottom + top - VIEW_PX);
+    Object.defineProperty(preview, "scrollTop", { get: () => top, set: (value: number) => (top = Math.max(0, Math.min(value, end()))) });
+    const target = preview.children[3];
+    // Summary: The target shall want to be 350 px above the top, which the waiting box of 400 px does not allow.
+    t.scroll.scrollTargetTo(target, -350);
+    expect(target.getBoundingClientRect().top).toBe(VIEW_PX - FIXED_PX);
+    report(t.box(3), true);
+    await t.renderer.drawNearest("light");
+    expect(target.getBoundingClientRect().top).toBe(-350);
+    t.scroll.scrollTargetTo(target, -350);
+    preview.scrollTop -= 40;
+    report(t.box(2), true);
+    await t.renderer.drawNearest("light");
+    expect(target.getBoundingClientRect().top).toBe(-310);
+  });
+
+  it.each(["wheel", "touchmove", "pointerdown", "click", "keydown", "input", "focusin", "resize"])("(c5) after a jump, %s lets go of its target: a block that grows above it is not pushed out of the view", async (type) => {
+    const t = setup(["a", "b", "c", "d", "e"], 60);
+    await t.renderer.render("light", t.preview);
+    // Summary: d shall be the target, 90 px down, so the end of c is on screen above it.
+    t.preview.scrollTop = 120 + FIXED_PX;
+    t.scroll.scrollTargetTo(t.preview.children[3], 90);
+    window.dispatchEvent(new Event(type));
+    // Summary: The box of c shall get 200 px higher, as after an edit, with its top held (INV-46).
+    t.box(2).style.minHeight = `${FIXED_PX + 200}px`;
+    const topOfTarget = t.box(3).getBoundingClientRect().top;
+    expect(topOfTarget).toBe(290);
+    report(t.box(4), true);
+    await t.renderer.drawNearest("light");
+    expect(t.box(3).getBoundingClientRect().top).toBe(topOfTarget);
+  });
+
+  it("(c6) a jump to a text (a Range) is kept by its block, also when the text is drawn again", async () => {
+    const t = setup(["a", "b", "c", "d"]);
+    await t.renderer.render("light", t.preview);
+    t.preview.scrollTop = 200;
+    const target = t.preview.children[3];
+    const text = target.appendChild(document.createTextNode("needle"));
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    range.getBoundingClientRect = () => ({ top: target.getBoundingClientRect().top + 30 }) as DOMRect;
+    range.getClientRects = () => [{}] as unknown as DOMRectList;
+    t.scroll.scrollTargetTo(range, 50);
+    expect(target.getBoundingClientRect().top).toBe(20);
+    text.remove();
+    report(t.box(2), true);
+    await t.renderer.drawNearest("light");
+    expect(t.drawn.at(-1)).toBe("c");
+    expect(target.getBoundingClientRect().top).toBe(20);
+  });
+
+  it("(c7) while a diagram waits for its image its box keeps its height, and the ones drawn before it get their own", async () => {
+    const t = setup(["a", "b", "c", "image", "e"]);
+    await t.renderer.render("light", t.preview);
+    const drawing = t.renderer.drawIn("light", t.preview);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(t.box(2).style.height).toBe("");
+    expect(t.box(3).style.height).toBe(`${FIXED_PX}px`);
+    expect(t.box(3).style.overflow).toBe("hidden");
+    expect(t.box(4).classList.contains("mermaid-loading")).toBe(true);
+    t.imageArrives();
+    await drawing;
+    expect([3, 4].map((i) => t.box(i).style.height + t.box(i).style.overflow)).toEqual(["", ""]);
+  });
+
+  it("(d) after a reload of a changed document, a waiting diagram keeps the height its source had", async () => {
+    const t = setup(["a", "b", "c"], 77);
+    await t.renderer.render("light", t.preview);
+    await t.renderer.drawIn("light", t.preview);
+    t.fill();
+    t.preview.children[1].querySelector("code")!.textContent = "changed";
+    t.preview.scrollTop = 10_000;
+    await t.renderer.render("light", t.preview);
+    expect([0, 1, 2].map((i) => t.box(i).style.minHeight)).toEqual(["77px", `${FIXED_PX}px`, "77px"]);
+  });
+
+  it("(e) drawIn draws the waiting diagrams of one block and says whether there were any", async () => {
+    const t = setup(["a", "b", "c", "d"]);
+    await t.renderer.render("light", t.preview);
+    expect(await t.renderer.drawIn("light", t.preview.children[3])).toBe(true);
+    expect(await t.renderer.drawIn("light", t.preview.children[3])).toBe(false);
+    expect(t.drawn).toEqual(["a", "b", "d"]);
+  });
+
+  it("(e2) a diagram in a closed details is not drawn by drawIn and drawAll", async () => {
+    const t = setup(["a", "b", "c"]);
+    await t.renderer.render("light", t.preview);
+    const closed = t.box(2);
+    (closed as { checkVisibility: () => boolean }).checkVisibility = () => false;
+    expect(await t.renderer.drawIn("light", t.preview)).toBe(false);
+    await t.renderer.drawAll("light", true);
+    expect(t.drawn).toEqual(["a", "b"]);
+    expect(closed.classList.contains("mermaid-loading")).toBe(true);
+  });
+
+  it("(f2) drawAll at a diagram that waits for its image puts everything back in the same task, and what is not drawn has its source for the paper", async () => {
+    const t = setup(["a", "b", "c", "image", "e"]);
+    await t.renderer.render("light", t.preview);
+    const atNextTask = new Promise((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve({
+          isHiding: t.preview.classList.contains("drawing-all"),
+          shown: t.preview.querySelectorAll(".drawing").length,
+          styles: t.preview.querySelectorAll(".mermaid > svg > style").length,
+          sources: [0, 1, 2, 3, 4].map((i) => t.box(i).dataset.waitingSource),
+        });
+      };
+      channel.port2.postMessage(0);
+    });
+    void t.renderer.drawAll("light");
+    expect(await atNextTask).toEqual({ isHiding: false, shown: 0, styles: 3, sources: [undefined, undefined, undefined, "image", "e"] });
+    t.imageArrives();
+    await t.renderer.drawAll("light", true);
+    expect(t.drawn).toEqual(["a", "b", "c", "image", "e"]);
+    expect(t.box(3).dataset.waitingSource).toBeUndefined();
+    expect(t.box(3).style.minHeight).toBe("");
+  });
+
+  it("(f3) drawAll that waits goes on after the image", async () => {
+    const t = setup(["a", "b", "image", "d"]);
+    await t.renderer.render("light", t.preview);
+    const all = t.renderer.drawAll("light", true);
+    setTimeout(t.imageArrives, 0);
+    await all;
+    expect(t.drawn).toEqual(["a", "b", "image", "d"]);
+    expect(t.renderer.hasLoadingBoxes()).toBe(false);
+  });
+
+  it("(f) drawAll draws every waiting diagram with only its own block shown, and leaves no trace", async () => {
+    const t = setup(["a", "b", "c", "d"]);
+    await t.renderer.render("light", t.preview);
+    await t.renderer.drawAll("light");
+    expect(t.drawn).toEqual(["a", "b", "c", "d"]);
+    expect(t.hidden.slice(2)).toEqual(["--D-", "---D"]);
+    expect(t.preview.querySelectorAll(".mermaid > svg > style:first-child")).toHaveLength(4);
+    expect(t.preview.querySelectorAll(".drawing")).toHaveLength(0);
+    expect(t.preview.classList.contains("drawing-all")).toBe(false);
+    expect(t.renderer.hasLoadingBoxes()).toBe(false);
+    expect(t.box(3).style.minHeight).toBe("");
+  });
+
+  it("(g) a diagram with an error is drawn once and does not stop the others", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const t = setup(["bad", "b", "c", "bad", "e"]);
+    await t.renderer.render("light", t.preview);
+    expect(t.drawn).toEqual(["bad", "b"]);
+    await t.renderer.drawAll("light");
+    expect(t.drawn).toEqual(["bad", "b", "c", "bad", "e"]);
+    expect(t.renderer.hasLoadingBoxes()).toBe(false);
+    consoleError.mockRestore();
+  });
+
+  it("(h) before mermaid has run every diagram waits; a mermaid that cannot run says so in each, without the kept height", async () => {
+    const t = setup(["a", "b"]);
+    t.renderer.mermaid = null;
+    await t.renderer.render("light", t.preview);
+    expect(t.renderer.takeMissingLibraries()).toEqual(["mermaid"]);
+    report(t.box(0), true);
+    expect(await t.renderer.drawNearest("light")).toBe(false);
+    t.renderer.showLoadFailed();
+    expect([0, 1].map((i) => t.box(i).textContent)).toEqual(Array(2).fill(CONFIG.messages.diagram.loadFailed));
+    expect(t.box(0).style.minHeight).toBe("");
+    expect(t.box(0).dataset.waitingSource).toBeUndefined();
   });
 });

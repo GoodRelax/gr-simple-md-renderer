@@ -89,6 +89,8 @@ test("U20: after a click on a diagram opens its code, a move without a button do
   const filler = Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of filler text.\n`).join("\n");
   await openEditMode(page, `${filler}\n\`\`\`mermaid\nflowchart TD\n  A --> B\n  B --> C\n\`\`\`\n\n${filler}`);
   const diagram = page.locator("#preview .mermaid svg");
+  // Why: A diagram is drawn when it is near what is shown (INV-132).
+  await page.locator("#preview .mermaid").evaluate((box) => box.scrollIntoView({ block: "center" }));
   await expect(diagram).toHaveCount(1, { timeout: 20000 });
   await settled(page); // the full render puts its scroll back when the DOM is stable (review CR-5)
   await page.evaluate(() => {

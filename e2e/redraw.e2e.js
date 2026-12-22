@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled, touchDevice } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, touchDevice, drawAllDiagrams } from "./fixtures.js";
 
 // Spec: INV-120, INV-121.
 // Why: Where the view is in each painted frame, and a DOM write that fails in the built page, need a real browser; the steps themselves are AT-SM-45 to 49 and AT-ORC-32 to 37.
@@ -13,20 +13,21 @@ const DOC = Array.from(
 async function openDocument(page) {
   await page.goto("/");
   await renderMarkdown(page, DOC);
+  await expect(page.locator("#preview .mermaid > svg").first()).toBeVisible();
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(SECTIONS);
-  await settled(page);
 }
 
 /**
- * Summary: The function shall put the element with this text at px below the top of the view (or the view at its end), press [Dark], and return how far the element is from its start in each frame painted until the diagrams are back.
+ * Summary: The function shall put the element with this text at px below the top of the view (or the view at its end), press [Dark], and return how far the element is from its start in each frame painted until the diagrams on screen are back and nothing more is drawn.
  * Why: An observer made in a frame's requestAnimationFrame is told after the layout and after the app's own observers, so it reads what that frame shows; a requestAnimationFrame callback alone reads the place before the app puts it right.
  * @param {import("@playwright/test").Page} page
  * @param {{selector: string, text: string, px: number | "end"}} target
- * @returns {Promise<{moves: number[], fewestDrawn: number}>}
+ * @returns {Promise<{moves: number[]}>}
  */
 function movesDuringThemeSwitch(page, target) {
   return page.evaluate(
-    async ({ selector, text, px, sections }) => {
+    async ({ selector, text, px }) => {
       const preview = document.querySelector("#preview");
       const isTouch = matchMedia("(any-pointer: coarse)").matches;
       const scroller = isTouch ? document.scrollingElement : preview;
@@ -41,7 +42,7 @@ function movesDuringThemeSwitch(page, target) {
       probe.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px";
       document.body.append(probe);
       const moves = [];
-      let fewestDrawn = sections;
+      let lastDrawn = 0;
       let quietFrames = 0;
       document.querySelector("#renderDark").click();
       await new Promise((resolve) => {
@@ -49,9 +50,9 @@ function movesDuringThemeSwitch(page, target) {
           const observer = new ResizeObserver(() => {
             observer.disconnect();
             const drawn = preview.querySelectorAll(".mermaid > svg").length;
-            fewestDrawn = Math.min(fewestDrawn, drawn);
             moves.push(placeOf() - start);
-            quietFrames = !oldBlock.isConnected && drawn === sections ? quietFrames + 1 : 0;
+            quietFrames = !oldBlock.isConnected && drawn > 0 && drawn === lastDrawn ? quietFrames + 1 : 0;
+            lastDrawn = drawn;
             if (quietFrames > 30) resolve();
             else requestAnimationFrame(frame);
           });
@@ -60,9 +61,9 @@ function movesDuringThemeSwitch(page, target) {
         requestAnimationFrame(frame);
       });
       probe.remove();
-      return { moves, fewestDrawn };
+      return { moves };
     },
-    { ...target, sections: SECTIONS },
+    target,
   );
 }
 

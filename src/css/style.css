@@ -2309,6 +2309,41 @@ body.dark.edit-mode #preview > .md-block-empty.md-block-editing {
   cursor: default;
 }
 
+/* the height kept for the diagram is the whole box (INV-132 (2)) */
+.mermaid.mermaid-loading {
+  box-sizing: border-box;
+}
+
+/* a browser that lays out the paper before the diagrams are drawn prints the
+   source of a diagram, not "Loading diagram..." (INV-132 (6)) */
+@media print {
+  .mermaid[data-waiting-source] {
+    min-height: 0 !important;
+    height: auto !important;
+    font-size: 0;
+  }
+
+  .mermaid[data-waiting-source] > * {
+    display: none;
+  }
+
+  .mermaid[data-waiting-source]::before {
+    content: attr(data-waiting-source);
+    font-size: 13px;
+    white-space: pre-wrap;
+  }
+}
+
+/* every diagram is being drawn, for a print (INV-132 (6)); nothing of this is
+   painted. The scroll bar stays, so the width does not change. */
+#preview.drawing-all {
+  overflow-y: scroll;
+}
+
+#preview.drawing-all > :not(.drawing) {
+  display: none;
+}
+
 /* nothing to copy yet: the bar keeps its room and shows once it is drawn */
 .diagram-copy-bar:has(+ .mermaid-loading) {
   visibility: hidden;

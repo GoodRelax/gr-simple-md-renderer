@@ -34,6 +34,8 @@ type SearchDocuments = {
   getModel: () => MarkdownBlockModel | null;
   blockElement: (blockId: number) => HTMLElement | null;
   replaceBody: (text: string, offset: number) => Promise<void>;
+  /** Spec: INV-132 (5). */
+  drawDiagramsIn?: (element: Element) => Promise<boolean>;
 };
 type SearchHost = { beforeReplace: () => boolean; toast: (message: string) => void };
 type SearchCodeEditor = {
@@ -573,6 +575,18 @@ export default class DocumentSearch {
     mark.box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     if (mark.target instanceof Range) revealSideways(mark.target);
     this.scrollMemento.scrollTargetTo(mark.target, down);
+    void this._goIntoDiagram(match);
+  }
+
+  /**
+   * Spec: INV-132 (5).
+   * Summary: When the match is in a diagram that still waits, the method shall have it drawn and go to the match again, unless the search went on meanwhile.
+   * @purity non-pure
+   */
+  async _goIntoDiagram(match: TextMatch) {
+    const hit = this._hit;
+    if (!hit || this._mode !== "markdown" || !(await this.documents.drawDiagramsIn?.(hit))) return;
+    if (this._hit === hit && this._matches[this._current] === match) this._go(match);
   }
 
   /**

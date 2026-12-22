@@ -128,7 +128,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
     const [a, b, c] = blocks(MERMAID("A-->B"), MERMAID("C-->D"), MERMAID("E-->F"));
     await new MermaidRenderer(preview, mermaid as unknown as Mermaid).render("light", [a, c]);
-    expect([...mermaid.run.mock.calls[0][0].nodes]).toHaveLength(2);
+    expect(mermaid.run.mock.calls.flatMap(([{ nodes }]) => [...nodes])).toHaveLength(2);
     expect(b.querySelector("code.language-mermaid")).not.toBeNull();
   });
 
@@ -136,7 +136,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     const mermaid = { initialize: vi.fn(), run: vi.fn().mockResolvedValue(undefined) };
     blocks(MERMAID("A-->B"), MERMAID("C-->D"));
     await new MermaidRenderer(preview, mermaid as unknown as Mermaid).render("dark");
-    expect([...mermaid.run.mock.calls[0][0].nodes]).toHaveLength(2);
+    expect(mermaid.run.mock.calls.flatMap(([{ nodes }]) => [...nodes])).toHaveLength(2);
     expect(mermaid.initialize.mock.calls[0][0].theme).toBe("dark");
   });
 

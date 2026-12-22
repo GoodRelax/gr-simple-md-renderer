@@ -25,6 +25,7 @@ import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
+import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
 import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
 import SourceFileRenderer from "./classes/SourceFileRenderer.ts";
@@ -105,7 +106,8 @@ const markdownRenderer = new MarkdownRenderer(
   undefined,
   math,
 );
-const mermaidRenderer = new MermaidRenderer(elements.preview, null);
+const nearView = NearView.create(scrollManager);
+const mermaidRenderer = new MermaidRenderer(elements.preview, null, nearView);
 // Spec: 11-g.
 // Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
 // server provides it before the core, so it is read here too.
@@ -143,7 +145,12 @@ const orchestrator = new RendererOrchestrator(
 
 // Spec: INV-46.
 /** @purity non-pure */
-scrollManager.setJumpListener((target) => orchestrator.keepJump(target));
+scrollManager.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
+
+// Spec: INV-132.
+nearView?.setListener(() => orchestrator.drawNearDiagrams());
+/** @purity non-pure */
+window.addEventListener("beforeprint", () => void orchestrator.drawAllDiagrams());
 
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -247,6 +254,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
         getModel: () => orchestrator.getModel(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
         replaceBody: (body: string, offset: number) => orchestrator.replaceBody(body, offset),
+        drawDiagramsIn: (element: Element) => orchestrator.drawDiagramsIn(element),
       },
       host,
       CONFIG.messages.search,

@@ -178,7 +178,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     preview,
     sourceFileRenderer as unknown as SourceFileRenderer,
   );
-  scrollMemento.setJumpListener((target) => orchestrator.keepJump(target));
+  scrollMemento.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new MarkdownFileAccess(window)) as MarkdownFileAccess;
   const documents = createDocuments(fileAccess);

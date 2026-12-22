@@ -42,6 +42,7 @@ export default class DiagramZoomController {
   findDiagramAt(target: Element): SVGSVGElement | HTMLImageElement | HTMLElement | null {
     const mermaidContainer = target.closest(".mermaid");
     if (mermaidContainer) {
+      if (mermaidContainer.classList.contains("mermaid-loading")) return null; // Spec: INV-132 (7).
       return mermaidContainer.querySelector("svg") ?? (mermaidContainer as HTMLElement);
     }
     return target.closest(".plantuml-diagram") as HTMLImageElement | null;

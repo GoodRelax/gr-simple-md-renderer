@@ -70,6 +70,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- A document with many Mermaid diagrams shows as soon as the diagrams on
+  screen are drawn; before, nothing showed until all of them were (100
+  diagrams took 21 seconds in the WebKit of our tests, now under 1). The
+  others show "Loading diagram..." and are drawn when you scroll near them,
+  and the text you read stays where it is. A print still has every diagram:
+  they are drawn before the print window opens, which can take a while in a
+  document with hundreds of them.
 - Code view: a large file whose content does not look like its type (long
   text in a .cs file, for example) no longer freezes the page. Files over
   20,480 characters are now colored in the background. When that takes over

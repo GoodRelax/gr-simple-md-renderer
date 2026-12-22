@@ -867,6 +867,50 @@ describe("DocumentSearch: regular expressions in the background (INV-128)", () =
   });
 });
 
+// Spec: INV-132 (5).
+describe("a match in a diagram that still waits (INV-132 (5))", () => {
+  const WAITING = "Text.\n\n```mermaid\nflowchart TD\n  A[Harbor] --> B\n```\n";
+
+  /** Summary: The function shall show the waiting box, and give what draws it and the places gone to. */
+  function waiting() {
+    render(WAITING);
+    search.open();
+    const block = preview.querySelector("pre")?.closest(".md-block") as Element;
+    block.innerHTML = '<div class="mermaid mermaid-loading">Loading diagram...</div>';
+    const went: string[] = [];
+    vi.spyOn(memento, "scrollTargetTo").mockImplementation((target) => {
+      went.push(target instanceof Range ? target.toString() : "block");
+    });
+    const draw = () => (block.innerHTML = '<div class="mermaid"><svg><text>Harbor</text></svg></div>');
+    return { went, draw };
+  }
+
+  it("AT-SRCH-39 it is drawn first, then the view goes to the text in it, which gets the color", async () => {
+    const { went, draw } = waiting();
+    search.documents.drawDiagramsIn = vi.fn().mockImplementationOnce(async () => Boolean(draw())).mockResolvedValue(false);
+    type("Harbor");
+    key("Enter");
+    await vi.waitFor(() => expect(went.at(-1)).toBe("Harbor"));
+    expect(went[0]).toBe("block");
+    expect(current()).toEqual(["Harbor"]);
+  });
+
+  it("AT-SRCH-40 when the search was closed meanwhile, the view does not move again", async () => {
+    const { went, draw } = waiting();
+    let drawn: (isDrawn: boolean) => void = () => {};
+    search.documents.drawDiagramsIn = vi.fn(() => new Promise<boolean>((resolve) => (drawn = resolve)));
+    type("Harbor");
+    key("Enter");
+    await vi.waitFor(() => expect(went).toEqual(["block"]));
+    search.hide();
+    draw();
+    drawn(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(went).toEqual(["block"]);
+  });
+});
+
 // Spec: INV-80 (4), AT-SRCH-38.
 describe("revealSideways (INV-80 (4))", () => {
   it("AT-SRCH-38 the match itself comes into sight, not the wide element that holds it: in sight nothing moves; out of sight to the middle; wider than the view its start; a box that scrolls by itself moves before the window", () => {

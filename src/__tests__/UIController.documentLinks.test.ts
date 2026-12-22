@@ -187,7 +187,7 @@ describe("a press on a link of the document (INV-124)", () => {
     app.searchEl.input.value = "NEEDLE";
     app.searchEl.next.click();
     await settle();
-    await vi.waitFor(() => expect(retarget.mock.calls).toEqual([[idOf("## Far")], [idOf("## Far")], [idOf("NEEDLE")]]));
+    await vi.waitFor(() => expect(retarget.mock.calls.map(([id]) => [id])).toEqual([[idOf("## Far")], [idOf("## Far")], [idOf("NEEDLE")]]));
     app.orchestrator.keepJump(document.body);
     expect(retarget).toHaveBeenCalledTimes(3);
     delete (Range.prototype as Partial<Range>).getClientRects;
