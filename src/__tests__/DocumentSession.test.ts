@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import DocumentSession, { LAST_MODIFIED_UNKNOWN } from "../js/classes/DocumentSession.ts";
+import DocumentSession from "../js/classes/DocumentSession.ts";
 
 const WRAPPED_CRLF = "```markdown\r\n# Title\r\n\r\nLine one\r\nLine two\r\n```\r\n";
 
@@ -52,13 +52,11 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(s.isBodyChanged("abc")).toBe(true);
   });
 
-  it("withSaved with an unreadable lastModified (null) records the baseline as unknown, which is neither null nor a number (INV-39)", () => {
+  it("withSaved with an unreadable lastModified (null) records that no file time is known: null, never the time of the last load (INV-39)", () => {
     const fromFile = DocumentSession.fromFileText("a\n", false, 1000, 1).withSaved("b\n", null);
     const fromPaste = DocumentSession.fromPastedText("a\n", 2).withSaved("b\n", null);
-    expect(fromFile.baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
-    expect(fromPaste.baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
-    expect(LAST_MODIFIED_UNKNOWN).not.toBeNull();
-    expect(typeof LAST_MODIFIED_UNKNOWN).not.toBe("number");
+    expect(fromFile.baselineLastModified).toBeNull();
+    expect(fromPaste.baselineLastModified).toBeNull();
     expect(fromFile.baselineBodyText).toBe("b\n");
   });
 
@@ -118,7 +116,7 @@ describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
     expect(s.withSaved("# B\n", 2000, written).baselineFileBytes).toBe(written);
     const kept = s.withSaved("# C\n", s.baselineLastModified);
     expect([kept.baselineFileBytes, kept.baselineLastModified]).toEqual([read, 1000]);
-    expect(s.withSaved("# B\n", null, written).baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
+    expect(s.withSaved("# B\n", null, written).baselineLastModified).toBeNull();
     expect(DocumentSession.fromPastedText("# P\n", 2).baselineFileBytes).toBeNull();
     expect(Object.isFrozen(s)).toBe(true);
   });

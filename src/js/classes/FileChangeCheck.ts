@@ -57,7 +57,7 @@ export default class FileChangeCheck {
    * Why: after [Overwrite] the file is read again; when its content moved while the modal was open, the check starts again, so a write made during the question is not lost silently, and a change of the time alone does not ask again (owner ruling JGQA F4 = a).
    * Spec: INV-111 (1)-(5).
    * @purity non-pure
-   * @param check.baselineTime - the file time of the baseline; a symbol (LAST_MODIFIED_UNKNOWN) or null when not known
+   * @param check.baselineTime - the file time of the baseline; null: not known
    * @param check.confirmer - OverwriteConfirmPort
    * @returns true: write; false: [Cancel]
    * @throws {DOMException} NotFoundError
@@ -65,14 +65,13 @@ export default class FileChangeCheck {
   async confirmBeforeWrite({ fileHandle, baselineBytes, baselineTime, confirmer }: {
     fileHandle: FileSystemFileHandle;
     baselineBytes: Uint8Array | null;
-    baselineTime: number | null | symbol;
+    baselineTime: number | null;
     confirmer: OverwriteConfirmPort;
   }): Promise<boolean> {
-    const shownBaseline = typeof baselineTime === "number" ? baselineTime : null;
     for (;;) {
       const seen = await this.inspect(fileHandle, baselineBytes, { readAll: true });
       if (seen.state === "same") return true;
-      const overwrite = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime: shownBaseline, diskTime: seen.diskTime });
+      const overwrite = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime, diskTime: seen.diskTime });
       if (!overwrite) return false;
       if (await this._stillShown(fileHandle, seen)) return true;
     }

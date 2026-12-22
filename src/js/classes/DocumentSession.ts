@@ -8,13 +8,6 @@ import {
 const BOM = "\uFEFF";
 
 /**
- * Summary: The symbol shall be baselineLastModified after a write whose new lastModified could not be read.
- * Why: it is not null (a document that did not come from a file) and never equals a file time; the save conflict modal shows it as "unknown" (the content check decides whether to ask).
- * Spec: INV-111 (4), 5.14.7.
- */
-export const LAST_MODIFIED_UNKNOWN = Symbol("lastModifiedUnknown");
-
-/**
  * Spec: INV-55.
  * Summary: The session shall hold what is needed to tell "unsaved" and to rebuild the file on save (the wrapper removed on load, the line ending, the BOM, the baseline body).
  * Why: It holds no browser types, because the fileHandle lives in DocumentLocation.
@@ -26,12 +19,12 @@ export default class DocumentSession {
   declare lineEnding: "\n" | "\r\n";
   declare hasBom: boolean;
   declare baselineBodyText: string;
-  declare baselineLastModified: number | null | symbol;
+  declare baselineLastModified: number | null;
   declare baselineFileBytes: Uint8Array<ArrayBufferLike> | null;
 
   /**
    * @purity pure
-   * @param v.baselineLastModified - LAST_MODIFIED_UNKNOWN when unreadable
+   * @param v.baselineLastModified - the file time at the last load or save, in ms; null: no file time is known, the only meaning (DocumentLocation tells whether the document has a file)
    * @param v.baselineFileBytes - the file's bytes at the last load or save (INV-111); null: none
    */
   constructor(v: {
@@ -41,7 +34,7 @@ export default class DocumentSession {
     lineEnding: "\n" | "\r\n";
     hasBom: boolean;
     baselineBodyText: string;
-    baselineLastModified: number | null | symbol;
+    baselineLastModified: number | null;
     baselineFileBytes?: Uint8Array | null;
   }) {
     this.documentId = v.documentId;
@@ -66,7 +59,7 @@ export default class DocumentSession {
   static fromFileText(
     fileText: string,
     hasBom: boolean,
-    lastModified: number | null | symbol,
+    lastModified: number | null,
     documentId: number,
     fileBytes: Uint8Array | null = null,
   ): DocumentSession {
@@ -120,22 +113,22 @@ export default class DocumentSession {
 
   /**
    * Summary: The method shall return the same document after a successful write, with the written body as its baseline.
-   * Why: a lastModified that could not be read (null) becomes LAST_MODIFIED_UNKNOWN; fileBytes left out keeps the file baseline.
-   * Spec: INV-111 (6), 5.14.7.
+   * Why: fileBytes left out keeps the file baseline.
+   * Spec: INV-24, INV-111 (6), 5.14.7.
    * @purity pure
    * @param bodyText - the body that was written
-   * @param lastModified - lastModified of the written file, or null
+   * @param lastModified - of the written file; null: it could not be read, so no file time is known
    * @param fileBytes - the bytes written to the file
    */
   withSaved(
     bodyText: string,
-    lastModified: number | null | symbol,
+    lastModified: number | null,
     fileBytes: Uint8Array | null = this.baselineFileBytes,
   ): DocumentSession {
     return new DocumentSession({
       ...this,
       baselineBodyText: bodyText,
-      baselineLastModified: lastModified ?? LAST_MODIFIED_UNKNOWN,
+      baselineLastModified: lastModified,
       baselineFileBytes: fileBytes,
     });
   }

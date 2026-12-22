@@ -29,6 +29,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 import type { Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
+import type DocumentSession from "../js/classes/DocumentSession.ts";
 
 // AT-UI-75..: UIController routes the code view to the code document
 // (SC-27): opening (INV-89), file info, unsaved, Reload, Save (INV-90, NE-19).
@@ -199,5 +200,23 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(app.elements.editor.value).toBe("# Title\n\nBody.\n");
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Title");
     expect((app.documents.location as DocumentLocation).fileHandle).toBe(picked);
+  });
+
+  it.each([
+    ["could not be read", null],
+    ["was read", 2000],
+  ])("AT-UI-115 (INV-111 (6)) Save as .md whose time after the write %s: the reopened document's base time is %s, never the time now", async (_name, writtenTime) => {
+    await start({ picker: Promise.resolve(fakeFileHandle({ name: "notes.md" })) });
+    const write = access.writeFile.bind(access);
+    access.writeFile = async (handle, data) => {
+      await write(handle, data);
+      return writtenTime;
+    };
+    await drop("# Title\n", "a.txt");
+    await app.ui.requestSaveAs();
+    await settle();
+    const session = app.documents.session as DocumentSession;
+    expect([bodyView(), app.documents.fileName(), session.baselineLastModified]).toEqual(["view-markdown", "notes.md", writtenTime]);
+    expect([...(session.baselineFileBytes as Uint8Array)]).toEqual([...new TextEncoder().encode("# Title\n")]);
   });
 });

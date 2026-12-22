@@ -1952,6 +1952,8 @@ classDiagram
     style framework fill:#87CEEB,stroke:#333,color:#000
 ```
 
+`baselineLastModified` は `number` か `null` (更新日時が分からない。5.14.7)。
+
 **CA レイヤーの色分けはコンポーネント図 (3.1) の凡例と同一。** Diagram系コントローラ（Zoom/Pan/Copy）は `#preview` DOM要素を共有するが、RendererOrchestratorへの直接の依存はないため矢印なし。
 
 **既存クラスに追加するメンバ:**
@@ -7135,7 +7137,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 - 保存先が無い Save は、仮の保存先 `DocumentLocation(defaultFileName, null)` で、保存ダイアログを使う Save as と同じに動く。書き込み API が無い場合は、権限の要求もダイアログも始めず (`permissionOrPicker` は無し)、ダウンロードにする。
 - use case が想定外の例外を投げた場合は、`failed` (`saveFailed`) として扱う (未保存のまま)。
-- `MarkdownFileAccess.writeFile`: `write()` または `close()` が失敗したら `abort()` してから元のエラーを投げる (`abort()` 自体の失敗は無視し、元のエラーを隠さない)。書き込みと `close()` が成功した後の `lastModified` の読み直しが失敗した場合は、エラーではなく `null` を返す (保存は成功で、`saved` とする)。そのとき `DocumentSession.withSaved` は基準の `lastModified` を「不明」(`LAST_MODIFIED_UNKNOWN`。`DocumentSession.ts` が公開する専用の値で、`null` (ファイルに由来しない文書) とも、どの更新日時とも等しくない) として記録する。比べは中身で行うので (INV-111)、不明な時刻は窓の時刻の行に `unknown` と出るだけで、中身が同じなら窓は出ない (2026-12-12 から。前は、基準が不明なら必ず確認を出した)。次の保存が成功して更新日時を読めれば、基準は改めて記録される。
+- `MarkdownFileAccess.writeFile`: `write()` または `close()` が失敗したら `abort()` してから元のエラーを投げる (`abort()` 自体の失敗は無視し、元のエラーを隠さない)。書き込みと `close()` が成功した後の `lastModified` の読み直しが失敗した場合は、エラーではなく `null` を返す (保存は成功で、`saved` とする)。そのとき `DocumentSession.withSaved` は基準の `lastModified` を `null` として記録する。`baselineLastModified` の `null` の意味は「ファイルの更新日時が分からない」の 1 つだけである (ファイルに由来しない文書も、更新日時が分からないので `null`)。文書がファイルを持つかは `DocumentLocation` が表す。比べは中身で行うので (INV-111)、不明な時刻は窓の時刻の行に `unknown` と出るだけで、中身が同じなら窓は出ない (2026-12-12 から。前は、基準が不明なら必ず確認を出した)。次の保存が成功して更新日時を読めれば、基準は改めて記録される。
 - 基準のバイト列 (INV-111。2026-12-12): `DocumentSession.baselineFileBytes` (`Uint8Array`。ファイルに由来しない文書は null)。`.md` のドロップと起動役の文書は、開く時に読んだ `File` の全部のバイト列 (`file.arrayBuffer()`)、Reload は `readFile` の `bytes`、保存は書いたバイト列。
 
 - 保存のダイアログの `AbortError` (INV-108。2026-11-01): `SaveDocumentAs` は、`canceled` の結果に `downloadOffer` `{fileName, start()}` を足す。`fileName` は保存のダイアログに出した名前 (保存先の名前か `defaultFileName`)、`start()` はその保存の `toFileText` の文字を `startDownload` でダウンロードする (文字はダイアログが終わった時に作る)。`DocumentLifecycle.finishSave` は `downloadOffer` を結果に渡す。UIController の `onFinished` は `_offerDownload(offer)` で `showActionToast(saveAborted, saveAbortedDownload, …, saveAbortedToastMs)` を出す。[Download] の押下で、UIController は `offer.start()` を呼び、トースト `downloadStarted` を出す (INV-26)。保存先の無い Save も、SaveDocumentAs に任せるので同じになる。上書きの確認の No と、保存先のある Save の権限の要求の失敗 (`failed`) は、`downloadOffer` を持たない。

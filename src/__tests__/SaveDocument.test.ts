@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import SaveDocument from "../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
-import DocumentSession, { LAST_MODIFIED_UNKNOWN } from "../js/classes/DocumentSession.ts";
+import DocumentSession from "../js/classes/DocumentSession.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
@@ -320,7 +320,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
       return null; // Why: the time after the write could not be read
     };
     const first = await save.execute(request({ handle, confirmer, bodyText: "# One\n" }));
-    expect(first.session.baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
+    expect(first.session.baselineLastModified).toBeNull();
     const second = await save.execute(request({ handle, session: first.session, location: first.location, confirmer, bodyText: "# Two\n" }));
     expect(second.status).toBe("saved");
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
@@ -357,27 +357,26 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
 });
 
 describe("the file is written but its new lastModified cannot be read (INV-39, INV-111)", () => {
-  it("Save: saved; the baseline is recorded as unknown (not null)", async () => {
+  it("Save: saved; the baseline time is recorded as not known (null), not as the time before the write", async () => {
     const { access, save } = setup({ lastModified: 1000 });
     access.writeFile = vi.fn(async () => null);
     const outcome = await save.execute(request());
     expect(outcome.status).toBe("saved");
     expect(outcome.message).toBe(M.saved("doc.md"));
-    expect(outcome.session.baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
-    expect(outcome.session.baselineLastModified).not.toBeNull();
+    expect(outcome.session.baselineLastModified).toBeNull();
     expect(outcome.session.isBodyChanged("# Doc changed\n")).toBe(false);
   });
 
   it.each([
     ["a file document (baseline 1000)", () => fileSession()],
-    ["a pasted document (no baseline, null)", () => DocumentSession.fromPastedText("# Doc\n", 9)],
-  ])("Save as of %s: saved; the baseline is recorded as unknown", async (_name, makeSession) => {
+    ["a pasted document (no file time known)", () => DocumentSession.fromPastedText("# Doc\n", 9)],
+  ])("Save as of %s: saved; the baseline time is recorded as not known", async (_name, makeSession) => {
     const { access, saveAs } = setup();
     access.writeFile = vi.fn(async () => null);
     const req = request({ session: makeSession(), permissionOrPicker: Promise.resolve(fakeFileHandle({ name: "p.md" })) });
     const outcome = await saveAs.execute(req);
     expect(outcome.status).toBe("saved");
-    expect(outcome.session.baselineLastModified).toBe(LAST_MODIFIED_UNKNOWN);
+    expect(outcome.session.baselineLastModified).toBeNull();
   });
 
   it.each([

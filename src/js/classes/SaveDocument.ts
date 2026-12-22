@@ -6,7 +6,7 @@ import type { EditMessages, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts
 /**
  * Summary: The class shall overwrite the document's own file in the order permission, content check, write, new baseline.
  * Why: without a file handle or a write API it behaves like Save as; the overwrite question goes through request.confirmer (OverwriteConfirmPort), so this class never touches the UI.
- * Spec: 5.14.7, INV-33, INV-39, INV-111.
+ * Spec: 5.14.7, INV-24, INV-33, INV-39, INV-111.
  * Summary: request.permissionOrPicker shall be the permission promise when there is a handle, else the save-dialog promise, which the caller starts inside the press handler.
  */
 export default class SaveDocument {
