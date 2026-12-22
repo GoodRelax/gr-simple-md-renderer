@@ -9,7 +9,7 @@ import DOMPurify from "dompurify";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
-import DocumentSearch, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS, revealSideways } from "../js/classes/DocumentSearch.ts";
+import DocumentFind, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS, revealSideways } from "../js/classes/DocumentFind.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import type BackgroundTask from "../js/classes/BackgroundTask.ts";
@@ -20,7 +20,7 @@ import type { TokensList } from "marked";
 // jsdom has no CSS Custom Highlight API and no scrollIntoView: small stubs
 // stand in for them.
 
-const M = CONFIG.messages.search;
+const M = CONFIG.messages.find;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Longer than a frame (nextFrame falls back to a 16 ms timer in jsdom). */
 const frame = () => wait(40);
@@ -29,7 +29,7 @@ let preview: HTMLDivElement;
 let renderer: MarkdownRenderer;
 let lexer: (src: string) => TokensList;
 let model: MarkdownBlockModel;
-let search: DocumentSearch;
+let search: DocumentFind;
 let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; preview: HTMLDivElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
 let host: { beforeReplace: Mock<() => boolean>; toast: Mock };
 let replaced: { body: string; offset: number; newOffset: number }[];
@@ -51,17 +51,17 @@ function render(body: string) {
 function setup(regexTask: BackgroundTask = fakeBackground().task) {
   const make = (tag: string, id: string, attrs = {}) => Object.assign(document.createElement(tag), { id }, attrs);
   els = {
-    button: make("button", "searchBtn"),
+    button: make("button", "findBtn"),
     column: make("div", "sidePanels"),
-    panel: make("div", "searchPanel"),
+    panel: make("div", "findPanel"),
     preview,
-    input: make("input", "searchInput"),
-    matchCase: make("button", "searchCase"),
-    regex: make("button", "searchRegex"),
-    count: make("span", "searchCount"),
-    prev: make("button", "searchPrev"),
-    next: make("button", "searchNext"),
-    close: make("button", "searchClose"),
+    input: make("input", "findInput"),
+    matchCase: make("button", "findCase"),
+    regex: make("button", "findRegex"),
+    count: make("span", "findCount"),
+    prev: make("button", "findPrev"),
+    next: make("button", "findNext"),
+    close: make("button", "findClose"),
     replaceRow: make("div", "replaceRow"),
     replaceInput: make("input", "replaceInput"),
     replaceOne: make("button", "replaceOneBtn"),
@@ -90,7 +90,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
     }),
   };
   memento = new ScrollMemento(preview);
-  search = new DocumentSearch(els as unknown as ConstructorParameters<typeof DocumentSearch>[0], memento, documents, host, M, regexTask);
+  search = new DocumentFind(els as unknown as ConstructorParameters<typeof DocumentFind>[0], memento, documents, host, M, regexTask);
   search.documents = documents;
 }
 
@@ -105,10 +105,10 @@ function key(name: string, target = els.input) {
   return e;
 }
 
-const marked = () => preview.querySelector(".search-hit") as Element;
+const marked = () => preview.querySelector(".find-hit") as Element;
 /** Summary: The function shall return the fake highlight registered under a name. */
 const highlight = (name: string) => CSS.highlights.get(name) as unknown as FakeHighlight;
-const current = () => [...(highlight("grsmd-search-current")?.ranges ?? [])].map((r) => r.toString());
+const current = () => [...(highlight("grsmd-find-current")?.ranges ?? [])].map((r) => r.toString());
 
 beforeEach(() => {
   preview = Object.assign(document.createElement("div"), { id: "preview" });
@@ -142,7 +142,7 @@ afterEach(() => {
 
 const DOC = "# Alpha\n\nThe cat sat.\n\n## Beta\n\nA cat and a cat.\n\n```js\nconst cat = 1;\n```\n";
 
-describe("DocumentSearch (INV-80)", () => {
+describe("DocumentFind (INV-80)", () => {
   it("AT-SRCH-06 a plain query is searched at each key and the view moves when typing stops; a regular expression is searched only then (S13); an invalid one says so", async () => {
     render(DOC);
     search.open();
@@ -221,10 +221,10 @@ describe("DocumentSearch (INV-80)", () => {
     await frame();
     expect(els.count.textContent).toBe(M.count(3, "3"));
     expect(marked().querySelector("table")).not.toBeNull();
-    const hl = highlight("grsmd-search-current").ranges[0];
+    const hl = highlight("grsmd-find-current").ranges[0];
     expect(hl.toString()).toBe("value 7");
     expect(((hl.startContainer.parentElement as Element).closest("tr") as HTMLTableRowElement).cells[0].textContent).toBe("r27");
-    expect(highlight("grsmd-search").ranges).toHaveLength(2); // the other places of the block
+    expect(highlight("grsmd-find").ranges).toHaveLength(2); // the other places of the block
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     // a quarter of what is shown down (jsdom: #preview at 0, the window 768 px high)
     expect(scrollTargetTo).toHaveBeenLastCalledWith(hl, 0.25 * window.innerHeight);
@@ -432,15 +432,15 @@ describe("DocumentSearch (INV-80)", () => {
     const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
     const doc = new DOMParser().parseFromString(html, "text/html");
     const look = (id: string) => [(doc.getElementById(id) as HTMLElement).title, (doc.getElementById(id) as HTMLElement).getAttribute("aria-label")];
-    expect(look("searchPrev")).toEqual(["Previous (Up)", "Previous"]);
-    expect(look("searchNext")).toEqual(["Next (Down)", "Next"]);
-    expect(look("searchClose")).toEqual(["Close (Esc)", "Close"]);
+    expect(look("findPrev")).toEqual(["Previous (Up)", "Previous"]);
+    expect(look("findNext")).toEqual(["Next (Down)", "Next"]);
+    expect(look("findClose")).toEqual(["Close (Esc)", "Close"]);
     expect((doc.getElementById("replaceInput") as HTMLElement).getAttribute("aria-label")).toBe("Replace");
     expect(html).not.toMatch(/title="[^"]*Enter/);
   });
 });
 
-describe("DocumentSearch in the code editor (SC-27, INV-80, INV-88)", () => {
+describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
   /** An editor as CodeEditor shows itself to Search; setText changes its text (one undo step there). */
   function fakeEditor(text: string) {
     const target = document.createElement("textarea");
@@ -535,7 +535,7 @@ describe("DocumentSearch in the code editor (SC-27, INV-80, INV-88)", () => {
 });
 
 // Spec: INV-128, AT-SRCH-24, AT-SRCH-25, AT-SRCH-26, AT-SRCH-27, AT-SRCH-28, AT-SRCH-29, AT-SRCH-30, AT-SRCH-31, AT-SRCH-32, AT-SRCH-33, AT-SRCH-34, AT-SRCH-35, AT-SRCH-36, AT-SRCH-37.
-describe("DocumentSearch: regular expressions in the background (INV-128)", () => {
+describe("DocumentFind: regular expressions in the background (INV-128)", () => {
   let workers: ReturnType<typeof fakeBackground>["workers"];
 
   /** Summary: The function shall put the search together again over this background. */
@@ -590,7 +590,7 @@ describe("DocumentSearch: regular expressions in the background (INV-128)", () =
       type("(a+)+$");
       await vi.advanceTimersByTimeAsync(REGEX_TYPING_PAUSE_MS);
       workers[0].send({ kind: "started" });
-      await vi.advanceTimersByTimeAsync(CONFIG.search.regexLimitMs - 1);
+      await vi.advanceTimersByTimeAsync(CONFIG.find.regexLimitMs - 1);
       expect([els.count.textContent, workers[0].isEnded]).toEqual(["", false]);
       await vi.advanceTimersByTimeAsync(2);
       expect([els.count.textContent, workers[0].isEnded]).toEqual([M.tooSlow, true]);
@@ -667,7 +667,7 @@ describe("DocumentSearch: regular expressions in the background (INV-128)", () =
       els.replaceAll.click();
       await vi.advanceTimersByTimeAsync(0);
       workers[1].send({ kind: "started" });
-      await vi.advanceTimersByTimeAsync(CONFIG.search.regexLimitMs + 1);
+      await vi.advanceTimersByTimeAsync(CONFIG.find.regexLimitMs + 1);
     } finally {
       vi.useRealTimers();
     }

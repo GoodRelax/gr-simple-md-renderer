@@ -83,7 +83,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     expect(app.elements.editBtn.disabled).toBe(false);
     expect(keydown(document.body, "e").defaultPrevented).toBe(true); // not typed into the editor it focuses
     expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([true, true, true]);
-    expect(shownButtons()).toEqual(["paletteSave", "paletteSaveAs", "paletteUndo", "paletteRedo", "paletteSearch"]);
+    expect(shownButtons()).toEqual(["paletteSave", "paletteSaveAs", "paletteUndo", "paletteRedo", "paletteFind"]);
     expect(document.activeElement).toBe(textarea());
     type("a\nb\nc\n");
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
@@ -131,7 +131,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     app.ui._runPaletteCommand("redo");
     expect(textarea().value).toBe("ab\n");
     expect(redoBtn.getAttribute("aria-disabled")).toBe("true");
-    app.ui._runPaletteCommand("search");
+    app.ui._runPaletteCommand("find");
     expect([app.search.isShown(), document.activeElement]).toEqual([true, app.searchEl.input]);
   });
 
@@ -517,7 +517,7 @@ it.each([["edit mode", true], ["the view", false]])("AT-UI-114 a Save as that ch
     app.search.open();
     app.searchEl.input.value = "cat";
     app.search._search();
-    const marked = () => [...((CSS.highlights as unknown as Map<string, Set<Range>>).get("grsmd-search-current") ?? [])].map((range) => [range.toString(), range.startContainer.isConnected]);
+    const marked = () => [...((CSS.highlights as unknown as Map<string, Set<Range>>).get("grsmd-find-current") ?? [])].map((range) => [range.toString(), range.startContainer.isConnected]);
     expect(marked()).toEqual([["cat", true]]);
     const moves = scrollTargetTo.mock.calls.length;
     access.startSavePicker = async () => fakeFileHandle({ name: "b.py", calls: access.calls }) as unknown as FileSystemFileHandle;

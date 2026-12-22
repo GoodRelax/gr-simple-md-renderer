@@ -16,7 +16,7 @@ import EditPalette from "../../js/classes/EditPalette.ts";
 import MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import UIController from "../../js/classes/UIController.ts";
 import DocumentIndex from "../../js/classes/DocumentIndex.ts";
-import DocumentSearch from "../../js/classes/DocumentSearch.ts";
+import DocumentFind from "../../js/classes/DocumentFind.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
@@ -49,7 +49,7 @@ export const BASE_TITLE = "GRSMD";
 
 /** Summary: The type shall hold the fakes of the code view that setupApp gives the app. */
 type FakeSourceFileRenderer = Record<"render" | "reload" | "destroy" | "showText" | "retarget", Mock>;
-type SearchElements = ConstructorParameters<typeof DocumentSearch>[0];
+type FindElements = ConstructorParameters<typeof DocumentFind>[0];
 type SpellElements = ConstructorParameters<typeof SpellPanel>[0];
 type SpellHost = ConstructorParameters<typeof SpellPanel>[3];
 
@@ -75,8 +75,8 @@ export interface TestApp {
   index: DocumentIndex;
   indexBtn: HTMLButtonElement;
   indexPanel: HTMLElement;
-  search: DocumentSearch;
-  searchEl: SearchElements;
+  search: DocumentFind;
+  searchEl: FindElements;
   spellEl: SpellElements;
   paletteRoot: () => HTMLElement;
   blockEditor: () => HTMLTextAreaElement;
@@ -116,7 +116,7 @@ export async function settle() {
  *   MarkdownFileAccess (save tests); isApple: Cmd is the primary modifier (INV-14);
  *   clipboard: a fake navigator.clipboard (INV-69; null: none); withIndex: the
  *   Index (INV-77) as main.ts composes it (app.index, app.indexBtn, app.indexPanel);
- *   withSearch: Search (INV-80) as main.ts composes it, with the panel of
+ *   withSearch: Find (INV-80) as main.ts composes it, with the panel of
  *   index.html (app.search, app.searchEl); codeDialog: the code document
  *   (SC-27) as main.ts composes it, with this fake CodeFileDialog
  *   ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the
@@ -207,15 +207,15 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     elements._bar.append(commandsBtn);
     document.body.append(commandsBox);
   }
-  let searchEl: SearchElements | null = null;
+  let searchEl: FindElements | null = null;
   if (withSearch) {
-    const button = make("button", "searchBtn");
-    const panel = make("div", "searchPanel");
+    const button = make("button", "findBtn");
+    const panel = make("div", "findPanel");
     panel.hidden = true;
     panel.innerHTML =
-      '<input id="searchInput" type="text" /><button id="searchCase" aria-pressed="false">Aa</button>' +
-      '<button id="searchRegex" aria-pressed="false">.*</button><span id="searchCount"></span>' +
-      '<button id="searchPrev"></button><button id="searchNext"></button><button id="searchClose"></button>' +
+      '<input id="findInput" type="text" /><button id="findCase" aria-pressed="false">Aa</button>' +
+      '<button id="findRegex" aria-pressed="false">.*</button><span id="findCount"></span>' +
+      '<button id="findPrev"></button><button id="findNext"></button><button id="findClose"></button>' +
       '<div id="replaceRow"><input id="replaceInput" type="text" disabled /><button id="replaceOneBtn" disabled>Replace</button>' +
       '<button id="replaceAllBtn" disabled>All</button></div>';
     column.prepend(panel);
@@ -226,13 +226,13 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       column,
       panel,
       preview,
-      input: find("searchInput"),
-      matchCase: find("searchCase"),
-      regex: find("searchRegex"),
-      count: find("searchCount"),
-      prev: find("searchPrev"),
-      next: find("searchNext"),
-      close: find("searchClose"),
+      input: find("findInput"),
+      matchCase: find("findCase"),
+      regex: find("findRegex"),
+      count: find("findCount"),
+      prev: find("findPrev"),
+      next: find("findNext"),
+      close: find("findClose"),
       replaceRow: find("replaceRow"),
       replaceInput: find("replaceInput"),
       replaceOne: find("replaceOneBtn"),
@@ -257,9 +257,9 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         ...(documentIndex ? { documentIndex } : {}),
         ...(searchEl
           ? {
-              createSearch: (host: ConstructorParameters<typeof DocumentSearch>[3]) =>
-                new DocumentSearch(
-                  searchEl as SearchElements,
+              createFind: (host: ConstructorParameters<typeof DocumentFind>[3]) =>
+                new DocumentFind(
+                  searchEl as FindElements,
                   scrollMemento,
                   {
                     getModel: () => orchestrator.getModel(),
@@ -269,7 +269,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                     offsetsToHold: (offset) => orchestrator.offsetsToHold(offset),
                   },
                   host,
-                  CONFIG.messages.search,
+                  CONFIG.messages.find,
                   fakeBackground().task,
                 ),
             }
@@ -313,7 +313,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   );
   const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
-  if (searchEl) Object.assign(app, { search: ui.documentSearch, searchEl });
+  if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });
   if (spelling) Object.assign(app, { spellEl });
   app.paletteRoot = () => document.body.querySelector(":scope > div.edit-palette") as HTMLElement;
   app.blockEditor = () => preview.querySelector(".md-block-editing > textarea.md-block-editor") as HTMLTextAreaElement;
@@ -329,7 +329,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     app.paletteRoot()?.remove();
     for (const el of document.body.querySelectorAll(":scope > div.edit-palette-popover")) el.remove();
     documentIndex?.hide();
-    ui.documentSearch?.hide();
+    ui.documentFind?.hide();
     ui.spellPanel?.hide();
     column.remove();
     ui.codeCommands?.hide();

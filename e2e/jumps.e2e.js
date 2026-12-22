@@ -20,25 +20,25 @@ const JUMPS = [
   {
     name: "a press on Find's next button",
     open: async (page) => {
-      await page.click("#searchBtn");
-      await page.fill("#searchInput", "NEEDLE");
-      await expect(page.locator("#searchCount")).toHaveText(/1/);
+      await page.click("#findBtn");
+      await page.fill("#findInput", "NEEDLE");
+      await expect(page.locator("#findCount")).toHaveText(/1/);
       await settled(page);
     },
     change: editParagraph,
-    jump: (page) => page.click("#searchNext"),
+    jump: (page) => page.click("#findNext"),
   },
   {
     name: "Find after an Undo",
     open: async (page) => {
-      await page.click("#searchBtn");
-      await page.fill("#searchInput", "NEEDLE");
+      await page.click("#findBtn");
+      await page.fill("#findInput", "NEEDLE");
       await editParagraph(page);
       await page.locator("#preview h1").click();
       await settled(page);
     },
     change: (page) => page.keyboard.press("ControlOrMeta+z"),
-    jump: (page) => page.click("#searchNext"),
+    jump: (page) => page.click("#findNext"),
   },
   {
     name: "a press on a word of Spelling",

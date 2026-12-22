@@ -13,13 +13,13 @@ test.beforeEach(async ({ page }) => {
 
 /** The count beside the query, once it reads expected. */
 async function expectCount(page, expected) {
-  await expect(page.locator("#searchCount")).toHaveText(expected);
+  await expect(page.locator("#findCount")).toHaveText(expected);
 }
 
 /** The text of the current match and the first cell of its table row. */
 async function currentMatch(page) {
   return page.evaluate(() => {
-    const range = [...(CSS.highlights.get("grsmd-search-current") ?? [])][0];
+    const range = [...(CSS.highlights.get("grsmd-find-current") ?? [])][0];
     if (!range) return null;
     const box = range.getBoundingClientRect();
     const view = document.querySelector("#preview").getBoundingClientRect();
@@ -38,7 +38,7 @@ test("INV-80 (3)(4)(6)(7): f opens it; the source is searched as you type; Down 
   await settled(page);
   await page.locator("#preview").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("f");
-  const input = page.locator("#searchInput");
+  const input = page.locator("#findInput");
   await expect(input).toBeFocused();
   await input.pressSequentially("cat");
   await expectCount(page, "1 / 4"); // the code block's source counts too (S3)
@@ -51,15 +51,15 @@ test("INV-80 (3)(4)(6)(7): f opens it; the source is searched as you type; Down 
   await input.press("Enter");
   await expectCount(page, "4 / 4");
   await input.press("Escape");
-  await expect(page.locator("#searchPanel")).toBeHidden();
+  await expect(page.locator("#findPanel")).toBeHidden();
 });
 
 test("INV-80 (2)(3): a regular expression is searched when typing stops; an invalid one says so", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchRegex").click();
-  const input = page.locator("#searchInput");
+  await page.locator("#findBtn").click();
+  await page.locator("#findRegex").click();
+  const input = page.locator("#findInput");
   await input.fill("^## (\\w+)$");
   await expectCount(page, "1 / 1");
   await input.fill("(");
@@ -71,8 +71,8 @@ test("INV-80 (4): a big table: the n-th match goes to its own row, also to the r
   const rows = Array.from({ length: 400 }, (_, i) => `| r${i + 1} | value ${(i + 1) % 10} | ${"lorem ipsum dolor sit amet ".repeat(3)} | far right ${i + 1} |`);
   await renderMarkdown(page, ["# Big table", "", "| No | Value | Text | End |", "| --- | --- | --- | --- |", ...rows, ""].join("\n"));
   await settled(page);
-  await page.locator("#searchBtn").click();
-  const input = page.locator("#searchInput");
+  await page.locator("#findBtn").click();
+  const input = page.locator("#findInput");
   await input.fill("value 7");
   await expectCount(page, "1 / 40");
   for (let i = 0; i < 25; i++) await input.press("ArrowDown");
@@ -87,13 +87,13 @@ test("INV-80 (4): a big table: the n-th match goes to its own row, also to the r
 test("INV-80 (5): replacing: edit mode only, Replace goes on, All counts in a toast, one Ctrl+Z takes it back; Enter in the replace box does nothing", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
-  await page.locator("#searchBtn").click();
+  await page.locator("#findBtn").click();
   await expect(page.locator("#replaceAllBtn")).toBeDisabled();
-  await page.locator("#searchInput").press("Escape");
+  await page.locator("#findInput").press("Escape");
 
   await page.locator("#editBtn").click();
   await page.keyboard.press("Control+f");
-  const input = page.locator("#searchInput");
+  const input = page.locator("#findInput");
   await expect(input).toBeFocused();
   await input.fill("cat");
   await expectCount(page, "1 / 4");
@@ -118,14 +118,14 @@ test("INV-80 (6), INV-77 (4): Esc outside the box: the palette, then Search, the
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#indexBtn").click();
-  await page.locator("#searchBtn").click();
+  await page.locator("#findBtn").click();
   await page.locator("#editBtn").click();
   await page.locator("#preview").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("Escape");
   await expect(page.locator(".edit-palette")).toBeHidden();
-  await expect(page.locator("#searchPanel")).toBeVisible();
+  await expect(page.locator("#findPanel")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("#searchPanel")).toBeHidden();
+  await expect(page.locator("#findPanel")).toBeHidden();
   await expect(page.locator("#indexPanel")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#indexPanel")).toBeHidden();
@@ -134,14 +134,14 @@ test("INV-80 (6), INV-77 (4): Esc outside the box: the palette, then Search, the
 test("INV-80 (1)(5)(8): the code view searches its lines and has no replace row; nothing of Search is printed", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: "a = 1\ncat = 2\nprint(cat)\n" });
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
-  await page.locator("#searchBtn").click();
+  await page.locator("#findBtn").click();
   await expect(page.locator("#replaceRow")).toBeHidden();
-  await page.locator("#searchInput").fill("cat");
+  await page.locator("#findInput").fill("cat");
   await expectCount(page, "1 / 2");
-  await expect(page.locator(".search-hit")).toHaveText("cat = 2");
+  await expect(page.locator(".find-hit")).toHaveText("cat = 2");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#sidePanels")).toBeHidden();
-  await expect(page.locator(".search-hit")).toHaveCSS("outline-style", "none");
+  await expect(page.locator(".find-hit")).toHaveCSS("outline-style", "none");
 });
 
 // Spec: INV-46.
@@ -158,14 +158,14 @@ async function atTheMiddle(page, isRegex) {
   await renderMarkdown(page, MANY);
   await settled(page);
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  if (isRegex) await page.locator("#searchRegex").click();
-  const input = page.locator("#searchInput");
+  await page.locator("#findBtn").click();
+  if (isRegex) await page.locator("#findRegex").click();
+  const input = page.locator("#findInput");
   await input.fill(isRegex ? "n(ee)dle" : "needle");
   await expectCount(page, "1 / 132");
   for (let i = 0; i < 40; i++) await input.press("ArrowDown");
   await expectCount(page, "41 / 132");
-  await expect(page.locator(".search-hit")).toContainText("P18 ");
+  await expect(page.locator(".find-hit")).toContainText("P18 ");
   await settled(page);
   return () => page.evaluate(() => [...document.querySelectorAll("#preview > .md-block")].find((block) => block.textContent.startsWith("P18 ")).getBoundingClientRect().top);
 }
@@ -199,12 +199,12 @@ test("INV-80 (4-r)(5-l): Replace one by one: each time the next match comes to a
     await page.locator("#replaceInput").fill(value);
     // Why: The 41st to the 44th match are P18's two, P19's two, and so on, and the count goes down by one each time.
     for (let i = 0; i < 4; i++) {
-      const total = Number((await page.locator("#searchCount").textContent()).split(" / ")[1]);
+      const total = Number((await page.locator("#findCount").textContent()).split(" / ")[1]);
       await page.locator("#replaceOneBtn").click();
       await expectCount(page, `41 / ${total - 1}`);
       await settled(page);
       const [top, wanted] = await page.evaluate(() => {
-        const range = [...CSS.highlights.get("grsmd-search-current")][0];
+        const range = [...CSS.highlights.get("grsmd-find-current")][0];
         const from = document.querySelector("#preview").getBoundingClientRect().top;
         return [range.getBoundingClientRect().top, from + (innerHeight - from) / 4];
       });
@@ -274,8 +274,8 @@ test("INV-46 (20)(21): the current match in the middle of a long paragraph: what
   await renderMarkdown(page, `needle\n\nneedle\n\n${long}\n\nC0 text.\n\n${"needle.\n\n".repeat(40)}`);
   await settled(page);
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  const input = page.locator("#searchInput");
+  await page.locator("#findBtn").click();
+  const input = page.locator("#findInput");
   await input.fill("needle");
   await expectCount(page, "1 / 122");
   await page.locator("#replaceInput").fill(LONG);
@@ -297,9 +297,9 @@ test("INV-46 (21): the paragraph of the current match does not change by All: Un
   await renderMarkdown(page, `${"needle.\n\n".repeat(20)}D0 ${LONG}\n\n${"needle.\n\n".repeat(20)}`);
   await settled(page);
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchRegex").click();
-  const input = page.locator("#searchInput");
+  await page.locator("#findBtn").click();
+  await page.locator("#findRegex").click();
+  const input = page.locator("#findInput");
   await input.fill(`needle|${LONG}`);
   await expectCount(page, "1 / 41");
   for (let i = 0; i < 20; i++) await input.press("ArrowDown");
@@ -309,20 +309,20 @@ test("INV-46 (21): the paragraph of the current match does not change by All: Un
 });
 
 /** Summary: The function shall show the document in edit mode with a regular expression searched. */
-async function searchRegex(page, markdown, query, replacement) {
+async function findRegex(page, markdown, query, replacement) {
   await page.setViewportSize({ width: 700, height: 600 });
   await renderMarkdown(page, markdown);
   await settled(page);
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchRegex").click();
-  await page.locator("#searchInput").fill(query);
-  await expect(page.locator("#searchCount")).toContainText("1 / ");
+  await page.locator("#findBtn").click();
+  await page.locator("#findRegex").click();
+  await page.locator("#findInput").fill(query);
+  await expect(page.locator("#findCount")).toContainText("1 / ");
   await page.locator("#replaceInput").fill(replacement);
 }
 
 test("INV-46 (20-a): scrolled away, All when the first paragraph that starts in the view lies inside a match that begins before it: the next paragraph stays", async ({ page }) => {
-  await searchRegex(page, Array.from({ length: 40 }, (_, i) => `C${i} ${WORDS}\n\nneedle ${WORDS}\n\n`).join(""), "\\n\\nneedle.*", "");
+  await findRegex(page, Array.from({ length: 40 }, (_, i) => `C${i} ${WORDS}\n\nneedle ${WORDS}\n\n`).join(""), "\\n\\nneedle.*", "");
   await wheel(page, 1500);
   const firstShown = () =>
     page.evaluate(() => {
@@ -348,7 +348,7 @@ test("INV-46 (20-d): scrolled while a slow regular expression replaces all: the 
     };
   });
   await page.goto("/");
-  await searchRegex(page, Array.from({ length: 40 }, (_, i) => `C${i} ${WORDS}\n\nneedle\n\n`).join(""), "needle", LONG);
+  await findRegex(page, Array.from({ length: 40 }, (_, i) => `C${i} ${WORDS}\n\nneedle\n\n`).join(""), "needle", LONG);
   await page.evaluate(() => (window.__isHolding = true));
   await page.locator("#replaceAllBtn").click();
   await expect.poll(() => page.evaluate(() => window.__held !== null)).toBe(true);
@@ -369,7 +369,7 @@ for (const editsFirst of [true, false])
     await settled(page);
     await page.locator("#editBtn").click();
     await page.keyboard.press("ControlOrMeta+f");
-    await page.locator("#searchInput").fill("needle");
+    await page.locator("#findInput").fill("needle");
     await expectCount(page, "1 / 1");
     const edit = async () => {
       await page.locator("#preview > .md-block", { hasText: "Intro" }).click();
@@ -390,8 +390,8 @@ for (const editsFirst of [true, false])
 test("INV-88, INV-80 (5): All in the code editor with a match in the middle as the current one: the view stays and the caret is where that match was", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: Array.from({ length: 200 }, (_, i) => `cat${i} = "cat"`).join("\n") });
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  const input = page.locator("#searchInput");
+  await page.locator("#findBtn").click();
+  const input = page.locator("#findInput");
   await input.fill("cat");
   await expectCount(page, "1 / 400");
   for (let i = 0; i < 150; i++) await input.press("ArrowDown");
@@ -422,7 +422,7 @@ test("INV-80 (5), INV-88 (7): in the code editor, pressed with the mouse right a
     await page.waitForTimeout(600); // Why: The browser puts its own selection back later, and nothing tells when.
   };
   const selection = () => page.locator("textarea.code-edit-input").evaluate((box) => [box.value.slice(0, box.selectionStart).split("\n").length, box.value.slice(box.selectionStart, box.selectionEnd)]);
-  await press("#searchNext");
+  await press("#findNext");
   await expectCount(page, "152 / 400");
   expect(await selection()).toEqual([76, "cat"]);
   await press("#replaceAllBtn");
@@ -441,9 +441,9 @@ test("INV-80 (G10): 1 MB, a typed key and a Down press each take at most 4 ms in
   for (let i = 0; doc.length < 1024 * 1024; i++) doc += `\n## Section ${i}\n\nParagraph ${i} with some words to make it longer, and **bold** text.\n`;
   await renderMarkdown(page, doc);
   await settled(page, 1000);
-  await page.locator("#searchBtn").click();
+  await page.locator("#findBtn").click();
   const times = await page.evaluate(() => {
-    const input = document.querySelector("#searchInput");
+    const input = document.querySelector("#findInput");
     const median = (f) => {
       const all = [];
       for (let i = 0; i < 9; i++) all.push(f());
@@ -466,10 +466,10 @@ test("INV-80 (G10): 1 MB, a typed key and a Down press each take at most 4 ms in
 
   // Replace all of every paragraph (INV-51): the press, up to the new model
   // and its Undo record; the redraw that follows is as big as a document load
-  await page.locator("#searchInput").press("Escape");
+  await page.locator("#findInput").press("Escape");
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchInput").fill("some words");
+  await page.locator("#findBtn").click();
+  await page.locator("#findInput").fill("some words");
   await page.locator("#replaceInput").fill("other words");
   const replaceAllMs = await page.evaluate(() => {
     const t = performance.now();

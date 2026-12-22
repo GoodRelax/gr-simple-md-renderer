@@ -96,7 +96,7 @@ const UNSAVED_CLASS = "edit-palette-unsaved";
 const CODE_CLASS = "edit-palette-code";
 // Spec: INV-85.
 // Why: Owner ruling NE-2 keeps only these buttons in the code editor's palette.
-const CODE_COMMANDS = new Set(["save", "saveAs", "undo", "redo", "search"]);
+const CODE_COMMANDS = new Set(["save", "saveAs", "undo", "redo", "find"]);
 
 const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
 
@@ -123,7 +123,7 @@ const ICONS: Record<string, string> = {
   class: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="7" y="2.5" width="10" height="9" rx="1"/><path d="M7 5.5h10M7 8.5h10"/><rect x="2.5" y="16" width="7" height="5.5" rx="1"/><rect x="14.5" y="16" width="7" height="5.5" rx="1"/><path d="M12 11.5l-1.7 2.6h3.4z"/><path d="M12 14.1v.4M6 16v-1.5h12V16"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>`,
-  search: `<svg viewBox="0 0 24 24" ${STROKE}><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg>`,
+  find: `<svg viewBox="0 0 24 24" ${STROKE}><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg>`,
   colorNone: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M6.5 18L12 5.5 17.5 18M8.6 13.5h6.8M4 21L20 3"/></svg>`,
   colorSwatch: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="12" r="7"/></svg>',
   linkPaste: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>`,
@@ -423,11 +423,11 @@ export default class EditPalette {
     this._status.className = "edit-palette-status";
     this._status.setAttribute("aria-live", "polite");
     this._root.appendChild(this._status);
-    // Why: NE-2: Redo and Search are the code editor's only, so they stay out of the
+    // Why: NE-2: Redo and Find are the code editor's only, so they stay out of the
     // palette in Markdown mode and its layout is as it was (setMode).
     this._codeButtons = [
       { id: "paletteRedo", command: "redo", label: L.redo(mod), icon: "redo", stateKey: "redo" },
-      { id: "paletteSearch", command: "search", label: L.search(mod), icon: "search", stateKey: null },
+      { id: "paletteFind", command: "find", label: L.find(mod), icon: "find", stateKey: null },
     ].map((item) => this._codeButton(item));
 
     for (const [key, def] of Object.entries(POPOVERS)) this._popovers[key] = this._buildPopover(def);

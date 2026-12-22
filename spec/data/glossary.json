@@ -574,15 +574,27 @@
       "xSpecTerm": "目次 (Index)"
     },
     {
-      "key": "searchBox",
+      "key": "findBox",
       "label": {
-        "en": "Search Box",
+        "en": "Find Box",
         "ja": "検索の箱"
       },
       "definition": {
-        "en": "The search and replace box shown by [Find] on the top bar, `f`, or main key + F in edit mode (`#searchPanel`, SC-26, INV-80).",
-        "ja": "上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#searchPanel`。SC-26、INV-80)"
-      }
+        "en": "The search and replace box shown by [Find] on the top bar, `f`, or main key + F in edit mode (`#findPanel`, SC-26, INV-80).",
+        "ja": "上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80)"
+      },
+      "renames": [
+        {
+          "from": "searchBox",
+          "xIsDone": true,
+          "version": "unreleased",
+          "reason": {
+            "en": "The button that shows the box has read [Find] since 2026-10-31, and the code names of the box (DocumentFind, #findPanel) follow it.",
+            "ja": "箱を出すボタンの名が 2026-10-31 から [Find] であり、箱のコードの名 (DocumentFind、#findPanel) もそれに合わせた。"
+          },
+          "basis": "Finding RVF-20 of spec/review_findings_ja.md"
+        }
+      ]
     },
     {
       "key": "spellPanel",
@@ -591,7 +603,7 @@
         "ja": "スペルの窓"
       },
       "definition": {
-        "en": "The window, shown by [Spelling] on the top bar, that lists the suspicious English words (`spellPanel`). It sits below the search box in the right column (`#sidePanels`). It offers a replacement by a suggestion (edit mode only) and [Ignore] (INV-113).",
+        "en": "The window, shown by [Spelling] on the top bar, that lists the suspicious English words (`spellPanel`). It sits below the find box in the right column (`#sidePanels`). It offers a replacement by a suggestion (edit mode only) and [Ignore] (INV-113).",
         "ja": "上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113)"
       }
     },

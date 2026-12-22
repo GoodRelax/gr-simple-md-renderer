@@ -3,7 +3,7 @@ import { shortcutLetter } from "../utils.ts";
 import { escapeHtml } from "../textTransforms.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
 import { textChange } from "./CodeEditHistory.ts";
-import { SEARCH_HIGHLIGHTS } from "./DocumentSearch.ts";
+import { FIND_HIGHLIGHTS } from "./DocumentFind.ts";
 import ColorStandOff from "./ColorStandOff.ts";
 import LongLineColors from "./LongLineColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
@@ -403,7 +403,7 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall select a range (a Search match) without moving the focus, and the next typing starts a new undo step from it.
+   * Summary: The method shall select a range (a Find match) without moving the focus, and the next typing starts a new undo step from it.
    * @purity non-pure
    */
   select(start: number, end: number) {
@@ -440,7 +440,7 @@ export default class CodeEditor {
 
   /**
    * Spec: INV-80 (5), INV-86 (2), INV-130 (6).
-   * Summary: The method shall return a DOM range over the layer's text from start to end (a Search match is marked on it), or null when the Search's offsets wait for the pause (edited since the layer was written whole).
+   * Summary: The method shall return a DOM range over the layer's text from start to end (a Find match is marked on it), or null when Find's offsets wait for the pause (edited since the layer was written whole).
    * Why: An empty layer gets that text alone, so the range of an earlier call is gone then.
    * @purity non-pure
    */
@@ -627,7 +627,7 @@ export default class CodeEditor {
     }
     node.data = node.data.slice(0, local) + inserted + node.data.slice(local + here);
     this._colors?.noteEdit(node, local, here, inserted.length);
-    this._dropSearchMarks((node) => (touched as Node[]).includes(node));
+    this._dropFindMarks((node) => (touched as Node[]).includes(node));
     if (rest > 0) return false;
     const lines = lineFeedsIn(inserted) + 1;
     const old = lineFeedsIn(removed) + 1;
@@ -639,7 +639,7 @@ export default class CodeEditor {
 
   /**
    * Summary: The method shall make the blocks of a span one (their nodes moved into the first), so an edit over them can go into one block's text.
-   * Why: The Search's marks with an end in the nodes moved are taken away first, because moving them puts the ends elsewhere.
+   * Why: Find's marks with an end in the nodes moved are taken away first, because moving them puts the ends elsewhere.
    * @purity non-pure
    * @param span - _blockSpan
    * @returns the block
@@ -648,7 +648,7 @@ export default class CodeEditor {
     const blocks = this._blocks;
     const block = blocks[span.from];
     const moved = blocks.splice(span.from, span.to - span.from, block).slice(1);
-    if (moved.length > 0) this._dropSearchMarks((node) => moved.some(({ el }) => el.contains(node)));
+    if (moved.length > 0) this._dropFindMarks((node) => moved.some(({ el }) => el.contains(node)));
     for (const { el, count } of moved) {
       // Why: one node a call: a paste into a long line can leave more children in a block than a call takes as arguments
       for (let node = el.firstChild; node; node = el.firstChild) block.el.append(node);
@@ -660,14 +660,14 @@ export default class CodeEditor {
 
   /**
    * Spec: INV-86 (4).
-   * Why: A new value or a move puts the ends of the ranges elsewhere, so the Search's marks with an end in nodes an edit wrote into or moved are taken away; the Search marks again when typing stops.
+   * Why: A new value or a move puts the ends of the ranges elsewhere, so Find's marks with an end in nodes an edit wrote into or moved are taken away; Find marks again when typing stops.
    * @purity non-pure
    * @param touches - whether an end's node was written into or moved
    */
-  _dropSearchMarks(touches: (node: Node) => boolean) {
+  _dropFindMarks(touches: (node: Node) => boolean) {
     const highlights = globalThis.CSS?.highlights;
     if (!highlights) return;
-    for (const name of SEARCH_HIGHLIGHTS) {
+    for (const name of FIND_HIGHLIGHTS) {
       const ranges = highlights.get(name);
       if (ranges && [...ranges].some((range) => touches(range.startContainer) || touches(range.endContainer))) highlights.delete(name);
     }
@@ -1078,7 +1078,7 @@ export default class CodeEditor {
   /**
    * Spec: INV-86 (2).
    * Summary: The method shall put a match into the empty layer, transparent, where the textarea lays it out, in place of the match put before.
-   * Why: The whole text there takes too long (INV-86 (2)), and the Search marks one match at a time here.
+   * Why: The whole text there takes too long (INV-86 (2)), and Find marks one match at a time here.
    * Why: A short line goes in from its start; far along a line two boxes' sums of widths part, so there the match alone goes in, at the place measured, as an indent, which keeps the tab stops.
    * Why: A match can be the whole text, so only as much of it goes in as a colored layer holds.
    * @purity non-pure
@@ -1103,7 +1103,7 @@ export default class CodeEditor {
   /**
    * Spec: INV-86 (2), INV-130 (4).
    * Summary: The method shall put the match of _putMatch, if the layer holds one, at the place the textarea gives its characters now.
-   * Why: The match moves with its range, so the Search need not mark it again.
+   * Why: The match moves with its range, so Find need not mark it again.
    * @purity non-pure
    */
   _placeMatch() {

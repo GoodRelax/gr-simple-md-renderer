@@ -198,7 +198,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
       return textTypes.includes((el.getAttribute("type") ?? "").toLowerCase());
     });
     const ids = fields.map((el) => el.id);
-    expect(ids).toEqual(expect.arrayContaining(["editor", "searchInput", "replaceInput"]));
+    expect(ids).toEqual(expect.arrayContaining(["editor", "findInput", "replaceInput"]));
     const on = fields.filter((el) => el.getAttribute("spellcheck") !== "false").map((el) => el.id || el.outerHTML);
     expect(on, "text fields without spellcheck=false").toEqual([]);
   });

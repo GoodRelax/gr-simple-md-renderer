@@ -6,7 +6,7 @@ import { placeSidePanels } from "../sidePanels.ts";
 import { countOccurrences } from "../textSearch.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { lookupForm, matchCase } from "../spellCheck.ts";
-import { textRanges } from "./DocumentSearch.ts";
+import { textRanges } from "./DocumentFind.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type { SpellDictionary } from "../spellCheck.ts";

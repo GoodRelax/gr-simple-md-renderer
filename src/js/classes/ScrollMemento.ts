@@ -8,7 +8,7 @@ const SCROLL_SEARCH_MIN_PX = 2;
 const SCROLL_SEARCH_MAX_PX = 32;
 // Spec: INV-78.
 // Summary: The constant shall hold the events that move the view: a wheel turn, a finger moving, a scroll key (not in a text field), a press on the scroll bar.
-// Why: The jumps the user asks for (an Index entry, a Search match) are not listed, because scrollTargetTo notes their place itself.
+// Why: The jumps the user asks for (an Index entry, a Find match) are not listed, because scrollTargetTo notes their place itself.
 const USER_ACTS = ["wheel", "touchmove", "keydown", "pointerdown"];
 const MOVE_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 

@@ -63,14 +63,14 @@ const hasColors = (page, inside = "#codeViewBody", first = "") =>
   );
 const toastsAre = (page, texts, timeout) =>
   pageHas(page, (texts) => [...document.querySelectorAll(".toast")].map((toast) => toast.textContent).join("\n") === texts, texts.join("\n"), timeout);
-const countIs = (page, text) => pageHas(page, (text) => document.querySelector("#searchCount").textContent === text, text);
+const countIs = (page, text) => pageHas(page, (text) => document.querySelector("#findCount").textContent === text, text);
 const editorIsOpen = (page) => pageHas(page, () => document.activeElement.matches("textarea.code-edit-input"));
 const countOf = (page, selector) => page.evaluate((selector) => document.querySelectorAll(selector).length, selector);
 
 /** Summary: The function shall return the text of the current match's mark when it is on the screen, else null. */
 const markedText = (page) =>
   page.evaluate(() => {
-    const range = [...(CSS.highlights?.get("grsmd-search-current") ?? [])][0];
+    const range = [...(CSS.highlights?.get("grsmd-find-current") ?? [])][0];
     return range?.startContainer.isConnected ? range.toString() : null;
   });
 
@@ -145,17 +145,17 @@ test("INV-128 (1)(2), FS-36: a regular expression without an end stops after 2 s
   await renderMarkdown(page, `# Doc\n\n${SLOW_LINE}\n\nA real match: xa\n\nThe cat sat.\n`);
   await settled(page);
   const workers = watchWorkers(page);
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchRegex").click();
+  await page.locator("#findBtn").click();
+  await page.locator("#findRegex").click();
   await watchFrames(page);
-  await page.locator("#searchInput").fill(SLOW_REGEX);
+  await page.locator("#findInput").fill(SLOW_REGEX);
   await expect.poll(() => workers.running.size).toBe(1);
-  await expect(page.locator("#searchCount")).toHaveText("");
-  await expect(page.locator("#searchCount")).toHaveText("Stopped: too slow", { timeout: 10000 });
+  await expect(page.locator("#findCount")).toHaveText("");
+  await expect(page.locator("#findCount")).toHaveText("Stopped: too slow", { timeout: 10000 });
   await expect.poll(() => workers.running.size).toBe(0);
   expect(await page.evaluate(() => window.__longestFrameMs)).toBeLessThan(1000);
-  await page.locator("#searchInput").fill("c.t");
-  await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+  await page.locator("#findInput").fill("c.t");
+  await expect(page.locator("#findCount")).toHaveText("1 / 1");
   await expect(page.locator("#preview")).toContainText("The cat sat.");
 });
 
@@ -164,9 +164,9 @@ test("INV-128 (3), FS-36: replace all by a regular expression: the toast's count
   await settled(page);
   await page.locator("#editBtn").click();
   await page.keyboard.press("ControlOrMeta+f");
-  await page.locator("#searchRegex").click();
-  await page.locator("#searchInput").fill("c(.)t");
-  await expect(page.locator("#searchCount")).toHaveText("1 / 3");
+  await page.locator("#findRegex").click();
+  await page.locator("#findInput").fill("c(.)t");
+  await expect(page.locator("#findCount")).toHaveText("1 / 3");
   await page.locator("#replaceInput").fill("[$1]");
   await page.locator("#replaceAllBtn").click();
   await expect(toasts(page).last()).toHaveText("Replaced 3.");
@@ -181,17 +181,17 @@ test("INV-128 (3) (review H1): every search that ends in time can also replace, 
   await expect(view(page)).toContainText("cat");
   await page.locator("#editBtn").click();
   await page.keyboard.press("ControlOrMeta+f");
-  await page.locator("#searchRegex").click();
+  await page.locator("#findRegex").click();
   await page.locator("#replaceInput").fill("dog");
   const input = page.locator("textarea.code-edit-input");
-  const count = page.locator("#searchCount");
+  const count = page.locator("#findCount");
   let replaced = 0;
   // Why: One more "a" doubles the time, so on any machine one of these lengths needs between half the limit and the limit.
   for (let length = 16; length < 45; length++) {
     const rest = `\n${"a".repeat(length)}!\n`;
     await input.fill(`cat${rest}`);
-    await page.locator("#searchInput").fill("");
-    await page.locator("#searchInput").fill("cat|(a+)+$");
+    await page.locator("#findInput").fill("");
+    await page.locator("#findInput").fill("cat|(a+)+$");
     await expect(count).toHaveText(/^(1|Stopped: too slow)/, { timeout: 10000 });
     if ((await count.textContent()).startsWith("Stopped")) break;
     await page.locator("#replaceAllBtn").click();
@@ -216,10 +216,10 @@ test("INV-128 (2)(3) (review 3): a replace with no places ends as a whole or not
   await page.goto("/");
   await libraryRan(page);
   await renderMarkdown(page, "# Doc\n\nThe cat sat.\n");
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchRegex").click();
-  await page.locator("#searchInput").fill("c.t");
-  await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+  await page.locator("#findBtn").click();
+  await page.locator("#findRegex").click();
+  await page.locator("#findInput").fill("c.t");
+  await expect(page.locator("#findCount")).toHaveText("1 / 1");
   const ends = await page.evaluate(async () => {
     const LIMIT_MS = 2000; // Spec: INV-128 (2).
     const run = (text, template) =>
@@ -293,9 +293,9 @@ test.describe("an answer that comes while the user types", () => {
     await expect(view(page)).toContainText("KEEPME");
     await page.locator("#editBtn").click();
     await page.keyboard.press("ControlOrMeta+f");
-    await page.locator("#searchRegex").click();
+    await page.locator("#findRegex").click();
     await hold(page);
-    await page.locator("#searchInput").fill("KEEP\\w+");
+    await page.locator("#findInput").fill("KEEP\\w+");
     await held(page);
     const input = page.locator("textarea.code-edit-input");
     await input.click();
@@ -314,7 +314,7 @@ test.describe("an answer that comes while the user types", () => {
   test("INV-80 (4), INV-128 (4) (review C1): gone to the code editor before the answer, the first key comes after it: the match is not selected under the key", async ({ page }) => {
     const input = await searchInEditor(page);
     await release(page);
-    await expect(page.locator("#searchCount")).toHaveText("1");
+    await expect(page.locator("#findCount")).toHaveText("1");
     await page.keyboard.type("typed");
     await expect(input).toHaveValue(`${CODE}typed`);
   });
@@ -330,9 +330,9 @@ test.describe("an answer that comes while the user types", () => {
       await page.keyboard.press("End");
     };
     await page.keyboard.press("ControlOrMeta+f");
-    await page.locator("#searchRegex").click();
+    await page.locator("#findRegex").click();
     await hold(page);
-    await page.locator("#searchInput").fill("KEEP\\w+");
+    await page.locator("#findInput").fill("KEEP\\w+");
     await held(page);
     await openBlock("First text.");
     await page.keyboard.type(" one");
@@ -340,9 +340,9 @@ test.describe("an answer that comes while the user types", () => {
     await page.keyboard.type(" two");
     await expect(block).toHaveValue("First text. one two");
     await page.keyboard.press("Escape");
-    await page.locator("#searchInput").click();
-    await page.locator("#searchInput").press("ArrowDown");
-    await expect(page.locator("#searchCount")).toHaveText("1 / 2");
+    await page.locator("#findInput").click();
+    await page.locator("#findInput").press("ArrowDown");
+    await expect(page.locator("#findCount")).toHaveText("1 / 2");
     await page.locator("#replaceInput").fill("GONE");
     await hold(page);
     await page.locator("#replaceAllBtn").click();
@@ -359,13 +359,13 @@ test.describe("an answer that comes while the user types", () => {
     await hold(page);
     await dropFile(page, { name: "sum.js", text: ORDINARY_JS.slice(0, 30000) });
     await viewHasText(page, "the sum");
-    await page.locator("#searchBtn").click();
-    await page.locator("#searchInput").fill("the sum");
-    await pageHas(page, () => document.querySelectorAll(".search-hit").length === 1);
+    await page.locator("#findBtn").click();
+    await page.locator("#findInput").fill("the sum");
+    await pageHas(page, () => document.querySelectorAll(".find-hit").length === 1);
     expect(await countOf(page, "#codeViewBody .hljs-keyword")).toBe(0);
     await release(page);
     await hasColors(page);
-    expect(await countOf(page, ".search-hit")).toBe(1);
+    expect(await countOf(page, ".find-hit")).toBe(1);
     expect(await markedText(page)).toBe("the sum");
   });
 });
@@ -376,8 +376,8 @@ test("INV-80 (4), INV-130 (6) (review H3): a long line whose colors went away wi
   await expect(view(page)).toContainText("item 5");
   await page.locator("#editBtn").click();
   await page.keyboard.press("ControlOrMeta+f");
-  await page.locator("#searchInput").fill('item 5"');
-  await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+  await page.locator("#findInput").fill('item 5"');
+  await expect(page.locator("#findCount")).toHaveText("1 / 1");
   await expect.poll(() => markedText(page)).toBe('item 5"');
   for (const zoom of ["1.25", "1"]) {
     await page.evaluate((value) => {
@@ -397,7 +397,7 @@ test.describe("a match far along a very long line", () => {
   /** Summary: The function shall return the text of the current match when its whole width is within the window (and the box that scrolls it), else where it is. */
   const shownMatch = (page) =>
     page.evaluate(() => {
-      const range = [...(CSS.highlights?.get("grsmd-search-current") ?? [])][0];
+      const range = [...(CSS.highlights?.get("grsmd-find-current") ?? [])][0];
       if (!range) return "no mark";
       const { left, right } = range.getBoundingClientRect();
       const box = range.startContainer.parentElement.closest("pre")?.getBoundingClientRect();
@@ -415,9 +415,9 @@ test.describe("a match far along a very long line", () => {
           await page.locator("#editBtn").click();
           await expect(page.locator("#codeEditBody")).toBeVisible();
         }
-        await page.locator("#searchBtn").click();
-        await page.locator("#searchInput").fill("needle");
-        await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+        await page.locator("#findBtn").click();
+        await page.locator("#findInput").fill("needle");
+        await expect(page.locator("#findCount")).toHaveText("1 / 1");
         await expect.poll(() => shownMatch(page)).toBe("needle");
       });
     }
@@ -426,9 +426,9 @@ test.describe("a match far along a very long line", () => {
   test("INV-80 (4): a Markdown code block that scrolls sideways: the match comes into the block's box", async ({ page }) => {
     await renderMarkdown(page, `# Doc\n\n\`\`\`text\n${words}\n\`\`\`\n`);
     await settled(page);
-    await page.locator("#searchBtn").click();
-    await page.locator("#searchInput").fill("needle");
-    await expect(page.locator("#searchCount")).toHaveText("1 / 1");
+    await page.locator("#findBtn").click();
+    await page.locator("#findInput").fill("needle");
+    await expect(page.locator("#findCount")).toHaveText("1 / 1");
     await expect.poll(() => shownMatch(page)).toBe("needle");
   });
 });
@@ -452,11 +452,11 @@ test.describe("the browser refuses a worker", () => {
     await viewHasText(page, "the quick brown fox");
     await dropFile(page, { name: "a.js", text: "const cat = 1;\n" });
     await expect(view(page).locator(".hljs-keyword")).toHaveText("const");
-    await page.locator("#searchBtn").click();
-    await page.locator("#searchInput").fill("cat");
-    await expect(page.locator("#searchCount")).toHaveText("1 / 1");
-    await page.locator("#searchRegex").click();
-    await expect(page.locator("#searchCount")).toHaveText("Regex not available");
+    await page.locator("#findBtn").click();
+    await page.locator("#findInput").fill("cat");
+    await expect(page.locator("#findCount")).toHaveText("1 / 1");
+    await page.locator("#findRegex").click();
+    await expect(page.locator("#findCount")).toHaveText("Regex not available");
   });
 
   test("INV-130 (5): code over 48 KB whose coloring the view gave up with a toast: [Edit] shows no second toast that colors are off", async ({ page }) => {
@@ -492,9 +492,9 @@ test.describe("a page opened from disk", () => {
     await libraryRan(page);
     await dropFile(page, { name: "sum.js", text: ORDINARY_JS });
     await hasColors(page);
-    await page.locator("#searchBtn").click();
-    await page.locator("#searchRegex").click();
-    await page.locator("#searchInput").fill("retur[n]");
+    await page.locator("#findBtn").click();
+    await page.locator("#findRegex").click();
+    await page.locator("#findInput").fill("retur[n]");
     await countIs(page, "1 / 3600");
   });
 });

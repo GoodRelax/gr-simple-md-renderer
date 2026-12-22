@@ -268,7 +268,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
 
 describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
   function receiver() {
-    const dom = new JSDOM('<!doctype html><html><body><textarea id="editor"></textarea><input id="searchInput"></body></html>', { runScripts: "dangerously" });
+    const dom = new JSDOM('<!doctype html><html><body><textarea id="editor"></textarea><input id="findInput"></body></html>', { runScripts: "dangerously" });
     withMarks(dom.window as unknown as TestWindow);
     installBoot(dom.window);
     return dom.window as TestWindow;
@@ -322,7 +322,7 @@ describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
   it("AT-FAST-11 a paste into the empty editor (or the page) is kept; into a filled editor or another field it is left alone", () => {
     const window = receiver();
     const editor = window.document.getElementById("editor") as HTMLElement;
-    const other = window.document.getElementById("searchInput") as HTMLElement;
+    const other = window.document.getElementById("findInput") as HTMLElement;
     expect(paste(window, other, "query").defaultPrevented).toBe(false);
     expect(paste(window, window.document.body, "  ").defaultPrevented).toBe(false);
     expect(paste(window, editor, "# Pasted").defaultPrevented).toBe(true);

@@ -36,7 +36,7 @@ export function findMatches(
 }
 
 /**
- * Why: One walk serves both the count of the n-th place (countOccurrences) and the search of the rendered text (DocumentSearch), so the two agree.
+ * Why: One walk serves both the count of the n-th place (countOccurrences) and the search of the rendered text (DocumentFind), so the two agree.
  * @purity pure
  * @param needle - not empty
  */

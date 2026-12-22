@@ -97,7 +97,7 @@ function fileOfBytes(bytes: Uint8Array, name: string, lastModified: number | nul
  * Spec: SC-27, INV-33, INV-39, INV-85, INV-88, INV-89, INV-90, INV-92, INV-108, INV-111.
  * Summary: The class shall hold the code document while the code view is shown (UI layer), and run its opening, Reload, Save and Save as with their questions, the edit mode, the JSON fold and the reopen of a file saved as .md in the Markdown view.
  * Why: The document follows the editor's text at every change, so Save writes it and the unsaved mark follows it.
- * Summary: In the port CodeEditHost (UIController), languageChanged shall tell that Save as gave a name of another language, isEdited that the file info's line count follows the text, and codeTextSettled that typing stopped or a fold ran, so that Search and the Index follow.
+ * Summary: In the port CodeEditHost (UIController), languageChanged shall tell that Save as gave a name of another language, isEdited that the file info's line count follows the text, and codeTextSettled that typing stopped or a fold ran, so that Find and the Index follow.
  */
 export default class CodeEditController {
   declare _fileAccess: MarkdownFileAccess;
@@ -259,7 +259,7 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-80.
-   * Why: Search edits through the editor, so it needs this getter.
+   * Why: Find edits through the editor, so it needs this getter.
    * @purity semi-pure-mutable
    */
   get editor(): Editor | null {
@@ -427,7 +427,7 @@ export default class CodeEditController {
     }
     if (this.isEditing()) {
       // Spec: INV-86 (4).
-      // Summary: The replacement shall be one undo step, and Search and the Index follow at the typing pause (N1).
+      // Summary: The replacement shall be one undo step, and Find and the Index follow at the typing pause (N1).
       const caret = Math.min(((this._editor as Editor).input as HTMLTextAreaElement).selectionStart, result.text.length);
       (this._editor as Editor).setText(result.text, caret, caret);
       return;

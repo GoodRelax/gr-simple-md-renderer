@@ -305,8 +305,8 @@ test("typing in the middle of a tall code block at the end of the document does 
 test("the Index and Search panels let 15% of what is behind show through (INV-77, INV-80)", async ({ page }) => {
   await open(page);
   await page.locator("#indexBtn").click();
-  await page.locator("#searchBtn").click();
-  for (const id of ["#indexPanel", "#searchPanel"]) {
+  await page.locator("#findBtn").click();
+  for (const id of ["#indexPanel", "#findPanel"]) {
     await expect(page.locator(id)).toBeVisible();
     expect(await page.locator(id).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(255, 255, 255, 0.85)");
   }

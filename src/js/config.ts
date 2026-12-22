@@ -149,8 +149,8 @@ export const CONFIG = {
       empty: "This document has no headings.",
       emptyCode: "Nothing to list in this file.", // Spec: INV-91.
     },
-    // Summary: DocumentSearch shall show the count beside the query, and a toast.
-    search: {
+    // Summary: DocumentFind shall show the count beside the query, and a toast.
+    find: {
       count: (current: number, total: number | string) => (current > 0 ? `${current} / ${total}` : total),
       none: "No results",
       invalid: "Invalid pattern",
@@ -343,7 +343,7 @@ export const CONFIG = {
       tableOptions: "Align column", // Summary: The button and its popover shall share this label (owner ruling R6).
       undo: (mod: string) => `Undo (${mod}+Z)`,
       redo: (mod: string) => `Redo (${mod}+Shift+Z)`, // Why: owner ruling NE-2: only the code editing palette shows it.
-      search: (mod: string) => `Find (${mod}+F)`, // Why: owner ruling NE-2: only the code editing palette shows it.
+      find: (mod: string) => `Find (${mod}+F)`, // Why: owner ruling NE-2: only the code editing palette shows it.
       mermaidMenu: "Mermaid samples",
       flowchart: "Flowchart",
       sequence: "Sequence diagram",
@@ -386,7 +386,7 @@ export const CONFIG = {
     editingColorsOffMsg: "Colors are off while editing: coloring this file takes too long.",
   },
   // Spec: INV-128.
-  search: {
+  find: {
     regexLimitMs: 2000, // Why: owner ruling JGQA KD6 = a.
   },
   // Spec: 11-j.

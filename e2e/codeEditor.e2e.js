@@ -187,20 +187,20 @@ test("INV-80 (5), INV-88 (1)(4): Search in edit mode: Replace all changes the ed
   const k = await keys(page);
   await page.keyboard.press("e");
   await expect(editor(page)).toBeFocused();
-  await page.locator("#paletteSearch").click(); // NE-2: as primary+F
-  await expect(page.locator("#searchInput")).toBeFocused();
-  await page.locator("#searchInput").press("Escape");
-  await expect(page.locator("#searchPanel")).toBeHidden();
+  await page.locator("#paletteFind").click(); // NE-2: as primary+F
+  await expect(page.locator("#findInput")).toBeFocused();
+  await page.locator("#findInput").press("Escape");
+  await expect(page.locator("#findPanel")).toBeHidden();
   await editor(page).focus();
   await page.keyboard.press(`${k.primary}+f`);
-  await expect(page.locator("#searchInput")).toBeFocused();
+  await expect(page.locator("#findInput")).toBeFocused();
   await page.keyboard.type("cat");
-  await expect(page.locator("#searchCount")).toHaveText("1 / 2");
+  await expect(page.locator("#findCount")).toHaveText("1 / 2");
   await page.locator("#replaceInput").fill("cow");
   await page.locator("#replaceAllBtn").click();
   await expect(editor(page)).toHaveValue("cow dog cow\n");
-  await page.locator("#searchInput").press("Escape");
-  await expect(page.locator("#searchPanel")).toBeHidden();
+  await page.locator("#findInput").press("Escape");
+  await expect(page.locator("#findPanel")).toBeHidden();
   await page.keyboard.press(`${k.primary}+z`);
   await expect(editor(page)).toHaveValue("cat dog cat\n");
 });

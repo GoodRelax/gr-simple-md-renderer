@@ -13,7 +13,7 @@ import type { Outcome } from "./BackgroundTask.ts";
 import type { FindTask, ReplaceResult, ReplaceTask, ResultOf, WorkerTask } from "../backgroundTasks.ts";
 import type { TextMatch } from "../textSearch.ts";
 
-type SearchElements = {
+type FindElements = {
   button: HTMLButtonElement;
   column: HTMLElement;
   panel: HTMLElement;
@@ -30,7 +30,7 @@ type SearchElements = {
   replaceOne: HTMLButtonElement;
   replaceAll: HTMLButtonElement;
 };
-type SearchDocuments = {
+type FindDocuments = {
   getModel: () => MarkdownBlockModel | null;
   getBody: () => string;
   blockElement: (blockId: number) => HTMLElement | null;
@@ -40,31 +40,31 @@ type SearchDocuments = {
   /** Spec: INV-132 (5). */
   drawDiagramsIn?: (element: Element) => Promise<boolean>;
 };
-type SearchHost = { beforeReplace: () => boolean; toast: (message: string) => void };
-type SearchCodeEditor = {
+type FindHost = { beforeReplace: () => boolean; toast: (message: string) => void };
+type FindCodeEditor = {
   text: () => string;
   select: (start: number, end: number) => void;
   rangeOf: (start: number, end: number) => Range | null;
   placeOf: (offset: number) => { element: HTMLElement; offset: number } | null;
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
-type SearchConditions = { query: string; isRegex: boolean; matchCase: boolean };
-type ReplacePress = SearchConditions & { template: string; editor: SearchCodeEditor | null };
+type FindConditions = { query: string; isRegex: boolean; matchCase: boolean };
+type ReplacePress = FindConditions & { template: string; editor: FindCodeEditor | null };
 /** Spec: INV-80 (2), INV-128. */
-type SearchProblem = "invalid" | "tooSlow" | "unavailable";
+type FindProblem = "invalid" | "tooSlow" | "unavailable";
 
 /** Summary: The constant shall hold the most matches counted and visited, while Replace all replaces every one. */
 const MAX_MATCHES = 10000;
 /** Summary: The constant shall hold the most marks put on the text of one block or line (more when the current match is further on). */
 const MAX_MARKS = 100;
 /** Summary: The constants shall name the CSS highlights (style.css ::highlight) of the other places and of the current one. */
-const HIGHLIGHT = "grsmd-search";
-const HIGHLIGHT_CURRENT = "grsmd-search-current";
+const HIGHLIGHT = "grsmd-find";
+const HIGHLIGHT_CURRENT = "grsmd-find-current";
 /**
  * Spec: INV-86 (b).
  * Summary: The constant shall hold the highlight names that the code editor takes away from text it writes into.
  */
-export const SEARCH_HIGHLIGHTS = Object.freeze([HIGHLIGHT, HIGHLIGHT_CURRENT]);
+export const FIND_HIGHLIGHTS = Object.freeze([HIGHLIGHT, HIGHLIGHT_CURRENT]);
 /** Why: Typing moves the view to the first match when it stops for this long (G10: a key costs little). */
 export const TYPING_PAUSE_MS = 150;
 /** Why: A regular expression is searched when typing stops for this long (owner ruling S13). */
@@ -129,18 +129,18 @@ export function revealSideways(range: Range) {
   if (distance !== 0) window.scrollBy(distance, 0);
 }
 
-export default class DocumentSearch {
-  declare el: SearchElements;
+export default class DocumentFind {
+  declare el: FindElements;
   declare scrollMemento: ScrollMemento;
-  declare documents: SearchDocuments;
-  declare host: SearchHost;
-  declare messages: typeof CONFIG.messages.search;
+  declare documents: FindDocuments;
+  declare host: FindHost;
+  declare messages: typeof CONFIG.messages.find;
   declare _mode: string;
-  declare _codeEditor: SearchCodeEditor | null;
+  declare _codeEditor: FindCodeEditor | null;
   declare _regexTask: Pick<BackgroundTask, "run" | "cancel" | "isBusy">;
   declare _pattern: RegExp | null;
-  declare _problem: SearchProblem | null;
-  declare _searched: SearchConditions | null;
+  declare _problem: FindProblem | null;
+  declare _searched: FindConditions | null;
   declare _stale: boolean;
   declare _text: string;
   declare _matches: TextMatch[];
@@ -162,16 +162,16 @@ export default class DocumentSearch {
    *   blockElement(blockId), replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
    * @param host - beforeReplace(): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
-   * @param messages - CONFIG.messages.search
+   * @param messages - CONFIG.messages.find
    * @param regexTask - runs the regular expressions (INV-128)
    * @purity non-pure
    */
   constructor(
-    elements: SearchElements,
+    elements: FindElements,
     scrollMemento: ScrollMemento,
-    documents: SearchDocuments,
-    host: SearchHost,
-    messages: typeof CONFIG.messages.search,
+    documents: FindDocuments,
+    host: FindHost,
+    messages: typeof CONFIG.messages.find,
     regexTask: Pick<BackgroundTask, "run" | "cancel" | "isBusy">,
   ) {
     this.el = elements;
@@ -270,7 +270,7 @@ export default class DocumentSearch {
    *   setText(text, selStart, selEnd) (one undo step)
    * @purity non-pure
    */
-  setCodeEditor(editor: SearchCodeEditor | null) {
+  setCodeEditor(editor: FindCodeEditor | null) {
     this._codeEditor = editor;
     this._showReplaceRow();
     if (this.isShown()) this.refresh();
@@ -346,12 +346,12 @@ export default class DocumentSearch {
   }
 
   /** @purity semi-pure-mutable */
-  _conditions(): SearchConditions {
+  _conditions(): FindConditions {
     return { query: this.el.input.value, isRegex: this._isOn(this.el.regex), matchCase: this._isOn(this.el.matchCase) };
   }
 
   /** @purity pure */
-  static _same(a: SearchConditions, b: SearchConditions): boolean {
+  static _same(a: FindConditions, b: FindConditions): boolean {
     return a.query === b.query && a.isRegex === b.isRegex && a.matchCase === b.matchCase;
   }
 
@@ -359,7 +359,7 @@ export default class DocumentSearch {
    * @purity semi-pure-mutable
    */
   _isSearched() {
-    return this._searched !== null && DocumentSearch._same(this._searched, this._conditions());
+    return this._searched !== null && DocumentFind._same(this._searched, this._conditions());
   }
 
   /**
@@ -425,7 +425,7 @@ export default class DocumentSearch {
    */
   _inBackground<T extends WorkerTask>(task: T, ended: (outcome: Outcome<ResultOf<T>>) => void | Promise<void>): Promise<void> {
     return this._regexTask
-      .run(task, CONFIG.search.regexLimitMs)
+      .run(task, CONFIG.find.regexLimitMs)
       .then((outcome) => (outcome.kind === "canceled" ? undefined : ended(outcome)));
   }
 
@@ -610,7 +610,7 @@ export default class DocumentSearch {
     const place = this._mode === "code" ? this._codePlace(match) : this._blockPlace(match);
     if (!place) return null;
     const { element, start } = place;
-    element.classList.add("search-hit");
+    element.classList.add("find-hit");
     this._hit = element;
     const matchCase = this._isOn(this.el.matchCase);
     /** @purity pure */
@@ -661,7 +661,7 @@ export default class DocumentSearch {
 
   /** @purity non-pure */
   _clearHit() {
-    this._hit?.classList.remove("search-hit");
+    this._hit?.classList.remove("find-hit");
     this._hit = null;
     if (typeof Highlight === "function") {
       CSS.highlights.delete(HIGHLIGHT);
@@ -754,7 +754,7 @@ export default class DocumentSearch {
   }
 
   /** @purity non-pure */
-  _showReplaced(all: boolean, pressed: SearchConditions, match: TextMatch, offset: number, { text, count, moved }: ReplaceResult): Promise<void> {
+  _showReplaced(all: boolean, pressed: FindConditions, match: TextMatch, offset: number, { text, count, moved }: ReplaceResult): Promise<void> {
     if (all) {
       const shown = this._replaceText(text, offset, offset + moved);
       this.host.toast(this.messages.replaced(count));
@@ -765,7 +765,7 @@ export default class DocumentSearch {
     /** @purity non-pure */
     return this._replaceText(text, match.index).then(() => {
       // Why: Closed, or another query since the press: nothing more (review L8).
-      if (!this.isShown() || !DocumentSearch._same(pressed, this._conditions())) return;
+      if (!this.isShown() || !DocumentFind._same(pressed, this._conditions())) return;
       // Why: refresh() (the model changed) has searched a plain query again by now, so _run() is skipped when the query is searched and the text equals this._text.
       /** @purity non-pure */
       const goOn = () => {

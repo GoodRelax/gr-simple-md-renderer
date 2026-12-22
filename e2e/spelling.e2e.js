@@ -190,10 +190,10 @@ test("INV-113 (10), INV-80 (6): Esc closes the palette, Find, the spelling windo
   await page.locator("#editBtn").click();
   await page.locator("#indexBtn").click();
   await page.locator("#spellBtn").click();
-  await page.locator("#searchBtn").click();
+  await page.locator("#findBtn").click();
   // Why: a press on the preview in the edit mode would open a block editor; the focus only leaves the panels.
   await page.evaluate(() => document.activeElement?.blur());
-  const shown = () => page.evaluate(() => ["searchPanel", "spellPanel", "indexPanel"].filter((id) => !document.getElementById(id).hidden));
+  const shown = () => page.evaluate(() => ["findPanel", "spellPanel", "indexPanel"].filter((id) => !document.getElementById(id).hidden));
   // Why: the first Esc closes the palette (11-c escapePressed).
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

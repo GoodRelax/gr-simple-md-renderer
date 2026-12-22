@@ -68,7 +68,7 @@ for (const theme of ["light", "dark"]) {
     const colors = theme === "dark" ? DARK : LIGHT;
     const { helpBtn, ...buttons } = looks;
     const frame = `${await onePixelFrame(page, browserName)} solid`;
-    expect(Object.keys(buttons)).toEqual(expect.arrayContaining(["indexBtn", "searchBtn", "spellBtn", "commandsBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"]));
+    expect(Object.keys(buttons)).toEqual(expect.arrayContaining(["indexBtn", "findBtn", "spellBtn", "commandsBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"]));
     for (const [id, look] of Object.entries(buttons)) {
       expect(look.radius, id).toBe("6px");
       expect(look.frame, id).toBe(frame);
@@ -92,7 +92,7 @@ test("5.1 spellBtn: [Spelling] is a two-line label as wide and as high as the ot
   await page.goto("/");
   await renderMarkdown(page, "# Buttons\n\nText.\n");
   await settled(page);
-  const ids = ["indexBtn", "searchBtn", "spellBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"];
+  const ids = ["indexBtn", "findBtn", "spellBtn", "renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"];
   const boxes = await page.evaluate((list) => Object.fromEntries(list.map((id) => [id, document.getElementById(id).getBoundingClientRect().toJSON()])), ids);
   const { spellBtn, ...others } = boxes;
   expect(spellBtn.width).toBeLessThanOrEqual(Math.max(...Object.values(others).map((b) => b.width)) + SPELL_WIDTH_SLACK_PX);

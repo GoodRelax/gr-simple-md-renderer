@@ -138,8 +138,8 @@ const TALLER = DOC.replace(diagram(CHANGED, 1 + (CHANGED % 9)), diagram(CHANGED,
 for (const [how, go] of [
   ["the Index", (page) => jumpTo(page, "Sec 20")],
   ["Find", async (page) => {
-    await page.locator("#searchBtn").click();
-    await page.locator("#searchInput").fill("Before 20");
+    await page.locator("#findBtn").click();
+    await page.locator("#findInput").fill("Before 20");
     await page.keyboard.press("Enter");
   }],
 ]) {
@@ -189,8 +189,8 @@ test("INV-132 (3): after a jump by Find to a text that is drawn again, a diagram
   });
   await openDocument(page);
   await setAnchoring(page, "none");
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchInput").fill("Before 20");
+  await page.locator("#findBtn").click();
+  await page.locator("#findInput").fill("Before 20");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(3000);
   const tops = await topsWhileChanging(page, TALLER, "After 21!", 5000);
@@ -205,8 +205,8 @@ test("INV-46, INV-132 (3): after a jump by Find, rows added to a table above the
   const details = `<details><summary>More</summary>\n\n${diagram(99, 2)}\n\n</details>\n`;
   await openDocument(page, [...sections.slice(0, 10), table, "NEEDLE here.\n", details, ...sections.slice(10)].join("\n"));
   await page.locator("#editBtn").click();
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchInput").fill("NEEDLE");
+  await page.locator("#findBtn").click();
+  await page.locator("#findInput").fill("NEEDLE");
   await page.keyboard.press("Enter");
   await settled(page);
   await diagramsOnScreenDrawn(page);
@@ -325,13 +325,13 @@ test.describe("INV-132 (1): no painted frame shows a waiting box on screen", () 
     await openDocument(page, DOC.replace("Before 20.", "KEY 20.").replaceAll("Harbor_19_0", "KEY_19_0"));
     await setAnchoring(page, "none");
     await page.locator("#editBtn").click();
-    await page.locator("#searchBtn").click();
-    await page.locator("#searchInput").fill("KEY");
+    await page.locator("#findBtn").click();
+    await page.locator("#findInput").fill("KEY");
     await page.keyboard.press("Enter");
-    const count = page.locator("#searchCount");
+    const count = page.locator("#findCount");
     await expect(count).toHaveText(/^[12] \/ 2$/);
     await settled(page);
-    if ((await count.textContent()).startsWith("2")) await page.locator("#searchPrev").click();
+    if ((await count.textContent()).startsWith("2")) await page.locator("#findPrev").click();
     await expect(count).toHaveText("1 / 2");
     await settled(page);
     await diagramsOnScreenDrawn(page);
@@ -367,12 +367,12 @@ test.describe("INV-132 (3): a text inside a list with many diagrams stays while 
     test(`after ${how}`, async ({ page }) => {
       await openDocument(page, `# List\n\n${LIST}\n\n## End\n\n${"Filler.\n\n".repeat(40)}`);
       await setAnchoring(page, "none");
-      await page.locator("#searchBtn").click();
+      await page.locator("#findBtn").click();
       // Summary: The tops shall be those of the text from the move on, read in the task of the move and after each frame.
       const tops = await page.evaluate(async (isJump) => {
         const preview = document.querySelector("#preview");
         const text = [...preview.querySelectorAll("p")].find((p) => p.textContent === "Text 9.");
-        const input = document.querySelector("#searchInput");
+        const input = document.querySelector("#findInput");
         if (isJump) {
           input.value = "Text 9.";
           input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -474,8 +474,8 @@ test("INV-77 (3), INV-132 (3): a jump to the last heading over a tall diagram en
 
 test("INV-132 (5): a search for a word in a far diagram draws it and goes to the word", async ({ page }) => {
   await openDocument(page);
-  await page.locator("#searchBtn").click();
-  await page.locator("#searchInput").fill("Harbor_26_7");
+  await page.locator("#findBtn").click();
+  await page.locator("#findInput").fill("Harbor_26_7");
   await page.keyboard.press("Enter");
   const label = page.locator("#preview .mermaid .nodeLabel", { hasText: "Harbor_26_7" }).first();
   await expect(label).toBeInViewport();

@@ -189,7 +189,7 @@
   "src/__tests__/DocumentLifecycle.test.ts": {
     "kind": 5
   },
-  "src/__tests__/DocumentSearch.test.ts": {
+  "src/__tests__/DocumentFind.test.ts": {
     "kind": 23
   },
   "src/__tests__/EditPalette.displayStateMachine.test.ts": {

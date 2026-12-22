@@ -941,8 +941,8 @@ test("INV-86 (e): a key in a short line beside a long line (the long line has a 
   expect((await probe(page, "stop")).bad).toEqual([]);
   await page.keyboard.press("Control+f");
   await page.keyboard.type("item12");
-  await expect(page.locator("#searchCount")).toHaveText(/1 \/ \d+/);
-  await expect.poll(() => page.evaluate(() => CSS.highlights.get("grsmd-search-current")?.size ?? 0)).toBe(1);
+  await expect(page.locator("#findCount")).toHaveText(/1 \/ \d+/);
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get("grsmd-find-current")?.size ?? 0)).toBe(1);
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain('"item1"');
 });
 
@@ -1310,10 +1310,10 @@ test("INV-130 (6): the Search's mark stands on its characters all along a very l
   expect(await probe(page, "isPlain")).toBe(browserName === "webkit");
   const background = rgb(await probe(page, "background"));
   const boxWidth = Math.floor((await probe(page, "charWidth")) * 5) - 2;
-  await page.locator("#searchBtn").click();
+  await page.locator("#findBtn").click();
   for (const [index, at] of places.entries()) {
-    await page.locator("#searchInput").fill(word(index));
-    await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-search-current") ?? [])].map(String))).toEqual([word(index)]);
+    await page.locator("#findInput").fill(word(index));
+    await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-find-current") ?? [])].map(String))).toEqual([word(index)]);
     await probe(page, (await probe(page, "isPlain")) ? "centerOnPlain" : "centerOn", at);
     const mark = blockMiddle(await screen(page), background, 12, boxWidth);
     await editor(page).evaluate((ta, at) => {
@@ -1367,10 +1367,10 @@ for (const [label, text, places] of [
     await openEditor(page);
     await installProbes(page);
     expect(await probe(page, "isPlain")).toBe(true);
-    await page.locator("#searchBtn").click();
+    await page.locator("#findBtn").click();
     const expectMarkOnSelection = async (index, at) => {
       // Why: a textarea with the focus paints its selection over the mark; while one searches, the focus is in the panel
-      await page.locator("#searchInput").evaluate((input) => input.focus({ preventScroll: true }));
+      await page.locator("#findInput").evaluate((input) => input.focus({ preventScroll: true }));
       if (!text.includes("\n")) await probe(page, "centerOnPlain", at);
       await expect.poll(async () => boxOf(await screen(page), isSearchMark), `the mark of match ${index} is on the screen`).not.toBeNull();
       const mark = boxOf(await screen(page), isSearchMark);
@@ -1385,8 +1385,8 @@ for (const [label, text, places] of [
       expect([Math.abs(mark.left - box.left) <= 2, Math.abs(mark.right - box.right) <= 2, mark.top >= box.top - 1, mark.bottom <= box.bottom + 1], `match ${index}: ${JSON.stringify({ mark, box })}`).toEqual([true, true, true, true]);
     };
     for (const index of places.keys()) {
-      await page.locator("#searchInput").fill(FIND(index));
-      await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-search-current") ?? [])].map(String))).toEqual([FIND(index)]);
+      await page.locator("#findInput").fill(FIND(index));
+      await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get("grsmd-find-current") ?? [])].map(String))).toEqual([FIND(index)]);
       await expectMarkOnSelection(index, text.indexOf(FIND(index)));
     }
     // Why: a zoom lays the lines out anew, and no key or pause comes after it (INV-130 (4))
@@ -1394,7 +1394,7 @@ for (const [label, text, places] of [
       document.documentElement.style.zoom = "1.5";
       window.dispatchEvent(new Event("resize"));
       await new Promise((done) => setTimeout(done, settleMs));
-      const match = [...CSS.highlights.get("grsmd-search-current")][0];
+      const match = [...CSS.highlights.get("grsmd-find-current")][0];
       const preview = document.querySelector("#preview");
       for (let i = 0; i < 5; i++) preview.scrollTop += (match.getBoundingClientRect().top - 300) / 1.5;
     }, SETTLE_MS);

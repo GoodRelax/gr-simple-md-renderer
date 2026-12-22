@@ -3,7 +3,7 @@ import CodeEditor from "../js/classes/CodeEditor.ts";
 import ColorStandOff from "../js/classes/ColorStandOff.ts";
 import { charSpacingPx } from "../js/longLineTokens.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
-import { SEARCH_HIGHLIGHTS } from "../js/classes/DocumentSearch.ts";
+import { FIND_HIGHLIGHTS } from "../js/classes/DocumentFind.ts";
 import { CONFIG } from "../js/config.ts";
 import { escapeHtml } from "../js/textTransforms.ts";
 import { keydown } from "./helpers/editDom.ts";
@@ -1160,7 +1160,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     };
     const longText = (lineNodes()[0].querySelector(".hljs-string") as Element).firstChild as ChildNode;
     const shortText = (lineNodes()[1].querySelector(".hljs-string") as Element).firstChild as ChildNode;
-    const [all, current] = SEARCH_HIGHLIGHTS;
+    const [all, current] = FIND_HIGHLIGHTS;
     CSS.highlights.set(current, new Highlight(range(longText)));
     CSS.highlights.set(all, new Highlight(range(shortText)));
     type(`x${long}\nab`, 1);
@@ -1192,7 +1192,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     const kept = document.createRange();
     kept.setStart(text(first, 0), 0);
     kept.setEnd(text(first, 0), 2);
-    const [all, current] = SEARCH_HIGHLIGHTS;
+    const [all, current] = FIND_HIGHLIGHTS;
     CSS.highlights.set(current, new Highlight(over));
     CSS.highlights.set(all, new Highlight(kept));
     type(`ab\n${long}cd\nef`, long.length + 4); // Backspace at the second block's start: the blocks join

@@ -88,9 +88,9 @@ test("INV-81 (3): before the libraries arrive, TeX, plain code and a Loading box
     await page.locator("#indexBtn").click();
     // a search hit in the heading's block (drawn again when KaTeX comes)
     await page.keyboard.press("f");
-    await page.locator("#searchInput").fill("Fast");
-    await page.locator("#searchNext").click();
-    await expect(preview.locator(".search-hit")).toContainText("Fast");
+    await page.locator("#findInput").fill("Fast");
+    await page.locator("#findNext").click();
+    await expect(preview.locator(".find-hit")).toContainText("Fast");
     await expect(preview.locator(".mermaid.mermaid-loading")).toHaveText("Loading diagram...");
     await expect(preview.locator(".math-pending").first()).toBeVisible();
     await expect(preview.locator(".math-pending").first()).toHaveText("$a+b$");
@@ -103,10 +103,10 @@ test("INV-81 (3): before the libraries arrive, TeX, plain code and a Loading box
     await expect(preview.locator("code .hljs-keyword").first()).toBeVisible({ timeout: 30000 });
     await expect(preview.locator(".math-pending, .mermaid-loading")).toHaveCount(0);
     // the hit's block was drawn again: its mark comes with the next move (spec 5.17.3)
-    await expect(preview.locator(".search-hit")).toHaveCount(0);
-    await page.locator("#searchNext").click();
-    await expect(preview.locator(".search-hit")).toContainText("Fast");
-    await page.locator("#searchClose").click();
+    await expect(preview.locator(".find-hit")).toHaveCount(0);
+    await page.locator("#findNext").click();
+    await expect(preview.locator(".find-hit")).toContainText("Fast");
+    await page.locator("#findClose").click();
     await page.locator("#indexBtn").click();
     await expect(page.locator("#indexPanel")).toHaveText("Fast a+b");
   } finally {

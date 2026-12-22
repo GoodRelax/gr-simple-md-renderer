@@ -92,7 +92,7 @@
 
       <div id="controls">
         <button id="indexBtn" aria-expanded="false" aria-controls="indexPanel" disabled>Index</button>
-        <button id="searchBtn" aria-expanded="false" aria-controls="searchPanel" disabled>Find</button>
+        <button id="findBtn" aria-expanded="false" aria-controls="findPanel" disabled>Find</button>
         <button id="spellBtn" aria-label="Spelling" aria-expanded="false" aria-controls="spellPanel" disabled>Spell-<br />ing</button>
         <button id="commandsBtn" aria-expanded="false" aria-controls="codeCommandPalette" disabled>Commands</button>
         <button id="renderLight">Light</button>
@@ -110,17 +110,17 @@
     <div id="keyHint"></div>
     <div id="preview"></div>
     <div id="sidePanels">
-      <div id="searchPanel" role="search" aria-label="Find" hidden>
-        <div class="search-row">
-          <input id="searchInput" type="text" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off" />
-          <button type="button" id="searchCase" aria-pressed="false" title="Match case">Aa</button>
-          <button type="button" id="searchRegex" aria-pressed="false" title="Regular expression">.*</button>
-          <span id="searchCount" aria-live="polite"></span>
-          <button type="button" id="searchPrev" title="Previous (Up)" aria-label="Previous">&uarr;</button>
-          <button type="button" id="searchNext" title="Next (Down)" aria-label="Next">&darr;</button>
-          <button type="button" id="searchClose" title="Close (Esc)" aria-label="Close">&times;</button>
+      <div id="findPanel" role="search" aria-label="Find" hidden>
+        <div class="find-row">
+          <input id="findInput" type="text" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off" />
+          <button type="button" id="findCase" aria-pressed="false" title="Match case">Aa</button>
+          <button type="button" id="findRegex" aria-pressed="false" title="Regular expression">.*</button>
+          <span id="findCount" aria-live="polite"></span>
+          <button type="button" id="findPrev" title="Previous (Up)" aria-label="Previous">&uarr;</button>
+          <button type="button" id="findNext" title="Next (Down)" aria-label="Next">&darr;</button>
+          <button type="button" id="findClose" title="Close (Esc)" aria-label="Close">&times;</button>
         </div>
-        <div class="search-row" id="replaceRow">
+        <div class="find-row" id="replaceRow">
           <input id="replaceInput" type="text" placeholder="Replace (edit mode)" aria-label="Replace" spellcheck="false" autocomplete="off" disabled />
           <button type="button" id="replaceOneBtn" disabled>Replace</button>
           <button type="button" id="replaceAllBtn" disabled>All</button>

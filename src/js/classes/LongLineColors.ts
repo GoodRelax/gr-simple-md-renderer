@@ -240,7 +240,7 @@ export default class LongLineColors {
   _registerHighlight(group: number) {
     if (this._highlights.has(group)) return;
     const highlight = new Highlight();
-    highlight.priority = -1; // Why: The priority -1 puts the colors under the Search's marks and the IME's underline, so those stay visible.
+    highlight.priority = -1; // Why: The priority -1 puts the colors under Find's marks and the IME's underline, so those stay visible.
     CSS.highlights.set(HIGHLIGHT_PREFIX + COLOR_GROUPS[group][0], highlight);
     this._highlights.set(group, highlight);
   }

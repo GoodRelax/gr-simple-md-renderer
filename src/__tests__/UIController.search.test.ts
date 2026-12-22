@@ -15,7 +15,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
-import { TYPING_PAUSE_MS } from "../js/classes/DocumentSearch.ts";
+import { TYPING_PAUSE_MS } from "../js/classes/DocumentFind.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { keydown, pointer } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
@@ -169,7 +169,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     await settle();
     expect(dispatch).toHaveBeenCalledWith("searchReplaceRequested");
     expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited words\n\nmore words\n");
-    expect(showToast).toHaveBeenCalledWith(CONFIG.messages.search.replaced(2), expect.anything());
+    expect(showToast).toHaveBeenCalledWith(CONFIG.messages.find.replaced(2), expect.anything());
 
     const inBox = keydown(app.searchEl.input, "z", { ctrlKey: true, code: "KeyZ" });
     expect(inBox.defaultPrevented).toBe(false);

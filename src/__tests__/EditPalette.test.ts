@@ -1010,7 +1010,7 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     palette.setMode("code");
     expect(palette.openPopoverKey()).toBeNull();
     expect(root.classList.contains("edit-palette-code")).toBe(true);
-    expect(visible()).toEqual([["paletteGrip", "paletteSave", "paletteSaveAs", "paletteUndo", "paletteRedo", "paletteSearch"], []]);
+    expect(visible()).toEqual([["paletteGrip", "paletteSave", "paletteSaveAs", "paletteUndo", "paletteRedo", "paletteFind"], []]);
     palette.setButtonStates({ undo: true });
     press(root.querySelector("#paletteUndo") as HTMLElement);
     expect(host.runCommand).toHaveBeenLastCalledWith("undo");
@@ -1033,11 +1033,11 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
   });
 
   it("AT-PAL-41 Redo and Search (NE-2): in the palette in code mode only; tooltips with the primary key; Redo off without a step; each runs its command", () => {
-    expect([document.getElementById("paletteRedo"), document.getElementById("paletteSearch")]).toEqual([null, null]);
+    expect([document.getElementById("paletteRedo"), document.getElementById("paletteFind")]).toEqual([null, null]);
     palette.show();
     palette.setMode("code");
     const redo = root.querySelector("#paletteRedo") as HTMLElement;
-    const search = root.querySelector("#paletteSearch") as HTMLElement;
+    const search = root.querySelector("#paletteFind") as HTMLElement;
     expect([redo.title, redo.getAttribute("aria-label"), search.title, redo.tabIndex]).toEqual(["Redo (Ctrl+Shift+Z)", "Redo (Ctrl+Shift+Z)", "Find (Ctrl+F)", -1]);
     palette.setButtonStates({ undo: true });
     expect([redo.getAttribute("aria-disabled"), search.getAttribute("aria-disabled")]).toEqual(["true", "false"]);
@@ -1046,7 +1046,7 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     palette.setButtonStates({ redo: true } as Parameters<EditPalette["setButtonStates"]>[0]);
     press(redo);
     press(search);
-    expect(host.runCommand.mock.calls).toEqual([["redo"], ["search"]]);
+    expect(host.runCommand.mock.calls).toEqual([["redo"], ["find"]]);
     palette.setMode("markdown");
     expect([redo.isConnected, search.isConnected]).toEqual([false, false]);
     palette.hide();
@@ -1054,6 +1054,6 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     palette = new EditPalette(host, { isApple: true });
     ({ root } = paletteElements());
     palette.setMode("code");
-    expect([(root.querySelector("#paletteRedo") as HTMLElement).title, (root.querySelector("#paletteSearch") as HTMLElement).title]).toEqual(["Redo (Cmd+Shift+Z)", "Find (Cmd+F)"]);
+    expect([(root.querySelector("#paletteRedo") as HTMLElement).title, (root.querySelector("#paletteFind") as HTMLElement).title]).toEqual(["Redo (Cmd+Shift+Z)", "Find (Cmd+F)"]);
   });
 });

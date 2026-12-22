@@ -49,7 +49,7 @@ import UIController from "./classes/UIController.ts";
 import HelpLanguageSwitch from "./classes/HelpLanguageSwitch.ts";
 import ModalController from "./classes/ModalController.ts";
 import DocumentIndex from "./classes/DocumentIndex.ts";
-import DocumentSearch from "./classes/DocumentSearch.ts";
+import DocumentFind from "./classes/DocumentFind.ts";
 import SpellPanel from "./classes/SpellPanel.ts";
 import { SpellDictionary } from "./spellCheck.ts";
 import { unpackDictionary } from "./spellPack.ts";
@@ -72,7 +72,7 @@ const elements = {
   indexBtn: document.getElementById("indexBtn"),
   indexPanel: document.getElementById("indexPanel"),
   sidePanels: document.getElementById("sidePanels"),
-  searchBtn: document.getElementById("searchBtn"),
+  findBtn: document.getElementById("findBtn"),
   spellBtn: document.getElementById("spellBtn"),
   commandsBtn: document.getElementById("commandsBtn"),
   renderLightBtn: document.getElementById("renderLight"),
@@ -250,20 +250,20 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       CONFIG.messages.codeCommands,
       { isApple },
     ),
-  createSearch: (host) =>
-    new DocumentSearch(
+  createFind: (host) =>
+    new DocumentFind(
       {
-        button: elements.searchBtn,
+        button: elements.findBtn,
         column: elements.sidePanels,
-        panel: document.getElementById("searchPanel") as HTMLElement,
+        panel: document.getElementById("findPanel") as HTMLElement,
         preview: elements.preview,
-        input: document.getElementById("searchInput") as HTMLInputElement,
-        matchCase: document.getElementById("searchCase") as HTMLElement,
-        regex: document.getElementById("searchRegex") as HTMLElement,
-        count: document.getElementById("searchCount") as HTMLElement,
-        prev: document.getElementById("searchPrev") as HTMLElement,
-        next: document.getElementById("searchNext") as HTMLElement,
-        close: document.getElementById("searchClose") as HTMLElement,
+        input: document.getElementById("findInput") as HTMLInputElement,
+        matchCase: document.getElementById("findCase") as HTMLElement,
+        regex: document.getElementById("findRegex") as HTMLElement,
+        count: document.getElementById("findCount") as HTMLElement,
+        prev: document.getElementById("findPrev") as HTMLElement,
+        next: document.getElementById("findNext") as HTMLElement,
+        close: document.getElementById("findClose") as HTMLElement,
         replaceRow: document.getElementById("replaceRow") as HTMLElement,
         replaceInput: document.getElementById("replaceInput") as HTMLInputElement,
         replaceOne: document.getElementById("replaceOneBtn") as HTMLButtonElement,
@@ -279,7 +279,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
         drawDiagramsIn: (element: Element) => orchestrator.drawDiagramsIn(element),
       },
       host,
-      CONFIG.messages.search,
+      CONFIG.messages.find,
       regexSearch,
     ),
   createSpell: (host) =>
@@ -316,7 +316,7 @@ sourceFileRenderer.setColoringListener({
     const editor = ui.codeEdit?.editor;
     if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
     editor.recolor();
-    ui.documentSearch?.refresh(); // Spec: INV-80 (4).
+    ui.documentFind?.refresh(); // Spec: INV-80 (4).
   },
 });
 

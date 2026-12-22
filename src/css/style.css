@@ -510,8 +510,8 @@ blockquote {
     display: none !important;
   }
 
-  /* Search's marks are not printed (INV-80 (8)), nor the spelling window's (INV-113 (11)) */
-  .search-hit,
+  /* Find's marks are not printed (INV-80 (8)), nor the spelling window's (INV-113 (11)) */
+  .find-hit,
   .spell-hit {
     outline: none !important;
   }
@@ -521,8 +521,8 @@ blockquote {
     color: inherit;
   }
 
-  ::highlight(grsmd-search),
-  ::highlight(grsmd-search-current) {
+  ::highlight(grsmd-find),
+  ::highlight(grsmd-find-current) {
     background-color: transparent;
     color: inherit;
   }
@@ -1033,7 +1033,7 @@ body.dark #keyHint {
   pointer-events: none; /* only the panels take presses */
 }
 
-#searchPanel,
+#findPanel,
 #spellPanel,
 #indexPanel {
   pointer-events: auto;
@@ -1052,12 +1052,12 @@ body.dark #keyHint {
   padding: 6px 0;
 }
 
-#searchPanel {
+#findPanel {
   flex: none;
   padding: 4px;
 }
 
-#searchPanel[hidden],
+#findPanel[hidden],
 #spellPanel[hidden],
 #spellStatus[hidden],
 #indexPanel[hidden],
@@ -1065,35 +1065,35 @@ body.dark #keyHint {
   display: none;
 }
 
-.search-row {
+.find-row {
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
-.search-row + .search-row {
+.find-row + .find-row {
   margin-top: 4px;
 }
 
-.search-row input {
+.find-row input {
   flex: 1;
   min-width: 0;
   font-size: 13px;
   padding: 2px 4px;
 }
 
-.search-row button {
+.find-row button {
   font-size: 12px;
   padding: 1px 5px;
 }
 
-#searchCase[aria-pressed="true"],
-#searchRegex[aria-pressed="true"] {
+#findCase[aria-pressed="true"],
+#findRegex[aria-pressed="true"] {
   background: #0969da;
   color: #fff;
 }
 
-#searchCount {
+#findCount {
   min-width: 4em;
   font-size: 12px;
   text-align: center;
@@ -1101,17 +1101,17 @@ body.dark #keyHint {
 }
 
 /* The block or code line of the current match, and its text (INV-80) */
-.search-hit {
+.find-hit {
   outline: 2px solid #bf8700;
   outline-offset: 2px;
 }
 
-::highlight(grsmd-search) {
+::highlight(grsmd-find) {
   background-color: #ffd33d;
   color: #1f2328;
 }
 
-::highlight(grsmd-search-current) {
+::highlight(grsmd-find-current) {
   background-color: #ffa657;
   color: #1f2328;
 }
@@ -1280,7 +1280,7 @@ body.dark #keyHint {
     color: #f0f6fc;
   }
 
-  body.dark #searchPanel,
+  body.dark #findPanel,
   body.dark #spellPanel,
   body.dark #indexPanel {
     background: rgba(21, 27, 35, 0.85);
@@ -1293,16 +1293,16 @@ body.dark #keyHint {
     background: rgba(56, 139, 253, 0.25);
   }
 
-  body.dark .search-hit {
+  body.dark .find-hit {
     outline-color: #d29922;
   }
 
-  body.dark ::highlight(grsmd-search) {
+  body.dark ::highlight(grsmd-find) {
     background-color: #9e6a03;
     color: #f0f6fc;
   }
 
-  body.dark ::highlight(grsmd-search-current) {
+  body.dark ::highlight(grsmd-find-current) {
     background-color: #bd561d;
     color: #f0f6fc;
   }
@@ -1472,7 +1472,7 @@ textarea.code-edit-char-sample {
   display: block;
 }
 
-/* Spec: INV-86 (2). The Search's match, alone in an empty layer */
+/* Spec: INV-86 (2). Find's match, alone in an empty layer */
 .code-edit-match {
   position: absolute;
   left: 0;
@@ -1635,8 +1635,8 @@ textarea.code-edit-char-sample {
 
   /* Spec: INV-86 (2), INV-130 (6). The layer holds the marks only; the textarea shows the text */
   #codeEditBody.code-edit-plain .code-edit-layer,
-  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-search),
-  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-search-current) {
+  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-find),
+  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-find-current) {
     color: transparent;
   }
 
@@ -2403,7 +2403,7 @@ div.math-pending {
 }
 
 /* The code editor's palette (INV-85, NE-2): grip, Save, Save as, Undo, Redo
-   and Search in one row */
+   and Find in one row */
 .edit-palette-btn[hidden] {
   display: none;
 }

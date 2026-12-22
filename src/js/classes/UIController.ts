@@ -20,7 +20,7 @@ import type CodeEditController from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type DocumentSearch from "./DocumentSearch.ts";
+import type DocumentFind from "./DocumentFind.ts";
 import type SpellPanel from "./SpellPanel.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
@@ -40,7 +40,7 @@ export interface UIElements {
   indexBtn: HTMLButtonElement;
   indexPanel: HTMLElement;
   sidePanels: HTMLElement;
-  searchBtn: HTMLButtonElement;
+  findBtn: HTMLButtonElement;
   spellBtn: HTMLButtonElement;
   commandsBtn: HTMLButtonElement;
   renderLightBtn: HTMLButtonElement;
@@ -78,7 +78,7 @@ interface UIServices {
   spelling?: SpellingService;
   createPalette: (host: ReturnType<UIController["_paletteHost"]>) => EditPalette;
   createBlockEdit: (host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController;
-  createSearch?: (host: ReturnType<UIController["_searchHost"]>) => DocumentSearch;
+  createFind?: (host: ReturnType<UIController["_findHost"]>) => DocumentFind;
   createSpell?: (host: ReturnType<UIController["_spellHost"]>) => SpellPanel;
   createCodeEdit?: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditController;
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
@@ -143,7 +143,7 @@ export default class UIController {
   declare topEditor: TopEditor;
   declare palette: EditPalette;
   declare blockEdit: BlockEditController;
-  declare documentSearch: DocumentSearch | null;
+  declare documentFind: DocumentFind | null;
   declare spellPanel: SpellPanel | null;
   declare codeEdit: CodeEditController | null;
   declare codeCommands: CodeCommandPalette | null;
@@ -155,8 +155,8 @@ export default class UIController {
    *   createBlockEdit(host) -> BlockEditController, isApple (Cmd is the
    *   primary shortcut modifier, INV-14), clipboard (what the Paste link
    *   button reads, INV-69; navigator.clipboard when not given),
-   *   documentIndex (DocumentIndex; optional), createSearch(host) ->
-   *   DocumentSearch (optional), createCodeEdit(host) ->
+   *   documentIndex (DocumentIndex; optional), createFind(host) ->
+   *   DocumentFind (optional), createCodeEdit(host) ->
    *   CodeEditController (the code document, SC-27; optional: without it
    *   the code view reads files as UTF-8 and does not save),
    *   createCodeCommands(host) -> CodeCommandPalette (INV-92; optional)
@@ -200,7 +200,7 @@ export default class UIController {
     this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
-    this.documentSearch = services.createSearch ? services.createSearch(this._searchHost()) : null;
+    this.documentFind = services.createFind ? services.createFind(this._findHost()) : null;
     this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
     this.codeEdit = services.createCodeEdit ? services.createCodeEdit(this._codeEditHost()) : null;
     this.codeCommands = services.createCodeCommands
@@ -264,7 +264,7 @@ export default class UIController {
     if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered" || (mode === "code" && !this.codeEdit);
     if (mode !== "code") this.codeEdit?.close(); // Spec: SC-27.
     this._updateCodeTools(mode);
-    this.documentSearch?.setMode(mode);
+    this.documentFind?.setMode(mode);
     this.spellPanel?.setMode(mode);
 
     switch (mode) {
@@ -855,7 +855,7 @@ export default class UIController {
    */
   onCodeViewRecolored(metadata: CodeViewMeta) {
     this._showCodeFileInfo(metadata);
-    this.documentSearch?.refresh(); // Spec: INV-80 (4).
+    this.documentFind?.refresh(); // Spec: INV-80 (4).
   }
 
   /**
@@ -908,8 +908,8 @@ export default class UIController {
           this.documentIndex?.toggle();
           break;
         case "f":
-          e.preventDefault(); // Why: Otherwise the f is typed into the search box.
-          this.documentSearch?.open();
+          e.preventDefault(); // Why: Otherwise the f is typed into the find box.
+          this.documentFind?.open();
           break;
         case "l":
           this._chooseTheme("light");
@@ -944,11 +944,11 @@ export default class UIController {
           // Why: A held Esc acts once, and its repeats do nothing (owner ruling Q-a).
           if (e.repeat) break;
           if (this.orchestrator.isPreRenderState()) break;
-          // Why: The owner ruled on 2026-10-25 that Esc acts in this order: the block editor, the popover, the block range and the palette (11-c), then Search, then the Index.
-          // Summary: In the code view Esc shall close the command palette, then Search, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
+          // Why: The owner ruled on 2026-10-25 that Esc acts in this order: the block editor, the popover, the block range and the palette (11-c), then Find, then the Index.
+          // Summary: In the code view Esc shall close the command palette, then Find, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
           if (this.codeCommands?.isShown()) this.codeCommands.hide();
           else if (this.palette.isShown() && !this.codeEdit?.isEditing()) this.blockEdit.dispatch("escapePressed");
-          else if (this.documentSearch?.isShown()) this.documentSearch.hide();
+          else if (this.documentFind?.isShown()) this.documentFind.hide();
           else if (this.spellPanel?.isShown()) this.spellPanel.hide(); // Spec: INV-113 (10).
           else if (this.documentIndex?.isShown()) this.documentIndex.hide();
           break;
@@ -1021,9 +1021,9 @@ export default class UIController {
     if (letter === "s") return this._saveKeyAction(e.shiftKey);
     if (letter === "f" && !e.shiftKey) {
       // Spec: INV-80.
-      // Why: Owner ruling S6: in edit mode the primary + F opens Search, also from the block editor, and elsewhere the browser's find stays.
-      if (!this.palette.isShown() || !this.documentSearch) return null;
-      return () => (this.documentSearch as DocumentSearch).open();
+      // Why: Owner ruling S6: in edit mode the primary + F opens Find, also from the block editor, and elsewhere the browser's find stays.
+      if (!this.palette.isShown() || !this.documentFind) return null;
+      return () => (this.documentFind as DocumentFind).open();
     }
     const isRedo = (letter === "z" && e.shiftKey) || (letter === "y" && !e.shiftKey && !this._isApple);
     if ((letter === "z" && !e.shiftKey) || isRedo) {
@@ -1204,7 +1204,7 @@ export default class UIController {
   onModelChanged(change: { model: MarkdownBlockModel }) {
     this.topEditor.followModel(this.orchestrator.getBody());
     this._refreshDirtyMark();
-    this.documentSearch?.refresh();
+    this.documentFind?.refresh();
     this.spellPanel?.refresh();
   }
 
@@ -1408,7 +1408,7 @@ export default class UIController {
    * @purity non-pure
    */
   _setReplaceEnabled(isEnabled: boolean) {
-    this.documentSearch?.setReplaceEnabled(isEnabled);
+    this.documentFind?.setReplaceEnabled(isEnabled);
     this.spellPanel?.setReplaceEnabled(isEnabled);
   }
 
@@ -1575,7 +1575,7 @@ export default class UIController {
    * Summary: Before a replace, the host shall commit the open block editor or cell (11-c searchReplaceRequested) and take in #editor's unrendered changes, as for a save (INV-56 asks first).
    * @purity non-pure
    */
-  _searchHost() {
+  _findHost() {
     return {
       /** @purity non-pure */
       beforeReplace: () => {
@@ -1594,7 +1594,7 @@ export default class UIController {
    */
   _spellHost() {
     return {
-      beforeReplace: () => this._searchHost().beforeReplace(),
+      beforeReplace: () => this._findHost().beforeReplace(),
       spelling: this._spelling as SpellingService,
       onIgnoredChanged: () => this.blockEdit.refreshSpelling?.(),
     };
@@ -1717,8 +1717,8 @@ export default class UIController {
         if (this.codeEdit?.isEditing()) this.codeEdit.redo();
         this._refreshDirtyMark();
         break;
-      case "search":
-        this.documentSearch?.open();
+      case "find":
+        this.documentFind?.open();
         break;
       case "insertTable":
         this._insertBlock(CONFIG.edit.tableTemplate, "cell");
@@ -1891,7 +1891,7 @@ export default class UIController {
         if (metadata) this._showCodeFileInfo(metadata);
         this._updateCodeTools("code");
         this._refreshDirtyMark();
-        if (languageChanged) this.documentSearch?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
+        if (languageChanged) this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       },
       // Summary: The host shall open a file saved as .md in the Markdown view, as a drop (NE-19).
       reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null, lastModified: number | null) =>
@@ -1923,18 +1923,18 @@ export default class UIController {
       this.palette.setMode("markdown");
     }
     document.body.classList.toggle("code-edit", isEditing);
-    this.documentSearch?.setCodeEditor(isEditing ? (this.codeEdit as CodeEditController).editor : null);
-    this.documentSearch?.setReplaceEnabled(isEditing);
+    this.documentFind?.setCodeEditor(isEditing ? (this.codeEdit as CodeEditController).editor : null);
+    this.documentFind?.setReplaceEnabled(isEditing);
     this.documentIndex?.refresh();
     this._refreshDirtyMark();
   }
 
   /**
-   * Summary: The method shall make Search, the Index, the unsaved mark and the buttons follow the code text shown when it changed for good (a fold, the view drawn again, a typing pause).
+   * Summary: The method shall make Find, the Index, the unsaved mark and the buttons follow the code text shown when it changed for good (a fold, the view drawn again, a typing pause).
    * @purity non-pure
    */
   _codeTextSettled() {
-    this.documentSearch?.refresh();
+    this.documentFind?.refresh();
     this.documentIndex?.refresh();
     this._refreshDirtyMark(); // Summary: The host shall make the unsaved mark and the Undo button exact now (L17).
   }
