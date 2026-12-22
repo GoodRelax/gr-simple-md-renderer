@@ -36,6 +36,9 @@ const HREFS = ["href", "xlink:href"];
 const IMAGE_ATTR = `data-${APP_ID_PREFIX}image`;
 const HELD_SIZE: Size = [80, 60];
 const LIMIT_MS = 5000; // Summary: The constant shall be the time that one drawing gets, and one image.
+// Spec: 5.28 (10).
+// Why: WebKit gives each file: document a queue of promise jobs of its own, which it empties only in a later task, or before a script that the parser meets; so writing this empties it.
+const RUN_JOBS = "<script></script>";
 const FRAME_POLICY = "img-src 'none'; connect-src 'none'; ";
 // Why: These two of the page's own policy are left out of the frame's, because Chromium logs a second one of a name as an error.
 const REPLACED_DIRECTIVES = /(?:img|connect)-src[^;]*;?\s*/g;
@@ -138,6 +141,19 @@ async function readSize(address: string): Promise<Size | null> {
 }
 
 /**
+ * Spec: 5.28 (10).
+ * Summary: The function shall write markup with RUN_JOBS into the document of a window, and tell whether that ran the promise jobs of the window.
+ * Why: Where the page and the frame share one queue, and where the browser stopped the parser, the job waits.
+ * @purity non-pure
+ */
+function runsJobs(win: FrameWindow, markup: string): boolean {
+  let isRun = false;
+  void win.Promise.resolve().then(/** @purity non-pure */ () => void (isRun = true));
+  win.document.write(markup);
+  return isRun;
+}
+
+/**
  * Spec: 5.28.
  * Summary: The class shall run mermaid in a hidden frame that loads nothing, and give each diagram as a cleaned fragment for the page.
  * Why: Mermaid measures its labels in a live document, so it gets one of its own, whose policy and setters let nothing load, and the page only gets what was cleaned.
@@ -152,6 +168,8 @@ export default class MermaidFrame implements DiagramDrawer {
   declare _queue: Promise<unknown>;
   declare _nextId: number;
   declare _collected: Collected;
+  /** Summary: The field shall tell whether the promise jobs of the frame run with those of the page, when RUN_JOBS is written, or, in a frame made before the load event, only in later tasks. */
+  declare _jobs: "shared" | "own" | "late";
 
   /**
    * @param code - mermaid's script, kept for a new frame after a drawing that never ended
@@ -218,8 +236,10 @@ export default class MermaidFrame implements DiagramDrawer {
     const selector = 'meta[http-equiv="Content-Security-Policy"]';
     const policy = FRAME_POLICY + (document.querySelector<HTMLMetaElement>(selector)?.content ?? "").replace(REPLACED_DIRECTIVES, "");
     doc.open();
-    doc.write(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"></head><body></body></html>`);
-    doc.close();
+    const hasOwnJobs = runsJobs(win, `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"></head><body>${RUN_JOBS}</body></html>`);
+    // Why: A document that still takes markup keeps the load event of the page waiting, so before that event it is closed.
+    this._jobs = !hasOwnJobs ? "shared" : document.readyState === "complete" ? "own" : "late";
+    if (this._jobs !== "own") doc.close();
     if (doc.compatMode !== "CSS1Compat" || doc.head.querySelector<HTMLMetaElement>(selector)?.content !== policy) throw new Error("no frame for the diagrams");
     this._guard(win);
     for (const style of document.querySelectorAll("head style")) doc.head.append(doc.importNode(style, true));
@@ -282,8 +302,9 @@ export default class MermaidFrame implements DiagramDrawer {
         this.size = frame._sizeOf(url, collected);
       }
       /** @purity semi-pure-mutable */
-      async decode() {
-        if (!this.size) throw new Error("the image could not be read");
+      decode() {
+        // Why: A promise of the page would make the frame wait for a later task (5.28 (10)).
+        return this.size ? win.Promise.resolve() : win.Promise.reject(new Error("the image could not be read"));
       }
       /** @purity semi-pure-mutable */
       get naturalWidth() {
@@ -367,16 +388,31 @@ export default class MermaidFrame implements DiagramDrawer {
     }
   }
 
+  /**
+   * Spec: 5.28 (10).
+   * Summary: The method shall tell whether a new frame can run its promise jobs, which this one cannot.
+   * Why: When the reader stops the loading of the page (Esc), WebKit stops the parser of the frame too; its document then says "loading" for good and takes no markup.
+   * Why: Markup written into a document that was closed takes the place of all that is in it.
+   * @purity non-pure
+   */
+  _isOutOfUse(): boolean {
+    if (this._jobs === "late") return document.readyState === "complete";
+    if (this._jobs !== "own") return false;
+    const win = this._element?.contentWindow as FrameWindow;
+    return win.document.readyState !== "loading" || !runsJobs(win, RUN_JOBS);
+  }
+
   /** @purity non-pure */
   async _draw(source: string, box: HTMLElement, width: number, theme: string, sizes: Sizes): Promise<Drawing> {
     const id = `mermaid-${this._nextId++}`;
-    const { _collected: collected } = this;
-    collected.images = [];
-    collected.sizes = sizes;
-    collected.unread = new Set();
     let markup = "";
     let error: unknown;
     try {
+      if (this._isOutOfUse()) this._open();
+      const { _collected: collected } = this;
+      collected.images = [];
+      collected.sizes = sizes;
+      collected.unread = new Set();
       const host = this._placeLike(box, width);
       try {
         markup = await this._render(source, id, host, theme);
@@ -434,7 +470,7 @@ export default class MermaidFrame implements DiagramDrawer {
   }
 
   /**
-   * Spec: 5.28 (6)(7).
+   * Spec: 5.28 (6)(7)(10).
    * @throws mermaid's error, or one after LIMIT_MS
    * @purity non-pure
    */
@@ -467,8 +503,13 @@ export default class MermaidFrame implements DiagramDrawer {
         reject(new Error("the drawing did not end"));
       }, LIMIT_MS);
     });
+    // Why: A reaction added after the jobs of the frame ran would wait for a later task.
+    const markup = new Promise<string>(/** @purity non-pure */ (resolve, reject) => {
+      mermaid.render(id, preparedSource(source), host).then(/** @purity non-pure */ ({ svg }) => resolve(svg), reject);
+    });
     try {
-      return (await Promise.race([mermaid.render(id, preparedSource(source), host), limit])).svg;
+      if (this._jobs === "own" && host.ownerDocument.readyState === "loading") host.ownerDocument.write(RUN_JOBS);
+      return await Promise.race([markup, limit]);
     } finally {
       clearTimeout(timer);
     }

@@ -169,7 +169,9 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
   const IMAGE = (url: string) => `
     const image = new Image();
     image.src = ${JSON.stringify(url)};
-    await image.decode();
+    const decoding = image.decode();
+    window.isOwnPromise = decoding instanceof Promise;
+    await decoding;
     const node = document.createElementNS("http://www.w3.org/2000/svg", "image");
     node.setAttribute("href", ${JSON.stringify(url)});
     node.setAttribute("width", image.naturalWidth);
@@ -179,6 +181,8 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     const frame = open(IMAGE("https://a.invalid/x.png"));
     const drawing = await frame.draw("a", box, 1, "light");
     expect(htmlOf(drawing)).toBe('<svg><image width="80"></image></svg>');
+    // Why: A promise of the page would make the frame wait for a later task (5.28 (10)).
+    expect(frameWindow()).toHaveProperty("isOwnPromise", true);
     const redraw = vi.fn();
     const placeholder = (drawing.held as NonNullable<Drawing["held"]>)(redraw);
     expect(placeholder.textContent).toBe(CONFIG.messages.externalImage.placeholder("", "a.invalid"));
@@ -280,6 +284,41 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(htmlOf(await next)).toBe("<svg></svg>");
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
     expect(document.querySelector("iframe")).not.toBe(before);
+  });
+
+  it("AT-MMF-19 where the frame has promise jobs of its own, they are run by markup only while its document takes markup, and a frame whose document was closed or stopped is made again", async () => {
+    const frame = open('window.onRender?.(); return { svg: "<svg></svg>" };');
+    let first = document.querySelector("iframe") as HTMLIFrameElement;
+    let state = "loading";
+    let isStopped = false;
+    /** Summary: The function shall make the frame one with a queue of its own, whose jobs run when markup is written into it. */
+    const separate = () => {
+      first = document.querySelector("iframe") as HTMLIFrameElement;
+      const { document: doc, Promise: Own } = first.contentWindow as Window & typeof globalThis;
+      Object.defineProperty(doc, "readyState", { get: () => state });
+      const jobs: (() => void)[] = [];
+      vi.spyOn(Own, "resolve").mockReturnValue({ then: (job: () => void) => jobs.push(job) } as never);
+      frame._jobs = "own";
+      return vi.spyOn(doc, "write").mockImplementation(() => {
+        if (!isStopped) for (const job of jobs.splice(0)) job();
+      });
+    };
+    const write = separate();
+    expect(htmlOf(await frame.draw("a", box, 1, "light"))).toBe("<svg></svg>");
+    expect(write.mock.calls).toEqual([["<script></script>"], ["<script></script>"]]);
+    Object.assign(first.contentWindow as Window, { onRender: () => (state = "complete") });
+    expect(htmlOf(await frame.draw("b", box, 1, "light"))).toBe("<svg></svg>");
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("iframe")).toBe(first);
+    expect(htmlOf(await frame.draw("c", box, 1, "light"))).toBe("<svg></svg>");
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
+    expect(document.querySelector("iframe")).not.toBe(first);
+    state = "loading";
+    isStopped = true;
+    separate();
+    expect(htmlOf(await frame.draw("d", box, 1, "light"))).toBe("<svg></svg>");
+    expect(document.querySelector("iframe")).not.toBe(first);
   });
 
   it("AT-MMF-13 the tooltip of a node becomes a title with its text only; a title inside a label stays an attribute", async () => {

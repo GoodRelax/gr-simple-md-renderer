@@ -259,6 +259,80 @@ test("INV-132 (6), 5.28 (5): a print shows the source of a diagram whose image h
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(14);
 });
 
+test.describe("5.28 (10): a file: page", () => {
+  const [, url, serve] = PAGES[1];
+  const MANY = Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? `sequenceDiagram\n  A->>B: m${i}` : i % 3 === 1 ? `flowchart LR\n  A[a${i}] --> B` : `flowchart LR\n  A@{ img: "${u("held")}", label: "h${i}" }`));
+
+  /**
+   * Summary: The function shall return how many diagrams still wait when 20,000 promise jobs of the page have run after the start of a print.
+   * Why: No task can lie between those jobs, and the browser lays out the paper in this task.
+   */
+  const leftInTask = (page) =>
+    page.evaluate(async () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      for (let i = 0; i < 20_000; i++) await null;
+      return document.querySelectorAll("#preview .mermaid-loading").length;
+    });
+
+  test.beforeEach(async ({ context }) => context.route((requested) => requested.href === url, serve));
+
+  test("the first diagrams are drawn, and then a print has every diagram in its own task", async ({ page, pageProblems }) => {
+    await page.goto(url);
+    await renderMarkdown(page, doc(MANY));
+    await diagramsOnScreenDrawn(page);
+    await expect(page.locator("#preview .mermaid > svg").first()).toContainText("m0");
+    await settled(page);
+    expect(await page.locator("#preview .mermaid-loading").count(), "far diagrams wait before the print").toBeGreaterThan(0);
+    expect(await leftInTask(page)).toBe(0);
+    await expect(page.locator("#preview .mermaid > svg")).toHaveCount(MANY.length);
+    expect(pageProblems).toEqual([]);
+  });
+
+  test("the frame stays the same from drawing to drawing, and after the loading was stopped a print still has every diagram in its own task", async ({ page }) => {
+    await page.goto(url);
+    await renderMarkdown(page, doc(MANY.slice(0, 1)));
+    await diagramsOnScreenDrawn(page);
+    const frame = await page.locator("iframe").elementHandle();
+    await renderMarkdown(page, doc(MANY));
+    await diagramsOnScreenDrawn(page);
+    await settled(page);
+    expect(await frame.evaluate((element) => element.isConnected)).toBe(true);
+    await page.evaluate(() => {
+      window.stop();
+      document.querySelector("iframe").contentWindow.stop();
+    });
+    expect(await leftInTask(page)).toBe(0);
+    await expect(page.locator("#preview .mermaid > svg")).toHaveCount(MANY.length);
+  });
+
+  test("a diagram drawn before the load event does not keep that event waiting, and a print after it has every diagram in its own task", async ({ page }) => {
+    // Why: An open document in a frame keeps the page loading until the test closes it.
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      new MutationObserver((_records, observer) => {
+        if (!document.body) return;
+        observer.disconnect();
+        const holder = document.createElement("iframe");
+        document.body.append(holder);
+        holder.contentDocument.open();
+        holder.contentDocument.write("<p>open</p>");
+        window.__e2eEndLoading = () => {
+          holder.contentDocument.close();
+          holder.remove();
+        };
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await renderMarkdown(page, doc(MANY));
+    await diagramsOnScreenDrawn(page);
+    expect(await page.evaluate(() => document.readyState)).toBe("interactive");
+    await page.evaluate(() => window.__e2eEndLoading());
+    await page.waitForLoadState("load");
+    await settled(page);
+    expect(await leftInTask(page)).toBe(0);
+  });
+});
+
 test.describe("guard check", () => {
   test.use({ allowExternalRequests: true, allowPageProblems: true });
 
