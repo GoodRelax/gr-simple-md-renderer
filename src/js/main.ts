@@ -38,6 +38,7 @@ import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
 import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
 import DocumentLifecycle from "./classes/DocumentLifecycle.ts";
@@ -177,9 +178,11 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 
 // Spec: INV-55, 11-e.
 const fileAccess = new MarkdownFileAccess(window);
+const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new DocumentLifecycle(fileAccess, {
   saveDocument: new SaveDocument(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
   saveDocumentAs: new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
+  oneSave,
   messages: CONFIG.messages.edit,
   defaultFileName: CONFIG.edit.defaultFileName,
 });
@@ -239,7 +242,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
         if (isEditing) sourceFileRenderer.editingStarted(); // Spec: INV-127 (3)(4).
         host.codeEditModeChanged(isEditing);
       },
-    }, {
+    }, oneSave, {
       createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
       highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
       isColoringOff: (text, language) => sourceFileRenderer.isColoringOff(text, language),

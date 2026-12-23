@@ -20,7 +20,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showToast, showActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
-import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
+import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
@@ -413,8 +413,8 @@ describe("AT-UI-41 the save rows of 5.14.11", () => {
   });
 });
 
-describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
-  it("AT-SSM-01 / 02 idle -> writingFile; while writing, Save and Save as are ignored (no second execute)", async () => {
+describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
+  it("AT-SSM-01 / 02 idle -> preparing -> writingFile in the press; while writing, Save and Save as are ignored (no second execute)", async () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     showPalette();
@@ -560,23 +560,26 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
     expect(showToast).not.toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
   });
 
-  it("AT-SSM-08 the saveOperationStateMachine definition matches the 14 cells", () => {
+  it("AT-SSM-08 the saveOperationStateMachine definition matches the 24 cells", () => {
     const I = "idle";
+    const P = "preparing";
     const W = "writingFile";
+    const refused = ["rejectReplace", "showSavingToast"];
     const TABLE: Record<string, Record<string, [next: string, actions: string[]] | null>> = {
-      saveRequested: { [I]: [W, ["startPermissionRequest", "commitOpenBlock", "applyEditorText", "runSaveDocument"]], [W]: null },
-      saveAsRequested: { [I]: [W, ["startSavePicker", "commitOpenBlock", "applyEditorText", "runSaveDocumentAs"]], [W]: null },
-      fileWritten: { [I]: null, [W]: [I, ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"]] },
-      downloadStarted: { [I]: null, [W]: [I, ["showDownloadStartedToast"]] },
-      writeFailed: { [I]: null, [W]: [I, ["showErrorToast"]] },
-      saveCanceled: { [I]: null, [W]: [I, []] },
-      replaceRequested: { [I]: null, [W]: [W, ["rejectReplace", "showSavingToast"]] },
+      saveRequested: { [I]: [P, ["prepareSave"]], [P]: null, [W]: null },
+      saveAsRequested: { [I]: [P, ["prepareSave"]], [P]: null, [W]: null },
+      editsCommitted: { [I]: null, [P]: [W, ["startWriting"]], [W]: null },
+      fileWritten: { [I]: null, [P]: null, [W]: [I, ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"]] },
+      downloadStarted: { [I]: null, [P]: null, [W]: [I, ["showDownloadStartedToast"]] },
+      writeFailed: { [I]: null, [P]: [I, ["showErrorToast"]], [W]: [I, ["showErrorToast"]] },
+      saveCanceled: { [I]: null, [P]: [I, []], [W]: [I, []] },
+      replaceRequested: { [I]: null, [P]: [P, refused], [W]: [W, refused] },
     };
     const table = saveOperationStateMachine as unknown as Record<string, Record<string, Transition | null>>;
     expect(Object.keys(table).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
-      expect(Object.keys(table[event]).sort(), event).toEqual([I, W].sort());
-      for (const state of [I, W]) {
+      expect(Object.keys(table[event]).sort(), event).toEqual([I, P, W].sort());
+      for (const state of [I, P, W]) {
         const def = table[event][state];
         const expected = row[state];
         if (expected === null) expect(def, `${event} x ${state}`).toBeNull();
@@ -589,17 +592,22 @@ describe("AT-SSM 11-e save operation (14 cells), with UI stimuli", () => {
   });
 });
 
-describe("the handwritten save steps follow the 11-e action names", () => {
+describe("the steps of a save follow the order of the 11-e note (prepareSave, then startWriting)", () => {
   // commitOpenBlock runs only with an open block editor; applyEditorText only
   // with unrendered #editor text (a commit's onModelChanged already took #editor in).
   const CONDITIONAL = new Set(["commitOpenBlock", "applyEditorText"]);
+  // Spec: 11-e, INV-33.
+  const STEPS: Record<string, string[]> = {
+    saveRequested: ["startPermissionRequest", "commitOpenBlock", "applyEditorText", "runSaveDocument"],
+    saveAsRequested: ["startSavePicker", "commitOpenBlock", "applyEditorText", "runSaveDocumentAs"],
+  };
 
   it.each([
     ["saveRequested", "paletteSave", "open block editor"],
     ["saveRequested", "paletteSave", "unrendered #editor"],
     ["saveAsRequested", "paletteSaveAs", "open block editor"],
     ["saveAsRequested", "paletteSaveAs", "unrendered #editor"],
-  ])("%s (%s, with an %s): the observed steps are the cell's actions, in order", async (event, button, condition) => {
+  ])("%s (%s, with an %s): the observed steps are those of the note, in order", async (event, button, condition) => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     if (condition === "open block editor") openChanged();
@@ -622,7 +630,7 @@ describe("the handwritten save steps follow the 11-e action names", () => {
     vi.spyOn(app.ui.documents.saveDocument, "execute").mockImplementation(() => (steps.push("runSaveDocument"), new Promise(() => {})));
     vi.spyOn(app.ui.documents.saveDocumentAs, "execute").mockImplementation(() => (steps.push("runSaveDocumentAs"), new Promise(() => {})));
     press(paletteButton(button));
-    const expected = (saveOperationStateMachine[event as "saveRequested" | "saveAsRequested"].idle as Transition).actions.filter((a: string) => !CONDITIONAL.has(a) || steps.includes(a));
+    const expected = STEPS[event].filter((a: string) => !CONDITIONAL.has(a) || steps.includes(a));
     expect(steps).toEqual(expected);
     expect(steps.some((a) => CONDITIONAL.has(a))).toBe(true);
   });

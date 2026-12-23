@@ -389,8 +389,8 @@
         "ja": "DocumentLifecycle"
       },
       "definition": {
-        "en": "A class (UseCase layer) for the life cycle of the document. It holds the current DocumentSession and DocumentLocation, numbers the document IDs, rebuilds the document by the table of 5.14.11, holds the save state machine of 11-e and runs the save, and reads the file for Reload. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
-        "ja": "クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、11-e の保存のステートマシンと保存の実行、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
+        "en": "A class (UseCase layer) for the life cycle of the document. It holds the current DocumentSession and DocumentLocation, numbers the document IDs, rebuilds the document by the table of 5.14.11, runs the save (its state is that of RunOneSave, 11-e), and reads the file for Reload. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
+        "ja": "クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、保存の実行 (状態は RunOneSave が持つ。11-e)、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
       }
     },
     {

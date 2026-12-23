@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import { CONFIG } from "../../js/config.ts";
 import SaveDocument from "../../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../../js/classes/SaveDocumentAs.ts";
+import RunOneSave from "../../js/classes/RunOneSave.ts";
 import DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
 import type EditPalette from "../../js/classes/EditPalette.ts";
@@ -21,13 +22,15 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
 /**
  * A DocumentLifecycle composed as main.ts composes it.
  * @param fileAccess - MarkdownFileAccess or a fake
+ * @param oneSave - given when a CodeEditController shares it
  */
-export function createDocuments(fileAccess: Partial<MarkdownFileAccess>) {
+export function createDocuments(fileAccess: Partial<MarkdownFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;
   const name = CONFIG.edit.defaultFileName;
   return new DocumentLifecycle(fileAccess as MarkdownFileAccess, {
     saveDocument: new SaveDocument(fileAccess as MarkdownFileAccess, messages, name),
     saveDocumentAs: new SaveDocumentAs(fileAccess as MarkdownFileAccess, messages, name),
+    oneSave,
     messages,
     defaultFileName: name,
   });
