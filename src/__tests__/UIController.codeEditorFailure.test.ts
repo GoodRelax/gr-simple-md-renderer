@@ -162,6 +162,38 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     }
   });
 
+  const CARET_MOVES: [string, () => void][] = [
+    ["an arrow key", () => void keydown(textarea(), "ArrowLeft")],
+    ["a press in the field", () => void textarea().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))],
+    ["the selection of a match", () => app.codeEdit.editor?.select(2, 5)],
+  ];
+
+  it.each(CARET_MOVES)("AT-UI-129 (INV-137 (2), (7)) should go back only to texts that were on the screen after %s could not close the typing step", async (_move, moveCaret) => {
+    await openForEditing();
+    const states = [textarea().value];
+    EDITS["Tab over all lines"]();
+    states.push(textarea().value);
+    typeIn(textarea().value.replace("1", "111"));
+    states.push(textarea().value);
+
+    const broken = vi.spyOn(CodeEditHistory.prototype, "_selection").mockImplementation(() => {
+      throw new Error(`the text ${EDITED}`);
+    });
+    moveCaret();
+    broken.mockRestore();
+    expect(uncaught).toEqual([]);
+    expect(logged.mock.calls).toEqual([['Step "history" of an edit in the code editor failed:', "Error"]]);
+    if (_move === "the selection of a match") expect([textarea().selectionStart, textarea().selectionEnd]).toEqual([2, 5]);
+
+    typeIn(textarea().value.replace("2", "22"));
+    states.push(textarea().value);
+    for (const _press of [1, 2, 3]) {
+      undoOnce();
+      expect(states).toContain(textarea().value);
+      expect(app.codeEdit.currentText()).toBe(textarea().value);
+    }
+  });
+
   it("AT-UI-124 (INV-137 (3)) should tell that the save failed and write nothing while the document cannot take the text, and should save it once it can", async () => {
     await openForEditing();
     BREAKS["the text of the document"]();

@@ -333,6 +333,16 @@ export default class CodeEditor {
 
   /**
    * Spec: INV-137 (7).
+   * Summary: The method shall tell the history of a move of the caret, which ends the open typing step.
+   * Why: When it throws, the step can be lost, and an Undo past it would write a text that never was.
+   * @purity non-pure
+   */
+  _noteInHistory(note: (history: CodeEditHistory) => void) {
+    if (!runEditStep("history", () => note(this._history as CodeEditHistory))) this._restartHistory(this.text());
+  }
+
+  /**
+   * Spec: INV-137 (7).
    * Summary: The method shall make the history begin again from this text, with nothing to undo or redo.
    * Why: After a record that failed, the parts kept in the older steps have other places in the text now, so an Undo of them would write a text that never was.
    * @purity non-pure
@@ -415,7 +425,7 @@ export default class CodeEditor {
    */
   select(start: number, end: number) {
     if (!this._root) return;
-    (this._history as CodeEditHistory).noteSelection(start, end); // Summary: First, a typing step shall end where its caret is.
+    this._noteInHistory((history) => history.noteSelection(start, end)); // Summary: First, a typing step shall end where its caret is.
     this._putSelection(start, end);
   }
 
@@ -488,7 +498,7 @@ export default class CodeEditor {
     input.addEventListener("input", (e) => this._onInput(e));
     input.addEventListener("keydown", (e) => this._onKeyDown(e));
     input.addEventListener("beforeinput", (e) => this._onBeforeInput(e));
-    input.addEventListener("pointerdown", () => (this._history as CodeEditHistory).noteCaretMove());
+    input.addEventListener("pointerdown", () => this._noteInHistory((history) => history.noteCaretMove()));
     input.addEventListener("scroll", () => this._onScroll());
     input.addEventListener("compositionstart", () => this._onCompositionStart());
     input.addEventListener("compositionend", () => this._onCompositionEnd());
@@ -898,7 +908,7 @@ export default class CodeEditor {
   _onKeyDown(e: KeyboardEvent) {
     if (isImeKey(e)) return;
     if (CARET_KEYS.has(e.key)) {
-      (this._history as CodeEditHistory).noteCaretMove();
+      this._noteInHistory((history) => history.noteCaretMove());
       return;
     }
     const direction = this._foldDirection(e);

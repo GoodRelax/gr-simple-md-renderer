@@ -4,6 +4,7 @@ import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import EventTurn from "./EventTurn.ts";
 import { cell, row, selectCell } from "../stateTable.ts";
+import { errorNameForLog } from "../textTransforms.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { ResultOf, WorkerMessage, WorkerTask } from "../backgroundTasks.ts";
 import type { StartedWorker } from "../scriptWorker.ts";
@@ -132,9 +133,7 @@ export default class BackgroundTask {
         return;
       case "stopWorker":
         this._limitTimer.stop();
-        this._started?.worker.terminate();
-        this._started?.release();
-        this._started = null;
+        this._stopWorker();
         return;
       case "answerDone":
         this._settle({ kind: "done", value: input.value });
@@ -161,6 +160,25 @@ export default class BackgroundTask {
     const request = this._request as Request;
     this._request = null;
     request.settle(outcome);
+  }
+
+  /**
+   * Summary: The method shall end the worker and release its URL, each also when the other one throws, and only log the error.
+   * Why: The answer of the task, or the start of the next one, comes after it and must not be lost (11-j).
+   * @purity non-pure
+   */
+  _stopWorker() {
+    const started = this._started;
+    this._started = null;
+    if (!started) return;
+    const { kind } = (this._request as Request).task;
+    for (const step of [() => started.worker.terminate(), started.release]) {
+      try {
+        step();
+      } catch (error) {
+        console.error(`The background worker of a "${kind}" task could not be stopped:`, errorNameForLog(error));
+      }
+    }
   }
 
   /** @purity non-pure */

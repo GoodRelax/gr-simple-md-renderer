@@ -1,4 +1,4 @@
-// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-BGT-14, AT-BGT-16, AT-SRCH-04.
+// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-BGT-14, AT-BGT-16, AT-BGT-17, AT-SRCH-04.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
@@ -148,6 +148,30 @@ describe("BackgroundTask (11-j)", () => {
     expect(log).toEqual(["startWorker begins", "startWorker ends", "stopWorker begins", "stopWorker ends", "answerUnavailable begins", "answerUnavailable ends"]);
     expect([task.isBusy(), vi.getTimerCount()]).toEqual([false, 0]);
     expect(await outcome).toEqual({ kind: "unavailable" });
+  });
+
+  it.each(["terminate", "release"])("AT-BGT-17 (11-j) should answer the task, and start the next one, also when %s throws at the end of the worker", async (step) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { task, workers, outcomes } = inState("running");
+    /** Summary: The function shall make the step of the newest worker throw. */
+    const breakStep = () => {
+      const fail = () => {
+        throw new Error("the text");
+      };
+      if (step === "terminate") vi.spyOn(workers[workers.length - 1], "terminate").mockImplementation(fail);
+      else Object.defineProperty(workers[workers.length - 1], "released", { get: fail });
+    };
+    breakStep();
+    const second = task.run(TASK, LIMIT_MS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([outcomes, workers.length, task._currentBackgroundTaskState]).toEqual([[{ kind: "canceled" }], 2, "starting"]);
+    breakStep();
+    workers[1].send({ kind: "started" });
+    workers[1].answer();
+    await expect(second).resolves.toMatchObject({ kind: "done" });
+    expect([task.isBusy(), vi.getTimerCount()]).toEqual([false, 0]);
+    expect(logged.mock.calls).toEqual([1, 2].map(() => ['The background worker of a "find" task could not be stopped:', "Error"]));
+    logged.mockRestore();
   });
 
   it("AT-BGT-06 should end as failed when the work throws, and when a worker dies at work", async () => {
