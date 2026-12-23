@@ -183,6 +183,8 @@ type ExpectedCell = [next: string, effects: string[]];
 const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   paletteShown: { [B]: [I, []], [I]: null, [E]: null, [C]: null, [BU]: [IU, []], [IU]: null },
   paletteHidden: { [B]: null, [I]: [B, []], [E]: [B, ["commitBlock"]], [C]: [B, ["replaceTableBlock"]], [BU]: null, [IU]: [BU, []] },
+  paletteShowFailed: { [B]: null, [I]: [B, []], [E]: null, [C]: null, [BU]: null, [IU]: [BU, []] },
+  paletteHideFailed: { [B]: [I, []], [I]: null, [E]: null, [C]: null, [BU]: [IU, []], [IU]: null },
   // Why: Judged before the render: the emptyBlockRendered after it is AT-BSM-03a and AT-BSM-34
   emptyDocumentStarted: {
     [B]: [I, ["showPalette", "startEmptyDocument"]],
@@ -279,9 +281,9 @@ const CELLS = Object.entries(TABLE).flatMap(([event, row]) =>
   STATES.map((state): [id: string, event: string, state: string, cell: ExpectedCell | null] => [idOf(event, state), event, state, row[state]]),
 );
 
-describe("AT-BSM 11-c block edit state machine: all 198 cells", () => {
-  it("covers 33 events x 6 states", () => {
-    expect(CELLS).toHaveLength(198);
+describe("AT-BSM 11-c block edit state machine: all 210 cells", () => {
+  it("covers 35 events x 6 states", () => {
+    expect(CELLS).toHaveLength(210);
   });
 
   it.each(CELLS)("%s %s in %s", async (_id, event, state, cell) => {
@@ -342,14 +344,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () =
       to: E,
       actions: ["commitCell", "endTableSession", "resolveBlockById", "openBlockEditor"],
     });
-    const d = blockEditStateMachine.previewDoubleClicked[B] as Transition[];
-    expect(d.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
-      [C, "isCellTarget&&isCellEditableTable", ["clearSelection", "showPalette", "startTableSession", "openCell"]],
-      [E, "isCellTarget&&isSourceOnlyTable", ["clearSelection", "showPalette", "openTableSourceWithToast"]], // owner ruling Q-c
-      [E, "isEmptyDocument", ["clearSelection", "showPalette", "openBlockEditor"]],
-      [E, "isBlockTarget", ["clearSelection", "showPalette", "openBlockEditor"]],
-      [I, "else", ["clearSelection", "showPalette"]],
-    ]);
+    expect(blockEditStateMachine.previewDoubleClicked[B]).toEqual({ to: I, actions: ["clearSelection", "showPalette", "sendTargetTapped"] });
     expect(blockEditStateMachine.undoRequested[I]).toMatchObject({ to: I, actions: ["undoLastUnit"] });
     // Why: On a blank area too, so the target is not asked (INV-45)
     expect(blockEditStateMachine.previewDoubleClicked[BU]).toEqual({ to: IU, actions: ["clearSelection", "showPalette", "renderFromEditor", "showToast"] });
@@ -392,7 +387,7 @@ describe("AT-BSM-15 the guards of one pair do not overlap", () => {
     ["isCellEditableTable", "isSourceOnlyTable"],
     ["isInSessionTable", "isInOtherTable"],
     ["canKeepTableId", "isTableIdLost"],
-    ["isCellTarget", "isEmptyDocument", "isBlockTarget", "isShowOnlyTarget"],
+    ["isCellTarget", "isShowOnlyTarget"],
   ];
   const excludes = (a: string, b: string) => {
     const [inA, inB] = [a.split("&&"), b.split("&&")];
@@ -706,8 +701,8 @@ describe("AT-BSM cell details", () => {
 });
 
 describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () => {
-  it("has the same 33 events, and the same next state in all 198 cells (the first alternative of a choice)", () => {
-    expect(Object.keys(TABLE)).toHaveLength(33);
+  it("has the same 35 events, and the same next state in all 210 cells (the first alternative of a choice)", () => {
+    expect(Object.keys(TABLE)).toHaveLength(35);
     expect(Object.keys(blockEditStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
@@ -997,5 +992,45 @@ describe("AT-BSM-26 a huge paragraph (re-check N2)", () => {
     s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
     expect(inline).not.toHaveBeenCalled();
     expect(s.orchestrator.getBody().startsWith(`alpha **beta\n\n${CONFIG.edit.tableTemplate}\n\ngamma** x`)).toBe(true);
+  });
+});
+
+describe("AT-BSM-38 the palette moves after the transition, and a palette that did not move takes the edit mode back (INV-57, 11-c)", () => {
+  const failing = (failed: () => void) => s.host.turn.add(() => {
+    throw new Error("palette failed");
+  }, undefined, failed);
+
+  it.each([
+    ["a block", () => ({ kind: "block" as const, id: Number(helloEl().dataset.blockId) })],
+    ["a cell", () => cellTarget(1, 0)],
+  ])("AT-BSM-38a (INV-57) should open %s only after the palette has shown", async (_name, target) => {
+    await inState(B);
+    const wasOpen: boolean[] = [];
+    s.host.showPalette.mockImplementation(() => s.host.turn.add(() => wasOpen.push(s.bec.isEditing())));
+    s.bec.dispatch("previewDoubleClicked", target());
+    expect([wasOpen, s.bec.isEditing()]).toEqual([[false], true]);
+  });
+
+  it.each([[B], [BU]])("AT-BSM-38b (INV-57) should go back to %s and open nothing when the palette cannot show", async (state) => {
+    await inState(state);
+    s.host.showPalette.mockImplementationOnce(failing);
+    expect(() => s.bec.dispatch("previewDoubleClicked", { kind: "block", id: Number(helloEl().dataset.blockId) })).toThrow("palette failed");
+    expect([s.bec._currentBlockEditState, s.bec.isEditing()]).toEqual([state, false]);
+  });
+
+  it.each([[I], [IU]])("AT-BSM-38c (INV-28) should go back to %s when the palette cannot hide on Esc", async (state) => {
+    await inState(state);
+    s.host.hidePalette.mockImplementationOnce(failing);
+    expect(() => s.bec.dispatch("escapePressed")).toThrow("palette failed");
+    expect(s.bec._currentBlockEditState).toBe(state);
+  });
+
+  it("AT-BSM-38d (INV-28) should leave the palette shown when the transition that hides it fails at its end", async () => {
+    await inState(C);
+    s.host.onEditStateChanged.mockImplementationOnce(() => {
+      throw new Error("host failed");
+    });
+    expect(() => s.bec.dispatch("documentCleared")).toThrow("host failed");
+    expect([s.host.shown, s.bec._currentBlockEditState]).toEqual([true, I]);
   });
 });

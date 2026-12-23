@@ -213,29 +213,35 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     expect(opened.orchestrator.getBody()).toBe("Typed.\n");
   });
 
-  it("AT-TEM-05b topEditorMatched in the middle of a transition waits for its end, and the host hears of the end once", async () => {
+  /** Summary: The function shall open the block "Hello" and change it, so that text put into #editor commits it (11-c topEditorChanged). */
+  async function openChanged() {
     const s = await setupEdit(DOC);
     stack = s;
-    s.typeInTopEditor();
+    tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
+    s.editor().value = "Hello changed.";
+    return s;
+  }
+
+  it("AT-TEM-05b topEditorMatched in the middle of a transition waits for its end, and the host hears of the end once", async () => {
+    const s = await openChanged();
     const ended: string[] = [];
     Object.assign(s.host, { onTransitionEnded: () => ended.push(s.bec._currentBlockEditState) });
-    s.host.renderFromEditor.mockImplementation(() => {
+    vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(() => {
       s.bec.dispatch("topEditorMatched");
-      expect(s.bec._currentBlockEditState).toBe(IDLE_UNRENDERED);
+      expect(s.bec._currentBlockEditState).toBe("editingBlock");
+      return Promise.resolve();
     });
-    s.bec.dispatch("undoRequested");
+    s.bec.dispatch("topEditorChanged");
     expect(ended).toEqual([IDLE]);
   });
 
   it("AT-TEM-05c an error in the transition: the waiting topEditorMatched is still handled, and the next press opens a block", async () => {
-    const s = await setupEdit(DOC);
-    stack = s;
-    s.typeInTopEditor();
-    s.host.renderFromEditor.mockImplementationOnce(() => {
+    const s = await openChanged();
+    vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(() => {
       s.bec.dispatch("topEditorMatched");
-      throw new Error("render failed");
+      throw new Error("commit failed");
     });
-    expect(() => s.bec.dispatch("undoRequested")).toThrow("render failed");
+    expect(() => s.bec.dispatch("topEditorChanged")).toThrow("commit failed");
     expect(s.bec.isInTransition()).toBe(false);
     tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     expect(s.editor().value).toBe("Hello world.");

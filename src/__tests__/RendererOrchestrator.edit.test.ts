@@ -606,7 +606,13 @@ describe("AT-ORC-T6 a table commit keeps the anchor an earlier commit left pendi
   });
 });
 
-describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
+describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
+  const keepReadingPosition = (t: ReturnType<typeof setup>, change: () => void) => {
+    const restore = t.orchestrator.holdReadingPosition();
+    change();
+    restore();
+  };
+
   function withReading(t: ReturnType<typeof setup>) {
     const order: string[] = [];
     t.scrollManager.captureReadingAnchor = vi.fn(() => {
@@ -623,7 +629,7 @@ describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
     const t = setup();
     const order = withReading(t);
     const change = vi.fn();
-    t.orchestrator.keepReadingPosition(change);
+    keepReadingPosition(t, change);
     expect(change).toHaveBeenCalledTimes(1);
     expect(order).toEqual([]);
   });
@@ -631,7 +637,7 @@ describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
   it("AT-ORC-R2 in the markdown view: the place is taken before the change and put back after it", async () => {
     const t = await loaded();
     const order = withReading(t);
-    t.orchestrator.keepReadingPosition(() => order.push("change"));
+    keepReadingPosition(t, () => order.push("change"));
     expect(order).toEqual(["capture", "change", "restore"]);
     expect(t.scrollManager.capturePlaceAt).not.toHaveBeenCalled();
   });
@@ -641,7 +647,7 @@ describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
     withReading(t);
     t.orchestrator.commitBlock(t.idOf("B"), "B2");
     const measured = t.scrollManager.captureAnchor.mock.results[0].value.offsetTop;
-    t.orchestrator.keepReadingPosition(() => {});
+    keepReadingPosition(t, () => {});
     expect(t.scrollManager.capturePlaceAt).toHaveBeenCalledWith(measured);
     await flush();
     const restored = t.scrollManager.restoreAnchor.mock.lastCall?.[0];
@@ -663,7 +669,7 @@ describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
     t.scrollManager.restoreReadingAnchor.mockImplementation(() => order.push("restore"));
     t.orchestrator.commitBlock(t.idOf("B"), "B2");
     const measured = t.scrollManager.captureAnchor.mock.results[0].value;
-    t.orchestrator.keepReadingPosition(() => order.push("change"));
+    keepReadingPosition(t, () => order.push("change"));
     // the anchor's move is read after the reading place is put back (both are on screen)
     expect(order).toEqual(["place", "change", "restore", "moved"]);
     await flush();
@@ -682,7 +688,7 @@ describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
     const opened = t.idOf("D");
     t.orchestrator.retargetPendingAnchor(opened);
     const measured = t.scrollManager.captureAnchor.mock.results.at(-1)?.value.offsetTop;
-    t.orchestrator.keepReadingPosition(() => {});
+    keepReadingPosition(t, () => {});
     expect(t.scrollManager.capturePlaceAt).toHaveBeenCalledTimes(1);
     gate.resolve();
     await p1;
@@ -699,7 +705,7 @@ describe("AT-ORC-R keepReadingPosition (5.1, PRT-X08, INV-46)", () => {
     const lineOffsetOf = vi.spyOn(BlockCaretMap, "lineOffsetOf").mockReturnValue(7);
     try {
       t.orchestrator.commitBlock(t.idOf("B"), "B2", { offsetTop: 100, line: { offset: 30, sourceOffset: 1 } });
-      t.orchestrator.keepReadingPosition(() => {});
+      keepReadingPosition(t, () => {});
       await flush();
       // the block's top moved with the place (-22); the caret line, 30 px
       // below it in the editor, is 7 px below it in the rendered block

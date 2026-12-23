@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import { CONFIG } from "../js/config.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import { pointer, keydown, trackListeners } from "./helpers/editDom.ts";
 import {
   fakePaletteLayout,
@@ -64,7 +65,7 @@ beforeEach(() => {
   setViewport(W, H);
   layout = fakePaletteLayout();
   host = { turn: new EventTurn(), runCommand: vi.fn() };
-  palette = new EditPalette(host);
+  palette = inTurn(new EditPalette(host), host.turn);
   ({ root, popover, formatMenu, tableMenu } = paletteElements());
 });
 
@@ -308,7 +309,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
 
   it("AT-PAL-03c on Apple platforms the tooltips say Cmd (INV-14 platform test)", () => {
     removePaletteElements();
-    palette = new EditPalette(host, { isApple: true });
+    palette = inTurn(new EditPalette(host, { isApple: true }), host.turn);
     ({ root } = paletteElements());
     expect(btn("paletteBold").title).toBe("Bold (Cmd+B)");
     expect(btn("paletteSaveAs").title).toBe("Save as (Cmd+Shift+S)");
@@ -1052,7 +1053,7 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     expect([redo.isConnected, search.isConnected]).toEqual([false, false]);
     palette.hide();
     removePaletteElements();
-    palette = new EditPalette(host, { isApple: true });
+    palette = inTurn(new EditPalette(host, { isApple: true }), host.turn);
     ({ root } = paletteElements());
     palette.setMode("code");
     expect([(root.querySelector("#paletteRedo") as HTMLElement).title, (root.querySelector("#paletteFind") as HTMLElement).title]).toEqual(["Redo (Cmd+Shift+Z)", "Find (Cmd+F)"]);

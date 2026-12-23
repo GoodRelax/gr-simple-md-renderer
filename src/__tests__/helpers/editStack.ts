@@ -1,3 +1,4 @@
+import { inTurn } from "./inTurn.ts";
 import { vi } from "vitest";
 import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
@@ -68,13 +69,12 @@ export function fakeHost() {
     palette,
     popover,
     shown: false,
-    showPalette: vi.fn(() => {
+    showPalette: vi.fn((_failed: () => void) => {
       host.shown = true;
     }),
-    hidePalette: vi.fn(() => {
+    hidePalette: vi.fn((_failed: () => void) => {
       host.shown = false;
     }),
-    isPaletteShown: () => host.shown,
     isPaletteNode: vi.fn((node: EventTarget | null): boolean => palette.contains(node as Node | null) || popover.contains(node as Node | null)),
     renderFromEditor: vi.fn(),
     onEditorInput: vi.fn(),
@@ -131,7 +131,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
     ranges = new BlockRangeSelection(preview, markdownRenderer, rangeHost, { requestFrame: (fn) => frames.push(fn) });
     return ranges;
   };
-  const bec = new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host, undefined, undefined, createRanges);
+  const bec = inTurn(new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host, undefined, undefined, createRanges), host.turn);
   if (md !== null) await orchestrator.loadMarkdown(md, "light");
   if (editMode) {
     host.shown = true; // UIController shows the palette, then tells the controller

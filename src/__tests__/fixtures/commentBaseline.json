@@ -131,7 +131,7 @@
     "kind": 14
   },
   "src/__tests__/BlockEditController.stateMachine.test.ts": {
-    "kind": 35
+    "kind": 34
   },
   "src/__tests__/BlockEditController.tableFormat.test.ts": {
     "kind": 2
@@ -183,14 +183,14 @@
     "spec-text": 1,
     "summary-form": 2
   },
+  "src/__tests__/DocumentFind.test.ts": {
+    "kind": 23
+  },
   "src/__tests__/DocumentIndex.test.ts": {
     "kind": 12
   },
   "src/__tests__/DocumentLifecycle.test.ts": {
     "kind": 5
-  },
-  "src/__tests__/DocumentFind.test.ts": {
-    "kind": 23
   },
   "src/__tests__/EditPalette.displayStateMachine.test.ts": {
     "kind": 3

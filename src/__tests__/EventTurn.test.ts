@@ -146,8 +146,8 @@ describe("AT-EVQ the queue of events: entries", () => {
   // Summary: The files shall be those whose parts post events to the queue of the page.
   // Why: The parts of the code document, the spelling window and the help button come with their own steps.
   const PARTS = ["UIController", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind"];
-  // Summary: The map shall give the argument that is the handler, by the name of the function that takes it.
-  const TAKES_HANDLER: Record<string, number> = { addEventListener: 1, setTimeout: 0, nextFrame: 0, requestFrame: 0, then: 0 };
+  // Summary: The map shall give the arguments that are handlers, by the name of the function that takes them.
+  const TAKES_HANDLER: Record<string, number[]> = { addEventListener: [1], setTimeout: [0], nextFrame: [0], requestFrame: [0], then: [0, 1], catch: [0], finally: [0] };
 
   /** Summary: The function shall list the handlers of a source that the browser, a timer or a promise calls, and that are no entries, by their line. */
   function handlersOutsideTheQueue(source: string): string[] {
@@ -162,7 +162,7 @@ describe("AT-EVQ the queue of events: entries", () => {
     visit(program);
     const text = (node: AstNode) => source.slice(node.start, node.end);
     // Why: A function that gives a constant only turns an answer into another one, so it can post nothing.
-    const isConstant = (node: AstNode) => node.type === "ArrowFunctionExpression" && node.body.type === "Literal";
+    const isConstant = (node: AstNode) => node.type === "ArrowFunctionExpression" && (node.body.type === "Literal" || (node.body.type === "BlockStatement" && node.body.body.length === 0));
     const isEntry = (node: AstNode) => node.type === "CallExpression" && /\bturn\.entry$/.test(text(node.callee));
     const given = new Map<string, AstNode>();
     for (const node of nodes) {
@@ -171,9 +171,14 @@ describe("AT-EVQ the queue of events: entries", () => {
     }
     const nameOf = (callee: AstNode) => (callee.type === "MemberExpression" ? text(callee.property) : text(callee));
     return nodes.flatMap((node) => {
-      if (node.type !== "CallExpression" || !(nameOf(node.callee) in TAKES_HANDLER)) return [];
-      const handler = node.arguments[TAKES_HANDLER[nameOf(node.callee)]] as AstNode | undefined;
-      if (!handler || isConstant(handler) || isEntry(handler) || isEntry(given.get(text(handler).replace(/ as \w+$/, "")) ?? handler)) return [];
+      if (node.type !== "CallExpression" || !Object.hasOwn(TAKES_HANDLER, nameOf(node.callee))) return [];
+      const handlers = TAKES_HANDLER[nameOf(node.callee)].map((at) => node.arguments[at] as AstNode | undefined);
+      const isOutside = (handler: AstNode | undefined) => {
+        if (!handler) return false;
+        const meant = given.get(text(handler).replace(/ as \w+$/, "")) ?? handler;
+        return !isConstant(meant) && !isEntry(meant);
+      };
+      if (!handlers.some(isOutside)) return [];
       return [`${source.slice(0, node.start).split("\n").length}: ${text(node).split("\n")[0]}`];
     });
   }
@@ -190,11 +195,14 @@ describe("AT-EVQ the queue of events: entries", () => {
       'el.addEventListener("click", this._onClick, true);',
       "promise.then(() => true);",
       "nextFrame(this.turn.entry(() => go()));",
+      "promise.then(this.turn.entry(() => go()), () => go());",
+      "promise.catch(() => go());",
+      "promise.finally(() => go());",
     ].join("\n");
-    expect(handlersOutsideTheQueue(source).map((line) => Number(line.split(":")[0]))).toEqual([1, 3, 5, 6]);
+    expect(handlersOutsideTheQueue(source).map((line) => Number(line.split(":")[0]))).toEqual([1, 3, 5, 6, 11, 12, 13]);
   });
 
-  it.each(PARTS)("AT-EVQ-22b %s: every handler that the browser, a timer or a promise calls is an entry of the queue", (name) => {
+  it.each(PARTS)("AT-EVQ-22b %s: every handler that the browser, a timer or a promise calls is an entry of the queue (code after an await is not seen)", (name) => {
     const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `../js/classes/${name}.ts`), "utf8");
     expect(handlersOutsideTheQueue(source)).toEqual([]);
   });
@@ -297,7 +305,7 @@ describe("AT-EVQ the queue of events: after the limit, and more than one error",
         });
       });
     expect(run).toThrow("text of the document");
-    expect(consoleError.mock.calls).toEqual([["Another error in the same turn:", "TypeError"]]);
+    expect(consoleError.mock.calls).toEqual([["Error 2 of 2 in one turn of the event queue:", "TypeError"]]);
   });
 });
 

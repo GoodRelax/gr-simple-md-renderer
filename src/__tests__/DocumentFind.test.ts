@@ -1037,6 +1037,16 @@ describe("a match in a diagram that still waits (INV-132 (5))", () => {
     await Promise.resolve();
     expect(went).toEqual(["block"]);
   });
+
+  it("AT-EVQ-23 (INV-132 (5)) should go to the match in a turn of the queue after its diagram was drawn", async () => {
+    waiting();
+    const places: string[] = [];
+    vi.spyOn(memento, "scrollTargetTo").mockImplementation(() => host.turn.add(() => places.push("queued work")));
+    search.documents.drawDiagramsIn = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+    type("Harbor");
+    key("Enter");
+    await vi.waitFor(() => expect(places).toHaveLength(2));
+  });
 });
 
 // Spec: INV-80 (4), AT-SRCH-38.

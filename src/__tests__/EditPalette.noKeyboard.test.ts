@@ -7,6 +7,7 @@ vi.mock("../js/utils.ts", async () => {
 
 import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import { setupEdit } from "./helpers/editStack.ts";
 import { tap, keydown } from "./helpers/editDom.ts";
 import { fakePaletteLayout, paletteElements, removePaletteElements } from "./helpers/paletteLayout.ts";
@@ -34,7 +35,8 @@ const ALL_ON = { bold: true, italic: true, format: true, textColor: true, linkPa
 describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", () => {
   it("every palette and popover button has tabindex -1, and there is no focus() API", () => {
     layout = fakePaletteLayout();
-    palette = new EditPalette({ turn: new EventTurn(), runCommand: vi.fn() });
+    const turn = new EventTurn();
+    palette = inTurn(new EditPalette({ turn, runCommand: vi.fn() }), turn);
     palette.show();
     palette.setButtonStates(ALL_ON);
     const { root, popover, formatMenu, tableMenu } = paletteElements();
@@ -50,7 +52,7 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
     (key) => {
       layout = fakePaletteLayout();
       const host = { turn: new EventTurn(), runCommand: vi.fn() };
-      palette = new EditPalette(host);
+      palette = inTurn(new EditPalette(host), host.turn);
       palette.show();
       palette.setButtonStates(ALL_ON);
       const { root, popover } = paletteElements();
@@ -69,7 +71,8 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
   it("the block editor's Tab does not move to the palette (the browser keeps Tab)", async () => {
     s = await setupEdit("Hello word here.\n");
     layout = fakePaletteLayout();
-    palette = new EditPalette({ turn: new EventTurn(), runCommand: vi.fn() });
+    const turn = new EventTurn();
+    palette = inTurn(new EditPalette({ turn, runCommand: vi.fn() }), turn);
     s.host.isPaletteNode.mockImplementation((node) => palette.contains(node as Node));
     palette.show();
     palette.setButtonStates(ALL_ON);

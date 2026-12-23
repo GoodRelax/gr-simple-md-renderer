@@ -727,15 +727,23 @@ export default class UIController {
    */
   _resetToInitial() {
     this._chosenTheme = null;
-    this.blockEdit.dispatch("documentCleared");
-    this.documents.close();
-    this.scrollEngine.destroy();
-    this.orchestrator.clear();
-    this.topEditor.setText("");
-    this.orchestrator.requestTheme(systemTheme());
-    this._showAffordance();
-    this.setViewMode("unrendered");
-    this._refreshDirtyMark();
+    /** @purity non-pure */
+    const clearView = () => {
+      this.documents.close();
+      this.scrollEngine.destroy();
+      this.orchestrator.clear();
+      this.topEditor.setText("");
+      this.orchestrator.requestTheme(systemTheme());
+      this._showAffordance();
+      this.setViewMode("unrendered");
+      this._refreshDirtyMark();
+    };
+    /** @purity non-pure */
+    const closeEditing = () => {
+      this.codeEdit?.close(); // Why: Find lets go of the code editor before the view changes under it.
+      this.blockEdit.dispatch("documentCleared");
+    };
+    this.turn.add(closeEditing, clearView);
   }
 
   /**
@@ -809,16 +817,30 @@ export default class UIController {
     const fileHandle = (handlePromise ? await handlePromise : null) as FileSystemFileHandle | null;
 
     /** @purity non-pure */
-    await this.turn.run(() => {
-      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      this.codeEdit?.close();
+    const showDocument = () => {
       const chosen = this._chosenTheme === before ? null : this._chosenTheme;
       if (kind !== "markdown") return this._showDroppedCode(file, fileHandle, fullPath, codeDocument ?? (text as string), chosen?.theme ?? null);
       this.blockEdit.dispatch("documentReplaced");
       this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
       this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
       return this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
+    };
+    /** @purity non-pure */
+    await this.turn.run(() => {
+      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+      return this._answerAfter(() => this.codeEdit?.close(), showDocument);
     });
+  }
+
+  /**
+   * Spec: 3.3.
+   * Summary: The method shall queue the work, and give the answer of what follows it when all that came from the work is done.
+   * Why: After an error it never answers, because EventTurn.run() throws that error to the entry that waits.
+   * @purity non-pure
+   */
+  _answerAfter<Answer>(work: () => void, follow: () => Promise<Answer>): Promise<Answer> {
+    /** @purity non-pure */
+    return new Promise((resolve) => this.turn.add(work, () => resolve(follow())));
   }
 
   /**
@@ -828,17 +850,20 @@ export default class UIController {
    * @purity non-pure
    */
   async _showDroppedCode(file: File, fileHandle: FileSystemFileHandle | null, fullPath: string | null, opened: CodeDocument | string, theme: "light" | "dark" | null) {
-    this.blockEdit.dispatch("viewSwitchedToCode");
-    this.documents.close();
-    this.topEditor.setText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
-    if (typeof opened !== "string") (this.codeEdit as CodeEditController).opened(opened, fileHandle, fullPath);
     const text = typeof opened === "string" ? opened : opened.text;
-    const rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
-    if (theme) this.orchestrator.requestTheme(theme);
-    this._refreshDirtyMark();
+    /** @purity non-pure */
+    const drawCode = () => {
+      this.documents.close();
+      this.topEditor.setText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
+      if (typeof opened !== "string") (this.codeEdit as CodeEditController).opened(opened, fileHandle, fullPath);
+      const rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
+      if (theme) this.orchestrator.requestTheme(theme);
+      this._refreshDirtyMark();
+      return rendering;
+    };
     let metadata: CodeViewMeta | null;
     try {
-      metadata = await rendering;
+      metadata = await this._answerAfter(() => this.blockEdit.dispatch("viewSwitchedToCode"), drawCode);
     } catch {
       // Why: The file could not be read after all (release test N4), so nothing is shown.
       alert(CONFIG.fileDrop.messages.readError);
@@ -1323,8 +1348,7 @@ export default class UIController {
     if (this.orchestrator.isPreRenderState() || this.orchestrator.isCodeViewActive()) return;
     const target = this.blockEdit.doubleClickTarget(e);
     if (!target) return;
-    this.blockEdit.dispatch("previewDoubleClicked", target);
-    this._refreshDirtyMark();
+    this.turn.add(() => this.blockEdit.dispatch("previewDoubleClicked", target), () => this._refreshDirtyMark());
   }
 
   /**
@@ -1355,8 +1379,7 @@ export default class UIController {
     this.topEditor.setText("");
     this.setViewMode("markdown");
     this.showKeyHint("markdown");
-    this.blockEdit.dispatch("emptyDocumentStarted");
-    this._refreshDirtyMark();
+    this.turn.add(() => this.blockEdit.dispatch("emptyDocumentStarted"), () => this._refreshDirtyMark());
   }
 
   /**
@@ -1416,10 +1439,12 @@ export default class UIController {
    * @purity non-pure
    */
   _showPalette() {
-    this.orchestrator.keepReadingPosition(() => this.palette.show());
-    this.blockEdit.dispatch("paletteShown");
-    this._setReplaceEnabled(true);
-    this._refreshDirtyMark();
+    /** @purity non-pure */
+    const enterEditMode = () => {
+      this.blockEdit.dispatch("paletteShown");
+      this._refreshDirtyMark();
+    };
+    this.turn.add(() => this._movePalette(true), enterEditMode);
   }
 
   /**
@@ -1430,15 +1455,29 @@ export default class UIController {
   _hidePalette() {
     this._endClipboardWait();
     this.blockEdit.dispatch("paletteHidden");
-    this.orchestrator.keepReadingPosition(() => this.palette.hide());
-    this._setReplaceEnabled(false);
+    this._movePalette(false, () => this.blockEdit.dispatch("paletteHideFailed"));
+  }
+
+  /**
+   * Spec: 3.3, INV-46, 11-f.
+   * Summary: The method shall queue the palette's change, and after it put what the reader is looking at back where it was and let the replaces work or not (_setReplaceEnabled).
+   * Why: Every way into and out of the edit mode of the Markdown view comes here: [Edit], a double click, an empty document, Esc, Clear and the code view.
+   * @param failed - runs when the palette could not change
+   * @purity non-pure
+   */
+  _movePalette(isShown: boolean, failed?: () => void) {
+    const restore = this.orchestrator.holdReadingPosition();
+    /** @purity non-pure */
+    const follow = () => {
+      restore();
+      this._setReplaceEnabled(isShown);
+    };
+    this.turn.add(() => (isShown ? this.palette.show(failed) : this.palette.hide(failed)), follow);
   }
 
   /**
    * Summary: The method shall let Find's Replace and the spelling suggestions work only while the palette is shown (the edit mode).
    * Spec: INV-80 (5), INV-113 (7).
-   * Why: the palette also shows and hides through the BlockEditHost (a double-click, an empty document, Esc,
-   * Clear, the code view), not only through the [Edit] button; every way calls this.
    * @purity non-pure
    */
   _setReplaceEnabled(isEnabled: boolean) {
@@ -1659,17 +1698,12 @@ export default class UIController {
     return {
       turn: this.turn,
       /** @purity non-pure */
-      showPalette: () => {
-        this.orchestrator.keepReadingPosition(() => this.palette.show()); // Why: A double-click or an empty document shows the palette here, so the reading position is kept.
-        this._setReplaceEnabled(true);
-      },
+      showPalette: (failed: () => void) => this._movePalette(true, failed),
       /** @purity non-pure */
-      hidePalette: () => {
+      hidePalette: (failed: () => void) => {
         this._endClipboardWait(); // Summary: On Esc, Clear and the code view, this shall end the wait (11-c hidePalette).
-        this.orchestrator.keepReadingPosition(() => this.palette.hide());
-        this._setReplaceEnabled(false);
+        this._movePalette(false, failed);
       },
-      isPaletteShown: () => this.palette.isShown(),
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.contains(node as Node | null) || isInActionToast(node as Node | null),
@@ -1952,18 +1986,17 @@ export default class UIController {
    * @purity non-pure
    */
   _codeEditModeChanged(isEditing: boolean) {
-    if (isEditing) {
-      this.palette.setMode("code");
-      this.palette.show();
-    } else {
-      this.palette.hide();
-      this.palette.setMode("markdown");
-    }
-    document.body.classList.toggle("code-edit", isEditing);
-    this.documentFind?.setCodeEditor(isEditing ? (this.codeEdit as CodeEditController).editor : null);
-    this.documentFind?.setReplaceEnabled(isEditing);
-    this.documentIndex?.refresh();
-    this._refreshDirtyMark();
+    /** @purity non-pure */
+    const follow = () => {
+      if (!isEditing) this.palette.setMode("markdown");
+      document.body.classList.toggle("code-edit", isEditing);
+      this.documentFind?.setCodeEditor(isEditing ? (this.codeEdit as CodeEditController).editor : null);
+      this.documentFind?.setReplaceEnabled(isEditing);
+      this.documentIndex?.refresh();
+      this._refreshDirtyMark();
+    };
+    if (isEditing) this.palette.setMode("code");
+    this.turn.add(() => (isEditing ? this.palette.show() : this.palette.hide()), follow);
   }
 
   /**
