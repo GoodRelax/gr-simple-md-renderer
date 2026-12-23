@@ -3,7 +3,7 @@ import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
@@ -136,7 +136,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   useLongTextRules();
   marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);
   const meta = { fileName: "a.py", fileSize: 10, lineCount: 1, language: "python", lastModified: 0, updatedAtStr: "x" };
   const drawCode = (text: string) => {

@@ -15,3 +15,17 @@ export interface CodeColorizerPort {
   /** Summary: The method shall color a code block in the language that its classes name, and leave a block that it cannot color as it is. */
   colorBlock(block: HTMLElement): void;
 }
+
+/** Summary: DompurifyDocumentSanitizer shall implement the port. */
+export interface DocumentSanitizerPort {
+  /** Summary: The method shall have the function called for each element that stays, after its attributes were cleaned (INV-19). */
+  checkElements(check: (element: Element) => void): void;
+  /** Summary: The method shall return the HTML without what could run or restyle the app (OS-14). */
+  sanitize(html: string): string;
+}
+
+/** Summary: DompurifyDiagramSanitizer shall implement the port. */
+export interface DiagramSanitizerPort {
+  /** Summary: The method shall return the drawing of a diagram as a fragment without what could run and without images (5.28). */
+  sanitize(markup: string): DocumentFragment;
+}

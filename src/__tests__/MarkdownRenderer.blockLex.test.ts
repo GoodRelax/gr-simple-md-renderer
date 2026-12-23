@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -20,7 +20,7 @@ const fullLexer = makeLexer();
 function renderer() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  return new MarkdownRenderer(document.createElement("div"), marked, new HljsColorizer(), DOMPurify);
+  return new MarkdownRenderer(document.createElement("div"), marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
 }
 
 const shape = (m: MarkdownBlockModel) => ({

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -205,7 +205,7 @@ describe("AT-MATH-05 the templates render with KaTeX without an error", () => {
     const preview = document.createElement("div");
     const marked = new Marked();
     marked.use(markedKatex({ throwOnError: false }));
-    new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify).render(`${boxes}\n\nNapier: ${M}\n`);
+    new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer()).render(`${boxes}\n\nNapier: ${M}\n`);
     expect(preview.querySelectorAll(".katex-display")).toHaveLength(3);
     expect(preview.querySelectorAll(".katex")).toHaveLength(4);
     expect(preview.querySelector(".katex-error")).toBeNull();

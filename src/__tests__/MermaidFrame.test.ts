@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import DOMPurify from "dompurify";
-import { Marked } from "marked";
+import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidFrame, { preparedSource } from "../js/classes/MermaidFrame.ts";
 import { CONFIG } from "../js/config.ts";
+import { sharedPackages } from "../js/sharedPackages.ts";
 import type { Token } from "marked";
 import type { Drawing } from "../js/classes/MermaidFrame.ts";
 
@@ -11,7 +11,7 @@ import type { Drawing } from "../js/classes/MermaidFrame.ts";
 // Why: jsdom runs the script in the frame but has no layout and no policy, so the real mermaid, the policy and the requests are mermaidFrame.e2e.js.
 
 const LIMIT_MS = 5000;
-const SHARED = { dompurify: DOMPurify, marked: new Marked() };
+const SHARED = sharedPackages();
 
 /** Summary: The text shall be the script of a stand-in for mermaid, whose render(id, text, host) is the body given. */
 const script = (render: string, more = "") => `
@@ -58,7 +58,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     document.head.innerHTML = "";
   });
 
-  const open = (render: string, more?: string) => new MermaidFrame(script(render, more), SHARED, gate);
+  const open = (render: string, more?: string) => new MermaidFrame(script(render, more), SHARED, new DompurifyDiagramSanitizer(), gate);
   const frameWindow = () => document.querySelector("iframe")?.contentWindow as Window & { calls: unknown[][] };
   const htmlOf = ({ content }: Drawing) => {
     const holder = document.createElement("div");
@@ -80,7 +80,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
   });
 
   it("AT-MMF-02 should make no frame to draw with for a script that hands nothing over", () => {
-    expect(() => new MermaidFrame("", SHARED, gate)).toThrow("mermaid did not run");
+    expect(() => new MermaidFrame("", SHARED, new DompurifyDiagramSanitizer(), gate)).toThrow("mermaid did not run");
     expect(document.querySelector("iframe")).toBeNull();
   });
 

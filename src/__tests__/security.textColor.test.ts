@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import { CONFIG } from "../js/config.ts";
@@ -14,7 +14,7 @@ function renderer() {
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  return new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
+  return new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
 }
 
 afterEach(() => document.body.replaceChildren());

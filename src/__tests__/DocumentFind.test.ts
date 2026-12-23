@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -116,7 +116,7 @@ beforeEach(() => {
   const markedLib = new Marked();
   markedLib.use(markedKatex({ throwOnError: false }));
   lexer = (src) => markedLib.lexer(src);
-  renderer = new MarkdownRenderer(preview, markedLib, new HljsColorizer(), DOMPurify);
+  renderer = new MarkdownRenderer(preview, markedLib, new HljsColorizer(), new DompurifyDocumentSanitizer());
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("Highlight", FakeHighlight);
   vi.stubGlobal("CSS", { highlights: new Map() });

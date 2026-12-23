@@ -13,8 +13,8 @@ vi.mock("../js/utils.ts", async () => {
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
-import DOMPurify from "dompurify";
 import { lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
@@ -102,7 +102,7 @@ function stack(libs = {}) {
   const marked = new Marked();
   const math = lazyMath(markedKatex, { throwOnError: false });
   marked.use(math.extension);
-  const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
   const mermaidRenderer = new MermaidRenderer(preview, null);
   const plantumlRenderer = new PlantUMLRenderer(preview, null);
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
@@ -825,7 +825,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const marked = new Marked();
     const math = lazyMath(markedKatex, { throwOnError: false });
     marked.use(math.extension);
-    const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
+    const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
     const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoder);
     const sent = sentCodes(plantumlRenderer);
     const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);

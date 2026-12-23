@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -23,7 +23,7 @@ beforeEach(() => {
   document.body.append(preview);
   marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
+  renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
 });
 afterEach(() => {
   preview.remove();

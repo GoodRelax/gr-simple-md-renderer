@@ -934,10 +934,10 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  dompurify: ["classes/MarkdownRenderer.ts", "classes/MermaidFrame.ts", "main.ts"],
+  dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts", "sharedPackages.ts"],
   "highlight.js": ["classes/HljsColorizer.ts"],
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
-  marked: ["classes/MarkdownRenderer.ts", "classes/MermaidFrame.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts"],
+  marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts", "sharedPackages.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
   mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
   "plantuml-encoder": ["lazy/dev.ts", "lazy/plantuml.ts"],

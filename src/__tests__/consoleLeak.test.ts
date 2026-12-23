@@ -3,8 +3,8 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
 import plantumlEncoder from "plantuml-encoder";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -58,7 +58,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     math = lazyMath(markedKatex, KATEX_OPTIONS, library ? katex : null);
     marked.use(math.extension);
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, marked, library ? new HljsColorizer() : null, DOMPurify, undefined, math);
+    renderer = new MarkdownRenderer(preview, marked, library ? new HljsColorizer() : null, new DompurifyDocumentSanitizer(), undefined, math);
   };
   const show = (markdown: string) => renderer.renderBlocks(MarkdownBlockModel.fromBody(markdown, lexer, 1));
 

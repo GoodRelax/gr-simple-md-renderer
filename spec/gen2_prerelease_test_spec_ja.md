@@ -229,6 +229,8 @@
 
 > v2.109 の変更 (2026-12-24、highlight.js を呼ぶ所を 1 つのクラスに集める。仕様の 5.16.7): AT の目録に AT-STA-29 (新) を足した。AT-SFR-04 と AT-BGT-11 は、`CodeColorizerPort` の答えを見る。画面と動きは変わらないので、手で行うケースは変えていない。
 
+> v2.110 の変更 (2026-12-24、DOMPurify を呼ぶ所をポートの後ろに集める。仕様の 5.16.7): AT-STA-13 と `MarkdownRenderer.purifyConfig.test.ts` は、設定とインスタンスを `DompurifyDocumentSanitizer` で見る。同じファイルに、フックが文書用のインスタンスだけに付くことと、図の掃除の試験を足した。画面と動きは変わらないので、手で行うケースは変えていない。
+
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
 ---
@@ -5717,7 +5719,7 @@ AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 �
 | AT-STA-08〜10 | ブロック編集欄と見えない文字の層 (INV-70) のフォント・大きさ・折り返し・地が同じ。どちらも枠の線を持たない (INV-83)。印刷で層を隠す (INV-53) |
 | AT-STA-11 | 開いているセルは空白を保つ (`pre-wrap`)。印刷で表のつまみ・セルの枠・原文のセルの地を隠す (INV-53) |
 | AT-STA-12 と (ID なし)、AT-PAL-27 | 編集まわりの CSS に `url()` と `@font-face` が無い (CSP、外部の取得をしない)。`url()` は AT-STA-12 (編集の規則のセレクタと宣言の両方)、`@font-face` は `staticChecks.test.ts` の「style.css for in-place editing」の ID の無い試験、印刷の規則は AT-PAL-27 |
-| AT-STA-13 | `MarkdownRenderer` の `PURIFY_CONFIG` が凍結され (`Object.isFrozen`。中の配列も)、決めた値と一致する (`toEqual`)。MathML の `semantics` / `annotation` と `encoding` を足し、`style` を禁じる (OS-14)。置き場は `MarkdownRenderer.purifyConfig.test.ts` |
+| AT-STA-13 | `DompurifyDocumentSanitizer` の `PURIFY_CONFIG` が凍結され (`Object.isFrozen`。中の配列も)、決めた値と一致する (`toEqual`)。MathML の `semantics` / `annotation` と `encoding` を足し、`style` を禁じる (OS-14)。置き場は `MarkdownRenderer.purifyConfig.test.ts` |
 | AT-STA-14 | アプリの class (`.grsmd-table-tab`・`.md-block-hidden`・`.md-block-empty`) の CSS は、描画側が作った要素 (`#preview > …`) だけに当たる。不可視ブロックの帯のホバーのカーソルは pointer (リリース前の試験の N2 / N3) |
 | AT-STA-15 | `src/js` の、生成物の `uiTexts.ts` の外に、利用者に見える英文の文字列が無い (R15)。`config.ts` の数式の雛形の見出しは、文書へ挿す字なので数えない。文字列とテンプレートの字句のうち、文の終わり (2 文字以上の語と `.` `?` `!`) を持つもの、または空白を含み大文字と小文字で始まるものを数える (`console.*`・例外・import は除く)。検査そのものの試験を含む |
 | AT-STA-16 | トーストが画面の中で折り返す (`.toast` は `nowrap` でなく、`max-width: calc(100vw - 32px)`・中央揃え。`#toastContainer` も画面より広くならない。R11) |

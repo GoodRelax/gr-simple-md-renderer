@@ -7,20 +7,10 @@ import { errorNameForLog, escapeHtml, normalizeLineEndings } from "../textTransf
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
 import type { Marked, Token, TokensList } from "marked";
-import type { Config, DOMPurify } from "dompurify";
 import type { KatexLike, LazyMath } from "../lazyMath.ts";
 import type { Library } from "../libraryNames.ts";
-import type { CodeColorizerPort } from "../libraryPorts.ts";
+import type { CodeColorizerPort, DocumentSanitizerPort } from "../libraryPorts.ts";
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
-
-// Why: Without the MathML wrappers KaTeX emits (<semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>), DOMPurify unwraps <annotation> and leaves the raw TeX as stray text inside <math>, which screen readers then read aloud.
-// Why: <annotation> holds text only, and <annotation-xml> (the HTML integration point) stays forbidden.
-// Why: <style> is forbidden because a stylesheet in the document could fetch remote resources (@import, url()) and restyle the whole app, including the external image placeholders; GitHub drops it too.
-export const PURIFY_CONFIG = Object.freeze({
-  ADD_TAGS: Object.freeze(["semantics", "annotation"]),
-  ADD_ATTR: Object.freeze(["encoding"]),
-  FORBID_TAGS: Object.freeze(["style"]),
-});
 
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
@@ -65,7 +55,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _mathPendingWritten: Set<number>;
   declare _mathCountAtWrite: number;
   declare _mathCountSeen: number;
-  declare purify: DOMPurify;
+  declare sanitizer: DocumentSanitizerPort;
   declare imageGate: ExternalImageGate;
   declare _htmlCache: Map<string, string>;
   declare _wrapperById: Map<number, HTMLElement>;
@@ -82,7 +72,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
 
   /**
    * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
-   * @param purify - DOMPurify (marked has no built-in sanitizer)
+   * @param sanitizer - for this renderer only, as it gets the renderer's check of each element (marked has no built-in sanitizer)
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
@@ -90,7 +80,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     preview: HTMLElement,
     marked: MarkedApi,
     colorizer: CodeColorizerPort | null,
-    purify: DOMPurify,
+    sanitizer: DocumentSanitizerPort,
     imageGate: ExternalImageGate = new ExternalImageGate(preview),
     math: LazyMath | null = null,
   ) {
@@ -105,13 +95,10 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathPendingWritten = new Set(); // Summary: The field shall hold the ids of the blocks written in place with a formula shown pending.
     this._mathCountAtWrite = 0; // Summary: The field shall hold math.pendingCount() at the last markWrittenInPlace.
     this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last takeMissingLibraries.
-    // Why: A private DOMPurify instance keeps our hook from changing what mermaid sees, because mermaid sanitizes its labels with the same bundled DOMPurify.
-    this.purify = purify(window);
-    // Why: The configuration is set once, because a config passed per call is cloned and parsed again on every call (DOMPurify), which for the ~15,000 blocks of a 1 MB document cost more than the sanitizing itself.
-    this.purify.setConfig(PURIFY_CONFIG as Config);
+    this.sanitizer = sanitizer;
     this.imageGate = imageGate;
     /** @purity non-pure */
-    this.purify.addHook("afterSanitizeAttributes", (node: Element) => {
+    this.sanitizer.checkElements((node: Element) => {
       // Spec: INV-81 (5).
       // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped; the attribute is read because a form's "id" property may be a field of it.
       if (node.getAttribute?.("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
@@ -191,12 +178,12 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
 
   /**
    * Summary: The method shall turn a parse error into an escaped error message (the caller logs it).
-   * Summary: The method shall only make HTML and write nothing to the page (F-A1), while the DOMPurify hook changes only the nodes of the fragment being sanitized.
+   * Summary: The method shall only make HTML and write nothing to the page (F-A1), while the check of the elements changes only the nodes of the fragment being sanitized.
    * @purity semi-pure-immutable
    */
   documentHtml(markdownText: string): { html: string; error: Error | null } {
     try {
-      return { html: this.purify.sanitize(this.marked.parse(markdownText) as string), error: null };
+      return { html: this.sanitizer.sanitize(this.marked.parse(markdownText) as string), error: null };
     } catch (error) {
       return { html: this._errorHtml(error as Error), error: error as Error };
     }
@@ -214,7 +201,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       const tokens = lexer.lex(raw);
       const walk = this.marked.defaults?.walkTokens;
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
-      return { html: this.purify.sanitize(this.marked.parser(tokens)), error: null };
+      return { html: this.sanitizer.sanitize(this.marked.parser(tokens)), error: null };
     } catch (error) {
       return { html: this._errorHtml(error as Error), error: error as Error };
     }
@@ -235,7 +222,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       const tokens = lexer.inlineTokens(cellRaw.replace(/\\\|/g, "|"));
       const walk = this.marked.defaults?.walkTokens;
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
-      return this.purify.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
+      return this.sanitizer.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
     } catch (error) {
       console.error(`Markdown parse of a table cell in block ${blockId} failed:`, errorNameForLog(error));
       return escapeHtml(cellRaw);

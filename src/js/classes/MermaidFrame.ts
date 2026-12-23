@@ -5,12 +5,10 @@ import { canAttributeFetch } from "./ExternalImageGate.ts";
 import { SVG_NAMESPACE } from "../utils.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
 import type { Library } from "../libraryNames.ts";
-import type { DOMPurify } from "dompurify";
-import type { Marked } from "marked";
+import type { DiagramSanitizerPort } from "../libraryPorts.ts";
+import type { SharedPackages } from "../sharedPackages.ts";
 import type { Mermaid as MermaidApi } from "mermaid";
 
-/** Summary: The type shall be the packages of the core that mermaid uses (vite.config.js, SHARED_PACKAGES). */
-type SharedPackages = { dompurify: DOMPurify; marked: Pick<Marked, "lexer"> };
 type FrameWindow = Window & typeof globalThis;
 type Size = [width: number, height: number];
 /** Summary: The type shall map the URL of an image that the page has read to its size, or to null when it could not be read. */
@@ -45,14 +43,6 @@ const FRAME_POLICY = "img-src 'none'; connect-src 'none'; ";
 const REPLACED_DIRECTIVES = /(?:img|connect)-src[^;]*;?\s*/g;
 // Why: The type of a rule is the same number in every window, and its class is not.
 const KEYFRAMES_RULE = 7;
-// Why: These are mermaid's own settings for the SVG it returns, but for the target, and labels never hold an <img> (CON-12).
-const SVG_CONFIG = {
-  ADD_TAGS: ["foreignobject"],
-  ADD_ATTR: ["dominant-baseline", "target"], // Why: Without its target, a link of a label opens in the place of GRSMD.
-  HTML_INTEGRATION_POINTS: { foreignobject: true },
-  FORBID_TAGS: ["img"],
-  RETURN_DOM_FRAGMENT: true as const,
-};
 
 /**
  * Spec: 5.28 (3).
@@ -150,7 +140,7 @@ export default class MermaidFrame implements DiagramDrawer {
   declare gate: ExternalImageGate;
   declare _code: string;
   declare _shared: SharedPackages;
-  declare _purify: DOMPurify;
+  declare _sanitizer: DiagramSanitizerPort;
   declare _element: HTMLIFrameElement | null;
   declare _mermaid: MermaidApi | null;
   declare _queue: Promise<unknown>;
@@ -162,14 +152,15 @@ export default class MermaidFrame implements DiagramDrawer {
   /**
    * @param code - mermaid's script, kept for a new frame after a drawing that never ended
    * @param shared - what mermaid uses of the core's packages, so the file keeps one copy of each
+   * @param sanitizer - cleans what mermaid drew, before the page gets it
    * @throws {Error} the frame could not be made or mermaid did not run
    * @purity non-pure
    */
-  constructor(code: string, shared: SharedPackages, gate: ExternalImageGate) {
+  constructor(code: string, shared: SharedPackages, sanitizer: DiagramSanitizerPort, gate: ExternalImageGate) {
     this.gate = gate;
     this._code = code;
     this._shared = shared;
-    this._purify = shared.dompurify(window);
+    this._sanitizer = sanitizer;
     this._element = null;
     this._queue = Promise.resolve();
     this._nextId = Date.now(); // Why: Diagrams of one page need ids of their own that no heading has.
@@ -423,7 +414,7 @@ export default class MermaidFrame implements DiagramDrawer {
       }
       const { unread } = collected;
       if (unread.size > 0) return { content: null, again: () => this._drawAgain(source, box, width, theme, sizes, unread) };
-      const content = this._purify.sanitize(markup, SVG_CONFIG) as DocumentFragment;
+      const content = this._sanitizer.sanitize(markup);
       this._clean(content, id, collected);
       const held = this._putImages(content, collected.images);
       this._putTooltips(content);
