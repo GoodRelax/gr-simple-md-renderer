@@ -1,4 +1,4 @@
-import { endOfRun, indexRange, startOfRun } from "../ranges.ts";
+import { endOfRun, firstIndexIn, forEachIndex, indexRange, occurrences, startOfRun, walkWhile } from "../ranges.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 
 // Spec: INV-67 (1).
@@ -283,13 +283,13 @@ export default class InlineRuns {
    */
   static runIndexAt(runs: InlineRun[], at: number, brWidth = 0): number {
     let pos = 0;
-    // Why: The index loop is kept, because the iterator form is 104 % slower (measured 2026-12-22).
-    for (let i = 0; i < runs.length; i++) {
-      if (pos === at) return i;
-      pos += runs[i].type === "br" ? brWidth : runs[i].text.length;
-      if (pos > at) return -1;
-    }
-    return pos === at ? runs.length : -1;
+    /** @purity non-pure */
+    const index = endOfRun(runs, 0, (run) => {
+      if (pos >= at) return false;
+      pos += run.type === "br" ? brWidth : run.text.length;
+      return true;
+    });
+    return pos === at ? index : -1;
   }
 
   /**
@@ -336,22 +336,20 @@ export default class InlineRuns {
     const partner = InlineRuns._tagPartners(runs);
     let i = from;
     let j = to;
-    // Why: The index loops are kept, because the iterator form is 31 to 160 % slower (measured 2026-12-22, together with _tagPartners).
     for (let changed = true; changed; ) {
-      changed = false;
-      while (i > 0 && runs[i].marks.link && runs[i - 1].marks.link === runs[i].marks.link) i--;
-      while (j < runs.length && runs[j - 1].marks.link && runs[j].marks.link === runs[j - 1].marks.link) j++;
-      for (let k = i; k < j; k++) {
-        const p = partner[k];
-        if (p < 0) continue;
-        if (p < i) {
-          i = p;
-          changed = true;
-        } else if (p >= j) {
-          j = p + 1;
-          changed = true;
-        }
-      }
+      const firstLink = runs[i].marks.link;
+      const lastLink = runs[j - 1].marks.link;
+      if (firstLink) i = startOfRun(runs, i, (run) => run.marks.link === firstLink);
+      if (lastLink) j = endOfRun(runs, j, (run) => run.marks.link === lastLink);
+      const [start, end] = [i, j];
+      /** @purity non-pure */
+      forEachIndex(start, end, (index) => {
+        const p = partner[index];
+        if (p < 0) return;
+        i = Math.min(i, p);
+        j = Math.max(j, p + 1);
+      });
+      changed = i < start || j > end;
     }
     return { from: i, to: j };
   }
@@ -584,7 +582,7 @@ export default class InlineRuns {
       }
       for (const literal of literals) {
         if (!literal) continue;
-        for (let p = text.indexOf(literal); p >= 0; p = text.indexOf(literal, p + literal.length)) {
+        for (const p of occurrences(text, literal)) {
           const a = endOfRun(starts, 0, (start) => start < p);
           const b = endOfRun(starts, a, (start) => start < p + literal.length);
           InlineRuns._breakAutolinks(out, group.from + a, group.from + b);
@@ -755,21 +753,19 @@ export default class InlineRuns {
   static _tagPartners(runs: InlineRun[]): number[] {
     const partner = new Array(runs.length).fill(-1);
     const open: number[] = [];
-    // Why: The index loops are kept, because the iterator form is 31 to 160 % slower (measured 2026-12-22, as a part of expandRange).
-    for (let k = 0; k < runs.length; k++) {
-      const tag = runs[k].tag;
-      if (!tag) continue;
+    /** @purity non-pure */
+    runs.forEach(({ tag }, k) => {
+      if (!tag) return;
       if (!tag.closing) {
         open.push(k);
-        continue;
+        return;
       }
-      let d = open.length - 1;
-      while (d >= 0 && (runs[open[d]].tag as { name: string }).name !== tag.name) d--;
-      if (d < 0) continue;
+      const d = open.findLastIndex((index) => (runs[index].tag as { name: string }).name === tag.name);
+      if (d < 0) return;
       partner[k] = open[d];
       partner[open[d]] = k;
       open.length = d;
-    }
+    });
     return partner;
   }
 
@@ -898,8 +894,7 @@ export default class InlineRuns {
    * @param runs - copies owned by the caller, changed in place
    */
   static _normalize(runs: InlineRun[], context: InlineContext) {
-    let triesLeft = runs.length * 3 + 1;
-    while (triesLeft > 0 && InlineRuns._dropOneEnd(runs, InlineRuns.layout(runs, context), context)) triesLeft--;
+    firstIndexIn(0, runs.length * 3 + 1, () => !InlineRuns._dropOneEnd(runs, InlineRuns.layout(runs, context), context));
   }
 
   /**
@@ -945,21 +940,20 @@ export default class InlineRuns {
 
   /** @purity pure */
   static _writeLevel(runs: InlineRun[], from: number, to: number, level: number, options: InlineContext, out: InlineLayout) {
-    // Why: The index loops are kept, because the iterator form is 21 % slower on a short text (measured 2026-12-22).
     if (level === LEVELS.length) {
-      for (let i = from; i < to; i++) {
+      /** @purity non-pure */
+      forEachIndex(from, to, (i) => {
         out.unitFrom[i] = out.text.length;
         out.text += InlineRuns._sourceOf(runs, i, options);
         out.unitTo[i] = out.text.length;
-      }
+      });
       return;
     }
     const key = LEVELS[level];
-    let i = from;
-    while (i < to) {
-      let j = i + 1;
-      while (j < to && InlineRuns._sameMark(key, runs[j].marks[key], runs[i].marks[key])) j++;
+    /** @purity non-pure */
+    walkWhile(from, to, (i) => {
       const value = runs[i].marks[key];
+      const j = firstIndexIn(i + 1, to, (index) => !InlineRuns._sameMark(key, runs[index].marks[key], value));
       if (!value) {
         InlineRuns._writeLevel(runs, i, j, level + 1, options, out);
       } else if (key === "color") {
@@ -977,8 +971,8 @@ export default class InlineRuns {
         out.text += d;
         out.delimiters.push({ kind: key, from: i, to: j, open, close, length: d.length });
       }
-      i = j;
-    }
+      return j;
+    });
   }
 
   /**

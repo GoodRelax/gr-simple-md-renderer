@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.ts";
+import { firstInOrder } from "../ranges.ts";
 import { nextFrame } from "../utils.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -136,14 +137,8 @@ export default class BlockGapInsert {
     if (x < left || x > right || y < area.top || y > area.bottom) return null;
     const wrappers = this._solidElements();
     if (wrappers.length === 0) return null;
-    let lo = 0;
-    let hi = wrappers.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (wrappers[mid].getBoundingClientRect().top > y) hi = mid;
-      else lo = mid + 1;
-    }
-    for (const k of [lo, lo - 1]) {
+    const below = firstInOrder(0, wrappers.length, (index) => wrappers[index].getBoundingClientRect().top > y);
+    for (const k of [below, below - 1]) {
       if (k < 0 || k > wrappers.length) continue;
       const zone = this._zone(wrappers, k, area);
       if (zone && y >= zone.top && y <= zone.bottom) {

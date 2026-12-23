@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { ZWJ, isLowSurrogate } from "./hiddenChars.ts";
+import { endOfRun, firstIndexIn, forEachIndex, placesOf } from "./ranges.ts";
 import { escapeHtml } from "./textTransforms.ts";
 
 // Spec: INV-86 (e).
@@ -35,6 +36,7 @@ const CHUNK_CUT_LOOKAHEAD_CHARS = 64;
 // Why: two of these in a row are a flag, paired from the first of their run, so a cut reads the whole run
 const REGIONAL_INDICATOR_FIRST = 0x1f1e6;
 const REGIONAL_INDICATOR_LAST = 0x1f1ff;
+const REGIONAL_INDICATOR_UNITS = 2;
 
 // Section: pure
 
@@ -64,7 +66,7 @@ export function charSpacingPx(widthPx: number, stepPx: number, marginPx: number)
 export function linesOver(text: string, length: number): string[] {
   const lines = [];
   let start = 0;
-  for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n", start)) {
+  for (const end of placesOf(text, "\n")) {
     if (end - start > length) lines.push(text.slice(start, end));
     start = end + 1;
   }
@@ -111,12 +113,14 @@ export function tokensByLine(tokens: number[][], starts: number[], ends: number[
   const lines: number[][][] = starts.map(() => []);
   let lineIndex = 0;
   for (const [group, start, end] of tokens) {
-    while (lineIndex < ends.length - 1 && ends[lineIndex] <= start) lineIndex++;
-    for (let at = lineIndex; at < starts.length && starts[at] < end; at++) {
+    lineIndex = firstIndexIn(lineIndex, ends.length - 1, (at) => ends[at] > start);
+    const linesEnd = endOfRun(starts, lineIndex, (lineStart) => lineStart < end);
+    /** @purity non-pure */
+    forEachIndex(lineIndex, linesEnd, (at) => {
       const from = Math.max(start, starts[at]);
       const to = Math.min(end, ends[at]);
       if (from < to) lines[at].push([group, from - starts[at], to - starts[at]]);
-    }
+    });
   }
   return lines;
 }
@@ -148,14 +152,16 @@ export function tokensJson(tokens: number[][]): string {
  * @param floor - the chunk's start, a grapheme boundary
  */
 function graphemeReadStart(text: string, from: number, floor: number): number {
-  let at = from;
-  if (at > floor && isLowSurrogate(text.charCodeAt(at))) at--;
-  while (at - 2 >= floor) {
-    const before = text.codePointAt(at - 2) as number;
-    if (before < REGIONAL_INDICATOR_FIRST || before > REGIONAL_INDICATOR_LAST) break;
-    at -= 2;
-  }
-  return at;
+  const at = from > floor && isLowSurrogate(text.charCodeAt(from)) ? from - 1 : from;
+  /** @purity semi-pure-immutable */
+  const unitsBefore = (count: number) => at - count * REGIONAL_INDICATOR_UNITS;
+  const mostBefore = Math.floor((at - floor) / REGIONAL_INDICATOR_UNITS);
+  /** @purity semi-pure-immutable */
+  const indicators = firstIndexIn(0, mostBefore, (count) => {
+    const before = text.codePointAt(unitsBefore(count + 1)) as number;
+    return before < REGIONAL_INDICATOR_FIRST || before > REGIONAL_INDICATOR_LAST;
+  });
+  return unitsBefore(indicators);
 }
 
 /**
@@ -241,13 +247,10 @@ function chunksHtml(text: string, tokens: number[][], graphemes: Intl.Segmenter)
   let next = 0;
   for (let start = 0; start < text.length; ) {
     const end = chunkEnd(text, start, start + CONFIG.codeEdit.lineChunkChars, graphemes);
-    const ownTokens = [];
-    while (next < tokens.length && tokens[next][1] < end) {
-      const [group, from, to] = tokens[next];
-      ownTokens.push([group, Math.max(from, start) - start, Math.min(to, end) - start]);
-      if (to > end) break;
-      next++;
-    }
+    const tokensEnd = endOfRun(tokens, next, ([, from]) => from < end);
+    const ownTokens = tokens.slice(next, tokensEnd).map(([group, from, to]) => [group, Math.max(from, start) - start, Math.min(to, end) - start]);
+    // Why: The tokens do not overlap, so only the last one can go on in the next chunk.
+    next = endOfRun(tokens, next, ([, , to]) => to <= end);
     html += `<span class="${CHUNK_CLASS}" ${TOKENS_ATTRIBUTE}="${tokensJson(ownTokens)}">${escapeHtml(text.slice(start, end))}</span>`;
     start = end;
   }

@@ -2,8 +2,10 @@
 // Summary: The module shall match the rendered text of a block to its source character by character, whitespace left out, passing over what the markup adds and leaving unmatched (-1) a rendered character with no match nearby (an entity, math drawn by KaTeX).
 // Why: It is a heuristic: a link destination or a tag it does not see as one can take a few characters, so
 // the caret lands a few characters off, never outside the block.
-// Why: The module imports nothing and reads no global state, so reading the rendered text and measuring it
+// Why: The module imports only pure helpers and reads no global state, so reading the rendered text and measuring it
 // on screen stay in BlockCaretMap.
+
+import { charCodesOf, countBefore, firstIndexIn, forEachIndex, walkWhile } from "./ranges.ts";
 
 // Summary: The constant shall hold how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
@@ -13,6 +15,21 @@ const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/;
 // Summary: The pattern shall match a link's destination (from its "(" to its ")", with one pair of parentheses inside it and a quoted title) and an HTML tag, but not an autolink, whose text is shown.
 // Why: A nested quantifier could backtrack without bound, so the pattern has none (AT-STA-18).
 const HIDDEN_PARTS = /\]\([^()\s]*(?:\([^()]*\)[^()\s]*)?(?:\s+(?:"[^"]*"|'[^']*'))?\)|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g;
+
+/**
+ * Summary: The function shall return the first index of [from, limit) in source that holds the character code, past the prefix of each line and outside the hidden parts, or -1 when there is none.
+ * @purity pure
+ * @param hidden - null: a code block, whose lines have no prefix and which hides nothing
+ */
+function matchIn(source: string, code: number, from: number, limit: number, hidden: Uint8Array | null): number {
+  /** @purity pure */
+  const found = walkWhile(from, limit, (at) => {
+    const sourceCode = source.charCodeAt(at);
+    if (sourceCode === 10 && hidden) return skipPrefix(source, at + 1);
+    return sourceCode === code && !hidden?.[at] ? at : at + 1;
+  });
+  return found < limit ? found : -1;
+}
 
 /**
  * Summary: The function shall return, for each non-whitespace character of rendered, the index of the source character it matches or -1, stopping after maxCount characters or at the first match at or past stopAt (included).
@@ -31,25 +48,12 @@ export function align(
 ): number[] {
   const code = type === "code";
   const hidden = code ? null : hiddenMask(source);
-  const out = [];
+  const out: number[] = [];
   let from = code ? afterFence(source) : skipPrefix(source, 0);
-  for (let i = 0; i < rendered.length && out.length < maxCount; i++) {
-    const ch = rendered.charCodeAt(i);
-    if (isSpace(ch)) continue;
-    const limit = Math.min(source.length, from + SEARCH_WINDOW);
-    let found = -1;
-    for (let k = from; k < limit; k++) {
-      const at = source.charCodeAt(k);
-      if (at === 10 && !code) {
-        k = skipPrefix(source, k + 1) - 1;
-        continue;
-      }
-      const isRenderedChar = at === ch && !(hidden && hidden[k]);
-      if (isRenderedChar) {
-        found = k;
-        break;
-      }
-    }
+  for (const character of charCodesOf(rendered)) {
+    if (out.length >= maxCount) break;
+    if (isSpace(character)) continue;
+    const found = matchIn(source, character, from, Math.min(source.length, from + SEARCH_WINDOW), hidden);
     out.push(found);
     if (found >= 0) {
       from = found + 1;
@@ -81,9 +85,11 @@ export function sourceOffsetFor(
   // Why: The characters up to the caret and a few after it are enough to find the next match, so the walk stops there.
   const matches = align(source, rendered, type, count + SEARCH_WINDOW);
   if (afterSpace || count === 0) {
-    for (let i = count; i < matches.length; i++) if (matches[i] >= 0) return matches[i];
+    const next = matches.slice(count).find((match) => match >= 0);
+    if (next !== undefined) return next;
   }
-  for (let i = Math.min(count, matches.length) - 1; i >= 0; i--) if (matches[i] >= 0) return matches[i] + 1;
+  const last = matches.slice(0, count).findLast((match) => match >= 0);
+  if (last !== undefined) return last + 1;
   return type === "code" ? afterFence(source) : skipPrefix(source, 0);
 }
 
@@ -106,15 +112,9 @@ export function renderedPlaceFor(
     }
   }
   const matches = align(source, rendered, type, Infinity, offset);
-  let count = 0;
-  let last = -1;
-  for (let i = 0; i < matches.length; i++) {
-    if (matches[i] < 0) continue;
-    if (matches[i] >= offset) break;
-    count = i + 1;
-    last = matches[i];
-  }
-  return { count, afterSpace: last < 0 || last + 1 !== offset };
+  const before = matches.slice(0, firstIndexIn(0, matches.length, (index) => matches[index] >= offset));
+  const lastIndex = before.findLastIndex((match) => match >= 0);
+  return { count: lastIndex + 1, afterSpace: lastIndex < 0 || before[lastIndex] + 1 !== offset };
 }
 
 /**
@@ -133,7 +133,10 @@ export function isSpace(code: number): boolean {
  */
 export function countText(text: string, end: number): number {
   let count = 0;
-  for (let i = 0; i < end; i++) if (!isSpace(text.charCodeAt(i))) count++;
+  /** @purity non-pure */
+  forEachIndex(0, end, (index) => {
+    if (!isSpace(text.charCodeAt(index))) count++;
+  });
   return count;
 }
 
@@ -142,9 +145,7 @@ export function countText(text: string, end: number): number {
  * @returns the lines of text before end (1 when there is no line break)
  */
 export function countLines(text: string, end: number): number {
-  let lines = 1;
-  for (let i = text.indexOf("\n"); i >= 0 && i < end; i = text.indexOf("\n", i + 1)) lines++;
-  return lines;
+  return countBefore(text, "\n", end) + 1;
 }
 
 /**

@@ -1,40 +1,13 @@
+import { sameTextEnd, sameTextStart } from "../ranges.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
-
-// Why: Blocks compared as strings run as native code, so only the last part, up to this many chars, is compared char by char (N1).
-const BLOCK_CHARS = 256;
-
-/**
- * Why: Blocks are compared whole, doubling while they match and halving once one does not, so the work is linear in the common part with a small factor (no char loop over it).
- * @purity pure
- */
-function commonLength(a: string, b: string, limit: number, atEnd: boolean): number {
-  const blockOf = (s: string, from: number, size: number) => (atEnd ? s.slice(s.length - from - size, s.length - from) : s.slice(from, from + size));
-  const charOf = (s: string, i: number) => (atEnd ? s.charCodeAt(s.length - 1 - i) : s.charCodeAt(i));
-  let n = 0;
-  let hi = limit; // Summary: The search shall stop at the longest length that the common part can have.
-  let size = BLOCK_CHARS;
-  while (hi - n > BLOCK_CHARS) {
-    const m = Math.min(size, hi - n);
-    if (blockOf(a, n, m) === blockOf(b, n, m)) {
-      n += m;
-      size = m * 2;
-    } else {
-      hi = n + m - 1;
-      size = Math.ceil(m / 2);
-    }
-  }
-  while (n < hi && charOf(a, n) === charOf(b, n)) n++;
-  return n;
-}
 
 /**
  * Why: A step stores only the part that changed, so the common prefix and suffix are left out.
  * @purity pure
  */
 export function textChange(before: string, after: string): { at: number; removed: string; inserted: string } {
-  const limit = Math.min(before.length, after.length);
-  const prefix = commonLength(before, after, limit, false);
-  const suffix = commonLength(before, after, limit - prefix, true);
+  const prefix = sameTextStart(before, after);
+  const suffix = sameTextEnd(before, after, Math.min(before.length, after.length) - prefix);
   return {
     at: prefix,
     removed: before.slice(prefix, before.length - suffix),

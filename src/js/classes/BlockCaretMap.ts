@@ -1,4 +1,5 @@
 import { countLines, countText, isSpace, renderedPlaceFor } from "../caretMatching.ts";
+import { endOfRun, firstIndexIn, lastIndexIn } from "../ranges.ts";
 
 // Spec: INV-84.
 // Why: Matching the rendered text to the source is caretMatching.ts (pure); this class only reads and measures the DOM.
@@ -86,10 +87,8 @@ export default class BlockCaretMap {
     if (!found) return null;
     const afterSpace = last < 0 || isSpace(last);
     // Summary: The method shall measure a character in the caret's own text node when it can.
-    const data = (caret.node as Text).data;
-    let at = -1;
-    if (!afterSpace && caret.offset > 0) at = caret.offset - 1;
-    else for (let i = caret.offset; i < data.length && at < 0; i++) if (!isSpace(data.charCodeAt(i))) at = i;
+    const isBefore = !afterSpace && caret.offset > 0;
+    const at = isBefore ? caret.offset - 1 : BlockCaretMap._nextCharIn((caret.node as Text).data, caret.offset);
     const lineOffset = at >= 0 ? BlockCaretMap._charTop(element, caret.node as Text, at) : BlockCaretMap.lineOffsetOf(element, count, afterSpace);
     if (lineOffset === null) return null;
     return { count, afterSpace, lineOffset, index, text: nodes.map((node) => node.data).join("") };
@@ -113,16 +112,12 @@ export default class BlockCaretMap {
         last = node;
         continue;
       }
-      for (let i = 0; i < data.length; i++) {
-        if (isSpace(data.charCodeAt(i))) continue;
-        if (seen === wanted) return BlockCaretMap._charTop(element, node, i);
-        seen++;
-      }
+      let before = wanted - seen;
+      const at = firstIndexIn(0, data.length, (index) => !isSpace(data.charCodeAt(index)) && before-- === 0);
+      return BlockCaretMap._charTop(element, node, at);
     }
     if (!last) return null;
-    let i = last.data.length - 1;
-    while (i > 0 && isSpace(last.data.charCodeAt(i))) i--;
-    return BlockCaretMap._charTop(element, last, i);
+    return BlockCaretMap._charTop(element, last, BlockCaretMap._lastCharIn(last.data, 0, last.data.length));
   }
 
   /**
@@ -200,8 +195,7 @@ export default class BlockCaretMap {
     }
     if (offset > maxChars) return null;
     if (at < 0) return BlockCaretMap._measureCopy(style, [value.slice(0, offset)], ZERO_WIDTH, "").markTop;
-    let end = at + 1;
-    while (end < value.length && !isSpace(value.charCodeAt(end))) end++;
+    const end = endOfRun(value, at + 1, (character) => !isSpace(character.charCodeAt(0)));
     return BlockCaretMap._measureCopy(style, [value.slice(0, at)], value[at], value.slice(at + 1, end)).markTop;
   }
 
@@ -211,9 +205,26 @@ export default class BlockCaretMap {
    */
   static _lineCharIn(value: string, offset: number): number {
     if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
-    for (let i = offset; i < value.length; i++) if (!isSpace(value.charCodeAt(i))) return i;
-    for (let i = offset - 1; i >= 0; i--) if (!isSpace(value.charCodeAt(i))) return i;
-    return -1;
+    const next = BlockCaretMap._nextCharIn(value, offset);
+    return next >= 0 ? next : BlockCaretMap._lastCharIn(value, 0, offset);
+  }
+
+  /**
+   * @purity pure
+   * @returns the index of the first character from start on that is not whitespace, or -1
+   */
+  static _nextCharIn(text: string, start: number, end: number = text.length): number {
+    const at = firstIndexIn(start, end, (index) => !isSpace(text.charCodeAt(index)));
+    return at < end ? at : -1;
+  }
+
+  /**
+   * @purity pure
+   * @returns the index of the last character of [start, end) that is not whitespace, or -1
+   */
+  static _lastCharIn(text: string, start: number, end: number): number {
+    const at = lastIndexIn(start, end, (index) => !isSpace(text.charCodeAt(index)));
+    return at >= start ? at : -1;
   }
 
   /**
@@ -222,9 +233,10 @@ export default class BlockCaretMap {
    */
   static _ownLineCharIn(value: string, offset: number): number {
     if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
-    for (let i = offset; i < value.length && value[i] !== "\n"; i++) if (!isSpace(value.charCodeAt(i))) return i;
-    for (let i = offset - 1; i >= 0 && value[i] !== "\n"; i--) if (!isSpace(value.charCodeAt(i))) return i;
-    return -1;
+    const lineStart = offset > 0 ? value.lastIndexOf("\n", offset - 1) + 1 : 0;
+    const lineFeed = value.indexOf("\n", offset);
+    const next = BlockCaretMap._nextCharIn(value, offset, lineFeed < 0 ? value.length : lineFeed);
+    return next >= 0 ? next : BlockCaretMap._lastCharIn(value, lineStart, offset);
   }
 
   /**

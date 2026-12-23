@@ -161,6 +161,8 @@ export function isApplePlatform(nav: { userAgentData?: { platform?: string }; pl
   return /Mac|iPhone|iPad/.test(nav?.platform ?? "");
 }
 
+export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
 /**
  * Summary: The function shall tell whether a key press belongs to the IME: a word is being composed, or the browser gives the key code of the IME (229).
  * @purity semi-pure-immutable

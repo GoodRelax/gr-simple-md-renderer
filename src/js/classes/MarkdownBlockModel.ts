@@ -1,5 +1,6 @@
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
+import { sizeBefore, walkWhile } from "../ranges.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, DocumentTokens, LinkDefinitions } from "../documentTokens.ts";
 
@@ -129,13 +130,14 @@ function alignPart(body: string, start: number, part: DocumentTokens, lexer: Blo
     tokens.push(raw === token.raw ? token : { ...token, raw });
     pos += raw.length;
   }
-  while (pos < body.length) {
-    const filler = gapToken(body, pos, lexer);
-    if (!filler) break;
+  /** @purity non-pure */
+  const end = walkWhile(pos, body.length, (at) => {
+    const filler = gapToken(body, at, lexer);
+    if (!filler) return at;
     tokens.push(filler);
-    pos += filler.raw.length;
-  }
-  return { tokens, pos };
+    return at + filler.raw.length;
+  });
+  return { tokens, pos: end };
 }
 
 /**
@@ -554,10 +556,7 @@ export default class MarkdownBlockModel {
    * @returns the body offset where block index starts, so the block and its separator are [_offsetOf(index), _endOf(index))
    */
   _offsetOf(index: number): number {
-    let pos = this._leading.length;
-    // Why: The index loop is kept, because the iterator form is 77 % slower (measured 2026-12-22).
-    for (let k = 0; k < index; k++) pos += this._blocks[k].raw.length + this._blocks[k].separatorAfter.length;
-    return pos;
+    return this._leading.length + sizeBefore(this._blocks, index, ({ raw, separatorAfter }) => raw.length + separatorAfter.length);
   }
 
   /**

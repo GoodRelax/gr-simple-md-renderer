@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import FileChangeCheck, { sameBytes, sameStamp } from "../js/classes/FileChangeCheck.ts";
+import FileChangeCheck, { sameStamp } from "../js/classes/FileChangeCheck.ts";
+import { areSameBytes } from "../js/ranges.ts";
 import { domError } from "./helpers/fakeFs.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -121,10 +122,10 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(confirmer.confirmOverwrite).toHaveBeenCalledWith({ reason: "unreadable", baselineTime: 1000, diskTime: null });
   });
 
-  it("AT-FCC-11 should compare in sameBytes and sameStamp", () => {
-    expect(sameBytes(utf8("ab"), utf8("ab"))).toBe(true);
-    expect(sameBytes(utf8("ab"), utf8("ac"))).toBe(false);
-    expect(sameBytes(utf8("ab"), utf8("abc"))).toBe(false);
+  it("AT-FCC-11 should compare in areSameBytes and sameStamp", () => {
+    expect(areSameBytes(utf8("ab"), utf8("ab"))).toBe(true);
+    expect(areSameBytes(utf8("ab"), utf8("ac"))).toBe(false);
+    expect(areSameBytes(utf8("ab"), utf8("abc"))).toBe(false);
     expect(sameStamp(null, null)).toBe(true);
     expect(sameStamp(null, { size: 1, lastModified: 1 })).toBe(false);
     expect(sameStamp({ size: 1, lastModified: 1 }, { size: 1, lastModified: 1 })).toBe(true);

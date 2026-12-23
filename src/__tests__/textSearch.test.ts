@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, replaceAll } from "../js/textSearch.ts";
+import { occurrences } from "../js/ranges.ts";
+import { searchPattern, findMatches, countOccurrences, replaceOne, replaceAll } from "../js/textSearch.ts";
 
 // INV-80 (2)(5): the search and replace of Search, as pure functions.
 

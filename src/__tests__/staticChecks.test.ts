@@ -6,6 +6,7 @@ import { parseAst } from "vite";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/testIds.mjs";
 import { CONFIG } from "../js/config.ts";
+import { handCountedLoops } from "./helpers/indexLoops.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { AstNode } from "./helpers/runtimeAst.ts";
@@ -856,5 +857,49 @@ describe("AT-STA-25 the public side never writes undefined for \"nothing\" (5.16
 
   it("AT-STA-25b should name no undefined in an exported function, class or type of src/js, so that a result, a field and a needed argument say null and what can be left out has a \"?\" or a default", () => {
     expect(FILES.flatMap((f) => publicUndefinedLines(read(f)).map((line) => `${rel(f)}:${line}`))).toEqual([]);
+  });
+});
+
+describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"Boundaries and Indexes\")", () => {
+  const loopsOf = (source: string) => handCountedLoops(source).map(({ line, names }) => `${line} ${names.join(" ")}`);
+
+  it("AT-STA-26a the check finds each form of a loop that counts, steps, halves or searches on by hand", () => {
+    const counted = [
+      "for (let i = 0; i < a.length; i++) use(a[i]);",
+      "for (let i = a.length - 1; i >= 0; i--) use(a[i]);",
+      "for (let i = 0; i < n; i += 2) use(i);",
+      "while (end < a.length && a[end] === b) end++;",
+      "while (start > 0 && holds(a[start - 1])) { use(start); start -= 1; }",
+      "do { at = at + 1; } while (at < text.length);",
+      "while (low < high) { const middle = (low + high) >> 1; if (holds(middle)) high = middle; else low = middle + 1; }",
+      "for (let at = text.indexOf(x); at >= 0; at = text.indexOf(x, at + 1)) use(at);",
+      "for (;;) { if (text[at] === x) break; at++; }",
+      "while (true) { if (text.charCodeAt(at) === 10) break; at += 1; }",
+      "function f(text: string) { let at = 0; while (at < (text as string).length) { if (use(at)) at++; else at += 2; } }",
+    ];
+    for (const source of counted) expect(loopsOf(source), source).toHaveLength(1);
+    expect(loopsOf("for (let i = 0; i < n; i++) {\n  for (let j = 0; j < m; j++) use(i, j);\n}")).toEqual(["1 i", "2 j"]);
+  });
+
+  it("AT-STA-26b the check passes iterators, array methods, walks over nodes, queues, and a count kept beside a walk", () => {
+    const passed = [
+      "for (const [i, item] of a.entries()) use(i, item);",
+      "for (const i of indexRange(0, n)) use(a[i]);",
+      "a.forEach((item, i) => { total += item; });",
+      "for (let node = first; node; node = node.nextSibling) count++;",
+      "for (let m = re.exec(text); m; m = re.exec(text)) use(m.index + 1);",
+      "while (queue.length > 0) use(queue.shift());",
+      "while (taken.has(name)) name = `${base}-${++count}`;",
+      "while (url.endsWith(x)) url = url.slice(0, -1);",
+      "walkWhile(0, text.length, (at) => { line++; return at + 1; });",
+      "while (word.isPrefix) word = wordAt(code, word.end);",
+    ];
+    for (const source of passed) expect(loopsOf(source), source).toEqual([]);
+  });
+
+  it("AT-STA-26c no file of src/js but ranges.ts has such a loop", () => {
+    const found = FILES.flatMap((f) => handCountedLoops(read(f)).map(({ line, names }) => ({ file: rel(f), line, names })));
+    expect(found.filter(({ file }) => file === "ranges.ts").length).toBeGreaterThan(0);
+    expect(found.filter(({ file }) => file !== "ranges.ts")).toEqual([]);
   });
 });

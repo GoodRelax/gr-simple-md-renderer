@@ -4,6 +4,7 @@
 // Why: A typing pause in a large file changes only a few entries, and their lines, so a refresh keeps the unchanged entries (N2).
 
 import { placeSidePanels } from "../sidePanels.ts";
+import { endOfRun, startOfRun } from "../ranges.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
 import { textWithTex } from "../documentAnchors.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
@@ -218,16 +219,15 @@ export default class DocumentIndex {
     let kept: HTMLButtonElement[];
     if (old) {
       /** @purity semi-pure-immutable */
-      const sameAt = (i: number, j: number) => old[i].level === entries[j].level && old[i].label === entries[j].label;
-      const shorter = Math.min(old.length, entries.length);
-      let head = 0;
-      while (head < shorter && sameAt(head, head)) head++;
-      let tail = 0;
-      while (tail < shorter - head && sameAt(old.length - 1 - tail, entries.length - 1 - tail)) tail++;
-      for (let i = head; i < old.length - tail; i++) buttons[i].remove();
-      const made = entries.slice(head, entries.length - tail).map((entry) => this._codeEntry(entry));
-      this.panel.insertBefore(this._fragment(made), tail > 0 ? buttons[old.length - tail] : null);
-      kept = [...buttons.slice(0, head), ...made, ...buttons.slice(old.length - tail)];
+      const isSame = (a: { level: number; label: string } | undefined, b: { level: number; label: string }) => a?.level === b.level && a.label === b.label;
+      const longer = old.length - entries.length;
+      const head = endOfRun(entries, 0, (entry, index) => isSame(old[index], entry));
+      const tail = startOfRun(entries, entries.length, (entry, index) => index >= head && index + longer >= head && isSame(old[index + longer], entry));
+      const oldTail = tail + longer;
+      for (const button of buttons.slice(head, oldTail)) button.remove();
+      const made = entries.slice(head, tail).map((entry) => this._codeEntry(entry));
+      this.panel.insertBefore(this._fragment(made), buttons[oldTail] ?? null);
+      kept = [...buttons.slice(0, head), ...made, ...buttons.slice(oldTail)];
     } else {
       kept = entries.map((entry) => this._codeEntry(entry));
       const scrollTop = this.panel.scrollTop;

@@ -1,5 +1,5 @@
 import InlineRuns, { rawOf } from "./InlineRuns.ts";
-import { endOfRun, indexRange, startOfRun } from "../ranges.ts";
+import { countBefore, endOfRun, indexRange, placesOf, sameTextEnd, sameTextStart, sizeBefore, startOfRun } from "../ranges.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 import type { InlineLink, InlineMarks, InlineOp, InlineRun } from "./InlineRuns.ts";
@@ -85,9 +85,7 @@ type RewriteWork = {
 
 /** @purity pure */
 function countNewlines(s: string): number {
-  let n = 0;
-  for (let i = s.indexOf("\n"); i >= 0; i = s.indexOf("\n", i + 1)) n++;
-  return n;
+  return countBefore(s, "\n");
 }
 
 /**
@@ -130,7 +128,7 @@ export default class MarkdownTextOps {
     const caretLine = MarkdownTextOps._lineIndexAt(tableRaw, caretOffset);
     const after = Math.max(caretLine, 1);
     const header = MarkdownTextOps.splitTableRow(lines[0]);
-    const cells = header.segments.slice(header.first, header.last).map(() => "  ");
+    const cells = header.segments.slice(header.start, header.end).map(() => "  ");
     const row = MarkdownTextOps._joinRow(header, cells);
     lines.splice(after + 1, 0, row);
     const text = lines.join("\n");
@@ -150,27 +148,25 @@ export default class MarkdownTextOps {
     const caretCol = offset - MarkdownTextOps._lineStart(lines, caretLine);
     const caretRow = MarkdownTextOps.splitTableRow(lines[caretLine]);
     const pipesBefore = MarkdownTextOps._pipePositions(lines[caretLine]).filter((p) => p < caretCol).length;
-    const cellCount = caretRow.last - caretRow.first;
-    const column = Math.min(Math.max(pipesBefore - caretRow.first, 0), Math.max(cellCount - 1, 0));
+    const cellCount = caretRow.end - caretRow.start;
+    const column = Math.min(Math.max(pipesBefore - caretRow.start, 0), Math.max(cellCount - 1, 0));
     const leftCount = column + 1; // Summary: The number of cells left of the new one shall count the caret's cell too.
 
     let caretEnd = offset;
     let pos = 0;
-    const out = [];
-    // Why: The index loop is kept, because the iterator form is 13 to 21 % slower (measured 2026-12-22).
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+    const out: string[] = [];
+    for (const [i, line] of lines.entries()) {
       if (line.trim() === "") {
         out.push(line);
         pos += line.length + 1;
         continue;
       }
       const row = MarkdownTextOps.splitTableRow(line);
-      const cells = row.segments.slice(row.first, row.last);
+      const cells = row.segments.slice(row.start, row.end);
       const upToNew = [...cells.slice(0, leftCount), i === 1 ? "---" : "  "];
       const joined = MarkdownTextOps._joinRow(row, [...upToNew, ...cells.slice(leftCount)]);
       if (i === caretLine) {
-        const head = row.first === 1 ? [row.segments[0]] : [];
+        const head = row.start === 1 ? [row.segments[0]] : [];
         caretEnd = pos + [...head, ...upToNew].join("|").length;
       }
       out.push(joined);
@@ -301,17 +297,9 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static changedRange(before: string, after: string): { start: number; end: number; text: string } {
-    // Why: The index loops are kept, because the iterator form is 278 % slower (measured 2026-12-22).
-    let start = 0;
-    const limit = Math.min(before.length, after.length);
-    while (start < limit && before[start] === after[start]) start++;
-    let endBefore = before.length;
-    let endAfter = after.length;
-    while (endBefore > start && endAfter > start && before[endBefore - 1] === after[endAfter - 1]) {
-      endBefore--;
-      endAfter--;
-    }
-    return { start, end: endBefore, text: after.slice(start, endAfter) };
+    const start = sameTextStart(before, after);
+    const same = sameTextEnd(before, after, Math.min(before.length, after.length) - start);
+    return { start, end: before.length - same, text: after.slice(start, after.length - same) };
   }
 
   /**
@@ -1066,29 +1054,22 @@ export default class MarkdownTextOps {
    * @returns offset where line i starts
    */
   static _lineStart(lines: string[], i: number): number {
-    let pos = 0;
-    // Why: The index loop is kept, because the iterator form is 18 % slower for an Enter (measured 2026-12-22, together with _syntaxInsides).
-    for (let k = 0; k < i; k++) pos += lines[k].length + 1;
-    return pos;
+    return sizeBefore(lines, i, (line) => line.length + 1);
   }
 
-  /** @purity pure */
+  /**
+   * @purity pure
+   * @returns the indexes of the pipes that no backslash escapes: an even number of backslashes stands before each
+   */
   static _pipePositions(line: string): number[] {
-    const out: number[] = [];
-    let isEscaped = false;
-    // Why: The index loop is kept, because the iterator form is 225 % slower (measured 2026-12-22).
-    for (let i = 0; i < line.length; i++) {
-      if (line[i] === "|" && !isEscaped) out.push(i);
-      isEscaped = line[i] === "\\" && !isEscaped;
-    }
-    return out;
+    return placesOf(line, "|").filter((pipe) => (pipe - startOfRun(line, pipe, (character) => character === "\\")) % 2 === 0);
   }
 
   /**
    * Summary: The method shall split a table line into segments at separating pipes (not escaped with a backslash; a pipe inside a code span separates too, as in marked), with the first and last segments the (empty) outside parts when there are outer pipes.
    * @purity pure
    */
-  static splitTableRow(line: string): { segments: string[]; first: number; last: number } {
+  static splitTableRow(line: string): { segments: string[]; start: number; end: number } {
     const segments = [];
     let from = 0;
     for (const p of MarkdownTextOps._pipePositions(line)) {
@@ -1096,18 +1077,18 @@ export default class MarkdownTextOps {
       from = p + 1;
     }
     segments.push(line.slice(from));
-    const first = segments.length > 1 && segments[0].trim() === "" ? 1 : 0;
-    const last =
-      segments.length - 1 > first && segments[segments.length - 1].trim() === ""
+    const start = segments.length > 1 && segments[0].trim() === "" ? 1 : 0;
+    const end =
+      segments.length - 1 > start && segments[segments.length - 1].trim() === ""
         ? segments.length - 1
         : segments.length;
-    return { segments, first, last };
+    return { segments, start, end };
   }
 
   /** @purity pure */
-  static _joinRow(row: { segments: string[]; first: number; last: number }, cells: string[]): string {
-    const head = row.first === 1 ? [row.segments[0]] : [];
-    const tail = row.last < row.segments.length ? [row.segments[row.segments.length - 1]] : [];
+  static _joinRow(row: { segments: string[]; start: number; end: number }, cells: string[]): string {
+    const head = row.start === 1 ? [row.segments[0]] : [];
+    const tail = row.end < row.segments.length ? [row.segments[row.segments.length - 1]] : [];
     return [...head, ...cells, ...tail].join("|");
   }
 
@@ -1203,18 +1184,20 @@ export default class MarkdownTextOps {
     const inline = segments.map((g) => text.slice(g.from, g.to)).join("\n");
     const tokens = lexInline(inline);
     if (rawOf(tokens) !== inline) return true;
-    const cut: Set<number> = new Set();
-    MarkdownTextOps._syntaxInsides(tokens, 0, cut);
-    return offsets.some((o) => cut.has(MarkdownTextOps._toInline(segments, o)));
+    const insides = MarkdownTextOps._syntaxInsides(tokens, 0);
+    /** @purity pure */
+    return offsets.some((offset) => {
+      const o = MarkdownTextOps._toInline(segments, offset);
+      return insides.some(({ start, end }) => o >= start && o < end);
+    });
   }
 
   /**
-   * Summary: The method shall add to cut the offsets a line break must not go to: the inside of a token kept whole, and the inside of the markers of emphasis and of the brackets of a link.
+   * Summary: The method shall return the ranges [start, end) of the offsets a line break must not go to: the inside of a token kept whole, and the inside of the markers of emphasis and of the brackets of a link.
    * @purity pure
-   * @param cut - filled in place (the caller's working value)
    */
-  static _syntaxInsides(tokens: Tok[], start: number, cut: Set<number>) {
-    // Why: The index loops are kept, because the iterator form is 18 % slower for an Enter (measured 2026-12-22, together with _lineStart).
+  static _syntaxInsides(tokens: Tok[], start: number): Array<{ start: number; end: number }> {
+    const insides: Array<{ start: number; end: number }> = [];
     let pos = start;
     for (const token of tokens) {
       const from = pos;
@@ -1223,7 +1206,7 @@ export default class MarkdownTextOps {
       if (token.type === "text") {
         let p = from;
         for (const part of InlineRuns.textParts(token.raw)) {
-          for (let k = p + 1; k < p + part.length; k++) cut.add(k);
+          if (part.length > 1) insides.push({ start: p + 1, end: p + part.length });
           p += part.length;
         }
         continue;
@@ -1231,13 +1214,13 @@ export default class MarkdownTextOps {
       const inner = MarkdownTextOps._innerOf(token);
       if (inner) {
         // Why: A break right before the inner text is after the opening marker's first character, so it is inside the marker too.
-        for (let k = from + 1; k < from + inner.from + 1; k++) cut.add(k);
-        for (let k = from + inner.to; k < to; k++) cut.add(k);
-        MarkdownTextOps._syntaxInsides(token.tokens as Tok[], from + inner.from, cut);
+        insides.push({ start: from + 1, end: from + inner.from + 1 }, { start: from + inner.to, end: to });
+        for (const inside of MarkdownTextOps._syntaxInsides(token.tokens as Tok[], from + inner.from)) insides.push(inside);
         continue;
       }
-      for (let k = from + 1; k < to; k++) cut.add(k);
+      insides.push({ start: from + 1, end: to });
     }
+    return insides;
   }
 
   /**

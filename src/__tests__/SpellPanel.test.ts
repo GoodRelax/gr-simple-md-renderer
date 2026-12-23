@@ -236,6 +236,18 @@ describe("SpellPanel (INV-113)", () => {
     document.removeEventListener("keydown", pageKeys);
   });
 
+  it.each([
+    ["is composed", { isComposing: true }],
+    ["has the key code of the IME", { keyCode: 229 }],
+  ])("AT-SPP-08b (INV-113 (10-a)) should keep the window open when an Esc %s", (_how, init) => {
+    const { panel } = setup("Some langauge text.");
+    panel.open();
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init });
+    (document.querySelector(".spell-word") as Element).dispatchEvent(esc);
+    expect(panel.isShown()).toBe(true);
+    expect(esc.defaultPrevented).toBe(false);
+  });
+
   it("AT-SPP-09 should wait for the dictionary and then list, and say so for a dictionary that fails", async () => {
     const waiting = setup("Some langauge text.", { loaded: false });
     waiting.panel.open();

@@ -1,4 +1,4 @@
-import { indexRange } from "./ranges.ts";
+import { charCodesOf, forEachCodePoint, indexRange, sameEndLength, sameStartLength, swappedBytesOf } from "./ranges.ts";
 
 // Why: Shift_JIS and EUC-JP are written through a reverse table built from the
 // browser's own TextDecoder, so no table is bundled (NE-24).
@@ -87,8 +87,11 @@ export function decodeAs(bytes: Uint8Array, encoding: string): string {
 
 // Section: Reverse tables (Shift_JIS, EUC-JP)
 
-// Summary: Each table shall be filled once per encoding on the first save in it, mapping a code point to its bytes (one byte as its value, two bytes as (lead << 8) | trail).
-const reverseTables: Map<string, Map<number, number>> = new Map();
+const NOT_ENCODABLE = -1;
+
+// Summary: Each list shall be filled once per encoding on the first save in it, holding at the index of a code point its bytes (one byte as its value, two bytes as (lead << 8) | trail) or NOT_ENCODABLE.
+// Why: A save looks up every character, and 1,000,000 places in a list take about 1 ms, where as many keys in a Map take about 6 ms (measured 2026-12-23).
+const byteLists: Map<string, Int32Array> = new Map();
 
 /**
  * Summary: The function shall return the one code point a byte sequence decodes to, or -1 for an error, U+FFFD or more than one code point.
@@ -137,16 +140,16 @@ export function buildReverseTable(encoding: "shift_jis" | "euc-jp"): Map<number,
 }
 
 /**
- * Why: The table is built on the first call and kept in the module, so its entries (about 7,000 each) are not built again.
+ * Why: The list is built on the first call and kept in the module, so its entries (about 7,000 each) are not built again.
  * @purity non-pure
  */
-function reverseTableFor(encoding: "shift_jis" | "euc-jp"): Map<number, number> {
-  let table = reverseTables.get(encoding);
-  if (!table) {
-    table = buildReverseTable(encoding);
-    reverseTables.set(encoding, table);
-  }
-  return table;
+function bytesByCodePoint(encoding: "shift_jis" | "euc-jp"): Int32Array {
+  const known = byteLists.get(encoding);
+  if (known) return known;
+  const list = new Int32Array(0x10000).fill(NOT_ENCODABLE);
+  for (const [codePoint, bytes] of buildReverseTable(encoding)) list[codePoint] = bytes;
+  byteLists.set(encoding, list);
+  return list;
 }
 
 /**
@@ -159,27 +162,25 @@ function endsLineAt(text: string, i: number): boolean {
 }
 
 /**
- * Summary: The function shall list the lines (1-based, split on CRLF, LF or CR) that hold a code point the table lacks, and the bytes are then not used.
+ * Summary: The function shall list the lines (1-based, split on CRLF, LF or CR) that hold a code point the encoding lacks, and the bytes are then not used.
  * @purity pure
  */
-function encodeWithTable(text: string, table: Map<number, number>): { bytes: Uint8Array; unencodableLines: number[] } {
+function encodeWithList(text: string, list: Int32Array): { bytes: Uint8Array; unencodableLines: number[] } {
   const out = new Uint8Array(text.length * 2);
   const unencodableLines: number[] = [];
   let n = 0;
   let line = 1;
-  // Why: The index loop is kept, because the iterator form is 81 to 85 % slower (measured 2026-12-22).
-  for (let i = 0; i < text.length; i++) {
-    const cp = text.codePointAt(i) as number;
-    if (cp > 0xffff) i++;
-    else if (endsLineAt(text, i)) line++;
-    const code = table.get(cp);
-    if (code === undefined) {
-      if (unencodableLines[unencodableLines.length - 1] !== line) unencodableLines.push(line);
-      continue;
+  /** @purity non-pure */
+  forEachCodePoint(text, (codePoint, index) => {
+    if (codePoint <= 0xffff && endsLineAt(text, index)) line++;
+    const code = codePoint < list.length ? list[codePoint] : NOT_ENCODABLE;
+    if (code === NOT_ENCODABLE) {
+      if (unencodableLines.at(-1) !== line) unencodableLines.push(line);
+      return;
     }
     if (code > 0xff) out[n++] = code >> 8;
     out[n++] = code & 0xff;
-  }
+  });
   return { bytes: out.slice(0, n), unencodableLines };
 }
 
@@ -202,16 +203,13 @@ function loneSurrogateLines(text: string): number[] {
 
 /** @purity pure */
 function encodeUtf16(text: string, littleEndian: boolean, bom: boolean): Uint8Array {
-  const head = bom ? 2 : 0;
-  const out = new Uint8Array(head + text.length * 2);
-  if (bom) out.set(littleEndian ? BOMS["utf-16le"] : BOMS["utf-16be"]);
-  // Why: The index loop is kept, because the iterator form is about 700 % slower (measured 2026-12-22).
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    const at = head + i * 2;
-    out[at + (littleEndian ? 0 : 1)] = c & 0xff;
-    out[at + (littleEndian ? 1 : 0)] = c >> 8;
-  }
+  const mark = bom ? (littleEndian ? BOMS["utf-16le"] : BOMS["utf-16be"]) : [];
+  const codes = charCodesOf(text);
+  // Why: Every machine that a supported browser runs on keeps the low byte first, so only the other order needs a swap.
+  const ordered = littleEndian ? codes : swappedBytesOf(codes);
+  const out = new Uint8Array(mark.length + ordered.byteLength);
+  out.set(mark);
+  out.set(new Uint8Array(ordered.buffer), mark.length);
   return out;
 }
 
@@ -224,7 +222,7 @@ function encodeUtf16(text: string, littleEndian: boolean, bom: boolean): Uint8Ar
  */
 export function encodeText(text: string, encoding: string, bom: boolean): { bytes: Uint8Array; unencodableLines: number[] } {
   if (encoding === "shift_jis" || encoding === "euc-jp") {
-    const result = encodeWithTable(text, reverseTableFor(encoding));
+    const result = encodeWithList(text, bytesByCodePoint(encoding));
     return result.unencodableLines.length > 0 ? { bytes: new Uint8Array(0), unencodableLines: result.unencodableLines } : result;
   }
   const lone = loneSurrogateLines(text);
@@ -296,20 +294,17 @@ export function applyLineEndings(
   for (const ending of original.endings) counts[ending === "\n" ? "lf" : ending === "\r" ? "cr" : "crlf"]++;
   const fallback = majorityLineEnding(counts);
   const shift = old.length - lines.length; // Why: The suffix lines are the same from the end, so there old index = new index + shift.
-  // Why: The index loops are kept, because the iterator form is 21 to 44 % slower (measured 2026-12-22).
-  const limit = Math.min(lines.length, old.length);
-  let prefixEnd = 0;
-  while (prefixEnd < limit && lines[prefixEnd] === old[prefixEnd]) prefixEnd++;
-  let suffixStart = lines.length;
-  while (suffixStart > prefixEnd && suffixStart + shift > prefixEnd && lines[suffixStart - 1] === old[suffixStart + shift - 1]) suffixStart--;
+  const prefixEnd = sameStartLength(lines, old);
+  const suffixStart = lines.length - sameEndLength(lines, old, Math.min(lines.length, old.length) - prefixEnd);
 
   const parts: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    parts.push(lines[i]);
+  /** @purity non-pure */
+  lines.forEach((line, i) => {
+    parts.push(line);
     if (i < prefixEnd) parts.push(original.endings[i] ?? fallback);
     else if (i >= suffixStart) parts.push(original.endings[i + shift] ?? fallback);
     else parts.push(fallback);
-  }
+  });
   parts.pop(); // Why: No line ending follows the last line.
   return parts.join("");
 }

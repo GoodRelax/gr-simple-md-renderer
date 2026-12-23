@@ -1,6 +1,8 @@
 import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
+import { indexRange } from "../ranges.ts";
 import { canAttributeFetch } from "./ExternalImageGate.ts";
+import { SVG_NAMESPACE } from "../utils.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
 import type { Library } from "../libraryNames.ts";
 import type { DOMPurify } from "dompurify";
@@ -30,7 +32,6 @@ export interface DiagramDrawer {
   draw: (source: string, box: HTMLElement, width: number, theme: string) => Promise<Drawing>;
 }
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const HREFS = ["href", "xlink:href"];
 /** Summary: The attribute shall hold the number of the image in the drawing, which stands for the URL while the diagram is in the frame. */
 const IMAGE_ATTR = `data-${APP_ID_PREFIX}image`;
@@ -93,7 +94,7 @@ function cleanSheet(text: string, id: string | null): string {
   };
   /** @purity non-pure */
   const clean = (owner: CSSStyleSheet | CSSGroupingRule) => {
-    for (let i = owner.cssRules.length - 1; i >= 0; i--) {
+    for (const i of indexRange(0, owner.cssRules.length).reverse()) {
       if (isKept(owner.cssRules[i])) continue;
       owner.deleteRule(i);
       isWhole = false;
@@ -538,10 +539,10 @@ export default class MermaidFrame implements DiagramDrawer {
   _putTooltips(content: DocumentFragment) {
     const doc = content.ownerDocument;
     for (const node of content.querySelectorAll("[title]")) {
-      if (node.namespaceURI !== SVG_NS) continue;
+      if (node.namespaceURI !== SVG_NAMESPACE) continue;
       const reader = doc.createElement("div");
       reader.innerHTML = (node.getAttribute("title") as string).replace(/<br\s*\/?>/gi, "\n");
-      const title = doc.createElementNS(SVG_NS, "title");
+      const title = doc.createElementNS(SVG_NAMESPACE, "title");
       title.textContent = reader.textContent;
       node.removeAttribute("title");
       node.prepend(title);
