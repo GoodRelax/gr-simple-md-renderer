@@ -8,7 +8,7 @@ import { cpuSetsFromText, performanceCoreMask, pinningReport } from "../../tools
 
 const TOOLS = resolve(dirname(fileURLToPath(import.meta.url)), "../../tools");
 
-// Spec: INV-86 (performance)
+// Spec: INV-86.
 describe("AT-E2EP (INV-86 (performance)) tools/e2ePerf.mjs: the key times run on the P cores", () => {
   const hybrid = [
     { index: 0, efficiencyClass: 1 },
@@ -16,22 +16,19 @@ describe("AT-E2EP (INV-86 (performance)) tools/e2ePerf.mjs: the key times run on
     { index: 2, efficiencyClass: 0 },
   ];
 
-  it("01 reads each logical processor and its efficiency class, and skips other lines", () => {
-    // Spec: INV-86 (performance)
+  it("01 should read each logical processor and its efficiency class, and skip other lines", () => {
     expect(cpuSetsFromText("0,1\r\n12,0\r\nnoise\r\n")).toEqual([
       { index: 0, efficiencyClass: 1 },
       { index: 12, efficiencyClass: 0 },
     ]);
   });
 
-  it("02 the mask holds the most performant class only", () => {
-    // Spec: INV-86 (performance)
+  it("02 should hold the most performant class only in the mask", () => {
     expect(performanceCoreMask(hybrid)).toBe("3");
     expect(performanceCoreMask(Array.from({ length: 16 }, (_, index) => ({ index, efficiencyClass: index < 12 ? 1 : 0 })))).toBe("FFF");
   });
 
-  it("03 a machine with one kind of core, or none read, gets no mask", () => {
-    // Spec: INV-86 (performance)
+  it("03 should give no mask for a machine with one kind of core, or none read", () => {
     expect(performanceCoreMask([{ index: 0, efficiencyClass: 0 }])).toBeNull();
     expect(performanceCoreMask([])).toBeNull();
   });
@@ -42,16 +39,14 @@ describe("AT-E2EP (INV-86 (performance)) tools/e2ePerf.mjs: the key times run on
     [null, false, 8, "win32", "e2ePerf: not pinned: this machine has one kind of core"],
     [null, false, 0, "win32", "e2ePerf: not pinned: the CPU sets could not be read"],
     [null, false, 0, "linux", "e2ePerf: not pinned: no way to pin on linux"],
-  ])("04 the output says whether the run is pinned: %s, %s, %i, %s", (mask, isPinned, count, platform, line) => {
-    // Spec: INV-86 (performance)
+  ])("04 should say in the output whether the run is pinned: %s, %s, %i, %s", (mask, isPinned, count, platform, line) => {
     expect(pinningReport(mask, isPinned, count, platform)).toBe(line);
   });
 
   it.each(["the real path", "a junction"])(
-    "05 the tool run through %s runs the key-time tests with GRSMD_PERF=1 and returns their exit code",
+    "05 should run the key-time tests with GRSMD_PERF=1 and return their exit code when the tool runs through %s",
     (kind) => {
-      // Spec: INV-86 (performance)
-      // Why: a fake Playwright that fails: the test runs the tool's entry and never the key times
+      // Why: A fake Playwright that fails lets the test run the tool's entry and never the key times.
       const place = mkdtempSync(join(tmpdir(), "e2eperf-"));
       try {
         const cli = join(place, "node_modules/@playwright/test");

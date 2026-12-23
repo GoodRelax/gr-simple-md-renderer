@@ -15,10 +15,9 @@ import { pointer, tap, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { TableData } from "../js/classes/MarkdownTable.ts";
 
-// INV-62 to INV-65, INV-72 (spec 5.14.12). jsdom has no contenteditable
-// editing, so typing is a change of the open cell's DOM followed by an
-// input event; the DOM copy, the read-back, the state moves and the id kept
-// are checked here, the real input in PRT-X01..X05 and the e2e tests.
+// Spec: INV-62 to INV-65, INV-72, 5.14.12.
+// Why: jsdom has no contenteditable editing, so typing is a change of the open cell's DOM followed by an input event.
+// Why: The DOM copy, the read-back, the state moves and the id kept are checked here, and the real input in PRT-X01..X05 and the e2e tests.
 
 let s: EditStack;
 afterEach(() => {
@@ -36,19 +35,19 @@ const tableEl = () => tableBlock().el.querySelector(":scope > table") as HTMLTab
 const cellEl = (r: number, c: number) => tableEl().rows[r].cells[c];
 const tableRaw = () => tableBlock().block.raw;
 
-/** Open cell (r, c) with a tap, as a user does. */
+/** Summary: The function shall open cell (r, c) with a tap, as a user does. */
 function openCell(r: number, c: number) {
   tap(cellEl(r, c));
   return cellEl(r, c);
 }
 
-/** Change the open cell's text node at index i (the user typed). */
+/** Summary: The function shall change the open cell's text node at index i (the user typed). */
 function typeText(textNode: ChildNode, text: string) {
   (textNode as Text).data = text;
   (textNode.parentNode as ParentNode).dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** Select the text of node from a to b. */
+/** Summary: The function shall select the text of node from a to b. */
 function select(node: ChildNode, a: number, b: number) {
   const range = document.createRange();
   range.setStart(node, a);
@@ -59,16 +58,16 @@ function select(node: ChildNode, a: number, b: number) {
 }
 
 describe("AT-TCE-01 INV-62 (1) the structure check when the table session starts", () => {
-  it("counts rows and cells only: a cell whose HTML adds a cell makes the table not editable by cell", async () => {
+  it("should count rows and cells only, so that a cell whose HTML adds a cell makes the table not editable by cell", async () => {
     s = await setupEdit("| A | B |\n| --- | --- |\n| a</td><td>z | y |\n");
     expect(tableEl().rows[1].cells.length).toBe(3);
     tap(cellEl(0, 0));
     expect(s.bec.isEditingCell()).toBe(false);
-    expect(s.editor().value).toContain("| A | B |"); // the table's source instead
+    expect(s.editor().value).toContain("| A | B |"); // Why: The table's source opens instead.
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableNotCellEditable);
   });
 
-  it("does not render every cell: opening one cell of a big table renders that cell only", async () => {
+  it("should not render every cell, rendering only that cell when one cell of a big table opens", async () => {
     const rows = Array.from({ length: 200 }, (_, i) => `| r${i} | v${i} |`).join("\n");
     s = await setupEdit(`| A | B |\n| --- | --- |\n${rows}\n`);
     const inline = vi.spyOn(s.markdownRenderer, "inlineHtml");
@@ -79,7 +78,7 @@ describe("AT-TCE-01 INV-62 (1) the structure check when the table session starts
 });
 
 describe("AT-TCE-02 INV-62 (2) a cell opens as rendered (WYSIWYG) or as its text (raw)", () => {
-  it("a plain or bold cell opens as rendered, editable plaintext-only, pre-wrap, the caret in it", async () => {
+  it("should open a plain or bold cell as rendered, editable plaintext-only, pre-wrap, with the caret in it", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 1);
     expect((td.querySelector("strong") as HTMLElement).textContent).toBe("bold");
@@ -93,14 +92,14 @@ describe("AT-TCE-02 INV-62 (2) a cell opens as rendered (WYSIWYG) or as its text
     ["an image", "![i](https://example.com/a.png)"],
     ["math", "$E=mc^2$"],
     ["inline HTML that is not a format", '<span title="t">x</span>'],
-  ])("a cell with %s opens as its text, on the raw background", async (_name, raw) => {
+  ])("should open a cell with %s as its text, on the raw background", async (_name, raw) => {
     s = await setupEdit(`| A | B |\n| --- | --- |\n| ${raw} | y |\n`);
     const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(true);
     expect(td.textContent).toBe(raw);
   });
 
-  it("an escaped pipe and a pipe in code read back the same: WYSIWYG, and unchanged gives the same source", async () => {
+  it("should read an escaped pipe and a pipe in code back the same in WYSIWYG, giving the same source when unchanged", async () => {
     s = await setupEdit(DOC);
     const td = openCell(2, 1);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
@@ -112,7 +111,7 @@ describe("AT-TCE-02 INV-62 (2) a cell opens as rendered (WYSIWYG) or as its text
 });
 
 describe("AT-TCE-03 closing: unchanged and cancelled cells get their children back; a change is one commit", () => {
-  it("typed and deleted back: no change, the very same child nodes come back", async () => {
+  it("should bring back the very same child nodes, with no change, for text typed and deleted back", async () => {
     s = await setupEdit(DOC);
     const original = cellEl(1, 0).firstChild;
     const td = openCell(1, 0);
@@ -127,7 +126,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(cellEl(1, 0).firstChild).toBe(original);
   });
 
-  it("Esc applies the cell and ends the table session; the palette stays (W4, owner ruling D1); Undo takes it back", async () => {
+  it("should apply the cell and end the table session on Esc, with the palette staying, and take it back with Undo (W4, owner ruling D1)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "changed");
@@ -141,11 +140,11 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("Undo right after a cell commit, before its render, draws the cell again (the model undone to is the one last rendered)", async () => {
+  it("should draw the cell again on Undo right after a cell commit, before its render (the model undone to is the one last rendered)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "changed");
-    s.bec.dispatch("undoRequested"); // applies the cell (written in place), then undoes it
+    s.bec.dispatch("undoRequested"); // Why: This applies the cell (written in place) and then undoes it.
     expect(s.orchestrator.getBody()).toBe(DOC);
     await flush();
     expect(cellEl(1, 0).textContent).toBe("Yamada");
@@ -154,7 +153,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(cellEl(1, 0).textContent).toBe("changed");
   });
 
-  it("Esc on an unchanged cell gives its children back and commits nothing", async () => {
+  it("should give an unchanged cell its children back and commit nothing on Esc", async () => {
     s = await setupEdit(DOC);
     const original = cellEl(1, 0).firstChild;
     const td = openCell(1, 0);
@@ -164,7 +163,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(s.orchestrator.canUndo()).toBe(false);
   });
 
-  it("a change: the table aligned with the new cell (INV-61), one undoable unit, the cell drawn in place", async () => {
+  it("should make a change one undoable unit, with the table aligned with the new cell (INV-61) and the cell drawn in place", async () => {
     s = await setupEdit(DOC);
     const wrapper = tableBlock().el;
     const td = openCell(1, 0);
@@ -173,14 +172,14 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(tableRaw()).toBe("| Name        | Note     |\n| ----------- | -------- |\n| Yamada Taro | **bold** |\n| Suzuki      | `a\\|b`   |");
     expect(cellEl(1, 0).textContent).toBe("Yamada Taro");
     expect(cellEl(1, 0).getAttribute("contenteditable")).toBeNull();
-    expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true); // Tab: the next cell
+    expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true); // Why: Tab opens the next cell.
     expect(tableBlock().el).toBe(wrapper);
     expect(s.orchestrator.canUndo()).toBe(true);
   });
 });
 
 describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's element and id; Undo per cell (W3)", () => {
-  it("two commits: the same wrapper and table element, the next cell opens, Undo takes back the last cell", async () => {
+  it("should keep the same wrapper and table element over two commits, open the next cell and take back the last cell with Undo", async () => {
     s = await setupEdit(DOC);
     const wrapper = tableBlock().el;
     const table = tableEl();
@@ -191,7 +190,7 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     td = cellEl(1, 1);
     const strong = td.querySelector("strong") as HTMLElement;
     typeText(strong.firstChild as ChildNode, "B1");
-    keydown(td, "Enter"); // the cell below
+    keydown(td, "Enter"); // Why: Enter opens the cell below.
     await flush();
     expect(tableBlock().el).toBe(wrapper);
     expect(tableEl()).toBe(table);
@@ -199,18 +198,18 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     expect(s.bec.isEditingCell()).toBe(true);
     expect(cellEl(2, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     expect(tableRaw()).toContain("| A1     | **B1** |");
-    s.bec.dispatch("escapePressed"); // the open cell is unchanged: nothing more
+    s.bec.dispatch("escapePressed"); // Why: The open cell is unchanged, so nothing more happens.
     s.bec.dispatch("undoRequested");
     await flush();
     expect(s.orchestrator.getBody()).toContain("| A1     | **bold** |");
-    s.bec.dispatch("undoRequested"); // each cell is a unit of its own (INV-48)
+    s.bec.dispatch("undoRequested"); // Why: Each cell is a unit of its own (INV-48).
     expect(s.orchestrator.getBody()).toBe(DOC);
     s.bec.dispatch("redoRequested");
     s.bec.dispatch("redoRequested");
     expect(tableRaw()).toContain("| A1     | **B1** |");
   });
 
-  it("a queued partial render does not change the held table's DOM", async () => {
+  it("should not change the held table's DOM with a queued partial render", async () => {
     s = await setupEdit(DOC);
     const table = tableEl();
     const td = openCell(1, 0);
@@ -223,7 +222,7 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
 });
 
 describe("AT-TCE-05 canKeepTableId (11-c): when the table cannot keep its id the session ends with a toast", () => {
-  it("the commit is made, the table is not written in place, and editModeIdle follows", async () => {
+  it("should commit, not write the table in place and follow with editModeIdle", async () => {
     s = await setupEdit(DOC);
     const original = MarkdownBlockModel.prototype.planTableReplace;
     vi.spyOn(MarkdownBlockModel.prototype, "planTableReplace").mockImplementation(function (this: MarkdownBlockModel, id, raw, lexer, max) {
@@ -242,7 +241,7 @@ describe("AT-TCE-05 canKeepTableId (11-c): when the table cannot keep its id the
 });
 
 describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
-  it("a reference link keeps its label; a collapsed one whose text changed gets the old text as label", async () => {
+  it("should keep the label of a reference link, and give a collapsed one whose text changed the old text as label", async () => {
     s = await setupEdit("| A |\n| --- |\n| [Suzuki][s] |\n| [Ref][] |\n\n[s]: https://example.com/suzuki\n[ref]: https://example.com/ref\n");
     let td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "Suzuki!");
@@ -254,7 +253,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     expect(tableRaw()).toContain("[Refs][Ref]");
   });
 
-  it("an autolink whose text becomes another URL stays an autolink; other text becomes [text](URL)", async () => {
+  it("should keep an autolink whose text becomes another URL an autolink, and make other text [text](URL)", async () => {
     s = await setupEdit("| A |\n| --- |\n| <https://a.example/> |\n| <https://c.example/> |\n");
     let td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "https://b.example/");
@@ -266,7 +265,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     expect(tableRaw()).toContain("[hello](https://c.example/)");
   });
 
-  it("new text is escaped (INV-72 (d)): a pipe, a dollar, an asterisk; an entity becomes its character", async () => {
+  it("should escape new text (a pipe, a dollar, an asterisk) and make an entity its character (INV-72 (d))", async () => {
     s = await setupEdit("| A |\n| --- |\n| x &amp; y |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "a|b $5 *c*");
@@ -274,11 +273,11 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     expect(tableRaw()).toContain("a\\|b \\$5 \\*c\\*");
   });
 
-  it("AT-TCE-30 INV-72 (b): a changed cell writes character references as characters (&nbsp; as U+00A0)", async () => {
+  it("AT-TCE-30 INV-72 (b): should write the character references of a changed cell as characters (&nbsp; as U+00A0)", async () => {
     s = await setupEdit("| A |\n| --- |\n| x &amp; y&nbsp;z &#169; |\n");
     const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
-    // change only the first text node: the references around stay as they were opened
+    // Why: Only the first text node changes, and the references around stay as they were opened.
     const first = [...td.childNodes].find((n) => n.nodeType === Node.TEXT_NODE) as Text;
     typeText(first, first.data.replace("x", "w"));
     pointer(document.body, "pointerdown");
@@ -287,7 +286,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     expect(cell).not.toMatch(/&(amp|nbsp|#169);/);
   });
 
-  it("PRT-X17: an img tag typed as text stays text, written escaped; no img element is made", async () => {
+  it("should keep an img tag typed as text as text, written escaped, with no img element made (PRT-X17)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "<img src=x onerror=alert(1)>");
@@ -299,12 +298,12 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
 });
 
 describe("AT-TCE-07 raw cells: INV-63's fixes only (ruling L2)", () => {
-  it("fixRawCellText escapes unescaped pipes and turns newlines into <br>, nothing else", () => {
+  it("should escape unescaped pipes and turn newlines into <br> in fixRawCellText, and nothing else", () => {
     expect(fixRawCellText("a|b\\|c\\\\|d\ne")).toBe("a\\|b\\|c\\\\\\|d<br>e");
     expect(fixRawCellText("$x$ *y*")).toBe("$x$ *y*");
   });
 
-  it("a raw cell commits its text with the fixes; Shift+Enter is a line break", async () => {
+  it("should commit a raw cell's text with the fixes, with Shift+Enter as a line break", async () => {
     s = await setupEdit("| A |\n| --- |\n| $x$ |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "$y$|z");
@@ -317,7 +316,7 @@ describe("AT-TCE-07 raw cells: INV-63's fixes only (ruling L2)", () => {
 });
 
 describe("AT-TCE-08 INV-63 input, paste and drop", () => {
-  it("beforeinput: only the listed input types go through", async () => {
+  it("should let only the listed input types through on beforeinput", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     const fire = (inputType: string) => {
@@ -346,7 +345,7 @@ describe("AT-TCE-08 INV-63 input, paste and drop", () => {
     }
   });
 
-  it("paste: text/plain only, newlines as spaces; the HTML (with an image) is not used", async () => {
+  it("should paste text/plain only with newlines as spaces, not using the HTML (with an image)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 6, 6);
@@ -361,7 +360,7 @@ describe("AT-TCE-08 INV-63 input, paste and drop", () => {
     expect(td.querySelector("img")).toBeNull();
   });
 
-  it("a text drop is stopped; a file drop goes on (INV-17)", async () => {
+  it("should stop a text drop and let a file drop go on (INV-17)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     const drop = (types: string[]) => {
@@ -376,7 +375,7 @@ describe("AT-TCE-08 INV-63 input, paste and drop", () => {
 });
 
 describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
-  it("Tab, Shift+Tab move right / left across rows; nothing at the first and the last cell", async () => {
+  it("should move right / left across rows with Tab and Shift+Tab, and do nothing at the first and the last cell", async () => {
     s = await setupEdit(DOC);
     let td = openCell(1, 1);
     expect(keydown(td, "Tab").defaultPrevented).toBe(true);
@@ -386,17 +385,17 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     s.bec.dispatch("escapePressed");
     td = openCell(0, 0);
-    // the first cell: nothing, and the key is still taken (focus stays in the cell)
+    // Why: At the first cell nothing happens, and the key is still taken (focus stays in the cell).
     expect(keydown(td, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
     expect(cellEl(0, 0).classList.contains("grsmd-cell-editing")).toBe(true);
     s.bec.dispatch("escapePressed");
     td = openCell(2, 1);
-    expect(keydown(td, "Tab").defaultPrevented).toBe(true); // the last cell: nothing (no row is added)
+    expect(keydown(td, "Tab").defaultPrevented).toBe(true); // Why: At the last cell nothing happens (no row is added).
     expect(cellEl(2, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     expect(tableEl().rows.length).toBe(3);
   });
 
-  it("Enter moves down; on the last row it ends the table session; Ctrl / Alt / Meta + Enter do nothing", async () => {
+  it("should move down on Enter, end the table session on the last row and do nothing on Ctrl / Alt / Meta + Enter", async () => {
     s = await setupEdit(DOC);
     let td = openCell(1, 0);
     for (const mod of ["ctrlKey", "altKey", "metaKey"]) {
@@ -410,7 +409,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("AT-TCE-28 ArrowUp / ArrowDown (and Left / Right) are the browser's: not taken, the cell stays open (INV-64)", async () => {
+  it("AT-TCE-28 should leave ArrowUp / ArrowDown (and Left / Right) to the browser, keeping the cell open (INV-64)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
@@ -419,17 +418,17 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     }
   });
 
-  it("Shift+Enter puts a line break at the caret (with a filler at the end); it is read as one break", async () => {
+  it("should put a line break at the caret on Shift+Enter (with a filler at the end), read as one break", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 6, 6);
     keydown(td, "Enter", { shiftKey: true });
-    expect(td.querySelectorAll("br").length).toBe(2); // the break and the filler
+    expect(td.querySelectorAll("br").length).toBe(2); // Why: The two are the break and the filler.
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("| Yamada<br> |");
   });
 
-  it("Redo (Ctrl+Shift+Z, Ctrl+Y) is stopped and asks 11-c for redoRequested: a changed cell stays as it is; Ctrl+Z, Ctrl+B are left to the document (INV-59, D7)", async () => {
+  it("should stop Redo (Ctrl+Shift+Z, Ctrl+Y) and ask 11-c for redoRequested, keeping a changed cell as it is, and leave Ctrl+Z and Ctrl+B to the document (INV-59, D7)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "changed");
@@ -437,9 +436,9 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(keydown(td, "z", { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
     expect(keydown(td, "y", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(dispatch.mock.calls.map((c) => c[0])).toEqual(["redoRequested", "redoRequested"]);
-    expect(s.bec.isEditingCell()).toBe(true); // a changed cell: nothing to redo (R2)
+    expect(s.bec.isEditingCell()).toBe(true); // Why: A changed cell has nothing to redo (R2).
     expect(td.textContent).toBe("changed");
-    // a held key acts once
+    // Why: A held key acts once.
     expect(keydown(td, "y", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(keydown(td, "z", { ctrlKey: true }).defaultPrevented).toBe(false);
@@ -447,7 +446,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(s.bec.isEditingCell()).toBe(true);
   });
 
-  it("Redo in an unchanged cell ends the table session and redoes the last undone unit (R2)", async () => {
+  it("should end the table session and redo the last undone unit on Redo in an unchanged cell (R2)", async () => {
     s = await setupEdit(DOC);
     let td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "changed");
@@ -460,13 +459,13 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(tableRaw()).toContain("| changed ");
   });
 
-  it("during IME composition the keys are left alone", async () => {
+  it("should leave the keys alone during IME composition", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     td.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
     expect(keydown(td, "Enter").defaultPrevented).toBe(false);
     expect(keydown(td, "Escape").defaultPrevented).toBe(false);
-    s.bec.dispatch("escapePressed"); // isImeIdle false: nothing
+    s.bec.dispatch("escapePressed"); // Why: isImeIdle is false, so nothing happens.
     expect(s.bec.isEditingCell()).toBe(true);
     td.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
     expect(keydown(td, "Escape").defaultPrevented).toBe(true);
@@ -477,7 +476,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
 describe("AT-TCE-10 INV-65 row and column operations", () => {
   const op = (kind: string, value?: string) => s.bec.dispatch("tableOperationRequested", { op: { kind, value } });
 
-  it("Insert row below and open the same column of it; from the header, the first body row", async () => {
+  it("should insert a row below and open the same column of it, from the header as the first body row", async () => {
     s = await setupEdit(DOC);
     openCell(0, 1);
     op("insertRow");
@@ -486,7 +485,7 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     expect(MarkdownBlockModel.toEditableText(tableRaw()).split("\n")[2]).toMatch(/^\|\s+\|\s+\|$/);
   });
 
-  it("Delete row opens the cell above; the header row cannot be deleted (D2)", async () => {
+  it("should open the cell above on Delete row and not delete the header row (D2)", async () => {
     s = await setupEdit(DOC);
     openCell(2, 0);
     op("deleteRow");
@@ -500,7 +499,7 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     expect(cellEl(0, 0).classList.contains("grsmd-cell-editing")).toBe(true);
   });
 
-  it("Insert column right (default alignment) and open it; Delete column opens the one on the left; the only column stays", async () => {
+  it("should insert a column right (default alignment) and open it, open the one on the left on Delete column and keep the only column", async () => {
     s = await setupEdit(DOC);
     openCell(1, 0);
     op("insertColumn");
@@ -510,7 +509,7 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     expect(tableEl().rows[0].cells.length).toBe(2);
     expect(cellEl(1, 0).classList.contains("grsmd-cell-editing")).toBe(true);
     s.teardown();
-    // AT-TCE-29: Delete column on the first column opens the new first column
+    // Why: AT-TCE-29 checks that Delete column on the first column opens the new first column.
     s = await setupEdit("| A | B |\n| --- | --- |\n| x | y |\n");
     openCell(1, 0);
     op("deleteColumn");
@@ -525,7 +524,7 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     expect(tableEl().rows[0].cells.length).toBe(1);
   });
 
-  it("Alignment sets the delimiter of the column and keeps the cell; each operation is one undoable unit", async () => {
+  it("should set the delimiter of the column on Alignment, keep the cell and make each operation one undoable unit", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 1);
     typeText((td.querySelector("strong") as HTMLElement).firstChild as ChildNode, "B");
@@ -536,13 +535,13 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     expect(s.bec.cellState()).toMatchObject({ row: 1, col: 1, alignment: "center", columns: 2 });
     s.bec.dispatch("escapePressed");
     s.bec.dispatch("undoRequested");
-    expect(tableRaw().split("\n")[1]).toMatch(/^\| -+ \| -+ \|$/); // the alignment is undone
-    expect(tableRaw()).toContain("**B**"); // the cell commit stays (its own unit, overwritten)
+    expect(tableRaw().split("\n")[1]).toMatch(/^\| -+ \| -+ \|$/); // Why: The alignment is undone.
+    expect(tableRaw()).toContain("**B**"); // Why: The cell commit stays (its own unit, overwritten).
   });
 });
 
 describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
-  it("Bold on a selected word of a WYSIWYG cell shows it bold, and commits **", async () => {
+  it("should show a selected word of a WYSIWYG cell bold on Bold, and commit **", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 0, 3);
@@ -554,7 +553,7 @@ describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
     expect(tableRaw()).toContain("**Yam**ada");
   });
 
-  it("a color on a WYSIWYG cell is a palette span, read back as the color", async () => {
+  it("should make a color on a WYSIWYG cell a palette span, read back as the color", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 0, 6);
@@ -564,7 +563,7 @@ describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
     expect(tableRaw()).toContain('<span style="color: #0550AE">Yamada</span>');
   });
 
-  it("no selection or a selection outside the cell: formats are off", async () => {
+  it("should turn formats off with no selection or a selection outside the cell", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 2, 2);
@@ -575,7 +574,7 @@ describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
 });
 
 describe("AT-TCE-12 INV-70 marks in a cell", () => {
-  it("a no-break space is marked while editing, written as the character, and the mark is gone after", async () => {
+  it("should mark a no-break space while editing, write it as the character and remove the mark after", async () => {
     s = await setupEdit("| A |\n| --- |\n| a\u00a0b |\n");
     const td = openCell(1, 0);
     const mark = td.querySelector("span.grsmd-invisible") as Element;
@@ -586,19 +585,19 @@ describe("AT-TCE-12 INV-70 marks in a cell", () => {
     expect(cellEl(1, 0).querySelector(".grsmd-invisible")).toBeNull();
   });
 
-  it("snapshotNodes reads a mark as its text, a palette span by its style, an a element by reference only", () => {
+  it("should read with snapshotNodes a mark as its text, a palette span by its style and an a element by reference only", () => {
     const root = document.createElement("td");
     root.innerHTML = '<span class="grsmd-invisible">x</span><a href="u">l</a><span style="color: #0550AE">c</span><i>e</i>';
     const marks = new WeakSet([root.firstChild as ChildNode]);
     const tree = snapshotNodes(root, { links: new Map(), marks, fillers: new WeakSet() });
     expect(tree.map((n) => n.kind)).toEqual(["mark", "a", "span", "em"]);
-    expect(tree[1].link).toBeNull(); // not there when the cell opened: no link
+    expect(tree[1].link).toBeNull(); // Why: The link was not there when the cell opened, so there is no link.
     expect(tree[2].style).toBe("color: #0550AE");
   });
 });
 
 describe("AT-TCE-13 the table tab and the margin (INV-29 (b) (c), W6 / M1)", () => {
-  it("the tab opens the table's source; a press on the margin while a cell is open ends the session", async () => {
+  it("should open the table's source from the tab, and end the session on a press on the margin while a cell is open", async () => {
     s = await setupEdit(DOC);
     const tab = tableBlock().el.querySelector(":scope > .grsmd-table-tab") as HTMLElement;
     expect(s.markdownRenderer.isTableTab(tab)).toBe(true);
@@ -606,11 +605,11 @@ describe("AT-TCE-13 the table tab and the margin (INV-29 (b) (c), W6 / M1)", () 
     expect(s.editor().value).toContain("| Name | Note |");
     keydown(s.editor(), "Escape");
     openCell(1, 0);
-    tap(tableBlock().el); // the block's margin: outside
+    tap(tableBlock().el); // Why: The block's margin is outside.
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("a span the document writes with the tab's class does nothing", async () => {
+  it("should do nothing for a span the document writes with the tab's class", async () => {
     s = await setupEdit('<span class="grsmd-table-tab">Markdown</span>\n\n' + DOC);
     const fake = s.preview.querySelector("p > span.grsmd-table-tab") as HTMLElement;
     expect(fake).not.toBeNull();
@@ -618,10 +617,10 @@ describe("AT-TCE-13 the table tab and the margin (INV-29 (b) (c), W6 / M1)", () 
     const own = tableBlock().el.querySelector(":scope > .grsmd-table-tab");
     expect(s.markdownRenderer.isTableTab(own)).toBe(true);
     tap(fake);
-    expect(s.editor().value).toContain('<span class="grsmd-table-tab">'); // its own paragraph opens, not a table
+    expect(s.editor().value).toContain('<span class="grsmd-table-tab">'); // Why: The span's own paragraph opens, not a table.
   });
 
-  it("cellAt finds a cell by reference, not a cell of a table nested in it", () => {
+  it("should find with cellAt a cell by reference, not a cell of a table nested in it", () => {
     const outer = document.createElement("table");
     outer.innerHTML = "<tbody><tr><td>a</td><td><table><tbody><tr><td>in</td></tr></tbody></table></td></tr></tbody>";
     const inner = outer.querySelector("td table td");
@@ -631,7 +630,7 @@ describe("AT-TCE-13 the table tab and the margin (INV-29 (b) (c), W6 / M1)", () 
 });
 
 describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
-  it("an open cell with a change counts as an uncommitted change; editing state follows", async () => {
+  it("should count an open cell with a change as an uncommitted change, with the editing state following", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     expect(s.bec.isEditing()).toBe(true);
@@ -643,7 +642,7 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
     expect(s.host.onEditorInput).toHaveBeenCalled();
   });
 
-  it("documentReplaced drops the cell without a commit", async () => {
+  it("should drop the cell without a commit on documentReplaced", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "x");
@@ -654,7 +653,7 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
     expect(cellEl(1, 0).textContent).toBe("Yamada");
   });
 
-  it("AT-TCE-24 the end of the table session drops the table's data (5.15.7, review P-6)", async () => {
+  it("AT-TCE-24 should drop the table's data at the end of the table session (5.15.7, review P-6)", async () => {
     s = await setupEdit(DOC);
     const cells = s.bec._cells;
     openCell(1, 0);
@@ -667,12 +666,12 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
 
 describe("AT-TCE-25..27 the external image gate after a write in place (INV-47, INV-43; review S-2)", () => {
   const IMG = "https://img.example/a.png";
-  // no image that loads from outside; the gate's placeholders stand for them
+  // Why: No image may load from outside, and the gate's placeholders stand for them.
   const loaded = () => [...tableEl().querySelectorAll("img")].filter((img) => /^https?:/.test(img.getAttribute("src") ?? ""));
   const held = () => tableEl().querySelectorAll("img");
   const placeholders = () => tableEl().querySelectorAll(".external-image-placeholder");
 
-  it("AT-TCE-25 a raw cell whose image is changed and committed shows a placeholder, not the image", async () => {
+  it("AT-TCE-25 should show a placeholder, not the image, for a raw cell whose image is changed and committed", async () => {
     s = await setupEdit(`| A | B |\n| --- | --- |\n| ![i](${IMG}) | y |\n`);
     expect(placeholders()).toHaveLength(1);
     const td = openCell(1, 0);
@@ -685,7 +684,7 @@ describe("AT-TCE-25..27 the external image gate after a write in place (INV-47, 
     expect(placeholders()).toHaveLength(2);
   });
 
-  it("AT-TCE-26 INV-65 on a table with images: new rows and a table drawn again keep the gate", async () => {
+  it("AT-TCE-26 INV-65 should keep the gate on a table with images for new rows and a table drawn again", async () => {
     s = await setupEdit(`| ![h](${IMG}) | B |\n| --- | --- |\n| x | ![i](${IMG}) |\n`);
     expect(placeholders()).toHaveLength(2);
     openCell(1, 0);
@@ -696,23 +695,23 @@ describe("AT-TCE-25..27 the external image gate after a write in place (INV-47, 
     s.bec.dispatch("tableOperationRequested", { op: { kind: "align", value: "center" } });
     expect(loaded()).toEqual([]);
     expect(placeholders()).toHaveLength(2);
-    // the only body row left goes: marked writes the table again (no tbody)
+    // Why: When the only body row left goes, marked writes the table again (no tbody).
     s.bec.dispatch("tableOperationRequested", { op: { kind: "deleteRow" } });
     s.bec.dispatch("tableOperationRequested", { op: { kind: "deleteRow" } });
     expect(tableEl().rows).toHaveLength(1);
     expect(tableEl().tBodies).toHaveLength(0);
     expect(loaded()).toEqual([]);
     expect(held()).toHaveLength(0);
-    keydown(tableEl().querySelector(".grsmd-cell-editing") as HTMLElement, "Escape"); // the header cell opened as its text
+    keydown(tableEl().querySelector(".grsmd-cell-editing") as HTMLElement, "Escape"); // Why: The header cell opened as its text.
     expect(placeholders()).toHaveLength(1);
   });
 
-  it("AT-TCE-27 a WYSIWYG cell written again on commit loads no image (typed image syntax stays text)", async () => {
+  it("AT-TCE-27 should load no image for a WYSIWYG cell written again on commit (typed image syntax stays text)", async () => {
     s = await setupEdit(`| A | B |\n| --- | --- |\n| **b** | y |\n`);
     const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
     typeText((td.querySelector("strong") as HTMLElement).firstChild as ChildNode, `b ![i](${IMG})`);
-    // the written HTML still goes through the gate (defence in depth: here the syntax is escaped)
+    // Why: The written HTML still goes through the gate (defence in depth: here the syntax is escaped).
     const gate = vi.spyOn(s.markdownRenderer, "applyImageGate");
     keydown(td, "Tab");
     expect(gate).toHaveBeenCalledWith(cellEl(1, 0));
@@ -727,7 +726,7 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
   const RED = CONFIG.edit.textColors.red.light;
   const isRaw = (td: Element) => td.classList.contains("grsmd-cell-raw");
 
-  it("AT-TCE-31 a cell with a footnote reference opens as its text and keeps it", async () => {
+  it("AT-TCE-31 should open a cell with a footnote reference as its text and keep it", async () => {
     s = await setupEdit("| Kind | Cell |\n| --- | --- |\n| note | text[^1] |\n\n[^1]: the note\n");
     const td = openCell(1, 1);
     expect(isRaw(td)).toBe(true);
@@ -735,11 +734,11 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
     typeText(td.firstChild as ChildNode, "text[^1]!");
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("| text[^1]! |");
-    // an escaped one is no footnote: as rendered
+    // Why: An escaped one is no footnote, so the cell opens as rendered.
     s.teardown();
     s = await setupEdit("| A |\n| --- |\n| text\\[^1] |\n");
     expect(isRaw(openCell(1, 0))).toBe(false);
-    // an escaped backslash before it: a footnote reference again (review L2)
+    // Why: With an escaped backslash before it, it is a footnote reference again (review L2).
     s.teardown();
     s = await setupEdit("| A |\n| --- |\n| text\\\\[^1] |\n\n[^1]: the note\n");
     expect(isRaw(openCell(1, 0))).toBe(true);
@@ -749,18 +748,18 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
     ["bold outside a color", `**<span style="color: ${RED}">word</span>**`],
     ["italic outside a link", "*[word](https://example.com/)*"],
     ["bold and italic outside a color, part of the text", `a ***<span style="color: ${RED}">word</span>*** b`],
-  ])("AT-TCE-32 %s: opens as rendered; unchanged, the source stays as written", async (_name, cell) => {
+  ])("AT-TCE-32 should open as rendered and, unchanged, keep the source as written for %s", async (_name, cell) => {
     s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
     const before = tableRaw();
     const td = openCell(1, 0);
     expect(isRaw(td)).toBe(false);
     expect(td.textContent).toContain("word");
-    keydown(td, "Tab"); // the last cell: stays; then out
+    keydown(td, "Tab"); // Why: At the last cell Tab stays, and then the press goes out.
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toBe(before);
   });
 
-  it("AT-TCE-33 changed, such a cell is written in the normal form with the same formats", async () => {
+  it("AT-TCE-33 should write such a cell, changed, in the normal form with the same formats", async () => {
     s = await setupEdit(`| A |\n| --- |\n| **<span style="color: ${RED}">word</span>** |\n`);
     const td = openCell(1, 0);
     const text = (td.querySelector("span") as HTMLSpanElement).firstChild as ChildNode;
@@ -780,12 +779,12 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
     ["a color not in the palette's notation", "**<span style=\"color:#CF222E\">word</span>**"],
     ["another element inside", `**<span style="color: ${RED}">H<sub>2</sub>O</span>**`],
     ["a strikethrough in another nesting", `~~<span style="color: ${RED}">word</span>~~`],
-  ])("AT-TCE-34 %s: still opens as its text (nothing would be lost)", async (_name, cell) => {
+  ])("AT-TCE-34 should still open as its text (nothing would be lost) a cell with %s", async (_name, cell) => {
     s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
     expect(isRaw(openCell(1, 0))).toBe(true);
   });
 
-  it("AT-TCE-36 a raw cell with a comment, changed and committed, keeps the comment (review CR-2)", async () => {
+  it("AT-TCE-36 should keep the comment of a raw cell that is changed and committed (review CR-2)", async () => {
     s = await setupEdit("| A |\n| --- |\n| a <!-- secret --> b |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, `${(td.firstChild as Text).data}!`);
@@ -795,7 +794,7 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
 });
 
 describe("AT-TCE-35 no link from a paste during IME composition, as in the block editor (review FX-2)", () => {
-  it("the paste goes in as text (INV-63) and nothing becomes a link", async () => {
+  it("should put the paste in as text (INV-63) and make no link", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 0, 6);
@@ -810,7 +809,7 @@ describe("AT-TCE-35 no link from a paste during IME composition, as in the block
 });
 
 describe("AT-TCE-15 pipes of a link in a cell are written escaped (INV-69, INV-72 (d))", () => {
-  it("a link whose destination has \\| keeps it escaped when its text changes; the table is not split", async () => {
+  it("should keep \\| escaped in a link's destination when its text changes, and not split the table", async () => {
     s = await setupEdit("| A |\n| --- |\n| [a](https://x.example/?q=1\\|2) b |\n");
     const td = openCell(1, 0);
     typeText(td.lastChild as ChildNode, " bc");
@@ -820,7 +819,7 @@ describe("AT-TCE-15 pipes of a link in a cell are written escaped (INV-69, INV-7
     expect((cellEl(1, 0).querySelector("a") as HTMLAnchorElement).getAttribute("href")).toBe("https://x.example/?q=1%7C2");
   });
 
-  it("a bare URL whose text becomes a URL with a pipe stays one link, written with \\|", async () => {
+  it("should keep one link, written with \\|, when a bare URL's text becomes a URL with a pipe", async () => {
     s = await setupEdit("| A |\n| --- |\n| https://y.example/ |\n");
     const td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "https://y.example/?a|b");
@@ -829,14 +828,14 @@ describe("AT-TCE-15 pipes of a link in a cell are written escaped (INV-69, INV-7
     expect((cellEl(1, 0).querySelector("a") as HTMLAnchorElement).getAttribute("href")).toBe("https://y.example/?a%7Cb");
   });
 
-  it("InlineRuns.escapeCellPipes escapes only unescaped pipes, and only in a cell", () => {
+  it("should escape with InlineRuns.escapeCellPipes only unescaped pipes, and only in a cell", () => {
     expect(InlineRuns.escapeCellPipes("a|b\\|c\\\\|d", { inTableCell: true })).toBe("a\\|b\\|c\\\\\\|d");
     expect(InlineRuns.escapeCellPipes("a|b", {})).toBe("a|b");
   });
 });
 
 describe("AT-TCE-16 a format that does not read back keeps the cell and its links as they were (INV-67 (8))", () => {
-  it("the check fails: the DOM and the link references come back; a later commit keeps the link", async () => {
+  it("should bring the DOM and the link references back when the check fails, and keep the link on a later commit", async () => {
     s = await setupEdit("| A |\n| --- |\n| x [a](https://e.example/) |\n");
     const td = openCell(1, 0);
     const before = [...td.childNodes];
@@ -849,7 +848,7 @@ describe("AT-TCE-16 a format that does not read back keeps the cell and its link
     expect(tableRaw()).toContain("x [ab](https://e.example/)");
   });
 
-  it("a URL the user typed before a link does not take the link's place after a format", async () => {
+  it("should not let a URL the user typed before a link take the link's place after a format", async () => {
     s = await setupEdit("| A |\n| --- |\n| x [a](https://e.example/) |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "www.typed.example x ");
@@ -861,7 +860,7 @@ describe("AT-TCE-16 a format that does not read back keeps the cell and its link
 });
 
 describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-46)", () => {
-  it("touch: editingBlock -> cellTapped after a commit that swallowed the table: nothing opens, no toast, no error", async () => {
+  it("should open nothing, show no toast and raise no error on touch, in editingBlock -> cellTapped after a commit that swallowed the table", async () => {
     s = await setupEdit("Para.\n\n| A |\n| --- |\n| x |\n");
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "```\nPara.";
@@ -870,11 +869,11 @@ describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-4
     expect(s.bec.isEditing()).toBe(false);
     expect(s.host.showToast).not.toHaveBeenCalled();
     await flush();
-    tap(s.block(() => true).el.firstElementChild as HTMLElement); // the controller still works: editModeIdle
+    tap(s.block(() => true).el.firstElementChild as HTMLElement); // Why: The controller still works, in editModeIdle.
     expect(s.bec.isEditing()).toBe(true);
   });
 
-  it("mouse: the commit at pointerdown took the table away: the tap opens nothing and shows no toast", async () => {
+  it("should open nothing and show no toast on a mouse tap when the commit at pointerdown took the table away", async () => {
     s = await setupEdit("Para.\n\n| A |\n| --- |\n| x |\n");
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "```\nPara.";
@@ -883,7 +882,7 @@ describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-4
     expect(s.host.showToast).not.toHaveBeenCalled();
   });
 
-  it("a cell or the tab tapped while a block above is open keeps the table's place (INV-46)", async () => {
+  it("should keep the table's place for a cell or the tab tapped while a block above is open (INV-46)", async () => {
     s = await setupEdit("Para.\n\n| A |\n| --- |\n| x |\n");
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "Para.\n\nMore.";
@@ -898,7 +897,7 @@ describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-4
 });
 
 describe("AT-TCE-18 small cases", () => {
-  it("Shift+Enter without a selection in the cell does nothing and does not throw", async () => {
+  it("should do nothing and not throw on Shift+Enter without a selection in the cell", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     (window.getSelection() as Selection).removeAllRanges();
@@ -906,8 +905,8 @@ describe("AT-TCE-18 small cases", () => {
     expect(td.querySelector("br")).toBeNull();
   });
 
-  it("the alignment the column has already changes nothing and records no unit; the cell stays open", async () => {
-    s = await setupEdit("| A |\n|--|\n| x |\n"); // not aligned: a change would reformat it
+  it("should change nothing, record no unit and keep the cell open for the alignment the column has already", async () => {
+    s = await setupEdit("| A |\n|--|\n| x |\n"); // Why: The table is not aligned, so a change would reformat it.
     openCell(1, 0);
     const before = tableRaw();
     s.bec.dispatch("tableOperationRequested", { op: { kind: "align", value: "none" } });
@@ -918,7 +917,7 @@ describe("AT-TCE-18 small cases", () => {
 });
 
 describe("AT-TCE-19 INV-65 in place: the table element ends as a full render of the new text would draw it", () => {
-  /** Rows, cells, alignment and content, without the whitespace between tags. */
+  /** Summary: The function shall give the rows, cells, alignment and content, without the whitespace between tags. */
   const shape = (table: HTMLTableElement) =>
     [...table.rows].map((r) => [...r.cells].map((c) => `${c.tagName}|${c.getAttribute("align") ?? ""}|${c.innerHTML}`));
   const fresh = () => {
@@ -936,7 +935,7 @@ describe("AT-TCE-19 INV-65 in place: the table element ends as a full render of 
     ["deleteColumn", 1, 1, ["deleteColumn"]],
     ["align right then none", 1, 1, ["align:right", "align:none"]],
     ["insertColumn then align center", 1, 0, ["insertColumn", "align:center"]],
-  ])("%s", async (_name, r, c, ops) => {
+  ])("should end as a full render would draw it after %s", async (_name, r, c, ops) => {
     s = await setupEdit(DOC);
     const table = tableEl();
     openCell(r, c);
@@ -944,12 +943,12 @@ describe("AT-TCE-19 INV-65 in place: the table element ends as a full render of 
       const [kind, value] = o.split(":");
       op(kind, value);
     }
-    s.bec.dispatch("escapePressed"); // the reopened cell, unchanged
-    expect(tableEl()).toBe(table); // written in place: the same element
+    s.bec.dispatch("escapePressed"); // Why: The reopened cell is unchanged.
+    expect(tableEl()).toBe(table); // Why: The table is written in place, so it is the same element.
     expect(shape(tableEl())).toEqual(shape(fresh() as HTMLTableElement));
   });
 
-  it("deleting the last body row draws the whole table again (marked writes no tbody then)", async () => {
+  it("should draw the whole table again on deleting the last body row (marked writes no tbody then)", async () => {
     s = await setupEdit("| A | B |\n| --- | --- |\n| x | y |\n");
     openCell(1, 0);
     op("deleteRow");
@@ -960,7 +959,7 @@ describe("AT-TCE-19 INV-65 in place: the table element ends as a full render of 
 });
 
 describe("AT-TCE-20 a link whose href DOMPurify took off still takes a format (INV-72 (a))", () => {
-  it("the a elements are matched by position when there are as many as links", async () => {
+  it("should match the a elements by position when there are as many as links", async () => {
     s = await setupEdit("| A |\n| --- |\n| [x](javascript:alert(1)) y |\n");
     const td = openCell(1, 0);
     expect((td.querySelector("a") as HTMLAnchorElement).hasAttribute("href")).toBe(false);
@@ -984,7 +983,7 @@ describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => 
     ["at the end", "Yamada X  "],
     ["at the start", "  Yamada X"],
     ["tabs at both ends", "\tYamada X\t"],
-  ])("%s: the cell is drawn as a full render draws it, opens WYSIWYG again, and the table is aligned once", async (_name, typed) => {
+  ])("should draw the cell as a full render does, open WYSIWYG again and align the table once for spaces %s", async (_name, typed) => {
     s = await setupEdit(DOC);
     let td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, typed);
@@ -992,13 +991,13 @@ describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => 
     expect(tableRaw()).toContain("| Yamada X | **bold** |");
     expect(cellEl(1, 0).innerHTML).toBe(freshCell(1, 0));
     s.bec.dispatch("escapePressed");
-    // aligned once: formatting it again changes nothing
+    // Why: The table is aligned once, so formatting it again changes nothing.
     expect(MarkdownTable.format(MarkdownTable.parse(tableRaw()) as TableData)).toBe(tableRaw());
     td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
   });
 
-  it("a no-break space or an ideographic space at the end is content and stays", async () => {
+  it("should keep a no-break space or an ideographic space at the end as content", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "Yamada\u3000");
@@ -1006,7 +1005,7 @@ describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => 
     expect(tableRaw()).toContain("| Yamada\u3000 |");
   });
 
-  it("only spaces typed after the text: no change, the children come back", async () => {
+  it("should bring the children back, with no change, for only spaces typed after the text", async () => {
     s = await setupEdit(DOC);
     const original = cellEl(1, 0).firstChild;
     const td = openCell(1, 0);
@@ -1018,7 +1017,7 @@ describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => 
 });
 
 describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", () => {
-  it("a rendered cell: spellcheck=false while it is open, the attribute gone after Tab commits it", async () => {
+  it("should keep spellcheck=false while a rendered cell is open and remove the attribute after Tab commits it", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     expect(td.getAttribute("spellcheck")).toBe("false");
@@ -1028,7 +1027,7 @@ describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", 
     expect(cellEl(1, 1).getAttribute("spellcheck")).toBe("false");
   });
 
-  it("a raw cell: spellcheck=false while it is open, the attribute gone after Escape", async () => {
+  it("should keep spellcheck=false while a raw cell is open and remove the attribute after Escape", async () => {
     s = await setupEdit("| A | B |\n| --- | --- |\n| $E=mc^2$ | y |\n");
     const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(true);
@@ -1037,7 +1036,7 @@ describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", 
     expect(cellEl(1, 0).hasAttribute("spellcheck")).toBe(false);
   });
 
-  it.each(["true", "false", ""])("a cell that had spellcheck=%j gets that value back when it closes", async (value) => {
+  it.each(["true", "false", ""])("should give a cell that had spellcheck=%j that value back when it closes", async (value) => {
     s = await setupEdit(DOC);
     cellEl(1, 0).setAttribute("spellcheck", value);
     const td = openCell(1, 0);

@@ -53,7 +53,7 @@ afterEach(() => {
 
 const mdFile = (text: string, name = "doc.md", lastModified = 1000) => new File([text], name, { lastModified });
 
-/** Drop a .md file (with a fake handle) and let it render. */
+/** Summary: The function shall drop a .md file (with a fake handle) and let it render. */
 async function dropMd(text: string, { name = "doc.md", handle }: { name?: string; handle?: FakeFileHandle } = {}) {
   const h = handle ?? fakeFileHandle({ name, content: [text] });
   document.dispatchEvent(dropEvent(mdFile(text, name), h));
@@ -72,7 +72,7 @@ function showPalette() {
 
 const isPara = (start: string) => (b: MarkdownBlock) => b.type === "paragraph" && b.raw.startsWith(start);
 
-/** Open a block in edit mode and change its text (the palette is shown first). */
+/** Summary: The function shall open a block in edit mode and change its text (the palette is shown first). */
 function editBlock(start: string, newText: string) {
   if (!app.ui.palette.isShown()) showPalette();
   const { el } = app.block(isPara(start));
@@ -97,15 +97,15 @@ function beforeUnloadPrevented() {
 }
 
 describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
-  it("AT-UI-01 derived: no session -> clean; commit -> dirty; undo back -> clean; open change -> dirty; #editor input -> dirty, a render to the same body -> clean", async () => {
+  it("AT-UI-01 should derive the state: clean with no session, dirty after a commit, clean after undoing back, dirty with an open change or #editor input, and clean after a render to the same body", async () => {
     app = await setupApp();
     expect(app.ui._isDocumentDirty()).toBe(false);
     await dropMd(DOC);
     expect(app.ui._isDocumentDirty()).toBe(false);
     editBlock("Hello", "Hello there.");
-    expect(app.ui._isDocumentDirty()).toBe(true); // open editor with a change
+    expect(app.ui._isDocumentDirty()).toBe(true); // Why: The editor is open with a change.
     commitByPressingOutside();
-    expect(app.ui._isDocumentDirty()).toBe(true); // committed body differs
+    expect(app.ui._isDocumentDirty()).toBe(true); // Why: The committed body differs.
     app.orchestrator.undoLastCommit();
     expect(app.ui._isDocumentDirty()).toBe(false);
     typeInEditor(app.elements.editor.value + "x");
@@ -115,22 +115,22 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     expect(app.ui._isDocumentDirty()).toBe(false);
   });
 
-  it("AT-UI-02 title gets '* ' while dirty and never the file name", async () => {
+  it("AT-UI-02 should put '* ' on the title while dirty and never the file name", async () => {
     app = await setupApp();
     await dropMd(DOC, { name: "secret-name.md" });
     expect(document.title).toBe(BASE_TITLE);
     editBlock("Hello", "Changed.");
     expect(isDirtyTitle()).toBe(true);
     expect(document.title).not.toContain("secret-name");
-    keydown(app.blockEditor(), "Escape"); // applied (D1)
+    keydown(app.blockEditor(), "Escape"); // Why: Escape applied the change (D1).
     expect(isDirtyTitle()).toBe(true);
-    app.orchestrator.undoLastCommit(); // back to the body as loaded: not unsaved (R6)
+    app.orchestrator.undoLastCommit(); // Why: The undo goes back to the body as loaded, which is not unsaved (R6).
     expect(document.title).toBe(BASE_TITLE);
     app.orchestrator.redoLastCommit();
     expect(isDirtyTitle()).toBe(true);
   });
 
-  it("AT-UI-03 the palette status shows '<name> * unsaved' / '<name> - saved'", async () => {
+  it("AT-UI-03 should show '<name> * unsaved' / '<name> - saved' in the palette status", async () => {
     app = await setupApp();
     await dropMd(DOC, { name: "notes.md" });
     showPalette();
@@ -146,21 +146,21 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     ["editor input", () => editBlock("Hello", "C."), true],
     ["#editor input", () => typeInEditor("# Other\n"), true],
     ["full render (taken in)", async () => { typeInEditor(DOC); await app.ui.handleRender("dark"); }, false],
-  ])("AT-UI-04 the title is right right after: %s", async (_name, act, dirty) => {
+  ])("AT-UI-04 should set the title right right after: %s", async (_name, act, dirty) => {
     app = await setupApp();
     await dropMd(DOC);
     await act();
     expect(isDirtyTitle()).toBe(dirty);
   });
 
-  it("AT-UI-05 beforeunload: prevented for a committed change, an open change, and #editor changes; not otherwise", async () => {
+  it("AT-UI-05 should prevent beforeunload for a committed change, an open change and #editor changes, and not otherwise", async () => {
     app = await setupApp();
     expect(beforeUnloadPrevented()).toBe(false);
     await dropMd(DOC);
     expect(beforeUnloadPrevented()).toBe(false);
     const ta = editBlock("Hello", "Changed.");
     expect(beforeUnloadPrevented()).toBe(true);
-    keydown(ta, "Escape"); // applied (D1)
+    keydown(ta, "Escape"); // Why: Escape applied the change (D1).
     expect(beforeUnloadPrevented()).toBe(true);
     app.orchestrator.undoLastCommit();
     expect(beforeUnloadPrevented()).toBe(false);
@@ -174,7 +174,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
 });
 
 describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
-  it("AT-UI-07 .md drop on an unsaved document, Cancel: nothing changes, consent kept", async () => {
+  it("AT-UI-07 should change nothing and keep consent on Cancel for a .md drop on an unsaved document", async () => {
     app = await setupApp();
     await dropMd(DOC);
     const ta = editBlock("Hello", "Unsaved text.");
@@ -193,7 +193,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-08 .md drop, OK: the editor is discarded (no commit); replace right after confirm, before the next await", async () => {
+  it("AT-UI-08 should discard the editor without a commit on OK for a .md drop, replacing right after confirm, before the next await", async () => {
     app = await setupApp();
     await dropMd(DOC);
     editBlock("Hello", "Unsaved text.");
@@ -223,7 +223,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.ui._isDocumentDirty()).toBe(false);
   });
 
-  it("AT-UI-09 non-.md drop on an unsaved document, OK: no document, code view, consent kept, title clean", async () => {
+  it("AT-UI-09 should leave no document, the code view, consent kept and a clean title on OK for a non-.md drop on an unsaved document", async () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -244,7 +244,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-10 drop order: handle (sync) -> read (the bytes once, INV-111) -> confirm -> replace", async () => {
+  it("AT-UI-10 should take the drop in the order handle (sync) -> read (the bytes once, INV-111) -> confirm -> replace", async () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -259,7 +259,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     vi.spyOn(app.orchestrator, "loadMarkdown").mockImplementation(async () => void order.push("replace"));
     const event = dropEvent(file as unknown as File, null);
     document.dispatchEvent(event);
-    expect(event.calls).toEqual(["getAsFileSystemHandle"]); // before the first await
+    expect(event.calls).toEqual(["getAsFileSystemHandle"]); // Why: The handle is asked for before the first await.
 
     await settle();
     expect(order).toEqual(["readBytes", "confirm", "replace"]);
@@ -268,7 +268,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
   it.each([
     ["over 5 MB", () => ({ name: "big.md", size: CONFIG.fileDrop.maxBytes + 1 }), CONFIG.fileDrop.messages.tooLarge],
     ["a file of no listed type", () => ({ name: "x.png", size: 10 }), CONFIG.fileDrop.messages.notAllowed],
-  ])("AT-UI-11a %s is refused before any confirm", async (_name, make, message) => {
+  ])("AT-UI-11a should refuse %s before any confirm", async (_name, make, message) => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -280,7 +280,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-11b a listed type whose text holds U+0000 is refused before any confirm (INV-18, AQ11)", async () => {
+  it("AT-UI-11b should refuse a listed type whose text holds U+0000 before any confirm (INV-18, AQ11)", async () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
@@ -290,7 +290,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-12a (a) Reload reads first; a read failure changes nothing and asks nothing", async () => {
+  it("AT-UI-12a (a) should read first on Reload, and change nothing and ask nothing on a read failure", async () => {
     app = await setupApp();
     const handle = fakeFileHandle({ name: "doc.md", content: [DOC], getFileError: domError("NotReadableError") });
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
@@ -302,7 +302,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.orchestrator.getModel()).toBe(model);
   });
 
-  it("AT-UI-12b (a) the document changed while reading: reloadCanceled, nothing changes", async () => {
+  it("AT-UI-12b (a) should change nothing and show reloadCanceled when the document changed while reading", async () => {
     app = await setupApp();
     const gate = deferred();
     const handle = {
@@ -323,7 +323,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.orchestrator.getBody()).toBe("# Other\n");
   });
 
-  it("AT-UI-12c (c)(d) unsaved: Cancel keeps everything; OK replaces with the file (BOM and line endings read again), same save target, consent kept", async () => {
+  it("AT-UI-12c (c)(d) should keep everything on Cancel when unsaved, and on OK replace with the file (BOM and line endings read again) with the same save target and consent kept", async () => {
     app = await setupApp();
     const handle = fakeFileHandle({ name: "doc.md", content: [DOC] });
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
@@ -352,7 +352,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.ui._isDocumentDirty()).toBe(false);
   });
 
-  it("AT-UI-13 Reload of a pasted document (no save target) shows the old toast and changes nothing", async () => {
+  it("AT-UI-13 should show the old toast and change nothing on Reload of a pasted document (no save target)", async () => {
     app = await setupApp();
     await app.ui._startPastedDocument("# Pasted\n", "light");
     const model = app.orchestrator.getModel();
@@ -361,11 +361,11 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.orchestrator.getModel()).toBe(model);
   });
 
-  it("AT-UI-14 Clear: Cancel keeps all; OK discards the editor, drops session and target, initial state, palette hidden, consent revoked, the OS color scheme again (INV-13, INV-12)", async () => {
+  it("AT-UI-14 should keep all on Cancel of Clear, and on OK discard the editor, drop session and target, show the initial state, hide the palette, revoke consent and use the OS color scheme again (INV-13, INV-12)", async () => {
     app = await setupApp();
     await dropMd(DOC);
     const ta = editBlock("Hello", "Unsaved.");
-    ta.blur(); // the editor keeps the keys while it has the focus (INV-14)
+    ta.blur(); // Why: The editor keeps the keys while it has the focus (INV-14).
     vi.mocked(applyTheme).mockClear();
     confirmSpy.mockReturnValueOnce(false);
     keydown(document.body, "c");
@@ -389,7 +389,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(vi.mocked(applyTheme).mock.calls).toEqual([["light"]]);
   });
 
-  it("AT-UI-120 INV-08 (1), 11-m: d pressed while a .md file is read, then a drop that is refused: the first file still opens dark; the next drop opens in the system theme", async () => {
+  it("AT-UI-120 INV-08 (1), 11-m: should open the first file still dark when d is pressed while a .md file is read and a drop is then refused, and the next drop in the system theme", async () => {
     app = await setupApp();
     let release = () => {};
     const slow = mdFile("# Slow\n", "slow.md");
@@ -406,7 +406,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.state.currentThemeState).toBe("light");
   });
 
-  it.each(["clear", "drop", "reload"])("AT-UI-15 no confirm when not unsaved: %s", async (what) => {
+  it.each(["clear", "drop", "reload"])("AT-UI-15 should ask no confirm when not unsaved for %s", async (what) => {
     app = await setupApp();
     await dropMd(DOC);
     if (what === "clear") app.ui.doClear();
@@ -415,7 +415,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("CRLF .md drop: line endings are normalized before the wrapper split; no \\r in the body", async () => {
+  it("should normalize line endings before the wrapper split on a CRLF .md drop, with no \\r in the body", async () => {
     app = await setupApp();
     await dropMd(toCrlf("```markdown\n# A\nB\n```\n"));
     expect(app.orchestrator.getBody()).toBe("# A\nB");
@@ -424,7 +424,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect((app.ui.documents.session as DocumentSession).lineEnding).toBe("\r\n");
   });
 
-  it("INV-41 duplicate reference definitions: clean right after loading; both stay after an edit", async () => {
+  it("should be clean right after loading duplicate reference definitions and keep both after an edit (INV-41)", async () => {
     app = await setupApp();
     const md = "[a]: https://example.com/x\n\n[a]: https://example.com/y\n\nSee [a].\n";
     await dropMd(md);
@@ -436,7 +436,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.elements.editor.value).toBe("[a]: https://example.com/x\n\n[a]: https://example.com/y\n\nSee [a]. More.\n");
   });
 
-  it("INV-41 fallback: a body the blocks cannot reproduce is kept whole, clean, and a toast says so", async () => {
+  it("should keep whole and clean a body the blocks cannot reproduce and say so in a toast (INV-41)", async () => {
     app = await setupApp();
     vi.spyOn(app.markdownRenderer, "lex").mockImplementation(() => Object.assign([{ type: "paragraph", raw: "zzz" }], { links: {} }));
     await dropMd("# A\n\nB\n");
@@ -446,7 +446,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(showToast).toHaveBeenCalledWith(M.blockSplitFailed, CONFIG.codeView.toastDurationMs);
   });
 
-  it("AT-UI-112 (INV-121 (2)) a change that cannot be drawn, even with every block drawn again: one toast, and the top box and the unsaved mark hold the change", async () => {
+  it("AT-UI-112 (INV-121 (2)) should show one toast and hold the change in the top box and the unsaved mark for a change that cannot be drawn, even with every block drawn again", async () => {
     app = await setupApp();
     await dropMd("First.\n\nSecond.\n");
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -463,7 +463,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     consoleError.mockRestore();
   });
 
-  it("a parse exception shows the read error again, keeps the body, and rejects nothing", async () => {
+  it("should show the read error again, keep the body and reject nothing on a parse exception", async () => {
     app = await setupApp();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(app.markdownRenderer, "lex").mockImplementation(() => {
@@ -479,7 +479,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(error).toHaveBeenCalled();
   });
 
-  it("AT-UI-33 a BOM + CRLF .md: the session keeps BOM and CRLF; #editor has the LF body", async () => {
+  it("AT-UI-33 should keep BOM and CRLF in the session and the LF body in #editor for a BOM + CRLF .md", async () => {
     app = await setupApp();
     await dropMd(BOM + toCrlf("# A\n\nB\n"));
     expect((app.ui.documents.session as DocumentSession).hasBom).toBe(true);
@@ -489,7 +489,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
 });
 
 describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () => {
-  it("AT-UI-16 markdown view [Dark]: commits the open editor first, no confirm, same session; the mark drops in the handler", async () => {
+  it("AT-UI-16 should commit the open editor first on [Dark] in the markdown view, with no confirm and the same session, dropping the mark in the handler", async () => {
     app = await setupApp();
     await dropMd(DOC);
     const session = app.ui.documents.session;
@@ -504,7 +504,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.state.currentThemeState).toBe("dark");
   });
 
-  it("AT-UI-17 unrendered #editor changes: a block tap renders from #editor and toasts instead of opening", async () => {
+  it("AT-UI-17 should render from #editor and toast instead of opening on a block tap with unrendered #editor changes", async () => {
     app = await setupApp();
     await dropMd(DOC);
     showPalette();
@@ -516,7 +516,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.elements.editor.value).toContain("Typed.");
   });
 
-  it("AT-UI-18 #editor has the new body when the commit handler returns; text typed before the render stays", async () => {
+  it("AT-UI-18 should have the new body in #editor when the commit handler returns, and keep text typed before the render", async () => {
     app = await setupApp();
     await dropMd(DOC);
     editBlock("Hello", "New hello.");
@@ -527,7 +527,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.elements.editor.value.endsWith("Typed")).toBe(true);
   });
 
-  it("AT-UI-30 an initial CRLF paste with a wrapper: normalized, then split; a pasted session", async () => {
+  it("AT-UI-30 should normalize and then split an initial CRLF paste with a wrapper into a pasted session", async () => {
     app = await setupApp();
     const e = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: object };
     e.clipboardData = { getData: () => "```markdown  \r\n# A\r\n```" };
@@ -540,7 +540,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.ui.documents.location).toBeNull();
   });
 
-  it("AT-UI-31 a paste in the markdown view does not render", async () => {
+  it("AT-UI-31 should not render on a paste in the markdown view", async () => {
     app = await setupApp();
     await dropMd(DOC);
     const load = vi.spyOn(app.orchestrator, "loadMarkdown");
@@ -552,7 +552,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-32 initial [Light]: normalize -> split -> new pasted session, no save target (untitled.md)", async () => {
+  it("AT-UI-32 should normalize -> split -> start a new pasted session with no save target (untitled.md) on the initial [Light]", async () => {
     app = await setupApp();
     app.elements.editor.value = "```markdown\r\n# R\r\n```";
     app.elements.renderLightBtn.click();
@@ -563,14 +563,14 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect((app.paletteRoot().querySelector("#paletteStatus") as Element).textContent).toBe(M.statusSaved(CONFIG.edit.defaultFileName));
   });
 
-  it("AT-UI-45 input during the render raises the mark again and it stays", async () => {
+  it("AT-UI-45 should raise the mark again for input during the render, and keep it", async () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor(DOC + "A\n");
     const gate = deferred<boolean>();
     vi.mocked(waitForDOMStability).mockReturnValueOnce(gate.promise);
     const rendering = app.ui.handleRender("light");
-    expect(app.ui._isDocumentDirty()).toBe(true); // body now differs from the baseline
+    expect(app.ui._isDocumentDirty()).toBe(true); // Why: The body now differs from the baseline.
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     typeInEditor(app.elements.editor.value + "B\n");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
@@ -580,7 +580,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
   });
 
-  it("AT-UI-46a markdown view: a body that starts with a markdown example and ends with a code block keeps its fences; an initial paste of it is split", async () => {
+  it("AT-UI-46a should keep its fences for a body that starts with a markdown example and ends with a code block in the markdown view, and split an initial paste of it", async () => {
     app = await setupApp();
     await dropMd(loadFixtureLf("example-then-code.md"));
     expect(app.orchestrator.getBody().startsWith("Text\n")).toBe(true);
@@ -598,7 +598,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
 });
 
 describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
-  // Rows: session (new / same / none), location, consent reset, undo record.
+  // Why: The rows hold the session (new / same / none), the location, the consent reset and the undo record.
   async function withUndoRecord() {
     const handle = fakeFileHandle({ name: "doc.md", content: [DOC] });
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
@@ -616,7 +616,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     ["a non-.md drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }, "none", "none", false],
   ];
 
-  it.each(ROWS)("%s", async (_name, act, session, location, consentReset) => {
+  it.each(ROWS)("should keep the rows of 5.14.11 for %s", async (_name, act, session, location, consentReset) => {
     app = await setupApp();
     await withUndoRecord();
     const before = { session: app.ui.documents.session, location: app.ui.documents.location };
@@ -636,7 +636,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
   it.each([
     ["an initial paste / #editor render", async () => app.ui._startPastedDocument("# P\n", "light")],
     ["an empty document", async () => app.ui._startEmptyDocument()],
-  ])("%s: new session, no target, consent kept, no undo record", async (_name, act) => {
+  ])("should start a new session with no target, keep consent and leave no undo record for %s", async (_name, act) => {
     app = await setupApp();
     const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
     await act();
@@ -654,7 +654,7 @@ describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
     ["Reload", async () => app.ui.handleReload(), true],
     ["Clear", async () => app.ui.doClear(), false],
     ["a non-.md drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }, false],
-  ])("%s (OK): clean afterwards", async (_name, act, opensBlock) => {
+  ])("should be clean afterwards for %s (OK)", async (_name, act, opensBlock) => {
     app = await setupApp();
     await dropMd(DOC, { handle: fakeFileHandle({ name: "doc.md", content: [DOC] }) });
     typeInEditor(DOC + "typed\n");
@@ -676,7 +676,7 @@ describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
   it.each([
     ["an initial paste", async () => app.ui._startPastedDocument("# P\n", "light")],
     ["an empty document", async () => app.ui._startEmptyDocument()],
-  ])("%s (entry point): the mark is down", async (_name, act) => {
+  ])("should put the mark down for %s (entry point)", async (_name, act) => {
     app = await setupApp();
     typeInEditor(" ");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);

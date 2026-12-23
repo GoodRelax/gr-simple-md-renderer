@@ -6,7 +6,8 @@ import SaveConflictDialog from "../js/classes/SaveConflictDialog.ts";
 import { CONFIG } from "../js/config.ts";
 import { formatDateTime } from "../js/textTransforms.ts";
 
-// Summary: AT-SCD-01..06 run the save conflict modal (INV-111) on the real modal of src/index.html.
+// Spec: INV-111.
+// Why: AT-SCD-01..06 run the save conflict modal on the real modal of src/index.html.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
@@ -30,7 +31,7 @@ afterEach(() => {
 });
 
 describe("SaveConflictDialog (INV-111)", () => {
-  it("AT-SCD-01 changed: the title, the body and both file times, as the owner ruled (JGQA F2 = a)", async () => {
+  it("AT-SCD-01 should show for changed the title, the body and both file times, as the owner ruled (JGQA F2 = a)", async () => {
     const t = setup();
     const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
     expect(isOpen(t.modal)).toBe(true);
@@ -47,7 +48,7 @@ describe("SaveConflictDialog (INV-111)", () => {
     await expect(asked).resolves.toBe(false);
   });
 
-  it("AT-SCD-02 unreadable: its own title and body; an unknown time reads unknown", async () => {
+  it("AT-SCD-02 should show for unreadable its own title and body, with an unknown time reading unknown", async () => {
     const t = setup();
     const asked = t.dialog.ask({ reason: "unreadable", baselineTime: null, diskTime: null });
     expect((t.el("saveConflictTitle") as Element).textContent).toBe("GRSMD can't check this file");
@@ -60,7 +61,7 @@ describe("SaveConflictDialog (INV-111)", () => {
     await asked;
   });
 
-  it("AT-SCD-03 (JGQA F3 = a) the focus starts on Cancel; the modal is an alertdialog with its title and body", async () => {
+  it("AT-SCD-03 should start the focus on Cancel and make the modal an alertdialog with its title and body (JGQA F3 = a)", async () => {
     const t = setup();
     const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
     expect(document.activeElement).toBe(t.el("saveConflictCancelBtn"));
@@ -77,7 +78,7 @@ describe("SaveConflictDialog (INV-111)", () => {
     ["Cancel", (t: ReturnType<typeof setup>) => (t.el("saveConflictCancelBtn") as HTMLElement).click(), false],
     ["Esc", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), false],
     ["a click outside the content", (t: ReturnType<typeof setup>) => t.modal.dispatchEvent(new MouseEvent("click", { bubbles: true })), false],
-  ])("AT-SCD-04 %s answers %s and closes the modal", async (_name, act, answer) => {
+  ])("AT-SCD-04 should answer and close the modal for %s with %s", async (_name, act, answer) => {
     const t = setup();
     const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
     act(t);
@@ -85,7 +86,7 @@ describe("SaveConflictDialog (INV-111)", () => {
     expect(isOpen(t.modal)).toBe(false);
   });
 
-  it("AT-SCD-05 a question still open is answered false when a new one comes", async () => {
+  it("AT-SCD-05 should answer false a question still open when a new one comes", async () => {
     const t = setup();
     const first = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
     const second = t.dialog.ask({ reason: "unreadable", baselineTime: null, diskTime: null });
@@ -94,7 +95,7 @@ describe("SaveConflictDialog (INV-111)", () => {
     await expect(second).resolves.toBe(true);
   });
 
-  it("AT-SCD-06 (INV-19) the text goes in as textContent: no markup in the modal's text parts", async () => {
+  it("AT-SCD-06 (INV-19) should put the text in as textContent, with no markup in the modal's text parts", async () => {
     const t = setup();
     const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
     for (const id of ["saveConflictTitle", "saveConflictBody", "saveConflictBaselineTime", "saveConflictDiskTime"]) {

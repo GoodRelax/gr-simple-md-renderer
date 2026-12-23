@@ -6,9 +6,8 @@ import DevelopStrip from "./helpers/developStrip.ts";
 import type { Token, TokensList } from "marked";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 
-// INV-71: Enter / Shift+Enter in a paragraph, list or quote block inserts
-// a hard line break (two spaces + newline); (6) on commit, the trailing
-// spaces that make no line break are removed. null: the browser's newline.
+// Spec: INV-71.
+// Why: null means the browser's newline.
 
 const app = new Marked();
 app.use(markedKatex({ throwOnError: false }));
@@ -20,37 +19,37 @@ function lexBlocks(src: string) {
 }
 const lexFull = (src: string) => app.lexer(src);
 const walkTokens = (tokens: Token[] | TokensList, fn: (token: Token) => void) => app.walkTokens(tokens, fn);
-const S = "  "; // two spaces (shown as two spaces in the spec)
+const S = "  "; // Why: The spec shows these two spaces as two spaces.
 
 const lexInline = (src: string) => new app.Lexer(app.defaults).inlineTokens(src);
 const breakAt = (text: string, at: number, end = at) => MarkdownTextOps.insertHardBreak(text, at, end, { lexBlocks, lexInline }) as TextEdit;
 const strip = (raw: string) => MarkdownTextOps.stripMeaninglessHardBreaks(raw, lexFull, walkTokens);
 
 describe("AT-HB insertHardBreak (INV-71 (1)-(5))", () => {
-  it("AT-HB-01 a paragraph: two spaces and a newline at the caret", () => {
+  it("AT-HB-01 should put two spaces and a newline at the caret in a paragraph", () => {
     expect(breakAt("abc", 3)).toEqual({ text: `abc${S}\n`, selStart: 6, selEnd: 6 });
     expect(breakAt("abcdef", 3)).toEqual({ text: `abc${S}\ndef`, selStart: 6, selEnd: 6 });
   });
 
-  it("AT-HB-02 a list item: the item mark is not added (ruling UIR-47)", () => {
+  it("AT-HB-02 should not add the item mark in a list item (ruling UIR-47)", () => {
     expect(breakAt("- a", 3).text).toBe(`- a${S}\n`);
   });
 
-  it("AT-HB-03 a quote: the quote marks of the line are added after the newline", () => {
+  it("AT-HB-03 should add the quote marks of the line after the newline in a quote", () => {
     expect(breakAt("> abc", 5)).toEqual({ text: `> abc${S}\n> `, selStart: 10, selEnd: 10 });
     expect(breakAt("> > abc", 7).text).toBe(`> > abc${S}\n> > `);
   });
 
-  it("AT-HB-04 a selection is replaced", () => {
+  it("AT-HB-04 should replace a selection", () => {
     expect(breakAt("abXYcd", 2, 4)).toEqual({ text: `ab${S}\ncd`, selStart: 5, selEnd: 5 });
   });
 
-  it("AT-HB-05 an empty line: only a newline, and the line break mark of the line before goes (a paragraph break)", () => {
+  it("AT-HB-05 should make only a newline on an empty line and remove the line break mark of the line before (a paragraph break)", () => {
     expect(breakAt(`abc${S}\n`, 6)).toEqual({ text: "abc\n\n", selStart: 5, selEnd: 5 });
     expect(breakAt(`abc${S}\ndef`, 6)).toEqual({ text: "abc\n\ndef", selStart: 5, selEnd: 5 });
   });
 
-  it("AT-HB-06 an empty quote line: the quote marks are added, the mark of the line before goes", () => {
+  it("AT-HB-06 should add the quote marks on an empty quote line and remove the mark of the line before", () => {
     expect(breakAt(`> abc${S}\n> `, 10)).toEqual({ text: "> abc\n> \n> ", selStart: 11, selEnd: 11 });
   });
 
@@ -60,11 +59,11 @@ describe("AT-HB insertHardBreak (INV-71 (1)-(5))", () => {
     ["an HTML block in a quote", "> <div>\n> x\n> </div>", "x"],
     ["a math block in a quote", "> $$\n> x\n> $$", "> x"],
     ["a heading", "# H", "H"],
-  ])("AT-HB-07 a normal newline (null): %s", (_name, text, part) => {
+  ])("AT-HB-07 should give a normal newline (null) for %s", (_name, text, part) => {
     expect(breakAt(text, text.indexOf(part) + part.length)).toBe(null);
   });
 
-  it("AT-HB-08 an empty editor: a normal newline (null)", () => {
+  it("AT-HB-08 should give a normal newline (null) for an empty editor", () => {
     expect(breakAt("", 0)).toBe(null);
   });
 });
@@ -83,7 +82,7 @@ describe("AT-HB stripMeaninglessHardBreaks (INV-71 (6))", () => {
     ["the last item of a list", `- a\n- b${S}`, "- a\n- b"],
     ["a one-item list", `- b${S}`, "- b"],
     ["the last item of an ordered list", `1. a\n2. b${S}`, "1. a\n2. b"],
-  ])("AT-HB-09 removed: %s", (_name, raw, expected) => {
+  ])("AT-HB-09 should remove the spaces of %s", (_name, raw, expected) => {
     expect(strip(raw)).toBe(expected);
   });
 
@@ -100,32 +99,28 @@ describe("AT-HB stripMeaninglessHardBreaks (INV-71 (6))", () => {
     ["an image title over the lines", `![a](u "t${S}\nx")`],
     ["a fenced code block", `\`\`\`\nc${S}\n\`\`\``],
     ["an indented code block", `    code${S}\n    more`],
-  ])("AT-HB-10 kept: %s", (_name, raw) => {
+  ])("AT-HB-10 should keep the spaces of %s", (_name, raw) => {
     expect(strip(raw)).toBe(raw);
   });
 
-  it("AT-HB-11 each candidate on its own: the meaningful ones stay", () => {
+  it("AT-HB-11 should decide each candidate on its own, so that the meaningful ones stay", () => {
     expect(strip(`a${S}\nb${S}\n\nc${S}`)).toBe(`a${S}\nb\n\nc`);
   });
 
-  it("AT-HB-12 a text without candidates is returned as it is", () => {
+  it("AT-HB-12 should return a text without candidates as it is", () => {
     expect(strip("plain\ntext")).toBe("plain\ntext");
   });
 });
 
 describe("AT-HB hardBreakLines (INV-70: the line ends that get a mark)", () => {
-  it("AT-HB-13 paragraph lines that end with two or more spaces; not in code", () => {
+  it("AT-HB-13 should mark paragraph lines that end with two or more spaces, not those in code", () => {
     const text = `a${S}\nb\n\n\`\`\`\nc${S}\n\`\`\`\n- d${S}\n> e${S}`;
     expect(MarkdownTextOps.hardBreakLines(text, lexBlocks)).toEqual([true, false, false, false, false, false, true, true]);
   });
 });
 
-// The cost on large blocks: always the number of full lexings, which does
-// not depend on the machine (one for the block as it was and one for the
-// rewrite; STRIP_MAX_LEXES = 8 in all, the first one included, where the
-// halving search hits the cap); the time against INV-51's 300 ms only with
-// GRSMD_PERF=1 (as AT-PERF-02..09), since a loaded machine (e2e at the same
-// time) made it fail with nothing wrong.
+// Why: The cost on large blocks is always checked by the number of full lexings, which does not depend on the machine (one for the block as it was and one for the rewrite, and STRIP_MAX_LEXES = 8 in all, the first one included, where the halving search hits the cap).
+// Why: The time against INV-51's 300 ms is checked only with GRSMD_PERF=1 (as AT-PERF-02..09), since a loaded machine (e2e at the same time) made it fail with nothing wrong.
 const PERF = process.env.GRSMD_PERF === "1";
 const STRIP_MAX_LEXES = 8;
 const BUDGET_MS = 300;
@@ -134,7 +129,7 @@ const timed = (fn: (() => string) | (() => boolean[]) | (() => boolean)) => {
   const out = fn();
   return { out, ms: performance.now() - t0 };
 };
-/** strip, counting the full lexings. */
+/** Summary: The function shall strip and count the full lexings. */
 const counted = (raw: string) => {
   let lexes = 0;
   const lex = (src: string) => {
@@ -151,7 +146,7 @@ const inBudget = (ms: number) => {
 describe("AT-HB the cost on large blocks: the lexings (INV-51; 300 ms on commit with GRSMD_PERF=1)", () => {
   const lines = (n: number, line: (i: number) => string) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
 
-  it("AT-HB-14 a list of 1,000 items, each line ending with two spaces", () => {
+  it("AT-HB-14 should clean a list of 1,000 items, each line ending with two spaces", () => {
     const raw = lines(1000, (i: number) => `- item ${i} with some text${S}`);
     const { out, ms, lexes } = counted(raw);
     expect(out).toBe(raw.replace(/ +$/gm, ""));
@@ -159,7 +154,7 @@ describe("AT-HB the cost on large blocks: the lexings (INV-51; 300 ms on commit 
     inBudget(ms);
   });
 
-  it("AT-HB-15 a paragraph of 1,000 lines, each ending with two spaces (the last one goes)", () => {
+  it("AT-HB-15 should clean a paragraph of 1,000 lines, each ending with two spaces (the last one goes)", () => {
     const raw = lines(1000, (i: number) => `line ${i} with some text${S}`);
     const { out, ms, lexes } = counted(raw);
     expect(out).toBe(raw.replace(/ +$/, ""));
@@ -167,7 +162,7 @@ describe("AT-HB the cost on large blocks: the lexings (INV-51; 300 ms on commit 
     inBudget(ms);
   });
 
-  it("AT-HB-16 500 short paragraphs of two lines: the line breaks stay, the paragraph ends go", () => {
+  it("AT-HB-16 should keep the line breaks and remove the paragraph ends of 500 short paragraphs of two lines", () => {
     const raw = lines(500, (i: number) => `a${i}${S}\nb${i}${S}\n`);
     const { out, ms, lexes } = counted(raw);
     expect(out).toBe(lines(500, (i: number) => `a${i}${S}\nb${i}\n`));
@@ -175,7 +170,7 @@ describe("AT-HB the cost on large blocks: the lexings (INV-51; 300 ms on commit 
     inBudget(ms);
   });
 
-  it("AT-HB-17 hardBreakLines and canFormatRange on a 1,000-line paragraph: one block lexing each", () => {
+  it("AT-HB-17 should lex one block each for hardBreakLines and canFormatRange on a 1,000-line paragraph", () => {
     const text = lines(1000, (i: number) => `line ${i} with some text${S}`);
     let lexes = 0;
     const lex = (src: string) => {
@@ -197,7 +192,7 @@ describe("AT-HB the cost on large blocks: the lexings (INV-51; 300 ms on commit 
 describe("AT-HB the clean-up never tries code, HTML or math lines", () => {
   const lines = (n: number, line: (i: number) => string) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
 
-  it("AT-HB-18 1,000 code lines with end spaces in a list item: kept, lexed twice (300 ms with GRSMD_PERF=1)", () => {
+  it("AT-HB-18 should keep 1,000 code lines with end spaces in a list item and lex twice (300 ms with GRSMD_PERF=1)", () => {
     const raw = `- item${S}\n\n  \`\`\`js\n${lines(1000, (i: number) => `  const x${i} = ${i};${S}`)}\n  \`\`\`\n- last${S}`;
     const { out, ms, lexes } = counted(raw);
     expect(out).toBe(raw.replace(/^- item {2}$/m, "- item").replace(/^- last {2}$/m, "- last"));
@@ -205,7 +200,7 @@ describe("AT-HB the clean-up never tries code, HTML or math lines", () => {
     inBudget(ms);
   });
 
-  it("AT-HB-19 1,000 indented code lines in a quote: kept, lexed twice (300 ms with GRSMD_PERF=1)", () => {
+  it("AT-HB-19 should keep 1,000 indented code lines in a quote and lex twice (300 ms with GRSMD_PERF=1)", () => {
     const raw = `> q${S}\n>\n${lines(1000, (i: number) => `>     code ${i}${S}`)}`;
     const { out, ms, lexes } = counted(raw);
     expect(out).toBe(raw.replace(/^> q {2}$/m, "> q"));
@@ -213,7 +208,7 @@ describe("AT-HB the clean-up never tries code, HTML or math lines", () => {
     inBudget(ms);
   });
 
-  it("AT-HB-20 a backslash before the end spaces is kept (a space break never becomes a backslash break)", () => {
+  it("AT-HB-20 should keep a backslash before the end spaces (a space break never becomes a backslash break)", () => {
     const raw = `abc\\${S}\ndef \`x${S}\ny\``;
     expect(strip(raw)).toBe(raw);
   });
@@ -225,11 +220,11 @@ describe("AT-HB no line break mark inside inline syntax (INV-71 (1), owner rulin
     ["AT-HB-22 an inline HTML tag", 'x <span title="ab">y</span>', 'title="a'],
     ["AT-HB-23 inline math", "x $ab$ y", "$a"],
     ["AT-HB-24 a link destination", "x [l](http://a.b) y", "http://a"],
-  ])("%s: a normal newline (null)", (_name, text, before) => {
+  ])("should give a normal newline (null) for %s", (_name, text, before) => {
     expect(breakAt(text, text.indexOf(before) + before.length)).toBe(null);
   });
 
-  it("AT-HB-25 right before and after the syntax the mark goes in", () => {
+  it("AT-HB-25 should put the mark in right before and after the syntax", () => {
     expect(breakAt("x `ab` y", 2).text).toBe(`x ${S}\n\`ab\` y`);
     expect(breakAt("x `ab` y", 6).text).toBe(`x \`ab\`${S}\n y`);
     expect(breakAt("**bold** z", 2)).toBe(null);
@@ -245,11 +240,11 @@ describe("AT-HB the worst case of the clean-up (INV-51)", () => {
     ["AT-HB-26 code spans over the lines of a list", lines(500, (i: number) => `- \`a${i}${S}\n  b${i}\``)],
     ["AT-HB-27 HTML attributes over the lines of a paragraph", lines(500, (i: number) => `<span title="a${i}${S}\nb${i}">x</span>`)],
     ["AT-HB-28 code spans over the lines, every other item", lines(500, (i) => (i % 2 ? `- \`a${i}${S}\n  b${i}\`` : `- c${i}${S}`))],
-  ])("%s: lexed 8 times, the cap (300 ms with GRSMD_PERF=1), and what is shown does not change", (_name, raw) => {
+  ])("should lex 8 times, the cap, and not change what is shown, for %s (300 ms with GRSMD_PERF=1)", (_name, raw) => {
     const { out, ms, lexes } = counted(raw);
     expect(lexes).toBe(STRIP_MAX_LEXES);
     inBudget(ms);
-    // spaces before a closing tag are not shown
+    // Why: Spaces before a closing tag are not shown.
     const shown = (md: string) => (app.parse(md) as string).replace(/ +</g, "<");
     expect(shown(out as string)).toBe(shown(raw));
   });
@@ -267,11 +262,11 @@ describe("AT-HB the places of ruling R5 (INV-71 (1) (iv)-(xi)): a normal newline
     ["AT-HB-36 right inside the brackets of a link text (after [)", "x [ab](u) y", "x ["],
     ["AT-HB-37 right inside the brackets of a link text (before ])", "x [ab](u) y", "x [ab"],
     ["AT-HB-38 inside a line break token", `ab${S}\ncd`, "ab "],
-  ])("%s", (_name, text, before) => {
+  ])("should give a normal newline for %s", (_name, text, before) => {
     expect(breakAt(text, text.indexOf(before) + before.length)).toBe(null);
   });
 
-  it("AT-HB-39 inside the text of a link or of emphasis the mark goes in", () => {
+  it("AT-HB-39 should put the mark inside the text of a link or of emphasis", () => {
     expect(breakAt("x [ab](u) y", 4).text).toBe(`x [a${S}\nb](u) y`);
     expect(breakAt("x *it* y", 4).text).toBe(`x *i${S}\nt* y`);
   });
@@ -292,7 +287,7 @@ describe("AT-HB strikethrough markers and reference labels (INV-71 (1) (vii)(vii
   it.each([
     ["AT-HB-40 right after the opening ~~", "x ~~del~~ y", "x ~~"],
     ["AT-HB-41 right before the closing ~~", "x ~~del~~ y", "x ~~del"],
-  ])("%s: a normal newline", (_name, text, before) => {
+  ])("should give a normal newline for %s", (_name, text, before) => {
     expect(breakAt(text, text.indexOf(before) + before.length)).toBe(null);
   });
 
@@ -301,11 +296,11 @@ describe("AT-HB strikethrough markers and reference labels (INV-71 (1) (vii)(vii
     ["AT-HB-43 inside the brackets of a collapsed reference", "x [t][] y", "x [t]["],
     ["AT-HB-44 between the text and the destination", "x [t](u) y", "x [t]"],
     ["AT-HB-45 between the text and the label", "x [t][ref] y", "x [t]"],
-  ])("%s: a normal newline (the document's definitions)", (_name, text, before) => {
+  ])("should give a normal newline with the document's definitions for %s", (_name, text, before) => {
     expect(withLinks(text, text.indexOf(before) + before.length)).toBe(null);
   });
 
-  it("AT-HB-46 right after a reference link the mark goes in", () => {
+  it("AT-HB-46 should put the mark right after a reference link", () => {
     expect(withLinks("x [t][ref] y", 10).text).toBe(`x [t][ref]${S}\n y`);
   });
 });
@@ -316,13 +311,13 @@ describe("AT-HB inside the emphasis markers (INV-71 (1) (viii))", () => {
     ["AT-HB-48 between the two stars of a closer", "x **bold** y", "x **bold*"],
     ["AT-HB-49 between the two tildes of an opener", "x ~~del~~ y", "x ~"],
     ["AT-HB-50 between the two tildes of a closer", "x ~~del~~ y", "x ~~del~"],
-  ])("%s: a normal newline", (_name, text, before) => {
+  ])("should give a normal newline for %s", (_name, text, before) => {
     expect(breakAt(text, text.indexOf(before) + before.length)).toBe(null);
   });
 });
 
 describe("AT-HB inside one character (INV-71 (1) (xi))", () => {
-  it("AT-HB-51 between the two code units of a surrogate pair: a normal newline (a textarea never puts the caret there)", () => {
+  it("AT-HB-51 should give a normal newline between the two code units of a surrogate pair (a textarea never puts the caret there)", () => {
     const text = "x \ud83d\ude00 y";
     expect(breakAt(text, 3)).toBe(null);
     expect(breakAt(text, 4).text).toBe(`x \ud83d\ude00${S}\n y`);
@@ -333,11 +328,11 @@ describe("AT-HB the start of a line and the selection's end (INV-71 (1))", () =>
   it.each([
     ["AT-HB-52 a code span over the lines", `x \`a${S}\nb\` y`],
     ["AT-HB-53 an HTML attribute over the lines", `<span title="a${S}\nb">x</span>`],
-  ])("%s: Enter at the start of the second line is a normal newline (the spaces stay)", (_name, text) => {
+  ])("should give a normal newline on Enter at the start of the second line, keeping the spaces, for %s", (_name, text) => {
     expect(breakAt(text, text.indexOf("\n") + 1)).toBe(null);
   });
 
-  it("AT-HB-54 at the start of a plain paragraph line the paragraph still breaks", () => {
+  it("AT-HB-54 should still break the paragraph at the start of a plain paragraph line", () => {
     expect(breakAt(`abc${S}\ndef`, 6).text).toBe("abc\n\ndef");
   });
 
@@ -345,23 +340,23 @@ describe("AT-HB the start of a line and the selection's end (INV-71 (1))", () =>
     ["AT-HB-55 another item of a list", "- aaa\n- x `code` y", "- a", "co"],
     ["AT-HB-56 another paragraph of a quote", "> aaa\n>\n> x `code` y", "> a", "co"],
     ["AT-HB-57 another item, without syntax", "- aaa\n- bbb", "- a", "- b"],
-  ])("%s: a selection that ends there is a normal newline", (_name, text, start, end) => {
+  ])("should give a normal newline for a selection that ends in %s", (_name, text, start, end) => {
     expect(breakAt(text, text.indexOf(start) + start.length, text.lastIndexOf(end) + end.length)).toBe(null);
   });
 
-  it("AT-HB-58 in or right after the list marks: a normal newline", () => {
+  it("AT-HB-58 should give a normal newline in or right after the list marks", () => {
     expect(breakAt("- abc", 1)).toBe(null);
     expect(breakAt("- abc", 2)).toBe(null);
     expect(breakAt("- abc", 3).text).toBe(`- a${S}\nbc`);
   });
 
-  it("AT-HB-59 a selection over lines of the same paragraph is replaced", () => {
+  it("AT-HB-59 should replace a selection over lines of the same paragraph", () => {
     expect(breakAt("ab\ncd", 1, 4).text).toBe(`a${S}\nd`);
   });
 });
 
 describe("AT-HB the leaf table kept per text by the caller (review P-4, INV-51)", () => {
-  it("AT-HB-60 with a reader of kept tables, the per-line table is not worked out again (the button states ask every frame)", () => {
+  it("AT-HB-60 should not work the per-line table out again with a reader of kept tables (the button states ask every frame)", () => {
     const text = Array.from({ length: 50 }, (_, i) => `- item ${i} with words`).join("\n");
     const tokens = lexBlocks(text);
     const table = MarkdownTextOps.leafTable(text, tokens);
@@ -384,7 +379,7 @@ describe("AT-HB the leaf table kept per text by the caller (review P-4, INV-51)"
     }
   });
 
-  it("AT-HB-61 hardBreakLines does not lex a text without a line end of two spaces", () => {
+  it("AT-HB-61 should not lex in hardBreakLines a text without a line end of two spaces", () => {
     const lex = vi.fn(lexBlocks);
     expect(MarkdownTextOps.hardBreakLines("a\nb \nc", lex)).toEqual([false, false, false]);
     expect(lex).not.toHaveBeenCalled();
@@ -393,23 +388,20 @@ describe("AT-HB the leaf table kept per text by the caller (review P-4, INV-51)"
   });
 });
 
-// The line break spaces of a line are found from the first of their run, in
-// time linear in the line (review of the render hang). / {2,}$/ and / +$/
-// read a long run of spaces again from every start in it when the run was
-// not at the end. This check runs always (as AT-WRAP-20 and AT-FR-65): it
-// now takes a few ms, so the budget leaves a wide margin.
+// Why: The line break spaces of a line are found from the first of their run, in time linear in the line (review of the render hang), because / {2,}$/ and / +$/ read a long run of spaces again from every start in it when the run was not at the end.
+// Why: This check runs always (as AT-WRAP-20 and AT-FR-65), as it now takes a few ms, so the budget leaves a wide margin.
 const LONG_RUN_BUDGET_MS = 1000;
 
 describe("AT-HB a long run of spaces inside a line (linear line-end-space search)", () => {
   const run = " ".repeat(100000);
 
-  it("AT-HB-62 hardBreakLines: 100,000 spaces inside a line are no line break, within 1,000 ms", () => {
+  it("AT-HB-62 should take 100,000 spaces inside a line as no line break in hardBreakLines, within 1,000 ms", () => {
     const { out, ms } = timed(() => MarkdownTextOps.hardBreakLines(`a${run}x\nb`, lexBlocks));
     expect(out).toEqual([false, false]);
     expect(ms).toBeLessThan(LONG_RUN_BUDGET_MS);
   });
 
-  it("AT-HB-63 stripMeaninglessHardBreaks: the end spaces of a line with 100,000 spaces inside go, within 1,000 ms", () => {
+  it("AT-HB-63 should remove in stripMeaninglessHardBreaks the end spaces of a line with 100,000 spaces inside, within 1,000 ms", () => {
     const raw = `a${run}x${S}`;
     const { out, ms } = timed(() => strip(raw));
     expect(out).toBe(`a${run}x`);
@@ -418,7 +410,7 @@ describe("AT-HB a long run of spaces inside a line (linear line-end-space search
 });
 
 describe("AT-HB lineBreakSpaceCount (one rule for the line break mark, INV-71 and INV-70)", () => {
-  it("AT-HB-64 the number of end spaces when two or more, else 0; a tab or NBSP ends the run", () => {
+  it("AT-HB-64 should give the number of end spaces when two or more, else 0, with a tab or NBSP ending the run", () => {
     expect(MarkdownTextOps.lineBreakSpaceCount(`a${S}`)).toBe(2);
     expect(MarkdownTextOps.lineBreakSpaceCount("a    ")).toBe(4);
     expect(MarkdownTextOps.lineBreakSpaceCount("a ")).toBe(0);
@@ -439,17 +431,17 @@ describe("AT-HB-65 a paragraph that starts with a line of only $ or $$ (a math b
     ["$$ in a list item", "- $$\n  x", 8],
     ["$$ in a quote", "> $$\n> x", 8],
     ["the empty line after the math lines", "$$\nx\n", 5],
-  ])("%s", (_name, text, at) => {
+  ])("should give a normal newline for %s", (_name, text, at) => {
     expect(breakAt(text, at)).toBeNull();
   });
 
-  it("other paragraphs with $ still take the mark: inline math, a price, $$ on a later line", () => {
+  it("should still give the mark to other paragraphs with $: inline math, a price, $$ on a later line", () => {
     expect(breakAt("$$x$$ y", 7)).toEqual({ text: `$$x$$ y${S}\n`, selStart: 10, selEnd: 10 });
     expect(breakAt("$5", 2)).toEqual({ text: `$5${S}\n`, selStart: 5, selEnd: 5 });
     expect(breakAt("abc\n$$", 6)).toEqual({ text: `abc\n$$${S}\n`, selStart: 9, selEnd: 9 });
   });
 
-  it("the math lines typed with normal newlines lex as a math block", () => {
+  it("should lex as a math block the math lines typed with normal newlines", () => {
     expect(lexBlocks("$$\nx\n$$").map((t) => t.type)).toEqual(["blockKatex"]);
   });
 });
@@ -459,7 +451,7 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
   const lines = (n: number, line: (index: number) => string) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
   const stripByBlock = (raw: string) => MarkdownTextOps.stripMeaninglessHardBreaks(raw, lexFull, walkTokens, lexBlocks);
 
-  it("each kind of block as on its own: code spans, headings, lists, quotes, code, blank lines and the last line", () => {
+  it("should treat each kind of block as on its own: code spans, headings, lists, quotes, code, blank lines and the last line", () => {
     const raw = `\`a${S}\nb\`\n\n# h${S}\n${S}\n- x${S}\n- y${S}\n\n> q${S}\n> r${S}\n\n\`\`\`\nc${S}\n\`\`\`\n\nlast${S}`;
     const expected = `\`a${S}\nb\`\n\n# h\n\n- x\n- y\n\n> q${S}\n> r\n\n\`\`\`\nc${S}\n\`\`\`\n\nlast`;
     expect(stripByBlock(raw)).toBe(expected);
@@ -472,13 +464,13 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
     ["a closing $$ after other blocks", `$$\n\nSee the list:\n\n- a\n\n$$${S}\n\nEnd.`],
     ["$ alone and $$ after list and quote marks", `$${S}\n\nx\n\n- $$${S}\n\n> $$${S}\n\ny`],
     ["one block of $$ with three spaces (an open paragraph of a document, review L1)", `$$${S} `],
-  ])("N1: the spaces of a line of only $ or $$ stay: %s", (_name, raw) => {
+  ])("should keep the spaces of a line of only $ or $$ for %s (N1)", (_name, raw) => {
     expect(stripByBlock(raw)).toBe(raw);
     expect(strip(raw)).toBe(raw);
     expect(lexBlocks(stripByBlock(raw)).map((t) => t.type)).toEqual(lexBlocks(raw).map((t) => t.type));
   });
 
-  it("N1: when the joined blocks lex otherwise, the whole text decides", () => {
+  it("should let the whole text decide when the joined blocks lex otherwise (N1)", () => {
     const raw = `a${S}\n\n# h${S}\n\nb${S}\nc`;
     let joinedSeen = false;
     // Why: no real text changes its blocks after the $ lines are kept, so the block lexer reports a change for the joined text
@@ -495,7 +487,7 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
     expect(out).toBe(`a\n\n# h\n\nb${S}\nc`);
   });
 
-  it("N4: when the joined blocks keep their number but change a type, the whole text decides", () => {
+  it("should let the whole text decide when the joined blocks keep their number but change a type (N4)", () => {
     const raw = `a${S}\n\n# h${S}\n\nb${S}\nc`;
     let joinedSeen = false;
     // Why: as above, the block lexer reports the change: the same number of blocks, the first paragraph now a math block
@@ -517,7 +509,7 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
     ["a paragraph", `a\n$$${S}\nb${S}`, `a\n$$${S}\nb`],
     ["a list item", `- a\n  $$${S}\n  b${S}`, `- a\n  $$${S}\n  b`],
     ["a quote", `> a\n> $$${S}\n> b${S}`, `> a\n> $$${S}\n> b`],
-  ])("N3: a kept $$ line inside %s still counts as its line break; the other end spaces that make none go, as before", (_name, raw, expected) => {
+  ])("should still count a kept $$ line inside %s as its line break, and remove the other end spaces that make none, as before (N3)", (_name, raw, expected) => {
     const { out, lexes } = counted(raw);
     expect(out).toBe(expected);
     expect(lexes).toBeLessThanOrEqual(3);
@@ -525,7 +517,7 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
   });
 
   // Spec: INV-71 (6), INV-51.
-  it("N3: with a kept $$ line, a line break that stays is not tried again (two lexings)", () => {
+  it("should not try again a line break that stays with a kept $$ line (two lexings) (N3)", () => {
     const { out, lexes } = counted(`x${S}\n$$${S}\ny${S}`);
     expect(out).toBe(`x${S}\n$$${S}\ny`);
     expect(lexes).toBe(2);
@@ -535,18 +527,18 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
   it.each([
     ["a quote in a list", "- > $$"],
     ["a list in a list", "1. - $$"],
-  ])("N5: $$ after nested marks (%s): the Enter is a normal newline and the clean-up keeps the spaces", (_name, line) => {
+  ])("should give a normal newline on Enter and keep the spaces in the clean-up for $$ after nested marks (%s) (N5)", (_name, line) => {
     expect(breakAt(line, line.length)).toBeNull();
     expect(strip(`${line}${S}`)).toBe(`${line}${S}`);
     expect(strip(`x\n\n${line}${S}`)).toBe(`x\n\n${line}${S}`);
   });
 
-  it("one block: the block lexer changes nothing (the whole text, as before)", () => {
+  it("should change nothing with the block lexer for one block (the whole text, as before)", () => {
     const raw = `a${S}\nb${S}`;
     expect(stripByBlock(raw)).toBe(`a${S}\nb`);
   });
 
-  it("400 blocks where a group cannot go at once: each lexing is one block, under 3 times the text in all (the whole text was lexed over 5 times)", () => {
+  it("should lex one block at a time, under 3 times the text in all, for 400 blocks where a group cannot go at once (the whole text was lexed over 5 times)", () => {
     const raw = lines(400, (i) => (i % 2 ? `c${i}${S}\n` : `\`a${i}${S}\nb${i}\`\n`));
     let chars = 0;
     let longest = 0;
@@ -613,12 +605,12 @@ describe("AT-HB-67 the clean-up gives develop's text letter by letter, but for t
     ["a line of only spaces after a math block (a line of its own, not the block's end)", `$$\nx\n$$\n${S}\n\npara${S}`],
     ["a line of only spaces after a fenced code block", `\`\`\`\nc\n\`\`\`\n${S}\n\npara${S}`],
     ["a $$ line in a setext heading", `$$${S} \nend\n$$\nalpha${S} \n===\n\`\`\`js${S} \nconst x = 1;\n\`\`\``],
-  ])("the review's forms: %s", (_name, raw) => {
+  ])("should give develop's text for the review's forms: %s", (_name, raw) => {
     expect(stripByBlock(raw)).toBe(expected(raw));
     expect(strip(raw)).toBe(expected(raw));
   });
 
-  it("600 random documents (seed 20261113): both ways give the same text as develop", () => {
+  it("should give the same text as develop both ways for 600 random documents (seed 20261113)", () => {
     let seed = 20261113;
     // Why: mulberry32, a small seeded generator, so a failure comes back the same
     const random = () => {

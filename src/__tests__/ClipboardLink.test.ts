@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
 
-// INV-69 (URL condition), used by INV-72 (a) for a changed autolink text.
+// Spec: INV-69, INV-72 (a).
+// Why: INV-69's URL condition is used by INV-72 (a) for a changed autolink text.
 const SCHEMES = ["http:", "https:", "mailto:"];
 const OPTIONS = { schemes: SCHEMES, maxLength: 2048 };
 
@@ -16,8 +17,7 @@ describe("AT-CL-01 ClipboardLink.isLinkableUrl (pure)", () => {
     ["example.com", false],
     ["https://a.example/\nb", false],
     ["", false],
-    // INV-69: no control, white space or invisible character inside (new URL()
-    // would drop or encode it: what is checked would not be what is written)
+    // Why: No control, white space or invisible character may stand inside, as new URL() would drop or encode it and what is checked would not be what is written (INV-69).
     ["https://a\tb.example", false],
     ["\u0000https://x.example", false],
     ["\u0001https://a.example/", false],
@@ -39,13 +39,13 @@ describe("AT-CL-01 ClipboardLink.isLinkableUrl (pure)", () => {
     ["https://x.example/a\u200eb", false],
     ["https://x.example/a\u2066b", false],
     ["https://x.example/a\ufeffb", false],
-    // letters of other scripts are fine
+    // Why: Letters of other scripts are fine.
     ["https://example.com/\u65e5\u672c", true],
-  ])("%j -> %s", (text, expected) => {
+  ])("should answer %j with linkable: %s", (text, expected) => {
     expect(ClipboardLink.isLinkableUrl(text, SCHEMES, 2048)).toBe(expected);
   });
 
-  it("a URL longer than the limit is not one", () => {
+  it("should not take a URL longer than the limit as one", () => {
     const url = `https://example.com/${"a".repeat(40)}`;
     expect(ClipboardLink.isLinkableUrl(url, SCHEMES, url.length)).toBe(true);
     expect(ClipboardLink.isLinkableUrl(url, SCHEMES, url.length - 1)).toBe(false);
@@ -53,21 +53,21 @@ describe("AT-CL-01 ClipboardLink.isLinkableUrl (pure)", () => {
   });
 });
 
-/** A paste event whose clipboardData holds the given types. */
+/** Summary: The function shall make a paste event whose clipboardData holds the given types. */
 function pasteEvent(data: Record<string, string>) {
   const getData = vi.fn((type) => data[type] ?? "");
   return { event: { clipboardData: { getData } }, getData };
 }
 
 describe("AT-CL-02 urlFromPasteEvent: the paste's text/plain only (INV-69, Ctrl+V)", () => {
-  it("a URL, without the spaces around it; the HTML is not read", () => {
+  it("should give a URL without the spaces around it and not read the HTML", () => {
     const { event, getData } = pasteEvent({ "text/plain": "  https://example.com/a  ", "text/html": '<a href="https://evil.example/">x</a>' });
     expect(ClipboardLink.urlFromPasteEvent(event as unknown as ClipboardEvent, OPTIONS)).toBe("https://example.com/a");
     expect(getData).toHaveBeenCalledWith("text/plain");
     expect(getData).not.toHaveBeenCalledWith("text/html");
   });
 
-  it("not a URL, another scheme, two lines, too long, or no clipboard data: null", () => {
+  it("should give null for no URL, another scheme, two lines, too long or no clipboard data", () => {
     for (const text of ["hello", "javascript:alert(1)", "https://a.example/\nhttps://b.example/", ""]) {
       expect(ClipboardLink.urlFromPasteEvent(pasteEvent({ "text/plain": text }).event as unknown as ClipboardEvent, OPTIONS), text).toBeNull();
     }
@@ -82,7 +82,7 @@ describe("AT-CL-03 toDestination: the user's string as a link destination (pure)
   it.each([
     ["https://example.com/a?b=c#d", "https://example.com/a?b=c#d"],
     ["  https://example.com/  ", "https://example.com/"],
-    // not normalized by new URL(): the user's string is kept
+    // Why: The user's string is kept, not normalized by new URL().
     ["https://EXAMPLE.com/%7Ex", "https://EXAMPLE.com/%7Ex"],
     ["https://example.com/a\\b", "https://example.com/a%5Cb"],
     ["https://example.com/a_(b)c", "https://example.com/a_(b)c"],
@@ -90,19 +90,19 @@ describe("AT-CL-03 toDestination: the user's string as a link destination (pure)
     ["https://example.com/a)b", "<https://example.com/a)b>"],
     ["https://example.com/<x>", "<https://example.com/%3Cx%3E>"],
     ["mailto:a@example.com", "mailto:a@example.com"],
-    // an entity form is kept as typed (marked reads it, a known limit)
+    // Why: An entity form is kept as typed (marked reads it, a known limit).
     ["https://example.com/?a=1&amp;b=2", "https://example.com/?a=1&amp;b=2"],
-  ])("%j -> %j", (url, dest) => {
+  ])("should turn %j into %j", (url, dest) => {
     expect(ClipboardLink.toDestination(url)).toBe(dest);
   });
 
-  it("linkOp: an inline link to the destination; the URL (trimmed) is the new text of a bare URL", () => {
+  it("should make with linkOp an inline link to the destination, with the URL (trimmed) as the new text of a bare URL", () => {
     const op = ClipboardLink.linkOp("  https://example.com/a(b  ", true);
     expect(op).toMatchObject({ kind: "link", url: "https://example.com/a(b", strictEnds: true });
     expect(op.link).toMatchObject({ kind: "inline", href: "https://example.com/a(b", dest: "(<https://example.com/a(b>)" });
   });
 
-  it("what passed the check is what is written: the checked (trimmed) string is the destination, unchanged", () => {
+  it("should write what passed the check, the checked (trimmed) string as the destination, unchanged", () => {
     for (const url of ["https://example.com/p?q=1#f", "mailto:a@example.com", "https://example.com/%7Ex"]) {
       expect(ClipboardLink.isLinkableUrl(` ${url} `, SCHEMES, 2048)).toBe(true);
       expect(ClipboardLink.linkOp(` ${url} `).link.href).toBe(url);
@@ -110,7 +110,7 @@ describe("AT-CL-03 toDestination: the user's string as a link destination (pure)
   });
 });
 
-/** A clipboard item as navigator.clipboard.read() gives it. */
+/** Summary: The function shall make a clipboard item as navigator.clipboard.read() gives it. */
 function item(types: Record<string, string>) {
   return {
     types: Object.keys(types),
@@ -119,13 +119,13 @@ function item(types: Record<string, string>) {
 }
 
 describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V2)", () => {
-  it("read(): the URL from text/plain, the text of the one a element with that href", async () => {
+  it("should take from read() the URL from text/plain and the text of the one a element with that href", async () => {
     const clipboard = { read: vi.fn(async () => [item({ "text/plain": "https://example.com/", "text/html": '<p>see <a href="https://example.com/"> Example\npage </a></p>' })]), readText: vi.fn() };
     expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toEqual({ url: "https://example.com/", text: "Example page" });
     expect(clipboard.readText).not.toHaveBeenCalled();
   });
 
-  it("no a element, or two with that href, or one whose text is empty: no text (the URL is the text)", async () => {
+  it("should give no text (the URL is the text) for no a element, two with that href or one whose text is empty", async () => {
     for (const html of [
       "<p>https://example.com/</p>",
       '<a href="https://example.com/">A</a> <a href="https://example.com/">B</a>',
@@ -137,7 +137,7 @@ describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V
     }
   });
 
-  it("the HTML is parsed in an inert document: nothing goes into the page, no image is fetched, no script runs", async () => {
+  it("should parse the HTML in an inert document, so that nothing goes into the page, no image is fetched and no script runs", async () => {
     const page = window as Window & { __clipboardScriptRan?: boolean };
     page.__clipboardScriptRan = false;
     const before = document.body.innerHTML;
@@ -151,12 +151,12 @@ describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V
     delete page.__clipboardScriptRan;
   });
 
-  it("without read(): readText(); the text is the URL", async () => {
+  it("should use readText() without read(), with the URL as the text", async () => {
     const clipboard = { readText: vi.fn(async () => " https://example.com/x ") };
     expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toEqual({ url: "https://example.com/x", text: null });
   });
 
-  it("not a URL, refused, failed or no clipboard: null (the noUrlInClipboard toast)", async () => {
+  it("should give null (the noUrlInClipboard toast) for no URL, a refusal, a failure or no clipboard", async () => {
     const refused = Object.assign(new Error("denied"), { name: "NotAllowedError" });
     const cases = [
       { read: async () => [item({ "text/plain": "just text" })] },
@@ -170,11 +170,11 @@ describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V
       undefined,
     ];
     for (const clipboard of cases) expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toBeNull();
-    // a refused read() does not ask again with readText()
+    // Why: A refused read() does not ask again with readText().
     expect(cases[3]?.readText).not.toHaveBeenCalled();
   });
 
-  it("a read() that throws at once is a refusal too", async () => {
+  it("should take a read() that throws at once as a refusal too", async () => {
     const clipboard = {
       read: () => {
         throw new Error("no");
