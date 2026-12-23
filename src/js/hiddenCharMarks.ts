@@ -38,7 +38,8 @@ function candidateTexts(root: Node, skip: string | null): Text[] {
   /** @purity semi-pure-mutable */
   const accept = (node: Node): number => {
     if (node.nodeType === Node.TEXT_NODE) return mayHoldHiddenChars((node as Text).data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    if (MARKS.has(node) || (skip && (node as Element).matches(skip))) return NodeFilter.FILTER_REJECT;
+    const isLeftOut = MARKS.has(node) || (skip && (node as Element).matches(skip));
+    if (isLeftOut) return NodeFilter.FILTER_REJECT;
     return NodeFilter.FILTER_SKIP;
   };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: accept });
@@ -58,7 +59,8 @@ export function markHiddenChars(
   root: Node,
   { skip = null, textStart = null }: { skip?: string | null; textStart?: Text | null } = {},
 ): number {
-  if (skip && root.nodeType === Node.ELEMENT_NODE && (root as Element).closest(skip)) return 0;
+  const isInLeftOut = skip && root.nodeType === Node.ELEMENT_NODE && (root as Element).closest(skip);
+  if (isInLeftOut) return 0;
   if (!mayHoldHiddenChars(root.textContent as string)) return 0;
   let added = 0;
   for (const text of candidateTexts(root, skip)) {

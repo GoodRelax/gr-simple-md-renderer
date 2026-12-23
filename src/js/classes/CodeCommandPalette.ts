@@ -1,4 +1,5 @@
 import { clamp } from "../clamp.ts";
+import { isImeKey } from "../utils.ts";
 import type { CONFIG } from "../config.ts";
 
 // Spec: INV-92.
@@ -104,7 +105,8 @@ export default class CodeCommandPalette {
     window.removeEventListener("resize", this._onResize);
     const back = this._returnFocus;
     this._returnFocus = null;
-    if (restoreFocus && back?.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
+    const canReturnFocus = restoreFocus && back?.isConnected && typeof back.focus === "function";
+    if (canReturnFocus) back.focus({ preventScroll: true });
   }
 
   // Section: internals
@@ -121,7 +123,7 @@ export default class CodeCommandPalette {
    * @purity non-pure
    */
   _handleKeyDown(e: KeyboardEvent) {
-    if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
+    if (e.key !== "Escape" || isImeKey(e)) return;
     e.preventDefault();
     this.hide({ restoreFocus: true });
   }

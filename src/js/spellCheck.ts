@@ -20,6 +20,14 @@ const NOT_STEMS = new Set(["ca", "wo", "sha"]);
 const ONE_EDIT_MAX_LENGTH = 4;
 
 /**
+ * Summary: The function shall tell whether the two letters before i in a are those before j in b, swapped.
+ * @purity pure
+ */
+function isNeighborSwap(a: string, b: string, i: number, j: number): boolean {
+  return j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1];
+}
+
+/**
  * Summary: The function shall return the restricted Damerau distance of two words (a swap of two neighbours is one edit), or max + 1 once it is over max.
  * @purity pure
  */
@@ -32,7 +40,7 @@ export function damerauDistance(a: string, b: string, max: number): number {
     let best = i;
     for (let j = 1; j <= b.length; j++) {
       let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (beforePrevious && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) value = Math.min(value, beforePrevious[j - 2] + 1);
+      if (beforePrevious && isNeighborSwap(a, b, i, j)) value = Math.min(value, beforePrevious[j - 2] + 1);
       current[j] = value;
       if (value < best) best = value;
     }
@@ -45,8 +53,9 @@ export function damerauDistance(a: string, b: string, max: number): number {
 
 /** @purity pure */
 function sharedStart(a: string, b: string): number {
+  const shorterLength = Math.min(a.length, b.length);
   let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  while (i < shorterLength && a[i] === b[i]) i++;
   return i;
 }
 

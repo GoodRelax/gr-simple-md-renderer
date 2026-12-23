@@ -36,7 +36,8 @@ export default class ModalController {
     /** @purity non-pure */
     const onKeydown = (event: KeyboardEvent) => {
       if (!ModalController.isOpen(modal) || openModals.at(-1) !== modal) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+      if (hasModifier) return;
       event.stopPropagation();
       if (event.key === "Escape") {
         event.preventDefault();

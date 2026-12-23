@@ -173,9 +173,8 @@ export default class ExternalImageGate {
     }
 
     // Why: A style sheet holds text only, so a <style> with child elements is emptied without reading it.
-    if (tag === "style" && (node.childElementCount > 0 || canStyleSheetFetch(node.textContent ?? ""))) {
-      node.textContent = "";
-    }
+    const isUnsafeStyleSheet = tag === "style" && (node.childElementCount > 0 || canStyleSheetFetch(node.textContent ?? ""));
+    if (isUnsafeStyleSheet) node.textContent = "";
   }
 
   /**

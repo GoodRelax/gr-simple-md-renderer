@@ -119,7 +119,8 @@ function piecesOf(token: DocumentToken, out: Array<{ prose: boolean; raw: string
   if (token.type === "link") {
     const raw = token.raw ?? "";
     // Why: An autolink (<https://...>) or a bare URL is all destination, so it is no prose.
-    if (raw.startsWith("<") || raw === token.href || raw === token.text) {
+    const isOnlyDestination = raw.startsWith("<") || raw === token.href || raw === token.text;
+    if (isOnlyDestination) {
       out.push({ prose: false, raw });
       return;
     }

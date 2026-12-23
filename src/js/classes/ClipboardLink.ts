@@ -22,7 +22,8 @@ export default class ClipboardLink {
   static isLinkableUrl(text: string | null, schemes: string[], maxLength: number): boolean {
     if (typeof text !== "string") return false;
     const s = text.trim();
-    if (s === "" || s.length > maxLength || NOT_IN_URL.test(s)) return false;
+    const isWrittenAsUrl = s !== "" && s.length <= maxLength && !NOT_IN_URL.test(s);
+    if (!isWrittenAsUrl) return false;
     let url;
     try {
       url = new URL(s);

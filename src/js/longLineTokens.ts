@@ -81,7 +81,8 @@ function offsetAfterEdit(
   { at, removed, inserted }: { at: number; removed: number; inserted: number },
   isTokenEnd: boolean,
 ): number {
-  if (offset < at || (isTokenEnd && offset === at)) return offset;
+  const isTokenEndAtEdit = isTokenEnd && offset === at;
+  if (offset < at || isTokenEndAtEdit) return offset;
   return offset >= at + removed ? offset + inserted - removed : at;
 }
 
@@ -220,7 +221,8 @@ export function lineTokens(html: string): { text: string; tokens: number[][] } {
     const end = length + part.length;
     const last = tokens.at(-1);
     if (group !== null) {
-      if (last && last[0] === group && last[2] === length) last[2] = end;
+      const isLastTokenContinued = last && last[0] === group && last[2] === length;
+      if (isLastTokenContinued) last[2] = end;
       else tokens.push([group, length, end]);
     }
     length = end;
