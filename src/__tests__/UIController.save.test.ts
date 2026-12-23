@@ -136,7 +136,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
   it("should start with startSavePicker on Save without a target (pasted document)", async () => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
-    await app.ui._startPastedDocument("# Pasted\n", "light");
+    await app.ui.opening.openPastedDocument("# Pasted\n", "light");
     showPalette();
     recordSteps();
     press(paletteButton("paletteSave"));
@@ -493,9 +493,9 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
     ["non-.md drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }],
     ["Reload", async () => app.ui.reloadDocument()],
-    ["initial paste (entry point)", async () => app.ui._startPastedDocument("# P\n", "light")],
-    ["initial #editor render (entry point)", async () => app.ui._startPastedDocument("# R\n", "dark")],
-    ["empty document (entry point)", async () => app.ui._startEmptyDocument()],
+    ["initial paste (entry point)", async () => app.ui.opening.openPastedDocument("# P\n", "light")],
+    ["initial #editor render (entry point)", async () => app.ui.opening.openPastedDocument("# R\n", "dark")],
+    ["empty document (entry point)", async () => app.ui.opening.openEmptyDocument()],
     ["Clear", async () => keydown(document.body, "c")],
   ];
 

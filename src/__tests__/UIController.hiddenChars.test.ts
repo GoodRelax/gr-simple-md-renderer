@@ -116,7 +116,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     paste(HIDDEN_MD);
     await settle();
     expect(toasts()).toEqual([found(3)]);
-    app.ui.clearDocument();
+    app.ui.opening.clearDocument();
     vi.mocked(showToast).mockClear();
     app.elements.editor.value = HIDDEN_MD;
     await app.ui.renderWithTheme(theme);
@@ -159,7 +159,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     await settle();
     expect(app.orchestrator.getBody().charCodeAt(0)).toBe(0xfeff);
     expect(toasts()).toEqual([]);
-    app.ui.clearDocument();
+    app.ui.opening.clearDocument();
     paste(`\ufeff# T\n\npl\ufeffain\n`);
     await settle();
     expect(toasts()).toEqual([found(1)]);
@@ -243,8 +243,8 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
     });
     vi.mocked(showToast).mockClear();
     const order: string[] = [];
-    const setViewMode = app.ui.setViewMode.bind(app.ui);
-    vi.spyOn(app.ui, "setViewMode").mockImplementation((...args) => {
+    const setViewMode = app.ui.chrome.setViewMode.bind(app.ui.chrome);
+    vi.spyOn(app.ui.chrome, "setViewMode").mockImplementation((...args) => {
       order.push(`view ${args[0]}`);
       return setViewMode(...args);
     });

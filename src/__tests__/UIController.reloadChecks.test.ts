@@ -77,7 +77,7 @@ async function openUnsavedMarkdown() {
   const id = app.block((b) => b.raw.startsWith("Text")).block.id;
   await app.orchestrator.commitBlock(id, "Changed.");
   await settle();
-  app.ui._refreshDirtyMark();
+  app.ui.unsavedMark.askMark();
   expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   return handle;
 }
@@ -139,7 +139,7 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     const handle = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"], calls: access.calls });
     await drop("let a = 1;\n", "a.js", handle);
     app.codeEdit.updateText("let a = 2;\n");
-    app.ui._refreshDirtyMark();
+    app.ui.unsavedMark.askMark();
     app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText = (file: File) => file.text()) => {
       await readText(await handle.getFile());
       return { fileName: handle.name, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "y" };
@@ -187,7 +187,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     await drop("let a = 1;\n", "a.js", handle);
     keydown(document.body, "e");
     type("let a = 2;\n");
-    app.ui._refreshDirtyMark();
+    app.ui.unsavedMark.askMark();
     expect(app.codeEdit.isEditing()).toBe(true);
     app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText = (file: File) => file.text()) => {
       const text = await readText(await handle.getFile());

@@ -116,7 +116,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
 
   it("INV-13 should run clearDocument at a bare 'c' key", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "clearDocument");
+    const clearSpy = vi.spyOn(ctrl.opening, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c");
@@ -126,7 +126,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
 
   it("INV-14 should not run clearDocument at Ctrl+C", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "clearDocument");
+    const clearSpy = vi.spyOn(ctrl.opening, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c", { ctrlKey: true });
@@ -136,7 +136,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
 
   it("INV-14 should not run clearDocument at Meta+C", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "clearDocument");
+    const clearSpy = vi.spyOn(ctrl.opening, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c", { metaKey: true });
@@ -146,7 +146,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
 
   it("INV-14 should not run clearDocument at Alt+C", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "clearDocument");
+    const clearSpy = vi.spyOn(ctrl.opening, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c", { altKey: true });
@@ -201,7 +201,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     const ctrl = createController();
     const ModalController = (await import("../js/classes/ModalController.ts")).default;
     vi.mocked(ModalController.show).mockClear();
-    const calls = (["clearDocument", "renderWithTheme", "reloadDocument", "toggleEditPalette"] as const).map((name) => vi.spyOn(ctrl, name));
+    const calls = [vi.spyOn(ctrl.opening, "clearDocument"), ...(["renderWithTheme", "reloadDocument", "toggleEditPalette"] as const).map((name) => vi.spyOn(ctrl, name))];
     const event = new KeyboardEvent("keydown", { key: "o", bubbles: true, cancelable: true });
 
     document.dispatchEvent(event);

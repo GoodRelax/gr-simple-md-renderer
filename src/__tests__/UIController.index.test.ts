@@ -104,7 +104,7 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
   it("(d) INV-77 (5): should hide the Index and turn it off on Clear", async () => {
     await withFile("doc.md", "# Title\n");
     keydown(document.body, "i");
-    app.ui.clearDocument();
+    app.ui.opening.clearDocument();
     await settle();
     expect(app.index.isShown()).toBe(false);
     expect(app.indexBtn.disabled).toBe(true);

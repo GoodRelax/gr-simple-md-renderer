@@ -163,7 +163,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     const ctrl = createController();
-    const setViewModeSpy = vi.spyOn(ctrl, "setViewMode");
+    const setViewModeSpy = vi.spyOn(ctrl.chrome, "setViewMode");
 
     await ctrl.reloadDocument();
 
