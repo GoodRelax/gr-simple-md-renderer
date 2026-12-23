@@ -2,6 +2,7 @@ import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
+import EventTimer from "./EventTimer.ts";
 import TableCellEditor from "./TableCellEditor.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockGapInsert from "./BlockGapInsert.ts";
@@ -593,7 +594,7 @@ export default class BlockEditController {
   declare _isCommitDueAtClick: boolean;
   declare _onClick: (e: MouseEvent) => void;
   declare _isComposing: boolean;
-  declare _spellTimer: number;
+  declare _spellTimer: EventTimer;
   declare _lastOpenedBlockId: number | null;
   declare _editEvents: EventDispatcher<string, BlockEditTarget>;
   declare _waitEvents: EventDispatcher<string, RenderWait>;
@@ -646,8 +647,10 @@ export default class BlockEditController {
     this._press = null;
     this._isComposing = false;
     // Spec: INV-114 (1).
-    // Summary: The field shall hold the timeout id of the check after a typing pause, or 0 when none waits.
-    this._spellTimer = 0;
+    // Summary: The field shall start the check of the spelling after a typing pause.
+    // Why: The check is no transition of a state machine, so it is work of its own in the queue.
+    /** @purity non-pure */
+    this._spellTimer = new EventTimer(this.host.turn, () => this.host.turn.add(() => this.refreshSpelling()));
     this._lastOpenedBlockId = null;
     this._editEvents = new EventDispatcher(host.turn, (event: string, target: BlockEditTarget | null) => this._step(event, target)); // Spec: 11-c.
     this._waitEvents = new EventDispatcher(host.turn, (event: string, wait: RenderWait | null) => this._stepRenderWait(event, wait)); // Spec: 11-k.
@@ -1816,8 +1819,7 @@ export default class BlockEditController {
     this._isComposing = false;
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    clearTimeout(this._spellTimer);
-    this._spellTimer = 0;
+    this.host.turn.run(() => this._spellTimer.stop());
     textarea.removeEventListener("keydown", this._onKeyDown);
     textarea.removeEventListener("input", this._onInput);
     textarea.removeEventListener("paste", this._onPaste);
@@ -2299,13 +2301,7 @@ export default class BlockEditController {
     const spelling = this.host.spelling;
     const canCheckSpelling = spelling && this._editor && SPELL_BLOCK_TYPES.has(this._editor.blockType);
     if (!canCheckSpelling) return;
-    clearTimeout(this._spellTimer);
-    /** @purity non-pure */
-    const checkNow = this.host.turn.entry(() => {
-      this._spellTimer = 0;
-      this.refreshSpelling();
-    });
-    this._spellTimer = setTimeout(checkNow, pauseMs);
+    this.host.turn.run(() => this._spellTimer.start(pauseMs)); // Why: A caller may come outside a turn (applyTextEdit after a wait).
   }
 
   /**

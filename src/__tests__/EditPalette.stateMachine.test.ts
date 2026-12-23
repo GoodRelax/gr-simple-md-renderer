@@ -510,7 +510,7 @@ describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
   it.each(CELLS.flatMap(([event, state, cell]) => (cell && ACTIONS_THAT_CAN_THROW[event] ? [[event, state] as const] : [])))("should leave idle with no gesture and no timer on a throw for %s in %s", (event, state) => {
     inState(state);
     vi.spyOn(palette, "_runGestureAction").mockImplementation((action) => {
-      if (action === "cancelLongPressTimer") clearTimeout(palette._longPressTimer);
+      if (action === "cancelLongPressTimer") palette._longPressTimer.stop();
       if (action === ACTIONS_THAT_CAN_THROW[event]) throw new Error("action failed");
     });
     vi.spyOn(palette, "_isGestureGuardTrue").mockReturnValue(true);

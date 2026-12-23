@@ -272,9 +272,13 @@
 
 **改訂:** 2026-12-23 — **起動とライブラリの出来事を列に入れる (11-g の改め。指摘の台帳の RVF-68 の一部。ca-ports の段 C5-e の 2 つ目)。** 動きと画面は変えない。`LibraryLoader` の 2 つの表は、自分の列を 1 本使う。描画の側の処理が送った出来事は、その遷移が終わってから動く。依存の追加はない (付録A 不変)。
 
-**改訂:** 2026-12-23 — **[?] の押し方の不具合を直す (11-n の改め。指摘の台帳の RVF-67・RVF-96。ca-ports の段 C5-u の [?] の分)。** (1) 長押しの時計は、押している間だけ動く。2 本目の指、`touchcancel`、押している間の Enter の後に、プロンプトの窓が遅れて開かない。(2) 長押しの窓を閉じた後、1 回目の Enter がヘルプを開く。(3) 押していない時の `touchend` は、何も開かない。[?] の出来事は、画面の列に入る。依存の追加はない (付録A 不変)。
+**改訂:** 2026-12-23 — **[?] の押し方の不具合を直す (11-n の改め。指摘の台帳の RVF-67・RVF-96。ca-ports の段 C5-u の [?] の分)。** (1) 長押しの時計は、[?] を押している間だけ動く。2 本目の指、`touchcancel`、[?] の外へ滑らせた指、押している間の Enter の後に、プロンプトの窓が遅れて開かない。(2) 長押しの窓を閉じた後、1 回目の Enter がヘルプを開く。(3) 押していない時の `touchend` は、何も開かない。[?] の出来事は、画面の列に入る。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-23 — **残りの時計を `EventTimer` にする (11-d・11-o・11-p・INV-114 の流れの改め。指摘の台帳の RVF-67。ca-ports の段 C5-u)。** 動きと画面は変えない。グリップの長押し、スペルの窓で `click` を待つ時間、編集欄の波線の調べの間を、1 つのクラスが数える。スペルの窓の出来事は、画面の列に入る。11-o に `pointerLifted` を足した。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-23 — **ブロック編集・上の入力欄・コード編集の出来事も列に入れる (3.3 の「イベントの列」・11-c・11-h・11-i・11-k・11-l の改め)。** 利用者から見た動きは変えない (出来事の順番の記録 AT-ORD は同じ)。確定した本文を読む続き (保存・置換・全体描画) は `then` に移し、未保存の印とボタンの状態は、操作の終わりに 1 回だけ出す。11-h の出来事 `documentReplaced` を `codeDocumentReplaced` に改めた (11-c の同じ名前と分ける)。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-24 — **保存の後の処理が失敗しても、書いた中身と未保存の印を正しく持つ (INV-137 (4-b)(4-c) (新)、11-n の改め。指摘の台帳の RVF-93・RVF-96)。** 書いたバイト列を、例外を投げ得る処理の前に覚えるので、自分で書いたファイルを「ほかのアプリが書いた」と問わない。[?] は、その上で始まった指だけを見る。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-23 — **キー・ボタン・事象の行き先を 1 つの表にする (5.11 の「入力の行き先」(新)、3.3 の 11-c・11-h・11-i・11-k・11-l の改め)。** 利用者から見た動きは変えない (AT-ORD と AT-RTE の記録は同じ)。UIController は、部品の状態を尋ねずに、入力を決まった順に部品へ差し出す。11-c の `paletteShown`・`paletteHidden` を `editModeToggled` に、`saveRequested`・`saveAsRequested`・`searchReplaceRequested` を `commitRequested` にまとめた。依存の追加はない (付録A 不変)。
 
@@ -297,6 +301,8 @@
 **改訂:** 2026-12-24 — **Mermaid を 11.17.2 から 13.0.0 へ上げる (オーナーの裁定 MM13 = b)。** 13 は文書に触れず、図の文から SVG の文字を作る。`MermaidFrame` は、枠の中で字を測る処理、画像の大きさを読む処理、5 秒の上限を持たなくなる (INV-132・INV-135・5.28 の改め)。図の見た目が変わる。変わる物は 5.28.4 に書く。コピーは、ラベルの HTML を文字に直す処理を持たなくなる (FS-09)。mermaid の中の KaTeX 0.16・marked・DOMPurify の共有は無くなり、`npm audit` は 0 件になる。1.4、CON-02、CON-12、ライブラリの図、付録 A.1・A.2 を合わせる。
 
 **改訂:** 2026-12-24 — **Mermaid を本体で描き、短い図がページを固める穴をふさぐ (安全の読み手の判定 P)。** mermaid 13 は図を文書に入れないので、隠した枠と、枠の関所を消す。守りは、本体に入れる前の掃除だけになる。クラス `MermaidFrame` を `MermaidDrawer` に改める。venn・swimlane・json の図に、小さい上限を付ける。図の文は、配置 (`layout`) を選べない。INV-135、INV-81、5.28、3.1〜3.4、用語集を合わせる。
+
+**改訂:** 2026-12-24 — **権限を尋ねる間に文書が入れ替わっても、保存を始めた文書の基準で、ファイルの変化を確かめる (INV-137 (4-b-1) (新)。指摘の台帳の RVF-93)。** 前は、権限の答えの後に基準を読み直したので、同じファイルを開き直すと、ほかのアプリが書いた中身を、尋ねずに上書きした。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-24 — **名前の監査が合わないと書いた名を改める (付録 B.1。オーナーの裁定 JGQA 問 N4 = a)。** クラス・メソッド・項目・関数の名だけを改める。改めた名は付録 B.1 にある。動き、画面の文、保存のログの形は変わらない。依存の追加はない (付録A 不変)。
 
@@ -1066,7 +1072,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-134 | イベント駆動 | もしブロックの編集の処理 (確定・挿入・削除・Undo・Redo と、編集欄かセルを開く処理) が例外を投げた場合、システムは、編集の状態を、画面の編集欄・セル・パレットに合わせること (11-c の故障の扱い。レビューの台帳の RVF-72)。 |
 | INV-135 | 常時 / イベント駆動 | 外部画像の同意がない間、システムは、Mermaid の図から外部へ通信しないこと (INV-19、CON-12。しくみは 5.28)。**(1) 掃除の前:** システムは、mermaid が返した SVG を、掃除の前に文書へ入れないこと。**(2) 上限:** システムは、短い文で長くかかる図に、小さい上限を付けること。(2-a) もし venn の図が合わせて 40 個を超える部品を持つ場合、システムは、描かずに理由を出すこと。(2-b) もし swimlane の図が 50 本を超える線を持つ場合、システムは、描かずに理由を出すこと。(2-c) もし json の図が、値の外に 1 行 250 字か合わせて 2,000 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-d) システムは、(2-a)〜(2-c) と (2-f)〜(2-h) を、図の中の図にも当てること。(2-e) もし図の文が配置 (`layout`) を選ぶ場合、システムは、その指定を使わずに描くこと。(2-f) もし yaml の図が、`yaml` の語の行に 250 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-g) もし yaml の図が合わせて 10 個を超える別名 (`*名前`) を持つ場合、システムは、別名から元の値へ引く線を省き、別名の字を出すこと。(2-h) もし手書き風 (`look: handDrawn`) の図形の長さが合わせて 100,000 px を超える場合、システムは、超えた後の図形を普通の線で描くこと。**(3) 本体に入れる前:** mermaid が SVG を返したとき、システムは、SVG を掃除した断片だけを本体に入れること。(3-a) (3) のとき、システムは、`<style>` と HTML の要素を消すこと。(3-b) (3) のとき、システムは、`target` を持つリンクを `target="_blank" rel="noopener"` にすること。(3-c) (3) のとき、システムは、`grsmd-` で始まる id を消すこと (INV-81 (5))。**(4) 外部の画像:** 外部画像の同意がない間、システムは、図の下に外部画像の代替表示を出すこと (INV-19 (2))。(4-a) 利用者が同意したとき、システムは、外部の画像を持つ図を描き直すこと。(4-b) システムは、図の CSS の `url(...)`・`<feImage>`・`poster` が名指す外部の画像を、同意の後も出さないこと。**(5) 画像の大きさ:** もし図の文が画像の大きさを書かない場合、システムは、80 x 80 px の枠の中に、縦横の比を保って画像を出すこと。**(6) 描けない時:** もし図の絵が無い場合、システムは、描けなかったことと図の原文を出すこと。(6-a) もし図の線が 500 本か、図の文が 50,000 字を超える場合、システムは、描かずに理由を出すこと。**(7) 設定:** システムは、mermaid の設定を、図の文が変えられない形で、mermaid を作る時に 1 回だけ渡すこと。(7-a) 図を描くとき、システムは、明暗のテーマを図ごとに渡すこと。**(8) ツールチップ:** システムは、ノードのツールチップを文字だけで出すこと。 |
 | INV-136 | 望ましくない動作 | もし 1 つの段落・見出し・項目・セルが、区切りの字 (改行・`\`・`[`・`(`・バッククォート) を含まない、`longTextChars` (2.2) までの長さの続いた字 (例: `data:` の画像 1 つの行き先) を持つ場合、システムは、文書をエラーにせずに、文書のすべてのブロックを表示すること (前は、marked の正規表現がブラウザの戻り先の記憶を使い切り、約 8 MB の画像 1 つで文書の全体がエラーになった)。**(1) 原文:** システムは、原文を 1 字も変えないこと。**(2) 範囲:** システムは、長い文字を、Markdown を字句解析するすべての道 (INV-122 (3)) で同じに読むこと。**(3) 普通の文書:** システムは、どの文書の字句も、marked の元の式で読んだときと同じにすること。作りは 5.13.2。 |
-| INV-137 | 望ましくない動作 | もしコードの編集欄の文字を変える処理の途中で、プログラムが例外を投げた場合、システムは、編集欄の文字を失わず、編集欄の文字と違う文字を保存しないこと (2026-12-23 に測った 22 通りで、Save が 1 つ前の文字を書き、「Saved」を出した。指摘の台帳の RVF-93)。**(1) 順番:** 編集欄の文字が変わったとき (打つ・字下げ・折りたたみ・置換・Undo・Redo)、システムは、履歴・選択・色の層・待ちのタイマーより先に、新しい文字を文書に入れること。**(2) 続ける:** もし処理の 1 つが例外を投げた場合、システムは、残りの処理を続けること。(2-a) (2) のとき、システムは、処理の名と例外の名をコンソールに書くこと (例外の文は書かない。CON-03)。**(3) 保存:** 利用者が Save / Save as を求めたとき、システムは、編集欄の文字を書くこと。(3-a) もし文書の文字が編集欄の文字と違う場合、システムは、書く前に編集欄の文字を文書に入れること。(3-b) もし文書が文字を受けられない場合、システムは、何も書かずに `messages.edit.saveFailed` を出すこと。**(4) 未保存:** 閉じる前の警告と未保存の印を決めるとき (打つ間の印を除く)、システムは、編集欄の文字を、保存した文字と比べること。**(5) 抜ける:** コード編集モードを終えるとき、システムは、編集欄を外す前に、編集欄の文字を文書に入れること。(5-a) もし文書が文字を受けられない場合、システムは、編集欄を開いたままにすること。**(6) 表示:** もしコード編集モードを終えた後に表示を描けない場合、システムは、編集欄を文字と共に戻すこと。**(7) Undo:** もし履歴の記録か、カーソルの移動で打つ手順を閉じる処理が例外を投げた場合、システムは、履歴を今の文字から始め直すこと (前の変更は戻せない)。理由: 前の記録の場所は今の文字に合わないので、戻すと、どの時点にも無かった文字になる。**(8) 層:** もし色の層が例外を投げた場合、システムは、層を隠して編集欄の字を見せること (次に層を書けるまで)。 |
+| INV-137 | 望ましくない動作 | もしコードの編集欄の文字を変える処理の途中で、プログラムが例外を投げた場合、システムは、編集欄の文字を失わず、編集欄の文字と違う文字を保存しないこと (2026-12-23 に測った 22 通りで、Save が 1 つ前の文字を書き、「Saved」を出した。指摘の台帳の RVF-93)。**(1) 順番:** 編集欄の文字が変わったとき (打つ・字下げ・折りたたみ・置換・Undo・Redo)、システムは、履歴・選択・色の層・待ちのタイマーより先に、新しい文字を文書に入れること。**(2) 続ける:** もし処理の 1 つが例外を投げた場合、システムは、残りの処理を続けること。(2-a) (2) のとき、システムは、処理の名と例外の名をコンソールに書くこと (例外の文は書かない。CON-03)。**(3) 保存:** 利用者が Save / Save as を求めたとき、システムは、編集欄の文字を書くこと。(3-a) もし文書の文字が編集欄の文字と違う場合、システムは、書く前に編集欄の文字を文書に入れること。(3-b) もし文書が文字を受けられない場合、システムは、何も書かずに `messages.edit.saveFailed` を出すこと。**(4) 未保存:** 閉じる前の警告と未保存の印を決めるとき (打つ間の印を除く)、システムは、編集欄の文字を、保存した文字と比べること。(4-a) もしファイルへ書いた後に、保存した文字を覚え直す処理が例外を投げた場合、システムは、次の保存か文書の入れ替えまで、どの文字も未保存とすること (前に覚えた文字は、もうファイルの中身ではない)。(4-b) ファイルへ書いたとき、システムは、例外を投げ得る処理の前に、書いたバイト列と時刻を覚え、次の確かめ (INV-111、INV-112) の基準にすること。(4-b-1) 保存を始めたとき、システムは、文書・文字・ファイル・そのファイルの基準を、初めの待ちの前に 1 回だけ取り、待ちの後に別の文書が開いていても、取った物で確かめて書くこと。理由: 別の文書の基準で確かめると、ほかのアプリが書いた中身を、尋ねずに上書きする。(4-c) もし書いた後の処理が例外を投げた場合も、システムは、未保存の印を今の状態に合わせること。**(5) 抜ける:** コード編集モードを終えるとき、システムは、編集欄を外す前に、編集欄の文字を文書に入れること。(5-a) もし文書が文字を受けられない場合、システムは、編集欄を開いたままにすること。**(6) 表示:** もしコード編集モードを終えた後に表示を描けない場合、システムは、編集欄を文字と共に戻すこと。**(7) Undo:** もし履歴の記録か、カーソルの移動で打つ手順を閉じる処理が例外を投げた場合、システムは、履歴を今の文字から始め直すこと (前の変更は戻せない)。理由: 前の記録の場所は今の文字に合わないので、戻すと、どの時点にも無かった文字になる。**(8) 層:** もし色の層が例外を投げた場合、システムは、層を隠して編集欄の字を見せること (次に層を書けるまで)。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
 
@@ -2690,6 +2696,9 @@ classDiagram
     ViewModeChrome ..> CodeCommandPalette : follows the view
     HelpPress ..> ModalController : static calls
     HelpPress --> EventTimer : long press time
+    EditPalette --> EventTimer : long press time
+    SpellPanel --> EventTimer : waits for the click
+    BlockEditController --> EventTimer : typing pause before the spelling marks
     PromptCopy ..> ModalController : static calls
     TopEditor --> RendererOrchestrator : reads the body, renders
     TopEditor --> ApplicationState : writes the text
@@ -2969,7 +2978,7 @@ classDiagram
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表と、自分の列 (`EventTurn`) と、時計 (`EventTimer`) を 1 つずつ持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
 | `DocumentFind` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), getBody(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が orchestrator と renderer から作る)、`host` = `{beforeReplace(then, failed), toast(message), turn}` (UIController。`beforeReplace` は 11-c の `commitRequested` を列に入れ、その後に `#editor` の取り込みと `then` (置換) を行う。INV-56 で取り消されたら偽で、`then` は動かない)、`messages` = `CONFIG.messages.find`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。関数 `textRanges(element, text, matchesCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`) も export する (SpellPanel が語へ行く時に使う。INV-113 (5))。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
-| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(then), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
+| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{turn, beforeReplace(then), spelling, onIgnoredChanged()}` (UIController。`turn` は画面の列。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
 | `textWidth.ts` | `displayWidth(text)` / `codePointWidth(cp)` (`@purity pure`。INV-61、5.14.13。範囲表は Unicode 16.0.0 から作った定数) |
 | `MarkdownTable` | `+parse(raw)$` / `+format(table)$` / `+formatTablesIn(text, lexer)$` / `+trimCell(text)$` (セルの前後の空白とタブを除く。`parse` とセルの確定で同じ規則) / `+insertRow$` / `+deleteRow$` / `+insertColumn$` / `+deleteColumn$` / `+setAlignment$` (すべて `@purity pure`。5.14.13) |
 | `InlineRuns` | `+fromTokens(tokens, {colors, offset})$` (marked のインラインのトークンから並びを作る。各要素に原文の位置 `srcFrom` / `srcTo` と最上位のトークンの番号 `top`) / `+apply(runs, start, end, op, context)$` (表示の文字の位置で。セル用) / `+applyUnits(runs, from, to, op, context)$` (要素の番号で。原文の編集欄用) / `+expandRange(runs, from, to)$` (INV-67 (6) の切らないものを含むように範囲を広げる) / `+serialize(runs, options)$` / `+layout(runs, options)$` (書き出しと、各要素と強調の記号の位置) / `+signature(runs)$` (marked が示すものだけの列。書き直しの照合に使う) / `+unitRangeOfSource(runs, srcFrom, srcTo)$` / `+fromNodes(tree, linkInfo, {colors})$` (セルの DOM の写し (`snapshotNodes`) から並びを作る。INV-63。すべて原文なし (`src: null`) の新しい文字) / `+linksOf(tokens)$` (インラインのトークンのリンクを出現順に、その表記 (INV-72 (a)) と共に) / `+linkOf(token)$` (1 つのリンクのトークンの表記) / `+inlineLink(destination)$` (INV-69 で作る普通のリンク。`href` は行き先から `<>` を除いたもの) / `+hasLinkAt(runs, start, end)$` (選択がリンクに触れるか、カーソルがリンクの文字の上 (両端を含む) か。5.15.5) / `+insertLinkAt(runs, i, label, link, context)$` (要素の番号 `i` の前に新しいリンク。文字は `label`、他の書式は前の要素 (無ければ後の要素) のもの。リンクの中なら `null`。直前の `!` は `\!`。INV-69 (b)、オーナーの裁定 F-R1) / `+canInsertLinkAt(runs, i)$` / `+runIndexAt(runs, at, brWidth)$` (表示の位置の要素の番号。改行を `brWidth` と数える (セルのカーソルは 1)。コードスパンなどの途中なら -1) / `+textParts(raw)$` (text のトークンの原文を要素の片に分ける。1 つのコードポイントごと、実体参照は 1 つの片) / `+isBlank(run)$` (空白または改行の要素か。INV-67 (4)) / `+textAround(runs, from, to)$` (範囲を、その両隣のリンクでも空白でもない文字の要素まで広げる。marked の自動リンクが取りうる語。INV-69 のリンクを外すで、外した文字を自動リンクにしないために使う) / `+escapeCellPipes(text, options)$` (表のセルでは、逃がされていない `\|` の前に `\` を付ける。INV-72 (d)、5.14.14)。リンクの文字に `\[` / `\]` があるリンク (marked はそれを括弧として読んでから字句解析する) も、原文の位置に戻して読む (戻せなければ、そのまま書く 1 つの片)。`apply` / `applyUnits` の `op.kind` に `link` (`{link, url, hasStrictEnds}`。範囲全体を `link` にし、範囲の中の裸の URL・`<URL>` は文字も `url` にする。`hasStrictEnds` (Ctrl+V) では、端がコードスパンなど 1 つの要素の途中なら `null`) と `unlink` (範囲のリンクを外し、外した文字を自動リンクにしないよう逃がす。カーソルだけ (`start === end`) なら、その上のリンク) を加える。`layout` / `serialize` の `options.literalUrls` (WYSIWYG のセルで外した URL の文字。リンクの外にあるものは自動リンクにならないよう書く。INV-69)。すべて `@purity pure`、CONFIG を読まない (色の値は引数)。5.14.14 |
@@ -3028,7 +3037,7 @@ classDiagram
 | `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | INV-88 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | INV-55 |
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | SC-22, SC-23 |
-| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-17, SC-38 |
+| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-17, SC-23, SC-30, SC-38 |
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
@@ -3191,7 +3200,7 @@ classDiagram
 6. 1 回の `run` の仕事は 100 件まで。超えたら残りを捨て、捨てた仕事の `failed` を動かし、例外を投げる。`failed` が入れる仕事と、終わりの受け手が入れる仕事は、別に 20 件ずつまで動く。`failed` が入れた仕事が 20 件を超えた時は、捨てるだけで、その `failed` は動かさない。編集・検索・パレット・コードビューの単体の試験 (2026-12-23、約 2 万回の `run`) で測ると、1 回の `run` の仕事は多くても 17 件だった。よって、100 件に達するのはプログラムの誤りだけと見る。
 7. 遷移の途中に別の遷移を直接始めたら、`transit` が例外を投げる。遷移の途中に表示の値を尋ねたら、`checkBetweenTransitions` が例外を投げる。
 
-試験は AT-EVQ (`EventTurn.test.ts`)。main.ts は、画面の列を 1 つだけ作り、UIController と、編集・検索・パレットの部品に渡す。これらの部品は、ブラウザに渡す受け手をすべて `EventTurn.entry` で包む (AT-EVQ-22)。11-c・11-d・11-f・11-h・11-k・11-l・11-n は、出来事を列で受ける。11-g と 11-j は、画面の列ではなく、`LibraryLoader` と `BackgroundTask` のそれぞれが持つ列を使う (11-g と 11-j の注)。11-i は、描画の Promise をその場で返すので、列に入れず、呼び出し側が 1 つの仕事の中で直接に呼ぶ。`RendererOrchestrator` は 11-i の遷移を `transit` で動かすので、ほかの遷移の途中で呼べば例外になる (11-c の `startEmptyDocument` は、遷移の後の仕事として呼ぶ)。UnsavedMark は、未保存の印とボタンの状態を、終わりの受け手で 1 回だけ出す (操作の途中では「出す必要がある」とだけ覚える)。
+試験は AT-EVQ (`EventTurn.test.ts`)。main.ts は、画面の列を 1 つだけ作り、UIController と、編集・検索・パレットの部品に渡す。これらの部品は、ブラウザに渡す受け手をすべて `EventTurn.entry` で包む (AT-EVQ-22)。11-c・11-d・11-f・11-h・11-k・11-l・11-n・11-o は、出来事を列で受ける。11-g と 11-j は、画面の列ではなく、`LibraryLoader` と `BackgroundTask` のそれぞれが持つ列を使う (11-g と 11-j の注)。11-i は、描画の Promise をその場で返すので、列に入れず、呼び出し側が 1 つの仕事の中で直接に呼ぶ。`RendererOrchestrator` は 11-i の遷移を `transit` で動かすので、ほかの遷移の途中で呼べば例外になる (11-c の `startEmptyDocument` は、遷移の後の仕事として呼ぶ)。UnsavedMark は、未保存の印とボタンの状態を、終わりの受け手で 1 回だけ出す (操作の途中では「出す必要がある」とだけ覚える)。
 
 **11-c ブロック編集のステートマシン**
 
@@ -3465,7 +3474,7 @@ stateDiagram-v2
 | pointerCanceled | — | → idle | → idle / cancelLongPressTimer, forgetGripTap | → idle | → idle |
 | displayHidden (11-f の paletteHidden が出す) | → (終了) / forgetGripTap, releaseListeners | → (終了) / forgetGripTap, releasePointer, releaseListeners | → (終了) / cancelLongPressTimer, forgetGripTap, releasePointer, releaseListeners | → (終了) / forgetGripTap, releasePointer, releaseListeners | → (終了) / forgetGripTap, releasePointer, releaseListeners |
 
-ガードは上から順に評価する (`・` で区切った順)。`hasMovedBeyondThreshold` は、押した位置からの移動が `CONFIG.pan.activationThresholdPx` を超えたこと。`isPaletteButton` は、押したボタンがパレット本体のボタン (ポップオーバーのボタンでない) であること。`pointerLeftPressedButton` は、`pointermove` の座標が押したボタンの矩形の外に出たときに起きる (pointer capture 中は `pointerleave` に頼らない)。機能を実行するのは `pointerReleasedInsideButton` の遷移だけである (INV-34)。`longPressElapsed` は `startLongPressTimer` の時間 (`CONFIG.edit.paletteLongPressMs`) が来たときに起き、11-f の `minimizeToggled` を起こす (2 つのステートマシンの間は出来事で結ぶ)。長押しのタイマーは、移動の開始・`pointercancel`・離す・`hide()` で止める。
+ガードは上から順に評価する (`・` で区切った順)。`hasMovedBeyondThreshold` は、押した位置からの移動が `CONFIG.pan.activationThresholdPx` を超えたこと。`isPaletteButton` は、押したボタンがパレット本体のボタン (ポップオーバーのボタンでない) であること。`pointerLeftPressedButton` は、`pointermove` の座標が押したボタンの矩形の外に出たときに起きる (pointer capture 中は `pointerleave` に頼らない)。機能を実行するのは `pointerReleasedInsideButton` の遷移だけである (INV-34)。`longPressElapsed` は `startLongPressTimer` の時間 (`CONFIG.edit.paletteLongPressMs`) が来たときに起き、11-f の `minimizeToggled` を起こす (2 つのステートマシンの間は出来事で結ぶ)。長押しの時計は `EventTimer` (11-p) が持ち、移動の開始・`pointercancel`・離す・`hide()` で止める。
 
 グリップのダブルクリック (INV-68): `rememberGripTap` は、グリップの押下をタップ (pressingGrip のまま離した押下) として、そのポインタの種類 (`pointerType`)・押した時刻・同じ種類のタップが続いた数を覚える。`forgetGripTap` はそれを忘れる (移動になった・長押しになった・`pointercancel`・グリップ以外のどこかを押した・`hide()`・切り替えた)。`isQuickSecondGripTap` は、今の押下がタッチかペンで、覚えているタップが同じ種類で、2 回の押下の間が `CONFIG.edit.paletteDoubleTapMs` 以下であること (`EditPalette.ts` の純粋な関数 `isQuickSecondGripTap(lastTap, press)`)。マウスはここで切り替えず、パレット本体の `dblclick` で起きる `gripDoubleClicked` で切り替える (グリップの押下はパレット本体に pointer capture を掛けるので、ブラウザは `dblclick` をグリップではなくパレット本体に出す。グリップのタップかどうかはガードで見る)。`isSecondMouseGripTap` は、覚えているタップがマウスで、続いた数が 2 以上であること (ブラウザが `dblclick` を出したので、時間は OS の設定で決まっている)。タッチとペンの `dblclick` は、このガードが偽なので何もしない (1 回のダブルタップで 2 回切り替えない)。グリップ以外の押下は、どこでも覚えたタップを忘れる: パレット本体とポップオーバーの有効なボタン (`enabledButtonPressed`)、パレット本体の無効なボタン (`disabledButtonPressed`) と隙間 (`gapPressed`)、ポップオーバーの無効なボタン (`disabledPopoverButtonPressed`) と隙間 (`popoverGapPressed`)、パレットの外 (`pointerPressedOutsidePalette`。document の capture の `pointerdown` で、11-f の同じ名前の出来事と一緒に起こす)。ポップオーバーの 2 つとパレットの外は、ほかには何もしない (idle のまま)。これらの出来事は idle のときだけ動き、押している間 (pressingButton など) の別の指の押下では何もしない。
 
@@ -4001,7 +4010,7 @@ stateDiagram-v2
 | longPressElapsed (押した時から `CONFIG.ui.longPressDuration` が過ぎた) | — | → promptOpened / openPrompt | — |
 | pointerReleased (`mouseup`、`mouseleave`) | — | → released / stopLongPressTimer | — |
 | touchReleased (`touchend`) | — | → released / stopLongPressTimer, openHelp | → released |
-| touchCanceled (`touchcancel`。ブラウザが指の押下を取り上げた) | — | → released / stopLongPressTimer | → released |
+| touchCanceled (`touchcancel` (ブラウザが指の押下を取り上げた)、[?] の外へ出た `touchmove`) | — | → released / stopLongPressTimer | → released |
 | pointerClicked (マウス・指・ペンの `click`) | → released / openHelp | → released / stopLongPressTimer, openHelp | → released / stopClick |
 | keyClicked (Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)) | → released / openHelp | → released / stopLongPressTimer, openHelp | → released / openHelp |
 
@@ -4009,14 +4018,14 @@ stateDiagram-v2
 - 処理: `startLongPressTimer` は、`CONFIG.ui.longPressDuration` の時計 (11-p の `EventTimer`) を始める。前の押下の時計が動いていれば、止めてから始める。`stopLongPressTimer` は、時計を止める。`openHelp` は、ヘルプの窓を開く。`openPrompt` は、プロンプトの窓を開く。`stopClick` は、`click` の既定の動きと伝わりを止める。
 - 出来事は、画面の列 (3.3 の「イベントの列」) に入る。`openHelp` と `openPrompt` は、窓を開く仕事を列に足し、遷移の後に開く。窓はフォーカスを動かし、ほかのステートマシンがその事象を受けるためである。
 - 時計は `pressing` の間だけ動く。`pressing` を出る処理は、どれも時計を止める。そのため、時計が残って後から窓が開くことは無い。2 本目の指で押すと、時間は 2 本目から数える。
-- `touchCanceled` は、ブラウザが指の押下を取り上げた時 (スクロール、システムの長押し) に起きる。システムは、何も開かずに `released` に戻る。
+- `touchCanceled` は、ブラウザが指の押下を取り上げた時 (スクロール、システムの長押し) と、指が [?] の枠の外へ出た時に起きる。システムは、何も開かずに `released` に戻る。マウスが [?] から外れた時 (`mouseleave`) と同じである。指の事象は、外へ出た後も [?] に届くので、位置を枠と比べる (`utils.isInsideBox`)。比べるのは [?] の上で始まった指 (`targetTouches`) だけで、ほかの場所の 2 本目の指は見ない。
 - マウスの長押しの `click` と、Enter の `click` を、`utils.isPointerlessClick` で見分ける。`promptOpened` のマウスの `click` は、長押しの続きなので止める。Enter・Space・補助技術の `click` は、新しい頼みなので、ヘルプを開く。
 - どちらの窓も、閉じた時のフォーカスの戻り先は [?] である (5.11)。
-- `touchend` は、どの状態でも `preventDefault()` する。互換の `click` が、開いた窓のオーバーレイに当たって窓を閉じないためである (FS-11)。
+- `touchend` は、取り消せる時 (`cancelable`)、どの状態でも `preventDefault()` する。互換の `click` が、開いた窓のオーバーレイに当たって窓を閉じないためである (FS-11)。ページのスクロール中は取り消せず、`click` も来ない。取り消そうとすると、Chrome がコンソールに誤りを書く。
 - `released` の `touchReleased` は、何も開かない。2 本の指を続けて離した時と、押下を取り上げられた後に起きる。
 - 状態は、処理より先に次の状態へ移る。
 - 故障の扱い: 11-n は故障の出来事を持たない。処理は窓と時計だけに触れ、ファイル・通信・ライブラリを待たない。
-- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。21 の交点のすべて、図と表の一致、2 本の指、`touchcancel`、Enter)。ブラウザでは eventOrder.e2e.js。
+- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。21 の交点のすべて、図と表の一致、2 本の指、`touchcancel`、外へ滑らせた指、Enter)。ブラウザでは eventOrder.e2e.js。
 
 **11-o スペルの窓の調べ直しのステートマシン (2026-12-23、INV-113 (7))**
 
@@ -4038,6 +4047,9 @@ stateDiagram-v2
     pressed --> pressed : pressStarted
     pressedWithCheckQueued --> pressedWithCheckQueued : pressStarted
     pressedWithCheckDeferred --> pressedWithCheckDeferred : pressStarted
+    pressed --> pressed : pointerLifted
+    pressedWithCheckQueued --> pressedWithCheckQueued : pointerLifted
+    pressedWithCheckDeferred --> pressedWithCheckDeferred : pointerLifted
     pressed --> idle : pressEnded
     pressedWithCheckQueued --> checkQueued : pressEnded
     pressedWithCheckDeferred --> checkQueued : pressEnded if isWindowShown
@@ -4049,20 +4061,22 @@ stateDiagram-v2
 | checkRequested (調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`) | [isWindowShown] → checkQueued / askIdleTurn・[else] — | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn・[else] — | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn・[else] — |
 | idleTurnArrived (ページの手が空いた) | — | [isListOutdated] → idle / checkDocument・[else] → idle | — | → pressedWithCheckDeferred | — |
 | pressStarted (窓の中の、主ボタンの `pointerdown`) | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressedWithCheckDeferred / watchPressEnd |
+| pointerLifted (押下の後の `pointerup`) | — | — | → pressed / startPressTimer | → pressedWithCheckQueued / startPressTimer | → pressedWithCheckDeferred / startPressTimer |
 | pressEnded (押下の `click`、`pointercancel`、`contextmenu`、`window` の `blur`、指を離してから `PRESS_CLICK_WAIT_MS` が過ぎた) | — | — | → idle / unwatchPressEnd | → checkQueued / unwatchPressEnd | [isWindowShown] → checkQueued / unwatchPressEnd, askIdleTurn・[else] → idle / unwatchPressEnd |
 
 - ガード: `isWindowShown` は、スペルの窓が出ている時に真。`isListOutdated` は、窓が出ていて、文書の本文が前に調べた本文と違う時に真。
-- 処理: `askIdleTurn` は、手の空く時を 1 回頼む。`checkDocument` は、文書を調べて一覧を出す。`watchPressEnd` は、押下の終わりの事象を聞き始める。`unwatchPressEnd` は、押下の終わりの事象を聞くのをやめ、離した後のタイマーを止める。
+- 処理: `askIdleTurn` は、手の空く時を 1 回頼む。`checkDocument` は、文書を調べて一覧を出す。`watchPressEnd` は、押下の終わりの事象を聞き始める。`startPressTimer` は、`PRESS_CLICK_WAIT_MS` の時計 (11-p の `EventTimer`) を始める。`watchPressEnd` と `unwatchPressEnd` は、時計を止める。`unwatchPressEnd` は、押下の終わりの事象を聞くのもやめる。
+- 出来事は、画面の列 (3.3 の「イベントの列」) に入る。`refresh` は、列の外から呼ばれた時は、自分で入口になる。
 - 押している間に調べ直すと、押した行が `click` の前に作り直されて、`click` が効かなくなる。そのため、調べ直しは押下の終わりまで待つ (INV-113 (7))。
 - `pressedWithCheckDeferred` で押下が終わると、システムは、調べ直しを次の手の空く時へ回す。行の `click` の処理が、`pressEnded` の後に動くためである。
 - 窓を閉じても、状態は変わらない。閉じている間は、ガードが調べ直しを止める。
 - 状態は、処理より先に次の状態へ移る。
 - 故障の扱い: 11-o は故障の出来事を持たない。辞書の読み込みの失敗は、`checkDocument` の先の処理が文で知らせる (INV-113 (9))。
-- 試験: AT-SCM (`SpellPanel.stateMachine.test.ts`。20 の交点のすべてをガードの枝ごとに、図と表の一致)。押下と一覧の動きは AT-SPP-07・10・12。
+- 試験: AT-SCM (`SpellPanel.stateMachine.test.ts`。25 の交点のすべてをガードの枝ごとに、図と表の一致、続けた押下の時計)。押下と一覧の動きは AT-SPP-07・10・12。
 
 **11-p 時計のステートマシン (2026-12-23、R4 ステートマシン（処理とタイマー）)**
 
-定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは、11-j の時間の上限と、11-n の長押しである。
+定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは、11-d と 11-n の長押し、11-j の時間の上限、11-o の `click` を待つ時間、編集欄の波線の調べの間 (INV-114。ステートマシンの遷移ではないので、調べる仕事を列に足す) である。
 
 **Event timer state machine:**
 
@@ -8593,6 +8607,7 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 | `shortcutLetter(e, isApple)` | `@purity pure`。INV-14 の判定式で、主の修飾キーの組み合わせの文字 (`a`〜`z`) を返す。当たらなければ `null` (UIController と TableCellEditor の Redo の判定で共有する) |
 | `isSecondSaveAsKey(e, isApple)` | `@purity semi-pure-mutable`。Save as の 2 つ目のキー (`CONFIG.secondSaveAsKey`) かを返す。Mac、IME の変換中、AltGr (`getModifierState("AltGraph")`)、`event.key` が `s` でない時は偽 (INV-58) |
 | `isTypingTarget(el)` | `@purity semi-pure-mutable`。INV-14 の入力要素の判定 (`input`・`textarea`・`contenteditable`・`role="toolbar"` の中)。同じ判定でブロックの範囲 (INV-74 (1)) を作らない |
+| `isInsideBox(element, at)` | `@purity semi-pure-mutable`。ポインタか指の位置が、要素の枠の中か (縁を含む)。押している間の事象は、外へ出ても押した要素に届くので、パレットのボタン (INV-34) と [?] (11-n) が使う |
 | `isBeyondDragThreshold(from, to)` | `@purity pure`。押した点からの移動が `CONFIG.pan.activationThresholdPx` を超えたか (ちょうどは超えない)。タップとドラッグを分ける 1 つの決まり (INV-29、INV-68、INV-74 (2)、図のパン。3.5) |
 | `isImeKey(e)` | `@purity semi-pure-immutable`。キーの押下が IME のものか (`isComposing` が真、または `keyCode` が 229)。INV-27・INV-28・INV-64 の「IME の変換中」の判定 |
 | `SVG_NAMESPACE` | SVG の名前空間の URI。SVG の要素を作る所と見分ける所が使う |
@@ -9368,7 +9383,7 @@ should の形を選ぶ理由:
 - 名前の有る条件は、変数に入れた条件と、名前の有る関数の戻り値である。
 - `!` の中の `&&` と `||` も数える。`??` は数えない。
 - 名前は、条件が利用者か文書にとって何を意味するかを書く。計算の仕方は書かない。
-- 数の上限は、試験の定数 `LEFT_COUNT` である (2026-12-24 に 16)。システムの作り手は、この数を減らすだけで、増やさない。
+- 数の上限は、試験の定数 `LEFT_COUNT` である (2026-12-24 に 10)。システムの作り手は、この数を減らすだけで、増やさない。
 - 数が減った時も、試験は落ちる。直した人は、`LEFT_COUNT` を新しい数に下げる。
 
 #### 5.16.10 添字と範囲 (レビュー基準の「R3 境界とインデックス」。2026-12-23 追記)
@@ -9955,7 +9970,7 @@ C の仲間の決まり:
 
 流れ (窓): [Spelling] → `SpellPanel.open` → 辞書が動いていなければ `LibraryLoader.runDictionary` (届いていなければ届いた時) → `spellWords` で本文の語を取る → `SpellDictionary` で判定 → 一覧。行を押す → 行く (`DocumentFind` と同じ道)。候補を押す → 11-c の `commitRequested` → `RendererOrchestrator.replaceBody` → 部分描画 → 調べ直し。
 
-流れ (波線): ブロック編集欄を開く → 手の空いた時に (辞書を動かし) 調べる → `InvisibleCharOverlay` に `spellMarks` を渡して描く。入力ごとにタイマーを置き直し、`squigglePauseMs` 止まったら調べ直す。
+流れ (波線): ブロック編集欄を開く → 手の空いた時に (辞書を動かし) 調べる → `InvisibleCharOverlay` に `spellMarks` を渡して描く。入力ごとに時計 (`EventTimer`) を始め直し、`squigglePauseMs` 止まったら調べ直す。
 
 #### 5.22.2 辞書の詰め方
 

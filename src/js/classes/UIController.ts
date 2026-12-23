@@ -1177,6 +1177,7 @@ export default class UIController {
    */
   _spellHost() {
     return {
+      turn: this.turn,
       beforeReplace: (then: () => void) => this._findHost().beforeReplace(then),
       spelling: this._spelling as SpellingService,
       onIgnoredChanged: this.turn.entry(() => this.blockEdit.refreshSpelling?.()),
