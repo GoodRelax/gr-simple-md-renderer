@@ -614,7 +614,9 @@ export default class SpellPanel {
     const [moved] = InvisibleCharOverlay.shiftMarks(this._text as string, body, [was]);
     const place = moved ? { ...was, start: moved.start } : null;
     // Why: A change that touches the word (recieve -> recieves) leaves its letters but makes another word, so the list is checked again.
-    if (!place || body.slice(place.start, place.start + place.length) !== place.word || isWordChar(body[place.start - 1]) || isWordChar(body[place.start + place.length])) {
+    const isWordStillThere =
+      place && body.slice(place.start, place.start + place.length) === place.word && !isWordChar(body[place.start - 1]) && !isWordChar(body[place.start + place.length]);
+    if (!isWordStillThere) {
       this._check();
       return;
     }

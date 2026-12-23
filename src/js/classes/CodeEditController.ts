@@ -985,8 +985,9 @@ export default class CodeEditController {
    */
   diskTarget(): DiskTarget | null {
     const baselineBytes = this._document?.diskBytes ?? null;
-    if (this.isSaving() || !this._fileHandle || !baselineBytes) return null;
-    return { fileHandle: this._fileHandle, baselineBytes };
+    const fileHandle = this._fileHandle;
+    const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
+    return canCheckDisk ? { fileHandle, baselineBytes } : null;
   }
 
   /**

@@ -231,7 +231,8 @@ export function isQuickSecondGripTap(
   press: { pointerType: string; time: number },
   limits: { paletteDoubleTapMs: number } = CONFIG.edit,
 ): boolean {
-  if (!lastTap || press.pointerType === "mouse" || lastTap.pointerType !== press.pointerType) return false;
+  const isSameTouch = lastTap && press.pointerType !== "mouse" && lastTap.pointerType === press.pointerType;
+  if (!isSameTouch) return false;
   const interval = press.time - lastTap.time;
   return interval >= 0 && interval <= limits.paletteDoubleTapMs;
 }
