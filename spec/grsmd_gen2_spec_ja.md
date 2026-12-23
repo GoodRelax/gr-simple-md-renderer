@@ -9653,7 +9653,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-GEN | Generator | ファイルの種類の表の生成器 tools/fileTypes.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-E2EP | E2E Performance | tools/e2ePerf.mjs と tools/e2ePerfPinning.mjs の固定 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-UPERF | Unit Performance | tools/unitPerf.mjs が時間の単体試験だけを流すこと | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
-| AT-LAUNCH | Launcher | PowerShell の起動役 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LAUNCH | Launcher | PowerShell の起動役の自動の試験 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-LNK | Link | 文書の中のリンク (INV-124) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SPW | Spell Words | spellWords.ts の語の切り出し | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SPK | Spell Pack | 辞書の詰め方 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

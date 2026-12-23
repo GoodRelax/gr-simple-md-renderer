@@ -122,7 +122,7 @@
     {"prefix": "AT-GEN", "standsFor": "Generator", "meaning": {"en": "The file type table generator tools/fileTypes.mjs", "ja": "ファイルの種類の表の生成器 tools/fileTypes.mjs"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-E2EP", "standsFor": "E2E Performance", "meaning": {"en": "Pinning of tools/e2ePerf.mjs and tools/e2ePerfPinning.mjs", "ja": "tools/e2ePerf.mjs と tools/e2ePerfPinning.mjs の固定"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-UPERF", "standsFor": "Unit Performance", "meaning": {"en": "The timed unit tests run alone by tools/unitPerf.mjs", "ja": "tools/unitPerf.mjs が時間の単体試験だけを流すこと"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-LAUNCH", "standsFor": "Launcher", "meaning": {"en": "The PowerShell launcher", "ja": "PowerShell の起動役"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-LAUNCH", "standsFor": "Launcher", "meaning": {"en": "An automatic test of the PowerShell launcher", "ja": "PowerShell の起動役の自動の試験"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-LNK", "standsFor": "Link", "meaning": {"en": "Links of the document (INV-124)", "ja": "文書の中のリンク (INV-124)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SPW", "standsFor": "Spell Words", "meaning": {"en": "Word splitting of spellWords.ts", "ja": "spellWords.ts の語の切り出し"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SPK", "standsFor": "Spell Pack", "meaning": {"en": "Packing the dictionary", "ja": "辞書の詰め方"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

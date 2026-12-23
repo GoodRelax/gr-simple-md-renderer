@@ -1,4 +1,4 @@
-**Version:** 20261223T002336Z
+**Version:** 20261223T004806Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -784,18 +784,18 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | NFR-L | Non-Functional Requirement, Launcher | A non-functional requirement | 3.2 |
 | ADR-L | Architecture Decision Record, Launcher | A design decision of the launcher. ADR-L0 is the comparison with the minimum configuration | 4.6 |
 | LMSG | Launcher Message | The wording ID of a message | 5.2 |
-| AT-LAUNCH | Launcher | The PowerShell launcher. An automatic test | 6.1 (`src/__tests__`, `e2e`) |
+| AT-LAUNCH | Launcher | An automatic test of the PowerShell launcher | 6.1 (`src/__tests__`, `e2e`) |
 | T-L-PERF | Test, Launcher, Performance | The performance test | 6.1 |
 | M-L | Manual test, Launcher | A manual test of the launcher (= PRT-AM01 to AM05). The cases are in [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md) | 6.1 |
 | OPI | Open Item | An undecided point (the main spec and the launcher spec share one series of numbers) | A.3 |
 | PL | PowerShell Launcher | An owner ruling on the PowerShell launcher (PL-1 to PL-23). The rulings are of 2026-10-30. PL-1 to PL-13: the Q&A sheet of the branch `feature/ps1-launcher`; PL-14 to PL-18: the Q&A sheet of the review; PL-19 to PL-23: the Q&A sheet of the save path. PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5 | Records outside the spec (the Q&A sheets of 2026-10-30) |
 | RL | Relay and Links | An owner ruling on GRSMD Relay and the links of a document (RL-1 to RL-13). RL-12: the launcher writes the place of the original `GRSMD.html` | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md`) |
 | RVF | Review Finding | A review finding kept in the ledger (deferred or accepted) | Records outside the spec ([review_findings_ja.md](review_findings_ja.md)) |
-| INV | Invariant | An invariant requirement (EARS) | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| CON | Constraint | A constraint | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| SC | Scope | An item in scope | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| OS | Out of Scope | An item out of scope | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| PRT | Pre-Release Test | A manual pre-release test case (example: PRT-A01; the letters name the section) | Records outside the spec ([gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) |
+| INV | Invariant | An invariant requirement (EARS). The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| CON | Constraint | A constraint. The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| SC | Scope | An item in scope. The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| OS | Out of Scope | An item out of scope. The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| PRT | Pre-Release Test | A manual pre-release test case (example: PRT-A01; the letters name the section). The launcher spec cites the ones of the pre-release test spec | Records outside the spec ([gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) |
 | JGQA question | J-team GoodRelax Q&A, question | A question of the owner's Q&A sheet of GRSMD, with the owner's answer (example: V5) | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md` on the branch `develop`) |
 | Review n (letter and number) | Review finding of the launcher branch | A finding of the reviews 1 to 4 of 2026-10-30 and 2026-10-31 (example: Review 1 (M2)); the earlier changelog names the findings | Records outside the spec (the review reports of the branch `feature/ps1-launcher`) |
 
