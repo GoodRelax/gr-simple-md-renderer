@@ -272,6 +272,8 @@
 
 **改訂:** 2026-12-24 — **DOMPurify を呼ぶ所を、ポートの後ろに集める (5.16.7・1.4・3.1・3.2・5.17.2・5.28 の改め。オーナーの裁定 JGQA 問 CP1 の 2 回目の答え = b)。** 動きと安全の設定は変えない。私用のインスタンス 2 つ、文書用の設定 `PURIFY_CONFIG`、図用の設定、`ExternalImageGate` のフックの順は、前のままである。文書の HTML は `DocumentSanitizerPort` (実装は新しい `DompurifyDocumentSanitizer`)、Mermaid の図は `DiagramSanitizerPort` (実装は新しい `DompurifyDiagramSanitizer`) が掃除する。mermaid が自分で使う DOMPurify と marked は、新しい `sharedPackages.ts` が渡す。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **PlantUML のエンコーダーを、ポートの後ろに置く (5.16.7・3.1・3.2・5.17.2 の改め。オーナーの裁定 JGQA 問 CP1 の 2 回目の答え = b)。** 動きは変えない。`PlantUMLRenderer` は、`libraryPorts.ts` の `PlantUmlEncoderPort` だけを知る (前は、`PlantUMLRenderer.ts` の型 `PlantUmlEncoder`)。新しい `PlantUmlTextEncoder` が plantuml-encoder を呼び、そのデータの塊の中に入る。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -570,6 +572,7 @@ gr-simple-md-renderer/
 │   │       ├── MermaidFrame.ts       # mermaid in a hidden frame that loads nothing (5.28)
 │   │       ├── NearView.ts           # which waiting diagrams are near what is shown (INV-132)
 │   │       ├── PlantUMLRenderer.ts
+│   │       ├── PlantUmlTextEncoder.ts  # the only caller of plantuml-encoder, in its data block (5.16.7)
 │   │       ├── SourceFileRenderer.ts
 │   │       ├── HljsColorizer.ts      # the only caller of highlight.js, in its data block (5.16.7)
 │   │       ├── SmoothScrollEngine.ts
@@ -1336,7 +1339,8 @@ graph TB
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
             MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
-            PUML["PlantUMLRenderer<br/>(plantuml-encoder)"]:::adapter
+            PUML["PlantUMLRenderer<br/>(PlantUML diagrams, after consent)"]:::adapter
+            PUMLTEXT["PlantUmlTextEncoder<br/>(The only caller of plantuml-encoder, 5.16.7)"]:::adapter
             SRC["SourceFileRenderer<br/>(Code View)"]:::adapter
             COLORIZER["HljsColorizer<br/>(The only caller of highlight.js, 5.16.7)"]:::adapter
             SCROLL["SmoothScrollEngine<br/>(RAF Physics)"]:::adapter
@@ -1446,7 +1450,8 @@ graph TB
     MERM -->|"asks which diagrams are near"| NEARVIEW
     NEARVIEW -->|"reads what is shown"| SMGR
     SRC -->|"colors code through CodeColorizerPort, once run (waits up to 3 s)"| COLORIZER
-    PUML -->|"encodes with, once run"| PUMLENC
+    PUML -->|"encodes through PlantUmlEncoderPort, once run"| PUMLTEXT
+    PUMLTEXT -->|"calls"| PUMLENC
     BOOT -->|"implements LibrarySourcePort (arrivals and libraries)"| LOADER
     LOADER -->|"runs the data block"| Lazy_Libs
     Lazy_Libs -->|"provide(name, library)"| BOOT
@@ -1635,7 +1640,7 @@ classDiagram
 
     class PlantUMLRenderer {
         -preview : HTMLElement
-        -encoder : object
+        -encoder : PlantUmlEncoderPort
         +render(theme, root, mode, keepRender) : Promise
         +hold(theme, root, mode, keepRender) : void
         +heldForRender() : Map
@@ -1732,6 +1737,15 @@ classDiagram
     class DompurifyDiagramSanitizer {
         -_purify : object
         +sanitize(markup) DocumentFragment
+    }
+
+    class PlantUmlEncoderPort {
+        <<port>>
+        +encode(text) string
+    }
+
+    class PlantUmlTextEncoder {
+        +encode(text) string
     }
 
     class MarkdownDrawingPort {
@@ -2507,6 +2521,8 @@ classDiagram
     ScrollMemento ..|> ScrollPort : implements
     SourceFileRenderer ..|> CodeDrawingPort : implements
     HljsColorizer ..|> CodeColorizerPort : implements
+    PlantUmlTextEncoder ..|> PlantUmlEncoderPort : implements
+    PlantUMLRenderer --> PlantUmlEncoderPort : encodes through
     DompurifyDocumentSanitizer ..|> DocumentSanitizerPort : implements
     MarkdownRenderer --> DocumentSanitizerPort : cleans HTML through
     DompurifyDiagramSanitizer ..|> DiagramSanitizerPort : implements
@@ -2615,6 +2631,8 @@ classDiagram
     style LibrarySourcePort fill:#90EE90,stroke:#333,color:#000
     style CodeColorizerPort fill:#90EE90,stroke:#333,color:#000
     style HljsColorizer fill:#90EE90,stroke:#333,color:#000
+    style PlantUmlEncoderPort fill:#90EE90,stroke:#333,color:#000
+    style PlantUmlTextEncoder fill:#90EE90,stroke:#333,color:#000
     style DocumentSanitizerPort fill:#90EE90,stroke:#333,color:#000
     style DompurifyDocumentSanitizer fill:#90EE90,stroke:#333,color:#000
     style DiagramSanitizerPort fill:#90EE90,stroke:#333,color:#000
@@ -2813,6 +2831,7 @@ classDiagram
 | `ModalController` | Adapter | モーダルを開け閉めする | SC-16 |
 | `NearView` | Adapter | 待ちの枠のうち、見えている範囲に近い物を答える | INV-132 |
 | `PlantUMLRenderer` | Adapter | 同意の後に PlantUML の図を取り寄せる | SC-03 |
+| `PlantUmlTextEncoder` | Adapter | plantuml-encoder を呼び、図の原文を URL の字に変える | SC-03, INV-81 |
 | `SaveTrace` | Adapter | 保存の段のログを書く | INV-109 |
 | `ScrollMemento` | Adapter | スクロールの位置を覚えて戻す | INV-46, INV-120, INV-132 |
 | `SmoothScrollEngine` | Adapter | キーでビューを滑らかに動かす | SC-06 |
@@ -8936,6 +8955,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `OverwriteConfirmPort` | `SaveDocumentAs.ts` | `UIController` |
 | `LibrarySourcePort` | `LibraryLoader.ts` | `boot.ts` |
 | `CodeColorizerPort` | `libraryPorts.ts` | `HljsColorizer` |
+| `PlantUmlEncoderPort` | `libraryPorts.ts` | `PlantUmlTextEncoder` |
 | `DocumentSanitizerPort` | `libraryPorts.ts` | `DompurifyDocumentSanitizer` |
 | `DiagramSanitizerPort` | `libraryPorts.ts` | `DompurifyDiagramSanitizer` |
 
@@ -8948,11 +8968,12 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | --- | --- | --- |
 | highlight.js | `HljsColorizer` | 無い |
 | DOMPurify | `DompurifyDocumentSanitizer`・`DompurifyDiagramSanitizer` | `sharedPackages.ts` |
-| plantuml-encoder | まだ無い | `lazy/plantuml.ts`・`lazy/dev.ts` |
+| plantuml-encoder | `PlantUmlTextEncoder` | 無い |
 | marked | まだ無い | `MarkdownRenderer`・`lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts`・`main.ts`・`sharedPackages.ts` |
 | mermaid | まだ無い | `MermaidFrame`・`libraryNames.ts`・`lazy/mermaid.ts` |
 | KaTeX と marked-katex-extension | 無い (ポートは `lazyMath.ts` の `KatexLike`) | `lazyMath.ts`・`main.ts`・`lazy/katex.ts`・`lazy/dev.ts` |
 
+- `PlantUmlTextEncoder` は、遅れて届く plantuml-encoder のデータの塊に入る。
 - `HljsColorizer` は、遅れて届く highlight.js のデータの塊に入る。画面と Worker は、同じ塊の `HljsColorizer` で色を付ける。
 - DOMPurify の 2 つのクラスは、DOMPurify のインスタンスを 1 つずつ持つ。`MarkdownRenderer` のフックは、文書用のインスタンスだけに付く。文書用は、設定を `setConfig` で 1 度だけ与える。図用は、設定を呼び出しごとに渡す。
 - `sharedPackages.ts` は、例外である。mermaid が自分で DOMPurify と marked を呼ぶので、GRSMD のポートは間に入れない。
@@ -9078,7 +9099,7 @@ should の形を選ぶ理由:
 
 - グローバルは `window.__grsmdBoot` の 1 つだけ。受け口が作る。
   - `arrive(name, data)`: データの後ろの 1 行のスクリプトが呼ぶ (`performance.mark("grsmd-arrived-<名前>")`)。`data` は直前の要素 (`document.currentScript.previousElementSibling`) で、`type="text/plain"` で名に合う id の `<script>` のときだけ `data` (名 → 要素) に持つ。
-  - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。highlight.js の IIFE は、`HljsColorizer` を渡す (5.16.7)。
+  - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。highlight.js の IIFE は `HljsColorizer` を、plantuml-encoder の IIFE は `PlantUmlTextEncoder` を渡す (5.16.7)。
   - `shared.dompurify`: 中核の DOMPurify (`sharedPackages.ts` が渡す)。mermaid のビルドでは `dompurify` をこれに向ける (同梱は 1 つ。今までの重複の除き方と同じ)。
 - **GRSMD のコンソールの行 (CON-03。2026-12-22。台帳の RVF-51):** `src/js` の `console.error` の行は、次のとおりに作る。図とコードブロックの場所は、`utils.ts` の `placeIn` が、ブロックの中で何番目か (1 から数える) と、ブロックの ID (`data-block-id`) で書く。プレビューに無い物は、どちらも 0 とする。編集欄はブロックの中身をページから外すので、ページ全体では数えない。試験: AT-ELN-11〜16。
   - (1) 処理が失敗したとき、クラスは、失敗した段の名を行に書くこと。

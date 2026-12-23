@@ -3,11 +3,11 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
-import plantumlEncoder from "plantuml-encoder";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import PlantUmlTextEncoder from "../js/classes/PlantUmlTextEncoder.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../js/config.ts";
@@ -191,7 +191,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     }
     expect(view.highlightText("let secret = 1;", "js")).toContain("hljs-");
     expect(view.highlightText("let secret = 1;", "secretlang")).toBeNull();
-    const diagrams = new PlantUMLRenderer(preview, plantumlEncoder);
+    const diagrams = new PlantUMLRenderer(preview, new PlantUmlTextEncoder());
     expect(diagrams.createImage("@startuml\nsecret \u79d8\n@enduml")).toBeTruthy();
     expect(lines).toEqual([]);
   });

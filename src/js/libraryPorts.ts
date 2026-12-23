@@ -29,3 +29,9 @@ export interface DiagramSanitizerPort {
   /** Summary: The method shall return the drawing of a diagram as a fragment without what could run and without images (5.28). */
   sanitize(markup: string): DocumentFragment;
 }
+
+/** Summary: PlantUmlTextEncoder shall implement the port. */
+export interface PlantUmlEncoderPort {
+  /** Summary: The method shall return the source of a diagram as the PlantUML server reads it in a URL. */
+  encode(text: string): string;
+}

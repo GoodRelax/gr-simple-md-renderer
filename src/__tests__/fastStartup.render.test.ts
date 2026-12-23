@@ -34,8 +34,7 @@ import { viewPortOf } from "./helpers/viewPort.ts";
 import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import type { PlantUmlEncoder } from "../js/classes/PlantUMLRenderer.ts";
-import type { CodeColorizerPort } from "../js/libraryPorts.ts";
+import type { CodeColorizerPort, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const settle = async () => {
@@ -826,7 +825,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const math = lazyMath(markedKatex, { throwOnError: false });
     marked.use(math.extension);
     const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
-    const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoder);
+    const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
     const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
     libraries.connect(orchestrator);

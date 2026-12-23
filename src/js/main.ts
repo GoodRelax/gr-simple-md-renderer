@@ -63,9 +63,8 @@ import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
-import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { CodeColorizerPort } from "./libraryPorts.ts";
+import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 
@@ -124,7 +123,7 @@ const mermaidRenderer = new MermaidRenderer(elements.preview, null, nearView);
 // Spec: 11-g.
 // Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
 // server provides it before the core, so it is read here too.
-const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoder | null);
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null);
 
 // Spec: INV-127, INV-128.
 // Why: The search needs no highlight.js, so it works before that library has arrived and starts faster.

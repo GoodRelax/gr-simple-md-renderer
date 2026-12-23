@@ -940,7 +940,7 @@ const LIBRARY_FILES: Record<string, string[]> = {
   marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts", "sharedPackages.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
   mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
-  "plantuml-encoder": ["lazy/dev.ts", "lazy/plantuml.ts"],
+  "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 
 /** Summary: The function shall return the npm packages that a source imports, by their name or by a path into node_modules, without the paths inside them and without the modules that the build makes. */

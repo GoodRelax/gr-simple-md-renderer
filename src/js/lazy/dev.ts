@@ -1,8 +1,8 @@
 // Why: Only the dev server (vite.config.js, devLibraries) runs this file, before main.ts, to provide the receiver and the on-demand libraries at once.
 import { installBoot } from "../boot.ts";
 import HljsColorizer from "../classes/HljsColorizer.ts";
+import PlantUmlTextEncoder from "../classes/PlantUmlTextEncoder.ts";
 import katex from "katex";
-import plantumlEncoder from "plantuml-encoder";
 import packed from "grsmd-spell-dictionary";
 import hljsSource from "grsmd-hljs-source";
 import mermaidSource from "grsmd-mermaid-source";
@@ -12,7 +12,7 @@ installBoot(window);
 const boot = globalThis.__grsmdBoot;
 boot.provide("hljs", new HljsColorizer());
 boot.provide("katex", katex);
-boot.provide("plantuml", plantumlEncoder);
+boot.provide("plantuml", new PlantUmlTextEncoder());
 boot.provide("spell", { packed });
 
 /** @purity non-pure */
