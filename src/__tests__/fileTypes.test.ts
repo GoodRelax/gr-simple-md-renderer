@@ -20,7 +20,7 @@ import {
 import { FILE_TYPES } from "../js/fileTypes.ts";
 import { CONFIG } from "../js/config.ts";
 import { classifyDroppedFile } from "../js/fileOpenChecks.ts";
-import { containsNul } from "../js/textEncoding.ts";
+import { hasNul } from "../js/textEncoding.ts";
 
 // Spec: INV-18, INV-102.
 // Why: One source, spec/data/file-types.json, is what tools/fileTypes.mjs makes the spec 5.4 table and src/js/fileTypes.ts from, and these tests read the generated module with no separate fixture (owner rulings AQ1, AQ5, AQ9, AQ12).
@@ -119,11 +119,11 @@ describe("AT-FT INV-18: what a dropped file opens in, by its file type (classify
     expect(classifyDroppedFile("edge.md", CONFIG.fileDrop.maxBytes)).toBe("markdown");
   });
 
-  it("AT-FT-05 INV-18 should find with containsNul U+0000 anywhere in the decoded text, also past 8 KB (AQ11)", () => {
-    expect(containsNul("abc")).toBe(false);
-    expect(containsNul("")).toBe(false);
-    expect(containsNul("a\u0000b")).toBe(true);
-    expect(containsNul("x".repeat(9000) + "\u0000")).toBe(true);
-    expect(containsNul("\u2400 \\0 0")).toBe(false); // Why: The NUL symbol and a written \0 are text.
+  it("AT-FT-05 INV-18 should find with hasNul U+0000 anywhere in the decoded text, also past 8 KB (AQ11)", () => {
+    expect(hasNul("abc")).toBe(false);
+    expect(hasNul("")).toBe(false);
+    expect(hasNul("a\u0000b")).toBe(true);
+    expect(hasNul("x".repeat(9000) + "\u0000")).toBe(true);
+    expect(hasNul("\u2400 \\0 0")).toBe(false); // Why: The NUL symbol and a written \0 are text.
   });
 });

@@ -373,7 +373,7 @@ src/index.html            the launch slot before </head> (FR-G01)
 src/js/earlyInput.ts      LAUNCH_BLOCK_ID, isLaunchBlock, readLaunchBlock, readGrsmdUrl (FR-G02, FR-G04, FR-G08, FR-G13)
 src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08, FR-G13, FR-G14)
 src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105), [New Tab] (FR-G12, main spec INV-125)
-src/js/classes/DocumentLifecycle.ts, CodeEditController.ts   pathToOffer, savesByDownload (FR-G09, FR-G10)
+src/js/classes/DocumentLifecycle.ts, CodeEditController.ts   pathToOffer, isSavedByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
 src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53: static checks and script runs
 src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot

@@ -4,7 +4,7 @@ import { endOfRun, firstIndexIn, forEachIndex, placesOf, walkWhile } from "./ran
 import { escapeHtml } from "./textTransforms.ts";
 
 // Spec: INV-86 (e).
-// Summary: The module shall be the pure core of a long line's colors, apart from the DOM and the ranges of LongLineColors (spec 5.16).
+// Summary: The module shall be the pure core of a long line's colors, apart from the DOM and the ranges of LongLineSyntaxColors (spec 5.16).
 
 export const CHUNK_CLASS = "code-edit-chunk";
 export const TOKENS_ATTRIBUTE = "data-tokens";

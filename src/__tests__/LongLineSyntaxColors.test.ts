@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import LongLineColors from "../js/classes/LongLineColors.ts";
+import LongLineSyntaxColors from "../js/classes/LongLineSyntaxColors.ts";
 import { lineFeedsIn } from "../js/caretMatching.ts";
 import { editedTokens, isChunkedLine, layerLineHtml as chunkedLineHtml, lineTokens, tokensByLine, tokensFromJson, tokensJson } from "../js/longLineTokens.ts";
 import { CONFIG } from "../js/config.ts";
@@ -55,10 +55,10 @@ describe("AT-LLC-01 (INV-86 (e)) lineTokens: the text of a line's HTML and its c
 
 describe("AT-LLC-02 (INV-86 (e)) layerLineHtml: chunks for a long colored line", () => {
   // Why: through the product's own Segmenter, so a wrong granularity there fails these cuts
-  let productColors: LongLineColors;
+  let productColors: LongLineSyntaxColors;
   const layerLineHtml = (html: string) => productColors.makeLayerLine(html);
   beforeAll(() => {
-    productColors = new LongLineColors(document.createElement("div"));
+    productColors = new LongLineSyntaxColors(document.createElement("div"));
   });
   afterAll(() => productColors.stop());
   const long = (n: number) => span("hljs-string", "y".repeat(n));
@@ -206,9 +206,9 @@ describe("AT-LLC-04 (INV-86 (e)) tokensByLine: a chunk's tokens cut at its line 
   });
 });
 
-describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored by highlights", () => {
+describe("AT-LLC-05 (INV-86 (e)) LongLineSyntaxColors: chunks near the screen colored by highlights", () => {
   let registry: Map<string, Highlight>;
-  let colors: LongLineColors;
+  let colors: LongLineSyntaxColors;
   let root: HTMLDivElement;
   let places: Map<unknown, { left: number; right: number; top: number; bottom: number }>;
 
@@ -239,7 +239,7 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored 
     });
     root = document.createElement("div");
     document.body.append(root);
-    colors = new LongLineColors(root);
+    colors = new LongLineSyntaxColors(root);
   });
 
   afterEach(() => {
@@ -250,14 +250,14 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored 
   });
 
   it("(a) should ask for highlights and static ranges in isSupported", () => {
-    expect(LongLineColors.isSupported()).toBe(true);
+    expect(LongLineSyntaxColors.isSupported()).toBe(true);
     for (const name of ["Highlight", "StaticRange"]) {
       vi.stubGlobal(name, undefined);
-      expect(LongLineColors.isSupported()).toBe(false);
+      expect(LongLineSyntaxColors.isSupported()).toBe(false);
       vi.stubGlobal(name, FakeHighlight);
     }
     vi.stubGlobal("CSS", {});
-    expect(LongLineColors.isSupported()).toBe(false);
+    expect(LongLineSyntaxColors.isSupported()).toBe(false);
     vi.stubGlobal("CSS", { highlights: registry });
   });
 
@@ -311,7 +311,7 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored 
     expect(registry.size).toBe(0);
   });
 
-  it("(e) should keep the chunks of a block written again colored at once, by their line and place in it, and take the ranges of the old ones (readColoredPlaces, releaseChunks and putChunks)", () => {
+  it("(e) should keep the chunks of a block written again colored at once, by their line and place in it, and take the ranges of the old ones (readColoredPlaces, releaseChunks and recolorChunks)", () => {
     write(longLine());
     const [first, second] = root.children;
     putAt(first, 90000);
@@ -322,13 +322,13 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored 
     colors.releaseChunks([root]);
     expect(registry.size).toBe(0);
     write(longLine());
-    colors.putChunks([root], taken, { first: 1, replaced: 0, added: 0 });
+    colors.recolorChunks([root], taken, { first: 1, replaced: 0, added: 0 });
     const [range] = stringRanges();
     expect(range.startContainer).toBe(root.children[1].firstChild);
     expect(second.isConnected).toBe(false);
   });
 
-  it("(e-2) should color every chunk of the lines the edit made in putChunks, more chunks than before too, and keep the state of the chunks of a line after them, moved by the lines added", () => {
+  it("(e-2) should color every chunk of the lines the edit made in recolorChunks, more chunks than before too, and keep the state of the chunks of a line after them, moved by the lines added", () => {
     const block = (...lines: string[]) => lines.map((html) => `${layerLineHtml(html)}\n`).join("");
     root.innerHTML = block(span("hljs-string", "y".repeat(LONG + 1)), longLine());
     const [, far, near] = root.children;
@@ -339,7 +339,7 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored 
     expect(taken).toEqual(new Map([[0, new Set([0])], [1, new Set([1])]]));
     colors.releaseChunks([root]);
     root.innerHTML = block(span("hljs-string", "y".repeat(CHUNK * 2 + 5)), "x", longLine());
-    colors.putChunks([root], taken, { first: 0, replaced: 1, added: 2 });
+    colors.recolorChunks([root], taken, { first: 0, replaced: 1, added: 2 });
     const colored = new Set([...stringRanges()].map((range) => range.startContainer.parentElement));
     const chunks = [...root.querySelectorAll(".code-edit-chunk")];
     expect(chunks.map((chunk) => colored.has(chunk as HTMLElement))).toEqual([true, true, true, false, true]);

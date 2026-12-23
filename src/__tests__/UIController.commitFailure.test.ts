@@ -163,7 +163,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     ["Undo of the palette", () => press("paletteUndo")],
     ["Insert table", () => press("paletteTable")],
     ["Save as", () => save(true)],
-    ["a change of the theme", () => tryTo(() => app.ui.handleRender("dark"))],
+    ["a change of the theme", () => tryTo(() => app.ui.renderWithTheme("dark"))],
     ["a focus in #editor", () => app.elements.editor.focus()],
     ["leaving the edit mode", () => tryTo(() => app.ui.toggleEditPalette())],
   ];
@@ -181,7 +181,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     breakCommit();
     keydown(app.blockEditor(), "Escape");
     vi.restoreAllMocks();
-    await app.ui.handleRender("dark");
+    await app.ui.renderWithTheme("dark");
     await settle();
     expect(kept()).toEqual(ALL_KEPT);
   });
@@ -251,7 +251,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     put();
     expect([app.elements.editor.value, app.ui.blockEdit._currentBlockEditState, back.mock.calls.length > 0]).toEqual([body, state, true]);
     await save();
-    await tryTo(() => app.ui.handleRender("dark"));
+    await tryTo(() => app.ui.renderWithTheme("dark"));
     await settle();
     expect(kept()).toEqual(ALL_KEPT);
     expect(await saveOnceMore()).toEqual([true]);
@@ -436,8 +436,8 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
   });
 
   const DISCARDS: [string, () => unknown, () => string][] = [
-    ["Reload", () => app.ui.handleReload(), () => DOC],
-    ["Clear", () => app.ui.doClear(), () => ""],
+    ["Reload", () => app.ui.reloadDocument(), () => DOC],
+    ["Clear", () => app.ui.clearDocument(), () => ""],
     ["a drop of another document", () => dropFile("other.md", "Other.\n"), () => "Other.\n"],
     ["a drop of a code file", () => dropFile("a.js", "a();\n"), () => ""],
   ];

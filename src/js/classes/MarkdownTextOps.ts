@@ -45,7 +45,7 @@ type ListTok = Tok & { items: Tok[] };
 
 export type Lexer = (src: string) => Tok[];
 
-type LexContext = { lexBlocks: Lexer; lexInline: Lexer; leafTableOf?: LeafTableReader; colors?: string[]; localCheck?: boolean };
+type LexContext = { lexBlocks: Lexer; lexInline: Lexer; leafTableOf?: LeafTableReader; colors?: string[]; checksLocally?: boolean };
 
 type Run = InlineRun & { srcFrom: number; top: number };
 
@@ -55,14 +55,14 @@ type Seg = { from: number; to: number };
 
 type Region = { from: number; to: number; srcFrom: number; srcTo: number };
 
-type LeafInfo = { leaf: Tok | null; index: number; count: number; prefix: number; quote: boolean; list: boolean };
+type LeafInfo = { leaf: Tok | null; index: number; count: number; prefix: number; isInQuote: boolean; isInList: boolean };
 
 type LeafTable = { info: Array<LeafInfo | null>; lines: string[]; starts: number[] };
 
 /** Summary: The function shall return the leaf table of a text, worked out or kept by the caller, or null when the tokens do not add up to the text. */
 export type LeafTableReader = (text: string) => LeafTable | null;
 
-type InlineRange = { segments: Seg[]; s: number; e: number; inTableCell: boolean };
+type InlineRange = { segments: Seg[]; s: number; e: number; isInTableCell: boolean };
 
 type Lexed = { range: InlineRange; segments: Seg[]; inline: string; tokens: Tok[]; runs: Run[]; colors: string[] };
 
@@ -78,9 +78,9 @@ type RewriteWork = {
   picked: { from: number; to: number };
   op: InlineOp;
   colors: string[];
-  inTableCell: boolean;
+  isInTableCell: boolean;
   lexInline: Lexer;
-  localCheck: boolean;
+  checksLocally: boolean;
 };
 
 /** @purity pure */
@@ -119,7 +119,7 @@ function withoutClosingHashes(text: string): string {
 
 /**
  * Spec: 5.14.5, INV-52, INV-67, INV-71.
- * Summary: An edit shall return a TextEdit { text, selStart, selEnd }, or null when it does not apply, while planBlockInsert() returns where an insert goes, insertOffset() that place as an offset, and cutLineEndBreak() how many characters of a line break go before it.
+ * Summary: An edit shall return a TextEdit { text, selStart, selEnd }, or null when it does not apply, while planBlockInsert() returns where an insert goes, insertOffset() that place as an offset, and lineEndBreakLength() how many characters of a line break go before it.
  * Why: The class is pure: no DOM, no CONFIG (templates, colors and lexers come in as arguments) and no state; a caller that asks often keeps the leaf tables and hands their reader in (leafTableOf).
  */
 export default class MarkdownTextOps {
@@ -251,7 +251,7 @@ export default class MarkdownTextOps {
   /**
    * Spec: INV-61, INV-71 (6).
    * Why: The committed text has the editor's lines (INV-61 and INV-71 (6) change no line count); its trailing newlines are not in the block (replaceBlock), so "below" is the end of its last text.
-   * Why: A cut is at the end of the line before it, so its line end spaces can go then (cutLineEndBreak).
+   * Why: A cut is at the end of the line before it, so its line end spaces can go then (lineEndBreakLength).
    * @purity pure
    * @param text - the committed text
    */
@@ -271,7 +271,7 @@ export default class MarkdownTextOps {
    * @purity pure
    * @param text - the committed text
    */
-  static cutLineEndBreak(text: string, plan: { kind: string; line: number }, lexBlocks: Lexer): number {
+  static lineEndBreakLength(text: string, plan: { kind: string; line: number }, lexBlocks: Lexer): number {
     if (plan.kind !== "split") return 0;
     const upper = text.slice(0, MarkdownTextOps.insertOffset(text, plan));
     let count = MarkdownTextOps.lineBreakSpaceCount(upper);
@@ -308,7 +308,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-66, INV-67 (6)(7), INV-69, INV-67 (8).
-   * Summary: The method shall apply Bold / Italic / text color / a link to the selection, and return null when it does not apply (no inline range, nothing selected, nothing would change; with op.strictEnds, the Ctrl+V link, an end inside a code span, an inline HTML tag or a link destination or label).
+   * Summary: The method shall apply Bold / Italic / text color / a link to the selection, and return null when it does not apply (no inline range, nothing selected, nothing would change; with op.hasStrictEnds, the Ctrl+V link, an end inside a code span, an inline HTML tag or a link destination or label).
    * @purity pure
    */
   static formatRange(text: string, selStart: number, selEnd: number, op: {
@@ -316,14 +316,14 @@ export default class MarkdownTextOps {
     value?: string | null;
     link?: InlineLink;
     url?: string;
-    strictEnds?: boolean;
+    hasStrictEnds?: boolean;
   }, context: LexContext): TextEdit | null {
     const lexed = MarkdownTextOps._lexedRange(text, selStart, selEnd, context, false);
     if (!lexed) return null;
     const { range, segments, tokens, runs } = lexed;
-    const s = MarkdownTextOps._toInline(segments, range.s);
-    const e = MarkdownTextOps._toInline(segments, range.e);
-    const isLinkCut = op.strictEnds && (MarkdownTextOps._cutsLinkSyntax(tokens, 0, s) || MarkdownTextOps._cutsLinkSyntax(tokens, 0, e));
+    const s = MarkdownTextOps._inlineOffsetOf(segments, range.s);
+    const e = MarkdownTextOps._inlineOffsetOf(segments, range.e);
+    const isLinkCut = op.hasStrictEnds && (MarkdownTextOps._isInsideLinkSyntax(tokens, 0, s) || MarkdownTextOps._isInsideLinkSyntax(tokens, 0, e));
     if (isLinkCut) return null;
     const touched = InlineRuns.unitRangeOfSource(runs, s, e);
     if (!touched) return null;
@@ -366,14 +366,14 @@ export default class MarkdownTextOps {
     const rf = endOfRun(runs, 0, (run) => (group ? run.top < group.start : run.srcFrom < o));
     const rt = group ? endOfRun(runs, rf, (run) => run.top < group.end) : rf;
     const index = endOfRun(runs, rf, (run, k) => k < rt && run.srcFrom < o);
-    const options = { before: inline.slice(0, srcFrom), after: inline.slice(srcTo), inTableCell: lexed.range.inTableCell };
+    const options = { before: inline.slice(0, srcFrom), after: inline.slice(srcTo), isInTableCell: lexed.range.isInTableCell };
     const result = InlineRuns.insertLinkAt(runs.slice(rf, rt), index - rf, label, link, options);
     if (!result) return null;
     const layout = InlineRuns.layout(result.runs, options);
     const next = inline.slice(0, srcFrom) + layout.text + inline.slice(srcTo);
     const work = { runs, colors, lexInline: context.lexInline };
-    const local = Boolean(context.localCheck);
-    if (!MarkdownTextOps._readsAsMeant(local ? layout.text : next, local ? result.runs : null, work, { from: rf, to: rt }, result.runs)) return null;
+    const local = Boolean(context.checksLocally);
+    if (!MarkdownTextOps._isLexedAsExpected(local ? layout.text : next, local ? result.runs : null, work, { from: rf, to: rt }, result.runs)) return null;
     const first = index - rf;
     const end = first + Array.from(label).length;
     return MarkdownTextOps._writeInline(text, segments, next, srcFrom + layout.unitFrom[first], srcFrom + layout.unitTo[end - 1]);
@@ -399,9 +399,9 @@ export default class MarkdownTextOps {
       return { lexed: null };
     }
     if (!lexed.segments.some((g) => g.from <= c && c <= g.to)) return null;
-    if (lexed.range.inTableCell && MarkdownTextOps._outsideRowPipes(text, c)) return null;
-    const offset = MarkdownTextOps._toInline(lexed.segments, c);
-    if (MarkdownTextOps._cutsInsertion(lexed.tokens, 0, offset)) return null;
+    if (lexed.range.isInTableCell && MarkdownTextOps._isOutsideRowPipes(text, c)) return null;
+    const offset = MarkdownTextOps._inlineOffsetOf(lexed.segments, c);
+    if (MarkdownTextOps._isInsideInlineToken(lexed.tokens, 0, offset)) return null;
     return { lexed, offset };
   }
 
@@ -422,7 +422,7 @@ export default class MarkdownTextOps {
     const after = n + 1 < lines.length && lines[n + 1].trim() !== "" ? "\n" : "";
     const start = MarkdownTextOps._lineStart(lines, n);
     const next = text.slice(0, start) + before + paragraph + after + text.slice(start + lines[n].length);
-    if (!MarkdownTextOps._addsOneParagraph(text, next, paragraph, lexBlocks)) return null;
+    if (!MarkdownTextOps._isOneParagraphAdded(text, next, paragraph, lexBlocks)) return null;
     return { text: next, at: start + before.length };
   }
 
@@ -449,7 +449,7 @@ export default class MarkdownTextOps {
    * Why: A caret on a table row before its leading pipe or after its trailing one is outside every cell: text there would be a cell too many, or the row's first cell.
    * @purity pure
    */
-  static _outsideRowPipes(text: string, c: number): boolean {
+  static _isOutsideRowPipes(text: string, c: number): boolean {
     const lines = text.split("\n");
     const n = MarkdownTextOps._lineIndexAt(text, c);
     const start = MarkdownTextOps._lineStart(lines, n);
@@ -462,7 +462,7 @@ export default class MarkdownTextOps {
   }
 
   /** @purity pure */
-  static _addsOneParagraph(text: string, next: string, paragraph: string, lexBlocks: Lexer): boolean {
+  static _isOneParagraphAdded(text: string, next: string, paragraph: string, lexBlocks: Lexer): boolean {
     /** @purity pure */
     const blocks = (src: string) => lexBlocks(src).filter((t) => t.type !== "space").map((t) => [t.type, t.raw.trimEnd()]);
     const was = blocks(text);
@@ -479,7 +479,7 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static canInsertLink(text: string, caret: number, context: LexContext): boolean {
-    return MarkdownTextOps.insertLink(text, caret, "x", InlineRuns.inlineLink("u"), { ...context, localCheck: true }) !== null;
+    return MarkdownTextOps.insertLink(text, caret, "x", InlineRuns.inlineLink("u"), { ...context, checksLocally: true }) !== null;
   }
 
   /**
@@ -565,7 +565,7 @@ export default class MarkdownTextOps {
       pos = to;
       const isInsideEmphasis = from < o && o < to && ["strong", "em", "del"].includes(token.type);
       if (!isInsideEmphasis) continue;
-      const inner = MarkdownTextOps._innerOf(token);
+      const inner = MarkdownTextOps._innerRangeOf(token);
       if (!inner) continue;
       const deeper = MarkdownTextOps._emphasisEdgeAt(token.tokens as Tok[], from + inner.from, o);
       return { start: deeper.start || o === from + inner.from, end: deeper.end || o === from + inner.to };
@@ -587,7 +587,7 @@ export default class MarkdownTextOps {
   ): TextEdit | null {
     if (selStart !== selEnd) return MarkdownTextOps.formatRange(text, selStart, selEnd, { kind: "unlink" }, context);
     const lexed = MarkdownTextOps._lexedRange(text, selStart, selEnd, context, true);
-    const at = lexed && MarkdownTextOps._linkAt(lexed.tokens, 0, MarkdownTextOps._toInline(lexed.segments, lexed.range.s));
+    const at = lexed && MarkdownTextOps._linkAt(lexed.tokens, 0, MarkdownTextOps._inlineOffsetOf(lexed.segments, lexed.range.s));
     const touched = at && InlineRuns.unitRangeOfSource(lexed.runs, at.from, at.to);
     if (!touched) return null;
     return MarkdownTextOps._rewritePicked(text, lexed, InlineRuns.expandRange(lexed.runs, touched.from, touched.to), { kind: "unlink" }, context);
@@ -602,7 +602,7 @@ export default class MarkdownTextOps {
     if (!range) return false;
     // Why: No link can be written without one of these, so no inline lexing is needed then.
     if (!range.segments.some((g) => /[[<:@]|www\./i.test(text.slice(g.from, g.to)))) return false;
-    return MarkdownTextOps.removeLink(text, selStart, selEnd, { ...context, localCheck: true }) !== null;
+    return MarkdownTextOps.removeLink(text, selStart, selEnd, { ...context, checksLocally: true }) !== null;
   }
 
   /**
@@ -610,7 +610,7 @@ export default class MarkdownTextOps {
    * Summary: With localRuns null, source shall be the whole inline range written again, and with localRuns (for a button state per frame) the rewritten part alone, checked against those runs.
    * @purity pure
    */
-  static _readsAsMeant(
+  static _isLexedAsExpected(
     source: string,
     localRuns: InlineRun[] | null,
     work: { runs: InlineRun[]; colors: string[]; lexInline: Lexer },
@@ -699,16 +699,16 @@ export default class MarkdownTextOps {
     context: LexContext,
   ): TextEdit | null {
     const { range, segments, inline, tokens, runs, colors } = lexed;
-    const work = { text, segments, inline, runs, picked, op, colors, inTableCell: range.inTableCell, lexInline: context.lexInline, localCheck: Boolean(context.localCheck) };
+    const work = { text, segments, inline, runs, picked, op, colors, isInTableCell: range.isInTableCell, lexInline: context.lexInline, checksLocally: Boolean(context.checksLocally) };
     // Spec: INV-67 (7).
     // Why: First without a neighbour the format does not merge with (its notation stays); when that cannot be written so that marked reads it as meant, with the neighbours that have the format.
-    let strict = MarkdownTextOps._regionOf(tokens, runs, picked, colors, op, false);
+    let strict = MarkdownTextOps._regionToRewrite(tokens, runs, picked, colors, op, false);
     if (op.kind === "link") strict = MarkdownTextOps._widenBeforeLink(tokens, runs, strict, colors);
     if (op.kind === "unlink") strict = MarkdownTextOps._widenAroundUnlink(tokens, runs, strict, colors);
     strict = MarkdownTextOps._widenAtBackslash(tokens, runs, strict, colors);
     const edit = MarkdownTextOps._rewrite(work, strict);
     if (edit) return edit;
-    const loose = MarkdownTextOps._widenAtBackslash(tokens, runs, MarkdownTextOps._regionOf(tokens, runs, picked, colors, op, true), colors);
+    const loose = MarkdownTextOps._widenAtBackslash(tokens, runs, MarkdownTextOps._regionToRewrite(tokens, runs, picked, colors, op, true), colors);
     if (loose.from === strict.from && loose.to === strict.to) return null;
     return MarkdownTextOps._rewrite(work, loose);
   }
@@ -719,13 +719,13 @@ export default class MarkdownTextOps {
    */
   static _rewrite(work: RewriteWork, region: Region): TextEdit | null {
     const { inline, runs, picked, op, colors } = work;
-    const options = { before: inline.slice(0, region.srcFrom), after: inline.slice(region.srcTo), inTableCell: work.inTableCell };
+    const options = { before: inline.slice(0, region.srcFrom), after: inline.slice(region.srcTo), isInTableCell: work.isInTableCell };
     const result = InlineRuns.applyUnits(runs.slice(region.from, region.to), picked.from - region.from, picked.to - region.from, op, options);
     if (!result) return null;
     const layout = InlineRuns.layout(result.runs, options);
     const next = inline.slice(0, region.srcFrom) + layout.text + inline.slice(region.srcTo);
     if (next === inline) return null;
-    if (!MarkdownTextOps._readsAsMeant(work.localCheck ? layout.text : next, work.localCheck ? result.runs : null, work, region, result.runs)) return null;
+    if (!MarkdownTextOps._isLexedAsExpected(work.checksLocally ? layout.text : next, work.checksLocally ? result.runs : null, work, region, result.runs)) return null;
     // Spec: INV-67 (4)(5), 5.14.14.
     // Why: The selection is the characters that got the format (inside the markers; the punctuation and spaces left out are not selected), so that the same button takes it off again.
     let from = result.from;
@@ -765,35 +765,35 @@ export default class MarkdownTextOps {
     const table = MarkdownTextOps._leafReaderOf(lexers)(text);
     if (!table) return null;
     const { info } = table;
-    const n = MarkdownTextOps._lineAt(table.starts, s);
+    const n = MarkdownTextOps._findLineIndex(table.starts, s);
     const lineStart = table.starts[n];
     const before = text.slice(lineStart, s);
     /** @purity pure */
     const isParagraph = (k: number) => k >= 0 && PARAGRAPH_LEAVES.has(info[k]?.leaf?.type as string);
     // Why: The selection's end must be in the same paragraph as its start.
-    const ne = MarkdownTextOps._lineAt(table.starts, e);
+    const ne = MarkdownTextOps._findLineIndex(table.starts, e);
     /** @purity pure */
-    const inLeaf = (leaf: Tok | null | undefined) => ne === n || info[ne]?.leaf === leaf;
+    const isInLeaf = (leaf: Tok | null | undefined) => ne === n || info[ne]?.leaf === leaf;
     if (!/^[ \t]*(?:>[ \t]*)*$/.test(before)) {
       if (!isParagraph(n)) return null;
-      if (MarkdownTextOps._opensMath(table, n)) return null;
+      if (MarkdownTextOps._isMathOpener(table, n)) return null;
       // Why: In or right after the list marks of the line, the text is not paragraph text, so no break is inserted there.
-      if (s <= lineStart + (info[n] as LeafInfo).prefix || !inLeaf((info[n] as LeafInfo).leaf)) return null;
-      if (MarkdownTextOps._cutsInlineSyntax(text, table, n, [s, e], lexers.lexInline)) return null;
+      if (s <= lineStart + (info[n] as LeafInfo).prefix || !isInLeaf((info[n] as LeafInfo).leaf)) return null;
+      if (MarkdownTextOps._isInlineSyntaxCut(text, table, n, [s, e], lexers.lexInline)) return null;
       const lineEnd = text.indexOf("\n", s) < 0 ? text.length : text.indexOf("\n", s);
-      const marks = (info[n] as LeafInfo).quote ? (QUOTE_MARKS.exec(text.slice(lineStart, lineEnd))?.[0] ?? "") : "";
+      const marks = (info[n] as LeafInfo).isInQuote ? (QUOTE_MARKS.exec(text.slice(lineStart, lineEnd))?.[0] ?? "") : "";
       const insert = `  \n${marks}`;
       return { text: text.slice(0, s) + insert + text.slice(e), selStart: s + insert.length, selEnd: s + insert.length };
     }
     const here = info[n];
     const isAtParagraph = isParagraph(n) || (!here?.leaf && isParagraph(n - 1));
     if (!isAtParagraph) return null;
-    if (!inLeaf(isParagraph(n) ? (here as LeafInfo).leaf : (info[n - 1] as LeafInfo).leaf)) return null;
-    if (MarkdownTextOps._opensMath(table, isParagraph(n) ? n : n - 1)) return null;
+    if (!isInLeaf(isParagraph(n) ? (here as LeafInfo).leaf : (info[n - 1] as LeafInfo).leaf)) return null;
+    if (MarkdownTextOps._isMathOpener(table, isParagraph(n) ? n : n - 1)) return null;
     // Spec: INV-71 (1).
     // Why: At the start of a paragraph line, the line break of the line before may be inside a code span or an attribute value.
-    if (isParagraph(n) && MarkdownTextOps._cutsInlineSyntax(text, table, n, [s, e], lexers.lexInline)) return null;
-    const inQuote = Boolean(here?.quote || info[n - 1]?.quote);
+    if (isParagraph(n) && MarkdownTextOps._isInlineSyntaxCut(text, table, n, [s, e], lexers.lexInline)) return null;
+    const inQuote = Boolean(here?.isInQuote || info[n - 1]?.isInQuote);
     let head = text.slice(0, s);
     if (isParagraph(n - 1)) {
       const prevEnd = lineStart - 1;
@@ -844,11 +844,11 @@ export default class MarkdownTextOps {
     // Why: Each group is tried at once and halved only when that fails, so a usual block is lexed two or three times.
     const info = MarkdownTextOps.leafTable(raw, tokens)?.info;
     /** @purity pure */
-    const breaksAt = (n: number) =>
+    const isBreakAt = (n: number) =>
       PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string) &&
       (info as LeafInfo[])[n].index < (info as LeafInfo[])[n].count - 1;
     // Why: the kept $ / $$ lines are counted as develop counts them: all of them in the first check (each line of end spaces makes a break), the ones expected to break in the second; a guess of which kept line breaks failed in a setext heading and without the per-line table (review N3, N7)
-    const keptBreaks = fenced.filter(breaksAt).length;
+    const keptBreaks = fenced.filter(isBreakAt).length;
     // Why: Every candidate makes a line break, so none can go.
     if (state.shape.spaceBreaks === candidates.length + fenced.length) return raw;
     const breaking: number[] = [];
@@ -857,11 +857,11 @@ export default class MarkdownTextOps {
       const at = info?.[n];
       const isLineToKeep = at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type));
       if (isLineToKeep) continue;
-      if (breaksAt(n)) breaking.push(n);
+      if (isBreakAt(n)) breaking.push(n);
       else others.push(n);
     }
-    MarkdownTextOps._stripGroup(state, others, lexFull, walkTokens);
-    if (state.shape.spaceBreaks !== breaking.length + keptBreaks) MarkdownTextOps._stripGroup(state, breaking, lexFull, walkTokens);
+    MarkdownTextOps._stripBreaksOfGroup(state, others, lexFull, walkTokens);
+    if (state.shape.spaceBreaks !== breaking.length + keptBreaks) MarkdownTextOps._stripBreaksOfGroup(state, breaking, lexFull, walkTokens);
     return state.text;
   }
 
@@ -900,7 +900,7 @@ export default class MarkdownTextOps {
    * @param table - from leafTable
    * @param k - a line of paragraph text
    */
-  static _opensMath(table: { info: Array<LeafInfo | null>; lines: string[] }, k: number): boolean {
+  static _isMathOpener(table: { info: Array<LeafInfo | null>; lines: string[] }, k: number): boolean {
     const at = table.info[k] as LeafInfo;
     const first = k - at.index;
     const head = table.info[first];
@@ -977,7 +977,7 @@ export default class MarkdownTextOps {
       const end = start + textLineCount(token);
       const isBlockOfLine = token.type !== "space" && start <= line && line < end;
       if (isBlockOfLine) {
-        const refuse = types.has(token.type) || MarkdownTextOps._refusesInside(token, start, line, types);
+        const refuse = types.has(token.type) || MarkdownTextOps._isLineInNestedBlockOfTypes(token, start, line, types);
         return { refuse, top: { token, start, end } };
       }
       start += countNewlines(token.raw);
@@ -1058,29 +1058,29 @@ export default class MarkdownTextOps {
    * Why: A list item's tokens and a quote's tokens are lexed from their text without the indent or the marks, line for line.
    * @purity pure
    */
-  static _refusesInside(token: Tok, start: number, line: number, types: Set<string>): boolean {
+  static _isLineInNestedBlockOfTypes(token: Tok, start: number, line: number, types: Set<string>): boolean {
     let children: Tok[] | undefined;
     if (token.type === "list") {
       let itemStart = start;
       for (const item of token.items as Tok[]) {
         const itemEnd = itemStart + textLineCount(item);
-        if (itemStart <= line && line < itemEnd) return MarkdownTextOps._refusesIn(item.tokens || [], itemStart, line, types);
+        if (itemStart <= line && line < itemEnd) return MarkdownTextOps._isLineInBlockOfTypes(item.tokens || [], itemStart, line, types);
         itemStart += countNewlines(item.raw);
       }
       return false;
     }
     if (token.type === "blockquote") children = token.tokens || [];
-    return children ? MarkdownTextOps._refusesIn(children, start, line, types) : false;
+    return children ? MarkdownTextOps._isLineInBlockOfTypes(children, start, line, types) : false;
   }
 
   /** @purity pure */
-  static _refusesIn(tokens: Tok[], start: number, line: number, types: Set<string>): boolean {
+  static _isLineInBlockOfTypes(tokens: Tok[], start: number, line: number, types: Set<string>): boolean {
     let pos = start;
     for (const token of tokens) {
       const end = pos + textLineCount(token);
       const isBlockOfLine = token.type !== "space" && pos <= line && line < end;
       if (isBlockOfLine) {
-        return types.has(token.type) || MarkdownTextOps._refusesInside(token, pos, line, types);
+        return types.has(token.type) || MarkdownTextOps._isLineInNestedBlockOfTypes(token, pos, line, types);
       }
       pos += countNewlines(token.raw);
     }
@@ -1142,7 +1142,7 @@ export default class MarkdownTextOps {
     const starts = [0];
     for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
     const info = new Array(lines.length).fill(null);
-    MarkdownTextOps._mapLeaves(tokens, 0, lines, info, { quote: false, list: false });
+    MarkdownTextOps._fillLeafLines(tokens, 0, lines, info, { isInQuote: false, isInList: false });
     return { info, lines, starts };
   }
 
@@ -1160,7 +1160,7 @@ export default class MarkdownTextOps {
    * @param starts - where each line starts, and the end (LeafTable)
    * @param offset - in [0, text length]
    */
-  static _lineAt(starts: number[], offset: number): number {
+  static _findLineIndex(starts: number[], offset: number): number {
     const lineCount = starts.length - 1; // Why: The last entry of starts is the end of the text, no line.
     const firstAfter = firstInOrder(0, lineCount, (line) => starts[line] > offset);
     return firstAfter - 1;
@@ -1170,23 +1170,23 @@ export default class MarkdownTextOps {
    * @purity pure
    * @param info - filled in place (being built)
    */
-  static _mapLeaves(
+  static _fillLeafLines(
     tokens: Tok[],
     firstLine: number,
     lines: string[],
     info: Array<LeafInfo | null>,
-    where: { quote: boolean; list: boolean },
+    where: { isInQuote: boolean; isInList: boolean },
   ) {
     let line = firstLine;
     for (const token of tokens) {
       if (token.type === "list") {
         let at = line;
         for (const item of token.items ?? []) {
-          MarkdownTextOps._mapLeaves(item.tokens ?? [], at, lines, info, { ...where, list: true });
+          MarkdownTextOps._fillLeafLines(item.tokens ?? [], at, lines, info, { ...where, isInList: true });
           at += countNewlines(item.raw);
         }
       } else if (token.type === "blockquote") {
-        MarkdownTextOps._mapLeaves(token.tokens ?? [], line, lines, info, { ...where, quote: true });
+        MarkdownTextOps._fillLeafLines(token.tokens ?? [], line, lines, info, { ...where, isInQuote: true });
       } else if (token.type !== "space") {
         const own = trimTrailingRun(token.raw, "\n").split("\n");
         for (const [k, part] of own.slice(0, Math.max(0, lines.length - line)).entries()) {
@@ -1208,7 +1208,7 @@ export default class MarkdownTextOps {
    * Summary: The method shall return true when one of the offsets cuts inline syntax of the paragraph that holds line n, and also when that paragraph cannot be lexed back to itself.
    * @purity pure
    */
-  static _cutsInlineSyntax(text: string, table: LeafTable, n: number, offsets: number[], lexInline: Lexer): boolean {
+  static _isInlineSyntaxCut(text: string, table: LeafTable, n: number, offsets: number[], lexInline: Lexer): boolean {
     const { info, lines, starts } = table;
     const at = info[n] as LeafInfo;
     const segments = MarkdownTextOps._leafSegments(lines, starts, info, n - at.index, at.count, at.leaf);
@@ -1219,7 +1219,7 @@ export default class MarkdownTextOps {
     const insides = MarkdownTextOps._syntaxInsides(tokens, 0);
     /** @purity pure */
     return offsets.some((offset) => {
-      const o = MarkdownTextOps._toInline(segments, offset);
+      const o = MarkdownTextOps._inlineOffsetOf(segments, offset);
       return insides.some(({ start, end }) => o >= start && o < end);
     });
   }
@@ -1254,7 +1254,7 @@ export default class MarkdownTextOps {
         for (const inside of MarkdownTextOps._textPartInsides(token.raw, from)) insides.push(inside);
         continue;
       }
-      const inner = MarkdownTextOps._innerOf(token);
+      const inner = MarkdownTextOps._innerRangeOf(token);
       if (inner) {
         // Why: A break right before the inner text is after the opening marker's first character, so it is inside the marker too.
         insides.push({ start: from + 1, end: from + inner.from + 1 }, { start: from + inner.to, end: to });
@@ -1271,16 +1271,16 @@ export default class MarkdownTextOps {
    * Summary: The method shall return whether the offset o of an inline range is inside a link's destination or label (after the "]" of its text), or inside a piece kept whole (a code span, an inline HTML tag, an image, inline math, an escape, an entity), at any depth, for the Ctrl+V link (owner ruling F-R3).
    * @purity pure
    */
-  static _cutsLinkSyntax(tokens: Tok[], start: number, o: number): boolean {
+  static _isInsideLinkSyntax(tokens: Tok[], start: number, o: number): boolean {
     let pos = start;
     for (const token of tokens) {
       const from = pos;
       const to = pos + token.raw.length;
       pos = to;
       if (!(from < o && o < to)) continue;
-      if (token.type === "text") return MarkdownTextOps._cutsTextPart(token.raw, o - from);
+      if (token.type === "text") return MarkdownTextOps._isInsideTextPart(token.raw, o - from);
       if (!["link", "strong", "em", "del"].includes(token.type)) return true; // Why: Any other token is kept whole, so every offset inside it counts as inside.
-      const inner = MarkdownTextOps._innerOf(token);
+      const inner = MarkdownTextOps._innerRangeOf(token);
       if (!inner) {
         if (token.type !== "link") return true;
         // Why: A text with \[ \] (InlineRuns.linkOf maps it) has the destination after its "]", so o is compared with the end of the mapped text.
@@ -1293,7 +1293,7 @@ export default class MarkdownTextOps {
       if (token.type === "link" && o > from + inner.to) return true;
       // Why: On the markers of emphasis, formatRange takes the emphasis as it is.
       if (o < from + inner.from || o > from + inner.to) return false;
-      return MarkdownTextOps._cutsLinkSyntax(token.tokens as Tok[], from + inner.from, o);
+      return MarkdownTextOps._isInsideLinkSyntax(token.tokens as Tok[], from + inner.from, o);
     }
     return false;
   }
@@ -1302,19 +1302,19 @@ export default class MarkdownTextOps {
    * Why: Owner ruling F-R1 for a new link at the caret: the offset o is inside any token but plain text and the text between the markers of emphasis (a link, a code span, an HTML tag, an image, math, an escape, an entity, or the markers themselves).
    * @purity pure
    */
-  static _cutsInsertion(tokens: Tok[], start: number, o: number): boolean {
+  static _isInsideInlineToken(tokens: Tok[], start: number, o: number): boolean {
     let pos = start;
     for (const token of tokens) {
       const from = pos;
       const to = pos + token.raw.length;
       pos = to;
       if (!(from < o && o < to)) continue;
-      if (token.type === "text") return MarkdownTextOps._cutsTextPart(token.raw, o - from);
+      if (token.type === "text") return MarkdownTextOps._isInsideTextPart(token.raw, o - from);
       if (!["strong", "em", "del"].includes(token.type)) return true;
-      const inner = MarkdownTextOps._innerOf(token);
+      const inner = MarkdownTextOps._innerRangeOf(token);
       const isBetweenMarkers = inner && o >= from + inner.from && o <= from + inner.to;
       if (!isBetweenMarkers) return true;
-      return MarkdownTextOps._cutsInsertion(token.tokens as Tok[], from + inner.from, o);
+      return MarkdownTextOps._isInsideInlineToken(token.tokens as Tok[], from + inner.from, o);
     }
     return false;
   }
@@ -1323,7 +1323,7 @@ export default class MarkdownTextOps {
    * Summary: The method shall return whether the offset k of a text token's source is inside one of its parts (an entity reference kept whole).
    * @purity pure
    */
-  static _cutsTextPart(raw: string, k: number): boolean {
+  static _isInsideTextPart(raw: string, k: number): boolean {
     let p = 0;
     for (const part of InlineRuns.textParts(raw)) {
       if (p < k && k < p + part.length) return true;
@@ -1352,7 +1352,7 @@ export default class MarkdownTextOps {
         if (isInsideLink || isAtLinkText) return { from, to };
         continue;
       }
-      const inner = token.type === "link" ? null : MarkdownTextOps._innerOf(token);
+      const inner = token.type === "link" ? null : MarkdownTextOps._innerRangeOf(token);
       const found = inner ? MarkdownTextOps._linkAt(token.tokens as Tok[], from + inner.from, o) : null;
       if (found) return found;
     }
@@ -1363,7 +1363,7 @@ export default class MarkdownTextOps {
    * Summary: The method shall return where the child tokens of emphasis or a bracketed link are in its source ({from, to}, relative), or null for a token kept whole.
    * @purity pure
    */
-  static _innerOf(token: Tok): { from: number; to: number } | null {
+  static _innerRangeOf(token: Tok): { from: number; to: number } | null {
     if (!token.tokens || !["strong", "em", "del", "link"].includes(token.type)) return null;
     const inner = rawOf(token.tokens);
     if (token.type === "link") {
@@ -1378,7 +1378,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-67 (6).
-   * Summary: The method shall return the inline range that holds [selStart, selEnd): {segments: [{from, to}] (its text, one per line, without the list / quote marks), s, e (the selection moved off the marks, a newline at either end left out), inTableCell}.
+   * Summary: The method shall return the inline range that holds [selStart, selEnd): {segments: [{from, to}] (its text, one per line, without the list / quote marks), s, e (the selection moved off the marks, a newline at either end left out), isInTableCell}.
    * Summary: The method shall return null when the selection is empty (unless allowEmpty, for a caret) or not in one paragraph, heading or table cell.
    * @purity pure
    */
@@ -1397,8 +1397,8 @@ export default class MarkdownTextOps {
     const table = leafTableOf(text);
     if (!table) return null;
     const { info, lines, starts } = table;
-    const ls = MarkdownTextOps._lineAt(starts, s);
-    const le = MarkdownTextOps._lineAt(starts, e);
+    const ls = MarkdownTextOps._findLineIndex(starts, s);
+    const le = MarkdownTextOps._findLineIndex(starts, e);
     const a = info[ls];
     const leaf = a?.leaf;
     const isInOneText = a && leaf && info[le]?.leaf === leaf && INLINE_LEAVES.has(leaf.type);
@@ -1421,7 +1421,7 @@ export default class MarkdownTextOps {
     s = Math.max(s, into.from);
     e = Math.min(e, outOf.to);
     if (allowEmpty ? s > e : s >= e) return null;
-    return { segments, s, e, inTableCell: leaf.type === "table" };
+    return { segments, s, e, isInTableCell: leaf.type === "table" };
   }
 
   /** @purity pure */
@@ -1484,7 +1484,7 @@ export default class MarkdownTextOps {
   }
 
   /** @purity pure */
-  static _toInline(segments: Seg[], offset: number): number {
+  static _inlineOffsetOf(segments: Seg[], offset: number): number {
     let base = 0;
     for (const g of segments) {
       if (offset <= g.to) return base + Math.max(0, offset - g.from);
@@ -1499,7 +1499,7 @@ export default class MarkdownTextOps {
    * Summary: With always, the method shall take a neighbour that has the format also when the format comes off.
    * @purity pure
    */
-  static _regionOf(
+  static _regionToRewrite(
     tokens: Tok[],
     runs: Run[],
     picked: { from: number; to: number },
@@ -1513,7 +1513,7 @@ export default class MarkdownTextOps {
     const shown = runs.slice(picked.from, picked.to).filter((r) => !InlineRuns.isBlank(r));
     const turnsOn = op.kind === "color" ? Boolean(op.value) : !shown.every((r) => r.marks[op.kind as keyof InlineMarks]);
     /** @purity pure */
-    const merges = (run: Run) => {
+    const isMergeable = (run: Run) => {
       if (op.kind === "link" || op.kind === "unlink") return false; // Why: A link is not merged with its neighbours, so each link keeps its own notation.
       if (!turnsOn && !always) return false;
       const hasSameColor = op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase();
@@ -1524,9 +1524,9 @@ export default class MarkdownTextOps {
     let end = groupEnd[runs[picked.to - 1].top];
     const before = runs[picked.from - 1];
     const after = runs[picked.to];
-    const isMergedWithBefore = before && before.top < start && merges(before);
+    const isMergedWithBefore = before && before.top < start && isMergeable(before);
     if (isMergedWithBefore) start = groupStart[before.top];
-    const isMergedWithAfter = after && after.top >= end && merges(after);
+    const isMergedWithAfter = after && after.top >= end && isMergeable(after);
     if (isMergedWithAfter) end = groupEnd[after.top];
     const from = endOfRun(runs, 0, (run) => run.top < start);
     const to = endOfRun(runs, from, (run) => run.top < end);
@@ -1608,7 +1608,7 @@ export default class MarkdownTextOps {
    * @purity pure
    * @param state - updated in place (the caller's working value)
    */
-  static _stripGroup(
+  static _stripBreaksOfGroup(
     state: StripState,
     group: number[],
     lexFull: Lexer,
@@ -1630,8 +1630,8 @@ export default class MarkdownTextOps {
     }
     if (group.length === 1) return;
     const half = Math.ceil(group.length / 2);
-    MarkdownTextOps._stripGroup(state, group.slice(0, half), lexFull, walkTokens);
-    MarkdownTextOps._stripGroup(state, group.slice(half), lexFull, walkTokens);
+    MarkdownTextOps._stripBreaksOfGroup(state, group.slice(0, half), lexFull, walkTokens);
+    MarkdownTextOps._stripBreaksOfGroup(state, group.slice(half), lexFull, walkTokens);
   }
 
   /**
@@ -1670,7 +1670,7 @@ export default class MarkdownTextOps {
    * Why: insertHardBreak lexes the text itself, so code, HTML and math lines keep the browser's newline and their spaces
    * @purity semi-pure-immutable
    */
-  static usesHardBreaks(blockType: string | null): boolean {
+  static canHoldHardBreaks(blockType: string | null): boolean {
     return blockType === null || HARD_BREAK_TYPES.has(blockType);
   }
 }

@@ -41,7 +41,7 @@ export default class SmoothScrollEngine {
   declare _scrollTarget: HTMLElement | null;
   declare _velocity: number;
   declare _direction: number;
-  declare _keyHeld: boolean;
+  declare _isKeyHeld: boolean;
   declare _rafId: number | null;
   declare _lastTs: number | null;
 
@@ -57,7 +57,7 @@ export default class SmoothScrollEngine {
     this._scrollTarget = scrollTarget || null;
     this._velocity = 0;
     this._direction = 0; // Summary: The field shall be +1 for down and -1 for up.
-    this._keyHeld = false;
+    this._isKeyHeld = false;
     this._rafId = null;
     this._lastTs = null;
     this._loop = this._loop.bind(this);
@@ -76,7 +76,7 @@ export default class SmoothScrollEngine {
       return;
     }
     this._direction = direction;
-    this._keyHeld = true;
+    this._isKeyHeld = true;
     if (!this._rafId) {
       this._lastTs = null;
       this._rafId = requestAnimationFrame(this._loop);
@@ -89,7 +89,7 @@ export default class SmoothScrollEngine {
    * @purity non-pure
    */
   stopScroll() {
-    this._keyHeld = false;
+    this._isKeyHeld = false;
     if (!this._rafId) this._setScrolling(false); // Why: The steps of INV-119 have no last frame that would do this.
   }
 
@@ -123,9 +123,9 @@ export default class SmoothScrollEngine {
     }
     if (this._lastTs !== null) {
       const dt = frameStepMs(ts, this._lastTs);
-      this._velocity = nextVelocity(this._velocity, dt, this._keyHeld, this._cfg);
+      this._velocity = nextVelocity(this._velocity, dt, this._isKeyHeld, this._cfg);
 
-      if (isMotionContinued(this._velocity, this._keyHeld)) {
+      if (isMotionContinued(this._velocity, this._isKeyHeld)) {
         const target = this._scrollTarget || window;
         target.scrollBy(0, this._direction * this._velocity * dt);
       } else {

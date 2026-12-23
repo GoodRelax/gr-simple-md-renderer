@@ -45,7 +45,7 @@ export type InlineRun = {
   srcFrom?: number;
   srcTo?: number;
   top?: number;
-  tag?: { name: string; closing: boolean };
+  tag?: { name: string; isClosing: boolean };
 };
 
 export type InlineNode = {
@@ -59,7 +59,7 @@ export type InlineNode = {
 export type InlineContext = {
   before?: string;
   after?: string;
-  inTableCell?: boolean;
+  isInTableCell?: boolean;
   isLinkableUrl?: (text: string) => boolean;
   literalUrls?: string[];
 };
@@ -71,7 +71,7 @@ export type InlineOp = {
   value?: string | null;
   link?: InlineLink;
   url?: string;
-  strictEnds?: boolean;
+  hasStrictEnds?: boolean;
 };
 
 type InlineDelimiter = {
@@ -186,7 +186,7 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-69, INV-67 (6), 5.14.15.
-   * Summary: With start and end as offsets in the shown text (a line break counts 0), the method shall return null when the range holds no run, only spaces for Bold / Italic or no link to take off, or when an end is inside a piece kept whole with op.strictEnds (the Ctrl+V link).
+   * Summary: With start and end as offsets in the shown text (a line break counts 0), the method shall return null when the range holds no run, only spaces for Bold / Italic or no link to take off, or when an end is inside a piece kept whole with op.hasStrictEnds (the Ctrl+V link).
    * @purity pure
    * @param context - before / after: the text around the runs
    * @returns start / end: the range after INV-67 (6)
@@ -199,10 +199,10 @@ export default class InlineRuns {
     context: InlineContext = {},
   ): InlineEdit | null {
     const offsets = InlineRuns._offsets(runs);
-    const isRunCut = op.strictEnds && (InlineRuns._cutsRun(offsets, start) || InlineRuns._cutsRun(offsets, end));
+    const isRunCut = op.hasStrictEnds && (InlineRuns._isInsideRun(offsets, start) || InlineRuns._isInsideRun(offsets, end));
     if (isRunCut) return null;
     /** @purity pure */
-    const isPicked = (_: InlineRun, k: number) => InlineRuns._touches(offsets, k, start, end);
+    const isPicked = (_: InlineRun, k: number) => InlineRuns._isRunInRange(offsets, k, start, end);
     const isCaret = start === end && op.kind === "unlink";
     const from = isCaret ? InlineRuns._linkRunAt(runs, offsets, start) : runs.findIndex(isPicked);
     if (from < 0) return null;
@@ -220,7 +220,7 @@ export default class InlineRuns {
   static hasLinkAt(runs: InlineRun[], start: number, end: number): boolean {
     const offsets = InlineRuns._offsets(runs);
     if (start === end) return InlineRuns._linkRunAt(runs, offsets, start) >= 0;
-    return runs.some((run, k) => run.marks.link && InlineRuns._touches(offsets, k, start, end));
+    return runs.some((run, k) => run.marks.link && InlineRuns._isRunInRange(offsets, k, start, end));
   }
 
   /**
@@ -298,7 +298,7 @@ export default class InlineRuns {
    * @purity pure
    * @param runs - not changed
    * @param to - exclusive
-   * @param context - before / after / inTableCell
+   * @param context - before / after / isInTableCell
    */
   static applyUnits(
     runs: InlineRun[],
@@ -310,7 +310,7 @@ export default class InlineRuns {
     if (!(from < to)) return null;
     const { from: i, to: j } = InlineRuns.expandRange(runs, from, to);
     const out = runs.map((r) => ({ ...r, marks: { ...r.marks } }));
-    if (op.kind === "link") return InlineRuns._linkUnits(out, i, j, op, context);
+    if (op.kind === "link") return InlineRuns._applyLinkToUnits(out, i, j, op, context);
     if (op.kind === "unlink") return InlineRuns._unlinkUnits(out, i, j, context);
     if (op.kind === "strong" || op.kind === "em") {
       const shown = out.slice(i, j).filter((r) => !InlineRuns.isBlank(r));
@@ -366,7 +366,7 @@ export default class InlineRuns {
   /**
    * Spec: INV-67 (1), INV-72.
    * @purity pure
-   * @param options - inTableCell, isLinkableUrl(text)
+   * @param options - isInTableCell, isLinkableUrl(text)
    */
   static serialize(runs: InlineRun[], options: InlineContext = {}): string {
     return InlineRuns.layout(runs, options).text;
@@ -422,14 +422,14 @@ export default class InlineRuns {
   // Section: helpers (pure)
 
   /** @purity pure */
-  static _touches(offsets: number[], k: number, start: number, end: number): boolean {
+  static _isRunInRange(offsets: number[], k: number, start: number, end: number): boolean {
     const a = offsets[k];
     const b = offsets[k + 1];
     return b > a ? a < end && b > start : a > start && a < end;
   }
 
   /** @purity pure */
-  static _cutsRun(offsets: number[], x: number): boolean {
+  static _isInsideRun(offsets: number[], x: number): boolean {
     return offsets.some((from, k) => from < x && x < offsets[k + 1]);
   }
 
@@ -453,7 +453,7 @@ export default class InlineRuns {
    * @purity pure
    * @param out - copies owned by the caller
    */
-  static _linkUnits(
+  static _applyLinkToUnits(
     out: InlineRun[],
     i: number,
     j: number,
@@ -657,7 +657,7 @@ export default class InlineRuns {
           // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
           const inner: InlineRun[] = [];
           if (link) InlineRuns._collect((token as LinkToken).tokens, 0, { ...marks, link }, colors, inner, at);
-          const mapped = link && InlineRuns._mapLinkText(inner, link, from + link.innerFrom);
+          const mapped = link && InlineRuns._mapLinkRunsToSource(inner, link, from + link.innerFrom);
           if (mapped) runs.push(...mapped);
           else add("atom", token.raw, token.raw);
           break;
@@ -667,9 +667,9 @@ export default class InlineRuns {
           const tag = HTML_TAG.exec(token.raw);
           const isPairedTag = tag && !VOID_ELEMENTS.has(tag[2].toLowerCase()) && !/\/>$/.test(token.raw);
           if (isPairedTag) {
-            runs[runs.length - 1].tag = { name: tag[2].toLowerCase(), closing: tag[1] === "/" };
+            runs[runs.length - 1].tag = { name: tag[2].toLowerCase(), isClosing: tag[1] === "/" };
           }
-          const span = InlineRuns._spanTag(token.raw, colors);
+          const span = InlineRuns._parseSpanTag(token.raw, colors);
           if (span) spans.push({ index: runs.length - 1, ...span });
           break;
         }
@@ -772,7 +772,7 @@ export default class InlineRuns {
     /** @purity non-pure */
     runs.forEach(({ tag }, k) => {
       if (!tag) return;
-      if (!tag.closing) {
+      if (!tag.isClosing) {
         open.push(k);
         return;
       }
@@ -789,7 +789,7 @@ export default class InlineRuns {
    * Summary: The method shall return {kind: "color", value} for a span tag of inline HTML with a palette color, {kind: "open"}, {kind: "close"}, or null.
    * @purity pure
    */
-  static _spanTag(raw: string, colors: string[]): { kind: string; value?: string } | null {
+  static _parseSpanTag(raw: string, colors: string[]): { kind: string; value?: string } | null {
     if (SPAN_CLOSE.test(raw)) return { kind: "close" };
     const color = COLOR_OPEN.exec(raw);
     if (color && colors.includes(color[1].toLowerCase())) return { kind: "color", value: color[1] };
@@ -875,7 +875,7 @@ export default class InlineRuns {
    * @param inner - runs owned by the caller, changed in place
    * @param base - where the link's text starts in the source
    */
-  static _mapLinkText(inner: InlineRun[], link: InlineLink, base: number): InlineRun[] | null {
+  static _mapLinkRunsToSource(inner: InlineRun[], link: InlineLink, base: number): InlineRun[] | null {
     const map = link.textMap as number[];
     for (const run of inner) {
       const source = link.innerSrc.slice(map[run.srcFrom as number], map[run.srcTo as number]);
@@ -924,8 +924,8 @@ export default class InlineRuns {
       const last = runs[d.to - 1];
       if (InlineRuns.isBlank(first)) first.marks[d.kind] = false;
       else if (InlineRuns.isBlank(last)) last.marks[d.kind] = false;
-      else if (d.kind !== "del" && !InlineRuns._works(layout.text, d.open, d.length, context, isLeftFlanking)) first.marks[d.kind] = false;
-      else if (d.kind !== "del" && !InlineRuns._works(layout.text, d.close, d.length, context, isRightFlanking)) last.marks[d.kind] = false;
+      else if (d.kind !== "del" && !InlineRuns._isFlankingDelimiter(layout.text, d.open, d.length, context, isLeftFlanking)) first.marks[d.kind] = false;
+      else if (d.kind !== "del" && !InlineRuns._isFlankingDelimiter(layout.text, d.close, d.length, context, isRightFlanking)) last.marks[d.kind] = false;
       else continue;
       return true;
     }
@@ -936,7 +936,7 @@ export default class InlineRuns {
    * Summary: The method shall return whether the run of "*" around text[at, at + length) is flanking on the needed side, with the text around the runs from context.
    * @purity pure
    */
-  static _works(
+  static _isFlankingDelimiter(
     text: string,
     at: number,
     length: number,
@@ -970,7 +970,7 @@ export default class InlineRuns {
     /** @purity non-pure */
     walkWhile(from, to, (i) => {
       const value = runs[i].marks[key];
-      const j = firstIndexIn(i + 1, to, (index) => !InlineRuns._sameMark(key, runs[index].marks[key], value));
+      const j = firstIndexIn(i + 1, to, (index) => !InlineRuns._isSameMark(key, runs[index].marks[key], value));
       if (!value) {
         InlineRuns._writeLevel(runs, i, j, level + 1, options, out);
       } else if (key === "color") {
@@ -1041,7 +1041,7 @@ export default class InlineRuns {
           InlineRuns._appendLayout(out, InlineRuns._plainLayout(runs, i, j, options), angle ? "<" : "", angle ? ">" : "", i, j);
           return;
         }
-        suffix = `](${pipes(InlineRuns._destination(link.href))})`;
+        suffix = `](${pipes(InlineRuns._writeDestination(link.href))})`;
         break;
       }
     }
@@ -1061,11 +1061,11 @@ export default class InlineRuns {
 
   /**
    * Spec: INV-69, INV-72 (d).
-   * Summary: In a table cell (options.inTableCell), the method shall write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
+   * Summary: In a table cell (options.isInTableCell), the method shall write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
    * @purity pure
    */
   static escapeCellPipes(text: string, options: InlineContext): string {
-    if (!options.inTableCell || !text.includes("|")) return text;
+    if (!options.isInTableCell || !text.includes("|")) return text;
     let out = "";
     let backslashes = 0;
     for (const ch of text) {
@@ -1090,13 +1090,13 @@ export default class InlineRuns {
    * Summary: The method shall return a link destination, in <...> when it has a space, a parenthesis or an angle bracket.
    * @purity pure
    */
-  static _destination(href: string): string {
+  static _writeDestination(href: string): string {
     if (!/[\s()<>]/.test(href)) return href;
     return `<${href.replace(/</g, "%3C").replace(/>/g, "%3E")}>`;
   }
 
   /** @purity pure */
-  static _sameMark(key: string, a: string | boolean | InlineLink | null, b: string | boolean | InlineLink | null): boolean {
+  static _isSameMark(key: string, a: string | boolean | InlineLink | null, b: string | boolean | InlineLink | null): boolean {
     if (key === "color") return (a ? (a as string).toLowerCase() : null) === (b ? (b as string).toLowerCase() : null);
     return a === b;
   }
@@ -1129,7 +1129,7 @@ export default class InlineRuns {
     const { marks } = runs[i];
     const next = runs[i + 1]?.marks ?? NO_MARKS;
     const hasUrlAsText = InlineRuns._isUrlAsText(marks.link) || InlineRuns._isUrlAsText(next.link);
-    const hasMarker = (key: (typeof LEVELS)[number]) => !(key === "link" && hasUrlAsText) && !InlineRuns._sameMark(key, marks[key], next[key]);
+    const hasMarker = (key: (typeof LEVELS)[number]) => !(key === "link" && hasUrlAsText) && !InlineRuns._isSameMark(key, marks[key], next[key]);
     return LEVELS.some(hasMarker);
   }
 
@@ -1153,9 +1153,9 @@ export default class InlineRuns {
         return InlineRuns._escapeChar(run.text, runs[i - 1], runs[i + 1]);
       }
       case "code":
-        return InlineRuns._codeSpan(options.inTableCell ? run.text.replace(/\|/g, "\\|") : run.text);
+        return InlineRuns._codeSpan(options.isInTableCell ? run.text.replace(/\|/g, "\\|") : run.text);
       case "br":
-        return options.inTableCell ? "<br>" : "  \n";
+        return options.isInTableCell ? "<br>" : "  \n";
       default:
         return run.text;
     }

@@ -139,11 +139,11 @@ describe("AT-UI-72 ViewModeChrome._formatFileInfo (FS-03)", () => {
   });
 
   it.each([
-    [{ encoding: "utf-8", bom: false, lineEndingMode: "\n" }, "UTF-8  |  LF"],
-    [{ encoding: "utf-8", bom: true, lineEndingMode: "\r\n" }, "UTF-8 BOM  |  CRLF"],
-    [{ encoding: "shift_jis", bom: false, lineEndingMode: "\r" }, "Shift_JIS  |  CR"],
-    [{ encoding: "utf-16le", bom: true, lineEndingMode: "keep" }, "UTF-16LE BOM  |  Mixed (kept)"],
-    [{ encoding: "euc-jp", bom: false, lineEndingMode: "\n" }, "EUC-JP  |  LF"],
+    [{ encoding: "utf-8", hasBom: false, lineEndingMode: "\n" }, "UTF-8  |  LF"],
+    [{ encoding: "utf-8", hasBom: true, lineEndingMode: "\r\n" }, "UTF-8 BOM  |  CRLF"],
+    [{ encoding: "shift_jis", hasBom: false, lineEndingMode: "\r" }, "Shift_JIS  |  CR"],
+    [{ encoding: "utf-16le", hasBom: true, lineEndingMode: "keep" }, "UTF-16LE BOM  |  Mixed (kept)"],
+    [{ encoding: "euc-jp", hasBom: false, lineEndingMode: "\n" }, "EUC-JP  |  LF"],
   ])("AT-UI-84 should add the encoding and the line endings on the second line of a code document (INV-89) %#", (codeInfo, tail) => {
     const ctrl = createController();
     const result = ctrl.chrome._formatFileInfo({ fileName: "a.txt", fileSize: 1024, lineCount: 3, updatedAtStr: "2026-01-01 00:00:00", ...codeInfo } as unknown as CodeViewMeta);

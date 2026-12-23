@@ -40,7 +40,7 @@ export default class InvisibleCharOverlay {
   declare requestFrame: (fn: () => void) => void;
   declare _layer: HTMLDivElement | null;
   declare _observer: ResizeObserver | null;
-  declare _attached: boolean;
+  declare _isAttached: boolean;
   declare _pending: string | null;
   declare _spellText: string;
   declare _spellRanges: Array<{ start: number; length: number }>;
@@ -69,7 +69,7 @@ export default class InvisibleCharOverlay {
     this.requestFrame = options.requestFrame ?? nextFrame;
     this._layer = null;
     this._observer = null;
-    this._attached = false;
+    this._isAttached = false;
     this._pending = null; // Summary: The field shall hold what the asked-for frame does, "draw" or "place" (a size change).
     // Spec: INV-114 (2).
     // Summary: _spellRanges shall hold the places of the suspect words in _spellText.
@@ -196,8 +196,8 @@ export default class InvisibleCharOverlay {
    * @purity non-pure
    */
   attach() {
-    if (this._attached) return;
-    this._attached = true;
+    if (this._isAttached) return;
+    this._isAttached = true;
     this.textarea.addEventListener("input", this._onChange);
     if (typeof ResizeObserver === "function") {
       this._observer = new ResizeObserver(this._onResize);
@@ -213,8 +213,8 @@ export default class InvisibleCharOverlay {
    * @purity non-pure
    */
   detach() {
-    if (!this._attached) return;
-    this._attached = false;
+    if (!this._isAttached) return;
+    this._isAttached = false;
     this.textarea.removeEventListener("input", this._onChange);
     if (this._observer) this._observer.disconnect();
     else window.removeEventListener("resize", this._onResize);
@@ -238,7 +238,7 @@ export default class InvisibleCharOverlay {
    * @purity non-pure
    */
   _schedule(what: "draw" | "place") {
-    if (!this._attached) return;
+    if (!this._isAttached) return;
     if (this._pending) {
       if (what === "draw") this._pending = "draw";
       return;
@@ -248,7 +248,7 @@ export default class InvisibleCharOverlay {
     this.requestFrame(() => {
       const pending = this._pending;
       this._pending = null;
-      if (!this._attached) return;
+      if (!this._isAttached) return;
       if (pending === "draw") this._draw();
       else if (this._layer) this._place();
     });

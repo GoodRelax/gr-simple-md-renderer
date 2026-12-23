@@ -87,7 +87,7 @@ const PATHS: [name: string, run: () => unknown][] = [
     keydown(document.body, "l");
   }],
   ["[Dark] in the markdown view", async () => {
-    await app.ui.handleRender("dark");
+    await app.ui.renderWithTheme("dark");
   }],
   ["a block tap with unrendered #editor changes (INV-45)", async () => {
     showPalette();
@@ -227,7 +227,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     expect(body).toContain("Changed.");
     typeInEditor("");
     confirmSpy.mockReturnValue(false);
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     await settle();
     expect(confirmCalls()).toHaveLength(1);
     expect(app.elements.editor.value).toBe(body);

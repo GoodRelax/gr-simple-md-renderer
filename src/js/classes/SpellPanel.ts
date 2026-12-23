@@ -545,7 +545,7 @@ export default class SpellPanel {
     const target = current ?? element;
     const box = (current ? current.startContainer.parentElement : target) as HTMLElement;
     box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const shown = window.innerHeight - this.scrollMemento.shownTop();
+    const shown = window.innerHeight - this.scrollMemento.shownTopEdge();
     this.scrollMemento.scrollTargetTo(target, Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown));
   }
 

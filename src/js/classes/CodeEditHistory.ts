@@ -25,12 +25,12 @@ type HistoryStep = {
   afterSel: number[];
 };
 
-type OpenStep = { beforeText: string; beforeSel: number[]; lastTime: number; changed: boolean | null };
+type OpenStep = { beforeText: string; beforeSel: number[]; lastTime: number; isChanged: boolean | null };
 
 /**
  * Spec: INV-88.
  * Summary: The class shall be the code editor's own undo and redo history, not the browser's (NE-7), with one step for a run of typing and one for each whole operation (NE-18, NE-26).
- * Why: A key costs no work on the whole text (G10, M1): a typing record keeps the text given (no comparison), and a typing step that ends keeps its texts until settle() (the typing pause) turns it into the changed part (textChange) and drops it when nothing changed; until then canUndo() is true for a step that may have changed nothing, and settle() makes it exact.
+ * Why: A key costs no work on the whole text (G10, M1): a typing record keeps the text given (no comparison), and a typing step that ends keeps its texts until shrinkClosedSteps() (the typing pause) turns it into the changed part (textChange) and drops it when nothing changed; until then canUndo() is true for a step that may have changed nothing, and shrinkClosedSteps() makes it exact.
  * Why: A key does not read the selection either (WebKit takes time growing with the text for it), so a typing record may leave it unknown (null), and it is read through readSelectionWith's reader when a step needs it.
  */
 export default class CodeEditHistory {
@@ -71,7 +71,7 @@ export default class CodeEditHistory {
    * Why: The selection before the next typing record is wanted only when that record begins a new step (none open, or the pause passed).
    * @purity semi-pure-mutable
    */
-  startsStep(): boolean {
+  isNextTypingNewStep(): boolean {
     return this._open === null || this._now() - this._open.lastTime >= this._pauseMs;
   }
 
@@ -79,10 +79,10 @@ export default class CodeEditHistory {
   reset(text: string, selStart: number, selEnd: number) {
     this._text = text;
     this._sel = [selStart, selEnd];
-    // Summary: The field shall hold the closed steps as {change, beforeSel, afterSel}, or until settle() / undo() as {beforeText, afterText, beforeSel, afterSel}.
+    // Summary: The field shall hold the closed steps as {change, beforeSel, afterSel}, or until shrinkClosedSteps() / undo() as {beforeText, afterText, beforeSel, afterSel}.
     this._undo = [];
     this._redo = [];
-    // Summary: The field shall hold the open typing step, {beforeText, beforeSel, lastTime, changed}, where changed is null until settle() compares, then true / false.
+    // Summary: The field shall hold the open typing step, {beforeText, beforeSel, lastTime, isChanged}, where isChanged is null until shrinkClosedSteps() compares, then true / false.
     this._open = null;
   }
 
@@ -107,9 +107,9 @@ export default class CodeEditHistory {
     const now = this._now();
     if (this._open && now - this._open.lastTime >= this._pauseMs) this._closeOpen(before);
     // Why: The steps are not trimmed here, because the limit is applied when the step closes, and every undo closes it first.
-    if (!this._open) this._open = { beforeText: this._text, beforeSel: before ?? this._selection(), lastTime: now, changed: null };
+    if (!this._open) this._open = { beforeText: this._text, beforeSel: before ?? this._selection(), lastTime: now, isChanged: null };
     this._open.lastTime = now;
-    this._open.changed = null;
+    this._open.isChanged = null;
     this._text = text;
     this._sel = selStart === null ? null : ([selStart, selEnd] as number[]);
     this._redo = [];
@@ -153,17 +153,17 @@ export default class CodeEditHistory {
    * Why: Comparing the texts is kept off the keys, so it waits for the typing pause: the steps closed since are turned into their changed parts or dropped when nothing changed, and the open step is compared with the text before it.
    * @purity non-pure
    */
-  settle() {
-    this._undo = this._undo.filter((step) => this._compact(step));
-    if (this._open && this._open.changed === null) this._open.changed = this._open.beforeText !== this._text;
+  shrinkClosedSteps() {
+    this._undo = this._undo.filter((step) => this._shrinkStep(step));
+    if (this._open && this._open.isChanged === null) this._open.isChanged = this._open.beforeText !== this._text;
   }
 
   /**
    * @purity semi-pure-mutable
-   * @returns true when there is a step to undo (exact after settle())
+   * @returns true when there is a step to undo (exact after shrinkClosedSteps())
    */
   canUndo(): boolean {
-    return this._undo.length > 0 || (this._open !== null && this._open.changed !== false);
+    return this._undo.length > 0 || (this._open !== null && this._open.isChanged !== false);
   }
 
   /**
@@ -186,11 +186,11 @@ export default class CodeEditHistory {
   ): TextEdit | null {
     this._closeOpen();
     let step = this._undo.pop();
-    while (step && !this._compact(step)) step = this._undo.pop();
+    while (step && !this._shrinkStep(step)) step = this._undo.pop();
     if (!step) return null;
     this._redo.push(step);
     const { at, removed, inserted } = step.change as TextChange;
-    this._text = this._edit(edit, at, inserted, removed);
+    this._text = this._replaceTextPart(edit, at, inserted, removed);
     this._sel = step.beforeSel;
     return { text: this._text, selStart: step.beforeSel[0], selEnd: step.beforeSel[1] };
   }
@@ -206,7 +206,7 @@ export default class CodeEditHistory {
     if (!step) return null;
     this._undo.push(step);
     const { at, removed, inserted } = step.change as TextChange;
-    this._text = this._edit(edit, at, removed, inserted);
+    this._text = this._replaceTextPart(edit, at, removed, inserted);
     this._sel = step.afterSel;
     return { text: this._text, selStart: step.afterSel[0], selEnd: step.afterSel[1] };
   }
@@ -215,7 +215,7 @@ export default class CodeEditHistory {
    * @purity non-pure
    * @returns the text after it
    */
-  _edit(
+  _replaceTextPart(
     edit: ((at: number, removed: string, inserted: string) => string) | null,
     at: number,
     removed: string,
@@ -231,7 +231,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Why: A key must not compare the texts, so the closed typing step keeps them until settle() or undo().
+   * Why: A key must not compare the texts, so the closed typing step keeps them until shrinkClosedSteps() or undo().
    * @purity non-pure
    * @param afterSel - the selection after it; null: the last known
    */
@@ -240,7 +240,7 @@ export default class CodeEditHistory {
     const open = this._open;
     this._open = null;
     const after = afterSel ?? this._selection();
-    if (open.changed === false) return;
+    if (open.isChanged === false) return;
     this._undo.push({ beforeText: open.beforeText, afterText: this._text, beforeSel: open.beforeSel, afterSel: after });
     this._trim(this._limit);
   }
@@ -249,7 +249,7 @@ export default class CodeEditHistory {
    * @purity non-pure
    * @returns false: the step changed nothing
    */
-  _compact(step: HistoryStep): boolean {
+  _shrinkStep(step: HistoryStep): boolean {
     if (step.change) return true;
     if (step.beforeText === step.afterText) return false;
     step.change = textChange(step.beforeText as string, step.afterText as string);

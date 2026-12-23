@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditor from "../js/classes/CodeEditor.ts";
-import ColorStandOff from "../js/classes/ColorStandOff.ts";
+import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import { charSpacingPx } from "../js/longLineTokens.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import { FIND_HIGHLIGHTS } from "../js/classes/DocumentFind.ts";
@@ -220,16 +220,16 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
   });
 
   it("AT-CED-60 (INV-130 (8), INV-127 (4)) should give plainReason \"slow\" while the host turns the colors off, a line that stands off or not, and \"longLine\" once it allows them", () => {
-    const standsOff = vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    const checkGapOverLimit = vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockReturnValue(true);
     const isColoringOff = vi.fn((_text: string) => true);
     Object.assign(host, { isColoringOff });
     const long = "y".repeat(CONFIG.codeEdit.snapLineChars + 1);
     start(long);
-    expect([editor.plainReason, body().classList.contains("code-edit-plain"), standsOff.mock.calls.length]).toEqual(["slow", true, 0]);
+    expect([editor.plainReason, body().classList.contains("code-edit-plain"), checkGapOverLimit.mock.calls.length]).toEqual(["slow", true, 0]);
     isColoringOff.mockReturnValue(false);
     editor.recolor();
     expect(editor.plainReason).toBe("longLine");
-    standsOff.mockReturnValue(false);
+    checkGapOverLimit.mockReturnValue(false);
     isColoringOff.mockReturnValue(true);
     editor.recolor();
     expect(editor.plainReason).toBe("slow");
@@ -619,7 +619,7 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
     });
 
     it("(b) should show the match alone, at the place measured for the caret, far along a long line", () => {
-      const place = vi.spyOn(ColorStandOff.prototype, "caretPlacePx").mockReturnValue(1234.5);
+      const place = vi.spyOn(CaretGapMeter.prototype, "caretPlacePx").mockReturnValue(1234.5);
       const before = "y".repeat(CONFIG.codeEdit.highlightMaxChars);
       const text = `ab\n${before}Z1${before}`;
       start(text);
@@ -661,8 +661,8 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
       let lineHeight = 20;
       let caretPx = 1000;
       vi.mocked(window.getComputedStyle).mockImplementation(() => ({ paddingTop: "8px", lineHeight: `${lineHeight}px` }) as CSSStyleDeclaration);
-      vi.spyOn(ColorStandOff.prototype, "caretPlacePx").mockImplementation(() => caretPx);
-      vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(false);
+      vi.spyOn(CaretGapMeter.prototype, "caretPlacePx").mockImplementation(() => caretPx);
+      vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockReturnValue(false);
       const text = `ab\n${"y".repeat(CONFIG.codeEdit.highlightMaxChars)}Z1`;
       start(text);
       const range = found(text, "Z1");
@@ -1208,7 +1208,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     beforeEach(() => {
       sampled = [];
       error = 4e-4;
-      vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(false); // Why: only the spacing is read here; AT-CSO reads the decision
+      vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockReturnValue(false); // Why: only the spacing is read here; AT-CSO reads the decision
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         if (!this.classList.contains("code-edit-char-sample")) return { top: 0, left: 0, width: 0, height: 0 } as DOMRect;
         const length = this.textContent.length;
@@ -1315,7 +1315,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       vi.useFakeTimers();
       isOff = true;
       asked = [];
-      vi.spyOn(ColorStandOff.prototype, "standsOff").mockImplementation((text) => {
+      vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockImplementation((text) => {
         asked.push(text);
         return isOff && text.length > CONFIG.codeEdit.snapLineChars;
       });
@@ -1461,7 +1461,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     });
 
     it("(h) should keep the letter spacing of a long line while the colors are off, so that no character jumps", () => {
-      vi.spyOn(ColorStandOff.prototype, "spacingPx").mockReturnValue(0.04);
+      vi.spyOn(CaretGapMeter.prototype, "spacingPx").mockReturnValue(0.04);
       start(long);
       expect(body().style.getPropertyValue("--code-edit-spacing")).toBe("0.04px");
     });

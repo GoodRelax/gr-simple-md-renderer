@@ -97,7 +97,7 @@ describe("AT-FT-17 INV-18 (1), INV-21 Reload: a Markdown file now over 5 MB is r
     const handle = await openUnsavedMarkdown();
     handle.state.content = [tooBig()];
     const read = vi.spyOn(Blob.prototype, "arrayBuffer");
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(messages.tooLarge);
     expect(read).not.toHaveBeenCalled(); // Why: The size is checked before the read.
@@ -109,7 +109,7 @@ describe("AT-FT-18 INV-18 (2)(4), INV-21 Reload: a file whose name is not in the
   it("should show the notAllowed alert and change nothing in the Markdown view", async () => {
     const handle = await openUnsavedMarkdown();
     (handle as { name: string }).name = "doc.xyz"; // Why: The file the save target reads is not of a listed type.
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(messages.notAllowed);
     expectMarkdownKept(handle);
@@ -120,12 +120,12 @@ describe("AT-FT-19 INV-18 (5), INV-21 Reload: a Markdown file whose text now hol
   it("should show the binaryFile alert, change nothing, and reload a clean file afterwards", async () => {
     const handle = await openUnsavedMarkdown();
     handle.state.content = [`# New\n\nA${NUL}B\n`];
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(messages.binaryFile);
     expectMarkdownKept(handle);
     handle.state.content = ["# New\n"];
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("New");
@@ -164,7 +164,7 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
   ])("should show the same alert as at open and keep the code document, its text and the unsaved state for %s", async (_label, change, message) => {
     const { handle, info } = await openUnsavedCode();
     change(handle);
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(message);
     expectCodeKept(info);
@@ -212,7 +212,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
   ])("should show the alert, ask no unsaved question and go on in edit mode with the typed text for %s while editing", async (_label, change, message) => {
     const handle = await openEditingCode();
     change(handle);
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(message);
     expect(window.confirm).not.toHaveBeenCalled();
@@ -227,7 +227,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
       order.push(`confirm after ${handle.calls.join(",")}`);
       return false;
     });
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(order).toEqual(["confirm after getFile"]);
     expectStillEditing();
@@ -236,7 +236,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
   it("should show the reloadFailed toast before any question and go on in edit mode for a file that cannot be read", async () => {
     await openEditingCode();
     app.sourceFileRenderer.reload.mockRejectedValue(new Error("NotReadableError"));
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(toasts()).toContain(CONFIG.messages.edit.reloadFailed);
     expect(window.confirm).not.toHaveBeenCalled();
@@ -252,7 +252,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
       order.push(`confirm after ${handle.calls.join(",")}, editing ${app.codeEdit.isEditing()}`);
       return true;
     });
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(order).toEqual(["confirm after getFile, editing true"]);
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual([false, "let c = 3;\n", false]);
@@ -273,7 +273,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
         return readText(file);
       }),
     );
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.confirm).not.toHaveBeenCalled();
     expect(bodyView()).toBe(view);

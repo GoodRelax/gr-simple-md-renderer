@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import SaveTrace, { browserOf, buildDateOf, typeOf, cleanMessage } from "../js/classes/SaveTrace.ts";
+import SaveTrace, { browserOf, buildDateOf, fileTypeOf, cleanMessage } from "../js/classes/SaveTrace.ts";
 
 // Spec: INV-109, AT-STR-01.
 // Why: MarkdownFileAccess writes the lines (AT-FA-12..16), and these tests pin the line itself.
@@ -26,7 +26,7 @@ function env(over = {}) {
 describe("AT-STR SaveTrace (INV-109)", () => {
   it("AT-STR-01 (INV-109 (2)) should write the line of the R5 example, ok lines and the permission state", () => {
     const { state, value } = env();
-    const trace = new SaveTrace({ id: true, startIn: false, type: ".md" }, value);
+    const trace = new SaveTrace({ hasPickerId: true, hasStartIn: false, type: ".md" }, value);
     state.t = 462.4;
     trace.fail("picker", new DOMException("The user aborted a request.", "AbortError"));
     trace.ok("write");
@@ -44,7 +44,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
 
   it("AT-STR-02 (INV-109 (3)) should give id and startIn as - with no save dialog, and take an error without a name or message", () => {
     const { state, value } = env();
-    const trace = new SaveTrace({ id: null, startIn: null, type: "none" }, value);
+    const trace = new SaveTrace({ hasPickerId: null, hasStartIn: null, type: "none" }, value);
     trace.fail("close", null);
     trace.fail("write", { name: "Bad Name!", message: undefined });
     expect(state.lines).toEqual([
@@ -76,13 +76,13 @@ describe("AT-STR SaveTrace (INV-109)", () => {
   });
 
   it("AT-STR-05 (INV-109 (3)) should give as the file type an extension only: the first a save dialog offers, or a name's", () => {
-    expect(typeOf([{ description: "Markdown", accept: { "text/markdown": [".md"] } }])).toBe(".md");
-    expect(typeOf([{ description: "PY file", accept: { "text/plain": [".PY"] } }])).toBe(".py");
-    expect(typeOf([])).toBe("none");
-    expect(typeOf(undefined as unknown as string)).toBe("none");
-    expect(typeOf("my notes.md")).toBe(".md");
-    expect(typeOf("Makefile")).toBe("none");
-    expect(typeOf("")).toBe("none");
+    expect(fileTypeOf([{ description: "Markdown", accept: { "text/markdown": [".md"] } }])).toBe(".md");
+    expect(fileTypeOf([{ description: "PY file", accept: { "text/plain": [".PY"] } }])).toBe(".py");
+    expect(fileTypeOf([])).toBe("none");
+    expect(fileTypeOf(undefined as unknown as string)).toBe("none");
+    expect(fileTypeOf("my notes.md")).toBe(".md");
+    expect(fileTypeOf("Makefile")).toBe("none");
+    expect(fileTypeOf("")).toBe("none");
   });
 
   it("AT-STR-06 (INV-109 (4)) should keep no file name or path in a message, and write it as ASCII with apostrophes for quotes, at most 200 characters", () => {
@@ -113,7 +113,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
 
   it("AT-STR-07 (INV-109 (4)) should keep out the chosen file's name, added later, too, and keep the line ASCII", () => {
     const { state, value } = env({ userAgent: "" });
-    const trace = new SaveTrace({ id: true, startIn: true, type: ".md", names: ["untitled.md", ""] }, value);
+    const trace = new SaveTrace({ hasPickerId: true, hasStartIn: true, type: ".md", names: ["untitled.md", ""] }, value);
     trace.addName("plan.md");
     trace.addName("");
     trace.fail("close", new DOMException("plan.md and untitled.md: \u3042", "InvalidStateError"));
@@ -125,13 +125,13 @@ describe("AT-STR SaveTrace (INV-109)", () => {
 
   it("AT-STR-09 (INV-109 (6)) should drop a line that cannot be made or written, so that no step throws, and write nothing with the silent trace", () => {
     const throwing = { now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" };
-    const trace = new SaveTrace({ id: true, startIn: false, type: ".md" }, throwing);
+    const trace = new SaveTrace({ hasPickerId: true, hasStartIn: false, type: ".md" }, throwing);
     expect(() => trace.ok("close")).not.toThrow();
     expect(() => trace.fail("picker", new Error("e"))).not.toThrow();
     expect(() => trace.permission("denied")).not.toThrow();
     let reads = 0;
     const clockFailsLater = { ...throwing, log: () => {}, now: () => { if (reads++ > 0) throw new Error("clock"); return 0; } };
-    expect(() => new SaveTrace({ id: true, startIn: false, type: ".md" }, clockFailsLater).ok("write")).not.toThrow();
+    expect(() => new SaveTrace({ hasPickerId: true, hasStartIn: false, type: ".md" }, clockFailsLater).ok("write")).not.toThrow();
     const errorWithBadMessage = { name: "AbortError", get message() { throw new Error("getter"); } };
     expect(() => trace.fail("picker", errorWithBadMessage)).not.toThrow();
     const writes = (["log", "info", "warn", "error", "debug"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}));

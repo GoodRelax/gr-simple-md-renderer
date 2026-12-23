@@ -132,7 +132,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     history.recordOperation("same", 1, 1);
     expect(history.canUndo()).toBe(false);
     history.recordTyping("same", 2, 2);
-    history.settle();
+    history.shrinkClosedSteps();
     expect(history.canUndo()).toBe(false);
     expect(history.undo()).toBeNull();
   });
@@ -143,7 +143,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     history.recordTyping("sameX", 5, 5);
     history.recordTyping("same", 4, 4);
     expect(history.canUndo()).toBe(true); // Why: The text is not compared on a key.
-    history.settle();
+    history.shrinkClosedSteps();
     expect(history.canUndo()).toBe(false);
     expect(history.undo()).toBeNull();
     // Why: A step closed by a caret move that changed nothing is dropped as well.
@@ -151,7 +151,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     history.recordTyping("same", 4, 4);
     history.noteCaretMove();
     expect(history.canUndo()).toBe(true);
-    history.settle();
+    history.shrinkClosedSteps();
     expect(history.canUndo()).toBe(false);
   });
 
@@ -184,7 +184,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(history.canUndo()).toBe(true);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
-    history.settle(); // Why: At the pause the changed parts are worked out.
+    history.shrinkClosedSteps(); // Why: At the pause the changed parts are worked out.
     expect(history._undo[0].change).toEqual({ at: big.length, removed: "", inserted: "a".repeat(20) });
     expect((history.undo() as TextEdit).text).toBe(text);
     expect((history.undo() as TextEdit).text).toBe(big);

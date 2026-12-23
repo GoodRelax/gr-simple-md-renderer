@@ -1,5 +1,5 @@
 import { CONFIG } from "./config.ts";
-import { stripUrlEnds } from "./urlEnds.ts";
+import { trimUrlWhitespace } from "./urlEnds.ts";
 
 /** @purity semi-pure-immutable */
 export function formatTime(date: Date): string {
@@ -228,7 +228,7 @@ function urlOrNull(address: string, baseUrl?: string): URL | null {
  * @purity pure
  */
 export function isAnchorLink(href: string): boolean {
-  return stripUrlEnds(href).startsWith("#");
+  return trimUrlWhitespace(href).startsWith("#");
 }
 
 /**
@@ -252,7 +252,7 @@ export function isRelativeLink(href: string, baseUrl: string): boolean {
  * @purity pure
  */
 export function linkedFileName(href: string): string {
-  const path = stripUrlEnds(href).split(/[?#]/)[0];
+  const path = trimUrlWhitespace(href).split(/[?#]/)[0];
   const name = path.split(/[\\/]/).filter((part) => !/^\.*$/.test(part)).at(-1) ?? "";
   let decoded = name;
   try {
@@ -294,7 +294,7 @@ export function isTypingTarget(el: Element | null): boolean {
  * @param from - where the press started
  * @param to - where the pointer is now
  */
-export function isPastActivation(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+export function isBeyondDragThreshold(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
   return Math.hypot(to.x - from.x, to.y - from.y) > CONFIG.pan.activationThresholdPx;
 }
 
@@ -325,7 +325,7 @@ export function isPointerlessClick(e: MouseEvent): boolean {
  * @param pointers - "(pointer: fine)"
  *   and "(any-pointer: coarse)" matched
  */
-export function diagramControllersFor(
+export function enabledDiagramControls(
   { fine, anyCoarse }: { fine: boolean; anyCoarse: boolean },
 ): { zoomAndCopy: boolean; pan: boolean } {
   return { zoomAndCopy: fine, pan: fine && !anyCoarse };

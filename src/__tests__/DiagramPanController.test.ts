@@ -54,7 +54,7 @@ describe("AT-PAN DiagramPanController", () => {
     expect(document.body.style.cursor).toBe("");
   });
 
-  it("AT-PAN-04 should start the pan past activationThresholdPx (utils.isPastActivation), and not at exactly 5 px", () => {
+  it("AT-PAN-04 should start the pan past activationThresholdPx (utils.isBeyondDragThreshold), and not at exactly 5 px", () => {
     const { pan, svg } = setup();
     mouse(svg, "mousedown", { x: 10, y: 100 });
     mouse(document, "mousemove", { x: 13, y: 104 }); // Why: The 3-4-5 triangle makes exactly the threshold.

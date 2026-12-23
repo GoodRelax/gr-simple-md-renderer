@@ -58,7 +58,7 @@ const KATEX_ERROR_COLOR = "#cc0000"; // Why: This is KaTeX's own default errorCo
  * Why: KaTeX calls itself for each level of braces and turns only its own ParseError into that source, so a stack used up by a formula of very many levels came out as an exception and made the whole block around the formula an error.
  * @purity non-pure
  */
-function drawFormula(katex: KatexLike, tex: string, options: KatexOptions): string {
+function formulaHtml(katex: KatexLike, tex: string, options: KatexOptions): string {
   try {
     return katex.renderToString(tex, options);
   } catch (error) {
@@ -163,7 +163,7 @@ export function lazyMath(
     /** @purity non-pure */
     ext.renderer = (token) => {
       // Why: KaTeX writes a \gdef of the formula into the macros object, so each formula gets its own copy.
-      if (current) return drawFormula(current, token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
+      if (current) return formulaHtml(current, token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
       pending++;
       const tag = block ? "div" : "span";
       return `<${tag} class="${MATH_PENDING_CLASS}" data-tex="${escapeHtml(token.text)}">${escapeHtml(token.raw.trim())}</${tag}>${block ? "\n" : ""}`;

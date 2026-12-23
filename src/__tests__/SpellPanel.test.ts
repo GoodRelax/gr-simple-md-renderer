@@ -71,7 +71,7 @@ function setup(body: string, { loaded = true, fails = false }: { loaded?: boolea
   };
   const host = { turn: new EventTurn(), beforeReplace: vi.fn((then: () => void) => (then(), true)), spelling, onIgnoredChanged: vi.fn() };
   const idleTasks: (() => void)[] = [];
-  const scrollMemento = { shownTop: () => 0, shownRight: () => 800, scrollTargetTo: vi.fn() };
+  const scrollMemento = { shownTopEdge: () => 0, shownRightEdge: () => 800, scrollTargetTo: vi.fn() };
   const panel = new SpellPanel(
     {
       button: byId<HTMLButtonElement>("spellBtn"),

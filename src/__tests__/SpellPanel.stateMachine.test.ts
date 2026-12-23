@@ -33,7 +33,7 @@ function setup() {
   };
   const panel = new SpellPanel(
     parts as unknown as ConstructorParameters<typeof SpellPanel>[0],
-    { shownTop: () => 0, shownRight: () => 0 } as unknown as ScrollMemento,
+    { shownTopEdge: () => 0, shownRightEdge: () => 0 } as unknown as ScrollMemento,
     { getBody: () => doc.body } as unknown as ConstructorParameters<typeof SpellPanel>[2],
     { turn: new EventTurn(), spelling } as unknown as ConstructorParameters<typeof SpellPanel>[3],
     CONFIG.messages.spell,

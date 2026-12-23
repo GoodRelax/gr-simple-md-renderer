@@ -141,8 +141,8 @@ describe("AT-INS planBlockInsert after the first review (owner rulings D6-D8)", 
   });
 });
 
-describe("AT-INS cutLineEndBreak (INV-71 (6) for the line before a cut, review L4)", () => {
-  const cut = (text: string, p: { kind: string; line: number }) => MarkdownTextOps.cutLineEndBreak(text, p, lexBlocks);
+describe("AT-INS lineEndBreakLength (INV-71 (6) for the line before a cut, review L4)", () => {
+  const cut = (text: string, p: { kind: string; line: number }) => MarkdownTextOps.lineEndBreakLength(text, p, lexBlocks);
 
   it("AT-INS-17 should count the spaces of a line break that no longer breaks a line, and leave the others", () => {
     expect(cut("x  \ny", { kind: "split", line: 1 })).toBe(2);
@@ -235,10 +235,10 @@ describe("AT-INS-19 a paragraph over the huge block limit: no inline lexing, cut
 const LONG_RUN_BUDGET_MS = 1000;
 
 describe("AT-INS a long run of spaces inside the line before a cut (linear line-end-space search)", () => {
-  it("AT-INS-20 should count the 2 spaces of the line break in cutLineEndBreak within 1,000 ms after 100,000 spaces inside the line", () => {
+  it("AT-INS-20 should count the 2 spaces of the line break in lineEndBreakLength within 1,000 ms after 100,000 spaces inside the line", () => {
     const text = `a${" ".repeat(100000)}x  \ny`;
     const t0 = performance.now();
-    const count = MarkdownTextOps.cutLineEndBreak(text, { kind: "split", line: 1 }, lexBlocks);
+    const count = MarkdownTextOps.lineEndBreakLength(text, { kind: "split", line: 1 }, lexBlocks);
     const ms = performance.now() - t0;
     expect(count).toBe(2);
     expect(ms).toBeLessThan(LONG_RUN_BUDGET_MS);

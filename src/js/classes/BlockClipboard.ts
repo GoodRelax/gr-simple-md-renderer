@@ -55,7 +55,7 @@ export default class BlockClipboard {
           return;
         }
         if (e.defaultPrevented || isTypingTarget(document.activeElement)) return;
-        const range = this.parts.blockEdit.readBlockRange();
+        const range = this.parts.blockEdit.readSelectedBlockRange();
         if (range) this.parts.offerCopy({ ...range, copyEvent: e });
       }),
       true,
@@ -91,7 +91,7 @@ export default class BlockClipboard {
    * @purity non-pure
    * @returns whether it was written
    */
-  writeLater(text: string): Promise<boolean> {
+  writeAsync(text: string): Promise<boolean> {
     const clipboard = this.parts.clipboard();
     if (typeof clipboard?.writeText !== "function") return Promise.resolve(false);
     return clipboard.writeText(text).then(
@@ -109,7 +109,7 @@ export default class BlockClipboard {
    */
   async pasteLink(): Promise<void> {
     if (this.isReading) return;
-    const target = this.parts.blockEdit.linkTarget();
+    const target = this.parts.blockEdit.linkPasteTarget();
     if (!target) return;
     this.isReading = true;
     const read = ++this._read;
@@ -130,7 +130,7 @@ export default class BlockClipboard {
     this.parts.turn.run(() => {
       if (read !== this._read) return; // Summary: A read that was given up shall end silently.
       if (!found) this.parts.toast(CONFIG.messages.edit.noUrlInClipboard);
-      else if (!BlockClipboard.isSameLinkTarget(target, this.parts.blockEdit.linkTarget())) this.parts.toast(CONFIG.messages.edit.linkTargetChanged);
+      else if (!BlockClipboard.isSameLinkTarget(target, this.parts.blockEdit.linkPasteTarget())) this.parts.toast(CONFIG.messages.edit.linkTargetChanged);
       else if (this.parts.blockEdit.pasteLink(found.url, found.text)) this.parts.refreshDirtyMark();
       else this.parts.toast(CONFIG.messages.edit.linkNotPastable); // Why: Owner ruling F-R2.
     });
@@ -148,8 +148,8 @@ export default class BlockClipboard {
 
   /** @purity pure */
   static isSameLinkTarget(
-    a: ReturnType<BlockEditController["linkTarget"]>,
-    b: ReturnType<BlockEditController["linkTarget"]>,
+    a: ReturnType<BlockEditController["linkPasteTarget"]>,
+    b: ReturnType<BlockEditController["linkPasteTarget"]>,
   ): boolean {
     if (!a || !b) return false;
     const keys = ["kind", "blockId", "row", "col", "generation", "start", "end"];
