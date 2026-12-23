@@ -203,9 +203,10 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     opened.elements.editor.value = text;
     opened.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  /** Why: The browser asks with beforeinput before it changes the text. */
+  /** Why: The browser tells of the text with beforeinput first; one that can be stopped would be stopped (AT-BSM-39q). */
   const insertWithoutFocus = (opened: TestApp, text: string) => {
-    if (opened.elements.editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", bubbles: true, cancelable: true }))) typeWithoutFocus(opened, text);
+    opened.elements.editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", bubbles: true, cancelable: false }));
+    typeWithoutFocus(opened, text);
   };
   const blockEditState = (opened: TestApp) => opened.ui.blockEdit._currentBlockEditState;
 

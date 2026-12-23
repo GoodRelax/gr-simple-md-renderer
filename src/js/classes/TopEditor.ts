@@ -28,11 +28,22 @@ function isHistoryInput(e: InputEvent): boolean {
 }
 
 const LINE_BREAKS = new Set(["insertLineBreak", "insertParagraph"]);
-// Summary: The map shall give for a deletion of one character its command, and what it takes beside the caret where the command is not there.
-const DELETIONS: Readonly<Record<string, { command: string; from: number; to: number } | undefined>> = {
-  deleteContentBackward: { command: "delete", from: -1, to: 0 },
-  deleteContentForward: { command: "forwardDelete", from: 0, to: 1 },
+// Summary: The map shall give for a deletion of one character its command.
+const DELETIONS: Readonly<Record<string, "delete" | "forwardDelete" | undefined>> = {
+  deleteContentBackward: "delete",
+  deleteContentForward: "forwardDelete",
 };
+
+/**
+ * Summary: The function shall return the range of the whole character (with its surrogates, joiners and marks) that a deletion takes beside the caret, or an empty range at the end of the text in that direction.
+ * @purity semi-pure-immutable
+ */
+function characterBeside(text: string, caret: number, command: "delete" | "forwardDelete"): [from: number, to: number] {
+  const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
+  if (command === "delete") return [caret > 0 ? (characters.containing(caret - 1)?.index ?? caret) : caret, caret];
+  const next = characters.containing(caret);
+  return [caret, next ? next.index + next.segment.length : caret];
+}
 
 /**
  * Summary: The function shall return where a place in a text is after a change of the text: moved with what stands behind the change, and at most at the end of the new text inside it.
@@ -215,22 +226,19 @@ export default class TopEditor {
   /**
    * Spec: 5.7 (5).
    * Summary: The method shall do an input at the caret in the browser's place, a text, a line break or a deletion of one character or of the selection.
-   * Why: Browsers drop an input, or do it at an old place, when the page writes the field in its beforeinput; one without the focus (a drop) is left to the browser all the same, as execCommand works at the focus.
-   * Why: A word that the browser's spell check would replace may stand elsewhere by now, so nothing is replaced, and the user picks the suggestion again; a deletion of a word or a line is left to the browser.
+   * Summary: The method shall stop every other input (a deletion of a word or a line, a drop without the focus, a word of the browser's spell check), which the user then does again.
+   * Why: When the page writes the field in its beforeinput, browsers drop the input or do it at an old place, and WebKit crashes the page at the deletion of a word, with all unsaved text.
    * @purity non-pure
    */
   _putInputIn(e: InputEvent) {
-    if (!e.cancelable || document.activeElement !== this.editor) return;
-    if (e.inputType === "insertReplacementText") {
-      e.preventDefault();
-      return;
-    }
-    const text = LINE_BREAKS.has(e.inputType) ? "\n" : e.data;
+    if (!e.cancelable) return;
+    e.preventDefault();
+    if (document.activeElement !== this.editor || e.inputType === "insertReplacementText") return;
+    const text = LINE_BREAKS.has(e.inputType) ? "\n" : normalizeLineEndings(e.data ?? "");
     const isSelected = this.editor.selectionStart !== this.editor.selectionEnd;
     const deletion = e.inputType.startsWith("delete") ? DELETIONS[isSelected ? "deleteContentBackward" : e.inputType] : undefined;
-    if (text === null && !deletion) return;
-    e.preventDefault();
-    const [command, value] = deletion ? [deletion.command, ""] : ["insertText", text as string];
+    if (text === "" && !deletion) return;
+    const [command, value] = deletion ? [deletion, ""] : ["insertText", text];
     let isDone = false;
     try {
       isDone = typeof document.execCommand === "function" && document.execCommand(command, false, value);
@@ -239,9 +247,9 @@ export default class TopEditor {
     }
     if (isDone) return;
     const { selectionStart, selectionEnd } = this.editor;
-    const from = deletion && !isSelected ? Math.max(selectionStart + deletion.from, 0) : selectionStart;
-    const to = deletion && !isSelected ? selectionEnd + deletion.to : selectionEnd;
-    this.editor.setRangeText(value, from, Math.min(to, this.editor.value.length), "end");
+    const [from, to] = deletion && !isSelected ? characterBeside(this.editor.value, selectionStart, deletion) : [selectionStart, selectionEnd];
+    if (deletion && from === to) return;
+    this.editor.setRangeText(value, from, to, "end");
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 

@@ -91,6 +91,22 @@ test.describe("a commit that fails", () => {
     });
   }
 
+  for (const key of ["ControlOrMeta+Backspace", "ControlOrMeta+Delete"]) {
+    // Why: WebKit crashed the page here, and the whole unsaved document was gone.
+    test(`INV-21 should keep the page and the committed text when only the commit at the focus failed and the user presses ${key}`, async ({ page }) => {
+      await openChangedBlock(page);
+      const repair = await breakCommits(page);
+      await topEditor(page).focus();
+      await repair();
+      await caretAt(page, 7);
+      await page.keyboard.press(key);
+      await expect(blockEditor(page)).toHaveCount(0);
+      await expect(topEditor(page)).toHaveValue(MORE);
+      await page.keyboard.type("X");
+      await expect(topEditor(page)).toHaveValue(MORE.replace("# Title", "# TitleX"));
+    });
+  }
+
   test("INV-21 should lead the text of an IME away from #editor into the open block while its commit fails", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "IME composition is driven through the Chromium DevTools protocol");
     await openChangedBlock(page);

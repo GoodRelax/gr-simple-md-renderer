@@ -300,6 +300,53 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     expect([press.defaultPrevented, editor.value]).toEqual([true, app.orchestrator.getBody().replace("# Title", start)]);
   });
 
+  /** Summary: The function shall send a beforeinput to #editor after a repeated commit, with the caret at the place, and return whether it was stopped and how many input events followed. */
+  async function putAfterRepeatedCommit(place: number, init: InputEventInit) {
+    MODEL_BREAKS[1]();
+    const { editor } = app.elements;
+    editor.focus();
+    vi.restoreAllMocks();
+    editor.setSelectionRange(place, place);
+    let inputs = 0;
+    editor.addEventListener("input", () => inputs++);
+    const input = new InputEvent("beforeinput", { ...init, bubbles: true, cancelable: true });
+    editor.dispatchEvent(input);
+    return { isStopped: input.defaultPrevented, inputs };
+  }
+
+  it.each(["deleteWordBackward", "deleteWordForward", "deleteSoftLineBackward", "insertReplacementText", "historyUndo"])("AT-BSM-39q (INV-30, 5.7) should stop %s in #editor after a repeated commit and leave the committed text as it is", async (inputType) => {
+    await changeBlock();
+    expect(await putAfterRepeatedCommit(4, { inputType })).toEqual({ isStopped: true, inputs: 0 });
+    expect([app.elements.editor.value, app.orchestrator.getBody()]).toEqual([DOC.replace("Hello world.", TYPED), DOC.replace("Hello world.", TYPED)]);
+  });
+
+  it("AT-BSM-39r (INV-30, 5.7) should put a pasted text with CR LF line ends into #editor with LF after a repeated commit", async () => {
+    await changeBlock();
+    await putAfterRepeatedCommit(0, { inputType: "insertFromPaste", data: "a\r\nb\r\n" });
+    expect(app.elements.editor.value).toBe(`a\nb\n${DOC.replace("Hello world.", TYPED)}`);
+  });
+
+  // Why: A family of joined emoji, an emoji of a surrogate pair, and a letter with a mark of its own are one character each on the screen.
+  it.each(["\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "\u{1F600}", "e\u0301"].flatMap((character) => [
+    ["deleteContentBackward", character, character.length] as const,
+    ["deleteContentForward", character, 0] as const,
+  ]))("AT-BSM-39s (INV-30, 5.7) should delete a whole character by %s in #editor after a repeated commit (%j)", async (inputType, character, place) => {
+    await openForEditing(`${character}Title\n\nHello world.\n`);
+    tap(paragraph("Hello"));
+    typeInBlock(TYPED);
+    expect(await putAfterRepeatedCommit(place, { inputType })).toEqual({ isStopped: true, inputs: 1 });
+    expect(app.elements.editor.value).toBe(`Title\n\n${TYPED}\n`);
+  });
+
+  it.each([
+    ["Backspace at the start", "deleteContentBackward", 0],
+    ["Delete at the end", "deleteContentForward", DOC.length],
+  ])("AT-BSM-39t (INV-30, INV-45) should send no input for %s of #editor after a repeated commit", async (_name, inputType, place) => {
+    await changeBlock();
+    expect(await putAfterRepeatedCommit(place, { inputType })).toEqual({ isStopped: true, inputs: 0 });
+    expect([app.elements.editor.value, app.ui.topEditor.isChangedSinceRender()]).toEqual([DOC.replace("Hello world.", TYPED), false]);
+  });
+
   /** Summary: The function shall make the next writes into #editor by the app fail. */
   function breakWriting(times: number) {
     const { editor } = app.elements;
