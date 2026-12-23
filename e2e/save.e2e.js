@@ -11,13 +11,9 @@ async function openNoteWithPalette(page) {
   await expect(page.locator("#paletteSaveAs")).toBeVisible();
 }
 
-test("Save as downloads the file when the browser cannot write in place", async ({ page }) => {
-  // Chromium has showSaveFilePicker; hide it so every browser takes the
-  // download path that Firefox and Safari take for real.
-  // The blob the app gives the link is read in the page: on a loaded
-  // Windows machine Chromium (with Playwright) cancels some downloads even
-  // for a page that only clicks a blob link and never revokes its URL, so
-  // the saved file is not waited for (review CR-1).
+test("INV-26 should download the file at Save as when the browser cannot write in place", async ({ page }) => {
+  // Why: Chromium has showSaveFilePicker, so the test hides it, and every browser takes the download path that Firefox and Safari take for real.
+  // Why: The blob that the app gives the link is read in the page, because on a loaded Windows machine Chromium (with Playwright) cancels some downloads even for a page that only clicks a blob link and never revokes its URL (review CR-1).
   await page.addInitScript(() => {
     window.showSaveFilePicker = undefined;
     window.__e2eBlobs = [];
@@ -36,7 +32,7 @@ test("Save as downloads the file when the browser cannot write in place", async 
   await page.locator("#paletteSaveAs").click();
   const download = await downloadPromise;
 
-  // the toast first: it goes after CONFIG.codeView.toastDurationMs (3 s)
+  // Why: The toast comes first, because it goes after CONFIG.codeView.toastDurationMs (3 s).
   await expect(page.locator("#toastContainer")).toContainText("note.md");
   expect(download.suggestedFilename()).toBe("note.md");
   const saved = await page.evaluate(async () => ({
@@ -47,7 +43,7 @@ test("Save as downloads the file when the browser cannot write in place", async 
   }));
   const { url, ...blob } = saved;
   expect(blob).toEqual({ count: 1, type: "text/markdown;charset=utf-8", text: NOTE.text });
-  // the download is that blob, not some other URL (review R2-1)
+  // Why: The download must be that blob, not some other URL (review R2-1).
   expect(url).toMatch(/^blob:/);
   expect(download.url()).toBe(url);
 });
@@ -89,7 +85,7 @@ function keepingSaveDialog(name) {
   };
 }
 
-test("Save as writes through showSaveFilePicker (fake picker)", async ({ page }) => {
+test("INV-33 should write through showSaveFilePicker at Save as (fake picker)", async ({ page }) => {
   await page.addInitScript(keepingSaveDialog, "chosen.md");
   await openNoteWithPalette(page);
 
@@ -104,9 +100,9 @@ test("Save as writes through showSaveFilePicker (fake picker)", async ({ page })
 });
 
 /**
- * A fake save dialog for INV-108 / INV-109: "abort" rejects as Edge 156
- * does after [Save] (R5), "write" returns an in-memory file named
- * "secret-name.md". The blobs the page downloads are kept for reading.
+ * Spec: INV-108, INV-109.
+ * Summary: The function shall give the page a fake save dialog, which ends with AbortError ("abort") or returns an in-memory file named "secret-name.md" ("write"), and keep the blobs that the page downloads.
+ * Why: Edge 156 ends its dialog with AbortError after [Save] (R5).
  */
 function fakeSaveDialog(pickerMode) {
   window.__e2eBlobs = [];
@@ -133,7 +129,7 @@ function fakeSaveDialog(pickerMode) {
   };
 }
 
-test("INV-108 a save dialog that ends with AbortError shows Not saved. with [Download]; [Download] downloads the document", async ({ page }) => {
+test("INV-108 should show Not saved. with [Download] when a save dialog ends with AbortError, and download the document at [Download]", async ({ page }) => {
   await page.addInitScript(fakeSaveDialog, "abort");
   await openNoteWithPalette(page);
 
@@ -142,10 +138,11 @@ test("INV-108 a save dialog that ends with AbortError shows Not saved. with [Dow
   await expect(toast).toContainText("Not saved.");
   const button = toast.getByRole("button", { name: "Download" });
   await expect(button).toBeVisible();
+  // Why: The number of blobs only grows, so a download that nobody asked for would stand here.
   expect(await page.evaluate(() => window.__e2eBlobs.length)).toBe(0);
 
   const downloadPromise = page.waitForEvent("download");
-  await button.click(); // a real click: the toast takes the press (pointer-events)
+  await button.click(); // Why: Only a real click shows that the toast takes the press (pointer-events).
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("note.md");
   await expect(page.locator("#toastContainer")).toContainText("Downloading: note.md. It's still not saved.");
@@ -154,7 +151,7 @@ test("INV-108 a save dialog that ends with AbortError shows Not saved. with [Dow
   expect(saved).toEqual({ count: 1, text: NOTE.text });
 });
 
-test("INV-109 each save step writes one line on the console; no names, paths or text", async ({ page }) => {
+test("INV-109 should write one line on the console for each save step, with no names, paths or text", async ({ page }) => {
   const lines = [];
   page.on("console", (msg) => {
     if (msg.text().startsWith("GRSMD save: ")) lines.push({ type: msg.type(), text: msg.text() });
@@ -172,12 +169,13 @@ test("INV-109 each save step writes one line on the console; no names, paths or 
     expect(line.text).toMatch(shape);
     expect(line.text).not.toMatch(/secret|note|Body/);
   }
-  // nothing on the page, nothing stored
+  // Why: The lines must stand on the console only, neither on the page nor in a storage.
   await expect(page.locator("body")).not.toContainText("GRSMD save:");
+  // Why: The save has ended, so what it stored would stand by now.
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
 });
 
-test("INV-109 the save dialog's AbortError writes the fail line (R5)", async ({ page }) => {
+test("INV-109 should write the fail line for the save dialog's AbortError (R5)", async ({ page }) => {
   const lines = [];
   page.on("console", (msg) => {
     if (msg.text().startsWith("GRSMD save: ")) lines.push(msg.text());
@@ -192,9 +190,9 @@ test("INV-109 the save dialog's AbortError writes the fail line (R5)", async ({ 
 });
 
 /**
- * Summary: a fake disk for INV-111 / INV-112: a dropped file gets an in-memory file handle (getAsFileSystemHandle) whose content and time the test changes as another app would.
- * Why: a real file and the browser's permission prompt cannot be automated; the fake handle goes through the same path as a dropped file with a handle.
  * Spec: INV-111, INV-112.
+ * Summary: The function shall give the page a fake disk: a dropped file gets an in-memory file handle (getAsFileSystemHandle) whose content and time the test changes as another app would.
+ * Why: No test can drive a real file and the browser's permission prompt, and the fake handle goes through the same path as a dropped file with a handle.
  */
 function fakeDisk() {
   window.__e2eDisk = { text: null, lastModified: 1000, writes: 0 };
@@ -235,7 +233,8 @@ function fakeDisk() {
   };
 }
 
-// Summary: the Save shortcut of the page (INV-14): Cmd+S where the page sees an Apple platform (WebKit's Safari device), else Ctrl+S.
+// Spec: INV-14.
+// Summary: The function shall return the Save shortcut of the page, which is Cmd+S where the page sees an Apple platform (WebKit's Safari device), else Ctrl+S.
 async function saveKey(page) {
   const apple = await page.evaluate(() => {
     const platform = navigator.userAgentData?.platform;
@@ -244,7 +243,7 @@ async function saveKey(page) {
   return apple ? "Meta+s" : "Control+s";
 }
 
-// Summary: another app writes the file: new content (or only a new time when text is null).
+// Summary: The function shall write the file as another app does, with a new content, or with only a new time when text is null.
 const writeOutside = (page, text) =>
   page.evaluate((next) => {
     if (next !== null) window.__e2eDisk.text = next;
@@ -253,7 +252,7 @@ const writeOutside = (page, text) =>
 
 const disk = (page) => page.evaluate(() => ({ text: window.__e2eDisk.text, writes: window.__e2eDisk.writes }));
 
-test("INV-111 the file changed on disk: Ctrl+S shows the conflict modal (focus on Cancel); Esc writes nothing; Overwrite writes; the next save asks nothing", async ({ page }) => {
+test("INV-111 should show the conflict modal (focus on Cancel) at Ctrl+S when the file changed on disk, write nothing at Esc, write at Overwrite, and ask nothing at the next save", async ({ page }) => {
   await page.addInitScript(fakeDisk);
   await page.goto("/");
   await dropFile(page, NOTE);
@@ -270,20 +269,21 @@ test("INV-111 the file changed on disk: Ctrl+S shows the conflict modal (focus o
 
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
+  // Why: The modal has closed, and a write that is made at Esc would stand here.
   expect(await disk(page)).toEqual({ text: "# Other app\n", writes: 0 });
 
   await page.keyboard.press(await saveKey(page));
   await expect(modal).toBeVisible();
   await modal.locator("#saveConflictOverwriteBtn").click();
   await expect(page.locator("#toastContainer")).toContainText("Saved: note.md");
-  expect(await disk(page)).toEqual({ text: NOTE.text, writes: 1 });
+  await expect.poll(() => disk(page)).toEqual({ text: NOTE.text, writes: 1 });
 
   await page.keyboard.press(await saveKey(page));
   await expect.poll(async () => (await disk(page)).writes).toBe(2);
   await expect(modal).toBeHidden();
 });
 
-test("INV-111 (2) only the file time changed: Ctrl+S saves without the modal", async ({ page }) => {
+test("INV-111 (2) should save without the modal at Ctrl+S when only the file time changed", async ({ page }) => {
   await page.addInitScript(fakeDisk);
   await page.goto("/");
   await dropFile(page, NOTE);
@@ -292,10 +292,10 @@ test("INV-111 (2) only the file time changed: Ctrl+S saves without the modal", a
   await page.keyboard.press(await saveKey(page));
   await expect(page.locator("#toastContainer")).toContainText("Saved: note.md");
   await expect(page.locator("#saveConflictModal")).toBeHidden();
-  expect(await disk(page)).toEqual({ text: NOTE.text, writes: 1 });
+  await expect.poll(() => disk(page)).toEqual({ text: NOTE.text, writes: 1 });
 });
 
-test("INV-112 back on the tab: a changed file shows This file changed on disk. with [Reload] once; [Reload] reads it; a time change shows nothing", async ({ page }) => {
+test("INV-112 should show This file changed on disk. with [Reload] once for a changed file back on the tab, read the file at [Reload], and show nothing for a time change", async ({ page }) => {
   await page.addInitScript(fakeDisk);
   await page.goto("/");
   await dropFile(page, NOTE);
@@ -306,15 +306,15 @@ test("INV-112 back on the tab: a changed file shows This file changed on disk. w
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(toast).toHaveCount(1);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.waitForTimeout(200);
-  await expect(toast).toHaveCount(1); // Spec: INV-112 (4): the same version is told once
+  await page.waitForTimeout(200); // Why: Nothing tells that no second toast comes.
+  await expect(toast).toHaveCount(1); // Why: The same version is told once (INV-112 (4)).
 
   await toast.getByRole("button", { name: "Reload" }).click();
   await expect(page.locator("#preview h1")).toHaveText("Changed outside");
 
   await writeOutside(page, null);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(200); // Why: Nothing tells that no toast comes.
   await expect(toast).toHaveCount(0);
 });
 
@@ -359,7 +359,7 @@ const PLACES = [
 ];
 
 for (const [place, file, prepare, written] of PLACES) {
-  test(`INV-58: ${CONFIG.secondSaveAsKey.label} is Save as in ${place}`, async ({ page }) => {
+  test(`INV-58 should run Save as at ${CONFIG.secondSaveAsKey.label} in ${place}`, async ({ page }) => {
     const savedName = file.name.replace(/^\w+/, "chosen");
     await openAs(page, "Win32", savedName);
     await dropFile(page, file);
@@ -375,9 +375,10 @@ for (const [place, file, prepare, written] of PLACES) {
   });
 }
 
-test("INV-58: the second key of Save as does nothing in the initial state, and on a Mac nothing in a document either", async ({ page }) => {
+test("INV-58 should do nothing at the second key of Save as in the initial state, and nothing in a document on a Mac", async ({ page }) => {
   await openAs(page, "Win32");
   await page.keyboard.press(SECOND_KEY);
+  // Why: The key's own handler opens the dialog, so a call of it would stand here by now.
   expect(await savesOf(page)).toEqual([]);
 
   const mac = await page.context().newPage();
@@ -387,12 +388,13 @@ test("INV-58: the second key of Save as does nothing in the initial state, and o
   await mac.locator("#editBtn").click();
   await expect(mac.locator("#paletteSaveAs")).toHaveAttribute("title", "Save as (Cmd+Shift+S)");
   await mac.keyboard.press(SECOND_KEY);
+  // Why: The key's own handler opens the dialog, so a call of it would stand here by now.
   expect(await savesOf(mac)).toEqual([]);
   await mac.keyboard.press("Meta+Shift+S");
   await expect(mac.locator("#toastContainer")).toContainText("Saved: chosen.md");
 });
 
-test("INV-58, INV-14 (2): a letter typed with AltGr goes into the open block, and nothing is saved", async ({ page, browserName }) => {
+test("INV-58, INV-14 (2) should take a letter typed with AltGr into the open block, and save nothing", async ({ page, browserName }) => {
   await openAs(page, "Win32");
   await dropFile(page, NOTE);
   await page.keyboard.press("e");
@@ -413,5 +415,6 @@ test("INV-58, INV-14 (2): a letter typed with AltGr goes into the open block, an
     await expect(editor).toHaveValue("Body line.\u015b");
   }
   await expect(editor).toBeFocused();
+  // Why: The key's own handler opens the dialog, so a call of it would stand here by now.
   expect(await savesOf(page)).toEqual([]);
 });

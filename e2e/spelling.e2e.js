@@ -1,13 +1,8 @@
 import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 import { pausedServer } from "./pausedServer.js";
 
-// Summary: the spelling checker in a real browser (INV-113 to INV-115).
-// Spec: INV-113, INV-114, INV-115. The window lists the suspect words and skips
-// code, URLs, math and identifiers; a row goes to the word; a suggestion
-// replaces it in the edit mode and one Undo takes it back; Ignore lasts for the
-// tab and writes nothing to the browser's storage; Esc closes in its order; a
-// block editor gets wavy lines after a typing pause. The fixtures fail a test
-// that sends anything to another host.
+// Spec: INV-113, INV-114, INV-115.
+// Why: The fixtures fail a test that sends anything to another host.
 
 test.beforeEach(async ({ page }) => {
   test.slow();
@@ -27,14 +22,12 @@ const DOC = [
   "",
 ].join("\n");
 
-/** Summary: the rows of the window as text. */
 const rows = (page) => page.locator("#spellList .spell-word").allTextContents();
-/** Summary: one row of the window, by its word in lowercase. */
 const row = (page, key) => page.locator(`#spellList .spell-row[data-spell-key="${key}"]`);
-/** Summary: the text of the word gone to (the CSS highlight). */
+/** Summary: The function shall return the text that the CSS highlight of the window marks in the document, which is the word gone to. */
 const current = (page) => page.evaluate(() => [...(CSS.highlights.get("grsmd-spell-current") ?? [])][0]?.toString() ?? null);
 
-test("INV-113 (1)-(5)(11): [Spelling] lists the suspect words in order and skips code, URLs, math, identifiers and short words", async ({ page }) => {
+test("INV-113 (1)-(5)(11) should list the suspect words in order at [Spelling], and skip code, URLs, math, identifiers and short words", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#spellBtn").click();
@@ -50,7 +43,7 @@ test("INV-113 (1)-(5)(11): [Spelling] lists the suspect words in order and skips
   await expect(page.locator(".spell-hit")).toContainText("\u3053\u306elangauge\u306e\u30d5\u30a1\u30a4\u30eb");
 });
 
-test("INV-113 (7), INV-48: in the edit mode a suggestion replaces the word, and one Undo takes it back", async ({ page }) => {
+test("INV-113 (7), INV-48 should replace the word with a suggestion in the edit mode, and take it back with one Undo", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#editBtn").click();
@@ -65,9 +58,9 @@ test("INV-113 (7), INV-48: in the edit mode a suggestion replaces the word, and 
   await expect.poll(() => rows(page)).toEqual(["recieve", "langauge (2)", "Firefox"]);
 });
 
-// Spec: INV-113 (7). The press on a suggestion commits the open editor first; the check that the commit asks for
-// waits until the press ends, so the first press replaces (review M1: the row was rebuilt under the pointer).
-test("INV-113 (7): with a changed block editor open, the first press of a suggestion commits the editor and replaces the word", async ({ page }) => {
+// Spec: INV-113 (7).
+// Why: The press on a suggestion commits the open editor first, and the check that the commit asks for waits until the press ends, so the first press replaces (review M1: the row was rebuilt under the pointer).
+test("INV-113 (7) should commit a changed open block editor and replace the word at the first press of a suggestion", async ({ page }) => {
   await renderMarkdown(page, "I recieve it.\n\nSecond paragraph here.\n");
   await settled(page);
   await page.locator("#editBtn").click();
@@ -87,8 +80,9 @@ test("INV-113 (7): with a changed block editor open, the first press of a sugges
   await expect.poll(() => rows(page)).toEqual(["wrongg"]);
 });
 
-// Spec: INV-113 (7). A commit that changed a block before the place: the place moves with the text and is replaced.
-test("INV-113 (7): with a block before the word changed and still open, the first press of a suggestion replaces the word", async ({ page }) => {
+// Spec: INV-113 (7).
+// Why: The commit changes a block before the place, so the place moves with the text.
+test("INV-113 (7) should replace the word at the first press of a suggestion with a block before the word changed and still open", async ({ page }) => {
   await renderMarkdown(page, "First paragraph here.\n\nI recieve it.\n");
   await settled(page);
   await page.locator("#editBtn").click();
@@ -106,14 +100,14 @@ test("INV-113 (7): with a block before the word changed and still open, the firs
   await expect.poll(() => rows(page)).toEqual([]);
 });
 
-// Spec: INV-113 (7). Touch commits the editor when the finger lifts and its click comes later: the check waits for it.
+// Spec: INV-113 (7).
+// Why: Touch commits the editor when the finger lifts and its click comes later, so the check has to wait for the click.
 test.describe("touch (review N1)", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
   /**
-   * Summary: a tap on the middle of an element.
-   * Why: the page has no viewport meta, so a mobile profile lays it out 980 px wide and shows it scaled; WebKit takes
-   * the tap in the scaled screen pixels (Chromium in CSS pixels), as typingView.e2e.js does.
+   * Summary: The function shall tap the middle of an element.
+   * Why: The page has no viewport meta, so a mobile profile lays it out 980 px wide and shows it scaled, and WebKit takes the tap in the scaled screen pixels (Chromium in CSS pixels).
    */
   async function tapOn(page, browserName, locator) {
     await locator.scrollIntoViewIfNeeded();
@@ -122,7 +116,7 @@ test.describe("touch (review N1)", () => {
     await page.touchscreen.tap((box.x + box.width / 2) * scale, (box.y + box.height / 2) * scale);
   }
 
-  test("INV-113 (7): with a changed block editor open, the first tap on a suggestion commits the editor and replaces the word", async ({ page, browserName }) => {
+  test("INV-113 (7) should commit a changed open block editor and replace the word at the first tap on a suggestion", async ({ page, browserName }) => {
     await renderMarkdown(page, "I recieve it.\n\nSecond paragraph here.\n");
     await settled(page);
     await tapOn(page, browserName, page.locator("#editBtn"));
@@ -142,10 +136,9 @@ test.describe("touch (review N1)", () => {
   });
 });
 
-// Spec: INV-113 (7), INV-80 (5). The owner's steps on beta7: [Edit] on the empty page starts an empty document (the
-// palette comes through the block editor, not the [Edit] button's own path); a paragraph typed in its editor; the
-// window opened with the editor still open; a suggestion pressed with the mouse. beta7 left the suggestions disabled.
-test("INV-113 (7): in an empty document started by [Edit], with the block editor open, a suggestion pressed with the mouse replaces the word (beta7)", async ({ page }) => {
+// Spec: INV-113 (7), INV-80 (5).
+// Why: These are the owner's steps on beta7, which left the suggestions disabled: [Edit] on the empty page starts an empty document (the palette comes through the block editor, not the [Edit] button's own path), a paragraph is typed in its editor, and the window opens with the editor still open.
+test("INV-113 (7) should replace the word at a press of a suggestion with the mouse in an empty document started by [Edit], with the block editor open (beta7)", async ({ page }) => {
   await page.locator("#editBtn").click();
   const editor = page.locator("textarea.md-block-editor");
   await expect(editor).toBeFocused();
@@ -163,7 +156,7 @@ test("INV-113 (7): in an empty document started by [Edit], with the block editor
   await expect.poll(() => rows(page)).toEqual([]);
 });
 
-test("INV-113 (8)(13), CON-03, CON-13: Ignore lasts for the next documents and writes nothing to the browser's storage", async ({ page }) => {
+test("INV-113 (8)(13), CON-03, CON-13 should keep Ignore for the next documents, and write nothing to the browser's storage", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#spellBtn").click();
@@ -184,7 +177,7 @@ test("INV-113 (8)(13), CON-03, CON-13: Ignore lasts for the next documents and w
   expect(stored).toEqual({ local: 0, session: 0, cookie: "", databases: 0, caches: 0 });
 });
 
-test("INV-113 (10), INV-80 (6): Esc closes the palette, Find, the spelling window and the Index in that order; inside the window at once", async ({ page }) => {
+test("INV-113 (10), INV-80 (6) should close the palette, Find, the spelling window and the Index in that order at Esc, and the window at once at Esc inside it", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#editBtn").click();
@@ -208,7 +201,7 @@ test("INV-113 (10), INV-80 (6): Esc closes the palette, Find, the spelling windo
   await expect(page.locator("#spellPanel")).toBeHidden();
 });
 
-test("INV-114: a block editor gets wavy lines after a typing pause, hides them while typing, none in a code block", async ({ page }) => {
+test("INV-114 should draw wavy lines in a block editor after a typing pause, hide them while typing, and draw none in a code block", async ({ page }) => {
   await renderMarkdown(page, "I recieve it.\n\n```\ncodde wrongg\n```\n");
   await settled(page);
   await page.locator("#editBtn").click();
@@ -219,19 +212,20 @@ test("INV-114: a block editor gets wavy lines after a typing pause, hides them w
   await expect.poll(misses).toEqual(["recieve"]);
   await editor.press("End");
   await editor.pressSequentially(" beleive", { delay: 50 });
-  // Spec: INV-114 (2) (JGQA S8 = a). While typing the wavy lines are hidden; the check after the pause draws them.
+  // Spec: INV-114 (2).
+  // Why: The wavy lines are hidden while typing, and the check after the pause draws them (JGQA S8 = a).
   await expect.poll(misses, { timeout: 400 }).toEqual([]);
   await expect.poll(misses).toEqual(["recieve", "beleive"]);
   await page.keyboard.press("Escape");
   await page.locator("#preview pre").first().click();
   await expect(editor).toBeFocused();
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(800); // Why: A check comes 500 ms after the editor opens (CONFIG.spell.squigglePauseMs), and nothing tells that none comes.
   expect(await misses()).toEqual([]);
 });
 
-// Spec: INV-113 (12), INV-115 (2). The real data block, its arrival and its CSP hash: a server holds the file
-// just before the dictionary's data block (pausedServer.js), so the window opens before the dictionary arrives.
-test("INV-113 (12), INV-115 (2): before the dictionary arrives the window says Loading dictionary..., and lists when it arrives (PRT-AN07)", async ({ page, extraOrigins }) => {
+// Spec: INV-113 (12), INV-115 (2).
+// Why: A server holds the file just before the dictionary's data block, so the window opens before the dictionary arrives, and the real block, its arrival and its CSP hash are tested.
+test("INV-113 (12), INV-115 (2) should say Loading dictionary... in the window before the dictionary arrives, and list when it arrives (PRT-AN07)", async ({ page, extraOrigins }) => {
   test.setTimeout(60000);
   const server = await pausedServer('<script type="text/plain" id="grsmd-lib-spell"');
   try {
@@ -250,10 +244,12 @@ test("INV-113 (12), INV-115 (2): before the dictionary arrives the window says L
   }
 });
 
-// Spec: 5.22.6. Timing depends on the machine: only with GRSMD_PERF=1, as the other timing tests.
-test("INV-113 and INV-114 (performance): the first open, a 1 MB list within 1,000 ms, a suggestion within 50 ms, the key time with and without wavy lines, and the check after a pause", async ({ page }) => {
+// Spec: 5.22.6.
+// Why: Timing depends on the machine, so this test runs only with GRSMD_PERF=1.
+test("INV-113, INV-114 (performance) should list 1 MB within 1,000 ms and give a suggestion within 50 ms, and log the times of the first open, of a key with and without wavy lines, and of the check after a pause", async ({ page }) => {
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
-  // Spec: 5.22.6. The first run of the dictionary: the first [Spelling] on a short document, until its list shows.
+  // Spec: 5.22.6.
+  // Why: The first [Spelling] on a short document, until its list shows, is the first run of the dictionary.
   await renderMarkdown(page, "One recieve word.\n");
   await settled(page);
   const firstOpenMs = await page.evaluate(async () => {
@@ -291,16 +287,16 @@ test("INV-113 and INV-114 (performance): the first open, a 1 MB list within 1,00
   expect(listMs).toBeLessThan(1000);
   expect(suggestMs).toBeLessThan(50);
 
-  // Spec: 5.22.6. The key time in a paragraph (wavy lines) and in a code block (none), 200 keys each: only the
-  // synchronous handler (while typing neither editor has a layer, INV-114 (2)).
-  // Why: the code block comes last: keys typed at its end break its closing fence, and nothing follows it then.
+  // Spec: 5.22.6.
+  // Why: The time of a key, 200 in a paragraph (wavy lines) and 200 in a code block (none), is that of the synchronous handler only, because neither editor has a layer while typing (INV-114 (2)).
+  // Why: The code block comes last, because keys typed at its end break its closing fence, and nothing follows it then.
   const longParagraph = "Some recieve text and more words here. ".repeat(260).trim();
   await renderMarkdown(page, `Some recieve text here.\n\n${longParagraph}\n\n\`\`\`\nsome code here\n\`\`\`\n`);
   await settled(page);
   await page.locator("#editBtn").click();
   const keyTimes = async (block) => {
     await block.click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // Why: The first check of the editor must be over before the keys, and nothing tells its end where it marks no word.
     const times = await page.evaluate(async () => {
       const textarea = document.querySelector("textarea.md-block-editor");
       const out = [];
@@ -318,8 +314,8 @@ test("INV-113 and INV-114 (performance): the first open, a 1 MB list within 1,00
   };
   const withLines = await keyTimes(page.locator("#preview p", { hasText: "Some recieve text here." }));
 
-  // Spec: INV-114 (performance), 5.22.6. The check after a pause in a 10 KB editor: the longest frame gap
-  // around the pause is an upper bound of the check and its drawing (one frame at 60 Hz is the floor).
+  // Spec: INV-114, 5.22.6.
+  // Why: The longest frame gap around the pause is an upper bound of the check in a 10 KB editor and its drawing (one frame at 60 Hz is the floor).
   await page.locator("#preview p", { hasText: "and more words here" }).click();
   const misses = page.locator(".md-invisible-overlay .spell-miss");
   await expect.poll(() => misses.count()).toBeGreaterThan(0);
@@ -348,9 +344,9 @@ test("INV-113 and INV-114 (performance): the first open, a 1 MB list within 1,00
   console.log(`spell_pause_check_frame_gap_ms=${pause.maxGap.toFixed(1)} (editor ${pause.length} characters)`);
 });
 
-// Spec: INV-114 (performance), 5.22.6. The time from a key to the frame after the next one in a 10 KB editor, with
-// and without suspect words: while typing neither has a layer (the wavy lines come back after the pause).
-test("INV-114 (performance): the time from a key to the next frames in a 10 KB editor, with and without suspect words", async ({ page }) => {
+// Spec: INV-114, 5.22.6.
+// Why: The time runs from a key to the second frame after it, because neither editor has a layer while typing, and the wavy lines come back after the pause.
+test("INV-114 (performance) should keep the median time from a key to the second frame after it in a 10 KB editor with suspect words within 8 ms of the one without them", async ({ page }) => {
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
   const withWords = "Some recieve text and more words here. ".repeat(260).trim();
   const plain = "Some plain text and more words here. ".repeat(275).trim();
@@ -358,12 +354,12 @@ test("INV-114 (performance): the time from a key to the next frames in a 10 KB e
   await settled(page);
   await page.locator("#editBtn").click();
   const misses = page.locator(".md-invisible-overlay .spell-miss");
-  /** Summary: open a paragraph, wait for its first check, then time 100 keys, each to the second frame after it. */
+  /** Summary: The function shall open a paragraph, wait for its first check, and time 100 keys, each to the second frame after it. */
   const frameTimes = async (hasText, expectMarks) => {
     await page.locator("#preview p", { hasText }).click();
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // Why: The first check of the editor must be over before the keys, and nothing tells its end where it marks no word.
     if (expectMarks) await expect.poll(() => misses.count()).toBeGreaterThan(0);
-    else expect(await misses.count()).toBe(0);
+    else await expect(misses).toHaveCount(0);
     const result = await page.evaluate(async () => {
       const textarea = document.querySelector("textarea.md-block-editor");
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -387,7 +383,7 @@ test("INV-114 (performance): the time from a key to the next frames in a 10 KB e
   expect(withMarks.length).toBeGreaterThan(10000);
   expect(without.length).toBeGreaterThan(10000);
   console.log(`spell_key_frame_ms_with=${JSON.stringify(withMarks)} spell_key_frame_ms_without=${JSON.stringify(without)}`);
-  // Spec: INV-114 (performance), 5.22.6. The difference of the medians is at most half a frame (8 ms) in every
-  // browser: while typing the wavy lines are hidden and the layer is not copied (JGQA S8 = a).
+  // Spec: INV-114, 5.22.6.
+  // Why: The limit is half a frame (8 ms) in every browser, because the wavy lines are hidden while typing and the layer is not copied (JGQA S8 = a).
   expect(withMarks.median - without.median).toBeLessThanOrEqual(8);
 });

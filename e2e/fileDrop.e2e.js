@@ -1,6 +1,6 @@
 import { test, expect, dropFile } from "./fixtures.js";
 
-test("dropping a .md file shows the Markdown preview", async ({ page }) => {
+test("INV-18 should show the Markdown preview for a dropped .md file", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, {
     name: "dropped.md",
@@ -13,7 +13,7 @@ test("dropping a .md file shows the Markdown preview", async ({ page }) => {
   await expect(page.locator("#preview em")).toHaveText("text");
 });
 
-test("SC-27, INV-85: dropping a non-.md text file shows the code view; [Edit] is on", async ({ page }) => {
+test("SC-27, INV-85 should show the code view for a dropped text file that is no .md, with [Edit] on", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, {
     name: "script.js",
@@ -24,11 +24,12 @@ test("SC-27, INV-85: dropping a non-.md text file shows the code view; [Edit] is
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
   await expect(page.locator("#fileInfo")).toContainText("script.js");
   await expect(page.locator("#preview")).toContainText("function hello()");
-  await expect(page.locator("#editBtn")).toBeEnabled(); // SC-27: the code view is editable
+  await expect(page.locator("#editBtn")).toBeEnabled();
 });
 
-// Without the fix only Chromium fails this (see the known limit in load.e2e.js).
-test("5.13 rule 1: dropping a .md file with 41 leading blank lines shows the Markdown preview", async ({ page }) => {
+// Spec: 5.13.
+// Why: Without the fix only Chromium fails this (see the known limit in load.e2e.js).
+test("5.13 (1) should show the Markdown preview for a dropped .md file with 41 leading blank lines", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, {
     name: "blank-lines.md",
@@ -40,12 +41,10 @@ test("5.13 rule 1: dropping a .md file with 41 leading blank lines shows the Mar
   await expect(page.locator("#preview h1")).toHaveText("Dropped heading");
 });
 
-// The open checks of a dropped file (INV-18; owner rulings AQ1, AQ9, AQ11):
-// only the listed file types open (FILE_TYPES, spec 5.4), and a text that
-// holds U+0000 after decoding is refused before any question.
+// Spec: INV-18, 5.4.
 
 /**
- * Accept every alert and keep its message.
+ * Summary: The function shall accept every alert and return the list that keeps the messages.
  * @param {import("@playwright/test").Page} page
  * @returns {string[]}
  */
@@ -59,7 +58,8 @@ function recordAlerts(page) {
 }
 
 /**
- * Drop a file built from bytes in the page (no text encoding on the way).
+ * Summary: The function shall drop a file built from bytes onto the page.
+ * Why: The File is made in the page, so nothing encodes the text on the way.
  * @param {import("@playwright/test").Page} page
  * @param {string} name
  * @param {number[]} bytes
@@ -80,7 +80,7 @@ async function dropBytes(page, name, bytes) {
 const NOT_ALLOWED = "GRSMD can't open this type of file. It opens only known text file types.";
 const BINARY = "GRSMD can only open text files.";
 
-test("AT-FT-14 INV-18 (AQ1, D29): a file of no listed type (.png, .xyz) is refused with an alert; the start screen stays", async ({ page }) => {
+test("AT-FT-14 (INV-18) should refuse a file of no listed type (.png, .xyz) with an alert, and keep the start screen (AQ1, D29)", async ({ page }) => {
   await page.goto("/");
   const alerts = recordAlerts(page);
   await dropFile(page, { name: "image.png", text: "not really an image", type: "image/png" });
@@ -91,7 +91,7 @@ test("AT-FT-14 INV-18 (AQ1, D29): a file of no listed type (.png, .xyz) is refus
   await expect(page.locator("#affordanceText")).toContainText("Get started:");
 });
 
-test("AT-FT-15 INV-18 (AQ9): .markdown opens in the Markdown preview; LICENSE opens in the code view", async ({ page }) => {
+test("AT-FT-15 (INV-18) should open .markdown in the Markdown preview, and LICENSE in the code view (AQ9)", async ({ page }) => {
   await page.goto("/");
   const alerts = recordAlerts(page);
   await dropFile(page, { name: "notes.markdown", text: "# Notes heading\n" });
@@ -104,10 +104,10 @@ test("AT-FT-15 INV-18 (AQ9): .markdown opens in the Markdown preview; LICENSE op
   expect(alerts).toEqual([]);
 });
 
-test("AT-FT-16 INV-18 (AQ11): a text that holds U+0000 after decoding is refused before the open dialog (.py, Shift_JIS) and for a .md; nothing changes", async ({ page }) => {
+test("AT-FT-16 (INV-18) should refuse a text that holds U+0000 after decoding, before the open dialog (.py, Shift_JIS) and for a .md, and change nothing (AQ11)", async ({ page }) => {
   await page.goto("/");
   const alerts = recordAlerts(page);
-  // not valid UTF-8, so the open dialog would ask; the Shift_JIS text holds U+0000
+  // Why: These bytes are not valid UTF-8, so the open dialog would ask, and their Shift_JIS text holds U+0000.
   await dropBytes(page, "old.py", [0x23, 0x20, 0x82, 0xa0, 0x00, 0x0d, 0x0a]);
   await expect.poll(() => alerts).toEqual([BINARY]);
   await expect(page.locator("#codeOpenModal")).toBeHidden();

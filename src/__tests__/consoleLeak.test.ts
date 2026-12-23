@@ -86,7 +86,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     ["a fence with no language", "```\nlet secret = 1;\n```", null],
   ];
 
-  it.each(CODE)("AT-ELN-05 CON-03 %s: no console line, and the page is as highlight.js leaves it", (label, markdown, html) => {
+  it.each(CODE)("AT-ELN-05 (CON-03) should leave no console line, and the page as highlight.js leaves it, for %s", (label, markdown, html) => {
     const expected = label.endsWith("no language") ? null : coloredByLibrary(html ?? markdown);
     lines.length = 0;
     setUp(true);
@@ -96,7 +96,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     if (expected !== null) expect(codeOf(preview).outerHTML).toBe(expected);
   });
 
-  it.each(CODE)("AT-ELN-06 CON-03 %s, colored when highlight.js arrives after the page was drawn: no console line", (_label, markdown) => {
+  it.each(CODE)("AT-ELN-06 (CON-03) should leave no console line for %s, colored when highlight.js arrives after the page was drawn", (_label, markdown) => {
     setUp(false);
     show(markdown);
     renderer.useLibrary("hljs", hljs);
@@ -109,7 +109,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
   });
 
   // Why: Each form is compared with the code before CON-03 covered the libraries (the _highlight below, as of 49b873e), so a form that the page shows in another way cannot hide.
-  it("AT-ELN-10 CON-03 every form of a raw HTML code block (the class on the code and on the pre, data-highlighted, inner elements) looks as it did when highlightElement got every block, and leaves no console line", () => {
+  it("AT-ELN-10 (CON-03) should show every form of a raw HTML code block (the class on the code and on the pre, data-highlighted, inner elements) as it did when highlightElement got every block, and leave no console line", () => {
     const classes = ["", "language-js", "lang-js", "js", "language-secretlang", "secretlang", "nohighlight", "no-highlight", "NoHighlight", "language-nohighlight", "language--", "js nohighlight", "nohighlight js", "language-js nohighlight", "hljs"];
     const marks = ["", ' data-highlighted=""', ' data-highlighted="yes"'];
     const texts = ["let secret = 1;", 'let <b>secret</b> = <a href="#x">1</a>;'];
@@ -158,7 +158,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     ["an unknown command", "\\secret b"],
   ];
 
-  it.each(FORMULAS)("AT-ELN-07 CON-03 a formula with %s: no console line, and the HTML of KaTeX's default settings", (_label, tex) => {
+  it.each(FORMULAS)("AT-ELN-07 (CON-03) should leave no console line, and give the HTML of KaTeX's default settings, for a formula with %s", (_label, tex) => {
     const expected = { inline: katex.renderToString(tex, { throwOnError: false, displayMode: false }), block: katex.renderToString(tex, { throwOnError: false, displayMode: true }) };
     lines.length = 0;
     for (const isLate of [false, true]) {
@@ -172,7 +172,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     expect(lines).toEqual([]);
   });
 
-  it("AT-ELN-08 a \\gdef of one formula does not reach the next, and the shared options stay as they are", () => {
+  it("AT-ELN-08 should not let a \\gdef of one formula reach the next, and leave the shared options as they are", () => {
     setUp(true);
     const draw = (text: string) => mathRenderers()[0].renderer({ text, raw: text, displayMode: false });
     const before = draw("\\secretmacro");
@@ -181,7 +181,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     expect(Object.keys(KATEX_OPTIONS.macros as object)).toEqual(["\\message", "\\errmessage", "\\show"]);
   });
 
-  it("AT-ELN-09 CON-03 the code view, its colors for the editor and the PlantUML encoder: no console line", async () => {
+  it("AT-ELN-09 (CON-03) should leave no console line from the code view, its colors for the editor and the PlantUML encoder", async () => {
     const view = new SourceFileRenderer(CONFIG, preview, hljs, false, vi.fn());
     for (const name of ["a.js", "a.secret", "a.txt"]) {
       const file = new File(["let secret = 1; \u79d8"], name);

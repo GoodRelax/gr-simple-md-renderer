@@ -1,12 +1,11 @@
 import { test, expect, renderMarkdown, settled, fireClipboardEvent } from "./fixtures.js";
 
-// What crosses the UI units, or needs a real browser to be seen: the review's
-// T-3 (9), (11), (6) and S-2, and the release tests' U20, N1, N2, N3, M04 and
-// N6. Every test also checks (fixtures) that no request leaves for an
-// external host and that nothing is logged as an error.
+// Spec: PRT-X04, PRT-X08, PRT-X11, PRT-U10, PRT-U20, PRT-Q01, PRT-M04, PRT-V11.
+// Why: Each of these crosses the UI units, or needs a real browser to be seen (the review's T-3 and S-2, the release tests' U20, N1, N2, N3, M04 and N6).
+// Why: Every test also checks in the fixtures that no request leaves for an external host and that nothing is logged as an error.
 
-const RED_LIGHT = "rgb(207, 34, 46)"; // #CF222E
-const RED_DARK = "rgb(248, 81, 73)"; // #F85149
+const RED_LIGHT = "rgb(207, 34, 46)"; // Why: This is #CF222E.
+const RED_DARK = "rgb(248, 81, 73)"; // Why: This is #F85149.
 const IMG = "https://img.example/a.png";
 
 async function openEditMode(page, markdown) {
@@ -19,13 +18,13 @@ async function openEditMode(page, markdown) {
 const cell = (page, r, c) => page.locator("#preview table").first().locator("tr").nth(r).locator("th, td").nth(c);
 const openCell = (page) => page.locator("#preview .grsmd-cell-editing");
 
-test("T-3 (9) K-1: Align column and Format stay open while a changed cell moves on with Tab and Enter, and on Insert row", async ({ page }) => {
+test("INV-64, INV-65 should keep Align column and Format open while a changed cell moves on with Tab and Enter, and on Insert row (T-3 (9), K-1)", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", "| x | y |", "| p | q |", ""].join("\n"));
   for (const [opener, menu] of [["#paletteTableOptions", "#paletteTableMenu"], ["#paletteFormat", "#paletteFormatMenu"]]) {
     await cell(page, 1, 0).click();
     await page.locator(opener).click();
     await expect(page.locator(menu)).toBeVisible();
-    // the palette's buttons do not take the focus: typing goes on in the cell
+    // Why: The palette's buttons must not take the focus, so the typing goes on in the cell.
     await page.keyboard.press("End");
     await page.keyboard.type("1");
     await page.keyboard.press("Tab");
@@ -38,13 +37,13 @@ test("T-3 (9) K-1: Align column and Format stay open while a changed cell moves 
     await page.locator("#paletteRow").click();
     await expect(cell(page, 3, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after Insert row`).toBeVisible();
-    await page.keyboard.press("Escape"); // the popover
-    await page.keyboard.press("Escape"); // the cell
+    await page.keyboard.press("Escape"); // Why: The first Esc closes the popover.
+    await page.keyboard.press("Escape"); // Why: The second Esc closes the cell.
     await expect(openCell(page)).toHaveCount(0);
   }
 });
 
-test("T-3 (11) S-2: HTML with an external image pasted into a cell is text; an image cell edited and a row inserted load nothing", async ({ page }) => {
+test("INV-19, PRT-X04 should take HTML with an external image pasted into a cell as text, and load nothing when an image cell is edited and a row inserted (T-3 (11), S-2)", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", `| ![i](${IMG}) | y |`, ""].join("\n"));
   await expect(page.locator("#preview .external-image-placeholder")).toHaveCount(1);
   await cell(page, 1, 1).click();
@@ -52,8 +51,7 @@ test("T-3 (11) S-2: HTML with an external image pasted into a cell is text; an i
   await expect(cell(page, 1, 1)).toContainText("pasted");
   await expect(cell(page, 1, 1).locator("img, b")).toHaveCount(0);
   await page.keyboard.press("Tab");
-  // the raw cell of the image: change the URL, commit
-  await cell(page, 1, 0).click({ position: { x: 3, y: 3 } }); // the cell, not its placeholder (INV-29)
+  await cell(page, 1, 0).click({ position: { x: 3, y: 3 } }); // Why: The press is on the cell, not on its placeholder (INV-29).
   await expect(cell(page, 1, 0)).toHaveClass(/grsmd-cell-raw/);
   await page.keyboard.press("End");
   await page.keyboard.type(` ![j](https://img.example/b.png)`);
@@ -63,10 +61,9 @@ test("T-3 (11) S-2: HTML with an external image pasted into a cell is text; an i
   await expect(page.locator("#preview table tr")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(page.locator("#preview img")).toHaveCount(0);
-  // the fixture fails the test if any request went out
 });
 
-test("T-3 (6): a cell colored and left changed, then [Dark]: committed, and the color shows in its dark pair", async ({ page }) => {
+test("PRT-X11, 5.14.14 should commit a cell that was colored and left changed at [Dark], and show the color in its dark pair (T-3 (6))", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", "| word | y |", ""].join("\n"));
   await cell(page, 1, 0).click();
   await cell(page, 1, 0).evaluate((td) => {
@@ -85,14 +82,14 @@ test("T-3 (6): a cell colored and left changed, then [Dark]: committed, and the 
   await expect(cell(page, 1, 0).locator("span[style]")).toHaveCSS("color", RED_DARK);
 });
 
-test("U20: after a click on a diagram opens its code, a move without a button does not scroll the preview", async ({ page }) => {
+test("PRT-U20, INV-46 should not scroll the preview at a move without a button after a click on a diagram opened its code (U20)", async ({ page }) => {
   const filler = Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of filler text.\n`).join("\n");
   await openEditMode(page, `${filler}\n\`\`\`mermaid\nflowchart TD\n  A --> B\n  B --> C\n\`\`\`\n\n${filler}`);
   const diagram = page.locator("#preview .mermaid svg");
   // Why: A diagram is drawn when it is near what is shown (INV-132).
   await page.locator("#preview .mermaid").evaluate((box) => box.scrollIntoView({ block: "center" }));
   await expect(diagram).toHaveCount(1, { timeout: 20000 });
-  await settled(page); // the full render puts its scroll back when the DOM is stable (review CR-5)
+  await settled(page); // Why: The full render puts its scroll back when the DOM is stable (review CR-5).
   await page.evaluate(() => {
     const preview = document.querySelector("#preview");
     const svg = preview.querySelector(".mermaid svg");
@@ -109,13 +106,13 @@ test("U20: after a click on a diagram opens its code, a move without a button do
   expect(after.cursor).toBe("");
 });
 
-test("N2 N3 M04: a document's own app classes are not styled; the band shows a pointer; math is 1.5 times the text", async ({ page }) => {
+test("PRT-U10, PRT-M04 should not style a document's own app classes, show a pointer on the band, and draw math at 1.5 times the text (N2, N3, M04)", async ({ page }) => {
   await openEditMode(page, ['Text <span class="grsmd-table-tab">mine</span> and <span class="md-block-hidden">also mine</span>.', "", "<!-- note -->", "", "Math $x^2$ here.", ""].join("\n"));
-  await page.locator("#editBtn").click(); // browsing
+  await page.locator("#editBtn").click(); // Why: This press ends edit mode.
   await expect(page.locator("#preview p", { hasText: "Text" })).toHaveText("Text mine and also mine.");
   await expect(page.locator("#preview p .grsmd-table-tab")).toBeVisible();
   await expect(page.locator("#preview p .md-block-hidden")).toBeVisible();
-  await page.locator("#editBtn").click(); // edit mode
+  await page.locator("#editBtn").click(); // Why: This press starts edit mode again.
   const band = page.locator("#preview > .md-block-hidden");
   await band.hover();
   await expect(band).toHaveCSS("cursor", "pointer");
@@ -126,25 +123,25 @@ test("N2 N3 M04: a document's own app classes are not styled; the band shows a p
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
 
-  test("N1: a long press on [?] opens the MCBSMD prompt, and it stays open when the finger lifts", async ({ page, browserName }) => {
+  test("PRT-Q01 should open the MCBSMD prompt at a long press on [?], and keep it open when the finger lifts (N1)", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "a real touch sequence (CDP) is Chromium only");
     await page.goto("/");
     const box = await page.locator("#helpBtn").boundingBox();
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const client = await page.context().newCDPSession(page);
     await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-    await page.waitForTimeout(800);
+    await expect(page.locator("#promptModal")).toBeVisible();
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await client.detach();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // Why: Nothing tells that the lift of the finger has closed nothing.
     await expect(page.locator("#promptModal")).toBeVisible();
     await expect(page.locator("#helpModal")).toBeHidden();
   });
 
-  test("N6: a phone (no viewport meta) lays the page out 980 px wide, and the top bar fits in it", async ({ page, browserName }) => {
+  test("PRT-V11 should lay the page out 980 px wide on a phone (no viewport meta), with the top bar inside it (N6)", async ({ page, browserName }) => {
     test.skip(browserName === "firefox", "Playwright's Firefox does not emulate the 980 px layout this test is about (a 390 px screen is laid out 555 px wide)");
     await page.goto("/");
-    // (Chromium's emulation reads innerWidth / scrollWidth 981 from rounding: the elements are measured)
+    // Why: Chromium's emulation reads innerWidth / scrollWidth 981 from rounding, so the elements are measured.
     const layout = await page.evaluate(() => {
       const width = document.documentElement.clientWidth;
       const past = [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().right > width + 0.5);
@@ -156,7 +153,7 @@ test.describe("touch", () => {
   });
 });
 
-test("P1 (owner ruling 2026-10-23): edit mode moves no block; each tab sits right above its table, outside the header", async ({ page }) => {
+test("PRT-X08 should move no block in edit mode, and put each tab right above its table, outside the header (P1, owner ruling 2026-10-23)", async ({ page }) => {
   const doc = ["Para one.", "", "| A | B |", "| --- | --- |", "| x | y |", "", "| C | D |", "| --- | --- |", "| z | w |", "", "## Head", "", "| E | F |", "| --- | --- |", "| q | r |", "", "Last para.", ""].join("\n");
   await page.goto("/");
   await renderMarkdown(page, doc);
@@ -164,6 +161,7 @@ test("P1 (owner ruling 2026-10-23): edit mode moves no block; each tab sits righ
   const before = await tops();
   await page.locator("#editBtn").click();
   await expect(page.locator("#paletteSave")).toBeVisible();
+  // Why: Edit mode is on now, and a block that moves and comes back later would show only here.
   expect(await tops()).toEqual(before);
   const placement = await page.evaluate(() =>
     [...document.querySelectorAll("#preview > .md-block-table")].map((w) => {
@@ -177,5 +175,6 @@ test("P1 (owner ruling 2026-10-23): edit mode moves no block; each tab sits righ
     expect(p.gap).toBe(0);
   }
   await page.locator("#editBtn").click();
+  // Why: The press has ended edit mode, and a block that moves and comes back later would show only here.
   expect(await tops()).toEqual(before);
 });

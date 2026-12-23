@@ -1,4 +1,4 @@
-import { endOfRun, sameTextEnd, sameTextStart } from "../ranges.ts";
+import { endOfRun, sameTextEnd, sameTextStart, walkWhile } from "../ranges.ts";
 import { nextFrame } from "../utils.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
@@ -162,23 +162,17 @@ export default class InvisibleCharOverlay {
     let r = 0;
     for (const part of parts) {
       const end = offset + part.text.length;
-      let at = offset;
-      while (at < end) {
-        r = endOfRun(ranges, r, ({ start, length }) => start + length <= at);
+      const start = offset;
+      /** @purity non-pure */
+      walkWhile(start, end, (at) => {
+        r = endOfRun(ranges, r, (range) => range.start + range.length <= at);
         const range = ranges[r];
-        const isRestWithoutWord = part.mark || !range || range.start >= end;
-        if (isRestWithoutWord) {
-          out.push({ text: part.text.slice(at - offset), kind: part.mark ? "invisible" : null });
-          at = end;
-        } else if (range.start > at) {
-          out.push({ text: part.text.slice(at - offset, range.start - offset), kind: null });
-          at = range.start;
-        } else {
-          const stop = Math.min(end, range.start + range.length);
-          out.push({ text: part.text.slice(at - offset, stop - offset), kind: "spell" });
-          at = stop;
-        }
-      }
+        const isPlain = part.mark || !range || range.start > at;
+        const stop = part.mark || !range ? end : Math.min(end, isPlain ? range.start : range.start + range.length);
+        const plainKind = part.mark ? "invisible" : null;
+        out.push({ text: part.text.slice(at - start, stop - start), kind: isPlain ? plainKind : "spell" });
+        return stop;
+      });
       offset = end;
     }
     return out;

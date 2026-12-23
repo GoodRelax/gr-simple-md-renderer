@@ -19,7 +19,6 @@ const TASK: FindTask = { kind: "find", text: "a cat", source: "c.t", flags: "gm"
 const WEBKIT = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15";
 const CHROME = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36";
 
-/** Summary: The function shall run the work as in a browser of this user agent. */
 function inBrowser<T>(userAgent: string, work: () => T): T {
   vi.stubGlobal("navigator", { userAgent });
   try {
@@ -68,7 +67,7 @@ function inState(state: string) {
 }
 
 describe("BackgroundTask (11-j)", () => {
-  it("AT-BGT-01 the table of the code is the one of the spec, and every cell moves and acts as it says", async () => {
+  it("AT-BGT-01 should have the table of the spec in the code, and move and act in every cell as it says", async () => {
     expect(BACKGROUND_TASK_STATES).toEqual(["idle", "starting", "running"]);
     expect(Object.keys(backgroundTaskStateMachine)).toEqual(Object.keys(TABLE));
     let cells = 0;
@@ -97,11 +96,11 @@ describe("BackgroundTask (11-j)", () => {
     expect(cells).toBe(21);
   });
 
-  it("AT-BGT-02 the diagram of the spec has the transitions of the table", () => {
+  it("AT-BGT-02 should have the transitions of the table in the diagram of the spec", () => {
     expect(diagramTransitions("11-j").filter((t) => !t.startsWith("[*]")).sort()).toEqual(tableTransitions(backgroundTaskStateMachine).sort());
   });
 
-  it("AT-BGT-03 a task done: the whole result, the worker ended and its blob URL released", async () => {
+  it("AT-BGT-03 should give the whole result of a task done, end the worker and release its blob URL", async () => {
     const { task, workers } = fakeBackground();
     await expect(task.run(TASK, LIMIT_MS)).resolves.toEqual({ kind: "done", value: [{ index: 2, 0: "cat" }] });
     expect(workers[0]).toMatchObject({ isEnded: true, released: 1 });
@@ -109,7 +108,7 @@ describe("BackgroundTask (11-j)", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("AT-BGT-04 the time limit counts from the start of the work: tooSlow, the worker ended; a late answer changes nothing", async () => {
+  it("AT-BGT-04 should count the time limit from the start of the work, end as tooSlow with the worker ended, and change nothing at a late answer", async () => {
     const { task, workers, outcomes } = inState("starting");
     await vi.advanceTimersByTimeAsync(LIMIT_MS + 500); // Why: The start of the worker is not the task's time.
     expect(outcomes).toEqual([]);
@@ -126,7 +125,7 @@ describe("BackgroundTask (11-j)", () => {
     expect(task.isBusy()).toBe(false);
   });
 
-  it("AT-BGT-05 no worker: a throw, an error before the start and a silent one all end as unavailable; the error is kept from the console", async () => {
+  it("AT-BGT-05 should end as unavailable without a worker (a throw, an error before the start and a silent one), and keep the error from the console", async () => {
     await expect(refusedBackground().run(TASK, LIMIT_MS)).resolves.toEqual({ kind: "unavailable" });
     const failing = inState("starting");
     expect(failing.workers[0].fail()).toHaveBeenCalledTimes(1);
@@ -139,19 +138,19 @@ describe("BackgroundTask (11-j)", () => {
   it("AT-BGT-16 (11-j) should handle workerFailed after the transition of taskRequested, not inside it, and before run returns, when no worker can be made", async () => {
     const task = refusedBackground();
     const log: string[] = [];
-    const step = task._step.bind(task);
-    vi.spyOn(task, "_step").mockImplementation((event, input) => {
-      log.push(`${event} begins`);
-      step(event, input);
-      log.push(`${event} ends`);
+    const original = task._runAction.bind(task);
+    vi.spyOn(task, "_runAction").mockImplementation((action, input) => {
+      log.push(`${action} begins`);
+      original(action, input);
+      log.push(`${action} ends`);
     });
     const outcome = task.run(TASK, LIMIT_MS);
-    expect(log).toEqual(["taskRequested begins", "taskRequested ends", "workerFailed begins", "workerFailed ends"]);
+    expect(log).toEqual(["startWorker begins", "startWorker ends", "stopWorker begins", "stopWorker ends", "answerUnavailable begins", "answerUnavailable ends"]);
     expect([task.isBusy(), vi.getTimerCount()]).toEqual([false, 0]);
     expect(await outcome).toEqual({ kind: "unavailable" });
   });
 
-  it("AT-BGT-06 work that throws ends as failed, and so does a worker that dies at work", async () => {
+  it("AT-BGT-06 should end as failed when the work throws, and when a worker dies at work", async () => {
     const { task } = fakeBackground("answers", null);
     await expect(task.run({ kind: "color", text: "x", language: "js" }, LIMIT_MS)).resolves.toEqual({ kind: "failed" });
     const { workers, outcomes } = inState("running");
@@ -160,7 +159,7 @@ describe("BackgroundTask (11-j)", () => {
     expect(outcomes).toEqual([{ kind: "failed" }]);
   });
 
-  it("AT-BGT-07 another task or cancel stops the one at work, and a message of the old worker does not answer for the new one", async () => {
+  it("AT-BGT-07 should stop the task at work at another task or at cancel, and not take a message of the old worker for an answer to the new one", async () => {
     const { task, workers, outcomes } = inState("running");
     const second = task.run({ ...TASK, text: "two cats" }, LIMIT_MS);
     expect(workers.map((w: FakeWorker) => w.isEnded)).toEqual([true, false]);
@@ -176,7 +175,7 @@ describe("BackgroundTask (11-j)", () => {
     expect(workers[2].isEnded).toBe(true);
   });
 
-  it("AT-BGT-08 the work: the same colors as highlight.js in the page, the same matches and replacements as textSearch", () => {
+  it("AT-BGT-08 should give the same colors as highlight.js in the page, and the same matches and replacements as textSearch", () => {
     const code = "const a = /x/; // note\n";
     expect(runTask({ kind: "color", text: code, language: "javascript" }, hljs)).toMatchObject({ html: hljs.highlight(code, { language: "javascript" }).value });
     expect(runTask({ kind: "find", text: "a\nb\nc", source: "^", flags: "gm", limit: 2 }, null)).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
@@ -185,7 +184,7 @@ describe("BackgroundTask (11-j)", () => {
     expect(runTask({ ...replace, starts: [4] }, null)).toEqual({ text: "cat [o]", count: 1, moved: 0 });
   });
 
-  it("AT-BGT-10 (INV-128 (2)) WebKit's engine gives up and answers no match: the task throws, for find and for replace all; a no match that went through the text does not, however long it took; another engine is not asked", () => {
+  it("AT-BGT-10 (INV-128 (2)) should throw when WebKit's engine gives up and answers no match, for find and for replace all, but not for a no match that went through the text, however long it took, nor for another engine, which is not asked", () => {
     const { exec } = RegExp.prototype;
     let isGivingUp = false;
     let now = 0;
@@ -214,7 +213,7 @@ describe("BackgroundTask (11-j)", () => {
     }
   });
 
-  it("AT-BGT-12 (INV-128 (3)) a replace runs the expression only at the places the search found, so it ends when the search did; both with and without places as the browser's own replace", () => {
+  it("AT-BGT-12 (INV-128 (3)) should run the expression of a replace only at the places the search found, so that it ends when the search did, and replace as the browser's own replace does, both with and without places", () => {
     const text = "cat\n\ncot cut\n";
     for (const [source, template] of [["c(.)t", "[$1|$&|$`]"], ["^", "> "], ["(?<=c.)t", "$<x>T"], ["c(?<v>.)t", "$<v>$$$10"]]) {
       const task = { kind: "replace", text, source, flags: "gim", template } as const;
@@ -230,7 +229,7 @@ describe("BackgroundTask (11-j)", () => {
     }
   });
 
-  it("AT-BGT-15 (INV-128 (3), INV-46) the current match in the middle: the answer says how far the replacements before it moved it, and the expression still runs once at each match", () => {
+  it("AT-BGT-15 (INV-128 (3), INV-46) should say how far the replacements before a current match in the middle moved it, and still run the expression once at each match", () => {
     const text = "cat cot cut cot";
     const exec = vi.spyOn(RegExp.prototype, "exec");
     const got = replaced(text, "c(.)t", "[$1$1$`]", [8, 12], [0, 4]);
@@ -241,7 +240,7 @@ describe("BackgroundTask (11-j)", () => {
     expect([got.count, runs]).toEqual([4, 4]);
   });
 
-  it("AT-BGT-13 (INV-128 (3)) a replace with no places (10,000 matches or more) gives the browser's replace an expression with the exec of every expression, which the browser runs fast; only in WebKit the expression watches each match; the count has no limit", () => {
+  it("AT-BGT-13 (INV-128 (3)) should give the browser's replace an expression with the exec of every expression, which the browser runs fast, for a replace with no places (10,000 matches or more), watch each match only in WebKit, and count with no limit", () => {
     const text = "x".repeat(10050);
     for (const userAgent of [CHROME, WEBKIT]) {
       const replace = vi.spyOn(String.prototype, "replace");
@@ -253,7 +252,7 @@ describe("BackgroundTask (11-j)", () => {
     }
   });
 
-  it("AT-BGT-14 (INV-128 (2)(3)) WebKit's engine gives up in the middle of the replace itself, after a walk that went well: the task fails, so no text that is replaced only in part comes back", async () => {
+  it("AT-BGT-14 (INV-128 (2)(3)) should fail the task when WebKit's engine gives up in the middle of the replace itself, after a walk that went well, so that no text that is replaced only in part comes back", async () => {
     const { exec, replace } = { exec: RegExp.prototype.exec, replace: String.prototype.replace };
     let runsLeft = Infinity;
     vi.stubGlobal("navigator", { userAgent: WEBKIT });
@@ -289,7 +288,7 @@ describe("BackgroundTask (11-j)", () => {
     ["(b)", "abc", "[$`|$']"],
     ["(?<first>\\w+) (\\w+)?", "John ", "$$-$&-$1-$2-$<first>-$3-$<none>"],
     ["(\\w+)", "a b", "plain $ $<first $"],
-  ])("AT-SRCH-04a (INV-80 (5)) /%s/ in %j with %j: the template is expanded as String.replace does it, for one match and for all", (source, text, template) => {
+  ])("AT-SRCH-04a (INV-80 (5)) should expand the template as String.replace does it, for one match and for all, for /%s/ in %j with %j", (source, text, template) => {
     const all = text.replace(new RegExp(source, "gim"), template);
     const starts = startsOf(text, source);
     expect(replaced(text, source, template, starts.slice(0, 1)).text).toBe(text.replace(new RegExp(source, "im"), template));
@@ -301,17 +300,17 @@ describe("BackgroundTask (11-j)", () => {
     }
   });
 
-  it("AT-SRCH-04b (INV-80 (5)) one match is replaced where it is: ^ and a look-behind see the text around it", () => {
+  it("AT-SRCH-04b (INV-80 (5)) should replace one match where it is, so that ^ and a look-behind see the text around it", () => {
     expect(replaced("x\nx", "^x", "y", startsOf("x\nx", "^x").slice(1)).text).toBe("x\ny");
     expect(replaced("ab cb ab", "(?<=a)b", "[$&]", startsOf("ab cb ab", "(?<=a)b").slice(1)).text).toBe("ab cb a[b]");
   });
 
-  it("AT-BGT-11 (INV-127 (2)) highlight.js that caught an error of the engine and returned plain text: the task throws, so the user is told", () => {
+  it("AT-BGT-11 (INV-127 (2)) should throw when highlight.js caught an error of the engine and returned plain text, so that the user is told", () => {
     const stopped = { highlight: () => ({ value: "x", errorRaised: new Error("too much recursion") }) } as unknown as typeof hljs;
     expect(() => runTask({ kind: "color", text: "x", language: "csharp" }, stopped)).toThrow("gave up");
   });
 
-  it("AT-BGT-09 the worker comes from one blob of the checked scripts in their order, and the URL is released when the browser refuses it", async () => {
+  it("AT-BGT-09 should make the worker from one blob of the checked scripts in their order, and release the URL when the browser refuses it", async () => {
     const made: Blob[] = [];
     const revoked: string[] = [];
     vi.stubGlobal("URL", { createObjectURL: (b: Blob) => `blob:${made.push(b)}`, revokeObjectURL: (u: string) => void revoked.push(u) });

@@ -130,7 +130,7 @@ const BREAKS: Record<string, () => void> = {
 const CASES = Object.keys(EDITS).flatMap((edit) => Object.keys(BREAKS).map((step) => [edit, step] as [string, string]));
 
 describe("a mistake in the program in the middle of an edit of a code file", () => {
-  it.each(CASES)("AT-UI-122 (INV-137 (1)-(4), (7)) should save what is on the screen, and warn until then, when %s meets a failure of %s", async (edit, step) => {
+  it.each(CASES)("AT-UI-123 (INV-137 (1)-(4), (7)) should save what is on the screen, and warn until then, when %s meets a failure of %s", async (edit, step) => {
     await openForEditing();
     typeIn(EDITED);
     if (edit === "Redo") undoOnce();
@@ -162,7 +162,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     }
   });
 
-  it("AT-UI-123 (INV-137 (3)) should tell that the save failed and write nothing while the document cannot take the text, and should save it once it can", async () => {
+  it("AT-UI-124 (INV-137 (3)) should tell that the save failed and write nothing while the document cannot take the text, and should save it once it can", async () => {
     await openForEditing();
     BREAKS["the text of the document"]();
     typeIn(EDITED);
@@ -175,7 +175,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     expect(written()).toEqual([EDITED]);
   });
 
-  it("AT-UI-124 (INV-137 (5), 11-h) should keep the editor open with its text when edit mode is left while the document cannot take the text", async () => {
+  it("AT-UI-125 (INV-137 (5), 11-h) should keep the editor open with its text when edit mode is left while the document cannot take the text", async () => {
     await openForEditing();
     BREAKS["the text of the document"]();
     typeIn(EDITED);
@@ -188,7 +188,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
   });
 
-  it("AT-UI-125 (INV-137 (6), 11-h) should bring the editor back with its text when the view cannot be drawn", async () => {
+  it("AT-UI-126 (INV-137 (6), 11-h) should bring the editor back with its text when the view cannot be drawn", async () => {
     await openForEditing();
     typeIn(EDITED);
     const draw = vi.spyOn(app.orchestrator, "showCodeText").mockImplementation(() => {
@@ -204,7 +204,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     expect([app.codeEdit.isEditing(), app.preview.textContent?.includes("111"), app.ui.palette.isShown()]).toEqual([false, true, false]);
   });
 
-  it("AT-UI-126 (INV-137 (5)) should leave edit mode with the text when the history cannot close its step", async () => {
+  it("AT-UI-127 (INV-137 (5)) should leave edit mode with the text when the history cannot close its step", async () => {
     await openForEditing();
     typeIn(EDITED);
     breakMethods(CodeEditHistory, "settle");
@@ -214,8 +214,8 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
   });
 
-  it("AT-UI-127 (INV-86, INV-137 (1)) should read the text of a file of 500,000 characters once and make one document for a key, with no other work on the whole text", async () => {
-    const text = `${"word word\n".repeat(50000)}`;
+  it("AT-UI-128 (INV-86, INV-137 (1)) should read the text of a file of 500,000 characters once and make one document for a key, with no other work on the whole text", async () => {
+    const text = `${"word ".repeat(199)}word\n`.repeat(500); // Why: The length is what counts, and jsdom needs seconds for as many lines.
     await openForEditing(text, "a.txt");
     typeIn(`${text}a`);
     const input = textarea();

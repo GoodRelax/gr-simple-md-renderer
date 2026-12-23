@@ -1,15 +1,12 @@
 import { devices } from "@playwright/test";
 import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 
-// The UI fixes of 2026-10-23 in real browsers: Esc applies and closes (D1),
-// Undo / Redo up to CONFIG.edit.undoMaxSteps (D4, D5), Enter in a table's
-// source (B2), the text colors (B3), and a new block from a gap between
-// blocks (B1, INV-73) with the mouse and with touch taps. No request leaves
-// the page (the fixture checks it).
+// Spec: INV-27, INV-28, INV-48, INV-59, INV-73, 5.14.14.
 
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const editor = (page) => page.locator("#preview textarea.md-block-editor");
-// the whole body: #editor follows each commit, undo and redo (INV-47); waits for it
+// Spec: INV-47.
+// Why: #editor holds the whole body and follows each commit, undo and redo.
 const expectBody = (page, value) => expect(page.locator("#editor")).toHaveValue(value);
 
 async function openEditMode(page, markdown) {
@@ -23,7 +20,7 @@ async function openEditMode(page, markdown) {
 const DOC = "# Title\n\nFirst para.\n\nSecond para.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n";
 const MORE = DOC.replace("First para.", "First para. More");
 
-test("Esc applies the open block and closes it; Ctrl+Z takes it back; Redo brings it again (D1, D3, D5)", async ({ page }) => {
+test("INV-28, INV-48, INV-59 should apply and close the open block at Esc, take it back at Ctrl+Z, and bring it again at Redo (D1, D3, D5)", async ({ page }) => {
   await openEditMode(page, DOC);
   await page.locator("#preview p", { hasText: "First para." }).click();
   await expect(editor(page)).toBeVisible();
@@ -33,7 +30,7 @@ test("Esc applies the open block and closes it; Ctrl+Z takes it back; Redo bring
   await expect(editor(page)).toHaveCount(0);
   await expect(page.locator("#preview p", { hasText: "First para. More" })).toBeVisible();
   await expectBody(page, MORE);
-  await expect(page.locator("#paletteSave")).toBeVisible(); // the palette stays
+  await expect(page.locator("#paletteSave")).toBeVisible(); // Why: Only the next Esc, with nothing open, hides the palette.
   await page.keyboard.press(`${MOD}+z`);
   await expect(page.locator("#preview p", { hasText: "First para. More" })).toHaveCount(0);
   await expectBody(page, DOC);
@@ -42,16 +39,15 @@ test("Esc applies the open block and closes it; Ctrl+Z takes it back; Redo bring
   await expectBody(page, MORE);
   if (MOD === "Control") {
     await page.keyboard.press("Control+z");
-    await expectBody(page, DOC); // the undo did happen
+    await expectBody(page, DOC); // Why: Without this undo the Redo below would say nothing.
     await page.keyboard.press("Control+y");
     await expectBody(page, MORE);
   }
-  // the next Esc (nothing open) hides the palette
   await page.keyboard.press("Escape");
   await expect(page.locator("#paletteSave")).toBeHidden();
 });
 
-test("Esc with the Format popover open closes the popover first, then applies the block, then hides the palette (D9)", async ({ page }) => {
+test("INV-28 should close the open Format popover first, then apply the block, and then hide the palette at Esc (D9)", async ({ page }) => {
   await openEditMode(page, DOC);
   await page.locator("#preview p", { hasText: "First para." }).click();
   await page.keyboard.press("End");
@@ -71,9 +67,9 @@ test("Esc with the Format popover open closes the popover first, then applies th
   await expect(page.locator("#paletteSave")).toBeHidden();
 });
 
-test("Redo in a block editor is the browser's: typing undone with Ctrl+Z comes back with Ctrl+Y / Ctrl+Shift+Z (ruling M5)", async ({ page }) => {
+test("INV-59 should leave Redo in a block editor to the browser, so that typing undone with Ctrl+Z comes back with Ctrl+Shift+Z (ruling M5)", async ({ page }) => {
   await openEditMode(page, DOC);
-  // a unit to redo is on the record: the app's Redo must not take it
+  // Why: A unit to redo is on the record, and the app's Redo must not take it.
   await page.locator("#preview p", { hasText: "Second para." }).click();
   await page.keyboard.press("End");
   await page.keyboard.type("2");
@@ -88,10 +84,10 @@ test("Redo in a block editor is the browser's: typing undone with Ctrl+Z comes b
   await expect(editor(page)).toHaveValue("First para.");
   await page.keyboard.press(`${MOD}+Shift+z`);
   await expect(editor(page)).toHaveValue("First para.X");
-  await expectBody(page, DOC); // nothing redone in the document
+  await expectBody(page, DOC); // Why: The app's Redo would have changed the document.
 });
 
-test("Esc during IME composition does not close the editor (D2)", async ({ page, browserName }) => {
+test("INV-28 should not close the editor at Esc during IME composition (D2)", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "IME composition is driven through the Chromium DevTools protocol");
   await openEditMode(page, DOC);
   await page.locator("#preview p", { hasText: "First para." }).click();
@@ -101,7 +97,7 @@ test("Esc during IME composition does not close the editor (D2)", async ({ page,
   await expect(editor(page)).toBeVisible();
 });
 
-test("Undo goes back unit by unit, and Redo forward again (D4)", async ({ page }) => {
+test("INV-48, INV-59 should go back unit by unit with Undo, and forward again with Redo (D4)", async ({ page }) => {
   await openEditMode(page, DOC);
   for (const [start, add] of [["First", "1"], ["Second", "2"], ["Title", "3"]]) {
     await page.locator("#preview > .md-block", { hasText: start }).first().click();
@@ -126,7 +122,7 @@ test("Undo goes back unit by unit, and Redo forward again (D4)", async ({ page }
   await expectBody(page, all);
 });
 
-test("Enter in a table's source is a newline; Shift+Enter is <br> (B2)", async ({ page }) => {
+test("INV-27 should write a newline at Enter and a <br> at Shift+Enter in a table's source (B2)", async ({ page }) => {
   await openEditMode(page, "# T\n\n| A | B |\n| --- | --- |\n| x | y |\n");
   await page.locator("#preview .grsmd-table-tab").click();
   const ta = editor(page);
@@ -145,17 +141,17 @@ test("Enter in a table's source is a newline; Shift+Enter is <br> (B2)", async (
   await expect(page.locator("#preview table tr")).toHaveCount(3);
 });
 
-test("the palette's red, blue and green are GitHub's; dark shows their pairs (B3)", async ({ page }) => {
+test("5.14.14 should show GitHub's colors for the palette's red, blue and green, and their pairs in dark (B3)", async ({ page }) => {
   await openEditMode(page, '# T\n\n<span style="color: #CF222E">r</span> <span style="color: #0550AE">b</span> <span style="color: #1A7F37">g</span> <span style="color: #B84F00">old</span>\n');
   const color = (text) => page.locator("#preview span", { hasText: new RegExp(`^${text}$`) }).evaluate((el) => getComputedStyle(el).color);
   expect([await color("r"), await color("b"), await color("g")]).toEqual(["rgb(207, 34, 46)", "rgb(5, 80, 174)", "rgb(26, 127, 55)"]);
   await page.locator("#renderDark").click();
   await settled(page);
   expect([await color("r"), await color("b"), await color("g")]).toEqual(["rgb(248, 81, 73)", "rgb(88, 166, 255)", "rgb(63, 185, 80)"]);
-  expect(await color("old")).toBe("rgb(184, 79, 0)"); // a former color: shown as written, no dark pair
+  await expect.poll(() => color("old")).toBe("rgb(184, 79, 0)"); // Why: A former color is shown as written, with no dark pair.
 });
 
-/** The middle of the gap between the wrappers of two blocks (or just below the last one). */
+/** Summary: The function shall return the middle of the gap between the wrappers of two blocks, or a point just below the last one. */
 async function gapPoint(page, aboveText) {
   return page.evaluate((text) => {
     const blocks = [...document.querySelectorAll("#preview > .md-block")];
@@ -169,13 +165,13 @@ async function gapPoint(page, aboveText) {
 const line = (page) => page.locator(".grsmd-gap-insert");
 
 test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
-  test("mouse: the line shows only in edit mode; a click opens an empty editor below the last diagram; Esc applies; one Undo takes it away", async ({ page }) => {
+  test("INV-73 should show the line to the mouse only in edit mode, open an empty editor below the last diagram at a click, apply it at Esc, and take it away with one Undo", async ({ page }) => {
     await page.goto("/");
     await renderMarkdown(page, DOC);
     await settled(page);
     let p = await gapPoint(page, "First para.");
     await page.mouse.move(p.x, p.y);
-    await expect(line(page)).toHaveCount(0); // not in edit mode
+    await expect(line(page)).toHaveCount(0);
     await page.locator("#editBtn").click();
     await settled(page);
     p = await gapPoint(page, "flowchart");
@@ -188,13 +184,13 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await page.keyboard.type("After the diagram.");
     await page.keyboard.press("Escape");
     await expect(editor(page)).toHaveCount(0);
-    await expectBody(page, `${DOC}\nAfter the diagram.\n`); // the last newline stays (L1)
+    await expectBody(page, `${DOC}\nAfter the diagram.\n`); // Why: The last newline of the document stays (L1).
     await expect(page.locator("#preview > .md-block").last()).toHaveText("After the diagram.");
     await page.keyboard.press(`${MOD}+z`);
     await expectBody(page, DOC);
   });
 
-  test("mouse: between two blocks, while another block is open (it is committed first); empty and Esc changes nothing", async ({ page }) => {
+  test("INV-73 should insert between two blocks with the mouse while another block is open (it is committed first), and change nothing at Esc in an empty editor", async ({ page }) => {
     await openEditMode(page, DOC);
     await page.locator("#preview p", { hasText: "Second para." }).click();
     await page.keyboard.press("End");
@@ -206,7 +202,7 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await line(page).click();
     await expect(editor(page)).toHaveValue("");
     await expectBody(page, DOC.replace("Second para.", "Second para.!"));
-    await page.keyboard.press("Escape"); // empty: nothing
+    await page.keyboard.press("Escape");
     await expect(editor(page)).toHaveCount(0);
     await expectBody(page, DOC.replace("Second para.", "Second para.!"));
     const q = await gapPoint(page, "First para.");
@@ -214,11 +210,11 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await page.mouse.move(q.x, q.y);
     await line(page).click();
     await page.keyboard.type("Between.");
-    await page.locator("#preview h1").click(); // outside: commit, and the title opens
+    await page.locator("#preview h1").click(); // Why: The click outside commits the block, and the title opens.
     await expect(page.locator("#editor")).toHaveValue(/First para\.\n\nBetween\.\n\nSecond para\.!/);
   });
 
-  test("AT-GAP-03 INV-73 (AQ8): the mouse wheel over the shown line scrolls the preview", async ({ page }) => {
+  test("AT-GAP-03 (INV-73) should scroll the preview with the mouse wheel over the shown line (AQ8)", async ({ page }) => {
     const paras = Array.from({ length: 60 }, (_, i) => `Para ${i}.`).join("\n\n");
     await openEditMode(page, `# Long\n\n${paras}\n`);
     const p = await gapPoint(page, "Para 2.");
@@ -226,14 +222,14 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await page.mouse.move(p.x, p.y);
     await expect(line(page)).toBeVisible();
     const top = () => page.locator("#preview").evaluate((el) => el.scrollTop);
-    expect(await top()).toBe(0);
+    await expect.poll(top).toBe(0);
     await page.mouse.wheel(0, 300);
     await expect.poll(top).toBeGreaterThan(100);
     await page.mouse.wheel(0, -300);
     await expect.poll(top).toBeLessThan(100);
   });
 
-  test("AT-GAP-04 INV-73 (AQ8), FS-09: the line leaves Ctrl+wheel to the browser (not taken, the preview does not scroll); over a diagram in edit mode Ctrl+wheel still zooms it", async ({ page }) => {
+  test("AT-GAP-04 (INV-73, FS-09) should leave Ctrl+wheel over the line to the browser (not taken, the preview does not scroll), and still zoom a diagram with Ctrl+wheel in edit mode (AQ8)", async ({ page }) => {
     const paras = Array.from({ length: 40 }, (_, i) => `Para ${i}.`).join("\n\n");
     await openEditMode(page, `${DOC}\n${paras}\n`);
     const svg = page.locator("#preview .mermaid svg");
@@ -244,7 +240,7 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await page.mouse.move(p.x, p.y - 1);
     await page.mouse.move(p.x, p.y);
     await expect(line(page)).toBeVisible();
-    // Ctrl+wheel over the line: its wheel listener does not take the turn (the browser's zoom)
+    // Why: Ctrl+wheel is the browser's zoom, so the wheel listener of the line must not take the turn.
     const overLine = await line(page).evaluate((el) => {
       const preview = document.querySelector("#preview");
       const top = preview.scrollTop;
@@ -265,7 +261,7 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
   test.describe("touch", () => {
     test.use({ hasTouch: true });
 
-    test("tap the gap: the line shows (no block opens); tap the line: the editor opens there", async ({ page }) => {
+    test("INV-73 should show the line and open no block at a tap on the gap, and open the editor there at a tap on the line", async ({ page }) => {
       await openEditMode(page, DOC);
       const p = await gapPoint(page, "First para.");
       await page.touchscreen.tap(p.x, p.y);
@@ -282,15 +278,15 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
 });
 
 test.describe("a phone: the top bar over the preview (review M1)", () => {
-  // Pixel 7 (Chromium): coarse pointer, so the top bar is sticky over the scrolled page
+  // Why: Pixel 7 (Chromium) has a coarse pointer, so the top bar is sticky over the scrolled page.
   const { defaultBrowserType: _ignored, ...pixel7 } = devices["Pixel 7"];
   test.use(pixel7);
   test.skip(({ browserName }) => browserName !== "chromium", "the Pixel 7 profile is a Chromium device");
 
-  test("a tap on the top bar where a gap is under it shows no line; the bar's button still works", async ({ page }) => {
+  test("INV-73 should show no line at a tap on the top bar where a gap is under it, and leave the bar's button working", async ({ page }) => {
     const paras = Array.from({ length: 200 },(_, i) => `Paragraph ${i} of a long page.`).join("\n\n");
     await openEditMode(page, `# Long\n\n${paras}\n`);
-    // scroll so that the middle of a gap lies under the middle of a button of the (sticky) top bar
+    // Why: The middle of a gap has to lie under the middle of a button of the sticky top bar.
     const at = await page.evaluate(() => {
       const button = document.querySelector("#renderDark").getBoundingClientRect();
       const y = button.top + button.height / 2;
@@ -302,28 +298,26 @@ test.describe("a phone: the top bar over the preview (review M1)", () => {
       const b2 = blocks[101].getBoundingClientRect();
       return { x: button.left + button.width / 2, y, gap: (a2.bottom + b2.top) / 2 };
     });
-    expect(Math.abs(at.gap - at.y)).toBeLessThan(2); // the gap is right under the button
+    expect(Math.abs(at.gap - at.y)).toBeLessThan(2);
     const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("#topbar") !== null, at);
     expect(under).toBe(true);
     await page.touchscreen.tap(at.x, at.y);
     await expect(line(page)).toHaveCount(0);
     await expect(editor(page)).toHaveCount(0);
-    await expect(page.locator("body")).toHaveClass(/\bdark\b/); // the button's own tap did act
+    await expect(page.locator("body")).toHaveClass(/\bdark\b/); // Why: The dark theme tells that the tap did press the button.
   });
 });
 
-// Timing depends on the machine: only with GRSMD_PERF=1, as the other timing
-// checks (R6 Independence, Q8). Review M3: following the mouse in edit mode
-// on 1 MB.
-const MOVE_FRAME_BUDGET_MS = 4; // a quarter of a 60 Hz frame
-test("INV-51 / INV-73 (review M3): 1 MB in edit mode, the frame that follows a mouse move takes at most 4 ms in Chromium", async ({ page, browserName }) => {
+// Why: Timing depends on the machine, so this test runs only with GRSMD_PERF=1.
+const MOVE_FRAME_BUDGET_MS = 4; // Why: This is a quarter of a 60 Hz frame.
+test("INV-51 (performance), INV-73 should keep the frame that follows a mouse move at 4 ms at most (median) for 1 MB in edit mode in Chromium (review M3)", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "INV-51 is measured in Chrome");
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
   test.setTimeout(180000);
   let doc = "";
   for (let i = 0; doc.length < 1024 * 1024; i++) doc += `\n## Section ${i}\n\nParagraph ${i} with some words to make it longer, and **bold** text.\n`;
   await openEditMode(page, doc);
-  // time every animation frame callback from now on (the gaps follow the mouse in one)
+  // Why: The gaps follow the mouse in an animation frame, so each frame callback is timed from now on.
   await page.evaluate(() => {
     const raf = window.requestAnimationFrame.bind(window);
     window.__frameTimes = [];
@@ -334,7 +328,7 @@ test("INV-51 / INV-73 (review M3): 1 MB in edit mode, the frame that follows a m
         window.__frameTimes.push(performance.now() - t0);
       });
   });
-  // one move: its pointermove handlers, then the longest frame callback after it
+  // Why: The time of one move is that of its pointermove handlers and of the longest frame callback after it.
   const times = await page.evaluate(async () => {
     const box = document.querySelector("#preview").getBoundingClientRect();
     const out = [];

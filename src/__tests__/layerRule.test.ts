@@ -83,14 +83,13 @@ function outwardImports(file: string, source: string): string[] {
   return read(source).imports.filter(isOutward).map((specifier) => `${file} -> ${importedPath(file, specifier) ?? specifier}`);
 }
 
-/** Summary: The function shall return the packages that a file imports. */
 const packagesOf = (file: string, source: string) =>
   [...new Set(read(source).imports)].filter((specifier) => specifier !== COMPUTED && importedPath(file, specifier) === null).map((specifier) => `${file} -> ${specifier}`);
 
 const pageNamesOf = (source: string) => [...read(source).names].filter((name) => PAGE_NAMES.test(name));
 
 describe("AT-LAY the dependency rule (5.16.7)", () => {
-  it("AT-LAY-01 the reader finds imports of values, of types and at run time, and tells a name from a part of another", () => {
+  it("AT-LAY-01 should find imports of values, of types and at run time in the reader, and tell a name from a part of another", () => {
     const { imports, names } = read(`
       import a, { type B } from "./a.ts";
       import type C from "c";
@@ -103,21 +102,21 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect([...names].filter((name) => PAGE_NAMES.test(name)).sort()).toEqual(["HTMLElement", "document"]);
   });
 
-  it("AT-LAY-02 the spec gives each file of src/js one layer, and no other file", () => {
+  it("AT-LAY-02 should give each file of src/js one layer in the spec, and no other file", () => {
     expect(FILES.filter((path) => layerOf(path) === undefined)).toEqual([]);
     expect([...layers.keys()].filter((name) => !FILES.some((path) => path === name || (name.endsWith("/") && path.startsWith(name))))).toEqual([]);
   });
 
-  it("AT-LAY-03 no file imports a file of a layer further out or of none, types included", () => {
+  it("AT-LAY-03 should import no file of a layer further out or of none from any file, types included", () => {
     expect(FILES.flatMap((file) => outwardImports(file, sourceOf(file)))).toEqual([]);
   });
 
-  it("AT-LAY-04 the inner layers import no package, types included", () => {
+  it("AT-LAY-04 should import no package from the inner layers, types included", () => {
     expect(FILES.filter(isInner).flatMap((file) => packagesOf(file, sourceOf(file)))).toEqual([]);
     expect(packagesOf("textSearch.ts", 'import type { Token } from "marked";')).toEqual(["textSearch.ts -> marked"]);
   });
 
-  it("AT-LAY-05 the inner layers name no page, element, node, range or event", () => {
+  it("AT-LAY-05 should name no page, element, node, range or event in the inner layers", () => {
     expect(FILES.filter(isInner).flatMap((file) => pageNamesOf(sourceOf(file)).map((name) => `${file}: ${name}`))).toEqual([]);
   });
 
@@ -128,7 +127,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     ["the text of a file", 'import a from "../textSearch.ts?raw";', "textSearch.ts?raw"],
     ["a computed name", "const load = (name: string) => import(name);", COMPUTED],
     ["a template", "const load = () => import(`../utils.ts`);", COMPUTED],
-  ])("AT-LAY-06 a planted import of %s is found", (_name, source, to) => {
+  ])("AT-LAY-06 should find a planted import of %s", (_name, source, to) => {
     expect(outwardImports("classes/SaveDocument.ts", source)).toEqual([`classes/SaveDocument.ts -> ${to}`]);
   });
 
@@ -139,7 +138,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     ["alert(a)", "alert"],
     ["document.body", "document"],
     ["(a as HTMLElement)", "HTMLElement"],
-  ])("AT-LAY-07 a planted %s is found", (source, name) => {
+  ])("AT-LAY-07 should find a planted %s", (source, name) => {
     expect(pageNamesOf(`${source};`)).toEqual([name]);
   });
 });

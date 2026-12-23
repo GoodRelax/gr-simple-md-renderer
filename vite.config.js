@@ -516,6 +516,10 @@ export const contentSecurityPolicy = {
           // Data blocks such as application/ld+json never execute.
           continue;
         }
+        // Why: The HTML parser puts U+FFFD in place of a NUL character, so the browser would hash another text and not run the script.
+        if (body.includes("\0")) this.error(`${file.fileName}: a script holds a NUL character (tools/fastStartup.mjs, escapeScriptData)`);
+        // Why: A lone surrogate has no UTF-8 form, so the file would hold U+FFFD in its place without a word.
+        if (/[\ud800-\udfff]/u.test(body)) this.error(`${file.fileName}: a script holds half of a surrogate pair, which the file cannot hold`);
         // The HTML parser turns CR LF / CR into LF before the browser hashes.
         const source = body.replace(/\r\n?/g, "\n");
         hashes.push(createHash("sha256").update(source, "utf8").digest("base64"));
@@ -578,6 +582,21 @@ const devSpellDictionary = { ...spellDictionary(import.meta.dirname).plugin, app
 
 const onDemand = fastStartup();
 
+/**
+ * Spec: INV-20, INV-81.
+ * Summary: The function shall make a plugin read the page after its scripts and styles are in it.
+ * Why: vite-plugin-singlefile (from 2.3.4 on) puts them into the page in the last round of generateBundle, so a plugin that reads the finished page has to run in that round too, in the order of the list.
+ * @template {Plugin} P
+ * @param {P} plugin
+ * @returns {P}
+ * @purity pure
+ */
+function afterInlining(plugin) {
+  const { generateBundle } = plugin;
+  if (typeof generateBundle !== "function") throw new Error(`${plugin.name}: no generateBundle function`);
+  return { ...plugin, generateBundle: { order: "post", handler: generateBundle } };
+}
+
 export default defineConfig({
   root: "src",
   build: {
@@ -600,11 +619,11 @@ export default defineConfig({
     workerSources(import.meta.dirname),
     katexStandIn,
     viteSingleFile(),
-    onDemand,
-    noExternalImports,
-    thirdPartyNotices({ moreModules: onDemand.lazyModules }),
-    launchSlot,
-    contentSecurityPolicy,
+    afterInlining(onDemand),
+    afterInlining(noExternalImports),
+    afterInlining(thirdPartyNotices({ moreModules: onDemand.lazyModules })),
+    afterInlining(launchSlot),
+    afterInlining(contentSecurityPolicy),
   ],
   test: {
     environment: "jsdom",

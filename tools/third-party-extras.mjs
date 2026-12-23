@@ -47,12 +47,13 @@ export const PACKAGE_OVERRIDES = {
   },
   rolldown: {
     published: "MIT",
-    // Why: THIRD-PARTY-LICENSE holds rollup's and esbuild's MIT texts, in two
-    // parts so that the esbuild helper entry shares the second.
+    // Why: THIRD-PARTY-LICENSE starts with rollup's and esbuild's MIT texts, taken
+    // in two parts so that the esbuild helper entry shares the second; what follows
+    // them is for the WebAssembly build of rolldown, none of which is in the page.
     texts: [
       { file: "LICENSE" },
       { file: "THIRD-PARTY-LICENSE", until: "---" },
-      { file: "THIRD-PARTY-LICENSE", from: "Copyright (c) 2020 Evan Wallace" },
+      { file: "THIRD-PARTY-LICENSE", from: "Copyright (c) 2020 Evan Wallace", until: "---" },
     ],
   },
   "wordlist-english": {
@@ -250,7 +251,7 @@ export const EMBEDDED = [
     name: "esbuild runtime helpers",
     license: "MIT",
     in: [PARSER, "mermaid"].map((host) => ({ host, contains: ["var __defProp = Object.defineProperty"] })),
-    texts: [{ file: "rolldown/THIRD-PARTY-LICENSE", from: "Copyright (c) 2020 Evan Wallace" }],
+    texts: [{ file: "rolldown/THIRD-PARTY-LICENSE", from: "Copyright (c) 2020 Evan Wallace", until: "---" }],
   },
   {
     name: "@rollup/plugin-commonjs helpers",
@@ -360,9 +361,9 @@ export const DIST_RECORDS = {
   "cytoscape-fcose@2.2.0": ["Babel helpers", "webpack runtime"],
   "dayjs@1.11.21": [],
   "dompurify@3.5.1": ["Babel helpers"],
-  "es-toolkit@1.49.0": [],
+  "es-toolkit@1.54.0": [],
   "fastdom@1.0.12": [],
-  "highlight.js@11.12.0": [],
+  "highlight.js@11.13.0": [],
   "katex@0.16.47": [],
   "katex@0.18.11": [],
   "khroma@2.1.0": [],

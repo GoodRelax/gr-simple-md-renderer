@@ -6,8 +6,8 @@ import { test, expect, dropFile, renderMarkdown, settled } from "./fixtures.js";
 // Spec: INV-20, INV-127, INV-128, FS-35, FS-36.
 // Why: The fixtures fail a test on a CSP violation, a console error or a request, so each of these also shows that the worker runs within the page's policy and writes nothing.
 
-// Why: Prose without a line feed is what the C# patterns of highlight.js take time growing with its square for (5.5); Firefox colored 200,000 characters of it in 5 s (measured 2026-12-20), so this is twice as long to pass 10 s there too.
-const SLOW_CS = "the quick brown fox jumps over the lazy dog and ".repeat(8400).slice(0, 400000);
+// Why: One very long word is what the TypeScript patterns of highlight.js take time growing with its square for (5.5); 100,000 letters took 25 s in Node with highlight.js 11.13.0 (measured 2026-12-23), so this passes 10 s in every browser.
+const SLOW_TS = `the quick brown fox ${"a".repeat(400000)}`;
 const ORDINARY_JS = "export function add(a, b) {\n  return a + b; // the sum\n}\n".repeat(3600);
 const SLOW_REGEX = "(a+)+$";
 const SLOW_LINE = `${"a".repeat(34)}!`;
@@ -80,34 +80,36 @@ test.beforeEach(async ({ page }) => {
   await libraryRan(page);
 });
 
-test("INV-127 (1)(2), FS-35: a .cs of 400,000 characters of prose shows its text soon, the buttons work, and after 10 s at most a toast says it stays without colors", async ({ page }) => {
+test("INV-127 (1)(2), FS-35 should show the text of a .ts of one word of 400,000 characters soon, keep the buttons working, and say in a toast after 10 s at most that it stays without colors", async ({ page }) => {
   const workers = watchWorkers(page);
-  await dropFile(page, { name: "prose.cs", text: SLOW_CS });
+  await dropFile(page, { name: "word.ts", text: SLOW_TS });
   await viewHasText(page, "the quick brown fox");
   expect(workers.running.size).toBe(1);
   await page.locator("#renderLight").click();
   await pageHas(page, () => !document.body.classList.contains("dark"), null, 2000);
   await toastsAre(page, ["Colors are off: coloring this file takes too long."], 20000);
+  // Why: The toast tells that the coloring has ended, so colors that stand now have come in spite of it.
   expect(await countOf(page, "#codeViewBody [class^='hljs-'], body.dark")).toBe(0);
   await expect.poll(() => workers.running.size).toBe(0);
 });
 
-test("INV-127 (1), FS-35: ordinary code of 200,000 characters gets its colors, the same as highlight.js gives in the page", async ({ page }) => {
+test("INV-127 (1), FS-35 should give ordinary code of 200,000 characters its colors, the same as highlight.js gives in the page", async ({ page }) => {
   await dropFile(page, { name: "sum.js", text: ORDINARY_JS });
   await hasColors(page);
-  expect(await countOf(page, "#codeViewBody .code-line")).toBe(ORDINARY_JS.split("\n").length);
+  await expect.poll(() => countOf(page, "#codeViewBody .code-line")).toBe(ORDINARY_JS.split("\n").length);
   const [shown, direct] = await page.evaluate((line) => {
     const row = document.querySelectorAll("#codeViewBody .code-line")[1];
     return [row.innerHTML, window.__grsmdBoot.provided.get("hljs").highlight(line, { language: "javascript" }).value];
   }, "  return a + b; // the sum");
   expect(shown).toBe(direct);
+  // Why: A toast goes away by itself, so a later read would hide it.
   expect(await countOf(page, ".toast")).toBe(0);
 });
 
-test("INV-127 (3): another file, Clear, a Markdown file and [Edit] each end the worker, and no late color or toast comes", async ({ page }) => {
+test("INV-127 (3) should end the worker at another file, Clear, a Markdown file and [Edit] each, and show no late color or toast", async ({ page }) => {
   const workers = watchWorkers(page);
   const open = async () => {
-    await dropFile(page, { name: "prose.cs", text: SLOW_CS });
+    await dropFile(page, { name: "word.ts", text: SLOW_TS });
     await viewHasText(page, "the quick brown fox");
     await expect.poll(() => workers.running.size).toBe(1);
   };
@@ -130,7 +132,7 @@ test("INV-127 (3): another file, Clear, a Markdown file and [Edit] each end the 
   expect((await page.evaluate(() => document.querySelector("#toastContainer").textContent)).includes("takes too long")).toBe(false);
 });
 
-test("INV-127 (4): the editor of a code file of 30,000 characters starts with its colors and keeps them after a key", async ({ page }) => {
+test("INV-127 (4) should start the editor of a code file of 30,000 characters with its colors and keep them after a key", async ({ page }) => {
   await dropFile(page, { name: "sum.js", text: ORDINARY_JS.slice(0, 30000) });
   await hasColors(page);
   await page.locator("#editBtn").click();
@@ -138,10 +140,11 @@ test("INV-127 (4): the editor of a code file of 30,000 characters starts with it
   await page.keyboard.type("let x;");
   await page.waitForTimeout(600); // Why: The pause writes the whole layer again 200 ms after the last key, and nothing tells that it did.
   await hasColors(page, "#codeEditBody .code-edit-layer", "let");
+  // Why: A toast goes away by itself, so a later read would hide it.
   expect(await countOf(page, ".toast")).toBe(0);
 });
 
-test("INV-128 (1)(2), FS-36: a regular expression without an end stops after 2 s at most and says so (WebKit gives up by itself and drops the matches after that place), the page stays alive meanwhile, and the document is kept", async ({ page }) => {
+test("INV-128 (1)(2), FS-36 should stop a regular expression without an end after 2 s at most and say so (WebKit gives up by itself and drops the matches after that place), keep the page alive meanwhile, and keep the document", async ({ page }) => {
   await renderMarkdown(page, `# Doc\n\n${SLOW_LINE}\n\nA real match: xa\n\nThe cat sat.\n`);
   await settled(page);
   const workers = watchWorkers(page);
@@ -153,13 +156,14 @@ test("INV-128 (1)(2), FS-36: a regular expression without an end stops after 2 s
   await expect(page.locator("#findCount")).toHaveText("");
   await expect(page.locator("#findCount")).toHaveText("Stopped: too slow", { timeout: 10000 });
   await expect.poll(() => workers.running.size).toBe(0);
+  // Why: The longest frame only grows, so one read after the stop holds the whole search.
   expect(await page.evaluate(() => window.__longestFrameMs)).toBeLessThan(1000);
   await page.locator("#findInput").fill("c.t");
   await expect(page.locator("#findCount")).toHaveText("1 / 1");
   await expect(page.locator("#preview")).toContainText("The cat sat.");
 });
 
-test("INV-128 (3), FS-36: replace all by a regular expression: the toast's count, the text and one Undo", async ({ page }) => {
+test("INV-128 (3), FS-36 should replace all by a regular expression, tell the count in a toast, and take the text back with one Undo", async ({ page }) => {
   await renderMarkdown(page, "# Doc\n\nThe cat sat.\n\nA cot and a cut.\n");
   await settled(page);
   await page.locator("#editBtn").click();
@@ -176,7 +180,7 @@ test("INV-128 (3), FS-36: replace all by a regular expression: the toast's count
   await expect(page.locator("#preview")).toContainText("A cot and a cut.");
 });
 
-test("INV-128 (3) (review H1): every search that ends in time can also replace, up to the slowest one that does", async ({ page }) => {
+test("INV-128 (3) should also replace for every search that ends in time, up to the slowest one that does (review H1)", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: "cat\n" });
   await expect(view(page)).toContainText("cat");
   await page.locator("#editBtn").click();
@@ -205,7 +209,7 @@ test("INV-128 (3) (review H1): every search that ends in time can also replace, 
 });
 
 // Why: The page's own worker script runs here without the page around it, so each length costs one run of the engine and not a file, a search and a replace.
-test("INV-128 (2)(3) (review 3): a replace with no places ends as a whole or not at all, at whatever length of a slow line the browser's engine gives up", async ({ page, browserName }) => {
+test("INV-128 (2)(3) should end a replace with no places as a whole or not at all, at whatever length of a slow line the browser's engine gives up (review 3)", async ({ page, browserName }) => {
   await page.addInitScript(() => {
     const make = URL.createObjectURL.bind(URL);
     URL.createObjectURL = (blob) => {
@@ -303,7 +307,7 @@ test.describe("an answer that comes while the user types", () => {
     return input;
   }
 
-  test("INV-128 (4) (review C1): typed in the code editor while a regular expression searches: the answer selects nothing and no typed or old character is lost", async ({ page }) => {
+  test("INV-128 (4) should select nothing and lose no typed or old character when the answer of a regular expression comes while the user types in the code editor (review C1)", async ({ page }) => {
     const input = await searchInEditor(page);
     await page.keyboard.type("typed");
     await release(page);
@@ -311,7 +315,7 @@ test.describe("an answer that comes while the user types", () => {
     await expect(input).toHaveValue(`${CODE}typed on`);
   });
 
-  test("INV-80 (4), INV-128 (4) (review C1): gone to the code editor before the answer, the first key comes after it: the match is not selected under the key", async ({ page }) => {
+  test("INV-80 (4), INV-128 (4) should not select the match under the first key when the user went to the code editor before the answer and types after it (review C1)", async ({ page }) => {
     const input = await searchInEditor(page);
     await release(page);
     await expect(page.locator("#findCount")).toHaveText("1");
@@ -319,7 +323,7 @@ test.describe("an answer that comes while the user types", () => {
     await expect(input).toHaveValue(`${CODE}typed`);
   });
 
-  test("INV-128 (3)(4) (review C1): typed in a Markdown block while a search and a replace all work: the block stays open, every key goes into it, nothing is replaced", async ({ page }) => {
+  test("INV-128 (3)(4) should keep the Markdown block open, take every key into it, and replace nothing when the user types there while a search and a replace all work (review C1)", async ({ page }) => {
     await renderMarkdown(page, "# KEEPME\n\nFirst text.\n\nKEEPME too.\n");
     await settled(page);
     await page.locator("#editBtn").click();
@@ -355,22 +359,24 @@ test.describe("an answer that comes while the user types", () => {
     await expect(page.locator("#preview h1")).toHaveText("KEEPME");
   });
 
-  test("INV-80 (4), INV-127 (1) (review H2): colors that come after a search keep the mark of the current match", async ({ page }) => {
+  test("INV-80 (4), INV-127 (1) should keep the mark of the current match when the colors come after a search (review H2)", async ({ page }) => {
     await hold(page);
     await dropFile(page, { name: "sum.js", text: ORDINARY_JS.slice(0, 30000) });
     await viewHasText(page, "the sum");
     await page.locator("#findBtn").click();
     await page.locator("#findInput").fill("the sum");
     await pageHas(page, () => document.querySelectorAll(".find-hit").length === 1);
+    // Why: The answer is held back here, so this is the moment before the colors come.
     expect(await countOf(page, "#codeViewBody .hljs-keyword")).toBe(0);
     await release(page);
     await hasColors(page);
+    // Why: The colors replace the text under the mark, and a mark that only comes back later would hide that they took it away.
     expect(await countOf(page, ".find-hit")).toBe(1);
     expect(await markedText(page)).toBe("the sum");
   });
 });
 
-test("INV-80 (4), INV-130 (6) (review H3): a long line whose colors went away with a zoom and came back has the mark of the current match again", async ({ page }) => {
+test("INV-80 (4), INV-130 (6) should mark the current match again in a long line whose colors went away with a zoom and came back (review H3)", async ({ page }) => {
   const text = `${JSON.stringify(Array.from({ length: 900 }, (_, i) => ({ id: i, name: `item ${i}`, on: true })))}\n`;
   await dropFile(page, { name: "one.json", text });
   await expect(view(page)).toContainText("item 5");
@@ -408,7 +414,7 @@ test.describe("a match far along a very long line", () => {
 
   for (const [name, text] of [["long.json", json], ["long.txt", `${words}\n`]]) {
     for (const isEditing of [false, true]) {
-      test(`INV-80 (4): ${name}, ${isEditing ? "in the code editor" : "in the code view"}: the match comes into the window`, async ({ page }) => {
+      test(`INV-80 (4) should bring the match into the window for ${name} ${isEditing ? "in the code editor" : "in the code view"}`, async ({ page }) => {
         await dropFile(page, { name, text });
         await expect(view(page)).toContainText("needle");
         if (isEditing) {
@@ -423,7 +429,7 @@ test.describe("a match far along a very long line", () => {
     }
   }
 
-  test("INV-80 (4): a Markdown code block that scrolls sideways: the match comes into the block's box", async ({ page }) => {
+  test("INV-80 (4) should bring the match into the box of a Markdown code block that scrolls sideways", async ({ page }) => {
     await renderMarkdown(page, `# Doc\n\n\`\`\`text\n${words}\n\`\`\`\n`);
     await settled(page);
     await page.locator("#findBtn").click();
@@ -446,8 +452,8 @@ test.describe("the browser refuses a worker", () => {
     await libraryRan(page);
   });
 
-  test("INV-127 (2), INV-128 (2): long code is plain and says so at once, short code has its colors, a regular expression says that it cannot run, a plain search works", async ({ page }) => {
-    await dropFile(page, { name: "prose.cs", text: SLOW_CS });
+  test("INV-127 (2), INV-128 (2) should show long code plain and say so at once, color short code, say that a regular expression cannot run, and find a plain word", async ({ page }) => {
+    await dropFile(page, { name: "word.ts", text: SLOW_TS });
     await toastsAre(page, ["Colors are off: this browser can't color large files."]);
     await viewHasText(page, "the quick brown fox");
     await dropFile(page, { name: "a.js", text: "const cat = 1;\n" });
@@ -459,7 +465,7 @@ test.describe("the browser refuses a worker", () => {
     await expect(page.locator("#findCount")).toHaveText("Regex not available");
   });
 
-  test("INV-130 (5): code over 48 KB whose coloring the view gave up with a toast: [Edit] shows no second toast that colors are off", async ({ page }) => {
+  test("INV-130 (5) should show no second toast that colors are off at [Edit] for code over 48 KB whose coloring the view gave up with a toast", async ({ page }) => {
     await page.addInitScript(() => {
       if (window !== top) return; // Why: The hidden frame of the diagrams runs this script too and has no toasts.
       window.__toasts = [];
@@ -483,7 +489,7 @@ test.describe("the browser refuses a worker", () => {
 
 test.describe("a page opened from disk", () => {
   // Why: The launcher opens its temporary copy the same way (INV-104), so this covers both.
-  test("INV-129, INV-128: the worker runs from a file: page too", async ({ page }) => {
+  test("INV-129, INV-128 should run the worker from a file: page too", async ({ page }) => {
     const file = pathToFileURL(join(process.cwd(), "output", "e2e", "index.html")).href;
     const html = readFileSync(join(process.cwd(), "output", "e2e", "index.html"), "utf8");
     expect(html).toContain("worker-src blob:");

@@ -1,17 +1,10 @@
 import { test, expect, renderMarkdown, settled, touchDevice, pressOnTouchDevice } from "./fixtures.js";
 
-// Edit mode shows the hidden bands, the empty block and, above each table,
-// the strip for its "Markdown" tab (5.1). Entering or leaving it must not
-// move what the reader is looking at (PRT-X08): the element at the top of the
-// preview stays where it was, within 1 px, in Chromium and WebKit. WebKit has
-// no scroll anchoring: without RendererOrchestrator.keepReadingPosition the
-// text moved by 329 px here when edit mode was left (2026-10-22). Blocks with
-// no box while browsing (comments, reference definitions) once made the
-// search pick a block far below the top (-1074 px in both browsers).
+// Spec: PRT-X08, INV-46, INV-49, 5.1.
+// Why: WebKit has no scroll anchoring, so without RendererOrchestrator.keepReadingPosition the text moved by 329 px here when edit mode was left (2026-10-22).
+// Why: Blocks with no box while browsing (comments, reference definitions) once made the search pick a block far below the top (-1074 px in both browsers).
 
-// Long documents toggled again and again: 12 to 18 s each without load. The
-// tests in this file get three times the default time (test.slow), so that a
-// loaded machine (another worktree's e2e, GRSMD_E2E_PORT) does not fail them.
+// Why: The long documents are toggled again and again, which takes 12 to 18 s each without load, so each test gets three times the default time and a loaded machine does not fail it.
 test.beforeEach(() => test.slow());
 
 function sections(count, body) {
@@ -48,35 +41,33 @@ const CASES = [
   },
   {
     name: "the top in the middle of a long code block",
-    // 80 lines put the top more than 500 px inside the block; more only made
-    // the full render (highlight.js) slow under load (review T-1)
+    // Why: With 80 lines the top is more than 500 px inside the block; more lines only made the full render (highlight.js) slow under load (review T-1).
     markdown: sections(10, (i) => [`Paragraph ${i}.`, "", "<!-- note -->", "", "```", ...Array.from({ length: 80 }, (_, n) => `code ${i}.${n}`), "```", "", "| A | B |", "| --- | --- |", "| a | b |"]),
     target: "code 6.60",
     code: true,
   },
 ];
 
-// long enough to scroll on a phone, where the zoomed-out page shows about 2,100 px
+// Why: The document is long enough to scroll on a phone, where the zoomed-out page shows about 2,100 px.
 const TABLES_LONG = {
   name: "tables (60)",
   markdown: sections(60, (i) => [`Paragraph ${i} before the table.`, "", "| A | B |", "| --- | --- |", `| a${i} | b${i} |`]),
   target: "Paragraph 30 before the table.",
 };
 
-// comments, tables, reference definitions and code blocks, one after another
 const MIXED = {
   name: "mixed",
   markdown: sections(60, (i) => [`Paragraph ${i} with a note.`, "", `<!-- note ${i} -->`, "", "| A | B |", "| --- | --- |", `| a${i} | b${i} |`, "", `[r${i}]: https://example.com/${i}`, "", "```", `code ${i}`, "```"]),
   target: "Paragraph 30 with a note.",
 };
 
-/** The top on screen of the paragraph with the text, or of the code block's line. */
+/** Summary: The function shall return the top on screen of the paragraph with the text, or of the code block that holds the line. */
 async function topOf(page, item) {
   return page.evaluate(({ target, code }) => {
     const preview = document.querySelector("#preview");
     if (!code) return [...preview.querySelectorAll("p")].find((p) => p.textContent === target).getBoundingClientRect().top;
     const pre = [...preview.querySelectorAll("pre")].find((el) => el.textContent.includes(target + "\n"));
-    // the line's place: the pre's top plus the line's offset in it, which edit mode does not change
+    // Why: Edit mode does not change the line's offset in its block, so the top of the block stands for the line.
     return pre.getBoundingClientRect().top;
   }, item);
 }
@@ -113,22 +104,17 @@ async function viewSteady(page) {
 const ROUND_TRIPS = 5;
 
 /**
- * Go in and out of edit mode ROUND_TRIPS times; the item's top after each
- * toggle, to be compared with where it was before the first (the reading
- * position must not move, nor add up, however often edit mode is toggled).
+ * Summary: The function shall go in and out of edit mode ROUND_TRIPS times and return the item's top after each toggle.
+ * Why: The reading position must neither move nor add up, however often edit mode is toggled.
  */
 async function toggleEditMode(page, item) {
   const tops = [];
-  // The button's own click event, without Playwright's actionability wait:
-  // under heavy load WebKit's "stable" check (two equal frames) stalled for
-  // the whole test time while the page went on answering (the frame waits
-  // right before it had returned). No editor is open here, so no press
-  // outside has anything to commit. A page that hangs still fails at the
-  // next frame wait.
+  // Why: The button gets its own click event without Playwright's actionability wait, because under heavy load WebKit's "stable" check (two equal frames) stalled for the whole test time while the page went on answering.
+  // Why: No editor is open here, so no press outside has anything to commit, and a page that hangs still fails at the next frame wait.
   const toggle = async () => {
-    // the button is still there to be hit: shown, and on top at its centre
     const button = page.locator("#editBtn");
     await expect(button).toBeVisible();
+    // Why: The event below reaches the button whatever covers it, so the button must be on top at its centre right now.
     expect(
       await button.evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -151,14 +137,9 @@ async function toggleEditMode(page, item) {
 }
 
 /**
- * Half the step the document scrolls by, in CSS px: the nearest any scroll
- * can put the reading position. Without a viewport meta (spec: none is
- * added) a phone lays the page out wide and shows it zoomed out; WebKit then
- * scrolls by steps of one screen pixel (1 / the zoom: about 2.5 px here,
- * zoom 0.398, whatever the device pixel ratio; devicePixelRatio reads 0.796
- * with two device pixels and 1.194 with three, the zoom held).
- * Chromium scrolls by 1 px. Measured by scrolling to whole-number requests
- * and reading where the page lands; the page is left where it was.
+ * Summary: The function shall return half the step by which the document scrolls, in CSS px, and leave the page where it was.
+ * Why: No scroll can put the reading position nearer than that: without a viewport meta a phone lays the page out wide and shows it zoomed out, and WebKit then scrolls by steps of one screen pixel (1 / the zoom: about 2.5 px here, zoom 0.398, whatever the device pixel ratio; devicePixelRatio reads 0.796 with two device pixels and 1.194 with three, the zoom held), while Chromium scrolls by 1 px.
+ * Why: The step is measured by scrolls to whole-number requests and by where the page lands.
  */
 async function halfScrollStep(page) {
   return page.evaluate(() => {
@@ -177,7 +158,7 @@ async function halfScrollStep(page) {
   });
 }
 
-/** halfScrollStep, which must have measured a step (not Infinity) of at most 4 px. */
+/** Summary: The function shall return halfScrollStep, and check that it has measured a step (not Infinity) of at most 4 px. */
 async function measuredTolerance(page) {
   const tolerance = await halfScrollStep(page);
   expect(tolerance).toBeGreaterThan(0);
@@ -186,17 +167,17 @@ async function measuredTolerance(page) {
 }
 
 for (const item of CASES) {
-  test(`entering and leaving edit mode keeps the reading position: ${item.name}`, async ({ page, browserName }) => {
+  test(`PRT-X08 should keep the reading position when edit mode is entered and left, for ${item.name}`, async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, item.markdown);
-    // the full render restores its scroll position when the DOM is stable: wait for it
+    // Why: The full render restores its scroll position when the DOM is stable.
     await settled(page);
     await viewSteady(page);
     await page.evaluate(({ target, code }) => {
       const preview = document.querySelector("#preview");
       const top = preview.getBoundingClientRect().top;
       if (code) {
-        // the top of what is shown falls on the line, deep inside the block
+        // Why: The top of what is shown falls on the line, deep inside the block.
         const pre = [...preview.querySelectorAll("pre")].find((el) => el.textContent.includes(target + "\n"));
         const lines = pre.textContent.split("\n");
         const offset = (lines.indexOf(target) / lines.length) * pre.getBoundingClientRect().height;
@@ -219,7 +200,7 @@ for (const item of CASES) {
   });
 }
 
-/** The top on screen of the table whose text has the word, and of the heading. */
+/** Summary: The function shall return the top on screen of the table that holds the word, and of the heading. */
 async function tableAndHeading(page, word, heading) {
   return page.evaluate(({ word, heading }) => {
     const preview = document.querySelector("#preview");
@@ -229,14 +210,12 @@ async function tableAndHeading(page, word, heading) {
   }, { word, heading });
 }
 
-// The commit made while leaving edit mode is rendered later and restores its
-// block to where it was measured, in edit mode. A commit that only changes the
-// block keeps its DOM in place; one that adds a block restores the anchor.
+// Why: The commit made while edit mode is left is rendered later, and restores its block to where it was measured in edit mode: one that only changes the block keeps its DOM in place, and one that adds a block restores the anchor.
 for (const variant of [
   { name: "a cell's text", edit: (raw) => raw.replace("a20", "x20"), headingStays: true },
   { name: "a paragraph added after the table", edit: (raw) => raw.replace("a20", "x20") + "\n\nAdded paragraph.", headingStays: false },
 ]) {
-  test(`leaving edit mode with a table's source changed (${variant.name}): the text stays after the render too (INV-46)`, async ({ page, browserName }) => {
+  test(`INV-46 should keep the text in place, after the render too, when edit mode is left with a table's source changed (${variant.name})`, async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, CASES[0].markdown);
     await settled(page);
@@ -256,7 +235,7 @@ for (const variant of [
     await page.locator("#editBtn").click();
     await expect(page.locator("body")).not.toHaveClass(/\bedit-mode\b/);
     await expect(page.locator("#preview table", { hasText: "x20" })).toHaveCount(1);
-    // the partial render restores its anchor when the DOM is stable: wait for it
+    // Why: The partial render restores its anchor when the DOM is stable.
     await settled(page);
     const after = await tableAndHeading(page, "x20", "Section 21");
 
@@ -266,7 +245,7 @@ for (const variant of [
   });
 }
 
-test("leaving edit mode with a block lower down changed: the bands between go, and the render does not move the text back (INV-46)", async ({ page, browserName }) => {
+test("INV-46 should not move the text back at the render when edit mode is left with a block lower down changed and the bands between go", async ({ page, browserName }) => {
   await page.goto("/");
   await renderMarkdown(page, CASES[1].markdown);
   await settled(page);
@@ -280,7 +259,7 @@ test("leaving edit mode with a block lower down changed: the bands between go, a
 
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
-  // two comment bands lie between paragraph 7 and paragraph 9
+  // Why: Two comment bands lie between paragraph 7 and paragraph 9.
   await page.locator("#preview p", { hasText: "Paragraph 9 with a note." }).click();
   const editor = page.locator("#preview textarea.md-block-editor");
   await expect(editor).toHaveValue(/Paragraph 9/);
@@ -295,13 +274,12 @@ test("leaving edit mode with a block lower down changed: the bands between go, a
   expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
 });
 
-// A comment's band shows only in edit mode: committed as a comment it has no
-// box afterwards; committed as text it becomes a paragraph where the band was.
+// Why: The band of a comment shows only in edit mode: committed as a comment it has no box afterwards, and committed as text it becomes a paragraph where the band was.
 for (const variant of [
   { name: "still a comment", text: "<!-- note 8 changed -->", shows: null },
   { name: "now a paragraph", text: "Text that was a note.", shows: "Text that was a note." },
 ]) {
-  test(`leaving edit mode with a comment's band changed (${variant.name}): the text stays (INV-46)`, async ({ page, browserName }) => {
+  test(`INV-46 should keep the text in place when edit mode is left with a comment's band changed (${variant.name})`, async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, CASES[1].markdown);
     await settled(page);
@@ -315,7 +293,7 @@ for (const variant of [
 
     await page.locator("#editBtn").click();
     await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
-    // the band of the comment after paragraph 8
+    // Why: The block after paragraph 8 is the band of its comment.
     await page.evaluate(() => {
       const preview = document.querySelector("#preview");
       const p = [...preview.querySelectorAll("p")].find((el) => el.textContent === "Paragraph 8 with a note.");
@@ -340,12 +318,12 @@ test.describe("touch: the document scrolls under the sticky top bar", () => {
   test.use(touchDevice({ width: 390, height: 844 }));
 
   for (const doc of [TABLES_LONG, CASES[1], CASES[2], MIXED]) {
-    test(`in and out of edit mode ${ROUND_TRIPS} times keeps the reading position below the top bar: ${doc.name}`, async ({ page, browserName }) => {
+    test(`PRT-X08 should keep the reading position below the top bar when edit mode is entered and left ${ROUND_TRIPS} times, for ${doc.name}`, async ({ page, browserName }) => {
       await page.goto("/");
-      expect(await page.evaluate(() => window.matchMedia("(any-pointer: coarse)").matches)).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.matchMedia("(any-pointer: coarse)").matches)).toBe(true);
       await renderMarkdown(page, doc.markdown);
       await settled(page);
-      // the paragraph 40 px below the bar; the one before it ends under the bar
+      // Why: The paragraph stands 40 px below the bar, and the one before it ends under the bar.
       const item = { target: doc.target };
       await page.evaluate(({ target }) => {
         const bar = document.querySelector("#topbar").getBoundingClientRect().bottom;
@@ -360,7 +338,7 @@ test.describe("touch: the document scrolls under the sticky top bar", () => {
     });
   }
 
-  test("leaving edit mode with a block lower down changed keeps the reading position below the top bar", async ({ page, browserName }) => {
+  test("PRT-X08, INV-46 should keep the reading position below the top bar when edit mode is left with a block lower down changed", async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, CASES[1].markdown);
     await settled(page);
@@ -393,10 +371,9 @@ test.describe("touch: the document scrolls under the sticky top bar", () => {
   });
 });
 
-test("an empty document: edit mode shows the empty block, and nothing scrolls or fails", async ({ page }) => {
+test("INV-49 should show the empty block in edit mode for an empty document, and neither scroll nor fail", async ({ page }) => {
   await page.goto("/");
-  // the only paragraph committed empty: no block is left, and the empty
-  // block stands for the document (INV-49)
+  // Why: The only paragraph is committed empty, so no block is left, and the empty block stands for the document (INV-49).
   await renderMarkdown(page, "Only paragraph.");
   await settled(page);
   await page.locator("#editBtn").click();
@@ -409,9 +386,11 @@ test("an empty document: edit mode shows the empty block, and nothing scrolls or
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
   await expect(page.locator("#preview .md-block-empty")).toBeVisible();
+  // Why: The empty block shows now, and a view that scrolls and comes back later would show only here.
   expect(await page.evaluate(() => document.querySelector("#preview").scrollTop)).toBe(0);
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).not.toHaveClass(/\bedit-mode\b/);
   await expect(page.locator("#preview .md-block-empty")).toBeHidden();
+  // Why: The empty block has gone now, and a view that scrolls and comes back later would show only here.
   expect(await page.evaluate(() => document.querySelector("#preview").scrollTop)).toBe(0);
 });

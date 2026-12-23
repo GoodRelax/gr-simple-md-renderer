@@ -47,9 +47,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function withDocument(doc = DOC) {
+async function withDocument(doc = DOC, options: { withSearch?: boolean } = {}) {
   access = fakeFileAccess();
-  app = await setupApp({ fileAccess: access });
+  app = await setupApp({ fileAccess: access, ...options });
   const handle = fakeFileHandle({ name: "doc.md", content: [doc], calls: access.calls });
   document.dispatchEvent(dropEvent(new File([doc], "doc.md", { lastModified: 1000 }), handle));
   await settle();
@@ -194,12 +194,19 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
   });
 
-  it("should not hide the palette on a held Esc in edit mode with nothing open, and hide it on a new press", async () => {
-    await withDocument();
+  it("should hide the palette once on a held Esc in edit mode with nothing open, with no second effect from its repeats", async () => {
+    await withDocument(DOC, { withSearch: true });
+    const find = app.ui.documentFind as NonNullable<typeof app.ui.documentFind>;
+    find.open();
+    (document.activeElement as HTMLElement).blur(); // Why: The keys of the page are not taken while the focus is in the Find input.
     repeatEsc(document.body);
     expect(app.ui.palette.isShown()).toBe(true);
     keydown(document.body, "Escape");
     expect(app.ui.palette.isShown()).toBe(false);
+    repeatEsc(document.body);
+    repeatEsc(document.body);
+    expect(app.ui.palette.isShown()).toBe(false);
+    expect(find.isShown()).toBe(true);
   });
 });
 

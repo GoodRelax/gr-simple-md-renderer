@@ -5,7 +5,7 @@
 // Why: The module imports only pure helpers and reads no global state, so reading the rendered text and measuring it
 // on screen stay in BlockCaretMap.
 
-import { charCodesOf, countBefore, firstIndexIn, forEachIndex, walkWhile } from "./ranges.ts";
+import { countBefore, firstIndexIn, forEachIndex, walkWhile } from "./ranges.ts";
 
 // Summary: The constant shall hold how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
@@ -50,16 +50,18 @@ export function align(
   const hidden = code ? null : hiddenMask(source);
   const out: number[] = [];
   let from = code ? afterFence(source) : skipPrefix(source, 0);
-  for (const character of charCodesOf(rendered)) {
-    if (out.length >= maxCount) break;
-    if (isSpace(character)) continue;
+  // Why: The walk reads each character when it comes to it, because a click needs only the first few of a block that can hold 1 MB.
+  /** @purity non-pure */
+  firstIndexIn(0, rendered.length, (index) => {
+    if (out.length >= maxCount) return true;
+    const character = rendered.charCodeAt(index);
+    if (isSpace(character)) return false;
     const found = matchIn(source, character, from, Math.min(source.length, from + SEARCH_WINDOW), hidden);
     out.push(found);
-    if (found >= 0) {
-      from = found + 1;
-      if (found >= stopAt) break;
-    }
-  }
+    if (found < 0) return false;
+    from = found + 1;
+    return found >= stopAt;
+  });
   return out;
 }
 

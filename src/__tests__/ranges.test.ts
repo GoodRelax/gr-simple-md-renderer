@@ -24,6 +24,7 @@ import {
   sizeBefore,
   startOfRun,
   swappedBytesOf,
+  walkBackWhile,
   walkWhile,
 } from "../js/ranges.ts";
 
@@ -185,5 +186,18 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     const text = "a\n\nbc";
     expect([0, 1, 2, 3, 9].map((line) => lineStartIn(text, line))).toEqual([0, 2, 3, 5, 5]);
     expect([lineStartIn("", 0), lineStartIn("a\n", 1), lineStartIn("a\n", 2)]).toEqual([0, 2, 2]);
+  });
+
+  it("AT-IRG-15 should take steps of any length back in walkBackWhile, stop where the step stays, and never pass the start", () => {
+    const places: number[] = [];
+    const start = walkBackWhile(1, 9, (at) => {
+      places.push(at);
+      return at - 3;
+    });
+    expect([start, places]).toEqual([1, [9, 6, 3]]);
+    expect(walkBackWhile(0, 7, (at) => (at === 3 ? at : at - 2))).toBe(3);
+    expect(walkBackWhile(0, 5, () => 9)).toBe(5);
+    expect(walkBackWhile(4, 4, (at) => at - 1)).toBe(4);
+    expect(walkBackWhile(6, 4, (at) => at - 1)).toBe(4);
   });
 });

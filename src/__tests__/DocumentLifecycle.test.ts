@@ -10,8 +10,8 @@ import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
 import type { DiskTarget, ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
 
-// AT-DLC: DocumentLifecycle without the UI (5.14.11, 11-e, INV-54, INV-55).
-// The UI steps of a save are a fake SaveSteps that records its calls.
+// Spec: 5.14.11, 11-e, INV-54, INV-55.
+// Why: The UI steps of a save are a fake SaveSteps that records its calls, so the lifecycle runs without the UI.
 
 const M = CONFIG.messages.edit;
 const NAME = CONFIG.edit.defaultFileName;
@@ -41,7 +41,10 @@ function startWriting(oneSave: RunOneSave) {
   oneSave.dispatch("editsCommitted");
 }
 
-/** A fake SaveSteps; every call goes into `calls` (shared with the file access). */
+/**
+ * Summary: The function shall return a fake SaveSteps whose every call goes into `calls`.
+ * Why: The file access shares `calls`, so one list holds the order of all.
+ */
 function fakeSteps(calls: string[], { confirm = true, body = "# Saved\n" } = {}) {
   return {
     confirmStart: vi.fn(() => (calls.push("confirmStart"), confirm)),
@@ -57,7 +60,7 @@ function loaded(text: string, { bom = false, lastModified = 7000 } = {}) {
 }
 
 describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
-  it("AT-DLC-01 a new lifecycle has no session, no target, idle; the name is the default", () => {
+  it("AT-DLC-01 should have no session and no target, be idle, and give the default name when new", () => {
     const { documents } = setup();
     expect(documents.session).toBeNull();
     expect(documents.location).toBeNull();
@@ -68,7 +71,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect(documents.isBodyChanged("anything")).toBe(false);
   });
 
-  it("AT-DLC-02 .md drop: fromFileText (wrapper, line ending, BOM) and the file's name and handle", () => {
+  it("AT-DLC-02 should take the text of a dropped .md from fromFileText (wrapper, line ending, BOM), and the file's name and handle", () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ name: "a.md" });
     documents.openFile("```markdown\r\n# A\r\n```", true, 5000, "a.md", handle);
@@ -85,7 +88,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect(documents.isBodyChanged("# B")).toBe(true);
   });
 
-  it("AT-DLC-03 Reload: a new session (BOM and line ending read again), the same target value", () => {
+  it("AT-DLC-03 should make a new session at Reload (BOM and line ending read again), with the same target value", () => {
     const { documents } = setup();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
     const location = documents.location;
@@ -99,7 +102,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect(documents.location).toBe(location);
   });
 
-  it("AT-DLC-04 paste / initial render / empty document: fromPastedText, no target", () => {
+  it("AT-DLC-04 should take a paste, an initial render and an empty document from fromPastedText, with no target", () => {
     const { documents } = setup();
     documents.openFile("# A\n", false, 1000, "a.md", null);
     documents.startPasted("# P\n");
@@ -113,7 +116,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect((documents.session as DocumentSession).getBodyText()).toBe("");
   });
 
-  it("AT-DLC-05 Clear / non-.md drop: no session, no target; not changed", () => {
+  it("AT-DLC-05 should have no session and no target, and no change, after Clear or a drop that is no .md", () => {
     const { documents } = setup();
     documents.openFile("# A\n", false, 1000, "a.md", null);
     documents.close();
@@ -122,7 +125,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect(documents.isBodyChanged("# other")).toBe(false);
   });
 
-  it("AT-DLC-06 one document id counter for every rebuild, always increasing", () => {
+  it("AT-DLC-06 should use one document id counter for every rebuild, always increasing", () => {
     const { documents } = setup();
     const ids = [];
     documents.startPasted("a");
@@ -139,7 +142,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
 });
 
 describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order: read first)", () => {
-  it("AT-DLC-07 no target, or a target without a handle: reloadTarget is null; else the target and the document id", () => {
+  it("AT-DLC-07 should give null in reloadTarget without a target or its handle, and else the target and the document id", () => {
     const { documents } = setup();
     expect(documents.reloadTarget()).toBeNull();
     documents.openFile("# A\n", false, 1, "a.md", null);
@@ -150,7 +153,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     expect((documents.reloadTarget() as ReloadTarget).location.fileHandle).toBe(handle);
   });
 
-  it("AT-DLC-08 readFile returns the file access's promise as it is, with the open check passed on (INV-18 on Reload); a read error rejects it, the session stays", async () => {
+  it("AT-DLC-08 (INV-18) should return the file access's promise from readFile as it is, with the open check passed on, and reject it at a read error while the session stays", async () => {
     const { access, documents } = setup();
     documents.openFile("# A\n", false, 1, "a.md", fakeFileHandle({ getFileError: domError("NotReadableError") }));
     const session = documents.session;
@@ -158,14 +161,14 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     const spy = vi.spyOn(access, "readFile").mockReturnValue(gate.promise);
     const target = documents.reloadTarget() as ReloadTarget;
     const check = () => undefined;
-    expect(documents.readFile(target, check)).toBe(gate.promise); // no await in between (one step for the caller)
+    expect(documents.readFile(target, check)).toBe(gate.promise); // Why: No await may lie in between, so that the caller waits one step only.
     expect(spy).toHaveBeenCalledWith(target.location.fileHandle, check);
     spy.mockRestore();
     await expect(documents.readFile(target)).rejects.toThrow();
     expect(documents.session).toBe(session);
   });
 
-  it("AT-DLC-09 read: the file's bytes, text and time; not stale when nothing changed; nothing replaced yet", async () => {
+  it("AT-DLC-09 should read the file's bytes, text and time, be not stale when nothing changed, and replace nothing yet", async () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ content: ["# New\n"], lastModified: 9000 });
     documents.openFile("# A\n", false, 1, "a.md", handle);
@@ -190,7 +193,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
         d.finishSave({ status: "saved", documentId: (d.session as DocumentSession).documentId, session: d.session as DocumentSession, location: { fileName: "x.md" } as DocumentLocation, message: "m" });
       },
     ],
-  ] as [name: string, change: (d: DocumentLifecycle, oneSave: RunOneSave) => void][])("AT-DLC-10 %s while the file was read: stale", async (_name, change) => {
+  ] as [name: string, change: (d: DocumentLifecycle, oneSave: RunOneSave) => void][])("AT-DLC-10 should be stale when %s while the file was read", async (_name, change) => {
     const { access, documents, oneSave } = setup();
     documents.openFile("# A\n", false, 1, "a.md", fakeFileHandle());
     const gate = deferred<Awaited<ReturnType<MarkdownFileAccess["readFile"]>>>();
@@ -205,7 +208,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
 });
 
 describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
-  it("AT-DLC-11 Save with a target: confirmStart -> permission -> commitEdits -> getBody -> execute, synchronously", () => {
+  it("AT-DLC-11 should run confirmStart -> permission -> commitEdits -> getBody -> execute synchronously at Save with a target", () => {
     const { access, documents } = setup({ permission: new Promise(() => {}) });
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
     const execute = vi.spyOn(documents.saveDocument, "execute").mockImplementation(() => (access.calls.push("execute"), new Promise(() => {})));
@@ -221,7 +224,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(request.confirmer).toBe(steps.confirmer);
   });
 
-  it("AT-DLC-12 Save without a target and Save as: the save dialog with the name, a default target", () => {
+  it("AT-DLC-12 should open the save dialog with the name, and take a default target, at Save without a target and at Save as", () => {
     const { access, documents } = setup({ picker: new Promise(() => {}) });
     documents.startPasted("# P\n");
     const execute = vi.spyOn(documents.saveDocument, "execute").mockReturnValue(new Promise(() => {}));
@@ -238,7 +241,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(executeAs).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-DLC-13 no write API: no access is started (download inside the use case)", async () => {
+  it("AT-DLC-13 should start no access without a write API (download inside the use case)", async () => {
     const { access, documents } = setup({ canWrite: false });
     documents.startPasted("# P\n");
     const steps = fakeSteps(access.calls);
@@ -248,7 +251,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-DLC-14 ignored: no session, or a press while writing; no step is called", () => {
+  it("AT-DLC-14 should ignore a save without a session and a press while writing, and call no step", () => {
     const { access, documents } = setup({ permission: new Promise(() => {}) });
     const steps = fakeSteps(access.calls);
     void documents.save("saveRequested", steps);
@@ -263,7 +266,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(steps.confirmStart).not.toHaveBeenCalled();
   });
 
-  it("AT-DLC-15 confirmStart false (INV-56 Cancel): nothing starts, the state stays idle", async () => {
+  it("AT-DLC-15 should start nothing and stay idle when confirmStart is false (INV-56 Cancel)", async () => {
     const { access, documents } = setup();
     documents.openFile("# A\n", false, 1, "a.md", fakeFileHandle());
     const steps = fakeSteps(access.calls, { confirm: false });
@@ -273,7 +276,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-DLC-16 saved: the new session and target for the same document; onFinished(applied, Saved)", async () => {
+  it("AT-DLC-16 should take the new session and target for the same document when saved, and call onFinished(applied, Saved)", async () => {
     const { access, documents } = setup({ lastModified: 1000, writtenLastModified: 2000 });
     const handle = fakeFileHandle({ name: "a.md", calls: access.calls });
     documents.openFile("# A\n", false, 1000, "a.md", handle);
@@ -290,7 +293,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-DLC-17 Save as: the picked file becomes the target", async () => {
+  it("AT-DLC-17 should make the picked file the target at Save as", async () => {
     const { access, documents } = setup();
     documents.startPasted("# P\n");
     await documents.save("saveAsRequested", fakeSteps(access.calls));
@@ -298,13 +301,13 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.fileName()).toBe("picked.md");
   });
 
-  it("AT-DLC-18 INV-54: the outcome of another document changes nothing but is still told", async () => {
+  it("AT-DLC-18 (INV-54) should change nothing at the outcome of another document, but still tell it", async () => {
     const permission = deferred<string>();
     const { access, documents } = setup({ permission: permission.promise });
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
     const steps = fakeSteps(access.calls);
     const saving = documents.save("saveRequested", steps);
-    // the document is rebuilt meanwhile (the UI refuses it while writing; white box here)
+    // Why: The document is rebuilt meanwhile, which the UI refuses while writing (white box here).
     documents.startPasted("# Other\n");
     const other = documents.session;
     permission.resolve("granted");
@@ -314,7 +317,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.saved("a.md") });
   });
 
-  it("AT-DLC-19 a use case that throws: failed with saveFailed, back to idle", async () => {
+  it("AT-DLC-19 should end as failed with saveFailed and go back to idle when a use case throws", async () => {
     const { access, documents } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle());
@@ -327,7 +330,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-DLC-20 canceled: no message, nothing applied; the save dialog's AbortError passes the download offer on (INV-108)", async () => {
+  it("AT-DLC-20 (INV-108) should give no message and apply nothing when canceled, and pass on the download offer of the save dialog's AbortError", async () => {
     const picker = Promise.reject(domError("AbortError"));
     picker.catch(() => {});
     const { access, documents } = setup({ picker });
@@ -341,7 +344,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(access.downloads).toEqual([{ name: NAME, text: "# Saved\n" }]);
   });
 
-  it("AT-DLC-24 (INV-108) the overwrite question answered Cancel: canceled without a download offer", async () => {
+  it("AT-DLC-24 (INV-108) should end as canceled without a download offer when the overwrite question is answered Cancel", async () => {
     const { access, documents } = setup();
     const changed = fakeFileHandle({ name: "doc.md", content: ["# Changed in another app\n"], lastModified: 5000 });
     documents.openFile("# A\n", false, 1000, "doc.md", changed, null, utf8("# A\n"));
@@ -352,7 +355,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: null });
   });
 
-  it.each(["saved", "downloadStarted", "failed", "canceled"] as const)("AT-DLC-21 finishSave(%s) in idle: null, nothing changes", (status) => {
+  it.each(["saved", "downloadStarted", "failed", "canceled"] as const)("AT-DLC-21 should return null and change nothing for finishSave(%s) in idle", (status) => {
     const { documents } = setup();
     documents.startPasted("# P\n");
     const session = documents.session as DocumentSession;
@@ -362,16 +365,16 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-DLC-23 a dropped .md file is noted for the next save dialog's folder (INV-79)", () => {
+  it("AT-DLC-23 (INV-79) should note a dropped .md file for the folder of the next save dialog", () => {
     const { access, documents } = setup();
     const handle = fakeFileHandle({ name: "dropped.md" });
     documents.openFile("# A\n", false, 1, "dropped.md", handle);
     expect(access.noted).toEqual([handle]);
-    documents.openFile("# B\n", false, 1, "pasted.md", null); // noteFile ignores null
+    documents.openFile("# B\n", false, 1, "pasted.md", null); // Why: noteFile ignores null.
     expect(access.noted).toEqual([handle, null]);
   });
 
-  it("AT-DLC-22 isSaving is that of the one save, which the code document shares (INV-54)", () => {
+  it("AT-DLC-22 should tell in isSaving the state of the one save, which the code document shares (INV-54)", () => {
     const { documents, oneSave } = setup();
     expect(documents.isSaving()).toBe(false);
     oneSave.dispatch("saveRequested");
@@ -459,7 +462,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 });
 
 describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () => {
-  it("AT-DLC-25 openFile and reload make the baseline bytes; the disk target is the handle with them", () => {
+  it("AT-DLC-25 should make the baseline bytes in openFile and reload, and give the handle with them as the disk target", () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ name: "a.md" });
     const bytes = utf8("# A\n");
@@ -472,7 +475,7 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
     expect((documents.diskTarget() as DiskTarget).baselineBytes).toBe(reread);
   });
 
-  it("AT-DLC-27 no disk target without a handle, without baseline bytes, or while saving", () => {
+  it("AT-DLC-27 should give no disk target without a handle, without baseline bytes, or while saving", () => {
     const { documents, oneSave } = setup();
     expect(documents.diskTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", null, null, utf8("# A\n"));

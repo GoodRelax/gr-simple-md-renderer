@@ -262,7 +262,9 @@
 
 **改訂:** 2026-12-23 — **スペルの窓が、IME の Esc で閉じないようにする (INV-113 (10-a) (新)。指摘の台帳の RVF-40 のレビュー)。** 前は `isComposing` だけを見た。変換の終わりの Esc を `keyCode` 229 だけで知らせるブラウザでは、窓が閉じえた。5.13.3 に、両端を除く条件と、プロンプトの 3 つの求めを足した。依存の追加はない (付録A 不変)。
 
-**改訂:** 2026-12-23 — **添字を手で進めるループを `ranges.ts` に集める (5.16.10 (新)。指摘の台帳の RVF-54)。** 動きと画面は変えない。`src/js` の 37 のファイルが持っていた 138 のループを、反復・配列のメソッド・`ranges.ts` の関数に替え、試験 AT-STA-26 が新しいループを見つける。2 つの文字の同じ所を測る処理を `ranges.ts` の 1 つに、`occurrences` を `textSearch.ts` から `ranges.ts` に移した。Shift_JIS と EUC-JP の逆引きの表は、探すのが速い数の並びで持つ (5.16.5)。依存の追加はない (付録A 不変)。
+**改訂:** 2026-12-23 — **添字を手で進めるループを `ranges.ts` に集める (5.16.10 (新)。指摘の台帳の RVF-54)。** 動きと画面は変えない。`src/js` の 40 のファイルが持っていた 157 か所を、反復・配列のメソッド・`ranges.ts` の関数に替え、試験 AT-STA-26 が新しい所を見つける。2 つの文字の同じ所を測る処理を `ranges.ts` の 1 つに、`occurrences` を `textSearch.ts` から `ranges.ts` に移した。Shift_JIS と EUC-JP の逆引きの表は、探すのが速い数の並びで持つ (5.16.5)。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-23 — **外のライブラリと開発の道具を新しい版へ上げる (オーナーの指示「新しい版が出ていれば使う」、2026-12-23。台帳の RVF-89)。** 製品: highlight.js 11.12.0→11.13.0 (例えば、Python の呼び出しとシェルのオプションの色が細かくなる。言語の数は 36 のまま)、mermaid が使う es-toolkit 1.49.0→1.54.0 (`npm audit` の high の修正)。開発の道具: vite 8.3.4→8.4.4 (critical の修正。開発サーバーを外へ開いた時だけの問題で、GRSMD の開発サーバーは localhost だけで動く)、vitest 5.0.3→5.1.2、vite-plugin-singlefile 2.3.3→2.3.4、jsdom 28.1.0→29.1.1 (high の修正。30 からは Node 24.15 以上が要る)。出てから 1 週間たっていない版は、前の版と動きが同じなら使わない (DOMPurify 3.5.2、vite 8.4.5、typescript 7.1.2)。vite-plugin-singlefile 2.3.4 は、スクリプトとスタイルを、ビルドの最後の段でページに入れる。そのため、できたページを読む 5 つのプラグイン (並べ替え・外からの import の検査・OSS の表記・起動の印・CSP) も、同じ段でその後に動かす (`vite.config.js` の `afterInlining`)。新しい Rolldown は文字列の `\0` を NUL の字で書くので、スクリプトの中の NUL を逃がす (5.17.1)。1.4、CON-02、ライブラリの図、付録 A.1 の版を合わせる。
 
 **改訂:** 2026-12-23 — **コードの編集欄の途中の故障で、画面と違う文字を保存しない (INV-137 (新)、11-h・5.19.5〜5.19.7 の改め。指摘の台帳の RVF-93。調整役の裁定 2026-12-23)。** 編集欄の文字は、履歴・色の層・タイマーより先に文書へ入る。Save と閉じる前の警告は、編集欄の文字を見る。普通の打鍵が読む文字の量は変えない。依存の追加はない (付録A 不変)。
 
@@ -481,7 +483,7 @@
 | Markdownパーサー       | marked.js v18.1.0 (ESM, バンドル)                    | ビルドに内包                                     |
 | ダイアグラム描画       | Mermaid.js v11.17.2 (バンドル)                       | クライアントサイドのみ                           |
 | PlantUMLエンコード     | plantuml-encoder v1.4.0 (バンドル)                   | エンコードのみ。描画は同意付き外部サーバー       |
-| シンタックスハイライト | highlight.js v11.12.0 (バンドル)                     | Markdownコードブロックとコードビューの両方で使用 |
+| シンタックスハイライト | highlight.js v11.13.0 (バンドル)                     | Markdownコードブロックとコードビューの両方で使用 |
 | 数式描画               | KaTeX v0.18.11 + marked-katex-extension v5.1.13 (バンドル) | LaTeX数式サポート                            |
 | HTMLサニタイズ         | DOMPurify v3.5.1 (バンドル)                          | Markdown出力をDOM挿入前に必ずサニタイズ (OS-14)。MarkdownRenderer の私用のインスタンスには、設定 (`PURIFY_CONFIG`) を `setConfig` で 1 度だけ与える (呼び出しごとに設定を渡すと、DOMPurify が毎回それを複製して解析し、1 MB の文書の約 15,000 ブロックでは、それがサニタイズそのものより重かった。規則は同じ) |
 
@@ -734,7 +736,7 @@ gr-simple-md-renderer/
 | ID     | 制約                                                                                                                                                                                      |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CON-01 | `DataTransferItem.getAsFileSystemHandle()` はdropイベントハンドラ内で、最初の `await` よりも前に同期的に呼び出す必要がある。返されたPromiseは保存し、後でawaitする。                      |
-| CON-02 | highlight.js 11.12.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
+| CON-02 | highlight.js 11.13.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
 | CON-03 | システムは、ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存しないこと (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.ts` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。システムは、同じ決まりをライブラリ (marked・DOMPurify・highlight.js・KaTeX・mermaid・plantuml-encoder) の書く行にも当てる (5.17.2 の「ライブラリのコンソールの行」。試験 AT-ELN・AT-FAST-63。2026-12-20)。システムは、同じ決まりを Web Worker の中にも当てる (INV-129。試験 AT-FAST-64)。処理が失敗したとき、システムは、失敗した段の名と、対象の番号・ID・名前のどれかを、コンソールの行に書く (5.17.2 の「GRSMD のコンソールの行」。試験 AT-ELN-11〜16。2026-12-22、RVF-51)。範囲の外: ブラウザ自身が書く行 (例: 利用者が同意した外部画像の読み込みの失敗の行は、画像の URL を持つ) は GRSMD が止められないので、決まりの外に置く。                                                                        |
 | CON-04 | システムは、PlantUML の図を送る前に、既存の同意ダイアログ (`window.confirm`) を出すこと (削除とバイパスをしない)。注: 4 つのライブラリが全部 ready か failed になるまで確認を遅らせること (INV-81 (3)、11-g の `librariesSettled`) は、バイパスではない (その間は送らない)。確認で許して描いた図の [Copy SVG] / [Copy PNG] が確認なしに図を取り直すことは、INV-02 の例外として許す (オーナーの裁定 AQ7)。 |
 | CON-05 | 本番リリースは単一HTMLファイルとすること。マルチファイル構成は開発時（Viteソース）だけで使い、リリースの前に 1 つに統合すること。                                                        |
@@ -1386,7 +1388,7 @@ graph TB
         end
         subgraph Lazy_Libs["On-demand Libraries (data blocks, src/js/lazy)"]
             MERMAIDJS["mermaid.js v11.17.2"]
-            HLJS["highlight.js v11.12.0"]
+            HLJS["highlight.js v11.13.0"]
             KATEX["KaTeX v0.18.11"]
             PUMLENC["plantuml-encoder v1.4.0"]
         end
@@ -3349,7 +3351,7 @@ stateDiagram-v2
 
 注: KaTeX は PlantUML のエンコーダーより先に届き (INV-81 (1))、4 つが決まった後にライブラリの状態は変わらない。そのため、本番の KaTeX が動いた後の描き直しは 4 つが決まる前に描画の列に入り、PlantUML の図は `holdPlantUml` の枠になる。列が混んでいて answering の間に動いても、answering の `holdPlantUml` で同じ組に入り、確認は 1 回。開発サーバー (始めから settled) では、最初の描画の段の中で KaTeX を渡して描き直し、その段の決まり (全体の描画は自分の 1 回の確認、部分の描画は [Render]) に従う。どちらでも、確認なしに図を送ることは無い (前の `"repeat"` の送り直しは無くなった。AQ7)。同意の後に確認なしでサーバーへ取りに行くのは、図の [Copy SVG] / [Copy PNG] だけ (INV-02、FS-09)。遅い回線の初回の訪問では、確認が出るのが遅れる (4 Mbps で最大およそ 3 秒。オーナーが受け入れた)。
 
-**実装:** 2 つの表は、`stateTable.ts` の補助 (`cell` / `choice`) で作るデータ `libraryStateMachine` と `pageStartupStateMachine` として `LibraryLoader.ts` が持つ (`RunOneSave.ts` の `saveOperationStateMachine` と同じ形)。入口は `LibraryLoader.dispatch(name, event, input)` と `dispatchPage(event, input)`。2 つの表は、`LibraryLoader` の 1 本の列 (`EventTurn`) と、表ごとの `EventDispatcher` を使う。画面の列とは分ける (利用者の押下は、ライブラリの遷移の結果を同じ操作の中で待たない)。表の処理が起こす出来事 (`libraryRan`・`libraryRunFailed`・`librariesSettled`) は列に入り、入口は列を空にしてから戻る。描画の段は、入口が戻った時に、描き直しの始まった画面を読むので、`startsItself` は使わない。描画の側の処理 (`LibraryHost`) の中から送った出来事は、動いている遷移が終わってから動く。`dispatch` と `dispatchPage` の答え (描き直したか) は、出来事とそこから生まれた出来事が全部終わってから決まる。出来事が例外を投げた時も、それまでに描いた分で答える (例外は入口が投げる)。状態は、1 つのライブラリにつき `_currentLibraryStateByName` の 1 つの値と、`_currentPageStartupState` の 1 つの値だけで持ち、ほかの Set・Map・真偽に分けない (R4 ステートマシン（状態の定義）。待ちの枠にもう答えたかは `answering` と `settled` で表す。前の `PlantUMLRenderer._waitingAnswered` は無くした。レビューの M1)。`peek` / `isArrived` / `hasFailed` / `isSettled` は、この値から求める。受け口の `data` (データの塊の参照) と `provided` (ライブラリの値) はデータで、状態ではない。受け口の `arrived` は、LibraryLoader を作るときに 1 回だけ読む (`hasArrivedBefore`)。`get(name)` の Promise は待つ側のためのもので、ライブラリごとに 1 つを作り、`settleWaiters` で解く (状態ではない)。`get(name)` は `libraryRequested` を送ってから、その Promise を返す。描画の側 (`isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure`・`runWaitingPlantUml`・`holdPlantUml`・`runPlantUmlStep`・`turnHeldPlantUmlToRender`) は、RendererOrchestrator が実装するポート (`LibraryHost`) を通して行い、main.ts が `coreStarted` より前に LibraryLoader とつなぐ。`waitingPlantUmlAnswered` (`runWaitingPlantUml` の中) と `blockReleased` (`releaseBlock`) は、RendererOrchestrator が `dispatchPage` で送る。`holdPlantUml` / `runPlantUmlStep` の入力の `keepRender` は、テーマ → 原文の集合の `Map` (`PlantUMLRenderer.heldForRender()` が作る)。
+**実装:** 2 つの表は、`stateTable.ts` の補助 (`cell` / `choice`) で作るデータ `libraryStateMachine` と `pageStartupStateMachine` として `LibraryLoader.ts` が持つ (`RunOneSave.ts` の `saveOperationStateMachine` と同じ形)。入口は `LibraryLoader.dispatch(name, event, input)` と `dispatchPage(event, input)`。2 つの表は、`LibraryLoader` の 1 本の列 (`EventTurn`) と、表ごとの `EventDispatcher` を使う。画面の列とは分ける (利用者の押下は、ライブラリの遷移の結果を同じ操作の中で待たない)。表の処理が起こす出来事 (`libraryRan`・`libraryRunFailed`・`librariesSettled`) は列に入り、入口は列を空にしてから戻る。列をマイクロタスクまで遅らせず、その場で空にするのは、描画の段が、入口の戻ったすぐ後に、描き直しの始まった画面を読むためである。描画の側の処理 (`LibraryHost`) の中から送った出来事は、動いている遷移が終わってから動く。`dispatch` と `dispatchPage` の答え (描き直したか) は、出来事とそこから生まれた出来事が全部終わってから決まる。出来事が例外を投げた時も、それまでに描いた分で答える (例外は入口が投げる)。状態は、1 つのライブラリにつき `_currentLibraryStateByName` の 1 つの値と、`_currentPageStartupState` の 1 つの値だけで持ち、ほかの Set・Map・真偽に分けない (R4 ステートマシン（状態の定義）。待ちの枠にもう答えたかは `answering` と `settled` で表す。前の `PlantUMLRenderer._waitingAnswered` は無くした。レビューの M1)。`peek` / `isArrived` / `hasFailed` / `isSettled` は、この値から求める。受け口の `data` (データの塊の参照) と `provided` (ライブラリの値) はデータで、状態ではない。受け口の `arrived` は、LibraryLoader を作るときに 1 回だけ読む (`hasArrivedBefore`)。`get(name)` の Promise は待つ側のためのもので、ライブラリごとに 1 つを作り、`settleWaiters` で解く (状態ではない)。`get(name)` は `libraryRequested` を送ってから、その Promise を返す。描画の側 (`isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure`・`runWaitingPlantUml`・`holdPlantUml`・`runPlantUmlStep`・`turnHeldPlantUmlToRender`) は、RendererOrchestrator が実装するポート (`LibraryHost`) を通して行い、main.ts が `coreStarted` より前に LibraryLoader とつなぐ。`waitingPlantUmlAnswered` (`runWaitingPlantUml` の中) と `blockReleased` (`releaseBlock`) は、RendererOrchestrator が `dispatchPage` で送る。`holdPlantUml` / `runPlantUmlStep` の入力の `keepRender` は、テーマ → 原文の集合の `Map` (`PlantUMLRenderer.heldForRender()` が作る)。
 
 **試験 (G9):** 2 つの表の全交点 (ライブラリ 6 × 4 = 24、ページ 6 × 4 = 24。`—` とガードの枝を含む。ページの `earlyInputArrived` の行は受け口 (`installBoot`) で確かめる) を試験し、コードの表と仕様の表の一致を確かめる。はじめの状態の 3 つの枝 (`isProvided` / `hasArrivedBefore` / else) も試験する。11-b の既知の制限のとおり、図はこの表のすべての遷移を載せる。
 
@@ -3456,7 +3458,7 @@ stateDiagram-v2
 | taskCanceled (`cancel()`) | — | → idle / stopWorker, answerCanceled | → idle / stopWorker, answerCanceled |
 
 - 処理: `startWorker` は、仕事を覚え、`CONFIG.background.startLimitMs` (5,000 ms) の時計を始め、Worker を作る (作れなければ、`workerFailed` を列に入れる)。`sendTask` は、仕事の時間の上限の時計を始め、仕事を Worker へ送る (Worker が動き出すまでの時間を、仕事の時間に数えない)。`stopWorker` は、時計を止め、Worker を終わらせ (`terminate`)、blob の URL を解放する。`answerDone`・`answerTooSlow`・`answerUnavailable`・`answerFailed`・`answerCanceled` は、`run` の Promise を、種類 `done` (結果の全体を持つ)・`tooSlow`・`unavailable`・`failed`・`canceled` で解く。
-- 列: `BackgroundTask` は、1 つにつき 1 本の列 (`EventTurn`) を持つ。ほかの部品は、この遷移の結果を同じ操作の中で待たないので、画面の列と分ける。`run`・`cancel`・Worker の知らせと誤り・時計の 5 つが入口である。入口は、列を空にしてから戻る (`isBusy()` は、`run` のすぐ後に正しい答えを返す)。そのため、`startsItself` は使わない。
+- 列: `BackgroundTask` は、1 つにつき 1 本の列 (`EventTurn`) を持つ。ほかの部品は、この遷移の結果を同じ操作の中で待たないので、画面の列と分ける。`run`・`cancel`・Worker の知らせと誤り・時計の 5 つが入口である。入口は、列をマイクロタスクまで遅らせず、その場で空にしてから戻る。検索の画面が、`run` のすぐ後に `isBusy()` を尋ねるためである。
 - 時計は `EventTimer` (11-p) が持つ。`startWorker` と `sendTask` は `start` を、`stopWorker` は `stop` を送るだけである。
 - 時計が切れた時にページ自身が忙しく、答えがもう届いていれば、答えを先に扱う (`EventTimer` の `yieldsToMessages`)。
 - 終わらせた Worker から遅れて来た知らせは、捨てる (次の仕事の答えにしない)。
@@ -6205,7 +6207,7 @@ Feature: 大きなコードの色付け
 
   Scenario: 色付けが終わらないコード
     Given アプリケーションが任意の状態である
-    When ユーザーが、改行の無い文章 400,000 字の .cs をドロップする
+    When ユーザーが、1 つの語が 400,000 字の .ts をドロップする
     Then 1 秒ほどで、文字が色なしで出る
     And 上部バーのボタンとスクロールが効く
     And 色付けを始めてから 10 秒後に、トースト "Colors are off: coloring this file takes too long." が 1 回出て、色なしのまま残る
@@ -6969,7 +6971,7 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 
 ### 5.3 EXT_TO_HLJS マッピング
 
-以下のすべての言語IDは highlight.js 11.12.0 に対して定義済み。ただし、GRSMDはnpm依存としてバンドルした **commonビルド** (`highlight.js/lib/common`) を使用しており、36言語のみが同梱されている。commonビルドに含まれない言語 (scala, powershell, elixir, erlang, haskell, clojure, dart, groovy, vim, latex, protobuf, dockerfile) は `hljs.getLanguage(lang)` が未定義となるため、ハイライトせずプレーンテキスト (`escapeHtml` のみ) として表示する。`hljs.highlightAuto()` は使用しない (最大5MBの全文に対する自動検出は低速かつ推定が不安定なため。表の言語が無いファイルも色なし。INV-18 (3))。非common言語の個別インポートはYAGNIとする (OS-17)。
+以下のすべての言語IDは highlight.js 11.13.0 に対して定義済み。ただし、GRSMDはnpm依存としてバンドルした **commonビルド** (`highlight.js/lib/common`) を使用しており、36言語のみが同梱されている。commonビルドに含まれない言語 (scala, powershell, elixir, erlang, haskell, clojure, dart, groovy, vim, latex, protobuf, dockerfile) は `hljs.getLanguage(lang)` が未定義となるため、ハイライトせずプレーンテキスト (`escapeHtml` のみ) として表示する。`hljs.highlightAuto()` は使用しない (最大5MBの全文に対する自動検出は低速かつ推定が不安定なため。表の言語が無いファイルも色なし。INV-18 (3))。非common言語の個別インポートはYAGNIとする (OS-17)。
 
 `EXT_TO_HLJS` (拡張子か名前の全体 → highlight.js の言語) は、`tools/fileTypes.mjs` が生成した `src/js/fileTypes.ts` の `FILE_TYPES` (INV-102) から、`config.ts` が作る。言語が null の行 (色なし) は入れない。開いてよいかの判定は 5.4 のファイルの種類の表で行う (INV-18。ホワイトリスト)。
 
@@ -7305,7 +7307,7 @@ public は `render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaiting
 
 **色付けの時間 (オーナーの裁定 2026-10-25 と、JGQA 問 KD1 = a、2026-12-20):**
 
-- **原因:** コードビュー (大きさの上限は CON-08) は、拡張子で決めた言語でファイルを丸ごと色付けする。highlight.js の言語の型には、中身がその言語らしくないと 2 乗の時間になるものがある。測った例 (Node の highlight.js 11.12.0 を直に呼んだ、色付けだけの時間。レビューの記録 R2-12): `.js` で空行だけの 200 KB が 17.6 s、`.cs` で改行の無い文の 200 KB が 132 s。本物のコードは線形で、`.js` の 1 MB が 0.41 s、5 MB が 1.95 s。2026-12-20 の調べでは、36 言語のうち 16 言語に 2 乗に近い形がある。
+- **原因:** コードビュー (大きさの上限は CON-08) は、拡張子で決めた言語でファイルを丸ごと色付けする。highlight.js の言語の型には、中身がその言語らしくないと 2 乗の時間になるものがある。今の版で測った例 (2026-12-23、Node の highlight.js 11.13.0): 1 つの語が 100,000 字のファイルが、`.ts` で 25 s、`.js` で 12 s。前の版で測った例 (Node の highlight.js 11.12.0 を直に呼んだ、色付けだけの時間。レビューの記録 R2-12): `.js` で空行だけの 200 KB が 17.6 s、`.cs` で改行の無い文の 200 KB が 132 s。この 2 つは、11.13.0 では 0.1 s より短い。本物のコードは線形で、`.js` の 1 MB が 0.41 s、5 MB が 1.95 s。2026-12-20 の調べでは、36 言語のうち 16 言語に 2 乗に近い形がある。
 - **止め方:** 1 回の正規表現の中で時間がかかるので、主スレッドには途中で止める口が無い。20,480 字を超える文字は Web Worker で色付けし、10 秒で Worker ごと止める (INV-127)。20,480 字までは、見つけた一番遅い型でも約 2 s なので、主スレッドで色付けする。
 - **変えない裁定 (2026-10-25):** Markdown のコードブロックの上限 (5.14.4 の 20,480 文字) は、コードビューには当てない (当てると、普通の大きさのソースファイルの多くが色を失う)。分けて色付けする案は、複数行のコメントや文字列の色がずれ、型によっては速くならないので採らない。
 - **回避 (色なしになったとき):** 中身に合う拡張子のファイルを開く。
@@ -8935,14 +8937,14 @@ should の形を選ぶ理由:
 
 #### 5.16.10 添字と範囲 (レビュー基準の「R3 境界とインデックス」。2026-12-23 追記)
 
-`src/js` のファイルは、並びを反復 (`for...of`、`entries()`)、配列のメソッド、`ranges.ts` の関数のどれかで歩く。添字を手で進めるループは、`ranges.ts` だけが持つ。試験 AT-STA-26 が、ほかのファイルのループを見つけると落ちる。試験 AT-IRG が、`ranges.ts` の関数の端を確かめる。
+`src/js` のファイルは、並びを反復 (`for...of`、`entries()`)、配列のメソッド、`ranges.ts` の関数のどれかで歩く。並びの中の位置を手で進めるループを、`ranges.ts` の外に置かない。試験 AT-STA-26 は、`ranges.ts` の外に次の 2 つの形を見つけると落ちる: 終わりを決めるか並びを読む位置を進める `for`・`while`・`do`、並びを読む添字を決まった数ずつ進める `for...of` とコールバック。試験 AT-IRG が、`ranges.ts` の関数の端を確かめる。
 
 | すること | 関数 |
 | --- | --- |
 | 範囲の添字を順に使う | `indexRange` (配列。逆の順は `reverse()`)、`forEachIndex` (配列を作らない) |
 | 条件に合う最初か最後の添字を探す | `firstIndexIn`・`lastIndexIn` |
 | 順に並ぶ物を 2 分探索で探す | `firstInOrder`、1 回の読みで先まで飛ばせる時は `halveTo` |
-| 長さの違う歩幅で字を読む (例: エスケープ) | `walkWhile`。意味の無い字を飛ばすには `marksOf` と `nextMarkIn`・`endOfMarksIn` |
+| 長さの違う歩幅で字を読む (例: エスケープ) | `walkWhile`、終わりから戻る時は `walkBackWhile`。意味の無い字を飛ばすには `marksOf` と `nextMarkIn`・`endOfMarksIn` |
 | 条件が続く並びの端を求める | `endOfRun`・`startOfRun` |
 | 2 つの並びの同じ所の長さを測る | `sameStartLength`・`sameEndLength`、文字は `sameTextStart`・`sameTextEnd`、バイト列は `areSameBytes` |
 | 前にある物の長さを足す | `sizeBefore` |
@@ -8952,6 +8954,15 @@ should の形を選ぶ理由:
 - 範囲は、始めを含み、終わりを含まない (`[start, end)`)。名前は `start` と `end` か、`from` と `to` にする。
 - 最後の物も含む範囲は、名前を `first` と `last` にする (例: 選んだブロックの範囲)。
 - 長い文字を 1 字ずつ反復で歩くと、ブラウザが 1 字ごとに小さなオブジェクトを作り、3〜7 倍の時間を使う (2026-12-23、Node 24.12 の実測)。だから、長い文字を歩く所は `ranges.ts` の関数を使う。
+- 前の物の長さを足して次の始まりを求める変数 (例: `pos += raw.length`) と、書き込む先の添字 (例: `bytes[size++] = code`) は、反復が進めるので、`for...of` とコールバックの中で使ってよい。
+- 正規表現の `lastIndex` は、式の実行が進める位置なので、空の一致の後に 1 つ進める文 (`re.lastIndex++`) と、続きの始まりを渡す文を使ってよい。
+- 試験 AT-STA-26 は、次の形を見ない。書く人とレビューが見る:
+  - 位置を進める文が、ループの外で宣言した関数の中にある形。
+  - 関数が自分を呼んで位置を進める形。
+  - 分割代入で進める形 (`[i] = [i + 1]`)。
+  - 配列の要素か、文字列の鍵のフィールドを進める形 (`p[0]++`、`state["at"]++`)。
+  - 前の結果の項目から次を読む形 (`word = wordAt(code, word.end)`)。
+  - `for...of` の横の添字を、長さの違う歩幅で進める形。検査は、前の物の長さを足す使い方 (上の項目) と見分けられない。
 
 ### 5.17 高速起動 (INV-81。2026-10-26)
 
@@ -8979,6 +8990,15 @@ should の形を選ぶ理由:
 - 合計の大きさは、ほぼ変わらない (Vite の表示で gzip 1,456.83 kB。当時の上限 1,460 kB。今の上限は 1,620 kB (オーナーの裁定 JGQA 問 SZ1 = a、2026-12-23。レビュー基準 T4))。
 - 受け口と中核は classic script。今までの `type="module"` は、ファイル全体を解析し終わるまで動かないため。
 - 遅れて読むライブラリは、それぞれ別に Vite のライブラリのビルド (IIFE、圧縮、分割なし) でまとめる (`vite.config.js` の `fastStartup`)。入口は `src/js/lazy/<名前>.ts`。
+- スクリプトの文字の中の `</script` は `<\/script` と書き、NUL の字は `\x00` と書く (`escapeScriptData`)。縮める道具 (Vite 8.4 の Rolldown) は、文字列の `\0` を NUL の字そのもので書く。ブラウザは HTML の中の NUL を U+FFFD に替えるので、CSP の hash が合わず、中核が動かなくなる。次の表は、HTML に入れると変わる字と守りである。守りは、中核 (Worker のスクリプトの文字を含む)・受け口・届いた知らせ・全部のデータの塊に掛かる。AT-FAST-68 は、ビルドしたページを HTML パーサーで読み、全部のスクリプトの hash が CSP にあることを確かめる。
+
+| 字 | HTML に入れると | 守り |
+| --- | --- | --- |
+| NUL | U+FFFD になる | `escapeScriptData` が `\x00` と書く。残ればビルドが失敗する (AT-FAST-65、AT-CSP-01) |
+| CR と CRLF | LF になる | CSP のプラグインが LF にそろえてから hash を取る。JavaScript も、テンプレートの中の CR を LF と読む (AT-CSP-01) |
+| サロゲートの片方 | UTF-8 に書けず、U+FFFD になる | ビルドが失敗する (AT-CSP-01) |
+| `</script` | スクリプトがそこで終わる | `escapeScriptData` が `<\/script` と書く (AT-FAST-34) |
+| `<!--` と、その後の `<script` | 終わりのタグが効かなくなる | `endsAtItsEndTag` が見つけ、ビルドが失敗する (AT-FAST-34) |
 
 #### 5.17.2 ライブラリの受け渡し
 
@@ -9784,7 +9804,7 @@ Playwright、Windows、画面 1280 x 720、2026-12-22、各 1 回。文書は 5.
 | ---------------------- | ---------- | --------------------------------- |
 | marked.js              | 18.1.0     | バンドル (npm、mermaid と同一コピーを共有。5.28.2 (7)) |
 | Mermaid.js             | 11.17.2    | バンドル (npm)                    |
-| highlight.js           | 11.12.0    | バンドル (npm, JS のみ。`highlight.js/lib/common`。テーマの CSS は読まない。5.8.1) |
+| highlight.js           | 11.13.0    | バンドル (npm, JS のみ。`highlight.js/lib/common`。テーマの CSS は読まない。5.8.1) |
 | KaTeX                  | 0.18.11    | バンドル (npm, CSS + woff2フォント) |
 | marked-katex-extension | 5.1.13     | バンドル (npm)                    |
 | plantuml-encoder       | 1.4.0      | バンドル (npm)                    |

@@ -1,8 +1,7 @@
 import { test, expect, renderMarkdown, dropFile, afterFullRender, fireClipboardEvent } from "./fixtures.js";
 
-// Effective theme colors in a real browser (spec 5.8.1, PRT-X16): the
-// code is colored by style.css with Primer prettylights (no highlight.js
-// theme CSS is bundled).
+// Spec: PRT-X16, 5.8.1.
+// Why: style.css colors the code with Primer prettylights, because no highlight.js theme CSS is bundled.
 
 const MARKDOWN = [
   "Text with a [link](#x) and `inline code`.",
@@ -17,7 +16,7 @@ const MARKDOWN = [
   "const answer = 42;",
   "```",
   "",
-  // class="nohighlight": highlight.js leaves it alone, so only style.css decides its ground.
+  // Why: highlight.js leaves class="nohighlight" alone, so only style.css decides its ground.
   "<pre><b><code class=\"nohighlight\">nested</code></b></pre>",
   "",
   "```mermaid",
@@ -29,7 +28,7 @@ const MARKDOWN = [
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
-/** Computed style values of the first element matching each selector. */
+/** Summary: The function shall return computed style values of the first element that matches each selector. */
 async function colors(page) {
   return page.evaluate(() => {
     const cs = (sel, pseudo) => getComputedStyle(document.querySelector(sel), pseudo);
@@ -59,7 +58,7 @@ async function colors(page) {
   });
 }
 
-test("light: GitHub light colors for the preview; top bar and editor unchanged", async ({ page }) => {
+test("PRT-X16, 5.8.1 should show GitHub light colors in the preview, and leave the top bar and the editor as they are, when the theme is light", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, MARKDOWN);
   await expect(page.locator("#preview .mermaid svg")).toBeVisible();
@@ -78,7 +77,7 @@ test("light: GitHub light colors for the preview; top bar and editor unchanged",
   expect(c.nestedPreCode).toBe(TRANSPARENT);
   expect(c.nestedPreCodePadding).toBe("0px");
   expect(c.nestedPreCodeRadius).toBe("0px");
-  expect(c.keyword).toBe("rgb(207, 34, 46)"); // prettylights keyword #cf222e
+  expect(c.keyword).toBe("rgb(207, 34, 46)"); // Why: This is the prettylights keyword #cf222e.
   expect(c.preText).toBe("rgb(31, 35, 40)");
   expect(c.quote).toBe("rgb(89, 99, 110)");
   expect(c.quoteLine).toBe("rgb(209, 217, 224)");
@@ -87,7 +86,7 @@ test("light: GitHub light colors for the preview; top bar and editor unchanged",
   expect(c.mermaidSvg).toBe(TRANSPARENT);
 });
 
-test("dark: GitHub dark colors for the page and the preview; editor ground unchanged", async ({ page }) => {
+test("PRT-X16, 5.8.1 should show GitHub dark colors on the page and in the preview, and leave the editor's ground as it is, when the theme is dark", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, MARKDOWN);
   await afterFullRender(page, () => page.keyboard.press("d"));
@@ -108,7 +107,7 @@ test("dark: GitHub dark colors for the page and the preview; editor ground uncha
   expect(c.nestedPreCode).toBe(TRANSPARENT);
   expect(c.nestedPreCodePadding).toBe("0px");
   expect(c.nestedPreCodeRadius).toBe("0px");
-  expect(c.keyword).toBe("rgb(255, 123, 114)"); // prettylights keyword #ff7b72
+  expect(c.keyword).toBe("rgb(255, 123, 114)"); // Why: This is the prettylights keyword #ff7b72.
   expect(c.preText).toBe("rgb(240, 246, 252)");
   expect(c.quote).toBe("rgb(145, 152, 161)");
   expect(c.quoteLine).toBe("rgb(61, 68, 77)");
@@ -117,7 +116,7 @@ test("dark: GitHub dark colors for the page and the preview; editor ground uncha
   expect(c.mermaidSvg).toBe(TRANSPARENT);
 });
 
-test("code view: dark and light colors, line numbers and highlighting", async ({ page }) => {
+test("PRT-X16, 5.8.1 should color the code view, its line numbers and its highlighting in dark and in light", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "sample.py", text: "def f():\n    return 1\n" });
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
@@ -135,7 +134,7 @@ test("code view: dark and light colors, line numbers and highlighting", async ({
       };
     });
 
-  expect(await read()).toEqual({
+  await expect.poll(() => read()).toEqual({
     ground: "rgb(13, 17, 23)",
     text: "rgb(240, 246, 252)",
     number: "rgb(145, 152, 161)",
@@ -144,7 +143,7 @@ test("code view: dark and light colors, line numbers and highlighting", async ({
 
   await page.keyboard.press("l");
   await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
-  expect(await read()).toEqual({
+  await expect.poll(() => read()).toEqual({
     ground: "rgb(255, 255, 255)",
     text: "rgb(31, 35, 40)",
     number: "rgb(89, 99, 110)",
@@ -152,10 +151,7 @@ test("code view: dark and light colors, line numbers and highlighting", async ({
   });
 });
 
-/**
- * Render `markdown` in dark, enter edit mode and open the first paragraph.
- * @returns the focused block editor and a reader of its ground, border and ring
- */
+/** Summary: The function shall render the Markdown in dark, enter edit mode, open the first paragraph, and return the focused block editor and a reader of its ground, border and ring. */
 async function openDarkEditor(page, markdown) {
   await page.goto("/");
   await renderMarkdown(page, markdown);
@@ -173,36 +169,36 @@ async function openDarkEditor(page, markdown) {
   return { editor, look };
 }
 
-test("print in dark: the focused block editor with the marks layer shows no focus ring (INV-53)", async ({ page }) => {
-  // A paragraph with a mark (U+00A0) has the marks layer, so its editor
-  // ground is transparent on screen already; the next test has no layer.
+test("INV-53 should print no focus ring on the focused block editor with the marks layer when dark", async ({ page }) => {
+  // Why: A paragraph with a mark (U+00A0) has the marks layer, so the ground of its editor is transparent on screen already; the next test has no layer.
   const { editor, look } = await openDarkEditor(page, MARKDOWN.replace("Text with", "Text\u00a0with"));
   await expect(editor).toHaveClass(/\bmd-block-editor-overlaid\b/);
   await expect(page.locator("#preview .md-invisible-overlay")).toHaveCount(1);
-  expect(await look()).toEqual({ ground: TRANSPARENT, border: "none", outline: "solid" }); // on screen: the focus ring (no border line, INV-83)
+  await expect.poll(() => look()).toEqual({ ground: TRANSPARENT, border: "none", outline: "solid" }); // Why: On screen the editor has the focus ring and no border line (INV-83).
   await page.emulateMedia({ media: "print" });
+  // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await look()).toEqual({ ground: TRANSPARENT, border: "none", outline: "none" });
   await page.emulateMedia({ media: null });
 });
 
-test("print in dark: a block editor without the marks layer shows no ground (INV-53)", async ({ page }) => {
-  // Over CONFIG.edit.invisibleMarkMaxChars (50,000) there is no marks layer,
-  // so the editor carries the dark ground #010409 itself on screen.
+test("INV-53 should print no ground of a block editor without the marks layer when dark", async ({ page }) => {
+  // Why: Over CONFIG.edit.invisibleMarkMaxChars (50,000) there is no marks layer, so the editor has the dark ground #010409 itself on screen.
   const { editor, look } = await openDarkEditor(page, "a".repeat(50001));
   await expect(editor).not.toHaveClass(/\bmd-block-editor-overlaid\b/);
   expect((await look()).ground).toBe("rgb(1, 4, 9)");
   await page.emulateMedia({ media: "print" });
+  // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await look()).toEqual({ ground: TRANSPARENT, border: "none", outline: "none" });
   await page.emulateMedia({ media: null });
 });
 
-test("print in dark: the document is printed in the light colors (owner ruling 2026-10-22)", async ({ page }) => {
+test("PRT-AH01, 5.8.1 should print the document in the light colors when dark (owner ruling 2026-10-22)", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, MARKDOWN);
   await afterFullRender(page, () => page.keyboard.press("d"));
   await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   await expect(page.locator("#preview .mermaid svg")).toBeVisible();
-  expect((await colors(page)).text).toBe("rgb(240, 246, 252)"); // on screen: dark
+  expect((await colors(page)).text).toBe("rgb(240, 246, 252)"); // Why: The screen is still dark before the print.
 
   await page.emulateMedia({ media: "print" });
   const c = await colors(page);
@@ -218,7 +214,7 @@ test("print in dark: the document is printed in the light colors (owner ruling 2
   await page.emulateMedia({ media: null });
 });
 
-test("print in dark: the code view is printed in the light colors", async ({ page }) => {
+test("PRT-AH01, 5.8.1 should print the code view in the light colors when dark", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "sample.py", text: "def f():\n    return 1\n" });
   await expect(page.locator("body")).toHaveClass(/\bdark\b/);
@@ -241,10 +237,10 @@ test("print in dark: the code view is printed in the light colors", async ({ pag
   await page.emulateMedia({ media: null });
 });
 
-test("print: the key hint and toasts are not printed", async ({ page }) => {
+test("PRT-AH01, 5.8.1 should not print the key hint and toasts", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, MARKDOWN);
-  // A toast as utils.showToast makes one (the element only; no app state).
+  // Why: This is the element that utils.showToast makes, with no state of the app.
   await page.evaluate(() => {
     const toast = document.createElement("div");
     toast.className = "toast";
@@ -253,19 +249,20 @@ test("print: the key hint and toasts are not printed", async ({ page }) => {
   });
   const display = () =>
     page.evaluate(() => ["#keyHint", "#toastContainer"].map((sel) => getComputedStyle(document.querySelector(sel)).display));
-  expect(await display()).toEqual(["block", "flex"]); // on screen, right after rendering
+  await expect.poll(() => display()).toEqual(["block", "flex"]); // Why: Both show on the screen before the print.
   await page.emulateMedia({ media: "print" });
+  // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await display()).toEqual(["none", "none"]);
   await page.emulateMedia({ media: null });
 });
 
-test("print: an invisible character mark loses its ground but keeps the character (INV-70)", async ({ page }) => {
+test("INV-70 should take the ground of an invisible character's mark away in print, and keep the character", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, MARKDOWN);
   await afterFullRender(page, () => page.keyboard.press("d"));
   await expect(page.locator("body")).toHaveClass(/\bdark\b/);
-  await expect(page.locator("#preview .mermaid svg")).toBeVisible(); // the dark re-render is done
-  // A mark as the renderer wraps a character in a cell (the element only).
+  await expect(page.locator("#preview .mermaid svg")).toBeVisible(); // Why: The diagram tells that the dark render is done.
+  // Why: This is the element with which the renderer wraps a character in a cell.
   await page.evaluate(() => {
     const mark = document.createElement("span");
     mark.className = "grsmd-invisible";
@@ -278,16 +275,16 @@ test("print: an invisible character mark loses its ground but keeps the characte
       const cs = getComputedStyle(document.getElementById("e2eMark"));
       return { ground: cs.backgroundColor, shadow: cs.boxShadow, display: cs.display };
     });
-  expect((await look()).ground).toBe("rgba(187, 128, 9, 0.15)"); // on screen: #bb800926
+  expect((await look()).ground).toBe("rgba(187, 128, 9, 0.15)"); // Why: The ground on screen is #bb800926.
   await page.emulateMedia({ media: "print" });
+  // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await look()).toEqual({ ground: TRANSPARENT, shadow: "none", display: "inline" });
   await page.emulateMedia({ media: null });
 });
 
-// INV-08 and INV-12: the OS color scheme (prefers-color-scheme), emulated.
 const pasteText = (page, text) => fireClipboardEvent(page.locator("body"), "paste", { "text/plain": text });
 
-test("table cells: a short cell's text starts level with the first line of a long cell beside it; the side alignment is the delimiter row's (owner ruling TVA1)", async ({ page }) => {
+test("5.8.1 should start a short table cell's text level with the first line of a long cell beside it, and keep the side alignment of the delimiter row (owner ruling TVA1)", async ({ page }) => {
   await page.goto("/");
   const long = "long words that wrap ".repeat(40).trim();
   await renderMarkdown(page, ["| key | value | right |", "|---|:---:|---:|", `| short | ${long} | r |`].join("\n"));
@@ -309,18 +306,17 @@ test("table cells: a short cell's text starts level with the first line of a lon
       rightAlign: getComputedStyle(right).textAlign,
     };
   });
-  // the long cell wraps into several lines
+  // Why: The long cell must wrap into several lines, or the check says nothing.
   expect(cells.longHeight).toBeGreaterThan(60);
   expect(Math.abs(cells.shortTop - cells.longTop)).toBeLessThanOrEqual(1);
-  // the side alignment: the delimiter row's, as before (the align attribute
-  // reads -webkit-center / -webkit-right in some browsers)
+  // Why: The side alignment stays that of the delimiter row; the align attribute reads -webkit-center / -webkit-right in some browsers.
   expect(cells.longAlign).toMatch(/center$/);
   expect(cells.rightAlign).toMatch(/right$/);
   expect(cells.shortAlign).not.toMatch(/center$/);
   expect(cells.headAlign).not.toBe("left");
 });
 
-test("the rendered document has a line height of 1.6 times the font size, in every kind of block (spec 5.8.2, owner ruling JGQA L1 = a)", async ({ page }) => {
+test("5.8.2 should give the rendered document a line height of 1.6 times the font size in every kind of block (owner ruling JGQA L1 = a)", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, ["# Heading", "", "A paragraph of text.", "", "- item", "", "> quoted", "", "| a | b |", "|---|---|", "| 1 | 2 |", "", "```js", "const answer = 42;", "```", ""].join("\n"));
   const lines = await page.evaluate(() => {
@@ -338,7 +334,7 @@ test("the rendered document has a line height of 1.6 times the font size, in eve
 test.describe("the OS color scheme is dark", () => {
   test.use({ colorScheme: "dark" });
 
-  test("INV-12: the first load shows the dark colors; Clear after a light render brings them back", async ({ page }) => {
+  test("INV-12 should show the dark colors at the first load, and bring them back at Clear after a light render", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("body")).toHaveClass(/\bdark\b/);
     await renderMarkdown(page, "# Light\n");
@@ -348,7 +344,7 @@ test.describe("the OS color scheme is dark", () => {
     await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   });
 
-  test("INV-08: a .md file dropped in the initial state is rendered dark", async ({ page }) => {
+  test("INV-08 should render a .md file dropped in the initial state dark", async ({ page }) => {
     await page.goto("/");
     await dropFile(page, { name: "os-dark.md", text: "# Dropped\n", type: "text/markdown" });
     await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
@@ -356,7 +352,7 @@ test.describe("the OS color scheme is dark", () => {
     await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   });
 
-  test("INV-08: Markdown pasted in the initial state is rendered dark", async ({ page }) => {
+  test("INV-08 should render Markdown pasted in the initial state dark", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
     await pasteText(page, "# Pasted\n");
@@ -369,7 +365,7 @@ test.describe("the OS color scheme is dark", () => {
 test.describe("the OS color scheme is light", () => {
   test.use({ colorScheme: "light" });
 
-  test("INV-08, INV-12: the first load, a .md drop and a paste after Clear are light", async ({ page }) => {
+  test("INV-08, INV-12 should show the first load, a .md drop and a paste after Clear light", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
     await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);

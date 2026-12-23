@@ -6,12 +6,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG } from "../src/js/config.ts";
 import { test, expect } from "./fixtures.js";
 
-// The PowerShell launcher end to end (launcher spec SC-L01, SC-L07, SC-L10; main
-// spec INV-104, INV-105, INV-125): the launcher makes a temporary copy of the build (output/e2e,
-// made by npm run test:e2e) with the file in it, and the copy opened by
-// file:/// shows the file as a dropped one. The fixtures' guards hold: no
-// request leaves the browser, and no console error (a library that cannot
-// run is one). Chromium only: the launcher targets Edge and Chrome on Windows.
+// Spec: SC-L01, SC-L07, SC-L10, INV-104, INV-105, INV-125.
+// Why: The launcher copies the build in output/e2e, which npm run test:e2e makes.
+// Why: The launcher targets Edge and Chrome on Windows, so these tests run in Chromium only.
 
 const BUILD = join(process.cwd(), "output", "e2e", "index.html");
 const SCRIPT = join(process.cwd(), "launcher", "Open-Grsmd.ps1");
@@ -38,20 +35,19 @@ test.afterEach(async () => {
 });
 
 /**
- * Open the copy. The fixtures' guard aborts every request outside the test
- * server; a page route (it wins over the guard's context route) lets through
- * this one file:/// URL and nothing else.
+ * Summary: The function shall open the copy.
+ * Why: The fixtures' guard aborts every request outside the test server, so a page route, which wins over the guard's context route, lets through this one file:/// URL and nothing else.
  */
 async function openCopy(page, url) {
   await page.route(url, (route) => route.continue());
   await page.goto(url);
 }
 
-/** Run the launcher with -NoStart and return the file:/// URL of its copy. */
+/** Summary: The function shall run the launcher with -NoStart and return the file:/// URL of its copy. */
 async function launch(fileName, text) {
   writeFileSync(join(dir, fileName), text);
   launcher = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), join(dir, fileName), "-NoStart", "-KeepSeconds", "60"], {
-    env: { ...process.env, TEMP: join(dir, "tmp"), TMP: join(dir, "tmp") }, // the copy goes under TEMP (PL-14); not the real one
+    env: { ...process.env, TEMP: join(dir, "tmp"), TMP: join(dir, "tmp") }, // Why: The copy goes under TEMP (PL-14), so the launcher gets a TEMP of the test and not the real one.
   });
   let stdout = "";
   launcher.stdout.on("data", (d) => (stdout += d));
@@ -62,7 +58,7 @@ async function launch(fileName, text) {
   return pathToFileURL(copy).href;
 }
 
-test("AT-LAUNCH-40 SC-L01: a .md file with a diagram and math opens as a dropped file, and the block is gone", async ({ page }) => {
+test("AT-LAUNCH-40 (SC-L01) should open a .md file with a diagram and math as a dropped file, with the launch block gone", async ({ page }) => {
   const url = await launch("note.md", "# Launched heading\n\nInline $x^2$ math.\n\n```mermaid\ngraph LR\n  A --> B\n```\n");
   await openCopy(page, url);
   await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
@@ -72,7 +68,7 @@ test("AT-LAUNCH-40 SC-L01: a .md file with a diagram and math opens as a dropped
   await expect(page.locator("#grsmd-launch-file")).toHaveCount(0);
 });
 
-test("AT-LAUNCH-41 SC-L07: another text file opens in the code view", async ({ page }) => {
+test("AT-LAUNCH-41 (SC-L07) should open another text file in the code view", async ({ page }) => {
   const url = await launch("app.js", "function hello() {\n  return 'world';\n}\n");
   await openCopy(page, url);
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
@@ -80,7 +76,7 @@ test("AT-LAUNCH-41 SC-L07: another text file opens in the code view", async ({ p
   await expect(page.locator("#preview")).toContainText("function hello()");
 });
 
-test("AT-LAUNCH-42 SC-L07, INV-18: a file of a type GRSMD does not open (.png) is refused with its message, as on a drop", async ({ page }) => {
+test("AT-LAUNCH-42 (SC-L07, INV-18) should refuse a file of a type GRSMD does not open (.png) with its message, as on a drop", async ({ page }) => {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
   const url = await launch("image.png", png);
   const messages = [];
@@ -94,9 +90,8 @@ test("AT-LAUNCH-42 SC-L07, INV-18: a file of a type GRSMD does not open (.png) i
   await expect(page.locator("#grsmd-launch-file")).toHaveCount(0);
 });
 
-test("AT-LAUNCH-44 INV-105: [Save] puts the launched file's full path on the clipboard and opens the save dialog; after the save, neither", async ({ page }) => {
-  // The native save dialog cannot be automated: a fake one records the call
-  // and keeps the written text.
+test("AT-LAUNCH-44 (INV-105) should put the launched file's full path on the clipboard and open the save dialog at [Save], and do neither after the save", async ({ page }) => {
+  // Why: No test can drive the native save dialog, so a fake one records the call and keeps the written text.
   await page.addInitScript(() => {
     window.__e2eSaves = [];
     window.showSaveFilePicker = async (options) => {
@@ -144,11 +139,11 @@ test("AT-LAUNCH-44 INV-105: [Save] puts the launched file's full path on the cli
   await expect.poll(() => page.evaluate(() => window.__copied)).toEqual([join(dir, "note.md")]);
   await expect.poll(() => page.evaluate(() => window.__e2eSaves.map((r) => r.suggestedName))).toEqual(["note.md"]);
   await expect(page.locator("#toastContainer")).toContainText("Saved: note.md");
-  // the document has its file now: no path, no dialog
+  // Why: The document has its file now, so [Save] needs no path and no dialog.
   await save.hover();
   await expect(save).toHaveAttribute("title", /^Save \((Ctrl|Cmd)\+S\)$/);
   await save.click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // Why: Nothing tells that no copy and no dialog comes.
   expect(await page.evaluate(() => window.__copied)).toHaveLength(1);
   expect(await page.evaluate(() => window.__e2eSaves)).toHaveLength(1);
 });
@@ -157,7 +152,7 @@ for (const [id, how, press] of /** @type {[string, string, (page: import("@playw
   ["54", "[New Tab]", (page) => page.click("#newTabBtn")],
   ["55", "n", (page) => page.keyboard.press("n")],
 ])) {
-  test(`AT-LAUNCH-${id} SC-L10, INV-125: ${how} opens the GRSMD.html of the launch after the copy is gone, and the first tab stays`, async ({ page, context }) => {
+  test(`AT-LAUNCH-${id} (SC-L10, INV-125) should open the GRSMD.html of the launch after the copy is gone, and keep the first tab, with ${how}`, async ({ page, context }) => {
     const original = pathToFileURL(join(dir, "GRSMD.html")).href;
     await context.route(original, (route) => route.continue()); // Why: The new tab is another page, so the route is on the context.
     const url = await launch("note.md", "# Launched heading\n");

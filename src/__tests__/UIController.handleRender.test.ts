@@ -6,7 +6,7 @@ import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("UIController.handleRender", () => {
+describe("UIController.handleRender (FS-06, spec 5.8)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
@@ -25,7 +25,6 @@ describe("UIController.handleRender", () => {
   beforeEach(async () => {
     vi.resetModules();
 
-    // Mock utils.ts
     vi.doMock("../js/utils.ts", async () => ({
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
@@ -33,7 +32,6 @@ describe("UIController.handleRender", () => {
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
-    // Mock ModalController
     vi.doMock("../js/classes/ModalController.ts", () => ({
       default: {
         setupModal: vi.fn(),
@@ -108,7 +106,7 @@ describe("UIController.handleRender", () => {
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
-  it("applies CSS-only theme toggle when code view is active (no DOM rebuild)", async () => {
+  it("should switch only the CSS of the theme when the code view is active (no DOM rebuild)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
     const { orchestrator } = ctrl;
@@ -121,7 +119,7 @@ describe("UIController.handleRender", () => {
     expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
   });
 
-  it("calls reRender when markdown view is active (not pre-render, not code)", async () => {
+  it("should call reRender when the Markdown view is active (not pre-render, not code)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     mockElements.editor.value = "# Hello World";
@@ -133,7 +131,7 @@ describe("UIController.handleRender", () => {
     expect(mockOrchestrator.reRender).toHaveBeenCalledWith("light");
   });
 
-  it("does nothing when in pre-render state with empty editor", async () => {
+  it("should do nothing in the pre-render state with an empty editor", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     mockElements.editor.value = "";
@@ -146,7 +144,7 @@ describe("UIController.handleRender", () => {
     expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
   });
 
-  it("calls loadMarkdown when in pre-render state with editor content", async () => {
+  it("should call loadMarkdown in the pre-render state with content in the editor", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     mockElements.editor.value = "# Hello";
@@ -158,24 +156,23 @@ describe("UIController.handleRender", () => {
     expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
   });
 
-  it("does NOT call applyTheme directly (LOD compliance)", async () => {
+  it("should not call applyTheme directly (LOD compliance)", async () => {
     const { applyTheme } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     mockElements.editor.value = "test";
 
     const ctrl = createController();
-    // Clear any calls from constructor
+    // Why: The constructor has called it already.
     vi.mocked(applyTheme).mockClear();
 
     await ctrl.handleRender("dark");
 
-    // applyTheme should NOT be called directly by handleRender
-    // It should be delegated to orchestrator.reRender
+    // Why: The theme goes through orchestrator.reRender.
     expect(applyTheme).not.toHaveBeenCalled();
   });
 
-  it("markdown view: the wrapper is NOT stripped, only line endings are normalized (ruling T33)", async () => {
+  it("INV-44 should not strip the wrapper in the Markdown view, and only normalize line endings (ruling T33)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
@@ -186,7 +183,7 @@ describe("UIController.handleRender", () => {
     expect(mockState.setMarkdownText).toHaveBeenCalledWith("```markdown\n# Hello\n```");
   });
 
-  it("initial state: line endings are normalized, then the wrapper is stripped (AT-UI-46 comparison)", async () => {
+  it("AT-UI-46, INV-08 should normalize line endings and then strip the wrapper in the initial state (comparison)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";

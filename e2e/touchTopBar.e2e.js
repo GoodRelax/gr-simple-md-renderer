@@ -1,18 +1,15 @@
 import { test, expect, dropFile, renderMarkdown, settled, touchDevice } from "./fixtures.js";
 
-// The top bar on an iPad held upright (820 x 1180; the page has no viewport
-// meta, so it is laid out 980 px wide and shown scaled). The owner's iPad
-// (beta2, 2026-10-31): with a .json file in the code view, the file
-// information next to the title shrank to about 40 px, its words broke one
-// per line, and the bar, its buttons with it, grew to a quarter of the
-// screen. Here the buttons are narrower than on the iPad (other fonts), so
-// the second case widens them until the file information is as narrow.
+// Spec: INV-89, FS-04.
+// Why: The page has no viewport meta, so an iPad held upright (820 x 1180) lays it out 980 px wide and shows it scaled.
+// Why: On the owner's iPad (beta2, 2026-10-31) the file information of a .json file shrank to about 40 px, its words broke one per line, and the bar grew to a quarter of the screen.
+// Why: The buttons here are narrower than on the iPad (other fonts), so the second case widens them until the file information is as narrow.
 
 test.use(touchDevice({ width: 820, height: 1180 }));
 
 const JSON_TEXT = JSON.stringify({ name: "ipad-check", version: 1, settings: { theme: "light", editor: { fontSize: 14, tabSize: 2, wrap: false } } }, null, 2) + "\n";
 
-/** The top bar's height, and the file information's width, rows and lines. */
+/** Summary: The function shall return the height of the top bar, and the width, rows and lines of the file information. */
 function topBar(page) {
   return page.evaluate(() => {
     const info = document.getElementById("fileInfo");
@@ -32,7 +29,7 @@ for (const c of [
   { name: "as laid out here", buttonPadding: null },
   { name: "with buttons as wide as on the iPad (the file information under 80 px)", buttonPadding: "2px 18px" },
 ]) {
-  test(`a .json file in the code view, ${c.name}: the top bar keeps its height, and the file information one row per line (INV-89, FS-04)`, async ({ page, browserName }) => {
+  test(`INV-89, FS-04 should keep the height of the top bar, and one row per line of the file information, for a .json file in the code view ${c.name}`, async ({ page, browserName }) => {
     await page.goto("/");
     if (c.buttonPadding) await page.addStyleTag({ content: `#controls button { padding: ${c.buttonPadding}; }` });
     await renderMarkdown(page, "# Markdown first\n\nText.\n");
@@ -44,23 +41,18 @@ for (const c of [
     const code = await topBar(page);
     console.log(`${browserName} ${c.name}: markdown bar ${markdown.bar}, code ${JSON.stringify(code)}`);
     if (c.buttonPadding) expect(code.infoWidth).toBeLessThan(80);
-    // the two lines of the file information stay two rows
     expect(code.rows).toBe(code.lines);
-    // the bar is as tall as in the Markdown view
     expect(Math.abs(code.bar - markdown.bar)).toBeLessThanOrEqual(1);
   });
 }
 
-// Spec: INV-113 (11), PRT-AN09. An iPhone (375 x 812): every shown button of the top bar, [Spelling] included,
-// shows whole and inside the page, in the Markdown view and the code view.
-// Why: the page has no viewport meta, so a phone lays it out about 980 px wide and shows it scaled (as on the
-// iPad above); the test checks that layout and fails if a viewport meta makes it 375 px wide. #controls does
-// not wrap, so the right edge and the cut text are the checks that can fail; one row and no overlap guard a
-// later change of that rule.
+// Spec: INV-113 (11), PRT-AN09.
+// Why: The page has no viewport meta, so a phone lays it out about 980 px wide and shows it scaled; the test checks that layout and fails if a viewport meta makes it 375 px wide.
+// Why: #controls does not wrap, so the right edge and the cut text are the checks that can fail; one row and no overlap guard a later change of that rule.
 test.describe("iPhone (375 x 812)", () => {
   test.use(touchDevice({ width: 375, height: 812 }));
 
-  /** Summary: the boxes of the shown top-bar buttons, and the page's layout width. */
+  /** Summary: The function shall return the boxes of the shown buttons of the top bar, and the layout width of the page. */
   const buttonBoxes = (page) =>
     page.evaluate(() => ({
       width: document.documentElement.clientWidth,
@@ -72,7 +64,7 @@ test.describe("iPhone (375 x 812)", () => {
         }),
     }));
 
-  /** Summary: each button whole and inside the page, the tops within 1 px, and no button over the next. */
+  /** Summary: The function shall check that each button is whole and inside the page, that the tops are within 1 px, and that no button lies over the next. */
   const expectOneRowWhole = ({ width, buttons }) => {
     expect(width).toBeGreaterThan(375);
     expect(buttons.map((b) => b.id)).toContain("spellBtn");
@@ -87,7 +79,7 @@ test.describe("iPhone (375 x 812)", () => {
     for (let i = 1; i < sorted.length; i++) expect(sorted[i].left, sorted[i].id).toBeGreaterThanOrEqual(sorted[i - 1].right - 0.5);
   };
 
-  test("the top bar shows every button whole in one row, [Spelling] included, in the Markdown view and the code view (PRT-AN09)", async ({ page, browserName }) => {
+  test("INV-113 (11), PRT-AN09 should show every button of the top bar whole in one row, [Spelling] included, in the Markdown view and the code view", async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, "# Markdown\n\nText.\n");
     await settled(page);
