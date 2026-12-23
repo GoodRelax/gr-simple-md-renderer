@@ -66,7 +66,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     return holder.innerHTML;
   };
 
-  it("AT-MMF-01 the frame is hidden, takes the page's policy with no image and no fetch in front, and the page gets no mermaid", () => {
+  it("AT-MMF-01 should hide the frame, give it the page's policy with no image and no fetch in front, and give the page no mermaid", () => {
     document.head.innerHTML = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; connect-src https://a.invalid; script-src x"><style>p { color: red }</style>`;
     open("");
     const element = document.querySelector("iframe") as HTMLIFrameElement;
@@ -79,12 +79,12 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(window).not.toHaveProperty("calls");
   });
 
-  it("AT-MMF-02 a script that hands nothing over makes no frame to draw with", () => {
+  it("AT-MMF-02 should make no frame to draw with for a script that hands nothing over", () => {
     expect(() => new MermaidFrame("", SHARED, gate)).toThrow("mermaid did not run");
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  it("AT-MMF-03 a drawing: the box's place and theme are copied, mermaid starts afresh with its fixed settings, and the frame is empty afterwards", async () => {
+  it("AT-MMF-03 should copy the box's place and theme, start mermaid afresh with its fixed settings, and leave the frame empty after a drawing", async () => {
     document.body.className = "dark";
     const frame = open('window.seen = host.parentElement.outerHTML + document.body.className; host.innerHTML = "<p>left</p>"; return { svg: "<svg><g></g></svg>" };');
     const drawing = await frame.draw("a", box, 300, "dark");
@@ -101,7 +101,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     document.body.className = "";
   });
 
-  it("AT-MMF-04 every diagram gets an id of its own, and the light theme is mermaid's default", async () => {
+  it("AT-MMF-04 should give every diagram an id of its own, and use mermaid's default for the light theme", async () => {
     const frame = open('return { svg: "<svg></svg>" };');
     await Promise.all([frame.draw("a", box, 1, "light"), frame.draw("b", box, 1, "light")]);
     const { calls } = frameWindow();
@@ -115,11 +115,11 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     ["a\n  b\n c", "a\n b\nc"],
     ["a", "a"],
     ["x<br>y<BR />z", "x<br/>y<br/>z"],
-  ])("AT-MMF-05 the source is prepared as mermaid.run does: %j", (source, expected) => {
+  ])("AT-MMF-05 should prepare the source as mermaid.run does: %j", (source, expected) => {
     expect(preparedSource(source)).toBe(expected);
   });
 
-  it("AT-MMF-06 the setters of the frame drop what can fetch and keep the rest", async () => {
+  it("AT-MMF-06 should drop what can fetch and keep the rest in the setters of the frame", async () => {
     const frame = open(`
       const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("fill", "url(https://a.invalid/x)");
@@ -136,7 +136,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(seen).toEqual(['<g stroke="url(#ok)" style="color: red;"></g>', "<b>t</b><i>u</i>"]);
   });
 
-  it("AT-MMF-07 what mermaid returns is cleaned again before it can come into the page: scripts, images of labels, values that can fetch, and ids of the app", async () => {
+  it("AT-MMF-07 should clean what mermaid returns again before it can come into the page: scripts, images of labels, values that can fetch, and ids of the app", async () => {
     const frame = open(`return { svg: '<svg onload="x()"><script>x()</script><g filter="url(https://a.invalid/x#f)" fill="url(#g)"></g><foreignObject><img src="https://a.invalid/x"><b id="grsmd-lib-katex" style="background:url(https://a.invalid/x)">t</b></foreignObject></svg>' };`);
     const html = htmlOf(await frame.draw("a", box, 1, "light"));
     expect(html).toBe('<svg><g fill="url(#g)"></g><foreignObject><b>t</b></foreignObject></svg>');
@@ -151,7 +151,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     ["an element that has the diagram", ":is(#ID, body) { fill: red }", false],
     ["a rule in a media query", "@media all { body { fill: red } }", false],
     ["a font", "@font-face { font-family: Q; src: local(Q) }", false],
-  ])("AT-MMF-14 the style sheet of a diagram keeps the rules for the diagram only: %s", async (_name, css, isKept) => {
+  ])("AT-MMF-14 should keep the rules for the diagram only in the style sheet of a diagram: %s", async (_name, css, isKept) => {
     const frame = open(`return { svg: "<svg id='" + id + "'><style>#" + id + "{fill:blue} " + "${css}".replaceAll("ID", id) + "</style></svg>" };`);
     const { content } = await frame.draw("a", box, 1, "light");
     const text = content?.querySelector("style")?.textContent ?? "";
@@ -159,7 +159,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(/red|opacity|local/.test(text)).toBe(isKept);
   });
 
-  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 a link of a label with %s opens a new tab that cannot reach GRSMD", async (attributes) => {
+  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 should open a new tab that cannot reach the opener for a link of a label with %s", async (attributes) => {
     const frame = open(`return { svg: '<svg><foreignObject><a href="https://a.invalid/" ${attributes}>t</a><a href="#b">u</a></foreignObject></svg>' };`);
     const [link, plain] = (await frame.draw("a", box, 1, "light")).content?.querySelectorAll("a") ?? [];
     expect([link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["_blank", "noopener"]);
@@ -177,7 +177,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     node.setAttribute("width", image.naturalWidth);
     return { svg: "<svg>" + node.outerHTML + "</svg>" };`;
 
-  it("AT-MMF-08 an external image is held: a fixed size, no URL, and the placeholder of the gate, whose consent asks for the drawing again", async () => {
+  it("AT-MMF-08 should hold an external image as a fixed size, no URL and the placeholder of the gate, whose consent asks for the drawing again", async () => {
     const frame = open(IMAGE("https://a.invalid/x.png"));
     const drawing = await frame.draw("a", box, 1, "light");
     expect(htmlOf(drawing)).toBe('<svg><image width="80"></image></svg>');
@@ -192,7 +192,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(redraw).toHaveBeenCalledExactlyOnceWith(placeholder);
   });
 
-  it("AT-MMF-09 after the consent, and for a data: image, the page reads the size and the diagram is drawn with it", async () => {
+  it("AT-MMF-09 should read the size in the page and draw the diagram with it after the consent, and for a data: image", async () => {
     const read: string[] = [];
     vi.stubGlobal("Image", class {
       naturalWidth = 33;
@@ -212,7 +212,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(last.again).toBeUndefined();
   });
 
-  it("AT-MMF-10 an image that cannot be read makes the drawing fail once, without another try", async () => {
+  it("AT-MMF-10 should make the drawing fail once, without another try, for an image that cannot be read", async () => {
     vi.stubGlobal("Image", class {
       async decode() {
         throw new Error("no image");
@@ -225,7 +225,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(last.again).toBeUndefined();
   });
 
-  it("AT-MMF-16 an image that never answers is given up after the limit", async () => {
+  it("AT-MMF-16 should give up an image that never answers after the limit", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("Image", class {
       decode() {
@@ -239,7 +239,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect((await last).error).toBeDefined();
   });
 
-  it("AT-MMF-17 the consent that comes while an image is read: the other images are read too", async () => {
+  it("AT-MMF-17 should read the other images too when the consent comes while an image is read", async () => {
     vi.stubGlobal("Image", class {
       naturalWidth = 33;
       naturalHeight = 22;
@@ -262,7 +262,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(htmlOf(await (drawing.again as NonNullable<Drawing["again"]>)())).toBe("<svg><text>33,33</text></svg>");
   });
 
-  it("AT-MMF-11 a syntax error gives mermaid's picture of it; without a picture there is no content", async () => {
+  it("AT-MMF-11 should give mermaid's picture of a syntax error, and no content without a picture", async () => {
     const frame = open('if (text === "bad") host.innerHTML = "<svg class=\\"bomb\\"></svg>"; throw new Error("syntax");');
     const bad = await frame.draw("bad", box, 1, "light");
     expect(htmlOf(bad)).toBe('<svg class="bomb"></svg>');
@@ -272,7 +272,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(none.error).toBeDefined();
   });
 
-  it("AT-MMF-12 a drawing that does not end is given up after the limit, and the next one gets a new frame", async () => {
+  it("AT-MMF-12 should give up a drawing that does not end after the limit, and give the next one a new frame", async () => {
     vi.useFakeTimers();
     const frame = open('if (text === "stuck") await new Promise(() => {}); return { svg: "<svg></svg>" };');
     const before = document.querySelector("iframe");
@@ -286,7 +286,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(document.querySelector("iframe")).not.toBe(before);
   });
 
-  it("AT-MMF-19 where the frame has promise jobs of its own, they are run by markup only while its document takes markup, and a frame whose document was closed or stopped is made again", async () => {
+  it("AT-MMF-19 should run the promise jobs of a frame that has its own by markup only while its document takes markup, and make again a frame whose document was closed or stopped", async () => {
     const frame = open('window.onRender?.(); return { svg: "<svg></svg>" };');
     let first = document.querySelector("iframe") as HTMLIFrameElement;
     let state = "loading";
@@ -319,7 +319,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(document.querySelector("iframe")).not.toBe(first);
   });
 
-  it("AT-MMF-13 the tooltip of a node becomes a title with its text only; a title inside a label stays an attribute", async () => {
+  it("AT-MMF-13 should make the tooltip of a node a title with its text only, and keep a title inside a label an attribute", async () => {
     const frame = open(`return { svg: '<svg><g title="one&lt;br&gt;&lt;b&gt;two&lt;/b&gt;"><path></path></g><foreignObject><b title="x">t</b></foreignObject></svg>' };`);
     expect(htmlOf(await frame.draw("a", box, 1, "light"))).toBe(
       '<svg><g><title>one\ntwo</title><path></path></g><foreignObject><b title="x">t</b></foreignObject></svg>',
@@ -378,7 +378,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     ["  lead", "<p>  lead</p>"],
     ["trail  ", "<p>trail  </p>"],
     ["- a\n  - b", "- a\n  - b"],
-  ])("AT-MMF-18 the core's marked splits an ordinary label as the one of mermaid does: %j", (label, expected) => {
+  ])("AT-MMF-18 should split an ordinary label with the core's marked as the marked of mermaid does: %j", (label, expected) => {
     expect(SHARED.marked.lexer(label).map(labelOf).join("")).toBe(expected);
   });
 });

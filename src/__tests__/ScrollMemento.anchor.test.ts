@@ -14,7 +14,7 @@ type FakeBox = {
 type BlockSpec = { h: number; none?: boolean; cls?: string[] };
 type EdgedPlace = ReadingPlace & { edge: string };
 
-// jsdom has no layout: a fake container and fake element tops.
+// Why: jsdom has no layout, so the container and the element tops are fakes.
 function stubMatchMedia(coarse: boolean) {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("coarse") ? coarse : false }));
 }
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe("ScrollMemento anchors (INV-46)", () => {
-  it("AT-SM-01 captureAnchor returns the element's top in the viewport and changes nothing", () => {
+  it("AT-SM-01 should return the element's top in the viewport from captureAnchor and change nothing", () => {
     stubMatchMedia(false);
     const container = { scrollTop: 100 };
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -38,7 +38,7 @@ describe("ScrollMemento anchors (INV-46)", () => {
     expect(container.scrollTop).toBe(100);
   });
 
-  it("AT-SM-02 after the content above grows by 120 px, restoreAnchor puts the element back (+-1 px)", () => {
+  it("AT-SM-02 should put the element back (+-1 px) with restoreAnchor after the content above grows by 120 px", () => {
     stubMatchMedia(false);
     const container = { scrollTop: 100 };
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -51,7 +51,7 @@ describe("ScrollMemento anchors (INV-46)", () => {
     expect(Math.abs(el.getBoundingClientRect().top - anchor.offsetTop)).toBeLessThanOrEqual(1);
   });
 
-  it("AT-SM-03 no element or no anchor: the scroll position does not change", () => {
+  it("AT-SM-03 should not change the scroll position with no element or no anchor", () => {
     stubMatchMedia(false);
     const container = { scrollTop: 50 };
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -61,7 +61,7 @@ describe("ScrollMemento anchors (INV-46)", () => {
     expect(memento.captureAnchor(null)).toBe(null);
   });
 
-  it("AT-SM-04 on touch devices the document scrolls (window.scrollTo)", () => {
+  it("AT-SM-04 should scroll the document (window.scrollTo) on touch devices", () => {
     stubMatchMedia(true);
     vi.stubGlobal("scrollY", 400);
     const scrollTo = vi.fn();
@@ -75,7 +75,7 @@ describe("ScrollMemento anchors (INV-46)", () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 480);
   });
 
-  it("AT-SM-05 save() and restore() behave as before", () => {
+  it("AT-SM-05 should return the scroll position from save() and set it with restore(), as before", () => {
     stubMatchMedia(false);
     const container = { scrollTop: 77 };
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -88,12 +88,11 @@ describe("ScrollMemento anchors (INV-46)", () => {
 describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
   const NO_BOX = { top: 0, bottom: 0 };
 
-  // the fakes are not elements: their position is a field (static unless set)
+  // Why: The fakes are not elements, so their position is a field (static unless set).
   beforeEach(() => {
     vi.stubGlobal("getComputedStyle", (el: { position?: string }) => ({ position: el.position ?? "static" }));
   });
 
-  /** A fake element: shown with a box from top() to top() + height, or without a box. */
   function fakeBox(shown: () => boolean, top: () => number, height: number, classes: string[] = [], children: FakeBox[] = []): FakeBox {
     return {
       children,
@@ -104,11 +103,8 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
   }
 
   /**
-   * A container whose children are laid out from specs: {h} is shown with
-   * height h, {h, none: true} has no box (display: none), {h, cls} carries
-   * classes. grow(i) moves child i down (what appeared above it), inner(i)
-   * moves its content down inside it (a table block's strip). touch: the
-   * document scrolls (window.scrollY) and the container's top is 50 - scrollY.
+   * Summary: The function shall return a container whose children are laid out from specs: {h} is shown with height h, {h, none: true} has no box (display: none), {h, cls} carries classes.
+   * Why: grow(i) moves child i down (what appeared above it), inner(i) moves its content down inside it (a table block's strip), and with touch the document scrolls (window.scrollY) and the container's top is 50 - scrollY.
    */
   function scrolled(specs: BlockSpec[], scrollTop: number, grow: (i: number) => number = () => 0, inner: (i: number) => number = () => 0, touch = false) {
     stubMatchMedia(touch);
@@ -126,7 +122,10 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     return container;
   }
 
-  /** The place by looking at every child in turn (what halving must find). */
+  /**
+   * Summary: The function shall return the place by looking at every child in turn.
+   * Why: Halving must find the same place.
+   */
   function linearPlace(container: Pick<FakeBox, "children"> & { getBoundingClientRect: () => { top: number } }): FakeBox | null {
     const top = container.getBoundingClientRect().top;
     const places = container.children.filter((c) => c.getClientRects().length > 0 && !c.classList.contains("md-block-hidden") && !c.classList.contains("md-block-empty"));
@@ -134,14 +133,14 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     return places.find((c) => c.getBoundingClientRect().bottom > top) ?? places[places.length - 1];
   }
 
-  it("AT-SM-06 finds the first block that reaches below the top of what is shown, and anchors its content", () => {
+  it("AT-SM-06 should find the first block that reaches below the top of what is shown, and anchor its content", () => {
     const container = scrolled([{ h: 100 }, { h: 100 }, { h: 100 }, { h: 100 }], 250);
     const saved = new ScrollMemento(container as unknown as HTMLElement).captureReadingAnchor() as ReadingPlace;
     expect(saved.element).toBe(container.children[2].children[0]);
     expect(saved.anchor).toEqual({ offsetTop: 50 + 200 - 250 + 5 });
   });
 
-  it("AT-SM-07 after 20 px appeared above each of the blocks before it, restoreReadingAnchor puts it back", () => {
+  it("AT-SM-07 should put it back with restoreReadingAnchor after 20 px appeared above each of the blocks before it", () => {
     let grown = false;
     const container = scrolled([{ h: 100 }, { h: 100 }, { h: 100 }, { h: 100 }], 250, (i) => (grown ? 20 * (i + 1) : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -152,15 +151,15 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(saved.element.getBoundingClientRect().top).toBe(saved.anchor.offsetTop);
   });
 
-  it("AT-SM-08 no children or no anchor: nothing", () => {
+  it("AT-SM-08 should do nothing with no children or no anchor", () => {
     stubMatchMedia(false);
     const memento = new ScrollMemento({ scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }), children: [] } as unknown as HTMLElement);
     expect(memento.captureReadingAnchor()).toBeNull();
     expect(() => memento.restoreReadingAnchor(null)).not.toThrow();
   });
 
-  it("AT-SM-09 children without a box (hidden blocks while browsing) are passed over: same place as looking at every child", () => {
-    // a block, then a comment without a box, 60 times (the review's document), and runs of them
+  it("AT-SM-09 should pass over children without a box (hidden blocks while browsing) and find the same place as looking at every child", () => {
+    // Why: The review's document holds a block and then a comment without a box, 60 times, and runs of them.
     const patterns = [
       Array.from({ length: 120 }, (_, i) => (i % 2 === 1 ? { h: 30, none: true } : { h: 80 })),
       Array.from({ length: 50 }, (_, i) => (i % 7 < 4 ? { h: 30, none: true } : { h: 60 })),
@@ -176,14 +175,14 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   });
 
-  it("AT-SM-10 a band or the empty block that edit mode alone shows is not the place, though it has a box", () => {
+  it("AT-SM-10 should not take as the place a band or the empty block that edit mode alone shows, though it has a box", () => {
     const specs = [{ h: 100 }, { h: 20, cls: ["md-block", "md-block-hidden"] }, { h: 30, cls: ["md-block", "md-block-empty"] }, { h: 100 }];
     const container = scrolled(specs, 110);
     const saved = new ScrollMemento(container as unknown as HTMLElement).captureReadingAnchor() as ReadingPlace;
     expect(saved.element).toBe(container.children[3].children[0]);
   });
 
-  it("AT-SM-11 a long block whose middle is at the top: that block is the place, anchored by its content above the top", () => {
+  it("AT-SM-11 should take as the place a long block whose middle is at the top, anchored by its content above the top", () => {
     const container = scrolled([{ h: 100 }, { h: 5000 }, { h: 100 }], 2600);
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     const saved = memento.captureReadingAnchor() as ReadingPlace;
@@ -191,11 +190,11 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(saved.anchor.offsetTop).toBe(50 + 100 - 2600 + 5);
   });
 
-  it("AT-SM-12 a block of height 0 at the top is passed over; a first child without a box is not the anchor", () => {
+  it("AT-SM-12 should pass over a block of height 0 at the top, and not anchor on a first child without a box", () => {
     const container = scrolled([{ h: 100 }, { h: 0 }, { h: 100 }], 100);
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     expect((memento.captureReadingAnchor() as ReadingPlace).element).toBe(container.children[2].children[0]);
-    // the block's first child has no box (a table tab while browsing): the next child is the anchor
+    // Why: A table tab has no box while browsing, so the next child is the anchor.
     const block = container.children[2];
     const hiddenFirst = fakeBox(() => false, () => 0, 0);
     const shownNext = block.children[0];
@@ -203,14 +202,14 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect((memento.captureReadingAnchor() as ReadingPlace).element).toBe(shownNext);
   });
 
-  it("AT-SM-13 everything shown is above the top: the last place; nothing shown: null", () => {
+  it("AT-SM-13 should give the last place when everything shown is above the top, and null when nothing is shown", () => {
     const container = scrolled([{ h: 100 }, { h: 100 }, { h: 10, none: true }], 500);
     expect((new ScrollMemento(container as unknown as HTMLElement).captureReadingAnchor() as ReadingPlace).element).toBe(container.children[1].children[0]);
     const empty = scrolled([{ h: 10, none: true }, { h: 20, cls: ["md-block-empty"] }], 0);
     expect(new ScrollMemento(empty as unknown as HTMLElement).captureReadingAnchor()).toBeNull();
   });
 
-  it("AT-SM-14 the anchor no longer shown after the change: the scroll position does not change", () => {
+  it("AT-SM-14 should not change the scroll position when the anchor is no longer shown after the change", () => {
     let shown = true;
     const container = scrolled([{ h: 100 }, { h: 100 }], 120);
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -222,7 +221,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(container.scrollTop).toBe(120);
   });
 
-  it("AT-SM-15 when the document scrolls (touch), the top of what is shown is the bottom of the sticky top bar", () => {
+  it("AT-SM-15 should take the bottom of the sticky top bar as the top of what is shown when the document scrolls (touch)", () => {
     const bar = document.createElement("div");
     bar.id = "topbar";
     bar.getBoundingClientRect = () => ({ top: 0, bottom: 60 }) as DOMRect;
@@ -234,7 +233,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
         window.scrollY = y;
       });
       vi.stubGlobal("scrollTo", scrollTo);
-      // blocks at 50..150, 150..250, 250..350 minus 120: the second ends at 130, below the bar's 60
+      // Why: The blocks stand at 50..150, 150..250 and 250..350 minus 120, so the second ends at 130, below the bar's 60.
       const container = scrolled([{ h: 100 }, { h: 100 }, { h: 100 }], 0, (i) => (grown ? 20 * i : 0), () => 0, true);
       const memento = new ScrollMemento(container as unknown as HTMLElement);
       const saved = memento.captureReadingAnchor() as ReadingPlace;
@@ -250,7 +249,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   });
 
-  it("AT-SM-16 the anchor is gone (no longer in the document): the block with its number stands for it (INV-78); with another number of blocks the scroll position does not change", () => {
+  it("AT-SM-16 should use the block with its number for an anchor that is gone (no longer in the document) (INV-78), and not change the scroll position with another number of blocks", () => {
     let grown = false;
     const container = scrolled([{ h: 100 }, { h: 100 }], 120, () => (grown ? 30 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -265,7 +264,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(container.scrollTop).toBe(150);
   });
 
-  it("AT-SM-17 the content moves inside its block (the 20 px strip above a table): the content is what is put back", () => {
+  it("AT-SM-17 should put back the content when it moves inside its block (the 20 px strip above a table)", () => {
     let strip = false;
     const container = scrolled([{ h: 100 }, { h: 100 }, { h: 100 }], 150, () => 0, (i) => (strip && i === 1 ? 20 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -277,7 +276,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(container.scrollTop).toBe(170);
   });
 
-  it("AT-SM-18 a long run of children without a box: each child is read at most about twice", () => {
+  it("AT-SM-18 should read each child at most about twice over a long run of children without a box", () => {
     const count = 30000;
     for (const specs of [
       Array.from({ length: count }, (_, i) => (i === count - 1 ? { h: 50 } : { h: 10, none: true })),
@@ -292,11 +291,11 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   });
 
-  it("AT-SM-19 capturePlaceAt gives the place reaching below a given top, and movedBy how far it has moved", () => {
+  it("AT-SM-19 should give in capturePlaceAt the place reaching below a given top, and in movedBy how far it has moved", () => {
     let grown = false;
     const container = scrolled([{ h: 100 }, { h: 20, none: true }, { h: 100 }, { h: 100 }], 0, (i) => (grown && i >= 2 ? 22 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
-    // the top of the third block: 50 + 100 = 150
+    // Why: The top of the third block is 50 + 100 = 150.
     const place = memento.capturePlaceAt(150) as EdgedPlace;
     expect(place.element).toBe(container.children[2]);
     (place.element as unknown as FakeBox).isConnected = true;
@@ -306,10 +305,10 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(memento.movedBy(null)).toBe(0);
   });
 
-  it("AT-SM-20 a top in a gap above a place (a band only edit mode shows) follows the bottom of the place before it", () => {
+  it("AT-SM-20 should follow the bottom of the place before for a top in a gap above a place (a band only edit mode shows)", () => {
     let gone = false;
     const specs = [{ h: 100 }, { h: 22, cls: ["md-block-hidden"] }, { h: 100 }];
-    // the band (child 1) goes away: the block after it moves up by 22
+    // Why: When the band (child 1) goes away, the block after it moves up by 22.
     const container = scrolled(specs, 0, (i) => (gone && i === 2 ? -22 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     const place = memento.capturePlaceAt(50 + 100 + 5) as EdgedPlace;
@@ -321,15 +320,15 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(memento.movedBy(place)).toBe(0);
   });
 
-  it("AT-SM-21 a top inside a place follows the shown child it falls in (the table under its strip), or the place at its own top", () => {
+  it("AT-SM-21 should follow the shown child that a top inside a place falls in (the table under its strip), or the place at its own top", () => {
     let strip = true;
     const container = scrolled([{ h: 100 }, { h: 120 }, { h: 100 }], 0, () => 0, (i) => (strip && i === 1 ? 20 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     const block = container.children[1];
-    // the block's own top (50 + 100): above its content, so the block itself
+    // Why: The block's own top (50 + 100) is above its content, so the block itself is followed.
     const own = memento.capturePlaceAt(150) as EdgedPlace;
     expect(own.element).toBe(block);
-    // inside the table (below the strip): the content
+    // Why: This top is inside the table (below the strip), so the content is followed.
     const inside = memento.capturePlaceAt(200) as EdgedPlace;
     expect(inside.element).toBe(block.children[0]);
     (inside.element as unknown as FakeBox).isConnected = true;
@@ -339,7 +338,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(memento.movedBy(own)).toBe(0);
   });
 
-  it("AT-SM-22 restoreAnchor on an element without a box (a hidden block outside edit mode) changes nothing", () => {
+  it("AT-SM-22 should change nothing in restoreAnchor on an element without a box (a hidden block outside edit mode)", () => {
     stubMatchMedia(false);
     const container = { scrollTop: 300 };
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -348,12 +347,12 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(container.scrollTop).toBe(300);
   });
 
-  it("AT-SM-23 touch: without a top bar, or with one scrolled away, the top of what is shown is 0", () => {
+  it("AT-SM-23 should take 0 as the top of what is shown on touch without a top bar, or with one scrolled away", () => {
     window.scrollY = 120;
     try {
       const container = scrolled([{ h: 100 }, { h: 100 }, { h: 100 }], 0, () => 0, () => 0, true);
       const memento = new ScrollMemento(container as unknown as HTMLElement);
-      // blocks at -70..30, 30..130: the first reaches below 0
+      // Why: The blocks stand at -70..30 and 30..130, so the first reaches below 0.
       expect((memento.captureReadingAnchor() as ReadingPlace).element).toBe(container.children[0].children[0]);
       const bar = document.createElement("div");
       bar.id = "topbar";
@@ -369,33 +368,33 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   });
 
-  it("AT-SM-24 a top inside a table block below its strip follows the table, not the tab placed out of the flow at the block's top", () => {
+  it("AT-SM-24 should follow the table for a top inside a table block below its strip, not the tab placed out of the flow at the block's top", () => {
     let strip = true;
     const container = scrolled([{ h: 100 }, { h: 120 }, { h: 100 }], 0, () => 0, (i) => (strip && i === 1 ? 20 : 0));
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     const block = container.children[1];
     const table = block.children[0];
-    // the tab: last child, absolutely placed at the block's top, shown in edit mode only
+    // Why: The tab is the last child, absolutely placed at the block's top and shown in edit mode only.
     const tab = fakeBox(() => strip, () => block.getBoundingClientRect().top, 18);
     tab.position = "absolute";
     block.children = [table, tab];
     const inside = memento.capturePlaceAt(200) as EdgedPlace;
     expect(inside.element).toBe(table);
-    // the table block is the reading place, with the shown tab first: the content is the table
+    // Why: The table block is the reading place, with the shown tab first, so the content is the table.
     container.scrollTop = 120;
     block.children = [tab, table];
     expect((memento.captureReadingAnchor() as ReadingPlace).element).toBe(table);
-    // while browsing the tab has no box (top 0): it is not followed either
+    // Why: While browsing the tab has no box (top 0) and is not followed either.
     container.scrollTop = 0;
     strip = false;
     expect((memento.capturePlaceAt(200) as EdgedPlace).element).toBe(table);
   });
 
-  it("AT-SM-25 a child whose top is exactly the given top is the one followed", () => {
+  it("AT-SM-25 should follow the child whose top is exactly the given top", () => {
     const container = scrolled([{ h: 100 }, { h: 100 }], 0);
     const block = container.children[1];
     const content = block.children[0];
-    // the first child starts at the block's top, as a wrapper's first child does
+    // Why: The first child starts at the block's top, as a wrapper's first child does.
     const first = fakeBox(() => true, () => block.getBoundingClientRect().top, 5);
     block.children = [first, content];
     const memento = new ScrollMemento(container as unknown as HTMLElement);
@@ -403,7 +402,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect((memento.capturePlaceAt(155) as EdgedPlace).element).toBe(content);
   });
 
-  it("AT-SM-26 a gap above the first place, with no place before it: the top of that place is followed", () => {
+  it("AT-SM-26 should follow the top of the first place for a gap above it, with no place before it", () => {
     const container = scrolled([{ h: 30, cls: ["md-block-hidden"] }, { h: 100 }], 0);
     const memento = new ScrollMemento(container as unknown as HTMLElement);
     const place = memento.capturePlaceAt(60) as EdgedPlace;
@@ -412,7 +411,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(place.anchor.offsetTop).toBe(80);
   });
 
-  it("AT-SM-27 a whole-document block of 30,000 elements: a top inside it is found by halving", () => {
+  it("AT-SM-27 should find a top inside a whole-document block of 30,000 elements by halving", () => {
     const tops = Array.from({ length: 30000 }, (_, i) => 50 + 20 * i);
     const block = fakeBox(() => true, () => 50, 20 * 30000);
     let reads = 0;
@@ -432,30 +431,19 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     expect(reads).toBeLessThan(64);
   });
 
-  /** The step of the document scroll in the tests (CSS px). */
   const STEP = 2.5;
-  /**
-   * Starting positions on steps 100 to 139 of a document scroll of step px:
-   * for the emulation's step of 2.513 px, the part after the point spreads
-   * from 0 to 1 (scrollY reads the whole number: the "one more" of the
-   * search span); steps of 2.5 and 6 px give only .3 / .8 and .3.
-   */
+  /** Why: For the emulation's step of 2.513 px, starting positions on steps 100 to 139 spread the part after the point from 0 to 1 (scrollY reads the whole number: the "one more" of the search span); steps of 2.5 and 6 px give only .3 / .8 and .3. */
   function startsOn(step: number) {
     const starts = [];
     for (let n = 100; n < 140; n++) starts.push(0.3 + step * n);
     return starts;
   }
   /**
-   * The document scroll of WebKit on a zoomed-out page: positions on steps
-   * of step px from 0.3, a request rounded down to a step at or below its
-   * whole number, at most max, and scrollY read as a whole number. A step
-   * is one screen pixel (the zoom is 1 / step) and devicePixels device
-   * pixels; WebKit's devicePixelRatio holds the zoom (measured in the e2e
-   * emulation: zoom 0.398, a step of 2.513 px, devicePixelRatio 0.796 with
-   * two device pixels and 1.194 with three).
+   * Summary: The function shall return the document scroll of WebKit on a zoomed-out page: positions on steps of step px from 0.3, a request rounded down to a step at or below its whole number, at most max, and scrollY read as a whole number.
+   * Why: A step is one screen pixel (the zoom is 1 / step) and devicePixels device pixels; WebKit's devicePixelRatio holds the zoom (measured in the e2e emulation: zoom 0.398, a step of 2.513 px, devicePixelRatio 0.796 with two device pixels and 1.194 with three).
    */
   function steppedDocument(start: number, step = STEP, max = Infinity, devicePixels = 1) {
-    // a scroll position is on a step: the step nearest start
+    // Why: A scroll position is on a step, so the step nearest start is taken.
     let pos = 0.3 + step * Math.round((start - 0.3) / step);
     window.scrollY = Math.floor(pos);
     window.devicePixelRatio = devicePixels / step;
@@ -478,7 +466,6 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   }
 
-  /** A reading place whose top is at - pos, and lower by shift() in edit mode. */
   function readingPlace(doc: { pos: () => number }, at: number, shift: () => number) {
     const top = () => at - doc.pos() + shift();
     const content = { getBoundingClientRect: () => ({ top: top(), bottom: top() + 80 }), getClientRects: () => [{}], isConnected: true };
@@ -486,13 +473,9 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     return { top, memento: new ScrollMemento({ getBoundingClientRect: () => ({ top: 0 }), children: [block] } as unknown as HTMLElement) };
   }
 
-  it("AT-SM-28 touch: a scroll that lands on steps puts the element as near its aim as a step allows, either way", () => {
+  it("AT-SM-28 should put the element as near its aim as a step allows, either way, on touch for a scroll that lands on steps", () => {
     touch(() => {
-      // aims on both sides and at every fraction of a step, for steps of 2.5
-      // and 6 px of one device pixel, and of 2.513 px of two and three (the
-      // emulation)
-      // (the worst miss per step is checked once: an expect per try made the
-      // test slow enough to time out on a loaded machine)
+      // Why: The aims stand on both sides and at every fraction of a step, for steps of 2.5 and 6 px of one device pixel and of 2.513 px of two and three (the emulation); the worst miss per step is checked once, because an expect per try made the test slow enough to time out on a loaded machine.
       for (const [step, devicePixels] of [[STEP, 1], [6, 1], [2.513, 2], [2.513, 3]]) {
         let worst = 0;
         for (const start of startsOn(step)) {
@@ -508,12 +491,9 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     });
   }, 30000);
 
-  it("AT-SM-29 touch: in and out of edit mode again and again, the place stays within half a step of where it was", () => {
+  it("AT-SM-29 should keep the place within half a step of where it was on touch after going in and out of edit mode again and again", () => {
     touch(() => {
-      // strips of every height from 1 to 40 px, for the same steps, with the
-      // place at different fractions of a pixel (the device pixel ratio does
-      // not change the search: AT-SM-33; the worst drift per step is
-      // checked once, as in AT-SM-28)
+      // Why: The strips have every height from 1 to 40 px, for the same steps, with the place at different fractions of a pixel (the device pixel ratio does not change the search: AT-SM-33); the worst drift per step is checked once, as in AT-SM-28.
       for (const [step, devicePixels] of [[STEP, 1], [6, 1], [2.513, 2]]) {
         let worst = 0;
         for (const at of startsOn(step)) {
@@ -535,7 +515,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     });
   }, 30000);
 
-  it("AT-SM-30 a browser that lands where asked scrolls once", () => {
+  it("AT-SM-30 should scroll once in a browser that lands where asked", () => {
     touch(() => {
       let pos = 300;
       const scrollTo = vi.fn((x, y) => {
@@ -551,7 +531,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     });
   });
 
-  it("AT-SM-31 at the end of the document (it cannot scroll that way): the try and one a span further, and nothing moves", () => {
+  it("AT-SM-31 should make the try and one a span further at the end of the document (it cannot scroll that way), and move nothing", () => {
     touch(() => {
       const doc = steppedDocument(375.3, STEP, 375.3);
       const el = { getBoundingClientRect: () => ({ top: 500 - doc.pos() }), getClientRects: () => [{}] };
@@ -561,7 +541,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     });
   });
 
-  it("AT-SM-32 touch: restore() goes back to where save() read, though a request lands a step below it", () => {
+  it("AT-SM-32 should go back with restore() to where save() read on touch, though a request lands a step below it", () => {
     touch(() => {
       const doc = steppedDocument(375.3);
       const memento = new ScrollMemento({} as unknown as HTMLElement);
@@ -573,23 +553,21 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     });
   });
 
-  it("AT-SM-33 the search span is one screen pixel and one more, within its bounds, whatever the device pixel ratio", () => {
+  it("AT-SM-33 should take one screen pixel and one more as the search span, within its bounds, whatever the device pixel ratio", () => {
     const span = () => ScrollMemento._scrollSearchSpan();
     try {
-      // the e2e emulation: zoom 0.398 (a step of 2.513 px), devicePixelRatio
-      // 0.796 or 1.194 (two or three device pixels, the zoom held)
+      // Why: The e2e emulation has zoom 0.398 (a step of 2.513 px) and devicePixelRatio 0.796 or 1.194 (two or three device pixels, the zoom held).
       for (const ratio of [0.796, 1.194, 3]) {
         window.devicePixelRatio = ratio;
         vi.stubGlobal("visualViewport", { scale: 0.398 });
         expect(span()).toBe(4);
       }
-      // not zoomed (a desktop browser), and no visualViewport
+      // Why: A desktop browser is not zoomed and here has no visualViewport.
       window.devicePixelRatio = 2;
       vi.stubGlobal("visualViewport", { scale: 1 });
       expect(span()).toBe(2);
       vi.stubGlobal("visualViewport", undefined);
       expect(span()).toBe(2);
-      // the bounds
       window.devicePixelRatio = 1;
       vi.stubGlobal("visualViewport", { scale: 0.01 });
       expect(span()).toBe(32);
@@ -600,7 +578,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     }
   });
 
-  it("AT-SM-34 a correction under half a pixel in a browser that rounds to the nearest pixel stays where it is", () => {
+  it("AT-SM-34 should leave a correction under half a pixel where it is in a browser that rounds to the nearest pixel", () => {
     touch(() => {
       let pos = 300;
       window.scrollY = pos;
@@ -616,10 +594,9 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     });
   });
 
-  it("AT-SM-35 when nothing moves at first but the far try does, the search ends on the nearest landing", () => {
+  it("AT-SM-35 should end the search on the nearest landing when nothing moves at first but the far try does", () => {
     touch(() => {
-      // steps of 6 px, a request landing on the step nearest it (by the request
-      // alone, as scrollTo does): a request within 3 px of where it is stays
+      // Why: With steps of 6 px and a request landing on the step nearest it (by the request alone, as scrollTo does), a request within 3 px of where it is stays.
       window.devicePixelRatio = 1 / 6;
       vi.stubGlobal("visualViewport", { scale: 1 / 6 });
       for (let aim = 190; aim <= 210; aim += 0.3) {
@@ -656,7 +633,7 @@ describe("ScrollMemento.reveal (INV-52: the least scroll to an opened cell or ed
     ["below the bottom: its bottom comes to the bottom edge", 600, 30, 1130],
     ["above the top: its top comes to the top edge", -80, 30, 920],
     ["taller than the view and below: its top comes to the top edge", 300, 900, 1300],
-  ])("AT-SM-36 the preview scrolls the least (%s)", (_n, top, height, expected) => {
+  ])("AT-SM-36 should scroll the preview the least (%s)", (_n, top, height, expected) => {
     stubMatchMedia(false);
     const c = container();
     const memento = new ScrollMemento(c as unknown as HTMLElement);
@@ -665,7 +642,7 @@ describe("ScrollMemento.reveal (INV-52: the least scroll to an opened cell or ed
     expect(c.scrollTop).toBe(expected);
   });
 
-  it("AT-SM-37 on touch devices the document scrolls at once (scrollTo, not smooth), below the top bar", () => {
+  it("AT-SM-37 should scroll the document at once on touch devices (scrollTo, not smooth), below the top bar", () => {
     stubMatchMedia(true);
     vi.stubGlobal("scrollY", 400);
     vi.stubGlobal("innerHeight", 800);
@@ -676,20 +653,20 @@ describe("ScrollMemento.reveal (INV-52: the least scroll to an opened cell or ed
     expect(scrollTo).toHaveBeenCalledWith(0, 540);
     scrollTo.mockClear();
     memento.reveal(fakeBox(() => 10, 40) as unknown as Element);
-    expect(scrollTo).not.toHaveBeenCalled(); // no top bar here: 10 is in view
+    expect(scrollTo).not.toHaveBeenCalled(); // Why: With no top bar here, 10 is in view.
     const bar = document.createElement("div");
     bar.id = "topbar";
     bar.getBoundingClientRect = () => ({ top: 0, bottom: 50 }) as DOMRect;
     document.body.appendChild(bar);
     try {
-      memento.reveal(fakeBox(() => 10, 40) as unknown as Element); // under the bar: its top goes to the bar's bottom
+      memento.reveal(fakeBox(() => 10, 40) as unknown as Element); // Why: The box is under the bar, so its top goes to the bar's bottom.
       expect(scrollTo).toHaveBeenCalledWith(0, 360);
     } finally {
       bar.remove();
     }
   });
 
-  it("AT-SM-38 no element, or one without a box: nothing", () => {
+  it("AT-SM-38 should do nothing with no element or one without a box", () => {
     stubMatchMedia(false);
     const c = container(50);
     const memento = new ScrollMemento(c as unknown as HTMLElement);
@@ -736,12 +713,12 @@ describe("ScrollMemento user moves (INV-78)", () => {
     ["a scroll key", () => keyDown("PageDown")],
     ["Space", () => keyDown(" ")],
     ["a press on the scroll bar", () => press(c, 105)],
-  ])("AT-SM-39 after %s, a scroll of the view notes the reader's place; the last one is kept", (_n, act) => {
+  ])("AT-SM-39 should note the reader's place at a scroll of the view after %s, and keep the last one", (_n, act) => {
     const moves = memento.watchUserMoves();
-    scroll(); // the render's own scroll: no move yet
+    scroll(); // Why: The render's own scroll is no move yet.
     expect(moves.place()).toBeNull();
     act();
-    expect(moves.place()).toBeNull(); // a move is noted at the scroll it makes
+    expect(moves.place()).toBeNull(); // Why: A move is noted at the scroll it makes.
     scroll();
     expect(moves.place()).toBe(PLACE);
     moves.stop();
@@ -753,7 +730,7 @@ describe("ScrollMemento user moves (INV-78)", () => {
     ["a press outside the text (a key hint)", () => press(document.body, 5)],
     ["a press in the text", () => press(c, 50)],
     ["a pointer move", () => document.body.dispatchEvent(new Event("pointermove", { bubbles: true }))],
-  ])("AT-SM-40 %s does not move the view: the scrolls after it note nothing", (_n, act) => {
+  ])("AT-SM-40 should note nothing at the scrolls after %s, which does not move the view", (_n, act) => {
     const moves = memento.watchUserMoves();
     act();
     scroll();
@@ -761,7 +738,7 @@ describe("ScrollMemento user moves (INV-78)", () => {
     moves.stop();
   });
 
-  it("AT-SM-51 a move whose scroll event has not come yet is noted when the place is asked for; a scroll before the move is not", () => {
+  it("AT-SM-51 should note a move whose scroll event has not come yet when the place is asked for, and not a scroll before the move", () => {
     const moves = memento.watchUserMoves();
     c.scrollTop = 40;
     expect(moves.place()).toBeNull();
@@ -772,7 +749,7 @@ describe("ScrollMemento user moves (INV-78)", () => {
     moves.stop();
   });
 
-  it("AT-SM-41 only a scroll of the view counts (not of a panel); scrollTargetTo notes the place at once; stop() lets go", () => {
+  it("AT-SM-41 should count only a scroll of the view (not of a panel), note the place at once on scrollTargetTo, and let go on stop()", () => {
     const panel = document.createElement("div");
     document.body.append(panel);
     const moves = memento.watchUserMoves();
@@ -784,7 +761,7 @@ describe("ScrollMemento user moves (INV-78)", () => {
 
     const jump = memento.watchUserMoves();
     vi.spyOn(memento, "restoreAnchor").mockImplementation(() => {});
-    memento.scrollTargetTo({} as unknown as Element | Range, 8); // an Index entry or a Search match
+    memento.scrollTargetTo({} as unknown as Element | Range, 8); // Why: An Index entry or a Search match jumps this way.
     expect(jump.place()).toBe(PLACE);
     jump.stop();
 
@@ -794,11 +771,11 @@ describe("ScrollMemento user moves (INV-78)", () => {
     scroll();
     expect(after.place()).toBeNull();
     vi.mocked(memento.captureReadingAnchor).mockClear();
-    memento.scrollTargetTo({} as unknown as Element | Range, 8); // no watch: nothing is noted
+    memento.scrollTargetTo({} as unknown as Element | Range, 8); // Why: With no watch nothing is noted.
     expect(memento.captureReadingAnchor).not.toHaveBeenCalled();
   });
 
-  it("AT-SM-50 the jump listener gets the target of each jump, after the view moved (INV-46)", () => {
+  it("AT-SM-50 should give the jump listener the target of each jump after the view moved (INV-46)", () => {
     const order: unknown[] = [];
     vi.spyOn(memento, "restoreAnchor").mockImplementation(() => void order.push("moved"));
     const target = document.createElement("p");
@@ -826,13 +803,13 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     vi.restoreAllMocks();
   });
 
-  it("AT-SM-42 noteScrolls: the position at the start, then after each scroll of the view (not of a panel); stop() lets go", () => {
+  it("AT-SM-42 should note in noteScrolls the position at the start and after each scroll of the view (not of a panel), and let go on stop()", () => {
     c.scrollTop = 40;
     const scrolls = memento.noteScrolls();
     expect(scrolls.last()).toBe(40);
     const read = vi.spyOn(memento, "save");
     expect(scrolls.last()).toBe(40);
-    expect(read).not.toHaveBeenCalled(); // last() reads nothing
+    expect(read).not.toHaveBeenCalled(); // Why: last() reads nothing.
     read.mockReturnValue(70);
     c.dispatchEvent(new Event("scroll"));
     expect(scrolls.last()).toBe(70);
@@ -847,23 +824,23 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     expect(scrolls.last()).toBe(70);
   });
 
-  it("AT-SM-43a isPulledBackFrom: true only when the view is above pos and at its end", () => {
+  it("AT-SM-43a should give true from isPulledBackFrom only when the view is above pos and at its end", () => {
     Object.defineProperty(c, "scrollHeight", { value: 600, configurable: true });
     Object.defineProperty(c, "clientHeight", { value: 100, configurable: true });
     const at = (pos: number) => vi.spyOn(memento, "save").mockReturnValue(pos);
     at(500);
-    expect(memento.isPulledBackFrom(520)).toBe(true); // pulled back to the end (500)
+    expect(memento.isPulledBackFrom(520)).toBe(true); // Why: The view was pulled back to the end (500).
     at(499.5);
-    expect(memento.isPulledBackFrom(520)).toBe(true); // within 1 px of it
+    expect(memento.isPulledBackFrom(520)).toBe(true); // Why: The view is within 1 px of it.
     at(450);
-    expect(memento.isPulledBackFrom(520)).toBe(false); // above, but not at the end
+    expect(memento.isPulledBackFrom(520)).toBe(false); // Why: The view is above, but not at the end.
     at(530);
-    expect(memento.isPulledBackFrom(520)).toBe(false); // below: the browser showed the caret
+    expect(memento.isPulledBackFrom(520)).toBe(false); // Why: Below, the browser showed the caret.
     at(520);
     expect(memento.isPulledBackFrom(520)).toBe(false);
   });
 
-  it("AT-SM-43b the document's end when the document scrolls (touch)", () => {
+  it("AT-SM-43b should take the document's end when the document scrolls (touch)", () => {
     stubMatchMedia(true);
     const touch = new ScrollMemento(c);
     Object.defineProperty(document.documentElement, "scrollHeight", { value: 2000, configurable: true });
@@ -872,14 +849,14 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
   });
 
-  it("AT-SM-44 shownBottom: the container's client bottom; when the document scrolls, the visual viewport's bottom (the layout viewport's without one)", () => {
+  it("AT-SM-44 should give in shownBottom the container's client bottom, and when the document scrolls the visual viewport's bottom (the layout viewport's without one)", () => {
     c.getBoundingClientRect = () => ({ top: 40 }) as DOMRect;
     Object.defineProperty(c, "clientHeight", { value: 300, configurable: true });
     expect(memento.shownBottom()).toBe(340);
     stubMatchMedia(true);
     const touch = new ScrollMemento(c);
     vi.stubGlobal("visualViewport", { offsetTop: 10, height: 400 });
-    expect(touch.shownBottom()).toBe(410); // above an on-screen keyboard
+    expect(touch.shownBottom()).toBe(410); // Why: The bottom is above an on-screen keyboard.
     vi.stubGlobal("visualViewport", undefined);
     expect(touch.shownBottom()).toBe(window.innerHeight);
   });
@@ -955,7 +932,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     c.remove();
   });
 
-  it("AT-SM-45 captureBlockPlace: the first block that starts in view, else the block at the top, else null", () => {
+  it("AT-SM-45 should give from captureBlockPlace the first block that starts in view, else the block at the top, else null", () => {
     expect(memento.captureBlockPlace()).toBeNull();
     draw([300, 300, 300, 2000]);
     c.scrollTop = 300;
@@ -966,7 +943,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     expect(memento.captureBlockPlace()).toMatchObject({ index: 3, offsetTop: -600 });
   });
 
-  it("AT-SM-46 the block read keeps its top when the blocks are replaced by shorter ones, and at each height that changes; stop() lets go", () => {
+  it("AT-SM-46 should keep the top of the block read when the blocks are replaced by shorter ones, and at each height that changes, and let go on stop()", () => {
     draw([500, 500, 500, 500, 500]);
     c.scrollTop = 1400;
     const place = memento.captureBlockPlace();
@@ -984,7 +961,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     expect(topOf(3)).toBe(-100);
   });
 
-  it("AT-SM-47 the user's last move is the place from then on; so is the view from the opening of an editor on (its own scroll stays)", () => {
+  it("AT-SM-47 should take the user's last move as the place from then on, and the view from the opening of an editor on (its own scroll stays)", () => {
     draw([500, 500, 500, 500, 500]);
     c.scrollTop = 1000;
     const place = memento.captureBlockPlace();
@@ -1020,7 +997,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     outside.remove();
   });
 
-  it("AT-SM-48 a document too short for the place gets room at its end until stop()", () => {
+  it("AT-SM-48 should give a document too short for the place room at its end until stop()", () => {
     draw([500, 500, 500]);
     c.scrollTop = 1000;
     const place = memento.captureBlockPlace();
@@ -1034,7 +1011,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     expect(topOf(2)).toBe(0);
   });
 
-  it("AT-SM-49 follow() watches blocks that were replaced meanwhile; another number of blocks moves nothing", () => {
+  it("AT-SM-49 should watch in follow() the blocks replaced meanwhile, and move nothing for another number of blocks", () => {
     draw([500, 500, 500, 500]);
     c.scrollTop = 1000;
     const place = memento.captureBlockPlace();
@@ -1070,7 +1047,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     }
     const textTop = () => c.querySelectorAll("p")[2].getBoundingClientRect().top;
 
-    it("(a) in a full render, though the diagrams above it come back with other heights and copy buttons", () => {
+    it("(a) should hold the text read in a full render, though the diagrams above it come back with other heights and copy buttons", () => {
       drawList([300, 40, 300, 40, 900, 40, 3000], true);
       c.scrollTop = 1640;
       const top = textTop();
@@ -1086,7 +1063,7 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
       expect(textTop()).toBe(top);
     });
 
-    it("(b) when its block is drawn again for the late KaTeX", () => {
+    it("(b) should hold the text read when its block is drawn again for the late KaTeX", () => {
       drawList([300, 40, 300, 40, 900, 40, 3000], true);
       c.scrollTop = 1640;
       const top = textTop();

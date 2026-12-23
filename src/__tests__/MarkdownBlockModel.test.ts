@@ -12,7 +12,7 @@ const ids = (m: MarkdownBlockModel) => m.getBlocks().map((b) => b.id);
 const idOf = (m: MarkdownBlockModel, pred: (block: MarkdownBlock) => boolean) => (m.getBlocks().find(pred) as Readonly<MarkdownBlock>).id;
 
 describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
-  it("AT-BM-01 builds blocks without space tokens, ids from firstBlockId, and round-trips (INV-41)", () => {
+  it("AT-BM-01 should build blocks without space tokens, with ids from firstBlockId, and round-trip (INV-41)", () => {
     const body = "# H\n\nPara\n\n```js\nx\n```\n";
     const m = model(body, 1);
     expect(types(m)).toEqual(["heading", "paragraph", "code"]);
@@ -20,13 +20,13 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(m.toBody()).toBe(body);
   });
 
-  it("AT-BM-02 puts a space token into the separatorAfter of the previous block", () => {
+  it("AT-BM-02 should put a space token into the separatorAfter of the previous block", () => {
     const m = model("A\n\n\nB");
     expect(m.getBlocks()[0]).toMatchObject({ raw: "A", separatorAfter: "\n\n\n" });
     expect(m.getBlocks()[1]).toMatchObject({ raw: "B", separatorAfter: "" });
   });
 
-  it("AT-BM-03 keeps leading blank lines out of the blocks but in the round trip", () => {
+  it("AT-BM-03 should keep leading blank lines out of the blocks but in the round trip", () => {
     const body = loadFixtureLf("edge-leading-blank.md");
     const m = model(body);
     expect(types(m)).toEqual(["heading", "paragraph"]);
@@ -36,12 +36,12 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(blank.toBody()).toBe("\n\n");
   });
 
-  it("AT-BM-04 a three-item list is one block", () => {
+  it("AT-BM-04 should make one block of a three-item list", () => {
     const m = model("- a\n- b\n- c\n");
     expect(types(m)).toEqual(["list"]);
   });
 
-  it("AT-BM-05 <details> ... </details> with blank lines inside is one html block", () => {
+  it("AT-BM-05 should make one html block of <details> ... </details> with blank lines inside", () => {
     const body = loadFixtureLf("html-details.md");
     const m = model(body);
     expect(types(m)).toEqual(["paragraph", "html", "paragraph"]);
@@ -49,36 +49,36 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(m.toBody()).toBe(body);
   });
 
-  it("AT-BM-06 <div align=center> ... </div> is one block", () => {
+  it("AT-BM-06 should make one block of <div align=center> ... </div>", () => {
     const m = model(loadFixtureLf("html-div-center.md"));
     expect(types(m)).toEqual(["html", "paragraph"]);
     expect(raws(m)[0].startsWith('<div align="center">')).toBe(true);
     expect(raws(m)[0].endsWith("</div>")).toBe(true);
   });
 
-  it("AT-BM-07 HTML that closes inside one token is not merged", () => {
+  it("AT-BM-07 should not merge HTML that closes inside one token", () => {
     const m = model("<div>x</div>\n\nPara\n");
     expect(types(m)).toEqual(["html", "paragraph"]);
   });
 
-  it("AT-BM-08 a closing tag inside a paragraph does not close: the block runs to the end (accepted)", () => {
+  it("AT-BM-08 should run the block to the end when a closing tag stands inside a paragraph and so does not close it (accepted)", () => {
     const body = loadFixtureLf("html-unclosed.md");
     const m = model(body);
     expect(m.getBlocks()).toHaveLength(1);
     expect(m.toBody()).toBe(body);
   });
 
-  it("AT-BM-09 an omitted end tag (<p>) runs to the end of the document", () => {
+  it("AT-BM-09 should run an omitted end tag (<p>) to the end of the document", () => {
     const m = model(loadFixtureLf("html-p-omitted.md"));
     expect(m.getBlocks()).toHaveLength(1);
   });
 
-  it("AT-BM-10 void elements do not open a nesting level", () => {
+  it("AT-BM-10 should not open a nesting level for void elements", () => {
     const m = model(loadFixtureLf("html-void.md"));
     expect(types(m)).toEqual(["html", "paragraph", "html", "paragraph", "html", "paragraph"]);
   });
 
-  it("AT-BM-11 a comment-only html token and a def are blocks; links holds the definition", () => {
+  it("AT-BM-11 should make blocks of a comment-only html token and of a def, and hold the definition in links", () => {
     const hidden = model(loadFixtureLf("html-hidden.md"));
     expect(types(hidden)).toEqual(["html", "paragraph", "html", "paragraph"]);
     const refs = model(loadFixtureLf("ref-links.md"));
@@ -86,7 +86,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(refs.links.d.href).toBe("https://example.com/x");
   });
 
-  it("AT-BM-12 blockKatex: the editor text drops trailing newlines; committing it unchanged is no change", () => {
+  it("AT-BM-12 should drop trailing newlines in the blockKatex editor text and count an unchanged commit as no change", () => {
     const body = "$$\nx^2\n$$\n\nAfter\n";
     const m = model(body);
     const katex = m.getBlocks()[0];
@@ -101,7 +101,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
   it.each([
     ["with final newline", "# H\n\nLast\n"],
     ["without final newline", "# H\n\nLast"],
-  ])("AT-BM-13 the last paragraph round-trips through the editor text (%s)", (_n, body) => {
+  ])("AT-BM-13 should round-trip the last paragraph through the editor text (%s)", (_n, body) => {
     const m = model(body);
     const last = m.getBlocks()[1];
     const change = m.replaceBlock(last.id, MarkdownBlockModel.toEditableText(last.raw), lexer, MAX);
@@ -109,20 +109,20 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(change.model.toBody()).toBe(body);
   });
 
-  it("AT-BM-14 an empty body has no blocks", () => {
+  it("AT-BM-14 should have no blocks for an empty body", () => {
     const m = model("");
     expect(m.getBlocks()).toEqual([]);
     expect(m.toBody()).toBe("");
   });
 
-  it("AT-BM-15 replacing with the same text is not a change; blocks and ids stay", () => {
+  it("AT-BM-15 should not count a replace with the same text as a change, and keep blocks and ids", () => {
     const m = model("A\n\nB\n\nC\n");
     const change = m.replaceBlock(2, "B", lexer, MAX);
     expect(change.isChanged).toBe(false);
     expect(ids(change.model)).toEqual(ids(m));
   });
 
-  it("AT-BM-16 changing one word keeps the other ids; the changed block gets a new, larger id", () => {
+  it("AT-BM-16 should keep the other ids and give the changed block a new, larger id when one word changes", () => {
     const m = model("A\n\nB word\n\nC\n");
     const change = m.replaceBlock(2, "B other", lexer, MAX);
     expect(change.isChanged).toBe(true);
@@ -134,7 +134,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(change.anchorBlockId).toBe(ids(out)[1]);
   });
 
-  it("AT-BM-17 appending a heading splits the block; the anchor is the first part; C keeps its id", () => {
+  it("AT-BM-17 should split the block when a heading is appended, with the anchor on the first part and the id of C kept", () => {
     const m = model("A\n\nB\n\nC\n");
     const change = m.replaceBlock(2, "B\n\n## New heading", lexer, MAX);
     const out = change.model;
@@ -143,7 +143,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(idOf(out, (b: MarkdownBlock) => b.raw.startsWith("C"))).toBe(3);
   });
 
-  it("AT-BM-18 emptying a block removes it; the anchor is the next block, or the previous one at the end", () => {
+  it("AT-BM-18 should remove an emptied block, with the anchor on the next block, or on the previous one at the end", () => {
     const m = model("A\n\nB\n\nC\n");
     const mid = m.replaceBlock(2, "", lexer, MAX);
     expect(raws(mid.model)).toEqual(["A", "C\n"]);
@@ -153,7 +153,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(last.anchorBlockId).toBe(2);
   });
 
-  it("AT-BM-19 emptying the only block leaves no blocks and no anchor (INV-49)", () => {
+  it("AT-BM-19 should leave no blocks and no anchor when the only block is emptied (INV-49)", () => {
     const m = model("Only\n");
     const change = m.replaceBlock(1, "", lexer, MAX);
     expect(change.isChanged).toBe(true);
@@ -161,7 +161,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(change.anchorBlockId).toBe(null);
   });
 
-  it("AT-BM-20 an unclosed <details> swallows the following blocks; their ids disappear", () => {
+  it("AT-BM-20 should let an unclosed <details> swallow the following blocks, whose ids disappear", () => {
     const m = model("A\n\nB\n\nC\n\nD\n");
     const change = m.replaceBlock(2, "<details>", lexer, MAX);
     const out = change.model;
@@ -176,7 +176,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     ["after the last block: the last newline stays (L1)", "A\n\nB\n", 2, "A\n\nB\n\nT\n"],
     ["at the end when blockId is null", "A\n\nB", null, "A\n\nB\n\nT"],
     ["no blank line yet", "# A\nB\n", 1, "# A\n\nT\n\nB\n"],
-  ])("AT-BM-21 insertAfter adds blank lines only where needed (%s)", (_n, body, id, expected) => {
+  ])("AT-BM-21 should add blank lines in insertAfter only where needed (%s)", (_n, body, id, expected) => {
     const m = model(body);
     const change = m.insertAfter(id, "T", lexer, MAX);
     expect(change.model.toBody()).toBe(expected);
@@ -186,7 +186,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(change.anchorBlockId).toBe(inserted.id);
   });
 
-  it("AT-BM-22 withBody keeps the ids of blocks whose text did not change", () => {
+  it("AT-BM-22 should keep in withBody the ids of blocks whose text did not change", () => {
     const m = model("A\n\nB\n\nC\n");
     const change = m.withBody("A\n\nX\n\nB\n\nC\n", lexer, MAX);
     const out = change.model;
@@ -196,7 +196,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(ids(out)[3]).toBe(3);
   });
 
-  it("AT-BM-23 operations never change the original model (R7 Immutability of Pure-Side Classes)", () => {
+  it("AT-BM-23 should never change the original model by an operation (R7 Immutability of Pure-Side Classes)", () => {
     const m = model("A\n\nB\n\nC\n");
     const before = JSON.stringify(m.getBlocks());
     m.replaceBlock(2, "Z", lexer, MAX);
@@ -208,7 +208,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     expect(Object.isFrozen(m.getBlocks()[0])).toBe(true);
   });
 
-  it("AT-BM-24 ids start at firstBlockId and new ids are always larger than any earlier id", () => {
+  it("AT-BM-24 should start ids at firstBlockId and make new ids always larger than any earlier id", () => {
     const m = model("A\n\nB\n", 100);
     expect(ids(m)).toEqual([100, 101]);
     expect(m.getNextBlockId()).toBe(102);
@@ -225,13 +225,13 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     }
   });
 
-  it("AT-BM-25 findIndexById returns -1 for an unknown id", () => {
+  it("AT-BM-25 should return -1 from findIndexById for an unknown id", () => {
     const m = model("A\n\nB\n");
     expect(m.findIndexById(2)).toBe(1);
     expect(m.findIndexById(999)).toBe(-1);
   });
 
-  it("AT-BM-26 changing the URL of a def changes links of the new model", () => {
+  it("AT-BM-26 should change the links of the new model when the URL of a def changes", () => {
     const m = model(loadFixtureLf("ref-links.md"));
     const def = m.getBlocks().find((b) => b.type === "def") as Readonly<MarkdownBlock>;
     const out = m.replaceBlock(def.id, "[d]: https://example.com/y", lexer, MAX).model;
@@ -252,7 +252,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     ["rangeSource", (m) => m.rangeSource(1, 3)],
     ["gapOffset", (m) => m.gapOffset(99)],
     ["startsWithBom", (m) => m.startsWithBom()],
-  ])("AT-BM-27 %s joins the body at most once, and a change hands the new body over (review P-5, INV-51)", (_name, run) => {
+  ])("AT-BM-27 should join the body at most once, and hand a changed body over, for %s (review P-5, INV-51)", (_name, run) => {
     const toBody = vi.spyOn(MarkdownBlockModel.prototype, "toBody");
     try {
       const result = run(model(BODY)) as Partial<BlockChange> | null;
@@ -264,7 +264,7 @@ describe("MarkdownBlockModel (Entity, pure; real marked lexer)", () => {
     }
   });
 
-  it("AT-BM-43 gapOffset and insertAfter take the end of the body for an unknown block", () => {
+  it("AT-BM-43 should take the end of the body in gapOffset and insertAfter for an unknown block", () => {
     expect(model(BODY).gapOffset(99)).toBe(BODY.length);
     expect(model("").gapOffset(99)).toBe(0);
     expect(model(BODY).insertAfter(99, "new", lexer, MAX).model.toBody().startsWith(BODY)).toBe(true);
@@ -280,14 +280,14 @@ describe("MarkdownBlockModel.insertAt (INV-52, request 1)", () => {
     ["at a block start", "A\n\nB", 3, "A\n\n" + T + "\n\nB"],
     ["at the end of a block's text", "A\n\nB", 1, "A\n\n" + T + "\n\nB"],
     ["into an empty body", "", 0, T],
-  ])("AT-BM-28 insertAt puts the block at an offset with blank lines only where needed (%s)", (_n, body, offset, expected) => {
+  ])("AT-BM-28 should put the block at an offset in insertAt, with blank lines only where needed (%s)", (_n, body, offset, expected) => {
     const m = model(body);
     const change = m.insertAt(offset, T, lexer, MAX);
     expect(change.model.toBody()).toBe(expected);
     expect(change.isChanged).toBe(true);
     const table = change.model.getBlocks().find((b) => b.type === "table") as Readonly<MarkdownBlock>;
     expect(change.insertedBlockId).toBe(table.id);
-    expect(change.lastInsertedBlockId).toBe(table.id); // one block: the same (AT-BM-37)
+    expect(change.lastInsertedBlockId).toBe(table.id); // Why: One block gives the same id twice (AT-BM-37).
     expect(change.anchorBlockId).toBe(table.id);
   });
 
@@ -297,7 +297,7 @@ describe("MarkdownBlockModel.insertAt (INV-52, request 1)", () => {
     ["inside a paragraph", "Line one\nLine two\n\nZ", 9, `Line one\n\n${MORE}\n\nLine two\n\nZ`],
     ["into an empty body", "", 0, MORE],
     ["at the end of a body that ends with a newline", "A\n", 2, `A\n\n${MORE}\n`],
-  ])("AT-BM-37a insertAt of more blocks: insertedBlockId is the first, lastInsertedBlockId the last (%s)", (_n, body, offset, expected) => {
+  ])("AT-BM-37a should give the first block as insertedBlockId and the last as lastInsertedBlockId when insertAt puts more blocks (%s)", (_n, body, offset, expected) => {
     const change = model(body).insertAt(offset, MORE, lexer, MAX);
     expect(change.model.toBody()).toBe(expected);
     const blocks = change.model.getBlocks();
@@ -309,7 +309,7 @@ describe("MarkdownBlockModel.insertAt (INV-52, request 1)", () => {
     expect(change.anchorBlockId).toBe(first.id);
   });
 
-  it("AT-BM-37b insertAfter of more blocks gives the last one too; one block gives the same id twice", () => {
+  it("AT-BM-37b should give the last block too when insertAfter puts more blocks, and the same id twice for one block", () => {
     const m = model("A\n\nB");
     const more = m.insertAfter(m.getBlocks()[0].id, "N\n\nM", lexer, MAX);
     expect(more.model.toBody()).toBe("A\n\nN\n\nM\n\nB");
@@ -319,28 +319,28 @@ describe("MarkdownBlockModel.insertAt (INV-52, request 1)", () => {
     expect(one.lastInsertedBlockId).toBe(one.insertedBlockId);
   });
 
-  it("AT-BM-29 insertAt: the anchor is the block at anchorOffset in the new model", () => {
+  it("AT-BM-29 should anchor insertAt on the block at anchorOffset in the new model", () => {
     const m = model("Line one\nLine two\n\nZ");
     const change = m.insertAt(9, T, lexer, MAX, { anchorOffset: 0 });
     expect(change.anchorBlockId).toBe(change.model.getBlocks()[0].id);
     expect(change.model.getBlocks()[0].raw).toBe("Line one");
   });
 
-  it("AT-BM-30 startOffsetOf: the body offset of a block, -1 when unknown", () => {
+  it("AT-BM-30 should give the body offset of a block in startOffsetOf, and -1 when unknown", () => {
     const m = model("\nA\n\nB\n");
     expect(m.startOffsetOf(ids(m)[0])).toBe(1);
     expect(m.startOffsetOf(ids(m)[1])).toBe(4);
     expect(m.startOffsetOf(999)).toBe(-1);
   });
 
-  it("AT-BM-31 insertAfter is insertAt after the block (unchanged results)", () => {
+  it("AT-BM-31 should give in insertAfter the same body as insertAt after the block", () => {
     const m = model("A\n\nB\n");
     expect(m.insertAfter(1, "T", lexer, MAX).model.toBody()).toBe(m.insertAt(3, "T", lexer, MAX).model.toBody());
   });
 });
 
 describe("MarkdownBlockModel.insertAt removeBefore (review L4)", () => {
-  it("AT-BM-32 removeBefore takes characters away right before the offset in the same change", () => {
+  it("AT-BM-32 should take characters away right before the offset in the same change with removeBefore", () => {
     const m = model("x  \ny\n");
     const change = m.insertAt(3, "T", lexer, MAX, { removeBefore: 2 });
     expect(change.model.toBody()).toBe("x\n\nT\n\ny\n");
@@ -349,7 +349,7 @@ describe("MarkdownBlockModel.insertAt removeBefore (review L4)", () => {
 });
 
 describe("AT-BM-33 gapOffset (INV-73)", () => {
-  it("the start of the first block, the start of the block after one, the end of the body", () => {
+  it("should give as gapOffset the start of the first block, the start of the block after one, and the end of the body", () => {
     const m = model("\n\n# T\n\nA\n\nB\n");
     const [t, a, b] = m.getBlocks();
     const body = m.toBody();
@@ -362,7 +362,7 @@ describe("AT-BM-33 gapOffset (INV-73)", () => {
 });
 
 describe("AT-BM-34 the undo record shares the blocks (INV-48, 30 units on 1 MB)", () => {
-  it("a commit keeps the very block objects that did not change; the changed one is new and equal to its text", () => {
+  it("should keep the very block objects that did not change in a commit, and make the changed one new and equal to its text", () => {
     const m1 = model("# T\n\nA long paragraph that is longer than sixteen characters.\n\nB\n");
     const [t, a, b] = m1.getBlocks();
     const m2 = m1.replaceBlock(a.id, "A changed paragraph that is longer than sixteen characters.", lexer, 250000).model;
@@ -375,7 +375,7 @@ describe("AT-BM-34 the undo record shares the blocks (INV-48, 30 units on 1 MB)"
     expect(m2.toBody()).toBe("# T\n\nA changed paragraph that is longer than sixteen characters.\n\nB\n");
   });
 
-  it.each([[1], [40]])("withNextBlockId(%i) is a new value with the same blocks and links, and the higher counter", (n) => {
+  it.each([[1], [40]])("should give with withNextBlockId(%i) a new value with the same blocks and links and the higher counter", (n) => {
     const m1 = model("[x]: https://example.com\n\nSee [x].\n", 5);
     const copy = m1.withNextBlockId(n);
     expect(copy).not.toBe(m1);
@@ -386,19 +386,16 @@ describe("AT-BM-34 the undo record shares the blocks (INV-48, 30 units on 1 MB)"
     expect(copy.toBody()).toBe(m1.toBody());
   });
 
-  it("startsWithBom looks at the first character of the body only", () => {
+  it("should look in startsWithBom at the first character of the body only", () => {
     expect(["\ufeffA\n", "\n\n\ufeffA\n", "A\ufeff\n", ""].map((body) => model(body).startsWithBom())).toEqual([true, false, false, false]);
   });
 });
 
-// The trailing newlines of a block are counted from its end (review of the
-// render hang): /\n+$/ read a long run of newlines inside the block (a code
-// block of blank lines) again from every start in it, quadratic in the run.
-// Runs always, as AT-WRAP-20: a few ms now, against a 1,000 ms budget.
+// Why: /\n+$/ read a long run of newlines inside a block (a code block of blank lines) again from every start in it, quadratic in the run, so the trailing newlines are counted from the end of the block; it runs always, as AT-WRAP-20: a few ms now, against a 1,000 ms budget.
 const LONG_RUN_BUDGET_MS = 1000;
 
 describe("AT-BM a long run of newlines inside a block (linear trailing-newline search)", () => {
-  it("AT-BM-35 toEditableText: a code block of 300,000 blank lines loses only its trailing newlines, within 1,000 ms", () => {
+  it("AT-BM-35 should lose in toEditableText only the trailing newlines of a code block of 300,000 blank lines, within 1,000 ms", () => {
     const inner = "```\n" + "\n".repeat(300000) + "x\n```";
     const t0 = performance.now();
     const text = MarkdownBlockModel.toEditableText(inner + "\n\n");
@@ -409,7 +406,7 @@ describe("AT-BM a long run of newlines inside a block (linear trailing-newline s
 });
 
 describe("AT-BM a long HTML block of \"<\" without \">\" (linear tag count)", () => {
-  it("AT-BM-36 fromBody: an unclosed <div with 150,000 \"<b\" and no \">\" after them is one block, within 1,000 ms", () => {
+  it("AT-BM-36 should make one block in fromBody of an unclosed <div with 150,000 \"<b\" and no \">\" after them, within 1,000 ms", () => {
     const body = "<div\n" + "a<b ".repeat(150000);
     const t0 = performance.now();
     const m = model(body);

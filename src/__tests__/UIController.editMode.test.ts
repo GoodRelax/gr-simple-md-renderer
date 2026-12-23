@@ -53,7 +53,6 @@ async function withDocument(md = DOC) {
   return app;
 }
 
-/** Open block A with a change (palette shown). */
 function openChanged(start = "Hello", text = "Changed A.") {
   if (!app.ui.palette.isShown()) keydown(document.body, "e");
   tap(app.block(isPara(start)).el.firstElementChild as HTMLElement);
@@ -99,20 +98,20 @@ describe("AT-UI-19 key guards (INV-14)", () => {
   };
   const CASES = Object.keys(TARGETS).flatMap((t) => KEYS.map((k) => [t, k]));
 
-  it.each(CASES)("focus on %s, key %s: no document shortcut", async (target, key) => {
+  it.each(CASES)("should run no document shortcut with the focus on %s for key %s", async (target, key) => {
     await withDocument();
     const el = TARGETS[target as keyof typeof TARGETS]() as HTMLElement;
     el.focus();
     expect(document.activeElement).toBe(el);
     app.scrollEngine.startScroll.mockClear();
     const spies = spyShortcuts();
-    // Fire on the document so only the document handler can react.
+    // Why: The event is fired on the document so that only the document handler can react.
     document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     for (const [name, spy] of Object.entries(spies)) expect(spy, name).not.toHaveBeenCalled();
     if (el.parentNode === document.body && el !== app.elements.editor) el.remove();
   });
 
-  it("modifier keys still pass through (Ctrl+L)", async () => {
+  it("should not run the render shortcut on a modifier key (Ctrl+L)", async () => {
     await withDocument();
     const spies = spyShortcuts();
     keydown(document.body, "l", { ctrlKey: true });
@@ -121,7 +120,7 @@ describe("AT-UI-19 key guards (INV-14)", () => {
 });
 
 describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
-  it("AT-UI-20a markdown view: e and [Edit] toggle the palette", async () => {
+  it("AT-UI-20a should toggle the palette with e and [Edit] in the markdown view", async () => {
     await withDocument();
     keydown(document.body, "e");
     expect(app.ui.palette.isShown()).toBe(true);
@@ -129,7 +128,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("AT-UI-20b initial, empty #editor: [Edit] starts an empty document with the palette and the editor", async () => {
+  it("AT-UI-20b should start an empty document with the palette and the editor on [Edit] in the initial state with an empty #editor", async () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
@@ -139,7 +138,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(document.activeElement).toBe(app.blockEditor());
   });
 
-  it("AT-UI-20c initial, #editor not empty: e renders it with the system theme, then shows the palette", async () => {
+  it("AT-UI-20c should render #editor with the system theme and then show the palette on e in the initial state when #editor is not empty", async () => {
     app = await setupApp();
     app.elements.editor.value = "# From editor";
     keydown(document.body, "e");
@@ -149,7 +148,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(app.blockEditor()).toBeNull();
   });
 
-  it("AT-UI-34 code view without a code document (no createCodeEdit): palette hidden, editBtn disabled, e does nothing", async () => {
+  it("AT-UI-34 should hide the palette, disable editBtn and do nothing on e in the code view without a code document (no createCodeEdit)", async () => {
     await withDocument();
     keydown(document.body, "e");
     document.dispatchEvent(dropEvent(new File(["print(1)"], "a.py"), null));
@@ -163,7 +162,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
   it.each([
     ["a double click", () => app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))],
     ["[Edit]", () => app.elements.editBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }))],
-  ])("PRT-U16 an empty document started by %s: the palette keeps the 16 px bottom margin after its status arrives (INV-32)", async (_name, start) => {
+  ])("PRT-U16 should keep the 16 px bottom margin of the palette after its status arrives, for an empty document started by %s (INV-32)", async (_name, start) => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
     const layout = fakePaletteLayout({ statusHeight: 11 });
@@ -178,7 +177,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     layout.restore();
   });
 
-  it("AT-UI-21 initial, empty #editor: a click (focus to #editor, FS-16) then dblclick opens the empty block's editor", async () => {
+  it("AT-UI-21 should open the empty block's editor on a click (focus to #editor, FS-16) then dblclick in the initial state with an empty #editor", async () => {
     app = await setupApp();
     app.preview.click();
     expect(document.activeElement).toBe(app.elements.editor);
@@ -189,7 +188,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(app.orchestrator.isPreRenderState()).toBe(false);
   });
 
-  it.each(["touch"])("AT-UI-22 INV-31 (AQ3): initial, empty #editor: a %s double tap (0 ms, 0 px apart, then the browser's dblclick) starts no empty document", async (pointerType) => {
+  it.each(["touch"])("AT-UI-22 INV-31 should start no empty document on a %s double tap (0 ms, 0 px apart, then the browser's dblclick) in the initial state with an empty #editor (AQ3)", async (pointerType) => {
     app = await setupApp();
     for (let i = 0; i < 2; i++) {
       pointer(app.preview, "pointerdown", { x: 100, y: 100, pointerType });
@@ -201,7 +200,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("AT-UI-23 #editor not empty: a double click does nothing", async () => {
+  it("AT-UI-23 should do nothing on a double click when #editor is not empty", async () => {
     app = await setupApp();
     app.elements.editor.value = "text";
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -211,10 +210,10 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
   });
 });
 
-describe("the browser's Undo / Redo never reaches #editor from elsewhere (5.7 (6))", () => {
+describe("the browser's Undo / Redo never reaches #editor from elsewhere (spec 5.7 (6))", () => {
   const historyEvent = (inputType: string) => new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
 
-  it.each(["historyUndo", "historyRedo"])("%s on #editor while the block editor has the focus is cancelled", async (inputType) => {
+  it.each(["historyUndo", "historyRedo"])("should cancel %s on #editor while the block editor has the focus", async (inputType) => {
     await withDocument();
     const ta = openChanged();
     expect(document.activeElement).toBe(ta);
@@ -224,10 +223,10 @@ describe("the browser's Undo / Redo never reaches #editor from elsewhere (5.7 (6
     expect(app.blockEditor()).toBe(ta);
   });
 
-  it("also while the focus is on the palette or the body", async () => {
+  it("should cancel it also while the focus is on the palette or the body", async () => {
     await withDocument();
     keydown(document.body, "e");
-    (app.paletteRoot().querySelector("#paletteSave") as HTMLElement).focus(); // only by script: tabindex -1 (INV-53)
+    (app.paletteRoot().querySelector("#paletteSave") as HTMLElement).focus(); // Why: The button is focused only by script, as its tabindex is -1 (INV-53).
     const fromPalette = historyEvent("historyUndo");
     app.elements.editor.dispatchEvent(fromPalette);
     expect(fromPalette.defaultPrevented).toBe(true);
@@ -237,13 +236,13 @@ describe("the browser's Undo / Redo never reaches #editor from elsewhere (5.7 (6
     expect(fromBody.defaultPrevented).toBe(true);
   });
 
-  it("Undo typed in #editor itself is left to the browser; other input types are never touched", async () => {
+  it("should leave Undo typed in #editor itself to the browser, and never touch other input types", async () => {
     await withDocument();
     openChanged();
     const typing = new InputEvent("beforeinput", { inputType: "insertText", data: "x", bubbles: true, cancelable: true });
     app.elements.editor.dispatchEvent(typing);
     expect(typing.defaultPrevented).toBe(false);
-    app.elements.editor.focus(); // commits the block editor (editorFocused)
+    app.elements.editor.focus(); // Why: This focus commits the block editor (editorFocused).
     app.elements.editor.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "y", bubbles: true }));
     const own = historyEvent("historyUndo");
     app.elements.editor.dispatchEvent(own);
@@ -251,7 +250,7 @@ describe("the browser's Undo / Redo never reaches #editor from elsewhere (5.7 (6
   });
 });
 
-describe("#editor's own Undo / Redo waits for the user's own input after a system write (5.7 (6))", () => {
+describe("#editor's own Undo / Redo waits for the user's own input after a system write (spec 5.7 (6))", () => {
   const historyEvent = (inputType: string) => new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
   const ownUndoPrevented = (inputType = "historyUndo") => {
     app.elements.editor.focus();
@@ -262,25 +261,25 @@ describe("#editor's own Undo / Redo waits for the user's own input after a syste
   const userInput = (inputType: string) =>
     app.elements.editor.dispatchEvent(new InputEvent("input", { inputType, data: "z", bubbles: true }));
 
-  it.each(["historyUndo", "historyRedo"])("after a document is loaded (#editor written), %s in #editor is cancelled", async (inputType) => {
+  it.each(["historyUndo", "historyRedo"])("should cancel %s in #editor after a document is loaded (#editor written)", async (inputType) => {
     await withDocument();
     expect(ownUndoPrevented(inputType)).toBe(true);
   });
 
-  it("after a block commit (onModelChanged writes #editor), #editor's own Undo is cancelled", async () => {
+  it("should cancel #editor's own Undo after a block commit (onModelChanged writes #editor)", async () => {
     await withDocument();
-    userInput("insertText"); // lifts the wait left by loading
-    await app.ui.handleRender("light"); // takes #editor in without writing it
+    userInput("insertText"); // Why: This input lifts the wait that loading left.
+    await app.ui.handleRender("light"); // Why: The render takes #editor in without writing it.
     await settle();
     expect(ownUndoPrevented()).toBe(false);
     app.elements.editor.blur();
     openChanged("Hello", "Committed B.");
-    app.elements.editor.focus(); // commits through editorFocused: a system write
+    app.elements.editor.focus(); // Why: This focus commits through editorFocused, which is a system write.
     expect(app.elements.editor.value).toContain("Committed B.");
     expect(ownUndoPrevented()).toBe(true);
   });
 
-  it("the user's own input in #editor lifts it; a history input does not", async () => {
+  it("should lift the wait on the user's own input in #editor, and not on a history input", async () => {
     await withDocument();
     userInput("historyUndo");
     expect(ownUndoPrevented()).toBe(true);
@@ -289,13 +288,13 @@ describe("#editor's own Undo / Redo waits for the user's own input after a syste
     expect(ownUndoPrevented("historyRedo")).toBe(false);
   });
 
-  it("before any system write (initial typing), #editor's own Undo is left to the browser", async () => {
+  it("should leave #editor's own Undo to the browser before any system write (initial typing)", async () => {
     app = await setupApp();
     userInput("insertText");
     expect(ownUndoPrevented()).toBe(false);
   });
 
-  it("after Clear (#editor emptied by the system), #editor's own Undo is cancelled", async () => {
+  it("should cancel #editor's own Undo after Clear (#editor emptied by the system)", async () => {
     await withDocument();
     userInput("insertText");
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -314,7 +313,7 @@ describe("PRT-D01 the key hint stays after a button click that renders", () => {
     ["[Light] in the initial state", "renderLightBtn", false],
     ["[Dark] in the markdown view", "renderDarkBtn", true],
     ["[Edit] in the initial state with #editor text (U30)", "editBtn", false],
-  ])("%s: the hint is shown and the same click does not hide it; a later click does", async (_name, button, withDoc) => {
+  ])("should show the hint and not hide it by the same click, and hide it by a later click, for %s", async (_name, button, withDoc) => {
     if (withDoc) await withDocument();
     else {
       app = await setupApp();
@@ -329,14 +328,14 @@ describe("PRT-D01 the key hint stays after a button click that renders", () => {
 });
 
 describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
-  it("palette shown, focus on the body: Esc hides it", async () => {
+  it("should hide the palette on Esc with the focus on the body", async () => {
     await withDocument();
     keydown(document.body, "e");
     keydown(document.body, "Escape");
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("focus on #editor: Esc does not hide the palette", async () => {
+  it("should not hide the palette on Esc with the focus on #editor", async () => {
     await withDocument();
     keydown(document.body, "e");
     app.elements.editor.focus();
@@ -344,7 +343,7 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("initial state and code view: Esc does nothing", async () => {
+  it("should do nothing on Esc in the initial state and the code view", async () => {
     app = await setupApp();
     const dispatch = vi.spyOn(app.ui.blockEdit, "dispatch");
     keydown(document.body, "Escape");
@@ -355,7 +354,7 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("Esc in the block editor cancels the edit only: the palette stays (the key does not reach the shortcuts)", async () => {
+  it("should cancel the edit only on Esc in the block editor, and keep the palette (the key does not reach the shortcuts)", async () => {
     await withDocument();
     const ta = openChanged();
     keydown(ta, "Escape");
@@ -369,7 +368,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     ["l", () => keydown(document.body, "l")],
     ["d", () => keydown(document.body, "d")],
     ["[Dark] click()", () => app.elements.renderDarkBtn.click()],
-  ])("%s: commits A, then renders, no confirm", async (_name, act) => {
+  ])("should commit A and then render, with no confirm, for %s", async (_name, act) => {
     await withDocument();
     const ta = openChanged();
     ta.blur();
@@ -382,7 +381,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     expect(app.blockEditor()).toBeNull();
   });
 
-  it("e: commits A, then hides the palette", async () => {
+  it("should commit A and then hide the palette on e", async () => {
     await withDocument();
     openChanged().blur();
     keydown(document.body, "e");
@@ -390,7 +389,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("Esc: applies the edit and closes it (D1); the palette stays", async () => {
+  it("should apply the edit and close it on Esc, and keep the palette (D1)", async () => {
     await withDocument();
     openChanged().blur();
     keydown(document.body, "Escape");
@@ -403,7 +402,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     ["r", async () => app.ui.handleReload()],
     ["c", async () => keydown(document.body, "c")],
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
-  ])("%s: confirm; Cancel keeps the editor and its text, OK discards without commit", async (_name, act) => {
+  ])("should confirm on %s, keep the editor and its text on Cancel, and discard without commit on OK", async (_name, act) => {
     await withDocument();
     const ta = openChanged();
     ta.blur();
@@ -432,7 +431,7 @@ describe("AT-UI-43 focus moving into #editor commits the open editor", () => {
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
   }
 
-  it("(a) [Light] then includes XYZ", async () => {
+  it("(a) should include XYZ after [Light]", async () => {
     await focusEditorAndType();
     await app.ui.handleRender("light");
     expect(app.orchestrator.getBody()).toContain("XYZ");
@@ -443,7 +442,7 @@ describe("AT-UI-43 focus moving into #editor commits the open editor", () => {
     ["Reload", async () => app.ui.handleReload()],
     ["Clear", async () => app.ui.doClear()],
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
-  ])("(c) %s asks first (XYZ is never lost silently)", async (_name, act) => {
+  ])("(c) should ask first on %s, so that XYZ is never lost silently", async (_name, act) => {
     await focusEditorAndType();
     confirmSpy.mockReturnValue(false);
     await act();
@@ -453,7 +452,7 @@ describe("AT-UI-43 focus moving into #editor commits the open editor", () => {
 });
 
 describe("AT-UI-40 the palette stays directly under body", () => {
-  it("after a commit, an undo and a full render", async () => {
+  it("should keep the palette directly under body after a commit, an undo and a full render", async () => {
     await withDocument();
     openChanged();
     pointer(document.body, "pointerdown");
@@ -474,7 +473,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     return app.ui.palette.isShown() ? "editModeIdle" : "browsingPreview";
   };
 
-  it("AT-BSM-01 / 02 e and [Edit]: browsingPreview <-> editModeIdle; while editing, hiding commits first", async () => {
+  it("AT-BSM-01 / 02 should go from browsingPreview to editModeIdle and back with e and [Edit], and commit first when hiding while editing", async () => {
     await withDocument();
     expect(state()).toBe("browsingPreview");
     keydown(document.body, "e");
@@ -489,14 +488,14 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.orchestrator.getBody()).toContain("Changed A.");
   });
 
-  it("AT-BSM-03c a double click on the empty initial preview: browsingPreview -> editingBlock", async () => {
+  it("AT-BSM-03c should go from browsingPreview to editingBlock on a double click on the empty initial preview", async () => {
     app = await setupApp();
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
     expect(state()).toBe("editingBlock");
   });
 
-  it("AT-BSM-08d Esc on the body: editModeIdle -> browsingPreview; editingBlock -> editModeIdle (cancel)", async () => {
+  it("AT-BSM-08d should go from editModeIdle to browsingPreview on Esc on the body, and from editingBlock to editModeIdle (cancel)", async () => {
     await withDocument();
     keydown(document.body, "e");
     openChanged().blur();
@@ -511,7 +510,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     ["AT-BSM-11 .md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n\nP.\n"], "n.md"), null)); await settle(); }, "editModeIdle"],
     ["AT-BSM-12 Clear", async () => keydown(document.body, "c"), "browsingPreview"],
     ["AT-BSM-13 a .py drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }, "browsingPreview"],
-  ])("%s while editing (OK): editor discarded, state %s", async (_name, act, next) => {
+  ])("should discard the editor on %s while editing (OK), with state %s", async (_name, act, next) => {
     await withDocument();
     const ta = openChanged();
     ta.blur();
@@ -522,7 +521,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(state()).toBe(next);
   });
 
-  it("AT-BSM-14a a mouse press on [Light] commits first, then the full render includes it", async () => {
+  it("AT-BSM-14a should commit first on a mouse press on [Light], and include the commit in the full render", async () => {
     await withDocument();
     openChanged();
     pointer(app.elements.renderLightBtn, "pointerdown");
@@ -532,7 +531,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.preview.textContent).toContain("Changed A.");
   });
 
-  it("AT-BSM-14b focus on the body by blur(), then l: commit and render", async () => {
+  it("AT-BSM-14b should commit and render on focus on the body by blur() and then l", async () => {
     await withDocument();
     openChanged().blur();
     keydown(document.body, "l");
@@ -541,7 +540,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.preview.textContent).toContain("Changed A.");
   });
 
-  it("AT-BSM-14c [Dark] focused and pressed by keyboard (click() without pointer events)", async () => {
+  it("AT-BSM-14c should commit and render when [Dark] is focused and pressed by keyboard (click() without pointer events)", async () => {
     await withDocument();
     openChanged();
     app.elements.renderDarkBtn.focus();
@@ -551,7 +550,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(app.preview.textContent).toContain("Changed A.");
   });
 
-  it("AT-BSM-16 #editor.focus() while editing: editingBlock -> editModeIdle with a commit", async () => {
+  it("AT-BSM-16 should go from editingBlock to editModeIdle with a commit on #editor.focus() while editing", async () => {
     await withDocument();
     openChanged();
     app.elements.editor.focus();
@@ -561,14 +560,14 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
 });
 
 describe("AT-CFG-04 / 05 text and key hints", () => {
-  it("AT-CFG-04 messages.edit is ASCII only (functions called with 'a.md')", () => {
+  it("AT-CFG-04 should keep messages.edit ASCII only (functions called with 'a.md')", () => {
     for (const [key, value] of Object.entries(CONFIG.messages.edit)) {
       const text = (typeof value === "function" ? value("a.md") : value) as string;
-      expect(/^[\x20-\x7e\n]*$/.test(text), key).toBe(true); // a confirm may break lines (A08)
+      expect(/^[\x20-\x7e\n]*$/.test(text), key).toBe(true); // Why: A confirm may break lines (A08).
     }
   });
 
-  it("AT-CFG-05 keyHints.markdown and keyHints.code (SC-27) each have '[E] Edit;' exactly once; code also Index, Commands and the fold keys", () => {
+  it("AT-CFG-05 should hold '[E] Edit;' exactly once in keyHints.markdown and keyHints.code (SC-27), and Index, Commands and the fold keys in code too", () => {
     expect(CONFIG.keyHints.markdown.split("[E] Edit;").length - 1).toBe(1);
     expect(CONFIG.keyHints.code.split("[E] Edit;").length - 1).toBe(1);
     expect(CONFIG.keyHints.code).toBe(
