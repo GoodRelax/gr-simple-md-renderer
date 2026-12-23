@@ -136,6 +136,7 @@ export default class CodeEditController {
   declare _fileHandle: FileSystemFileHandle | null;
   declare _fullPath: string | null;
   declare _generation: number;
+  declare _baseLostGeneration: number | null;
   declare _oneSave: RunOneSave;
   declare _editor: Editor | null;
   declare _displayText: string | null;
@@ -177,6 +178,7 @@ export default class CodeEditController {
     this._fileHandle = null; // Summary: The field shall hold the file to write in place, or null.
     this._fullPath = null; // Summary: The field shall hold the file's full path from the launcher, or null (INV-105).
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
+    this._baseLostGeneration = null; // Summary: The field shall hold the generation of the document whose file was written but whose saved text could not follow, or null.
     this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
     this._toldSlow = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
@@ -224,11 +226,13 @@ export default class CodeEditController {
    * Spec: INV-137 (4).
    * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
    * Why: Asked otherwise, the text on the screen decides, because the document can be behind it after a failure.
+   * Why: When the saved text did not follow a write, no text is known to be the file's, not even the one the document was opened with, so the document counts as unsaved until the next save or document.
    * @purity semi-pure-mutable
    * @param isTyping - asked for the mark while typing
    */
   isDirty(isTyping = false): boolean {
     if (this._document === null) return false;
+    if (this._baseLostGeneration === this._generation) return true;
     const edited = isTyping ? null : this._editedText();
     if (edited !== null && edited !== this._document.text) return edited !== this._document.savedText;
     if (this._dirty === null) {
@@ -770,6 +774,7 @@ export default class CodeEditController {
     const savedName = inPlace ? name : fileHandle.name;
     const isCurrent = generation === this._generation;
     const isBaseTaken = isCurrent && this._followWrite(() => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
+    if (isCurrent) this._baseLostGeneration = isBaseTaken ? null : generation;
     this._followWrite(() => this._host.toast(CONFIG.messages.edit.saved(savedName)));
     this._followWrite(() => this._toastIfMadeUtf8(chosen, encoded.encoding));
     let reopen: WrittenFile | null = null;

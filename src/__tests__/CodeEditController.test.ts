@@ -454,6 +454,28 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect([ctrl.isDirty(), host.codeFileSaved.mock.calls.length, ctrl.isSaving()]).toEqual([isDirty, told, false]);
   });
 
+  it("AT-CEC-75 (INV-21, INV-137 (4)) should count the text of the opening as unsaved after a write whose new base throws, until the next save, and not in another document", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc } = await open(utf8("a\n"));
+    const breakBase = () => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    ctrl.updateText("b\n");
+    breakBase();
+    await ctrl.save();
+    ctrl.updateText("a\n");
+    expect([access.writes.length, ctrl.isDirty(), ctrl.isDirty(true)]).toEqual([1, true, true]);
+    await ctrl.save();
+    expect([access.writes.length, ctrl.isDirty()]).toEqual([2, false]);
+
+    ctrl.updateText("b\n");
+    breakBase();
+    await ctrl.save();
+    expect(ctrl.isDirty()).toBe(true);
+    await open(utf8("c\n"));
+    expect(ctrl.isDirty()).toBe(false);
+  });
+
   it("AT-CEC-74 (INV-24, INV-90) should keep the name and the file of the document, tell the host no other name, and write the next Save into the file whose name is shown, when Save as writes the file and the new base then throws", async () => {
     const picked = fakeFileHandle({ name: "b.py" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
