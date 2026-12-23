@@ -98,7 +98,11 @@ function textLineCount(token: Tok): number {
 
 /** @purity pure */
 function hasToken(tokens: Tok[], type: string, raw: string): boolean {
-  return tokens.some((t) => (t.type === type && t.raw === raw) || (Array.isArray(t.tokens) && hasToken(t.tokens, type, raw)));
+  /** @purity pure */
+  return tokens.some((t) => {
+    const isSearchedToken = t.type === type && t.raw === raw;
+    return isSearchedToken || (Array.isArray(t.tokens) && hasToken(t.tokens, type, raw));
+  });
 }
 
 /**
@@ -319,7 +323,8 @@ export default class MarkdownTextOps {
     const { range, segments, tokens, runs } = lexed;
     const s = MarkdownTextOps._toInline(segments, range.s);
     const e = MarkdownTextOps._toInline(segments, range.e);
-    if (op.strictEnds && (MarkdownTextOps._cutsLinkSyntax(tokens, 0, s) || MarkdownTextOps._cutsLinkSyntax(tokens, 0, e))) return null;
+    const isLinkCut = op.strictEnds && (MarkdownTextOps._cutsLinkSyntax(tokens, 0, s) || MarkdownTextOps._cutsLinkSyntax(tokens, 0, e));
+    if (isLinkCut) return null;
     const touched = InlineRuns.unitRangeOfSource(runs, s, e);
     if (!touched) return null;
     return MarkdownTextOps._rewritePicked(text, lexed, InlineRuns.expandRange(runs, touched.from, touched.to), op, context);
@@ -499,8 +504,10 @@ export default class MarkdownTextOps {
     const before = inline.slice(0, o);
     const after = inline.slice(o);
     const edge = MarkdownTextOps._emphasisEdgeAt(tokens, 0, o);
-    const lead = o === 0 || edge.start || before.endsWith(" ") ? "" : " ";
-    const trail = after === "" || edge.end || MATH_CLOSE_FOLLOW.test(after[0]) ? "" : " ";
+    const canOpenMath = o === 0 || edge.start || before.endsWith(" ");
+    const canCloseMath = after === "" || edge.end || MATH_CLOSE_FOLLOW.test(after[0]);
+    const lead = canOpenMath ? "" : " ";
+    const trail = canCloseMath ? "" : " ";
     const at = o + lead.length;
     const next = before + lead + math + trail + after;
     const check = context.lexInline(next);
@@ -508,8 +515,10 @@ export default class MarkdownTextOps {
     // Summary: Without the inserted runs (spaces and the math atom), the runs shall read as before.
     const added = math.length + lead.length + trail.length;
     const now = InlineRuns.fromTokens(check, { colors }) as Run[];
-    const atom = now.filter((r) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " "));
-    if (atom.length !== 1 || atom[0].type !== "atom" || atom[0].src !== math || atom[0].srcFrom !== at) return null;
+    const isInsertedPiece = (r: Run) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " ");
+    const atom = now.filter(isInsertedPiece);
+    const isMathInPlace = atom.length === 1 && atom[0].type === "atom" && atom[0].src === math && atom[0].srcFrom === at;
+    if (!isMathInPlace) return null;
     const rest = now.filter((r) => r.srcFrom < o || r.srcFrom >= o + added);
     if (JSON.stringify(InlineRuns.signature(rest)) !== JSON.stringify(InlineRuns.signature(runs))) return null;
     return MarkdownTextOps._writeInline(text, segments, next, at + math.length, at + math.length);
@@ -535,7 +544,8 @@ export default class MarkdownTextOps {
     context: LexContext,
   ): TextEdit | null {
     const check = context.lexInline(math);
-    if (check.length !== 1 || check[0].type !== "inlineKatex" || check[0].raw !== math) return null;
+    const isReadAsMath = check.length === 1 && check[0].type === "inlineKatex" && check[0].raw === math;
+    if (!isReadAsMath) return null;
     const put = MarkdownTextOps._paragraphOnBlankLine(text, c, math, context.lexBlocks);
     if (!put) return null;
     const end = put.at + math.length;
@@ -553,7 +563,8 @@ export default class MarkdownTextOps {
       const from = pos;
       const to = pos + token.raw.length;
       pos = to;
-      if (!(from < o && o < to) || !["strong", "em", "del"].includes(token.type)) continue;
+      const isInsideEmphasis = from < o && o < to && ["strong", "em", "del"].includes(token.type);
+      if (!isInsideEmphasis) continue;
       const inner = MarkdownTextOps._innerOf(token);
       if (!inner) continue;
       const deeper = MarkdownTextOps._emphasisEdgeAt(token.tokens as Tok[], from + inner.from, o);
@@ -618,7 +629,8 @@ export default class MarkdownTextOps {
    */
   static _widenBeforeLink(tokens: Tok[], runs: Run[], region: Region, colors: string[]): Region {
     const prev = runs[region.from - 1];
-    if (!prev || prev.type !== "text" || prev.src !== prev.text || !["!", "*", "_", "~"].includes(prev.text)) return region;
+    const isUnescapedMark = prev && prev.type === "text" && prev.src === prev.text && ["!", "*", "_", "~"].includes(prev.text);
+    if (!isUnescapedMark) return region;
     const ta = MarkdownTextOps._tokenGroups(tokens, colors)[prev.top];
     const from = startOfRun(runs, region.from, (run) => run.top >= ta);
     return { from, to: region.to, srcFrom: rawOf(tokens.slice(0, ta)).length, srcTo: region.srcTo };
@@ -756,7 +768,8 @@ export default class MarkdownTextOps {
       return { text: text.slice(0, s) + insert + text.slice(e), selStart: s + insert.length, selEnd: s + insert.length };
     }
     const here = info[n];
-    if (!(isParagraph(n) || (!here?.leaf && isParagraph(n - 1)))) return null;
+    const isAtParagraph = isParagraph(n) || (!here?.leaf && isParagraph(n - 1));
+    if (!isAtParagraph) return null;
     if (!inLeaf(isParagraph(n) ? (here as LeafInfo).leaf : (info[n - 1] as LeafInfo).leaf)) return null;
     if (MarkdownTextOps._opensMath(table, isParagraph(n) ? n : n - 1)) return null;
     // Spec: INV-71 (1).
@@ -824,7 +837,8 @@ export default class MarkdownTextOps {
     const others: number[] = [];
     for (const n of candidates) {
       const at = info?.[n];
-      if (at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type))) continue;
+      const isLineToKeep = at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type));
+      if (isLineToKeep) continue;
       if (breaksAt(n)) breaking.push(n);
       else others.push(n);
     }
@@ -885,7 +899,8 @@ export default class MarkdownTextOps {
   static _linesByBlock(blocks: { type: string; raw: string }[]): { type: string; raw: string }[] {
     const pieces: { type: string; raw: string }[] = [];
     for (const block of blocks) {
-      if (block.type !== "space" || pieces.length === 0 || pieces[pieces.length - 1].raw.endsWith("\n")) {
+      const isPieceOfItsOwn = block.type !== "space" || pieces.length === 0 || pieces[pieces.length - 1].raw.endsWith("\n");
+      if (isPieceOfItsOwn) {
         pieces.push({ type: block.type, raw: block.raw });
         continue;
       }
@@ -942,7 +957,8 @@ export default class MarkdownTextOps {
     let start = 0;
     for (const token of tokens) {
       const end = start + textLineCount(token);
-      if (token.type !== "space" && start <= line && line < end) {
+      const isBlockOfLine = token.type !== "space" && start <= line && line < end;
+      if (isBlockOfLine) {
         const refuse = types.has(token.type) || MarkdownTextOps._refusesInside(token, start, line, types);
         return { refuse, top: { token, start, end } };
       }
@@ -961,7 +977,8 @@ export default class MarkdownTextOps {
     let pos = start;
     for (const token of tokens) {
       const end = pos + textLineCount(token);
-      if (token.type !== "space" && pos < cut && cut < end) {
+      const isCutInside = token.type !== "space" && pos < cut && cut < end;
+      if (isCutInside) {
         if (CUT_LEAVES.has(token.type)) return { token, start: pos, end };
         if (token.type === "blockquote") return MarkdownTextOps._leafAcrossCut(token.tokens || [], pos, cut);
         return null;
@@ -978,24 +995,25 @@ export default class MarkdownTextOps {
    * @param tokens - inline tokens of the paragraph text
    */
   static _isSpanCut(tokens: Tok[], cut: number): boolean {
-    let line = 0;
+    let next = 0;
     const open: { name: string; line: number }[] = [];
     for (const token of tokens) {
-      const last = line + countNewlines(token.raw);
-      if ((UNCUT_INLINE.has(token.type) || token.type === "html") && line < cut && last >= cut) return true;
+      const line = next;
+      next += countNewlines(token.raw);
+      const isUncutKind = UNCUT_INLINE.has(token.type) || token.type === "html";
+      const isAcrossCut = line < cut && next >= cut;
+      if (isUncutKind && isAcrossCut) return true;
       const tag = token.type === "html" ? INLINE_TAG.exec(token.raw) : null;
-      if (tag && !tag[3]) {
-        const name = tag[2].toLowerCase();
-        if (!tag[1]) open.push({ name, line });
-        else {
-          const at = open.map((o) => o.name).lastIndexOf(name);
-          if (at >= 0) {
-            if (open[at].line < cut && line >= cut) return true;
-            open.splice(at);
-          }
-        }
+      if (!tag || tag[3]) continue;
+      const name = tag[2].toLowerCase();
+      if (!tag[1]) {
+        open.push({ name, line });
+        continue;
       }
-      line = last;
+      const at = open.map((o) => o.name).lastIndexOf(name);
+      if (at < 0) continue;
+      if (open[at].line < cut && line >= cut) return true;
+      open.splice(at);
     }
     return false;
   }
@@ -1009,7 +1027,8 @@ export default class MarkdownTextOps {
     let start = listStart;
     for (const item of list.items) {
       const next = start + countNewlines(item.raw);
-      if (line >= start && (line < next || item === list.items.at(-1))) return { start, end: start + textLineCount(item) };
+      const isItemOfLine = line >= start && (line < next || item === list.items.at(-1));
+      if (isItemOfLine) return { start, end: start + textLineCount(item) };
       start = next;
     }
     return null;
@@ -1041,7 +1060,8 @@ export default class MarkdownTextOps {
     let pos = start;
     for (const token of tokens) {
       const end = pos + textLineCount(token);
-      if (token.type !== "space" && pos <= line && line < end) {
+      const isBlockOfLine = token.type !== "space" && pos <= line && line < end;
+      if (isBlockOfLine) {
         return types.has(token.type) || MarkdownTextOps._refusesInside(token, pos, line, types);
       }
       pos += countNewlines(token.raw);
@@ -1187,6 +1207,21 @@ export default class MarkdownTextOps {
   }
 
   /**
+   * Summary: The method shall return the insides of the parts of a text token that are written with more than one character (an escape, an entity), where the token starts at start.
+   * @purity pure
+   */
+  static _textPartInsides(raw: string, start: number): Array<{ start: number; end: number }> {
+    const insides: Array<{ start: number; end: number }> = [];
+    let from = start;
+    for (const part of InlineRuns.textParts(raw)) {
+      const to = from + part.length;
+      if (part.length > 1) insides.push({ start: from + 1, end: to });
+      from = to;
+    }
+    return insides;
+  }
+
+  /**
    * Summary: The method shall return the ranges [start, end) of the offsets a line break must not go to: the inside of a token kept whole, and the inside of the markers of emphasis and of the brackets of a link.
    * @purity pure
    */
@@ -1198,11 +1233,7 @@ export default class MarkdownTextOps {
       const to = pos + token.raw.length;
       pos = to;
       if (token.type === "text") {
-        let p = from;
-        for (const part of InlineRuns.textParts(token.raw)) {
-          if (part.length > 1) insides.push({ start: p + 1, end: p + part.length });
-          p += part.length;
-        }
+        for (const inside of MarkdownTextOps._textPartInsides(token.raw, from)) insides.push(inside);
         continue;
       }
       const inner = MarkdownTextOps._innerOf(token);
@@ -1263,7 +1294,8 @@ export default class MarkdownTextOps {
       if (token.type === "text") return MarkdownTextOps._cutsTextPart(token.raw, o - from);
       if (!["strong", "em", "del"].includes(token.type)) return true;
       const inner = MarkdownTextOps._innerOf(token);
-      if (!inner || o < from + inner.from || o > from + inner.to) return true;
+      const isBetweenMarkers = inner && o >= from + inner.from && o <= from + inner.to;
+      if (!isBetweenMarkers) return true;
       return MarkdownTextOps._cutsInsertion(token.tokens as Tok[], from + inner.from, o);
     }
     return false;
@@ -1297,7 +1329,9 @@ export default class MarkdownTextOps {
         const link = InlineRuns.linkOf(token as LinkToken);
         const textFrom = from + (link ? link.innerFrom : 0);
         const textTo = link ? textFrom + link.innerSrc.length : to;
-        if ((from < o && o < to) || (link && textFrom <= o && o <= textTo)) return { from, to };
+        const isInsideLink = from < o && o < to;
+        const isAtLinkText = link && textFrom <= o && o <= textTo;
+        if (isInsideLink || isAtLinkText) return { from, to };
         continue;
       }
       const inner = token.type === "link" ? null : MarkdownTextOps._innerOf(token);
@@ -1319,7 +1353,8 @@ export default class MarkdownTextOps {
       return { from: 1, to: 1 + inner.length };
     }
     const d = (token.raw.length - inner.length) / 2;
-    if (!Number.isInteger(d) || d <= 0 || token.raw.slice(d, token.raw.length - d) !== inner) return null;
+    const isBetweenMarkers = Number.isInteger(d) && d > 0 && token.raw.slice(d, token.raw.length - d) === inner;
+    if (!isBetweenMarkers) return null;
     return { from: d, to: d + inner.length };
   }
 
@@ -1347,16 +1382,18 @@ export default class MarkdownTextOps {
     const ls = MarkdownTextOps._lineAt(starts, s);
     const le = MarkdownTextOps._lineAt(starts, e);
     const a = info[ls];
-    if (!a?.leaf || info[le]?.leaf !== a.leaf || !INLINE_LEAVES.has(a.leaf.type)) return null;
+    const leaf = a?.leaf;
+    const isInOneText = a && leaf && info[le]?.leaf === leaf && INLINE_LEAVES.has(leaf.type);
+    if (!isInOneText) return null;
     const first = ls - a.index;
     let segments: Seg[] | null;
-    if (a.leaf.type === "table") {
+    if (leaf.type === "table") {
       if (ls !== le || a.index === 1) return null;
       segments = MarkdownTextOps._cellSegment(lines[ls], starts[ls], a.prefix, s, e);
-    } else if (a.leaf.type === "heading") {
+    } else if (leaf.type === "heading") {
       segments = MarkdownTextOps._headingSegments(lines, starts, info, first, a);
     } else {
-      segments = MarkdownTextOps._leafSegments(lines, starts, info, first, a.count, a.leaf);
+      segments = MarkdownTextOps._leafSegments(lines, starts, info, first, a.count, leaf);
     }
     if (!segments || segments.length === 0) return null;
     // Why: A selection end on the marks of a line moves to the text next to it, so the range holds text only.
@@ -1366,7 +1403,7 @@ export default class MarkdownTextOps {
     s = Math.max(s, into.from);
     e = Math.min(e, outOf.to);
     if (allowEmpty ? s > e : s >= e) return null;
-    return { segments, s, e, inTableCell: a.leaf.type === "table" };
+    return { segments, s, e, inTableCell: leaf.type === "table" };
   }
 
   /** @purity pure */
@@ -1461,15 +1498,18 @@ export default class MarkdownTextOps {
     const merges = (run: Run) => {
       if (op.kind === "link" || op.kind === "unlink") return false; // Why: A link is not merged with its neighbours, so each link keeps its own notation.
       if (!turnsOn && !always) return false;
-      if (op.kind === "color") return Boolean(op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase());
+      const hasSameColor = op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase();
+      if (op.kind === "color") return Boolean(hasSameColor);
       return Boolean(run.marks[op.kind]);
     };
     let start = groupStart[runs[picked.from].top];
     let end = groupEnd[runs[picked.to - 1].top];
     const before = runs[picked.from - 1];
     const after = runs[picked.to];
-    if (before && before.top < start && merges(before)) start = groupStart[before.top];
-    if (after && after.top >= end && merges(after)) end = groupEnd[after.top];
+    const isMergedWithBefore = before && before.top < start && merges(before);
+    if (isMergedWithBefore) start = groupStart[before.top];
+    const isMergedWithAfter = after && after.top >= end && merges(after);
+    if (isMergedWithAfter) end = groupEnd[after.top];
     const from = endOfRun(runs, 0, (run) => run.top < start);
     const to = endOfRun(runs, from, (run) => run.top < end);
     const srcFrom = rawOf(tokens.slice(0, start)).length;
@@ -1593,9 +1633,11 @@ export default class MarkdownTextOps {
       if (token.type === "text" || token.type === "space") return;
       const entry: Array<string | number | boolean> = [token.type];
       for (const [key, value] of Object.entries(token)) {
-        if (key === "raw" || key === "type" || key === "tokens") continue;
+        const isLeftOut = key === "raw" || key === "type" || key === "tokens";
+        if (isLeftOut) continue;
         if (key === "text" && Array.isArray(token.tokens)) continue;
-        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") entry.push(key, value);
+        const isPlainValue = typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+        if (isPlainValue) entry.push(key, value);
       }
       entries.push(entry);
     });
