@@ -47,6 +47,13 @@ async function renderChanged(page, markdown, addedText) {
 // Why: Some tests let the render end a second late, and nothing tells that it did.
 const lateRenderEnded = (page, ms = 1200) => page.waitForTimeout(ms);
 
+/**
+ * Summary: The function shall check that the h2 of this text is at px below the top of what is shown.
+ * Why: Every caller has waited for the end of the render, and a view that comes to its place only later would show only here.
+ */
+async function expectHeadingAt(page, text, px, limit = LIMIT_PX) {
+  expect(Math.abs((await headingTop(page, text)) - px)).toBeLessThanOrEqual(limit);
+}
 async function jumpTo(page, text) {
   await page.locator("#indexBtn").click();
   await page.locator("#indexPanel").getByRole("button", { name: text, exact: true }).click();
@@ -97,7 +104,7 @@ test("INV-132 (2) should keep the reader's place at a reload into a changed docu
   await renderChanged(page, changed, "After 3!");
   // Why: The place says something only while diagrams still wait, so this is the moment that counts.
   expect(await waiting(page).count()).toBeGreaterThan(0);
-  expect(Math.abs((await headingTop(page, "Sec 20")) - before)).toBeLessThanOrEqual(LIMIT_PX);
+  await expectHeadingAt(page, "Sec 20", before);
 });
 
 /**
@@ -200,7 +207,7 @@ test("INV-132 (3) should not move a text that a jump by Find went to and that is
   await page.waitForTimeout(3000); // Why: Each near diagram comes 700 ms after the one before it here, and nothing tells that the last one came.
   const tops = await topsWhileChanging(page, TALLER, "After 21!", 5000);
   await expect(page.locator("#preview .mermaid").nth(CHANGED).locator("svg")).toHaveCount(1);
-  expect(Math.max(...tops.map((top) => Math.abs(top - tops[0]))), `${tops.map(Math.round)}`).toBeLessThanOrEqual(LIMIT_PX);
+  expectStill(tops, tops[0]);
 });
 
 test("INV-46, INV-132 (3) should keep rows added to a table above the match on screen after a jump by Find, and not bring the view back to the match for a diagram drawn later", async ({ page }) => {
@@ -226,6 +233,7 @@ test("INV-46, INV-132 (3) should keep rows added to a table above the match on s
   await page.locator("#preview details").evaluate((el) => (el.open = true));
   await expect(page.locator("#preview details .mermaid svg")).toBeVisible();
   await settled(page);
+  // Why: The drawing has ended, and a view that comes back to its place only later would show only here.
   expect(Math.abs((await topOf("#preview table")) - before.table)).toBeLessThanOrEqual(LIMIT_PX);
   expect(Math.abs((await topOf(match)) - before.match)).toBeLessThanOrEqual(LIMIT_PX);
 });
@@ -250,7 +258,7 @@ for (const [act, doIt] of [
     await page.locator("#preview details").evaluate((el) => (el.open = true));
     await expect(page.locator("#preview details .mermaid svg")).toBeVisible();
     await settled(page);
-    expect(Math.abs((await headingTop(page, "Sec 20")) - before)).toBeLessThanOrEqual(LIMIT_PX);
+    await expectHeadingAt(page, "Sec 20", before);
   });
 }
 
@@ -347,9 +355,11 @@ test.describe("INV-132 (1): no painted frame shows a waiting box on screen", () 
     expectNone(await waitingOnScreenDuring(page, () => page.locator("#replaceAllBtn").click()));
     await settled(page);
     await expect(page.locator("#preview p", { hasText: "A longer word than before 20." })).toHaveCount(1);
+    // Why: The drawing has ended, and a view that comes back to its place only later would show only here.
     expect(Math.abs((await topOf()) - top)).toBeLessThanOrEqual(LIMIT_PX);
     expectNone(await waitingOnScreenDuring(page, () => page.locator("#paletteUndo").click()));
     await expect(page.locator("#preview p", { hasText: "KEY 20." })).toHaveCount(1);
+    // Why: The drawing has ended, and a view that comes back to its place only later would show only here.
     expect(Math.abs((await topOf()) - top)).toBeLessThanOrEqual(LIMIT_PX);
   });
 
@@ -425,6 +435,8 @@ test("INV-120 (1) should not move the text read at a theme switch in one list lo
   await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   await settled(page);
   await diagramsOnScreenDrawn(page);
+  await expect.poll(async () => Math.abs((await height()) - before), "the diagram has its own size again").toBeLessThanOrEqual(LIMIT_PX);
+  // Why: The drawing has ended, and a view that comes back to its place only later would show only here.
   expect(Math.abs((await topOf()) - top)).toBeLessThanOrEqual(LIMIT_PX);
 });
 
@@ -450,7 +462,7 @@ test("INV-77 (3), INV-46, INV-132 (3) should commit the edited block at a press 
   await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100); // Why: The render of the commit puts its place back at most stabilityTimeout later, and nothing tells that it did.
   await settled(page);
   await expect(page.locator("#preview")).toContainText("Edited 0.");
-  expect(Math.abs((await headingTop(page, "Last")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
+  await expectHeadingAt(page, "Last", 8);
 });
 
 test("INV-77 (3), INV-78, INV-132 (3) should end at the top of the view for a jump to the last heading made during a full render", async ({ page }) => {
@@ -468,7 +480,7 @@ test("INV-77 (3), INV-78, INV-132 (3) should end at the top of the view for a ju
   await expect(page.locator("#preview .mermaid").last().locator("svg")).toBeVisible();
   await lateRenderEnded(page, 1500);
   await settled(page);
-  expect(Math.abs((await headingTop(page, "Last")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
+  await expectHeadingAt(page, "Last", 8);
 });
 
 test("INV-77 (3), INV-132 (3) should end at the top of the view for a jump to the last heading over a tall diagram", async ({ page }) => {
@@ -476,7 +488,7 @@ test("INV-77 (3), INV-132 (3) should end at the top of the view for a jump to th
   await jumpTo(page, "Last");
   await expect(page.locator("#preview .mermaid").last().locator("svg")).toBeVisible();
   await settled(page);
-  expect(Math.abs((await headingTop(page, "Last")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
+  await expectHeadingAt(page, "Last", 8);
 });
 
 test("INV-132 (5) should draw a far diagram and go to the word at a search for a word in it", async ({ page }) => {
@@ -504,7 +516,7 @@ test("INV-132 (6) should draw every diagram before the paper is laid out, but no
   );
   expect(left).toBe(1);
   await expect(drawn(page)).toHaveCount(SECTIONS);
-  expect(Math.abs((await headingTop(page, "Sec 12")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
+  await expectHeadingAt(page, "Sec 12", 8);
   await page.locator("#preview summary").click();
   await expect(drawn(page)).toHaveCount(SECTIONS + 1);
 });
@@ -538,6 +550,7 @@ test.describe("INV-132 (6): the browser's own print", () => {
   test("should miss the diagrams without the app's own step (the check above can fail)", async ({ page }) => {
     await page.addInitScript(() => window.addEventListener("beforeprint", (e) => e.stopImmediatePropagation(), true));
     await openDocument(page);
+    // Why: Each call prints, and the count is the one that was taken when the paper had been laid out.
     expect((await printed(page)).waiting).toBeGreaterThan(0);
   });
 
@@ -587,10 +600,13 @@ test("INV-132 (6) should show a diagram that was not drawn in time as its source
 test.describe("INV-132 (7): a diagram with an error", () => {
   // Why: The app writes the error to the console, which the fixture would count as a problem.
   test.use({ allowPageProblems: true });
-  test("should draw it once, and the ones after it too", async ({ page }) => {
+  test("should draw it once, and the ones after it too", async ({ page, pageProblems }) => {
     await openDocument(page, `${diagram(1, 2)}\n\n\`\`\`mermaid\nflowchart TD\n  A --> --> B\n\`\`\`\n\n${diagram(2, 2)}\n`);
     await expect(page.locator("#preview .mermaid svg")).toHaveCount(3);
     await expect(waiting(page)).toHaveCount(0);
+    await lateRenderEnded(page);
+    // Why: The app writes one line for each drawing that fails, so a second drawing would add one.
+    expect(pageProblems.filter((text) => /Mermaid drawing of diagram .* failed/.test(text))).toHaveLength(1);
   });
 });
 
@@ -603,6 +619,6 @@ test.describe("where the page scrolls (touch)", () => {
     await jumpTo(page, "Sec 20");
     await settled(page);
     await diagramsOnScreenDrawn(page);
-    expect(Math.abs((await headingTop(page, "Sec 20")) - 8)).toBeLessThanOrEqual(LIMIT_PX + 1);
+    await expectHeadingAt(page, "Sec 20", 8, LIMIT_PX + 1);
   });
 });

@@ -46,11 +46,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function withDocument({ withIndex = false, withSearch = false } = {}) {
-  access = fakeFileAccess();
+async function withDocument({ withIndex = false, withSearch = false, canWrite = true, text = DOC } = {}) {
+  access = fakeFileAccess({ canWrite });
   app = await setupApp({ fileAccess: access, withIndex, withSearch });
-  const handle = fakeFileHandle({ name: "doc.md", content: [DOC], calls: access.calls });
-  document.dispatchEvent(dropEvent(new File([DOC], "doc.md", { lastModified: 1000 }), handle));
+  const handle = fakeFileHandle({ name: "doc.md", content: [text], calls: access.calls });
+  document.dispatchEvent(dropEvent(new File([text], "doc.md", { lastModified: 1000 }), handle));
   await settle();
   keydown(document.body, "e");
   return app;
@@ -113,6 +113,7 @@ describe("button states follow the editor (spec 5.15.5)", () => {
     expect(off(btn("paletteBold"))).toBe(false);
     expect(off(btn("paletteItalic"))).toBe(false);
     expect(off(btn("paletteRow"))).toBe(true);
+    expect(off(btn("paletteColumn"))).toBe(true);
   });
 
   it("should enable Row and Column while editing a table", async () => {
@@ -175,13 +176,17 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     for (const label of ["Text color: Red", "Remove text color"]) expect(off(popoverButton(label)), label).toBe(false);
   });
 
-  it("should keep the rest of the text on Bold where the selection crosses markers (INV-67 (7))", async () => {
+  it("should keep the rest of the text on Bold where the selection stands beside markers or crosses them (INV-67 (7))", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     typeInBlock(ta, "x __y__ z");
     await selectInEditor(ta, 8, 9);
     press(btn("paletteBold"));
     expect(ta.value).toBe("x __y__ **z**");
+    typeInBlock(ta, "_w_ x __y__ z");
+    await selectInEditor(ta, 8, 13);
+    press(btn("paletteBold"));
+    expect(ta.value).toBe("_w_ x **y z**");
   });
 
   it("should apply a text color from the format popover and take it away with Remove text color (INV-66)", async () => {
@@ -212,7 +217,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
 });
 
 describe("palette wiring of unit A (5.15.5, INV-68)", () => {
-  it("should enable Format while a block editor is open, and keep the not yet wired buttons disabled", async () => {
+  it("should enable Format while a block editor is open, and keep Delete row, Delete column and Align column disabled outside a cell", async () => {
     await withDocument();
     expect(off(btn("paletteFormat"))).toBe(true);
     open(isPara("Hello"));
@@ -256,7 +261,7 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       longPress();
       expect(app.ui.palette.isMinimized()).toBe(true);
-      expect(app.blockEditor()).toBe(ta); // Why: The editor stays open.
+      expect(app.blockEditor()).toBe(ta);
       expect(ta.value).toBe("Changed.");
       expect(document.body.classList.contains("edit-mode")).toBe(true);
       expect(app.ui.palette.isShown()).toBe(true);
@@ -287,7 +292,7 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     }
   });
 
-  it("should let the unsaved dot of the minimized palette follow the unsaved mark", async () => {
+  it("should give the palette the unsaved dot once the open editor holds a change", async () => {
     await withDocument();
     const root = app.paletteRoot();
     expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
@@ -442,6 +447,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await settle();
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
     expect(selectedText()).toBe("Col1");
+    expect(app.orchestrator.getBody()).toContain(`Hello word here.\n\n${T}\n\nSecond para.`);
   });
 
   it("AT-UI-36h should not take keys typed before Col1 opens as page shortcuts, i and f included (owner ruling D5, INV-52)", async () => {
@@ -462,7 +468,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(reload).not.toHaveBeenCalled();
     await settle();
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
-    expect(app.paletteRoot().hidden).toBe(false); // Why: The key "e" did not hide the palette.
+    expect(app.paletteRoot().hidden).toBe(false); // Why: The key "e" outside a field would hide it.
     keydown(openCellEl(), "Escape");
     keydown(document.body, "n"); // Why: The cell has opened, so the shortcuts are back.
     expect(openTab).toHaveBeenCalledTimes(1);
@@ -566,6 +572,13 @@ describe("AT-UI-38 nothing is stored (INV-04)", () => {
     pointer(document.body, "pointerdown");
     await app.ui.requestSave();
     await app.ui.requestSaveAs();
+    expect(access.downloads).toHaveLength(0);
+    app.teardown();
+    await withDocument({ canWrite: false });
+    open(isPara("Hello")).value = "Edited.";
+    pointer(document.body, "pointerdown");
+    await app.ui.requestSave();
+    expect(access.downloads).toHaveLength(1);
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
     expect(document.cookie).toBe("");
@@ -594,6 +607,11 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     tap(cellEl(0, 1));
     expect(off(btn("paletteRowDelete"))).toBe(true);
     expect(off(btn("paletteColumnDelete"))).toBe(false);
+    app.teardown();
+    await withDocument({ text: "| A |\n|---|\n| x |\n" });
+    tap(cellEl(1, 0));
+    expect(off(btn("paletteRowDelete"))).toBe(false);
+    expect(off(btn("paletteColumnDelete"))).toBe(true);
   });
 
   it("should keep Delete row / column and Align column off outside a cell (also in the table's source)", async () => {

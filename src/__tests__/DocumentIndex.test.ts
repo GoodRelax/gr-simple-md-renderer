@@ -167,7 +167,7 @@ describe("DocumentIndex (INV-77)", () => {
     blocks[0].before(blockWith(1, "Top"));
     await frame();
     expect(texts()).toEqual(["Top", "A", "B", "C2", "D", "E"]);
-    expect(entriesOf).toHaveBeenCalledTimes(3); // Why: Only the three new blocks are read.
+    expect(entriesOf).toHaveBeenCalledTimes(3); // Why: Reading every block again would cost time that grows with the document.
     const after = entries();
     expect(after[1]).toBe(before[0]);
     expect(after[2]).toBe(before[1]);

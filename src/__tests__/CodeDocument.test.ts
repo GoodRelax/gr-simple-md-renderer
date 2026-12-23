@@ -101,11 +101,12 @@ describe("CodeDocument (INV-89, INV-90; spec 5.19.1)", () => {
   });
 
   it("AT-CDOC-10 should keep the encoding and the mode at withReloaded, and take text, saved text, time and BOM from the file", () => {
-    const d = doc({ text: "a\r\nb\n", lineEndingMode: "keep", encoding: "shift_jis" }).withText("typed");
+    const d = doc({ text: "a\r\nb\n", lineEndingMode: "keep", encoding: "shift_jis", bom: true }).withText("typed");
     const r = d.withReloaded("z\nw\r\n", 7000, false);
     expect([r.encoding, r.lineEndingMode, r.lastModified, r.bom, r.text, r.savedText]).toEqual(["shift_jis", "keep", 7000, false, "z\nw\n", "z\nw\n"]);
     expect(r.original).toEqual({ lines: ["z", "w", ""], endings: ["\n", "\r\n"] });
     expect(r.isDirty()).toBe(false);
+    expect(r.withReloaded("z", 8000, true).bom).toBe(true);
   });
 
   it("AT-CDOC-11 should give the one ending present in singleLineEnding, and LF when there is none", () => {

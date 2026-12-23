@@ -1,27 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Why: utils.ts is mocked to avoid DOM side effects during import.
-vi.mock("../js/utils.ts", () => ({
+vi.mock("../js/utils.ts", async () => ({
+  ...(await vi.importActual("../js/utils.ts")),
   applyTheme: vi.fn(),
   waitForDOMStability: vi.fn().mockResolvedValue(true),
 }));
 
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
+import { CONFIG } from "../js/config.ts";
+import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { applyTheme, waitForDOMStability } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
-import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import { fakeFileHandle } from "./helpers/fakeFs.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
-import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import type { Mock } from "vitest";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const lexer = makeLexer();
 
-function createOrchestrator() {
+function createOrchestrator(real: { markdownRenderer?: MarkdownRenderer; sourceFileRenderer?: SourceFileRenderer } = {}) {
   const state = new ApplicationState();
   const markdownRenderer = {
     lex: (src: string) => lexer(src),
@@ -61,12 +66,12 @@ function createOrchestrator() {
 
   const orchestrator = new RendererOrchestrator(
     state,
-    markdownRenderer as unknown as MarkdownRenderer,
+    real.markdownRenderer ?? (markdownRenderer as unknown as MarkdownRenderer),
     mermaidRenderer as unknown as MermaidRenderer,
     plantumlRenderer as unknown as PlantUMLRenderer,
     scrollManager as unknown as ScrollMemento,
     viewPortOf(document.createElement("div")),
-    sourceFileRenderer as unknown as SourceFileRenderer,
+    real.sourceFileRenderer ?? (sourceFileRenderer as unknown as SourceFileRenderer),
   );
 
   return {
@@ -78,6 +83,14 @@ function createOrchestrator() {
     scrollManager,
     sourceFileRenderer,
   };
+}
+
+/** Summary: The function shall return an orchestrator whose code view is the real one, with what gives the lines shown. */
+function withCodeView() {
+  const preview = document.createElement("div");
+  const { orchestrator } = createOrchestrator({ sourceFileRenderer: new SourceFileRenderer(CONFIG, preview, null, true, vi.fn()) });
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  return { orchestrator, lines: () => [...preview.querySelectorAll(".code-line")].map((line) => line.textContent) };
 }
 
 describe("RendererOrchestrator", () => {
@@ -169,10 +182,20 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("external image consent scope (INV-43)", () => {
-    it("should revoke it on resetExternalImageConsent() (UIController calls it for a dropped .md, INV-43)", () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
+    it("should show the placeholder again after resetExternalImageConsent() (UIController calls it for a dropped .md, INV-43)", async () => {
+      const preview = document.createElement("div");
+      const { orchestrator } = createOrchestrator({ markdownRenderer: new MarkdownRenderer(preview, new Marked(), null, DOMPurify) });
+      const placeholder = () => preview.querySelector(".external-image-placeholder") as HTMLElement | null;
+      const load = () => orchestrator.loadMarkdown("![a](https://example.com/a.png)\n", "light");
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      await load();
+      placeholder()?.click();
+      await load();
+      expect([placeholder(), preview.querySelector("img")?.getAttribute("src")]).toEqual([null, "https://example.com/a.png"]);
       orchestrator.resetExternalImageConsent();
-      expect(markdownRenderer.resetExternalImageConsent).toHaveBeenCalledOnce();
+      await load();
+      expect(placeholder()).not.toBeNull();
+      expect(preview.querySelector("img[src]")).toBeNull();
     });
 
     it("should keep it over loadMarkdown and reRender", async () => {
@@ -215,11 +238,12 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("renderCodeView() (spec 11-i)", () => {
-    it("should return CodeViewMeta from sourceFileRenderer.render()", async () => {
-      const { orchestrator } = createOrchestrator();
-      const file = new File(["test"], "test.py");
-      const result = await orchestrator.renderCodeView(file, null);
-      expect(result).toEqual(expect.objectContaining({ fileName: "test.py" }));
+    it("should show the lines of the file and return its name, size and line count", async () => {
+      const { orchestrator, lines } = withCodeView();
+      const result = await orchestrator.renderCodeView(new File(["a = 1\nb"], "test.py"), null);
+      expect(result).toMatchObject({ fileName: "test.py", fileSize: 7, lineCount: 2 });
+      expect(lines()).toEqual(["a = 1", "b"]);
+      expect(orchestrator.isCodeViewActive()).toBe(true);
     });
   });
 
@@ -234,23 +258,24 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("reloadCodeView() (spec 11-i)", () => {
-    it("should call sourceFileRenderer.reload()", async () => {
-      const { orchestrator, sourceFileRenderer } = createOrchestrator();
-
-      orchestrator._currentViewState = "code";
-
+    it("should read the file again and show its lines as they are now", async () => {
+      const { orchestrator, lines } = withCodeView();
+      const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
+      await orchestrator.renderCodeView(await handle.getFile(), handle as unknown as FileSystemFileHandle);
+      expect(lines()).toEqual(["old"]);
+      handle.state.content = ["new\nmore"];
       await orchestrator.reloadCodeView();
-
-      // Why: The argument tells whether this code view is still the one to show (INV-81 (3)).
-      expect(sourceFileRenderer.reload).toHaveBeenCalledWith(expect.any(Function));
-      expect(sourceFileRenderer.reload).toHaveBeenCalledOnce();
+      expect(lines()).toEqual(["new", "more"]);
     });
 
-    it("should return metadata from sourceFileRenderer.reload()", async () => {
-      const { orchestrator } = createOrchestrator();
-      orchestrator._currentViewState = "code";
-      const result = await orchestrator.reloadCodeView();
-      expect(result).toEqual(expect.objectContaining({ fileName: "test.py" }));
+    it("should return the size and the line count that the file has now, and null when the file came without a handle", async () => {
+      const { orchestrator } = withCodeView();
+      const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
+      await orchestrator.renderCodeView(await handle.getFile(), handle as unknown as FileSystemFileHandle);
+      handle.state.content = ["new\nmore"];
+      expect(await orchestrator.reloadCodeView()).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
+      await orchestrator.renderCodeView(new File(["x"], "b.py"), null);
+      expect(await orchestrator.reloadCodeView()).toBeNull();
     });
   });
 
@@ -265,16 +290,15 @@ describe("RendererOrchestrator", () => {
       expect(sourceFileRenderer.reload).toHaveBeenCalledWith(expect.any(Function), readText);
     });
 
-    it("AT-ORC-30 should give the renderer's metadata from showCodeText and retargetCodeView", () => {
-      const { orchestrator, sourceFileRenderer } = createOrchestrator();
-      sourceFileRenderer.showText = vi.fn(() => ({ lineCount: 3 }));
-      sourceFileRenderer.retarget = vi.fn(() => ({ fileName: "b.py" }));
-      expect(orchestrator.showCodeText("a\nb\nc")).toEqual({ lineCount: 3 });
-      expect(sourceFileRenderer.showText).toHaveBeenCalledWith("a\nb\nc");
-      const file = new File(["x"], "b.py");
-      const handle = {};
-      expect(orchestrator.retargetCodeView(file, handle as unknown as FileSystemFileHandle)).toEqual({ fileName: "b.py" });
-      expect(sourceFileRenderer.retarget).toHaveBeenCalledWith(file, handle);
+    it("AT-ORC-30 should show a new text of the same file and return its line count from showCodeText, and take over the name, the size and the handle of another file in retargetCodeView", async () => {
+      const { orchestrator, lines } = withCodeView();
+      await orchestrator.renderCodeView(new File(["x"], "a.py"), null);
+      expect(orchestrator.showCodeText("a\nb\nc")).toMatchObject({ fileName: "a.py", lineCount: 3 });
+      expect(lines()).toEqual(["a", "b", "c"]);
+      const handle = fakeFileHandle({ name: "b.py", content: ["from b"] });
+      expect(orchestrator.retargetCodeView(new File(["xy"], "b.py"), handle as unknown as FileSystemFileHandle)).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
+      await orchestrator.reloadCodeView();
+      expect(lines()).toEqual(["from b"]);
     });
   });
 
@@ -307,7 +331,7 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("AT-ORC-24 the file handle moved to DocumentLocation (INV-55)", () => {
-    it("AT-ORC-24 should have no _mdFileHandle and no readMarkdownFile, with loadMarkdown taking (text, theme) only", () => {
+    it("AT-ORC-24 should have no _mdFileHandle and no readMarkdownFile, with loadMarkdown needing only (text, theme)", () => {
       const { orchestrator } = createOrchestrator();
       expect("_mdFileHandle" in orchestrator).toBe(false);
       expect((orchestrator as unknown as Record<string, unknown>).readMarkdownFile).toBeUndefined();
@@ -418,6 +442,7 @@ describe("RendererOrchestrator", () => {
       shows(t, [1]);
       await t.orchestrator.loadMarkdown("# A\n\nX\n\nY\n\nC\n", "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenLastCalledWith(null);
+      expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
       const other = await loadedWith("# A\n\nB\n\nC\n");
       shows(other, [1, 2]);
       await other.orchestrator.loadMarkdown("# New\n\n# A\n\nB\n\nC\n", "light");

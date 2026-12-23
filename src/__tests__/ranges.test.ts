@@ -188,7 +188,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect([lineStartIn("", 0), lineStartIn("a\n", 1), lineStartIn("a\n", 2)]).toEqual([0, 2, 2]);
   });
 
-  it("AT-IRG-15 walkBackWhile takes steps of any length back, stops where the step stays, and never passes the start", () => {
+  it("AT-IRG-15 should take steps of any length back in walkBackWhile, stop where the step stays, and never pass the start", () => {
     const places: number[] = [];
     const start = walkBackWhile(1, 9, (at) => {
       places.push(at);

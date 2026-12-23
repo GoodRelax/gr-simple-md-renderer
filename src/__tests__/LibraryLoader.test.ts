@@ -90,8 +90,8 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     const lib = loader.peek("hljs");
     expect(lib).toEqual({ name: "hljs", runs: 1 });
     await expect(got).resolves.toBe(lib);
-    expect(loader.get("hljs")).toBe(got); // Why: get gives the same promise.
-    loader.dispatch("hljs", "libraryRequested"); // Why: A ready library is not run again.
+    expect(loader.get("hljs")).toBe(got);
+    loader.dispatch("hljs", "libraryRequested");
     expect(window.runs).toBe(1);
     expect(window.document.querySelectorAll('script[type="text/plain"]')).toHaveLength(0);
   });
@@ -99,7 +99,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
   it("AT-FAST-03 should run nothing when data not yet in is needed, and settle get() when it has arrived and run (an idle turn)", async () => {
     const { window, loader, addData, runNote, runIdle } = await page();
     const got = loader.get("katex");
-    expect(loader.get("katex")).toBe(got); // Why: get gives the same promise.
+    expect(loader.get("katex")).toBe(got);
     expect(loader.libraryState("katex")).toBe("notArrived");
     expect(loader.hasFailed("katex")).toBe(false);
     // Why: The data block is parsed but its arrival note has not run yet.
@@ -152,8 +152,8 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     loader.connect({ isShownWithout: () => false, handToRenderers: (name: string, lib: unknown) => loaded.push([name, (lib as { runs: number }).runs]), redrawShownWithout() {}, showFailure() {}, runWaitingPlantUml() {} } as unknown as LibraryHost);
     loader.dispatchPage("coreStarted", {});
     addData("mermaid");
-    expect(idleTasks).toHaveLength(1); // Why: There is one reservation at a time.
-    expect(window.runs).toBeUndefined(); // Why: Arriving runs nothing.
+    expect(idleTasks).toHaveLength(1);
+    expect(window.runs).toBeUndefined();
     expect(runIdle()).toBe(true); // Why: mermaid runs in an idle time of its own.
     expect(loaded).toEqual([["mermaid", 1]]);
     // Why: hljs is not in yet, so the next turn sends nothing.

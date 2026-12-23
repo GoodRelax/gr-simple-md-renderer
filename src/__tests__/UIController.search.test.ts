@@ -80,6 +80,9 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     await withFile("code.py", "print(1)\n");
     expect(app.searchEl.button.disabled).toBe(false);
     expect(app.searchEl.replaceRow.hidden).toBe(true);
+    expect(app.search.isShown()).toBe(false);
+    keydown(document.body, "f");
+    expect(app.search.isShown()).toBe(true);
   });
 
   it("(b) INV-80 (7): should open Search on Ctrl+F (Mac: Cmd+F) in edit mode only, also from a block editor, and leave the key to the browser outside edit mode (S6)", async () => {
@@ -99,6 +102,14 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     editor.focus();
     const inEditor = keydown(editor, "f", { ctrlKey: true, code: "KeyF" });
     expect(inEditor.defaultPrevented).toBe(true);
+    expect(app.search.isShown()).toBe(true);
+    app.teardown();
+    app = await setupApp({ withSearch: true, isApple: true });
+    await withFile("doc.md", "# A\n\nsome text\n");
+    keydown(document.body, "e");
+    expect(keydown(document.body, "f", { ctrlKey: true, code: "KeyF" }).defaultPrevented).toBe(false);
+    expect(app.search.isShown()).toBe(false);
+    expect(keydown(document.body, "f", { metaKey: true, code: "KeyF" }).defaultPrevented).toBe(true);
     expect(app.search.isShown()).toBe(true);
   });
 

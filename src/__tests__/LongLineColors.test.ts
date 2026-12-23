@@ -368,7 +368,9 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineColors: chunks near the screen colored 
   it("(h) should do nothing in noteEdit for text outside a chunk", () => {
     const holder = document.createElement("div");
     holder.textContent = "abc";
-    expect(() => colors.noteEdit(holder.firstChild as Text, 0, 0, 1)).not.toThrow();
+    const before = holder.outerHTML;
+    colors.noteEdit(holder.firstChild as Text, 0, 0, 1);
+    expect([holder.outerHTML, registry.size]).toEqual([before, 0]);
   });
 
   it("(i) should cut the chunk at a line feed in noteEdit: one line a chunk, the line feed between them, the tokens with their parts, the parts colored", () => {

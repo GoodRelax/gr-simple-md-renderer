@@ -168,7 +168,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
     expect(old.problems[0]).toMatch(/old form/);
   });
 
-  it("should report no license text", () => {
+  it("should report a package that has no license text", () => {
     const fs = fakeFs({ [`${NM}/a/package.json`]: pkg("a", "1.0.0", "MIT"), [`${NM}/a/index.js`]: "" });
     const r = collectNotices({ modules: [{ id: `${NM}/a/index.js`, renderedLength: 1 }], nodeModules: NM, fs, extras: none });
     expect(r.problems[0]).toMatch(/no license text found/);
