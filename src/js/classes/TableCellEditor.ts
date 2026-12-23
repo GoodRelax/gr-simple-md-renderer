@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
-import { isImeKey, shortcutLetter } from "../utils.ts";
+import { isCellBelowKey, isImeKey, shortcutLetter } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import InlineRuns from "./InlineRuns.ts";
@@ -987,8 +987,8 @@ export default class TableCellEditor {
   // Section: internals: keys and input (INV-63, INV-64)
 
   /**
-   * Spec: INV-64, INV-14 (1).
-   * Why: Every key handled here is preventDefault()ed, so the document shortcuts do not take it.
+   * Spec: INV-64, INV-118 (5), INV-14 (1).
+   * Why: Every key handled here is preventDefault()ed, so the document shortcuts do not take it; the key to the cell below goes on to the page, which offers it (INPUT_ROUTES).
    * @purity non-pure
    */
   _handleKeyDown(e: KeyboardEvent) {
@@ -998,10 +998,9 @@ export default class TableCellEditor {
       e.preventDefault();
       this.host.dispatch(e.shiftKey ? "previousCellRequested" : "nextCellRequested");
     } else if (e.key === "Enter") {
+      if (isCellBelowKey(e, this.isApple)) return;
       e.preventDefault();
-      if (!plain) return;
-      if (e.shiftKey) this._insertLineBreak();
-      else this.host.dispatch("cellBelowRequested");
+      if (plain) this._insertLineBreak();
     } else if (e.key === "Escape") {
       e.preventDefault();
       if (!e.repeat) this.host.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).

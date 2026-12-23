@@ -199,7 +199,7 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     td = cellEl(1, 1);
     const strong = td.querySelector("strong") as HTMLElement;
     typeText(strong.firstChild as ChildNode, "B1");
-    keydown(td, "Enter");
+    s.bec.take("cellBelowRequested");
     await flush();
     expect(tableBlock().el).toBe(wrapper);
     expect(tableEl()).toBe(table);
@@ -254,7 +254,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     s = await setupEdit("| A |\n| --- |\n| [Suzuki][s] |\n| [Ref][] |\n\n[s]: https://example.com/suzuki\n[ref]: https://example.com/ref\n");
     let td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "Suzuki!");
-    keydown(td, "Enter");
+    s.bec.take("cellBelowRequested");
     td = cellEl(2, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "Refs");
     pointer(document.body, "pointerdown");
@@ -266,7 +266,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     s = await setupEdit("| A |\n| --- |\n| <https://a.example/> |\n| <https://c.example/> |\n");
     let td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "https://b.example/");
-    keydown(td, "Enter");
+    s.bec.take("cellBelowRequested");
     td = cellEl(2, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "hello");
     pointer(document.body, "pointerdown");
@@ -312,12 +312,12 @@ describe("AT-TCE-07 raw cells: INV-63's fixes only (ruling L2)", () => {
     expect(fixRawCellText("$x$ *y*")).toBe("$x$ *y*");
   });
 
-  it("should commit a raw cell's text with the fixes, with Shift+Enter as a line break", async () => {
+  it.each([["Enter", {}], ["Shift+Enter", { shiftKey: true }]])("should commit a raw cell's text with the fixes, with %s as a line break", async (_name, init) => {
     s = await setupEdit("| A |\n| --- |\n| $x$ |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "$y$|z");
     select(td.firstChild as ChildNode, 3, 3);
-    const e = keydown(td, "Enter", { shiftKey: true });
+    const e = keydown(td, "Enter", init);
     expect(e.defaultPrevented).toBe(true);
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("| $y$<br>\\|z |");
@@ -404,18 +404,23 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(tableEl().rows.length).toBe(3);
   });
 
-  it("should move down on Enter, end the table session on the last row and do nothing on Ctrl / Alt / Meta + Enter", async () => {
+  it("AT-TCE-39 (INV-64) should move down when the cell below is asked for, and end the table session on the last row", async () => {
     s = await setupEdit(DOC);
-    let td = openCell(1, 0);
-    for (const mod of ["ctrlKey", "altKey", "metaKey"]) {
-      expect(keydown(td, "Enter", { [mod]: true }).defaultPrevented).toBe(true);
-      expect(cellEl(1, 0).classList.contains("grsmd-cell-editing")).toBe(true);
-    }
-    keydown(td, "Enter");
-    td = cellEl(2, 0);
-    expect(td.classList.contains("grsmd-cell-editing")).toBe(true);
-    keydown(td, "Enter");
+    openCell(1, 0);
+    s.bec.take("cellBelowRequested");
+    expect(cellEl(2, 0).classList.contains("grsmd-cell-editing")).toBe(true);
+    s.bec.take("cellBelowRequested");
     expect(s.bec.isEditing()).toBe(false);
+  });
+
+  it("AT-TCE-40 (INV-64) should leave the key to the cell below to the page, and stop Enter with other modifiers without doing anything", async () => {
+    s = await setupEdit(DOC);
+    const td = openCell(1, 0);
+    expect(keydown(td, "Enter", { ctrlKey: true }).defaultPrevented).toBe(false);
+    for (const init of [{ altKey: true }, { metaKey: true }, { ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }]) {
+      expect(keydown(td, "Enter", init).defaultPrevented, JSON.stringify(init)).toBe(true);
+    }
+    expect([cellEl(1, 0).classList.contains("grsmd-cell-editing"), td.innerHTML]).toEqual([true, "Yamada"]);
   });
 
   it("AT-TCE-28 should leave ArrowUp / ArrowDown (and Left / Right) to the browser, keeping the cell open (INV-64)", async () => {
@@ -427,11 +432,11 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     }
   });
 
-  it("should put a line break at the caret on Shift+Enter (with a filler at the end), read as one break", async () => {
+  it.each([["Enter", {}], ["Shift+Enter", { shiftKey: true }]])("AT-TCE-41 (INV-64) should put a line break at the caret on %s (with a filler at the end), read as one break", async (_name, init) => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 6, 6);
-    keydown(td, "Enter", { shiftKey: true });
+    keydown(td, "Enter", init);
     expect(td.querySelectorAll("br").length).toBe(2); // Why: The two are the break and the filler.
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("| Yamada<br> |");

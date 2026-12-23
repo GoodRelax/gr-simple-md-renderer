@@ -52,6 +52,7 @@
               <li><code>[{{TXT-17 Save}}]</code> / <code>Ctrl+S</code> : 保存する（<code>Ctrl+Shift+S</code> か <code>Ctrl+Alt+S</code> で名前を付けて保存）</li>
               <li><code>[{{TXT-19 Clear}}]</code> / <code>C</code> : 初期化する</li>
               <li><code>[{{TXT-20 ?}}]</code> : このヘルプ。長押しで AI 向けのプロンプト</li>
+              <li><code>Enter</code> : 改行する（表のセルの中でも）。<code>Ctrl+Enter</code> で下のセルへ</li>
               <li><code>Esc</code> : 開いているブロックを閉じる</li>
               <li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> : 元に戻す / やり直す</li>
             </ul>
@@ -147,6 +148,15 @@
               </li>
               <li>
                 <code>Ctrl+Z</code> / <code>Ctrl+Y</code>（または <code>Ctrl+Shift+Z</code>）: 編集パレットを表示している間の Undo / Redo（30 回まで。Mac は <code>Cmd+Z</code> / <code>Cmd+Shift+Z</code>）。開いたブロックの中では、Redo はいつも入力のやり直しです。Undo も、ブロックに変更があれば入力の取り消しです。コードビューの編集では、入力欄の中も自前の Undo / Redo です。
+              </li>
+              <li>
+                編集モードの改行: <code>Enter</code> は、画面でも改行します（原文の行末に空白 2 つを入れます）。<code>Shift+Enter</code> は、原文だけを改行します（画面では前の行とつながります）。表のセルでは、どちらもセルの中で改行し、<code>Ctrl+Enter</code>（Mac は <code>Cmd+Enter</code>）で下のセルへ移ります。表の原文では、<code>Enter</code> は普通の改行、<code>Shift+Enter</code> は <code>&lt;br&gt;</code>、<code>Ctrl+Enter</code> は下のセルへ移ります。コードでは、どちらも普通の改行です。
+              </li>
+              <li>
+                <code>Enter</code> を押しても画面で改行しない所が 3 つあります。コードの記号・HTML のタグ・数式・URL・画像・<code>**</code> などの記号の中、ブロックの最初の行の先頭、50,000 字を超えるブロックです。
+              </li>
+              <li>
+                <code>Shift+Enter</code> の改行は、画面では空白 1 つになります（Chrome と Edge では、日本語の字の間でも）。行末の空白を消す設定のエディターで保存すると、<code>Enter</code> の改行も消えます。
               </li>
               <li>
                 編集モードで、ブロックとブロックのすき間、最初のブロックの上、最後のブロックの下にマウスを置く（スマートフォンではタップする）と、点線と <code>+</code> が出ます。押すと、そこに新しいブロックを入れます。

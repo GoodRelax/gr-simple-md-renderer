@@ -258,6 +258,20 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- The keys for a new line while you edit:
+
+  | Where | Enter | Shift+Enter | Ctrl+Enter (Mac: Cmd+Enter) |
+  |-------|-------|-------------|------------------------------|
+  | Text (paragraph, list, quote) | a line break in the preview too (as before) | a new line in the Markdown only; the preview joins the lines (before: the same as Enter) | not used |
+  | Table cell | a line break inside the cell (before: the cell below) | a line break inside the cell (as before) | the cell below (before: nothing) |
+  | A table's Markdown | a new line (as before) | `<br>` (as before) | the cell below (before: a new line in some browsers) |
+  | Code | a new line (as before) | a new line (as before) | not used |
+
+  Shift+Enter keeps the `>` of a quote and the indent of a list item. On the
+  last row of a table, Ctrl+Enter finishes the table. More Details in the
+  help lists the places where Enter does not break the line in the preview,
+  and two known limits.
+
 - Bundled libraries and development tools move to newer releases:
 
   | Package | Version |

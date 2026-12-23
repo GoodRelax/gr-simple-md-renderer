@@ -200,6 +200,16 @@ export function shortcutLetter(e: {
 }
 
 /**
+ * Spec: INV-118 (5)(6).
+ * Summary: The function shall tell whether a key goes to the cell below in a table: Enter with the primary modifier alone.
+ * @purity semi-pure-immutable
+ */
+export function isCellBelowKey(e: KeyboardEvent, isApple: boolean): boolean {
+  const hasPrimaryAlone = !e.altKey && !e.shiftKey && (isApple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  return e.key === "Enter" && hasPrimaryAlone && !isImeKey(e);
+}
+
+/**
  * Spec: INV-58, INV-14 (2).
  * Why: With AltGr a layout types letters (Polish AltGr+S), and the browser gives Ctrl+Alt for it, so a press with AltGraph, or with any other letter, is left to the typing.
  * Why: On Apple platforms Option types letters too, and no key of GRSMD there but the fold keys uses it.

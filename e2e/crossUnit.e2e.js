@@ -18,7 +18,7 @@ async function openEditMode(page, markdown) {
 const cell = (page, r, c) => page.locator("#preview table").first().locator("tr").nth(r).locator("th, td").nth(c);
 const openCell = (page) => page.locator("#preview .grsmd-cell-editing");
 
-test("INV-64, INV-65 should keep Align column and Format open while a changed cell moves on with Tab and Enter, and on Insert row (T-3 (9), K-1)", async ({ page }) => {
+test("INV-64, INV-65 should keep Align column and Format open while a changed cell moves on with Tab and the key to the cell below, and on Insert row (T-3 (9), K-1)", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", "| x | y |", "| p | q |", ""].join("\n"));
   for (const [opener, menu] of [["#paletteTableOptions", "#paletteTableMenu"], ["#paletteFormat", "#paletteFormatMenu"]]) {
     await cell(page, 1, 0).click();
@@ -31,9 +31,9 @@ test("INV-64, INV-65 should keep Align column and Format open while a changed ce
     await expect(cell(page, 1, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after Tab`).toBeVisible();
     await page.keyboard.type("2");
-    await page.keyboard.press("Enter");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
     await expect(cell(page, 2, 1)).toHaveClass(/grsmd-cell-editing/);
-    await expect(page.locator(menu), `${opener} after Enter`).toBeVisible();
+    await expect(page.locator(menu), `${opener} after the key to the cell below`).toBeVisible();
     await page.locator("#paletteRow").click();
     await expect(cell(page, 3, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after Insert row`).toBeVisible();

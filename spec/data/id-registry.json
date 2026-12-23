@@ -160,6 +160,7 @@
     {"tag": "PT", "meaning": {"en": "An item of the PT list of owner rulings on removing the GitHub integration (PT-2, PT-4)", "ja": "GitHub 連携を外すオーナーの裁定の PT の一覧の項目 (PT-2、PT-4)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "F-R", "meaning": {"en": "An owner ruling on where a link or inline math can go (F-R1 to F-R3, 2026-10-22)", "ja": "オーナーの裁定 (リンクと行内の数式を入れてよい所。F-R1〜F-R3、2026-10-22)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "F5", "meaning": {"en": "Part 2 of JGQA question F5 (F5-2, 2026-12-12)", "ja": "JGQA の問 F5 の小問 2 (F5-2、2026-12-12)"}, "source": "records (owner rulings, reviews)"},
+    {"tag": "EB1", "standsFor": "Enter and Break", "meaning": {"en": "Parts of JGQA question EB1 on the keys for a new line (EB1-2 to EB1-5, 2026-12-22 to 24)", "ja": "改行のキーの JGQA の問 EB1 の小問 (EB1-2〜EB1-5、2026-12-22〜24)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "R", "meaning": {"en": "A JGQA question on the save log (R-1) and items of the PT-2 list (R-1 to R-4)", "ja": "保存のログの JGQA の問 (R-1) と、PT-2 の一覧の項目 (R-1〜R-4)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "R2", "meaning": {"en": "Item 12 of the review record R2 (R2-12)", "ja": "レビューの記録 R2 の項目 12 (R2-12)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "R4", "meaning": {"en": "Items of request R4 on the version rules (R4-3, R4-4)", "ja": "バージョンの規則の要望 R4 の項目 (R4-3、R4-4)"}, "source": "records (owner rulings, reviews)"},

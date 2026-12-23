@@ -56,6 +56,7 @@
               <li><code>[{{TXT-17 Save}}]</code> / <code>Ctrl+S</code> : {{TXT-17 Save}} (<code>Ctrl+Shift+S</code> or <code>Ctrl+Alt+S</code>: {{TXT-18 Save as}})</li>
               <li><code>[{{TXT-19 Clear}}]</code> / <code>C</code> : Clear and reset</li>
               <li><code>[{{TXT-20 ?}}]</code> : This help. A long press shows a prompt for AI</li>
+              <li><code>Enter</code> : New line, in a table cell too. <code>Ctrl+Enter</code> goes to the cell below</li>
               <li><code>Esc</code> : Close the open block</li>
               <li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> : Undo / Redo</li>
             </ul>
@@ -181,6 +182,23 @@
                 while the edit palette is shown, up to 30 times (Mac: <code>Cmd+Z</code> /
                 <code>Cmd+Shift+Z</code>). In an open block, Redo is always for your typing,
                 and Undo too once the block has a change. Code view: the editor's own Undo / Redo, in the text box too.
+              </li>
+              <li>
+                Edit mode, new lines: <code>Enter</code> breaks the line in the preview too (it writes two spaces at the
+                line end). <code>Shift+Enter</code> breaks the line in the Markdown only: the preview joins the
+                two lines. In a table cell, both break the line inside the cell, and <code>Ctrl+Enter</code>
+                (Mac: <code>Cmd+Enter</code>) goes to the cell below. In a table's Markdown,
+                <code>Enter</code> is a plain new line, <code>Shift+Enter</code> writes <code>&lt;br&gt;</code>, and
+                <code>Ctrl+Enter</code> goes to the cell below. In code, both are plain new lines.
+              </li>
+              <li>
+                <code>Enter</code> does not break the line in the preview in three places: inside code marks, HTML
+                tags, math, addresses, images and marks such as <code>**</code>; at the start of a
+                block's first line; and in a block of over 50,000 characters.
+              </li>
+              <li>
+                The preview shows a <code>Shift+Enter</code> line as one space (in Chrome and Edge, between Japanese characters too). An editor that removes
+                spaces at line ends when it saves also removes the line breaks of <code>Enter</code>.
               </li>
               <li>
                 Edit mode: point between two blocks, above the first one or below the last

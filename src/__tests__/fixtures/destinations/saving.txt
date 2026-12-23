@@ -34,6 +34,11 @@ Ctrl+B: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark
 Ctrl+I: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 Ctrl+Left: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 Ctrl+Right: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Shift+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Alt+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Enter in an IME: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 copy event: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 paste event: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 click on the page: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
