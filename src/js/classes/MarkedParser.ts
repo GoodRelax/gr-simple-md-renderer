@@ -27,7 +27,7 @@ export default class MarkedParser implements MarkdownParserPort {
   /**
    * Spec: INV-122, INV-123, INV-136.
    * Summary: The method shall set marked up as the product reads a document: with math, very long texts and the nesting limit.
-   * Why: marked asks the extension that came last first, so the limit comes after the math.
+   * Why: The three calls keep the order that main.ts had, and another order gives the same result, so marked asks for none.
    * @purity non-pure
    */
   static create(math: LazyMath, limits: NestingLimits): MarkedParser {

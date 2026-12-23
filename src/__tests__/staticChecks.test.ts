@@ -1017,4 +1017,20 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     expect(imports.get("main.ts")).toContain("classes/UIController.ts");
     expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
   });
+
+  /** Summary: The function shall return what in a source changes how marked reads: the import of a module with its rules, and a call of a method named use. */
+  function markedSetupIn(source: string): string[] {
+    const found = readModule(source).imports.filter((specifier) => /\/(?:longTextRules|nestingLimit)\.ts$/.test(specifier)).map((specifier) => specifier.replace(/^.*\//, ""));
+    walk(parseRuntimeAst(source), (node: AstNode) => {
+      if (node.type === "CallExpression" && node.callee.type === "MemberExpression" && propertyName(node.callee) === "use") found.push("use()");
+    });
+    return [...new Set(found)].sort();
+  }
+
+  it("AT-STA-29c should set marked up in MarkedParser.ts only: no other file imports its rules or calls use()", () => {
+    const planted = 'import { nestingLimit as limit } from "../nestingLimit.ts"; import { useLongTextRules } from "../longTextRules.ts"; library.use(limit(a)); useLongTextRules();';
+    expect(markedSetupIn(planted)).toEqual(["longTextRules.ts", "nestingLimit.ts", "use()"]);
+    const setups = FILES.map((file) => [rel(file), markedSetupIn(read(file))] as const).filter(([, found]) => found.length > 0);
+    expect(setups).toEqual([["classes/MarkedParser.ts", ["longTextRules.ts", "nestingLimit.ts", "use()"]]]);
+  });
 });

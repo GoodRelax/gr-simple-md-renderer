@@ -1750,9 +1750,9 @@ classDiagram
 
     class MarkdownParserPort {
         <<port>>
-        +lexBlocks(src) TokensList
-        +lexFull(src) TokensList
-        +lexInline(src, links) TokensList
+        +lexBlocks(src) DocumentTokens
+        +lexFull(src) DocumentTokens
+        +lexInline(src, links) DocumentToken[]
         +walkTokens(tokens, fn) void
         +documentHtml(src) string
         +blockHtml(raw, links) string
@@ -1764,7 +1764,7 @@ classDiagram
         +create(math, limits)$ MarkedParser
         +lexBlocks(src) TokensList
         +lexFull(src) TokensList
-        +lexInline(src, links) TokensList
+        +lexInline(src, links) Token[]
         +walkTokens(tokens, fn) void
         +documentHtml(src) string
         +blockHtml(raw, links) string
@@ -1821,7 +1821,7 @@ classDiagram
 
     class MarkdownDrawingPort {
         <<port>>
-        +lex(src) TokensList
+        +lex(src) DocumentTokens
         +renderBlocks(model) void
         +replaceBlocks(renderedModel, currentModel, keepBlockId) DrawnBlock[]
         +redrawBlocks(model, keepBlockId) DrawnBlock[]
@@ -9293,7 +9293,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 - `PlantUmlTextEncoder` は、遅れて届く plantuml-encoder のデータの塊に入る。
 - `HljsColorizer` は、遅れて届く highlight.js のデータの塊に入る。画面と Worker は、同じ塊の `HljsColorizer` で色を付ける。
 - DOMPurify の 2 つのクラスは、DOMPurify のインスタンスを 1 つずつ持つ。`MarkdownRenderer` のフックは、文書用のインスタンスだけに付く。文書用は、設定を `setConfig` で 1 度だけ与える。図用は、設定を呼び出しごとに渡す。
-- `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` は、例外である。marked の中の規則と読み方を、marked の型で直接替える。3 つを呼ぶ順は、`MarkedParser.create` だけが決める。3 つは、`MarkedParser` と同じ Adapter の層に置く。Entity と Use Case は、3 つを import しない (試験 AT-LAY-08)。
+- `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` は、例外である。marked の中の規則と読み方を、marked の型で直接替える。marked に規則を入れるのは、`MarkedParser.create` だけである (試験 AT-STA-29c)。3 つは、`MarkedParser` と同じ Adapter の層に置く。Entity と Use Case は、3 つを import しない (試験 AT-LAY-08)。
 - `sharedPackages.ts` は、例外である。mermaid が自分で DOMPurify と marked を呼ぶので、GRSMD のポートは間に入れない。
 - ポートを実装するクラスは、ライブラリの中の決まりの写し (例: highlight.js がコードブロックの class から言語を読む式) も持つ。
 

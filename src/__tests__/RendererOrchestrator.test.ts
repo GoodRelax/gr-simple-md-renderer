@@ -12,6 +12,7 @@ import { CONFIG } from "../js/config.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
@@ -186,7 +187,7 @@ describe("RendererOrchestrator", () => {
   describe("external image consent scope (INV-43)", () => {
     it("should show the placeholder again after resetExternalImageConsent() (UIController calls it for a dropped .md, INV-43)", async () => {
       const preview = document.createElement("div");
-      const { orchestrator } = createOrchestrator({ markdownRenderer: new MarkdownRenderer(preview, new Marked(), null, new DompurifyDocumentSanitizer()) });
+      const { orchestrator } = createOrchestrator({ markdownRenderer: new MarkdownRenderer(preview, new MarkedParser(new Marked()), null, new DompurifyDocumentSanitizer()) });
       const placeholder = () => preview.querySelector(".external-image-placeholder") as HTMLElement | null;
       const load = () => orchestrator.loadMarkdown("![a](https://example.com/a.png)\n", "light");
       vi.spyOn(window, "confirm").mockReturnValue(true);
