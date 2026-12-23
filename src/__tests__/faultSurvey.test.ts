@@ -547,7 +547,7 @@ const lastWrite = () => {
   const write = access.writes.at(-1);
   return write ? textOf(write.text) : null;
 };
-const fileOfDocument = () => (isInCode() ? app.codeEdit.diskTarget()?.fileHandle : app.documents.location?.fileHandle) as FakeFileHandle | null | undefined;
+const fileOfDocument = () => (isInCode() ? app.codeEdit.diskCheckTarget()?.fileHandle : app.documents.location?.fileHandle) as FakeFileHandle | null | undefined;
 const isMarked = () => document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE;
 
 function isCloseStopped() {

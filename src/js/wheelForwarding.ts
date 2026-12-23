@@ -29,10 +29,10 @@ export function wheelScrollDelta(
 export function isScrollingElement(el: HTMLElement): boolean {
   const style = getComputedStyle(el);
   /** @purity pure */
-  const scrolls = (v: string) => v === "auto" || v === "scroll";
+  const isScrollable = (v: string) => v === "auto" || v === "scroll";
   return (
-    (scrolls(style.overflowY) && el.scrollHeight > el.clientHeight) ||
-    (scrolls(style.overflowX) && el.scrollWidth > el.clientWidth)
+    (isScrollable(style.overflowY) && el.scrollHeight > el.clientHeight) ||
+    (isScrollable(style.overflowX) && el.scrollWidth > el.clientWidth)
   );
 }
 

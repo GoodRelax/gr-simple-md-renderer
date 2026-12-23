@@ -87,9 +87,9 @@ afterEach(() => {
 
 function spyShortcuts() {
   return {
-    doClear: vi.spyOn(ui, "doClear").mockImplementation(() => {}),
-    handleRender: vi.spyOn(ui, "handleRender").mockResolvedValue(undefined),
-    handleReload: vi.spyOn(ui, "handleReload").mockResolvedValue(undefined),
+    clearDocument: vi.spyOn(ui, "clearDocument").mockImplementation(() => {}),
+    renderWithTheme: vi.spyOn(ui, "renderWithTheme").mockResolvedValue(undefined),
+    reloadDocument: vi.spyOn(ui, "reloadDocument").mockResolvedValue(undefined),
     open: vi.spyOn(window, "open").mockImplementation(() => null),
     startScroll: vi.spyOn(scrollEngine, "startScroll"),
     toggleEditPalette: vi.spyOn(ui, "toggleEditPalette").mockResolvedValue(undefined),
@@ -105,9 +105,9 @@ describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", 
     const spies = spyShortcuts();
     for (const key of KEYS) keydown(document.body, key);
     expect(Object.entries(spies).map(([name, spy]) => [name, spy.mock.calls.length])).toEqual([
-      ["doClear", 1],
-      ["handleRender", 2],
-      ["handleReload", 1],
+      ["clearDocument", 1],
+      ["renderWithTheme", 2],
+      ["reloadDocument", 1],
       ["open", 1],
       ["startScroll", 1],
       ["toggleEditPalette", 1],
@@ -135,7 +135,7 @@ describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
     expect(document.activeElement).toBe(link);
     const spies = spyShortcuts();
     keydown(link, "c");
-    expect(spies.doClear).not.toHaveBeenCalled();
+    expect(spies.clearDocument).not.toHaveBeenCalled();
   });
 
   it("should do nothing on 'c' and 'l' with focus on a palette button (role=toolbar)", async () => {
@@ -156,7 +156,7 @@ describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
     el.focus();
     const spies = spyShortcuts();
     keydown(el, "c");
-    expect(spies.doClear).not.toHaveBeenCalled();
+    expect(spies.clearDocument).not.toHaveBeenCalled();
     el.remove();
   });
 });

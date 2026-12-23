@@ -42,7 +42,7 @@ function createOrchestrator(real: { markdownRenderer?: MarkdownRenderer; sourceF
   const mermaidRenderer = { render: vi.fn().mockResolvedValue(undefined), diagramHeights: vi.fn((): number[] => []) };
   const plantumlRenderer = { render: vi.fn().mockResolvedValue(undefined) };
   const scrollManager: Record<string, Mock> = {
-    save: vi.fn().mockReturnValue(0),
+    readScrollTop: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
     captureBlockPlace: vi.fn().mockReturnValue(null),
@@ -355,7 +355,7 @@ describe("RendererOrchestrator", () => {
   describe("full render and the user's scrolling (INV-78)", () => {
     it("AT-ORC-28 should go back to where the user last moved the view while the render ran, else to where it was, and end the watch (INV-09, INV-78)", async () => {
       const { orchestrator, scrollManager, mermaidRenderer } = createOrchestrator();
-      scrollManager.save.mockReturnValue(120);
+      scrollManager.readScrollTop.mockReturnValue(120);
       scrollManager.restoreReadingAnchor = vi.fn();
       let place: ReadingPlace | null = null;
       const stop = vi.fn();
@@ -433,7 +433,7 @@ describe("RendererOrchestrator", () => {
 
     /** Summary: The function shall say which blocks are shown, each 100 px under the one before it, from the top 40. */
     const shows = (t: Awaited<ReturnType<typeof loadedWith>>, indexes: number[]) => {
-      t.scrollManager.save.mockReturnValue(500);
+      t.scrollManager.readScrollTop.mockReturnValue(500);
       Object.assign(t.scrollManager, { captureShownBlocks: vi.fn(() => indexes.map((index, i) => ({ element: {}, index, count: 3, offsetTop: 40 + 100 * i }))) });
     };
 
@@ -472,7 +472,7 @@ describe("RendererOrchestrator", () => {
       let isPlaced = false;
       const step = (name: string) => vi.fn(() => void (isPlaced && steps.push(name)));
       const hold = { follow: step("follow"), stop: vi.fn(() => void (steps.at(-1) === "drawing" && steps.push("stop"))) };
-      t.scrollManager.save.mockReturnValue(500);
+      t.scrollManager.readScrollTop.mockReturnValue(500);
       t.scrollManager.isPulledBackFrom.mockReturnValue(isShort);
       t.scrollManager.restore.mockImplementation(step("restore"));
       t.scrollManager.holdPlace.mockImplementation((place) => {
@@ -492,7 +492,7 @@ describe("RendererOrchestrator", () => {
     it("(h) should stay at the head on a reload at the head of the document, though a block shown is further down now", async () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       shows(t, [0, 1, 2]);
-      t.scrollManager.save.mockReturnValue(0);
+      t.scrollManager.readScrollTop.mockReturnValue(0);
       await t.orchestrator.loadMarkdown("New\n\n# A\n\nB\n\nC\n", "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
       expect(t.scrollManager.restore).toHaveBeenLastCalledWith(0);

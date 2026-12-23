@@ -80,8 +80,8 @@ describe("BackgroundTask (11-j)", () => {
         expect(cell && [cell.to, [...cell.actions]], `${event} in ${state}`).toEqual(expected);
         const { task, workers } = inState(state);
         const actions: string[] = [];
-        const original = task._runAction.bind(task);
-        vi.spyOn(task, "_runAction").mockImplementation((action, input) => {
+        const original = task._runTransitionAction.bind(task);
+        vi.spyOn(task, "_runTransitionAction").mockImplementation((action, input) => {
           actions.push(action);
           original(action, input);
         });
@@ -140,8 +140,8 @@ describe("BackgroundTask (11-j)", () => {
   it("AT-BGT-16 (11-j) should handle workerFailed after the transition of taskRequested, not inside it, and before run returns, when no worker can be made", async () => {
     const task = refusedBackground();
     const log: string[] = [];
-    const original = task._runAction.bind(task);
-    vi.spyOn(task, "_runAction").mockImplementation((action, input) => {
+    const original = task._runTransitionAction.bind(task);
+    vi.spyOn(task, "_runTransitionAction").mockImplementation((action, input) => {
       log.push(`${action} begins`);
       original(action, input);
       log.push(`${action} ends`);

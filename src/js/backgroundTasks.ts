@@ -31,7 +31,7 @@ export type WorkerMessage = { kind: "started" } | { kind: "answered"; value: unk
  * Why: Its first branch is the expression itself, so an engine that gave up on that gives up here too (0 missed in 272 measured cases).
  * @purity pure
  */
-function withEnd(re: RegExp): RegExp {
+function withEndMatch(re: RegExp): RegExp {
   return new RegExp(`(?:${re.source})|(?![^])`, re.flags);
 }
 
@@ -42,8 +42,8 @@ export function isWebKit(userAgent: string): boolean {
 
 /**
  * Summary: The function shall return what runs an expression once and throws when the browser's engine gave up.
- * Why: Only an answer of no match can hide that WebKit gave up, so only then the expression runs once more from the same place with withEnd, which costs one more walk over the rest of the text.
- * Why: RegExp.prototype.exec, so the expression can have this as its own exec (replaceWatched).
+ * Why: Only an answer of no match can hide that WebKit gave up, so only then the expression runs once more from the same place with withEndMatch, which costs one more walk over the rest of the text.
+ * Why: RegExp.prototype.exec, so the expression can have this as its own exec (replaceAllChecked).
  * @purity semi-pure-mutable
  */
 function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
@@ -53,7 +53,7 @@ function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
     const from = re.lastIndex;
     const match = RegExp.prototype.exec.call(re, text);
     if (match !== null || from > text.length) return match; // Why: After an empty match at the end the place is past it, where nothing is left to walk and the check finds nothing either.
-    const check = withEnd(re);
+    const check = withEndMatch(re);
     check.lastIndex = from;
     if (RegExp.prototype.exec.call(check, text) === null) throw new Error("the engine gave up");
     return null;
@@ -64,8 +64,8 @@ function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
 function color({ text, language }: ColorTask, colorizer: CodeColorizerPort | null): ColorResult {
   if (!colorizer) throw new Error("highlight.js is not there");
   const startedAt = performance.now();
-  const { html, hasFailed } = colorizer.color(text, language);
-  if (hasFailed) throw new Error("highlight.js gave up");
+  const { html, isFailed } = colorizer.color(text, language);
+  if (isFailed) throw new Error("highlight.js gave up");
   return { html, ms: performance.now() - startedAt };
 }
 
@@ -97,7 +97,7 @@ function replaceAt(text: string, pattern: RegExp, template: string, starts: numb
  * Why: WebKit's own replace tells nobody that it gave up, so a text replaced only up to that place would go into the document with a count that looks complete.
  * @purity semi-pure-mutable
  */
-function replaceWatched(text: string, pattern: RegExp, template: string): Omit<ReplaceResult, "moved"> {
+function replaceAllChecked(text: string, pattern: RegExp, template: string): Omit<ReplaceResult, "moved"> {
   const watched = new RegExp(pattern.source, pattern.flags);
   const exec = checkedExec(text);
   let count = 0;
@@ -142,7 +142,7 @@ function replace({ text, source, flags, template, starts, before = [] }: Replace
     const at = starts[0] ?? text.length;
     return { text: head.slice(0, at + moved) + replaceAt(text, pattern, template, starts).slice(at), count: before.length + starts.length, moved };
   }
-  if (isWebKit(navigator.userAgent)) return { ...replaceWatched(text, pattern, template), moved };
+  if (isWebKit(navigator.userAgent)) return { ...replaceAllChecked(text, pattern, template), moved };
   return { text: text.replace(pattern, template), count: countMatches(text, pattern), moved };
 }
 

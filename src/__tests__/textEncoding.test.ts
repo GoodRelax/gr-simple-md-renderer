@@ -43,23 +43,23 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
 
   it("AT-ENC-03 should read valid UTF-8 without a BOM as valid, with bom false", () => {
     const u8 = new TextEncoder().encode("a" + KANJI + "\n");
-    expect(decodeFileBytes(u8)).toEqual({ text: "a" + KANJI + "\n", encoding: "utf-8", bom: false, valid: true });
+    expect(decodeFileBytes(u8)).toEqual({ text: "a" + KANJI + "\n", encoding: "utf-8", hasBom: false, valid: true });
   });
 
   it("AT-ENC-04 should strip the BOM of UTF-8 with a BOM, give bom true and take it as valid", () => {
-    expect(decodeFileBytes(bytes([0xef, 0xbb, 0xbf, 0x61, 0x62]))).toEqual({ text: "ab", encoding: "utf-8", bom: true, valid: true });
+    expect(decodeFileBytes(bytes([0xef, 0xbb, 0xbf, 0x61, 0x62]))).toEqual({ text: "ab", encoding: "utf-8", hasBom: true, valid: true });
   });
 
   it("AT-ENC-05 should decode broken UTF-8 after a BOM with replacement chars and take it as not valid", () => {
-    expect(decodeFileBytes(bytes([0xef, 0xbb, 0xbf, 0x61, 0xff]))).toEqual({ text: "a\uFFFD", encoding: "utf-8", bom: true, valid: false });
+    expect(decodeFileBytes(bytes([0xef, 0xbb, 0xbf, 0x61, 0xff]))).toEqual({ text: "a\uFFFD", encoding: "utf-8", hasBom: true, valid: false });
   });
 
   it("AT-ENC-06 should guess Shift_JIS bytes as shift_jis, not valid", () => {
-    expect(decodeFileBytes(bytes(SJIS_KONNICHIWA))).toEqual({ text: KONNICHIWA, encoding: "shift_jis", bom: false, valid: false });
+    expect(decodeFileBytes(bytes(SJIS_KONNICHIWA))).toEqual({ text: KONNICHIWA, encoding: "shift_jis", hasBom: false, valid: false });
   });
 
   it("AT-ENC-07 should guess EUC-JP bytes (also valid Shift_JIS as half-width katakana) as euc-jp", () => {
-    expect(decodeFileBytes(bytes(EUC_KONNICHIWA))).toEqual({ text: KONNICHIWA, encoding: "euc-jp", bom: false, valid: false });
+    expect(decodeFileBytes(bytes(EUC_KONNICHIWA))).toEqual({ text: KONNICHIWA, encoding: "euc-jp", hasBom: false, valid: false });
   });
 
   it("AT-ENC-08 should keep Shift_JIS half-width katakana as shift_jis when it is not valid EUC-JP", () => {
@@ -67,7 +67,7 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     expect(decodeFileBytes(bytes([0xb1, 0xb2, 0xb3, 0x82, 0xa0]))).toEqual({
       text: "\uFF71\uFF72\uFF73\u3042",
       encoding: "shift_jis",
-      bom: false,
+      hasBom: false,
       valid: false,
     });
   });
@@ -76,14 +76,14 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     const r = decodeFileBytes(bytes([0x61, 0x81, 0x20, 0xff, 0xfd]));
     expect(r.encoding).toBe("shift_jis");
     expect(r.valid).toBe(false);
-    expect(r.bom).toBe(false);
+    expect(r.hasBom).toBe(false);
     expect(r.text).toBe(decodeAs(bytes([0x61, 0x81, 0x20, 0xff, 0xfd]), "shift_jis"));
     expect(r.text).toContain("\uFFFD");
   });
 
   it("AT-ENC-10 should decode UTF-16LE and UTF-16BE with a BOM, strip the BOM and take them as not valid (not UTF-8)", () => {
-    expect(decodeFileBytes(bytes([0xff, 0xfe, 0x41, 0x00, 0x22, 0x6f]))).toEqual({ text: "A" + KANJI, encoding: "utf-16le", bom: true, valid: false });
-    expect(decodeFileBytes(bytes([0xfe, 0xff, 0x00, 0x41, 0x6f, 0x22]))).toEqual({ text: "A" + KANJI, encoding: "utf-16be", bom: true, valid: false });
+    expect(decodeFileBytes(bytes([0xff, 0xfe, 0x41, 0x00, 0x22, 0x6f]))).toEqual({ text: "A" + KANJI, encoding: "utf-16le", hasBom: true, valid: false });
+    expect(decodeFileBytes(bytes([0xfe, 0xff, 0x00, 0x41, 0x6f, 0x22]))).toEqual({ text: "A" + KANJI, encoding: "utf-16be", hasBom: true, valid: false });
   });
 
   it("AT-ENC-11 should decode non-strictly in decodeAs and strip only the BOM of its own encoding", () => {
@@ -106,7 +106,7 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     samples.forEach((u8, i) => {
       const read = decodeFileBytes(u8);
       expect(read.encoding).toBe(expected[i]);
-      const written = encodeText(read.text, read.encoding, read.bom);
+      const written = encodeText(read.text, read.encoding, read.hasBom);
       expect(written.unencodableLines).toEqual([]);
       expect(list(written.bytes as Uint8Array<ArrayBuffer>)).toEqual(list(u8));
     });

@@ -70,11 +70,11 @@ export default class EventTimer {
     const next = selectCell(eventTimerStateMachine[event][this._currentEventTimerState], () => false) as Transition | null;
     if (!next) return;
     this._currentEventTimerState = next.to;
-    for (const action of next.actions) this._runAction(action, limitMs);
+    for (const action of next.actions) this._runTransitionAction(action, limitMs);
   }
 
   /** @purity non-pure */
-  _runAction(action: string, limitMs: number) {
+  _runTransitionAction(action: string, limitMs: number) {
     switch (action) {
       case "startCounting":
         this._startCounting(limitMs);

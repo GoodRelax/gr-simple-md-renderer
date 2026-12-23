@@ -66,7 +66,7 @@ export function align(
 }
 
 /**
- * Summary: The function shall return the source offset for a caret with count non-whitespace characters before it, placed before the next character when afterSpace is true, else right after the one before (outside the markup between them).
+ * Summary: The function shall return the source offset for a caret with count non-whitespace characters before it, placed before the next character when isAfterSpace is true, else right after the one before (outside the markup between them).
  * @purity pure
  * @param index - the caret's index in rendered: a code block
  *   shows its source as it is, so the source offset is found at once when
@@ -77,7 +77,7 @@ export function sourceOffsetFor(
   rendered: string,
   type: string | null,
   count: number,
-  afterSpace: boolean,
+  isAfterSpace: boolean,
   index: number = -1,
 ): number {
   if (type === "code" && index >= 0) {
@@ -86,7 +86,7 @@ export function sourceOffsetFor(
   }
   // Why: The characters up to the caret and a few after it are enough to find the next match, so the walk stops there.
   const matches = align(source, rendered, type, count + SEARCH_WINDOW);
-  if (afterSpace || count === 0) {
+  if (isAfterSpace || count === 0) {
     const next = matches.slice(count).find((match) => match >= 0);
     if (next !== undefined) return next;
   }
@@ -96,7 +96,7 @@ export function sourceOffsetFor(
 }
 
 /**
- * Summary: The function shall return how many non-whitespace rendered characters come before the offset, and afterSpace true when the offset is not right after a matched character.
+ * Summary: The function shall return how many non-whitespace rendered characters come before the offset, and isAfterSpace true when the offset is not right after a matched character.
  * @purity pure
  */
 export function renderedPlaceFor(
@@ -104,19 +104,19 @@ export function renderedPlaceFor(
   rendered: string,
   type: string | null,
   offset: number,
-): { count: number; afterSpace: boolean } {
+): { count: number; isAfterSpace: boolean } {
   if (type === "code") {
     const start = afterFence(source);
     const index = offset - start;
     const isRenderedAsWritten = index >= 0 && index <= rendered.length && source.startsWith(rendered.slice(0, index), start);
     if (isRenderedAsWritten) {
-      return { count: countText(rendered, index), afterSpace: index === 0 || isSpace(rendered.charCodeAt(index - 1)) };
+      return { count: countText(rendered, index), isAfterSpace: index === 0 || isSpace(rendered.charCodeAt(index - 1)) };
     }
   }
   const matches = align(source, rendered, type, Infinity, offset);
   const before = matches.slice(0, firstIndexIn(0, matches.length, (index) => matches[index] >= offset));
   const lastIndex = before.findLastIndex((match) => match >= 0);
-  return { count: lastIndex + 1, afterSpace: lastIndex < 0 || before[lastIndex] + 1 !== offset };
+  return { count: lastIndex + 1, isAfterSpace: lastIndex < 0 || before[lastIndex] + 1 !== offset };
 }
 
 /**

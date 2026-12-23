@@ -61,11 +61,11 @@ export default class BlockCaretMap {
    * @returns
    *   index: the caret's index in text, which is textOf(element) at the press
    */
-  static pointAt(
+  static textPlaceAtPoint(
     element: Element,
     x: number,
     y: number,
-  ): { count: number; afterSpace: boolean; lineOffset: number; index: number; text: string } | null {
+  ): { count: number; isAfterSpace: boolean; lineOffset: number; index: number; text: string } | null {
     const caret = BlockCaretMap.caretAt(x, y);
     const isOnBlockText = caret && element.contains(caret.node) && caret.node.nodeType === Node.TEXT_NODE;
     if (!isOnBlockText) return null;
@@ -85,21 +85,21 @@ export default class BlockCaretMap {
       }
     }
     if (!found) return null;
-    const afterSpace = last < 0 || isSpace(last);
+    const isAfterSpace = last < 0 || isSpace(last);
     // Summary: The method shall measure a character in the caret's own text node when it can.
-    const isBefore = !afterSpace && caret.offset > 0;
+    const isBefore = !isAfterSpace && caret.offset > 0;
     const at = isBefore ? caret.offset - 1 : BlockCaretMap._nextCharIn((caret.node as Text).data, caret.offset);
-    const lineOffset = at >= 0 ? BlockCaretMap._charTop(element, caret.node as Text, at) : BlockCaretMap.lineOffsetOf(element, count, afterSpace);
+    const lineOffset = at >= 0 ? BlockCaretMap._charTop(element, caret.node as Text, at) : BlockCaretMap.lineTopOfPlace(element, count, isAfterSpace);
     if (lineOffset === null) return null;
-    return { count, afterSpace, lineOffset, index, text: nodes.map((node) => node.data).join("") };
+    return { count, isAfterSpace, lineOffset, index, text: nodes.map((node) => node.data).join("") };
   }
 
   /**
-   * Summary: The method shall return the top of the line of a rendered place from the block's top, taken at the character the caret is after (afterSpace false), else the one it is before (the last one at the end), or null when there is none.
+   * Summary: The method shall return the top of the line of a rendered place from the block's top, taken at the character the caret is after (isAfterSpace false), else the one it is before (the last one at the end), or null when there is none.
    * @purity semi-pure-mutable
    */
-  static lineOffsetOf(element: Element, count: number, afterSpace: boolean): number | null {
-    const wanted = !afterSpace && count > 0 ? count - 1 : count;
+  static lineTopOfPlace(element: Element, count: number, isAfterSpace: boolean): number | null {
+    const wanted = !isAfterSpace && count > 0 ? count - 1 : count;
     let seen = 0;
     let last = null;
     for (const node of BlockCaretMap._textNodes(element)) {
@@ -122,17 +122,17 @@ export default class BlockCaretMap {
 
   /**
    * Summary: The method shall return the top of the caret's line in a textarea from the textarea's top, taken at the character the caret is after, else the one it is before (the last one at the end), or null when more than maxChars come before the caret.
-   * Why: The same character rule as pointAt and lineOffsetOf puts a caret at a wrap on the same line in the editor and in the rendered block.
+   * Why: The same character rule as textPlaceAtPoint and lineTopOfPlace puts a caret at a wrap on the same line in the editor and in the rendered block.
    * @purity non-pure
    */
-  static caretOffsetIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
+  static caretTextLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
     return BlockCaretMap._lineTopIn(textarea, offset, BlockCaretMap._lineCharIn(textarea.value, offset), maxChars);
   }
 
   /**
    * Spec: INV-40.
    * Summary: The method shall return the top of the line that the caret itself is on in a textarea, from the textarea's top, or null when more than maxChars come before the caret.
-   * Why: caretOffsetIn passes over blank lines to the next text, as the rendered block has no place in them, so after an Enter among blank lines it gives a line far below the caret.
+   * Why: caretTextLineTopIn passes over blank lines to the next text, as the rendered block has no place in them, so after an Enter among blank lines it gives a line far below the caret.
    * @purity non-pure
    */
   static caretLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
@@ -150,7 +150,7 @@ export default class BlockCaretMap {
     element: Element,
     source: string,
     type: string | null,
-  ): { count: number; afterSpace: boolean } | null {
+  ): { count: number; isAfterSpace: boolean } | null {
     if (line.sourceOffset > source.length) return null;
     return renderedPlaceFor(source, BlockCaretMap.textOf(element), type, line.sourceOffset);
   }
@@ -160,17 +160,17 @@ export default class BlockCaretMap {
    * Summary: The method shall return an anchor that puts the block's top where the caret line keeps its editor position (anchor.line.offset: the line's top from the block's top in the editor), or one that leaves the top where it was without a line, a place or a character there.
    * @purity semi-pure-mutable
    */
-  static lineAnchor(
+  static anchorMovedToCaretLine(
     anchor: { offsetTop: number; line?: { offset: number } } | null,
     element: Element | null,
-    place: { count: number; afterSpace: boolean } | null,
+    place: { count: number; isAfterSpace: boolean } | null,
   ): { offsetTop: number } | null {
     const line = anchor?.line;
     const hasLineToHold = anchor && line && element;
     if (!hasLineToHold) return anchor;
     const plain = { offsetTop: anchor.offsetTop };
     if (!place) return plain;
-    const offset = BlockCaretMap.lineOffsetOf(element, place.count, place.afterSpace);
+    const offset = BlockCaretMap.lineTopOfPlace(element, place.count, place.isAfterSpace);
     if (offset === null) return plain;
     return { offsetTop: anchor.offsetTop + line.offset - offset };
   }
@@ -200,7 +200,7 @@ export default class BlockCaretMap {
   }
 
   /**
-   * Summary: The method shall return the index of the character whose line is the caret's (see caretOffsetIn): the one before the caret when it is not whitespace, else the next non-whitespace one, else the last one, or -1 when there is none.
+   * Summary: The method shall return the index of the character whose line is the caret's (see caretTextLineTopIn): the one before the caret when it is not whitespace, else the next non-whitespace one, else the last one, or -1 when there is none.
    * @purity pure
    */
   static _lineCharIn(value: string, offset: number): number {

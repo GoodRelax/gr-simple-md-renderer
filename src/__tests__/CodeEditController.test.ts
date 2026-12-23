@@ -7,7 +7,7 @@ import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
-import ColorStandOff from "../js/classes/ColorStandOff.ts";
+import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import { CONFIG } from "../js/config.ts";
 import { showToast } from "../js/utils.ts";
 import { encodeText } from "../js/textEncoding.ts";
@@ -81,14 +81,14 @@ describe("CodeEditController: opening (INV-89)", () => {
   it("AT-CEC-01 should show no dialog for valid UTF-8 with one kind of line ending, and hold it in the document", async () => {
     const doc = await ctrl.read(file(utf8(`x = "${A}"\r\ny = 2\r\n`), "a.py", 1234)) as CodeDocument;
     expect(dialog.askOpen).not.toHaveBeenCalled();
-    expect([doc.fileName, doc.lastModified, doc.encoding, doc.bom, doc.lineEndingMode]).toEqual(["a.py", 1234, "utf-8", false, "\r\n"]);
+    expect([doc.fileName, doc.lastModified, doc.encoding, doc.hasBom, doc.lineEndingMode]).toEqual(["a.py", 1234, "utf-8", false, "\r\n"]);
     expect(doc.text).toBe(`x = "${A}"\ny = 2\n`);
   });
 
   it("AT-CEC-02 should show no dialog for UTF-8 with a BOM, note the BOM and keep it out of the text, and take LF with no line ending", async () => {
     const doc = await ctrl.read(file(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61]))) as CodeDocument;
     expect(dialog.askOpen).not.toHaveBeenCalled();
-    expect([doc.encoding, doc.bom, doc.lineEndingMode, doc.text]).toEqual(["utf-8", true, "\n", "a"]);
+    expect([doc.encoding, doc.hasBom, doc.lineEndingMode, doc.text]).toEqual(["utf-8", true, "\n", "a"]);
   });
 
   it("AT-CEC-03 should give the dialog the bytes and the guess for text that is not valid UTF-8, and decode the text by its answer", async () => {
@@ -100,7 +100,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     expect(bytesOf(arg.bytes)).toEqual(bytesOf(bytes));
     expect([arg.decoded.encoding, arg.decoded.valid, arg.mixed]).toEqual(["shift_jis", false, false]);
     expect(arg.counts).toEqual({ crlf: 2, lf: 0, cr: 0 });
-    expect([doc.encoding, doc.bom, doc.lineEndingMode, doc.text]).toEqual(["shift_jis", false, "\r\n", `${A}\n${KAN}\n`]);
+    expect([doc.encoding, doc.hasBom, doc.lineEndingMode, doc.text]).toEqual(["shift_jis", false, "\r\n", `${A}\n${KAN}\n`]);
   });
 
   it("AT-CEC-04 should decode the text in another encoding chosen in the dialog", async () => {
@@ -139,7 +139,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const { handle } = await open(utf8("a\n"));
     expect(access.noted).toEqual([handle]);
     expect([ctrl.hasDocument(), ctrl.isDirty(), ctrl.currentText(), ctrl.fileName()]).toEqual([true, false, "a\n", "a.py"]);
-    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", bom: false, lineEndingMode: "\n" });
+    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", hasBom: false, lineEndingMode: "\n" });
     ctrl.updateText("b\n");
     expect([ctrl.isDirty(), ctrl.currentText()]).toEqual([true, "b\n"]);
     ctrl.close();
@@ -150,7 +150,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>);
     ctrl.updateText("typed\n");
-    const reader = ctrl.reloadReader();
+    const reader = ctrl.createReloadReader();
     const text = await reader.readText(file(sjis(`${KAN}\n`) as Uint8Array<ArrayBuffer>, "a.py", 9000));
     expect(text).toBe(`${KAN}\n`);
     expect(ctrl.currentText()).toBe("typed\n"); // Why: The commit has not come yet.
@@ -161,7 +161,7 @@ describe("CodeEditController: opening (INV-89)", () => {
 
   it("AT-CEC-09 should change nothing for a Reload that went stale (another document opened meanwhile)", async () => {
     await open(utf8("first\n"));
-    const reader = ctrl.reloadReader();
+    const reader = ctrl.createReloadReader();
     await reader.readText(file(utf8("reloaded\n")));
     await open(utf8("second\n"), { name: "b.py" });
     takeReloaded(ctrl, reader);
@@ -304,7 +304,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     dialog.askSaveEncoding.mockResolvedValue("utf-8");
     await ctrl.save();
     expect(bytesOf(access.writes[0].text)).toEqual([0xe3, 0x81, 0x82, 0x0d, 0x0a]);
-    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", bom: false, lineEndingMode: "\r\n" });
+    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", hasBom: false, lineEndingMode: "\r\n" });
     await ctrl.saveAs();
     expect(dialog.askSaveEncoding).toHaveBeenCalledTimes(1);
   });
@@ -619,7 +619,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     expect(slow()).toBe(1);
     ctrl.toggleEdit();
-    const reload = ctrl.reloadReader();
+    const reload = ctrl.createReloadReader();
     await reload.readText(file(big, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
@@ -656,7 +656,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(1);
     ctrl.toggleEdit();
-    const reload = ctrl.reloadReader();
+    const reload = ctrl.createReloadReader();
     await reload.readText(file(over, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
@@ -685,7 +685,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const slow = CONFIG.codeView.editingColorsOffMsg;
     const longLine = m.codeEdit.colorsOffLongLine;
     const text = utf8("a = 1\n");
-    vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockReturnValue(true);
     withEditor(() => "<span>a</span>");
     ctrl._isColoringOff = () => isSlow;
     ctrl._isColoringGivenUp = () => isGivenUp;
@@ -699,7 +699,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect((ctrl.editor as CodeEditor).plainReason).toBe("longLine");
     expect(host.toast.mock.calls).toEqual([[slow]]);
     ctrl.toggleEdit();
-    const reload = ctrl.reloadReader();
+    const reload = ctrl.createReloadReader();
     await reload.readText(file(text, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
@@ -735,7 +735,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       ctrl.toggleEdit();
       expect([(ctrl.editor as CodeEditor).plainReason, host.toast.mock.calls]).toEqual(["length", []]);
       ctrl.toggleEdit();
-      const reload = ctrl.reloadReader();
+      const reload = ctrl.createReloadReader();
       await reload.readText(source);
       await show();
       takeReloaded(ctrl, reload); // Why: The commit forgets what was told, and the view gave up before it.
@@ -751,7 +751,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), new HljsColorizer(), false, vi.fn());
     const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
-    vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockReturnValue(true);
     withEditor((text, language) => renderer.highlightText(text, language));
     await open(utf8("a\n"), { name: "notes.txt" });
     expect(renderer.highlightText("", ctrl.language())).toBe("");
@@ -823,7 +823,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   });
 
   it("AT-CEC-64 (INV-130 (5)) should show its own toast for a long line whose colors stand off, once a document, whichever reason comes first, and tell again after a Reload (JGQA KD2 = a)", async () => {
-    const standsOff = vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
+    const checkGapOverLimit = vi.spyOn(CaretGapMeter.prototype, "checkGapOverLimit").mockReturnValue(true);
     const text = utf8("a = 1\n");
     withEditor(() => "<span>a</span>");
     await open(text);
@@ -841,12 +841,12 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect((ctrl.editor as CodeEditor).plainReason).toBe("length");
     expect(host.toast).toHaveBeenCalledTimes(1);
     ctrl.toggleEdit();
-    const reload = ctrl.reloadReader();
+    const reload = ctrl.createReloadReader();
     await reload.readText(file(text, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
-    standsOff.mockReturnValue(false);
+    checkGapOverLimit.mockReturnValue(false);
     await open(text);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
@@ -856,7 +856,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(host.toast.mock.calls.slice(2)).toEqual([[colorsOff]]);
     ctrl.toggleEdit();
     ctrl.updateText("a = 1\n");
-    standsOff.mockReturnValue(true);
+    checkGapOverLimit.mockReturnValue(true);
     ctrl.toggleEdit();
     expect((ctrl.editor as CodeEditor).plainReason).toBe("longLine");
     expect(host.toast).toHaveBeenCalledTimes(3);
@@ -878,7 +878,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     expect([ctrl.canUndo(), ctrl.undo(), textarea().value]).toEqual([true, true, "a\n"]);
     ctrl.toggleEdit();
-    const reader = ctrl.reloadReader();
+    const reader = ctrl.createReloadReader();
     await reader.readText(file(utf8("r\n")));
     takeReloaded(ctrl, reader);
     ctrl.toggleEdit();
@@ -1233,13 +1233,13 @@ describe("CodeEditController: the content check before a write in place (INV-111
   it("AT-CEC-58 (INV-111 (6)) should take the Shift_JIS bytes written as the next baseline, so that the next Save does not ask, and let the disk target follow them", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     const { handle } = await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
-    expect(bytesOf((ctrl.diskTarget() as DiskTarget).baselineBytes)).toEqual(bytesOf(sjis(`${A}\r\n`)));
-    expect((ctrl.diskTarget() as DiskTarget).fileHandle).toBe(handle);
+    expect(bytesOf((ctrl.diskCheckTarget() as DiskTarget).baselineBytes)).toEqual(bytesOf(sjis(`${A}\r\n`)));
+    expect((ctrl.diskCheckTarget() as DiskTarget).fileHandle).toBe(handle);
     ctrl.updateText(`${KAN}\n`);
     dialog.askSaveEncoding.mockResolvedValue("original");
     await ctrl.save();
     expect(bytesOf((ctrl.document as CodeDocument).diskBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
-    expect(bytesOf((ctrl.diskTarget() as DiskTarget).baselineBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
+    expect(bytesOf((ctrl.diskCheckTarget() as DiskTarget).baselineBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
     ctrl.updateText(`${A}${KAN}\n`);
     await ctrl.save();
     expect(host.confirmOverwrite).not.toHaveBeenCalled();
@@ -1248,16 +1248,16 @@ describe("CodeEditController: the content check before a write in place (INV-111
 
   it("AT-CEC-59 (INV-112 (1)) should give no disk target while saving, or without a file handle", async () => {
     await open(utf8("x\n"), { handle: null });
-    expect(ctrl.diskTarget()).toBeNull();
+    expect(ctrl.diskCheckTarget()).toBeNull();
     const permission = deferred<string>();
     access = fakeFileAccess({ permission: permission.promise });
     ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("x\n"));
     ctrl.updateText("y\n");
     const saving = ctrl.save();
-    expect(ctrl.diskTarget()).toBeNull();
+    expect(ctrl.diskCheckTarget()).toBeNull();
     permission.resolve("granted");
     await saving;
-    expect(ctrl.diskTarget()).not.toBeNull();
+    expect(ctrl.diskCheckTarget()).not.toBeNull();
   });
 });

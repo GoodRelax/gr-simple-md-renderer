@@ -11,7 +11,7 @@ export function openCode(ctrl: CodeEditController, codeDocument: CodeDocument, f
 }
 
 /** Summary: The function shall make the document that a Reload read the current one, unless the reload went stale. */
-export function takeReloaded(ctrl: CodeEditController, reader: ReturnType<CodeEditController["reloadReader"]>) {
+export function takeReloaded(ctrl: CodeEditController, reader: ReturnType<CodeEditController["createReloadReader"]>) {
   const next = reader.next();
   if (!next) return;
   ctrl.takeDocument(next);

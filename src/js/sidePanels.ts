@@ -8,8 +8,8 @@ const EDGE_MARGIN_PX = 8;
 
 /** @purity non-pure */
 export function placeSidePanels(column: HTMLElement, scrollMemento: ScrollMemento) {
-  const top = scrollMemento.shownTop() + EDGE_MARGIN_PX / 2;
+  const top = scrollMemento.shownTopEdge() + EDGE_MARGIN_PX / 2;
   column.style.top = `${top}px`;
-  column.style.right = `${window.innerWidth - scrollMemento.shownRight() + EDGE_MARGIN_PX}px`;
+  column.style.right = `${window.innerWidth - scrollMemento.shownRightEdge() + EDGE_MARGIN_PX}px`;
   column.style.maxHeight = `${Math.max(window.innerHeight - top - EDGE_MARGIN_PX, 0)}px`;
 }

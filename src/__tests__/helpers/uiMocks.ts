@@ -84,7 +84,7 @@ export function fakeEditServices() {
     hide: vi.fn(),
     toggle: vi.fn(),
     isShown: vi.fn(() => false),
-    contains: vi.fn(() => false),
+    isPaletteNode: vi.fn(() => false),
     setStatusText: vi.fn(),
     setUnsaved: vi.fn(),
     setButtonStates: vi.fn(),
@@ -101,7 +101,7 @@ export function fakeEditServices() {
     getLastOpenedBlockId: vi.fn(() => null),
     isEditorElement: vi.fn(() => false),
     isCellElement: vi.fn(() => false),
-    readBlockRange: vi.fn(() => null),
+    readSelectedBlockRange: vi.fn(() => null),
     take: vi.fn((_event: string, _target?: unknown, _press?: Press) => false),
     takeOneKey: vi.fn(() => false),
   };

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import DiskChangeNotice from "../js/classes/DiskChangeNotice.ts";
 import { deferred } from "./helpers/fakeFs.ts";
-import type { InspectResult } from "../js/classes/FileChangeCheck.ts";
+import type { InspectResult } from "../js/classes/CheckFileChange.ts";
 
 // Spec: INV-112, AT-DCN-01, AT-DCN-06.
 // Why: The check runs on the return to the tab with fake events and a fake content check.

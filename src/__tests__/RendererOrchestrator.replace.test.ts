@@ -86,7 +86,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
   it.each([["before", true], ["after", false]])("AT-SRCH-47 (INV-46 (21)) should hold the edited block, and never the pair of the replace, on Undo and Redo of an edit %s a replace that took a block away", async (_name, editsFirst) => {
     s = await setupEdit("Intro\n\nneedle\n\nEnd.\n");
     const o = s.orchestrator;
-    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(600); // Why: Every top is 0 in jsdom, so every block starts in what is shown.
+    vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(600); // Why: Every top is 0 in jsdom, so every block starts in what is shown.
     const restore = vi.spyOn(o.scrollManager, "restoreAnchor");
     const held = async (step: () => Promise<void>) => {
       restore.mockClear();

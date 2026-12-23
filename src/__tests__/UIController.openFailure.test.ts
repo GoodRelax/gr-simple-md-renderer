@@ -182,7 +182,7 @@ const MODEL: Break = ["the new model cannot be made", spy(MarkdownBlockModel, "f
 const SESSION: Break = ["the new session cannot be made", spy(DocumentSession, "fromFileText")];
 const LEAVE: Break = ["the old document cannot be left", () => spy(app.ui.blockEdit._waitEvents, "post")()];
 const THEME: Break = ["the theme of the system cannot be read", () => void vi.stubGlobal("matchMedia", fail)];
-const PALETTE: Break = ["the palette cannot hide", () => spy(app.ui.palette, "_runAction")()];
+const PALETTE: Break = ["the palette cannot hide", () => spy(app.ui.palette, "_runGestureAction")()];
 const STOP: Break = ["the code editor cannot stop", () => spy(CodeEditor.prototype, "stop")()];
 const NOTE: Break = ["the file cannot be noted for the save dialog", () => void (access.noteFile = vi.fn(fail))];
 const CODE_DOCUMENT: Break = ["the code document cannot be taken", spy(CodeEditHistory.prototype, "reset")];
@@ -442,7 +442,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
 
   it("AT-UI-133h (INV-85) should enter the edit mode of the new document at [Edit] when the palette of the code editor could not hide", async () => {
     await FROM_EDITED_CODE.before();
-    await openWithBreak(FROM_EDITED_CODE.go, () => void vi.spyOn(app.ui.palette, "_runAction").mockImplementationOnce(fail));
+    await openWithBreak(FROM_EDITED_CODE.go, () => void vi.spyOn(app.ui.palette, "_runGestureAction").mockImplementationOnce(fail));
     if (app.ui.palette.isShown()) app.elements.editBtn.click(); // Why: The palette that stayed goes first.
     app.elements.editBtn.click();
     await settle();

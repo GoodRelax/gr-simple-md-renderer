@@ -348,7 +348,7 @@ describe("AT-UI-58 T-3 (6) a theme switch with a changed cell or block editor op
     press(btn("paletteFormat"));
     press(popoverButton("Text color: Red"));
     expect(openCellEl().querySelector("span[style]")).not.toBe(null);
-    await app.ui.handleRender("dark");
+    await app.ui.renderWithTheme("dark");
     await settle();
     expect(app.ui.blockEdit.isEditing()).toBe(false);
     expect(tableRaw()).toContain(`<span style="color: ${CONFIG.edit.textColors.red.light}">x</span>`);
@@ -365,7 +365,7 @@ describe("AT-UI-58 T-3 (6) a theme switch with a changed cell or block editor op
     const ta = app.blockEditor();
     ta.value = "Para\u00a0graph changed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     await settle();
     await frame();
     expect(app.orchestrator.getBody()).toContain("graph changed.");
@@ -616,7 +616,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     }],
   ])("AT-UI-117a should not take l at once after %s as a shortcut, open the empty block and take a later l as one again (D5)", async (_name, act) => {
     await act();
-    const render = vi.spyOn(app.ui, "handleRender").mockResolvedValue(undefined);
+    const render = vi.spyOn(app.ui, "renderWithTheme").mockResolvedValue(undefined);
     keydown(document.body, "l");
     expect(render).not.toHaveBeenCalled();
     await drawnAll();
@@ -670,7 +670,7 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     app.elements.editBtn.click();
     await settle();
     await leave();
-    const render = vi.spyOn(app.ui, "handleRender").mockResolvedValue(undefined);
+    const render = vi.spyOn(app.ui, "renderWithTheme").mockResolvedValue(undefined);
     keydown(document.body, "l");
     expect(render).toHaveBeenCalledTimes(1);
     endRenders();

@@ -40,12 +40,12 @@ export default class ClipboardLink {
 
   /**
    * Spec: INV-69 (iii).
-   * Summary: The op shall put an inline link to toDestination(url) on a selection, where url is also the new text of a bare URL or an autolink there, and strictEnds (the Ctrl+V link) keeps out of a code span, an HTML tag and a link destination.
+   * Summary: The op shall put an inline link to toDestination(url) on a selection, where url is also the new text of a bare URL or an autolink there, and hasStrictEnds (the Ctrl+V link) keeps out of a code span, an HTML tag and a link destination.
    * @purity pure
    */
-  static linkOp(url: string, strictEnds = false): { kind: "link"; link: InlineLink; url: string; strictEnds: boolean } {
+  static linkOp(url: string, hasStrictEnds = false): { kind: "link"; link: InlineLink; url: string; hasStrictEnds: boolean } {
     const text = String(url).trim();
-    return { kind: "link", link: InlineRuns.inlineLink(ClipboardLink.toDestination(text)), url: text, strictEnds };
+    return { kind: "link", link: InlineRuns.inlineLink(ClipboardLink.toDestination(text)), url: text, hasStrictEnds };
   }
 
   /**
@@ -122,7 +122,7 @@ export default class ClipboardLink {
       return null;
     }
     /** @purity pure */
-    const isUrl = (a: Element) => ClipboardLink._sameUrl(a.getAttribute("href"), url);
+    const isUrl = (a: Element) => ClipboardLink._isSameUrl(a.getAttribute("href"), url);
     const anchors = [...doc.querySelectorAll("a[href]")].filter(isUrl);
     if (anchors.length !== 1) return null;
     const text = anchors[0].textContent.replace(/\r\n?|\n/g, " ").trim();
@@ -138,12 +138,12 @@ export default class ClipboardLink {
    */
   static toDestination(url: string): string {
     const s = String(url).trim().replace(/\\/g, "%5C");
-    if (!/[<>]/.test(s) && ClipboardLink._balanced(s)) return s;
+    if (!/[<>]/.test(s) && ClipboardLink._hasBalancedParentheses(s)) return s;
     return `<${s.replace(/</g, "%3C").replace(/>/g, "%3E")}>`;
   }
 
   /** @purity pure */
-  static _balanced(s: string) {
+  static _hasBalancedParentheses(s: string) {
     let depth = 0;
     for (const ch of s) {
       if (ch === "(") depth++;
@@ -153,7 +153,7 @@ export default class ClipboardLink {
   }
 
   /** @purity pure */
-  static _sameUrl(href: unknown, url: string) {
+  static _isSameUrl(href: unknown, url: string) {
     if (typeof href !== "string") return false;
     const h = href.trim();
     if (h === url) return true;

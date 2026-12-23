@@ -63,7 +63,7 @@ function consentAndReadSources() {
 const imageSources = () => [...app.elements.preview.querySelectorAll("img")].map((img) => img.getAttribute("src"));
 
 async function reload() {
-  await app.ui.handleReload();
+  await app.ui.reloadDocument();
   await settle();
 }
 
@@ -81,7 +81,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
     expect(icon).toBe(`https://example.com/icon.png?v=1&grsmd=${mark}`);
     expect(app.orchestrator.getBody()).toBe(DOC);
     expect(app.elements.editor.value).toBe(DOC);
-    expect((app.ui.documents.session as DocumentSession).getBodyText()).not.toContain("grsmd");
+    expect((app.ui.documents.session as DocumentSession).getBaselineBodyText()).not.toContain("grsmd");
   });
 
   // Spec: INV-110 (1)(5).
@@ -137,7 +137,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
     app.elements.clearBtn.click();
     app.elements.editor.value = DOC;
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     await settle();
     expect(consentAndReadSources()[0]).toBe(IMAGE);
   });

@@ -231,7 +231,7 @@ export default class KeyboardShortcuts {
     }
     if (letter !== "c" && letter !== "x") return;
     if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
-    const range = this.parts.blockEdit.readBlockRange();
+    const range = this.parts.blockEdit.readSelectedBlockRange();
     if (range) this.parts.offer(letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested", range, this._changePress(e));
   }
 
@@ -253,7 +253,7 @@ export default class KeyboardShortcuts {
    * @purity non-pure
    */
   _deleteBlockRange(e: KeyboardEvent) {
-    const range = isImeKey(e) ? null : this.parts.blockEdit.readBlockRange();
+    const range = isImeKey(e) ? null : this.parts.blockEdit.readSelectedBlockRange();
     if (range) this.parts.offer("blockRangeDeleteRequested", range, this._changePress(e));
   }
 }

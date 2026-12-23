@@ -27,7 +27,7 @@ export type OpenedDocument = { session: DocumentSession; location: DocumentLocat
 export type ReloadTarget = { location: DocumentLocation; session: DocumentSession | null };
 
 export type SaveResult = {
-  applied: boolean;
+  isApplied: boolean;
   message: string | null;
   downloadOffer?: { fileName: string; start: () => void };
 };
@@ -44,7 +44,7 @@ const SAVE_EVENT_BY_STATUS = Object.freeze({
  * Spec: 5.14.11, 11-e, INV-55, INV-56, INV-21.
  * Why: It never touches the UI: the UI steps of a save (confirm, commit, toasts)
  * are called back through SaveSteps, and the caller asks the questions of INV-21 itself.
- * Summary: SaveResult.applied shall tell that the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
+ * Summary: SaveResult.isApplied shall tell that the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
  */
 export default class DocumentLifecycle {
   declare fileAccess: FileAccessPort;
@@ -105,7 +105,7 @@ export default class DocumentLifecycle {
    * Why: There is no API to write a chosen file in Firefox, so saving is a download for the Markdown and the code documents alike.
    * @purity semi-pure-mutable
    */
-  get savesByDownload(): boolean {
+  get isSavedByDownload(): boolean {
     return !this.fileAccess.canWriteInPlace();
   }
 
@@ -256,7 +256,7 @@ export default class DocumentLifecycle {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskTarget(): DiskTarget | null {
+  diskCheckTarget(): DiskTarget | null {
     if (this.isSaving()) return null;
     const fileHandle = (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
     const baselineBytes = this._session?.baselineFileBytes ?? null;
@@ -366,14 +366,14 @@ export default class DocumentLifecycle {
   finishSave(outcome: SaveOutcome): SaveResult | null {
     const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
     if (!this._oneSave.dispatch(event)) return null;
-    let applied = false;
+    let isApplied = false;
     if (event === "fileWritten" && this._session && outcome.documentId === this._session.documentId) {
       this._session = outcome.session;
       this._location = outcome.location;
-      applied = true;
+      isApplied = true;
     }
     const message = event !== "saveCanceled" && outcome.message ? outcome.message : null;
-    return outcome.downloadOffer ? { applied, message, downloadOffer: outcome.downloadOffer } : { applied, message };
+    return outcome.downloadOffer ? { isApplied, message, downloadOffer: outcome.downloadOffer } : { isApplied, message };
   }
 
   /**

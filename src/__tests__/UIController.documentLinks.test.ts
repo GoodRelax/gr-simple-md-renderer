@@ -253,7 +253,7 @@ describe("a press on a link of the document (INV-124)", () => {
     document.dispatchEvent(dropEvent(new File(["# B"], "b.md", { lastModified: 2 })));
     await settle();
     newTab();
-    app.ui.doClear();
+    app.ui.clearDocument();
     newTab();
     expect(openSpy.mock.calls).toEqual([[url, "_blank"], [url, "_blank"], [url, "_blank"]]);
     expect(document.documentElement.outerHTML).not.toContain("Tools");

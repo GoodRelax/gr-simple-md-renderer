@@ -180,7 +180,7 @@ export default class ViewModeChrome {
    * Spec: INV-89.
    * @purity semi-pure-immutable
    */
-  _formatFileInfo(metadata: (CodeViewMeta & { encoding?: string; bom?: boolean; lineEndingMode?: string }) | undefined): string {
+  _formatFileInfo(metadata: (CodeViewMeta & { encoding?: string; hasBom?: boolean; lineEndingMode?: string }) | undefined): string {
     if (!metadata) return "";
     const { fileName, fileSize, lineCount, updatedAtStr, encoding } = metadata;
     const text = CONFIG.messages.fileInfo;
@@ -189,7 +189,7 @@ export default class ViewModeChrome {
     let second = text.updated(updatedAtStr);
     if (encoding) {
       const name = (CONFIG.messages.codeEdit.encodingNames as Record<string, string>)[encoding] ?? encoding;
-      second += `  |  ${text.encoding(name, metadata.bom ?? false)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
+      second += `  |  ${text.encoding(name, metadata.hasBom ?? false)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
     }
     return `${fileName}  |  ${linesStr}  |  ${sizeStr}\n${second}`;
   }

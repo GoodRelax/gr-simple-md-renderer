@@ -116,10 +116,10 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     paste(HIDDEN_MD);
     await settle();
     expect(toasts()).toEqual([found(3)]);
-    app.ui.doClear();
+    app.ui.clearDocument();
     vi.mocked(showToast).mockClear();
     app.elements.editor.value = HIDDEN_MD;
-    await app.ui.handleRender(theme);
+    await app.ui.renderWithTheme(theme);
     await settle();
     expect(app.preview.querySelectorAll("span.grsmd-hidden-mark")).toHaveLength(3);
     expect(toasts()).toEqual([]);
@@ -159,7 +159,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     await settle();
     expect(app.orchestrator.getBody().charCodeAt(0)).toBe(0xfeff);
     expect(toasts()).toEqual([]);
-    app.ui.doClear();
+    app.ui.clearDocument();
     paste(`\ufeff# T\n\npl\ufeffain\n`);
     await settle();
     expect(toasts()).toEqual([found(1)]);
@@ -222,13 +222,13 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
       shownWhenToasted = app.preview.querySelectorAll("span.grsmd-hidden-mark").length;
     });
     handle.state.content = [`${HIDDEN_MD}\nmore${ZWSP}\n`];
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(toasts()).toEqual([found(4)]);
     expect(shownWhenToasted).toBe(4); // Why: The document is drawn first.
     vi.mocked(showToast).mockClear();
     handle.state.content = ["# Plain\n"];
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(toasts()).toEqual([]);
   });
@@ -250,7 +250,7 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
     });
     vi.mocked(showToast).mockImplementation((message: string) => order.push(message));
     handle.state.content = [`let a = 1;${ZWSP}\n// x${RLO}y\n`];
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(order).toEqual(["view code", found(2)]);
   });
@@ -261,7 +261,7 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
     await drop("# Doc\n", "doc.md", handle);
     vi.mocked(showToast).mockClear();
     handle.state.content = [`${HIDDEN_MD}\u0000\n`];
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(CONFIG.fileDrop.messages.binaryFile);
     expect(toasts()).toEqual([]);

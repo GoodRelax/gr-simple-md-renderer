@@ -62,21 +62,21 @@ const FAILED = "failed";
 /** Spec: 11-g (1). */
 export const LIBRARY_STATES = Object.freeze([NOT_ARRIVED, ARRIVED, READY, FAILED]) as string[];
 /** @purity pure */
-const library = (...cells: (TableEntry | null)[]): TransitionRow => row(LIBRARY_STATES, cells) as TransitionRow;
+const libraryTransitions = (...cells: (TableEntry | null)[]): TransitionRow => row(LIBRARY_STATES, cells) as TransitionRow;
 
 /** Spec: 11-g (1). */
 export const libraryStateMachine = Object.freeze({
-  dataArrived: library(choice(cell(ARRIVED, ["runLibrary"], "isShownWithout"), cell(ARRIVED, ["requestIdleTurn"]))),
-  libraryRequested: library(
+  dataArrived: libraryTransitions(choice(cell(ARRIVED, ["runLibrary"], "isShownWithout"), cell(ARRIVED, ["requestIdleTurn"]))),
+  libraryRequested: libraryTransitions(
     null,
     cell(ARRIVED, ["runLibrary"]),
     cell(READY, ["handToRenderers", "redrawShownWithout"]),
     cell(FAILED, ["showFailure"]),
   ),
-  idleTurnGranted: library(null, cell(ARRIVED, ["runLibrary"])),
-  libraryRan: library(null, cell(READY, ["handToRenderers", "redrawShownWithout", "settleWaiters", "requestIdleTurn", "checkSettled"])),
-  libraryRunFailed: library(null, cell(FAILED, ["logRunError", "showFailure", "settleWaiters", "requestIdleTurn", "checkSettled"])),
-  parsingEnded: library(cell(FAILED, ["logNotArrived", "showFailure", "settleWaiters", "checkSettled"])),
+  idleTurnGranted: libraryTransitions(null, cell(ARRIVED, ["runLibrary"])),
+  libraryRan: libraryTransitions(null, cell(READY, ["handToRenderers", "redrawShownWithout", "settleWaiters", "requestIdleTurn", "checkSettled"])),
+  libraryRunFailed: libraryTransitions(null, cell(FAILED, ["logRunError", "showFailure", "settleWaiters", "requestIdleTurn", "checkSettled"])),
+  parsingEnded: libraryTransitions(cell(FAILED, ["logNotArrived", "showFailure", "settleWaiters", "checkSettled"])),
 }) as TransitionTable;
 
 const RECEIVING = "receiving";
@@ -87,7 +87,7 @@ const SETTLED = "settled";
 /** Spec: 11-g (2). */
 export const PAGE_STARTUP_STATES = Object.freeze([RECEIVING, LOADING, ANSWERING, SETTLED]) as string[];
 /** @purity pure */
-const page = (...cells: (TableEntry | null)[]): TransitionRow => row(PAGE_STARTUP_STATES, cells) as TransitionRow;
+const pageStartupTransitions = (...cells: (TableEntry | null)[]): TransitionRow => row(PAGE_STARTUP_STATES, cells) as TransitionRow;
 const CORE_STARTED_ACTIONS = ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"];
 
 /**
@@ -99,17 +99,17 @@ const RECEIVER_EVENTS = Object.freeze(new Set(["earlyInputArrived"]));
 
 /** Spec: 11-g (2). */
 export const pageStartupStateMachine = Object.freeze({
-  earlyInputArrived: page(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver shall do it (RECEIVER_EVENTS), before the core runs.
-  coreStarted: page(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
-  librariesSettled: page(null, cell(ANSWERING, ["runWaitingPlantUml"])),
-  plantUmlStepReached: page(
+  earlyInputArrived: pageStartupTransitions(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver shall do it (RECEIVER_EVENTS), before the core runs.
+  coreStarted: pageStartupTransitions(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
+  librariesSettled: pageStartupTransitions(null, cell(ANSWERING, ["runWaitingPlantUml"])),
+  plantUmlStepReached: pageStartupTransitions(
     null,
     cell(LOADING, ["holdPlantUml"]),
     choice(cell(ANSWERING, ["holdPlantUml"], "isConsentStep"), cell(ANSWERING, ["runPlantUmlStep"])),
     cell(SETTLED, ["runPlantUmlStep"]),
   ),
-  waitingPlantUmlAnswered: page(null, null, cell(SETTLED, [])),
-  blockReleased: page(null, null, null, cell(SETTLED, ["turnHeldPlantUmlToRender"])),
+  waitingPlantUmlAnswered: pageStartupTransitions(null, null, cell(SETTLED, [])),
+  blockReleased: pageStartupTransitions(null, null, null, cell(SETTLED, ["turnHeldPlantUmlToRender"])),
 }) as TransitionTable;
 
 /**
@@ -152,7 +152,7 @@ export default class LibraryLoader implements LibraryPort {
   declare _currentLibraryStateByName: Map<string, string>;
   declare _currentPageStartupState: string;
   declare _waiters: Map<string, Waiter>;
-  declare _idleTurnRequested: boolean;
+  declare _isIdleTurnRequested: boolean;
   declare _dictionaryRuns: Map<string, Promise<Library>>;
   declare _dictionaryWaits: Map<string, { run: () => void; reject: (error: Error) => void }>;
   declare _workerLibraryText: string | null;
@@ -176,7 +176,7 @@ export default class LibraryLoader implements LibraryPort {
     // Why: get() keeps one promise per library for those who wait; it is not a state.
     this._waiters = new Map();
     // Why: requestIdleTurn keeps one reservation at a time; it is a scheduling handle, not a state.
-    this._idleTurnRequested = false;
+    this._isIdleTurnRequested = false;
     // Spec: INV-115 (2).
     // Summary: The field shall hold per dictionary name the promise of its one run and the run that waits for its data to arrive ({run, reject}).
     // Why: These are promises, not states, because 11-g leaves the dictionary out.
@@ -278,7 +278,7 @@ export default class LibraryLoader implements LibraryPort {
    * Summary: The method shall return true for a library that never runs in this page.
    * @purity semi-pure-mutable
    */
-  hasFailed(name: string): boolean {
+  isFailed(name: string): boolean {
     return this._currentLibraryStateByName.get(name) === FAILED;
   }
 
@@ -476,11 +476,11 @@ export default class LibraryLoader implements LibraryPort {
    * @purity non-pure
    */
   _requestIdleTurn() {
-    if (this._idleTurnRequested) return;
-    this._idleTurnRequested = true;
+    if (this._isIdleTurnRequested) return;
+    this._isIdleTurnRequested = true;
     /** @purity non-pure */
     this.idle(() => {
-      this._idleTurnRequested = false;
+      this._isIdleTurnRequested = false;
       const name = LIBRARY_NAMES.find((n) => this._currentLibraryStateByName.get(n) === ARRIVED);
       if (name) this.dispatch(name, "idleTurnGranted");
     });

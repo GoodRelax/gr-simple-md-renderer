@@ -1,5 +1,5 @@
 import SaveDocumentAs from "./SaveDocumentAs.ts";
-import FileChangeCheck from "./FileChangeCheck.ts";
+import CheckFileChange from "./CheckFileChange.ts";
 import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
 
 /**
@@ -12,7 +12,7 @@ export default class SaveDocument {
   declare fileAccess: FileAccessPort;
   declare messages: EditMessages;
   declare saveAs: SaveDocumentAs;
-  declare changeCheck: FileChangeCheck;
+  declare changeCheck: CheckFileChange;
 
   /**
    * @purity non-pure
@@ -23,7 +23,7 @@ export default class SaveDocument {
     this.fileAccess = fileAccess;
     this.messages = messages;
     this.saveAs = new SaveDocumentAs(fileAccess, messages, defaultFileName);
-    this.changeCheck = new FileChangeCheck(fileAccess);
+    this.changeCheck = new CheckFileChange(fileAccess);
   }
 
   /** @purity non-pure */

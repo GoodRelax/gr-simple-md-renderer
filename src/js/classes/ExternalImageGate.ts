@@ -2,11 +2,11 @@ import { CONFIG } from "../config.ts";
 import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { srcsetCandidates } from "../srcset.ts";
-import { stripUrlEnds } from "../urlEnds.ts";
+import { trimUrlWhitespace } from "../urlEnds.ts";
 import { SVG_NAMESPACE } from "../utils.ts";
 
 // Spec: INV-19.
-// Why: Only these schemes are guaranteed not to touch the network, so a local URL starts with data: or blob: after stripUrlEnds (the characters URL parsing strips).
+// Why: Only these schemes are guaranteed not to touch the network, so a local URL starts with data: or blob: after trimUrlWhitespace (the characters URL parsing strips).
 // Why: Everything else is external (http(s), protocol-relative "//host", and
 // relative paths), because the document is pasted or dropped, so a relative path
 // would resolve against the host serving this app, which is a request the author
@@ -42,7 +42,7 @@ const GATED_ATTRS = [...FETCHING_ATTRS, ...HREFS, ...CSS_ATTRS];
 
 /** @purity pure */
 function isLocalUrl(value: string) {
-  return LOCAL_URL.test(stripUrlEnds(value));
+  return LOCAL_URL.test(trimUrlWhitespace(value));
 }
 
 /**
@@ -82,7 +82,7 @@ function isLocalSrcset(srcset: string): boolean {
 export function canAttributeFetch(node: Element, name: string, value: string): boolean {
   if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
   if (HREFS.includes(name)) {
-    return node.namespaceURI === SVG_NAMESPACE && node.nodeName.toLowerCase() !== "a" && !stripUrlEnds(value).startsWith("#") && !isLocalUrl(value);
+    return node.namespaceURI === SVG_NAMESPACE && node.nodeName.toLowerCase() !== "a" && !trimUrlWhitespace(value).startsWith("#") && !isLocalUrl(value);
   }
   return CSS_ATTRS.includes(name) && canCssValueFetch(value);
 }
@@ -105,21 +105,21 @@ function hostOf(url: string): string {
  */
 export default class ExternalImageGate {
   declare preview: HTMLElement;
-  declare _granted: boolean;
+  declare _isGranted: boolean;
   declare _reloadMark: string | null;
   declare _held: WeakMap<HTMLElement, (placeholder: HTMLElement) => void>;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement) {
     this.preview = preview;
-    this._granted = false;
+    this._isGranted = false;
     /** Summary: The field shall hold the reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
     this._held = new WeakMap();
 
     /** @purity non-pure */
     preview.addEventListener("click", (e) => {
-      if (!this._placeholderFrom(e.target)) return;
+      if (!this._findPlaceholderOf(e.target)) return;
       // Why: The image may sit inside a link (badges), and the click must not follow it.
       e.preventDefault();
       this.requestConsent();
@@ -127,7 +127,7 @@ export default class ExternalImageGate {
     /** @purity non-pure */
     preview.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
-      if (!this._placeholderFrom(e.target)) return;
+      if (!this._findPlaceholderOf(e.target)) return;
       e.preventDefault();
       this.requestConsent();
     });
@@ -142,7 +142,7 @@ export default class ExternalImageGate {
    */
   addressOf(url: string): string | null {
     if (isLocalUrl(url)) return url;
-    return this._granted ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
+    return this._isGranted ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
   }
 
   // Section: Commands
@@ -185,7 +185,7 @@ export default class ExternalImageGate {
     const pending = root.querySelectorAll(`img[${PENDING_SRC}], img[${PENDING_SRCSET}]`) as NodeListOf<HTMLImageElement>;
     /** @purity non-pure */
     pending.forEach((img) => {
-      if (this._granted) {
+      if (this._isGranted) {
         this._restoreImage(img);
       } else {
         img.replaceWith(this._placeholderOfImage(img));
@@ -207,7 +207,7 @@ export default class ExternalImageGate {
     // Why: The sentence is fixed (owner ruling R14), so the placeholders name the hosts.
     if (!window.confirm(CONFIG.messages.externalImage.consent)) return false;
 
-    this._granted = true;
+    this._isGranted = true;
     /** @purity non-pure */
     placeholders.forEach((placeholder) => this._held.get(placeholder)?.(placeholder));
     return true;
@@ -217,7 +217,7 @@ export default class ExternalImageGate {
    * @purity non-pure
    */
   revoke() {
-    this._granted = false;
+    this._isGranted = false;
   }
 
   /**
@@ -297,7 +297,7 @@ export default class ExternalImageGate {
   }
 
   /** @purity semi-pure-mutable */
-  _placeholderFrom(target: EventTarget | null): HTMLElement | null {
+  _findPlaceholderOf(target: EventTarget | null): HTMLElement | null {
     if (!(target instanceof Element)) return null;
     const placeholder = target.closest(`.${PLACEHOLDER_CLASS}`) as HTMLElement | null;
     return placeholder && this.preview.contains(placeholder)

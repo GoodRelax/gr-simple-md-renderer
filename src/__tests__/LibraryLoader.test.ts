@@ -101,7 +101,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     const got = loader.get("katex");
     expect(loader.get("katex")).toBe(got);
     expect(loader.libraryState("katex")).toBe("notArrived");
-    expect(loader.hasFailed("katex")).toBe(false);
+    expect(loader.isFailed("katex")).toBe(false);
     // Why: The data block is parsed but its arrival note has not run yet.
     addData("katex", undefined, false);
     await flush();
@@ -118,7 +118,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     addData("mermaid", "window.tried = (window.tried || 0) + 1; /* provides nothing */");
     const got = loader.get("mermaid");
-    expect(loader.hasFailed("mermaid")).toBe(true);
+    expect(loader.isFailed("mermaid")).toBe(true);
     await expect(got).rejects.toThrow(/mermaid could not run/);
     expect(error).toHaveBeenCalledTimes(1);
     expect(error.mock.calls[0]).toEqual(["Library mermaid could not run:", "Error"]); // Spec: CON-03.
@@ -134,7 +134,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     runNote("plantuml"); // Why: The element before the note is not the block.
     await expect(loader.get("plantuml")).rejects.toThrow(/plantuml could not run/);
     expect(error.mock.calls[0]).toEqual(["Library plantuml could not run:", "Error"]); // Spec: CON-03.
-    expect(loader.hasFailed("plantuml")).toBe(true);
+    expect(loader.isFailed("plantuml")).toBe(true);
   });
 
   it("AT-FAST-06 should take a library the page provides (the dev server) as ready from the start, with no data block", async () => {
@@ -184,7 +184,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     addData("plantuml");
     while (runIdle()) await flush();
     expect(loaded).toEqual(["hljs", "katex", "plantuml"]);
-    expect(loader.hasFailed("mermaid")).toBe(true);
+    expect(loader.isFailed("mermaid")).toBe(true);
   });
 
   it("AT-FAST-44 should run the real block and not a document's element with a data block's id, which stays, and run nothing else (C1)", async () => {

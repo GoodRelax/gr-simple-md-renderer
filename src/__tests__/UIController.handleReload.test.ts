@@ -8,7 +8,7 @@ import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
+describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
@@ -115,7 +115,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     const ctrl = createController();
 
-    await ctrl.handleReload();
+    await ctrl.reloadDocument();
 
     expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
 
-    await ctrl.handleReload();
+    await ctrl.reloadDocument();
 
     // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
     expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(expect.any(Function));
@@ -150,7 +150,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     const ctrl = createController();
     withSaveTarget(ctrl, handle);
 
-    await ctrl.handleReload();
+    await ctrl.reloadDocument();
 
     // Why: The open checks by name and size run before the read (INV-18 on Reload).
     expect(services.fileAccess.readFile).toHaveBeenCalledWith(handle, expect.any(Function));
@@ -165,7 +165,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     const ctrl = createController();
     const setViewModeSpy = vi.spyOn(ctrl, "setViewMode");
 
-    await ctrl.handleReload();
+    await ctrl.reloadDocument();
 
     expect(showToast).toHaveBeenCalled();
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
@@ -179,7 +179,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     const ctrl = createController();
 
-    const reloading = ctrl.handleReload();
+    const reloading = ctrl.reloadDocument();
 
     expect(showToast).toHaveBeenCalledTimes(1);
     await reloading;
@@ -194,7 +194,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     const ctrl = createController();
     withSaveTarget(ctrl, { name: "doc.md" });
 
-    const reloading = ctrl.handleReload();
+    const reloading = ctrl.reloadDocument();
     gate.reject(new Error("NotReadableError"));
     await Promise.resolve();
 
@@ -209,7 +209,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     const ctrl = createController();
     withSaveTarget(ctrl, { name: "doc.md" });
 
-    await ctrl.handleReload();
+    await ctrl.reloadDocument();
 
     expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
   });
