@@ -740,6 +740,7 @@
         {"trigger": "textRendered", "note": {"ja": "`#editor` の文字を文書に取り込んだ。`takeIntoModel`"}},
         {"trigger": "textWritten", "note": {"ja": "文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel。`setText`"}},
         {"trigger": "modelChanged", "note": {"ja": "確定・挿入・Undo・Redo・置換でモデルが変わった。`followModel`。INV-47"}},
+        {"trigger": "writingFailed", "note": {"ja": "`#editor` への書き込みが例外を投げた"}},
         {"trigger": "textNeeded", "note": {"ja": "`#editor` の `focusin`・`dragenter`・`beforeinput`。INV-47"}}
       ],
       "transitions": [
@@ -771,6 +772,11 @@
         {"source": "behindModel", "target": "writtenByApp", "trigger": "modelChanged", "guard": "else", "effect": ["writeText"]},
         {"source": "undoneByBrowser", "target": "behindModel", "trigger": "modelChanged", "guard": "isLargeBody", "effect": ["sendTopEditorMatched"]},
         {"source": "undoneByBrowser", "target": "writtenByApp", "trigger": "modelChanged", "guard": "else", "effect": ["writeText", "sendTopEditorMatched"]},
+        {"source": "writtenByApp", "target": "behindModel", "trigger": "writingFailed"},
+        {"source": "typed", "target": "behindModel", "trigger": "writingFailed", "effect": ["sendTopEditorMatched"]},
+        {"source": "typedAndRendered", "target": "behindModel", "trigger": "writingFailed"},
+        {"source": "behindModel", "target": "behindModel", "trigger": "writingFailed"},
+        {"source": "undoneByBrowser", "target": "behindModel", "trigger": "writingFailed", "effect": ["sendTopEditorMatched"]},
         {"source": "behindModel", "target": "writtenByApp", "trigger": "textNeeded", "effect": ["writeBody"]}
       ],
       "unhandled": [

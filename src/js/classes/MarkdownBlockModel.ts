@@ -25,7 +25,7 @@ export type BlockChange = { model: MarkdownBlockModel; body?: string; isChanged:
 export type TableReplacePlan = BlockChange & { keptId: boolean };
 
 /** Summary: insertedBlockId shall be the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block). */
-type BlockInsertChange = BlockChange & { insertedBlockId: number | null; lastInsertedBlockId: number | null };
+export type BlockInsertChange = BlockChange & { insertedBlockId: number | null; lastInsertedBlockId: number | null };
 
 // Spec: INV-41.
 const VOID_ELEMENTS = new Set([

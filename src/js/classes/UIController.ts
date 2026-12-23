@@ -1,3 +1,4 @@
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
@@ -1260,11 +1261,28 @@ export default class UIController {
   onModelChanged(change: { model: MarkdownBlockModel }) {
     /** @purity non-pure */
     this.turn.run(() => {
-      this.topEditor.followModel(this.orchestrator.getBody());
-      this._refreshDirtyMark();
-      this.documentFind?.refresh();
-      this.spellPanel?.refresh();
+      const errors = attemptEach([
+        () => this._letTopEditorFollow(),
+        () => this._refreshDirtyMark(),
+        () => this.documentFind?.refresh(),
+        () => this.spellPanel?.refresh(),
+      ]);
+      throwFirst(errors, "what follows a change of the document");
     });
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Why: A #editor that could not be written keeps an old text, which must not come into the document, so it is written before the user can use it.
+   * @purity non-pure
+   */
+  _letTopEditorFollow() {
+    try {
+      this.topEditor.followModel(this.orchestrator.getBody());
+    } catch (error) {
+      this.topEditor.stayBehind();
+      throw error;
+    }
   }
 
   /**
@@ -1444,7 +1462,7 @@ export default class UIController {
       this.blockEdit.dispatch("paletteShown");
       this._refreshDirtyMark();
     };
-    this.turn.add(() => this._movePalette(true), enterEditMode);
+    this._movePalette(true, { moved: enterEditMode });
   }
 
   /**
@@ -1455,24 +1473,31 @@ export default class UIController {
   _hidePalette() {
     this._endClipboardWait();
     this.blockEdit.dispatch("paletteHidden");
-    this._movePalette(false, () => this.blockEdit.dispatch("paletteHideFailed"));
+    this._movePalette(false, { failed: () => this.blockEdit.dispatch("paletteHideFailed") });
   }
 
   /**
    * Spec: 3.3, INV-46, 11-f.
    * Summary: The method shall queue the palette's change, and after it put what the reader is looking at back where it was and let the replaces work or not (_setReplaceEnabled).
    * Why: Every way into and out of the edit mode of the Markdown view comes here: [Edit], a double click, an empty document, Esc, Clear and the code view.
+   * Why: What follows the palette's change is parted from it, so an error there does not keep the edit mode from following the palette.
+   * @param moved - runs right after the palette has changed
    * @param failed - runs when the palette could not change
    * @purity non-pure
    */
-  _movePalette(isShown: boolean, failed?: () => void) {
+  _movePalette(isShown: boolean, { moved, failed }: { moved?: () => void; failed?: () => void }) {
     const restore = this.orchestrator.holdReadingPosition();
     /** @purity non-pure */
     const follow = () => {
       restore();
       this._setReplaceEnabled(isShown);
     };
-    this.turn.add(() => (isShown ? this.palette.show(failed) : this.palette.hide(failed)), follow);
+    /** @purity non-pure */
+    const tellMoved = () => {
+      this.turn.add(follow);
+      moved?.();
+    };
+    this.turn.add(() => (isShown ? this.palette.show(failed) : this.palette.hide(failed)), tellMoved);
   }
 
   /**
@@ -1681,6 +1706,8 @@ export default class UIController {
     return {
       turn: this.turn,
       dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
+      isEditOpen: () => this.blockEdit.isEditing(),
+      returnToEdit: () => this.blockEdit.focusOpenEdit(),
       refreshDirtyMark: () => this._refreshDirtyMark(),
       /** @purity non-pure */
       showMarkdownView: () => {
@@ -1698,11 +1725,11 @@ export default class UIController {
     return {
       turn: this.turn,
       /** @purity non-pure */
-      showPalette: (failed: () => void) => this._movePalette(true, failed),
+      showPalette: (failed: () => void) => this._movePalette(true, { failed }),
       /** @purity non-pure */
       hidePalette: (failed: () => void) => {
         this._endClipboardWait(); // Summary: On Esc, Clear and the code view, this shall end the wait (11-c hidePalette).
-        this._movePalette(false, failed);
+        this._movePalette(false, { failed });
       },
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
@@ -1995,8 +2022,13 @@ export default class UIController {
       this.documentIndex?.refresh();
       this._refreshDirtyMark();
     };
+    /** @purity non-pure */
+    const leaveEditing = () => {
+      if (this.codeEdit?.isEditing()) this.codeEdit.toggleEdit(); // Spec: 11-h.
+    };
     if (isEditing) this.palette.setMode("code");
-    this.turn.add(() => (isEditing ? this.palette.show() : this.palette.hide()), follow);
+    // Why: A palette that could not hide needs no more: the next [Edit] starts the code editor under it.
+    this.turn.add(() => (isEditing ? this.palette.show(leaveEditing) : this.palette.hide()), follow);
   }
 
   /**
@@ -2081,9 +2113,9 @@ export default class UIController {
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */
       onFinished: this.turn.entry((result: SaveResult) => {
-        if (result.applied) this._refreshDirtyMark();
         if (result.message) this._toast(result.message);
         if (result.downloadOffer) this._offerDownload(result.downloadOffer); // Spec: INV-108.
+        this._refreshDirtyMark(); // Why: A save that failed committed the open edits before it, so the mark may be old then too.
       }),
     };
   }

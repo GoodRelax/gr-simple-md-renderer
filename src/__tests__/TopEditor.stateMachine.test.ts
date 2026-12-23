@@ -54,7 +54,7 @@ function setupTopEditor() {
   const sent: string[] = [];
   const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
-  const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
+  const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), isEditOpen: vi.fn(() => false), returnToEdit: vi.fn(), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host);
   top.listen();
   const input = (text: string, inputType: string) => {
@@ -93,6 +93,7 @@ const EVENTS: Record<string, (s: Stack) => unknown> = {
   textWritten: (s) => s.top.setText(SMALL),
   "modelChanged (small)": (s) => s.top.followModel(SMALL),
   "modelChanged (large)": (s) => s.top.followModel(LARGE),
+  writingFailed: (s) => s.top.stayBehind(),
   textNeeded: (s) => s.editor.dispatchEvent(new Event("dragenter")),
 };
 
@@ -108,6 +109,7 @@ const TABLE: Record<string, ExpectedCell[]> = {
   textWritten: [[WRITTEN, SMALL, []], [WRITTEN, SMALL, MATCHED], [WRITTEN, SMALL, []], [WRITTEN, SMALL, []], [WRITTEN, SMALL, MATCHED]],
   "modelChanged (small)": [[WRITTEN, SMALL, []], [WRITTEN, SMALL, MATCHED], [WRITTEN, SMALL, []], [WRITTEN, SMALL, []], [WRITTEN, SMALL, MATCHED]],
   "modelChanged (large)": [[BEHIND, null, []], [BEHIND, null, MATCHED], [BEHIND, null, []], [BEHIND, null, []], [BEHIND, null, MATCHED]],
+  writingFailed: [[BEHIND, null, []], [BEHIND, null, MATCHED], [BEHIND, null, []], [BEHIND, null, []], [BEHIND, null, MATCHED]],
   textNeeded: [[WRITTEN, null, []], [TYPED, null, []], [RENDERED, null, []], [WRITTEN, BODY, []], [UNDONE, null, []]],
 };
 
@@ -201,6 +203,11 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     opened.elements.editor.value = text;
     opened.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
   };
+  /** Why: The browser tells of the text with beforeinput first; one that can be stopped would be stopped (AT-BSM-39q). */
+  const insertWithoutFocus = (opened: TestApp, text: string) => {
+    opened.elements.editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", bubbles: true, cancelable: false }));
+    typeWithoutFocus(opened, text);
+  };
   const blockEditState = (opened: TestApp) => opened.ui.blockEdit._currentBlockEditState;
 
   it("AT-TEM-05a should end in the state of the matched text after a transition that renders #editor", async () => {
@@ -291,7 +298,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
       throw failure;
     });
 
-    typeWithoutFocus(opened, "Typed.\n");
+    insertWithoutFocus(opened, "Typed.\n");
     window.removeEventListener("error", onError);
 
     expect(errors).toEqual([failure]);

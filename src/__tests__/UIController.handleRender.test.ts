@@ -125,6 +125,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     mockElements.editor.value = "# Hello World";
 
     const ctrl = createController();
+    mockElements.editor.dispatchEvent(new Event("input")); // Why: Only text that the user typed is taken from #editor.
     await ctrl.handleRender("light");
 
     expect(mockState.setMarkdownText).toHaveBeenCalledWith("# Hello World");
@@ -178,6 +179,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
 
     const ctrl = createController();
+    mockElements.editor.dispatchEvent(new Event("input")); // Why: Only text that the user typed is taken from #editor.
     await ctrl.handleRender("light");
 
     expect(mockState.setMarkdownText).toHaveBeenCalledWith("```markdown\n# Hello\n```");

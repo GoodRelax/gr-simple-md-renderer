@@ -2,12 +2,13 @@ import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { firstIndexIn } from "../ranges.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
-import type { BlockChange, TableReplacePlan } from "./MarkdownBlockModel.ts";
+import type { BlockChange, BlockInsertChange, TableReplacePlan } from "./MarkdownBlockModel.ts";
 import type {
   CodeDrawingPort,
   CodeViewMeta,
@@ -45,6 +46,14 @@ type ModelChangedPort = {
   onDrawFailed: () => void;
   onCodeViewRecolored?: (metadata: CodeViewMeta) => void;
 };
+
+/** Summary: The type shall be where a block goes in: after a block (null: at the end), or at a body offset. */
+type InsertPlace = { afterBlockId: number | null } | { offset: number; scroll?: CapturedAnchor | null; anchorOffset?: number; removeBefore?: number };
+/** Summary: The type shall hold a change that is made but not in the document yet, and the place, the text and the model it is for. */
+type PreparedChange = { place: string; raw: string; model: MarkdownBlockModel; change: BlockChange };
+
+/** @purity pure */
+const placeOfInsert = (at: InsertPlace) => ("afterBlockId" in at ? `after ${at.afterBlockId}` : `at ${at.offset}, ${at.anchorOffset}, ${at.removeBefore ?? 0}`);
 
 type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
@@ -147,6 +156,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _renderingAnchor: PendingAnchor | null;
   declare _nextBlockId: number;
   declare _modelChangedListener: ModelChangedPort | null;
+  declare _prepared: PreparedChange | null;
   declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
   declare _redrawsAll: boolean;
@@ -190,6 +200,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._renderingAnchor = null; // Summary: The field shall hold the anchor of the partial render in progress.
     this._nextBlockId = 1; // Summary: The field shall hold the app-wide block id counter, which never goes back.
     this._modelChangedListener = null;
+    this._prepared = null; // Summary: The field shall hold the change made before its editor closes (prepareBlock, prepareInsert), or null.
     this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
     // Spec: INV-121 (1).
@@ -694,6 +705,48 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: 11-c, INV-47.
+   * Summary: The method shall make the model that commitBlock() with the same arguments takes, and change nothing yet.
+   * Why: The caller closes its editor only when the text can go into the document.
+   * @purity non-pure
+   */
+  prepareBlock(blockId: number, newRaw: string) {
+    const model = this._currentModel;
+    if (!model || model.findIndexById(blockId) < 0) return;
+    markCommitStart();
+    this._prepared = { place: `block ${blockId}`, raw: newRaw, model, change: model.replaceBlock(blockId, newRaw, this._lexer, CONFIG.edit.diffMaxCells) };
+  }
+
+  /**
+   * Spec: 11-c, INV-47.
+   * Summary: The method shall make the model that insertBlock() with the same text and place takes, and change nothing yet.
+   * @purity non-pure
+   */
+  prepareInsert(raw: string, at: InsertPlace) {
+    const model = this._currentModel;
+    if (model) this._prepared = { place: placeOfInsert(at), raw, model, change: this._insertChange(model, raw, at) };
+  }
+
+  /**
+   * Summary: The method shall give the change made beforehand once, or null when it is of another change or of another model.
+   * @purity non-pure
+   */
+  _takePrepared<Change extends BlockChange>(place: string, raw: string, model: MarkdownBlockModel): Change | null {
+    const prepared = this._prepared;
+    this._prepared = null; // Why: It holds a model, which the page would keep in memory.
+    const isForThisChange = prepared && prepared.place === place && prepared.raw === raw && prepared.model === model;
+    return isForThisChange ? (prepared.change as Change) : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _insertChange(model: MarkdownBlockModel, raw: string, at: InsertPlace): BlockInsertChange {
+    const maxCells = CONFIG.edit.diffMaxCells;
+    if (!("afterBlockId" in at)) return model.insertAt(at.offset, raw, this._lexer, maxCells, { anchorOffset: at.anchorOffset, removeBefore: at.removeBefore ?? 0 });
+    const isKnown = at.afterBlockId !== null && model.findIndexById(at.afterBlockId) >= 0;
+    return model.insertAfter(isKnown ? at.afterBlockId : null, raw, this._lexer, maxCells);
+  }
+
+  /**
    * Spec: 5.14.3, INV-48, AT-ORC-18, INV-46, INV-84.
    * Summary: The method shall commit the text of one block, and an unknown id or an unchanged text changes nothing.
    * @param newRaw - editor text
@@ -710,9 +763,10 @@ export default class RendererOrchestrator implements LibraryHost {
   ): Promise<void> {
     const model = this._currentModel;
     if (!model || model.findIndexById(blockId) < 0) return Promise.resolve();
-    markCommitStart();
+    const prepared = this._takePrepared(`block ${blockId}`, newRaw, model);
+    if (!prepared) markCommitStart();
     const scroll = anchor !== undefined ? anchor : this._capture(this.markdownRenderer.getBlockElement(blockId));
-    const change = model.replaceBlock(blockId, newRaw, this._lexer, CONFIG.edit.diffMaxCells);
+    const change = prepared ?? model.replaceBlock(blockId, newRaw, this._lexer, CONFIG.edit.diffMaxCells);
     if (!change.isChanged) {
       clearCommitMark();
       return Promise.resolve();
@@ -837,9 +891,11 @@ export default class RendererOrchestrator implements LibraryHost {
     markCommitStart();
     const pending = this._pendingAnchor;
     this._recordUnit(change.base);
-    const rendered = this._applyChange(change, null, change.anchorBlockId);
-    this._pendingAnchor = pending;
-    return rendered;
+    try {
+      return this._applyChange(change, null, change.anchorBlockId);
+    } finally {
+      this._pendingAnchor = pending;
+    }
   }
 
   /**
@@ -898,23 +954,18 @@ export default class RendererOrchestrator implements LibraryHost {
    *   block (the first one when raw has more blocks); lastBlockId: its last block
    * @purity non-pure
    */
-  insertBlock(raw: string, at:
-    | { afterBlockId: number | null }
-    | { offset: number; scroll?: CapturedAnchor | null; anchorOffset?: number; removeBefore?: number }): { rendering: Promise<void>; blockId: number | null; lastBlockId: number | null } {
+  insertBlock(raw: string, at: InsertPlace): { rendering: Promise<void>; blockId: number | null; lastBlockId: number | null } {
     const model = this._currentModel;
     if (!model) return { rendering: Promise.resolve(), blockId: null, lastBlockId: null };
-    const maxCells = CONFIG.edit.diffMaxCells;
-    let change;
+    const change = this._takePrepared<BlockInsertChange>(placeOfInsert(at), raw, model) ?? this._insertChange(model, raw, at);
     let scroll;
     let anchorBlockId;
     if ("afterBlockId" in at) {
       const known = at.afterBlockId !== null && model.findIndexById(at.afterBlockId) >= 0;
       scroll = known ? this._capture(this.markdownRenderer.getBlockElement(at.afterBlockId)) : null;
-      change = model.insertAfter(known ? at.afterBlockId : null, raw, this._lexer, maxCells);
       anchorBlockId = known ? at.afterBlockId : change.anchorBlockId;
     } else {
       scroll = at.scroll ?? null;
-      change = model.insertAt(at.offset, raw, this._lexer, maxCells, { anchorOffset: at.anchorOffset, removeBefore: at.removeBefore ?? 0 });
       anchorBlockId = change.anchorBlockId;
     }
     this._recordUnit(model);
@@ -1152,6 +1203,8 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-47.
+   * Summary: The method shall go through each step and have the new model drawn also after a step that threw, and then throw the first error.
+   * Why: The document has the new text by then, so #editor and the screen must follow it; an old #editor would come back into the document with the next key typed there.
    * Why: force draws a model that comes back whatever was drawn last, because a cell is written in place outside the queue (writeHeldInterior), so the difference to the model last rendered does not tell what is on screen.
    * @purity non-pure
    */
@@ -1160,13 +1213,17 @@ export default class RendererOrchestrator implements LibraryHost {
     this._currentModel = change.model;
     this._currentBody = change.body ?? change.model.toBody();
     this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
-    this.state.setMarkdownText(this._currentBody);
     this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId } : null;
-    this.scrollManager.letGoOfPlace();
-    if (this._modelChangedListener) this._modelChangedListener.onModelChanged(change);
-    this._noticeWholeDocument(previous, change.model);
+    const errors = attemptEach([
+      () => this.state.setMarkdownText(this._currentBody),
+      () => this.scrollManager.letGoOfPlace(),
+      () => this._modelChangedListener?.onModelChanged(change),
+      () => this._noticeWholeDocument(previous, change.model),
+    ]);
     const generation = this._generation;
-    return this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
+    const rendering = this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
+    throwFirst(errors, "a change of the document");
+    return rendering;
   }
 
   /**
