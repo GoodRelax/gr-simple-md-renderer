@@ -24,7 +24,7 @@ import {
   splitFontFaces,
   layoutForFastStartup,
 } from "../../tools/fastStartup.mjs";
-import type { MermaidLibrary } from "../js/libraryNames.ts";
+import type { Mermaid } from "mermaid";
 import type { KatexLike } from "../js/lazyMath.ts";
 import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 
@@ -284,7 +284,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const lines: unknown[][] = [];
     const pageConsole = window.console as unknown as Record<string, (...args: unknown[]) => void>;
     for (const method of Object.keys(pageConsole)) pageConsole[method] = (...args) => void lines.push([method, ...args]);
-    const given = {} as { katex: KatexLike; hljs: CodeColorizerPort; mermaid: MermaidLibrary; plantuml: { encode(source: string): string } };
+    const given = {} as { katex: KatexLike; hljs: CodeColorizerPort; mermaid: Pick<Mermaid, "renderSync"> & { ready: Promise<void> }; plantuml: { encode(source: string): string } };
     const boot = { provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
     Object.assign(window, { __grsmdBoot: boot });
     // Why: jsdom has no canvas and says so in the console, and mermaid then takes the widths of its own tables.

@@ -46,6 +46,33 @@ export interface DiagramSanitizerPort {
   sanitize(markup: string): DocumentFragment;
 }
 
+/** Summary: The type shall be what one drawing gives: the content of the box (null: nothing could be drawn). */
+export type Drawing = {
+  content: DocumentFragment | null;
+  /** Summary: The field shall make the placeholder of the images that wait for the consent. */
+  held?: (redraw: (placeholder: HTMLElement) => void) => HTMLElement;
+  error?: unknown;
+};
+
+/** Summary: MermaidDrawer shall implement the port, which MermaidRenderer draws with. */
+export interface DiagramDrawer {
+  /** Why: What is drawn at once needs no wait, so a print can take it (INV-132 (6)). */
+  draw(source: string, box: HTMLElement, width: number, theme: string): Drawing | Promise<Drawing>;
+}
+
+/**
+ * Spec: 5.28.
+ * Summary: The port shall be what MermaidDrawer uses of mermaid, which openMermaid() makes (src/js/lazy/openMermaid.ts).
+ */
+export interface MermaidLibrary {
+  /** Summary: The promise shall resolve when every kind of diagram is loaded, so that renderSync() can draw it. */
+  ready: Promise<void>;
+  /** Summary: The method shall return the picture as the text of an SVG that is not cleaned yet, and throw what mermaid throws. */
+  renderSync(text: string, options: { id: string; config: { theme: "dark" | "default"; gantt?: { useWidth: number } } }): { svg: string };
+  /** Summary: The method shall return the picture that tells of an error of renderSync(). */
+  renderErrorSvg(error: unknown): string;
+}
+
 /** Summary: PlantUmlTextEncoder shall implement the port. */
 export interface PlantUmlEncoderPort {
   /** Summary: The method shall return the source of a diagram as the PlantUML server reads it in a URL. */

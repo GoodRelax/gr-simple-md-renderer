@@ -32,10 +32,9 @@ import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot, arriveData } from "./helpers/fakeBoot.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
-import type { DiagramDrawer } from "../js/classes/MermaidDrawer.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import type { CodeColorizerPort, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
+import type { CodeColorizerPort, DiagramDrawer, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const settle = async () => {

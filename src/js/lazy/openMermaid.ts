@@ -1,7 +1,7 @@
 import { createMermaid, renderErrorSvg } from "mermaid";
 import { limitedKinds } from "./mermaidLimits.ts";
-import type { Mermaid, MermaidConfig, MermaidPlugin } from "mermaid";
-import type { MermaidLibrary } from "../libraryNames.ts";
+import type { Mermaid, MermaidConfig, MermaidError, MermaidPlugin } from "mermaid";
+import type { MermaidLibrary } from "../libraryPorts.ts";
 import type { Spent } from "./mermaidLimits.ts";
 
 /**
@@ -57,5 +57,7 @@ export function openMermaid(): MermaidLibrary {
     Object.assign(spent, { vennParts: 0, aliasLines: 0, handDrawnPx: 0 });
     return mermaid.renderSync(text, options);
   };
-  return { ready, renderSync, renderErrorSvg };
+  /** @purity pure */
+  const errorSvg = (error: unknown) => renderErrorSvg(error as MermaidError);
+  return { ready, renderSync, renderErrorSvg: errorSvg };
 }

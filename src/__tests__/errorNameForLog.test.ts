@@ -15,12 +15,11 @@ import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
-import type { CodeColorizerPort } from "../js/libraryPorts.ts";
+import type { CodeColorizerPort, DiagramDrawer } from "../js/libraryPorts.ts";
 import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
-import type { DiagramDrawer } from "../js/classes/MermaidDrawer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 

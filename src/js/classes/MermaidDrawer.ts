@@ -1,22 +1,6 @@
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
-import type { MermaidLibrary } from "../libraryNames.ts";
-import type { DiagramSanitizerPort } from "../libraryPorts.ts";
-import type { MermaidError } from "mermaid";
-
-/** Summary: The type shall be what one drawing gives: the content of the box (null: nothing could be drawn). */
-export type Drawing = {
-  content: DocumentFragment | null;
-  /** Summary: The field shall make the placeholder of the images that wait for the consent. */
-  held?: (redraw: (placeholder: HTMLElement) => void) => HTMLElement;
-  error?: unknown;
-};
-
-/** Summary: The port shall be what MermaidRenderer draws with. */
-export interface DiagramDrawer {
-  /** Why: What is drawn at once needs no wait, so a print can take it (INV-132 (6)). */
-  draw: (source: string, box: HTMLElement, width: number, theme: string) => Drawing | Promise<Drawing>;
-}
+import type { DiagramDrawer, DiagramSanitizerPort, Drawing, MermaidLibrary } from "../libraryPorts.ts";
 
 const HREFS = ["href", "xlink:href"];
 
@@ -82,7 +66,7 @@ export default class MermaidDrawer implements DiagramDrawer {
         markup = this._mermaid.renderSync(preparedSource(source), { id, config: { theme: theme === "dark" ? "dark" : "default", ...(width > 0 && { gantt: { useWidth: width } }) } }).svg;
       } catch (failure) {
         error = failure;
-        markup = this._mermaid.renderErrorSvg(failure as MermaidError);
+        markup = this._mermaid.renderErrorSvg(failure);
       }
       const content = this._sanitizer.sanitize(markup);
       const held = this._putImages(this._clean(content));

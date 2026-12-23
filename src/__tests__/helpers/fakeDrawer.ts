@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { DiagramDrawer, Drawing } from "../../js/classes/MermaidDrawer.ts";
+import type { DiagramDrawer, Drawing } from "../../js/libraryPorts.ts";
 
 /**
  * Spec: 5.28.

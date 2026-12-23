@@ -302,6 +302,8 @@
 
 **改訂:** 2026-12-24 — **Mermaid 13 の点検の指摘を直す。** 遅い図の上限を広げる: yaml の別名、大きい手書き風の図形、短い行を並べた json。正しい json の図を断る誤りを直す。印刷の前の図は、`beforeprint` の処理が戻る前に描き終える (Firefox)。使われなくなった `<style>` の判定と、描けた図を先に出すタイマーを消す。INV-132 (3-n)(6-a)、INV-135 (2)、3.2、5.12、5.16.7、5.28 を合わせる。
 
+**改訂:** 2026-12-24 — **Mermaid を呼ぶ所を、ポートの後ろにそろえる (5.16.7・3.1・3.2・5.16・5.28 の改め。オーナーの裁定 JGQA 問 CP1 の 2 回目の答え = b)。** 動きは変えない。ポート `DiagramDrawer`・`MermaidLibrary` と型 `Drawing` を `libraryPorts.ts` に置き、mermaid の型を使わずに書く。`src/js/lazy/openMermaid.ts` と `src/js/lazy/mermaidLimits.ts` だけが、mermaid を import する。型だけの import の輪は無くなる。5 つのライブラリが、全部ポートの後ろに入る。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -1500,7 +1502,7 @@ graph TB
     MD -->|"colors code through CodeColorizerPort, once run"| COLORIZER
     COLORIZER -->|"calls"| HLJS
     MD -->|"draws math with, once run"| KATEX
-    MERM -->|"uses, once run"| MERMAIDJS
+    MDRAWER -->|"calls through MermaidLibrary, once run"| MERMAIDJS
     MERM -->|"asks which diagrams are near"| NEARVIEW
     NEARVIEW -->|"reads what is shown"| SMGR
     SRC -->|"colors code through CodeColorizerPort, once run (waits up to 3 s)"| COLORIZER
@@ -1544,7 +1546,7 @@ graph TB
     BLOCKEDIT -->|"edits table cells"| CELL
     BLOCKEDIT -->|"gap line, caret places, link paste"| BLOCKAIDS
     BLOCKMODEL -->|"matches blocks"| BLOCKDIFF
-    MERM -->|"draws with"| MDRAWER
+    MERM -->|"draws through DiagramDrawer"| MDRAWER
     MDRAWER -->|"judges and holds"| GATE
     CODEUI -->|"colors long lines"| LONGLINES
     SRC -->|"colors long code"| WORKERTASK
@@ -1658,15 +1660,28 @@ classDiagram
         +placeholderOf(urls, show, alt) HTMLElement
     }
 
+    class DiagramDrawer {
+        <<port>>
+        +draw(source, box, width, theme) Promise
+    }
+
+    class MermaidLibrary {
+        <<port>>
+        +ready : Promise
+        +renderSync(text, options) object
+        +renderErrorSvg(error) string
+    }
+
     class MermaidDrawer {
         -gate : ExternalImageGate
+        -_mermaid : MermaidLibrary
         -_sanitizer : DiagramSanitizerPort
         +draw(source, box, width, theme) Promise
     }
 
     class MermaidRenderer {
         -preview : HTMLElement
-        -mermaid : MermaidDrawer
+        -mermaid : DiagramDrawer
         -nearView : NearView
         +render(theme, root, heights) : Promise
         +drawNearest(theme) : Promise
@@ -2690,7 +2705,9 @@ classDiagram
     RendererOrchestrator --> MermaidDrawingPort : draws through
     MarkdownRenderer ..|> MarkdownDrawingPort : implements
     MermaidRenderer ..|> MermaidDrawingPort : implements
-    MermaidRenderer --> MermaidDrawer : draws each diagram with it (5.28)
+    MermaidRenderer --> DiagramDrawer : draws each diagram through (5.28)
+    MermaidDrawer ..|> DiagramDrawer : implements
+    MermaidDrawer --> MermaidLibrary : calls mermaid through (openMermaid makes it, 5.28)
     MermaidDrawer --> ExternalImageGate : judges values, holds images (5.28)
     LibraryLoader ..> MermaidDrawer : puts it in the place of mermaid (through main.ts)
     MermaidRenderer --> NearView : asks which waiting diagrams are near (INV-132)
@@ -2828,6 +2845,8 @@ classDiagram
     style DompurifyDiagramSanitizer fill:#90EE90,stroke:#333,color:#000
     style MarkdownRenderer fill:#90EE90,stroke:#333,color:#000
     style MermaidRenderer fill:#90EE90,stroke:#333,color:#000
+    style DiagramDrawer fill:#90EE90,stroke:#333,color:#000
+    style MermaidLibrary fill:#90EE90,stroke:#333,color:#000
     style MermaidDrawer fill:#90EE90,stroke:#333,color:#000
     style NearView fill:#90EE90,stroke:#333,color:#000
     style PlantUMLRenderer fill:#90EE90,stroke:#333,color:#000
@@ -2908,7 +2927,7 @@ classDiagram
 | `RendererOrchestrator.readMarkdownFile` / `loadMarkdown` | `readMarkdownFile` は廃止し、Reload は `MarkdownFileAccess.readFile(location.fileHandle)` で `LoadedFile` (先頭のバイト列、デコード済みの文字列、更新日時) を読む (BOM と改行コードを読み直すため。INV-44 / INV-55)。`loadMarkdown(text, theme, fileHandle)` の第 3 引数 `fileHandle` は廃止した。今の第 3 引数は `{isReload}` (INV-110。Reload の全体の描画だけが `true` を渡す) |
 | `MarkdownRenderer` | `+redrawBlocks(model, keepBlockId) HTMLElement[]` (INV-121。記録とキャッシュを捨てて、`replaceBlocks` と同じく全部のブロックを描く) / `+putBackBlocks(nodes) void` (INV-121 (2)。失敗した描画の前の要素を画面に戻し、ブロックの記録を作り直す) / `+renderBlocks(model) void` (全体描画。ブロックごとに `div.md-block` を作り、`wrapper.innerHTML = sanitize(html)` で代入する) / `+replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]` (ブロック ID で対応付け、HTML が変わったブロックだけ差し替える。参照リンクは `model.links`。`keepBlockId` は編集欄が開いているブロックで、外枠を差し替えない。INV-47) / `-_htmlCache : Map` (キー: 原文 + 参照リンク定義の署名。署名は定義の全文でなく、`links` オブジェクトごとの番号。5.14.3。描画のたびに、現在のモデルに無いキーを捨てる。全体描画・文書の作り直し・Clear で空にする) |
 | `MermaidRenderer` | `render(theme, root, heights)` (描画範囲を引数で取る。省略時は preview 全体。全部の図を待ちの枠にし、見えている図だけを描く。`heights` は描画の前の図の高さで、数が同じなら待ちの枠の高さにする。INV-120 (4)、INV-132) / `+drawNearest(theme) Promise` (見えている待ちの枠、無ければ一番近い 1 つを描く。描く物が無ければ `false`) / `+drawIn(theme, element) Promise` (要素の中の待ちの枠を描く) / `+drawAll(theme) Promise` (全部描く。mermaid の用意ができていれば、戻る前に描き終える。INV-132 (6)) / `+diagramHeights() number[]` (画面の図の高さを順に読む) / `+hasLoadingBoxes() boolean` (自分が作った `.mermaid-loading` の枠がプレビューにあるか。文書が自分で書いた枠は数えない。11-g の `isShownWithout`) |
-| `MermaidDrawer` (5.28) | コンストラクタ `(mermaid, sanitizer, gate)` (`mermaid` は `MermaidLibrary`、`sanitizer` は図を掃除する `DiagramSanitizerPort`) / `+draw(source, box, width, theme) Drawing \| Promise<Drawing>` (mermaid の用意ができていれば、その場で返す。まだなら、用意を待つ Promise を返す。例外を投げず、reject しない。`box` は使わない。`width` はガントチャートの幅になる)。`Drawing` は `{content, held, error}`: `content` は掃除した断片 (描けなければ null)、`held(redraw)` は同意を待つ画像の代替表示を作る関数、`error` は mermaid の例外。ポート `DiagramDrawer` は `draw` だけを持ち、`MermaidRenderer` が使う。mermaid から使う物は、型 `MermaidLibrary` (`libraryNames.ts`) の 3 つ (`ready`・`renderSync`・`renderErrorSvg`) だけである。`src/js/lazy/openMermaid.ts` の `openMermaid()` が、設定を付けて作る。上限は `src/js/lazy/mermaidLimits.ts` が付ける |
+| `MermaidDrawer` (5.28) | コンストラクタ `(mermaid, sanitizer, gate)` (`mermaid` は `MermaidLibrary`、`sanitizer` は図を掃除する `DiagramSanitizerPort`) / `+draw(source, box, width, theme) Drawing \| Promise<Drawing>` (mermaid の用意ができていれば、その場で返す。まだなら、用意を待つ Promise を返す。例外を投げず、reject しない。`box` は使わない。`width` はガントチャートの幅になる)。`Drawing` は `{content, held, error}`: `content` は掃除した断片 (描けなければ null)、`held(redraw)` は同意を待つ画像の代替表示を作る関数、`error` は mermaid の例外。ポート `DiagramDrawer` (`libraryPorts.ts`) は `draw` だけを持ち、`MermaidRenderer` が使う。mermaid から使う物は、ポート `MermaidLibrary` (`libraryPorts.ts`) の 3 つ (`ready`・`renderSync`・`renderErrorSvg`) だけである。`src/js/lazy/openMermaid.ts` の `openMermaid()` が、設定を付けて作る。上限は `src/js/lazy/mermaidLimits.ts` が付ける |
 | `NearView` (INV-132) | `IntersectionObserver` (ルートは `#preview`、タッチ端末では画面。余白は上下 1 画面) で、近い待ちの枠の組を持ち、枠が入るたびに `setListener` の相手へ知らせる。位置は持たない (`ScrollMemento` が持つ) |
 | `PlantUMLRenderer` | `render(theme, root, mode, keepRender)` (`mode` は `"consent"`・`"placeholder"`。INV-23。11-g の `runPlantUmlStep`: ページが settled のとき、または answering の部分の描画) / `+hold(theme, root, mode, keepRender)` (11-g の `holdPlantUml`: loading のとき、または answering の「確認」の段) / `+heldForRender()` (「[Render]」を待つ図。テーマ → 原文の集合の `Map`。11-g の `keepRender`) / `+runWaiting()` (11-g の `runWaitingPlantUml`。待ちの枠を取り、確認を出し、送信を始めるまでを最初の `await` の前に行う。待ちの枠が無ければ `false` で解決) / `+turnHeldToRender()` (11-g の `turnHeldPlantUmlToRender`。待ちの枠を、確認を出さずに [Render] の枠にする) / `+renderPending(placeholder, theme) Promise`。サーバーの画像を作るのは `_send` の 1 か所 (全体の描画、`runWaiting`、[Render]) |
 | `ExternalImageGate` | `neutralize(node)` (DOMPurify のフック。`MarkdownRenderer` が、アプリの ID を外した後に呼ぶ。CSS の属性は 5.12 の `cssFetch.ts` の規則で判定する。INV-19) / `apply(root)` (適用範囲を引数で取る。省略時は preview 全体。INV-43) / `+setReloadMark(mark) void` (INV-110。`mark` は Reload の印の文字列か null。以後に読む画像の `src` / `srcset` に付ける。`MarkdownRenderer.setImageReloadMark(mark)` が渡し、`RendererOrchestrator.loadMarkdown(text, theme, {isReload})` が、`isReload` なら新しい印、そうでなければ null で呼ぶ。`startEmptyDocument`・`clear` は null で呼ぶ) / `+addressOf(url)` (画像を今読む URL。手元の URL はそのまま、同意の後は Reload の印付き、同意の前は null) / `+placeholderOf(urls, show, alt)` (代替表示を作る。同意の後に `show(代替表示)` を呼ぶ)。モジュールは `canAttributeFetch(node, name, value)` も出す (属性の値が通信を起こすか。`neutralize` が使う) |
@@ -9098,7 +9117,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **CQS**      | `isPreRenderState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。`render()` / `reload()` はコマンド + CodeViewMeta 返却（CQS の実用的例外: レンダリング副作用とメタデータ返却を分離すると呼び出し側が複雑化するため）。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
 | **POLA**     | `L` = ライト、`D` = ダーク — 両ビューで一貫。`C` = 常にクリア。`N` = 常に新規タブ。Ctrl+C = ブラウザネイティブコピー（修飾キーガードにより bare key ショートカットと衝突しない）。`setViewMode()` で全ビュー切替を統一API化。リロードはファイルが読み込まれている場合のみ発火。 **(その場編集。2026-10-10 追記)** パレットのボタンは「押して離した」ときだけ動き、ずらすと移動になる。Esc は常に「閉じる」(ブロック編集欄・セルは反映して閉じる。D1)。閲覧中 (編集モードでない) のプレビューの操作は従来どおり |
 | **PIE**      | 自己説明的な命名: SourceFileRenderer、SmoothScrollEngine、EXT_TO_HLJS、keyHintDurationMs。CONFIGのキーは自然な英語として読める。                                                                                                                                                                                    |
-| **CA**       | 依存の方向は内側へだけ向く: Framework → Adapter → Use Case → Entity。クラスとモジュールの層は、3.2 の要素の一覧とモジュールの一覧を正とする。4 つの描き手 (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) は、DOM と外のライブラリを扱うので Adapter である (オーナーの裁定 JGQA 問 A 改、2026-11-07)。Use Case は、外側の部品をポートだけで知り、画面の要素の中身を見ない。`main.ts` が、ポートに実装を渡す。`CONFIG` は、全部の層が読む定数のデータである。import の循環は、型だけの輪 1 つ (`MermaidDrawer` と `libraryNames.ts`) のほかに無い (試験 AT-STA-30)。`DocumentLocation` の fileHandle と、保存の use case が渡す `FileSystemFileHandle` は、中を見ない参照である。試験 AT-LAY が向きを見張る (5.16.7) |
+| **CA**       | 依存の方向は内側へだけ向く: Framework → Adapter → Use Case → Entity。クラスとモジュールの層は、3.2 の要素の一覧とモジュールの一覧を正とする。4 つの描き手 (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) は、DOM と外のライブラリを扱うので Adapter である (オーナーの裁定 JGQA 問 A 改、2026-11-07)。Use Case は、外側の部品をポートだけで知り、画面の要素の中身を見ない。`main.ts` が、ポートに実装を渡す。`CONFIG` は、全部の層が読む定数のデータである。import の循環は、型だけの物も入れて無い (試験 AT-STA-30)。`DocumentLocation` の fileHandle と、保存の use case が渡す `FileSystemFileHandle` は、中を見ない参照である。試験 AT-LAY が向きを見張る (5.16.7) |
 | **純粋性 (R7)** | **(その場編集。2026-10-10 追加)** `pure`: MarkdownBlockModel / BlockDiff / MarkdownTextOps / MarkdownTable / InlineRuns / DocumentSession (不変の値) / `splitMarkdownWrapper` 等の変換関数 / `textWidth.ts` の `displayWidth`。`semi-pure-mutable`: `ScrollMemento.captureAnchor`、`MarkdownFileAccess.readLastModified`。`non-pure`: 状態を持つコントローラ、書き込み、DOM の更新。純粋な core と非純粋な shell は別ファイル (R7 構造の分離（ファイル）)。`floatingPlacement.ts` の `placementNearLine` は `pure` (INV-74 の帯の位置。DOM を読む `BlockRangeSelection` から分けた。2026-10-25)。`caretMatching.ts` (描画された字と原文の対応) は `pure` で、DOM を読み測る `BlockCaretMap` から分けた (INV-84。2026-10-29)。`textSearch.ts` (検索の一致と置換の計算) は `pure` で、DOM を扱う `DocumentFind` から分けた (INV-80)。`spellWords.ts`・`spellCheck.ts`・`spellPack.ts` (語の切り出し、判定と候補、辞書を解く) は `pure` で、DOM を扱う `SpellPanel` から分けた (INV-113。2026-12-13)。`wheelForwarding.ts` の `wheelScrollDelta` (ホイールの回転の量の計算) は `pure` で、同じファイルの `isScrollingElement` (`semi-pure-mutable`) と `forwardWheel` (`non-pure`) は事象と DOM を扱う。2 つのクラスが共有する小さなモジュール関数で、純粋な計算を先に置く (R7 構造の分離（並び順）。INV-73 (2)、INV-74 (2)。2026-10-29)。`BlockCaretMap` の測りは見えない写しを文書に足して外すので `non-pure`。**(コードの編集。2026-10-29)** `textEncoding.ts`・`indentText.ts`・`jsonFold.ts`・`codeOutline.ts` と `CodeDocument` は `pure` (逆引きの表をモジュールに持つ `encodeText` と `CodeDocument.toBytes` だけ `semi-pure-immutable`、表を作って持つ内部の関数は `non-pure`)。`CodeEditHistory` は状態を持つので `non-pure` (問いは `semi-pure-mutable`)。DOM に触れる `CodeEditor`・`CodeFileDialog`・`CodeCommandPalette`・`CodeEditController` は別のファイル。`longLineTokens.ts` (長い行の字句と断片の HTML、字の幅の計算) は `pure` と `semi-pure-immutable` で、DOM と範囲を持つ `LongLineSyntaxColors` から分けた (INV-86 (e)。2026-11-10)。 |
 | **EARS** | 2 章の INV は、頭の文と番号付きの細目を、それぞれ応答が 1 つの EARS の文で書く (2 章の「番号付きの細目の決まり」)。**細目を別の INV に分けない理由 (2026-10-25、調整役の裁定 Q2):** 1 つずつの INV に分けると、互いの細目 (表示・削除・コピー・Esc) の参照が増えて読みにくくなるため。細目を「INV-73 (1)」の形で、1 つの細目から分けた続きの応答を「INV-73 (1-a)」の形で、2 組以上ある英字の細目を「INV-21 Reload (b)」「INV-74 (性能) (b)」の形で引くので、試験とコードは要求を 1 つずつ辿れる (2026-12-22、BOSS の決め) |
 | **命名規則** | CSS: 既存のcamelCase ID規約を維持。JS: メソッドはcamelCase、クラスはPascalCase、モジュールレベル定数はUPPER_SNAKE。                                                                                                                                                                                                 |
@@ -9276,25 +9295,28 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `PlantUmlEncoderPort` | `libraryPorts.ts` | `PlantUmlTextEncoder` |
 | `DocumentSanitizerPort` | `libraryPorts.ts` | `DompurifyDocumentSanitizer` |
 | `DiagramSanitizerPort` | `libraryPorts.ts` | `DompurifyDiagramSanitizer` |
+| `DiagramDrawer` | `libraryPorts.ts` | `MermaidDrawer` |
+| `MermaidLibrary` | `libraryPorts.ts` | `lazy/openMermaid.ts` の `openMermaid()` が返す物 |
 
 - `renderingPorts.ts` と `libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
 - 画面の要素は、ポートの型では `DrawnBlock` (中を見ない `object`) である。描く範囲を省くと、描き手はプレビューの全体を描く。
 
-**ライブラリを import するファイル:** ライブラリは、ポートを実装するクラスだけが import する。描き手は、ポートだけを知る。試験 AT-STA-29 (`src/__tests__/staticChecks.test.ts`) が、`src/js` の全部の import (型も数える) を次の表と照らし、足りないファイルと余るファイルの両方で落ちる。
+**ライブラリを import するファイル:** ライブラリは、ポートを実装する側 (クラス。mermaid は `openMermaid()`) だけが import する。描き手は、ポートだけを知る。試験 AT-STA-29 (`src/__tests__/staticChecks.test.ts`) が、`src/js` の全部の import (型も数える) を次の表と照らし、足りないファイルと余るファイルの両方で落ちる。
 
-| ライブラリ | ポートを実装するクラス | ほかに import するファイル |
+| ライブラリ | ポートを実装する側 | ほかに import するファイル |
 | --- | --- | --- |
 | highlight.js | `HljsColorizer` | 無い |
 | DOMPurify | `DompurifyDocumentSanitizer`・`DompurifyDiagramSanitizer` | 無い |
 | plantuml-encoder | `PlantUmlTextEncoder` | 無い |
 | marked | `MarkedParser` | `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` |
-| mermaid | まだ無い | `MermaidDrawer`・`libraryNames.ts`・`lazy/openMermaid.ts`・`lazy/mermaidLimits.ts` |
-| mermaid の部品 (`@mermaid-js/` の core・diagram-flowchart・diagram-json・diagram-venn・plugin-hand-drawn) | まだ無い | `lazy/mermaidLimits.ts` |
+| mermaid | `lazy/openMermaid.ts` | `lazy/mermaidLimits.ts` |
+| mermaid の部品 (`@mermaid-js/` の core・diagram-flowchart・diagram-json・diagram-venn・plugin-hand-drawn) | 無い | `lazy/mermaidLimits.ts` |
 | KaTeX と marked-katex-extension | 無い (ポートは `lazyMath.ts` の `KatexLike`) | `lazyMath.ts`・`main.ts`・`lazy/katex.ts`・`lazy/dev.ts` |
 
 - `PlantUmlTextEncoder` は、遅れて届く plantuml-encoder のデータの塊に入る。
 - `HljsColorizer` は、遅れて届く highlight.js のデータの塊に入る。画面と Worker は、同じ塊の `HljsColorizer` で色を付ける。
 - DOMPurify の 2 つのクラスは、DOMPurify のインスタンスを 1 つずつ持つ。`MarkdownRenderer` のフックは、文書用のインスタンスだけに付く。文書用は、設定を `setConfig` で 1 度だけ与える。図用は、設定を呼び出しごとに渡す。
+- `MermaidDrawer` は、mermaid を import しない。mermaid の答えをポート `MermaidLibrary` で受け、掃除してから返す。`openMermaid()` は、遅れて届く mermaid のデータの塊に入る。`lazy/mermaidLimits.ts` は、例外である。遅い図の種類に、mermaid の部品の型で直接上限を付ける (5.28 (2))。`openMermaid()` だけが、それを使う。
 - `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` は、例外である。marked の中の規則と読み方を、marked の型で直接替える。marked に規則を入れるのは、`MarkedParser.create` だけである (試験 AT-STA-29c)。3 つは、`MarkedParser` と同じ Adapter の層に置く。Entity と Use Case は、3 つを import しない (試験 AT-LAY-08)。
 - ポートを実装するクラスは、ライブラリの中の決まりの写し (例: highlight.js がコードブロックの class から言語を読む式) も持つ。
 

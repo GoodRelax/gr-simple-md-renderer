@@ -4,7 +4,7 @@ import NearView from "../js/classes/NearView.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import { CONFIG } from "../js/config.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
-import type { DiagramDrawer, Drawing } from "../js/classes/MermaidDrawer.ts";
+import type { DiagramDrawer, Drawing } from "../js/libraryPorts.ts";
 
 describe("AT-MMD-02 the boxes keep their heights while a full render draws them again (INV-120 (4))", () => {
   /** Summary: The function shall return a preview with count diagram sources and what each drawing saw of the boxes' heights. */

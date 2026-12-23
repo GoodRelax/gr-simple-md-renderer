@@ -6,9 +6,8 @@ import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import { SLOW_KINDS, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import type { Drawing } from "../js/classes/MermaidDrawer.ts";
 import type NearView from "../js/classes/NearView.ts";
-import type { MermaidLibrary } from "../js/libraryNames.ts";
+import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
 // Spec: 5.28, INV-19, CON-12.
 // Why: Mermaid 13 needs no layout of the browser, so the real one draws here too; the policy, the requests and the fonts are mermaidDrawer.e2e.js.
@@ -16,7 +15,7 @@ import type { MermaidLibrary } from "../js/libraryNames.ts";
 /** Summary: The function shall make a stand-in for mermaid that returns this text, with the id of the drawing for ID. */
 const returning = (svg: string): MermaidLibrary => ({
   ready: Promise.resolve(),
-  renderSync: (_text, { id }) => ({ svg: svg.replaceAll("ID", id as string) }) as ReturnType<MermaidLibrary["renderSync"]>,
+  renderSync: (_text, { id }) => ({ svg: svg.replaceAll("ID", id) }),
   renderErrorSvg: () => "<svg class='error'></svg>",
 });
 const KINDS = [

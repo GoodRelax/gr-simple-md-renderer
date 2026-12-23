@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
-import type { DiagramDrawer, Drawing } from "./MermaidDrawer.ts";
+import type { DiagramDrawer, Drawing } from "../libraryPorts.ts";
 import type { MermaidDrawingPort } from "../renderingPorts.ts";
 
 type Drawn = { box: HTMLElement; source: string; drawing: Drawing };

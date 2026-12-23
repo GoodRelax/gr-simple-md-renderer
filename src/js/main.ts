@@ -60,9 +60,8 @@ import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
-import type { MermaidLibrary } from "./libraryNames.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
+import type { CodeColorizerPort, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 

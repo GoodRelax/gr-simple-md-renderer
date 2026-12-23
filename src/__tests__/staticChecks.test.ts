@@ -947,7 +947,7 @@ const LIBRARY_FILES: Record<string, string[]> = {
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
   marked: ["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
-  mermaid: ["classes/MermaidDrawer.ts", "lazy/mermaidLimits.ts", "lazy/openMermaid.ts", "libraryNames.ts"],
+  mermaid: ["lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 
@@ -1022,10 +1022,7 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
   });
 
-  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know its type, which takes one name from there; only a type leads back.
-  const KNOWN_CIRCLE = ["classes/MermaidDrawer.ts", "libraryNames.ts"];
-
-  it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
+  it("AT-STA-30b should find no file of src/js in a circle", () => {
     const importsOf = (file: string) => {
       const found: string[] = [];
       for (const node of parseAst(read(file), { lang: "ts" }).body) {
@@ -1036,6 +1033,6 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     };
     const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
     expect(imports.get("main.ts")).toContain("classes/UIController.ts");
-    expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
+    expect(filesInCircles(imports)).toEqual([]);
   });
 });
