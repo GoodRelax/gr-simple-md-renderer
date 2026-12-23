@@ -361,7 +361,7 @@ describe("AT-HB the leaf table kept per text by the caller (review P-4, INV-51)"
     const tokens = lexBlocks(text);
     const table = MarkdownTextOps.leafTable(text, tokens);
     const leafTableOf = vi.fn(() => table);
-    const map = vi.spyOn(MarkdownTextOps, "_mapLeaves");
+    const map = vi.spyOn(MarkdownTextOps, "_fillLeafLines");
     try {
       const at = text.indexOf("item 20");
       expect(MarkdownTextOps.canFormatRange(text, at, at + 4, lexBlocks, leafTableOf)).toBe(true);

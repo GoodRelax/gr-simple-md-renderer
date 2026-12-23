@@ -72,7 +72,7 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
     layout = fakePaletteLayout();
     const turn = new EventTurn();
     palette = inTurn(new EditPalette({ turn, runCommand: vi.fn() }), turn);
-    s.host.isPaletteNode.mockImplementation((node) => palette.contains(node as Node));
+    s.host.isPaletteNode.mockImplementation((node) => palette.isPaletteNode(node as Node));
     palette.show();
     palette.setButtonStates(ALL_ON);
     tap(s.preview.querySelector(".md-block p") as HTMLElement);
@@ -80,7 +80,7 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
     ta.focus();
     const e = keydown(ta, "Tab");
     expect(e.defaultPrevented).toBe(false);
-    expect(palette.contains(document.activeElement)).toBe(false);
+    expect(palette.isPaletteNode(document.activeElement)).toBe(false);
     expect(s.bec.isEditing()).toBe(true);
   });
 });

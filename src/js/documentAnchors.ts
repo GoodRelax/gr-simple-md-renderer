@@ -2,7 +2,7 @@
 // Why: The places are looked up when a link is pressed, so the page gets no ids that could clash with the app's own, and typing costs nothing.
 
 import { MATH_PENDING_CLASS } from "./lazyMath.ts";
-import { stripUrlEnds } from "./urlEnds.ts";
+import { trimUrlWhitespace } from "./urlEnds.ts";
 
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
 /** Why: Mermaid makes ids of its own inside a drawn diagram. */
@@ -101,7 +101,7 @@ function namedPlaces(preview: HTMLElement): Map<string, Element> {
  * @param href - starts with # (isAnchorLink)
  */
 export function findAnchor(preview: HTMLElement, href: string): Element | null {
-  const written = stripUrlEnds(href).slice(1);
+  const written = trimUrlWhitespace(href).slice(1);
   const decoded = decodedOrAsWritten(written);
   const places = namedPlaces(preview);
   const found = places.get(written) ?? places.get(decoded) ?? places.get(decoded.toLowerCase());

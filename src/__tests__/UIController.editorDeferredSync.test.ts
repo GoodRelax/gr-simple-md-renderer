@@ -133,7 +133,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     await withDocument();
     commit("Hello", "Hello changed.");
     keydown(document.body, "Escape");
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     await settle();
     expect(app.orchestrator.getBody()).toBe(COMMITTED);
     expect(window.confirm).not.toHaveBeenCalled();
@@ -172,7 +172,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     await withDocument();
     commit("Hello", "Hello changed.");
     app.elements.editor.value = ""; // Why: A document that was empty before a large change leaves #editor empty, and no input event comes.
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     expect(window.confirm).not.toHaveBeenCalled();
     expect(app.orchestrator.getBody()).toBe(COMMITTED);
   });
@@ -180,7 +180,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
   const NEXT = "# Next\n\nA document over the limit.\n";
   it.each([
     ["a new document (drop)", () => void document.dispatchEvent(dropEvent(new File([NEXT], "next.md", { lastModified: 1000 }))), NEXT],
-    ["Clear", () => app.ui.doClear(), ""],
+    ["Clear", () => app.ui.clearDocument(), ""],
   ])("should write #editor on %s and end the stale state", async (_name, replace, text) => {
     await withDocument();
     commit("Hello", "Hello changed.");

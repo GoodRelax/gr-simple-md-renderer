@@ -11,7 +11,7 @@ import PromptCopy from "./PromptCopy.ts";
 import KeyboardShortcuts from "./KeyboardShortcuts.ts";
 import PaletteCommands from "./PaletteCommands.ts";
 import BlockClipboard from "./BlockClipboard.ts";
-import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, canPasteStartDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
 import DocumentSaving from "./DocumentSaving.ts";
@@ -237,10 +237,10 @@ export default class UIController {
       saveConflict: services.saveConflict ?? null, // Summary: When it is null, a plain confirm shall ask instead (INV-111).
       isApple: this._isApple,
       requestSave: () => this.requestSave(),
-      reload: () => void this.handleReload(),
+      reload: () => void this.reloadDocument(),
       takeTypedText: (then) => this._takeTypedTextThen(then),
       writeClipboardNow: (text) => this.blockClipboard.writeNow(text),
-      writeClipboardLater: (text) => this.blockClipboard.writeLater(text),
+      writeClipboardAsync: (text) => this.blockClipboard.writeAsync(text),
       refreshDirtyMark: () => this._refreshDirtyMark(),
       toast: (message) => this._toast(message),
     });
@@ -264,9 +264,9 @@ export default class UIController {
       documentFind: this.documentFind,
       offer: (event, input, press) => this._offer(event, input, press),
       chooseTheme: (theme) => void this._chooseTheme(theme),
-      reload: () => void this.handleReload(),
+      reload: () => void this.reloadDocument(),
       openNewTab: () => this._openNewTab(),
-      clear: () => this.doClear(),
+      clear: () => this.clearDocument(),
       toggleEditPalette: (key) => void this.toggleEditPalette(key),
       requestSave: () => this.requestSave(),
       requestSaveAs: () => this.requestSaveAs(),
@@ -310,7 +310,7 @@ export default class UIController {
    * @purity pure
    */
   /** @purity pure */
-  preprocessInput(rawText: string): string {
+  unwrapMarkdown(rawText: string): string {
     return splitMarkdownWrapper(rawText).body;
   }
 
@@ -362,7 +362,7 @@ export default class UIController {
   setupUtilityButtons() {
     /** @purity non-pure */
     this.elements.reloadBtn.addEventListener("click", this.turn.entry(async () => {
-      await this.handleReload();
+      await this.reloadDocument();
     }));
     /** @purity non-pure */
     this.elements.newTabBtn.addEventListener("click", this.turn.entry(() => {
@@ -370,7 +370,7 @@ export default class UIController {
     }));
     /** @purity non-pure */
     this.elements.clearBtn.addEventListener("click", this.turn.entry(() => {
-      this.doClear();
+      this.clearDocument();
     }));
     /** @purity non-pure */
     this.elements.editBtn.addEventListener("click", this.turn.entry(() => {
@@ -452,7 +452,7 @@ export default class UIController {
    */
   _chooseTheme(theme: 'light' | 'dark'): Promise<void> {
     this._chosenTheme = { theme };
-    return this.handleRender(theme);
+    return this.renderWithTheme(theme);
   }
 
   /**
@@ -460,7 +460,7 @@ export default class UIController {
    * Summary: The method shall toggle the theme only in the code view (CSS only, no DOM rebuild), put the #editor text into the same document in the Markdown view (an open block editor is committed first), and start a new document from the initial state with editor content.
    * @purity non-pure
    */
-  handleRender(theme: 'light' | 'dark'): Promise<void> {
+  renderWithTheme(theme: 'light' | 'dark'): Promise<void> {
     return this._askView("renderRequested", { theme });
   }
 
@@ -469,7 +469,7 @@ export default class UIController {
    * Summary: The method shall reload via sourceFileRenderer in the code view, and in the Markdown view read the file from the save target first, then check saving and unsaved changes, then replace the document synchronously; in the initial state it does nothing.
    * @purity non-pure
    */
-  async handleReload() {
+  async reloadDocument() {
     if (this.orchestrator.isPreRenderState()) return;
     if (this.orchestrator.isCodeViewActive()) {
       await this._reloadCodeView();
@@ -512,11 +512,11 @@ export default class UIController {
 
   /**
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
-   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.reloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
+   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * @purity non-pure
    */
   async _reloadCodeView() {
-    const reader = this.codeEdit?.reloadReader() ?? null;
+    const reader = this.codeEdit?.createReloadReader() ?? null;
     const decode: (file: File) => Promise<string> = reader ? reader.readText : (file) => file.text();
     let text = null as string | null;
     let wasEditing = false;
@@ -572,15 +572,15 @@ export default class UIController {
    * Spec: INV-21.
    * @purity non-pure
    */
-  doClear() {
+  clearDocument() {
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this._resetToInitial();
+    this._resetToUnrendered();
   }
 
   /**
    * @purity non-pure
    */
-  _resetToInitial() {
+  _resetToUnrendered() {
     this._chosenTheme = null;
     /** @purity non-pure */
     const clearView = () => {
@@ -619,7 +619,7 @@ export default class UIController {
 
       // Spec: CON-01.
       // Why: It is called synchronously before any await, the same rule as before the core ran (earlyInput.ts).
-      const handlePromise = dropHandlePromise((e.dataTransfer as DataTransfer).items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
+      const handlePromise = requestDroppedHandle((e.dataTransfer as DataTransfer).items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
 
       const file = (e.dataTransfer as DataTransfer).files[0];
       if (!file) return;
@@ -714,7 +714,7 @@ export default class UIController {
     } catch {
       // Why: The file could not be read after all (release test N4), so nothing is shown.
       alert(CONFIG.fileDrop.messages.readError);
-      this.turn.run(() => this._resetToInitial());
+      this.turn.run(() => this._resetToUnrendered());
       return;
     }
     // Spec: INV-81 (3).
@@ -849,7 +849,7 @@ export default class UIController {
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {
         const pasted = text ?? ((event as ClipboardEvent).clipboardData as DataTransfer).getData("text/plain");
-        if (!pasteStartsDocument(this.elements.editor.value, pasted)) return;
+        if (!canPasteStartDocument(this.elements.editor.value, pasted)) return;
         event?.preventDefault();
         return this._startPastedDocument(pasted, systemTheme(), true);
       },
@@ -871,7 +871,7 @@ export default class UIController {
    * @purity non-pure
    */
   async _renderThenEdit(): Promise<void> {
-    await this.handleRender(systemTheme());
+    await this.renderWithTheme(systemTheme());
     this.turn.run(() => this.blockEdit.dispatch("editModeRequested"));
   }
 
@@ -1033,7 +1033,7 @@ export default class UIController {
    * @purity non-pure
    */
   async _startPastedDocument(rawText: string, theme: 'light' | 'dark', opened = false) {
-    const body = this.preprocessInput(normalizeLineEndings(rawText));
+    const body = this.unwrapMarkdown(normalizeLineEndings(rawText));
     if (!body.trim() || this._rejectWhileSaving()) return;
     this.documents.startPasted(body);
     if (opened) await this._showOpenedSessionBody(theme);
@@ -1049,7 +1049,7 @@ export default class UIController {
   async _showOpenedSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
     const session = this.documents.session;
     await this._showSessionBody(theme, { isReload });
-    if (this.documents.session === session) this._announceHiddenChars((session as NonNullable<typeof session>).getBodyText());
+    if (this.documents.session === session) this._announceHiddenChars((session as NonNullable<typeof session>).getBaselineBodyText());
   }
 
   /**
@@ -1069,7 +1069,7 @@ export default class UIController {
    * @purity non-pure
    */
   async _showSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
-    const body = (this.documents.session as NonNullable<DocumentLifecycle["session"]>).getBodyText();
+    const body = (this.documents.session as NonNullable<DocumentLifecycle["session"]>).getBaselineBodyText();
     this.topEditor.setText(body);
     const rendering = this.orchestrator.loadMarkdown(body, theme, { isReload });
     this._refreshDirtyMark();
@@ -1216,7 +1216,7 @@ export default class UIController {
       },
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
-      isPaletteNode: (node: EventTarget | null) => this.palette.contains(node as Node | null) || isInActionToast(node as Node | null),
+      isPaletteNode: (node: EventTarget | null) => this.palette.isPaletteNode(node as Node | null) || isInActionToast(node as Node | null),
       spelling: this._spelling, // Spec: INV-114.
       renderFromEditor: () => this.topEditor.renderFirst(),
       // Spec: INV-51.
@@ -1231,7 +1231,7 @@ export default class UIController {
       },
       isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
       writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this.blockClipboard.writeNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
-      writeClipboardLater: (text: string) => this.blockClipboard.writeLater(text),
+      writeClipboardAsync: (text: string) => this.blockClipboard.writeAsync(text),
     };
   }
 

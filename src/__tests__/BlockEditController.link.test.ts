@@ -90,27 +90,27 @@ describe("AT-BEC-33 the block editor's Ctrl+V link (INV-69 (i)-(iv))", () => {
   });
 });
 
-describe("AT-BEC-34 editGeneration and linkTarget (INV-69, the button's wait)", () => {
+describe("AT-BEC-34 editGeneration and linkPasteTarget (INV-69, the button's wait)", () => {
   it("should move the generation when the editor opens, its text changes and it closes, and hold the block, selection and generation in the target", async () => {
     s = await setupEdit("One two.\n\nThree.\n");
-    expect(s.bec.linkTarget()).toBeNull();
+    expect(s.bec.linkPasteTarget()).toBeNull();
     const g0 = s.bec.editGeneration;
     const ta = openAndSelect("One", "two");
     expect(s.bec.editGeneration).toBeGreaterThan(g0);
-    const target = s.bec.linkTarget();
+    const target = s.bec.linkPasteTarget();
     expect(target).toMatchObject({ kind: "block", start: 4, end: 7 });
-    expect(s.bec.linkTarget()).toEqual(target);
+    expect(s.bec.linkPasteTarget()).toEqual(target);
     ta.setSelectionRange(0, 3);
-    expect(s.bec.linkTarget()).not.toEqual(target);
+    expect(s.bec.linkPasteTarget()).not.toEqual(target);
     ta.setSelectionRange(4, 7);
-    expect(s.bec.linkTarget()).toEqual(target);
+    expect(s.bec.linkPasteTarget()).toEqual(target);
     ta.value = "One two!";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(s.bec.linkTarget()).not.toEqual(target);
+    expect(s.bec.linkPasteTarget()).not.toEqual(target);
     const g1 = s.bec.editGeneration;
     pointer(document.body, "pointerdown");
     expect(s.bec.editGeneration).toBeGreaterThan(g1);
-    expect(s.bec.linkTarget()).toBeNull();
+    expect(s.bec.linkPasteTarget()).toBeNull();
   });
 });
 
@@ -394,14 +394,14 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     s = await setupEdit("| A | B |\n| --- | --- |\n| one | two |\n");
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 0, 3);
-    const target = s.bec.linkTarget();
+    const target = s.bec.linkPasteTarget();
     expect(target).toMatchObject({ kind: "cell", row: 1, col: 0, start: 0, end: 3 });
-    expect(s.bec.linkTarget()).toEqual(target);
+    expect(s.bec.linkPasteTarget()).toEqual(target);
     (td.firstChild as Text).data = "one!";
     td.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(s.bec.linkTarget()).not.toEqual(target);
+    expect(s.bec.linkPasteTarget()).not.toEqual(target);
     keydown(td, "Tab");
-    expect(s.bec.linkTarget()).toMatchObject({ kind: "cell", row: 1, col: 1 });
+    expect(s.bec.linkPasteTarget()).toMatchObject({ kind: "cell", row: 1, col: 1 });
   });
 });
 

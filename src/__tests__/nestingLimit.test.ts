@@ -19,7 +19,7 @@ import { Marked, Tokenizer } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import { CONFIG } from "../js/config.ts";
-import { nestingLimit } from "../js/nestingLimit.ts";
+import { createNestingLimiter } from "../js/nestingLimit.ts";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
@@ -44,7 +44,7 @@ const ROOT = resolve(import.meta.dirname, "../..");
 function makeMarked(limits: typeof CONFIG.nesting | null = CONFIG.nesting) {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  if (limits) marked.use(nestingLimit(limits));
+  if (limits) marked.use(createNestingLimiter(limits));
   return marked;
 }
 
@@ -192,7 +192,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
 
   it("AT-NST-08 should give in main.ts the limit to the marked that every path uses", () => {
     const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
-    expect(main).toContain("marked.use(nestingLimit(CONFIG.nesting));");
+    expect(main).toContain("marked.use(createNestingLimiter(CONFIG.nesting));");
     expect(main.match(/new MarkdownRenderer\(\s*elements\.preview,\s*marked,/)).not.toBeNull();
     expect(CONFIG.nesting).toEqual({ maxLevels: 200, maxRereadChars: 10_000_000, maxRereadTimes: 16, maxShortRereadTimes: 500 });
   });
@@ -263,7 +263,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     const marked = new Marked();
     const math = lazyMath(markedKatex, KATEX_OPTIONS, katex);
     marked.use(math.extension);
-    marked.use(nestingLimit(CONFIG.nesting));
+    marked.use(createNestingLimiter(CONFIG.nesting));
     const preview = document.createElement("div");
     const renderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
     const body = `${raw}\n\nafter *it* $y$\n`;

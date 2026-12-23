@@ -1,19 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, isImeKey, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
+import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
-describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
+describe("AT-PAN-04 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
   it("should be past only beyond activationThresholdPx (Euclidean), and not at exactly the threshold", () => {
     expect(CONFIG.pan.activationThresholdPx).toBe(5);
     const from = { x: 10, y: 20 };
-    expect(isPastActivation(from, { x: 10, y: 20 })).toBe(false);
-    expect(isPastActivation(from, { x: 15, y: 20 })).toBe(false); // Why: The distance is exactly 5 px.
-    expect(isPastActivation(from, { x: 13, y: 24 })).toBe(false); // Why: The 3-4-5 triangle makes exactly 5 px on a slant.
-    expect(isPastActivation(from, { x: 7, y: 16 })).toBe(false);
-    expect(isPastActivation(from, { x: 15.01, y: 20 })).toBe(true);
-    expect(isPastActivation(from, { x: 13, y: 25 })).toBe(true);
-    expect(isPastActivation(from, { x: 10, y: 14 })).toBe(true);
+    expect(isBeyondDragThreshold(from, { x: 10, y: 20 })).toBe(false);
+    expect(isBeyondDragThreshold(from, { x: 15, y: 20 })).toBe(false); // Why: The distance is exactly 5 px.
+    expect(isBeyondDragThreshold(from, { x: 13, y: 24 })).toBe(false); // Why: The 3-4-5 triangle makes exactly 5 px on a slant.
+    expect(isBeyondDragThreshold(from, { x: 7, y: 16 })).toBe(false);
+    expect(isBeyondDragThreshold(from, { x: 15.01, y: 20 })).toBe(true);
+    expect(isBeyondDragThreshold(from, { x: 13, y: 25 })).toBe(true);
+    expect(isBeyondDragThreshold(from, { x: 10, y: 14 })).toBe(true);
   });
 });
 
@@ -37,7 +37,7 @@ describe("AT-PAN-05 INV-16, INV-16b: which diagram controllers main.ts makes for
     [{ fine: false, anyCoarse: true }, { zoomAndCopy: false, pan: false }], // Why: A phone or a tablet.
     [{ fine: false, anyCoarse: false }, { zoomAndCopy: false, pan: false }], // Why: A device with no pointer.
   ])("should make for the pointers %j the controllers %j", (pointers, expected) => {
-    expect(diagramControllersFor(pointers)).toEqual(expected);
+    expect(enabledDiagramControls(pointers)).toEqual(expected);
   });
 });
 

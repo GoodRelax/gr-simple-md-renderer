@@ -136,7 +136,7 @@ const TARGETS: Record<string, () => BlockEditTarget> = {
   tableOperationRequested: () => ({ op: { kind: "insertRow" } }),
   formatKeyPressed: () => ({ kind: "format", command: "bold" }),
   blockInsertRequested: () => ({ kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" }),
-  insertedBlockRendered: () => ({ ...cellTarget(0, 0), selectAll: true }),
+  insertedBlockRendered: () => ({ ...cellTarget(0, 0), selectsAll: true }),
   // Why: DOC has no empty block, so another element stands for it
   emptyBlockRendered: () => {
     vi.spyOn(s.markdownRenderer, "getEmptyBlockElement").mockReturnValue(helloEl());
@@ -400,7 +400,7 @@ describe("AT-BSM-15 the guards of one pair do not overlap", () => {
     s = await setupEdit(DOC, { editMode: true });
     tap(cellEl(0, 0));
     expect(s.bec.cellState() !== null).toBe(true);
-    const plan = vi.spyOn(s.bec._cells, "planFor").mockReturnValue(false);
+    const plan = vi.spyOn(s.bec._cells, "canKeepTableId").mockReturnValue(false);
     s.bec.dispatch(event, target);
     expect(plan).toHaveBeenCalledTimes(1);
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableEditEnded);

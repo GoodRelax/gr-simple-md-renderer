@@ -98,7 +98,7 @@ describe("AT-CL-03 toDestination: the user's string as a link destination (pure)
 
   it("should make with linkOp an inline link to the destination, with the URL (trimmed) as the new text of a bare URL", () => {
     const op = ClipboardLink.linkOp("  https://example.com/a(b  ", true);
-    expect(op).toMatchObject({ kind: "link", url: "https://example.com/a(b", strictEnds: true });
+    expect(op).toMatchObject({ kind: "link", url: "https://example.com/a(b", hasStrictEnds: true });
     expect(op.link).toMatchObject({ kind: "inline", href: "https://example.com/a(b", dest: "(<https://example.com/a(b>)" });
   });
 

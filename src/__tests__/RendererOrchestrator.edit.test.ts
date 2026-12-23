@@ -74,12 +74,12 @@ function setup() {
   };
   let anchorSeq = 0;
   const scrollManager: Record<string, Mock> = {
-    save: vi.fn().mockReturnValue(0),
+    readScrollTop: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
     captureBlockPlace: vi.fn().mockReturnValue(null),
     captureShownBlocks: vi.fn(() => []),
-    shownTop: vi.fn(() => 0),
+    shownTopEdge: vi.fn(() => 0),
     isPulledBackFrom: vi.fn(() => false),
     letGoOfPlace: vi.fn(),
     holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
@@ -488,7 +488,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");
     expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", undefined, [], expect.any(Function));
     expect(t.plantumlRenderer.render).toHaveBeenCalledWith("dark", undefined, "consent", null); // Why: With no loader the page counts as settled (11-g).
-    expect(t.scrollManager.save).toHaveBeenCalled();
+    expect(t.scrollManager.readScrollTop).toHaveBeenCalled();
     expect(t.scrollManager.restore).toHaveBeenCalled();
     expect(t.orchestrator.canUndo()).toBe(false);
   });
@@ -540,8 +540,8 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
     const t = await loaded(TBL);
     const id = tableId(t);
     const before = t.orchestrator.getModel();
-    const plan = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 1x | 2 |") as BlockChange & { keptId: boolean } & { base: MarkdownBlockModel };
-    expect(plan.keptId).toBe(true);
+    const plan = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 1x | 2 |") as BlockChange & { isIdKept: boolean } & { base: MarkdownBlockModel };
+    expect(plan.isIdKept).toBe(true);
     expect(t.orchestrator.getModel()).toBe(before);
     t.orchestrator.replaceTableBlock(id, plan);
     expect(t.orchestrator.getModel()).toBe(plan.model);
@@ -566,7 +566,7 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
   it("AT-ORC-T3 should plan a table operation on the model of the cell commit before it (two units)", async () => {
     const t = await loaded(TBL);
     const id = tableId(t);
-    const commit = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |") as BlockChange & { keptId: boolean } & { base: MarkdownBlockModel };
+    const commit = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |") as BlockChange & { isIdKept: boolean } & { base: MarkdownBlockModel };
     const op = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |\n|   |   |", commit.model);
     t.orchestrator.replaceTableBlock(id, commit);
     t.orchestrator.replaceTableBlock(id, op);
@@ -707,8 +707,8 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
   it("AT-ORC-R6 should keep a commit's caret line (INV-84) when leaving edit mode moves its anchor", async () => {
     const t = await loaded();
     withReading(t);
-    const placeOfLine = vi.spyOn(BlockCaretMap, "placeOfLine").mockReturnValue({ count: 1, afterSpace: false });
-    const lineOffsetOf = vi.spyOn(BlockCaretMap, "lineOffsetOf").mockReturnValue(7);
+    const placeOfLine = vi.spyOn(BlockCaretMap, "placeOfLine").mockReturnValue({ count: 1, isAfterSpace: false });
+    const lineTopOfPlace = vi.spyOn(BlockCaretMap, "lineTopOfPlace").mockReturnValue(7);
     try {
       t.orchestrator.commitBlock(t.idOf("B"), "B2", { offsetTop: 100, line: { offset: 30, sourceOffset: 1 } });
       keepReadingPosition(t, () => {});
@@ -718,7 +718,7 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
       expect(placeOfLine).toHaveBeenCalledTimes(1);
     } finally {
       placeOfLine.mockRestore();
-      lineOffsetOf.mockRestore();
+      lineTopOfPlace.mockRestore();
     }
   });
 });

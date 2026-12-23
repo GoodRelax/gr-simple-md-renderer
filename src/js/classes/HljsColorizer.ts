@@ -23,9 +23,9 @@ export default class HljsColorizer implements CodeColorizerPort {
    * Why: highlight.js catches the engine's error (Firefox ends a slow expression with one) and returns the text without colors, as if all were well.
    * @purity semi-pure-mutable
    */
-  color(text: string, language: string): { html: string; hasFailed: boolean } {
+  color(text: string, language: string): { html: string; isFailed: boolean } {
     const { value, errorRaised } = hljs.highlight(text, { language });
-    return { html: value, hasFailed: Boolean(errorRaised) };
+    return { html: value, isFailed: Boolean(errorRaised) };
   }
 
   /** @purity semi-pure-mutable */

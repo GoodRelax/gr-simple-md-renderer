@@ -45,8 +45,8 @@ export default class DevelopStrip {
       if (PARAGRAPH_LEAVES.has(at?.leaf?.type as string) && (at?.index as number) < (at?.count as number) - 1) breaking.push(n);
       else others.push(n);
     }
-    DevelopStrip._stripGroup(state, others, lexFull, walkTokens);
-    if (state.shape.spaceBreaks !== breaking.length) DevelopStrip._stripGroup(state, breaking, lexFull, walkTokens);
+    DevelopStrip._stripBreaksOfGroup(state, others, lexFull, walkTokens);
+    if (state.shape.spaceBreaks !== breaking.length) DevelopStrip._stripBreaksOfGroup(state, breaking, lexFull, walkTokens);
     return state.text;
   }
 
@@ -67,23 +67,23 @@ export default class DevelopStrip {
       const starts = [0];
       for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
       const info = new Array(lines.length).fill(null);
-      DevelopStrip._mapLeaves(tokens, 0, lines, info, { quote: false, list: false });
+      DevelopStrip._fillLeafLines(tokens, 0, lines, info, { quote: false, list: false });
       table = { info, lines, starts };
     }
     return table;
   }
 
-  static _mapLeaves(tokens: Token[], firstLine: number, lines: string[], info: (LeafLine | null)[], where: Where) {
+  static _fillLeafLines(tokens: Token[], firstLine: number, lines: string[], info: (LeafLine | null)[], where: Where) {
     let line = firstLine;
     for (const token of tokens) {
       if (token.type === "list") {
         let at = line;
         for (const item of token.items ?? []) {
-          DevelopStrip._mapLeaves(item.tokens ?? [], at, lines, info, { ...where, list: true });
+          DevelopStrip._fillLeafLines(item.tokens ?? [], at, lines, info, { ...where, list: true });
           at += countNewlines(item.raw);
         }
       } else if (token.type === "blockquote") {
-        DevelopStrip._mapLeaves(token.tokens ?? [], line, lines, info, { ...where, quote: true });
+        DevelopStrip._fillLeafLines(token.tokens ?? [], line, lines, info, { ...where, quote: true });
       } else if (token.type !== "space") {
         const own = trimTrailingRun(token.raw, "\n").split("\n");
         for (let k = 0; k < own.length && line + k < lines.length; k++) {
@@ -100,7 +100,7 @@ export default class DevelopStrip {
     }
   }
 
-  static _stripGroup(state: StripState, group: number[], lexFull: Lex, walkTokens: WalkTokens) {
+  static _stripBreaksOfGroup(state: StripState, group: number[], lexFull: Lex, walkTokens: WalkTokens) {
     if (group.length === 0 || state.lexes >= STRIP_MAX_LEXES) return;
     state.lexes++;
     const lines = state.text.split("\n");
@@ -116,8 +116,8 @@ export default class DevelopStrip {
     }
     if (group.length === 1) return;
     const half = Math.ceil(group.length / 2);
-    DevelopStrip._stripGroup(state, group.slice(0, half), lexFull, walkTokens);
-    DevelopStrip._stripGroup(state, group.slice(half), lexFull, walkTokens);
+    DevelopStrip._stripBreaksOfGroup(state, group.slice(0, half), lexFull, walkTokens);
+    DevelopStrip._stripBreaksOfGroup(state, group.slice(half), lexFull, walkTokens);
   }
 
   static _tokenShape(tokens: Token[] | TokensList, walkTokens: WalkTokens): Shape {

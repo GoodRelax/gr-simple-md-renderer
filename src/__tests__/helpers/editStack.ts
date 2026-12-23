@@ -16,7 +16,7 @@ import BlockEditController from "../../js/classes/BlockEditController.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
 import BlockRangeSelection from "../../js/classes/BlockRangeSelection.ts";
 import { CONFIG } from "../../js/config.ts";
-import { nestingLimit } from "../../js/nestingLimit.ts";
+import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { viewPortOf } from "./viewPort.ts";
 import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
@@ -79,7 +79,7 @@ export function fakeHost() {
     openFind: vi.fn(),
     runFormat: vi.fn((_command: string) => {}),
     writeClipboardNow: vi.fn((_text: string) => true), // Spec: INV-74.
-    writeClipboardLater: vi.fn((_text: string) => Promise.resolve(true)),
+    writeClipboardAsync: vi.fn((_text: string) => Promise.resolve(true)),
   };
   return host;
 }
@@ -107,7 +107,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   useLongTextRules();
-  marked.use(nestingLimit(CONFIG.nesting));
+  marked.use(createNestingLimiter(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);

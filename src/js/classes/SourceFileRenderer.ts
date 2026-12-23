@@ -116,13 +116,13 @@ type ColoringJob = { text: string; language: string; isForEditor: boolean };
  */
 export default class SourceFileRenderer implements CodeDrawingPort {
   declare _cfg: typeof CONFIG;
-  declare _fileHandleSupported: boolean;
+  declare _isFileHandleSupported: boolean;
   declare _previewEl: HTMLElement;
   declare _tellUser: (message: string, durationMs: number) => void;
   declare _colorizer: CodeColorizerPort | null;
   declare _loadColorizer: (() => Promise<CodeColorizerPort | null>) | null;
   declare _shown: { text: string; file: File } | null;
-  declare _missing: boolean;
+  declare _isLibraryMissing: boolean;
   declare _hljsWaits: number;
   declare _fileHandle: FileSystemFileHandle | null;
   declare _fileName: string;
@@ -158,13 +158,13 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     background: BackgroundTask | null = null,
   ) {
     this._cfg = config;
-    this._fileHandleSupported = fileHandleSupported;
+    this._isFileHandleSupported = fileHandleSupported;
     this._previewEl = previewEl;
     this._tellUser = tellUser;
     this._colorizer = colorizer;
     this._loadColorizer = loadColorizer;
     this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js or the colors of a long text are awaited.
-    this._missing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
+    this._isLibraryMissing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
     this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
     this._fileHandle = null;
     this._fileName = "";
@@ -210,7 +210,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   ): Promise<CodeViewMeta | null> {
     const shownText = text ?? (await file.text());
     const waitStartedAt = performance.now();
-    await this._hljsReady();
+    await this._waitForHljs();
     if (!isCurrent()) return null;
     this._fileHandle = fileHandle;
     this._fileName = file.name;
@@ -271,7 +271,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (!this._fileHandle) {
       const codeView = this._cfg.codeView;
       this._tellUser(
-        this._fileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
+        this._isFileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
         codeView.toastDurationMs,
       );
       return null;
@@ -281,7 +281,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (text === null) return null;
     this._lastScrollTop = window.scrollY; // Why: Code edit mode may have ended during readText, so the scroll position is read after it.
     const waitStartedAt = performance.now();
-    await this._hljsReady();
+    await this._waitForHljs();
     // Why: Who started to edit during a wait would lose what was typed, so this reload stops.
     if (!isCurrent() || this._isEditorShown()) return null;
     this._forgetColoring();
@@ -306,7 +306,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (!this._shown || !this._colorizer || !this._previewEl.querySelector("#codeViewBody")) return null;
     const { text, file } = this._shown;
     const language = this._backgroundLanguage(text, file.name);
-    if (language !== null && this._backgroundColors(text, language) === null) {
+    if (language !== null && this._storedColorHtml(text, language) === null) {
       this._startColoring(text, language);
       return null;
     }
@@ -321,8 +321,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   takeMissingLibraries(): string[] {
-    const names = this._missing ? ["hljs"] : [];
-    this._missing = false;
+    const names = this._isLibraryMissing ? ["hljs"] : [];
+    this._isLibraryMissing = false;
     return names;
   }
 
@@ -337,14 +337,14 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (!language || !this._colorizer?.knows(language)) return null;
     if (!this._isForBackground(text, language)) return this._highlightNow(text, language);
     if (this.isColoringOff(text, language)) return null;
-    const ready = this._backgroundColors(text, language);
+    const ready = this._storedColorHtml(text, language);
     if (ready !== null) return ready;
     if (this._isKnownFast(text, language)) {
       const startedAt = performance.now();
       const html = this._highlightNow(text, language);
       this._measured = { text, language, ms: performance.now() - startedAt };
       if (html !== null) this._colored = { text, language, html };
-      if (this._isSlowToEdit(language)) this._tellEditingOff();
+      if (this._isSlowToEdit(language)) this._tellColorsOffInEditor();
       return html;
     }
     this._startColoring(text, language, true);
@@ -378,7 +378,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   editingStarted() {
     if (this._job && !this._job.isForEditor) this.stopColoring();
-    if (this._file && this._isSlowToEdit(languageOfFileName(this._fileName))) this._tellEditingOff();
+    if (this._file && this._isSlowToEdit(languageOfFileName(this._fileName))) this._tellColorsOffInEditor();
   }
 
   /**
@@ -431,8 +431,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       this._previewEl.innerHTML = html;
       this._markHiddenChars(text);
       const plain = !this._colorizer && this._loadColorizer !== null;
-      this._shown = plain || this._awaitColors(text, file.name) ? { text, file } : null;
-      if (plain) this._missing = true;
+      this._shown = plain || this._startMissingColors(text, file.name) ? { text, file } : null;
+      if (plain) this._isLibraryMissing = true;
     }
     this._meta = {
       fileName: file.name,
@@ -463,7 +463,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * Summary: Past config.codeView.highlightWaitMs (or when highlight.js cannot load), the view shall show the code plain and color it when highlight.js comes (recolor).
    * @purity non-pure
    */
-  async _hljsReady() {
+  async _waitForHljs() {
     if (this._colorizer || !this._loadColorizer) return;
     let timer = 0;
     /** @purity non-pure */
@@ -487,7 +487,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     // Why: Unknown extensions and languages missing from the bundle are shown as
     // plaintext, because highlightAuto is slow on large files and guesses unreliably.
     let lang = mapped && this._colorizer?.knows(mapped) ? mapped : null;
-    const highlighted = lang && (this._isForBackground(text, lang) ? this._backgroundColors(text, lang) : this._highlightNow(text, lang));
+    const highlighted = lang && (this._isForBackground(text, lang) ? this._storedColorHtml(text, lang) : this._highlightNow(text, lang));
     if (highlighted === null) lang = null;
 
     const lines = this._splitHighlightedLines(highlighted ?? escapeHtml(text));
@@ -537,7 +537,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /** @purity semi-pure-mutable */
-  _backgroundColors(text: string, language: string): string | null {
+  _storedColorHtml(text: string, language: string): string | null {
     return this._colored?.language === language && this._colored.text === text ? this._colored.html : null;
   }
 
@@ -593,10 +593,10 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * Summary: The method shall return whether the text just shown still gets its colors, and color it in the background when no one does yet.
    * @purity non-pure
    */
-  _awaitColors(text: string, fileName: string): boolean {
+  _startMissingColors(text: string, fileName: string): boolean {
     if (this._background === null) return false;
     const language = this._backgroundLanguage(text, fileName);
-    if (language === null || this._backgroundColors(text, language) !== null || this._offLanguage === language) {
+    if (language === null || this._storedColorHtml(text, language) !== null || this._offLanguage === language) {
       this.stopColoring();
       if (text.length > this._cfg.codeEdit.highlightMaxChars) this._colored = null; // Why: Only a text short enough to edit in color is asked for again; the colors of a long one take many times its size.
       return false;
@@ -638,7 +638,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       else this._toast(message);
     }
     if (isForEditor) {
-      if (this._isSlowToEdit(language)) this._tellEditingOff();
+      if (this._isSlowToEdit(language)) this._tellColorsOffInEditor();
       this._listener?.editorColorsChanged(text);
     } else if (this._shown?.text === text) {
       const metadata = outcome.kind === "done" ? this.recolor() : null;
@@ -648,7 +648,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /** @purity non-pure */
-  _tellEditingOff() {
+  _tellColorsOffInEditor() {
     if (this._offLanguage === null) this._tellEditorColorsOff?.(this._cfg.codeView.editingColorsOffMsg);
   }
 

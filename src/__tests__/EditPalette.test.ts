@@ -976,17 +976,17 @@ describe("AT-PAL states, status, life cycle, security", () => {
 
   it("should recognize in contains(node) the palette and the popovers by reference only", () => {
     palette.show();
-    expect(palette.contains(btn("paletteBold"))).toBe(true);
-    expect(palette.contains(popBtn("Flowchart"))).toBe(true);
-    expect(palette.contains(formatMenu.querySelector("#paletteLinkPaste"))).toBe(true);
-    expect(palette.contains(tableMenu)).toBe(true);
+    expect(palette.isPaletteNode(btn("paletteBold"))).toBe(true);
+    expect(palette.isPaletteNode(popBtn("Flowchart"))).toBe(true);
+    expect(palette.isPaletteNode(formatMenu.querySelector("#paletteLinkPaste"))).toBe(true);
+    expect(palette.isPaletteNode(tableMenu)).toBe(true);
     const fake = document.createElement("div");
     fake.id = "editPalette";
     fake.setAttribute("role", "toolbar");
     document.body.appendChild(fake);
-    expect(palette.contains(fake)).toBe(false);
-    expect(palette.contains(document.body)).toBe(false);
-    expect(palette.contains(null)).toBe(false);
+    expect(palette.isPaletteNode(fake)).toBe(false);
+    expect(palette.isPaletteNode(document.body)).toBe(false);
+    expect(palette.isPaletteNode(null)).toBe(false);
     fake.remove();
   });
 

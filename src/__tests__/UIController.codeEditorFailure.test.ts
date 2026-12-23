@@ -114,7 +114,7 @@ function breakMethods(owner: { prototype: object }, ...names: string[]) {
 }
 
 const BREAKS: Record<string, () => void> = {
-  "the history": () => breakMethods(CodeEditHistory, "recordTyping", "recordOperation", "_edit"),
+  "the history": () => breakMethods(CodeEditHistory, "recordTyping", "recordOperation", "_replaceTextPart"),
   "the selection": () => breakMethods(CodeEditor, "_putSelection"),
   "the colored layer": () => breakMethods(CodeEditor, "_followEdit", "_leaveLayer"),
   "the pause's timer": () => breakMethods(CodeEditor, "_scheduleSettle"),
@@ -237,7 +237,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     BREAKS["the text of the document"]();
     typeIn(EDITED);
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(toasts()).toContain(M.reloadFailed);
     expect([textarea()?.value, app.codeEdit.isEditing(), app.ui.palette.isShown(), document.title]).toEqual([EDITED, true, true, DIRTY_TITLE]);
     vi.restoreAllMocks();
@@ -276,7 +276,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
   it("AT-UI-127 (INV-137 (5)) should leave edit mode with the text when the history cannot close its step", async () => {
     await openForEditing();
     typeIn(EDITED);
-    breakMethods(CodeEditHistory, "settle");
+    breakMethods(CodeEditHistory, "shrinkClosedSteps");
     app.elements.editBtn.click();
     await settle();
     expect(uncaught).toEqual([]);

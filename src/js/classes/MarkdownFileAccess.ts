@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import SaveTrace, { typeOf } from "./SaveTrace.ts";
+import SaveTrace, { fileTypeOf } from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv, SaveTraceLike } from "./SaveTrace.ts";
 import type { FileAccessPort } from "./SaveDocumentAs.ts";
 
@@ -61,7 +61,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
   startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string> {
     let trace: SaveTraceLike | null = null;
     try {
-      trace = this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
+      trace = this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
       this._traces.set(fileHandle, trace);
       if (typeof fileHandle.requestPermission !== "function") return Promise.resolve("granted");
       return Promise.resolve(fileHandle.requestPermission({ mode: "readwrite" })).then(
@@ -101,7 +101,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
       const options: { id: string; suggestedName: string; types?: SavePickerType[]; startIn?: FileSystemFileHandle } = { id: CONFIG.edit.savePickerId, suggestedName };
       if (types.length > 0) options.types = types;
       if (this._lastFile) options.startIn = this._lastFile;
-      trace = this._startTrace({ id: Boolean(options.id), startIn: Boolean(options.startIn), type: typeOf(types), names: [suggestedName, ...otherNames] });
+      trace = this._startTrace({ hasPickerId: Boolean(options.id), hasStartIn: Boolean(options.startIn), type: fileTypeOf(types), names: [suggestedName, ...otherNames] });
       return Promise.resolve((this._win.showSaveFilePicker as (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>)(options)).then(
         /** @purity non-pure */
         (handle) => {
@@ -172,7 +172,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
   async writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<number | null> {
     const trace =
       this._traces.get(fileHandle) ??
-      this._startTrace({ id: null, startIn: null, type: typeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
+      this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
     this._traces.delete(fileHandle);
     let writable: FileSystemWritableFileStream;
     try {

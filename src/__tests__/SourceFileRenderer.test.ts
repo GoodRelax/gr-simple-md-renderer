@@ -19,7 +19,7 @@ describe("SourceFileRenderer", () => {
     // Why: The stub bundles only "python", so every other language takes the way of a missing one.
     colorizerMock = {
       knows: vi.fn((language) => language === "python"),
-      color: vi.fn((text) => ({ html: `<span class="hljs-keyword">${text}</span>`, hasFailed: false })),
+      color: vi.fn((text) => ({ html: `<span class="hljs-keyword">${text}</span>`, isFailed: false })),
       detect: vi.fn(() => "python"),
     };
 

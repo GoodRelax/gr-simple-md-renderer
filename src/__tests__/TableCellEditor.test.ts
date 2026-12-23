@@ -236,7 +236,7 @@ describe("AT-TCE-05 canKeepTableId (11-c): when the table cannot keep its id the
     const original = MarkdownBlockModel.prototype.planTableReplace;
     vi.spyOn(MarkdownBlockModel.prototype, "planTableReplace").mockImplementation(function (this: MarkdownBlockModel, id, raw, lexer, max) {
       const plan = original.call(this, id, raw, lexer, max);
-      return { ...plan, keptId: false };
+      return { ...plan, isIdKept: false };
     });
     const write = vi.spyOn(s.orchestrator, "writeHeldInterior");
     const td = openCell(1, 0);
@@ -642,12 +642,12 @@ describe("AT-TCE-13 the table tab and the margin (INV-29 (b) (c), W6 / M1)", () 
     expect(s.editor().value).toContain('<span class="grsmd-table-tab">'); // Why: The span's own paragraph opens, not a table.
   });
 
-  it("should find with cellAt a cell by reference, not a cell of a table nested in it", () => {
+  it("should find with cellPositionOf a cell by reference, not a cell of a table nested in it", () => {
     const outer = document.createElement("table");
     outer.innerHTML = "<tbody><tr><td>a</td><td><table><tbody><tr><td>in</td></tr></tbody></table></td></tr></tbody>";
     const inner = outer.querySelector("td table td");
-    expect(TableCellEditor.cellAt(outer, inner)).toEqual({ row: 0, col: 1 });
-    expect(TableCellEditor.cellAt(outer, outer.rows[0].cells[0].firstChild)).toEqual({ row: 0, col: 0 });
+    expect(TableCellEditor.cellPositionOf(outer, inner)).toEqual({ row: 0, col: 1 });
+    expect(TableCellEditor.cellPositionOf(outer, outer.rows[0].cells[0].firstChild)).toEqual({ row: 0, col: 0 });
   });
 });
 
@@ -851,7 +851,7 @@ describe("AT-TCE-15 pipes of a link in a cell are written escaped (INV-69, INV-7
   });
 
   it("should escape with InlineRuns.escapeCellPipes only unescaped pipes, and only in a cell", () => {
-    expect(InlineRuns.escapeCellPipes("a|b\\|c\\\\|d", { inTableCell: true })).toBe("a\\|b\\|c\\\\\\|d");
+    expect(InlineRuns.escapeCellPipes("a|b\\|c\\\\|d", { isInTableCell: true })).toBe("a\\|b\\|c\\\\\\|d");
     expect(InlineRuns.escapeCellPipes("a|b", {})).toBe("a|b");
   });
 });

@@ -4,7 +4,7 @@ const BROWSER_TOKENS = ["EdgA", "EdgiOS", "Edg", "OPR", "FxiOS", "Firefox", "Cri
 const MESSAGE_MAX_CHARS = 200;
 const HIDDEN_MESSAGE = "<hidden>"; // Spec: INV-109 (4).
 
-export type SaveTraceContext = { id: boolean | null; startIn: boolean | null; type: string; names?: string[] };
+export type SaveTraceContext = { hasPickerId: boolean | null; hasStartIn: boolean | null; type: string; names?: string[] };
 
 export type SaveTraceLike = {
   addName: (name: string) => void;
@@ -31,7 +31,7 @@ export default class SaveTrace {
 
   /**
    * @purity non-pure
-   * @param context - id: the save dialog got an id (null: no save dialog, Save in place); startIn: the save dialog got a startIn (null: no save dialog); type: the file type's extension (".md"), or "none"; names: file names to keep out of the messages
+   * @param context - hasPickerId: the save dialog got an id (null: no save dialog, Save in place); hasStartIn: the save dialog got a startIn (null: no save dialog); type: the file type's extension (".md"), or "none"; names: file names to keep out of the messages
    * @param env - SaveTrace.environment() (injected for tests)
    */
   constructor(context: SaveTraceContext, env: SaveTraceEnv = SaveTrace.environment()) {
@@ -103,10 +103,10 @@ export default class SaveTrace {
   _write(head: () => string) {
     try {
       const ms = Math.max(0, Math.round(this._env.now() - this._startedAt));
-      const { id, startIn, type } = this._context;
+      const { hasPickerId, hasStartIn, type } = this._context;
       const flag: (value: boolean | null | undefined) => string = (value) => (value === null ? "-" : value ? "yes" : "no");
       const browser = browserOf(this._env.userAgent);
-      this._env.log(`GRSMD save: ${head()} ${ms} ms id=${flag(id)} startIn=${flag(startIn)} type=${type} ${browser} build=${this._env.buildDate}`);
+      this._env.log(`GRSMD save: ${head()} ${ms} ms id=${flag(hasPickerId)} startIn=${flag(hasStartIn)} type=${type} ${browser} build=${this._env.buildDate}`);
     } catch {
       // Why: The log never changes the save.
     }
@@ -141,7 +141,7 @@ export function buildDateOf(doc?: Document): string {
  * Summary: The function shall return the first extension a save dialog's types offer, or that of a file name, and "none" without one.
  * @purity pure
  */
-export function typeOf(typesOrName: { description?: string; accept?: Record<string, string[]> }[] | string): string {
+export function fileTypeOf(typesOrName: { description?: string; accept?: Record<string, string[]> }[] | string): string {
   if (typeof typesOrName === "string") {
     const match = /(\.[A-Za-z0-9+]{1,15})$/.exec(typesOrName);
     return match ? match[1].toLowerCase() : "none";

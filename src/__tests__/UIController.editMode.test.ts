@@ -64,9 +64,9 @@ function openChanged(start = "Hello", text = "Changed A.") {
 
 function spyShortcuts() {
   return {
-    handleRender: vi.spyOn(app.ui, "handleRender"),
-    handleReload: vi.spyOn(app.ui, "handleReload"),
-    doClear: vi.spyOn(app.ui, "doClear"),
+    renderWithTheme: vi.spyOn(app.ui, "renderWithTheme"),
+    reloadDocument: vi.spyOn(app.ui, "reloadDocument"),
+    clearDocument: vi.spyOn(app.ui, "clearDocument"),
     toggleEditPalette: vi.spyOn(app.ui, "toggleEditPalette"),
     open: vi.spyOn(window, "open").mockImplementation(() => null),
     startScroll: app.scrollEngine.startScroll,
@@ -115,7 +115,7 @@ describe("AT-UI-19 key guards (INV-14)", () => {
     await withDocument();
     const spies = spyShortcuts();
     keydown(document.body, "l", { ctrlKey: true });
-    expect(spies.handleRender).not.toHaveBeenCalled();
+    expect(spies.renderWithTheme).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -284,7 +284,7 @@ describe("#editor's own Undo / Redo waits for the user's own input after a syste
   it("should cancel #editor's own Undo after a block commit (onModelChanged writes #editor)", async () => {
     await withDocument();
     userInput("insertText"); // Why: This input lifts the wait that loading left.
-    await app.ui.handleRender("light"); // Why: The render takes #editor in without writing it.
+    await app.ui.renderWithTheme("light"); // Why: The render takes #editor in without writing it.
     await settle();
     expect(ownUndoPrevented()).toBe(false);
     app.elements.editor.blur();
@@ -313,7 +313,7 @@ describe("#editor's own Undo / Redo waits for the user's own input after a syste
     await withDocument();
     userInput("insertText");
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    app.ui.doClear();
+    app.ui.clearDocument();
     await settle();
     expect(app.elements.editor.value).toBe("");
     expect(ownUndoPrevented()).toBe(true);
@@ -417,7 +417,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
   });
 
   it.each([
-    ["r", async () => app.ui.handleReload()],
+    ["r", async () => app.ui.reloadDocument()],
     ["c", async () => keydown(document.body, "c")],
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
   ])("should confirm on %s, keep the editor and its text on Cancel, and discard without commit on OK", async (_name, act) => {
@@ -451,14 +451,14 @@ describe("AT-UI-43 focus moving into #editor commits the open editor", () => {
 
   it("(a) should include XYZ after [Light]", async () => {
     await focusEditorAndType();
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     expect(app.orchestrator.getBody()).toContain("XYZ");
     expect(app.orchestrator.getBody()).toContain("Changed A.");
   });
 
   it.each([
-    ["Reload", async () => app.ui.handleReload()],
-    ["Clear", async () => app.ui.doClear()],
+    ["Reload", async () => app.ui.reloadDocument()],
+    ["Clear", async () => app.ui.clearDocument()],
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
   ])("(c) should ask first on %s, so that XYZ is never lost silently", async (_name, act) => {
     await focusEditorAndType();
@@ -479,7 +479,7 @@ describe("AT-UI-40 the palette stays directly under body", () => {
     app.orchestrator.undoLastCommit();
     await settle();
     expect(app.paletteRoot().parentNode).toBe(document.body);
-    await app.ui.handleRender("dark");
+    await app.ui.renderWithTheme("dark");
     expect(app.paletteRoot().parentNode).toBe(document.body);
     expect(app.preview.contains(app.paletteRoot())).toBe(false);
   });
@@ -525,7 +525,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
   });
 
   it.each([
-    ["AT-BSM-11 Reload", async () => app.ui.handleReload(), "editModeIdle"],
+    ["AT-BSM-11 Reload", async () => app.ui.reloadDocument(), "editModeIdle"],
     ["AT-BSM-11 .md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n\nP.\n"], "n.md"), null)); await settle(); }, "editModeIdle"],
     ["AT-BSM-12 Clear", async () => keydown(document.body, "c"), "browsingPreview"],
     ["AT-BSM-13 a .py drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }, "browsingPreview"],

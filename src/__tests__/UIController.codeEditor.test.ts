@@ -149,7 +149,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await start();
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py", content: ["a\n"] }));
     keydown(document.body, "e");
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), app.sourceFileRenderer.showText.mock.calls.length]).toEqual([false, false, 0]);
     expect(app.sourceFileRenderer.reload).toHaveBeenCalledTimes(1);
     keydown(document.body, "e");
@@ -168,7 +168,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
       await readText(new File(["a\n"], "a.py")); // Why: The file is read, checked and asked about here, so edit mode ends.
       throw new Error("gone");
     });
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(app.codeEdit.isEditing()).toBe(false);
     expect(app.sourceFileRenderer.showText.mock.calls.map((c) => c[0])).toEqual(["typed\n"]);
     expect(toasts()).toContain(CONFIG.messages.edit.reloadFailed);
@@ -207,7 +207,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     dialog.askOpen.mockResolvedValue({ encoding: "utf-16le", lineEndingMode: "\n" }); // Why: A file that is not UTF-8 opens the open dialog (NE-15).
     await drop(le, "x.txt");
     expect(alert).not.toHaveBeenCalled();
-    expect([app.codeEdit.currentText(), (app.codeEdit.fileInfo() as { encoding: string; bom: boolean; lineEndingMode: string }).encoding]).toEqual(["a\n", "utf-16le"]);
+    expect([app.codeEdit.currentText(), (app.codeEdit.fileInfo() as { encoding: string; hasBom: boolean; lineEndingMode: string }).encoding]).toEqual(["a\n", "utf-16le"]);
     await drop(le.slice(2), "y.txt");
     expect(alert).toHaveBeenCalledWith(CONFIG.fileDrop.messages.binaryFile);
     expect(app.codeEdit.currentText()).toBe("a\n");
@@ -408,7 +408,7 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     keydown(document.body, "Escape"); // Why: The code edit mode stays at Esc (SC-27).
     expect([app.codeEdit.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
-    app.ui.doClear();
+    app.ui.clearDocument();
     expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
   });
 });

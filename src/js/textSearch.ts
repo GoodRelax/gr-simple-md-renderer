@@ -9,10 +9,10 @@ export type TextMatch = { index: number; 0: string };
  * Summary: The function shall return null for an empty query and throw a SyntaxError for an invalid regular expression.
  * @purity pure
  */
-export function searchPattern(query: string, { isRegex, matchCase }: { isRegex: boolean; matchCase: boolean }): RegExp | null {
+export function searchPattern(query: string, { isRegex, matchesCase }: { isRegex: boolean; matchesCase: boolean }): RegExp | null {
   if (query === "") return null;
   const source = isRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(source, matchCase ? "gm" : "gim");
+  return new RegExp(source, matchesCase ? "gm" : "gim");
 }
 
 /**
