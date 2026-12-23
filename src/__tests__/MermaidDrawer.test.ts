@@ -8,7 +8,7 @@ import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import { SLOW_KINDS, filledLength, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, ORDINARY, REFUSED, composeOf, lanesOf, sketched } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, ORDINARY, REFUSED, composeOf, lanesOf, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -223,6 +223,24 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(await pathsOf({ look: "classic" })).toBe(0);
     expect(await pathsOf({})).toBeGreaterThan(0);
     expect(await pathsOf({ themeVariables: { fontSize: `${SLOW_KINDS.handDrawnPx}px` } })).toBe(0);
+  });
+
+  it.each([
+    ["venn parts", vennOf(SLOW_KINDS.vennParts)],
+    ["edges between lanes", lanesOf(7)],
+  ])("AT-MMF-32 (5.28) should count each drawing anew, so that a second diagram at the limit is drawn too: %s", async (_name, source) => {
+    const drawer = open(real);
+    expect([(await draw(drawer, source)).error, (await draw(drawer, source)).error]).toEqual([undefined, undefined]);
+  });
+
+  it("AT-MMF-33 (5.28) should draw an ordinary hand-drawn diagram after one that used up the length", async () => {
+    const drawer = open(real);
+    const strokesOf = async (text: string) => (await draw(drawer, text)).content?.querySelectorAll(".node path").length as number;
+    const ordinary = sketched({}, "flowchart LR\n  A --> B");
+    const before = await strokesOf(ordinary);
+    expect(before).toBeGreaterThan(0);
+    await draw(drawer, sketched({ themeVariables: { fontSize: `${SLOW_KINDS.handDrawnPx}px` } }, "flowchart LR\n  A --> B"));
+    expect(await strokesOf(ordinary)).toBe(before);
   });
 
   it.each([
