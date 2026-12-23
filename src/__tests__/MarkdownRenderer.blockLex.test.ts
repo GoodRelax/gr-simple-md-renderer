@@ -7,6 +7,7 @@ import markedKatex from "marked-katex-extension";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { makeLexer, loadFixtureLf, loadSampleLf, makeOneMegabyteTextDoc } from "./helpers/samples.ts";
 import type { Token } from "marked";
@@ -20,7 +21,7 @@ const fullLexer = makeLexer();
 function renderer() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  return new MarkdownRenderer(document.createElement("div"), marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+  return new MarkdownRenderer(document.createElement("div"), new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
 }
 
 const shape = (m: MarkdownBlockModel) => ({

@@ -5,6 +5,7 @@ import DOMPurify from "dompurify";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import { CONFIG } from "../js/config.ts";
 import { srcsetCandidates } from "../js/srcset.ts";
 
@@ -24,7 +25,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
   beforeEach(() => {
     preview = document.createElement("div");
     document.body.appendChild(preview);
-    renderer = new MarkdownRenderer(preview, createMarked(), new HljsColorizer(), new DompurifyDocumentSanitizer());
+    renderer = new MarkdownRenderer(preview, new MarkedParser(createMarked()), new HljsColorizer(), new DompurifyDocumentSanitizer());
   });
 
   afterEach(() => {

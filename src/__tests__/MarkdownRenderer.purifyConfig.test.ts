@@ -6,6 +6,7 @@ import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.t
 import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { Config } from "dompurify";
 
@@ -17,7 +18,7 @@ function setup() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   const sanitizer = new DompurifyDocumentSanitizer();
-  const renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), sanitizer);
+  const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), sanitizer);
   return { preview, marked, renderer, sanitizer };
 }
 

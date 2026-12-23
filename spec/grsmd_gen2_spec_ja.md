@@ -282,6 +282,8 @@
 
 **改訂:** 2026-12-24 — **PlantUML のエンコーダーを、ポートの後ろに置く (5.16.7・3.1・3.2・5.17.2 の改め。オーナーの裁定 JGQA 問 CP1 の 2 回目の答え = b)。** 動きは変えない。`PlantUMLRenderer` は、`libraryPorts.ts` の `PlantUmlEncoderPort` だけを知る (前は、`PlantUMLRenderer.ts` の型 `PlantUmlEncoder`)。新しい `PlantUmlTextEncoder` が plantuml-encoder を呼び、そのデータの塊の中に入る。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **marked を呼ぶ所を、ポートの後ろの 1 つのクラスに集める (5.16.7・3.1・3.2・5.13.1・5.13.2 の改め。オーナーの裁定 JGQA 問 CP1 の 2 回目の答え = b)。** 動きは変えない。`MarkdownRenderer` は、`libraryPorts.ts` の `MarkdownParserPort` だけを知る。新しい `MarkedParser` が marked を呼び、数式・とても長い文字・入れ子の上限の 3 つを、決まった順で marked に入れる (前は `main.ts`)。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -573,6 +575,7 @@ gr-simple-md-renderer/
 │   │       ├── ApplicationState.ts
 │   │       ├── ScrollMemento.ts
 │   │       ├── MarkdownRenderer.ts
+│   │       ├── MarkedParser.ts       # Markdown read with marked, set up in one place (5.16.7)
 │   │       ├── DompurifyDocumentSanitizer.ts  # cleans the HTML of a document with DOMPurify (OS-14, 5.16.7)
 │   │       ├── DompurifyDiagramSanitizer.ts   # cleans the drawing of a diagram with DOMPurify (5.28)
 │   │       ├── ExternalImageGate.ts
@@ -1346,6 +1349,7 @@ graph TB
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
+            PARSER["MarkedParser<br/>(Reads Markdown with marked, 5.16.7)"]:::adapter
             MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
             PUML["PlantUMLRenderer<br/>(PlantUML diagrams, after consent)"]:::adapter
             PUMLTEXT["PlantUmlTextEncoder<br/>(The only caller of plantuml-encoder, 5.16.7)"]:::adapter
@@ -1445,7 +1449,8 @@ graph TB
     SMGR -->|"implements (scroll save and restore)"| DRAWPORTS
     LOADER -->|"implements (runs on demand, draws again on arrival)"| DRAWPORTS
     MAIN -->|"makes the view port, hands every port over"| DRAWPORTS
-    MD -->|"uses"| MARKED
+    MD -->|"reads Markdown through MarkdownParserPort"| PARSER
+    PARSER -->|"calls"| MARKED
     MD -->|"sanitizes through DocumentSanitizerPort"| DOCSAN
     DOCSAN -->|"calls (own instance)"| PURIFY
     MFRAME -->|"sanitizes through DiagramSanitizerPort"| DIAGSAN
@@ -1558,7 +1563,7 @@ classDiagram
 
     class MarkdownRenderer {
         -preview : HTMLElement
-        -marked : object
+        -parser : MarkdownParserPort
         -colorizer : CodeColorizerPort
         -sanitizer : DocumentSanitizerPort
         +renderBlocks(model) void
@@ -1706,6 +1711,29 @@ classDiagram
         +destroy() : void
         -_buildCodeBody(text, file) : object
         -_splitHighlightedLines(html) : string_array
+    }
+
+    class MarkdownParserPort {
+        <<port>>
+        +lexBlocks(src) TokensList
+        +lexFull(src) TokensList
+        +lexInline(src, links) TokensList
+        +walkTokens(tokens, fn) void
+        +documentHtml(src) string
+        +blockHtml(raw, links) string
+        +inlineHtml(src, links) string
+    }
+
+    class MarkedParser {
+        -_marked : object
+        +create(math, limits)$ MarkedParser
+        +lexBlocks(src) TokensList
+        +lexFull(src) TokensList
+        +lexInline(src, links) TokensList
+        +walkTokens(tokens, fn) void
+        +documentHtml(src) string
+        +blockHtml(raw, links) string
+        +inlineHtml(src, links) string
     }
 
     class CodeColorizerPort {
@@ -2529,6 +2557,8 @@ classDiagram
     ScrollMemento ..|> ScrollPort : implements
     SourceFileRenderer ..|> CodeDrawingPort : implements
     HljsColorizer ..|> CodeColorizerPort : implements
+    MarkedParser ..|> MarkdownParserPort : implements
+    MarkdownRenderer --> MarkdownParserPort : reads Markdown through
     PlantUmlTextEncoder ..|> PlantUmlEncoderPort : implements
     PlantUMLRenderer --> PlantUmlEncoderPort : encodes through
     DompurifyDocumentSanitizer ..|> DocumentSanitizerPort : implements
@@ -2639,6 +2669,8 @@ classDiagram
     style LibrarySourcePort fill:#90EE90,stroke:#333,color:#000
     style CodeColorizerPort fill:#90EE90,stroke:#333,color:#000
     style HljsColorizer fill:#90EE90,stroke:#333,color:#000
+    style MarkdownParserPort fill:#90EE90,stroke:#333,color:#000
+    style MarkedParser fill:#90EE90,stroke:#333,color:#000
     style PlantUmlEncoderPort fill:#90EE90,stroke:#333,color:#000
     style PlantUmlTextEncoder fill:#90EE90,stroke:#333,color:#000
     style DocumentSanitizerPort fill:#90EE90,stroke:#333,color:#000
@@ -2834,6 +2866,7 @@ classDiagram
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | INV-81, INV-115 |
 | `MarkdownFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | SC-24 |
 | `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | SC-01 |
+| `MarkedParser` | Adapter | marked を呼び、Markdown をトークンと HTML にする | SC-01, INV-122, INV-136 |
 | `MermaidFrame` | Adapter | Mermaid を、何も読み込まない隠した枠の中で動かす | INV-135, INV-19, 5.28 |
 | `MermaidRenderer` | Adapter | Mermaid の図を描く | SC-02 |
 | `ModalController` | Adapter | モーダルを開け閉めする | SC-16 |
@@ -8378,7 +8411,7 @@ UIController.preprocessInput() は、AIツールが出力する外側のMarkdown
 
 #### 5.13.1 入れ子の上限 (`nestingLimit`。INV-122・INV-123。2026-12-20 追記)
 
-`src/js/nestingLimit.ts` の `nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes })` は、marked の拡張 (`tokenizer` の上書き) を返す。`main.ts` は `marked.use(nestingLimit(CONFIG.nesting))` を数式の拡張の後に 1 回呼ぶ。字句解析のすべての道は、この marked を持つ `MarkdownRenderer` (`lex`・`lexInline`・`lexFull`・`documentHtml`・`blockHtml`・`inlineHtml`) を通る。
+`src/js/nestingLimit.ts` の `nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes })` は、marked の拡張 (`tokenizer` の上書き) を返す。`MarkedParser.create` は `marked.use(nestingLimit(limits))` を数式の拡張の後に 1 回呼ぶ (`limits` は、`main.ts` が渡す `CONFIG.nesting`)。字句解析のすべての道は、この marked を持つ `MarkdownRenderer` (`lex`・`lexInline`・`lexFull`・`documentHtml`・`blockHtml`・`inlineHtml`) を通る。
 
 | 上書きする関数 | 動き |
 | --- | --- |
@@ -8400,7 +8433,7 @@ UIController.preprocessInput() は、AIツールが出力する外側のMarkdown
 
 #### 5.13.2 長い文字の式 (`longTextRules`。INV-136。2026-12-23 追記)
 
-`main.ts` は、数式の拡張の後に `useLongTextRules()` を 1 回呼ぶ。関数は、marked の表 (`Lexer.rules` の `block.gfm` と `inline.gfm`) の 8 つの式を、同じ字に当たる別の式に替える。
+`MarkedParser.create` は、数式の拡張の後に `useLongTextRules()` を 1 回呼ぶ。関数は、marked の表 (`Lexer.rules` の `block.gfm` と `inline.gfm`) の 8 つの式を、同じ字に当たる別の式に替える。
 
 - 原因: marked の式の `(?:\\[\s\S]|[^\[\]\\])*` の形は、くり返しの 1 回で 1 字を取る。V8 (Chromium) と Firefox の正規表現は、選択のあるくり返しの 1 回ごとに戻り先を積む。積む場所は 64 MB で、いっぱいになると「Maximum call stack size exceeded」(Firefox は「too much recursion」) を投げる。式ごとに、約 800 万字か、その半分で届く。
 - 直し: `takeRuns` は、選択の中の字の組 `[^…]` を `[^…]+(?![^…])` に改める。続いた字を 1 回で取るので、戻り先は続いた字の数でなく、区切りの字の数だけ増える。
@@ -9001,6 +9034,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `FileAccessPort` | `SaveDocumentAs.ts` | `MarkdownFileAccess` |
 | `OverwriteConfirmPort` | `SaveDocumentAs.ts` | `UIController` |
 | `LibrarySourcePort` | `LibraryLoader.ts` | `boot.ts` |
+| `MarkdownParserPort` | `libraryPorts.ts` | `MarkedParser` |
 | `CodeColorizerPort` | `libraryPorts.ts` | `HljsColorizer` |
 | `PlantUmlEncoderPort` | `libraryPorts.ts` | `PlantUmlTextEncoder` |
 | `DocumentSanitizerPort` | `libraryPorts.ts` | `DompurifyDocumentSanitizer` |
@@ -9016,13 +9050,14 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | highlight.js | `HljsColorizer` | 無い |
 | DOMPurify | `DompurifyDocumentSanitizer`・`DompurifyDiagramSanitizer` | `sharedPackages.ts` |
 | plantuml-encoder | `PlantUmlTextEncoder` | 無い |
-| marked | まだ無い | `MarkdownRenderer`・`lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts`・`main.ts`・`sharedPackages.ts` |
+| marked | `MarkedParser` | `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts`・`sharedPackages.ts` |
 | mermaid | まだ無い | `MermaidFrame`・`libraryNames.ts`・`lazy/mermaid.ts` |
 | KaTeX と marked-katex-extension | 無い (ポートは `lazyMath.ts` の `KatexLike`) | `lazyMath.ts`・`main.ts`・`lazy/katex.ts`・`lazy/dev.ts` |
 
 - `PlantUmlTextEncoder` は、遅れて届く plantuml-encoder のデータの塊に入る。
 - `HljsColorizer` は、遅れて届く highlight.js のデータの塊に入る。画面と Worker は、同じ塊の `HljsColorizer` で色を付ける。
 - DOMPurify の 2 つのクラスは、DOMPurify のインスタンスを 1 つずつ持つ。`MarkdownRenderer` のフックは、文書用のインスタンスだけに付く。文書用は、設定を `setConfig` で 1 度だけ与える。図用は、設定を呼び出しごとに渡す。
+- `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` は、例外である。marked の中の規則と読み方を、marked の型で直接替える。3 つを呼ぶ順は、`MarkedParser.create` だけが決める。3 つは、`MarkedParser` と同じ Adapter の層に置く。Entity と Use Case は、3 つを import しない (試験 AT-LAY-08)。
 - `sharedPackages.ts` は、例外である。mermaid が自分で DOMPurify と marked を呼ぶので、GRSMD のポートは間に入れない。
 - ポートを実装するクラスは、ライブラリの中の決まりの写し (例: highlight.js がコードブロックの class から言語を読む式) も持つ。
 

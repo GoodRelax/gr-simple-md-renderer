@@ -4,6 +4,7 @@ import markedKatex from "marked-katex-extension";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import DocumentIndex from "../js/classes/DocumentIndex.ts";
@@ -61,7 +62,7 @@ beforeEach(() => {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   lexer = (src) => marked.lexer(src);
-  renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+  renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   setup();
 });
 

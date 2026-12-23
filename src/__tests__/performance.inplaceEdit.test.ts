@@ -11,6 +11,7 @@ import hljs from "highlight.js/lib/common";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
@@ -40,7 +41,7 @@ function realStack() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   const orchestrator = new RendererOrchestrator(
     new ApplicationState(),
     markdownRenderer,

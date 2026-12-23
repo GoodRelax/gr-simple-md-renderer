@@ -19,6 +19,7 @@ import { BLOCK_SETS, INLINE_SETS, takeRuns, useLongTextRules } from "../js/longT
 import { nestingLimit } from "../js/nestingLimit.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { listFixtures, loadFixtureLf, loadSampleLf } from "./helpers/samples.ts";
@@ -106,7 +107,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
 
   it("AT-LTX-02 should take such a picture too in the inline reading alone (a table cell, the runs of a block)", () => {
     useLongTextRules();
-    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, new DompurifyDocumentSanitizer());
+    const renderer = new MarkdownRenderer(document.createElement("div"), new MarkedParser(makeMarked()), null, new DompurifyDocumentSanitizer());
     const text = `a ${picture()} b`;
     const tokens = renderer.lexInline(text);
     expect(tokens.map((t) => t.type)).toEqual(["text", "image", "text"]);
@@ -137,10 +138,11 @@ describe("AT-LTX a very long text (INV-136)", () => {
     expect(failed).not.toHaveBeenCalled();
   }, SLOW_MS);
 
-  it("AT-LTX-04 should give marked the patterns in main.ts before it reads any text", () => {
-    const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
-    expect(main.indexOf("useLongTextRules();")).toBeGreaterThan(0);
-    expect(main.indexOf("useLongTextRules();")).toBeLessThan(main.indexOf("new MarkdownRenderer("));
+  it("AT-LTX-04 should give marked the patterns in MarkedParser.create before it reads any text", () => {
+    const parser = readFileSync(resolve(ROOT, "src/js/classes/MarkedParser.ts"), "utf8");
+    expect(parser.indexOf("useLongTextRules();")).toBeGreaterThan(0);
+    expect(parser.indexOf("useLongTextRules();")).toBeLessThan(parser.indexOf("return new MarkedParser(marked);"));
+    expect(readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8")).toContain("MarkedParser.create(");
   });
 });
 

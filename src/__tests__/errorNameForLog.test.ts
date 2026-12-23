@@ -7,6 +7,7 @@ import { Marked } from "marked";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -138,7 +139,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     const marked = new Marked();
     const preview = document.createElement("div");
     const colorizer: CodeColorizerPort = { knows: () => true, detect: () => null, color: fail, namesLanguage: () => true, colorBlock: fail };
-    const renderer = new MarkdownRenderer(preview, marked, colorizer, new DompurifyDocumentSanitizer());
+    const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), colorizer, new DompurifyDocumentSanitizer());
     const model = MarkdownBlockModel.fromBody("secret one\n\n```js\nsecret two\n```\n", (src) => marked.lexer(src), 7);
     expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([["Coloring of code block 1 in block 8 failed:", "RangeError"]]);
     vi.spyOn(marked, "Lexer").mockImplementation(fail);

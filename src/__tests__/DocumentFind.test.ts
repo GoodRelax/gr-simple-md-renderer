@@ -7,6 +7,7 @@ import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import DocumentFind, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS, revealSideways } from "../js/classes/DocumentFind.ts";
@@ -116,7 +117,7 @@ beforeEach(() => {
   const markedLib = new Marked();
   markedLib.use(markedKatex({ throwOnError: false }));
   lexer = (src) => markedLib.lexer(src);
-  renderer = new MarkdownRenderer(preview, markedLib, new HljsColorizer(), new DompurifyDocumentSanitizer());
+  renderer = new MarkdownRenderer(preview, new MarkedParser(markedLib), new HljsColorizer(), new DompurifyDocumentSanitizer());
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("Highlight", FakeHighlight);
   vi.stubGlobal("CSS", { highlights: new Map() });

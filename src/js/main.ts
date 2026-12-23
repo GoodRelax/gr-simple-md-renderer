@@ -1,7 +1,6 @@
 // Section: Vendored libraries
 // Spec: INV-81.
 // Summary: The core shall hold marked, DOMPurify and the math tokenizer, while mermaid, highlight.js, KaTeX and the PlantUML encoder sit in the file after the core and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
-import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
 
 // Spec: 5.8.1.
@@ -17,8 +16,6 @@ import { CONFIG } from "./config.ts";
 import { applyTheme, diagramControllersFor, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
-import { nestingLimit } from "./nestingLimit.ts";
-import { useLongTextRules } from "./longTextRules.ts";
 import { sharedPackages } from "./sharedPackages.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
@@ -28,6 +25,7 @@ import ScrollMemento from "./classes/ScrollMemento.ts";
 import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
+import MarkedParser from "./classes/MarkedParser.ts";
 import MermaidFrame from "./classes/MermaidFrame.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
 import NearView from "./classes/NearView.ts";
@@ -104,15 +102,12 @@ const libraries = new LibraryLoader(boot, document, {
 });
 
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
-marked.use(math.extension);
-useLongTextRules(); // Spec: INV-136.
-marked.use(nestingLimit(CONFIG.nesting)); // Spec: INV-122, INV-123.
 
 const state = new ApplicationState();
 const scrollManager = new ScrollMemento(elements.preview);
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
-  marked,
+  MarkedParser.create(math, CONFIG.nesting),
   null,
   new DompurifyDocumentSanitizer(),
   undefined,

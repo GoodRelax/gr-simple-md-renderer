@@ -937,7 +937,7 @@ const LIBRARY_FILES: Record<string, string[]> = {
   dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts", "sharedPackages.ts"],
   "highlight.js": ["classes/HljsColorizer.ts"],
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
-  marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts", "sharedPackages.ts"],
+  marked: ["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts", "sharedPackages.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
   mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],

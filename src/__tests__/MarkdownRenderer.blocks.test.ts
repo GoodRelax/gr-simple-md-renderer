@@ -5,6 +5,7 @@ import hljs from "highlight.js/lib/common";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
 import { loadSampleLf, loadFixtureLf } from "./helpers/samples.ts";
@@ -34,7 +35,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     document.body.appendChild(preview);
     marked = createMarked();
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+    renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   });
 
   afterEach(() => {
@@ -76,7 +77,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     renderer.renderBlocks(model(body));
     const other = document.createElement("div");
     document.body.appendChild(other);
-    await new MarkdownRenderer(other, createMarked(), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
+    await new MarkdownRenderer(other, new MarkedParser(createMarked()), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
     expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
     other.remove();
   }, HEAVY_TEST_TIMEOUT_MS);
@@ -88,7 +89,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       renderer.renderBlocks(model(body));
       const other = document.createElement("div");
       document.body.appendChild(other);
-      await new MarkdownRenderer(other, createMarked(), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
+      await new MarkdownRenderer(other, new MarkedParser(createMarked()), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
       expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
       other.remove();
     },
@@ -385,7 +386,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       defaults: marked.defaults,
       parser: () => "",
     };
-    const r = new MarkdownRenderer(preview, broken as unknown as ConstructorParameters<typeof MarkdownRenderer>[1], new HljsColorizer(), new DompurifyDocumentSanitizer());
+    const r = new MarkdownRenderer(preview, new MarkedParser(broken as unknown as ConstructorParameters<typeof MarkedParser>[0]), new HljsColorizer(), new DompurifyDocumentSanitizer());
     r.renderBlocks(m);
     expect(preview.querySelector("img")).toBeNull();
     expect(preview.querySelectorAll(".md-block pre")).toHaveLength(2);

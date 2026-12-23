@@ -13,6 +13,7 @@ import { isHiddenMark, markHiddenChars } from "../js/hiddenCharMarks.ts";
 import { Marked } from "marked";
 import hljs from "highlight.js/lib/common";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
@@ -142,7 +143,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     document.body.appendChild(preview);
     try {
       const marked = new Marked();
-      const renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+      const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
       const fence = (lang: string) => `\`\`\`${lang}\nA${ZWSP}B\n\`\`\``;
       const md = ["mermaid", "plantuml", "puml", "js"].map(fence).join("\n\n");
       renderer.renderBlocks(MarkdownBlockModel.fromBody(md, (src) => marked.lexer(src), 1));

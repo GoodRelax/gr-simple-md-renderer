@@ -3,13 +3,13 @@ import { CONFIG } from "../config.ts";
 import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
-import { errorNameForLog, escapeHtml, normalizeLineEndings } from "../textTransforms.ts";
+import { errorNameForLog, escapeHtml } from "../textTransforms.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
-import type { Marked, Token, TokensList } from "marked";
+import type { DocumentToken, DocumentTokens } from "../documentTokens.ts";
 import type { KatexLike, LazyMath } from "../lazyMath.ts";
 import type { Library } from "../libraryNames.ts";
-import type { CodeColorizerPort, DocumentSanitizerPort } from "../libraryPorts.ts";
+import type { CodeColorizerPort, DocumentSanitizerPort, MarkdownParserPort } from "../libraryPorts.ts";
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 
 const HIGHLIGHT_SELECTOR =
@@ -20,9 +20,6 @@ const HIGHLIGHT_SELECTOR =
 const NO_HIDDEN_MARKS =
   "code.language-mermaid, code.language-plantuml, code.language-puml, .mermaid, .plantuml-loading, " +
   ".plantuml-pending, .plantuml-wrapper, .plantuml-error, .katex, .math-pending, svg, .external-image-placeholder";
-
-// Why: Only these members are used, so a Marked instance serves as well as the module's own marked function.
-type MarkedApi = Pick<Marked, "Lexer" | "Parser" | "defaults" | "parse" | "parser" | "walkTokens">;
 
 // Why: A model's links object gets a number that is never reused, so the HTML cache keys stay unique.
 const LINKS_IDS: WeakMap<object, number> = new WeakMap();
@@ -47,7 +44,7 @@ function assignLinksId(links?: BlockLinks): string {
 
 export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare preview: HTMLElement;
-  declare marked: MarkedApi;
+  declare parser: MarkdownParserPort;
   declare colorizer: CodeColorizerPort | null;
   declare math: LazyMath | null;
   declare _missing: Set<string>;
@@ -78,14 +75,14 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   constructor(
     preview: HTMLElement,
-    marked: MarkedApi,
+    parser: MarkdownParserPort,
     colorizer: CodeColorizerPort | null,
     sanitizer: DocumentSanitizerPort,
     imageGate: ExternalImageGate = new ExternalImageGate(preview),
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
-    this.marked = marked;
+    this.parser = parser;
     this.colorizer = colorizer;
     this.math = math;
     this._missing = new Set(); // Spec: INV-81.
@@ -143,10 +140,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity semi-pure-immutable
    * @returns tokens, with tokens.links
    */
-  lex(src: string): TokensList {
-    const lexer = new this.marked.Lexer(this.marked.defaults);
-    lexer.blockTokens(normalizeLineEndings(src), lexer.tokens);
-    return lexer.tokens;
+  lex(src: string): DocumentTokens {
+    return this.parser.lexBlocks(src);
   }
 
   /**
@@ -154,26 +149,24 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity semi-pure-immutable
    * @param links - MarkdownBlockModel.links
    */
-  lexInline(src: string, links?: BlockLinks): Token[] {
-    const lexer = new this.marked.Lexer(this.marked.defaults);
-    Object.assign(lexer.tokens.links, links || {});
-    return lexer.inlineTokens(src);
+  lexInline(src: string, links?: BlockLinks): DocumentToken[] {
+    return this.parser.lexInline(src, links);
   }
 
   /**
    * Spec: INV-71 (6).
    * @purity semi-pure-immutable
    */
-  lexFull(src: string): TokensList {
-    return new this.marked.Lexer(this.marked.defaults).lex(src);
+  lexFull(src: string): DocumentTokens {
+    return this.parser.lexFull(src);
   }
 
   /**
    * Spec: INV-71 (6).
    * @purity semi-pure-immutable
    */
-  walkTokens(tokens: Token[] | TokensList, fn: (token: Token) => void) {
-    this.marked.walkTokens(tokens, fn);
+  walkTokens(tokens: DocumentToken[], fn: (token: DocumentToken) => void) {
+    this.parser.walkTokens(tokens, fn);
   }
 
   /**
@@ -183,7 +176,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   documentHtml(markdownText: string): { html: string; error: Error | null } {
     try {
-      return { html: this.sanitizer.sanitize(this.marked.parse(markdownText) as string), error: null };
+      return { html: this.sanitizer.sanitize(this.parser.documentHtml(markdownText)), error: null };
     } catch (error) {
       return { html: this._errorHtml(error as Error), error: error as Error };
     }
@@ -196,12 +189,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   blockHtml(raw: string, links?: BlockLinks): { html: string; error: Error | null } {
     try {
-      const lexer = new this.marked.Lexer(this.marked.defaults);
-      Object.assign(lexer.tokens.links, links || {});
-      const tokens = lexer.lex(raw);
-      const walk = this.marked.defaults?.walkTokens;
-      if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
-      return { html: this.sanitizer.sanitize(this.marked.parser(tokens)), error: null };
+      return { html: this.sanitizer.sanitize(this.parser.blockHtml(raw, links)), error: null };
     } catch (error) {
       return { html: this._errorHtml(error as Error), error: error as Error };
     }
@@ -217,12 +205,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   inlineHtml(cellRaw: string, links?: BlockLinks, blockId?: number): string {
     try {
-      const lexer = new this.marked.Lexer(this.marked.defaults);
-      Object.assign(lexer.tokens.links, links || {});
-      const tokens = lexer.inlineTokens(cellRaw.replace(/\\\|/g, "|"));
-      const walk = this.marked.defaults?.walkTokens;
-      if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
-      return this.sanitizer.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
+      return this.sanitizer.sanitize(this.parser.inlineHtml(cellRaw.replace(/\\\|/g, "|"), links));
     } catch (error) {
       console.error(`Markdown parse of a table cell in block ${blockId} failed:`, errorNameForLog(error));
       return escapeHtml(cellRaw);
