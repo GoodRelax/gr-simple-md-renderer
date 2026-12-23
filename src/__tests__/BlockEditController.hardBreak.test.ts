@@ -128,7 +128,9 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
   const huge = () => `${"word ".repeat(Math.ceil((CONFIG.edit.invisibleMarkMaxChars + 10) / 5))}end\n\nsmall paragraph\n`;
 
   it("should leave Enter to the browser's newline above the limit, and insert the line break mark at the limit or below as before", async () => {
-    s = await setupEdit(huge());
+    const limit = CONFIG.edit.invisibleMarkMaxChars;
+    const sized = (head: string, length: number) => `${head} ${"word ".repeat(Math.ceil(length / 5))}`.slice(0, length - 1) + "x";
+    s = await setupEdit(`${huge()}\n${sized("exact", limit)}\n\n${sized("below", limit - 1)}\n`);
     const ta = open(byStart("word"));
     expect(ta.value.length).toBeGreaterThan(CONFIG.edit.invisibleMarkMaxChars);
     const before = ta.value;
@@ -139,6 +141,15 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
     const small = open(byStart("small"));
     caretAtEnd(small);
     expect(keydown(small, "Enter").defaultPrevented).toBe(true);
+    for (const [head, length] of [["exact", limit], ["below", limit - 1]] as const) {
+      commit();
+      const edited = open(byStart(head));
+      const text = edited.value;
+      expect(text.length, head).toBe(length);
+      caretAtEnd(edited);
+      expect(keydown(edited, "Enter").defaultPrevented, head).toBe(true);
+      expect(edited.value, head).toBe(`${text}${S}\n`);
+    }
   });
 
   it("should not lex it for the format and link states, which are on for a selection, and apply Bold when pressed", async () => {
@@ -158,6 +169,8 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
     expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
     expect(ta.value.startsWith("**word** word")).toBe(true);
     expect(s.bec.isHugeBlock()).toBe(true);
+    commit();
+    expect(s.orchestrator.getBody().startsWith("**word** word")).toBe(true);
   });
 });
 

@@ -289,7 +289,7 @@ describe("AT-BSM 11-c block edit state machine: all 198 cells", () => {
 });
 
 describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () => {
-  it("should show exactly the transitions of the table in the spec diagram (11-b)", () => {
+  it("should show exactly the transitions of the table in the spec diagram (11-c)", () => {
     expect(diagramTransitions("11-c")).toEqual(tableTransitions(blockEditStateMachine));
   });
 
