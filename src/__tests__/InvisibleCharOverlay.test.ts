@@ -323,7 +323,7 @@ describe("AT-ICO geometry and size", () => {
     width = 280;
     observers[0].cb([]);
     run();
-    expect(lineEndMarks).toHaveBeenCalledTimes(1); // Why: The text is not drawn again.
+    expect(lineEndMarks).toHaveBeenCalledTimes(1); // Why: Each draw of the text asks for the line end marks, so the count tells the draws.
     expect(el.querySelector("span.grsmd-invisible")).toBe(mark);
     expect(el.style.width).toBe("280px");
     observers[0].cb([]);

@@ -13,7 +13,7 @@ describe("AT-RNG-54 wheelForwarding (INV-73, INV-74 (2), AQ8)", () => {
     expect(wheelScrollDelta(turn({ deltaY: -1, deltaMode: 2 }), page)).toEqual({ left: 0, top: -400 });
     expect(wheelScrollDelta(turn({ deltaX: 20, deltaY: 5 }), page)).toEqual({ left: 20, top: 5 });
     expect(wheelScrollDelta(turn({ deltaY: 50, shiftKey: true }), page)).toEqual({ left: 50, top: 0 });
-    // Why: A sideways turn with Shift stays sideways.
+    // Why: Some systems turn a wheel with Shift sideways themselves, and swapping it again would bring it back upright.
     expect(wheelScrollDelta(turn({ deltaX: 30, shiftKey: true }), page)).toEqual({ left: 30, top: 0 });
   });
 

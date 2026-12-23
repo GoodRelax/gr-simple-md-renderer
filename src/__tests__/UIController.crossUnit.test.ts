@@ -140,7 +140,7 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
     expect(menu.hidden).toBe(false);
     typeInCell("q1");
     keydown(openCellEl(), "Enter");
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
     expect(menu.hidden).toBe(true);
   });
@@ -154,14 +154,14 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     tap(cellEl(1, 0));
     const cell = typeInCell("changed");
     keydown(cell, "Escape");
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(tableRaw()).toContain("changed");
     repeatEsc(document.activeElement ?? document.body);
     repeatEsc(document.body);
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("should cancel the block editor on the first Esc and not hide the palette on the repeats", async () => {
+  it("should close the block editor on the first Esc and not hide the palette on the repeats", async () => {
     await withDocument();
     tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
@@ -191,7 +191,7 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     tap(cellEl(1, 0));
     const cell = typeInCell("changed");
     repeatEsc(cell);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
   });
 
   it("should hide the palette once on a held Esc in edit mode with nothing open, with no second effect from its repeats", async () => {
@@ -219,7 +219,7 @@ describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59
     expect(openCellEl().querySelector("strong")?.textContent).toBe("x");
     expect(app.orchestrator.canUndo()).toBe(false);
     ctrl(openCellEl(), "z");
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(tableRaw()).not.toContain("**");
     await settle();
     expect(cellEl(1, 0).querySelector("strong")).toBe(null);
@@ -240,7 +240,7 @@ describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59
     expect(openCellEl()).toBe(cellEl(1, 1));
     ctrl(openCellEl(), "z");
     expect(app.orchestrator.getBody()).toBe(before);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
   });
 });
 
@@ -259,10 +259,10 @@ describe("AT-UI-54 T-3 (2) Esc with a popover open while a cell is open (INV-53,
       const first = keydown(openCellEl(), "Escape");
       expect(first.defaultPrevented).toBe(true);
       expect(menu.hidden).toBe(true);
-      expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+      expect(app.ui.blockEdit.cellState() !== null).toBe(true);
       expect(openCellEl().textContent).toBe("changed");
       keydown(openCellEl(), "Escape");
-      expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+      expect(app.ui.blockEdit.cellState() !== null).toBe(false);
       expect(tableRaw()).toContain("changed"); // Why: The second Esc applied the cell (D1).
       expect(app.ui.palette.isShown()).toBe(true);
     });
@@ -295,7 +295,7 @@ describe("AT-UI-56 T-3 (4) a cell open while the palette is minimized (INV-68)",
       tap(cellEl(1, 0));
       longPressGrip();
       expect(app.ui.palette.isMinimized()).toBe(true);
-      expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+      expect(app.ui.blockEdit.cellState() !== null).toBe(true);
       const root = app.paletteRoot();
       expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
       typeInCell("x1");
@@ -307,7 +307,7 @@ describe("AT-UI-56 T-3 (4) a cell open while the palette is minimized (INV-68)",
       ctrl(openCellEl(), "b");
       expect(openCellEl().querySelector("strong")?.textContent).toBe("y");
       ctrl(openCellEl(), "z"); // Why: The cell's change is applied and then undone.
-      expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+      expect(app.ui.blockEdit.cellState() !== null).toBe(false);
       expect(tableRaw()).not.toContain("**y**");
       expect(tableRaw()).toContain("x1");
       ctrl(document.body, "z"); // Why: The unit before is the Tab's commit.
@@ -386,7 +386,7 @@ describe("AT-UI-59 T-3 (7) Ctrl+S / Ctrl+Shift+S with a changed cell open (INV-5
       typeInCell("saved");
       const e = ctrl(openCellEl(), init.shiftKey ? "S" : "s", init);
       expect(e.defaultPrevented).toBe(true);
-      expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+      expect(app.ui.blockEdit.cellState() !== null).toBe(false);
       await settle();
       expect(access.calls).toContain(write);
       expect(access.writes[access.writes.length - 1].text).toContain("| saved |");
@@ -448,7 +448,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     const e = keydown(openCellEl(), "Escape", { repeat: true });
     expect(e.defaultPrevented).toBe(true);
     expect(menu.hidden).toBe(false);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
   });
 
   it("should still update the deferred button states when an action of the crossing throws (L4)", async () => {
@@ -482,11 +482,11 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     press(btn("paletteFormat"));
     press(popoverButton("Paste copied link"));
     expect(pending.read).toHaveBeenCalledTimes(1);
-    expect(app.ui._isReadingClipboard).toBe(true);
+    expect(app.ui.blockClipboard.isReading).toBe(true);
     keydown(ta, "Escape");
-    leave(); // Why: This leaves edit mode.
+    leave();
     expect(app.ui.palette.isShown()).toBe(false);
-    expect(app.ui._isReadingClipboard).toBe(false);
+    expect(app.ui.blockClipboard.isReading).toBe(false);
   });
 
   it("should not end the wait of a newer read when a read given up settles late (one read at a time) (L5)", async () => {
@@ -514,7 +514,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     vi.mocked(showToast).mockClear();
     releaseFirst(); // Why: There is no URL in it, and given up, it shows nothing.
     await settle();
-    expect(app.ui._isReadingClipboard).toBe(true);
+    expect(app.ui.blockClipboard.isReading).toBe(true);
     expect(showToast).not.toHaveBeenCalled();
   });
 });
@@ -542,7 +542,7 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     expect(showToast).toHaveBeenCalledWith(M.formatNotApplicable, TOAST_MS);
     // Why: Remove link on a selection without a link does the same (on without checking).
     vi.mocked(showToast).mockClear();
-    app.ui._runPaletteCommand("linkRemove");
+    app.ui.paletteCommands.runCommand("linkRemove");
     expect(ta.value).toBe(before);
     expect(M.linkNotRemovable).toBe("There's no link to remove here.");
     expect(showToast).toHaveBeenCalledWith(M.linkNotRemovable, TOAST_MS);
@@ -553,9 +553,13 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     tap(app.block((b) => b.type === "list").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
     ta.setSelectionRange(2, 10);
+    document.dispatchEvent(new Event("selectionchange"));
+    await frame();
+    expect(btn("paletteBold").getAttribute("aria-disabled")).toBe("true");
     vi.mocked(showToast).mockClear();
-    app.ui._runPaletteCommand("bold");
+    app.ui.paletteCommands.runCommand("bold");
     expect(showToast).not.toHaveBeenCalled();
+    expect(ta.value).toBe("- one\n- two");
   });
 });
 
@@ -583,7 +587,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     await startEmpty();
     press(btn("paletteTable"));
     await drawnAll();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(openCellEl().textContent).toBe("Col1");
   });
 
@@ -622,14 +626,14 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     expect(render).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-UI-117b should put a letter into the editor of another block opened after Insert table", async () => {
+  it("AT-UI-117b should not take c typed in the editor of another block opened after Insert table as a shortcut, and keep that editor", async () => {
     await withDocument();
     await drawnAll();
     press(btn("paletteTable"));
     await drawFirst();
     tap(app.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     const editor = app.blockEditor();
-    expect(app.ui.blockEdit.isBlockAboutToOpen()).toBe(true);
+    expect(app.ui.blockEdit.takeOneKey()).toBe(true);
     expect(keydown(editor, "c").defaultPrevented).toBe(false);
     await drawnAll();
     expect(app.blockEditor()).toBe(editor);

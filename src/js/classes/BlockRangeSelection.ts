@@ -141,7 +141,8 @@ export default class BlockRangeSelection {
     /** @purity non-pure */
     this._onPointerDown = this.host.turn.entry((e: PointerEvent) => {
       this._mousePress = null; // Why: Any press ends the last one, whose mouseup may never have come (L1).
-      if (e.pointerType !== "mouse" || e.button !== 0 || this.isBarNode(e.target)) return;
+      const canStartDrag = e.pointerType === "mouse" && e.button === 0 && !this.isBarNode(e.target);
+      if (!canStartDrag) return;
       this._isPointerHeld = true;
       if (e.target instanceof Node && this.preview.contains(e.target)) this._mousePress = { x: e.clientX, y: e.clientY, isDrag: false };
       this._hideBar();
@@ -152,7 +153,8 @@ export default class BlockRangeSelection {
     this._onMouseUp = this.host.turn.entry((e: MouseEvent) => {
       const press = this._mousePress;
       this._mousePress = null;
-      if (!press || e.button !== 0 || !this.host.canSelect()) return;
+      const isEndOfSelecting = press && e.button === 0 && this.host.canSelect();
+      if (!isEndOfSelecting) return;
       if (this._isDragFrom(press, e) && this._previewSelection()) e.preventDefault();
     });
     /** @purity non-pure */
@@ -164,8 +166,11 @@ export default class BlockRangeSelection {
     // Why: A release outside the window may never arrive, so a move with no button held ends the drag too.
     /** @purity non-pure */
     this._onPointerMove = this.host.turn.entry((e: PointerEvent) => {
-      if (this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0) this._onPointerUp();
-      if (this._mousePress && e.pointerType === "mouse" && this._isDragFrom(this._mousePress, e)) this._mousePress.isDrag = true;
+      const isReleaseMissed = this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0;
+      if (isReleaseMissed) this._onPointerUp();
+      const press = this._mousePress;
+      const isDragging = press && e.pointerType === "mouse" && this._isDragFrom(press, e);
+      if (isDragging) press.isDrag = true;
     });
     /** @purity non-pure */
     this._onBarPress = this.host.turn.entry((e: PointerEvent) => this._handleBarPress(e));
@@ -209,7 +214,8 @@ export default class BlockRangeSelection {
    */
   _previewSelection(): { start: SelectionPoint; end: SelectionPoint } | null {
     const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+    const isNothingSelected = !selection || selection.rangeCount === 0 || selection.isCollapsed;
+    if (isNothingSelected) return null;
     const head = selection.getRangeAt(0);
     const tail = selection.getRangeAt(selection.rangeCount - 1); // Why: Firefox makes one range per table cell, so the end is in the last range.
     const whole = document.createRange();
@@ -229,7 +235,8 @@ export default class BlockRangeSelection {
 
   /** @purity semi-pure-mutable */
   _findRange(): FoundRange | null {
-    if (!this._enabled || !this.host.canSelect() || isTypingTarget(document.activeElement)) return null;
+    const canSelectBlocks = this._enabled && this.host.canSelect() && !isTypingTarget(document.activeElement);
+    if (!canSelectBlocks) return null;
     const ends = this._previewSelection();
     if (!ends) return null;
     let { start, end } = ends;
@@ -245,7 +252,8 @@ export default class BlockRangeSelection {
     const wrappers = this.blockLocator.getBlockElements();
     const first = this._findEdgeIndex(wrappers, start, true).index;
     const last = this._findEdgeIndex(wrappers, end, false);
-    if (first < 0 || last.index < first || last.index >= wrappers.length) return null;
+    const hasNoBlock = first < 0 || last.index < first || last.index >= wrappers.length;
+    if (hasNoBlock) return null;
     return { wrappers, first, last: last.index, end: isEndInBlock && !last.rounded ? end : null };
   }
 
@@ -342,7 +350,8 @@ export default class BlockRangeSelection {
     r.setStart(point.node, point.offset);
     r.collapse(true);
     let rects = r.getClientRects();
-    if (rects.length === 0 && point.node.nodeType === Node.TEXT_NODE && point.offset > 0) {
+    const hasCharacterBefore = point.node.nodeType === Node.TEXT_NODE && point.offset > 0;
+    if (rects.length === 0 && hasCharacterBefore) {
       // Why: A collapsed point at a line end may have no box, so the character before it gives the box.
       r.setStart(point.node, point.offset - 1);
       r.setEnd(point.node, point.offset);
@@ -474,7 +483,8 @@ export default class BlockRangeSelection {
    */
   _mark(next: RangeIndices | null) {
     const old = this._marked;
-    if (old && next && old.wrappers === next.wrappers && old.first === next.first && old.last === next.last) return;
+    const isMarkedAlready = old && next && old.wrappers === next.wrappers && old.first === next.first && old.last === next.last;
+    if (isMarkedAlready) return;
     const isSameList = old !== null && next !== null && old.wrappers === next.wrappers;
     /** @purity pure */
     const isIn = (part: { first: number; last: number } | null, i: number) => isSameList && i >= (part as { first: number; last: number }).first && i <= (part as { first: number; last: number }).last;

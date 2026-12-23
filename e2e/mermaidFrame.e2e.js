@@ -122,13 +122,17 @@ test.describe("5.28 (4)(5): the images of a diagram", () => {
   const SIZED = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70"><rect width="120" height="70" fill="teal"/></svg>';
   const image = page => page.locator("#preview .mermaid image");
 
-  test("5.28 (4)(5) should keep an external image waiting for the consent under its diagram, then ask for it once and draw it in its own size, and keep it at a theme switch", async ({ context, page, connections }) => {
+  test("5.28 (4)(5) should keep an external image waiting for the consent under its diagram, then ask for the consent once and draw it in its own size, and keep it at a theme switch", async ({ context, page, connections }) => {
     const asked = [];
     await context.route(`https://${HOST}/**`, (route) => {
       asked.push(route.request().url());
       return route.fulfill({ contentType: "image/svg+xml", headers: { "cache-control": "max-age=600" }, body: SIZED });
     });
-    page.on("dialog", (dialog) => dialog.accept());
+    let questions = 0;
+    page.on("dialog", (dialog) => {
+      questions++;
+      return dialog.accept();
+    });
     await openPage(context, page);
     await renderMarkdown(page, doc([`flowchart LR\n  A@{ img: "${u("shape")}", label: "x" } --> B`, "flowchart LR\n  C --> D"]));
     await diagramsOnScreenDrawn(page);
@@ -146,6 +150,7 @@ test.describe("5.28 (4)(5): the images of a diagram", () => {
     await afterFullRender(page, () => page.locator("#renderDark").click());
     await expect(image(page)).toHaveAttribute("href", u("shape"));
     await expect(placeholder).toHaveCount(0);
+    expect(questions).toBe(1);
     expect(connections.hosts).toEqual([]);
   });
 
@@ -182,6 +187,13 @@ test("5.28 (3) should open a link of a label in another tab, without a way back 
   const link = page.locator("#preview .mermaid foreignObject a");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", /\bnoopener\b/);
+  await context.route("https://ok.invalid/", (route) => route.fulfill({ contentType: "text/html", body: "<title>Other</title>" }));
+  const opened = context.waitForEvent("page");
+  await link.click();
+  const other = await opened;
+  await expect(other).toHaveTitle("Other");
+  await expect.poll(() => other.evaluate(() => window.opener)).toBeNull();
+  await expect(link).toBeVisible();
 });
 
 test("5.28 (8) should show the tooltip of a node as a title with its text, and give the page no tooltip element", async ({ context, page }) => {
@@ -190,6 +202,7 @@ test("5.28 (8) should show the tooltip of a node as a title with its text, and g
   await expect(page.locator("#preview .mermaid g:has(> title)")).toContainText("Node_A");
   await expect(page.locator("#preview .mermaid g > title")).toHaveJSProperty("textContent", "one two");
   await page.locator("#preview .mermaid .node", { hasText: "Node_A" }).hover();
+  await page.waitForTimeout(SETTLE_MS); // Why: Nothing tells that no tooltip element comes.
   await expect(page.locator(".mermaidTooltip")).toHaveCount(0);
 });
 
@@ -225,7 +238,8 @@ test.describe("5.28 (5)-(7), (9): errors", () => {
     await afterFullRender(page, () => page.locator("#renderDark").click());
     await expect(page.locator("#preview .mermaid").nth(1).locator("> svg")).toHaveCount(1);
     await expect(page.locator("#preview .mermaid").first()).toHaveText("Loading diagram...");
-    await expect(page.locator("#preview .mermaid").first().locator("svg, :scope:has-text('could not be drawn')").first()).toBeVisible({ timeout: 12_000 });
+    // Why: Mermaid's own picture of an error is an SVG too, so only its words tell it from a diagram that was drawn.
+    await expect(page.locator("#preview .mermaid").first()).toContainText(/Syntax error in text|This diagram could not be drawn\./, { timeout: 12_000 });
   });
 
   test("5.28 (6)(7) should say that a diagram whose settings break the theme could not be drawn, and draw the next one", async ({ context, page }) => {

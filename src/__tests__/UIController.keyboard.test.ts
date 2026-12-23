@@ -6,7 +6,7 @@ import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => {
+describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
@@ -201,7 +201,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     const ctrl = createController();
     const ModalController = (await import("../js/classes/ModalController.ts")).default;
     vi.mocked(ModalController.show).mockClear();
-    const calls = (["doClear", "handleRender", "handleReload", "toggleEditMode"] as const).filter((name) => typeof ctrl[name as "doClear"] === "function").map((name) => vi.spyOn(ctrl, name as "doClear"));
+    const calls = (["doClear", "handleRender", "handleReload", "toggleEditPalette"] as const).map((name) => vi.spyOn(ctrl, name));
     const event = new KeyboardEvent("keydown", { key: "o", bubbles: true, cancelable: true });
 
     document.dispatchEvent(event);

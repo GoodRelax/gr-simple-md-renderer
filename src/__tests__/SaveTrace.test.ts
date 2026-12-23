@@ -134,8 +134,10 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(() => new SaveTrace({ id: true, startIn: false, type: ".md" }, clockFailsLater).ok("write")).not.toThrow();
     const errorWithBadMessage = { name: "AbortError", get message() { throw new Error("getter"); } };
     expect(() => trace.fail("picker", errorWithBadMessage)).not.toThrow();
+    const writes = (["log", "info", "warn", "error", "debug"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
     const silent = SaveTrace.silent();
     expect(() => [silent.addName("a.md"), silent.ok("x"), silent.fail("x", null), silent.permission("granted")]).not.toThrow();
+    expect(writes.flatMap((write) => write.mock.calls)).toEqual([]);
   });
 
   it("AT-STR-08 (INV-109 (5)) should write with console.info only by the default environment", () => {

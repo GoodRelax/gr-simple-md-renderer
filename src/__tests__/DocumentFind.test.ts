@@ -330,14 +330,14 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.stale);
     expect(M.stale).toBe("Down: search again");
     expect(marked()).toBeNull();
-    search.refresh(); // Why: With the same text again the search still waits for Down.
+    search.refresh();
     expect(els.count.textContent).toBe(M.stale);
     key("ArrowDown");
     await frame();
     expect(run).toHaveBeenCalledTimes(1);
     expect(els.count.textContent).toBe(M.count(1, "5"));
 
-    els.regex.click(); // Why: The click turns the query plain again.
+    els.regex.click(); // Why: Only a plain query is searched again by itself (INV-80 (3)).
     type("cat");
     run.mockClear();
     render(`${DOC}\nTwo more cat cat.\n`);

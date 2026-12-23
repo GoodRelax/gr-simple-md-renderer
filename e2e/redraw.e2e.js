@@ -128,7 +128,7 @@ test.describe("INV-121: a change that cannot be drawn", () => {
     await page.locator("#paletteTable").click();
   }
 
-  test("should draw every block again once, so that the new table shows and nothing is said", async ({ page }) => {
+  test("should draw the blocks again, so that the new table shows and nothing is said", async ({ page }) => {
     await openAndInsertTable(page, 1);
     await expect(page.locator("#preview table")).toHaveCount(1);
     await expect(page.locator("#preview")).toContainText("First one.");

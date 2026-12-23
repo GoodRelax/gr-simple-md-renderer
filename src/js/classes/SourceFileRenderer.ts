@@ -112,7 +112,7 @@ export interface CodeColoringListener {
 type ColoringJob = { text: string; language: string; isForEditor: boolean };
 
 /**
- * Summary: The class shall own the code body only, because UIController manages the UI chrome (fileInfo, keyHint).
+ * Summary: The class shall own the code body only, because ViewModeChrome manages the UI chrome (fileInfo, keyHint).
  */
 export default class SourceFileRenderer implements CodeDrawingPort {
   declare _cfg: typeof CONFIG;

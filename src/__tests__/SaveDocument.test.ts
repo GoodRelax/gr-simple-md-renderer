@@ -117,7 +117,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
       permissionOrPicker: Promise.resolve(picked),
     });
     const out = await save.execute(req);
-    expect(access.calls).not.toContain("readLastModified");
+    expect(access.calls).not.toContain("getFile");
     expect(access.writes[0].handle).toBe(picked);
     expect(out.status).toBe("saved");
     expect(out.location.fileHandle).toBe(picked);
@@ -184,8 +184,10 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     const create = vi.spyOn(document, "createElement");
-    const { save, saveAs } = setup({ lastModified: 5555 });
-    await save.execute(request());
+    const { save, saveAs } = setup();
+    const req = request({ handle: changedHandle() });
+    await save.execute(req);
+    expect(req.confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
     await saveAs.execute(request({ permissionOrPicker: Promise.resolve(fakeFileHandle()) }));
     expect(confirm).not.toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
@@ -248,7 +250,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     const out = await saveAs.execute(req);
     expect(out).toMatchObject({ status: "canceled", message: null, session, location: req.location });
     expect((out.downloadOffer as NonNullable<SaveOutcome["downloadOffer"]>).fileName).toBe("doc.md");
-    expect(access.downloads).toEqual([]); // Why: The download starts only when the offer is taken.
+    expect(access.downloads).toEqual([]);
     (out.downloadOffer as NonNullable<SaveOutcome["downloadOffer"]>).start();
     expect(access.downloads).toEqual([{ name: "doc.md", text: `${BOM}# New\r\n` }]);
   });

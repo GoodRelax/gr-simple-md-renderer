@@ -33,10 +33,15 @@ export function keydown(el: EventTarget, key: string, init: KeyboardEventInit = 
   return e;
 }
 
-/** Summary: The function shall count the listeners that each target gets and gives up, until restore() or vi.restoreAllMocks() ends the count. */
+/**
+ * Summary: The function shall count the listeners that each target gets and gives up, until restore() or vi.restoreAllMocks() ends the count.
+ * Why: Under vitest the window has an addEventListener and a removeEventListener of its own, which do not call those of EventTarget.prototype.
+ */
 export function trackListeners() {
-  const add = vi.spyOn(EventTarget.prototype, "addEventListener");
-  const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
+  const spies = ([[EventTarget.prototype, null], [window, window]] as [EventTarget, Window | null][]).flatMap(([owner, target]) => [
+    { kind: "add", target, spy: vi.spyOn(owner, "addEventListener") },
+    { kind: "remove", target, spy: vi.spyOn(owner, "removeEventListener") },
+  ]);
   const key = (args: unknown[]) => {
     const opt = args[2];
     const capture = typeof opt === "boolean" ? opt : Boolean((opt as AddEventListenerOptions | undefined)?.capture);
@@ -45,9 +50,9 @@ export function trackListeners() {
   /** Why: A listener is the same one when its type, function and capture are the same. */
   function active(match: (target: EventTarget) => boolean): number {
     const live: { target: EventTarget; fn: unknown; key: string }[] = [];
-    const events: { order: number; kind: "add" | "remove"; target: EventTarget; args: unknown[] }[] = [];
-    add.mock.calls.forEach((args, i) => events.push({ order: add.mock.invocationCallOrder[i], kind: "add", target: add.mock.contexts[i] as EventTarget, args }));
-    remove.mock.calls.forEach((args, i) => events.push({ order: remove.mock.invocationCallOrder[i], kind: "remove", target: remove.mock.contexts[i] as EventTarget, args }));
+    const events = spies.flatMap(({ kind, target, spy }) =>
+      spy.mock.calls.map((args: unknown[], i) => ({ order: spy.mock.invocationCallOrder[i], kind, target: target ?? (spy.mock.contexts[i] as EventTarget), args })),
+    );
     events.sort((a, b) => a.order - b.order);
     for (const ev of events) {
       if (!match(ev.target)) continue;
@@ -57,5 +62,5 @@ export function trackListeners() {
     }
     return live.length;
   }
-  return { active, restore: () => { add.mockRestore(); remove.mockRestore(); } };
+  return { active, restore: () => spies.forEach(({ spy }) => spy.mockRestore()) };
 }

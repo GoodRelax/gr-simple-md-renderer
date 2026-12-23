@@ -6,6 +6,11 @@ type QueuedWork = { work: () => void; then?: () => void; failed?: WorkFailed };
 /** Summary: The function shall get the first error, and answer true when the user hears of it from there, so that run() does not throw it too. */
 export type WorkFailed = (error: unknown) => unknown;
 
+/**
+ * Summary: The type shall hold what goes with an input that is offered to the parts: accept runs before the part that takes it handles it (the place for preventDefault), left runs when no part takes it, and a held key (isHeld) is taken without being handled.
+ */
+export type Press = { accept?: () => void; left?: () => void; isHeld?: boolean };
+
 /** Summary: The type shall hold how many more pieces may run. */
 type Allowance = { left: number };
 
@@ -104,6 +109,39 @@ export default class EventTurn {
     } finally {
       this._isInTransition = false;
     }
+  }
+
+  /**
+   * Spec: 3.3, 5.11.
+   * Summary: The method shall look an offered input up in the table of one part as a transition of its own, and run what find returns.
+   * @purity non-pure
+   * @param find - returns the work of the cell, or null when the state has none
+   * @returns true when the part took the input
+   */
+  take(find: () => (() => void) | null, { accept, isHeld = false }: Press): boolean {
+    let isTaken = false;
+    /** @purity non-pure */
+    this.transit(() => {
+      const work = find();
+      if (!work) return;
+      isTaken = true;
+      accept?.();
+      if (!isHeld) work();
+    });
+    return isTaken;
+  }
+
+  /**
+   * Spec: 3.3, 5.11.
+   * Summary: The method shall queue an input that is offered to the parts one after another until one takes it.
+   * @purity non-pure
+   * @param takers - each returns true when its part took the input
+   */
+  offer(takers: ReadonlyArray<(press: Press) => boolean>, press: Press = {}) {
+    /** @purity non-pure */
+    this.add(() => {
+      if (!takers.some((take) => take(press))) press.left?.();
+    });
   }
 
   /**

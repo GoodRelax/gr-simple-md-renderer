@@ -323,7 +323,7 @@ describe("AT-UI-64 one read of the clipboard at a time (review FX-1)", () => {
     expect(clipboard.read).toHaveBeenCalledTimes(1);
     press(btn("paletteFormat")); // Why: The popover is opened again while the read waits.
     expect(off(popoverButton("Paste copied link"))).toBe(true);
-    app.ui._runPaletteCommand("linkPaste"); // Why: This stands for a press that gets through anyway.
+    app.ui.paletteCommands.runCommand("linkPaste"); // Why: This stands for a press that gets through anyway.
     expect(clipboard.read).toHaveBeenCalledTimes(1);
     clipboard.release();
     await settle();

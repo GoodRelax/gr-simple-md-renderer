@@ -331,9 +331,9 @@ sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColors
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
-  target: () => ui.diskTarget(),
+  target: () => ui.saving.diskTarget(),
   check: new FileChangeCheck(fileAccess),
-  notify: turn.entry((target) => ui.notifyDiskChanged(target)),
+  notify: turn.entry((target) => ui.saving.notifyDiskChanged(target)),
 });
 
 // Spec: SC-16.

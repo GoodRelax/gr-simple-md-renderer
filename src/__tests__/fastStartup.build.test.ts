@@ -88,7 +88,6 @@ describe("the startup layout (INV-81 (1), spec 5.17.1)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).not.toContain('type="module"');
     expect(html).not.toContain("crossorigin");
-    // Why: The data's own "</script" is escaped.
     expect(html).toContain('{s:"<\\/script>"}');
   });
 
@@ -170,7 +169,7 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
 });
 
 describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () => {
-  it("AT-FAST-62 should put the dictionary's data block and arrival note after the PlantUML encoder, before the notices", () => {
+  it("AT-FAST-62 should put the dictionary's data block and arrival note after the PlantUML encoder, at the end of <body>", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     const plantumlNote = html.indexOf(`<script>${arrivalNote("plantuml")}</script>`);
     const data = html.indexOf(`<script type="text/plain" id="${DATA_ID_PREFIX}spell">`);
@@ -186,12 +185,13 @@ describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () 
 
 describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
   it("AT-FAST-36 should hash every script (receiver, core, arrival notes and each library's data), not JSON-LD and comments", () => {
-    const html = layoutForFastStartup(SINGLEFILE, PARTS);
+    const html = layoutForFastStartup(SINGLEFILE, PARTS).replace("<body>", "<body><!-- <script>no()</script> -->");
     const policy = csp(html);
     const scripts = scriptElementsOf(html).filter(([attrs]) => !attrs.includes("ld+json"));
     expect(scripts).toHaveLength(2 + 2 * (LAZY_LIBRARIES.length + LAZY_DICTIONARIES.length));
     for (const [, text] of scripts) expect(policy).toContain(`'sha256-${sha(text)}'`);
     expect(policy).not.toContain(sha('{"a":1}'));
+    expect(policy).not.toContain(sha("no()"));
     expect(policy).not.toMatch(/unsafe-eval|strict-dynamic|script-src[^;]*unsafe-inline/);
   });
 
@@ -200,7 +200,7 @@ describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
     expect(() => csp(html)).toThrow(/not a library's data block/);
   });
 
-  it("AT-FAST-38 should see the libraries' code too in the external import check (INV-07)", () => {
+  it("AT-FAST-38a should tell an external import, or the name of a CDN, from a local import (INV-07)", () => {
     expect(hasExternalImport('import("https://cdn.example/x.js")')).toBe(true);
     expect(hasExternalImport("x.cdnjs.y")).toBe(true);
     expect(hasExternalImport('import a from "./a.js"')).toBe(false);
@@ -256,6 +256,12 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
   it("AT-UIT-10 (CON-18) should hold the words of the screen and no wording ID in the built page", () => {
     expect(html).toContain('<button id="editBtn">Edit</button>');
     expect(html).not.toMatch(/\b(?:TXT|TRM)-\d/);
+  });
+
+  it("AT-FAST-38b should hold no external import in the code of any library and dictionary of the built page (INV-07)", () => {
+    const data = scriptElementsOf(html).filter(([attrs]) => attrs.includes("text/plain"));
+    expect(data).toHaveLength(LAZY_LIBRARIES.length + LAZY_DICTIONARIES.length);
+    expect(data.filter(([, text]) => hasExternalImport(text)).map(([attrs]) => attrs)).toEqual([]);
   });
 
   it("should have the data blocks in O2 order, each hashed in the CSP, and no module script", () => {
@@ -343,14 +349,13 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(lines).toEqual([]);
   }, 60_000);
 
-  it("should put the CSP first and the core before any library, with a small core", () => {
+  it("should put the CSP first, the core before any library and the third-party notices after the last one, with a small core", () => {
     const cspAt = html.indexOf('http-equiv="Content-Security-Policy"');
     const firstScript = html.search(/<script\b/);
     expect(cspAt).toBeLessThan(firstScript);
     const coreEnd = html.indexOf("</script>", html.indexOf('<script>(()=>{"use strict";')) + 9;
     expect(coreEnd).toBeLessThan(html.indexOf(`id="${DATA_ID_PREFIX}mermaid"`));
-    // Why: The third-party notices (a long comment) come after everything.
-    expect(html.indexOf("THIRD-PARTY SOFTWARE NOTICES")).toBeGreaterThan(html.indexOf(arrivalNote("plantuml")));
+    expect(html.indexOf("THIRD-PARTY SOFTWARE NOTICES")).toBeGreaterThan(html.indexOf(arrivalNote("spell")));
     const usable = gzipSync(html.slice(0, coreEnd)).length;
     console.log(`fast_startup_usable_prefix_gzip=${usable} total_gzip=${viteGzip}`);
     // Why: The libraries are not in the core, so what comes before them is a small part.

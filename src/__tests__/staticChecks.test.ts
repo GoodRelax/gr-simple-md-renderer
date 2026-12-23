@@ -631,8 +631,10 @@ describe("style.css for in-place editing", () => {
       expect(print, sel).toContain(sel);
     }
     expect(ruleBody(print, ".edit-palette")).toMatch(/display:\s*none/);
+    expect(ruleBody(print, ".edit-palette-popover")).toMatch(/display:\s*none/);
     expect(ruleBody(print, "#preview > .md-block-hidden")).toMatch(/display:\s*none/);
-    expect(ruleBody(print, ".md-block-editor")).toMatch(/border:\s*none/);
+    // Why: The frame is an outline (INV-83), a thicker one while the editor has the focus.
+    for (const sel of [".md-block-editor", ".md-block-editor:focus"]) expect(ruleBody(print, sel), sel).toMatch(/outline:\s*none/);
   });
 
   it("should make the block editor border-box and full width with no inner scroll bar (INV-40)", () => {
@@ -758,9 +760,10 @@ describe("style.css: the marks layer has the block editor's text box (INV-70)", 
     expect(layer.border).toBe("0");
   });
 
-  it("AT-STA-09 should give the layer the editor's ground (light and dark) and make the overlaid editor transparent", () => {
+  it("AT-STA-09 should give the layer the editor's ground (light and dark) and transparent text, and make the ground of the overlaid editor transparent", () => {
     expect(declarations(".md-invisible-overlay").background).toBe(declarations(".md-block-editor").background);
     expect(declarations(".dark .md-invisible-overlay").background).toBe(declarations(".dark .md-block-editor").background);
+    expect(declarations(".md-invisible-overlay").color).toBe("transparent");
     expect(declarations(".md-block-editor.md-block-editor-overlaid").background).toBe("transparent");
     // Why: Firefox throws away a textarea's undo history when its position changes, so the layer coming or going must not change it (INV-59).
     expect(declarations(".md-block-editor").position).toBe("relative");
@@ -969,5 +972,49 @@ describe("AT-STA-29 only the files that the spec names import a library (5.16.7)
     for (const file of FILES) for (const library of librariesOf(read(file))) (found[library] ??= []).push(rel(file));
     for (const files of Object.values(found)) files.sort();
     expect(found).toEqual(LIBRARY_FILES);
+  });
+});
+
+// Section: imports that lead back (AT-STA-30)
+
+/** Summary: The function shall return the files that an import, of a value or of a type, leads back to themselves. */
+function filesInCircles(imports: ReadonlyMap<string, readonly string[]>): string[] {
+  const reachedFrom = (file: string) => {
+    const reached = new Set<string>();
+    const queue = [...(imports.get(file) ?? [])];
+    for (const next of queue) {
+      if (reached.has(next)) continue;
+      reached.add(next);
+      queue.push(...(imports.get(next) ?? []));
+    }
+    return reached;
+  };
+  return [...imports.keys()].filter((file) => reachedFrom(file).has(file));
+}
+
+describe("AT-STA-30 no import leads back to its own file, types included (R2 CA, 5.16)", () => {
+  it("AT-STA-30a should find a circle of one, two and three files, and pass two ways to one file", () => {
+    const graph = (edges: Record<string, string[]>) => new Map(Object.entries(edges));
+    expect(filesInCircles(graph({ a: ["a"], b: ["a"] }))).toEqual(["a"]);
+    expect(filesInCircles(graph({ a: ["b"], b: ["a"], c: ["a"] }))).toEqual(["a", "b"]);
+    expect(filesInCircles(graph({ a: ["b"], b: ["c"], c: ["a"], d: [] }))).toEqual(["a", "b", "c"]);
+    expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
+  });
+
+  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know the type of the frame, which takes one name from there; only a type leads back.
+  const KNOWN_CIRCLE = ["classes/MermaidFrame.ts", "libraryNames.ts"];
+
+  it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
+    const importsOf = (file: string) => {
+      const found: string[] = [];
+      for (const node of parseAst(read(file), { lang: "ts" }).body) {
+        const source = "source" in node && node.source ? (node.source as { value: string }).value : "";
+        if (source.startsWith(".")) found.push(rel(resolve(dirname(file), source)));
+      }
+      return found;
+    };
+    const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
+    expect(imports.get("main.ts")).toContain("classes/UIController.ts");
+    expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
   });
 });

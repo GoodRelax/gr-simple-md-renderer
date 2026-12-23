@@ -92,6 +92,22 @@ describe("AT-UI-122 the palette and the edit mode agree after a mistake in the p
   });
 
   it.each([
+    ["11-l cannot follow the commit", () => void vi.spyOn(app.ui.topEditor, "_step").mockImplementationOnce(failOnce)],
+    ["the hidden palette cannot let go of the replace", () => void vi.spyOn(app.ui.documentFind as NonNullable<typeof app.ui.documentFind>, "setReplaceEnabled").mockImplementationOnce(failOnce)],
+  ])("AT-UI-122f (INV-32) should leave the edit mode with the palette, with the committed text in the document, when %s at [Edit] on a changed block", async (_name, breakAfter) => {
+    await open();
+    await pressEdit();
+    tap(paragraph());
+    app.blockEditor().value = "Hello changed.";
+    breakAfter();
+    await pressEdit();
+    expect([errors, modes(), app.orchestrator.getBody()]).toEqual([[failure], [false, false], DOC.replace("world", "changed")]);
+    await pressEdit();
+    tap(paragraph());
+    expect([modes(), app.blockEditor().value]).toEqual([[true, true], "Hello changed."]);
+  });
+
+  it.each([
     ["the place of the text cannot be put back", () => void vi.spyOn(app.orchestrator, "holdReadingPosition").mockImplementationOnce(() => failOnce)],
     ["Find cannot let the replace work", () => void vi.spyOn(app.ui.documentFind as NonNullable<typeof app.ui.documentFind>, "setReplaceEnabled").mockImplementationOnce(failOnce)],
   ])("AT-UI-122c (INV-32) should enter the edit mode with the palette when %s at [Edit]", async (_name, breakAfter) => {
