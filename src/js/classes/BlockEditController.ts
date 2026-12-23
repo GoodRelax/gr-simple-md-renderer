@@ -11,7 +11,7 @@ import { sourceOffsetFor } from "../caretMatching.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
-import { isPastActivation, isPointerlessClick } from "../utils.ts";
+import { isImeKey, isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
@@ -814,7 +814,8 @@ export default class BlockEditController {
     const target = this._targetAt(node);
     if (target?.kind === "cell") return { ...target, caret: this._caretOf(target, e) };
     if (target?.kind === "block") return { ...target, textPlace: this._textPlaceOf(target, e) };
-    return target && target.kind !== "tableSource" && target.kind !== "tableMargin" ? target : { kind: "none" };
+    const isOpenable = target && target.kind !== "tableSource" && target.kind !== "tableMargin";
+    return isOpenable ? target : { kind: "none" };
   }
 
   /**
@@ -1792,7 +1793,8 @@ export default class BlockEditController {
       textarea.setSelectionRange(end, end);
       return anchor;
     }
-    if (!textPlace || blockId === null || !matched) return anchor;
+    const canFindPressedText = textPlace && blockId !== null && matched;
+    if (!canFindPressedText) return anchor;
     // Why: The block's text is as it was at the press, the same unless a commit at that press changed this block too, and then the caret is a little off.
     const offset = sourceOffsetFor(original, textPlace.text, blockType, textPlace.count, textPlace.afterSpace, textPlace.index);
     textarea.setSelectionRange(offset, offset);
@@ -1878,7 +1880,8 @@ export default class BlockEditController {
     if (open.blockId === null && !open.gap) return { anchor: undefined, line: null };
     try {
       const anchor = this.scrollMemento.captureAnchor(open.wrapper);
-      return { anchor, line: anchor && open.blockId !== null && open.matched ? this._caretLine(open) : null };
+      const canMeasureLine = anchor && open.blockId !== null && open.matched;
+      return { anchor, line: canMeasureLine ? this._caretLine(open) : null };
     } catch (error) {
       const { blockId } = open;
       console.error(`Measuring the place of the open editor of block ${blockId} failed:`, errorNameForLog(error)); // Spec: CON-03.
@@ -1903,7 +1906,8 @@ export default class BlockEditController {
     }
     const start = !model ? 0 : open.blockId === null ? this.orchestrator.getBody().length : model.startOffsetOf(open.blockId);
     const text = typed === open.original ? typed : this._committedText({ blockType: open.blockType, text: typed });
-    if (text === open.original || (open.blockId === null && text.trim() === "")) return { start, text: null };
+    const isUnchanged = text === open.original || (open.blockId === null && text.trim() === "");
+    if (isUnchanged) return { start, text: null };
     if (open.blockId === null) this.orchestrator.prepareInsert(text, { afterBlockId: null });
     else this.orchestrator.prepareBlock(open.blockId, text);
     return { start, text };
@@ -2012,14 +2016,17 @@ export default class BlockEditController {
     // Spec: INV-73.
     // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shall show its line at pointerup and open no block.
     const onPreview = node instanceof Node && this.preview.contains(node);
-    const gap = outside && onPreview && !onGapLine && e.pointerType !== "mouse" && e.button === 0 ? this._gaps.gapAt(e.clientX, e.clientY) : null;
+    const isGapTouch = outside && onPreview && !onGapLine && e.pointerType !== "mouse" && e.button === 0;
+    const gap = isGapTouch ? this._gaps.gapAt(e.clientX, e.clientY) : null;
+    const isMainPressOnPage = (outside || inSessionTable) && e.button === 0;
     // Why: The block id (and the cell) and its place on screen are taken now, because the layout may move before pointerup (a mouse press commits an open editor at the end of this method).
-    const target = (gap ?? ((outside || inSessionTable) && e.button === 0 ? this._targetAt(node) : null)) as BlockEditTarget | null;
+    const target = (gap ?? (isMainPressOnPage ? this._targetAt(node) : null)) as BlockEditTarget | null;
     if (target?.kind === "cell") target.caret = this._caretOf(target, e);
     if (target?.kind === "block") target.textPlace = this._textPlaceOf(target, e);
     // Spec: INV-46.
     const isOpen = this._editor !== null || this._cells.isOpen();
-    if (target && outside && isOpen && PLACED_KINDS.has(target.kind)) (target as PlacedTarget).place = this._placeOf((target as PlacedTarget).id);
+    const hasPlaceToKeep = target && outside && isOpen && PLACED_KINDS.has(target.kind);
+    if (hasPlaceToKeep) (target as PlacedTarget).place = this._placeOf((target as PlacedTarget).id);
     this._press = {
       pointerId: e.pointerId,
       x: e.clientX,
@@ -2032,7 +2039,8 @@ export default class BlockEditController {
     // Why: The commit can move the control from under the pointer, and then no click comes, so the commit waits for the click; the menu button makes no click of its own.
     this._pressedControl = onPreview ? (node as Element).closest(CLICK_CONTROL_SELECTOR) : null;
     this._commitsAtClick = outside && isOpen && !target && this._pressedControl !== null && e.button < 2;
-    if (outside && e.pointerType === "mouse" && !this._commitsAtClick) this.dispatch("pointerPressedOutside");
+    const isCommitAtPress = outside && e.pointerType === "mouse" && !this._commitsAtClick;
+    if (isCommitAtPress) this.dispatch("pointerPressedOutside");
   }
 
   /** @purity non-pure */
@@ -2084,7 +2092,8 @@ export default class BlockEditController {
     if (!this._hasTapOpened) return;
     this._hasTapOpened = false;
     const node = e.target as Node | null;
-    if (!this._isInEditor(node) && !this._cells.containsNode(node) && !this.host.isPaletteNode(node)) e.preventDefault();
+    const isBesideEditing = !this._isInEditor(node) && !this._cells.containsNode(node) && !this.host.isPaletteNode(node);
+    if (isBesideEditing) e.preventDefault();
   }
 
   /**
@@ -2149,7 +2158,8 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _targetAt(node: EventTarget | null): BlockEditTarget | null {
-    if (!(node instanceof Element) || !this.preview.contains(node) || node === this.preview) return null;
+    const isInsidePreview = node instanceof Element && this.preview.contains(node) && node !== this.preview;
+    if (!isInsidePreview) return null;
     if (node.closest(OPEN_EXCLUDED_SELECTOR)) return null;
     const empty = this.blockLocator.getEmptyBlockElement();
     if (empty && empty.contains(node)) return { kind: "empty" };
@@ -2193,11 +2203,12 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _handleKeyDown(e: KeyboardEvent) {
-    if (e.isComposing || e.keyCode === 229 || this._composing) return;
+    if (isImeKey(e) || this._composing) return;
+    const isEnter = e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey;
     if (e.key === "Escape") {
       e.preventDefault();
       if (!e.repeat) this.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).
-    } else if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    } else if (isEnter) {
       // Spec: INV-27, INV-71.
       // Why: With Ctrl / Alt / Meta, Enter is the browser's (owner ruling Q-b).
       if ((this._editor as OpenEditor).blockType === "table") {
@@ -2263,7 +2274,8 @@ export default class BlockEditController {
     (this._editor as OpenEditor).overlay?.refresh(); // Why: An assigned value fires no input event, so the overlay is refreshed by hand.
     // Spec: INV-40.
     // Why: The browser's input event ran with the caret after the changed range; a second Enter changes the marks of the line above, so its caret goes a line further down only here.
-    if (byBrowser && edit.selStart === edit.selEnd && insertedEnd !== edit.selEnd) this._fitKeepingView(true);
+    const isCaretMovedOn = byBrowser && edit.selStart === edit.selEnd && insertedEnd !== edit.selEnd;
+    if (isCaretMovedOn) this._fitKeepingView(true);
     return byBrowser;
   }
 
@@ -2285,7 +2297,8 @@ export default class BlockEditController {
    */
   _scheduleSpellCheck(pauseMs: number) {
     const spelling = this.host.spelling;
-    if (!spelling || !this._editor || !SPELL_BLOCK_TYPES.has(this._editor.blockType)) return;
+    const canCheckSpelling = spelling && this._editor && SPELL_BLOCK_TYPES.has(this._editor.blockType);
+    if (!canCheckSpelling) return;
     clearTimeout(this._spellTimer);
     /** @purity non-pure */
     const checkNow = this.host.turn.entry(() => {
@@ -2304,7 +2317,9 @@ export default class BlockEditController {
   refreshSpelling() {
     const spelling = this.host.spelling;
     const editor = this._editor;
-    if (!spelling || !editor || !editor.overlay || this._composing || !SPELL_BLOCK_TYPES.has(editor.blockType)) return;
+    const overlay = editor?.overlay;
+    const canCheckSpelling = spelling && editor && overlay && !this._composing && SPELL_BLOCK_TYPES.has(editor.blockType);
+    if (!canCheckSpelling) return;
     const dictionary = spelling.peek();
     if (!dictionary) {
       /** @purity non-pure */
@@ -2323,7 +2338,7 @@ export default class BlockEditController {
     const ranges = spellWordsOf(text, spelling.lex)
       .filter(({ word }) => !dictionary.isKnown(word, spelling.ignored))
       .map(({ start, length }) => ({ start, length }));
-    editor.overlay.setSpellMarks(text, ranges);
+    overlay.setSpellMarks(text, ranges);
   }
 
   /**
@@ -2358,7 +2373,8 @@ export default class BlockEditController {
     // Why: The view is read again with the new height, in the layout the caret's line is read in: when an editor made short to be measured grows again, Chromium's scroll anchoring can move the view by that height.
     const at = this.scrollMemento.save();
     const moved = at - before;
-    if (Math.abs(moved) < 1 && !(now.caretLineMoved && this._reachesOutOfView(textarea))) return;
+    const isCaretInView = Math.abs(moved) < 1 && !(now.caretLineMoved && this._reachesOutOfView(textarea));
+    if (isCaretInView) return;
     const lineTop = BlockCaretMap.caretLineTopIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
     if (lineTop === null) {
       // Why: When the caret's line cannot be measured, only a view pulled back to the end is put back (ESF-1, ESF-8) and another move is the browser's.

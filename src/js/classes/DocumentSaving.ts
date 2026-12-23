@@ -157,8 +157,8 @@ export default class DocumentSaving {
     /** @purity non-pure */
     const reload = this.parts.turn.entry(() => {
       const now = this.diskTarget();
-      if (!now || now.fileHandle !== target.fileHandle || now.baselineBytes !== target.baselineBytes) return;
-      this.parts.reload();
+      const isSameDocument = now && now.fileHandle === target.fileHandle && now.baselineBytes === target.baselineBytes;
+      if (isSameDocument) this.parts.reload();
     });
     showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
   }

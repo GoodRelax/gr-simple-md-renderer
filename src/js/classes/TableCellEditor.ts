@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
-import { shortcutLetter } from "../utils.ts";
+import { isImeKey, shortcutLetter } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import InlineRuns from "./InlineRuns.ts";
@@ -253,7 +253,8 @@ export default class TableCellEditor {
   isCellEditableTable(blockId: number): boolean {
     const block = this._block(blockId);
     const table = this.renderer.getTableElement(blockId);
-    if (!block || block.type !== "table" || !table) return false;
+    const isTableOnScreen = block && block.type === "table" && table;
+    if (!isTableOnScreen) return false;
     const parsed = MarkdownTable.parse(block.raw);
     if (!parsed || table.rows.length !== parsed.rows.length) return false;
     for (const row of table.rows) if (row.cells.length !== parsed.aligns.length) return false;
@@ -554,7 +555,8 @@ export default class TableCellEditor {
    */
   static cellAt(table: HTMLTableElement, node: Node | null): { row: number; col: number } | null {
     for (let el = node; el && el !== table; el = el.parentNode) {
-      if (el.nodeType !== Node.ELEMENT_NODE || ((el as Element).tagName !== "TD" && (el as Element).tagName !== "TH")) continue;
+      const isCell = el.nodeType === Node.ELEMENT_NODE && ((el as Element).tagName === "TD" || (el as Element).tagName === "TH");
+      if (!isCell) continue;
       const row = (el.parentNode as HTMLTableRowElement | null)?.rowIndex ?? -1;
       if (row >= 0 && table.rows[row]?.cells[(el as HTMLTableCellElement).cellIndex] === el) return { row, col: (el as HTMLTableCellElement).cellIndex };
     }
@@ -748,9 +750,8 @@ export default class TableCellEditor {
     const tree = snapshotNodes(holder, { links: map, marks: this._marks, fillers: this._fillers });
     const runs = InlineRuns.fromNodes(tree, linkInfo, this._colors());
     const html = this.renderer.inlineHtml(InlineRuns.serialize(runs, this._serializeOptions()), links, this._session?.blockId);
-    if (this._normalized(html) !== element.innerHTML && !(TableCellEditor._plainFormats(holder) && this._sameFormats(tree, runs, html, linkInfo))) {
-      return null;
-    }
+    const isWrittenBackAlike = this._normalized(html) === element.innerHTML || (TableCellEditor._plainFormats(holder) && this._sameFormats(tree, runs, html, linkInfo));
+    if (!isWrittenBackAlike) return null;
     return { nodes: [...holder.childNodes], links: map, linkInfo };
   }
 
@@ -786,7 +787,8 @@ export default class TableCellEditor {
     const colors = this._colors().colors.map((c) => c.toLowerCase());
     for (const node of tree) {
       if (!FORMAT_KINDS.has(node.kind)) return false;
-      if (node.kind === "a" && !(Number.isInteger(node.link) && linkInfo[node.link as number])) return false;
+      const hasLink = Number.isInteger(node.link) && linkInfo[node.link as number];
+      if (node.kind === "a" && !hasLink) return false;
       if (node.kind === "span") {
         const color = /^color: (#[0-9A-Fa-f]{6})$/.exec(node.style ?? "");
         if (!color || !colors.includes(color[1].toLowerCase())) return false;
@@ -938,8 +940,9 @@ export default class TableCellEditor {
   /** @purity non-pure */
   _currentPlan(): { commit: TableReplacePlan | null } {
     const model = this.orchestrator.getModel();
-    if (this._plan && this._plan.generation === this.editGeneration && (!this._plan.commit || this._plan.commit.base === model)) {
-      const plan = this._plan;
+    const plan = this._plan;
+    const isPlanCurrent = plan && plan.generation === this.editGeneration && (!plan.commit || plan.commit.base === model);
+    if (isPlanCurrent) {
       this._plan = { ...plan, commit: null, generation: -1 };
       return plan;
     }
@@ -989,7 +992,7 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   _handleKeyDown(e: KeyboardEvent) {
-    if (e.isComposing || e.keyCode === 229 || this._composing) return;
+    if (isImeKey(e) || this._composing) return;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     if (e.key === "Tab" && plain) {
       e.preventDefault();

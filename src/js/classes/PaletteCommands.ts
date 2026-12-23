@@ -53,13 +53,14 @@ export default class PaletteCommands {
     const isInTableSource = isEditing && this.parts.blockEdit.isEditingTable();
     const cell = this.parts.blockEdit.cellState(); // Summary: The value shall be null unless a cell is open.
     const isLinkMenuOpen = isEditing && this.parts.palette.openPopoverKey() === "format";
+    // Spec: INV-69, INV-51.
+    // Why: Lexing the inline range costs time, so it runs only while the format popover is open, and it is off while a read of the clipboard waits (one at a time).
+    const canPasteLink = isLinkMenuOpen && !this.parts.isPastingLink() && this.parts.blockEdit.canPasteLink();
     return {
       bold: canFormat,
       italic: canFormat,
       textColor: canFormat,
-      // Spec: INV-69, INV-51.
-      // Why: Lexing the inline range costs time, so it runs only while the format popover is open, and it is off while a read of the clipboard waits (one at a time).
-      linkPaste: isLinkMenuOpen && !this.parts.isPastingLink() && this.parts.blockEdit.canPasteLink(),
+      linkPaste: canPasteLink,
       linkRemove: isLinkMenuOpen && this.parts.blockEdit.canRemoveLink(),
       // Spec: INV-51.
       // Why: The place of inline math is lexed only while the format popover is open, as the links.

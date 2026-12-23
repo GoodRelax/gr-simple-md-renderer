@@ -73,7 +73,8 @@ export default class KeyboardShortcuts {
       // Why: The event target counts too, because Esc in the block editor closes it, so the focus has already left when the key reaches the document.
       if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
       if (this._handleCodeFoldKey(e)) return; // Summary: The fold key shall run before the modifier guard (INV-92).
-      if (e.ctrlKey || e.metaKey || e.altKey) return; // Spec: INV-14.
+      const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+      if (hasModifier) return; // Spec: INV-14.
       if (ONE_KEY_SHORTCUTS.has(e.key)) this.parts.offer("oneKeyPressed", null, { left: () => this._runPageKey(e) });
       else this._runPageKey(e);
     }));
@@ -147,8 +148,9 @@ export default class KeyboardShortcuts {
    */
   _handleCodeFoldKey(e: KeyboardEvent): boolean {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
-    const held = this.parts.isApple ? e.altKey && !e.ctrlKey && !e.metaKey : e.ctrlKey && !e.altKey && !e.metaKey;
-    const isFoldKey = held && !e.shiftKey && !isImeKey(e);
+    const isOnlyAlt = e.altKey && !e.ctrlKey && !e.metaKey;
+    const isOnlyCtrl = e.ctrlKey && !e.altKey && !e.metaKey;
+    const isFoldKey = (this.parts.isApple ? isOnlyAlt : isOnlyCtrl) && !e.shiftKey && !isImeKey(e);
     if (!isFoldKey || !this.parts.codeEdit?.isJson()) return false;
     e.preventDefault();
     if (!e.repeat) this.parts.codeEdit.fold(e.key === "ArrowLeft" ? "fold" : "unfold");
@@ -176,8 +178,9 @@ export default class KeyboardShortcuts {
     const letter = isSecondSaveAsKey(e, this.parts.isApple) ? "s" : shortcutLetter(e, this.parts.isApple);
     if (letter === null) return false;
     const press: Press = { accept: () => e.preventDefault(), isHeld: e.repeat };
+    const isFindKey = letter === "f" && !e.shiftKey && this.parts.documentFind;
     if (letter === "s") this._saveByKey(e);
-    else if (letter === "f" && !e.shiftKey && this.parts.documentFind) this.parts.offer("findKeyPressed", null, press);
+    else if (isFindKey) this.parts.offer("findKeyPressed", null, press);
     else if (letter === "z" || letter === "y") this._undoByKey(letter, e, press);
     else if (!e.shiftKey) this._editByKey(letter, e, press);
     return true;

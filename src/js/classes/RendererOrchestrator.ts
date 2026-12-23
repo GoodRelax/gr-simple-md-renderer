@@ -797,7 +797,8 @@ export default class RendererOrchestrator implements LibraryHost {
   _takePrepared<Change extends BlockChange>(place: string, raw: string, model: MarkdownBlockModel): Change | null {
     const prepared = this._prepared;
     this._prepared = null; // Why: It holds a model, which the page would keep in memory.
-    return prepared && prepared.place === place && prepared.raw === raw && prepared.model === model ? (prepared.change as Change) : null;
+    const isPreparedFor = prepared && prepared.place === place && prepared.raw === raw && prepared.model === model;
+    return isPreparedFor ? (prepared.change as Change) : null;
   }
 
   /** @purity semi-pure-mutable */
@@ -1380,7 +1381,8 @@ export default class RendererOrchestrator implements LibraryHost {
   _shownBlockIn(model: MarkdownBlockModel): ShownPlace | null {
     const before = this._renderedModel?.getBlocks() ?? [];
     const after = model.getBlocks();
-    if (this._isFromElsewhere || this.scrollManager.save() <= 0 || before.length === 0) return null;
+    const hasNoPlaceToKeep = this._isFromElsewhere || this.scrollManager.save() <= 0 || before.length === 0;
+    if (hasNoPlaceToKeep) return null;
     const shown = this.scrollManager.captureShownBlocks();
     if (shown.length === 0 || shown[0].count !== before.length) return null;
     const pairs = BlockDiff.diffBlocks(before, after, CONFIG.edit.diffMaxCells);
@@ -1445,11 +1447,12 @@ export default class RendererOrchestrator implements LibraryHost {
   async _renderPartial(generation: number, force = false, oldBlocks: DrawnBlock[] | null = null): Promise<void> {
     if (generation !== this._generation) return;
     const target = this._currentModel;
-    if (!target || !this._renderedModel || (target === this._renderedModel && !force)) return;
+    const before = this._renderedModel;
+    const isNothingToDraw = !target || !before || (target === before && !force);
+    if (isNothingToDraw) return;
     this._renderingAnchor = this._pendingAnchor;
     this._pendingAnchor = null;
     this.scrollManager.letGoOfPlace(true);
-    const before = this._renderedModel;
     let replaced: DrawnBlock[];
     try {
       replaced = this._redrawsAll
