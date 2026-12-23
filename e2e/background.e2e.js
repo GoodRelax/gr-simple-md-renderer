@@ -6,8 +6,8 @@ import { test, expect, dropFile, renderMarkdown, settled } from "./fixtures.js";
 // Spec: INV-20, INV-127, INV-128, FS-35, FS-36.
 // Why: The fixtures fail a test on a CSP violation, a console error or a request, so each of these also shows that the worker runs within the page's policy and writes nothing.
 
-// Why: Prose without a line feed is what the C# patterns of highlight.js take time growing with its square for (5.5); Firefox colored 200,000 characters of it in 5 s (measured 2026-12-20), so this is twice as long to pass 10 s there too.
-const SLOW_CS = "the quick brown fox jumps over the lazy dog and ".repeat(8400).slice(0, 400000);
+// Why: One very long word is what the TypeScript patterns of highlight.js take time growing with its square for (5.5); 100,000 letters took 25 s in Node with highlight.js 11.13.0 (measured 2026-12-23), so this passes 10 s in every browser.
+const SLOW_TS = `the quick brown fox ${"a".repeat(400000)}`;
 const ORDINARY_JS = "export function add(a, b) {\n  return a + b; // the sum\n}\n".repeat(3600);
 const SLOW_REGEX = "(a+)+$";
 const SLOW_LINE = `${"a".repeat(34)}!`;
@@ -80,9 +80,9 @@ test.beforeEach(async ({ page }) => {
   await libraryRan(page);
 });
 
-test("INV-127 (1)(2), FS-35: a .cs of 400,000 characters of prose shows its text soon, the buttons work, and after 10 s at most a toast says it stays without colors", async ({ page }) => {
+test("INV-127 (1)(2), FS-35: a .ts of one word of 400,000 characters shows its text soon, the buttons work, and after 10 s at most a toast says it stays without colors", async ({ page }) => {
   const workers = watchWorkers(page);
-  await dropFile(page, { name: "prose.cs", text: SLOW_CS });
+  await dropFile(page, { name: "word.ts", text: SLOW_TS });
   await viewHasText(page, "the quick brown fox");
   expect(workers.running.size).toBe(1);
   await page.locator("#renderLight").click();
@@ -107,7 +107,7 @@ test("INV-127 (1), FS-35: ordinary code of 200,000 characters gets its colors, t
 test("INV-127 (3): another file, Clear, a Markdown file and [Edit] each end the worker, and no late color or toast comes", async ({ page }) => {
   const workers = watchWorkers(page);
   const open = async () => {
-    await dropFile(page, { name: "prose.cs", text: SLOW_CS });
+    await dropFile(page, { name: "word.ts", text: SLOW_TS });
     await viewHasText(page, "the quick brown fox");
     await expect.poll(() => workers.running.size).toBe(1);
   };
@@ -447,7 +447,7 @@ test.describe("the browser refuses a worker", () => {
   });
 
   test("INV-127 (2), INV-128 (2): long code is plain and says so at once, short code has its colors, a regular expression says that it cannot run, a plain search works", async ({ page }) => {
-    await dropFile(page, { name: "prose.cs", text: SLOW_CS });
+    await dropFile(page, { name: "word.ts", text: SLOW_TS });
     await toastsAre(page, ["Colors are off: this browser can't color large files."]);
     await viewHasText(page, "the quick brown fox");
     await dropFile(page, { name: "a.js", text: "const cat = 1;\n" });

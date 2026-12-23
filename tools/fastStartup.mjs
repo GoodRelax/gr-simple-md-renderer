@@ -99,6 +99,9 @@ export function endsAtItsEndTag(text) {
 
 /**
  * Summary: The function shall return a script's code as the text of a <script> element, with every "</script" written "<\/script" (the same code in a string, a template, a regular expression or a comment, where it can only be).
+ * Summary: The function shall write a NUL character of the code as "\x00".
+ * Why: The minifier writes "\0" in a string as the character itself, and the HTML parser puts U+FFFD in its place, so the script would be another one than the build hashed for the CSP and the browser would not run it.
+ * Why: A backslash before the character has no meaning of its own, so it goes with it.
  * Why: Text that the parser would not end at the element's end tag would take the rest of the page with it, so it fails the build.
  * @purity pure
  * @param {string} code
@@ -106,7 +109,9 @@ export function endsAtItsEndTag(text) {
  * @returns {string}
  */
 export function escapeScriptData(code, name) {
-  const text = code.replace(/<\/(script)/gi, "<\\/$1");
+  const text = code
+    .replace(/<\/(script)/gi, "<\\/$1")
+    .replace(/(\\*)\0/g, (_match, slashes) => `${slashes.slice(slashes.length % 2)}\\x00`);
   if (!endsAtItsEndTag(text)) {
     throw new Error(`${name}: its text would not end at </script> ("<!--" and "<script" in it)`);
   }

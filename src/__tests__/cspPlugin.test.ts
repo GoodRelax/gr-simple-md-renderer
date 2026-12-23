@@ -44,6 +44,14 @@ describe("AT-CSP-01 content-security-policy build plugin (INV-20)", () => {
     expect(csp).toContain(`'sha256-${sha("a();\nb();")}'`);
   });
 
+  it("should fail the build when a script holds a NUL character, which the HTML parser would replace", () => {
+    expect(() => run(page('a="\0"'))).toThrow(/index\.html: a script holds a NUL character/);
+  });
+
+  it("should fail the build when a script holds half of a surrogate pair, which the file would replace", () => {
+    expect(() => run(page('a="\ud83d"'))).toThrow(/index\.html: a script holds half of a surrogate pair/);
+  });
+
   it("places the meta right after <meta charset>, before any script", () => {
     const html = run(page("x()"));
     const csp = html.indexOf("Content-Security-Policy");

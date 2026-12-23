@@ -140,6 +140,18 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
     expect(() => escapeScriptData('s="<!--<script>"', "lib")).toThrow(/lib: its text would not end/);
   });
 
+  it.each([
+    ["a string", 'a="x\0y"', "x\0y"],
+    ["a string before a digit", 'a="x\0' + '1"', "x\0" + "1"],
+    ["a template", "a=`${1}\0${2}`", "1\0" + "2"],
+    ["a string after an escaped backslash", 'a="\\\\\0"', "\\\0"],
+    ["a string after a backslash of its own", 'a="\\\0"', "\0"],
+  ])("AT-FAST-65 (INV-20) should write a NUL character in %s as an escape with the same value", (_name, code, value) => {
+    const text = escapeScriptData(code, "x");
+    expect(text).not.toContain("\0");
+    expect(new Function(`let a;${text};return a`)()).toBe(value);
+  });
+
   it("AT-FAST-35 scriptElementsOf skips comments and takes a script's text whole, \"<!--\" in it included", () => {
     const html = '<!-- <script>no()</script> --><script>x="<!--"</script><script type="text/plain" id="a">y</script>';
     expect(scriptElementsOf(html)).toEqual([
@@ -204,6 +216,17 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
       rmSync(outDir, { recursive: true, force: true });
     }
   }, 180_000);
+
+  // Why: jsdom reads the page with the rules of the HTML parser, which change NUL and CR and end a script at its first end tag, so its text is what a browser hashes.
+  it("AT-FAST-68 (INV-20) should list in the policy the hash of every script and data block as the HTML parser reads it", () => {
+    const { document } = new JSDOM(html).window;
+    const policy = document.querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')?.content ?? "";
+    const scripts = [...document.querySelectorAll("script")].filter((script) => script.type !== "application/ld+json");
+    const unlisted = scripts.filter((script) => !policy.includes(`'sha256-${sha(script.text)}'`));
+    expect(unlisted.map((script) => script.id || script.text.slice(0, 60))).toEqual([]);
+    expect(scripts.map((script) => script.id).filter(Boolean)).toEqual([...LAZY_LIBRARIES, ...LAZY_DICTIONARIES].map(({ name }) => `${DATA_ID_PREFIX}${name}`));
+    expect(policy.match(/'sha256-/g)).toHaveLength(scripts.length);
+  });
 
   // Spec: AT-MRO-10.
   it("AT-MRO-10 the built page holds each help part of src/help as written, at its place (the version and notice slots aside)", () => {
