@@ -86,7 +86,6 @@ for (const [name, url, serve] of PAGES) {
       await expect(page.locator("#preview .mermaid svg")).toBeVisible();
       await expect(page.locator("#preview span", { hasText: /^red$/ })).toHaveCSS("color", "rgb(255, 0, 0)");
       await expect(page.locator("#preview rect[fill^='url(#']").first()).toHaveAttribute("fill", "url(#g)");
-      await expect(page.locator("#preview .mermaid svg path[marker-end^='url(#']")).toHaveCount(1);
       await expect(page.locator("#preview .katex [style]").first()).toBeAttached();
     });
 

@@ -3,12 +3,10 @@ import createPurify from "dompurify";
 import type { DOMPurify } from "dompurify";
 import type { DiagramSanitizerPort } from "../libraryPorts.ts";
 
-// Why: These are mermaid's own settings for the SVG it returns, but for the target, and labels never hold an <img> (CON-12).
+// Why: Mermaid's pictures hold SVG only and, with colors written as values, no style sheet, so nothing of HTML and no style is let in (CON-12).
 const SVG_CONFIG = {
-  ADD_TAGS: ["foreignobject"],
   ADD_ATTR: ["dominant-baseline", "target"], // Why: Without its target, a link of a label opens in the place of GRSMD.
-  HTML_INTEGRATION_POINTS: { foreignobject: true },
-  FORBID_TAGS: ["img"],
+  FORBID_TAGS: ["img", "foreignobject", "foreignObject", "style"],
   RETURN_DOM_FRAGMENT: true as const,
 };
 

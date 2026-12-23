@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
+import { canCssValueFetch } from "../cssFetch.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { srcsetCandidates } from "../srcset.ts";
 import { trimUrlWhitespace } from "../urlEnds.ts";
@@ -170,10 +170,6 @@ export default class ExternalImageGate {
       const value = node.getAttribute(name);
       if (value !== null && canAttributeFetch(node, name, value)) node.removeAttribute(name);
     }
-
-    // Why: A style sheet holds text only, so a <style> with child elements is emptied without reading it.
-    const isUnsafeStyleSheet = tag === "style" && (node.childElementCount > 0 || canStyleSheetFetch(node.textContent ?? ""));
-    if (isUnsafeStyleSheet) node.textContent = "";
   }
 
   /**

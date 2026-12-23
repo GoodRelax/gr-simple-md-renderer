@@ -219,9 +219,10 @@ test.describe("real taps", () => {
   });
 
   test("INV-30 should press nothing that moves under the finger at a tap that opens an editor", async ({ page, context, browserName }) => {
-    const links = Array.from({ length: 40 }, (_, i) => `[rel ${i} ${"wide ".repeat(20)}](b${i}.md)`).join("\n\n");
+    // Why: A picture leaves no gap between links, whatever the height of the diagram is.
+    const picture = '<a href="b.md"><img alt="wide" width="700" height="700" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="></a>';
     const diagram = `\`\`\`mermaid\nflowchart TD\n${"ABCDEFGH".split("").map((c, i, all) => (i ? `  ${all[i - 1]}[Box] --> ${c}[Box]` : "")).filter(Boolean).join("\n")}\n\`\`\``;
-    const dialogs = await open(page, context, `# Start\n\n${diagram}\n\n${links}`);
+    const dialogs = await open(page, context, `# Start\n\n${diagram}\n\n${picture}`);
     const drawn = page.locator("#preview .mermaid");
     await expect(drawn.locator("svg")).toBeVisible();
     await tapAndWait(page, browserName, page.locator("#editBtn"));

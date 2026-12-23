@@ -1,5 +1,5 @@
-import type { Mermaid } from "mermaid";
-import type { DiagramDrawer } from "./classes/MermaidFrame.ts";
+import type { RenderResult, SvgRenderOptions, renderErrorSvg } from "mermaid";
+import type { DiagramDrawer } from "./classes/MermaidDrawer.ts";
 import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
 import type { KatexLike } from "./lazyMath.ts";
 import type { PackedDictionary } from "./spellPack.ts";
@@ -29,11 +29,22 @@ export const WORKER_LIBRARY_NAME = "hljs";
 export const DICTIONARY_NAMES = Object.freeze(["spell"]);
 
 /**
+ * Spec: 5.28.
+ * Summary: The type shall be what GRSMD uses of mermaid (src/js/lazy/mermaid.ts).
+ */
+export type MermaidLibrary = {
+  /** Summary: The promise shall resolve when every kind of diagram is loaded, so that renderSync() can draw it. */
+  ready: Promise<void>;
+  renderSync: (text: string, options: SvgRenderOptions) => RenderResult;
+  renderErrorSvg: typeof renderErrorSvg;
+};
+
+/**
  * Spec: INV-81, INV-115 (2).
  * Summary: The type shall map each name to what its script hands over (boot.ts provide).
  */
 type LibraryByName = {
-  mermaid: Mermaid | DiagramDrawer; // Why: The script hands mermaid over in the frame, and the frame stands in for it in the page (5.28).
+  mermaid: MermaidLibrary | DiagramDrawer; // Why: The script hands mermaid over, and the loader puts what draws with it in its place (5.28).
   hljs: CodeColorizerPort;
   katex: KatexLike;
   plantuml: PlantUmlEncoderPort;

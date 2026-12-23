@@ -29,7 +29,7 @@ test("PRT-AA01 should end the built file with the notices of every direct depend
     expect(comment, name).toContain(`\n  ${name} ${installed(name)} `);
   }
   // Why: These two are code bundled inside a dist, and the KaTeX fonts.
-  expect(comment).toContain(" -- inside @mermaid-js/parser\n");
+  expect(comment).toContain(" -- inside @mermaid-js/diagram-venn\n");
   expect(comment).toContain("with Reserved Font Name KaTeX_Main.");
   // Why: The OFL text is taken from another font package, so only the license may come from it, not its copyright lines.
   expect(comment).toContain("SIL OPEN FONT LICENSE Version 1.1");

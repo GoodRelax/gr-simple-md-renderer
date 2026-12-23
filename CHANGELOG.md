@@ -265,7 +265,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   | highlight.js | 11.12.0 -> 11.13.0 |
   | katex | 0.18.11 -> 0.19.1 (an override in package.json, because marked-katex-extension still says `<0.19`) |
   | marked | 18.1.0 -> 18.4.4 |
-  | es-toolkit (used by mermaid) | 1.49.0 -> 1.54.0 |
+  | mermaid | 11.17.2 -> 13.0.0 (with @mermaid-js/plugin-hand-drawn 13.0.0) |
   | vite | 8.3.4 -> 8.4.4 |
   | vite-plugin-singlefile | 2.3.3 -> 2.3.4 |
   | vitest | 5.0.3 -> 5.1.2 |
@@ -295,6 +295,29 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     it needed a space before it. From the second line of a paragraph on, two
     amounts of money (`$90k a year, $ only`) are still text there.
   - Known limits of the new marked are in the spec, section 5.13.4.
+  - Mermaid 13 draws a diagram as a picture without touching the page. What
+    you may see:
+    - Diagrams have new colors, shapes and distances, and are drawn faster.
+    - In a label, HTML other than `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`,
+      `<sup>`, `<br>` and `<a>` shows as it is written.
+    - A formula in a label (`$$x^2$$`) shows its LaTeX source.
+    - Text like `**bold**` in a plain label shows its `**`; it is bold in a
+      label written as "`...`", in mind maps and in state diagrams.
+    - An icon (`fa:fa-user`, `::icon(...)`) shows as it is written.
+    - The menu of an actor (`link`, `links` in a sequence diagram) is gone.
+    - `themeCSS` has no effect; `themeVariables` has.
+    - An image in a node without a size of its own is drawn 80 x 80 px at
+      most, in its own proportions.
+    - A diagram with a mistake says in which line it is, and why.
+    - The layout that a text names (`layout: elk`, `swimlane`, `compass`) is
+      not used: every diagram has the default layout of its kind.
+    - `npm audit` for the released file has no finding left.
+  - A short diagram can no longer stop the page for many seconds: a venn
+    diagram has at most 40 sets, unions and texts, a swimlane diagram at
+    most 50 edges, and a JSON diagram at most 250 characters on a line
+    outside its value. A diagram over a limit says so. A YAML diagram with
+    more than 10 aliases shows them without lines, and very large shapes of
+    the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,

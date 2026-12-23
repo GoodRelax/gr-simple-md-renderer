@@ -42,7 +42,7 @@ export interface DocumentSanitizerPort {
 
 /** Summary: DompurifyDiagramSanitizer shall implement the port. */
 export interface DiagramSanitizerPort {
-  /** Summary: The method shall return the drawing of a diagram as a fragment without what could run and without images (5.28). */
+  /** Summary: The method shall return the drawing of a diagram as a fragment of SVG only, without what could run (5.28). */
   sanitize(markup: string): DocumentFragment;
 }
 

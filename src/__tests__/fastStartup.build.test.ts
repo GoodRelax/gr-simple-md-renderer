@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
 import hljs from "highlight.js/lib/common";
@@ -8,8 +8,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import createDOMPurify from "dompurify";
-import { Marked } from "marked";
 import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
@@ -26,7 +24,7 @@ import {
   splitFontFaces,
   layoutForFastStartup,
 } from "../../tools/fastStartup.mjs";
-import type { Mermaid } from "mermaid";
+import type { MermaidLibrary } from "../js/libraryNames.ts";
 import type { KatexLike } from "../js/lazyMath.ts";
 import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 
@@ -278,7 +276,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
   });
 
   // Spec: CON-03, AT-FAST-63.
-  // Why: The console of the page is watched while the library scripts of the built file run and draw text that makes KaTeX (the product's and mermaid's own) and highlight.js log.
+  // Why: The console of the page is watched while the library scripts of the built file run and draw text that makes KaTeX and highlight.js log.
   it("AT-FAST-63 CON-03 should write nothing to the console from the libraries of the built page, whatever the document holds", async () => {
     const page = new JSDOM(html);
     const codeOf = (name: string) => (page.window.document.getElementById(`${DATA_ID_PREFIX}${name}`) as HTMLElement).textContent;
@@ -286,21 +284,21 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const lines: unknown[][] = [];
     const pageConsole = window.console as unknown as Record<string, (...args: unknown[]) => void>;
     for (const method of Object.keys(pageConsole)) pageConsole[method] = (...args) => void lines.push([method, ...args]);
-    const given = {} as { katex: KatexLike; hljs: CodeColorizerPort; mermaid: Mermaid; plantuml: { encode(source: string): string } };
-    const boot = { shared: { dompurify: createDOMPurify(window), marked: new Marked() }, provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
+    const given = {} as { katex: KatexLike; hljs: CodeColorizerPort; mermaid: MermaidLibrary; plantuml: { encode(source: string): string } };
+    const boot = { provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
     Object.assign(window, { __grsmdBoot: boot });
-    // Why: jsdom has no layout, and mermaid measures what it draws.
-    Object.assign(window.SVGElement.prototype, { getBBox: () => ({ x: 0, y: 0, width: 10, height: 10 }), getComputedTextLength: () => 10 });
+    // Why: jsdom has no canvas and says so in the console, and mermaid then takes the widths of its own tables.
+    Object.assign(window.HTMLCanvasElement.prototype, { getContext: () => null });
     for (const { name } of LAZY_LIBRARIES) window.eval(codeOf(name));
     expect(Object.keys(given).sort()).toEqual(LAZY_LIBRARIES.map(({ name }) => name).sort());
 
     expect(given.katex.renderToString("\u79d8\u5bc6 \\message{secret}")).toContain("\u79d8");
     // Why: highlight.js logs a language that it does not know before it throws, and colorBlock asks first.
     expect(() => given.hljs.color("my secret = 1", "secretlang")).toThrow();
-    // Why: forceLegacyMathML takes mermaid's KaTeX path in jsdom, which has no MathML.
-    given.mermaid.initialize({ startOnLoad: false, forceLegacyMathML: true });
-    const { svg } = await given.mermaid.render("d1", 'flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B');
+    await given.mermaid.ready;
+    const { svg, warnings } = given.mermaid.renderSync('flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B', { id: "d1" });
     expect(svg).toContain("\u79d8");
+    expect(warnings.length).toBeGreaterThan(0); // Why: Mermaid gives what it has to say as a value.
     expect(given.plantuml.encode("secret")).toBeTruthy();
     expect(lines).toEqual([]);
     window.console.info("the watch works");
