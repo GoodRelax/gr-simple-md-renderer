@@ -48,7 +48,10 @@ function startWriting(oneSave: RunOneSave) {
 function fakeSteps(calls: string[], { confirm = true, body = "# Saved\n" } = {}) {
   return {
     confirmStart: vi.fn(() => (calls.push("confirmStart"), confirm)),
-    commitEdits: vi.fn((event) => calls.push(`commitEdits:${event}`)),
+    commitEdits: vi.fn((event: string, then: () => void) => {
+      calls.push(`commitEdits:${event}`);
+      then();
+    }),
     getBody: vi.fn(() => (calls.push("getBody"), body)),
     confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(true) },
     onFinished: vi.fn(),
@@ -394,7 +397,10 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
       void documents.save("saveAsRequested", fakeSteps(access.calls));
     };
     steps.confirmStart.mockImplementation(() => (note(), true));
-    steps.commitEdits.mockImplementation(() => (note(), 0));
+    steps.commitEdits.mockImplementation((_event, then) => {
+      note();
+      then();
+    });
     steps.getBody.mockImplementation(() => (note(), "# Saved\n"));
     void documents.save("saveRequested", steps);
     expect(seen).toEqual(["preparing", "preparing", "preparing"]);

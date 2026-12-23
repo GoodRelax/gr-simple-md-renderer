@@ -13,6 +13,7 @@ import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -47,6 +48,7 @@ function realStack() {
     new ScrollMemento(preview),
     viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
+    new EventTurn(),
   );
   return { preview, orchestrator, markdownRenderer, mermaidLib };
 }

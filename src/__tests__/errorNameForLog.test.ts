@@ -9,6 +9,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
@@ -157,6 +158,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       { save: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,
       viewPortOf(document.createElement("div")),
       {} as SourceFileRenderer,
+      new EventTurn(),
     );
     expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual([['Render step "full render" of render generation 1 failed:', "RangeError"]]);
     expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator._renderQueue; })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);

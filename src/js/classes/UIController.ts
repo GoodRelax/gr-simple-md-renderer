@@ -15,6 +15,7 @@ import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
 import type EventTurn from "./EventTurn.ts";
+import type { WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
@@ -136,11 +137,11 @@ export default class UIController {
   declare _grsmdUrl: string | null;
   declare _clipboard: () => Clipboard | null;
   declare _paletteStatesPending: boolean;
-  declare _buttonStatesDeferred: boolean;
+  declare _askedMark: "exact" | "typing" | null;
+  declare _askedButtons: boolean;
   declare _isReadingClipboard: boolean;
   declare _clipboardRead: number;
   declare _clipboardTextWaiting: string | null;
-  declare _copyEvent: ClipboardEvent | null;
   declare _baseTitle: string;
   declare _lastPressPointerType: string | null;
   declare _chosenTheme: { theme: 'light' | 'dark' } | null;
@@ -195,11 +196,11 @@ export default class UIController {
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
     this._clipboard = "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null;
     this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
-    this._buttonStatesDeferred = false; // Summary: The field shall be true when the button states are asked for inside an 11-c crossing (K-1).
+    this._askedMark = null; // Summary: The field shall hold how the unsaved mark is to show at the end of this operation, exact or as for a key typed in the code editor, or null.
+    this._askedButtons = false; // Summary: The field shall be true when the button states are to show at the end of this operation.
     this._isReadingClipboard = false; // Summary: The field shall be true while Paste link waits for the clipboard (INV-69).
     this._clipboardRead = 0; // Summary: The field shall hold the number of the latest clipboard read, the only one that ends the wait.
     this._clipboardTextWaiting = null; // Summary: The field shall hold a block range's source for the copy event that execCommand fires (INV-74).
-    this._copyEvent = null; // Summary: The field shall hold a copy event the browser started while blocks are selected (INV-74).
     this._baseTitle = document.title;
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
@@ -216,13 +217,14 @@ export default class UIController {
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
       : null;
     this.orchestrator.setModelChangedListener(this);
+    this.turn.setEndListener(() => this._showAsked());
 
     this.setupEventListeners();
     this.setupModals();
     this.promptCopy.fillPromptText();
 
     this._showAffordance();
-    this.setViewMode("unrendered");
+    this.turn.run(() => this.setViewMode("unrendered"));
   }
 
   /** @purity non-pure */
@@ -651,9 +653,12 @@ export default class UIController {
         return;
       }
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      this.blockEdit.dispatch("documentReplaced");
-      this.documents.reload(loaded);
-      return this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
+      /** @purity non-pure */
+      const showReloaded = () => {
+        this.documents.reload(loaded);
+        return this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
+      };
+      return this.turn.answerAfter(() => this.blockEdit.dispatch("documentReplaced"), showReloaded);
     });
   }
 
@@ -677,7 +682,8 @@ export default class UIController {
         if (!this.orchestrator.isCodeViewActive() || (reader && !reader.isCurrent())) return null;
         if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
-        wasEditing = this.codeEdit?.stopEditing() ?? false;
+        wasEditing = this.codeEdit?.isEditing() ?? false;
+        this.codeEdit?.stopEditing();
         text = read;
         return text;
       });
@@ -694,12 +700,12 @@ export default class UIController {
     if (!metadata) return;
     const shown = metadata;
     /** @purity non-pure */
-    this.turn.run(() => {
-      reader?.commit();
+    const showReloaded = () => {
       this.setViewMode("code", shown);
       this._refreshDirtyMark();
       this._announceHiddenChars(text as string);
-    });
+    };
+    this.turn.run(() => this.turn.add(() => reader?.commit(), showReloaded));
   }
 
   /**
@@ -821,27 +827,19 @@ export default class UIController {
     const showDocument = () => {
       const chosen = this._chosenTheme === before ? null : this._chosenTheme;
       if (kind !== "markdown") return this._showDroppedCode(file, fileHandle, fullPath, codeDocument ?? (text as string), chosen?.theme ?? null);
-      this.blockEdit.dispatch("documentReplaced");
-      this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
-      this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
-      return this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
+      /** @purity non-pure */
+      const showMarkdown = () => {
+        this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
+        this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
+        return this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
+      };
+      return this.turn.answerAfter(() => this.blockEdit.dispatch("documentReplaced"), showMarkdown);
     };
     /** @purity non-pure */
     await this.turn.run(() => {
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      return this._answerAfter(() => this.codeEdit?.close(), showDocument);
+      return this.turn.answerAfter(() => this.codeEdit?.close(), showDocument);
     });
-  }
-
-  /**
-   * Spec: 3.3.
-   * Summary: The method shall queue the work, and give the answer of what follows it when all that came from the work is done.
-   * Why: After an error it never answers, because EventTurn.run() throws that error to the entry that waits.
-   * @purity non-pure
-   */
-  _answerAfter<Answer>(work: () => void, follow: () => Promise<Answer>): Promise<Answer> {
-    /** @purity non-pure */
-    return new Promise((resolve) => this.turn.add(work, () => resolve(follow())));
   }
 
   /**
@@ -864,7 +862,7 @@ export default class UIController {
     };
     let metadata: CodeViewMeta | null;
     try {
-      metadata = await this._answerAfter(() => this.blockEdit.dispatch("viewSwitchedToCode"), drawCode);
+      metadata = await this.turn.answerAfter(() => this.blockEdit.dispatch("viewSwitchedToCode"), drawCode);
     } catch {
       // Why: The file could not be read after all (release test N4), so nothing is shown.
       alert(CONFIG.fileDrop.messages.readError);
@@ -1178,12 +1176,7 @@ export default class UIController {
         if (e.defaultPrevented || !this.palette.isShown() || isTypingTarget(document.activeElement)) return;
         const range = this.blockEdit.readBlockRange();
         if (!range) return;
-        this._copyEvent = e;
-        try {
-          this.blockEdit.dispatch("blockRangeCopyRequested", range);
-        } finally {
-          this._copyEvent = null;
-        }
+        this.blockEdit.dispatch("blockRangeCopyRequested", { ...range, copyEvent: e });
       }),
       true,
     );
@@ -1193,12 +1186,13 @@ export default class UIController {
    * Spec: INV-74 (4).
    * Summary: In a copy event the method shall put the text into its clipboardData, and otherwise fire one with execCommand("copy"), which setupBlockRangeCopy gives the text (no permission, nothing read).
    * @purity non-pure
+   * @param copyEvent - the copy event the browser started, or null
    * @returns true when written
    */
-  _writeClipboardNow(text: string): boolean {
-    if (this._copyEvent) {
-      (this._copyEvent.clipboardData as DataTransfer).setData("text/plain", text);
-      this._copyEvent.preventDefault();
+  _writeClipboardNow(text: string, copyEvent: ClipboardEvent | null = null): boolean {
+    if (copyEvent) {
+      (copyEvent.clipboardData as DataTransfer).setData("text/plain", text);
+      copyEvent.preventDefault();
       return true;
     }
     this._clipboardTextWaiting = text;
@@ -1366,7 +1360,8 @@ export default class UIController {
     if (this.orchestrator.isPreRenderState() || this.orchestrator.isCodeViewActive()) return;
     const target = this.blockEdit.doubleClickTarget(e);
     if (!target) return;
-    this.turn.add(() => this.blockEdit.dispatch("previewDoubleClicked", target), () => this._refreshDirtyMark());
+    this.blockEdit.dispatch("previewDoubleClicked", target);
+    this._refreshDirtyMark();
   }
 
   /**
@@ -1397,7 +1392,8 @@ export default class UIController {
     this.topEditor.setText("");
     this.setViewMode("markdown");
     this.showKeyHint("markdown");
-    this.turn.add(() => this.blockEdit.dispatch("emptyDocumentStarted"), () => this._refreshDirtyMark());
+    this.blockEdit.dispatch("emptyDocumentStarted");
+    this._refreshDirtyMark();
   }
 
   /**
@@ -1457,12 +1453,8 @@ export default class UIController {
    * @purity non-pure
    */
   _showPalette() {
-    /** @purity non-pure */
-    const enterEditMode = () => {
-      this.blockEdit.dispatch("paletteShown");
-      this._refreshDirtyMark();
-    };
-    this._movePalette(true, { moved: enterEditMode });
+    this._movePalette(true, { moved: () => this.blockEdit.dispatch("paletteShown") });
+    this._refreshDirtyMark();
   }
 
   /**
@@ -1472,8 +1464,7 @@ export default class UIController {
    */
   _hidePalette() {
     this._endClipboardWait();
-    this.blockEdit.dispatch("paletteHidden");
-    this._movePalette(false, { failed: () => this.blockEdit.dispatch("paletteHideFailed") });
+    this.blockEdit.dispatch("paletteHidden", null, () => this._movePalette(false, { failed: () => this.blockEdit.dispatch("paletteHideFailed") }));
   }
 
   /**
@@ -1529,14 +1520,40 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-50.
-   * Summary: The method shall put no file name in the title, and update the button states now, or in the next frame (deferButtonStates).
+   * Spec: INV-50, 5.15.5, 3.3.
+   * Summary: The method shall ask for the unsaved mark and the button states, which show once at the end of the operation, or the buttons in the next frame (deferButtonStates).
+   * Why: In the middle of an operation the open cell or editor is closed for a moment, and its states would disable the openers and close an open popover (K-1).
    * @purity non-pure
    * @param options -
    *   isCodeTyping: a key typed in the code editor (exact when typing stops)
    */
   _refreshDirtyMark(options: { deferButtonStates?: boolean; isCodeTyping?: boolean } = {}) {
-    const dirty = this._isDocumentDirty(options.isCodeTyping);
+    if (this._askedMark !== "exact") this._askedMark = options.isCodeTyping ? "typing" : "exact";
+    if (options.deferButtonStates) this._schedulePaletteStates();
+    else this._askedButtons = true;
+  }
+
+  /**
+   * Spec: 3.3, INV-50, 5.15.5, 11-f.
+   * Summary: The method shall show the unsaved mark and the button states that the operation asked for (the end listener of the queue).
+   * @purity non-pure
+   */
+  _showAsked() {
+    const mark = this._askedMark;
+    const hasButtons = this._askedButtons;
+    this._askedMark = null;
+    this._askedButtons = false;
+    if (mark) this._showDirtyMark(mark === "typing");
+    if (hasButtons) this.palette.setButtonStates(this._paletteStates());
+  }
+
+  /**
+   * Spec: INV-50.
+   * Summary: The method shall put no file name in the title.
+   * @purity non-pure
+   */
+  _showDirtyMark(isCodeTyping: boolean) {
+    const dirty = this._isDocumentDirty(isCodeTyping);
     document.title = dirty ? CONFIG.edit.titleUnsavedPrefix + this._baseTitle : this._baseTitle;
     const m = CONFIG.messages.edit;
     const name = this.documents.fileName();
@@ -1548,29 +1565,15 @@ export default class UIController {
     }
     this.palette.setStatusText(status);
     this.palette.setUnsaved(dirty);
-    // Why: Inside an 11-c crossing the open cell or editor is closed for a moment (the next one opens later in it), so the states would disable the openers and close an open popover (K-1); they follow when it ends.
-    if (this.blockEdit.isInTransition()) this._buttonStatesDeferred = true;
-    else if (options.deferButtonStates) this._schedulePaletteStates();
-    else this._updatePaletteStates();
   }
 
   /**
-   * Spec: 5.15.5, 11-f.
-   * Summary: The method shall update the button states deferred during the crossing, so 11-f openerDisabled comes only after it.
-   * @purity non-pure
-   */
-  _onTransitionEnded() {
-    if (!this._buttonStatesDeferred) return;
-    this._buttonStatesDeferred = false;
-    this._updatePaletteStates();
-  }
-
-  /**
-   * Spec: 5.15.5.
+   * Spec: 5.15.5, 3.3.
+   * Summary: The method shall ask for the button states, which show once at the end of the operation.
    * @purity non-pure
    */
   _updatePaletteStates() {
-    this.palette.setButtonStates(this._paletteStates());
+    this._askedButtons = true;
   }
 
   /**
@@ -1677,14 +1680,23 @@ export default class UIController {
     return {
       turn: this.turn,
       /** @purity non-pure */
-      beforeReplace: this.turn.entry(() => {
+      beforeReplace: this.turn.entry((then: () => void, failed?: WorkFailed) => {
         if (!this.topEditor.confirmTypedText()) return false;
-        this.blockEdit.dispatch("searchReplaceRequested");
-        this.topEditor.takeTypedText(this.state.currentThemeState);
+        this.blockEdit.dispatch("searchReplaceRequested", null, () => this._takeTypedTextThen(then), failed);
         return true;
       }),
       toast: (message: string) => this._toast(message),
     };
+  }
+
+  /**
+   * Spec: INV-33, INV-80 (5).
+   * Summary: The method shall take the typed text of #editor into the document, and go on with what reads the body.
+   * @purity non-pure
+   */
+  _takeTypedTextThen(then: () => void) {
+    this.topEditor.takeTypedText(this.state.currentThemeState);
+    then();
   }
 
   /**
@@ -1693,7 +1705,7 @@ export default class UIController {
    */
   _spellHost() {
     return {
-      beforeReplace: () => this._findHost().beforeReplace(),
+      beforeReplace: (then: () => void) => this._findHost().beforeReplace(then),
       spelling: this._spelling as SpellingService,
       onIgnoredChanged: this.turn.entry(() => this.blockEdit.refreshSpelling?.()),
     };
@@ -1740,10 +1752,9 @@ export default class UIController {
       // Summary: While typing, the host shall update the button states once per frame.
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),
       onEditStateChanged: () => this._refreshDirtyMark(),
-      onTransitionEnded: () => this._onTransitionEnded(),
       showToast: (message: string) => this._toast(message),
       isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
-      writeClipboardNow: (text: string) => this._writeClipboardNow(text), // Summary: The host shall write a block range's source with it (INV-74).
+      writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this._writeClipboardNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
       writeClipboardLater: (text: string) => this._writeClipboardLater(text),
     };
   }
@@ -1976,6 +1987,7 @@ export default class UIController {
    */
   _codeEditHost() {
     return {
+      turn: this.turn,
       toast: (message: string) => this._toast(message),
       offerDownload: (offer: { fileName: string; start: () => void }) => this._offerDownload(offer), // Spec: INV-108.
       confirmOverwrite: (facts: Parameters<UIController["confirmOverwrite"]>[0]) => this.confirmOverwrite(facts), // Spec: INV-111
@@ -2104,10 +2116,8 @@ export default class UIController {
       // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
       confirmStart: () => this.topEditor.confirmTypedText(),
       /** @purity non-pure */
-      commitEdits: (event: "saveRequested" | "saveAsRequested") => {
-        this.blockEdit.dispatch(event);
-        this.topEditor.takeTypedText(this.state.currentThemeState);
-      },
+      commitEdits: (event: "saveRequested" | "saveAsRequested", then: () => void, failed: WorkFailed) =>
+        this.blockEdit.dispatch(event, null, () => this._takeTypedTextThen(then), failed),
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).

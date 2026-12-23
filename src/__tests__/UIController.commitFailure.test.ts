@@ -98,6 +98,15 @@ async function changeCell() {
   cell.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Why: An error in the queue comes at once, not in the promise. */
+async function tryTo(start: () => Promise<void>) {
+  try {
+    await start();
+  } catch {
+    // Why: Only what stays after the error is under test.
+  }
+}
+
 const save = (isSaveAs = false) => (isSaveAs ? app.ui.requestSaveAs() : app.ui.requestSave()).catch(() => {});
 
 const fail = () => {
@@ -154,9 +163,9 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     ["Undo of the palette", () => press("paletteUndo")],
     ["Insert table", () => press("paletteTable")],
     ["Save as", () => save(true)],
-    ["a change of the theme", () => app.ui.handleRender("dark").catch(() => {})],
+    ["a change of the theme", () => tryTo(() => app.ui.handleRender("dark"))],
     ["a focus in #editor", () => app.elements.editor.focus()],
-    ["leaving the edit mode", () => app.ui.toggleEditPalette().catch(() => {})],
+    ["leaving the edit mode", () => tryTo(() => app.ui.toggleEditPalette())],
   ];
   it.each(WAYS.flatMap(([way, go]) => [MODEL_BREAKS, STATE_BREAKS].map(([name, breakCommit]) => [way, name, go, breakCommit] as const)))("AT-BSM-39b (INV-21, INV-50) should keep and mark the text of an open block at %s when %s", async (_way, _name, go, breakCommit) => {
     await changeBlock();
@@ -242,7 +251,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     put();
     expect([app.elements.editor.value, app.ui.blockEdit._currentBlockEditState, back.mock.calls.length > 0]).toEqual([body, state, true]);
     await save();
-    await app.ui.handleRender("dark").catch(() => {});
+    await tryTo(() => app.ui.handleRender("dark"));
     await settle();
     expect(kept()).toEqual(ALL_KEPT);
     expect(await saveOnceMore()).toEqual([true]);
@@ -345,6 +354,18 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     await changeBlock();
     expect(await putAfterRepeatedCommit(place, { inputType })).toEqual({ isStopped: true, inputs: 0 });
     expect([app.elements.editor.value, app.ui.topEditor.isChangedSinceRender()]).toEqual([DOC.replace("Hello world.", TYPED), false]);
+  });
+
+  it.each([["deleteContentBackward", 0], ["deleteContentBackward", 4], ["deleteContentForward", 4]])("AT-BSM-39u (INV-30, 5.7) should leave the committed text as it is and throw nothing for %s at %i after a repeated commit in a browser without Intl.Segmenter", async (inputType, place) => {
+    await changeBlock();
+    vi.stubGlobal("Intl", Object.create(Intl, { Segmenter: { value: undefined } }));
+    const errors: unknown[] = [];
+    const listening = new AbortController();
+    window.addEventListener("error", (e) => errors.push(e.error), { signal: listening.signal });
+    expect(await putAfterRepeatedCommit(place, { inputType })).toEqual({ isStopped: true, inputs: 0 });
+    listening.abort();
+    expect(app.elements.editor.value).toBe(DOC.replace("Hello world.", TYPED));
+    expect(errors.map((error) => (error as Error).message).filter((message) => message !== "commit failed")).toEqual([]);
   });
 
   /** Summary: The function shall make the next writes into #editor by the app fail. */

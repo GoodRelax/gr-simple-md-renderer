@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController, { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import { fakeFileAccess } from "./helpers/fakeFs.ts";
@@ -27,7 +29,7 @@ const TABLE: Record<string, Record<string, [to: string, actions: string[], guard
     [VIEWING]: null,
     [EDITING]: [VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"]],
   },
-  documentReplaced: {
+  codeDocumentReplaced: {
     [VIEWING]: [VIEWING, ["replaceDocument"]],
     [EDITING]: [VIEWING, ["stopEditor", "hideCodePalette", "replaceDocument"]],
   },
@@ -46,6 +48,7 @@ let host: {
 };
 let ctrl: CodeEditController;
 let ran: string[];
+const turn = new EventTurn();
 
 function makeController({ withFactory = true } = {}) {
   host = {
@@ -59,13 +62,14 @@ function makeController({ withFactory = true } = {}) {
     codeTextSettled: vi.fn(),
   };
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
-  ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
+  ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
   ran = [];
   const original = ctrl._runAction.bind(ctrl);
   vi.spyOn(ctrl, "_runAction").mockImplementation((action, input, run) => {
     ran.push(action);
     return original(action, input, run);
   });
+  ctrl = inTurn(ctrl, turn);
 }
 
 async function openJson(text = JSON_TEXT, name = "x.json") {
@@ -99,7 +103,7 @@ async function fire(event: string) {
   else {
     const reader = ctrl.reloadReader();
     await reader.readText(new File(["[1]\n"], "x.json", { lastModified: 2 }));
-    reader.commit();
+    turn.run(() => reader.commit());
   }
 }
 
@@ -172,20 +176,35 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     expect([ctrl.isEditing(), ran, host.codeEditModeChanged.mock.calls]).toEqual([false, [], []]);
   });
 
-  it("should run the same documentReplaced cells for opened and close too", async () => {
+  it("should run the same codeDocumentReplaced cells for opened and close too", async () => {
     await inState(EDITING);
     await openJson("[2]\n", "y.json");
-    expect(ran).toEqual(TABLE.documentReplaced[EDITING]?.[1]);
+    expect(ran).toEqual(TABLE.codeDocumentReplaced[EDITING]?.[1]);
     expect([observedState(), ctrl.currentText(), ctrl.canUndo()]).toEqual([VIEWING, "[2]\n", false]);
     ran = [];
     ctrl.close();
-    expect(ran).toEqual(TABLE.documentReplaced[VIEWING]?.[1]);
+    expect(ran).toEqual(TABLE.codeDocumentReplaced[VIEWING]?.[1]);
     expect([ctrl.hasDocument(), ctrl.isDirty()]).toEqual([false, false]);
+  });
+
+  it("AT-CEM (3.3) should start the editor only after the transition that asks for it, and in the same turn", async () => {
+    await inState(VIEWING);
+    const seen: string[] = [];
+    turn.run(() =>
+      turn.add(() =>
+        turn.transit(() => {
+          ctrl.toggleEdit();
+          seen.push(observedState());
+        }),
+      ),
+    );
+    seen.push(observedState());
+    expect(seen).toEqual([VIEWING, EDITING]);
   });
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
     expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runAction("doNothing", {}, { text: "" })).toThrow();
+    expect(() => ctrl._runAction("doNothing", null, { text: "" })).toThrow();
   });
 });
 

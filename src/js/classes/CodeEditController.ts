@@ -5,6 +5,7 @@ import { inferIndentUnit } from "../indentText.ts";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
 import CodeDocument, { singleLineEnding } from "./CodeDocument.ts";
 import CodeEditHistory from "./CodeEditHistory.ts";
+import EventDispatcher from "./EventDispatcher.ts";
 import FileChangeCheck from "./FileChangeCheck.ts";
 import { languageOfFileName } from "./SourceFileRenderer.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
@@ -16,6 +17,7 @@ import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
 import type { SavePickerType } from "./MarkdownFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
 import type { OverwriteConfirmPort } from "./SaveDocumentAs.ts";
+import type EventTurn from "./EventTurn.ts";
 import type { DiskTarget } from "./DocumentLifecycle.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
@@ -29,7 +31,12 @@ const MODE_STATES = [VIEWING, EDITING];
 /** @purity pure */
 const mode = (...cells: (TableEntry | null)[]) => row(MODE_STATES, cells);
 
+type CodeEditEvent = "editToggled" | "reloadStarted" | "codeDocumentReplaced";
+/** Summary: The type shall carry the new document of codeDocumentReplaced, or null for none. */
+type CodeEditInput = { document: CodeDocument | null };
+
 interface CodeEditHost {
+  turn: EventTurn;
   toast: (message: string) => void;
   offerDownload: (offer: { fileName: string; start: () => void }) => void;
   codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => void;
@@ -75,7 +82,7 @@ export const codeEditModeStateMachine = Object.freeze({
   // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
   reloadStarted: mode(null, cell(VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"])),
   // Summary: The event shall come when a document is opened or closed, or a Reload commits: there is a new document, or none.
-  documentReplaced: mode(
+  codeDocumentReplaced: mode(
     cell(VIEWING, ["replaceDocument"]),
     cell(VIEWING, ["stopEditor", "hideCodePalette", "replaceDocument"]),
   ),
@@ -115,6 +122,7 @@ export default class CodeEditController {
   declare _highlight: (text: string, language: string | null) => string | null;
   declare _isColoringOff: (text: string, language: string | null) => boolean;
   declare _isColoringGivenUp: () => boolean;
+  declare _events: EventDispatcher<CodeEditEvent, CodeEditInput>;
   declare _document: CodeDocument | null;
   declare _dirty: boolean | null;
   declare _openedExtension: string;
@@ -155,6 +163,7 @@ export default class CodeEditController {
     this._highlight = editing.highlight ?? (() => null);
     this._isColoringOff = editing.isColoringOff ?? (() => false);
     this._isColoringGivenUp = editing.isColoringGivenUp ?? (() => false);
+    this._events = new EventDispatcher(host.turn, (event: CodeEditEvent, input: CodeEditInput | null) => this._step(event, input)); // Spec: 11-h.
     this._document = null;
     this._dirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
@@ -289,16 +298,15 @@ export default class CodeEditController {
    * @purity non-pure
    */
   toggleEdit() {
-    this._dispatch("editToggled");
+    this._events.post("editToggled");
   }
 
   /**
    * Why: The reload, after its questions, draws the view (L5), so edit mode ends without drawing it; nothing happens when not editing.
    * @purity non-pure
-   * @returns true when edit mode ended
    */
-  stopEditing(): boolean {
-    return this._dispatch("reloadStarted");
+  stopEditing() {
+    this._events.post("reloadStarted");
   }
 
   /**
@@ -311,20 +319,15 @@ export default class CodeEditController {
 
   /**
    * Spec: 11-h.
+   * Summary: The method shall handle one 11-h event, and change nothing for a "-" cell.
    * @purity non-pure
-   * @param input - documentReplaced: the new document
-   * @returns true when a cell was taken
    */
-  _dispatch(
-    event: "editToggled" | "reloadStarted" | "documentReplaced",
-    input: { document?: CodeDocument | null } = {},
-  ): boolean {
+  _step(event: CodeEditEvent, input: CodeEditInput | null) {
     const currentCodeEditModeState = this.isEditing() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
-    if (!next) return false;
+    if (!next) return;
     const run = { text: "" };
     for (const action of next.actions) this._runAction(action, input, run);
-    return true;
   }
 
   /** @purity semi-pure-mutable */
@@ -338,7 +341,7 @@ export default class CodeEditController {
    * @purity non-pure
    * @param run - the text the editor stopped with, for the later actions
    */
-  _runAction(action: string, input: { document?: CodeDocument | null }, run: { text: string }) {
+  _runAction(action: string, input: CodeEditInput | null, run: { text: string }) {
     switch (action) {
       case "dropViewFolds": // Spec: INV-92.
         this._displayText = null;
@@ -377,8 +380,8 @@ export default class CodeEditController {
         this._viewUnit = null;
         this._toldSlow = false;
         this._toldPlain = false;
-        this._history.reset(input.document?.text ?? "", 0, 0);
-        this._setDocument(input.document ?? null);
+        this._history.reset(input?.document?.text ?? "", 0, 0);
+        this._setDocument(input?.document ?? null);
         break;
       default:
         throw new Error("Unknown action: " + action);
@@ -546,7 +549,7 @@ export default class CodeEditController {
    * @param fullPath - from the launcher (INV-105)
    */
   opened(codeDocument: CodeDocument, fileHandle: FileSystemFileHandle | null, fullPath: string | null = null) {
-    this._dispatch("documentReplaced", { document: codeDocument });
+    this._events.post("codeDocumentReplaced", { document: codeDocument });
     this._openedExtension = extensionOf(codeDocument.fileName);
     this._fileHandle = fileHandle ?? null;
     this._fullPath = fullPath ?? null;
@@ -567,7 +570,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   close() {
-    this._dispatch("documentReplaced", { document: null });
+    this._events.post("codeDocumentReplaced", { document: null });
     this._openedExtension = "";
     this._fileHandle = null;
     this._fullPath = null;
@@ -594,7 +597,7 @@ export default class CodeEditController {
       /** @purity non-pure */
       commit: () => {
         if (!next || generation !== this._generation) return;
-        this._dispatch("documentReplaced", { document: next });
+        this._events.post("codeDocumentReplaced", { document: next });
       },
     };
   }
