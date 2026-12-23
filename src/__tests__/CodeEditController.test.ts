@@ -468,6 +468,64 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(host.confirmOverwrite).toHaveBeenCalledTimes(1);
   });
 
+  it.each<[string, (handle: FakeFileHandle) => unknown, string, number]>([
+    ["the file is opened again with what another app wrote", (handle) => open(utf8("other\n"), { handle }), "other\n", 1],
+    ["the document is closed and the file is as it was", () => ctrl.close(), "a\n", 0],
+    ["another file is opened and the file is as it was", () => open(utf8("c\n"), { name: "c.py" }), "a\n", 0],
+  ])("AT-CEC-78 (INV-111, INV-137 (4)) should compare the file with what the saved document knew at the press, also when, while the permission is asked, %s", async (_name, replace, onDisk, questions) => {
+    const permission = deferred<string>();
+    access = fakeFileAccess({ permission: permission.promise });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    host.confirmOverwrite.mockResolvedValue(false);
+    const { handle } = await open(utf8("a\n"));
+    ctrl.updateText("mine\n");
+    const saving = ctrl.save();
+    handle.state.content = [utf8(onDisk)];
+    await replace(handle);
+    permission.resolve("granted");
+    await saving;
+    expect(host.confirmOverwrite).toHaveBeenCalledTimes(questions);
+    expect(access.writes.map((write) => write.handle)).toEqual(questions ? [] : [handle]);
+  });
+
+  it("AT-CEC-79 (INV-111, INV-137 (4)) should use what a write left without a base only for its own document and its own file: not for the file opened again, nor for the document's file after Save as to another file", async () => {
+    const picked = fakeFileHandle({ name: "b.py" });
+    access = fakeFileAccess({ picker: Promise.resolve(picked) });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc, handle } = await open(utf8("a\n"));
+    const breakBase = () => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    const base = () => [ctrl.diskTarget()?.fileHandle, bytesOf(ctrl.diskTarget()?.baselineBytes ?? null)];
+    ctrl.updateText("b\n");
+    breakBase();
+    await ctrl.saveAs();
+    expect(base()).toEqual([handle, bytesOf(utf8("a\n"))]);
+    breakBase();
+    await ctrl.save();
+    expect([access.writes.map((write) => write.handle), host.confirmOverwrite.mock.calls.length]).toEqual([[picked, handle], 0]);
+    expect(base()).toEqual([handle, bytesOf(utf8("b\n"))]);
+    await open(utf8("other\n"), { handle });
+    expect(base()).toEqual([handle, bytesOf(utf8("other\n"))]);
+  });
+
+  it("AT-CEC-80 (11-e) should log an error after the write with the number of the document that was saved, also when another one is open by then", async () => {
+    const permission = deferred<string>();
+    access = fakeFileAccess({ permission: permission.promise });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await open(utf8("a\n"));
+    const saving = ctrl.save();
+    await open(utf8("c\n"), { name: "c.py" });
+    host.toast.mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    permission.resolve("granted");
+    await saving;
+    expect(error.mock.calls).toEqual([["A step after the save of code document 1 failed:", "RangeError"]]);
+  });
+
   it("AT-CEC-75 (INV-21, INV-137 (4)) should count the text of the opening as unsaved after a write whose new base throws, until the next save, and not in another document", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { doc } = await open(utf8("a\n"));

@@ -111,6 +111,9 @@ export const codeEditModeStateMachine = Object.freeze({
  */
 type UnfollowedWrite = { generation: number; fileHandle: FileSystemFileHandle; bytes: Uint8Array; lastModified: number | null };
 
+/** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
+type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
+
 /** @purity pure */
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -770,6 +773,8 @@ export default class CodeEditController {
    * Summary: A .md name shall be written in UTF-8, known after the save dialog for Save as (NE-30).
    * Why: Save's answer to the encoding question is remembered only once the file is written in it, or its download started (NE-24, L20), so a save stopped or canceled asks again.
    * Summary: When the save dialog ends with AbortError, the method shall offer the encoded bytes as a download, which remembers nothing.
+   * Summary: The method shall take the document, its text, its file and what that file held (INV-111) once, before the first wait.
+   * Why: The user can open, reload or close a document during a wait, and the base of another document would let this save overwrite, without a question, what another app wrote.
    * @purity non-pure
    * @param w.generation - of the document the save started from
    * @param w.remember - Save asked: the answer to remember
@@ -783,8 +788,10 @@ export default class CodeEditController {
     const text = this.currentText();
     const access = this._fileAccess;
     const name = doc.fileName;
+    const ownFile = this._fileHandle;
+    const diskBase = this._diskBase();
     const download = !access.canWriteInPlace();
-    const inPlace = !download && !isSaveAs && this._fileHandle !== null;
+    const inPlace = !download && !isSaveAs && ownFile !== null;
     // Why: The text is encoded and checked before the permission request or the save dialog, because the dialog may create the file it returns, so a stop after it could leave an empty file.
     // Why: In place or downloaded the name is known (NE-30: a .md name is UTF-8); the dialog's name only after it, then a .md name is encoded again in UTF-8.
     let chosen = asked;
@@ -803,12 +810,12 @@ export default class CodeEditController {
       this._toastIfMadeUtf8(chosen, encoded.encoding);
       return { event: "downloadStarted", reopen: null };
     }
-    let fileHandle: FileSystemFileHandle = this._fileHandle as FileSystemFileHandle;
+    let fileHandle = ownFile as FileSystemFileHandle;
     const started = inPlace ? access.startPermissionRequest(fileHandle) : this._startSavePicker(name);
     let lastModified;
     try {
       if (inPlace) {
-        const refused = await this._askOverwrite(started as Promise<string>, fileHandle);
+        const refused = await this._askOverwrite(started as Promise<string>, fileHandle, diskBase);
         if (refused) return refused;
       } else {
         const picked = await this._pickedOrOffer(started as Promise<FileSystemFileHandle>, name, encoded.bytes);
@@ -826,19 +833,19 @@ export default class CodeEditController {
     const savedName = inPlace ? name : fileHandle.name;
     const isCurrent = generation === this._generation;
     if (isCurrent) this._unfollowedWrite = { generation, fileHandle, bytes: encoded.bytes, lastModified };
-    const isBaseTaken = isCurrent && this._followWrite(() => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
-    this._followWrite(() => this._host.toast(CONFIG.messages.edit.saved(savedName)));
-    this._followWrite(() => this._toastIfMadeUtf8(chosen, encoded.encoding));
+    const isBaseTaken = isCurrent && this._followWrite(generation, () => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
+    this._followWrite(generation, () => this._host.toast(CONFIG.messages.edit.saved(savedName)));
+    this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     let reopen: WrittenFile | null = null;
     if (isCurrent) {
       /** @purity non-pure */
-      const isTold = this._followWrite(() => {
+      const isTold = this._followWrite(generation, () => {
         const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
         if (isMarkdownName(savedName)) reopen = written;
         else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
       });
       const isMarkSet = isBaseTaken && isTold;
-      if (!isMarkSet) this._followWrite(() => this._refreshMark());
+      if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());
     }
     return { event: "fileWritten", reopen };
   }
@@ -859,14 +866,14 @@ export default class CodeEditController {
    * Summary: The method shall run a step that follows a write, and only log its error.
    * Why: The file is written already, so an error here must not tell that the save failed, and must not keep the later steps from running.
    * @purity non-pure
+   * @param generation - of the document the save started from
    * @returns false when the step threw
    */
-  _followWrite(step: () => void): boolean {
+  _followWrite(generation: number, step: () => void): boolean {
     try {
       step();
       return true;
     } catch (error) {
-      const generation = this._generation;
       console.error(`A step after the save of code document ${generation} failed:`, errorNameForLog(error));
       return false;
     }
@@ -949,8 +956,9 @@ export default class CodeEditController {
    */
   _tellCodeFileSaved({ file, fileHandle }: WrittenFile, languageChanged: boolean) {
     if (languageChanged) {
+      const generation = this._generation;
       /** @purity non-pure */
-      this._followWrite(() => {
+      this._followWrite(generation, () => {
         this.editor?.recolor();
         this._tellPlain();
       });
@@ -1031,15 +1039,15 @@ export default class CodeEditController {
    * Spec: INV-90 (4), INV-111 (9).
    * @purity non-pure
    * @param permission - started in the press
-   * @param doc - the document the save started from (its baseline bytes and time)
+   * @param diskBase - what the file held for the document the save started from, taken before the first wait
    * @returns how the save ended without a write (denied, after its toast, or the answer was Cancel), or null to write
    */
-  async _askOverwrite(permission: Promise<string>, fileHandle: FileSystemFileHandle): Promise<CodeSaveEnd | null> {
+  async _askOverwrite(permission: Promise<string>, fileHandle: FileSystemFileHandle, diskBase: DiskBase): Promise<CodeSaveEnd | null> {
     if ((await permission) !== "granted") {
       this._host.toast(CONFIG.messages.edit.saveDenied);
       return FAILED;
     }
-    const isAgreed = await this._changeCheck.confirmBeforeWrite({ fileHandle, ...this._diskBase(), confirmer: this._host });
+    const isAgreed = await this._changeCheck.confirmBeforeWrite({ fileHandle, ...diskBase, confirmer: this._host });
     return isAgreed ? null : NOT_WRITTEN;
   }
 
@@ -1049,7 +1057,7 @@ export default class CodeEditController {
    * Why: After a write that the document could not take as its base, the file holds what was written, and another base would tell the user that another app wrote it.
    * @purity semi-pure-mutable
    */
-  _diskBase(): { baselineBytes: Uint8Array | null; baselineTime: number | null } {
+  _diskBase(): DiskBase {
     const write = this._unfollowedWrite;
     const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this._fileHandle;
     if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
