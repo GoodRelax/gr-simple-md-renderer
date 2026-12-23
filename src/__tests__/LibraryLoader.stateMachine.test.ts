@@ -449,6 +449,47 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
+  /** Summary: The function shall return a loader with KaTeX and highlight.js in the page, whose host sends an event for highlight.js while it takes KaTeX, and the log of the host. */
+  async function loaderWithSendingHost() {
+    const { arriveData } = await import("./helpers/fakeBoot.ts");
+    const boot = fakeBoot();
+    const loader = new LibraryLoader(boot, document.implementation.createHTMLDocument(""), { idle: () => {} });
+    const log: string[] = [];
+    const answers: Promise<boolean>[] = [];
+    loader.connect({
+      isShownWithout: () => false,
+      handToRenderers: (name: string) => {
+        log.push(`${name} handed`);
+        if (name === "katex") answers.push(loader.dispatch("hljs", "libraryRequested", STEP));
+      },
+      redrawShownWithout: async (name: string) => {
+        log.push(`${name} redrawn`);
+        return name === "hljs";
+      },
+    } as unknown as LibraryHost);
+    for (const name of ["katex", "hljs"]) arriveData(boot, name, { name });
+    return { loader, log, answers };
+  }
+
+  it("AT-LSM-26 (11-g) should handle an event that a host action sends after the transition that runs, before dispatch returns, and tell each caller what was drawn for its own event", async () => {
+    const { loader, log, answers } = await loaderWithSendingHost();
+    const answer = loader.dispatch("katex", "libraryRequested", STEP);
+    expect(log).toEqual(["katex handed", "katex redrawn", "hljs handed", "hljs redrawn"]);
+    expect([await answer, await answers[0]]).toEqual([false, true]);
+  });
+
+  it("AT-LSM-27 (11-g) should answer the caller inside a host action too when its event throws, and throw the error from the entry", async () => {
+    const { loader, answers } = await loaderWithSendingHost();
+    const step = loader._libraryStep.bind(loader);
+    vi.spyOn(loader, "_libraryStep").mockImplementation((name, event, ...rest) => {
+      if (name === "hljs") throw new Error("the step broke");
+      step(name, event, ...rest);
+    });
+    expect(() => loader.dispatch("katex", "libraryRequested", STEP)).toThrow("the step broke");
+    await expect(answers[0]).resolves.toBe(false);
+    expect(loader.libraryState("katex")).toBe("ready");
+  });
+
   it("AT-LSM-20 (INV-81 (3)) should log a host action that throws, still run the loader's own actions and the events after them, and still settle the page (review L3)", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const { loader, host, idle } = loaderIn("arrived");
