@@ -10,10 +10,10 @@ import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import { CONFIG } from "../js/config.ts";
 import type { TokensList } from "marked";
 
-// INV-77: the Index of the Markdown view (owner rulings T1 to T8, 2026-10-25).
+// Spec: INV-77.
 
 const EMPTY = CONFIG.messages.index.empty;
-/** Longer than a frame (nextFrame falls back to a 16 ms timer in jsdom). */
+/** Why: The wait is longer than a frame, as nextFrame falls back to a 16 ms timer in jsdom. */
 const frame = () => new Promise((r) => setTimeout(r, 40));
 
 let preview: HTMLDivElement;
@@ -43,7 +43,7 @@ function render(body: string) {
   renderer.renderBlocks(MarkdownBlockModel.fromBody(body, lexer, 1));
 }
 
-/** A block as the renderer makes it, with one heading of the given level. */
+/** Summary: The function shall make a block as the renderer makes it, with one heading of the given level. */
 function blockWith(level: number, text: string) {
   const block = document.createElement("div");
   block.className = "md-block";
@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe("DocumentIndex (INV-77)", () => {
-  it("AT-IDX-01 (INV-77 (1)) lists h1 to h6 of the top-level blocks in order, with the level as a class", () => {
+  it("AT-IDX-01 (INV-77 (1)) should list h1 to h6 of the top-level blocks in order, with the level as a class", () => {
     render(
       "# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n\n" +
         "> ## In a quote\n\n- item\n\n  ## In a list\n\n```\n# not a heading\n```\n\n" +
@@ -95,13 +95,13 @@ describe("DocumentIndex (INV-77)", () => {
     expect(entries().every((e) => e.tagName === "BUTTON" && (e as HTMLButtonElement).type === "button")).toBe(true);
   });
 
-  it("AT-IDX-02 (INV-77 (1)) an entry reads the heading's text: math as TeX, no markup, spaces joined; an empty heading is left out", () => {
+  it("AT-IDX-02 (INV-77 (1)) should read the heading's text into an entry with math as TeX, no markup and spaces joined, and leave out an empty heading", () => {
     render("## Heading with math $E = mc^2$ and **bold**\n\n##\n\n## Spaced   `code`  text\n");
     index.show();
     expect(texts()).toEqual(["Heading with math E = mc^2 and bold", "Spaced code text"]);
   });
 
-  it("AT-IDX-03 (INV-77 (1)) a document with no heading shows the empty text, and only while there is none", async () => {
+  it("AT-IDX-03 (INV-77 (1)) should show the empty text for a document with no heading, and only while there is none", async () => {
     render("Just a paragraph.\n");
     index.show();
     expect(entries()).toHaveLength(0);
@@ -116,7 +116,7 @@ describe("DocumentIndex (INV-77)", () => {
     expect((els.panel.querySelector(".index-empty") as Element).textContent).toBe(EMPTY);
   });
 
-  it("AT-IDX-04 (INV-77 (4) (7)) toggle shows and hides the panel and sets aria-expanded; hiding drops the list", () => {
+  it("AT-IDX-04 (INV-77 (4) (7)) should show and hide the panel on toggle, set aria-expanded and drop the list on hiding", () => {
     render("# A\n");
     index.toggle();
     expect(index.isShown()).toBe(true);
@@ -131,7 +131,7 @@ describe("DocumentIndex (INV-77)", () => {
     expect(index.isShown()).toBe(true);
   });
 
-  it("AT-IDX-05 (INV-77 (5)) setAvailable(false) turns the button off and hides the panel; a disabled index does not show", () => {
+  it("AT-IDX-05 (INV-77 (5)) should turn the button off and hide the panel on setAvailable(false), and not show a disabled index", () => {
     render("# A\n");
     index.show();
     index.setAvailable(false);
@@ -145,9 +145,9 @@ describe("DocumentIndex (INV-77)", () => {
     expect(index.isShown()).toBe(true);
   });
 
-  it("AT-IDX-06 (INV-77 (2)) while shown, only the blocks that changed get new entries, once a frame, in order; the others and the panel's scroll are kept; hidden, nothing is built", async () => {
+  it("AT-IDX-06 (INV-77 (2)) should give new entries only to the changed blocks while shown, once a frame, in order, keep the others and the panel's scroll, and build nothing when hidden", async () => {
     render("# A\n\n## B\n\n## C\n\n## D\n");
-    // a list built again from nothing scrolls back to the top: the kept scroll must be put back
+    // Why: A list built again from nothing scrolls back to the top, so the kept scroll must be put back.
     const replaceChildren = els.panel.replaceChildren.bind(els.panel);
     let scroll = 0;
     Object.defineProperty(els.panel, "scrollTop", { configurable: true, get: () => scroll, set: (v) => (scroll = v) });
@@ -159,7 +159,7 @@ describe("DocumentIndex (INV-77)", () => {
     const before = entries();
     els.panel.scrollTop = 5;
 
-    // a commit: the block of "C" replaced by "C2", and a new block after "D"
+    // Why: A commit replaces the block of "C" by "C2" and adds a new block after "D".
     const blocks = [...preview.children];
     const entriesOf = vi.spyOn(index, "_entriesOf");
     blocks[2].replaceWith(blockWith(2, "C2"));
@@ -167,14 +167,14 @@ describe("DocumentIndex (INV-77)", () => {
     blocks[0].before(blockWith(1, "Top"));
     await frame();
     expect(texts()).toEqual(["Top", "A", "B", "C2", "D", "E"]);
-    expect(entriesOf).toHaveBeenCalledTimes(3); // the three new blocks only
+    expect(entriesOf).toHaveBeenCalledTimes(3); // Why: Only the three new blocks are read.
     const after = entries();
     expect(after[1]).toBe(before[0]);
     expect(after[2]).toBe(before[1]);
     expect(after[4]).toBe(before[3]);
     expect(els.panel.scrollTop).toBe(5);
 
-    // a full render builds all again and keeps the scroll too
+    // Why: A full render builds all again and keeps the scroll too.
     render("# X\n\n## Y\n");
     await frame();
     expect(texts()).toEqual(["X", "Y"]);
@@ -187,7 +187,7 @@ describe("DocumentIndex (INV-77)", () => {
     expect(entriesOf).not.toHaveBeenCalled();
   });
 
-  it("AT-IDX-07 (INV-77 (3)) pressing an entry asks ScrollMemento to put its heading 8 px below the top of what is shown", () => {
+  it("AT-IDX-07 (INV-77 (3)) should ask ScrollMemento to put a pressed entry's heading 8 px below the top of what is shown", () => {
     render("# A\n\n## B\n");
     index.show();
     const scrollTargetTo = vi.spyOn(memento, "scrollTargetTo").mockImplementation(() => {});
@@ -195,18 +195,18 @@ describe("DocumentIndex (INV-77)", () => {
     expect(scrollTargetTo).toHaveBeenCalledWith(preview.querySelector("h2"), 8);
   });
 
-  it("AT-IDX-08 (INV-77 (3)) when the pressed entry's heading has left the document (rendered again), the list is built first and the same entry is used", () => {
+  it("AT-IDX-08 (INV-77 (3)) should build the list first and use the same entry when the pressed entry's heading has left the document (rendered again)", () => {
     render("# A\n\n## B\n");
     index.show();
     const pressed = entries()[1] as HTMLElement;
-    render("# A\n\n## B\n\n## C\n"); // the observer would build in the next frame
+    render("# A\n\n## B\n\n## C\n"); // Why: The observer would build in the next frame.
     const scrollTargetTo = vi.spyOn(memento, "scrollTargetTo").mockImplementation(() => {});
     pressed.click();
     expect(scrollTargetTo).toHaveBeenCalledWith(preview.querySelectorAll("h2")[0], 8);
     expect(texts()).toEqual(["A", "B", "C"]);
   });
 
-  it("AT-IDX-09 (INV-77 (6)) the column goes under the top of what is shown at its right edge, down to the window's bottom, and again on a resize", () => {
+  it("AT-IDX-09 (INV-77 (6)) should put the column under the top of what is shown at its right edge, down to the window's bottom, and again on a resize", () => {
     render("# A\n");
     const top = vi.spyOn(memento, "shownTop").mockReturnValue(50);
     vi.spyOn(memento, "shownRight").mockReturnValue(985);
@@ -222,7 +222,7 @@ describe("DocumentIndex (INV-77)", () => {
     index.hide();
     top.mockReturnValue(90);
     window.dispatchEvent(new Event("resize"));
-    expect(els.column.style.top).toBe("74px"); // no longer listening
+    expect(els.column.style.top).toBe("74px"); // Why: A hidden column no longer listens.
   });
 });
 
@@ -237,7 +237,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     preview.innerHTML = `<div id="codeViewBody">${'<span class="code-line">x</span>'.repeat(count)}</div>`;
   }
 
-  it("AT-IDX-11 a code outline is listed as h1 / h2 entries; none: the code empty text; null: the headings again", () => {
+  it("AT-IDX-11 should list a code outline as h1 / h2 entries, show the code empty text for none and the headings again for null", () => {
     index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY, emptyCodeText: CONFIG.messages.index.emptyCode });
     const outline = { entries: vi.fn(() => OUTLINE), place: () => null };
     index.setCodeOutline(outline);
@@ -255,7 +255,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     expect(texts()).toEqual(["Head"]);
   });
 
-  it("AT-IDX-12 refresh builds a shown code list again (and only then); the preview's changes do not rebuild it", async () => {
+  it("AT-IDX-12 should build a shown code list again on refresh (and only then), not on the preview's changes", async () => {
     viewLines(3);
     const outline = { entries: vi.fn(() => OUTLINE), place: () => null };
     index.setCodeOutline(outline);
@@ -270,7 +270,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     expect(texts()).toEqual(["class A", "run"]);
   });
 
-  it("AT-IDX-13 pressing an entry: in the view its code line goes 8 px below the top; in the editor the outline's place (its offset kept) and picked", () => {
+  it("AT-IDX-13 should put a pressed entry's code line 8 px below the top in the view, and in the editor the outline's place (its offset kept), and pick it", () => {
     viewLines(4);
     const textarea = document.createElement("textarea");
     let editing = false;
@@ -290,7 +290,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     expect(outline.picked.mock.calls).toEqual([[2], [3]]);
   });
 
-  it("AT-IDX-14 (INV-91, N2) a refresh keeps the entries that did not change (the same nodes) and makes only the others; the kept ones follow their new lines", () => {
+  it("AT-IDX-14 (INV-91) should keep on a refresh the entries that did not change (the same nodes), make only the others and let the kept ones follow their new lines (N2)", () => {
     viewLines(12);
     let list = [
       { line: 0, level: 1, label: "import (2)" },
@@ -303,7 +303,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     index.setCodeOutline(outline);
     index.show();
     const before = entries();
-    // a line typed before "run" renamed it: the entries around it stay, all lines after it move by one
+    // Why: A line typed before "run" renamed it; the entries around it stay and all lines after it move by one.
     list = [list[0], list[1], { line: 3, level: 2, label: "runs" }, { line: 6, level: 2, label: "stop" }, { line: 9, level: 1, label: "function f()" }];
     index.refresh();
     const after = entries();
@@ -312,7 +312,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     vi.spyOn(memento, "scrollTargetTo").mockImplementation(() => {});
     (after[4] as HTMLElement).click();
     expect(outline.picked).toHaveBeenLastCalledWith(9);
-    // the first entry removed, then one added at the end
+    // Why: The first entry is removed, then one is added at the end.
     list = list.slice(1);
     index.refresh();
     expect(entries()).toEqual(after.slice(1));
@@ -320,7 +320,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     index.refresh();
     expect(entries().map((e) => e.textContent)).toEqual(["class A", "runs", "stop", "function f()", "function g()"]);
     expect(entries().slice(0, 4).every((e, i) => e === after[i + 1])).toBe(true);
-    // hidden and shown again: all made anew
+    // Why: Hidden and shown again, all entries are made anew.
     index.hide();
     index.show();
     expect(entries()[0]).not.toBe(after[1]);

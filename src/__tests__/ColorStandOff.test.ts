@@ -58,12 +58,12 @@ const line = (length: number) => "y".repeat(length);
 const standsOff = (text: string) => new ColorStandOff(host).standsOff(text);
 
 describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browser and the zoom", () => {
-  it("AT-CSO-01 a browser that lays both out alike: never, however long the line", () => {
+  it("AT-CSO-01 should never stand off in a browser that lays both out alike, however long the line", () => {
     expect(standsOff(line(160000))).toBe(false);
     expect(measured).toHaveLength(PLACES);
   });
 
-  it("AT-CSO-02 the gap measured on the line itself decides: only over half a half-width character (standOffLimitChars), to either side", () => {
+  it("AT-CSO-02 should decide by the gap measured on the line itself and stand off only over half a half-width character (standOffLimitChars), to either side", () => {
     browser.gapAt = () => LIMIT;
     expect(standsOff(line(LONG * 4))).toBe(false);
     browser.gapAt = () => LIMIT + 0.5;
@@ -72,7 +72,7 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(standsOff(line(LONG * 4))).toBe(true);
   });
 
-  it("AT-CSO-03 a gap along the line counts, though it is 0 at the end; the reading starts at the end and stops at the first gap over the limit", () => {
+  it("AT-CSO-03 should count a gap along the line though it is 0 at the end, read from the end and stop at the first gap over the limit", () => {
     const length = LONG * 10;
     browser.gapAt = (offset) => (offset > length * 0.4 && offset < length * 0.6 ? 5 : 0);
     expect(standsOff(line(length))).toBe(true);
@@ -83,7 +83,7 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(measured[0]).toBeGreaterThan(length - CONFIG.codeEdit.lineChunkChars * 2);
   });
 
-  it("AT-CSO-04 any long line of the text counts; lines up to snapLineChars are not laid out", () => {
+  it("AT-CSO-04 should count any long line of the text and not lay out lines up to snapLineChars", () => {
     browser.gapAt = (offset) => (offset > LONG * 2 ? 5 : 0);
     expect(standsOff(`ab\n${line(LONG * 2)}\n${line(LONG * 3)}\ncd`)).toBe(true);
     expect(standsOff(`ab\n${line(LONG * 2)}\ncd`)).toBe(false);
@@ -92,7 +92,7 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(measured).toEqual([]);
   });
 
-  it("AT-CSO-05 the way back has a lower limit, so a key at the limit does not turn the colors on and off; a text with no long line starts anew", () => {
+  it("AT-CSO-05 should have a lower limit for the way back, so that a key at the limit does not turn the colors on and off, and start anew after a text with no long line", () => {
     const check = new ColorStandOff(host);
     let length = LONG * 2;
     const at = (px: number) => {
@@ -105,7 +105,7 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(at(3)).toBe(false);
   });
 
-  it("AT-CSO-06 a long line is measured once while it stays the same, and again after viewChanged (a zoom)", () => {
+  it("AT-CSO-06 should measure a long line once while it stays the same, and again after viewChanged (a zoom)", () => {
     const check = new ColorStandOff(host);
     const long = line(LONG * 2);
     expect(check.standsOff(long)).toBe(false);
@@ -117,7 +117,7 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(check.standsOff(long)).toBe(true);
   });
 
-  it("AT-CSO-07 the line goes in escaped (INV-19) and whole; no sample stays in the page", () => {
+  it("AT-CSO-07 should put the line in escaped and whole and leave no sample in the page (INV-19)", () => {
     const text = '<img src=x onerror="alert(1)">&'.repeat(200);
     const seen = new Set<string>();
     browser.gapAt = () => {
@@ -129,19 +129,19 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect(host.childElementCount).toBe(0);
   });
 
-  it("AT-CSO-08 no layout (every width 0): not told as standing off", () => {
+  it("AT-CSO-08 should not tell a text as standing off with no layout (every width 0)", () => {
     vi.restoreAllMocks();
     expect(standsOff(line(LONG * 4))).toBe(false); // Why: jsdom itself reports 0 for every width
   });
 
-  it("AT-CSO-09 a gap only inside the whole line (WebKit at a zoom) counts where a div is as wide as the textarea, and not where it is not (Chromium)", () => {
+  it("AT-CSO-09 should count a gap only inside the whole line (WebKit at a zoom) where a div is as wide as the textarea, and not where it is not (Chromium)", () => {
     browser.insideGapAt = () => 100;
     expect(standsOff(line(LONG * 4))).toBe(true);
     browser.divWider = 8;
     expect(standsOff(line(LONG * 4))).toBe(false);
   });
 
-  it("AT-CSO-11 (INV-86 (2)) caretPlacePx: the character's place inside a div as wide as the textarea, at any zoom, else the textarea's own width; once a div differed no other is laid out; no sample stays", () => {
+  it("AT-CSO-11 (INV-86 (2)) should give caretPlacePx as the character's place inside a div as wide as the textarea, at any zoom, else the textarea's own width, lay out no other div once one differed and leave no sample", () => {
     const zoom = 1.5;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return { left: 30, width: this.offsetWidth * zoom } as DOMRect;
@@ -161,7 +161,7 @@ describe("AT-CSO (INV-130) ColorStandOff: one decision from the text, the browse
     expect([measured, host.childElementCount]).toEqual([[5001, 5000, 5000], 0]);
   });
 
-  it("AT-CSO-10 linesOver: the lines longer than the length, in order, the last one without a line feed too", () => {
+  it("AT-CSO-10 should give from linesOver the lines longer than the length, in order, the last one without a line feed too", () => {
     expect(linesOver("abc\nab\n\nabcd", 2)).toEqual(["abc", "abcd"]);
     expect(linesOver("", 0)).toEqual([]);
   });

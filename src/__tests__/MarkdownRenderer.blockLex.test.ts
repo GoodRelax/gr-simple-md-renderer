@@ -11,10 +11,8 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { makeLexer, loadFixtureLf, loadSampleLf, makeOneMegabyteTextDoc } from "./helpers/samples.ts";
 import type { Token } from "marked";
 
-// The block model needs block boundaries only (INV-41). MarkdownRenderer.lex
-// runs marked's block tokenizer without the inline pass, which was about two
-// thirds of the lexing time of a commit on a 1 MB document. Each block's HTML
-// is still made from a full lexing of that block (blockHtml).
+// Spec: INV-41.
+// Why: MarkdownRenderer.lex runs marked's block tokenizer without the inline pass, which was about two thirds of the lexing time of a commit on a 1 MB document; each block's HTML is still made from a full lexing of that block (blockHtml).
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fullLexer = makeLexer();
@@ -41,32 +39,32 @@ function sameModel(body: string) {
 }
 
 describe("AT-MR-20 MarkdownRenderer.lex: block tokens only (render speed, INV-41 unchanged)", () => {
-  it("does not tokenize inline content", () => {
+  it("should not tokenize inline content", () => {
     const tokens = renderer().lex("Some *em* and **strong** text with `code`.\n");
     const para = tokens.find((t) => t.type === "paragraph") as Token;
     expect(para.raw).toBe("Some *em* and **strong** text with `code`.\n");
     expect((para as { tokens?: Token[] }).tokens ?? []).toHaveLength(0);
   });
 
-  it("keeps the reference link definitions (links)", () => {
+  it("should keep the reference link definitions (links)", () => {
     const tokens = renderer().lex("[a]: https://example.com/x \"T\"\n\nsee [a]\n");
     expect(tokens.links.a).toEqual({ href: "https://example.com/x", title: "T" });
   });
 
   const fixtures = readdirSync(resolve(here, "fixtures/inplace-edit")).filter((n) => n.endsWith(".md"));
-  it.each(fixtures)("fixture %s: same blocks and links as a full lexing", (name) => {
+  it.each(fixtures)("should give the same blocks and links as a full lexing for fixture %s", (name) => {
     sameModel(loadFixtureLf(name));
   });
 
-  it.each(["sample-data.md", "sample-data-2.md"])("%s: same blocks and links", (name) => {
+  it.each(["sample-data.md", "sample-data-2.md"])("should give the same blocks and links for %s", (name) => {
     sameModel(loadSampleLf(name));
   });
 
-  it("a 1 MB-style text document (3 copies): same blocks and links", () => {
+  it("should give the same blocks and links for a 1 MB-style text document (3 copies)", () => {
     sameModel(makeOneMegabyteTextDoc(3));
   });
 
-  it("600 seeded random documents: same blocks and links", () => {
+  it("should give the same blocks and links for 600 seeded random documents", () => {
     let a = 20261011 >>> 0;
     const rnd = () => {
       a = (a + 0x6d2b79f5) >>> 0;

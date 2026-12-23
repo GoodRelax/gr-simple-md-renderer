@@ -12,14 +12,12 @@ import type { EditStack } from "./helpers/editStack.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-83: a block editor takes its text style from the rendered block.
-// INV-84: the caret where the block was pressed. INV-40: fitting the
-// height does not move the scroll.
+// Spec: INV-83, INV-84, INV-40.
 
 const DOC = "# Title\n\nHello world.\n\n```\ncode here\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n";
 const isType = (type: string) => (b: MarkdownBlock) => b.type === type;
 
-/** Computed styles as the browser would give them for the rendered elements (jsdom has none). */
+/** Why: jsdom has no computed styles for the rendered elements, so these stand for the browser's. */
 const STYLES: Record<string, Partial<CSSStyleDeclaration>> = {
   P: { fontFamily: "BodySans", fontSize: "16px", fontWeight: "400", fontStyle: "normal", lineHeight: "normal", letterSpacing: "normal", marginTop: "16px", marginBottom: "16px" },
   H1: { fontFamily: "BodySans", fontSize: "32px", fontWeight: "700", fontStyle: "normal", lineHeight: "normal", letterSpacing: "normal", marginTop: "21.44px", marginBottom: "21.44px" },
@@ -28,7 +26,7 @@ const STYLES: Record<string, Partial<CSSStyleDeclaration>> = {
   LI: { fontFamily: "BodySans", fontSize: "15px", fontWeight: "400", fontStyle: "normal", lineHeight: "24px", letterSpacing: "normal" },
   UL: { marginTop: "12px", marginBottom: "12px" },
   BLOCKQUOTE: { fontFamily: "BodySans", fontSize: "16px", fontWeight: "400", fontStyle: "normal", lineHeight: "normal", letterSpacing: "normal", marginTop: "8px", marginBottom: "8px" },
-  // #preview itself: the body text, for a block that has no rendering yet
+  // Why: DIV is #preview itself, the body text, for a block that has no rendering yet.
   DIV: { fontFamily: "BodySans", fontSize: "16px", fontWeight: "400", fontStyle: "normal", lineHeight: "24px", letterSpacing: "normal" },
 };
 const LIST_DOC = "- one item\n- two items\n\n> quoted words\n";
@@ -52,7 +50,7 @@ function open(pred: (block: MarkdownBlock) => boolean) {
 }
 
 describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", () => {
-  it("AT-BEC-TS-01 a paragraph: the body text's font, size, weight, line height and margins", async () => {
+  it("AT-BEC-TS-01 should take the body text's font, size, weight, line height and margins for a paragraph", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     const { ta } = open(isType("paragraph"));
@@ -60,10 +58,10 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.fontSize).toBe("16px");
     expect(ta.style.lineHeight).toBe("normal");
     expect(ta.style.marginTop).toBe("16px");
-    expect(ta.style.paddingTop).toBe(""); // style.css: no padding
+    expect(ta.style.paddingTop).toBe(""); // Why: style.css gives no padding.
   });
 
-  it("AT-BEC-TS-02 a heading: its own size and weight", async () => {
+  it("AT-BEC-TS-02 should take its own size and weight for a heading", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     const { ta } = open(isType("heading"));
@@ -71,7 +69,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.fontWeight).toBe("700");
   });
 
-  it("AT-BEC-TS-03 a code block: the code's font and size, and the box's padding", async () => {
+  it("AT-BEC-TS-03 should take the code's font and size, and the box's padding, for a code block", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     const { ta } = open(isType("code"));
@@ -80,7 +78,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.paddingLeft).toBe("16px");
   });
 
-  it("AT-BEC-TS-04 a table's source keeps the monospace of style.css (INV-61)", async () => {
+  it("AT-BEC-TS-04 should keep the monospace of style.css for a table's source (INV-61)", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     const { ta } = open(isType("table"));
@@ -89,7 +87,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.fontSize).toBe("");
   });
 
-  it("AT-BEC-TS-10 a list: the item's text style and the list's margins", async () => {
+  it("AT-BEC-TS-10 should take the item's text style and the list's margins for a list", async () => {
     s = await setupEdit(LIST_DOC);
     fakeComputedStyles();
     const { ta } = open(isType("list"));
@@ -100,7 +98,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.paddingTop).toBe("");
   });
 
-  it("AT-BEC-TS-11 a quote: its paragraph's text style and the quote's margins", async () => {
+  it("AT-BEC-TS-11 should take its paragraph's text style and the quote's margins for a quote", async () => {
     s = await setupEdit(LIST_DOC);
     fakeComputedStyles();
     const { ta } = open(isType("blockquote"));
@@ -109,7 +107,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.marginTop).toBe("8px");
   });
 
-  it("AT-BEC-TS-12 a new block from a gap: the body text (ESF-7)", async () => {
+  it("AT-BEC-TS-12 should take the body text for a new block from a gap (ESF-7)", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     const blocks = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
@@ -120,7 +118,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     expect(ta.style.lineHeight).toBe("24px");
   });
 
-  it("AT-BEC-TS-13 the first block of an empty document: the body text (ESF-7)", async () => {
+  it("AT-BEC-TS-13 should take the body text for the first block of an empty document (ESF-7)", async () => {
     s = await setupEdit(null, { editMode: false });
     fakeComputedStyles();
     s.bec.dispatch("emptyDocumentStarted");
@@ -133,10 +131,10 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
 });
 
 describe("AT-BEC-TS INV-84 the caret where the block was pressed", () => {
-  it("AT-BEC-TS-05 the press's place in the rendered text becomes the caret in the source", async () => {
+  it("AT-BEC-TS-05 should turn the press's place in the rendered text into the caret in the source", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
-    // right after "Hello" (5 characters, no whitespace before the caret)
+    // Why: The caret is right after "Hello" (5 characters, no whitespace before the caret).
     const pointAt = vi.spyOn(BlockCaretMap, "pointAt").mockReturnValue({ count: 5, afterSpace: false, lineOffset: 0, index: 5, text: "Hello world." });
     const { ta } = open(isType("paragraph"));
     expect(pointAt).toHaveBeenCalled();
@@ -144,7 +142,7 @@ describe("AT-BEC-TS INV-84 the caret where the block was pressed", () => {
     expect(ta.selectionEnd).toBe(5);
   });
 
-  it("AT-BEC-TS-06 a press off the text: the caret stays at the end, as before", async () => {
+  it("AT-BEC-TS-06 should keep the caret at the end, as before, for a press off the text", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     vi.spyOn(BlockCaretMap, "pointAt").mockReturnValue(null);
@@ -154,7 +152,7 @@ describe("AT-BEC-TS INV-84 the caret where the block was pressed", () => {
 });
 
 describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", () => {
-  /** The heights the editor is given, in order, from now on. */
+  /** Summary: The function shall collect, in order, the heights the editor is given from now on. */
   function heightsOf(ta: HTMLElement) {
     const heights: string[] = [];
     const style = ta.style;
@@ -170,7 +168,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     return heights;
   }
 
-  /** From now on, scrollHeight of a textarea is 20 px per line of its value. */
+  /** Summary: The function shall give a textarea, from now on, a scrollHeight of 20 px per line of its value. */
   function linesHigh() {
     Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", {
       configurable: true,
@@ -180,7 +178,6 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     });
   }
 
-  /** Type text at the caret as the browser does: the caret ends after it. */
   function typeAtCaret(ta: HTMLTextAreaElement, text: string) {
     ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, "end");
     ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -190,7 +187,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
   });
 
-  it("AT-BEC-TS-07 an input that only adds text never makes the editor shorter to measure it (the iPad, beta2)", async () => {
+  it("AT-BEC-TS-07 should never make the editor shorter to measure it for an input that only adds text (the iPad, beta2)", async () => {
     linesHigh();
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
@@ -198,11 +195,11 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     typeAtCaret(ta, "x");
     typeAtCaret(ta, "\nmore");
     ta.setSelectionRange(0, 0);
-    typeAtCaret(ta, "first\n"); // at the start too
+    typeAtCaret(ta, "first\n"); // Why: An insert at the start only adds text too.
     expect(heights).toEqual(["20px", "40px", "60px"]);
   });
 
-  it("AT-BEC-TS-08 the view is read once per key, in the layout of the measure; an unmoved view is not put back", async () => {
+  it("AT-BEC-TS-08 should read the view once per key, in the layout of the measure, and not put an unmoved view back", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     const steps: string[] = [];
@@ -214,20 +211,20 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const restore = vi.spyOn(s.scrollMemento, "restore");
     const caret = vi.spyOn(BlockCaretMap, "caretLineTopIn");
     typeAtCaret(ta, " more");
-    // the view before the input is the one noted at the last scroll (G10)
+    // Why: The view before the input is the one noted at the last scroll (G10).
     expect(steps).toEqual(["measure", "view"]);
     expect(heights).toEqual(["20px"]);
     expect(restore).not.toHaveBeenCalled();
-    expect(caret).not.toHaveBeenCalled(); // nothing more is laid out
+    expect(caret).not.toHaveBeenCalled(); // Why: Nothing more is laid out.
   });
 
-  it("AT-BEC-TS-09a an input that takes text away is measured short; during an IME composition the editor only grows, and its end fits it in full", async () => {
+  it("AT-BEC-TS-09a should measure short an input that takes text away, only grow during an IME composition, and fit in full at its end", async () => {
     linesHigh();
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     typeAtCaret(ta, "\na\nb");
     const heights = heightsOf(ta);
-    // a deletion (Backspace) and a replacement of a selection
+    // Why: A deletion (Backspace) and a replacement of a selection follow.
     ta.setRangeText("", ta.selectionStart - 2, ta.selectionStart, "end");
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     ta.setSelectionRange(0, 3);
@@ -236,14 +233,14 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     heights.length = 0;
     ta.dispatchEvent(new Event("compositionstart"));
     typeAtCaret(ta, "\nka");
-    ta.setRangeText("\u304b", ta.selectionStart - 2, ta.selectionStart, "end"); // the composed text replaces what was typed
+    ta.setRangeText("\u304b", ta.selectionStart - 2, ta.selectionStart, "end"); // Why: The composed text replaces what was typed.
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     expect(heights).toEqual(["60px", "60px"]);
     ta.dispatchEvent(new Event("compositionend"));
     expect(heights).toEqual(["60px", "60px", "auto", "60px"]);
   });
 
-  it("AT-BEC-TS-09b the same text again (a second fit after an edit put in) is not measured short", async () => {
+  it("AT-BEC-TS-09b should not measure the same text again (a second fit after an edit put in) short", async () => {
     linesHigh();
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
@@ -253,12 +250,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(heights).toEqual(["20px", "20px"]);
   });
 
-  /**
-   * The view was last seen at seen (a scroll the browser reported); the input
-   * leaves it at now. The caret's line is lineTop below the editor's top,
-   * which is at editorTop on screen; lines are 20 px; what is shown runs
-   * from shown[0] to shown[1].
-   */
+  /** Summary: The function shall type an input that moves the view from seen (a scroll the browser reported) to now, with the caret's line lineTop below the editor's top at editorTop on screen, lines of 20 px and what is shown from shown[0] to shown[1]. */
   function movedByInput(ta: HTMLTextAreaElement, { seen, now, lineTop, editorTop, shown }: { seen: number; now: number; lineTop: number | null; editorTop: number; shown: [from: number, to: number] }) {
     const save = vi.spyOn(s.scrollMemento, "save").mockReturnValue(seen);
     s.preview.dispatchEvent(new Event("scroll"));
@@ -275,50 +267,50 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     return restore;
   }
 
-  it("AT-BEC-TS-16 the input moved the view, and the caret's line is in view where it was: it goes back there (WebKit, Chromium's anchoring)", async () => {
+  it("AT-BEC-TS-16 should go back when the input moved the view and the caret's line is in view where it was (WebKit, Chromium's anchoring)", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
-    // moved down 280: with the view back, the caret's line is at 100 + 50 + 280 = 430
+    // Why: The view moved down 280; with the view back, the caret's line is at 100 + 50 + 280 = 430.
     const restore = movedByInput(ta, { seen: 120, now: 400, lineTop: 50, editorTop: 100, shown: [0, 600] });
     expect(BlockCaretMap.caretLineTopIn).toHaveBeenCalledWith(ta, ta.selectionEnd, expect.any(Number));
     expect(restore).toHaveBeenCalledWith(120);
   });
 
-  it("AT-BEC-TS-17a the caret's line would end below what is shown where the view was: back, then the least that shows it", async () => {
+  it("AT-BEC-TS-17a should go back and then move the least that shows the caret's line when it would end below what is shown where the view was", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
-    // the line would end at 100 + 50 + 280 + 20 = 450, 10 below 440
+    // Why: The line would end at 100 + 50 + 280 + 20 = 450, 10 below 440.
     expect(movedByInput(ta, { seen: 120, now: 400, lineTop: 50, editorTop: 100, shown: [0, 440] })).toHaveBeenCalledWith(130);
   });
 
-  it("AT-BEC-TS-17b the caret's line would be above what is shown where the view was: back, then the least that shows it", async () => {
+  it("AT-BEC-TS-17b should go back and then move the least that shows the caret's line when it would be above what is shown where the view was", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
-    // moved up 280: the line would be at 100 + 50 - 280 = -130, 130 above 0
+    // Why: The view moved up 280; the line would be at 100 + 50 - 280 = -130, 130 above 0.
     expect(movedByInput(ta, { seen: 400, now: 120, lineTop: 50, editorTop: 100, shown: [0, 600] })).toHaveBeenCalledWith(270);
   });
 
-  it("AT-BEC-TS-17c the browser moved the view by just that least (a line at the bottom edge): nothing more", async () => {
+  it("AT-BEC-TS-17c should do nothing more when the browser moved the view by just that least (a line at the bottom edge)", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
-    // moved down 18: the line would end at 370 + 50 + 18 + 20 = 458, 18 below 440
+    // Why: The view moved down 18; the line would end at 370 + 50 + 18 + 20 = 458, 18 below 440.
     expect(movedByInput(ta, { seen: 120, now: 138, lineTop: 50, editorTop: 370, shown: [0, 440] })).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-TS-18 a caret too far into a wrapping text to be measured: the move stays", async () => {
+  it("AT-BEC-TS-18 should leave the move for a caret too far into a wrapping text to be measured", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     expect(movedByInput(ta, { seen: 120, now: 400, lineTop: null, editorTop: 100, shown: [0, 600] })).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-TS-19a a caret too far to be measured, and the view pulled back to the end while the editor was short: it goes back (ESF-1, ESF-8)", async () => {
+  it("AT-BEC-TS-19a should go back for a caret too far to be measured when the view was pulled back to the end while the editor was short (ESF-1, ESF-8)", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
-    // jsdom: the view's end is 0, so 95 (above 120) is at the end
+    // Why: jsdom's view ends at 0, so 95 (above 120) is at the end.
     expect(movedByInput(ta, { seen: 120, now: 95, lineTop: null, editorTop: 100, shown: [0, 600] })).toHaveBeenCalledWith(120);
   });
 
-  it("AT-BEC-TS-19b a caret too far to be measured, and the view above where it was but not at the end: the move stays", async () => {
+  it("AT-BEC-TS-19b should leave the move for a caret too far to be measured when the view is above where it was but not at the end", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     Object.defineProperty(s.preview, "scrollHeight", { value: 600, configurable: true });
@@ -326,13 +318,13 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(movedByInput(ta, { seen: 120, now: 95, lineTop: null, editorTop: 100, shown: [0, 600] })).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-TS-20 the editor got wider (an iPad turned, a window widened): the next added letter measures it short, as fewer lines may wrap", async () => {
+  it("AT-BEC-TS-20 should measure the next added letter short after the editor got wider (an iPad turned, a window widened), as fewer lines may wrap", async () => {
     linesHigh();
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     let width = 300;
     Object.defineProperty(ta, "clientWidth", { configurable: true, get: () => width });
-    typeAtCaret(ta, "x"); // the width is noted at this fit
+    typeAtCaret(ta, "x"); // Why: The width is noted at this fit.
     const heights = heightsOf(ta);
     typeAtCaret(ta, "y");
     expect(heights).toEqual(["20px"]);
@@ -360,14 +352,14 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     return { restore, measured };
   }
 
-  it("AT-BEC-TS-21a the editor grew, the view did not move and the caret's line ends below what is shown: the least that shows it (RVF-2)", async () => {
+  it("AT-BEC-TS-21a should move the view the least that shows the caret's line when the editor grew, the view did not move and the line ends below what is shown (RVF-2)", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     // Why: The line ends at 585 + 20 + 20 = 625, 25 below 600, and the view was at 120.
     expect(grownByInput(ta, { lineTop: 20, editorTop: 585, shown: [0, 600] }).restore).toHaveBeenCalledWith(145);
   });
 
-  it("AT-BEC-TS-21b the editor grew past the bottom of what is shown, but the caret's line is in view: the view stays", async () => {
+  it("AT-BEC-TS-21b should keep the view when the editor grew past the bottom of what is shown but the caret's line is in view", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     const { restore, measured } = grownByInput(ta, { lineTop: 0, editorTop: 575, shown: [0, 600] });
@@ -375,7 +367,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(restore).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-TS-21c the editor grew and is in view as a whole: the caret's line is not measured (G10)", async () => {
+  it("AT-BEC-TS-21c should not measure the caret's line when the editor grew and is in view as a whole (G10)", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     const { restore, measured } = grownByInput(ta, { lineTop: 20, editorTop: 100, shown: [0, 600] });
@@ -383,7 +375,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(restore).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-TS-21d the editor grew, and the caret is too far into a wrapping text to be measured: the view stays", async () => {
+  it("AT-BEC-TS-21d should keep the view when the editor grew and the caret is too far into a wrapping text to be measured", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     expect(grownByInput(ta, { lineTop: null, editorTop: 585, shown: [0, 600] }).restore).not.toHaveBeenCalled();
@@ -392,7 +384,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
   it.each([
     ["an Enter where the line wraps", "\n", 585, 145],
     ["a deletion that takes the caret a line up", null, -40, 100],
-  ])("AT-BEC-TS-23 the height stays and the view did not move, but %s put the caret's line out of view: the least that shows it", async (_name, typed, editorTop, wanted) => {
+  ])("AT-BEC-TS-23 should move the view the least that shows the caret's line, with the height unchanged and the view unmoved, after %s", async (_name, typed, editorTop, wanted) => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     Object.defineProperty(ta, "scrollHeight", { configurable: true, get: () => 60 });
@@ -415,7 +407,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(restore).toHaveBeenCalledWith(wanted);
   });
 
-  it("AT-BEC-TS-24 a second Enter, whose caret goes to its line only after the browser's input event: the view follows the caret's last place", async () => {
+  it("AT-BEC-TS-24 should follow the caret's last place with the view on a second Enter, whose caret goes to its line only after the browser's input event", async () => {
     linesHigh();
     s = await setupEdit("# Title\n\nHello  \nworld.\n");
     const { ta } = open(isType("paragraph"));
@@ -447,7 +439,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     expect(restore.mock.calls).toEqual([[130]]);
   });
 
-  it("AT-BEC-TS-22 a deletion: the view is read again with the new height, as growing again can move it (Chromium's scroll anchoring); the caret's line is in view where it was: it goes back there", async () => {
+  it("AT-BEC-TS-22 should read the view again with the new height after a deletion, as growing again can move it (Chromium's scroll anchoring), and go back to where the caret's line is in view", async () => {
     s = await setupEdit(DOC);
     const { ta } = open(isType("paragraph"));
     linesHigh();

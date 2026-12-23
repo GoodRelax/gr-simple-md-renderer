@@ -27,16 +27,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Open the block matching pred with a plain click; returns {block, el, ta}. */
+/** Summary: The function shall open the block matching pred with a plain click and return {block, el, ta}. */
 function openBlock(pred: (block: MarkdownBlock) => boolean) {
   const { block, el } = s.block(pred);
-  // a table opens its source from its tab (INV-29 (b)); its cells open in place
+  // Why: A table opens its source from its tab (INV-29 (b)); its cells open in place.
   tap(el.querySelector(":scope > .grsmd-table-tab") ?? el.firstElementChild ?? el);
   return { block, el, ta: s.editor() };
 }
 
 describe("AT-BEC opening the editor (INV-29)", () => {
-  it("AT-BEC-01 a click on a paragraph opens a textarea at its place with the raw text, focused, monospace", async () => {
+  it("AT-BEC-01 should open a textarea at the paragraph's place with the raw text, focused, monospace, on a click on it", async () => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     tap(el.firstElementChild as HTMLElement);
@@ -47,11 +47,11 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(el.contains(ta)).toBe(true);
     expect(ta.value).toBe("Hello world.");
     expect(document.activeElement).toBe(ta);
-    expect(ta.classList.contains("md-block-editor")).toBe(true); // the font comes from the CSS rule (staticChecks)
+    expect(ta.classList.contains("md-block-editor")).toBe(true); // Why: The font comes from the CSS rule (staticChecks).
     expect(s.bec.isEditing()).toBe(true);
   });
 
-  it("AT-BEC-02 outside edit mode a click opens nothing; the external image placeholder still asks", async () => {
+  it("AT-BEC-02 should open nothing on a click outside edit mode, and still ask for the external image placeholder", async () => {
     s = await setupEdit(loadFixtureLf("external-image.md"), { editMode: false });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const para = s.preview.querySelector(".md-block p") as HTMLElement;
@@ -71,7 +71,7 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     [3, 4, true],
     [0, 6, false],
     [4, 4, false],
-  ])("AT-BEC-03 a move of (%i, %i) opens: %s (Euclidean, activationThresholdPx = 5)", async (dx, dy, opens) => {
+  ])("AT-BEC-03 should answer a move of (%i, %i) with opening: %s (Euclidean, activationThresholdPx = 5)", async (dx, dy, opens) => {
     expect(CONFIG.pan.activationThresholdPx).toBe(5);
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
@@ -79,14 +79,14 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(s.editor() !== null).toBe(opens);
   });
 
-  it("AT-BEC-04 a secondary button opens nothing", async () => {
+  it("AT-BEC-04 should open nothing for a secondary button", async () => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     tap(el.firstElementChild as HTMLElement, { button: 2 });
     expect(s.editor()).toBeNull();
   });
 
-  it("AT-BEC-05 a text selection at pointerup opens nothing", async () => {
+  it("AT-BEC-05 should open nothing when a text selection stands at pointerup", async () => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     const p = el.firstElementChild as Element;
@@ -108,7 +108,7 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     [".external-image-placeholder", '<div class="external-image-placeholder"><span>t</span></div>'],
     [".plantuml-pending", '<div class="plantuml-pending"><span>t</span></div>'],
     [".diagram-copy-btn", '<div class="diagram-copy-btn"><span>t</span></div>'],
-  ])("AT-BEC-06a a click inside %s opens nothing", async (_name, html) => {
+  ])("AT-BEC-06a should open nothing for a click inside %s", async (_name, html) => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     const holder = document.createElement("div");
@@ -119,14 +119,14 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(s.editor()).toBeNull();
   });
 
-  it.each(["palette", "popover"])("AT-BEC-06b a click on the %s opens nothing", async (which) => {
+  it.each(["palette", "popover"])("AT-BEC-06b should open nothing for a click on the %s", async (which) => {
     s = await setupEdit(DOC);
     tap(s.host[which as "palette" | "popover"].querySelector("button") as HTMLElement);
     expect(s.editor()).toBeNull();
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("AT-BEC-06c a click inside the open editor opens nothing new and does not commit", async () => {
+  it("AT-BEC-06c should open nothing new and not commit for a click inside the open editor", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
@@ -135,7 +135,7 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it("AT-BEC-07 the block id is taken at pointerdown: down on A, up on B opens A", async () => {
+  it("AT-BEC-07 should take the block id at pointerdown, so that down on A and up on B opens A", async () => {
     s = await setupEdit(DOC);
     const a = s.block(isPara("Hello"));
     const b = s.block(isPara("Second"));
@@ -143,11 +143,11 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(a.el.contains(s.editor())).toBe(true);
   });
 
-  it("AT-BEC-08 an element whose id is not in the current model does not open", async () => {
+  it("AT-BEC-08 should not open an element whose id is not in the current model", async () => {
     s = await setupEdit(DOC);
     const a = s.block(isPara("Hello"));
     const old = a.el.firstElementChild as HTMLElement;
-    s.orchestrator.commitBlock(a.block.id, ""); // model updated now; the DOM is still old
+    s.orchestrator.commitBlock(a.block.id, ""); // Why: The model is updated now; the DOM is still old.
     expect((s.orchestrator.getModel() as MarkdownBlockModel).findIndexById(a.block.id)).toBe(-1);
     tap(old);
     expect(s.editor()).toBeNull();
@@ -157,11 +157,8 @@ describe("AT-BEC opening the editor (INV-29)", () => {
 
 describe("INV-46 opening another block keeps the tapped block where it was (PRT-U07)", () => {
   /**
-   * A fake vertical layout of the preview: the blocks stack from the top,
-   * shifted by a fake scrollTop. "Hello" is a tall block: 710 px rendered,
-   * 2680 px while it holds the editor; after its commit ("Changed") it renders
-   * 300 px, as a diagram that changed size. Other blocks: 100 px, 120 px
-   * while editing.
+   * Summary: The function shall fake a vertical layout of the preview, with the blocks stacked from the top and shifted by a fake scrollTop.
+   * Why: "Hello" is a tall block of 710 px rendered and 2680 px while it holds the editor, after its commit ("Changed") it renders 300 px as a diagram that changed size, and the other blocks are 100 px, 120 px while editing.
    */
   function fakeLayout(preview: HTMLElement) {
     let scroll = 0;
@@ -189,7 +186,7 @@ describe("INV-46 opening another block keeps the tapped block where it was (PRT-
       }
       return original.call(this);
     });
-    // the blocks have boxes (jsdom has no layout: no client rects otherwise)
+    // Why: The blocks have boxes, as jsdom has no layout and no client rects otherwise.
     const originalRects = Element.prototype.getClientRects;
     vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
       return this.classList.contains("md-block") ? ([this.getBoundingClientRect()] as unknown as DOMRectList) : originalRects.call(this);
@@ -207,14 +204,14 @@ describe("INV-46 opening another block keeps the tapped block where it was (PRT-
     ["mouse, unchanged (nothing to render)", "Hello world.", "mouse"],
     ["touch, changed (commit and open in one tap)", "Changed A.", "touch"],
     ["touch, unchanged", "Hello world.", "touch"],
-  ])("a tall editor is open; tapping a block below it (%s): the tapped block stays at its place", async (_name, text, pointerType) => {
+  ])("should keep the tapped block at its place on a tap on a block below an open tall editor (%s)", async (_name, text, pointerType) => {
     s = await setupEdit(DOC);
     const layout = fakeLayout(s.preview);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = text;
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     const third = s.block(isPara("Third")).el;
-    layout.setScroll(100 + 2680 + 100 - 411); // Third's top at 411 px
+    layout.setScroll(100 + 2680 + 100 - 411); // Why: This puts Third's top at 411 px.
     expect(layout.topOf(third)).toBe(411);
     tap(third.firstElementChild as HTMLElement, { pointerType });
     expect(s.editor().value).toBe("Third para.");
@@ -224,7 +221,7 @@ describe("INV-46 opening another block keeps the tapped block where it was (PRT-
     expect(layout.topOf(third)).toBe(411);
   });
 
-  it("mouse: the commit's render is already running when the tap opens the block; its last correction keeps the opened block", async () => {
+  it("should keep the opened block in the last correction of the commit's render, already running when a mouse tap opens the block", async () => {
     s = await setupEdit(DOC);
     const layout = fakeLayout(s.preview);
     const { ta } = openBlock(isPara("Hello"));
@@ -240,7 +237,7 @@ describe("INV-46 opening another block keeps the tapped block where it was (PRT-
         }),
     );
     pointer(third.firstElementChild as HTMLElement, "pointerdown", { x: 10, y: 10, pointerType: "mouse" });
-    await flush(); // the commit's partial render runs until it waits for the DOM
+    await flush(); // Why: The commit's partial render runs until it waits for the DOM.
     expect(settleDom).toBeTypeOf("function");
     pointer(third.firstElementChild as HTMLElement, "pointerup", { x: 10, y: 10, pointerType: "mouse" });
     expect(s.editor().value).toBe("Third para.");
@@ -252,7 +249,7 @@ describe("INV-46 opening another block keeps the tapped block where it was (PRT-
 });
 
 describe("INV-46 the commit's anchor is taken before the editor closes (one forced layout less)", () => {
-  it("captureAnchor sees the open editor; commitBlock gets that anchor", async () => {
+  it("should show the open editor to captureAnchor and give that anchor to commitBlock", async () => {
     s = await setupEdit(DOC);
     const { el, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -260,13 +257,13 @@ describe("INV-46 the commit's anchor is taken before the editor closes (one forc
     const anchor = { offsetTop: 77 };
     const capture = vi.spyOn(s.scrollMemento, "captureAnchor").mockImplementation((w) => {
       expect(w).toBe(el);
-      expect((w as Element).querySelector("textarea")).not.toBeNull(); // still open
+      expect((w as Element).querySelector("textarea")).not.toBeNull(); // Why: The editor is still open at the capture.
       return anchor;
     });
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     pointer(document.body, "pointerdown");
     expect(capture).toHaveBeenCalledTimes(1);
-    // INV-84: with the caret's line (at the end of the text after the value was set)
+    // Why: The anchor carries the caret's line, at the end of the text after the value was set (INV-84).
     expect(commit).toHaveBeenCalledWith(expect.any(Number), "Hello changed.", { ...anchor, line: { offset: expect.any(Number), sourceOffset: "Hello changed.".length } });
     await flush();
   });
@@ -280,28 +277,28 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     return el;
   }
 
-  it.each(["topbar", "toast"])("AT-BEC-09a mouse pointerdown on the %s commits at once", async (kind) => {
+  it.each(["topbar", "toast"])("AT-BEC-09a should commit at once on a mouse pointerdown on the %s", async (kind) => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     const target = outsideTarget(kind);
     pointer(target, "pointerdown");
-    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     expect(s.editor()).toBeNull();
     target.remove();
   });
 
-  it("AT-BEC-09b mouse pointerdown on another preview element commits at once", async () => {
+  it("AT-BEC-09b should commit at once on a mouse pointerdown on another preview element", async () => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     pointer(s.block(isPara("Third")).el.firstElementChild as HTMLElement, "pointerdown");
-    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
   });
 
-  it.each(["touch", "pen"])("AT-BEC-10a %s: pointerdown alone does not commit; a release within 5 px does", async (pointerType) => {
+  it.each(["touch", "pen"])("AT-BEC-10a should not commit on pointerdown alone but on a release within 5 px for %s", async (pointerType) => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -312,11 +309,11 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     expect(commit).not.toHaveBeenCalled();
     expect(s.editor()).toBe(ta);
     pointer(target, "pointerup", { x: 13, y: 14, pointerType });
-    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     target.remove();
   });
 
-  it.each(["touch", "pen"])("AT-BEC-10b %s: a move of 6 px (scrolling) does not commit", async (pointerType) => {
+  it.each(["touch", "pen"])("AT-BEC-10b should not commit on a move of 6 px (scrolling) for %s", async (pointerType) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -330,7 +327,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     target.remove();
   });
 
-  it.each(["editor", "palette", "popover"])("AT-BEC-11 pointerdown on the %s does not commit; focus and selection stay", async (which) => {
+  it.each(["editor", "palette", "popover"])("AT-BEC-11 should not commit and should keep focus and selection on pointerdown on the %s", async (which) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -345,21 +342,21 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     expect([ta.selectionStart, ta.selectionEnd]).toEqual([1, 4]);
   });
 
-  it.each(["mouse", "touch"])("AT-BEC-12a (%s) editing A, a click on B commits A, then opens B by id", async (pointerType) => {
+  it.each(["mouse", "touch"])("AT-BEC-12a should commit A and then open B by id on a click on B while editing A (%s)", async (pointerType) => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
     const b = s.block(isPara("Second"));
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     tap(b.el.firstElementChild as HTMLElement, { pointerType });
-    expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     const ta = s.editor();
     expect(ta).not.toBeNull();
     expect(b.el.contains(ta)).toBe(true);
     expect(ta.value).toBe("Second para.");
   });
 
-  it("AT-BEC-12b a block swallowed by A's commit (unclosed fence) does not open", async () => {
+  it("AT-BEC-12b should not open a block swallowed by A's commit (unclosed fence)", async () => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "```js\nx";
@@ -370,7 +367,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("AT-BEC-13 the commit is synchronous: when the handler returns, the model has the text with its trailing newlines back and the editor is closed", async () => {
+  it("AT-BEC-13 should commit synchronously: the model has the text with its trailing newlines back and the editor is closed when the handler returns", async () => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
@@ -378,43 +375,43 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     const render = vi.spyOn(s.markdownRenderer, "replaceBlocks");
     pointer(document.body, "pointerdown");
     expect(commit).toHaveBeenCalledTimes(1);
-    expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     expect(s.orchestrator.getBody()).toBe("# Title\n\nHello changed.\n\nSecond para.\n\nThird para.\n");
     expect(s.editor()).toBeNull();
-    expect(render).not.toHaveBeenCalled(); // the DOM render runs later from the queue
+    expect(render).not.toHaveBeenCalled(); // Why: The DOM render runs later from the queue.
     await flush();
     expect(render).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-BEC-30 pointerdown on the preview scrollbar does not commit; on its content it does", async () => {
+  it("AT-BEC-30 should not commit on pointerdown on the preview scrollbar, and commit on its content", async () => {
     s = await setupEdit(DOC);
     Object.defineProperty(s.preview, "clientWidth", { configurable: true, value: 300 });
     Object.defineProperty(s.preview, "clientHeight", { configurable: true, value: 400 });
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
-    pointer(s.preview, "pointerdown", { x: 305, y: 50 }); // jsdom: offsetX = clientX
+    pointer(s.preview, "pointerdown", { x: 305, y: 50 }); // Why: jsdom gives offsetX = clientX.
     pointer(s.preview, "pointerup", { x: 305, y: 50 });
     expect(commit).not.toHaveBeenCalled();
     expect(s.editor()).toBe(ta);
     pointer(s.preview, "pointerdown", { x: 250, y: 50 });
-    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
   });
 
-  it("AT-BEC-31 editing A, a failed gesture on B (moved 6 px) commits A at pointerdown and opens nothing", async () => {
+  it("AT-BEC-31 should commit A at pointerdown and open nothing for a failed gesture on B (moved 6 px) while editing A", async () => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
     const b = s.block(isPara("Second"));
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     pointer(b.el.firstElementChild as HTMLElement, "pointerdown", { x: 10, y: 10 });
-    expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     pointer(b.el.firstElementChild as HTMLElement, "pointerup", { x: 16, y: 10 });
     expect(s.editor()).toBeNull();
     expect(s.bec.isEditing()).toBe(false);
   });
 
-  it("AT-BEC-32 moving the focus out of the editor keeps it open and does not commit; Shift+Tab is not taken", async () => {
+  it("AT-BEC-32 should keep the editor open without a commit when the focus moves out of it, and not take Shift+Tab", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -442,7 +439,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     ],
   ];
 
-  it("AT-BEC-14 Esc after a change applies it and closes the editor (INV-28, owner ruling D1); an unchanged one commits nothing", async () => {
+  it("AT-BEC-14 should apply a change and close the editor on Esc (INV-28, owner ruling D1), and commit nothing for an unchanged one", async () => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     const p = el.firstElementChild as HTMLElement;
@@ -464,7 +461,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(commit).toHaveBeenCalledTimes(1);
   });
 
-  it.each(IME_WAYS)("AT-BEC-15a Esc during IME (%s) does nothing", async (_name, press) => {
+  it.each(IME_WAYS)("AT-BEC-15a should do nothing on Esc during IME (%s)", async (_name, press) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -473,7 +470,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(ta.value).toBe("Hello changed.");
   });
 
-  it("AT-BEC-15b after compositionend, Esc cancels again", async () => {
+  it("AT-BEC-15b should cancel again on Esc after compositionend", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
@@ -482,7 +479,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(s.editor()).toBeNull();
   });
 
-  it("AT-BEC-16 Enter in a table is the browser's newline (B2); Shift+Enter inserts the line break text at the caret and stops the default; not in a heading (a paragraph: INV-71)", async () => {
+  it("AT-BEC-16 should leave Enter in a table to the browser's newline (B2), insert the line break text at the caret on Shift+Enter and stop the default, but not in a heading (a paragraph: INV-71)", async () => {
     s = await setupEdit("| A | B |\n|---|---|\n| x | y |\n\n# Plain head\n");
     const t = openBlock((b: MarkdownBlock) => b.type === "table");
     const caret = t.ta.value.indexOf("x") + 1;
@@ -506,7 +503,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(p.ta.value).toBe(before);
   });
 
-  it.each(IME_WAYS)("AT-BEC-17 Shift+Enter in a table during IME (%s) inserts nothing", async (_name, press) => {
+  it.each(IME_WAYS)("AT-BEC-17 should insert nothing on Shift+Enter in a table during IME (%s)", async (_name, press) => {
     s = await setupEdit("| A | B |\n|---|---|\n| x | y |\n");
     const t = openBlock((b: MarkdownBlock) => b.type === "table");
     const before = t.ta.value;
@@ -515,7 +512,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(t.ta.value).toBe(before);
   });
 
-  it("AT-BEC-18 Tab is not taken (INV-53): Tab, Shift+Tab and Tab during IME are left to the browser", async () => {
+  it("AT-BEC-18 should leave Tab, Shift+Tab and Tab during IME to the browser and not take them (INV-53)", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     for (const init of [{}, { shiftKey: true }, { isComposing: true }]) {
@@ -528,7 +525,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
 });
 
 describe("AT-BEC editor value and life cycle", () => {
-  it("AT-BEC-19 the height follows scrollHeight on open and on every input; no inner scroll bar", async () => {
+  it("AT-BEC-19 should follow scrollHeight with the height on open and on every input, with no inner scroll bar", async () => {
     Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", {
       configurable: true,
       get() {
@@ -544,7 +541,7 @@ describe("AT-BEC editor value and life cycle", () => {
       expect(ta.style.height).toBe("60px");
       expect(ta.style.overflowY).toBe("hidden");
       expect(s.host.onEditorInput).toHaveBeenCalledTimes(1);
-      // border-box: the borders (offsetHeight - clientHeight) are added
+      // Why: With border-box the borders (offsetHeight - clientHeight) are added.
       Object.defineProperty(ta, "offsetHeight", { configurable: true, value: 64 });
       Object.defineProperty(ta, "clientHeight", { configurable: true, value: 62 });
       ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -554,7 +551,7 @@ describe("AT-BEC editor value and life cycle", () => {
     }
   });
 
-  it("AT-BEC-20 hasUncommittedChange: false on open, true after a change, false when changed back", async () => {
+  it("AT-BEC-20 should report hasUncommittedChange false on open, true after a change and false when changed back", async () => {
     s = await setupEdit(DOC);
     expect(s.bec.hasUncommittedChange()).toBe(false);
     const { ta } = openBlock(isPara("Hello"));
@@ -565,7 +562,7 @@ describe("AT-BEC editor value and life cycle", () => {
     expect(s.bec.hasUncommittedChange()).toBe(false);
   });
 
-  it("AT-BEC-21 getSelectionRange returns text and selection only; applyTextEdit sets them, keeps focus, does not commit", async () => {
+  it("AT-BEC-21 should return text and selection only from getSelectionRange, and set them with applyTextEdit, keeping focus without a commit", async () => {
     s = await setupEdit(DOC);
     expect(s.bec.getSelectionRange()).toBeNull();
     const { ta } = openBlock(isPara("Hello"));
@@ -583,7 +580,7 @@ describe("AT-BEC editor value and life cycle", () => {
     expect(s.bec.hasUncommittedChange()).toBe(true);
   });
 
-  it("isEditingTable and getLastOpenedBlockId (5.15.5, INV-52)", async () => {
+  it("should report isEditingTable and getLastOpenedBlockId for the block opened last (5.15.5, INV-52)", async () => {
     s = await setupEdit("| A | B |\n|---|---|\n| x | y |\n\nPara.\n");
     expect(s.bec.isEditingTable()).toBe(false);
     expect(s.bec.getLastOpenedBlockId()).toBeNull();
@@ -597,7 +594,7 @@ describe("AT-BEC editor value and life cycle", () => {
     expect(s.bec.getLastOpenedBlockId()).toBe(p.block.id);
   });
 
-  it("AT-BEC-22 listeners added on open are all removed on close; 10 open/close cycles add none", async () => {
+  it("AT-BEC-22 should remove on close all listeners added on open, and add none in 10 open/close cycles", async () => {
     s = await setupEdit(DOC);
     const tracker = trackListeners();
     const onTextarea = (t: unknown) => t instanceof HTMLTextAreaElement;
@@ -614,7 +611,7 @@ describe("AT-BEC editor value and life cycle", () => {
     tracker.restore();
   });
 
-  it("AT-BEC-23 a click on a rendered Mermaid diagram opens the Mermaid code", async () => {
+  it("AT-BEC-23 should open the Mermaid code on a click on a rendered Mermaid diagram", async () => {
     s = await setupEdit(loadFixtureLf("diagrams.md"));
     const diagram = s.preview.querySelector(".mermaid") as HTMLElement;
     expect(diagram).not.toBeNull();
@@ -622,7 +619,7 @@ describe("AT-BEC editor value and life cycle", () => {
     expect(s.editor().value).toBe("```mermaid\nflowchart TD\n    A -->|go| B\n```");
   });
 
-  it("AT-BEC-24 a click on the hidden band of a link definition opens the definition", async () => {
+  it("AT-BEC-24 should open the definition on a click on the hidden band of a link definition", async () => {
     s = await setupEdit(loadFixtureLf("ref-links.md"));
     const band = s.preview.querySelector('.md-block-hidden[data-hidden-kind="link"]') as HTMLElement;
     expect(band).not.toBeNull();
@@ -630,7 +627,7 @@ describe("AT-BEC editor value and life cycle", () => {
     expect(s.editor().value).toBe("[d]: https://example.com/x");
   });
 
-  it("AT-BEC-25 the second list item opens the whole list; inside details opens the whole HTML block", async () => {
+  it("AT-BEC-25 should open the whole list from the second list item and the whole HTML block from inside details", async () => {
     s = await setupEdit(loadFixtureLf("list-quote.md"));
     tap(s.preview.querySelectorAll("li")[1]);
     expect(s.editor().value).toBe("- item one\n- item two\n- item three");
@@ -643,7 +640,7 @@ describe("AT-BEC editor value and life cycle", () => {
     expect(value.endsWith("</details>")).toBe(true);
   });
 
-  it("AT-BEC-26 opening captures the anchor before the swap and restores it after", async () => {
+  it("AT-BEC-26 should capture the anchor before the swap on opening and restore it after", async () => {
     s = await setupEdit(DOC);
     const seen: ((string | boolean | Element | null)[] | (string | boolean | Element | Range | { offsetTop: number } | null)[])[] = [];
     const anchor = { offsetTop: 123 };
@@ -662,7 +659,7 @@ describe("AT-BEC editor value and life cycle", () => {
     ]);
   });
 
-  it("AT-BEC-27 an unchanged commit closes the editor, brings the original element back and renders nothing", async () => {
+  it("AT-BEC-27 should close the editor, bring the original element back and render nothing on an unchanged commit", async () => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     const p = el.firstElementChild as HTMLElement;
@@ -680,7 +677,7 @@ describe("AT-BEC editor value and life cycle", () => {
 });
 
 describe("INV-52 edits from the palette and the table Enter are undoable (execCommand insertText)", () => {
-  /** A stand-in for the browser's insertText: replaces the selection of the focused textarea. */
+  /** Summary: The function shall stand in for the browser's insertText and replace the selection of the focused textarea. */
   function stubExecCommand(result = true) {
     const calls: { command: string; showUi?: boolean; text?: string; selection: number[] }[] = [];
     document.execCommand = vi.fn((command, showUi, text) => {
@@ -696,7 +693,7 @@ describe("INV-52 edits from the palette and the table Enter are undoable (execCo
     delete (document as Partial<Document>).execCommand;
   });
 
-  it("applyTextEdit selects only the changed range and inserts it with insertText; then sets the edit's selection", async () => {
+  it("should make applyTextEdit select only the changed range, insert it with insertText and then set the edit's selection", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     const calls = stubExecCommand(true);
@@ -707,7 +704,7 @@ describe("INV-52 edits from the palette and the table Enter are undoable (execCo
     expect(document.activeElement).toBe(ta);
   });
 
-  it("when insertText is refused (false), the value is assigned instead", async () => {
+  it("should assign the value instead when insertText is refused (false)", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     stubExecCommand(false);
@@ -716,7 +713,7 @@ describe("INV-52 edits from the palette and the table Enter are undoable (execCo
     expect([ta.selectionStart, ta.selectionEnd]).toEqual([8, 14]);
   });
 
-  it("without execCommand (jsdom, old browsers) the value is assigned", async () => {
+  it("should assign the value without execCommand (jsdom, old browsers)", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     expect(document.execCommand).toBeUndefined();
@@ -724,7 +721,7 @@ describe("INV-52 edits from the palette and the table Enter are undoable (execCo
     expect(ta.value).toBe("Hi world.");
   });
 
-  it("table Shift+Enter inserts <br> through insertText (undoable)", async () => {
+  it("should insert <br> through insertText (undoable) on Shift+Enter in a table", async () => {
     s = await setupEdit("| A | B |\n|---|---|\n| x | y |\n");
     const t = openBlock((b: MarkdownBlock) => b.type === "table");
     const calls = stubExecCommand(true);
@@ -736,17 +733,17 @@ describe("INV-52 edits from the palette and the table Enter are undoable (execCo
   });
 });
 
-describe("Q-d1 the block being edited keeps its wrapper during partial renders", () => {
+describe("Q-d1 the block being edited keeps its wrapper during partial renders (INV-47)", () => {
   const REF_DOC = "Use [x][d].\n\nOther [y][d].\n\n[d]: https://example.com/old\n";
 
   it.each(["Escape", "commit"])(
-    "editing the definition, then B: B's editor stays through the render; after %s B shows the new definition",
+    "should keep B's editor through the render after editing the definition and then B, and show the new definition in B after %s",
     async (close) => {
       s = await setupEdit(REF_DOC);
       const def = openBlock((b: MarkdownBlock) => b.type === "def");
       def.ta.value = "[d]: https://example.com/new";
       const b = s.block(isPara("Other"));
-      tap(b.el.firstElementChild as HTMLElement, { pointerType: "touch" }); // commits the definition, opens B
+      tap(b.el.firstElementChild as HTMLElement, { pointerType: "touch" }); // Why: The tap commits the definition and opens B.
       const ta = s.editor();
       expect(b.el.contains(ta)).toBe(true);
       await flush();
@@ -773,7 +770,7 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
   const SPOOF = loadFixtureLf("spoof-block-id.md");
   const htmlBlock = (needle: string) => (b: MarkdownBlock) => b.type === "html" && b.raw.includes(needle);
 
-  it("(1) a user-written div with data-block-id of paragraph A opens its own HTML block", async () => {
+  it("(1) should open its own HTML block for a user-written div with data-block-id of paragraph A", async () => {
     s = await setupEdit(SPOOF);
     const a = s.block(isPara("Paragraph A"));
     const fake = s.preview.querySelector('.md-block div[data-block-id="1"]') as Element;
@@ -784,17 +781,17 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
     expect(a.el.querySelector("textarea")).toBeNull();
   });
 
-  it("(2) editing B, pointerdown on a user-written textarea.md-block-editor is outside: B commits", async () => {
+  it("(2) should take a pointerdown on a user-written textarea.md-block-editor as outside, so that editing B commits", async () => {
     s = await setupEdit(SPOOF);
     const b = openBlock(isPara("Paragraph B"));
     b.ta.value = "Paragraph B changed.";
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     const fake = s.block(htmlBlock("<textarea")).el.querySelector("textarea") as HTMLTextAreaElement;
     pointer(fake, "pointerdown");
-    expect(commit).toHaveBeenCalledWith(b.block.id, "Paragraph B changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(b.block.id, "Paragraph B changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
   });
 
-  it("(3) editing B, a click on a user-written toolbar commits B at pointerdown, then opens that HTML block", async () => {
+  it("(3) should commit B at pointerdown and then open that HTML block for a click on a user-written toolbar while editing B", async () => {
     s = await setupEdit(SPOOF);
     const b = openBlock(isPara("Paragraph B"));
     b.ta.value = "Paragraph B changed.";
@@ -802,13 +799,13 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
     const fakeBlock = s.block(htmlBlock('role="toolbar"'));
     const fakeToolbar = fakeBlock.el.querySelector('[role="toolbar"]') as HTMLElement;
     pointer(fakeToolbar, "pointerdown");
-    expect(commit).toHaveBeenCalledWith(b.block.id, "Paragraph B changed.", expect.anything()); // + the anchor taken before closing
+    expect(commit).toHaveBeenCalledWith(b.block.id, "Paragraph B changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     pointer(fakeToolbar, "pointerup");
     expect(fakeBlock.el.contains(s.editor())).toBe(true);
     expect(s.editor().value).toContain('role="toolbar"');
   });
 
-  it("(4) a user-written .plantuml-pending stays excluded: nothing opens", async () => {
+  it("(4) should keep a user-written .plantuml-pending excluded, so that nothing opens", async () => {
     s = await setupEdit(SPOOF);
     tap(s.preview.querySelector(".plantuml-pending") as HTMLElement);
     expect(s.editor()).toBeNull();
@@ -824,7 +821,7 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
   };
   const paraOf = (start: string) => s.block(isPara(start)).el.firstElementChild as HTMLElement;
 
-  it.each(["touch", "pen"])("a %s tap opened a block and the mousedown lands beside its editor: stopped, once", async (pointerType) => {
+  it.each(["touch", "pen"])("should stop once the mousedown that lands beside the editor after a %s tap opened a block", async (pointerType) => {
     s = await setupEdit(DOC);
     tap(paraOf("Hello"), { pointerType });
     expect(s.editor()).not.toBeNull();
@@ -832,7 +829,7 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
     expect(isStopped(s.preview)).toBe(false);
   });
 
-  it("a tap on another block while one is edited: stopped too", async () => {
+  it("should stop too the mousedown after a tap on another block while one is edited", async () => {
     s = await setupEdit(DOC);
     tap(paraOf("Hello"), { pointerType: "touch" });
     tap(paraOf("Third"), { pointerType: "touch" });
@@ -840,7 +837,7 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
     expect(isStopped(s.preview)).toBe(true);
   });
 
-  it("the mousedown lands in the editor or on the palette: left alone, and it ends the watch", async () => {
+  it("should leave alone a mousedown in the editor or on the palette, which ends the watch", async () => {
     s = await setupEdit(DOC);
     tap(paraOf("Hello"), { pointerType: "touch" });
     expect(isStopped(s.editor())).toBe(false);
@@ -849,7 +846,7 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
     expect(isStopped(s.host.palette.querySelector("button") as HTMLElement)).toBe(false);
   });
 
-  it("a mouse click that opens a block, and a later press of any kind, are left alone", async () => {
+  it("should leave alone a mouse click that opens a block, and a later press of any kind", async () => {
     s = await setupEdit(DOC);
     tap(paraOf("Hello"));
     expect(s.editor()).not.toBeNull();
@@ -859,7 +856,7 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
     expect(isStopped(s.preview)).toBe(false);
   });
 
-  it("a finger that moved (a scroll) or a tap that opens nothing is left alone", async () => {
+  it("should leave alone a finger that moved (a scroll) or a tap that opens nothing", async () => {
     s = await setupEdit(DOC);
     tap(paraOf("Hello"), { pointerType: "touch", dy: 40 });
     expect(s.editor()).toBeNull();
@@ -869,7 +866,7 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
     expect(isStopped(s.preview)).toBe(false);
   });
 
-  it("outside the edit mode nothing listens", async () => {
+  it("should not listen outside the edit mode", async () => {
     s = await setupEdit(DOC, { editMode: false });
     tap(paraOf("Hello"), { pointerType: "touch" });
     expect(isStopped(s.preview)).toBe(false);
@@ -880,7 +877,7 @@ describe("AT-BEC-36 CON-17: the block editor turns the browser spell checker off
   it.each([
     ["a paragraph", isPara("Hello")],
     ["a heading", (b) => b.type === "heading"],
-  ])("%s opens a textarea with spellcheck false", async (_name, pred) => {
+  ])("should open a textarea with spellcheck false for %s", async (_name, pred) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(pred);
     expect(ta).not.toBeNull();
@@ -903,7 +900,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     s.editor().value = "Changed.";
   }
 
-  it.each([["mouse", "click"], ["mouse", "auxclick"], ["touch", "click"]])("%s, %s: the editor stays until the click, and the click goes on to the link", async (pointerType, type) => {
+  it.each([["mouse", "click"], ["mouse", "auxclick"], ["touch", "click"]])("should keep the editor until the click for %s, %s, and let the click go on to the link", async (pointerType, type) => {
     await edit();
     const button = type === "auxclick" ? 1 : 0;
     tap(links()[0], { pointerType, button });
@@ -913,7 +910,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     expect(s.orchestrator.getBody()).toContain("Changed.");
   });
 
-  it("a mouse press dragged off the link commits without a click; a finger that moved does not, and Enter leaves the editor open", async () => {
+  it("should commit without a click for a mouse press dragged off the link, not for a finger that moved, and leave the editor open on Enter", async () => {
     await edit();
     tap(links()[0], { pointerType: "touch", dy: 30 });
     for (const detail of [0, 1]) expect(click(links()[0], "click", detail, "").defaultPrevented).toBe(false);
@@ -923,7 +920,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     expect(s.orchestrator.getBody()).toContain("Changed.");
   });
 
-  it.each(["pointercancel", "dragstart"])("a press that the browser takes over to drag the link commits after the event, because a page changed in dragstart stops the drag in Chromium (%s)", async (type) => {
+  it.each(["pointercancel", "dragstart"])("should commit after the event for a press that the browser takes over to drag the link, because a page changed in dragstart stops the drag in Chromium (%s)", async (type) => {
     await edit();
     pointer(links()[0], "pointerdown");
     pointer(links()[0], type);
@@ -931,7 +928,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     await vi.waitFor(() => expect(s.editor()).toBeNull());
   });
 
-  it("a click on a link that was not pressed does nothing; in the open editor it goes on (an iPad shows its keyboard by it)", async () => {
+  it("should do nothing on a click on a link that was not pressed, and let it go on in the open editor (an iPad shows its keyboard by it)", async () => {
     s = await setupEdit(LINKS);
     const { ta } = openBlock(isPara("Hello"));
     const seen = vi.fn();
@@ -944,7 +941,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     expect(click(links()[1]).defaultPrevented).toBe(true);
   });
 
-  it("a click on the link that a redraw made in place of the pressed one goes on; on another link, and on a twin of a link still there, it does not", async () => {
+  it("should let go on a click on the link that a redraw made in place of the pressed one, and not on another link or on a twin of a link still there", async () => {
     s = await setupEdit("[a](#x) [twin](#x) [b](#y)\n\nWorld.\n");
     const pressed = links()[0];
     tap(pressed, { pointerType: "touch" });

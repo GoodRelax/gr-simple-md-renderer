@@ -29,11 +29,8 @@ import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
-// AT-FT-17..20: Reload reads the file from disk again, so it runs the same
-// checks as a drop (INV-18 (1)-(5), coordinator ruling 2026-10-30): the
-// file type by the file's name, 5 MB, U+0000 in the decoded text. A
-// refusal shows the same alert as at open, and the view, the document,
-// the save target and the unsaved state stay as they were.
+// Spec: INV-18 (1)-(5).
+// Why: Reload reads the file from disk again, so it runs the same checks as a drop: the file type by the file's name, 5 MB and U+0000 in the decoded text, and a refusal shows the same alert as at open while the view, the document, the save target and the unsaved state stay as they were (coordinator ruling 2026-10-30).
 
 const NUL = "\u0000";
 const ZWSP = "\u200b";
@@ -71,12 +68,12 @@ async function drop(content: string, name: string, handle: FakeFileHandle | null
   await settle();
 }
 
-/** A dropped .md with a save target, then one block changed (unsaved). */
+/** Summary: The function shall drop a .md with a save target and then change one block (unsaved). */
 async function openUnsavedMarkdown() {
   await start();
   const handle = fakeFileHandle({ name: "doc.md", content: ["# Kept\n\nText.\n"], calls: access.calls });
   await drop("# Kept\n\nText.\n", "doc.md", handle);
-  keydown(document.body, "e"); // the palette: edit mode
+  keydown(document.body, "e"); // Why: The e key opens the palette, which is edit mode.
   const id = app.block((b) => b.raw.startsWith("Text")).block.id;
   await app.orchestrator.commitBlock(id, "Changed.");
   await settle();
@@ -90,28 +87,28 @@ function expectMarkdownKept(handle: FakeFileHandle) {
   expect(app.orchestrator.getBody()).toBe("# Kept\n\nChanged.\n");
   expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Kept");
   expect((app.documents.location as DocumentLocation).fileHandle).toBe(handle);
-  expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE); // still unsaved
-  expect(window.confirm).not.toHaveBeenCalled(); // refused before the unsaved question
+  expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE); // Why: The document is still unsaved.
+  expect(window.confirm).not.toHaveBeenCalled(); // Why: The file is refused before the unsaved question.
   expect(toasts()).not.toContain(CONFIG.messages.edit.reloadFailed);
 }
 
 describe("AT-FT-17 INV-18 (1), INV-21 Reload: a Markdown file now over 5 MB is refused on Reload", () => {
-  it("the tooLarge alert; the text is not read; the document, its save target and the unsaved state stay", async () => {
+  it("should show the tooLarge alert, not read the text, and keep the document, its save target and the unsaved state", async () => {
     const handle = await openUnsavedMarkdown();
     handle.state.content = [tooBig()];
     const text = vi.spyOn(Blob.prototype, "text");
     await app.ui.handleReload();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(messages.tooLarge);
-    expect(text).not.toHaveBeenCalled(); // checked before the read
+    expect(text).not.toHaveBeenCalled(); // Why: The size is checked before the read.
     expectMarkdownKept(handle);
   });
 });
 
 describe("AT-FT-18 INV-18 (2)(4), INV-21 Reload: a file whose name is not in the table is refused on Reload", () => {
-  it("Markdown view: the notAllowed alert; nothing changes", async () => {
+  it("should show the notAllowed alert and change nothing in the Markdown view", async () => {
     const handle = await openUnsavedMarkdown();
-    (handle as { name: string }).name = "doc.xyz"; // the file the save target reads is not of a listed type
+    (handle as { name: string }).name = "doc.xyz"; // Why: The file the save target reads is not of a listed type.
     await app.ui.handleReload();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(messages.notAllowed);
@@ -120,7 +117,7 @@ describe("AT-FT-18 INV-18 (2)(4), INV-21 Reload: a file whose name is not in the
 });
 
 describe("AT-FT-19 INV-18 (5), INV-21 Reload: a Markdown file whose text now holds U+0000 is refused on Reload", () => {
-  it("the binaryFile alert; nothing changes; a clean file reloads afterwards", async () => {
+  it("should show the binaryFile alert, change nothing, and reload a clean file afterwards", async () => {
     const handle = await openUnsavedMarkdown();
     handle.state.content = [`# New\n\nA${NUL}B\n`];
     await app.ui.handleReload();
@@ -130,13 +127,13 @@ describe("AT-FT-19 INV-18 (5), INV-21 Reload: a Markdown file whose text now hol
     handle.state.content = ["# New\n"];
     await app.ui.handleReload();
     await settle();
-    expect(window.confirm).toHaveBeenCalledTimes(1); // the unsaved question, then the reload
+    expect(window.confirm).toHaveBeenCalledTimes(1); // Why: The unsaved question is asked, then the reload runs.
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("New");
   });
 });
 
 describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's Reload runs the same checks", () => {
-  /** A dropped .js with a save target, its text changed (unsaved); Reload reads the handle's file. */
+  /** Summary: The function shall drop a .js with a save target and change its text (unsaved), with Reload reading the handle's file. */
   async function openUnsavedCode() {
     await start();
     const handle = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"], calls: access.calls });
@@ -164,7 +161,7 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     ["over 5 MB", (h: FakeFileHandle) => (h.state.content = [tooBig()]), messages.tooLarge],
     ["a name not in the table", (h: FakeFileHandle) => ((h as { name: string }).name = "a.xyz"), messages.notAllowed],
     ["U+0000 in the decoded text", (h: FakeFileHandle) => (h.state.content = [`let b${NUL} = 1;\n`]), messages.binaryFile],
-  ])("%s: the same alert as at open; the code document, its text and the unsaved state stay", async (_label, change, message) => {
+  ])("should show the same alert as at open and keep the code document, its text and the unsaved state for %s", async (_label, change, message) => {
     const { handle, info } = await openUnsavedCode();
     change(handle);
     await app.ui.handleReload();
@@ -183,7 +180,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  /** A dropped .js in code edit mode with typed text (unsaved); Reload reads the handle's file. */
+  /** Summary: The function shall drop a .js, type text in code edit mode (unsaved) and make Reload read the handle's file. */
   async function openEditingCode() {
     await start();
     const handle = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"], calls: access.calls });
@@ -204,7 +201,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     expect(app.codeEdit.isEditing()).toBe(true);
     expect(textarea().value).toBe("let a = 2;\n");
     expect(app.codeEdit.shownText()).toBe("let a = 2;\n");
-    expect(app.sourceFileRenderer.showText).not.toHaveBeenCalled(); // the view was not drawn again
+    expect(app.sourceFileRenderer.showText).not.toHaveBeenCalled(); // Why: The view was not drawn again.
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   }
 
@@ -212,7 +209,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     ["over 5 MB", (h: FakeFileHandle) => (h.state.content = [tooBig()]), messages.tooLarge],
     ["a name not in the table", (h: FakeFileHandle) => ((h as { name: string }).name = "a.xyz"), messages.notAllowed],
     ["U+0000 in the decoded text", (h: FakeFileHandle) => (h.state.content = [`let b${NUL} = 1;\n`]), messages.binaryFile],
-  ])("%s while editing: the alert, no unsaved question, and edit mode goes on with the typed text", async (_label, change, message) => {
+  ])("should show the alert, ask no unsaved question and go on in edit mode with the typed text for %s while editing", async (_label, change, message) => {
     const handle = await openEditingCode();
     change(handle);
     await app.ui.handleReload();
@@ -222,7 +219,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     expectStillEditing();
   });
 
-  it("the file is read before the unsaved question; Cancel then changes nothing and edit mode goes on", async () => {
+  it("should read the file before the unsaved question, and on Cancel change nothing and go on in edit mode", async () => {
     const handle = await openEditingCode();
     const order: string[] = [];
     handle.calls.length = 0;
@@ -236,7 +233,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     expectStillEditing();
   });
 
-  it("a file that cannot be read: the reloadFailed toast before any question; edit mode goes on", async () => {
+  it("should show the reloadFailed toast before any question and go on in edit mode for a file that cannot be read", async () => {
     await openEditingCode();
     app.sourceFileRenderer.reload.mockRejectedValue(new Error("NotReadableError"));
     await app.ui.handleReload();
@@ -246,7 +243,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     expectStillEditing();
   });
 
-  it("OK after the checks passed: edit mode ends (after the question, not before the read) and the file read is the document", async () => {
+  it("should end edit mode on OK after the checks passed (after the question, not before the read) and make the file read the document", async () => {
     const handle = await openEditingCode();
     handle.state.content = ["let c = 3;\n"];
     handle.calls.length = 0;
@@ -264,14 +261,14 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
   it.each([
     ["a .md", "other.md", "# Other\n", "view-markdown"],
     ["another code file (edited)", "b.js", "let b = 1;\n", "view-code"],
-  ])("AT-FT-22 INV-21: %s opened while Reload reads: the Reload stops; no question, the new document stays as it is, no toast", async (_label, name, content, view) => {
+  ])("AT-FT-22 INV-21 should stop the Reload, ask no question, keep the new document as it is and show no toast when %s opens while Reload reads", async (_label, name, content, view) => {
     const handle = await openEditingCode();
-    handle.state.content = [`let a${ZWSP} = 3;\n`]; // the toast would tell 1 place
+    handle.state.content = [`let a${ZWSP} = 3;\n`]; // Why: Without the stop the toast would tell 1 place.
     const reload = app.sourceFileRenderer.reload.getMockImplementation() as SourceFileRenderer["reload"];
     app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) =>
       reload(isCurrent, async (file: File) => {
-        await drop(content, name); // asks about the unsaved code (OK)
-        if (name.endsWith(".js")) keydown(document.body, "e"); // the new code document is edited
+        await drop(content, name); // Why: The drop asks about the unsaved code (OK).
+        if (name.endsWith(".js")) keydown(document.body, "e"); // Why: The new code document is edited.
         vi.mocked(window.confirm).mockClear();
         return readText(file);
       }),

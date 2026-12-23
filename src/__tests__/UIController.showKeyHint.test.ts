@@ -98,7 +98,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
-  it("dismisses keyHint on preview scroll (PC)", () => {
+  it("should dismiss keyHint on preview scroll (PC)", () => {
     const ctrl = createController();
     ctrl.showKeyHint("markdown");
 
@@ -109,7 +109,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     expect(mockElements.keyHint.style.opacity).toBe("0");
   });
 
-  it("dismisses keyHint on touchmove (touch device)", () => {
+  it("should dismiss keyHint on touchmove (touch device)", () => {
     const ctrl = createController();
     ctrl.showKeyHint("markdown");
 
@@ -120,7 +120,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     expect(mockElements.keyHint.style.opacity).toBe("0");
   });
 
-  it("dismisses keyHint on document click", () => {
+  it("should dismiss keyHint on document click", () => {
     const ctrl = createController();
     ctrl.showKeyHint("markdown");
 
@@ -131,7 +131,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     expect(mockElements.keyHint.style.opacity).toBe("0");
   });
 
-  it("PRT-D01 the click that shows the hint (a button's handler) does not dismiss it; the next click does", () => {
+  it("PRT-D01 should not dismiss the hint on the click that shows it (a button's handler), and dismiss it on the next click", () => {
     const ctrl = createController();
     const button = document.createElement("button");
     document.body.appendChild(button);
@@ -143,7 +143,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     button.remove();
   });
 
-  it("PRT-D01 a key handled on an element that shows the hint does not dismiss it; the next key does", () => {
+  it("PRT-D01 should not dismiss the hint on a key handled on an element that shows it, and dismiss it on the next key", () => {
     const ctrl = createController();
     document.body.appendChild(mockElements.editor);
     mockElements.editor.addEventListener("keydown", () => ctrl.showKeyHint("markdown"));
@@ -154,7 +154,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     mockElements.editor.remove();
   });
 
-  it("dismisses keyHint on keydown", () => {
+  it("should dismiss keyHint on keydown", () => {
     const ctrl = createController();
     ctrl.showKeyHint("markdown");
 
@@ -165,7 +165,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     expect(mockElements.keyHint.style.opacity).toBe("0");
   });
 
-  it("cleans up all listeners after dismiss via touchmove", () => {
+  it("should clean up all listeners after dismiss via touchmove", () => {
     const ctrl = createController();
     const previewRemove = vi.spyOn(mockElements.preview, "removeEventListener");
     const docRemove = vi.spyOn(document, "removeEventListener");
@@ -173,7 +173,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     ctrl.showKeyHint("code");
     document.dispatchEvent(new Event("touchmove", { bubbles: true }));
 
-    // After dismiss, _clearKeyHintDismiss should have removed all listeners
+    // Why: After the dismiss, _clearKeyHintDismiss should have removed all listeners.
     expect(previewRemove).toHaveBeenCalledWith(
       "scroll",
       expect.any(Function),
@@ -184,14 +184,14 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     );
   });
 
-  it("no double-fire: preview scroll then touchmove is harmless", () => {
+  it("should not double-fire, so that a preview scroll then touchmove is harmless", () => {
     const ctrl = createController();
     ctrl.showKeyHint("markdown");
 
     mockElements.preview.dispatchEvent(new Event("scroll"));
     expect(mockElements.keyHint.style.opacity).toBe("0");
 
-    // Second scroll should not throw or cause issues
+    // Why: A second dismiss event should not throw or cause issues.
     document.dispatchEvent(new Event("touchmove", { bubbles: true }));
     expect(mockElements.keyHint.style.opacity).toBe("0");
   });
