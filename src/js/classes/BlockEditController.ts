@@ -9,7 +9,7 @@ import BlockRangeSelection from "./BlockRangeSelection.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import { sourceOffsetFor } from "../caretMatching.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
-import { attemptEach } from "../attemptEach.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
@@ -1771,8 +1771,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _discardEditor() {
-    const errors = this._closeEditor();
-    if (errors.length > 0) throw errors[0];
+    throwFirst(this._closeEditor(), "the closing of the block editor");
   }
 
   /**
@@ -1794,7 +1793,7 @@ export default class BlockEditController {
       else if (line && anchor) this._keepCaretLine(open, line, anchor);
     };
     errors.push(...attemptEach([takeText]));
-    if (errors.length > 0) throw errors[0];
+    throwFirst(errors, "the commit of a block");
     return committed;
   }
 
@@ -1803,14 +1802,16 @@ export default class BlockEditController {
    * Summary: The method shall return the place on screen of the open editor and of its caret's line, to be kept over the commit.
    * Why: The anchor is taken while the editor is still open and the layout is still clean, because taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document); the block's top does not move when its own content changes.
    * Why: A place that cannot be measured is left out, because the text must get into the document all the same.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
   _placeOfOpen(open: OpenEditor): { anchor: CapturedAnchor | null | undefined; line: { offset: number; sourceOffset: number } | null } {
     if (open.blockId === null && !open.gap) return { anchor: undefined, line: null };
     try {
       const anchor = this.scrollMemento.captureAnchor(open.wrapper);
       return { anchor, line: anchor && open.blockId !== null && open.matched ? this._caretLine(open) : null };
-    } catch {
+    } catch (error) {
+      const { blockId } = open;
+      console.error(`Measuring the place of the open editor of block ${blockId} failed:`, errorNameForLog(error)); // Spec: CON-03.
       return { anchor: null, line: null };
     }
   }

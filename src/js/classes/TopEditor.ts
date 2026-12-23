@@ -1,4 +1,6 @@
 import { CONFIG } from "../config.ts";
+import MarkdownTextOps from "./MarkdownTextOps.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { normalizeLineEndings } from "../textTransforms.ts";
 import type { TableEntry } from "../stateTable.ts";
@@ -23,6 +25,22 @@ type TopEditorHost = {
 /** @purity pure */
 function isHistoryInput(e: InputEvent): boolean {
   return e.inputType === "historyUndo" || e.inputType === "historyRedo";
+}
+
+const LINE_BREAKS = new Set(["insertLineBreak", "insertParagraph"]);
+// Summary: The map shall give for a deletion of one character its command, and what it takes beside the caret where the command is not there.
+const DELETIONS: Readonly<Record<string, { command: string; from: number; to: number } | undefined>> = {
+  deleteContentBackward: { command: "delete", from: -1, to: 0 },
+  deleteContentForward: { command: "forwardDelete", from: 0, to: 1 },
+};
+
+/**
+ * Summary: The function shall return where a place in a text is after a change of the text: moved with what stands behind the change, and at most at the end of the new text inside it.
+ * @purity pure
+ */
+function placeAfterChange(place: number, change: { start: number; end: number; text: string }): number {
+  if (place >= change.end) return place + change.text.length - (change.end - change.start);
+  return Math.min(place, change.start + change.text.length);
 }
 
 const WRITTEN = "writtenByApp";
@@ -106,6 +124,7 @@ export default class TopEditor {
   /**
    * Spec: 11-l.
    * Why: The state moves before the actions run, because the events sent to 11-c can come back here (a commit there writes #editor).
+   * Summary: When #editor could not be written, the method shall go through the other actions and then to the state of an old #editor (writingFailed), and throw the error.
    * @purity non-pure
    * @param text - what textWritten and modelChanged write
    */
@@ -114,22 +133,22 @@ export default class TopEditor {
     const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], isLargeBody);
     if (!next) return;
     this._currentTopEditorState = next.to;
-    for (const action of next.actions) {
-      switch (action) {
-        case "writeText":
-          this.editor.value = text;
-          break;
-        case "writeBody":
-          this.editor.value = this.orchestrator.getBody();
-          break;
-        case "sendTopEditorChanged":
-          this.host.dispatchBlockEdit("topEditorChanged");
-          break;
-        case "sendTopEditorMatched":
-          this.host.dispatchBlockEdit("topEditorMatched");
-          break;
-      }
-    }
+    let isWritten = true;
+    /** @purity non-pure */
+    const write = (value: string) => {
+      isWritten = false;
+      this.editor.value = value;
+      isWritten = true;
+    };
+    const run: Record<string, () => void> = {
+      writeText: () => write(text),
+      writeBody: () => write(this.orchestrator.getBody()),
+      sendTopEditorChanged: () => this.host.dispatchBlockEdit("topEditorChanged"),
+      sendTopEditorMatched: () => this.host.dispatchBlockEdit("topEditorMatched"),
+    };
+    const errors = attemptEach(next.actions.map((action) => run[action]));
+    if (!isWritten) errors.push(...attemptEach([() => this._dispatch("writingFailed")]));
+    throwFirst(errors, "an event of #editor");
   }
 
   /**
@@ -177,7 +196,7 @@ export default class TopEditor {
    * @purity non-pure
    */
   _closeEditFirst(e: InputEvent) {
-    const { selectionStart, selectionEnd } = this.editor;
+    const { value, selectionStart, selectionEnd } = this.editor;
     try {
       this.host.dispatchBlockEdit("editorFocused");
     } finally {
@@ -186,7 +205,8 @@ export default class TopEditor {
         this.host.returnToEdit();
       } else {
         this._dispatch("textNeeded");
-        this.editor.setSelectionRange(selectionStart, selectionEnd); // Why: Writing the body moved the caret to the end.
+        const change = MarkdownTextOps.changedRange(value, this.editor.value);
+        this.editor.setSelectionRange(placeAfterChange(selectionStart, change), placeAfterChange(selectionEnd, change)); // Why: Writing the body moved the caret to the end.
         this._putInputIn(e);
       }
     }
@@ -194,21 +214,34 @@ export default class TopEditor {
 
   /**
    * Spec: 5.7 (5).
-   * Summary: The method shall put the text of an input in at the caret in the browser's place.
-   * Why: WebKit drops an input when the page writes the field in its beforeinput; an input without a text of its own (a deletion) or without the focus (a drop) is left to the browser.
+   * Summary: The method shall do an input at the caret in the browser's place, a text, a line break or a deletion of one character or of the selection.
+   * Why: Browsers drop an input, or do it at an old place, when the page writes the field in its beforeinput; one without the focus (a drop) is left to the browser all the same, as execCommand works at the focus.
+   * Why: A word that the browser's spell check would replace may stand elsewhere by now, so nothing is replaced, and the user picks the suggestion again; a deletion of a word or a line is left to the browser.
    * @purity non-pure
    */
   _putInputIn(e: InputEvent) {
-    if (e.data === null || !e.cancelable || document.activeElement !== this.editor) return;
-    e.preventDefault();
-    let isPutIn = false;
-    try {
-      isPutIn = typeof document.execCommand === "function" && document.execCommand("insertText", false, e.data);
-    } catch {
-      // Why: Refused, so the text is put in below.
+    if (!e.cancelable || document.activeElement !== this.editor) return;
+    if (e.inputType === "insertReplacementText") {
+      e.preventDefault();
+      return;
     }
-    if (isPutIn) return;
-    this.editor.setRangeText(e.data, this.editor.selectionStart, this.editor.selectionEnd, "end");
+    const text = LINE_BREAKS.has(e.inputType) ? "\n" : e.data;
+    const isSelected = this.editor.selectionStart !== this.editor.selectionEnd;
+    const deletion = e.inputType.startsWith("delete") ? DELETIONS[isSelected ? "deleteContentBackward" : e.inputType] : undefined;
+    if (text === null && !deletion) return;
+    e.preventDefault();
+    const [command, value] = deletion ? [deletion.command, ""] : ["insertText", text as string];
+    let isDone = false;
+    try {
+      isDone = typeof document.execCommand === "function" && document.execCommand(command, false, value);
+    } catch {
+      // Why: Refused, so it is done below.
+    }
+    if (isDone) return;
+    const { selectionStart, selectionEnd } = this.editor;
+    const from = deletion && !isSelected ? Math.max(selectionStart + deletion.from, 0) : selectionStart;
+    const to = deletion && !isSelected ? selectionEnd + deletion.to : selectionEnd;
+    this.editor.setRangeText(value, from, Math.min(to, this.editor.value.length), "end");
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 

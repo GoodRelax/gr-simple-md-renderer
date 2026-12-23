@@ -72,6 +72,25 @@ test.describe("a commit that fails", () => {
     await expect(topEditor(page)).toHaveValue(`XY${MORE}`);
   });
 
+  for (const [name, key, place, before, after] of [
+    ["a letter behind the block", "X", MORE.length - 1 - " More".length, "para.\n", "para.X\n"],
+    ["Enter", "Enter", 0, "# Title", "\n# Title"],
+    ["Backspace", "Backspace", 1, "# Title", " Title"],
+    ["Delete", "Delete", 0, "# Title", " Title"],
+  ]) {
+    test(`INV-30 should do ${name} at the caret when only the commit at the focus failed`, async ({ page }) => {
+      await openChangedBlock(page);
+      const repair = await breakCommits(page);
+      await topEditor(page).focus();
+      await repair();
+      await caretAt(page, place);
+      await page.keyboard.press(key);
+      await expect(blockEditor(page)).toHaveCount(0);
+      const at = MORE.lastIndexOf(before);
+      await expect(topEditor(page)).toHaveValue(MORE.slice(0, at) + after + MORE.slice(at + before.length));
+    });
+  }
+
   test("INV-21 should lead the text of an IME away from #editor into the open block while its commit fails", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "IME composition is driven through the Chromium DevTools protocol");
     await openChangedBlock(page);

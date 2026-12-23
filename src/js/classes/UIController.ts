@@ -1,4 +1,4 @@
-import { attemptEach } from "../attemptEach.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
@@ -1267,7 +1267,7 @@ export default class UIController {
         () => this.documentFind?.refresh(),
         () => this.spellPanel?.refresh(),
       ]);
-      if (errors.length > 0) throw errors[0];
+      throwFirst(errors, "what follows a change of the document");
     });
   }
 

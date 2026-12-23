@@ -740,7 +740,7 @@
         {"trigger": "textRendered", "note": {"ja": "`#editor` の文字を文書に取り込んだ。`takeIntoModel`"}},
         {"trigger": "textWritten", "note": {"ja": "文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel。`setText`"}},
         {"trigger": "modelChanged", "note": {"ja": "確定・挿入・Undo・Redo・置換でモデルが変わった。`followModel`。INV-47"}},
-        {"trigger": "writingFailed", "note": {"ja": "モデルが変わった後に、`#editor` への書き込みが例外を投げた。`stayBehind`"}},
+        {"trigger": "writingFailed", "note": {"ja": "`#editor` への書き込みが例外を投げた"}},
         {"trigger": "textNeeded", "note": {"ja": "`#editor` の `focusin`・`dragenter`・`beforeinput`。INV-47"}}
       ],
       "transitions": [

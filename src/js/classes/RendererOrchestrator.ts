@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
-import { attemptEach } from "../attemptEach.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { firstIndexIn } from "../ranges.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
@@ -1221,7 +1221,7 @@ export default class RendererOrchestrator implements LibraryHost {
     ]);
     const generation = this._generation;
     const rendering = this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
-    if (errors.length > 0) throw errors[0];
+    throwFirst(errors, "a change of the document");
     return rendering;
   }
 
