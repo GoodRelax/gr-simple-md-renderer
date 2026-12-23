@@ -165,6 +165,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     retarget: vi.fn((file: File) => ({ ...meta, fileName: file.name, fileSize: file.size })),
   };
   const state = new ApplicationState();
+  const turn = new EventTurn();
   const orchestrator = new RendererOrchestrator(
     state,
     markdownRenderer,
@@ -173,6 +174,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     scrollMemento,
     viewPortOf(preview),
     sourceFileRenderer as unknown as SourceFileRenderer,
+    turn,
   );
   scrollMemento.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
@@ -236,7 +238,6 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     column.append(spellEl.panel);
     elements._bar.prepend(spellEl.button);
   }
-  const turn = new EventTurn();
   const { result, dispose } = trackGlobalListeners(
     () =>
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {

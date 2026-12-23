@@ -1,7 +1,10 @@
 import { CONFIG } from "../config.ts";
+import MarkdownTextOps from "./MarkdownTextOps.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { normalizeLineEndings } from "../textTransforms.ts";
 import type { TableEntry } from "../stateTable.ts";
+import EventDispatcher from "./EventDispatcher.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -9,10 +12,14 @@ import type RendererOrchestrator from "./RendererOrchestrator.ts";
 /** Spec: 11-c. */
 export type BlockEditEventOfTopEditor = "editorFocused" | "fullRenderRequested" | "topEditorChanged" | "topEditorMatched";
 
+type TopEditorEvent = "textTyped" | "historyApplied" | "textRendered" | "textWritten" | "modelChanged" | "writingFailed" | "textNeeded";
+
 /** Summary: UIController shall give the top box these functions of the other parts of the page. */
 type TopEditorHost = {
   turn: EventTurn;
   dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => void;
+  isEditOpen: () => boolean;
+  returnToEdit: () => void;
   refreshDirtyMark: () => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
@@ -21,6 +28,34 @@ type TopEditorHost = {
 /** @purity pure */
 function isHistoryInput(e: InputEvent): boolean {
   return e.inputType === "historyUndo" || e.inputType === "historyRedo";
+}
+
+const LINE_BREAKS = new Set(["insertLineBreak", "insertParagraph"]);
+// Summary: The map shall give for a deletion of one character its command.
+const DELETIONS: Readonly<Record<string, "delete" | "forwardDelete" | undefined>> = {
+  deleteContentBackward: "delete",
+  deleteContentForward: "forwardDelete",
+};
+
+/**
+ * Summary: The function shall return the range of the whole character (with its surrogates, joiners and marks) that a deletion takes beside the caret, or an empty range at the end of the text in that direction and in a browser without Intl.Segmenter.
+ * @purity semi-pure-immutable
+ */
+function characterBeside(text: string, caret: number, command: "delete" | "forwardDelete"): [from: number, to: number] {
+  if (typeof Intl.Segmenter !== "function") return [caret, caret];
+  const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
+  if (command === "delete") return [caret > 0 ? (characters.containing(caret - 1)?.index ?? caret) : caret, caret];
+  const next = characters.containing(caret);
+  return [caret, next ? next.index + next.segment.length : caret];
+}
+
+/**
+ * Summary: The function shall return where a place in a text is after a change of the text: moved with what stands behind the change, and at most at the end of the new text inside it.
+ * @purity pure
+ */
+function placeAfterChange(place: number, change: { start: number; end: number; text: string }): number {
+  if (place >= change.end) return place + change.text.length - (change.end - change.start);
+  return Math.min(place, change.start + change.text.length);
 }
 
 const WRITTEN = "writtenByApp";
@@ -44,8 +79,8 @@ export const topEditorStateMachine: Readonly<Record<string, Readonly<Record<stri
     cell(TYPED, ["sendTopEditorChanged"]),
     cell(TYPED, []),
     cell(TYPED, ["sendTopEditorChanged"]),
-    // Why: A key, a focus or a drag writes the body first (textNeeded), so this text went into old text, which must not come into the document.
-    cell(TYPED, ["writeBody", "sendTopEditorChanged"]),
+    // Why: A key, a focus or a drag writes the body first (textNeeded), so this text went into old text, which must not come into the document; the writing comes last, because the event of its failure must come after topEditorChanged.
+    cell(TYPED, ["sendTopEditorChanged", "writeBody"]),
     cell(TYPED, []),
   ),
   // Spec: 5.7 (6).
@@ -54,25 +89,22 @@ export const topEditorStateMachine: Readonly<Record<string, Readonly<Record<stri
     cell(UNDONE, ["sendTopEditorChanged"]),
     cell(TYPED, []),
     cell(TYPED, ["sendTopEditorChanged"]),
-    cell(UNDONE, ["writeBody", "sendTopEditorChanged"]),
+    cell(UNDONE, ["sendTopEditorChanged", "writeBody"]),
     cell(UNDONE, []),
   ),
   textRendered: topTransitions(null, cell(RENDERED, ["sendTopEditorMatched"]), null, null, cell(WRITTEN, ["sendTopEditorMatched"])),
-  textWritten: topTransitions(
-    cell(WRITTEN, ["writeText"]),
-    cell(WRITTEN, ["writeText", "sendTopEditorMatched"]),
-    cell(WRITTEN, ["writeText"]),
-    cell(WRITTEN, ["writeText"]),
-    cell(WRITTEN, ["writeText", "sendTopEditorMatched"]),
-  ),
+  // Why: The text itself is written before these two events (setText, followModel), because the rest of the operation reads and shows it at once.
+  textWritten: topTransitions(cell(WRITTEN, []), cell(WRITTEN, ["sendTopEditorMatched"]), cell(WRITTEN, []), cell(WRITTEN, []), cell(WRITTEN, ["sendTopEditorMatched"])),
   // Spec: INV-47.
   modelChanged: topTransitions(
-    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
-    choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["writeText", "sendTopEditorMatched"])),
-    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
-    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
-    choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["writeText", "sendTopEditorMatched"])),
+    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, [])),
+    choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["sendTopEditorMatched"])),
+    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, [])),
+    choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, [])),
+    choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["sendTopEditorMatched"])),
   ),
+  // Why: The document has the body already, so also a text of the user gives way to it, as when the writing works.
+  writingFailed: topTransitions(cell(BEHIND, []), cell(BEHIND, ["sendTopEditorMatched"]), cell(BEHIND, []), cell(BEHIND, []), cell(BEHIND, ["sendTopEditorMatched"])),
   textNeeded: topTransitions(null, null, null, cell(WRITTEN, ["writeBody"]), null),
 });
 
@@ -85,6 +117,7 @@ export default class TopEditor {
   declare orchestrator: RendererOrchestrator;
   declare state: ApplicationState;
   declare host: TopEditorHost;
+  declare _events: EventDispatcher<TopEditorEvent, { isLargeBody: boolean }>;
   declare _currentTopEditorState: string;
 
   /**
@@ -96,35 +129,40 @@ export default class TopEditor {
     this.orchestrator = orchestrator;
     this.state = state;
     this.host = host;
+    this._events = new EventDispatcher(host.turn, (event: TopEditorEvent, input: { isLargeBody: boolean } | null) => this._step(event, input?.isLargeBody ?? false));
     this._currentTopEditorState = RENDERED; // Why: At the start nobody but the user has written into #editor, so its undo history fits its text.
   }
 
   /**
    * Spec: 11-l.
-   * Why: The state moves before the actions run, because the events sent to 11-c can come back here (a commit there writes #editor).
+   * Summary: The method shall handle one 11-l event, and change nothing for a "-" cell.
    * @purity non-pure
-   * @param text - what textWritten and modelChanged write
+   * @param isLargeBody - the only guard of the table (modelChanged)
    */
-  _dispatch(event: string, text = "") {
-    const isLargeBody = () => text.length > CONFIG.edit.editorSyncMaxChars; // Why: It is the only guard of the table.
-    const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], isLargeBody);
+  _step(event: TopEditorEvent, isLargeBody: boolean) {
+    const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], () => isLargeBody);
     if (!next) return;
     this._currentTopEditorState = next.to;
-    for (const action of next.actions) {
-      switch (action) {
-        case "writeText":
-          this.editor.value = text;
-          break;
-        case "writeBody":
-          this.editor.value = this.orchestrator.getBody();
-          break;
-        case "sendTopEditorChanged":
-          this.host.dispatchBlockEdit("topEditorChanged");
-          break;
-        case "sendTopEditorMatched":
-          this.host.dispatchBlockEdit("topEditorMatched");
-          break;
-      }
+    const run: Record<string, () => void> = {
+      writeBody: () => this._write(this.orchestrator.getBody()),
+      sendTopEditorChanged: () => this.host.dispatchBlockEdit("topEditorChanged"),
+      sendTopEditorMatched: () => this.host.dispatchBlockEdit("topEditorMatched"),
+    };
+    throwFirst(attemptEach(next.actions.map((action) => run[action])), "an event of #editor");
+  }
+
+  /**
+   * Spec: 11-l, INV-47.
+   * Summary: The method shall write a text into #editor, and send writingFailed when that throws.
+   * Why: An old text in #editor must not come into the document with the next key typed there.
+   * @purity non-pure
+   */
+  _write(text: string) {
+    try {
+      this.editor.value = text;
+    } catch (error) {
+      this.stayBehind();
+      throw error;
     }
   }
 
@@ -137,30 +175,122 @@ export default class TopEditor {
   listen() {
     /** @purity non-pure */
     this.editor.addEventListener("beforeinput", this.host.turn.entry((e) => {
-      if (this._currentTopEditorState === BEHIND) {
-        // Why: Input without focus or drag (defensive) would land in old text.
-        e.preventDefault();
-        this._dispatch("textNeeded");
-        return;
-      }
-      if (!isHistoryInput(e)) return;
-      if (document.activeElement !== this.editor || STALE_HISTORY_STATES.has(this._currentTopEditorState)) e.preventDefault();
+      if (this.host.isEditOpen() && (document.activeElement === this.editor || !isHistoryInput(e))) this._closeEditFirst(e);
+      else this._judgeInput(e);
     }));
     /** @purity non-pure */
-    this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._dispatch("textNeeded")));
+    this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._events.post("textNeeded")));
     /** @purity non-pure */
     this.editor.addEventListener("input", this.host.turn.entry((e) => {
-      try {
-        this._dispatch(isHistoryInput(e) ? "historyApplied" : "textTyped");
-      } finally {
-        this.host.refreshDirtyMark(); // Why: The text is typed even when the commit of an open block fails (11-c topEditorChanged).
-      }
+      this._events.post(isHistoryInput(e) ? "historyApplied" : "textTyped");
+      // Why: This runs also when the commit of an open block failed (11-c topEditorChanged), because the text is typed all the same.
+      /** @purity non-pure */
+      this.host.turn.add(() => {
+        if (this.host.isEditOpen()) this._refuseInput();
+      });
+      this.host.refreshDirtyMark();
     }));
     /** @purity non-pure */
     this.editor.addEventListener("focusin", this.host.turn.entry(() => {
       this.host.dispatchBlockEdit("editorFocused");
-      this._dispatch("textNeeded");
+      this._events.post("textNeeded");
     }));
+  }
+
+  /**
+   * Spec: 5.7 (5), INV-30, 11-c.
+   * Summary: Before an input into #editor, the method shall commit the editor or the cell that is still open, because its commit at the focus failed, and let the input go on at its place, or stop the input and give the focus back when the commit fails again.
+   * Why: An input that comes first would be written over by the commit, or would take the open text's place in the document.
+   * @purity non-pure
+   */
+  _closeEditFirst(e: InputEvent) {
+    const { value, selectionStart, selectionEnd } = this.editor;
+    /** @purity non-pure */
+    const goOn = () => {
+      this._judgeInput(e);
+      const change = MarkdownTextOps.changedRange(value, this.editor.value);
+      this.editor.setSelectionRange(placeAfterChange(selectionStart, change), placeAfterChange(selectionEnd, change)); // Why: Writing the body moved the caret to the end.
+      if (!e.defaultPrevented) this._putInputIn(e);
+    };
+    /** @purity non-pure */
+    const judgeCommit = () => {
+      if (this.host.isEditOpen()) {
+        e.preventDefault();
+        this.host.returnToEdit();
+        return;
+      }
+      this._events.post("textNeeded");
+      this.host.turn.add(goOn);
+    };
+    // Why: The two are apart, because a commit can fail with the editor open or closed.
+    this.host.dispatchBlockEdit("editorFocused");
+    this.host.turn.add(judgeCommit);
+  }
+
+  /**
+   * Spec: 5.7 (5), 5.7 (6), INV-47.
+   * Summary: The method shall stop an input into a #editor that is behind the document, and an Undo or a Redo whose history does not fit its text or that comes while the focus is elsewhere.
+   * @purity non-pure
+   */
+  _judgeInput(e: InputEvent) {
+    if (this._currentTopEditorState === BEHIND) {
+      // Why: Input without focus or drag (defensive) would land in old text.
+      e.preventDefault();
+      this._events.post("textNeeded");
+      return;
+    }
+    if (!isHistoryInput(e)) return;
+    if (document.activeElement !== this.editor || STALE_HISTORY_STATES.has(this._currentTopEditorState)) e.preventDefault();
+  }
+
+  /**
+   * Spec: 5.7 (5).
+   * Summary: The method shall do an input at the caret in the browser's place, a text, a line break or a deletion of one character or of the selection.
+   * Summary: The method shall stop every other input (a deletion of a word or a line, a word of the browser's spell check), which the user then does again, but leave one without the focus to the browser, because no key or press of the user makes it.
+   * Why: When the page writes the field in its beforeinput, browsers drop the input or do it at an old place, and WebKit crashes the page at the deletion of a word, with all unsaved text.
+   * @purity non-pure
+   */
+  _putInputIn(e: InputEvent) {
+    if (!e.cancelable || document.activeElement !== this.editor) return;
+    e.preventDefault();
+    if (e.inputType === "insertReplacementText") return;
+    const text = LINE_BREAKS.has(e.inputType) ? "\n" : normalizeLineEndings(e.data ?? "");
+    const isSelected = this.editor.selectionStart !== this.editor.selectionEnd;
+    const deletion = e.inputType.startsWith("delete") ? DELETIONS[isSelected ? "deleteContentBackward" : e.inputType] : undefined;
+    if (text === "" && !deletion) return;
+    const [command, value] = deletion ? [deletion, ""] : ["insertText", text];
+    let isDone = false;
+    try {
+      isDone = typeof document.execCommand === "function" && document.execCommand(command, false, value);
+    } catch {
+      // Why: Refused, so it is done below.
+    }
+    if (isDone) return;
+    const { selectionStart, selectionEnd } = this.editor;
+    const [from, to] = deletion && !isSelected ? characterBeside(this.editor.value, selectionStart, deletion) : [selectionStart, selectionEnd];
+    if (deletion && from === to) return;
+    this.editor.setRangeText(value, from, to, "end");
+    this.editor.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  /**
+   * Spec: 5.7 (5), 11-c.
+   * Summary: The method shall take an input that could not be stopped (a script, an IME in some browsers) back out of #editor and give the focus back, while an editor or a cell is open whose commit fails.
+   * Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
+   * @purity non-pure
+   */
+  _refuseInput() {
+    this.setText(this.orchestrator.getBody());
+    this.host.returnToEdit();
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Summary: The method shall note that #editor could not be written after a change of the model.
+   * @purity non-pure
+   */
+  stayBehind() {
+    this._events.post("writingFailed");
   }
 
   /**
@@ -179,7 +309,9 @@ export default class TopEditor {
    * @param body - the body of a model that a commit, an insert or an undo just changed
    */
   followModel(body: string) {
-    this._dispatch("modelChanged", body);
+    const isLargeBody = body.length > CONFIG.edit.editorSyncMaxChars;
+    if (!isLargeBody) this._write(body);
+    this._events.post("modelChanged", { isLargeBody });
   }
 
   /**
@@ -188,10 +320,13 @@ export default class TopEditor {
    * @purity non-pure
    */
   async renderIntoDocument(theme: "light" | "dark") {
-    this.host.dispatchBlockEdit("fullRenderRequested");
-    const rendering = this.takeIntoModel(theme);
-    this.host.showMarkdownView();
-    await rendering;
+    /** @purity non-pure */
+    const render = () => {
+      const rendering = this.takeIntoModel(theme);
+      this.host.showMarkdownView();
+      return rendering;
+    };
+    await this.host.turn.answerAfter(() => this.host.dispatchBlockEdit("fullRenderRequested"), render);
   }
 
   /**
@@ -200,8 +335,11 @@ export default class TopEditor {
    * @purity non-pure
    */
   takeIntoModel(theme: "light" | "dark"): Promise<void> {
-    this.state.setMarkdownText(normalizeLineEndings(this.text()));
-    this._dispatch("textRendered");
+    // Spec: INV-45, 11-c.
+    // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
+    const text = this.isChangedSinceRender() ? this.text() : this.orchestrator.getBody();
+    this.state.setMarkdownText(normalizeLineEndings(text));
+    this._events.post("textRendered");
     const rendering = this.orchestrator.reRender(theme);
     this.host.refreshDirtyMark();
     return rendering;
@@ -213,8 +351,8 @@ export default class TopEditor {
    */
   renderFirst() {
     if (!this.confirmIntoDocument()) return;
-    this.renderIntoDocument(this.state.currentThemeState);
-    this.host.toast(CONFIG.messages.edit.editorRenderedFirst);
+    void this.renderIntoDocument(this.state.currentThemeState);
+    this.host.turn.add(() => this.host.toast(CONFIG.messages.edit.editorRenderedFirst));
   }
 
   /**
@@ -242,7 +380,8 @@ export default class TopEditor {
    * @purity non-pure
    */
   setText(text: string) {
-    this._dispatch("textWritten", text);
+    this._write(text);
+    this._events.post("textWritten");
   }
 
   /**

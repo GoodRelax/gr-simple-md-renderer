@@ -10,6 +10,7 @@ vi.mock("../js/utils.ts", async () => {
   };
 });
 
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
@@ -104,6 +105,7 @@ function setup() {
     scrollManager as unknown as ScrollMemento,
     viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
+    new EventTurn(),
   );
   const listener = { onModelChanged: vi.fn() };
   orchestrator.setModelChangedListener(listener as unknown as Parameters<RendererOrchestrator["setModelChangedListener"]>[0]);

@@ -220,6 +220,31 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
   });
 
+  it("AT-UI-130 (INV-137 (5), 11-h) should stop a Reload and keep the editor with its text while the document cannot take the text", async () => {
+    await openForEditing();
+    BREAKS["the text of the document"]();
+    typeIn(EDITED);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await app.ui.handleReload();
+    expect(toasts()).toContain(M.reloadFailed);
+    expect([textarea()?.value, app.codeEdit.isEditing(), app.ui.palette.isShown(), document.title]).toEqual([EDITED, true, true, DIRTY_TITLE]);
+    vi.restoreAllMocks();
+    await app.ui.requestSave();
+    expect(written()).toEqual([EDITED]);
+  });
+
+  it("AT-UI-131 (INV-137, 11-h) should keep the document with its own file when another file cannot take its place", async () => {
+    await openForEditing();
+    typeIn(EDITED);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    breakMethods(CodeEditHistory, "reset");
+    const taken = app.ui._handleDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
+    await expect(taken).rejects.toThrow();
+    vi.restoreAllMocks();
+    await app.ui.requestSave();
+    expect(access.writes.map(({ handle, text }) => [handle.name, typeof text === "string" ? text : new TextDecoder().decode(text as unknown as Uint8Array)])).toEqual([["a.json", EDITED]]);
+  });
+
   it("AT-UI-126 (INV-137 (6), 11-h) should bring the editor back with its text when the view cannot be drawn", async () => {
     await openForEditing();
     typeIn(EDITED);

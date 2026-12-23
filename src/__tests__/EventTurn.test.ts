@@ -309,48 +309,51 @@ describe("AT-EVQ the queue of events: after the limit, and more than one error",
   });
 });
 
-describe("AT-EVQ the queue of events: a turn that starts itself", () => {
-  it("AT-EVQ-12 should run work added outside a turn in a microtask, all in one turn, in the order of adding", async () => {
-    const own = new EventTurn({ startsItself: true });
-    own.setEndListener(note("end"));
-    own.add(() => {
-      log.push("a");
-      own.add(note("from a"));
-    });
-    own.add(note("b"), note("then of b"));
-    log.push("added");
-    await Promise.resolve();
-    expect(log).toEqual(["added", "a", "from a", "b", "then of b", "end"]);
-    own.add(note("c"));
-    await Promise.resolve();
-    expect(log.slice(-2)).toEqual(["c", "end"]);
-  });
-
-  it("AT-EVQ-13 should be a queue of its own, so that a transition of the page that adds to it does not wait for it", async () => {
-    const own = new EventTurn({ startsItself: true });
-    turn.run(() =>
-      turn.add(() =>
-        turn.transit(() => {
-          own.add(() => own.transit(note("library")));
-          log.push("page");
-        }),
-      ),
+describe("AT-EVQ the queue of events: what follows a work, as a promise, and errors the user was told of", () => {
+  it("AT-EVQ-24a (3.3) should answer with what follows the work, once all that came from the work is done", async () => {
+    const work = () => {
+      log.push("work");
+      turn.add(note("from the work"));
+    };
+    const answer = turn.run(() =>
+      turn.answerAfter(work, () => {
+        log.push("follow");
+        return Promise.resolve(7);
+      }),
     );
-    expect(log).toEqual(["page"]);
-    await Promise.resolve();
-    expect(log).toEqual(["page", "library"]);
+    expect(log).toEqual(["work", "from the work", "follow"]);
+    expect(await answer).toBe(7);
   });
-});
 
-describe("AT-EVQ a turn that starts itself, and run()", () => {
-  it("AT-EVQ-20 should run work added before a run() before the work of that run(), and leave the microtask nothing to do", async () => {
-    const own = new EventTurn({ startsItself: true });
-    own.setEndListener(note("end"));
-    own.add(note("a"));
-    own.run(() => own.add(note("b")));
-    expect(log).toEqual(["a", "b", "end"]);
-    await Promise.resolve();
-    expect(log).toEqual(["a", "b", "end"]);
+  it("AT-EVQ-24b (3.3) should throw the error of the work from run() and drop what follows it", () => {
+    expect(() => turn.run(() => turn.answerAfter(fail("work"), note("follow")))).toThrow("work");
+    expect(log).toEqual(["work"]);
+  });
+
+  it("AT-EVQ-25a (3.3) should not throw the errors of a work from run() when its failed answers true, and drop its then", () => {
+    const failed = vi.fn(() => true);
+    const work = () => {
+      turn.add(fail("first"));
+      turn.add(fail("second"));
+    };
+    turn.run(() => turn.add(work, note("then"), failed));
+    expect(log).toEqual(["first", "second"]);
+    expect(failed.mock.calls).toEqual([[new Error("first")]]);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("AT-EVQ-25b (3.3) should still throw the errors of the other works, and those of failed itself, when a failed answers true", () => {
+    const failed = () => {
+      turn.add(fail("in failed"));
+      return true;
+    };
+    const handler = () => {
+      turn.add(fail("told"), undefined, () => true);
+      turn.add(fail("told too"), undefined, failed);
+      turn.add(fail("not told"));
+    };
+    expect(() => turn.run(handler)).toThrow("in failed");
+    expect(consoleError.mock.calls).toEqual([["Error 2 of 2 in one turn of the event queue:", "Error"]]);
   });
 });
 

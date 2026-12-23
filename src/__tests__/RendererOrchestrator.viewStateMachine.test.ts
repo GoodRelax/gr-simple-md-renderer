@@ -9,6 +9,7 @@ vi.mock("../js/utils.ts", () => ({
   waitForDOMStability: vi.fn().mockResolvedValue(true),
 }));
 
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator, { viewStateMachine } from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
@@ -66,6 +67,7 @@ function createOrchestrator() {
     reload: vi.fn(),
     destroy: vi.fn(),
   };
+  const turn = new EventTurn();
   const orchestrator = new RendererOrchestrator(
     state,
     markdownRenderer as unknown as MarkdownRenderer,
@@ -74,8 +76,9 @@ function createOrchestrator() {
     scrollManager as unknown as ScrollMemento,
     viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
+    turn,
   );
-  return { orchestrator, state, markdownRenderer, sourceFileRenderer };
+  return { turn, orchestrator, state, markdownRenderer, sourceFileRenderer };
 }
 
 /** Summary: The function shall return the state as seen through the two queries that UIController reads. */
@@ -158,6 +161,18 @@ describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
     expect(orchestrator._currentViewState).toBe(target);
     expect(ran.mock.calls.map(([action]) => action)).toEqual(effect);
     expectActionsRan(made, trigger, generationBefore);
+  });
+});
+
+describe("AT-VSM the view kind changes between transitions only (3.3, 11-i)", () => {
+  it.each([...new Set(CELLS.map((c) => c.trigger))])("AT-VSM (3.3) should refuse %s in the middle of another transition and keep the view", async (trigger) => {
+    const { turn, orchestrator } = createOrchestrator();
+    let refused: Promise<void> = Promise.resolve();
+    turn.transit(() => {
+      refused = fire(orchestrator, trigger);
+    });
+    await expect(refused).rejects.toThrow("In the middle of a transition");
+    expect(observedState(orchestrator)).toBe(UNRENDERED);
   });
 });
 

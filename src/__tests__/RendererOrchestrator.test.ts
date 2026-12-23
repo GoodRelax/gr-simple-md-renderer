@@ -6,6 +6,7 @@ vi.mock("../js/utils.ts", () => ({
   waitForDOMStability: vi.fn().mockResolvedValue(true),
 }));
 
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { applyTheme, waitForDOMStability } from "../js/utils.ts";
@@ -67,6 +68,7 @@ function createOrchestrator() {
     scrollManager as unknown as ScrollMemento,
     viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
+    new EventTurn(),
   );
 
   return {

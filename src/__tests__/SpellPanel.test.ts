@@ -68,7 +68,7 @@ function setup(body: string, { loaded = true, fails = false }: { loaded?: boolea
           }),
     ),
   };
-  const host = { beforeReplace: vi.fn(() => true), spelling, onIgnoredChanged: vi.fn() };
+  const host = { beforeReplace: vi.fn((then: () => void) => (then(), true)), spelling, onIgnoredChanged: vi.fn() };
   const idleTasks: (() => void)[] = [];
   const scrollMemento = { shownTop: () => 0, shownRight: () => 800, scrollTargetTo: vi.fn() };
   const panel = new SpellPanel(
@@ -184,8 +184,9 @@ describe("SpellPanel (INV-113)", () => {
     changed.panel.open();
     changed.panel.setReplaceEnabled(true);
     ((changed.row("recieve") as Element).querySelector(".spell-word") as HTMLElement).click();
-    changed.host.beforeReplace.mockImplementation(() => {
+    changed.host.beforeReplace.mockImplementation((then) => {
       changed.doc.body = "Some changed here.";
+      then();
       return true;
     });
     ((changed.row("recieve") as Element).querySelector(".spell-suggestion") as HTMLElement).click();
@@ -377,8 +378,9 @@ describe("SpellPanel (INV-113)", () => {
     panel.open();
     panel.setReplaceEnabled(true);
     ((row("langauge") as Element).querySelector(".spell-word") as HTMLElement).click();
-    host.beforeReplace.mockImplementation(() => {
+    host.beforeReplace.mockImplementation((then) => {
       doc.body = "First text and more.\n\nSome langauge here.";
+      then();
       return true;
     });
     ((row("langauge") as Element).querySelector(".spell-suggestion") as HTMLElement).click();
@@ -390,8 +392,9 @@ describe("SpellPanel (INV-113)", () => {
     touched.panel.open();
     touched.panel.setReplaceEnabled(true);
     ((touched.row("langauge") as Element).querySelector(".spell-word") as HTMLElement).click();
-    touched.host.beforeReplace.mockImplementation(() => {
+    touched.host.beforeReplace.mockImplementation((then) => {
       touched.doc.body = "Some langauges here.";
+      then();
       return true;
     });
     ((touched.row("langauge") as Element).querySelector(".spell-suggestion") as HTMLElement).click();

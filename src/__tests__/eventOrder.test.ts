@@ -904,8 +904,10 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         file access: startPermissionRequest
         block editor closed
         the commit throws
+        #editor gets the document's text
         toast: saveFailed
-        unsaved mark off
+      [after pointerup]
+        drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
         buttons on: Mermaid Table Undo MathBox

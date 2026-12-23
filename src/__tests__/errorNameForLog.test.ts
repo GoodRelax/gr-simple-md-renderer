@@ -9,6 +9,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
@@ -157,6 +158,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       { save: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,
       viewPortOf(document.createElement("div")),
       {} as SourceFileRenderer,
+      new EventTurn(),
     );
     expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual([['Render step "full render" of render generation 1 failed:', "RangeError"]]);
     expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator._renderQueue; })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
@@ -176,12 +178,12 @@ describe("AT-ELN a console line of an error names its step and the item it was a
  * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, which of two waits ended (inserted or empty), a number of milliseconds, the place of a diagram or a code block (its number in its block and the id of the block), the id of a block, the number of a document or of a render generation since the start, and the save log's line (INV-109 (4)).
  */
 const LISTED_VALUES: Record<string, string[]> = {
+  "attemptEach.ts": ["number", "count", "where"],
   "classes/BackgroundTask.ts": ["kind"],
-  "classes/BlockEditController.ts": ["opened"],
+  "classes/BlockEditController.ts": ["opened", "blockId"],
   "classes/CodeEditController.ts": ["generation"],
   "classes/DiagramCopyController.ts": ["place"],
   "classes/DocumentLifecycle.ts": ["documentId"],
-  "classes/EventTurn.ts": ["number", "count"],
   "classes/LibraryLoader.ts": ["name", "action"],
   "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
   "classes/MermaidRenderer.ts": ["place"],

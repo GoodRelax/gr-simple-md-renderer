@@ -1,7 +1,7 @@
 import { test, expect, renderMarkdown, settled, touchDevice, pressOnTouchDevice } from "./fixtures.js";
 
 // Spec: PRT-X08, INV-46, INV-49, 5.1.
-// Why: WebKit has no scroll anchoring, so without RendererOrchestrator.keepReadingPosition the text moved by 329 px here when edit mode was left (2026-10-22).
+// Why: WebKit has no scroll anchoring, so without RendererOrchestrator.holdReadingPosition the text moved by 329 px here when edit mode was left (2026-10-22).
 // Why: Blocks with no box while browsing (comments, reference definitions) once made the search pick a block far below the top (-1074 px in both browsers).
 
 // Why: The long documents are toggled again and again, which takes 12 to 18 s each without load, so each test gets three times the default time and a loaded machine does not fail it.

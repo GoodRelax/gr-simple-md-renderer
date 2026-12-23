@@ -1,44 +1,36 @@
-import { errorNameForLog } from "../textTransforms.ts";
+import { throwFirst } from "../attemptEach.ts";
 
 /** Summary: The type shall be a piece of work in the queue, with what follows when it and all that came from it are done, or when any of them, or what follows, threw. */
-type QueuedWork = { work: () => void; then?: () => void; failed?: () => void };
+type QueuedWork = { work: () => void; then?: () => void; failed?: WorkFailed };
+
+/** Summary: The function shall get the first error, and answer true when the user hears of it from there, so that run() does not throw it too. */
+export type WorkFailed = (error: unknown) => unknown;
 
 /** Summary: The type shall hold how many more pieces may run. */
 type Allowance = { left: number };
 
-// Why: By an estimate, one operation of the user makes fewer than 20 pieces, so only a loop in the program should come to this number.
+// Why: One operation of the user makes at most 17 pieces in the unit tests of the page (measured), so only a loop in the program comes to this number.
 const MAX_WORKS_PER_TURN = 100;
 // Why: What cleans up after a failure and what ends the turn must work after a loop used up the rest too, and may not loop either.
 const MAX_WORKS_AFTER_FAILURE = 20;
 const MAX_WORKS_AT_END = 20;
-
-/** @purity pure */
-const noWork = () => {};
 
 /**
  * Spec: 3.3, AT-EVQ.
  * Summary: The class shall put all that one operation of the user sets off in one queue, and run it one piece after another before the browser goes on.
  */
 export default class EventTurn {
-  declare _startsItself: boolean;
   /** Summary: The field shall hold the work added by the piece that runs now, or null while nothing runs. */
   declare _added: QueuedWork[] | null;
-  /** Summary: The field shall hold the work that waits for a turn of its own (startsItself). */
-  declare _waiting: QueuedWork[];
   /** Summary: The field shall hold what is left for the work that failed callbacks add in this turn. */
   declare _failureAllowance: Allowance;
   declare _errors: unknown[];
   declare _isInTransition: boolean;
   declare _endListener: (() => void) | null;
 
-  /**
-   * @param options - startsItself: work added outside a turn starts one in a microtask (for state machines that no press of the user waits for); otherwise that throws
-   * @purity non-pure
-   */
-  constructor({ startsItself = false }: { startsItself?: boolean } = {}) {
-    this._startsItself = startsItself;
+  /** @purity non-pure */
+  constructor() {
     this._added = null;
-    this._waiting = [];
     this._failureAllowance = { left: 0 };
     this._errors = [];
     this._isInTransition = false;
@@ -58,21 +50,14 @@ export default class EventTurn {
     this._failureAllowance = { left: MAX_WORKS_AFTER_FAILURE };
     this._errors = [];
     /** @purity non-pure */
-    const withWaiting = () => {
-      this._added?.push(...this._waiting.splice(0)); // Why: It was added first.
+    const handle = () => {
       result = handler();
     };
-    this._perform({ work: withWaiting }, { left: MAX_WORKS_PER_TURN });
+    this._perform({ work: handle }, { left: MAX_WORKS_PER_TURN });
     if (this._endListener) this._perform({ work: this._endListener }, { left: MAX_WORKS_AT_END });
     const errors = this._errors;
     this._errors = []; // Why: An error can hold objects of the page, which the field would keep in memory.
-    // Spec: CON-03.
-    const count = errors.length;
-    for (const [index, error] of errors.slice(1).entries()) {
-      const number = index + 2; // Why: The first error is the one that is thrown.
-      console.error(`Error ${number} of ${count} in one turn of the event queue:`, errorNameForLog(error));
-    }
-    if (errors.length > 0) throw errors[0];
+    throwFirst(errors, "one turn of the event queue");
     return result as Result;
   }
 
@@ -91,18 +76,19 @@ export default class EventTurn {
    * @param failed - runs once when any of them, or then, threw, or when the work was dropped (the limit of a turn)
    * @purity non-pure
    */
-  add(work: () => void, then?: () => void, failed?: () => void) {
-    if (this._added) {
-      this._added.push({ work, then, failed });
-      return;
-    }
-    if (!this._startsItself) throw new Error("Work was added outside a turn (EventTurn.run)");
-    this._waiting.push({ work, then, failed });
-    if (this._waiting.length > 1) return;
+  add(work: () => void, then?: () => void, failed?: WorkFailed) {
+    if (!this._added) throw new Error("Work was added outside a turn (EventTurn.run)");
+    this._added.push({ work, then, failed });
+  }
+
+  /**
+   * Summary: The method shall queue the work, and give the answer of what follows it when all that came from the work is done.
+   * Why: After an error it never answers, because run() throws that error to the entry that waits.
+   * @purity non-pure
+   */
+  answerAfter<Answer>(work: () => void, follow: () => Answer | Promise<Answer>): Promise<Answer> {
     /** @purity non-pure */
-    queueMicrotask(() => {
-      if (this._waiting.length > 0) this.run(noWork);
-    });
+    return new Promise((resolve) => this.add(work, () => resolve(follow())));
   }
 
   /**
@@ -144,15 +130,27 @@ export default class EventTurn {
    * @purity non-pure
    */
   _perform({ work, then, failed }: QueuedWork, allowance: Allowance): boolean {
+    const before = this._errors.length;
     let isDone = this._performWithAdded(work, allowance);
     if (isDone && then) isDone = this._performWithAdded(then, allowance);
-    if (!isDone) this._performFailed(failed);
+    if (!isDone) this._performFailed(failed, before);
     return isDone;
   }
 
-  /** @purity non-pure */
-  _performFailed(failed: (() => void) | undefined) {
-    if (failed) this._performWithAdded(failed, this._failureAllowance);
+  /**
+   * @param first - the index of the first error of the failed work
+   * @purity non-pure
+   */
+  _performFailed(failed: WorkFailed | undefined, first: number) {
+    if (!failed) return;
+    const count = this._errors.length - first;
+    let isTold = false;
+    /** @purity non-pure */
+    const tell = () => {
+      isTold = failed(this._errors[first]) === true;
+    };
+    this._performWithAdded(tell, this._failureAllowance);
+    if (isTold) this._errors.splice(first, count);
   }
 
   /**
@@ -175,7 +173,7 @@ export default class EventTurn {
       }
       isDone = false;
       if (allowance.left === -1) this._errors.push(new Error("Too many pieces of work in one turn"));
-      if (allowance !== this._failureAllowance) this._performFailed(next.failed);
+      if (allowance !== this._failureAllowance) this._performFailed(next.failed, this._errors.length - 1);
     }
     return isDone;
   }
