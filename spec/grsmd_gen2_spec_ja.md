@@ -250,6 +250,12 @@
 
 **改訂:** 2026-12-23 — **保存を同時に 1 つだけ進める (11-e・3.1・3.2・5.19.6・INV-54・INV-112 (1-a) の改め。指摘の台帳の RVF-66 の保存の側)。** 動きと画面の字は変えない。`RunOneSave` (新) が 11-e の状態を 1 つだけ持ち、`DocumentLifecycle` と `CodeEditController` が共に使う。`CodeEditController` の真偽値 `_saving` を消した。11-e に状態 `preparing` と出来事 `editsCommitted` を足し、交点を 14 から 24 にした。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **画面の文と名前の原本を 1 つにする (CON-18 (新)・5.2.1 (新)、5.2・3.2・付録 B の改め。指摘の台帳の RVF-10・RVF-13・RVF-14)。** 動きと画面の字は変えない。原本 `spec/data/ui-texts.json` (新) が、画面の部品の名とメッセージの 239 行を、文言 ID を付けて持つ。用語集の 62 語にも ID を付けた。道具 `tools/uiTexts.mjs` (新) が、`src/js/uiTexts.ts` と 5.2.1 の表を原本から作る。`src/index.html` とヘルプは、名を ID の印で引き、ビルドが字に替える。5.2 の `CONFIG` の写しから文を外した。写しは、コードと食い違っていた (例: `codeEdit.unencodable` の文が古く、`diagram.drawFailed` の行が無い)。AI 用プロンプトの本文は `src/help/ai-prompt-en.md` に移した。[Render Light]・[Render Dark]・[Search] の改名の行は、付録 B.1 から原本の `renames[]` へ移した。
+
+**改訂:** 2026-12-23 — **仕様の表と図を原本から作る (用語集・11-b・3.3 の図と表・5.2.1・付録 B の改め、B.2 (新)。指摘の台帳の RVF-10・RVF-16・RVF-71)。** 動きは変えない。`tools/specTables.mjs` が、用語集の表、ID の頭文字の表 (B.2)、ステートマシンの図と表を `spec/data` の JSON から仕様へ書く。11-b の既知の制限 (図と表を手で書く) を外した。状態遷移表の 8 行は、ガードがどれも真でない場合の「変化しない」を `[else] —` と書く形にそろえた。5 つの図は遷移の並びだけが変わった。`npm run generate` (新) が、原本から作る物をすべて書く。
+
+**改訂:** 2026-12-23 — **起動役の仕様の用語集と ID の登録簿を JSON にし、ビルドがすべての原本を検査する (CON-18 (3)・5.2.1・11-b・付録 B・B.2 の改め。オーナーの裁定 JGQA 問 LO4)。** 動きは変えない。`tools/launcherTables.mjs` (新) が、起動役の仕様の 1.11 と A.4 の表を原本から作る。2 つの仕様が共に使う行は、主の原本だけが持つ。ビルドは、`spec/data` の原本が壊れているか、作った物が古い場合、失敗する (`tools/originals.mjs` (新))。
+
 ---
 
 ## 目次
@@ -316,72 +322,72 @@
 
 ## 用語集
 
-原本は `spec/data/glossary.json` (上流のレビュー基準の付録 A.6 の `terms[]`。`key`・`label`・`definition` を英日で持ち、英語を正とする)。下の表と原本の中身は試験 AT-MRO-06 が同じに保ち、表を原本から作るのは段階 U6a で行う (付録 B)。
+原本は `spec/data/glossary.json` (上流のレビュー基準の付録 A.6 の `terms[]`。`key`・`label`・`definition` を英日で持ち、英語を正とする)。下の表は、道具 `tools/specTables.mjs` が原本から作る。手で直さない (付録 B)。
 
-| 用語                     | 定義                                                                                                                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GRSMD                    | GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。                                                                                          |
-| コードビュー (Code View) | 非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。                                                                                        |
-| Markdownプレビュー       | Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。                                                                                              |
-| プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。                                                                                              |
-| fileHandle               | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。                                                                 |
-| SourceFileRenderer       | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。                |
-| CodeViewMeta             | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
-| setViewMode              | UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。                                                                                               |
-| showKeyHint              | UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。                                                                                                      |
-| SmoothScrollEngine       | JS クラス。requestAnimationFrame による速度＋摩擦モデルのキーボードスクロールアニメーション。Markdown ビューとコードビューの両方で使う。                                                                                                            |
-| ScrollMemento            | クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。全体の描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78)、目次と検索で飛ぶ (`scrollTargetTo`)。                                                                                                                                    |
+| 用語 | 定義 |
+| --- | --- |
+| GRSMD | GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。 |
+| コードビュー (Code View) | 非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。 |
+| Markdownプレビュー | Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。 |
+| プレレンダー状態 | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。 |
+| fileHandle | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。 |
+| SourceFileRenderer | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。 |
+| CodeViewMeta | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
+| setViewMode | UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。 |
+| showKeyHint | UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。 |
+| SmoothScrollEngine | JS クラス。requestAnimationFrame による速度＋摩擦モデルのキーボードスクロールアニメーション。Markdown ビューとコードビューの両方で使う。 |
+| ScrollMemento | クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。全体の描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78)、目次と検索で飛ぶ (`scrollTargetTo`)。 |
 | NearView | クラス (Adapter 層)。待ちの枠のうち、見えている範囲に近い物を答える (INV-132)。位置は `ScrollMemento` が持つ。 |
 | MermaidFrame | クラス (Adapter 層)。Mermaid を隠した枠の中で動かし、掃除した図を 1 つずつ返す (5.28)。 |
 | 隠した枠 | Mermaid が図を描いて字を測る、画面の外の `<iframe>`。枠の CSP は画像も通信も許さない (5.28)。 |
 | 待ちの枠 | まだ描いていない Mermaid の図の場所を取る枠 (class `mermaid-loading`)。図を描くまで「Loading diagram...」を出す (INV-132)。 |
-| UIController             | クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。                                                                                                  |
-| RendererOrchestrator     | クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。                                                       |
-| CONFIG                   | `src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。                                                                                                       |
-| EXT_TO_HLJS              | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。                                                                                                                                            |
-| \_currentViewState              | RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。                                                                                                                            |
-| 速度＋摩擦モデル         | スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。                                                       |
-| トースト (Toast)         | ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。                                                                                                                   |
-| SRI                      | Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。                                                                                                                    |
-| ブロック                 | Markdown の原文を `marked.lexer()` で字句解析したときの最上位トークン 1 つ (生 HTML は INV-41 の例外でまとめる) に対応する範囲。見出し・段落・表・コードフェンス (Mermaid / PlantUML を含む)・`$$` 数式・リスト (全体で 1 つ)・引用・水平線・生 HTML・参照リンク定義。ブロック間の空行 (`space` トークン) はブロックではない |
-| ブロック ID              | ブロックを識別する、文書の中で一意の整数。確定で内容が変わらなかったブロックは ID を引き継ぐ (`data-block-id`) |
-| 編集モード               | 編集パレットを表示している状態。この間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85) |
-| ブロック編集欄           | ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。そのブロックの原文を編集する |
-| 編集パレット             | 上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`) |
-| 未保存 (dirty)           | 導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`TopEditor.isChangedSinceRender()` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29) |
-| 本文 (bodyText)          | LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う |
+| UIController | クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。 |
+| RendererOrchestrator | クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。 |
+| CONFIG | `src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。 |
+| EXT_TO_HLJS | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。 |
+| \_currentViewState | RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。 |
+| 速度＋摩擦モデル | スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。 |
+| トースト (Toast) | ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。 |
+| SRI | Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。 |
+| ブロック | Markdown の原文を `marked.lexer()` で字句解析したときの最上位トークン 1 つ (生 HTML は INV-41 の例外でまとめる) に対応する範囲。見出し・段落・表・コードフェンス (Mermaid / PlantUML を含む)・`$$` 数式・リスト (全体で 1 つ)・引用・水平線・生 HTML・参照リンク定義。ブロック間の空行 (`space` トークン) はブロックではない |
+| ブロック ID | ブロックを識別する、文書の中で一意の整数。確定で内容が変わらなかったブロックは ID を引き継ぐ (`data-block-id`) |
+| 編集モード | 編集パレットを表示している状態。この間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85) |
+| ブロック編集欄 | ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。そのブロックの原文を編集する |
+| 編集パレット | 上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`) |
+| 未保存 (dirty) | 導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`TopEditor.isChangedSinceRender()` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29) |
+| 本文 (bodyText) | LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う |
 | ファイル文字列 (fileText) | 保存するときの文字列。本文にラッパー・改行コード・BOM を戻したもの |
-| DocumentSession          | JS クラス (Entity、不変の値)。編集中の文書の値を持つ: 文書 ID、ラッパー、改行コード、BOM の有無、基準の本文、基準の更新日時、基準のファイルのバイト列 (INV-111)。ブラウザの型 (fileHandle) は持たない |
-| DocumentLocation         | 値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。DocumentLifecycle が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55) |
-| DocumentLifecycle        | クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、保存の実行 (状態は RunOneSave が持つ。11-e)、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る |
-| 文書 ID                  | 文書を作り直すたびに増える整数 (`DocumentSession.documentId`)。保存の結果を、保存を始めたときと同じ文書にだけ反映するために使う (INV-54) |
+| DocumentSession | JS クラス (Entity、不変の値)。編集中の文書の値を持つ: 文書 ID、ラッパー、改行コード、BOM の有無、基準の本文、基準の更新日時、基準のファイルのバイト列 (INV-111)。ブラウザの型 (fileHandle) は持たない |
+| DocumentLocation | 値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。DocumentLifecycle が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55) |
+| DocumentLifecycle | クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、保存の実行 (状態は RunOneSave が持つ。11-e)、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る |
+| 文書 ID | 文書を作り直すたびに増える整数 (`DocumentSession.documentId`)。保存の結果を、保存を始めたときと同じ文書にだけ反映するために使う (INV-54) |
 | 表の編集 (表のセッション) | 最上位の表のブロック 1 つについて、セルの編集を続けている間。開始はセルの開始ジェスチャ (INV-29 の (a)、INV-57)、終了は表の外の押下・Esc (確定する)・最後の行の Enter・表のつまみ・別のブロック・すき間・保存など (11-c)。間は表のブロック ID を保ち (INV-62)、外枠を保持する (INV-47) |
-| セルの編集               | 表の編集の中で、セル 1 つを `contenteditable` にして編集している状態 (INV-62〜64) |
+| セルの編集 | 表の編集の中で、セル 1 つを `contenteditable` にして編集している状態 (INV-62〜64) |
 | WYSIWYG のセル / 原文のセル | セルの開き方。描画されたまま編集するもの / セルの中に原文の文字を出して編集するもの (class `grsmd-cell-raw`。INV-62) |
-| 変更の単位               | Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [Replace] / [All] による置き換え (INV-80 (5)。[All] は全部の置き換えで 1 つ) |
-| すき間                   | 編集モードで、最上位のブロック (INV-41) とブロックの間、文書の最初のブロックの前、最後のブロックの後ろ。点線と「+」から新しいブロックを入れる場所 (INV-73) |
+| 変更の単位 | Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [Replace] / [All] による置き換え (INV-80 (5)。[All] は全部の置き換えで 1 つ) |
+| すき間 | 編集モードで、最上位のブロック (INV-41) とブロックの間、文書の最初のブロックの前、最後のブロックの後ろ。点線と「+」から新しいブロックを入れる場所 (INV-73) |
 | ブロックの範囲 (ブロックの範囲の選択) | 編集モード (editModeIdle) で、プレビューの文字の選択がかかった最上位のブロック (INV-41) の連続した並び: 選択の両端を含むブロックと、その間のブロック。枠と帯 [削除][カット][コピー] で示し、まとめて削除・カット・コピーできる (INV-74) |
-| インラインの範囲         | 書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は含まない (INV-67) |
-| 見えない文字             | 表示で空白または幅 0 に見え、原文の上で見分けにくい文字。次の 2 つを言う。(a) INV-70 の列挙のもの。編集欄とセルで薄い背景の印を付ける。(b) INV-101 (1) のもの (隠した指示に使われうるタグ文字・幅の無い文字・向きを変える文字)。開くときに知らせ、表示に印を付ける (5.21)。(b) は (a) の一部ではない (U+200D (ZWJ) は (b) にだけある) |
-| タグ文字                 | U+E0000〜U+E007F の字。表示では幅 0 で見えない。U+E0020〜U+E007E は ASCII の字に 1 対 1 で当たるので、文を隠せる (INV-101) |
-| ファイルの種類の表       | 開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、その開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102) |
-| 最小化                   | パレットをグリップだけにした表示 (INV-68、11-f) |
-| 中核                     | 配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17) |
-| 受け口                   | 中核より前に動く小さなスクリプト (`boot.ts`。ビルドが `bootScript.ts` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4)) |
+| インラインの範囲 | 書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は含まない (INV-67) |
+| 見えない文字 | 表示で空白または幅 0 に見え、原文の上で見分けにくい文字。次の 2 つを言う。(a) INV-70 の列挙のもの。編集欄とセルで薄い背景の印を付ける。(b) INV-101 (1) のもの (隠した指示に使われうるタグ文字・幅の無い文字・向きを変える文字)。開くときに知らせ、表示に印を付ける (5.21)。(b) は (a) の一部ではない (U+200D (ZWJ) は (b) にだけある) |
+| タグ文字 | U+E0000〜U+E007F の字。表示では幅 0 で見えない。U+E0020〜U+E007E は ASCII の字に 1 対 1 で当たるので、文を隠せる (INV-101) |
+| ファイルの種類の表 | 開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、その開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102) |
+| 最小化 | パレットをグリップだけにした表示 (INV-68、11-f) |
+| 中核 | 配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17) |
+| 受け口 | 中核より前に動く小さなスクリプト (`boot.ts`。ビルドが `bootScript.ts` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4)) |
 | settled (ページの起動の状態) | 遅れて読む 4 つのライブラリが、全部 ready (動いた) か failed (動かせない) になり (`librariesSettled`)、それまで待たせた PlantUML の図にも答えたページの状態 (終わり)。その前は receiving (受け口だけ)、loading (中核は動いた)、answering (4 つは決まった。待たせた図に描画の列で答える前)。PlantUML の確認と送信は、4 つが決まってから (answering から。11-g、INV-81 (3)) |
-| 目次 (Index)             | 上部バーの [Index] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77) |
-| 検索の箱                 | 上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80) |
-| スペルの窓               | 上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113) |
-| 怪しい語                 | スペルチェッカーが調べた英語の語のうち、辞書にも無視する語の組にも無い語 (INV-113 (3))。正しい専門語・固有名詞も含みうる |
-| 辞書 (スペル)            | 配布ファイルの中に持つ英語の語の一覧 (米英 63,367 語、SCOWL 由来)。遅れて動くデータで、初めて要る時に動かす (INV-115) |
-| ベータ版                 | `npm run build:beta` で作る `docs/grsmd-beta.html`。本番と同じビルドで、robots の meta だけを `noindex` にしたもの (INV-82、5.18) |
+| 目次 (Index) | 上部バーの [Index] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77) |
+| 検索の箱 | 上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80) |
+| スペルの窓 | 上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113) |
+| 怪しい語 | スペルチェッカーが調べた英語の語のうち、辞書にも無視する語の組にも無い語 (INV-113 (3))。正しい専門語・固有名詞も含みうる |
+| 辞書 (スペル) | 配布ファイルの中に持つ英語の語の一覧 (米英 63,367 語、SCOWL 由来)。遅れて動くデータで、初めて要る時に動かす (INV-115) |
+| ベータ版 | `npm run build:beta` で作る `docs/grsmd-beta.html`。本番と同じビルドで、robots の meta だけを `noindex` にしたもの (INV-82、5.18) |
 | コードの文書 (CodeDocument) | コードビューで開いた .md 以外のファイル 1 つの値 (Entity、不変)。LF にそろえた文字、基準の文字 (最後に読み込んだ時点または保存した時点)、文字コード・BOM の有無・改行の扱い、Save で選んだ文字コードを持つ (INV-89、INV-90。2026-10-29) |
-| コード編集モード         | コードビューで [Edit] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別) |
-| 文字コード               | ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2) |
-| 改行の混在               | 1 つのファイルに CRLF・LF・CR のうち 2 種類以上があること。開くときにだけ、そろえるか、そのままにするかを聞く (INV-89、NE-16・NE-25)。「そのまま」(`keep`) は 5.19.3 |
-| 字下げの 1 段            | Tab / Shift+Tab と JSON を開くときに足し引きする字下げの文字。ファイルから推し量る (タブ、または空白 2・4・8 個。INV-87 (1)) |
-| 折りたたみ (JSON)        | 何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10) |
-| コマンドパレット         | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
+| コード編集モード | コードビューで [Edit] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別) |
+| 文字コード | ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2) |
+| 改行の混在 | 1 つのファイルに CRLF・LF・CR のうち 2 種類以上があること。開くときにだけ、そろえるか、そのままにするかを聞く (INV-89、NE-16・NE-25)。「そのまま」(`keep`) は 5.19.3 |
+| 字下げの 1 段 | Tab / Shift+Tab と JSON を開くときに足し引きする字下げの文字。ファイルから推し量る (タブ、または空白 2・4・8 個。INV-87 (1)) |
+| 折りたたみ (JSON) | 何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10) |
+| コマンドパレット | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
 
 **略語 (2026-12-22 追記):** 用語集の語でない、外の規格と技術の略語を、次の表で開く。
 
@@ -487,6 +493,7 @@ gr-simple-md-renderer/
 │   ├── js/
 │   │   ├── main.ts               # entry point: imports the libraries and composes the classes
 │   │   ├── config.ts             # CONFIG, EXT_TO_HLJS
+│   │   ├── uiTexts.ts            # the texts of the screen (generated, 5.2.1)
 │   │   ├── utils.ts              # utility functions (applyTheme, showToast, etc.)
 │   │   ├── documentTokens.ts     # the shapes of the Markdown tokens as the inner layers read them (types only, 5.16.7)
 │   │   ├── renderingPorts.ts     # the ports of the drawing use case (types only, 5.16.7)
@@ -727,6 +734,7 @@ gr-simple-md-renderer/
 | CON-15 | 製品コード (`src/js/`) のすべての関数とメソッドは、JSDoc のコメント内に `@purity` タグをちょうど 1 つ持つこと。値は `pure` / `semi-pure-immutable` / `semi-pure-mutable` / `non-pure` の 4 値とする (レビュー基準 `spec/grsmd_review_standards_ja.md` の「R7 純粋性の分類」と「R7 `@purity` タグ」)。既存コードにも適用する。数え方と検査の方法は 5.16 に定める |
 | CON-16 | (欠番) **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | CON-17 | システムは、利用者が文を打つ欄のすべてで、ブラウザのスペル検査を切ること (`spellcheck="false"`)。対象: 貼り付け欄 `#editor`、ブロック編集欄、セルの編集 (開いている間だけ。閉じる時に、開く前の値 (無いときは無し) に戻す)、コード編集の欄 (`#codeEditBody` の `textarea`)、検索と置換の箱。読むだけの欄 (`readonly`) は対象の外。理由: ブラウザの検査は、打った文をブラウザの会社のサーバーへ送りうる (Edge の既定の Microsoft Editor、Chrome の「拡張スペルチェック」)。ページはその送信を CSP で止められず、`spellcheck` 属性だけが手段である。CON-12 の「同意なしに送らない」を守るため (オーナーの裁定 JGQA 問 S1 = a、2026-12-12)。開発者は、文を打つ欄を新しく足す時も、同じく切ること。確かめる試験: AT-STA-23 (`src/index.html` の欄)、AT-BEC-36 (ブロック編集欄)、AT-TCE-37 (セル)、AT-TCE-38 (e2e。実ブラウザの `#editor` とセル)、AT-CED (コード編集の欄) |
+| CON-18 | 開発者は、画面の部品の名とメッセージの原本を、`spec/data/ui-texts.json` だけとすること (5.2.1。レビュー基準の「NDD 機械が読む原本」「NDD 文言 ID」「NDD 変わりやすい名前の ID」)。(1) 開発者は、文の 1 行ごとに文言 ID を 1 つ振ること。(2) 開発者は、コード・`src/index.html`・ヘルプに出す部品の名を、原本から作るか、文言 ID の印で引くこと。(3) もし作った物が原本と食い違う場合、または仕様・試験仕様・起動役の仕様・README・ヘルプが囲んだ前の名を持つ場合、試験は失敗すること。(3-a) 例外: もし前の名が 1 語で、コードの名に読める所 (コードの中、属性の値、バッククォートの中) に在る場合、道具は、試験を失敗させずに、`--spread` の一覧に所を出すこと |
 
 ### 1.7 バージョンの規則
 
@@ -1000,7 +1008,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 
 子は、下の表で親の ID を引く。親の行は、子の ID を持たない。子を探す人は、親の ID をこの節で検索する。要求 (INV と CON) を足す人は、同じ差分でこの表に 1 行を足す。
 
-鎖は PUR → ISS → G → SC → CON / INV / FS → 5 章・コードの `Spec:`・試験 (AT / PRT) の順である。CON-06・CON-09・CON-15 (コードの書き方の決まり) と OS (スコープ外) は、鎖の外に置く。
+鎖は PUR → ISS → G → SC → CON / INV / FS → 5 章・コードの `Spec:`・試験 (AT / PRT) の順である。CON-06・CON-09・CON-15・CON-18 (コードと原本の書き方の決まり) と OS (スコープ外) は、鎖の外に置く。
 
 **課題・目標・スコープの親:**
 
@@ -2755,7 +2763,7 @@ classDiagram
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する |
 | `clamp.ts` | Entity | 値を 2 つの端の間に収める |
 | `codeOutline.ts` | Entity | コードから目次の項目を拾う |
-| `config.ts` | Entity | 定数と画面の文を持つ |
+| `config.ts` | Entity | 定数を持ち、画面の文を `uiTexts.ts` から受けて渡す |
 | `cssFetch.ts` | Entity | CSS の値が通信を起こすかを判じる |
 | `documentTokens.ts` | Entity | 内側の層が読む Markdown のトークンの形を持つ (型だけ) |
 | `fileTypes.ts` | Entity | ファイルの種類の表を持つ |
@@ -2774,6 +2782,7 @@ classDiagram
 | `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る |
 | `textTransforms.ts` | Entity | 文字列と日時を、書き出しの形に変える |
 | `textWidth.ts` | Entity | 文字列の表示の幅を数える |
+| `uiTexts.ts` | Entity | 画面の文を持つ (生成物。5.2.1) |
 | `urlEnds.ts` | Entity | URL の両端の、読まれない文字を除く |
 | `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) |
 | `backgroundTasks.ts` | Adapter | Worker の中で、色付け・検索・置換を行う |
@@ -2816,20 +2825,16 @@ classDiagram
 | `—` | 無視: その状態でも起きうる出来事で、システムは何も変えない | `ignore` |
 | `異常` | その状態で起きれば不具合になる出来事 | `error` |
 
-原本の `unhandled[]` は 256 行で、どの行も `ignore` である。`error` の行は 0 である。
+原本の `unhandled[]` のどの行も、今は `ignore` である。
 
-図は表のすべての遷移 (`—` 以外) を載せる。
+**原本 (2026-12-23 に改めた):** 11-c からの節の図と表は、原本 `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`) から道具 `tools/specTables.mjs` が作る。人は、図と表を手で直さず、原本を直して `npm run generate` を実行する。図は、表のすべての遷移 (`—` 以外) を、原本の順に載せる。表は、ガードのどれも真でない場合を `[else]` で書く。
 
-**正の表:** 図と表を手で別々に書くので、レビュー基準の「R4 ステートマシン（状態遷移表とテスト）」に従い、**仕様の状態遷移表を正とする**。図は正の表に合わせて書き、表と同じ節 (例: 11-c) に置いて、節の番号で辿る。コードの表も正の表に合わせる。
+- 原本の `name` と `states` は、コードの定義の名と同じ字にする。
+- 原本の `xSection` は、図と表を置く節を指す (例: `11-g (2)` は、11-g の 2 つ目の図と表)。どのステートマシンも `xSection` を持ち、2 つのステートマシンは同じ所を指さない。
+- 終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。
+- 表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。
 
-**既知の制限 (図と表の原稿):** レビュー基準の「R4 ステートマシン（状態遷移表の形式）」は、状態遷移図と状態遷移表を 1 つの原稿から作ることを推奨する。GRSMD はそうしていない (オーナーの裁定、2026-10-24)。2026-12-14 からのレビュー基準は、「R4 ステートマシン（状態遷移表の形式）」の行を FAIL とし、指摘の台帳 `spec/review_findings_ja.md` の RVF で追う (レビュー基準 5.1 の注)。
-
-- 今の作り: 仕様の図 (Mermaid) と表 (Markdown) は手で書く。コードの表は、`stateTable.ts` の補助 (`cell` / `row` / `choice`) で作るデータで、図は作らない。
-- 理由: 1 つの原稿から図と表を作る仕組みは、別の作業になる。
-- 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
-- 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
-
-**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-o の 14 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+**正の表:** レビュー基準の「R4 ステートマシン（状態遷移表とテスト）」に従い、原本を正とする。コードの表は、`stateTable.ts` の補助 (`cell` / `row` / `choice`) で作るデータで、原本に合わせて手で書く。試験 AT-MRO-03 が、コードの表と原本の全交点を照らす。試験 AT-MRO-04・05 が、この章の図と表を、原本から作った物と照らす。新しいステートマシンを足す人は、節に空の Mermaid のコードブロックと表の見出しの行を置き、原本に行を足す。
 
 **イベントの列 (2026-12-23。レビュー基準の「R4 ステートマシン（複数のステートマシン）」)**
 
@@ -2855,69 +2860,33 @@ classDiagram
 stateDiagram-v2
     [*] --> browsingPreview : appStarted
     browsingPreview --> editModeIdle : paletteShown
-    browsingPreview --> editModeIdle : emptyDocumentStarted
-    browsingPreview --> browsingPreview : fullRenderRequested
-    browsingPreview --> editingCell : previewDoubleClicked if isCellTarget and isCellEditableTable
-    browsingPreview --> editingBlock : previewDoubleClicked if isCellTarget and isSourceOnlyTable
-    browsingPreview --> editingBlock : previewDoubleClicked if isEmptyDocument
-    browsingPreview --> editingBlock : previewDoubleClicked if isBlockTarget
-    browsingPreview --> editModeIdle : previewDoubleClicked else
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : paletteShown
     editModeIdle --> browsingPreview : paletteHidden
+    editingBlock --> browsingPreview : paletteHidden
+    editingCell --> browsingPreview : paletteHidden
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : paletteHidden
+    browsingPreview --> editModeIdle : emptyDocumentStarted
     editModeIdle --> editModeIdle : emptyDocumentStarted
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
     editModeIdle --> editingBlock : emptyBlockRendered
     editModeIdle --> editingBlock : blockTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockTapped
+    editingBlock --> editingBlock : otherBlockTapped
+    editingCell --> editingBlock : otherBlockTapped
     editModeIdle --> editingCell : cellTapped if isCellEditableTable
     editModeIdle --> editingBlock : cellTapped else
-    editModeIdle --> editingBlock : tableSourceTapped
-    editModeIdle --> editModeIdle : escapePressed if hasBlockRange
-    editModeIdle --> browsingPreview : escapePressed else
-    editModeIdle --> editModeIdle : undoRequested
-    editModeIdle --> editModeIdle : redoRequested
-    editModeIdle --> editingBlock : gapInsertRequested
-    browsingPreview --> browsingPreview : documentReplaced
-    browsingPreview --> browsingPreview : documentCleared
-    browsingPreview --> browsingPreview : viewSwitchedToCode
-    editModeIdle --> editModeIdle : documentReplaced
-    editModeIdle --> browsingPreview : documentCleared
-    editModeIdle --> browsingPreview : viewSwitchedToCode
-    editModeIdle --> editModeIdle : fullRenderRequested
-    editModeIdle --> editModeIdle : blockInsertRequested
-    editModeIdle --> editModeIdle : insertedBlockRendered if isShowOnlyTarget
-    editModeIdle --> editingCell : insertedBlockRendered if isCellTarget and isCellEditableTable
-    editModeIdle --> editingBlock : insertedBlockRendered if isCellTarget and isSourceOnlyTable
-    editModeIdle --> editingBlock : insertedBlockRendered else
-    editModeIdle --> editModeIdle : blockRangeDeleteRequested
-    editModeIdle --> editModeIdle : blockRangeCutRequested
-    editModeIdle --> editModeIdle : blockRangeCopyRequested
-    editingBlock --> browsingPreview : paletteHidden
-    editingBlock --> editingBlock : otherBlockTapped
     editingBlock --> editingCell : cellTapped if isCellEditableTable
     editingBlock --> editingBlock : cellTapped else
-    editingBlock --> editingBlock : tableSourceTapped
-    editingBlock --> editModeIdle : pointerPressedOutside
-    editingBlock --> editModeIdle : escapePressed if isImeIdle
-    editingBlock --> editModeIdle : undoRequested if hasUncommittedChange
-    editingBlock --> editModeIdle : undoRequested else
-    editingBlock --> editingBlock : redoRequested if hasUncommittedChange
-    editingBlock --> editModeIdle : redoRequested else
-    editingBlock --> editingBlock : gapInsertRequested
-    editingBlock --> editModeIdle : saveRequested
-    editingBlock --> editModeIdle : saveAsRequested
-    editingBlock --> editModeIdle : searchReplaceRequested
-    editingBlock --> editModeIdle : documentReplaced
-    editingBlock --> browsingPreview : documentCleared
-    editingBlock --> browsingPreview : viewSwitchedToCode
-    editingBlock --> editModeIdle : fullRenderRequested
-    editingBlock --> editModeIdle : editorFocused
-    editingBlock --> editModeIdle : blockInsertRequested if canInsertBlock
-    editingBlock --> editingBlock : blockInsertRequested else
-    editingCell --> browsingPreview : paletteHidden
-    editingCell --> editingBlock : otherBlockTapped
     editingCell --> editingCell : cellTapped if isInSessionTable and canKeepTableId
     editingCell --> editModeIdle : cellTapped if isInSessionTable and isTableIdLost
     editingCell --> editingCell : cellTapped if isInOtherTable and isCellEditableTable
     editingCell --> editingBlock : cellTapped else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : cellTapped
+    editModeIdle --> editingBlock : tableSourceTapped
+    editingBlock --> editingBlock : tableSourceTapped
     editingCell --> editingBlock : tableSourceTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : tableSourceTapped
     editingCell --> editingCell : nextCellRequested if hasNextCell and canKeepTableId
     editingCell --> editModeIdle : nextCellRequested if hasNextCell and isTableIdLost
     editingCell --> editingCell : previousCellRequested if hasPreviousCell and canKeepTableId
@@ -2927,51 +2896,87 @@ stateDiagram-v2
     editingCell --> editModeIdle : cellBelowRequested else
     editingCell --> editingCell : tableOperationRequested if canApplyTableOperation and canKeepTableId
     editingCell --> editModeIdle : tableOperationRequested if canApplyTableOperation and isTableIdLost
+    editingBlock --> editModeIdle : pointerPressedOutside
     editingCell --> editModeIdle : pointerPressedOutside
+    editModeIdle --> editModeIdle : escapePressed if hasBlockRange
+    editModeIdle --> browsingPreview : escapePressed else
+    editingBlock --> editModeIdle : escapePressed if isImeIdle
     editingCell --> editModeIdle : escapePressed if isImeIdle
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasBlockRange
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : escapePressed else
+    editingBlock --> editModeIdle : saveRequested
+    editingCell --> editModeIdle : saveRequested
+    editingBlock --> editModeIdle : saveAsRequested
+    editingCell --> editModeIdle : saveAsRequested
+    editingBlock --> editModeIdle : searchReplaceRequested
+    editingCell --> editModeIdle : searchReplaceRequested
+    browsingPreview --> browsingPreview : documentReplaced
+    editModeIdle --> editModeIdle : documentReplaced
+    editingBlock --> editModeIdle : documentReplaced
+    editingCell --> editModeIdle : documentReplaced
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentReplaced
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : documentReplaced
+    browsingPreview --> browsingPreview : documentCleared
+    editModeIdle --> browsingPreview : documentCleared
+    editingBlock --> browsingPreview : documentCleared
+    editingCell --> browsingPreview : documentCleared
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
+    browsingPreview --> browsingPreview : viewSwitchedToCode
+    editModeIdle --> browsingPreview : viewSwitchedToCode
+    editingBlock --> browsingPreview : viewSwitchedToCode
+    editingCell --> browsingPreview : viewSwitchedToCode
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
+    browsingPreview --> browsingPreview : fullRenderRequested
+    editModeIdle --> editModeIdle : fullRenderRequested
+    editingBlock --> editModeIdle : fullRenderRequested
+    editingCell --> editModeIdle : fullRenderRequested
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : fullRenderRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : fullRenderRequested
+    editingBlock --> editModeIdle : editorFocused
+    editingCell --> editModeIdle : editorFocused
+    editModeIdle --> editModeIdle : undoRequested
+    editingBlock --> editModeIdle : undoRequested if hasUncommittedChange
+    editingBlock --> editModeIdle : undoRequested else
     editingCell --> editModeIdle : undoRequested if hasUncommittedChange
     editingCell --> editModeIdle : undoRequested else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : undoRequested
+    editModeIdle --> editModeIdle : redoRequested
+    editingBlock --> editingBlock : redoRequested if hasUncommittedChange
+    editingBlock --> editModeIdle : redoRequested else
     editingCell --> editingCell : redoRequested if hasUncommittedChange
     editingCell --> editModeIdle : redoRequested else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : redoRequested
+    editModeIdle --> editingBlock : gapInsertRequested
+    editingBlock --> editingBlock : gapInsertRequested
     editingCell --> editingBlock : gapInsertRequested
-    editingCell --> editModeIdle : saveRequested
-    editingCell --> editModeIdle : saveAsRequested
-    editingCell --> editModeIdle : searchReplaceRequested
-    editingCell --> editModeIdle : documentReplaced
-    editingCell --> browsingPreview : documentCleared
-    editingCell --> browsingPreview : viewSwitchedToCode
-    editingCell --> editModeIdle : fullRenderRequested
-    editingCell --> editModeIdle : editorFocused
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : gapInsertRequested
+    browsingPreview --> editingCell : previewDoubleClicked if isCellTarget and isCellEditableTable
+    browsingPreview --> editingBlock : previewDoubleClicked if isCellTarget and isSourceOnlyTable
+    browsingPreview --> editingBlock : previewDoubleClicked if isEmptyDocument
+    browsingPreview --> editingBlock : previewDoubleClicked if isBlockTarget
+    browsingPreview --> editModeIdle : previewDoubleClicked else
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : previewDoubleClicked
+    editModeIdle --> editModeIdle : blockInsertRequested
+    editingBlock --> editModeIdle : blockInsertRequested if canInsertBlock
+    editingBlock --> editingBlock : blockInsertRequested else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockInsertRequested
+    editModeIdle --> editModeIdle : insertedBlockRendered if isShowOnlyTarget
+    editModeIdle --> editingCell : insertedBlockRendered if isCellTarget and isCellEditableTable
+    editModeIdle --> editingBlock : insertedBlockRendered if isCellTarget and isSourceOnlyTable
+    editModeIdle --> editingBlock : insertedBlockRendered else
+    editModeIdle --> editModeIdle : blockRangeDeleteRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeDeleteRequested
+    editModeIdle --> editModeIdle : blockRangeCutRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCutRequested
+    editModeIdle --> editModeIdle : blockRangeCopyRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCopyRequested
     browsingPreview --> browsingWithUnrenderedEditor : topEditorChanged
     editModeIdle --> editModeIdleWithUnrenderedEditor : topEditorChanged
     editingBlock --> editModeIdleWithUnrenderedEditor : topEditorChanged
     editingCell --> editModeIdleWithUnrenderedEditor : topEditorChanged
-    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : paletteShown
-    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentReplaced
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : fullRenderRequested
-    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : previewDoubleClicked
     browsingWithUnrenderedEditor --> browsingPreview : topEditorMatched
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : paletteHidden
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockTapped
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : cellTapped
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : tableSourceTapped
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasBlockRange
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : escapePressed else
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : documentReplaced
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : fullRenderRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : undoRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : redoRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : gapInsertRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockInsertRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeDeleteRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCutRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCopyRequested
     editModeIdleWithUnrenderedEditor --> editModeIdle : topEditorMatched
 ```
 
@@ -2985,12 +2990,12 @@ stateDiagram-v2
 | otherBlockTapped | — | — | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | — |
 | cellTapped (INV-29 (a)) | — | [isCellEditableTable] → editingCell / startTableSession, openCell・[else] → editingBlock / openTableSourceWithToast | [isCellEditableTable] → editingCell / commitBlock, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitBlock, resolveBlockById, openTableSourceWithToast | [isInSessionTable かつ canKeepTableId] → editingCell / commitCell, openCell・[isInSessionTable かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[isInOtherTable かつ isCellEditableTable] → editingCell / commitCell, endTableSession, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitCell, endTableSession, resolveBlockById, openTableSourceWithToast | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
 | tableSourceTapped (INV-29 (b)、表のつまみ) | — | → editingBlock / openBlockEditor | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
-| nextCellRequested (Tab、INV-64) | — | — | — | [hasNextCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasNextCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast | — | — |
-| previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast | — | — |
+| nextCellRequested (Tab、INV-64) | — | — | — | [hasNextCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasNextCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] — | — | — |
+| previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] — | — | — |
 | cellBelowRequested (Enter) | — | — | — | [hasCellBelow かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasCellBelow かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] → editModeIdle / commitCell, endTableSession | — | — |
-| tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast | — | — |
+| tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast・[else] — | — | — |
 | pointerPressedOutside | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
-| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | → editModeIdle [isImeIdle] / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1) | → editModeIdle [isImeIdle] / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5) | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[else] → browsingWithUnrenderedEditor / hidePalette |
+| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | [isImeIdle] → editModeIdle / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1)・[else] — | [isImeIdle] → editModeIdle / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5)・[else] — | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[else] → browsingWithUnrenderedEditor / hidePalette |
 | saveRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
 | saveAsRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
 | searchReplaceRequested (検索と置換の [Replace] / [All]。INV-80) | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
@@ -3046,27 +3051,27 @@ stateDiagram-v2
     [*] --> idle : paletteShown
     idle --> pressingButton : enabledButtonPressed
     idle --> draggingPalette : disabledButtonPressed
+    idle --> idle : disabledPopoverButtonPressed
     idle --> pressingGrip : gripPressed
     idle --> draggingPalette : gapPressed
-    idle --> idle : disabledPopoverButtonPressed
     idle --> idle : popoverGapPressed
     idle --> idle : pointerPressedOutsidePalette
-    pressingButton --> idle : pointerReleasedInsideButton
+    pressingGrip --> draggingPalette : pointerMoved if hasMovedBeyondThreshold
+    draggingPalette --> draggingPalette : pointerMoved
+    pressingGrip --> longPressHandled : longPressElapsed
+    idle --> idle : gripDoubleClicked if isSecondMouseGripTap
     pressingButton --> draggingPalette : pointerLeftPressedButton if isPaletteButton
     pressingButton --> idle : pointerLeftPressedButton else
+    pressingButton --> idle : pointerReleasedInsideButton
     pressingButton --> idle : pointerReleased
-    pressingButton --> idle : pointerCanceled
-    pressingGrip --> draggingPalette : pointerMoved if hasMovedBeyondThreshold
-    pressingGrip --> longPressHandled : longPressElapsed
     pressingGrip --> idle : pointerReleased if isQuickSecondGripTap
     pressingGrip --> idle : pointerReleased else
-    pressingGrip --> idle : pointerCanceled
-    draggingPalette --> draggingPalette : pointerMoved
     draggingPalette --> idle : pointerReleased
-    draggingPalette --> idle : pointerCanceled
     longPressHandled --> idle : pointerReleased
+    pressingButton --> idle : pointerCanceled
+    pressingGrip --> idle : pointerCanceled
+    draggingPalette --> idle : pointerCanceled
     longPressHandled --> idle : pointerCanceled
-    idle --> idle : gripDoubleClicked if isSecondMouseGripTap
     idle --> [*] : paletteHidden
     pressingButton --> [*] : paletteHidden
     pressingGrip --> [*] : paletteHidden
@@ -3083,9 +3088,9 @@ stateDiagram-v2
 | gapPressed (パレット本体の隙間・枠) | → draggingPalette / forgetGripTap, capturePointer, rememberOffset | — | — | — | — |
 | popoverGapPressed | → idle / forgetGripTap | — | — | — | — |
 | pointerPressedOutsidePalette (パレットとポップオーバーの外の `pointerdown`。11-f の同じ名前の出来事と同じ押下で起きる) | → idle / forgetGripTap | — | — | — | — |
-| pointerMoved | — | — (押したボタンの内側) | [hasMovedBeyondThreshold] → draggingPalette / cancelLongPressTimer, forgetGripTap, movePaletteClamped | → draggingPalette / movePaletteClamped | — |
+| pointerMoved | — | — (押したボタンの内側) | [hasMovedBeyondThreshold] → draggingPalette / cancelLongPressTimer, forgetGripTap, movePaletteClamped・[else] — | → draggingPalette / movePaletteClamped | — |
 | longPressElapsed | — | — | → longPressHandled / forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled) | — | — |
-| gripDoubleClicked (パレット本体の `dblclick`) | [isSecondMouseGripTap] → idle / forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled)。偽なら — | — | — | — | — |
+| gripDoubleClicked (パレット本体の `dblclick`) | [isSecondMouseGripTap] → idle / forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled)・[else] — | — | — | — | — |
 | pointerLeftPressedButton | — | [isPaletteButton] → draggingPalette / rememberOffset・[else] → idle / releasePointer (ポップオーバーのボタンからずれたら機能を実行せず、ポインタの capture を解く) | — | — | — |
 | pointerReleasedInsideButton | — | → idle / runButtonCommand | — | — | — |
 | pointerReleased (押したボタンの矩形の外で離した、など) | — | → idle (機能は実行しない。INV-34) | [isQuickSecondGripTap] → idle / cancelLongPressTimer, forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled)・[else] → idle / cancelLongPressTimer, rememberGripTap | → idle | → idle |
@@ -3134,14 +3139,14 @@ stateDiagram-v2
 
 | 出来事 \ 今の状態 | idle | preparing | writingFile |
 | --- | --- | --- | --- |
-| saveRequested | → preparing / prepareSave | ignore (無視する。二重保存の防止) | ignore (無視する。二重保存の防止) |
-| saveAsRequested | → preparing / prepareSave | ignore (無視する) | ignore (無視する) |
-| editsCommitted (書く文字が決まった) | ignore | → writingFile / startWriting | ignore |
-| fileWritten | ignore | ignore | → idle / applyOutcomeIfSameDocument, refreshDirtyMark, showSavedToast (トーストは文書 ID によらず出す) |
-| downloadStarted | ignore | ignore | → idle / showDownloadStartedToast (基準は更新しない。INV-26) |
-| writeFailed | ignore | → idle / showErrorToast | → idle / showErrorToast |
-| saveCanceled | ignore | → idle | → idle |
-| replaceRequested (5.14.11 で文書を作り直す出来事。テーマの切り替えは含まない) | ignore (このステートマシンは関与しない。INV-21 / INV-55 で処理する) | → preparing / rejectReplace, showSavingToast (INV-54) | → writingFile / rejectReplace, showSavingToast (INV-54) |
+| saveRequested | → preparing / prepareSave | — (無視する。二重保存の防止) | — (無視する。二重保存の防止) |
+| saveAsRequested | → preparing / prepareSave | — (無視する) | — (無視する) |
+| editsCommitted (書く文字が決まった) | — | → writingFile / startWriting | — |
+| fileWritten | — | — | → idle / applyOutcomeIfSameDocument, refreshDirtyMark, showSavedToast (トーストは文書 ID によらず出す) |
+| downloadStarted | — | — | → idle / showDownloadStartedToast (基準は更新しない。INV-26) |
+| writeFailed | — | → idle / showErrorToast | → idle / showErrorToast |
+| saveCanceled | — | → idle | → idle |
+| replaceRequested (5.14.11 で文書を作り直す出来事。テーマの切り替えは含まない) | — (このステートマシンは関与しない。INV-21 / INV-55 で処理する) | → preparing / rejectReplace, showSavingToast (INV-54) | → writingFile / rejectReplace, showSavingToast (INV-54) |
 
 **処理の中身:** 同じ処理の名でも、文書の種類で手順が違う。
 
@@ -3249,13 +3254,13 @@ stateDiagram-v2
     [*] --> notArrived : loaderCreated else
     notArrived --> arrived : dataArrived if isShownWithout
     notArrived --> arrived : dataArrived else
-    notArrived --> failed : parsingEnded
     arrived --> arrived : libraryRequested
+    ready --> ready : libraryRequested
+    failed --> failed : libraryRequested
     arrived --> arrived : idleTurnGranted
     arrived --> ready : libraryRan
     arrived --> failed : libraryRunFailed
-    ready --> ready : libraryRequested
-    failed --> failed : libraryRequested
+    notArrived --> failed : parsingEnded
 ```
 
 | 出来事 \ 今の状態 | notArrived | arrived | ready | failed |
@@ -3285,12 +3290,12 @@ stateDiagram-v2
     receiving --> receiving : earlyInputArrived
     receiving --> settled : coreStarted if areLibrariesSettled
     receiving --> loading : coreStarted else
-    loading --> loading : plantUmlStepReached
     loading --> answering : librariesSettled
+    loading --> loading : plantUmlStepReached
     answering --> answering : plantUmlStepReached if isConsentStep
     answering --> answering : plantUmlStepReached else
-    answering --> settled : waitingPlantUmlAnswered
     settled --> settled : plantUmlStepReached
+    answering --> settled : waitingPlantUmlAnswered
     settled --> settled : blockReleased
 ```
 
@@ -3331,7 +3336,7 @@ stateDiagram-v2
 
 | 出来事 \ 今の状態 | viewing | editing |
 | --- | --- | --- |
-| editToggled ([Edit] / `e`。`toggleEdit`) | [canEdit] → editing / dropViewFolds, startEditor, showCodePalette (ガードが偽なら変化しない) | → viewing / stopEditor, keepEditedText, drawView, hideCodePalette |
+| editToggled ([Edit] / `e`。`toggleEdit`) | [canEdit] → editing / dropViewFolds, startEditor, showCodePalette (ガードが偽なら変化しない)・[else] — | → viewing / stopEditor, keepEditedText, drawView, hideCodePalette |
 | reloadStarted (Reload。ファイルを読んで確かめ、INV-21 の確認の後。`stopEditing`) | — | → viewing / stopEditor, keepEditedText, hideCodePalette |
 | documentReplaced (`opened`・`close`・Reload の `commit`) | → viewing / replaceDocument | → viewing / stopEditor, hideCodePalette, replaceDocument |
 
@@ -3447,7 +3452,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | insertRenderStarted (11-c の `insertBlock` が挿入の描画を始めた) | → waitingForInsertedBlock / keepWait | → waitingForInsertedBlock / keepWait | → waitingForInsertedBlock / keepWait |
 | emptyRenderStarted (11-c の `startEmptyDocument` が全体描画を始めた) | → waitingForEmptyBlock / keepWait | → waitingForEmptyBlock / keepWait | → waitingForEmptyBlock / keepWait |
-| renderFinished (待つ描画の Promise が解けた) | — | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendInsertedBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendEmptyBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait |
+| renderFinished (待つ描画の Promise が解けた) | — | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendInsertedBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait・[else] — | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendEmptyBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait・[else] — |
 | documentLeft (11-c の `sendDocumentLeft`。文書を離れた) | — | → notWaiting / dropWait | → notWaiting / dropWait |
 
 - ガード: `isLatestWait` は、終わった描画が、いちばん新しく覚えた待ちの描画である時に真。前の描画の終わりは何も変えない。`isAwaitedBlockCurrent` は、モデルが待ちを始めた時のままで、挿入ならそのブロックがその種類のまま (表なら `table`、Mermaid なら `code`。数式ボックスは種類を見ない) の時に真。`isAwaitedBlockGone` はその逆。どちらも値を比べるだけで、ほかのステートマシンの状態を読まない。
@@ -3469,33 +3474,33 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> typedAndRendered : appStarted
     writtenByApp --> typed : textTyped
+    typed --> typed : textTyped
+    typedAndRendered --> typed : textTyped
+    behindModel --> typed : textTyped
+    undoneByBrowser --> typed : textTyped
     writtenByApp --> undoneByBrowser : historyApplied
+    typed --> typed : historyApplied
+    typedAndRendered --> typed : historyApplied
+    behindModel --> undoneByBrowser : historyApplied
+    undoneByBrowser --> undoneByBrowser : historyApplied
+    typed --> typedAndRendered : textRendered
+    undoneByBrowser --> writtenByApp : textRendered
     writtenByApp --> writtenByApp : textWritten
+    typed --> writtenByApp : textWritten
+    typedAndRendered --> writtenByApp : textWritten
+    behindModel --> writtenByApp : textWritten
+    undoneByBrowser --> writtenByApp : textWritten
     writtenByApp --> behindModel : modelChanged if isLargeBody
     writtenByApp --> writtenByApp : modelChanged else
-    typed --> typed : textTyped
-    typed --> typed : historyApplied
-    typed --> typedAndRendered : textRendered
-    typed --> writtenByApp : textWritten
     typed --> behindModel : modelChanged if isLargeBody
     typed --> writtenByApp : modelChanged else
-    typedAndRendered --> typed : textTyped
-    typedAndRendered --> typed : historyApplied
-    typedAndRendered --> writtenByApp : textWritten
     typedAndRendered --> behindModel : modelChanged if isLargeBody
     typedAndRendered --> writtenByApp : modelChanged else
-    behindModel --> typed : textTyped
-    behindModel --> undoneByBrowser : historyApplied
-    behindModel --> writtenByApp : textWritten
     behindModel --> behindModel : modelChanged if isLargeBody
     behindModel --> writtenByApp : modelChanged else
-    behindModel --> writtenByApp : textNeeded
-    undoneByBrowser --> typed : textTyped
-    undoneByBrowser --> undoneByBrowser : historyApplied
-    undoneByBrowser --> writtenByApp : textRendered
-    undoneByBrowser --> writtenByApp : textWritten
     undoneByBrowser --> behindModel : modelChanged if isLargeBody
     undoneByBrowser --> writtenByApp : modelChanged else
+    behindModel --> writtenByApp : textNeeded
 ```
 
 | 出来事 \ 今の状態 | writtenByApp | typed | typedAndRendered | behindModel | undoneByBrowser |
@@ -3620,7 +3625,7 @@ stateDiagram-v2
 
 | 出来事 \ 今の状態 | idle | checkQueued | pressed | pressedWithCheckQueued | pressedWithCheckDeferred |
 | --- | --- | --- | --- | --- | --- |
-| checkRequested (調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`) | [isWindowShown] → checkQueued / askIdleTurn | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn |
+| checkRequested (調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`) | [isWindowShown] → checkQueued / askIdleTurn・[else] — | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn・[else] — | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn・[else] — |
 | idleTurnArrived (ページの手が空いた) | — | [isListOutdated] → idle / checkDocument・[else] → idle | — | → pressedWithCheckDeferred | — |
 | pressStarted (窓の中の、主ボタンの `pointerdown`) | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressedWithCheckDeferred / watchPressEnd |
 | pressEnded (押下の `click`、`pointercancel`、`contextmenu`、`window` の `blur`、指を離してから `PRESS_CLICK_WAIT_MS` が過ぎた) | — | — | → idle / unwatchPressEnd | → checkQueued / unwatchPressEnd | [isWindowShown] → checkQueued / unwatchPressEnd, askIdleTurn・[else] → idle / unwatchPressEnd |
@@ -6420,12 +6425,7 @@ const CONFIG = {
   // A dropped file (INV-11, INV-18): the file types that open are FILE_TYPES (5.4, INV-102)
   fileDrop: {
     maxBytes: 5 * 1024 * 1024, // 5 MB
-    messages: {
-      tooLarge: "This file is too big. The limit is 5 MB.",
-      readError: "Couldn't read this file.",
-      binaryFile: "GRSMD can only open text files.", // the decoded text holds U+0000 (INV-18 (5))
-      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // not in FILE_TYPES (INV-18 (4))
-    },
+    messages: UI_TEXTS.fileDrop.messages, // the texts are in 5.2.1
   },
   // Smooth scroll physics parameters (tuned via poc/smooth-scroll-poc.html)
   // All values are configurable constants; adjust and re-test if feel is wrong.
@@ -6437,19 +6437,15 @@ const CONFIG = {
   },
   // New: Code View behavior settings
   codeView: {
+    ...UI_TEXTS.codeView, // 5.2.1
     defaultTheme: "dark",
     keyHintDurationMs: 5000,
     toastDurationMs: 3000,
-    reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
-    reloadNoFileMsg: "No file to reload. Drop a file first.",
     highlightWaitMs: 3000, // the code view waits this long for highlight.js, then shows the code plain (INV-81 (3))
     backgroundColorChars: 20480, // INV-127: a longer text is colored in a Web Worker
     colorWaitMs: 700, // INV-127 (1): the wait for those colors before the code shows plain (with highlightWaitMs: 3000 ms in all)
     colorLimitMs: 10000, // INV-127 (2): then the worker is stopped (owner ruling JGQA KD1 = a)
     editingColorMaxMs: 1000, // INV-127 (4): a text slower than this is plain in the code editor
-    colorTooSlowMsg: "Colors are off: coloring this file takes too long.",
-    colorUnavailableMsg: "Colors are off: this browser can't color large files.",
-    editingColorsOffMsg: "Colors are off while editing: coloring this file takes too long.",
   },
   find: {
     regexLimitMs: 2000, // INV-128 (2): then the worker is stopped (owner ruling JGQA KD6 = a)
@@ -6496,6 +6492,7 @@ const CONFIG = {
   },
   // In-place Markdown editing (SC-22 to SC-24)
   edit: {
+    ...UI_TEXTS.edit, // 5.2.1
     paletteMarginPx: 16, // gap from viewport bottom-right (INV-32)
     paletteLongPressMs: 500, // grip long press toggles minimized (INV-68)
     paletteDoubleTapMs: 500, // max time between the presses of a touch / pen double tap on the grip (INV-68; a mouse uses the OS double-click time)
@@ -6509,7 +6506,6 @@ const CONFIG = {
     caretLineMaxChars: 20000, // INV-84: a wrapping text longer than this before the caret keeps the block's top
     linkSchemes: ["http:", "https:", "mailto:"], // a text that is a link URL (INV-69, INV-72 (a))
     maxPastedUrlLength: 2048, // INV-69
-    defaultFileName: "untitled.md",
     savePickerId: "grsmd-markdown", // INV-79: the browser remembers the save dialog's last folder by this id
     saveAbortedToastMs: 10000, // INV-108: the toast with [Download] stays this long
     diskChangedToastMs: 10000, // INV-112: the toast with [Reload] stays this long
@@ -6517,7 +6513,6 @@ const CONFIG = {
     // Provisional: OPI-11
     editorSyncMaxChars: 100000, // longer bodies: #editor is written when it can be used (INV-47)
     diffMaxCells: 250000, // max LCS table cells for the middle range (INV-42)
-    titleUnsavedPrefix: "* ", // document.title prefix while dirty (INV-50)
     undoMaxSteps: 30, // Undo and Redo keep this many units each; the oldest goes first (INV-48)
     // Provisional: OPI-9
     gapHitPx: 6, // B1: the insert line shows within this distance of a gap between blocks (INV-73)
@@ -6576,256 +6571,21 @@ const CONFIG = {
     },
   },
   // Keyboard hint text per view mode (2-line for narrow browsers)
-  keyHints: {
-    markdown: "[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;",
-    code: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);",
-    // a Mac: the fold keys are Option+Left / Right (INV-92, NE-23)
-    codeApple: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);",
-  },
+  keyHints: UI_TEXTS.keyHints, // 5.2.1
   // The spelling checker (INV-113, INV-114). Nothing is stored.
   spell: {
     maxListed: 500, // kinds of suspect words in the window (INV-113 (4))
     maxSuggestions: 5, // INV-113 (6)
     squigglePauseMs: 500, // a typing pause before a block editor is checked (INV-114 (1))
   },
-  // Every text the user sees from JS (R15). Toasts and confirms use
-  // contractions with the ASCII apostrophe (R13).
-  messages: {
-    plantuml: {
-      // CON-04, INV-02: asked with window.confirm before anything is sent
-      consent:
-        "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?",
-      canceled: "PlantUML diagram (not sent)",
-      encodingFailed: "Couldn't prepare this PlantUML diagram.",
-      timeout: (seconds) => `The PlantUML server didn't answer in ${seconds} seconds.`,
-      serverError: "Couldn't get the diagram from the PlantUML server.",
-      diagramAlt: "PlantUML Diagram", // alt of the server image
-    },
-    hiddenChars: {
-      // INV-101: the toast at open and on Reload, once, when there is at least one run
-      // Some places get no mark (diagram and math sources, link targets, HTML comments),
-      // so the text says only those in the text are marked (review L1).
-      found: (count) =>
-        count === 1
-          ? "Hidden characters in 1 place. If it is in the text, it is marked in the view."
-          : `Hidden characters in ${count} places. Those in the text are marked in the view.`,
-    },
-    externalImage: {
-      // CON-12, INV-19: one fixed sentence; the hosts are on the placeholders
-      consent: "Is it OK to get images from other sites?",
-      placeholder: (alt, hosts) =>
-        `Image from another site${alt ? `: ${alt}` : ""} (${hosts}) - click to show`,
-      placeholderTitle: "Click to show images from other sites (asks you first)",
-    },
-    diagram: {
-      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // Mermaid and PlantUML
-      copySvg: "Copy SVG", // DiagramCopyController buttons
-      copyPng: "Copy PNG",
-      copied: "Copied!",
-      copyFailed: "Failed",
-      loading: "Loading diagram...", // a Mermaid box before mermaid has run (INV-81)
-      loadFailed: "The diagram library could not be loaded.",
-    },
-    index: {
-      empty: "This document has no headings.", // DocumentIndex with no heading (INV-77)
-      emptyCode: "Nothing to list in this file.", // the code view's Index with no entry (INV-91)
-    },
-    find: { // DocumentFind: the count beside the query, and a toast (INV-80)
-      count: (current, total) => (current > 0 ? `${current} / ${total}` : total),
-      none: "No results",
-      invalid: "Invalid pattern",
-      stale: "Down: search again", // a regular expression after the text changed (INV-80 (3))
-      tooSlow: "Stopped: too slow", // a regular expression over find.regexLimitMs (INV-128 (2))
-      unavailable: "Regex not available", // the browser refuses the worker (INV-128 (2))
-      replaceStopped: "The pattern is too slow. Nothing was replaced.", // toast (INV-128 (3))
-      replaced: (count) => `Replaced ${count}.`,
-    },
-    spell: { // SpellPanel (INV-113)
-      loading: "Loading dictionary...",
-      failed: "The dictionary could not be loaded.",
-      none: "No spelling problems found.",
-      more: (shown) => `Showing the first ${shown} words.`,
-      noSuggestions: "No suggestions",
-      editOnly: "Press Edit to replace words.",
-      ignore: "Ignore",
-      count: (times) => `(${times})`, // the times a word appears, after it (2 or more; ASCII only)
-    },
-    markdown: {
-      parseError: (message) => `Couldn't read this Markdown: ${message}`, // marked threw
-    },
-    // Initial state hint in #preview (FS-16). The four steps are padded to
-    // the same length (spec 5.10). Step 4: owner ruling AQ4.
-    startScreen:
-      "Get started:\n\n" +
-      "  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n" +
-      "  2. Drop a .md file          ->  Markdown Preview                     \n" +
-      "  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n" +
-      "  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ",
-    fileInfo: { // #fileInfo of the code view
-      lines: (count) => `${count} lines`,
-      size: (kb) => `${kb} KB`,
-      updated: (when) => `Updated: ${when}`,
-      // INV-89: the second line also shows the encoding and the line endings
-      encoding: (name, bom) => (bom ? `${name} BOM` : name),
-      lineEndings: { "\r\n": "CRLF", "\n": "LF", "\r": "CR", keep: "Mixed (kept)" },
-    },
-    // Code files (SC-27): the open dialog (INV-89), the save encoding
-    // question and the save stop (INV-90). The fixed labels are in index.html.
-    codeEdit: {
-      encodingNames: { "utf-8": "UTF-8", shift_jis: "Shift_JIS", "euc-jp": "EUC-JP", "utf-16le": "UTF-16LE", "utf-16be": "UTF-16BE" },
-      bom: (has) => (has ? "BOM: yes" : "BOM: no"),
-      lineEndingCounts: (counts) => `CRLF ${counts.crlf}, LF ${counts.lf}, CR ${counts.cr}`,
-      saveQuestion: (name) => `This file is in ${name}. Save it in ${name} or in UTF-8?`,
-      saveOriginal: (name) => `${name} (original)`,
-      unencodable: (name, lines) =>
-        `Not saved: some characters can't be written in ${name} (lines ${lines}). Change them, or save in UTF-8.`,
-      fileType: (ext) => `${ext} file`, // the file type name in the save dialog (Save as, NE-8)
-      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // NE-30
-      editorLabel: "Code editor", // the aria-label of the editor's textarea (INV-85)
-      // INV-92: JSON fold and unfold (toasts)
-      foldJsonOnly: "Folding works on JSON files.",
-      foldInvalid: "This JSON can't be read, so it wasn't folded.",
-      nothingToFold: "Nothing more to fold.",
-      nothingToUnfold: "Nothing more to unfold.",
-    },
-    // The command palette of the code view (INV-92, NE-13): [Commands] / p.
-    // key is the fold modifier shown: Ctrl, or Option on Apple platforms.
-    codeCommands: {
-      title: "Commands",
-      modifier: { apple: "Option", other: "Ctrl" },
-      fold: (key) => `Fold one level (${key}+Left)`,
-      unfold: (key) => `Unfold one level (${key}+Right)`,
-    },
-    copy: {
-      failed: "Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).",
-      blocked: "Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).",
-    },
-    prompt: { // the AI prompt dialog (long press on [?])
-      copied: "Copied!",
-      body: PROMPT_BODY, // const PROMPT_BODY above CONFIG in config.ts: the MCBSMD output rules
-    },
-    edit: {
-      unsavedConfirm: "You have unsaved changes. Discard them?",
-      // INV-111: the save conflict modal (the buttons are in index.html)
-      saveConflict: {
-        changedTitle: "This file changed after you opened it",
-        changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.",
-        unreadableTitle: "GRSMD can't check this file",
-        unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.",
-        baselineTime: (time) => `File time when GRSMD read or saved it: ${time}`,
-        diskTime: (time) => `File time now: ${time}`,
-        unknownTime: "unknown",
-      },
-      // INV-112: the file changed while the tab was away
-      diskChanged: "This file changed on disk.",
-      diskChangedReload: "Reload",
-      saved: (name) => `Saved: ${name}`,
-      downloadStarted: (name) => `Downloading: ${name}. It's still not saved.`,
-      savingInProgress: "Still saving. Try again in a moment.",
-      reloadFailed: "Couldn't reload the file.",
-      reloadCanceled: "Reload stopped: the document changed.",
-      saveFailed: "Couldn't save. Your changes are kept.",
-      saveDenied: "Save not allowed. Your changes are kept.",
-      saveNotFound: "Couldn't find the file. Use Save as.",
-      saveActivationLost: "Save couldn't start. Press Save again.",
-      saveAborted: "Not saved.", // INV-108: the save dialog ended with AbortError
-      saveAbortedDownload: "Download", // INV-108: the toast's button
-      editorRenderedFirst: "Updated from the top box. Try again.", // INV-45: the pressed action did not run
-      blockSplitFailed: "You'll edit this document as one block.",
-      drawFailed: "Couldn't show the change. Save the file.", // INV-121: the change is in the document, but not on screen
-      emptyEditorConfirm:
-        "The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.",
-      plantumlPending: "PlantUML diagram (not sent)",
-      plantumlRenderButton: "Render",
-      hiddenLinkDefinition: "Hidden link address",
-      hiddenHtml: "Hidden HTML",
-      tableTab: "Markdown", // the tab of a table block (7.1)
-      saveFileType: "Markdown", // the file type name in the save dialog (Save as)
-      tableSourceTab: "Edit the table as Markdown",
-      tableNotCellEditable: "Can't edit by cell. Opened as Markdown.",
-      tableEditEnded: "No longer a table. Table editing ended.",
-      noUrlInClipboard: "Couldn't find a copied link.", // INV-69 (also when reading was refused)
-      linkTargetChanged: "The text changed, so no link was added.", // INV-69
-      linkNotPastable: "You can't paste a link here.", // INV-69 (owner ruling F-R2)
-      formatNotApplicable: "You can't use this format here.", // INV-71 huge blocks (owner ruling Q-f)
-      linkNotRemovable: "There's no link to remove here.", // INV-71 huge blocks (as Q-f)
-      insertNotPossible: "Can't insert here. Try outside this block.", // an insert the block cannot take
-      mathNotInsertable: "You can't insert math here.", // inline math that would not read as math there (INV-52)
-      gapInsert: "Insert a block here", // the line and "+" between blocks (INV-73)
-      statusUnsaved: (name) => `${name} * unsaved`,
-      statusSaved: (name) => `${name} - saved`,
-    },
-    // The tooltip of the top bar's [Save] (INV-105, owner rulings PL-19 to
-    // PL-21). mod as in palette. With a path: the launcher opened the file
-    // and [Save] puts its full path on the clipboard. Download: the browser
-    // cannot write a chosen file (Firefox), so a save downloads it and asks
-    // where only when the browser is set to ask.
-    saveButton: {
-      title: (mod) => `Save (${mod}+S)`,
-      titleWithPath: (mod) =>
-        `Save (${mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with ${mod}+V.`,
-      titleWithPathDownload: (mod) =>
-        `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`,
-    },
-    link: { // a relative link of the document was pressed (INV-124 (2))
-      notOpened: (name) => (name ? `GRSMD can't open ${name} from a link. Open ${name} in GRSMD directly.` : "GRSMD can't open this link. Open the file in GRSMD directly."),
-    },
-    // The bar of a block range (INV-74, owner ruling U1): icons only, these
-    // are their tooltips and aria-labels. mod as in palette.
-    blockRange: {
-      bar: "Selected blocks",
-      delete: "Delete blocks (Delete)",
-      cut: (mod) => `Cut blocks (${mod}+X)`,
-      copy: (mod) => `Copy blocks (${mod}+C)`,
-      copyFailed: "Couldn't copy the blocks.", // the clipboard refused the write (toast)
-      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // ... so the cut deleted nothing (toast)
-    },
-    // Tooltips and aria-labels of the edit palette (5.15.3). mod is the
-    // primary modifier shown ("Ctrl", or "Cmd" on Apple platforms).
-    palette: {
-      modifier: { apple: "Cmd", other: "Ctrl" }, // the primary modifier key in the tooltips (INV-14)
-      root: "Edit palette",
-      grip: "Move palette (double-click or long press: minimize / restore)", // INV-68
-      bold: (mod) => `Bold (${mod}+B)`,
-      italic: (mod) => `Italic (${mod}+I)`,
-      format: "Text format", // the button and its popover
-      mermaid: "Insert Mermaid sample",
-      save: (mod) => `Save (${mod}+S)`,
-      saveAs: (mod, secondKey) => `Save as (${mod}+Shift+S${secondKey ? ` or ${secondKey}` : ""})`, // secondKey: CONFIG.secondSaveAsKey.label, null on Apple platforms (INV-58)
-      insertTable: "Insert table",
-      insertRow: "Insert row",
-      rowDelete: "Delete row",
-      insertColumn: "Insert column",
-      columnDelete: "Delete column",
-      tableOptions: "Align column", // the button and its popover (R6)
-      undo: (mod) => `Undo (${mod}+Z)`,
-      redo: (mod) => `Redo (${mod}+Shift+Z)`, // the code editor's palette only (NE-2)
-      find: (mod) => `Find (${mod}+F)`, // the code editor's palette only (NE-2)
-      mermaidMenu: "Mermaid samples",
-      flowchart: "Flowchart",
-      sequence: "Sequence diagram",
-      state: "State diagram",
-      class: "Class diagram",
-      colorRed: "Text color: Red",
-      colorBlue: "Text color: Blue",
-      colorGreen: "Text color: Green",
-      colorNone: "Remove text color",
-      linkPaste: "Paste copied link", // R5
-      linkRemove: "Remove link",
-      alignLeft: "Align left",
-      alignCenter: "Align center",
-      alignRight: "Align right",
-      alignNone: "Remove alignment", // R6
-      inlineMath: "Insert inline math: Euler's number (Napier's constant)", // owner ruling 2026-10-25
-      mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger",
-    },
-  },
+  // Every text the user sees from JS (R15)
+  messages: UI_TEXTS.messages, // 5.2.1
 };
 ```
 
 CONFIGはすべてのマジックナンバーとユーザー向けメッセージを集約する。変更はこのオブジェクトに局所化され、影響範囲を最小化する。
 
-JS が画面に出す文言 (トースト・確認・alert・図とプレビューの中の文字・tooltip・aria-label・初期画面の案内・`#fileInfo`・AI 用プロンプトの本文) は、すべて `config.ts` (`CONFIG.messages` と `fileDrop.messages`・`codeView` の 2 つのトースト) に置き、クラスの中に英文を書かない (オーナーの裁定 R15、2026-10-23。AT-STA-15 が検査する)。`console.*` と例外のメッセージは開発者向けなので対象外。`src/index.html` と `src/help` に書いた文字 (上部のボタン、placeholder、ヘルプ、AI 用プロンプトの画面の説明) は HTML に置く。文言は短いふだんの英語とし、短縮形 (it's, can't, couldn't, don't) を ASCII の `'` で書く (R13)。トーストはファイル名を除いて 40 文字以内を目安とする (R11)。外部画像の同意の文 (`messages.externalImage.consent`) は固定の 1 文で、ホスト名の一覧を含めない (R14。ホスト名は代替表示に出す)。
+画面の文と名前は、5.2.1 の原本が持つ。`CONFIG` は、JS が出す文を、生成した `src/js/uiTexts.ts` の `UI_TEXTS` から受ける。ほかのコードは、文を `CONFIG` から読む (例: `CONFIG.messages.edit.saveFailed`)。クラスの中に英文を書かない (オーナーの裁定 R15、2026-10-23。AT-STA-15 が検査する)。`console.*` と例外のメッセージは開発者向けなので対象外。文言は短いふだんの英語とし、短縮形 (it's, can't, couldn't, don't) を ASCII の `'` で書く (R13)。トーストはファイル名を除いて 40 文字以内を目安とする (R11)。外部画像の同意の文 (`messages.externalImage.consent`) は固定の 1 文で、ホスト名の一覧を含めない (R14。ホスト名は代替表示に出す)。
 
 `MarkdownTextOps` は CONFIG を直接読まない。雛形や `tableLineBreak` は呼び出し側が引数で渡す (R7 外部読取の引き上げ。`MarkdownTextOps` を `pure` に保つ)。
 
@@ -6850,7 +6610,295 @@ JS が画面に出す文言 (トースト・確認・alert・図とプレビュ�
 - `blockRangeBarGapPx` は 6 px、`blockRangeBarMarginPx` は 8 px とする（仮: OPI-10）。
 - `editorSyncMaxChars` は 100,000 字とする（仮: OPI-11）。
 
-**(コードの編集。2026-10-29 追記)** `CONFIG.codeEdit` の数値は SC-27 の値 (`highlightMaxChars` は 48 KB。NE-3 のとおり測って決めた。5.19.12)。Undo の回数は `CONFIG.edit.undoMaxSteps` (30) を共用する。`keyHints.code` に `[I] Index;`・`[P] Commands;`・`[E] Edit;` と折りたたみのキーを足した (Mac (INV-14 の判定式) では `keyHints.codeApple` を出し、折りたたみのキーを Option と書く。`showKeyHint` が選ぶ。レビュー 1 回目の L12)。開くダイアログと保存の問いの固定の文 (見出し・ボタンの名前) は `src/index.html` に置き (R15)、ファイルによって変わる部分 (文字コードの名前・見本・数・問い) だけを `messages.codeEdit` から入れる。
+**(コードの編集。2026-10-29 追記)** `CONFIG.codeEdit` の数値は SC-27 の値 (`highlightMaxChars` は 48 KB。NE-3 のとおり測って決めた。5.19.12)。Undo の回数は `CONFIG.edit.undoMaxSteps` (30) を共用する。`keyHints.code` に `[I] Index;`・`[P] Commands;`・`[E] Edit;` と折りたたみのキーを足した (Mac (INV-14 の判定式) では `keyHints.codeApple` を出し、折りたたみのキーを Option と書く。`showKeyHint` が選ぶ。レビュー 1 回目の L12)。開くダイアログと保存の問いの固定の文 (見出し・ボタンの名前) は `src/index.html` の印 (5.2.1) が引き、ファイルによって変わる部分 (文字コードの名前・見本・数・問い) だけを `messages.codeEdit` から入れる。
+
+#### 5.2.1 画面の文と名前の原本 (CON-18。2026-12-23 追記)
+
+画面の部品の名とメッセージの原本は、`spec/data/ui-texts.json` の `texts[]` である。1 行が 1 つの文を持つ。用語の原本は `spec/data/glossary.json` である。
+
+| キー | 中身 |
+| --- | --- |
+| `id` | 文言 ID (`TXT-n`)。名前を変えても変えない。消した行の番号は使い回さない |
+| `text`・`variants`・`term`・`file` | どれか 1 つを持つ。`text` は英語の文、`variants` は値で分かれる文の組、`term` は用語集の語をそのまま出す行の用語の ID (`TRM-n`)、`file` は長い文 (AI 用プロンプト) のファイル |
+| `parameters` | 文に差し込む値の名と、TypeScript の型。文は値を `{名}` で書く |
+| `codeKey` | `CONFIG` の中の場所。HTML だけが出す文と、ほかの文とヘルプだけが引く名は、`codeKey` を持たない |
+| `roles`・`shownIn` | 出方と、出る所。語の一覧は、同じファイルの `roles[]` と `places[]` が持つ |
+| `specs` | 文を定める要求か節 |
+| `brokenFrom` | 2 行に割った札が、割る前の名を指す ID |
+| `relatedTerm` | 文が指す物を定める用語の ID |
+| `renames[]`・`provisional`・`note` | 前の字と根拠、仮マーク、訳 (わけ) |
+
+**名前を引く印:** 名前を引く所は、印 `{{TXT-16 Edit}}` を書く。ID が正で、ID の後ろの字は読む人のための写しである。印を使う所は、次の 4 つである。
+
+- 原本のほかの文 (例: `Press {{TXT-16 Edit}} to replace words.`)
+- 用語集の定義
+- `src/index.html` の字と、`title`・`aria-label`・`placeholder` の値
+- `src/help` の 2 つのファイルの、画面の部品の名
+
+ビルドは、`src/index.html` とヘルプの印を、ほかの処理より先に字へ替える (`tools/helpFiles.mjs` の `help-files`)。もし作った物が原本と食い違う場合、または形の違う印が残る場合、ビルドは失敗する。配布ファイルは ID を持たない。仕様・試験仕様・README は人が Markdown のまま読むので、印を置かずに名前をじかに書く。文の中の用語 (例: 「編集モード」) も、文法で形が変わるので、じかに書く。
+
+**道具:** `node tools/uiTexts.mjs` が、次の 3 つを原本から作る。`--check` は、原本の形、作った物の食い違い、文書に残った前の名を調べる。
+
+1. `src/js/uiTexts.ts` (`UI_TEXTS`。`config.ts` だけが読む)
+2. 下の表
+3. 印の中の写し
+
+**1 つの名前を変える手順:**
+
+1. 変える人は、原本の 1 行の字を変え、前の字を `renames[]` に書く。
+2. 変える人は、`node tools/uiTexts.mjs --spread` を実行する。道具は、画面・ヘルプ・下の表に新しい字を出し、仕様・試験仕様・起動役の仕様・README の本文で囲んだ前の字 (`[ ]`・`" "`・バッククォート・「 」) を新しい字に替える。改訂の履歴の行は替えない。前の字が 1 語で、コードの名に読める所 (コードの中、属性の値、バッククォートの中) も替えず、所の一覧を出す。
+3. 変える人は、`node tools/uiTexts.mjs --check` と試験を実行し、囲まずに書いた所、一覧の中の画面の名、試験の期待の字を直す。
+
+用語集の語の改名は、`tools/rename.mjs` が受け持つ。
+
+**原本に入れない物:** 文書へ挿す雛形 (表・Mermaid・数式)、ヘルプの本文、検索エンジン向けの説明の文 (製品の名だけを印で引く)、起動役の文 (起動役の仕様が持つ)。
+
+<!-- ui-texts:begin (generated by tools/uiTexts.mjs from spec/data/ui-texts.json; do not edit by hand) -->
+生成した表。手で直さない (spec/data/ui-texts.json から tools/uiTexts.mjs が作る)
+
+| 文言 ID | 画面の英語 | 出方 | 出る所 | `CONFIG` の名 | 要求 |
+| --- | --- | --- | --- | --- | --- |
+| TXT-1 | `GR Simple Markdown` | 部品の名（札・見出し） | 上部バー・ヘルプの窓・検索エンジンとリンクの見出し | — | 5.1・FS-10 |
+| TXT-2 | `GR Simple Markdown (GRSMD) \| Free Markdown Viewer & Editor - Mermaid, PlantUML & Math` | 部品の名（札・見出し） | ブラウザのタブ・検索エンジンとリンクの見出し | — | INV-50 |
+| TXT-3 | `© 2026 GoodRelax. Apache-2.0.` | 部品の名（札・見出し） | 上部バー・AI 用プロンプトの窓 | — | 5.1・FS-11 |
+| TXT-4 | `Paste Markdown...` | 空の欄の案内 | 上部バー | — | 5.1・INV-08 |
+| TXT-5 | `Index` | 部品の名（札・見出し）・読み上げの名 | 上部バー・キーの案内・目次 | — | SC-25・INV-77 |
+| TXT-6 | `Find` | 部品の名（札・見出し）・読み上げの名・空の欄の案内 | 上部バー・キーの案内・検索の箱・編集パレット | — | SC-26・INV-80 |
+| TXT-7 | `Spelling` | 部品の名（札・見出し）・読み上げの名 | 上部バー・スペルの窓 | — | SC-30・INV-113 |
+| TXT-8 | `Spell-\ning` | 部品の名（札・見出し） | 上部バー | — | INV-113 |
+| TXT-9 | `Commands` | 部品の名（札・見出し）・読み上げの名 | 上部バー・キーの案内・コマンドパレット | `messages.codeCommands.title` | INV-92 |
+| TXT-10 | `Light` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | SC-08 |
+| TXT-11 | `Dark` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | SC-08 |
+| TXT-12 | `Reload` | 部品の名（札・見出し） | キーの案内・トースト | `messages.edit.diskChangedReload` | SC-07・INV-112 |
+| TXT-13 | `Re-\nload` | 部品の名（札・見出し） | 上部バー | — | SC-07 |
+| TXT-14 | `New Tab` | 部品の名（札・見出し） | キーの案内 | — | FS-08 |
+| TXT-15 | `New\nTab` | 部品の名（札・見出し） | 上部バー | — | FS-08 |
+| TXT-16 | `Edit` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | INV-31・INV-85 |
+| TXT-17 | `Save` | 部品の名（札・見出し） | 上部バー・編集パレット | — | SC-24・INV-105 |
+| TXT-18 | `Save as` | ツールチップ・読み上げの名 | 編集パレット | — | SC-24・INV-58 |
+| TXT-19 | `Clear` | 部品の名（札・見出し） | 上部バー・キーの案内 | — | FS-07 |
+| TXT-20 | `?` | 部品の名（札・見出し） | 上部バー | — | FS-10 |
+| TXT-21 | `Help` | ツールチップ | 上部バー | — | FS-10 |
+| TXT-22 | `Aa` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-23 | `Match case` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-24 | `.*` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-25 | `Regular expression` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-26 | `↑` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-27 | `Previous` | 読み上げの名 | 検索の箱 | — | INV-80 |
+| TXT-28 | `Previous (Up)` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-29 | `↓` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-30 | `Next` | 読み上げの名 | 検索の箱 | — | INV-80 |
+| TXT-31 | `Next (Down)` | ツールチップ | 検索の箱 | — | INV-80 |
+| TXT-32 | `×` | 部品の名（札・見出し） | 検索の箱・スペルの窓・ヘルプの窓・詳しい使い方の窓・AI 用プロンプトの窓 | — | INV-80・INV-113・FS-10 |
+| TXT-33 | `Close` | 読み上げの名 | 検索の箱・スペルの窓・ヘルプの窓・詳しい使い方の窓・AI 用プロンプトの窓 | — | INV-80・INV-113・FS-10 |
+| TXT-34 | `Close (Esc)` | ツールチップ | 検索の箱・スペルの窓 | — | INV-80・INV-113 |
+| TXT-35 | `Replace` | 部品の名（札・見出し）・読み上げの名 | 検索の箱 | — | INV-80 |
+| TXT-36 | `Replace (edit mode)` | 空の欄の案内 | 検索の箱 | — | INV-80 |
+| TXT-37 | `All` | 部品の名（札・見出し） | 検索の箱 | — | INV-80 |
+| TXT-38 | `Language` | 読み上げの名 | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-39 | `English` | 部品の名（札・見出し） | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-40 | `Japanese` | 部品の名（札・見出し） | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-41 | `More Details` | 部品の名（札・見出し） | ヘルプの窓・詳しい使い方の窓 | — | FS-10 |
+| TXT-42 | `Prompt for AI Markdown Generation` | 部品の名（札・見出し） | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-43 | `The prompt below improves the quality of the AI's Markdown output by reducing errors.` | メッセージ | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-44 | `Copy this prompt and instruct your AI to output in MCBSMD format.` | メッセージ | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-45 | `Copy to Clipboard` | 部品の名（札・見出し） | AI 用プロンプトの窓 | — | FS-11 |
+| TXT-46 | `Open file` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-47 | `This file isn't valid UTF-8. Check its encoding.` | メッセージ | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-48 | `Encoding` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-49 | `First lines` | 読み上げの名 | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-50 | `Line endings:` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-51 | `This file mixes line endings. Saving writes them the way you choose here.` | メッセージ | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-52 | `Unify to CRLF` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-53 | `Unify to LF` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-54 | `Keep as is` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-55 | `Open` | 部品の名（札・見出し） | ファイルの読み方を聞く窓 | — | INV-89 |
+| TXT-56 | `Cancel` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・保存の衝突の窓 | — | INV-89・INV-90・INV-111 |
+| TXT-57 | `Save encoding` | 部品の名（札・見出し） | 保存の文字コードを聞く窓 | — | INV-90 |
+| TXT-58 | `Overwrite` | 部品の名（札・見出し） | 保存の衝突の窓 | — | INV-111 |
+| TXT-59 | `This file is too big. The limit is 5 MB.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.tooLarge` | INV-11 |
+| TXT-60 | `Couldn't read this file.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.readError` | INV-11 |
+| TXT-61 | `GRSMD can only open text files.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.binaryFile` | INV-18 |
+| TXT-62 | `GRSMD can't open this type of file. It opens only known text file types.` | メッセージ | ブラウザの知らせの窓 | `fileDrop.messages.notAllowed` | INV-18 |
+| TXT-63 | `Reload works only in Chrome and Edge.` | メッセージ | トースト | `codeView.reloadUnavailableMsg` | SC-07 |
+| TXT-64 | `No file to reload. Drop a file first.` | メッセージ | トースト | `codeView.reloadNoFileMsg` | FS-04 |
+| TXT-65 | `Colors are off: coloring this file takes too long.` | メッセージ | トースト | `codeView.colorTooSlowMsg` | INV-127 |
+| TXT-66 | `Colors are off: this browser can't color large files.` | メッセージ | トースト | `codeView.colorUnavailableMsg` | INV-127 |
+| TXT-67 | `Colors are off while editing: coloring this file takes too long.` | メッセージ | トースト | `codeView.editingColorsOffMsg` | INV-127 |
+| TXT-68 | `untitled.md` | ファイル名 | 上部バーのファイルの行・ブラウザの保存の窓 | `edit.defaultFileName` | SC-24 |
+| TXT-69 | `* ` | 印 | ブラウザのタブ | `edit.titleUnsavedPrefix` | INV-50 |
+| TXT-70 | `[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;` | メッセージ | キーの案内 | `keyHints.markdown` | 5.11 |
+| TXT-71 | `[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);` | メッセージ | キーの案内 | `keyHints.code` | 5.11・INV-92 |
+| TXT-72 | `[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);` | メッセージ | キーの案内 | `keyHints.codeApple` | 5.11・INV-92 |
+| TXT-73 | `Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?` | メッセージ | ブラウザの確認の窓 | `messages.plantuml.consent` | CON-04・INV-02 |
+| TXT-74 | `PlantUML diagram (not sent)` | メッセージ | プレビュー | `messages.plantuml.canceled` | INV-02 |
+| TXT-75 | `Couldn't prepare this PlantUML diagram.` | メッセージ | プレビュー | `messages.plantuml.encodingFailed` | FS-02 |
+| TXT-76 | `The PlantUML server didn't answer in {seconds} seconds.` | メッセージ | プレビュー | `messages.plantuml.timeout` | FS-02 |
+| TXT-77 | `Couldn't get the diagram from the PlantUML server.` | メッセージ | プレビュー | `messages.plantuml.serverError` | FS-02 |
+| TXT-78 | `PlantUML Diagram` | 画像の代わりの字 | プレビュー | `messages.plantuml.diagramAlt` | FS-02 |
+| TXT-79 | `count` が 1: `Hidden characters in 1 place. If it is in the text, it is marked in the view.`<br>ほか: `Hidden characters in {count} places. Those in the text are marked in the view.` | メッセージ | トースト | `messages.hiddenChars.found` | INV-101 |
+| TXT-80 | `Is it OK to get images from other sites?` | メッセージ | ブラウザの確認の窓 | `messages.externalImage.consent` | CON-12・INV-19 |
+| TXT-81 | `alt` がある: `Image from another site: {alt} ({hosts}) - click to show`<br>ほか: `Image from another site ({hosts}) - click to show` | 部品の名（札・見出し） | プレビュー | `messages.externalImage.placeholder` | INV-19 |
+| TXT-82 | `Click to show images from other sites (asks you first)` | ツールチップ | プレビュー | `messages.externalImage.placeholderTitle` | INV-19 |
+| TXT-83 | `Ctrl+wheel: zoom \| Double-click: reset \| Drag: move` | ツールチップ | プレビュー | `messages.diagram.tooltip` | FS-09 |
+| TXT-84 | `Copy SVG` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copySvg` | FS-09 |
+| TXT-85 | `Copy PNG` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copyPng` | FS-09 |
+| TXT-86 | `Copied!` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copied` | FS-09 |
+| TXT-87 | `Failed` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copyFailed` | FS-09 |
+| TXT-88 | `Loading diagram...` | メッセージ | プレビュー | `messages.diagram.loading` | INV-81・INV-132 |
+| TXT-89 | `The diagram library could not be loaded.` | メッセージ | プレビュー | `messages.diagram.loadFailed` | INV-81 |
+| TXT-90 | `This diagram could not be drawn.` | メッセージ | プレビュー | `messages.diagram.drawFailed` | 5.28 |
+| TXT-91 | `This document has no headings.` | メッセージ | 目次 | `messages.index.empty` | INV-77 |
+| TXT-92 | `Nothing to list in this file.` | メッセージ | 目次 | `messages.index.emptyCode` | INV-91 |
+| TXT-93 | `current` が 1 以上: `{current} / {total}`<br>ほか: `{total}` | メッセージ | 検索の箱 | `messages.find.count` | INV-80 |
+| TXT-94 | `No results` | メッセージ | 検索の箱 | `messages.find.none` | INV-80 |
+| TXT-95 | `Invalid pattern` | メッセージ | 検索の箱 | `messages.find.invalid` | INV-80 |
+| TXT-96 | `Down: search again` | メッセージ | 検索の箱 | `messages.find.stale` | INV-80 |
+| TXT-97 | `Stopped: too slow` | メッセージ | 検索の箱 | `messages.find.tooSlow` | INV-128 |
+| TXT-98 | `Regex not available` | メッセージ | 検索の箱 | `messages.find.unavailable` | INV-128 |
+| TXT-99 | `The pattern is too slow. Nothing was replaced.` | メッセージ | トースト | `messages.find.replaceStopped` | INV-128 |
+| TXT-100 | `Replaced {count}.` | メッセージ | トースト | `messages.find.replaced` | INV-80 |
+| TXT-101 | `Loading dictionary...` | メッセージ | スペルの窓 | `messages.spell.loading` | INV-113 |
+| TXT-102 | `The dictionary could not be loaded.` | メッセージ | スペルの窓 | `messages.spell.failed` | INV-113 |
+| TXT-103 | `No spelling problems found.` | メッセージ | スペルの窓 | `messages.spell.none` | INV-113 |
+| TXT-104 | `Showing the first {shown} words.` | メッセージ | スペルの窓 | `messages.spell.more` | INV-113 |
+| TXT-105 | `No suggestions` | メッセージ | スペルの窓 | `messages.spell.noSuggestions` | INV-113 |
+| TXT-106 | `Press Edit to replace words.` | メッセージ | スペルの窓 | `messages.spell.editOnly` | INV-113 |
+| TXT-107 | `Ignore` | 部品の名（札・見出し） | スペルの窓 | `messages.spell.ignore` | INV-113 |
+| TXT-108 | `({times})` | メッセージ | スペルの窓 | `messages.spell.count` | INV-113 |
+| TXT-109 | `Couldn't read this Markdown: {message}` | メッセージ | プレビュー | `messages.markdown.parseError` | FS-01 |
+| TXT-110 | `Get started:\n\n  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n  2. Drop a .md file          ->  Markdown Preview                     \n  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ` | メッセージ | プレビュー | `messages.startScreen` | FS-16・5.10 |
+| TXT-111 | `{count} lines` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lines` | SC-06 |
+| TXT-112 | `{kb} KB` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.size` | SC-06 |
+| TXT-113 | `Updated: {when}` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.updated` | SC-06 |
+| TXT-114 | `bom` が真: `{name} BOM`<br>ほか: `{name}` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.encoding` | INV-89 |
+| TXT-115 | `CRLF` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.\r\n` | INV-89 |
+| TXT-116 | `LF` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.\n` | INV-89 |
+| TXT-117 | `CR` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.\r` | INV-89 |
+| TXT-118 | `Mixed (kept)` | メッセージ | 上部バーのファイルの行 | `messages.fileInfo.lineEndings.keep` | INV-89 |
+| TXT-119 | `UTF-8` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.utf-8` | INV-89・INV-90 |
+| TXT-120 | `Shift_JIS` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.shift_jis` | INV-89・INV-90 |
+| TXT-121 | `EUC-JP` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.euc-jp` | INV-89・INV-90 |
+| TXT-122 | `UTF-16LE` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.utf-16le` | INV-89・INV-90 |
+| TXT-123 | `UTF-16BE` | 部品の名（札・見出し） | ファイルの読み方を聞く窓・保存の文字コードを聞く窓・上部バーのファイルの行・トースト | `messages.codeEdit.encodingNames.utf-16be` | INV-89・INV-90 |
+| TXT-124 | `has` が真: `BOM: yes`<br>ほか: `BOM: no` | メッセージ | ファイルの読み方を聞く窓 | `messages.codeEdit.bom` | INV-89 |
+| TXT-125 | `CRLF {counts.crlf}, LF {counts.lf}, CR {counts.cr}` | メッセージ | ファイルの読み方を聞く窓 | `messages.codeEdit.lineEndingCounts` | INV-89 |
+| TXT-126 | `This file is in {name}. Save it in {name} or in UTF-8?` | メッセージ | 保存の文字コードを聞く窓 | `messages.codeEdit.saveQuestion` | INV-90 |
+| TXT-127 | `{name} (original)` | 部品の名（札・見出し） | 保存の文字コードを聞く窓 | `messages.codeEdit.saveOriginal` | INV-90 |
+| TXT-128 | `Not saved: {name} can't write lines {lines}. Change them.` | メッセージ | ブラウザの知らせの窓 | `messages.codeEdit.unencodable` | INV-90 |
+| TXT-129 | `{name} can't write some characters (lines {lines}). Save in UTF-8?` | メッセージ | ブラウザの確認の窓 | `messages.codeEdit.unencodableAsk` | INV-90 |
+| TXT-130 | `Save in UTF-8` | 部品の名（札・見出し） | 保存の文字コードを聞く窓 | `messages.codeEdit.saveInUtf8` | INV-90 |
+| TXT-131 | `This file is 200 KB or larger. Showing and editing it may take time.` | メッセージ | トースト | `messages.codeEdit.slowEdit` | INV-85 |
+| TXT-132 | `Colors are off while editing text over {kb} KB.` | メッセージ | トースト | `messages.codeEdit.colorsOff` | INV-86 |
+| TXT-133 | `Colors are off while editing text with a very long line.` | メッセージ | トースト | `messages.codeEdit.colorsOffLongLine` | INV-130 |
+| TXT-134 | `{ext} file` | 部品の名（札・見出し） | ブラウザの保存の窓 | `messages.codeEdit.fileType` | INV-90 |
+| TXT-135 | `Saved in UTF-8: .md files are always UTF-8.` | メッセージ | トースト | `messages.codeEdit.savedMarkdownUtf8` | INV-90 |
+| TXT-136 | `Code editor` | 読み上げの名 | コードの編集欄 | `messages.codeEdit.editorLabel` | INV-85 |
+| TXT-137 | `Folding works on JSON files.` | メッセージ | トースト | `messages.codeEdit.foldJsonOnly` | INV-92 |
+| TXT-138 | `This JSON can't be read, so it wasn't folded.` | メッセージ | トースト | `messages.codeEdit.foldInvalid` | INV-92 |
+| TXT-139 | `Nothing more to fold.` | メッセージ | トースト | `messages.codeEdit.nothingToFold` | INV-92 |
+| TXT-140 | `Nothing more to unfold.` | メッセージ | トースト | `messages.codeEdit.nothingToUnfold` | INV-92 |
+| TXT-141 | `Option` | キーの名 | コマンドパレット | `messages.codeCommands.modifier.apple` | INV-92 |
+| TXT-142 | `Ctrl` | キーの名 | コマンドパレット | `messages.codeCommands.modifier.other` | INV-92 |
+| TXT-143 | `Fold one level ({key}+Left)` | 部品の名（札・見出し） | コマンドパレット | `messages.codeCommands.fold` | INV-92 |
+| TXT-144 | `Unfold one level ({key}+Right)` | 部品の名（札・見出し） | コマンドパレット | `messages.codeCommands.unfold` | INV-92 |
+| TXT-145 | `Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).` | メッセージ | ブラウザの知らせの窓 | `messages.copy.failed` | FS-11 |
+| TXT-146 | `Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).` | メッセージ | ブラウザの知らせの窓 | `messages.copy.blocked` | FS-11 |
+| TXT-147 | `Copied!` | 部品の名（札・見出し） | AI 用プロンプトの窓 | `messages.prompt.copied` | FS-11 |
+| TXT-148 | `src/help/ai-prompt-en.md` の全文 | 写す文 | AI 用プロンプトの窓 | `messages.prompt.body` | FS-11 |
+| TXT-149 | `You have unsaved changes. Discard them?` | メッセージ | ブラウザの確認の窓 | `messages.edit.unsavedConfirm` | FS-20 |
+| TXT-150 | `This file changed after you opened it` | 部品の名（札・見出し） | 保存の衝突の窓 | `messages.edit.saveConflict.changedTitle` | INV-111 |
+| TXT-151 | `Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.changedBody` | INV-111 |
+| TXT-152 | `GRSMD can't check this file` | 部品の名（札・見出し） | 保存の衝突の窓 | `messages.edit.saveConflict.unreadableTitle` | INV-111 |
+| TXT-153 | `GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.unreadableBody` | INV-111 |
+| TXT-154 | `File time when GRSMD read or saved it: {time}` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.baselineTime` | INV-111 |
+| TXT-155 | `File time now: {time}` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.diskTime` | INV-111 |
+| TXT-156 | `unknown` | メッセージ | 保存の衝突の窓 | `messages.edit.saveConflict.unknownTime` | INV-111 |
+| TXT-157 | `This file changed on disk.` | メッセージ | トースト | `messages.edit.diskChanged` | INV-112 |
+| TXT-158 | `Saved: {name}` | メッセージ | トースト | `messages.edit.saved` | SC-24 |
+| TXT-159 | `Downloading: {name}. It's still not saved.` | メッセージ | トースト | `messages.edit.downloadStarted` | SC-24 |
+| TXT-160 | `Still saving. Try again in a moment.` | メッセージ | トースト | `messages.edit.savingInProgress` | INV-54 |
+| TXT-161 | `Couldn't reload the file.` | メッセージ | トースト | `messages.edit.reloadFailed` | FS-04 |
+| TXT-162 | `Reload stopped: the document changed.` | メッセージ | トースト | `messages.edit.reloadCanceled` | FS-04 |
+| TXT-163 | `Couldn't save. Your changes are kept.` | メッセージ | トースト | `messages.edit.saveFailed` | FS-19 |
+| TXT-164 | `Save not allowed. Your changes are kept.` | メッセージ | トースト | `messages.edit.saveDenied` | FS-19 |
+| TXT-165 | `Couldn't find the file. Use Save as.` | メッセージ | トースト | `messages.edit.saveNotFound` | FS-19 |
+| TXT-166 | `Save couldn't start. Press Save again.` | メッセージ | トースト | `messages.edit.saveActivationLost` | FS-19 |
+| TXT-167 | `Not saved.` | メッセージ | トースト | `messages.edit.saveAborted` | INV-108 |
+| TXT-168 | `Download` | 部品の名（札・見出し） | トースト | `messages.edit.saveAbortedDownload` | INV-108 |
+| TXT-169 | `Updated from the top box. Try again.` | メッセージ | トースト | `messages.edit.editorRenderedFirst` | INV-45 |
+| TXT-170 | `You'll edit this document as one block.` | メッセージ | トースト | `messages.edit.blockSplitFailed` | 5.14.2 |
+| TXT-171 | `Couldn't show the change. Save the file.` | メッセージ | トースト | `messages.edit.drawFailed` | INV-121 |
+| TXT-172 | `The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.` | メッセージ | ブラウザの確認の窓 | `messages.edit.emptyEditorConfirm` | INV-45 |
+| TXT-173 | `PlantUML diagram (not sent)` | メッセージ | プレビュー | `messages.edit.plantumlPending` | INV-03 |
+| TXT-174 | `Render` | 部品の名（札・見出し） | プレビュー | `messages.edit.plantumlRenderButton` | INV-03 |
+| TXT-175 | `Hidden link address` | 部品の名（札・見出し） | プレビュー | `messages.edit.hiddenLinkDefinition` | INV-41 |
+| TXT-176 | `Hidden HTML` | 部品の名（札・見出し） | プレビュー | `messages.edit.hiddenHtml` | INV-41 |
+| TXT-177 | `Markdown` | 部品の名（札・見出し） | プレビュー | `messages.edit.tableTab` | INV-62 |
+| TXT-178 | `Markdown` | 部品の名（札・見出し） | ブラウザの保存の窓 | `messages.edit.saveFileType` | SC-24 |
+| TXT-179 | `Edit the table as Markdown` | ツールチップ | プレビュー | `messages.edit.tableSourceTab` | INV-62 |
+| TXT-180 | `Can't edit by cell. Opened as Markdown.` | メッセージ | トースト | `messages.edit.tableNotCellEditable` | INV-62 |
+| TXT-181 | `No longer a table. Table editing ended.` | メッセージ | トースト | `messages.edit.tableEditEnded` | INV-62 |
+| TXT-182 | `Couldn't find a copied link.` | メッセージ | トースト | `messages.edit.noUrlInClipboard` | INV-69 |
+| TXT-183 | `The text changed, so no link was added.` | メッセージ | トースト | `messages.edit.linkTargetChanged` | INV-69 |
+| TXT-184 | `You can't paste a link here.` | メッセージ | トースト | `messages.edit.linkNotPastable` | INV-69 |
+| TXT-185 | `You can't use this format here.` | メッセージ | トースト | `messages.edit.formatNotApplicable` | INV-71 |
+| TXT-186 | `There's no link to remove here.` | メッセージ | トースト | `messages.edit.linkNotRemovable` | INV-71 |
+| TXT-187 | `Can't insert here. Try outside this block.` | メッセージ | トースト | `messages.edit.insertNotPossible` | INV-52 |
+| TXT-188 | `You can't insert math here.` | メッセージ | トースト | `messages.edit.mathNotInsertable` | INV-52 |
+| TXT-189 | `Insert a block here` | ツールチップ | プレビュー | `messages.edit.gapInsert` | INV-73 |
+| TXT-190 | `{name} * unsaved` | メッセージ | 編集パレット | `messages.edit.statusUnsaved` | 5.15.1 |
+| TXT-191 | `{name} - saved` | メッセージ | 編集パレット | `messages.edit.statusSaved` | 5.15.1 |
+| TXT-192 | `Save ({mod}+S)` | ツールチップ | 上部バー | `messages.saveButton.title` | INV-105 |
+| TXT-193 | `Save ({mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with {mod}+V.` | ツールチップ | 上部バー | `messages.saveButton.titleWithPath` | INV-105 |
+| TXT-194 | `Save ({mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with {mod}+V.` | ツールチップ | 上部バー | `messages.saveButton.titleWithPathDownload` | INV-105 |
+| TXT-195 | `name` がある: `GRSMD can't open {name} from a link. Open {name} in GRSMD directly.`<br>ほか: `GRSMD can't open this link. Open the file in GRSMD directly.` | メッセージ | ブラウザの知らせの窓 | `messages.link.notOpened` | INV-124 |
+| TXT-196 | `Selected blocks` | 読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.bar` | INV-74 |
+| TXT-197 | `Delete blocks (Delete)` | ツールチップ・読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.delete` | INV-74 |
+| TXT-198 | `Cut blocks ({mod}+X)` | ツールチップ・読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.cut` | INV-74 |
+| TXT-199 | `Copy blocks ({mod}+C)` | ツールチップ・読み上げの名 | ブロックの範囲の帯 | `messages.blockRange.copy` | INV-74 |
+| TXT-200 | `Couldn't copy the blocks.` | メッセージ | トースト | `messages.blockRange.copyFailed` | INV-74 |
+| TXT-201 | `Couldn't cut the blocks. Nothing was deleted.` | メッセージ | トースト | `messages.blockRange.cutFailed` | INV-74 |
+| TXT-202 | `Cmd` | キーの名 | 編集パレット・上部バー・ブロックの範囲の帯 | `messages.palette.modifier.apple` | INV-14 |
+| TXT-203 | `Ctrl` | キーの名 | 編集パレット・上部バー・ブロックの範囲の帯 | `messages.palette.modifier.other` | INV-14 |
+| TXT-204 | `Edit palette` | 読み上げの名 | 編集パレット | `messages.palette.root` | 5.15.3 |
+| TXT-205 | `Move palette (double-click or long press: minimize / restore)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.grip` | INV-68 |
+| TXT-206 | `Bold ({mod}+B)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.bold` | 5.15.3 |
+| TXT-207 | `Italic ({mod}+I)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.italic` | 5.15.3 |
+| TXT-208 | `Text format` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.format` | 5.15.3 |
+| TXT-209 | `Insert Mermaid sample` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.mermaid` | 5.15.3 |
+| TXT-210 | `Save ({mod}+S)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.save` | 5.15.3 |
+| TXT-211 | `secondKey` がある: `Save as ({mod}+Shift+S or {secondKey})`<br>ほか: `Save as ({mod}+Shift+S)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.saveAs` | INV-58 |
+| TXT-212 | `Insert table` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertTable` | 5.15.3 |
+| TXT-213 | `Insert row` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertRow` | 5.15.3 |
+| TXT-214 | `Delete row` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.rowDelete` | 5.15.3 |
+| TXT-215 | `Insert column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertColumn` | 5.15.3 |
+| TXT-216 | `Delete column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.columnDelete` | 5.15.3 |
+| TXT-217 | `Align column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.tableOptions` | 5.15.3 |
+| TXT-218 | `Undo ({mod}+Z)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.undo` | 5.15.3 |
+| TXT-219 | `Redo ({mod}+Shift+Z)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.redo` | 5.15.3 |
+| TXT-220 | `Find ({mod}+F)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.find` | 5.15.3 |
+| TXT-221 | `Mermaid samples` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.mermaidMenu` | 5.15.3 |
+| TXT-222 | `Flowchart` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.flowchart` | 5.15.3 |
+| TXT-223 | `Sequence diagram` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.sequence` | 5.15.3 |
+| TXT-224 | `State diagram` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.state` | 5.15.3 |
+| TXT-225 | `Class diagram` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.class` | 5.15.3 |
+| TXT-226 | `Text color: Red` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorRed` | 5.15.3 |
+| TXT-227 | `Text color: Blue` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorBlue` | 5.15.3 |
+| TXT-228 | `Text color: Green` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorGreen` | 5.15.3 |
+| TXT-229 | `Remove text color` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.colorNone` | 5.15.3 |
+| TXT-230 | `Paste copied link` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.linkPaste` | INV-69 |
+| TXT-231 | `Remove link` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.linkRemove` | INV-69 |
+| TXT-232 | `Align left` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignLeft` | 5.15.3 |
+| TXT-233 | `Align center` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignCenter` | 5.15.3 |
+| TXT-234 | `Align right` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignRight` | 5.15.3 |
+| TXT-235 | `Remove alignment` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.alignNone` | 5.15.3 |
+| TXT-236 | `Insert inline math` | ツールチップ・読み上げの名 | 編集パレット | — | 5.15.3 |
+| TXT-237 | `Insert inline math: Euler's number (Napier's constant)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.inlineMath` | 5.15.3 |
+| TXT-238 | `Insert math boxes` | ツールチップ・読み上げの名 | 編集パレット | — | 5.15.3 |
+| TXT-239 | `Insert math boxes: Maxwell, Einstein, Schroedinger` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.mathBox` | 5.15.3 |
+
+<!-- ui-texts:end -->
 
 ### 5.3 EXT_TO_HLJS マッピング
 
@@ -8578,7 +8626,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 
 オーナーの裁定 JGQA 問 N1 = b、問 N2、問 N3 = a。vitest の試験 `src/__tests__/commentKinds.test.ts` (AT-CMT) が、新しく書くコメントに R3 コメントの形を守らせる。新しい依存は足さない (G4)。
 
-- 対象: `src/`・`tools/`・`e2e/` の `.ts`・`.js`・`.mjs` (製品のコードと試験のコード。問 N2。型の宣言だけの `.d.ts` を除く)。生成物の `src/js/fileTypes.ts` を除く。
+- 対象: `src/`・`tools/`・`e2e/` の `.ts`・`.js`・`.mjs` (製品のコードと試験のコード。問 N2。型の宣言だけの `.d.ts` を除く)。生成物の `src/js/fileTypes.ts` と `src/js/uiTexts.ts` を除く。
 - 判定の中心: `src/__tests__/helpers/commentCheck.ts`。import を持たない純粋な関数の集まりで、コメント 1 本の文字列と、3 つの仕様 (この仕様・試験仕様・`grsmd_launcher_spec_en.md`) から集めた ID を受ける。ほかのチームが写せるように、構文解析器から切り離す (AST を ESTree の形で受け、各ノードの `start`・`end` の位置 (acorn の形) を読む。GRSMD は vite の `parseAst` の結果を渡す)。
 - 取り出し: AST の位置で、文字列・正規表現・テンプレートの字を空白に替え、残りから `//` と `/* */` を拾う。先頭の `#!` の行 (hashbang) は拾わない。自分の行だけを占める `//` が隣の行に続くとき、それらを 1 本のコメントとする。
 - 種類の無い行は、前の行の種類の続きとする。種類で始まる行は、新しいコメントを始める。種類は、コメントの最初の中身のある行 (JSDoc の `/**` の次の行、続けた `//` の 1 行目) に書く (上流の R3 コメント（種類）の 3 つ目の項目)。lint は、最初の中身のある行が種類で始まらないコメントを kind の違反にする。中身の無いコメント (`//`・`/**/`・`/** */`) は、どの項目でも違反にしない。
@@ -9298,7 +9346,7 @@ C の仲間の決まり:
 | `InvisibleCharOverlay` (変更) | UI 層 | 印の層に、外から渡す語の場所 (`spellMarks`) を `.spell-miss` で描く (INV-114 (2)) |
 | `BlockEditController` (変更) | UI 層 | 文を書く編集欄で、打つのが止まった時に語を調べ、層に渡す (INV-114 (1)) |
 | `LibraryLoader` (変更) | Infrastructure 層 | 辞書のデータの塊を受け、初めて要る時に 1 回だけ動かす (`runDictionary`。INV-115 (2))。11-g のステートマシンには入れない |
-| `UIController` / `main.ts` / `config.ts` / `index.html` / `style.css` (変更) | — | [Spelling] (`spellBtn`)、`spellPanel` の要素、Esc の順 (INV-113 (10))、`CONFIG.spell` と `CONFIG.messages.spell` (R15: 画面の文は `config.ts` だけ) |
+| `UIController` / `main.ts` / `config.ts` / `index.html` / `style.css` (変更) | — | [Spelling] (`spellBtn`)、`spellPanel` の要素、Esc の順 (INV-113 (10))、`CONFIG.spell` と `CONFIG.messages.spell` (R15: 画面の文は 5.2.1 の原本だけ) |
 | `vite.config.js` / `tools/fastStartup.mjs` / `src/js/libraryNames.ts` (変更) | ビルド | 辞書の module (仮想の module) を作り、辞書のデータの塊を置き (5.22.4)、元の JSON の id を `onDemand.lazyModules` に入れる |
 | `tools/third-party-extras.mjs` (変更) | ビルド | `PACKAGE_OVERRIDES` に `wordlist-english` (5.22.5) |
 
@@ -9695,23 +9743,199 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 
 | 原本 | 置き場 | 中身 | 表を置く節 | 道具と試験 |
 | --- | --- | --- | --- | --- |
-| 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
-| ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
-| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-o の 14。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-o (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| 用語集 | `spec/data/glossary.json` | `terms[]` (62 語。用語の ID `id` (`TRM-n`)・`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は、表の用語の欄に見出しと違う字を出す語だけが持つ。定義は画面の部品の名を印 (5.2.1) で引く) | 用語集 | `tools/specTables.mjs`、AT-MRO-01・02・06 |
+| ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | B.2 | `tools/specTables.mjs`、AT-MRO-01・02・07・11 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (図と表の組ごとに 1 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c からの節 (原本の説明は 11-b) | `tools/specTables.mjs`、AT-MRO-01〜05 |
+| 画面の文と名前 | `spec/data/ui-texts.json` | `texts[]` (文言 ID `TXT-n` を持つ行)、`roles[]`、`places[]` | 5.2.1 | `tools/uiTexts.mjs`、AT-UIT |
+| 起動役の仕様の用語集と ID の登録簿 | `spec/data/launcher-glossary.json`、`spec/data/launcher-id-registry.json` | `terms[]` (起動役だけの 20 語)、`prefixes[]`、`xRecordTags[]`。主の仕様と共に使う行は、`xMainTerm`・`xMainPrefix` で主の原本の行を指す | 起動役の仕様の 1.11 と A.4 | `tools/launcherTables.mjs`、AT-MRO-12 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
-- 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。
+- 人は、原本を直した後と枝を merge した後に、`npm run generate` を実行する。この 1 つの命令が、原本から作る物 (仕様の表と図、`src/js/fileTypes.ts`、`src/js/uiTexts.ts`、印の写し) をすべて書く。`npm run generate:check` は、書かずに食い違いを調べる。ビルドも、始めに同じ検査を行い (文書に残る前の名の検査を除く)、もし原本が壊れているか、作った物が古い場合、失敗する。もし merge の衝突が、作る表か図の中にある場合、人は、原本の衝突を先に直し、表か図の衝突をどちらか一方の字で片付けてから、命令を実行する。
 - ヘルプの 2 つのファイルは同じ節 (`data-help-section` / `data-guide-section`) を同じ順に持つ (AT-MRO-09)。ビルドの結果は、印の所に各本文をそのまま持つ (バージョンと同梱 OSS の一覧の差し込み口を除く。AT-MRO-10)。分ける前の `src/index.html` と、分けた後に差し込んだ `src/index.html` は、ヘルプの置き場を書いた HTML のコメントの 2 行を除いて同じバイト列である (2026-12-14 に確かめた)。開発サーバー (`npm run dev`) は、ページを読むたびにヘルプのファイルを読むので、ヘルプのファイルを変えたらページを読み直す (自動では読み直さない)。
 
 ### B.1 改名の履歴 (2026-12-22 追記)
 
-用語集の行を持つ語の改名は、原本の `renames[]` に置く。用語集の行を持たない名前の改名は、次の表に置く。古い名前は、別の物に使い回さない。
+用語集か画面の文 (5.2.1) の行を持つ名前の改名は、原本の `renames[]` に置く。行を持たない名前の改名は、次の表に置く。古い名前は、別の物に使い回さない。
 
 | 古い名前 | 今の名前 | 日付 | 理由と記録 |
 | --- | --- | --- | --- |
-| [Render Light] / [Render Dark] (ボタン) | [Light] / [Dark] | 2026-11-01 | オーナーの言葉「ボタン名。 Render Light Render Dark は Light Darkだけにする。」 |
-| [Search] (ボタン) | [Find] | 2026-10-31 | 画面に出る Search の名を Find に改めた (2026-10-31 の改訂)。コードの名は次の行 |
 | `DocumentSearch`・`searchBtn`・`searchPanel` ほかの検索の部品の名 | `DocumentFind`・`findBtn`・`findPanel` ほか | 2026-12-22 | ボタンの名 [Find] にそろえた (指摘の台帳の RVF-20)。部品のクラス・型・要素の ID・CSS のクラスと色の名・`CONFIG.find`・`CONFIG.messages.find`・パレットのコマンドの名を Find にした。探す動作の名 (`textSearch.ts`・`searchPattern`・`_search`)、イベント `searchReplaceRequested`、試験の ID の族 `AT-SRCH` と試験の補助の名 (`withSearch`・`searchEl`)、ARIA の `role="search"` は Search のまま使う |
 | 状態機械 | ステートマシン | 2026-11-15 | 上流のレビュー基準の語にそろえた (2026-11-15 の改訂) |
 | `_blockEditState`・`_paletteGestureState`・`_paletteDisplayState`・`_saveOperationState`・`_pageStartupState`・`_libraryStates` | `_currentBlockEditState`・`_currentPaletteGestureState`・`_currentPaletteDisplayState`・`_currentSaveOperationState`・`_currentPageStartupState`・`_currentLibraryStateByName` | 2026-12-12 | レビュー基準の「R4 ステートマシン（命名）」(段階 F) |
 | 版 (バージョンの意味) | バージョン | 2026-12-12 | オーナーの裁定 JGQA 問 Z2 = a (段階 F) |
+
+### B.2 ID の頭文字の表 (2026-12-23 追記)
+
+原本 `spec/data/id-registry.json` から道具 `tools/specTables.mjs` が作る。手で直さない。1 つ目の表は ID の頭文字、2 つ目の表は裁定とレビューの記録の札である。
+
+| 頭文字 | 表す英語 | 意味 | 使う節 |
+| --- | --- | --- | --- |
+| PUR | Purpose | GRSMD の目的 | `spec/grsmd_gen2_spec_ja.md 1.1` |
+| ISS | Issue | GRSMD が解く課題 | `spec/grsmd_gen2_spec_ja.md 1.2` |
+| G | Goal | GRSMD の目標 | `spec/grsmd_gen2_spec_ja.md 1.3` |
+| SC | Scope | スコープ内の項目 | `spec/grsmd_gen2_spec_ja.md 1.5` |
+| OS | Out of Scope | スコープ外の項目 | `spec/grsmd_gen2_spec_ja.md 1.5` |
+| CON | Constraint | 制約事項 | `spec/grsmd_gen2_spec_ja.md 1.6` |
+| INV | Invariant | 不変要件 (EARS) | `spec/grsmd_gen2_spec_ja.md 2` |
+| OPI | Open Item | 未決事項 (主の仕様と起動役の仕様が、1 つの番号の並びを使う) | `spec/grsmd_gen2_spec_ja.md A.4` |
+| FS | Functional Scenario | 機能シナリオ (Gherkin) | `spec/grsmd_gen2_spec_ja.md 4` |
+| FT | File Type | ファイルの種類の表の行 | `spec/grsmd_gen2_spec_ja.md 5.4` |
+| TXT | Text | 画面の名か文 (文言 ID) | `spec/grsmd_gen2_spec_ja.md 5.2.1` |
+| TRM | Term | 用語集の語 (文言 ID) | `spec/grsmd_gen2_spec_ja.md 5.2.1` |
+| P | Precondition | プレリリース総合テストの前提条件 | `spec/gen2_prerelease_test_spec_ja.md 前提条件` |
+| PRT | Pre-Release Test | 手で行うプレリリースの試験のケース (例: PRT-A01。英字はセクションを表す) | `spec/gen2_prerelease_test_spec_ja.md セクション A〜AN` |
+| SC-L | Scope, Launcher | 起動役の仕様のスコープ内の項目 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| L | Limitation | 起動役の仕様の制限 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| FR-L | Functional Requirement, Launcher | 起動役の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| FR-G | Functional Requirement, GRSMD | 起動役のための GRSMD の側の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| ADR-L | Architecture Decision Record, Launcher | 起動役の設計の決定 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| M-L | Manual test, Launcher | 起動役の手での試験 (= PRT-AM01〜AM05) | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| RVF | Review Finding | 台帳で追うレビューの指摘 (据置きか受容) | `spec/review_findings_ja.md` |
+| AT-WRAP | Wrapper | ラッパーの分け方と AI 出力の前処理 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-EOL | End Of Line | 改行コードと BOM の変換 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RUN | Trailing Run | 末尾の並び | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SES | Session | DocumentSession | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BM | Block Model | MarkdownBlockModel | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PTR | Plan Table Replace | MarkdownBlockModel.planTableReplace | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DIFF | Diff | BlockDiff.diffBlocks | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RT | Round Trip | サンプルとフィクスチャの往復 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TXT | Text | MarkdownTextOps | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MATH | Math | パレットの数式 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-INS | Insert | ブロックの挿入の計画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FR | Format Range | MarkdownTextOps.formatRange | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HB | Hard Break | MarkdownTextOps.insertHardBreak と確定の後始末 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IR | Inline Runs | InlineRuns | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MT | Markdown Table | MarkdownTable | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TW | Text Width | textWidth.displayWidth | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CL | Clipboard Link | ClipboardLink | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MR | Markdown Renderer | MarkdownRenderer のブロックの描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-NST | Nesting | とても深い入れ子の上限 (nestingLimit) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LTX | Long Text | とても長い文字 (longTextRules) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DG | Diagram | 図と PlantUML の部分描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SM | Scroll Memento | ScrollMemento | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ORC | Orchestrator | RendererOrchestrator | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IDX | Index | DocumentIndex | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BEC | Block Edit Controller | BlockEditController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BEC-TS | Block Edit Controller Text Style | ブロック編集欄の字とスクロール | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BCM | Block Caret Map | 描画された字と原文の対応 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BSM | Block edit State Machine | ブロック編集のステートマシン (11-c) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-EVQ | Event Queue | イベントの列 (EventTurn・EventDispatcher) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RWM | Render Wait Machine | 描画の後に開くのを待つステートマシン (11-k) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TEM | Top Editor Machine | 上の入力欄のステートマシン (11-l) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-GAP | Gap | BlockGapInsert | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RNG | Range | ブロックの範囲 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HBK | Hard Break Keys | ブロック編集欄の Enter | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TF | Table Format | 表の確定の整形 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TCE | Table Cell Editor | TableCellEditor | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ICO | Invisible Character Overlay | InvisibleCharOverlay | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PAL | Palette | EditPalette | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PSM | Palette gesture State Machine | パレットのジェスチャのステートマシン (11-d) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PDS | Palette Display State machine | パレットの表示とポップオーバーのステートマシン (11-f) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SRCH | Search | 検索と置換 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FA | File Access | MarkdownFileAccess | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-STR | Save Trace | SaveTrace | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SAVE | Save | SaveDocument と SaveDocumentAs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SSM | Save State Machine | 保存の処理のステートマシン (11-e) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DLC | Document Lifecycle | DocumentLifecycle | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UI | UI | UIController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-KEY | Key | 主の修飾キーのショートカット | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DBL | Double click | 編集モードでないときのダブルクリック | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PAN | Pan | DiagramPanController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SFR | Source File Renderer | SourceFileRenderer | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UTL | Utilities | utils.ts の関数 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RLD | Reload | UIController.handleReload | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TPA | Touch Paste Assist | タッチのペーストの助け | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SSE | Smooth Scroll Engine | SmoothScrollEngine | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-APS | Application State | ApplicationState | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-EIG | External Image Gate | ExternalImageGate | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IRM | Image Reload Mark | imageReloadMark.ts と urlEnds.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SRCSET | srcset | srcset.ts の srcsetCandidates | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MMD | Mermaid | MermaidRenderer | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MMF | Mermaid Frame | MermaidFrame | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ELN | Error Name | コンソールの行は例外の名前だけを出す (errorNameForLog) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DCC | Diagram Copy Controller | DiagramCopyController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CSP | Content Security Policy | CSP のビルドのプラグイン | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CFG | Config | CONFIG.edit と文言 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TC | Text Color | 文字色の span の安全 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-THM | Theme | 配色と印刷の色、highlight.js のテーマ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-STA | Static | src/js と src/css の静的な検査 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PUR | Purity | @purity の検査 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CMT | Comment | R3 コメントの lint | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SNT | Sentence | 仕様の文の lint | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PERF | Performance | 性能と計算量の上限 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HLP | Help | ヘルプ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-VER | Version | バージョンの規則 (仕様 1.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FAST | Fast startup | 高速起動 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BGT | Background Task | BackgroundTask とそのステートマシン (11-j) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LSM | Library State Machine | 起動とライブラリのステートマシン (11-g) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-OSS | Open Source Software | 同梱 OSS の表記 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BETA | Beta | ベータ版のビルド | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ENC | Encoding | textEncoding.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IND | Indent | indentText.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-JFO | JSON Fold | jsonFold.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-COL | Code Outline | codeOutline.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CEH | Code Edit History | CodeEditHistory | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CDOC | Code Document | CodeDocument | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CFD | Code File Dialog | CodeFileDialog | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FCC | File Change Check | FileChangeCheck | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SCD | Save Conflict Dialog | SaveConflictDialog と UIController の結線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DCN | Disk Change Notice | DiskChangeNotice と UIController の結線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CEC | Code Edit Controller | CodeEditController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CED | Code Editor | CodeEditor | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CSO | Color Stand-Off | ColorStandOff | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LLC | Long Line Colors | LongLineColors | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CEM | Code Edit Mode | コード編集モードのステートマシン (11-h) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TSM | Theme State Machine | テーマのステートマシン (11-m) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HPM | Help Press Machine | [?] の押し方のステートマシン (11-n) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PRC | Prompt Copy | PromptCopy | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-VSM | View State Machine | 閲覧の種類のステートマシン (11-i) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CCP | Code Command Palette | CodeCommandPalette | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FT | File Type | ファイルの種類の判定と開くときの確かめ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HID | Hidden characters | 見えない文字の知らせ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-GEN | Generator | ファイルの種類の表の生成器 tools/fileTypes.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-E2EP | E2E Performance | tools/e2ePerf.mjs と tools/e2ePerfPinning.mjs の固定 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UPERF | Unit Performance | tools/unitPerf.mjs が時間の単体試験だけを流すこと | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LAUNCH | Launcher | PowerShell の起動役 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LNK | Link | 文書の中のリンク (INV-124) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPW | Spell Words | spellWords.ts の語の切り出し | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPK | Spell Pack | 辞書の詰め方 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPC | Spell Check | spellCheck.ts の判定と候補 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPP | Spell Panel | SpellPanel | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SCM | Spell Check Machine | スペルの窓の調べ直しのステートマシン (11-o) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPO | Spell Overlay | 波線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPL | Spell Loading | 辞書の読み込みの枠 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MRO | Machine-Readable Originals | JSON の原本と tools/specTables.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-GH | GitHub | 廃止 (2026-12-12): GitHub 連携の試験。変更の注だけが引く | `spec/gen2_prerelease_test_spec_ja.md (revision notes)` |
+| AT-LAY | Layer | 層の間の依存の向き (5.16.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TCD | Test code | 試験のコードの決まり: 名前・親の ID・弱い検査・コメント (5.16.8) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CND | Conditions | 名前の無い長い条件の数 (5.16.9) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DTK | Document Tokens | 内側の層が読むトークンの形と本物の marked (5.16.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ORD | Order | 利用者が気付ける事の順番 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DZC | Diagram Zoom Controller | DiagramZoomController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UIT | User Interface Text | 画面の文の原本 (spec/data/ui-texts.json) と tools/uiTexts.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RNM | Rename | 名前の一括置き換えの道具 (tools/rename.mjs) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+
+| 記録の札 | 表す英語 | 意味 | 出所 |
+| --- | --- | --- | --- |
+| NE | Non-md Editor | オーナーの裁定 (.md 以外のファイルの編集。NE-1〜NE-32、2026-10-27〜29) | records (owner rulings, reviews) |
+| RL | Relay and Links | オーナーの裁定 (GRSMD Relay と文書のリンク。RL-1〜RL-13) | records (owner rulings, reviews) |
+| PL | PowerShell Launcher | オーナーの裁定 (PowerShell の起動役。PL-1〜PL-23) | records (owner rulings, reviews) |
+| HT | Help Text | オーナーの裁定 (ヘルプを短くする。HT-1〜HT-6、2026-10-31) | records (owner rulings, reviews) |
+| ESF | Editor Scroll and Font | オーナーの裁定 (ブロック編集欄の字とスクロール。ESF-1〜ESF-8、2026-10-27) | records (owner rulings, reviews) |
+| LIC | License | オーナーの裁定 (ライセンスを Apache 2.0 に変える。LIC-1〜LIC-8) | records (owner rulings, reviews) |
+| GHH | GitHub Help | オーナーの裁定 (GitHub 連携のヘルプ。GHH-1〜GHH-9、2026-10-26〜29) | records (owner rulings, reviews) |
+| BI | — | オーナーの裁定の BI の一覧の項目 (BI-1〜BI-26: 上部バーのボタン、保存のログ、Edge の AbortError ほか) | records (owner rulings, reviews) |
+| PT | — | GitHub 連携を外すオーナーの裁定の PT の一覧の項目 (PT-2、PT-4) | records (owner rulings, reviews) |
+| F-R | — | オーナーの裁定 (リンクと行内の数式を入れてよい所。F-R1〜F-R3、2026-10-22) | records (owner rulings, reviews) |
+| F5 | — | JGQA の問 F5 の小問 2 (F5-2、2026-12-12) | records (owner rulings, reviews) |
+| R | — | 保存のログの JGQA の問 (R-1) と、PT-2 の一覧の項目 (R-1〜R-4) | records (owner rulings, reviews) |
+| R2 | — | レビューの記録 R2 の項目 12 (R2-12) | records (owner rulings, reviews) |
+| R4 | — | バージョンの規則の要望 R4 の項目 (R4-3、R4-4) | records (owner rulings, reviews) |
+| UIR | UI Review | UI 改善のレビューの指摘 (UIR-01〜UIR-47) | records (owner rulings, reviews) |
+| FX | — | 全体のレビューのリンクの貼り付けの指摘 (FX-1、FX-2) | records (owner rulings, reviews) |
+| CR | — | 全体のレビューの携帯の配置の指摘 (CR-10) | records (owner rulings, reviews) |
+| K | — | 全体のレビューの単位をまたぐ指摘 (K-1、K-2) | records (owner rulings, reviews) |
+| T | — | 全体のレビューの試験の指摘 (T-3、T-4) | records (owner rulings, reviews) |
+| S | — | 全体のレビューのセキュリティの指摘 (S-2) | records (owner rulings, reviews) |
+| C | — | 調整役の裁定 (C-1) | records (owner rulings, reviews) |
+| RTC2 | — | 前の試験の回 RTC2 のバグ 7 (RTC2-07) | records (owner rulings, reviews) |

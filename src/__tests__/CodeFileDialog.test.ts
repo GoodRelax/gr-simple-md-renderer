@@ -1,16 +1,16 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import { CONFIG } from "../js/config.ts";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { decodeFileBytes, encodeText } from "../js/textEncoding.ts";
 
 // AT-CFD: the open dialog (INV-89, NE-15, NE-25) and the save encoding
 // question (INV-90, NE-24), on the real modals of src/index.html.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
+const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 
 const A = "\u3042"; // hiragana a
 

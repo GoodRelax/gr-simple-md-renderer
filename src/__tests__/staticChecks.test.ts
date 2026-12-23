@@ -5,6 +5,7 @@ import { dirname, resolve, relative } from "node:path";
 import { parseAst } from "vite";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/testIds.mjs";
+import { CONFIG } from "../js/config.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { AstNode } from "./helpers/runtimeAst.ts";
@@ -182,7 +183,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
   });
 
   it("AT-STA-22 the top bar's theme buttons read Light and Dark (SC-08, owner ruling 2026-11-01)", () => {
-    const html = readFileSync(resolve(here, "../index.html"), "utf8");
+    const html = readExpandedIndexHtml(resolve(here, "../.."));
     expect(html).toContain('<button id="renderLight">Light</button>');
     expect(html).toContain('<button id="renderDark">Dark</button>');
     expect(html).not.toMatch(/Render(<br\s*\/?>|\s|&nbsp;)+(Light|Dark)/);
@@ -292,11 +293,14 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(found('el.setAttribute("data-kind", "table");')).toEqual([]);
   });
 
-  it("AT-STA-15b no user-visible English text in src/js outside config.ts (R15: all UI strings in CONFIG)", () => {
+  it("AT-STA-15b should find no user-visible English text in src/js outside the generated uiTexts.ts, and in config.ts only the names in its math template (R15)", () => {
+    // Why: proseLiterals reads a raw template with its backslash letters as escapes, so both sides leave them out.
+    const plain = (text: string) => text.replace(/\\[bfnrtv]?|[\b\f\n\r\t\v]/g, "");
     const left = [];
     for (const f of FILES) {
-      if (rel(f) === "config.ts") continue;
-      for (const { text, line } of proseLiterals(read(f))) left.push(`${rel(f)}:${line} ${JSON.stringify(text)}`);
+      if (rel(f) === "uiTexts.ts") continue;
+      const inserted = rel(f) === "config.ts" ? CONFIG.edit.mathBoxesTemplate.split("\n").map(plain) : []; // Why: The template goes into the document, so it is no text of the screen.
+      for (const { text, line } of proseLiterals(read(f))) if (!inserted.includes(plain(text))) left.push(`${rel(f)}:${line} ${JSON.stringify(text)}`);
     }
     expect(left).toEqual([]);
   });

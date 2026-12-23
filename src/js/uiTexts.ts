@@ -1,0 +1,247 @@
+// Generated. Do not edit.
+// From spec/data/ui-texts.json by tools/uiTexts.mjs (spec 5.2.1, CON-18).
+//
+// The names and texts of the screen that the code shows. config.ts puts
+// them into CONFIG, and the other code reads them there.
+
+export const UI_TEXTS = {
+  messages: {
+    codeCommands: {
+      title: "Commands", // TXT-9, INV-92
+      modifier: {
+        apple: "Option", // TXT-141, INV-92
+        other: "Ctrl", // TXT-142, INV-92
+      },
+      fold: (key: string) => `Fold one level (${key}+Left)`, // TXT-143, INV-92
+      unfold: (key: string) => `Unfold one level (${key}+Right)`, // TXT-144, INV-92
+    },
+    edit: {
+      diskChangedReload: "Reload", // TXT-12, SC-07, INV-112
+      unsavedConfirm: "You have unsaved changes. Discard them?", // TXT-149, FS-20
+      saveConflict: {
+        changedTitle: "This file changed after you opened it", // TXT-150, INV-111
+        changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.", // TXT-151, INV-111
+        unreadableTitle: "GRSMD can't check this file", // TXT-152, INV-111
+        unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.", // TXT-153, INV-111
+        baselineTime: (time: string) => `File time when GRSMD read or saved it: ${time}`, // TXT-154, INV-111
+        diskTime: (time: string) => `File time now: ${time}`, // TXT-155, INV-111
+        unknownTime: "unknown", // TXT-156, INV-111
+      },
+      diskChanged: "This file changed on disk.", // TXT-157, INV-112
+      saved: (name: string) => `Saved: ${name}`, // TXT-158, SC-24
+      downloadStarted: (name: string) => `Downloading: ${name}. It's still not saved.`, // TXT-159, SC-24
+      savingInProgress: "Still saving. Try again in a moment.", // TXT-160, INV-54
+      reloadFailed: "Couldn't reload the file.", // TXT-161, FS-04
+      reloadCanceled: "Reload stopped: the document changed.", // TXT-162, FS-04
+      saveFailed: "Couldn't save. Your changes are kept.", // TXT-163, FS-19
+      saveDenied: "Save not allowed. Your changes are kept.", // TXT-164, FS-19
+      saveNotFound: "Couldn't find the file. Use Save as.", // TXT-165, FS-19
+      saveActivationLost: "Save couldn't start. Press Save again.", // TXT-166, FS-19
+      saveAborted: "Not saved.", // TXT-167, INV-108
+      saveAbortedDownload: "Download", // TXT-168, INV-108
+      editorRenderedFirst: "Updated from the top box. Try again.", // TXT-169, INV-45
+      blockSplitFailed: "You'll edit this document as one block.", // TXT-170, 5.14.2
+      drawFailed: "Couldn't show the change. Save the file.", // TXT-171, INV-121
+      emptyEditorConfirm: "The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.", // TXT-172, INV-45
+      plantumlPending: "PlantUML diagram (not sent)", // TXT-173, INV-03
+      plantumlRenderButton: "Render", // TXT-174, INV-03
+      hiddenLinkDefinition: "Hidden link address", // TXT-175, INV-41
+      hiddenHtml: "Hidden HTML", // TXT-176, INV-41
+      tableTab: "Markdown", // TXT-177, INV-62
+      saveFileType: "Markdown", // TXT-178, SC-24
+      tableSourceTab: "Edit the table as Markdown", // TXT-179, INV-62
+      tableNotCellEditable: "Can't edit by cell. Opened as Markdown.", // TXT-180, INV-62
+      tableEditEnded: "No longer a table. Table editing ended.", // TXT-181, INV-62
+      noUrlInClipboard: "Couldn't find a copied link.", // TXT-182, INV-69
+      linkTargetChanged: "The text changed, so no link was added.", // TXT-183, INV-69
+      linkNotPastable: "You can't paste a link here.", // TXT-184, INV-69
+      formatNotApplicable: "You can't use this format here.", // TXT-185, INV-71
+      linkNotRemovable: "There's no link to remove here.", // TXT-186, INV-71
+      insertNotPossible: "Can't insert here. Try outside this block.", // TXT-187, INV-52
+      mathNotInsertable: "You can't insert math here.", // TXT-188, INV-52
+      gapInsert: "Insert a block here", // TXT-189, INV-73
+      statusUnsaved: (name: string) => `${name} * unsaved`, // TXT-190, 5.15.1
+      statusSaved: (name: string) => `${name} - saved`, // TXT-191, 5.15.1
+    },
+    plantuml: {
+      consent: "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?", // TXT-73, CON-04, INV-02
+      canceled: "PlantUML diagram (not sent)", // TXT-74, INV-02
+      encodingFailed: "Couldn't prepare this PlantUML diagram.", // TXT-75, FS-02
+      timeout: (seconds: number) => `The PlantUML server didn't answer in ${seconds} seconds.`, // TXT-76, FS-02
+      serverError: "Couldn't get the diagram from the PlantUML server.", // TXT-77, FS-02
+      diagramAlt: "PlantUML Diagram", // TXT-78, FS-02
+    },
+    hiddenChars: {
+      found: (count: number) => (count === 1 ? "Hidden characters in 1 place. If it is in the text, it is marked in the view." : `Hidden characters in ${count} places. Those in the text are marked in the view.`), // TXT-79, INV-101
+    },
+    externalImage: {
+      consent: "Is it OK to get images from other sites?", // TXT-80, CON-12, INV-19
+      placeholder: (alt: string, hosts: string) => (alt ? `Image from another site: ${alt} (${hosts}) - click to show` : `Image from another site (${hosts}) - click to show`), // TXT-81, INV-19
+      placeholderTitle: "Click to show images from other sites (asks you first)", // TXT-82, INV-19
+    },
+    diagram: {
+      tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // TXT-83, FS-09
+      copySvg: "Copy SVG", // TXT-84, FS-09
+      copyPng: "Copy PNG", // TXT-85, FS-09
+      copied: "Copied!", // TXT-86, FS-09
+      copyFailed: "Failed", // TXT-87, FS-09
+      loading: "Loading diagram...", // TXT-88, INV-81, INV-132
+      loadFailed: "The diagram library could not be loaded.", // TXT-89, INV-81
+      drawFailed: "This diagram could not be drawn.", // TXT-90, 5.28
+    },
+    index: {
+      empty: "This document has no headings.", // TXT-91, INV-77
+      emptyCode: "Nothing to list in this file.", // TXT-92, INV-91
+    },
+    find: {
+      count: (current: number, total: number | string) => (current > 0 ? `${current} / ${total}` : `${total}`), // TXT-93, INV-80
+      none: "No results", // TXT-94, INV-80
+      invalid: "Invalid pattern", // TXT-95, INV-80
+      stale: "Down: search again", // TXT-96, INV-80
+      tooSlow: "Stopped: too slow", // TXT-97, INV-128
+      unavailable: "Regex not available", // TXT-98, INV-128
+      replaceStopped: "The pattern is too slow. Nothing was replaced.", // TXT-99, INV-128
+      replaced: (count: number) => `Replaced ${count}.`, // TXT-100, INV-80
+    },
+    spell: {
+      loading: "Loading dictionary...", // TXT-101, INV-113
+      failed: "The dictionary could not be loaded.", // TXT-102, INV-113
+      none: "No spelling problems found.", // TXT-103, INV-113
+      more: (shown: number) => `Showing the first ${shown} words.`, // TXT-104, INV-113
+      noSuggestions: "No suggestions", // TXT-105, INV-113
+      editOnly: "Press Edit to replace words.", // TXT-106, INV-113
+      ignore: "Ignore", // TXT-107, INV-113
+      count: (times: number) => `(${times})`, // TXT-108, INV-113
+    },
+    markdown: {
+      parseError: (message: string) => `Couldn't read this Markdown: ${message}`, // TXT-109, FS-01
+    },
+    startScreen: "Get started:\n\n  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n  2. Drop a .md file          ->  Markdown Preview                     \n  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ", // TXT-110, FS-16, 5.10
+    fileInfo: {
+      lines: (count: number | string) => `${count} lines`, // TXT-111, SC-06
+      size: (kb: number | string) => `${kb} KB`, // TXT-112, SC-06
+      updated: (when: string) => `Updated: ${when}`, // TXT-113, SC-06
+      encoding: (name: string, bom: boolean) => (bom ? `${name} BOM` : `${name}`), // TXT-114, INV-89
+      lineEndings: {
+        "\r\n": "CRLF", // TXT-115, INV-89
+        "\n": "LF", // TXT-116, INV-89
+        "\r": "CR", // TXT-117, INV-89
+        keep: "Mixed (kept)", // TXT-118, INV-89
+      },
+    },
+    codeEdit: {
+      encodingNames: {
+        "utf-8": "UTF-8", // TXT-119, INV-89, INV-90
+        shift_jis: "Shift_JIS", // TXT-120, INV-89, INV-90
+        "euc-jp": "EUC-JP", // TXT-121, INV-89, INV-90
+        "utf-16le": "UTF-16LE", // TXT-122, INV-89, INV-90
+        "utf-16be": "UTF-16BE", // TXT-123, INV-89, INV-90
+      },
+      bom: (has: boolean) => (has ? "BOM: yes" : "BOM: no"), // TXT-124, INV-89
+      lineEndingCounts: (counts: { crlf: number; lf: number; cr: number }) => `CRLF ${counts.crlf}, LF ${counts.lf}, CR ${counts.cr}`, // TXT-125, INV-89
+      saveQuestion: (name: string) => `This file is in ${name}. Save it in ${name} or in UTF-8?`, // TXT-126, INV-90
+      saveOriginal: (name: string) => `${name} (original)`, // TXT-127, INV-90
+      unencodable: (name: string, lines: string | number) => `Not saved: ${name} can't write lines ${lines}. Change them.`, // TXT-128, INV-90
+      unencodableAsk: (name: string, lines: string | number) => `${name} can't write some characters (lines ${lines}). Save in UTF-8?`, // TXT-129, INV-90
+      saveInUtf8: "Save in UTF-8", // TXT-130, INV-90
+      slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.", // TXT-131, INV-85
+      colorsOff: (kb: number) => `Colors are off while editing text over ${kb} KB.`, // TXT-132, INV-86
+      colorsOffLongLine: "Colors are off while editing text with a very long line.", // TXT-133, INV-130
+      fileType: (ext: string) => `${ext} file`, // TXT-134, INV-90
+      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // TXT-135, INV-90
+      editorLabel: "Code editor", // TXT-136, INV-85
+      foldJsonOnly: "Folding works on JSON files.", // TXT-137, INV-92
+      foldInvalid: "This JSON can't be read, so it wasn't folded.", // TXT-138, INV-92
+      nothingToFold: "Nothing more to fold.", // TXT-139, INV-92
+      nothingToUnfold: "Nothing more to unfold.", // TXT-140, INV-92
+    },
+    copy: {
+      failed: "Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).", // TXT-145, FS-11
+      blocked: "Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).", // TXT-146, FS-11
+    },
+    prompt: {
+      copied: "Copied!", // TXT-147, FS-11
+      body: "\n## Output Format\n\n- Output the entire content **as a single Markdown code block** so it can be copied in one go.\n- **Enclose the entire Markdown with six backticks ` `````` ` at the beginning and end.** Specify its language as markdown.\n- **Use these six backticks only once as the outermost enclosure.**\n- **Never output speculation or fabrications.** If something is unclear or requires investigation, explicitly state so.\n- This method is called **MCBSMD** (Multiple Code Blocks in a Single Markdown)\n\n### Code and Diagram Block Rules\n\n- As a rule, use Mermaid for diagrams. Use PlantUML only when the diagram cannot be expressed in Mermaid.\n- Any diagrams or software code inside the Markdown must each be enclosed in their own code blocks using triple backticks ` ``` `.\n- Each code block must specify a language or file type (e.g., ` ```python ` or ` ```mermaid `).\n- Each code or diagram block must be preceded by a descriptive title in the format **title:**\n  (e.g., `**System Architecture:**`, `**Login Flow:**`)\n- Always follow the structure below for every code or diagram block:\n\n  > **title:**\n  >\n  > ```language\n  > (code or diagram content here without truncation or abbreviation)\n  > ```\n  >\n  > Write the explanation for the code block here, immediately after the block, following a blank line.\n\n- Do not write explanations inside the code blocks.\n- In all diagrams, prefer alphanumeric characters and underscores (`_`); non-ASCII text (no spaces) is allowed only when non-English is more appropriate for the diagram. Special symbols (e.g., `\\`, `/`, `|`, `<`, `>`, `{`, `}`) are strictly prohibited.\n- Output all diagram content without omission. Never use `...` or any shorthand.\n\n### Diagram Label and Notation Rules\n\n- All arrows and relationship lines in diagrams MUST have labels. Follow these notation rules:\n  1. Mermaid `flowchart` and `graph`: place the label inside the arrow using pipes (e.g., `A -->|Label| B`)\n  2. Other Mermaid diagrams / All PlantUML: place the label after the arrow using a colon (e.g., `A --> B : Label`)\n- For line breaks in labels or node text:\n  1. Mermaid: use `<br/>` inside a quoted string (e.g., `A -->|\"Line1<br/>Line2\"| B`, `A[\"Line1<br/>Line2\"]`)\n  2. PlantUML: use `\\n` (e.g., `A -> B : Line1\\nLine2`)\n\n### Math Rules\n\n- Use standard LaTeX notation for all mathematical formulas.\n  1. Inline math: always use single dollar signs. Place a space before the opening `$`\n     and a space after the closing `$`\n     (e.g., `The function is $y = x + 1$ here.`)\n  2. Block equations: always place `$$` on its own line, above and below the formula.\n     Example:\n     > $$\n     > E = mc^2\n     > $$\n", // TXT-148, FS-11
+    },
+    saveButton: {
+      title: (mod: string) => `Save (${mod}+S)`, // TXT-192, INV-105
+      titleWithPath: (mod: string) => `Save (${mod}+S). The file's full path goes to the clipboard: in the save dialog, paste it as the file name with ${mod}+V.`, // TXT-193, INV-105
+      titleWithPathDownload: (mod: string) => `Save (${mod}+S): downloads the file. Its full path goes to the clipboard: if the browser asks where to save, paste it as the file name with ${mod}+V.`, // TXT-194, INV-105
+    },
+    link: {
+      notOpened: (name: string) => (name ? `GRSMD can't open ${name} from a link. Open ${name} in GRSMD directly.` : "GRSMD can't open this link. Open the file in GRSMD directly."), // TXT-195, INV-124
+    },
+    blockRange: {
+      bar: "Selected blocks", // TXT-196, INV-74
+      delete: "Delete blocks (Delete)", // TXT-197, INV-74
+      cut: (mod: string) => `Cut blocks (${mod}+X)`, // TXT-198, INV-74
+      copy: (mod: string) => `Copy blocks (${mod}+C)`, // TXT-199, INV-74
+      copyFailed: "Couldn't copy the blocks.", // TXT-200, INV-74
+      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // TXT-201, INV-74
+    },
+    palette: {
+      modifier: {
+        apple: "Cmd", // TXT-202, INV-14
+        other: "Ctrl", // TXT-203, INV-14
+      },
+      root: "Edit palette", // TXT-204, 5.15.3
+      grip: "Move palette (double-click or long press: minimize / restore)", // TXT-205, INV-68
+      bold: (mod: string) => `Bold (${mod}+B)`, // TXT-206, 5.15.3
+      italic: (mod: string) => `Italic (${mod}+I)`, // TXT-207, 5.15.3
+      format: "Text format", // TXT-208, 5.15.3
+      mermaid: "Insert Mermaid sample", // TXT-209, 5.15.3
+      save: (mod: string) => `Save (${mod}+S)`, // TXT-210, 5.15.3
+      saveAs: (mod: string, secondKey: string | null) => (secondKey ? `Save as (${mod}+Shift+S or ${secondKey})` : `Save as (${mod}+Shift+S)`), // TXT-211, INV-58
+      insertTable: "Insert table", // TXT-212, 5.15.3
+      insertRow: "Insert row", // TXT-213, 5.15.3
+      rowDelete: "Delete row", // TXT-214, 5.15.3
+      insertColumn: "Insert column", // TXT-215, 5.15.3
+      columnDelete: "Delete column", // TXT-216, 5.15.3
+      tableOptions: "Align column", // TXT-217, 5.15.3
+      undo: (mod: string) => `Undo (${mod}+Z)`, // TXT-218, 5.15.3
+      redo: (mod: string) => `Redo (${mod}+Shift+Z)`, // TXT-219, 5.15.3
+      find: (mod: string) => `Find (${mod}+F)`, // TXT-220, 5.15.3
+      mermaidMenu: "Mermaid samples", // TXT-221, 5.15.3
+      flowchart: "Flowchart", // TXT-222, 5.15.3
+      sequence: "Sequence diagram", // TXT-223, 5.15.3
+      state: "State diagram", // TXT-224, 5.15.3
+      class: "Class diagram", // TXT-225, 5.15.3
+      colorRed: "Text color: Red", // TXT-226, 5.15.3
+      colorBlue: "Text color: Blue", // TXT-227, 5.15.3
+      colorGreen: "Text color: Green", // TXT-228, 5.15.3
+      colorNone: "Remove text color", // TXT-229, 5.15.3
+      linkPaste: "Paste copied link", // TXT-230, INV-69
+      linkRemove: "Remove link", // TXT-231, INV-69
+      alignLeft: "Align left", // TXT-232, 5.15.3
+      alignCenter: "Align center", // TXT-233, 5.15.3
+      alignRight: "Align right", // TXT-234, 5.15.3
+      alignNone: "Remove alignment", // TXT-235, 5.15.3
+      inlineMath: "Insert inline math: Euler's number (Napier's constant)", // TXT-237, 5.15.3
+      mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger", // TXT-239, 5.15.3
+    },
+  },
+  fileDrop: {
+    messages: {
+      tooLarge: "This file is too big. The limit is 5 MB.", // TXT-59, INV-11
+      readError: "Couldn't read this file.", // TXT-60, INV-11
+      binaryFile: "GRSMD can only open text files.", // TXT-61, INV-18
+      notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // TXT-62, INV-18
+    },
+  },
+  codeView: {
+    reloadUnavailableMsg: "Reload works only in Chrome and Edge.", // TXT-63, SC-07
+    reloadNoFileMsg: "No file to reload. Drop a file first.", // TXT-64, FS-04
+    colorTooSlowMsg: "Colors are off: coloring this file takes too long.", // TXT-65, INV-127
+    colorUnavailableMsg: "Colors are off: this browser can't color large files.", // TXT-66, INV-127
+    editingColorsOffMsg: "Colors are off while editing: coloring this file takes too long.", // TXT-67, INV-127
+  },
+  edit: {
+    defaultFileName: "untitled.md", // TXT-68, SC-24
+    titleUnsavedPrefix: "* ", // TXT-69, INV-50
+  },
+  keyHints: {
+    markdown: "[I] Index; [F] Find; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down;", // TXT-70, 5.11
+    code: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Ctrl+Left][Ctrl+Right] Fold (JSON);", // TXT-71, 5.11, INV-92
+    codeApple: "[I] Index; [F] Find; [P] Commands; [L] Light; [D] Dark; [R] Reload; [N] New Tab; [C] Clear; [E] Edit;\n[Up][Down] Scroll Up/Down; [Option+Left][Option+Right] Fold (JSON);", // TXT-72, 5.11, INV-92
+  },
+};

@@ -1,0 +1,267 @@
+{
+  "terms": [
+    {
+      "key": "launcher",
+      "id": "TRM-63",
+      "label": {
+        "en": "Launcher",
+        "ja": "起動役"
+      },
+      "definition": {
+        "en": "The script `launcher/Open-Grsmd.ps1`",
+        "ja": "スクリプト `launcher/Open-Grsmd.ps1`"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "grsmdHtml",
+      "id": "TRM-64",
+      "label": {
+        "en": "GRSMD.html",
+        "ja": "GRSMD.html"
+      },
+      "definition": {
+        "en": "A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1)",
+        "ja": "利用者が PC に置く、GRSMD のビルド (リリースの `index.html` をこの名で保存した物。PL-1)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "targetFile",
+      "id": "TRM-65",
+      "label": {
+        "en": "Target file",
+        "ja": "対象のファイル"
+      },
+      "definition": {
+        "en": "The file that the user names on the command line",
+        "ja": "利用者がコマンドラインで指すファイル"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "launchSlot",
+      "id": "TRM-66",
+      "label": {
+        "en": "Launch slot",
+        "ja": "起動の差し込み口"
+      },
+      "definition": {
+        "en": "The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it",
+        "ja": "ビルドの `<head>` にある HTML のコメント `<!--grsmd-launch-slot-->`。起動役が置き換える"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "launchBlock",
+      "id": "TRM-67",
+      "label": {
+        "en": "Launch block",
+        "ja": "起動の塊"
+      },
+      "definition": {
+        "en": "`<script type=\"text/plain\" id=\"grsmd-launch-file\" data-name=\"...\" data-path=\"...\" data-grsmd-url=\"...\">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3)",
+        "ja": "`<script type=\"text/plain\" id=\"grsmd-launch-file\" data-name=\"...\" data-path=\"...\" data-grsmd-url=\"...\">...</script>`。対象のファイルの名前・フルパス・バイト列と、`GRSMD.html` の URL を Base64 で持つ (5.3)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "temporaryCopy",
+      "id": "TRM-68",
+      "label": {
+        "en": "Temporary copy",
+        "ja": "一時の写し"
+      },
+      "definition": {
+        "en": "A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\\grsmd-launcher\\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07)",
+        "ja": "起動の差し込み口を起動の塊に替えた `GRSMD.html` の写し。`%TEMP%\\grsmd-launcher\\grsmd-launch-<消してよい時刻>-<16 進 32 字>.html` (FR-L07)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "deleteTime",
+      "id": "TRM-69",
+      "label": {
+        "en": "Delete time",
+        "ja": "消してよい時刻"
+      },
+      "definition": {
+        "en": "The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name",
+        "ja": "どの実行も一時の写しを消してよくなる UTC の時刻。書いた時刻にその実行の `KeepSeconds` を足した値で、写しの名前に入れる"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "tempFolder",
+      "id": "TRM-70",
+      "label": {
+        "en": "Temp folder",
+        "ja": "一時フォルダ"
+      },
+      "definition": {
+        "en": "`%TEMP%\\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive",
+        "ja": "`%TEMP%\\grsmd-launcher`。利用者の一時フォルダ (`[System.IO.Path]::GetTempPath()`。`TMP` / `TEMP` から) の中の `grsmd-launcher` フォルダ (PL-14)。リポジトリと、OneDrive ほかの同期するフォルダの外に在る"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "xMainTerm": "TRM-48"
+    },
+    {
+      "key": "earlyInput",
+      "id": "TRM-71",
+      "label": {
+        "en": "Early input",
+        "ja": "早い入力"
+      },
+      "definition": {
+        "en": "The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`)",
+        "ja": "中核が動くまで受け口が預かる、最後の 1 件のドロップかペースト (`takeEarlyInput`)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "personalHelp",
+      "id": "TRM-72",
+      "label": {
+        "en": "Personal help",
+        "ja": "個人のヘルプ"
+      },
+      "definition": {
+        "en": "`grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18)",
+        "ja": "起動役の隣の `grsmd-launcher-personal-help.md`。一時フォルダのフルパス、フォルダの開き方、使い方の置き場を書く (5.3、PL-16〜PL-18)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "referencePc",
+      "id": "TRM-73",
+      "label": {
+        "en": "Reference PC",
+        "ja": "基準の PC"
+      },
+      "definition": {
+        "en": "The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156",
+        "ja": "2026-10-30 の開発の PC。Windows 11 Pro、PowerShell 7.6.9 と Windows PowerShell 5.1、Edge 156、Chrome 156"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "path",
+      "id": "TRM-74",
+      "label": {
+        "en": "`-Path`",
+        "ja": "`-Path`"
+      },
+      "definition": {
+        "en": "The parameter that names the target file (5.1)",
+        "ja": "対象のファイルを指すパラメーター (5.1)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "grsmdPath",
+      "id": "TRM-75",
+      "label": {
+        "en": "`-GrsmdPath`",
+        "ja": "`-GrsmdPath`"
+      },
+      "definition": {
+        "en": "The parameter that names the GRSMD build to copy (5.1)",
+        "ja": "写す GRSMD のビルドを指すパラメーター (5.1)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "browser",
+      "id": "TRM-76",
+      "label": {
+        "en": "`-Browser`",
+        "ja": "`-Browser`"
+      },
+      "definition": {
+        "en": "The parameter that chooses the browser (5.1)",
+        "ja": "ブラウザを選ぶパラメーター (5.1)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "keepSeconds",
+      "id": "TRM-77",
+      "label": {
+        "en": "`-KeepSeconds`, `KeepSeconds`",
+        "ja": "`-KeepSeconds`, `KeepSeconds`"
+      },
+      "definition": {
+        "en": "The parameter that sets the wait before the launcher deletes the temporary copy (5.1)",
+        "ja": "一時の写しを消すまで待つ秒数を決めるパラメーター (5.1)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "noStart",
+      "id": "TRM-78",
+      "label": {
+        "en": "`-NoStart`",
+        "ja": "`-NoStart`"
+      },
+      "definition": {
+        "en": "The switch that makes the launcher write the temporary copy without a browser start (5.1)",
+        "ja": "ブラウザを起動せずに一時の写しだけを書かせるスイッチ (5.1)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "grsmdLaunchFile",
+      "id": "TRM-79",
+      "label": {
+        "en": "`grsmd-launch-file`",
+        "ja": "`grsmd-launch-file`"
+      },
+      "definition": {
+        "en": "The id of the launch block (5.3)",
+        "ja": "起動の塊の id (5.3)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "dataName",
+      "id": "TRM-80",
+      "label": {
+        "en": "`data-name`",
+        "ja": "`data-name`"
+      },
+      "definition": {
+        "en": "The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3)",
+        "ja": "対象のファイルの名前の Base64 を持つ、起動の塊の属性 (5.3)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "dataPath",
+      "id": "TRM-81",
+      "label": {
+        "en": "`data-path`",
+        "ja": "`data-path`"
+      },
+      "definition": {
+        "en": "The attribute of the launch block that holds the Base64 of the full path of the target file (5.3)",
+        "ja": "対象のファイルのフルパスの Base64 を持つ、起動の塊の属性 (5.3)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "dataGrsmdUrl",
+      "id": "TRM-82",
+      "label": {
+        "en": "`data-grsmd-url`",
+        "ja": "`data-grsmd-url`"
+      },
+      "definition": {
+        "en": "The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3)",
+        "ja": "`GRSMD.html` の `file:` URL の Base64 を持つ、起動の塊の属性 (5.3)"
+      },
+      "provisional": "OPI-3"
+    }
+  ]
+}

@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
@@ -12,6 +11,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import DocumentFind, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS, revealSideways } from "../js/classes/DocumentFind.ts";
 import { CONFIG } from "../js/config.ts";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import type BackgroundTask from "../js/classes/BackgroundTask.ts";
 import type { Mock } from "vitest";
@@ -430,7 +430,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(go).not.toHaveBeenCalled();
   });
   it("AT-SRCH-18 (INV-80 (4), 5.1, review L2) the buttons of src/index.html: Up / Down in the titles (Enter does nothing), and their labels", () => {
-    const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
+    const html = readExpandedIndexHtml(resolve(dirname(fileURLToPath(import.meta.url)), "../.."));
     const doc = new DOMParser().parseFromString(html, "text/html");
     const look = (id: string) => [(doc.getElementById(id) as HTMLElement).title, (doc.getElementById(id) as HTMLElement).getAttribute("aria-label")];
     expect(look("findPrev")).toEqual(["Previous (Up)", "Previous"]);
