@@ -44,7 +44,8 @@ export function align(
         k = skipPrefix(source, k + 1) - 1;
         continue;
       }
-      if (at === ch && !(hidden && hidden[k])) {
+      const isRenderedChar = at === ch && !(hidden && hidden[k]);
+      if (isRenderedChar) {
         found = k;
         break;
       }
@@ -99,7 +100,8 @@ export function renderedPlaceFor(
   if (type === "code") {
     const start = afterFence(source);
     const index = offset - start;
-    if (index >= 0 && index <= rendered.length && source.startsWith(rendered.slice(0, index), start)) {
+    const isRenderedAsWritten = index >= 0 && index <= rendered.length && source.startsWith(rendered.slice(0, index), start);
+    if (isRenderedAsWritten) {
       return { count: countText(rendered, index), afterSpace: index === 0 || isSpace(rendered.charCodeAt(index - 1)) };
     }
   }

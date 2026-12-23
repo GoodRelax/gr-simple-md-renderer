@@ -119,7 +119,9 @@ export default class MarkdownTable {
    * @purity pure
    */
   static deleteColumn(table: TableData, c: number): TableData | null {
-    if (table.aligns.length <= 1 || c < 0 || c >= table.aligns.length) return null;
+    const isOnlyColumn = table.aligns.length <= 1;
+    const isInTable = c >= 0 && c < table.aligns.length;
+    if (isOnlyColumn || !isInTable) return null;
     return {
       aligns: table.aligns.filter((_, i) => i !== c),
       rows: table.rows.map((row) => row.filter((_, i) => i !== c)),

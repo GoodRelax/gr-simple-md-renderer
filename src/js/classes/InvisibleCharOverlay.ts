@@ -170,7 +170,8 @@ export default class InvisibleCharOverlay {
       while (at < end) {
         while (r < ranges.length && ranges[r].start + ranges[r].length <= at) r++;
         const range = ranges[r];
-        if (part.mark || !range || range.start >= end) {
+        const isRestWithoutWord = part.mark || !range || range.start >= end;
+        if (isRestWithoutWord) {
           out.push({ text: part.text.slice(at - offset), kind: part.mark ? "invisible" : null });
           at = end;
         } else if (range.start > at) {
@@ -282,7 +283,8 @@ export default class InvisibleCharOverlay {
     const ranges = this._spellRanges;
     // Spec: INV-114 (2).
     // Why: Owner ruling JGQA S8 = a hides the wavy lines while typing in an editor with no invisible mark, until the check after the pause.
-    if ((marks === 0 && (ranges.length === 0 || this._isTyping)) || marks > this.maxMarks) {
+    const hasNothingToShow = marks === 0 && (ranges.length === 0 || this._isTyping);
+    if (hasNothingToShow || marks > this.maxMarks) {
       // Why: with no mark the layer would show only the editor's own background, and
       // laying out a copy of a large text costs a frame (INV-51); while typing that copy
       // is what made WebKit slow (INV-114 (2)); with too many, as many elements as

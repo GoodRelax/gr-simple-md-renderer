@@ -807,6 +807,47 @@
         {"source": "pressing", "target": "pressing", "trigger": "clicked", "effect": ["openHelp"]},
         {"source": "promptOpened", "target": "released", "trigger": "clicked", "effect": ["stopClick"]}
       ]
+    },
+    {
+      "name": "spellCheckStateMachine",
+      "xSection": "11-o",
+      "states": ["idle", "checkQueued", "pressed", "pressedWithCheckQueued", "pressedWithCheckDeferred"],
+      "xTriggers": [
+        {"trigger": "checkRequested", "note": {"ja": "調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`"}},
+        {"trigger": "idleTurnArrived", "note": {"ja": "ページの手が空いた"}},
+        {"trigger": "pressStarted", "note": {"ja": "窓の中の、主ボタンの `pointerdown`"}},
+        {"trigger": "pressEnded", "note": {"ja": "押下の `click`、`pointercancel`、`contextmenu`、`window` の `blur`、指を離してから `PRESS_CLICK_WAIT_MS` が過ぎた"}}
+      ],
+      "transitions": [
+        {"source": "initial", "target": "idle", "trigger": "appStarted"},
+        {"source": "idle", "target": "checkQueued", "trigger": "checkRequested", "guard": "isWindowShown", "effect": ["askIdleTurn"]},
+        {"source": "pressed", "target": "pressedWithCheckQueued", "trigger": "checkRequested", "guard": "isWindowShown", "effect": ["askIdleTurn"]},
+        {"source": "pressedWithCheckDeferred", "target": "pressedWithCheckQueued", "trigger": "checkRequested", "guard": "isWindowShown", "effect": ["askIdleTurn"]},
+        {"source": "checkQueued", "target": "idle", "trigger": "idleTurnArrived", "guard": "isListOutdated", "effect": ["checkDocument"]},
+        {"source": "checkQueued", "target": "idle", "trigger": "idleTurnArrived", "guard": "else"},
+        {"source": "pressedWithCheckQueued", "target": "pressedWithCheckDeferred", "trigger": "idleTurnArrived"},
+        {"source": "idle", "target": "pressed", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
+        {"source": "checkQueued", "target": "pressedWithCheckQueued", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
+        {"source": "pressed", "target": "pressed", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
+        {"source": "pressedWithCheckQueued", "target": "pressedWithCheckQueued", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
+        {"source": "pressedWithCheckDeferred", "target": "pressedWithCheckDeferred", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
+        {"source": "pressed", "target": "idle", "trigger": "pressEnded", "effect": ["unwatchPressEnd"]},
+        {"source": "pressedWithCheckQueued", "target": "checkQueued", "trigger": "pressEnded", "effect": ["unwatchPressEnd"]},
+        {"source": "pressedWithCheckDeferred", "target": "checkQueued", "trigger": "pressEnded", "guard": "isWindowShown", "effect": ["unwatchPressEnd", "askIdleTurn"]},
+        {"source": "pressedWithCheckDeferred", "target": "idle", "trigger": "pressEnded", "guard": "else", "effect": ["unwatchPressEnd"]}
+      ],
+      "unhandled": [
+        {"source": "idle", "trigger": "checkRequested", "handling": "ignore", "guard": "else"},
+        {"source": "checkQueued", "trigger": "checkRequested", "handling": "ignore"},
+        {"source": "pressed", "trigger": "checkRequested", "handling": "ignore", "guard": "else"},
+        {"source": "pressedWithCheckQueued", "trigger": "checkRequested", "handling": "ignore"},
+        {"source": "pressedWithCheckDeferred", "trigger": "checkRequested", "handling": "ignore", "guard": "else"},
+        {"source": "idle", "trigger": "idleTurnArrived", "handling": "ignore"},
+        {"source": "pressed", "trigger": "idleTurnArrived", "handling": "ignore"},
+        {"source": "pressedWithCheckDeferred", "trigger": "idleTurnArrived", "handling": "ignore"},
+        {"source": "idle", "trigger": "pressEnded", "handling": "ignore"},
+        {"source": "checkQueued", "trigger": "pressEnded", "handling": "ignore"}
+      ]
     }
   ]
 }

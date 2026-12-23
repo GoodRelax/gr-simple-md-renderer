@@ -36,6 +36,14 @@ function isNameChar(ch: string | undefined): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36 || c > 127;
 }
 
+/**
+ * Summary: The function shall tell whether a character can be in a C++ name with its scope and the mark of a destructor (A::~A).
+ * @purity pure
+ */
+function isQualifiedNameChar(ch: string): boolean {
+  return isNameChar(ch) || ch === ":" || ch === "~";
+}
+
 /** @purity pure */
 function nameAt(s: string, i: number): string {
   let j = i;
@@ -142,10 +150,11 @@ function pythonDef(s: string): { label: string; isClass: boolean } | null {
     prefix = "async ";
     w = wordAt(s, w.end);
   }
-  if (w.word !== "def" && (w.word !== "class" || prefix)) return null;
+  const isClass = w.word === "class" && !prefix;
+  if (w.word !== "def" && !isClass) return null;
   const name = wordAt(s, w.end).word;
   if (!name) return null;
-  return w.word === "class" ? { label: "class " + name, isClass: true } : { label: prefix + "def " + name + "()", isClass: false };
+  return isClass ? { label: "class " + name, isClass: true } : { label: prefix + "def " + name + "()", isClass: false };
 }
 
 /**
@@ -173,7 +182,8 @@ function pythonOutline(lines: string[]): { line: number; level: 1 | 2; label: st
       if (def) out.push({ line: n, level: 1, label: def.label });
     } else if (inClass) {
       if (bodyIndent < 0) bodyIndent = indent;
-      if (def && !def.isClass && indent === bodyIndent) out.push({ line: n, level: 2, label: def.label });
+      const isMethod = def && !def.isClass && indent === bodyIndent;
+      if (isMethod) out.push({ line: n, level: 2, label: def.label });
     }
     quote = tripleQuoteAfter(line, null);
   }
@@ -224,7 +234,8 @@ function jsDeclaration(code: string): { label: string; isClass: boolean } | null
   if (kw === "class") return named("class ", name === "extends" ? "" : name, true);
   if (kw === "interface" || kw === "enum") return named(kw + " ", name, false);
   if (kw === "type") return assignmentAt(code, next.end) >= 0 ? named("type ", name, false) : null;
-  if (kw !== "const" && kw !== "let" && kw !== "var") return null;
+  const isVariable = kw === "const" || kw === "let" || kw === "var";
+  if (!isVariable) return null;
   const eq = assignmentAt(code, next.end);
   if (eq < 0 || !isFunctionValue(code.slice(eq + 1).trim())) return null;
   return named(kw + " ", name && name + "()", false);
@@ -244,7 +255,8 @@ function jsMethod(code: string): string | null {
   for (;;) {
     const w = wordAt(code, i);
     const after = skipBlanks(code, w.end);
-    if (!JS_METHOD_PREFIXES.has(w.word) || "(<".includes(code[after]) || code[after] === "?") break;
+    const isMethodName = !JS_METHOD_PREFIXES.has(w.word) || "(<".includes(code[after]) || code[after] === "?";
+    if (isMethodName) break;
     i = after;
   }
   if (code[i] === "*") i = skipBlanks(code, i + 1);
@@ -299,6 +311,11 @@ function jsonStringEnd(text: string, i: number): number {
   return text.length - 1;
 }
 
+/** @purity pure */
+function isJsonBlank(c: string): boolean {
+  return c === " " || c === "\t" || c === "\r";
+}
+
 /**
  * Summary: The function shall list the keys that start a line in an object at depth 1 or 2 (depth 1 = members of the root) and the array elements that start a line at those depths as "[i]", skipping comments (JSONC).
  * @purity pure
@@ -315,10 +332,11 @@ function jsonOutline(text: string): { line: number; level: 1 | 2; label: string 
       lineStart = true;
       continue;
     }
-    if (lineStart && (c === " " || c === "\t" || c === "\r")) continue;
+    if (lineStart && isJsonBlank(c)) continue;
     const atStart = lineStart;
     lineStart = false;
-    if (c === "/" && (text[i + 1] === "/" || text[i + 1] === "*")) {
+    const startsComment = c === "/" && (text[i + 1] === "/" || text[i + 1] === "*");
+    if (startsComment) {
       const end = text[i + 1] === "/" ? text.indexOf("\n", i) - 1 : text.indexOf("*/", i + 2) + 1;
       if (end < i) break;
       for (let k = i; k < end; k++) if (text[k] === "\n") line++;
@@ -329,7 +347,8 @@ function jsonOutline(text: string): { line: number; level: 1 | 2; label: string 
     const listed = atStart && top !== undefined && stack.length <= 2;
     if (c === '"') {
       const end = jsonStringEnd(text, i);
-      if (listed && top.isObject && text[skipBlanks(text, end + 1)] === ":") {
+      const isKey = listed && top.isObject && text[skipBlanks(text, end + 1)] === ":";
+      if (isKey) {
         out.push({ line, level: stack.length as 1 | 2, label: text.slice(i + 1, end) });
       } else if (listed && !top.isObject) {
         out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
@@ -337,7 +356,8 @@ function jsonOutline(text: string): { line: number; level: 1 | 2; label: string 
       i = end;
       continue;
     }
-    if (listed && !top.isObject && c !== "]" && c !== ",") out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
+    const isElement = listed && !top.isObject && c !== "]" && c !== ",";
+    if (isElement) out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
     if (c === "{" || c === "[") stack.push({ isObject: c === "{", index: 0 });
     else if (c === "}" || c === "]") stack.pop();
     else if (c === "," && top !== undefined) top.index++;
@@ -386,9 +406,11 @@ function yamlOutline(lines: string[]): { line: number; level: 1 | 2; label: stri
       blockIndent = -1;
     }
     const c = line[indent];
-    if (c === "#" || (indent === 0 && (line.startsWith("---") || line.startsWith("...") || c === "%"))) continue;
+    const isMarkerOrDirective = indent === 0 && (line.startsWith("---") || line.startsWith("...") || c === "%");
+    if (c === "#" || isMarkerOrDirective) continue;
     let pos = indent;
-    if (c === "-" && (line[pos + 1] === " " || line[pos + 1] === undefined)) pos = skipBlanks(line, pos + 1);
+    const isListItem = c === "-" && (line[pos + 1] === " " || line[pos + 1] === undefined);
+    if (isListItem) pos = skipBlanks(line, pos + 1);
     const key = yamlKey(line, pos);
     if (!key) {
       if (indent === 0) hasLevel1 = false;
@@ -455,14 +477,16 @@ function typeDeclaration(code: string, language: string): string | null {
     if (w.word !== "type") return null;
     const name = wordAt(code, w.end);
     const kind = wordAt(code, name.end).word;
-    return name.word && (kind === "struct" || kind === "interface") ? "type " + name.word : null;
+    const isListedKind = kind === "struct" || kind === "interface";
+    return name.word && isListedKind ? "type " + name.word : null;
   }
   if (w.word === "template" && code[skipBlanks(code, w.end)] === "<") w = wordAt(code, balancedEnd(code, skipBlanks(code, w.end)));
   while (TYPE_MODIFIERS.has(w.word)) w = wordAt(code, w.end);
   if (!TYPE_WORDS.has(w.word)) return null;
   const kw = w.word;
   let name = wordAt(code, w.end);
-  if ((kw === "enum" || kw === "record") && (name.word === "class" || name.word === "struct")) name = wordAt(code, name.end);
+  const hasSecondTypeWord = (kw === "enum" || kw === "record") && (name.word === "class" || name.word === "struct");
+  if (hasSecondTypeWord) name = wordAt(code, name.end);
   if (!name.word) return null;
   const rest = code.slice(name.end).trim();
   const fits = rest === "" || "{:<(".includes(rest[0]) || ["extends", "implements", "where", "permits", "final"].includes(nameAt(rest, 0));
@@ -482,7 +506,8 @@ function functionDeclaration(code: string, language: string): string | null {
     if (code[at] === "(") at = balancedEnd(code, at);
     const name = wordAt(code, at);
     const after = code[skipBlanks(code, name.end)];
-    return name.word && (after === "(" || after === "[") ? name.word + "()" : null;
+    const hasParameters = after === "(" || after === "[";
+    return name.word && hasParameters ? name.word + "()" : null;
   }
   const paren = code.indexOf("(");
   if (paren <= 0 || !isNameChar(code[0])) return null;
@@ -497,12 +522,15 @@ function functionDeclaration(code: string, language: string): string | null {
     head = head.slice(0, Math.max(j, 0)).trimEnd();
   }
   let k = head.length;
-  while (k > 0 && (isNameChar(head[k - 1]) || head[k - 1] === ":" || head[k - 1] === "~")) k--;
+  while (k > 0 && isQualifiedNameChar(head[k - 1])) k--;
   const name = head.slice(k).replace(/^:+/, "");
   const before = head.slice(0, head.length - name.length).trim();
-  if (!name || name.split("::").join("").includes(":") || CONTROL_WORDS.has(name) || CONTROL_WORDS.has(nameAt(code, 0))) return null;
+  const isStatement = CONTROL_WORDS.has(name) || CONTROL_WORDS.has(nameAt(code, 0));
+  const isFunctionName = name !== "" && !name.split("::").join("").includes(":") && !isStatement;
+  if (!isFunctionName) return null;
   if (before === "" && !name.includes("::")) return null;
-  if (/[=;"'(){}+!|\/%^]/.test(before) || before.endsWith(".") || before.endsWith("->")) return null;
+  const isExpression = /[=;"'(){}+!|\/%^]/.test(before) || before.endsWith(".") || before.endsWith("->");
+  if (isExpression) return null;
   return name + "()";
 }
 
@@ -532,7 +560,8 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
       goImports = code !== ")";
     } else if (hidden === 0) {
       weight = importWeight(code, language);
-      if (language === "go" && weight === 1 && wordAt(code, 0).word === "import" && code.endsWith("(")) {
+      const opensGoImports = language === "go" && weight === 1 && wordAt(code, 0).word === "import" && code.endsWith("(");
+      if (opensGoImports) {
         goImports = true;
         weight = 0;
         if (runLine < 0) runLine = n;

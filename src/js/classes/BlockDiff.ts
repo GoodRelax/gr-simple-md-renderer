@@ -25,7 +25,8 @@ export default class BlockDiff {
     let oldEnd = oldBlocks.length;
     let newEnd = newBlocks.length;
     const tail = [];
-    while (oldEnd > start && newEnd > start && oldBlocks[oldEnd - 1].raw === newBlocks[newEnd - 1].raw) {
+    const isLastBlockSame = () => oldEnd > start && newEnd > start && oldBlocks[oldEnd - 1].raw === newBlocks[newEnd - 1].raw;
+    while (isLastBlockSame()) {
       oldEnd--;
       newEnd--;
       tail.push({ oldIndex: oldEnd, newIndex: newEnd });
@@ -34,10 +35,8 @@ export default class BlockDiff {
 
     const k = oldEnd - start;
     const m = newEnd - start;
-    const middle =
-      k > 0 && m > 0 && k * m <= maxCells
-        ? BlockDiff._lcs(oldBlocks, newBlocks, start, oldEnd, start, newEnd)
-        : [];
+    const isMiddleComparable = k > 0 && m > 0 && k * m <= maxCells;
+    const middle = isMiddleComparable ? BlockDiff._lcs(oldBlocks, newBlocks, start, oldEnd, start, newEnd) : [];
     return [...head, ...middle, ...tail];
   }
 

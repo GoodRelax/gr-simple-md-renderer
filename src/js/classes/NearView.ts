@@ -77,7 +77,8 @@ export default class NearView {
     for (const element of this._near) {
       if (!element.isConnected) continue;
       const distance = this._distance(element);
-      if (distance > least || (distance === least && distance > 0)) continue;
+      const isNoNearer = distance > least || (distance === least && distance > 0);
+      if (isNoNearer) continue;
       if (distance < least) nearest = [];
       nearest.push(element);
       least = distance;

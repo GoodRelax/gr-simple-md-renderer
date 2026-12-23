@@ -147,7 +147,8 @@ export default class ScrollMemento implements ScrollPort {
     };
     /** @purity non-pure */
     const onScroll = (e: Event) => {
-      if (watch.moving && (e.target === this.container || e.target === document)) this._notePlace(watch);
+      const isScrollOfView = e.target === this.container || e.target === document;
+      if (watch.moving && isScrollOfView) this._notePlace(watch);
     };
     // Spec: INV-120 (3).
     // Why: The editor moves the view by itself to follow the caret, and its height changes as the user types, so from its opening the place is where the view is.
@@ -247,10 +248,11 @@ export default class ScrollMemento implements ScrollPort {
   _heldOf(place: BlockPlace): { element: Element; offsetTop: number } | null {
     const block = this._elementOf(place);
     if (!block) return null;
-    let part: Element | undefined = place.inner && block;
-    for (const number of place.inner?.path ?? []) part = part && ScrollMemento._partsOf(part)[number];
-    if (!place.inner || !part || part.getClientRects().length === 0) return { element: block, offsetTop: place.offsetTop };
-    const { edge, offsetTop } = place.inner;
+    const { inner } = place;
+    let part: Element | undefined = inner && block;
+    for (const number of inner?.path ?? []) part = part && ScrollMemento._partsOf(part)[number];
+    if (!inner || !part?.getClientRects().length) return { element: block, offsetTop: place.offsetTop };
+    const { edge, offsetTop } = inner;
     return { element: part, offsetTop: edge === "top" ? offsetTop : offsetTop - part.getBoundingClientRect().height };
   }
 
@@ -282,7 +284,8 @@ export default class ScrollMemento implements ScrollPort {
    */
   keepPlace(): KeptPlace | null {
     const kept = this._kept;
-    if (kept && kept.at === this.save() && (kept.element.isConnected || this._elementOf(kept.block))) return kept;
+    const isViewAtPlace = kept && kept.at === this.save() && (kept.element.isConnected || this._elementOf(kept.block));
+    if (isViewAtPlace) return kept;
     return this._keep(this._placeRead());
   }
 
@@ -319,7 +322,8 @@ export default class ScrollMemento implements ScrollPort {
       atTop = inner ?? { element: last, edge: rect.bottom > top ? "top" : "bottom", startsInView: false };
     }
     let next = last ? last.nextElementSibling : parent.firstElementChild;
-    while (next && (next.classList.contains(COPY_BAR_CLASS) || !ScrollMemento._inFlow(next))) next = next.nextElementSibling;
+    const isBesideText = (element: Element) => element.classList.contains(COPY_BAR_CLASS) || !ScrollMemento._inFlow(element);
+    while (next && isBesideText(next)) next = next.nextElementSibling;
     if (next && next.getBoundingClientRect().top < bottom) return { element: next, edge: "top", startsInView: true };
     return atTop;
   }
@@ -564,7 +568,8 @@ export default class ScrollMemento implements ScrollPort {
    * @purity semi-pure-mutable
    */
   movedBy(saved: (ReadingPlace & { edge?: string }) | null): number {
-    if (!saved || !saved.element.isConnected || saved.element.getClientRects().length === 0) return 0;
+    const isStillShown = saved && saved.element.isConnected && saved.element.getClientRects().length > 0;
+    if (!isStillShown) return 0;
     const rect = saved.element.getBoundingClientRect();
     return (saved.edge === "bottom" ? rect.bottom : rect.top) - saved.anchor.offsetTop;
   }
@@ -702,7 +707,8 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   restoreAnchor(anchor: ScrollAnchor | null, element: Element | Range | null) {
-    if (!anchor || !element || element.getClientRects().length === 0) return;
+    const canRestore = anchor && element && element.getClientRects().length > 0;
+    if (!canRestore) return;
     const delta = element.getBoundingClientRect().top - anchor.offsetTop;
     if (delta === 0) return;
     if (this.useDocumentScroll) {

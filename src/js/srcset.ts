@@ -1,6 +1,11 @@
 /** Spec: INV-110 (4). */
 const ASCII_WHITESPACE = /[\t\n\f\r ]/;
 
+/** @purity pure */
+function isBetweenCandidates(c: string): boolean {
+  return ASCII_WHITESPACE.test(c) || c === ",";
+}
+
 /**
  * Spec: INV-19, INV-110 (4).
  * @purity pure
@@ -10,7 +15,7 @@ export function srcsetCandidates(srcset: string): { url: string; descriptors: st
   const candidates = [];
   let i = 0;
   while (i < srcset.length) {
-    while (i < srcset.length && (ASCII_WHITESPACE.test(srcset[i]) || srcset[i] === ",")) i++;
+    while (i < srcset.length && isBetweenCandidates(srcset[i])) i++;
     if (i >= srcset.length) break;
     let end = i;
     while (end < srcset.length && !ASCII_WHITESPACE.test(srcset[end])) end++;
@@ -22,7 +27,8 @@ export function srcsetCandidates(srcset: string): { url: string; descriptors: st
     } else {
       let inParentheses = false;
       const start = i;
-      while (i < srcset.length && !(srcset[i] === "," && !inParentheses)) {
+      const isCandidateEnd = () => srcset[i] === "," && !inParentheses;
+      while (i < srcset.length && !isCandidateEnd()) {
         if (inParentheses) {
           if (srcset[i] === ")") inParentheses = false;
         } else if (srcset[i] === "(") {

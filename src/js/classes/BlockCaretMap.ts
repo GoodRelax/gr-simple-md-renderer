@@ -66,7 +66,8 @@ export default class BlockCaretMap {
     y: number,
   ): { count: number; afterSpace: boolean; lineOffset: number; index: number; text: string } | null {
     const caret = BlockCaretMap.caretAt(x, y);
-    if (!caret || !element.contains(caret.node) || caret.node.nodeType !== Node.TEXT_NODE) return null;
+    const isOnBlockText = caret && element.contains(caret.node) && caret.node.nodeType === Node.TEXT_NODE;
+    if (!isOnBlockText) return null;
     let count = 0;
     let index = 0;
     let last = -1;
@@ -169,12 +170,14 @@ export default class BlockCaretMap {
     element: Element | null,
     place: { count: number; afterSpace: boolean } | null,
   ): { offsetTop: number } | null {
-    if (!anchor || !anchor.line || !element) return anchor;
+    const line = anchor?.line;
+    const hasLineToHold = anchor && line && element;
+    if (!hasLineToHold) return anchor;
     const plain = { offsetTop: anchor.offsetTop };
     if (!place) return plain;
     const offset = BlockCaretMap.lineOffsetOf(element, place.count, place.afterSpace);
     if (offset === null) return plain;
-    return { offsetTop: anchor.offsetTop + anchor.line.offset - offset };
+    return { offsetTop: anchor.offsetTop + line.offset - offset };
   }
 
   // Section: internals

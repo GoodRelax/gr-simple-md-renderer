@@ -13,6 +13,11 @@ function stringEnd(text: string, i: number): number {
   return text.length;
 }
 
+/** @purity pure */
+function isClosingBracket(c: string): boolean {
+  return c === "}" || c === "]";
+}
+
 /**
  * Summary: The function shall return the bracket pairs in the order they close, skipping strings, with depth 0 for the root value's pair.
  * @purity pure
@@ -27,7 +32,7 @@ function bracketPairs(text: string): { open: number; close: number; openLine: nu
     if (c === '"') i = stringEnd(text, i);
     else if (c === "\n") line++;
     else if (c === "{" || c === "[") stack.push({ open: i, openLine: line, depth: stack.length });
-    else if ((c === "}" || c === "]") && stack.length > 0) {
+    else if (isClosingBracket(c) && stack.length > 0) {
       const p = stack.pop() as { open: number; openLine: number; depth: number };
       pairs.push({ open: p.open, close: i, openLine: p.openLine, closeLine: line, depth: p.depth });
     }

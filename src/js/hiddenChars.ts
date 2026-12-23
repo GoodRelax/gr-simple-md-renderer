@@ -102,7 +102,8 @@ function isEmojiJoiner(text: string, i: number): boolean {
   let end = i;
   for (;;) {
     const cp = codePointBefore(text, end);
-    if (cp === VS16 || (cp >= SKIN_FIRST && cp <= SKIN_LAST)) end -= cp > 0xffff ? 2 : 1;
+    const isEmojiModifier = cp === VS16 || (cp >= SKIN_FIRST && cp <= SKIN_LAST);
+    if (isEmojiModifier) end -= cp > 0xffff ? 2 : 1;
     else return isPictographic(cp);
   }
 }
@@ -154,7 +155,8 @@ export function findHiddenRuns(
   for (let m = candidates.exec(text); m; m = candidates.exec(text)) {
     const i = m.index;
     const cp = text.codePointAt(i) as number;
-    if (cp === BOM && i === 0 && textStart) continue;
+    const isByteOrderMark = cp === BOM && i === 0 && textStart;
+    if (isByteOrderMark) continue;
     if (cp === ZWJ && isEmojiJoiner(text, i)) continue;
     const flag = isTag(cp) ? flagTagLength(text, i) : 0;
     if (flag > 0) {

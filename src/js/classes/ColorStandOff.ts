@@ -153,7 +153,8 @@ export default class ColorStandOff {
     const charPx = start.offsetWidth / CHAR_SAMPLE_EXACT_CHARS;
     const charRectPx = start.getBoundingClientRect().width / CHAR_SAMPLE_EXACT_CHARS;
     let largest = 0;
-    for (let place = standOffPlaces; place > 0 && charPx > 0 && largest <= standOffLimitChars; place--) {
+    const isPlaceToMeasure = (place: number) => place > 0 && charPx > 0 && largest <= standOffLimitChars;
+    for (let place = standOffPlaces; isPlaceToMeasure(place); place--) {
       const index = Math.round(((chunks.length - 1) * place) / standOffPlaces);
       if (index === 0) break;
       const before = line.slice(0, offsets[index]);

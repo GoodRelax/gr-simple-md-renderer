@@ -96,7 +96,8 @@ export function hasUtf8Bom(bytes: Uint8Array): boolean {
  * @returns the error's name; for a value that is not an object, its type; "unknown" when nothing is left
  */
 export function errorNameForLog(error: unknown): string {
-  const raw = error !== null && typeof error === "object" && "name" in error ? String(error.name) : typeof error;
+  const hasName = error !== null && typeof error === "object" && "name" in error;
+  const raw = hasName ? String(error.name) : typeof error;
   return raw.replace(/[^A-Za-z0-9_]/g, "").slice(0, 64) || "unknown";
 }
 
