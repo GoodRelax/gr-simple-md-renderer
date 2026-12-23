@@ -115,12 +115,12 @@ function sectionsOf(part: string): string[] {
 }
 
 describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readable sources, A.6)", () => {
-  it("AT-MRO-01 the glossary, the ID registry and the state transition tables pass the checks of the tool", () => {
+  it("AT-MRO-01 should pass the checks of the tool with the glossary, the ID registry and the state transition tables", () => {
     expect(checkOriginals(root)).toEqual([]);
     expect(machines().map((m) => m.name).sort()).toEqual(Object.keys(CODE_TABLES).sort());
   });
 
-  it("AT-MRO-02a the glossary checks find a missing or unknown key, a bad key, a missing language, a bad rename, a duplicate key", () => {
+  it("AT-MRO-02a should find by the glossary checks a missing or unknown key, a bad key, a missing language, a bad rename and a duplicate key", () => {
     const term = (key: string) => ({ key, label: { en: "Gap", ja: "x" }, definition: { en: "A place.", ja: "y" } });
     const rename = { from: "hole", version: "unreleased", reason: { en: "r", ja: "r" }, basis: "B1" };
     expect(glossaryProblems({ terms: [term("gap")] })).toEqual([]);
@@ -145,7 +145,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(glossaryProblems({ terms: {} })).toEqual(["glossary: terms is not an array"]);
   });
 
-  it("AT-MRO-02b the registry checks find a bad prefix, a word listed twice, an optional key, a missing language", () => {
+  it("AT-MRO-02b should find by the registry checks a bad prefix, a word listed twice, an optional key and a missing language", () => {
     const row = (prefix: string) => ({ prefix, standsFor: "Invariant", meaning: { en: "a", ja: "b" }, section: "2" });
     const tag = (word: string) => ({ tag: word, meaning: { en: "a", ja: "b" }, source: "records" });
     expect(idRegistryProblems({ prefixes: [row("INV"), row("AT-BEC-TS")], xRecordTags: [tag("NE")], xNotIds: ["UTF"] })).toEqual([]);
@@ -158,7 +158,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(idRegistryProblems({ prefixes: [], xNotIds: "UTF" })).toEqual(["registry: xNotIds is not an array"]);
   });
 
-  it("AT-MRO-02c the state machine checks find an uncovered pair, a bad guard order, an unknown state, a pseudo state name, a bad handling, a bad note", () => {
+  it("AT-MRO-02c should find by the state machine checks an uncovered pair, a bad guard order, an unknown state, a pseudo state name, a bad handling and a bad note", () => {
     const good = (): LooseMachine => ({
       name: "doorStateMachine",
       states: ["closed", "open"],
@@ -208,7 +208,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(problems((m) => (m.states[1] = "final"))).toContain('m: state "final" takes a name that A.6 or this tool keeps for a pseudo state');
   });
 
-  it("AT-MRO-03 each state machine of the originals has the states, the triggers and the cells of the code table", () => {
+  it("AT-MRO-03 should give each state machine of the originals the states, the triggers and the cells of the code table", () => {
     for (const [name, table] of Object.entries(CODE_TABLES)) {
       const m = machine(name);
       const triggers = Object.keys(table);
@@ -222,7 +222,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     }
   });
 
-  it("AT-MRO-04 each state machine of the originals has exactly the transitions of its spec diagram, the initial ones included", () => {
+  it("AT-MRO-04 should give each state machine of the originals exactly the transitions of its spec diagram, the initial ones included", () => {
     for (const m of machines()) {
       const { title, index } = sectionOf(m.xSection as string);
       const label = (t: MachineTransition) => {
@@ -236,7 +236,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     }
   });
 
-  it("AT-MRO-05a the tool makes each state transition table with the content of the spec table (next states, guards, effects, notes)", () => {
+  it("AT-MRO-05a should make with the tool each state transition table with the content of the spec table (next states, guards, effects, notes)", () => {
     for (const m of machines()) {
       const { title, index } = sectionOf(m.xSection as string);
       const made = contentOf(parseTransitionTable(stateMachineTable(m)));
@@ -244,7 +244,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     }
   });
 
-  it("AT-MRO-05b the made table writes an unhandled pair as ignore or error, the end as the spec's end mark, and joins guards in order", () => {
+  it("AT-MRO-05b should write in the made table an unhandled pair as ignore or error and the end as the spec's end mark, and join guards in order", () => {
     const m = {
       name: "doorStateMachine",
       states: ["closed", "open"],
@@ -270,7 +270,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(STATE_TABLE_LEGEND.join("\n")).toMatch(/`ignore`[^`]+`error`/);
   });
 
-  it("AT-MRO-05c a final state gets no column and may not be a source", () => {
+  it("AT-MRO-05c should give a final state no column, and not let it be a source", () => {
     const m = {
       name: "lampStateMachine",
       states: ["on", "broken"],
@@ -286,12 +286,12 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(stateMachineProblems({ stateMachines: [m] })).toEqual(["stateMachines[0] lampStateMachine.transitions[2]: a final state is a source"]);
   });
 
-  it("AT-MRO-06 the tool makes the glossary table with the rows of the spec glossary (term and definition, in order)", () => {
+  it("AT-MRO-06 should make with the tool the glossary table with the rows of the spec glossary (term and definition, in order)", () => {
     const { doc } = readOriginal(root, "glossary");
     expect(tableRows(glossaryTable(doc))).toEqual(specGlossaryRows());
   });
 
-  it("AT-MRO-07a every ID prefix that the main spec and the test spec use is in the ID registry, a record tag or a word the registry lists as no ID", () => {
+  it("AT-MRO-07a should find every ID prefix of the main spec and the test spec in the ID registry, a record tag or a word the registry lists as no ID", () => {
     const { doc } = readOriginal(root, "ids");
     const known = new Set([...doc.prefixes.map((r) => r.prefix), ...doc.xRecordTags.map((r) => r.tag), ...doc.xNotIds]);
     const unknown = new Set();
@@ -308,7 +308,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect([...unknown]).toEqual([]);
   });
 
-  it("AT-MRO-07b every prefix and record tag of the registry is used in a spec or in the findings ledger", () => {
+  it("AT-MRO-07b should find every prefix and record tag of the registry used in a spec or in the findings ledger", () => {
     const { doc } = readOriginal(root, "ids");
     const text = [...SPECS, "spec/review_findings_ja.md"].map(readText).join("\n");
     const cited = (word: string) => new RegExp(`(?<![\\w-])${word}-?[A-Z]{0,2}\\d`).test(text);
@@ -318,7 +318,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(unused).toEqual([]);
   });
 
-  it("AT-MRO-07c the AT families of the registry for AT.2 are exactly the families of the test spec AT.2", () => {
+  it("AT-MRO-07c should keep the AT families of the registry for AT.2 exactly the families of the test spec AT.2", () => {
     const { doc } = readOriginal(root, "ids");
     const text = readText(SPECS[1]);
     const families = text
@@ -332,7 +332,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect([...registered].sort()).toEqual([...families].sort());
   });
 
-  it("AT-MRO-08 the command line: --check exits 0 on the originals and 1 on a broken one; a table kind prints its table; a wrong kind or name exits 2", () => {
+  it("AT-MRO-08 should exit 0 on --check of the originals and 1 on a broken one, print its table for a table kind and exit 2 for a wrong kind or name", () => {
     const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
     const script = resolve(root, "tools/specTables.mjs");
     expect(run(script, "--check")).toMatchObject({ status: 0, stderr: "" });
@@ -363,7 +363,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
 describe("AT-MRO-09 the help in one file per language (src/help, English the original; tools/helpFiles.mjs)", () => {
   const files = () => new Map(HELP_LANGUAGES.map((lang) => [lang, helpPartsOf(readText(helpFileOf(lang)), helpFileOf(lang))]));
 
-  it("each language file has the parts modal and guide, and both languages have the same sections in the same order", () => {
+  it("should give each language file the parts modal and guide, and both languages the same sections in the same order", () => {
     const parts = files();
     for (const part of HELP_PARTS) {
       const en = sectionsOf((parts.get("en") as Map<string, string>).get(part) as string);
@@ -373,7 +373,7 @@ describe("AT-MRO-09 the help in one file per language (src/help, English the ori
     expect(sectionsOf((parts.get("en") as Map<string, string>).get("modal") as string)).toEqual(["download", "about", "usage", "details", "privacy", "samples", "licenses"]);
   });
 
-  it("src/index.html holds only the marks, and the page as the build sees it holds each part once at its place", () => {
+  it("should keep only the marks in src/index.html, and each part once at its place in the page as the build sees it", () => {
     const html = readText("src/index.html");
     expect(html).not.toContain('class="help-body"');
     expect(html.match(/<!-- help: [a-z]{2} [a-z]+ -->/g)).toEqual(["<!-- help: en modal -->", "<!-- help: ja modal -->", "<!-- help: en guide -->", "<!-- help: ja guide -->"]);
@@ -388,14 +388,14 @@ describe("AT-MRO-09 the help in one file per language (src/help, English the ori
     expect(page).not.toMatch(/<!-- help(?:-part)?: /);
   });
 
-  it("the English file is ASCII; the page keeps its line endings", () => {
+  it("should keep the English file ASCII, and keep the line endings of the page", () => {
     expect(readText(helpFileOf("en"))).not.toMatch(/[^\x00-\x7f]/);
     const parts = { en: "<!-- help-part: modal -->\n  <p>m</p>\n<!-- help-part: guide -->\n  <p>g</p>\n", ja: "<!-- help-part: modal -->\nM\n<!-- help-part: guide -->\nG\n" };
     const page = ["<body>", "    <!-- help: en modal -->", "    <!-- help: ja modal -->", "    <!-- help: en guide -->", "    <!-- help: ja guide -->", "</body>"].join("\r\n");
     expect(expandHelp(page, (lang) => parts[lang as keyof typeof parts])).toBe(["<body>", "  <p>m</p>", "M", "  <p>g</p>", "G", "</body>"].join("\r\n"));
   });
 
-  it("a missing, repeated or unknown part or mark stops the build with its name", () => {
+  it("should stop the build with its name for a missing, repeated or unknown part or mark", () => {
     const part = (name: string, body = "x") => `<!-- help-part: ${name} -->\n${body}\n`;
     const good = part("modal") + part("guide");
     const marks = ["<!-- help: en modal -->", "<!-- help: ja modal -->", "<!-- help: en guide -->", "<!-- help: ja guide -->"];

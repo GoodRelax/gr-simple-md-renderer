@@ -15,11 +15,8 @@ import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { Mock } from "vitest";
 import type { TableEntry, Transition } from "../js/stateTable.ts";
 
-// Spec 11-f: every cell of the 11 x 6 table, reached through the DOM where
-// the DOM can produce the event in that state and through dispatchDisplay()
-// otherwise. The state is judged from outside: the palette shown or hidden,
-// minimized or not, which popover is open (and its opener's aria-expanded);
-// runItemCommand is seen on the host.
+// Spec: 11-f.
+// Why: The cells are reached through the DOM where the DOM can produce the event in that state and through dispatchDisplay() otherwise; the state is judged from outside (the palette shown or hidden, minimized or not, which popover is open and its opener's aria-expanded), and runItemCommand is seen on the host.
 
 const HIDDEN = "hidden";
 const EXPANDED = "expanded";
@@ -108,7 +105,7 @@ function inState(state: string) {
   host.runCommand.mockClear();
 }
 
-/** The DOM stimulus for an event in a state, or null (then dispatchDisplay() is used). */
+/** Why: The DOM stimulus of an event in a state is null when dispatchDisplay() is used. */
 function stimulus(event: string, state: string) {
   switch (event) {
     case "paletteShown":
@@ -138,7 +135,6 @@ function stimulus(event: string, state: string) {
   }
 }
 
-/** The state as seen from outside. */
 function observedState() {
   const open = MENUS.filter((m) => !menuEl(m).hidden);
   for (const m of MENUS) expect(btn(OPENER[m]).getAttribute("aria-expanded"), m).toBe(String(open.includes(m)));
@@ -158,11 +154,11 @@ function observedState() {
 const CELLS = Object.entries(TABLE).flatMap(([event, row]) => STATES.map((state): [event: string, state: string, cell: ExpectedCell | null] => [event, state, row[state] ?? null]));
 
 describe("AT-PDS 11-f palette display state machine: 11 events x 6 states", () => {
-  it("covers 66 cells", () => {
+  it("should cover 66 cells", () => {
     expect(CELLS).toHaveLength(66);
   });
 
-  it.each(CELLS)("%s in %s", (event, state, cell) => {
+  it.each(CELLS)("should follow the table cell for %s in %s", (event, state, cell) => {
     inState(state);
     expect(observedState()).toBe(state);
     const act = stimulus(event, state);
@@ -183,7 +179,7 @@ describe("AT-PDS 11-f palette display state machine: 11 events x 6 states", () =
 });
 
 describe("AT-PDS actions", () => {
-  it("placeAtBottomRight on paletteShown, also after a minimized palette was hidden (restoreExpandedLayout)", () => {
+  it("should run placeAtBottomRight on paletteShown, also after a minimized palette was hidden (restoreExpandedLayout)", () => {
     inState(MIN);
     palette.hide();
     palette.show();
@@ -193,7 +189,7 @@ describe("AT-PDS actions", () => {
     });
   });
 
-  it("keepGripPosition: the grip stays where it was when minimizing and restoring", () => {
+  it("should keep the grip where it was when minimizing and restoring (keepGripPosition)", () => {
     inState(FORMAT);
     const grip = els.root.querySelector(".edit-palette-grip") as Element;
     const before = grip.getBoundingClientRect();
@@ -205,7 +201,7 @@ describe("AT-PDS actions", () => {
     expect(grip.getBoundingClientRect().top).toBe(before.top);
   });
 
-  it("viewportResized in minimized keeps it inside (clampIntoViewport)", () => {
+  it("should keep the palette inside on viewportResized in minimized (clampIntoViewport)", () => {
     inState(MIN);
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 300 });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 200 });
@@ -214,13 +210,13 @@ describe("AT-PDS actions", () => {
     expect(palette.isMinimized()).toBe(true);
   });
 
-  it("runItemCommand passes the item's command and argument", () => {
+  it("should pass the item's command and argument in runItemCommand", () => {
     inState(TABLE_OPEN);
     press(els.tableMenu.querySelector("#paletteAlignRight") as HTMLElement);
     expect(host.runCommand).toHaveBeenCalledWith("alignColumn", "right");
   });
 
-  it("openerDisabled only for the open popover's opener; other buttons becoming disabled keep it open", () => {
+  it("should close on openerDisabled only for the open popover's opener, and stay open when other buttons become disabled", () => {
     inState(FORMAT);
     palette.setButtonStates({ ...ALL_ON, insertMermaid: false, tableOptions: false, textColor: false });
     expect(observedState()).toBe(FORMAT);
@@ -228,13 +224,13 @@ describe("AT-PDS actions", () => {
     expect(observedState()).toBe(EXPANDED);
   });
 
-  it("an unknown event throws", () => {
+  it("should throw for an unknown event", () => {
     expect(() => palette.dispatchDisplay("noSuchEvent")).toThrow();
   });
 });
 
 describe("AT-PDS-11 an action that throws leaves the next state of the table (RVF-72)", () => {
-  it("the command of a popover item throws: the popover is closed, and its opener opens it again", () => {
+  it("should close the popover when the command of a popover item throws, and let its opener open it again", () => {
     palette.show();
     palette.dispatchDisplay("mermaidButtonRun");
     host.runCommand.mockImplementationOnce(() => {
@@ -248,7 +244,7 @@ describe("AT-PDS-11 an action that throws leaves the next state of the table (RV
 });
 
 describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec", () => {
-  it("has the same events and the same next state in all cells", () => {
+  it("should have the same events and the same next state in all cells", () => {
     expect(Object.keys(paletteDisplayStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
@@ -259,7 +255,7 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
     }
   });
 
-  it("lists the actions of the spec table", () => {
+  it("should list the actions of the spec table", () => {
     const act = (event: string, state: string) => (paletteDisplayStateMachine[event][state] as Transition).actions;
     expect(act("paletteShown", HIDDEN)).toEqual(["placeAtBottomRight"]);
     expect(act("paletteHidden", EXPANDED)).toEqual([]);
@@ -284,7 +280,7 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
     expect(act("viewportResized", MIN)).toEqual(["clampIntoViewport"]);
   });
 
-  it("11-b: the spec diagram shows exactly the transitions of the table", () => {
+  it("11-b: should show in the spec diagram exactly the transitions of the table", () => {
     expect(diagramTransitions("11-f")).toEqual(tableTransitions(paletteDisplayStateMachine));
   });
 });

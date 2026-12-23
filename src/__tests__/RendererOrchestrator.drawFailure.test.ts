@@ -49,7 +49,7 @@ const texts = () => [...s.preview.children].map((el) => (el.querySelector("table
 const firstId = () => s.block((b) => b.raw.startsWith("First")).block.id;
 
 describe("a change whose drawing fails (INV-121)", () => {
-  it("AT-ELN-16a CON-03 a later change is asked for while a change is drawn: the line names the block of the change that failed", async () => {
+  it("AT-ELN-16a CON-03 should name in the line the block of the change that failed, when a later change is asked for while a change is drawn", async () => {
     const first = firstId();
     const last = s.block((b) => b.raw.startsWith("Last")).block.id;
     vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockImplementationOnce(async () => {
@@ -60,7 +60,7 @@ describe("a change whose drawing fails (INV-121)", () => {
     expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator._generation} at block ${firstId()} failed:`, "RangeError"]);
   });
 
-  it("AT-ORC-33 an insert: every block is drawn again once, so the new block shows; nothing is said", async () => {
+  it("AT-ORC-33 should draw every block again once on an insert, so that the new block shows, and say nothing", async () => {
     failInsertions(1);
     await s.orchestrator.insertAfter(firstId(), TABLE);
     expect(texts()).toEqual(["First one.", "table", "diagram", "Last one."]);
@@ -68,7 +68,7 @@ describe("a change whose drawing fails (INV-121)", () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["before", "while"])("AT-ELN-16b CON-03 another block is opened %s a change is drawn, and the anchor moves to it: the line names the block of the change that failed", async (when) => {
+  it.each(["before", "while"])("AT-ELN-16b CON-03 should name in the line the block of the change that failed, when another block is opened %s a change is drawn and the anchor moves to it", async (when) => {
     const last = s.block((b) => b.raw.startsWith("Last")).block.id;
     vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockImplementationOnce(async () => {
       if (when === "while") s.orchestrator.retargetPendingAnchor(last);
@@ -92,14 +92,14 @@ describe("a change whose drawing fails (INV-121)", () => {
       },
       ["First one.", "diagram", "Last one."],
     ],
-  ])("AT-ORC-34 %s: the same", async (_n, act, expected) => {
+  ])("AT-ORC-34 should do the same for %s", async (_n, act, expected) => {
     if (_n !== "an Undo") failInsertions(1);
     await act();
     expect(texts()).toEqual(expected);
     expect(drawFailed).not.toHaveBeenCalled();
   });
 
-  it("AT-ORC-35 the second try fails too: the listener is told once, the document holds the change, and the next change shows both", async () => {
+  it("AT-ORC-35 should tell the listener once when the second try fails too, keep the change in the document, and show both on the next change", async () => {
     failInsertions(2);
     await s.orchestrator.insertAfter(firstId(), TABLE);
     expect(drawFailed).toHaveBeenCalledTimes(1);
@@ -115,7 +115,7 @@ describe("a change whose drawing fails (INV-121)", () => {
     expect(texts()).toEqual(["First two.", "table", "diagram", "Last one."]);
   });
 
-  it("AT-ORC-36 an open editor keeps its block over the second try, and the queue goes on when the document is replaced meanwhile", async () => {
+  it("AT-ORC-36 should keep the block of an open editor over the second try, and let the queue go on when the document is replaced meanwhile", async () => {
     const last = s.block((b) => b.raw.startsWith("Last"));
     s.orchestrator.holdBlock(last.block.id);
     failInsertions(1);
@@ -137,7 +137,7 @@ describe("a change whose drawing fails (INV-121)", () => {
     expect(texts()).toEqual(["New"]);
   });
 
-  it("AT-ORC-37 PlantUML drawn again is a [Render] box: no dialog and nothing sent (INV-02, INV-23)", async () => {
+  it("AT-ORC-37 should draw PlantUML again as a [Render] box, with no dialog and nothing sent (INV-02, INV-23)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await s.orchestrator.loadMarkdown("First one.\n\n```plantuml\nA -> B\n```\n", "light");
     confirm.mockClear();
@@ -150,7 +150,7 @@ describe("a change whose drawing fails (INV-121)", () => {
 });
 
 describe("AT-ORC-38 the old blocks put back after both draws failed can be opened (INV-121 (2))", () => {
-  it.each([["insert"], ["commit"]])("after %s: each block is known by its number again, and a press opens its editor", async (kind) => {
+  it.each([["insert"], ["commit"]])("should know each block again by its number, and open its editor on a press, after %s", async (kind) => {
     const ids = () => [...s.preview.children].map((el) => s.markdownRenderer.findBlockIdAt(el));
     const before = ids();
     const last = s.block((b) => b.raw.startsWith("Last"));

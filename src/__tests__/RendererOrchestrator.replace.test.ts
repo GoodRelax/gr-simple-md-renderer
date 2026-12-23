@@ -14,7 +14,8 @@ import { setupEdit, flush } from "./helpers/editStack.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-80 (5), INV-48, INV-42: a replace of Search is one change for Undo.
+// Spec: INV-80, INV-48, INV-42.
+// Why: A replace of Search is one change for Undo.
 
 let s: EditStack;
 
@@ -26,7 +27,7 @@ afterEach(() => {
 });
 
 describe("RendererOrchestrator.replaceBody (INV-80)", () => {
-  it("AT-SRCH-11 the new body is one undoable change; blocks whose text did not change keep their ids; the same body changes nothing", async () => {
+  it("AT-SRCH-11 should make the new body one undoable change, keep the ids of blocks whose text did not change, and change nothing for the same body", async () => {
     const body = "# Title\n\nFirst one.\n\nSecond one.\n\nThird.\n";
     s = await setupEdit(body);
     const o = s.orchestrator;
@@ -40,13 +41,13 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     expect(o.getBody()).toBe(replaced);
     expect(changed).toHaveBeenCalledTimes(1);
     const idsAfter = (o.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
-    expect(idsAfter[0]).toBe(idsBefore[0]); // "# Title" kept
-    expect(idsAfter[3]).toBe(idsBefore[3]); // "Third." kept
+    expect(idsAfter[0]).toBe(idsBefore[0]); // Why: "# Title" is kept.
+    expect(idsAfter[3]).toBe(idsBefore[3]); // Why: "Third." is kept.
     expect(idsAfter[1]).not.toBe(idsBefore[1]);
     expect(s.preview.textContent).toContain("First two.");
     expect(s.preview.textContent).toContain("Second two.");
 
-    // one Undo takes the whole replace back, one Redo brings it again
+    // Why: One Undo takes the whole replace back, and one Redo brings it again.
     expect(o.canUndo()).toBe(true);
     await o.undoLastCommit();
     await flush();
@@ -56,13 +57,13 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     await flush();
     expect(o.getBody()).toBe(replaced);
 
-    // the same body: no change, nothing recorded
+    // Why: With the same body there is no change and nothing is recorded.
     changed.mockClear();
     await o.replaceBody(replaced, 0);
     expect(changed).not.toHaveBeenCalled();
     await o.undoLastCommit();
     await flush();
-    expect(o.getBody()).toBe(body); // the Undo was the replace's, not a new one
+    expect(o.getBody()).toBe(body); // Why: The Undo was the replace's, not a new one.
   });
 
   // Why: jsdom has no layout, so each block says the place it wants kept by the element asked for.
@@ -72,7 +73,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     ["its block goes: the next one", "cat\n\ncat\n\ncat\n\nEnd.\n", "", 0],
     ["its block goes and none follows: the last one", "Start.\n\ncat\n\ncat\n\ncat\n", "", 0],
     ["more blocks before it", "a cat\n\na cat\n\na cat\n", "x\n\ny", 4],
-  ])("AT-SRCH-44 (INV-46 (2)) all replaced with the third match as the current one, %s: its block, and no other, comes back to the place", async (_name, body, template, index) => {
+  ])("AT-SRCH-44 (INV-46 (2)) should bring back to the place its block, and no other, when all are replaced with the third match as the current one, for %s", async (_name, body, template, index) => {
     s = await setupEdit(body);
     const o = s.orchestrator;
     const at = [...body.matchAll(/cat/g)][2].index;
@@ -84,7 +85,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     expect(new Set(restore.mock.calls.map(([, element]) => blocks.indexOf(element as Element)))).toEqual(new Set([index]));
   });
 
-  it.each([["before", true], ["after", false]])("AT-SRCH-47 (INV-46 (21)) an edit %s a replace that took a block away: Undo and Redo of the edit hold the edited block, and never the pair of the replace", async (_name, editsFirst) => {
+  it.each([["before", true], ["after", false]])("AT-SRCH-47 (INV-46 (21)) should hold the edited block, and never the pair of the replace, on Undo and Redo of an edit %s a replace that took a block away", async (_name, editsFirst) => {
     s = await setupEdit("Intro\n\nneedle\n\nEnd.\n");
     const o = s.orchestrator;
     vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(600); // Why: Every top is 0 in jsdom, so every block starts in what is shown.
@@ -115,7 +116,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     return () => [...new Set(restore.mock.calls.map(([, element]) => (element as Element | null)?.textContent?.trim()))];
   }
 
-  it("AT-SRCH-48 (INV-46 (21-a)) Undo of a replace that took blocks away, scrolled away since: the first shown block that is in the model that comes back is held, though a changed one is above it", async () => {
+  it("AT-SRCH-48 (INV-46 (21-a)) should hold the first shown block that is in the model that comes back, though a changed one is above it, on Undo of a replace that took blocks away, scrolled away since", async () => {
     const body = "needle\n\nTop.\n\nneedle\n\nb needle\n\nKept.\n";
     s = await setupEdit(body);
     const o = s.orchestrator;
@@ -127,7 +128,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     expect(held()).toEqual(["Kept."]);
   });
 
-  it("AT-SRCH-49 (INV-46 (20)) an open block committed in the same task as the replace: the screen still shows the block before the commit, so the first shown block that the model has is held", async () => {
+  it("AT-SRCH-49 (INV-46 (20)) should hold the first shown block that the model has for an open block committed in the same task as the replace, as the screen still shows the block before the commit", async () => {
     s = await setupEdit("needle\n\nb needle\n\nKept.\n");
     const o = s.orchestrator;
     const held = showOnly("b needle", "Kept.");
@@ -139,7 +140,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     expect(held()).toEqual(["Kept."]);
   });
 
-  it("AT-SRCH-50 (INV-46 (2)) one match replaced in a paragraph that starts above what is shown: its own block is held, not the first one that starts there", async () => {
+  it("AT-SRCH-50 (INV-46 (2)) should hold its own block, not the first one that starts there, when one match is replaced in a paragraph that starts above what is shown", async () => {
     const body = "Long needle.\n\nKept.\n";
     s = await setupEdit(body);
     const held = showOnly("Kept.");

@@ -6,9 +6,8 @@ import DOMPurify from "dompurify";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 
-// INV-66: the text color is a <span style="color: ..."> in the source. It
-// goes through the same marked -> DOMPurify path; DOMPurify, ExternalImageGate
-// and the CSP are not changed for it.
+// Spec: INV-66.
+// Why: The text color span goes through the same marked -> DOMPurify path; DOMPurify, ExternalImageGate and the CSP are not changed for it.
 
 function renderer() {
   const preview = document.createElement("div");
@@ -27,14 +26,14 @@ const parse = (html: string) => {
 };
 
 describe("AT-TC text color spans (INV-66)", () => {
-  it.each(Object.entries(CONFIG.edit.textColors))("AT-TC-01 the %s span keeps its color after sanitizing", (_name, { light }) => {
+  it.each(Object.entries(CONFIG.edit.textColors))("AT-TC-01 should keep the color of the %s span after sanitizing", (_name, { light }) => {
     const { html } = renderer().blockHtml(`a <span style="color: ${light}">b</span> c`, {});
     const span = parse(html).querySelector("span") as HTMLSpanElement;
     expect(span.getAttribute("style")).toBe(`color: ${light}`);
     expect(span.textContent).toBe("b");
   });
 
-  it("AT-TC-02 a span whose style loads a remote image loses that style (ExternalImageGate)", () => {
+  it("AT-TC-02 should take the style from a span whose style loads a remote image (ExternalImageGate)", () => {
     const { html } = renderer().blockHtml('a <span style="background:url(https://example.com/x.png)">b</span>', {});
     const span = parse(html).querySelector("span") as HTMLSpanElement;
     expect(span.getAttribute("style") ?? "").not.toMatch(/url\(/i);

@@ -24,12 +24,13 @@ function setup(opts = {}) {
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-// Summary: a session read from a file whose bytes are the baseline (INV-111); the default matches the default fake handle ("# Doc\n", time 1000).
+// Summary: The function shall return a session read from a file whose bytes are the baseline (INV-111).
+// Why: The default matches the default fake handle ("# Doc\n", time 1000).
 function fileSession(text = "# Doc\n", lastModified = 1000, id = 9) {
   return DocumentSession.fromFileText(text, false, lastModified, id, utf8(text));
 }
 
-// Summary: a fake handle whose file another app changed: other content, a later time.
+// Summary: The function shall return a fake handle whose file another app changed, with other content and a later time.
 function changedHandle(content = "# Doc, edited in another app\n", lastModified = 1500) {
   return fakeFileHandle({ name: "doc.md", content: [content], lastModified });
 }
@@ -46,7 +47,7 @@ function request(over: Partial<SaveRequest> & { handle?: FakeFileHandle | null }
 }
 
 describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
-  it("AT-SAVE-01 Save: permission granted and no external change -> writes, saved, new session, same location", async () => {
+  it("AT-SAVE-01 should write and give saved, with a new session at the same location, on Save with permission granted and no external change", async () => {
     const { access, save } = setup({ lastModified: 1000, writtenLastModified: 2000 });
     const req = request();
     const out = await save.execute(req);
@@ -60,7 +61,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.message).toBe(M.saved("doc.md"));
   });
 
-  it("AT-SAVE-02 external change + Cancel -> not written, canceled, same session", async () => {
+  it("AT-SAVE-02 should not write on an external change and Cancel, and give canceled with the same session", async () => {
     const { access, save } = setup();
     const req = request({ handle: changedHandle(), confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(false) } });
     const out = await save.execute(req);
@@ -71,14 +72,14 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.session).toBe(req.session);
   });
 
-  it("AT-SAVE-03 external change + Overwrite -> written, saved", async () => {
+  it("AT-SAVE-03 should write and give saved on an external change and Overwrite", async () => {
     const { access, save } = setup();
     const out = await save.execute(request({ handle: changedHandle() }));
     expect(access.writes).toHaveLength(1);
     expect(out.status).toBe("saved");
   });
 
-  it("AT-SAVE-04 permission denied -> failed with saveDenied, nothing written", async () => {
+  it("AT-SAVE-04 should give failed with saveDenied and write nothing when the permission is denied", async () => {
     const { access, save } = setup();
     const req = request({ permissionOrPicker: Promise.resolve("denied") });
     const out = await save.execute(req);
@@ -87,13 +88,13 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(access.writes).toEqual([]);
   });
 
-  it("AT-SAVE-05 the file is gone (NotFoundError) -> failed with saveNotFound", async () => {
+  it("AT-SAVE-05 should give failed with saveNotFound when the file is gone (NotFoundError)", async () => {
     const { save } = setup({ getFileError: domError("NotFoundError") });
     const out = await save.execute(request());
     expect(out).toMatchObject({ status: "failed", message: M.saveNotFound });
   });
 
-  it("AT-SAVE-06 write error -> failed with saveFailed, same session", async () => {
+  it("AT-SAVE-06 should give failed with saveFailed and the same session on a write error", async () => {
     const { save } = setup({ writeError: new Error("disk") });
     const req = request();
     const out = await save.execute(req);
@@ -101,13 +102,13 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.session).toBe(req.session);
   });
 
-  it("AT-SAVE-07 permission rejected with SecurityError (activation lost) -> failed with saveActivationLost", async () => {
+  it("AT-SAVE-07 should give failed with saveActivationLost when the permission is rejected with SecurityError (activation lost)", async () => {
     const { save } = setup();
     const out = await save.execute(request({ permissionOrPicker: Promise.reject(domError("SecurityError")) }));
     expect(out).toMatchObject({ status: "failed", message: M.saveActivationLost });
   });
 
-  it("AT-SAVE-08 Save without a file handle behaves like Save as (uses the picker promise)", async () => {
+  it("AT-SAVE-08 should behave like Save as (use the picker promise) on Save without a file handle", async () => {
     const { access, save } = setup();
     const picked = fakeFileHandle({ name: "chosen.md" });
     const req = request({
@@ -123,7 +124,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.location.fileName).toBe("chosen.md");
   });
 
-  it("AT-SAVE-09a no write API -> download started synchronously; baseline and location do not change (INV-26)", () => {
+  it("AT-SAVE-09a should start a download synchronously with no write API, and not change the baseline or location (INV-26)", () => {
     const { access, saveAs } = setup({ canWrite: false });
     const req = request({ location: new DocumentLocation("doc.md", null) });
     const pending = saveAs.execute(req);
@@ -136,7 +137,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     });
   });
 
-  it("AT-SAVE-09b Save (not Save as) also downloads when there is no write API", async () => {
+  it("AT-SAVE-09b should also download on Save (not Save as) when there is no write API", async () => {
     const { access, save } = setup({ canWrite: false });
     const req = request();
     const out = await save.execute(req);
@@ -145,7 +146,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.session.baselineBodyText).toBe(req.session.baselineBodyText);
   });
 
-  it("AT-SAVE-10 Save as writes to the picked file and returns it as the new location (INV-55)", async () => {
+  it("AT-SAVE-10 should write to the picked file on Save as and return it as the new location (INV-55)", async () => {
     const { access, saveAs } = setup({ writtenLastModified: 3000 });
     const picked = fakeFileHandle({ name: "copy.md" });
     const req = request({ permissionOrPicker: Promise.resolve(picked) });
@@ -159,27 +160,27 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.message).toBe(M.saved("copy.md"));
   });
 
-  it("AT-SAVE-11 a canceled picker (AbortError) -> canceled, no message", async () => {
+  it("AT-SAVE-11 should give canceled with no message for a canceled picker (AbortError)", async () => {
     const { saveAs } = setup();
     const out = await saveAs.execute(request({ permissionOrPicker: Promise.reject(domError("AbortError")) }));
     expect(out.status).toBe("canceled");
     expect(out.message).toBe(null);
   });
 
-  it("AT-SAVE-12 without a location or a name, the download name is untitled.md", async () => {
+  it("AT-SAVE-12 should use the download name untitled.md without a location or a name", async () => {
     const { access, saveAs } = setup({ canWrite: false });
     await saveAs.execute(request({ handle: null, location: new DocumentLocation(null, null) }));
     expect(access.downloads[0].name).toBe("untitled.md");
   });
 
-  it("AT-SAVE-13 the outcome carries the document id of the request's session (INV-54)", async () => {
+  it("AT-SAVE-13 should put the document id of the request's session in the outcome (INV-54)", async () => {
     const { save, saveAs } = setup();
     const req = request({ session: fileSession("x", 1000, 41) });
     expect((await save.execute(req)).documentId).toBe(41);
     expect((await saveAs.execute(request({ session: fileSession("x", 1, 42), permissionOrPicker: Promise.resolve(fakeFileHandle()) }))).documentId).toBe(42);
   });
 
-  it("AT-SAVE-14 the use cases never touch the UI directly (confirm only through the port)", async () => {
+  it("AT-SAVE-14 should never touch the UI directly in the use cases (confirm only through the port)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     const create = vi.spyOn(document, "createElement");
@@ -191,7 +192,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("AT-SAVE-15 restores CRLF, BOM and the wrapper for a file; writes only the body for a pasted document", async () => {
+  it("AT-SAVE-15 should restore CRLF, BOM and the wrapper for a file, and write only the body for a pasted document", async () => {
     const { access, save, saveAs } = setup({ lastModified: 1000 });
     const original = "```markdown\r\n# T\r\n```\r\n";
     const session = DocumentSession.fromFileText(original, true, 1000, 1);
@@ -202,7 +203,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(access.writes[1].text).toBe("# T");
   });
 
-  it("AT-SAVE-16 nothing is read or written before the permission promise resolves (INV-33)", async () => {
+  it("AT-SAVE-16 should read and write nothing before the permission promise resolves (INV-33)", async () => {
     const { access, save } = setup();
     const perm = deferred<string>();
     const pending = save.execute(request({ permissionOrPicker: perm.promise }));
@@ -214,7 +215,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(access.calls).toEqual(["getFile", "writeFile:doc.md"]);
   });
 
-  it("AT-SAVE-17 a 6 MB body can be saved (no size limit on save)", async () => {
+  it("AT-SAVE-17 should save a 6 MB body (no size limit on save)", async () => {
     const { access, save } = setup();
     const big = "0123456789\n".repeat(600000);
     const out = await save.execute(request({ bodyText: big }));
@@ -222,7 +223,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(access.writes[0].text.length).toBe(big.length);
   });
 
-  it("AT-SAVE-18 Save as: picker rejected with SecurityError -> failed, saveActivationLost, nothing changes", async () => {
+  it("AT-SAVE-18 should give failed with saveActivationLost and change nothing on Save as with the picker rejected with SecurityError", async () => {
     const { saveAs } = setup();
     const req = request({ permissionOrPicker: Promise.reject(domError("SecurityError")) });
     const out = await saveAs.execute(req);
@@ -231,7 +232,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.location).toBe(req.location);
   });
 
-  it("AT-SAVE-19 Save as: write fails after picking -> failed, session and location unchanged", async () => {
+  it("AT-SAVE-19 should give failed and keep session and location on Save as when the write fails after picking", async () => {
     const { saveAs } = setup({ writeError: new Error("disk") });
     const req = request({ permissionOrPicker: Promise.resolve(fakeFileHandle({ name: "new.md" })) });
     const out = await saveAs.execute(req);
@@ -240,19 +241,19 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.location).toBe(req.location);
   });
 
-  it("AT-SAVE-21 (INV-108) Save as: the save dialog's AbortError -> canceled with a download offer of this save's file text (BOM and CRLF kept)", async () => {
+  it("AT-SAVE-21 (INV-108) should give canceled with a download offer of this save's file text (BOM and CRLF kept) on the save dialog's AbortError on Save as", async () => {
     const { access, saveAs } = setup();
     const session = DocumentSession.fromFileText("# Doc\r\n", true, 1000, 9);
     const req = request({ session, bodyText: "# New\n", permissionOrPicker: Promise.reject(domError("AbortError")) });
     const out = await saveAs.execute(req);
     expect(out).toMatchObject({ status: "canceled", message: null, session, location: req.location });
     expect((out.downloadOffer as NonNullable<SaveOutcome["downloadOffer"]>).fileName).toBe("doc.md");
-    expect(access.downloads).toEqual([]); // only when the offer is taken
+    expect(access.downloads).toEqual([]); // Why: The download starts only when the offer is taken.
     (out.downloadOffer as NonNullable<SaveOutcome["downloadOffer"]>).start();
     expect(access.downloads).toEqual([{ name: "doc.md", text: `${BOM}# New\r\n` }]);
   });
 
-  it("AT-SAVE-22 (INV-108) Save without a file: the offer has the default name; the overwrite No and the permission's AbortError offer nothing", async () => {
+  it("AT-SAVE-22 (INV-108) should offer the default name on Save without a file, and nothing on the overwrite No or the permission's AbortError", async () => {
     const { save } = setup();
     const noFile = await save.execute(request({ handle: null, permissionOrPicker: Promise.reject(domError("AbortError")) }));
     expect(noFile.status).toBe("canceled");
@@ -265,7 +266,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(permission).not.toHaveProperty("downloadOffer");
   });
 
-  it("AT-SAVE-20 after a successful save, the next save sees no external change", async () => {
+  it("AT-SAVE-20 should see no external change on the next save after a successful save", async () => {
     const { save } = setup({ writtenLastModified: 2000 });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const first = await save.execute(request({ confirmer }));
@@ -274,7 +275,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
   });
 
-  it("AT-SAVE-23 (INV-111 (1)) the content changed on disk: the conflict modal with both times; Cancel writes nothing and keeps the baseline", async () => {
+  it("AT-SAVE-23 (INV-111 (1)) should show the conflict modal with both times when the content changed on disk, and write nothing and keep the baseline on Cancel", async () => {
     const { access, save } = setup();
     const handle = changedHandle("# Other\n", 7000);
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
@@ -287,7 +288,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(handle.state.content).toEqual(["# Other\n"]);
   });
 
-  it("AT-SAVE-24 (INV-111 (6)) Overwrite writes; the UTF-8 bytes written (BOM, CRLF, wrapper) are the new baseline", async () => {
+  it("AT-SAVE-24 (INV-111 (6)) should write on Overwrite and take the UTF-8 bytes written (BOM, CRLF, wrapper) as the new baseline", async () => {
     const { access, save } = setup({ writtenLastModified: 8000 });
     const original = "```markdown\r\n# T\r\n```\r\n";
     const session = DocumentSession.fromFileText(original, true, 1000, 3, utf8(BOM + original));
@@ -301,7 +302,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(out.session.baselineLastModified).toBe(8000);
   });
 
-  it("AT-SAVE-25 (INV-111 (2)) only the file time changed (OneDrive): written without asking", async () => {
+  it("AT-SAVE-25 (INV-111 (2)) should write without asking when only the file time changed (OneDrive)", async () => {
     const { access, save } = setup();
     const confirmer = { confirmOverwrite: vi.fn() };
     const out = await save.execute(request({ handle: fakeFileHandle({ name: "doc.md", content: ["# Doc\n"], lastModified: 99999 }), confirmer }));
@@ -310,7 +311,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(access.writes).toHaveLength(1);
   });
 
-  it("AT-SAVE-26 (INV-111 (6)) saves in a row do not ask, also when the time after a write could not be read", async () => {
+  it("AT-SAVE-26 (INV-111 (6)) should not ask on saves in a row, also when the time after a write could not be read", async () => {
     const { access, save } = setup();
     const confirmer = { confirmOverwrite: vi.fn() };
     const handle = fakeFileHandle({ name: "doc.md" });
@@ -327,7 +328,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(handle.state.content).toEqual(["# Two\n"]);
   });
 
-  it("AT-SAVE-27 (INV-111 (3)) a file that is gone -> saveNotFound; a file that can't be read -> the unreadable modal without a time now", async () => {
+  it("AT-SAVE-27 (INV-111 (3)) should give saveNotFound for a file that is gone, and show the unreadable modal without a time now for a file that can't be read", async () => {
     const gone = setup({ getFileError: domError("NotFoundError") });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
     expect(await gone.save.execute(request({ confirmer }))).toMatchObject({ status: "failed", message: M.saveNotFound });
@@ -339,7 +340,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     expect(locked.access.writes).toEqual([]);
   });
 
-  it("AT-SAVE-28 (INV-111 (7)) Save as and Save without a file compare nothing: the picked file is written and its UTF-8 bytes become the baseline", async () => {
+  it("AT-SAVE-28 (INV-111 (7)) should compare nothing on Save as and Save without a file, write the picked file and take its UTF-8 bytes as the baseline", async () => {
     const { access, save, saveAs } = setup();
     const confirmer = { confirmOverwrite: vi.fn() };
     const picked = fakeFileHandle({ name: "old.md", content: [""] });
@@ -357,7 +358,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
 });
 
 describe("the file is written but its new lastModified cannot be read (INV-39, INV-111)", () => {
-  it("Save: saved; the baseline time is recorded as not known (null), not as the time before the write", async () => {
+  it("should give saved on Save, and record the baseline time as not known (null), not as the time before the write", async () => {
     const { access, save } = setup({ lastModified: 1000 });
     access.writeFile = vi.fn(async () => null);
     const outcome = await save.execute(request());
@@ -370,7 +371,7 @@ describe("the file is written but its new lastModified cannot be read (INV-39, I
   it.each([
     ["a file document (baseline 1000)", () => fileSession()],
     ["a pasted document (no file time known)", () => DocumentSession.fromPastedText("# Doc\n", 9)],
-  ])("Save as of %s: saved; the baseline time is recorded as not known", async (_name, makeSession) => {
+  ])("should give saved on Save as of %s, and record the baseline time as not known", async (_name, makeSession) => {
     const { access, saveAs } = setup();
     access.writeFile = vi.fn(async () => null);
     const req = request({ session: makeSession(), permissionOrPicker: Promise.resolve(fakeFileHandle({ name: "p.md" })) });
@@ -382,7 +383,7 @@ describe("the file is written but its new lastModified cannot be read (INV-39, I
   it.each([
     [true, "saved", 1],
     [false, "canceled", 0],
-  ])("the next Save with an unknown baseline time asks only when the content changed, showing the time as unknown (answer %s -> %s)", async (answer, status, writes) => {
+  ])("should ask on the next Save with an unknown baseline time only when the content changed, showing the time as unknown (answer %s -> %s)", async (answer, status, writes) => {
     const { access, save } = setup();
     const session = DocumentSession.fromPastedText("# Doc\n", 9).withSaved("# Doc\n", null, utf8("# Doc\n"));
     const same = await save.execute(request({ session, confirmer: { confirmOverwrite: vi.fn() } }));
@@ -394,7 +395,7 @@ describe("the file is written but its new lastModified cannot be read (INV-39, I
     expect(access.calls.filter((c) => c.startsWith("writeFile"))).toHaveLength(1 + writes);
   });
 
-  it("a baseline that matches the file does not ask (unchanged rule)", async () => {
+  it("should not ask for a baseline that matches the file (unchanged rule)", async () => {
     const { save } = setup({ lastModified: 1000 });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const outcome = await save.execute(request({ confirmer }));

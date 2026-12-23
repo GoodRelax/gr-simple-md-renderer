@@ -7,15 +7,8 @@ import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { Mock } from "vitest";
 import type { Transition } from "../js/stateTable.ts";
 
-// Spec: 11-d. Every cell of the 15 x 5 table. Each cell is reached through the
-// DOM where the DOM can produce the event in that state, and through
-// dispatch() otherwise. The next state is read from currentPaletteGestureState (the
-// variable the spec names); the effects are seen from outside:
-//   capture / release - pointer capture calls
-//   moved             - the palette moved
-//   timer             - a long press timer is pending after the cell
-//   minimized         - the palette was minimized (11-f minimizeToggled)
-//   runCommand        - the host ran a command
+// Spec: 11-d.
+// Why: The cells are reached through the DOM where the DOM can produce the event in that state and through dispatch() otherwise; the next state is read from currentPaletteGestureState (the variable the spec names), and the effects are seen from outside: capture / release (pointer capture calls), moved (the palette moved), timer (a long press timer is pending after the cell), minimized (the palette was minimized, 11-f minimizeToggled), runCommand (the host ran a command).
 
 const IDLE = "idle";
 const PRESS = "pressingButton";
@@ -29,7 +22,7 @@ const T = CONFIG.pan.activationThresholdPx;
 /** Summary: The type shall hold the next state and the observable effects. */
 type ExpectedCell = [next: string, effects: string[]];
 
-// [next, observable effects] per cell; null = no change.
+// Why: Each cell holds [next, observable effects], and null means no change.
 const TABLE: Record<string, Record<string, ExpectedCell>> = {
   enabledButtonPressed: { [IDLE]: [PRESS, ["capture"]] },
   disabledButtonPressed: { [IDLE]: [DRAG, ["capture"]] },
@@ -99,10 +92,10 @@ const el = {
 };
 const gapOf = (container: HTMLElement, dx: number, dy: number) => ({ x: positionOf(container).left + dx, y: positionOf(container).top + dy });
 
-/** Show, open the format popover, and go into the state with a palette button (or a popover button). */
+/** Summary: The function shall show the palette, open the format popover and go into the state with a palette button or a popover button. */
 function inState(state: string, { popoverButton = false } = {}) {
   palette.show();
-  // Table, Format and Paste link enabled; Bold and the colors disabled.
+  // Why: Table, Format and Paste link are enabled, and Bold and the colors disabled.
   palette.setButtonStates({ insertTable: true, format: true, linkPaste: true });
   const f = root.querySelector("#paletteFormat") as HTMLElement;
   const fc = centerOf(f);
@@ -124,7 +117,7 @@ function inState(state: string, { popoverButton = false } = {}) {
 
 const downAt = (target: HTMLElement, x: number, y: number, pointerId: number) => () => pointer(target, "pointerdown", { x, y, pointerId });
 
-/** Press and release the grip without moving (a tap), as the given pointer type. */
+/** Summary: The function shall press and release the grip without moving (a tap), as the given pointer type. */
 function tapGrip(pointerType = "mouse") {
   const g = centerOf(el.grip() as HTMLElement);
   pointer(el.grip() as HTMLElement, "pointerdown", { x: g.x, y: g.y, pointerType });
@@ -135,9 +128,9 @@ function dblclick(target: Element) {
   target.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
 }
 
-/** The DOM stimulus for an event in a state, or null (then dispatch() is used). */
+/** Why: The DOM stimulus of an event in a state is null when dispatch() is used. */
 function stimulus(event: string, state: string, { b, c, g }: ReturnType<typeof inState>) {
-  const id = state === IDLE ? 1 : 2; // a second pointer while a gesture runs
+  const id = state === IDLE ? 1 : 2; // Why: This is a second pointer while a gesture runs.
   const at = (fn: () => Element) => {
     const e = fn() as HTMLElement;
     const p = centerOf(e);
@@ -170,8 +163,7 @@ function stimulus(event: string, state: string, { b, c, g }: ReturnType<typeof i
     case "longPressElapsed":
       return state === GRIP ? () => vi.advanceTimersByTime(CONFIG.edit.paletteLongPressMs) : null;
     case "gripDoubleClicked":
-      // In idle the guard is made true by two mouse taps on the grip first;
-      // in the other states the dblclick comes during a press (no change).
+      // Why: In idle the guard is made true by two mouse taps on the grip first; in the other states the dblclick comes during a press, so nothing changes.
       if (state !== IDLE) return () => dblclick(el.grip() as HTMLElement);
       return () => {
         tapGrip();
@@ -201,8 +193,7 @@ function effectsOf(before: DOMRect, wasMinimized: boolean) {
   if (layout.release.mock.calls.length) effects.push("release");
   if (host.runCommand.mock.calls.length) effects.push("runCommand");
   if (palette.isShown()) {
-    // The grip, not the palette: keepGripPosition (11-f) may shift the
-    // palette so that the grip stays where it is.
+    // Why: The grip is checked, not the palette, as keepGripPosition (11-f) may shift the palette so that the grip stays where it is.
     const after = (el.grip() as Element).getBoundingClientRect();
     if (after.left !== before.left || after.top !== before.top) effects.push("moved");
   }
@@ -219,11 +210,11 @@ function observedState() {
 const CELLS = Object.entries(TABLE).flatMap(([event, row]) => STATES.map((state): [event: string, state: string, cell: ExpectedCell | null] => [event, state, row[state] ?? null]));
 
 describe("AT-PSM 11-d palette gesture state machine: 15 events x 5 states", () => {
-  it("covers 75 cells", () => {
+  it("should cover 75 cells", () => {
     expect(CELLS).toHaveLength(75);
   });
 
-  it.each(CELLS)("%s in %s", (event, state, cell) => {
+  it.each(CELLS)("should follow the table cell for %s in %s", (event, state, cell) => {
     const ctx = inState(state);
     const before = (el.grip() as Element).getBoundingClientRect();
     const wasMinimized = palette.isMinimized();
@@ -244,7 +235,7 @@ describe("AT-PSM 11-d palette gesture state machine: 15 events x 5 states", () =
 });
 
 describe("AT-PSM guards and the popover variant", () => {
-  it("pressingGrip x pointerMoved [hasMovedBeyondThreshold] false: stays, does not move, the timer keeps running", () => {
+  it("should stay, not move and keep the timer running on pressingGrip x pointerMoved [hasMovedBeyondThreshold] false", () => {
     const { g } = inState(GRIP);
     const before = positionOf(root);
     pointer(el.grip() as HTMLElement, "pointermove", { x: g.x - T, y: g.y });
@@ -253,14 +244,14 @@ describe("AT-PSM guards and the popover variant", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it("pressingGrip x pointerMoved beyond: the long press timer is canceled (cancelLongPressTimer)", () => {
+  it("should cancel the long press timer on pressingGrip x pointerMoved beyond (cancelLongPressTimer)", () => {
     const { g } = inState(GRIP);
     pointer(el.grip() as HTMLElement, "pointermove", { x: g.x - T - 1, y: g.y });
     expect(observedState()).toBe(DRAG);
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("pressingButton (popover button) x pointerLeftPressedButton [else]: idle / releasePointer, no move", () => {
+  it("should go to idle with releasePointer and no move on pressingButton (popover button) x pointerLeftPressedButton [else]", () => {
     const { b, c } = inState(PRESS, { popoverButton: true });
     const before = positionOf(root);
     pointer(b as HTMLElement, "pointermove", { x: c.x - 40, y: c.y });
@@ -272,7 +263,7 @@ describe("AT-PSM guards and the popover variant", () => {
     expect(host.runCommand).not.toHaveBeenCalled();
   });
 
-  it("pressingButton (popover button) x pointerReleasedInsideButton runs the item (11-f popoverItemRun)", () => {
+  it("should run the item on pressingButton (popover button) x pointerReleasedInsideButton (11-f popoverItemRun)", () => {
     const { b, c } = inState(PRESS, { popoverButton: true });
     pointer(b as HTMLElement, "pointerup", { x: c.x, y: c.y });
     expect(observedState()).toBe(IDLE);
@@ -280,7 +271,7 @@ describe("AT-PSM guards and the popover variant", () => {
     expect(formatMenu.hidden).toBe(true);
   });
 
-  it("pressingGrip x paletteHidden cancels the long press timer", () => {
+  it("should cancel the long press timer on pressingGrip x paletteHidden", () => {
     inState(GRIP);
     palette.hide();
     expect(vi.getTimerCount()).toBe(0);
@@ -295,10 +286,10 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     host.runCommand.mockClear();
   });
 
-  it("a mouse: two taps and the browser's dblclick toggle; the second double click restores", () => {
+  it("should toggle on two mouse taps and the browser's dblclick, and restore on the second double click", () => {
     tapGrip();
     tapGrip();
-    expect(palette.isMinimized()).toBe(false); // a mouse waits for the dblclick
+    expect(palette.isMinimized()).toBe(false); // Why: A mouse waits for the dblclick.
     dblclick(el.grip() as HTMLElement);
     expect(palette.isMinimized()).toBe(true);
     expect(observedState()).toBe(IDLE);
@@ -309,7 +300,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(host.runCommand).not.toHaveBeenCalled();
   });
 
-  it("a mouse: a dblclick after one tap, after a drag, or after a long press does nothing", () => {
+  it("should do nothing on a mouse dblclick after one tap, after a drag, or after a long press", () => {
     tapGrip();
     dblclick(el.grip() as HTMLElement);
     expect(palette.isMinimized()).toBe(false);
@@ -325,14 +316,14 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     const h = centerOf(el.grip() as HTMLElement);
     pointer(el.grip() as HTMLElement, "pointerdown", { x: h.x, y: h.y });
     vi.advanceTimersByTime(CONFIG.edit.paletteLongPressMs);
-    expect(palette.isMinimized()).toBe(true); // the long press itself
+    expect(palette.isMinimized()).toBe(true); // Why: This is the long press itself.
     pointer(el.grip() as HTMLElement, "pointerup", { x: h.x, y: h.y });
     tapGrip();
     dblclick(el.grip() as HTMLElement);
-    expect(palette.isMinimized()).toBe(true); // no second toggle
+    expect(palette.isMinimized()).toBe(true); // Why: There is no second toggle.
   });
 
-  it("a mouse: a press on a palette button or the gap between the taps cancels the pair", () => {
+  it("should cancel the mouse pair on a press on a palette button or the gap between the taps", () => {
     palette.setButtonStates({ insertTable: true });
     tapGrip();
     const b = el.enabled() as HTMLElement;
@@ -352,31 +343,31 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(palette.isMinimized()).toBe(false);
   });
 
-  it.each(["touch", "pen"])("%s: the second tap within paletteDoubleTapMs toggles on release", (type) => {
+  it.each(["touch", "pen"])("should toggle on release for the second %s tap within paletteDoubleTapMs", (type) => {
     tapGrip(type);
     expect(palette.isMinimized()).toBe(false);
     vi.advanceTimersByTime(D);
     tapGrip(type);
     expect(palette.isMinimized()).toBe(true);
-    expect(vi.getTimerCount()).toBe(0); // the long press timer of the second press is gone
-    // the browser may also send a dblclick for the double tap: no second toggle
+    expect(vi.getTimerCount()).toBe(0); // Why: The long press timer of the second press is gone.
+    // Why: The browser may also send a dblclick for the double tap, and that makes no second toggle.
     dblclick(el.grip() as HTMLElement);
     expect(palette.isMinimized()).toBe(true);
-    // a third quick tap starts a new pair
+    // Why: A third quick tap starts a new pair.
     tapGrip(type);
     expect(palette.isMinimized()).toBe(true);
     tapGrip(type);
     expect(palette.isMinimized()).toBe(false);
   });
 
-  it.each(["touch", "pen"])("%s: taps further apart than paletteDoubleTapMs do nothing", (type) => {
+  it.each(["touch", "pen"])("should do nothing for %s taps further apart than paletteDoubleTapMs", (type) => {
     tapGrip(type);
     vi.advanceTimersByTime(D + 1);
     tapGrip(type);
     expect(palette.isMinimized()).toBe(false);
   });
 
-  it("touch: a long press, a drag, a cancel or another pointer type between the taps cancels the pair", () => {
+  it("should cancel the touch pair on a long press, a drag, a cancel or another pointer type between the taps", () => {
     const g = centerOf(el.grip() as HTMLElement);
     tapGrip("touch");
     pointer(el.grip() as HTMLElement, "pointerdown", { x: g.x, y: g.y, pointerType: "touch" });
@@ -399,9 +390,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(palette.isMinimized()).toBe(false);
   });
 
-  // Owner rulings PD1, PD2 and the coordinator's ruling Q1 (2026-10-29):
-  // only two presses in a row on the grip count; a press anywhere else in
-  // between breaks the pair.
+  // Why: Only two presses in a row on the grip count, and a press anywhere else in between breaks the pair (owner rulings PD1, PD2 and the coordinator's ruling Q1, 2026-10-29).
   const openFormat = () => {
     palette.setButtonStates({ format: true, linkPaste: true });
     const f = root.querySelector("#paletteFormat") as HTMLElement;
@@ -422,7 +411,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     ["outside the palette", () => pressAt(document.body, { x: 5, y: 5 }, "touch")],
   ];
 
-  it.each(BETWEEN)("touch: a press on %s between two grip taps breaks the pair", (_name, pressBetween) => {
+  it.each(BETWEEN)("should break the pair on a touch press on %s between two grip taps", (_name, pressBetween) => {
     openFormat();
     tapGrip("touch");
     pressBetween();
@@ -431,7 +420,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(observedState()).toBe(IDLE);
   });
 
-  it("touch: after a broken pair, two more grip taps still toggle", () => {
+  it("should still toggle on two more touch grip taps after a broken pair", () => {
     tapGrip("touch");
     pressAt(document.body, { x: 5, y: 5 }, "touch");
     tapGrip("touch");
@@ -440,7 +429,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(palette.isMinimized()).toBe(true);
   });
 
-  it("a mouse: a press outside the palette between the clicks breaks the pair", () => {
+  it("should break the pair on a mouse press outside the palette between the clicks", () => {
     tapGrip();
     pressAt(document.body, { x: 5, y: 5 }, "mouse");
     tapGrip();
@@ -448,7 +437,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(palette.isMinimized()).toBe(false);
   });
 
-  it("touch: hiding the palette between the taps cancels the pair", () => {
+  it("should cancel the pair when the palette is hidden between the touch taps", () => {
     tapGrip("touch");
     palette.hide();
     palette.show();
@@ -456,7 +445,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     expect(palette.isMinimized()).toBe(false);
   });
 
-  it("isQuickSecondGripTap: same touch / pen type, 0..paletteDoubleTapMs between the presses; never a mouse", () => {
+  it("should take in isQuickSecondGripTap the same touch / pen type with 0..paletteDoubleTapMs between the presses, and never a mouse", () => {
     const tap = (pointerType: string, time: number) => ({ pointerType, time });
     expect(isQuickSecondGripTap(null, tap("touch", 0))).toBe(false);
     expect(isQuickSecondGripTap(tap("touch", 100), tap("touch", 100))).toBe(true);
@@ -485,7 +474,7 @@ describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
     host.runCommand.mockClear();
   });
 
-  it("the error of a command reaches the browser, and the next touch runs its command", () => {
+  it("should let the error of a command reach the browser, and run the command of the next touch", () => {
     const errors: string[] = [];
     const onError = (e: ErrorEvent) => {
       errors.push(e.error.message);
@@ -504,7 +493,7 @@ describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
     expect(observedState()).toBe(IDLE);
   });
 
-  it.each(CELLS.flatMap(([event, state, cell]) => (cell && ACTIONS_THAT_CAN_THROW[event] ? [[event, state] as const] : [])))("%s in %s: a throw leaves idle with no gesture and no timer", (event, state) => {
+  it.each(CELLS.flatMap(([event, state, cell]) => (cell && ACTIONS_THAT_CAN_THROW[event] ? [[event, state] as const] : [])))("should leave idle with no gesture and no timer on a throw for %s in %s", (event, state) => {
     inState(state);
     vi.spyOn(palette, "_runAction").mockImplementation((action) => {
       if (action === "cancelLongPressTimer") clearTimeout(palette._longPressTimer);
@@ -520,7 +509,7 @@ describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
 });
 
 describe("AT-PSM-10 the paletteGestureStateMachine definition matches the spec", () => {
-  it("has the same events and the same next state in all cells", () => {
+  it("should have the same events and the same next state in all cells", () => {
     expect(Object.keys(paletteGestureStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
@@ -534,7 +523,7 @@ describe("AT-PSM-10 the paletteGestureStateMachine definition matches the spec",
     }
   });
 
-  it("lists the actions and guards of the spec table", () => {
+  it("should list the actions and guards of the spec table", () => {
     const act = (event: string, state: string) => paletteGestureStateMachine[event][state] as Transition;
     expect(act("enabledButtonPressed", IDLE).actions).toEqual(["forgetGripTap", "capturePointer"]);
     expect(act("disabledButtonPressed", IDLE).actions).toEqual(["forgetGripTap", "capturePointer", "rememberOffset"]);
@@ -583,7 +572,7 @@ describe("AT-PSM-10 the paletteGestureStateMachine definition matches the spec",
     expect(act("paletteHidden", LONG).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
   });
 
-  it("11-b: the spec diagram shows exactly the transitions of the table", () => {
+  it("11-b: should show in the spec diagram exactly the transitions of the table", () => {
     expect(diagramTransitions("11-d")).toEqual(tableTransitions(paletteGestureStateMachine));
   });
 });
