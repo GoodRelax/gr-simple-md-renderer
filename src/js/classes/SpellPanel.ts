@@ -4,6 +4,7 @@
 
 import { placeSidePanels } from "../sidePanels.ts";
 import { countOccurrences } from "../textSearch.ts";
+import { isImeKey } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { lookupForm, matchCase } from "../spellCheck.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
@@ -224,7 +225,7 @@ export default class SpellPanel {
     this.el.close.addEventListener("click", () => this.hide());
     /** @purity non-pure */
     this.el.panel.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || isImeKey(e)) return;
       // Spec: INV-113 (10).
       e.preventDefault();
       e.stopPropagation();
