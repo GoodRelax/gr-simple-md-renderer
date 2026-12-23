@@ -336,6 +336,14 @@ describe("AT-FR a backslash right beside the selection", () => {
   it("AT-FR-72 should keep the backslash of a URL shown as text, which belongs to the URL", () => {
     expect(textOf("https://a.example\\<b>temp</b>", "<b>temp</b>", STRONG)).toBe("https://a.example\\**<b>temp</b>**");
   });
+
+  it("AT-FR-73 should leave the backslash doubled when the format is taken off, and add none when it is put on again", () => {
+    const turn = (edit: TextEdit) => MarkdownTextOps.formatRange(edit.text, edit.selStart, edit.selEnd, STRONG, ctx) as TextEdit;
+    const on = format("C:\\temp x", "temp", STRONG) as TextEdit;
+    const off = turn(on);
+    expect(off.text).toBe("C:\\\\temp x");
+    expect(turn(off).text).toBe(on.text);
+  });
 });
 
 describe("AT-FR a long run of spaces inside a line (linear end-space search)", () => {
