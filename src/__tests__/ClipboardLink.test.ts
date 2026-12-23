@@ -143,7 +143,11 @@ describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V
     const before = document.body.innerHTML;
     const html = '<img src="https://evil.example/x.png" onerror="window.__clipboardScriptRan = true"><script>window.__clipboardScriptRan = true</script><a href="https://example.com/">ok</a>';
     const clipboard = { read: async () => [item({ "text/plain": "https://example.com/", "text/html": html })] };
+    // Why: jsdom fetches no image, but a browser does for an element of the page's document, in the page or not, so none may be made to hold the HTML; a template is inert.
+    const made = vi.spyOn(document, "createElement");
     expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toEqual({ url: "https://example.com/", text: "ok" });
+    expect(made.mock.calls.filter(([tag]) => tag !== "template")).toEqual([]);
+    made.mockRestore();
     await new Promise((r) => setTimeout(r, 0));
     expect(page.__clipboardScriptRan).toBe(false);
     expect(document.body.innerHTML).toBe(before);
@@ -170,7 +174,6 @@ describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V
       undefined,
     ];
     for (const clipboard of cases) expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toBeNull();
-    // Why: A refused read() does not ask again with readText().
     expect(cases[3]?.readText).not.toHaveBeenCalled();
   });
 

@@ -150,7 +150,6 @@ describe("the words the spelling checker looks at (INV-113 (2))", () => {
     expect(time(table(10000)) / Math.max(time(table(1000)), 1)).toBeLessThan(30);
     const small = table(1);
     expect(spellWordsOf(small, lex).map((w) => small.slice(w.start, w.start + w.length))).toEqual(["head", "langauge", "cell", "wrongg", "plain"]);
-    // Why: The words of a two-line item keep their places.
     const list = "- first linne\n  second linne\n";
     expect(spellWordsOf(list, lex).map((w) => list.slice(w.start, w.start + w.length))).toEqual(["first", "linne", "second", "linne"]);
   });

@@ -85,6 +85,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
         expect(gapEditor()).toBeNull();
         expect(s.orchestrator.getBody()).toBe(DOC);
         expect(s.orchestrator.canUndo()).toBe(false);
+        expect(s.bec.hasUncommittedChange()).toBe(false);
       }
     }
   });
@@ -104,12 +105,16 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
 
   it("should apply the typed text of the gap editor and then undo it, and nothing before it, on Undo (D3)", async () => {
     s = await setupEdit(DOC);
+    tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
+    type("Hello before.");
+    keydown(s.editor(), "Escape");
+    await flush();
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     type("Added.");
     s.bec.dispatch("undoRequested");
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(DOC);
-    expect(s.orchestrator.canRedo()).toBe(true);
+    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello before."));
+    expect([s.orchestrator.canUndo(), s.orchestrator.canRedo()]).toEqual([true, true]);
   });
 
   it("should commit an open block first (a unit of its own) and then open the gap where the gap still is", async () => {
@@ -131,10 +136,14 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
   it("should commit an open cell and end the table session first", async () => {
     s = await setupEdit(`${DOC}\n| A | B |\n| --- | --- |\n| x | y |\n`);
     const table = s.block((b) => b.type === "table");
-    tap((table.el.querySelector(":scope > table") as HTMLTableElement).rows[1].cells[0]);
+    const cell = (table.el.querySelector(":scope > table") as HTMLTableElement).rows[1].cells[0];
+    tap(cell);
     expect(s.bec.isEditingCell()).toBe(true);
+    cell.textContent = "x changed";
+    cell.dispatchEvent(new Event("input", { bubbles: true }));
     s.bec.dispatch("gapInsertRequested", gapAfter("| A"));
     expect(s.bec.isEditingCell()).toBe(false);
+    expect(s.orchestrator.getBody()).toContain("| x changed |");
     expect(s.preview.lastElementChild).toBe(gapEditor());
   });
 

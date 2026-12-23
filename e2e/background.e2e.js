@@ -10,6 +10,10 @@ import { test, expect, dropFile, renderMarkdown, settled } from "./fixtures.js";
 const SLOW_CS = "the quick brown fox jumps over the lazy dog and ".repeat(8400).slice(0, 400000);
 const ORDINARY_JS = "export function add(a, b) {\n  return a + b; // the sum\n}\n".repeat(3600);
 const SLOW_REGEX = "(a+)+$";
+// Why: The page counts a limit from the start of the work and the test from the start of the worker, and a loaded machine draws later.
+const LATE_MS = 3000;
+const COLOR_LIMIT_MS = 10000; // Spec: INV-127 (2).
+const REGEX_LIMIT_MS = 2000; // Spec: INV-128 (2).
 const SLOW_LINE = `${"a".repeat(34)}!`;
 
 const view = (page) => page.locator("#codeViewBody");
@@ -17,9 +21,10 @@ const toasts = (page) => page.locator(".toast");
 
 /** Summary: The function shall count the workers of the page from now on. */
 function watchWorkers(page) {
-  const seen = { started: 0, running: new Set() };
+  const seen = { started: 0, startedAt: 0, running: new Set() };
   page.on("worker", (worker) => {
     seen.started++;
+    seen.startedAt = Date.now();
     seen.running.add(worker);
     worker.on("close", () => seen.running.delete(worker));
   });
@@ -88,6 +93,7 @@ test("INV-127 (1)(2), FS-35 should show the text of a .cs of 400,000 characters 
   await page.locator("#renderLight").click();
   await pageHas(page, () => !document.body.classList.contains("dark"), null, 2000);
   await toastsAre(page, ["Colors are off: coloring this file takes too long."], 20000);
+  expect(Date.now() - workers.startedAt).toBeLessThan(COLOR_LIMIT_MS + LATE_MS);
   // Why: The toast tells that the coloring has ended, so colors that stand now have come in spite of it.
   expect(await countOf(page, "#codeViewBody [class^='hljs-'], body.dark")).toBe(0);
   await expect.poll(() => workers.running.size).toBe(0);
@@ -106,7 +112,7 @@ test("INV-127 (1), FS-35 should give ordinary code of 200,000 characters its col
   expect(await countOf(page, ".toast")).toBe(0);
 });
 
-test("INV-127 (3) should end the worker at another file, Clear, a Markdown file and [Edit] each, and show no late color or toast", async ({ page }) => {
+test("INV-127 (3) should end the worker at another file, Clear, a Markdown file and [Edit] each, and not say that the coloring takes too long", async ({ page }) => {
   const workers = watchWorkers(page);
   const open = async () => {
     await dropFile(page, { name: "prose.cs", text: SLOW_CS });
@@ -129,7 +135,8 @@ test("INV-127 (3) should end the worker at another file, Clear, a Markdown file 
   await page.locator("#editBtn").click();
   await editorIsOpen(page);
   await expect.poll(() => workers.running.size).toBe(0);
-  expect((await page.evaluate(() => document.querySelector("#toastContainer").textContent)).includes("takes too long")).toBe(false);
+  // Why: A toast goes away by itself, so a later read would hide it.
+  expect(await page.evaluate(() => document.querySelector("#toastContainer").textContent)).not.toContain("takes too long");
 });
 
 test("INV-127 (4) should start the editor of a code file of 30,000 characters with its colors and keep them after a key", async ({ page }) => {
@@ -155,6 +162,7 @@ test("INV-128 (1)(2), FS-36 should stop a regular expression without an end afte
   await expect.poll(() => workers.running.size).toBe(1);
   await expect(page.locator("#findCount")).toHaveText("");
   await expect(page.locator("#findCount")).toHaveText("Stopped: too slow", { timeout: 10000 });
+  expect(Date.now() - workers.startedAt).toBeLessThan(REGEX_LIMIT_MS + LATE_MS);
   await expect.poll(() => workers.running.size).toBe(0);
   // Why: The longest frame only grows, so one read after the stop holds the whole search.
   expect(await page.evaluate(() => window.__longestFrameMs)).toBeLessThan(1000);
@@ -376,7 +384,7 @@ test.describe("an answer that comes while the user types", () => {
   });
 });
 
-test("INV-80 (4), INV-130 (6) should mark the current match again in a long line whose colors went away with a zoom and came back (review H3)", async ({ page }) => {
+test("INV-80 (4), INV-130 (6) should mark the current match again in a long line whose colors went away with a zoom and came back (WebKit; the others keep them) (review H3)", async ({ page, browserName }) => {
   const text = `${JSON.stringify(Array.from({ length: 900 }, (_, i) => ({ id: i, name: `item ${i}`, on: true })))}\n`;
   await dropFile(page, { name: "one.json", text });
   await expect(view(page)).toContainText("item 5");
@@ -391,6 +399,9 @@ test("INV-80 (4), INV-130 (6) should mark the current match again in a long line
       dispatchEvent(new Event("resize"));
     }, zoom);
     await page.waitForTimeout(500); // Why: The editor checks the view 200 ms after the last resize, and nothing tells that it did.
+    const editor = page.locator("#codeEditBody");
+    if (zoom === "1") await expect(editor).not.toHaveClass(/\bcode-edit-plain\b/);
+    else if (browserName === "webkit") await expect(editor).toHaveClass(/\bcode-edit-plain\b/);
   }
   await expect.poll(() => markedText(page)).toBe('item 5"');
 });
