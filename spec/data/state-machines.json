@@ -853,6 +853,7 @@
         {"trigger": "checkRequested", "note": {"ja": "調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`"}},
         {"trigger": "idleTurnArrived", "note": {"ja": "ページの手が空いた"}},
         {"trigger": "pressStarted", "note": {"ja": "窓の中の、主ボタンの `pointerdown`"}},
+        {"trigger": "pointerLifted", "note": {"ja": "押下の後の `pointerup`"}},
         {"trigger": "pressEnded", "note": {"ja": "押下の `click`、`pointercancel`、`contextmenu`、`window` の `blur`、指を離してから `PRESS_CLICK_WAIT_MS` が過ぎた"}}
       ],
       "transitions": [
@@ -868,6 +869,9 @@
         {"source": "pressed", "target": "pressed", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
         {"source": "pressedWithCheckQueued", "target": "pressedWithCheckQueued", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
         {"source": "pressedWithCheckDeferred", "target": "pressedWithCheckDeferred", "trigger": "pressStarted", "effect": ["watchPressEnd"]},
+        {"source": "pressed", "target": "pressed", "trigger": "pointerLifted", "effect": ["startPressTimer"]},
+        {"source": "pressedWithCheckQueued", "target": "pressedWithCheckQueued", "trigger": "pointerLifted", "effect": ["startPressTimer"]},
+        {"source": "pressedWithCheckDeferred", "target": "pressedWithCheckDeferred", "trigger": "pointerLifted", "effect": ["startPressTimer"]},
         {"source": "pressed", "target": "idle", "trigger": "pressEnded", "effect": ["unwatchPressEnd"]},
         {"source": "pressedWithCheckQueued", "target": "checkQueued", "trigger": "pressEnded", "effect": ["unwatchPressEnd"]},
         {"source": "pressedWithCheckDeferred", "target": "checkQueued", "trigger": "pressEnded", "guard": "isWindowShown", "effect": ["unwatchPressEnd", "askIdleTurn"]},
@@ -882,6 +886,8 @@
         {"source": "idle", "trigger": "idleTurnArrived", "handling": "ignore"},
         {"source": "pressed", "trigger": "idleTurnArrived", "handling": "ignore"},
         {"source": "pressedWithCheckDeferred", "trigger": "idleTurnArrived", "handling": "ignore"},
+        {"source": "idle", "trigger": "pointerLifted", "handling": "ignore"},
+        {"source": "checkQueued", "trigger": "pointerLifted", "handling": "ignore"},
         {"source": "idle", "trigger": "pressEnded", "handling": "ignore"},
         {"source": "checkQueued", "trigger": "pressEnded", "handling": "ignore"}
       ]

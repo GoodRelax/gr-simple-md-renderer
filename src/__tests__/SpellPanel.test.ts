@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
+import EventTurn from "../js/classes/EventTurn.ts";
 import SpellPanel, { suspectEntries } from "../js/classes/SpellPanel.ts";
 import { SpellDictionary } from "../js/spellCheck.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
@@ -68,7 +69,7 @@ function setup(body: string, { loaded = true, fails = false }: { loaded?: boolea
           }),
     ),
   };
-  const host = { beforeReplace: vi.fn((then: () => void) => (then(), true)), spelling, onIgnoredChanged: vi.fn() };
+  const host = { turn: new EventTurn(), beforeReplace: vi.fn((then: () => void) => (then(), true)), spelling, onIgnoredChanged: vi.fn() };
   const idleTasks: (() => void)[] = [];
   const scrollMemento = { shownTop: () => 0, shownRight: () => 800, scrollTargetTo: vi.fn() };
   const panel = new SpellPanel(

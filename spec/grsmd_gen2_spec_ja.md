@@ -274,6 +274,8 @@
 
 **改訂:** 2026-12-23 — **[?] の押し方の不具合を直す (11-n の改め。指摘の台帳の RVF-67・RVF-96。ca-ports の段 C5-u の [?] の分)。** (1) 長押しの時計は、押している間だけ動く。2 本目の指、`touchcancel`、押している間の Enter の後に、プロンプトの窓が遅れて開かない。(2) 長押しの窓を閉じた後、1 回目の Enter がヘルプを開く。(3) 押していない時の `touchend` は、何も開かない。[?] の出来事は、画面の列に入る。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **残りの時計を `EventTimer` にする (11-d・11-o・11-p・INV-114 の流れの改め。指摘の台帳の RVF-67。ca-ports の段 C5-u)。** 動きと画面は変えない。グリップの長押し、スペルの窓で `click` を待つ時間、編集欄の波線の調べの間を、1 つのクラスが数える。スペルの窓の出来事は、画面の列に入る。11-o に `pointerLifted` を足した。依存の追加はない (付録A 不変)。
+
 **改訂:** 2026-12-23 — **ブロック編集・上の入力欄・コード編集の出来事も列に入れる (3.3 の「イベントの列」・11-c・11-h・11-i・11-k・11-l の改め)。** 利用者から見た動きは変えない (出来事の順番の記録 AT-ORD は同じ)。確定した本文を読む続き (保存・置換・全体描画) は `then` に移し、未保存の印とボタンの状態は、操作の終わりに 1 回だけ出す。11-h の出来事 `documentReplaced` を `codeDocumentReplaced` に改めた (11-c の同じ名前と分ける)。依存の追加はない (付録A 不変)。
 
 ---
@@ -2435,6 +2437,9 @@ classDiagram
     UIController --> PromptCopy : owns
     HelpPress ..> ModalController : static calls
     HelpPress --> EventTimer : long press time
+    EditPalette --> EventTimer : long press time
+    SpellPanel --> EventTimer : waits for the click
+    BlockEditController --> EventTimer : typing pause before the spelling marks
     PromptCopy ..> ModalController : static calls
     TopEditor --> RendererOrchestrator : reads the body, renders
     TopEditor --> ApplicationState : writes the text
@@ -2678,7 +2683,7 @@ classDiagram
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表と、自分の列 (`EventTurn`) と、時計 (`EventTimer`) を 1 つずつ持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
 | `DocumentFind` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), getBody(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が orchestrator と renderer から作る)、`host` = `{beforeReplace(then, failed), toast(message), turn}` (UIController。`beforeReplace` は 11-c の `searchReplaceRequested` を列に入れ、その後に `#editor` の取り込みと `then` (置換) を行う。INV-56 で取り消されたら偽で、`then` は動かない)、`messages` = `CONFIG.messages.find`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。関数 `textRanges(element, text, matchCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`) も export する (SpellPanel が語へ行く時に使う。INV-113 (5))。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
-| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(then), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
+| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{turn, beforeReplace(then), spelling, onIgnoredChanged()}` (UIController。`turn` は画面の列。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
 | `textWidth.ts` | `displayWidth(text)` / `codePointWidth(cp)` (`@purity pure`。INV-61、5.14.13。範囲表は Unicode 16.0.0 から作った定数) |
 | `MarkdownTable` | `+parse(raw)$` / `+format(table)$` / `+formatTablesIn(text, lexer)$` / `+trimCell(text)$` (セルの前後の空白とタブを除く。`parse` とセルの確定で同じ規則) / `+insertRow$` / `+deleteRow$` / `+insertColumn$` / `+deleteColumn$` / `+setAlignment$` (すべて `@purity pure`。5.14.13) |
 | `InlineRuns` | `+fromTokens(tokens, {colors, offset})$` (marked のインラインのトークンから並びを作る。各要素に原文の位置 `srcFrom` / `srcTo` と最上位のトークンの番号 `top`) / `+apply(runs, start, end, op, context)$` (表示の文字の位置で。セル用) / `+applyUnits(runs, from, to, op, context)$` (要素の番号で。原文の編集欄用) / `+expandRange(runs, from, to)$` (INV-67 (6) の切らないものを含むように範囲を広げる) / `+serialize(runs, options)$` / `+layout(runs, options)$` (書き出しと、各要素と強調の記号の位置) / `+signature(runs)$` (marked が示すものだけの列。書き直しの照合に使う) / `+unitRangeOfSource(runs, srcFrom, srcTo)$` / `+fromNodes(tree, linkInfo, {colors})$` (セルの DOM の写し (`snapshotNodes`) から並びを作る。INV-63。すべて原文なし (`src: null`) の新しい文字) / `+linksOf(tokens)$` (インラインのトークンのリンクを出現順に、その表記 (INV-72 (a)) と共に) / `+linkOf(token)$` (1 つのリンクのトークンの表記) / `+inlineLink(destination)$` (INV-69 で作る普通のリンク。`href` は行き先から `<>` を除いたもの) / `+hasLinkAt(runs, start, end)$` (選択がリンクに触れるか、カーソルがリンクの文字の上 (両端を含む) か。5.15.5) / `+insertLinkAt(runs, i, label, link, context)$` (要素の番号 `i` の前に新しいリンク。文字は `label`、他の書式は前の要素 (無ければ後の要素) のもの。リンクの中なら `null`。直前の `!` は `\!`。INV-69 (b)、オーナーの裁定 F-R1) / `+canInsertLinkAt(runs, i)$` / `+runIndexAt(runs, at, brWidth)$` (表示の位置の要素の番号。改行を `brWidth` と数える (セルのカーソルは 1)。コードスパンなどの途中なら -1) / `+textParts(raw)$` (text のトークンの原文を要素の片に分ける。1 つのコードポイントごと、実体参照は 1 つの片) / `+isBlank(run)$` (空白または改行の要素か。INV-67 (4)) / `+textAround(runs, from, to)$` (範囲を、その両隣のリンクでも空白でもない文字の要素まで広げる。marked の自動リンクが取りうる語。INV-69 のリンクを外すで、外した文字を自動リンクにしないために使う) / `+escapeCellPipes(text, options)$` (表のセルでは、逃がされていない `\|` の前に `\` を付ける。INV-72 (d)、5.14.14)。リンクの文字に `\[` / `\]` があるリンク (marked はそれを括弧として読んでから字句解析する) も、原文の位置に戻して読む (戻せなければ、そのまま書く 1 つの片)。`apply` / `applyUnits` の `op.kind` に `link` (`{link, url, strictEnds}`。範囲全体を `link` にし、範囲の中の裸の URL・`<URL>` は文字も `url` にする。`strictEnds` (Ctrl+V) では、端がコードスパンなど 1 つの要素の途中なら `null`) と `unlink` (範囲のリンクを外し、外した文字を自動リンクにしないよう逃がす。カーソルだけ (`start === end`) なら、その上のリンク) を加える。`layout` / `serialize` の `options.literalUrls` (WYSIWYG のセルで外した URL の文字。リンクの外にあるものは自動リンクにならないよう書く。INV-69)。すべて `@purity pure`、CONFIG を読まない (色の値は引数)。5.14.14 |
@@ -2737,7 +2742,7 @@ classDiagram
 | `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | INV-88 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | INV-55 |
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | SC-22, SC-23 |
-| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-17, SC-38 |
+| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-17, SC-23, SC-30, SC-38 |
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
@@ -3150,7 +3155,7 @@ stateDiagram-v2
 | pointerCanceled | — | → idle | → idle / cancelLongPressTimer, forgetGripTap | → idle | → idle |
 | displayHidden (11-f の paletteHidden が出す) | → (終了) / forgetGripTap, releaseListeners | → (終了) / forgetGripTap, releasePointer, releaseListeners | → (終了) / cancelLongPressTimer, forgetGripTap, releasePointer, releaseListeners | → (終了) / forgetGripTap, releasePointer, releaseListeners | → (終了) / forgetGripTap, releasePointer, releaseListeners |
 
-ガードは上から順に評価する (`・` で区切った順)。`hasMovedBeyondThreshold` は、押した位置からの移動が `CONFIG.pan.activationThresholdPx` を超えたこと。`isPaletteButton` は、押したボタンがパレット本体のボタン (ポップオーバーのボタンでない) であること。`pointerLeftPressedButton` は、`pointermove` の座標が押したボタンの矩形の外に出たときに起きる (pointer capture 中は `pointerleave` に頼らない)。機能を実行するのは `pointerReleasedInsideButton` の遷移だけである (INV-34)。`longPressElapsed` は `startLongPressTimer` の時間 (`CONFIG.edit.paletteLongPressMs`) が来たときに起き、11-f の `minimizeToggled` を起こす (2 つのステートマシンの間は出来事で結ぶ)。長押しのタイマーは、移動の開始・`pointercancel`・離す・`hide()` で止める。
+ガードは上から順に評価する (`・` で区切った順)。`hasMovedBeyondThreshold` は、押した位置からの移動が `CONFIG.pan.activationThresholdPx` を超えたこと。`isPaletteButton` は、押したボタンがパレット本体のボタン (ポップオーバーのボタンでない) であること。`pointerLeftPressedButton` は、`pointermove` の座標が押したボタンの矩形の外に出たときに起きる (pointer capture 中は `pointerleave` に頼らない)。機能を実行するのは `pointerReleasedInsideButton` の遷移だけである (INV-34)。`longPressElapsed` は `startLongPressTimer` の時間 (`CONFIG.edit.paletteLongPressMs`) が来たときに起き、11-f の `minimizeToggled` を起こす (2 つのステートマシンの間は出来事で結ぶ)。長押しの時計は `EventTimer` (11-p) が持ち、移動の開始・`pointercancel`・離す・`hide()` で止める。
 
 グリップのダブルクリック (INV-68): `rememberGripTap` は、グリップの押下をタップ (pressingGrip のまま離した押下) として、そのポインタの種類 (`pointerType`)・押した時刻・同じ種類のタップが続いた数を覚える。`forgetGripTap` はそれを忘れる (移動になった・長押しになった・`pointercancel`・グリップ以外のどこかを押した・`hide()`・切り替えた)。`isQuickSecondGripTap` は、今の押下がタッチかペンで、覚えているタップが同じ種類で、2 回の押下の間が `CONFIG.edit.paletteDoubleTapMs` 以下であること (`EditPalette.ts` の純粋な関数 `isQuickSecondGripTap(lastTap, press)`)。マウスはここで切り替えず、パレット本体の `dblclick` で起きる `gripDoubleClicked` で切り替える (グリップの押下はパレット本体に pointer capture を掛けるので、ブラウザは `dblclick` をグリップではなくパレット本体に出す。グリップのタップかどうかはガードで見る)。`isSecondMouseGripTap` は、覚えているタップがマウスで、続いた数が 2 以上であること (ブラウザが `dblclick` を出したので、時間は OS の設定で決まっている)。タッチとペンの `dblclick` は、このガードが偽なので何もしない (1 回のダブルタップで 2 回切り替えない)。グリップ以外の押下は、どこでも覚えたタップを忘れる: パレット本体とポップオーバーの有効なボタン (`enabledButtonPressed`)、パレット本体の無効なボタン (`disabledButtonPressed`) と隙間 (`gapPressed`)、ポップオーバーの無効なボタン (`disabledPopoverButtonPressed`) と隙間 (`popoverGapPressed`)、パレットの外 (`pointerPressedOutsidePalette`。document の capture の `pointerdown` で、11-f の同じ名前の出来事と一緒に起こす)。ポップオーバーの 2 つとパレットの外は、ほかには何もしない (idle のまま)。これらの出来事は idle のときだけ動き、押している間 (pressingButton など) の別の指の押下では何もしない。
 
@@ -3690,6 +3695,9 @@ stateDiagram-v2
     pressed --> pressed : pressStarted
     pressedWithCheckQueued --> pressedWithCheckQueued : pressStarted
     pressedWithCheckDeferred --> pressedWithCheckDeferred : pressStarted
+    pressed --> pressed : pointerLifted
+    pressedWithCheckQueued --> pressedWithCheckQueued : pointerLifted
+    pressedWithCheckDeferred --> pressedWithCheckDeferred : pointerLifted
     pressed --> idle : pressEnded
     pressedWithCheckQueued --> checkQueued : pressEnded
     pressedWithCheckDeferred --> checkQueued : pressEnded if isWindowShown
@@ -3701,20 +3709,22 @@ stateDiagram-v2
 | checkRequested (調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`) | [isWindowShown] → checkQueued / askIdleTurn・[else] — | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn・[else] — | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn・[else] — |
 | idleTurnArrived (ページの手が空いた) | — | [isListOutdated] → idle / checkDocument・[else] → idle | — | → pressedWithCheckDeferred | — |
 | pressStarted (窓の中の、主ボタンの `pointerdown`) | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressedWithCheckDeferred / watchPressEnd |
+| pointerLifted (押下の後の `pointerup`) | — | — | → pressed / startPressTimer | → pressedWithCheckQueued / startPressTimer | → pressedWithCheckDeferred / startPressTimer |
 | pressEnded (押下の `click`、`pointercancel`、`contextmenu`、`window` の `blur`、指を離してから `PRESS_CLICK_WAIT_MS` が過ぎた) | — | — | → idle / unwatchPressEnd | → checkQueued / unwatchPressEnd | [isWindowShown] → checkQueued / unwatchPressEnd, askIdleTurn・[else] → idle / unwatchPressEnd |
 
 - ガード: `isWindowShown` は、スペルの窓が出ている時に真。`isListOutdated` は、窓が出ていて、文書の本文が前に調べた本文と違う時に真。
-- 処理: `askIdleTurn` は、手の空く時を 1 回頼む。`checkDocument` は、文書を調べて一覧を出す。`watchPressEnd` は、押下の終わりの事象を聞き始める。`unwatchPressEnd` は、押下の終わりの事象を聞くのをやめ、離した後のタイマーを止める。
+- 処理: `askIdleTurn` は、手の空く時を 1 回頼む。`checkDocument` は、文書を調べて一覧を出す。`watchPressEnd` は、押下の終わりの事象を聞き始める。`startPressTimer` は、`PRESS_CLICK_WAIT_MS` の時計 (11-p の `EventTimer`) を始める。`watchPressEnd` と `unwatchPressEnd` は、時計を止める。`unwatchPressEnd` は、押下の終わりの事象を聞くのもやめる。
+- 出来事は、画面の列 (3.3 の「イベントの列」) に入る。`refresh` は、列の外から呼ばれた時は、自分で入口になる。
 - 押している間に調べ直すと、押した行が `click` の前に作り直されて、`click` が効かなくなる。そのため、調べ直しは押下の終わりまで待つ (INV-113 (7))。
 - `pressedWithCheckDeferred` で押下が終わると、システムは、調べ直しを次の手の空く時へ回す。行の `click` の処理が、`pressEnded` の後に動くためである。
 - 窓を閉じても、状態は変わらない。閉じている間は、ガードが調べ直しを止める。
 - 状態は、処理より先に次の状態へ移る。
 - 故障の扱い: 11-o は故障の出来事を持たない。辞書の読み込みの失敗は、`checkDocument` の先の処理が文で知らせる (INV-113 (9))。
-- 試験: AT-SCM (`SpellPanel.stateMachine.test.ts`。20 の交点のすべてをガードの枝ごとに、図と表の一致)。押下と一覧の動きは AT-SPP-07・10・12。
+- 試験: AT-SCM (`SpellPanel.stateMachine.test.ts`。25 の交点のすべてをガードの枝ごとに、図と表の一致、続けた押下の時計)。押下と一覧の動きは AT-SPP-07・10・12。
 
 **11-p 時計のステートマシン (2026-12-23、R4 ステートマシン（処理とタイマー）)**
 
-定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは、11-j の時間の上限と、11-n の長押しである。
+定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは、11-d と 11-n の長押し、11-j の時間の上限、11-o の `click` を待つ時間、編集欄の波線の調べの間 (INV-114。ステートマシンの遷移ではないので、調べる仕事を列に足す) である。
 
 **Event timer state machine:**
 
@@ -9556,7 +9566,7 @@ C の仲間の決まり:
 
 流れ (窓): [Spelling] → `SpellPanel.open` → 辞書が動いていなければ `LibraryLoader.runDictionary` (届いていなければ届いた時) → `spellWords` で本文の語を取る → `SpellDictionary` で判定 → 一覧。行を押す → 行く (`DocumentFind` と同じ道)。候補を押す → 11-c の `searchReplaceRequested` → `RendererOrchestrator.replaceBody` → 部分描画 → 調べ直し。
 
-流れ (波線): ブロック編集欄を開く → 手の空いた時に (辞書を動かし) 調べる → `InvisibleCharOverlay` に `spellMarks` を渡して描く。入力ごとにタイマーを置き直し、`squigglePauseMs` 止まったら調べ直す。
+流れ (波線): ブロック編集欄を開く → 手の空いた時に (辞書を動かし) 調べる → `InvisibleCharOverlay` に `spellMarks` を渡して描く。入力ごとに時計 (`EventTimer`) を始め直し、`squigglePauseMs` 止まったら調べ直す。
 
 #### 5.22.2 辞書の詰め方
 

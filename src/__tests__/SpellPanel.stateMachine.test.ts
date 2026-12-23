@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import EventTurn from "../js/classes/EventTurn.ts";
 import SpellPanel, { spellCheckStateMachine } from "../js/classes/SpellPanel.ts";
 import { CONFIG } from "../js/config.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -9,7 +10,7 @@ import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
 // Spec: 11-o, INV-113 (7), AT-SCM.
-// Summary: The tests shall reach every cell of the 4 x 5 table of the original (spec/data/state-machines.json), each branch of a guard on its own, through refresh() and the events of the browser, and judge the idle turns asked for, the checks made and the listeners.
+// Summary: The tests shall reach every cell of the 5 x 5 table of the original (spec/data/state-machines.json), each branch of a guard on its own, through refresh() and the events of the browser, and judge the idle turns asked for, the checks made and the listeners.
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const original = (readOriginal(root, "states").doc.stateMachines as StateMachine[]).find((m) => m.name === "spellCheckStateMachine") as StateMachine;
@@ -34,7 +35,7 @@ function setup() {
     parts as unknown as ConstructorParameters<typeof SpellPanel>[0],
     { shownTop: () => 0, shownRight: () => 0 } as unknown as ScrollMemento,
     { getBody: () => doc.body } as unknown as ConstructorParameters<typeof SpellPanel>[2],
-    { spelling } as unknown as ConstructorParameters<typeof SpellPanel>[3],
+    { turn: new EventTurn(), spelling } as unknown as ConstructorParameters<typeof SpellPanel>[3],
     CONFIG.messages.spell,
     CONFIG.spell,
     { idle: (task) => idleTurns.push(task) },
@@ -69,7 +70,7 @@ const REACH: Record<string, (s: Stack) => void> = {
 };
 
 // Why: No event of the page brings these about: a turn comes only where one was asked for, and the ends of a press are listened for only while one is on.
-const direct = (event: string) => (s: Stack) => s.panel._dispatch(event);
+const direct = (event: string) => (s: Stack) => s.panel.host.turn.run(() => s.panel._events.post(event));
 const isTurnAsked = (state: string) => state === "checkQueued" || state === "pressedWithCheckQueued";
 const isPressedIn = (state: string) => state.startsWith("pressed");
 
@@ -77,6 +78,7 @@ const ACTS: Record<string, (state: string) => [way: string, act: (s: Stack) => v
   checkRequested: () => [["refresh()", (s) => s.panel.refresh()]],
   idleTurnArrived: (state) => [["the idle turn", isTurnAsked(state) ? (s) => s.runIdleTurn() : direct("idleTurnArrived")]],
   pressStarted: () => [["pointerdown", (s) => void s.send("pointerdown")]],
+  pointerLifted: (state) => [["pointerup", isPressedIn(state) ? (s) => void s.send("pointerup") : direct("pointerLifted")]],
   pressEnded: (state) => [
     ...["click", "pointercancel", "contextmenu"].map((type): [string, (s: Stack) => void] => [type, (s) => void s.send(type)]),
     ["blur of the window", blurWindow],
@@ -125,8 +127,8 @@ describe("AT-SCM 11-o the check of the spelling window", () => {
     expect(diagramTransitions("11-o")).toEqual(tableTransitions(spellCheckStateMachine));
   });
 
-  it("AT-SCM-01b should cover 4 events x 5 states in the original", () => {
-    expect(new Set(CASES.map(([event, , state]) => `${event} x ${state}`)).size).toBe(20);
+  it("AT-SCM-01b should cover 5 events x 5 states in the original", () => {
+    expect(new Set(CASES.map(([event, , state]) => `${event} x ${state}`)).size).toBe(25);
   });
 
   it.each(CASES)("AT-SCM-01c should follow the original for %s (%s) in %s [%s]", (event, _way, state, guard, act, target, effect) => {
@@ -143,9 +145,25 @@ describe("AT-SCM 11-o the check of the spelling window", () => {
     expect(s.panel._currentSpellCheckState).toBe(target);
     expect(s.idleTurns.length).toBe(turns - turnsUsed + (effect.includes("askIdleTurn") ? 1 : 0));
     expect(s.doc.checks).toBe(checks + (effect.includes("checkDocument") ? 1 : 0));
+    expect(vi.getTimerCount()).toBe(effect.includes("startPressTimer") ? 1 : 0);
     // Why: A lifted pointer starts the timer only while the end of a press is listened for.
     window.dispatchEvent(new MouseEvent("pointerup"));
     expect(vi.getTimerCount()).toBe(isPressedIn(target) ? 1 : 0);
+  });
+
+  it("AT-SCM-02 should count the time for the click from the last lift, and end no later press with the timer of an earlier one", () => {
+    const s = setup();
+    s.send("pointerdown");
+    s.send("pointerup");
+    vi.advanceTimersByTime(900);
+    s.send("pointerdown");
+    vi.advanceTimersByTime(900);
+    expect(s.panel._currentSpellCheckState).toBe("pressed");
+    s.send("pointerup");
+    vi.advanceTimersByTime(999);
+    expect(s.panel._currentSpellCheckState).toBe("pressed");
+    vi.advanceTimersByTime(1);
+    expect(s.panel._currentSpellCheckState).toBe("idle");
   });
 
   it("AT-SCM-01d should check nothing when the idle turn of a hidden window comes", () => {

@@ -4,6 +4,7 @@ import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
+import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
 
 /** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled). */
@@ -377,7 +378,7 @@ export default class EditPalette {
   declare _currentPaletteGestureState: string;
   declare _currentPaletteDisplayState: string;
   declare _gesture: PaletteGesture | null;
-  declare _longPressTimer: number;
+  declare _longPressTimer: EventTimer;
   declare _gripTap: PaletteGripTap | null;
   declare _buttons: Map<HTMLElement, PaletteButtonInfo>;
   declare _openers: Record<string, HTMLElement>;
@@ -410,7 +411,8 @@ export default class EditPalette {
     this._currentPaletteGestureState = IDLE;
     this._currentPaletteDisplayState = HIDDEN;
     this._gesture = null;
-    this._longPressTimer = 0;
+    /** @purity non-pure */
+    this._longPressTimer = new EventTimer(host.turn, () => this.dispatch("longPressElapsed"));
     this._gripTap = null;
     this._cornerFrame = 0;
     this._lastBox = null;
@@ -743,15 +745,10 @@ export default class EditPalette {
         this._placeAt(input.x - ((this._gesture as PaletteGesture).offset as { x: number; y: number }).x, input.y - ((this._gesture as PaletteGesture).offset as { x: number; y: number }).y);
         break;
       case "startLongPressTimer":
-        /** @purity non-pure */
-        this._longPressTimer = setTimeout(this.host.turn.entry(() => {
-          this._longPressTimer = 0;
-          this.dispatch("longPressElapsed");
-        }), CONFIG.edit.paletteLongPressMs);
+        this._longPressTimer.start(CONFIG.edit.paletteLongPressMs);
         break;
       case "cancelLongPressTimer":
-        clearTimeout(this._longPressTimer);
-        this._longPressTimer = 0;
+        this._longPressTimer.stop();
         break;
       case "requestMinimizeToggle":
         this.dispatchDisplay("minimizeToggled");
