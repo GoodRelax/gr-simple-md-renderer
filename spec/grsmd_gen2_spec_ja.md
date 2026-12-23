@@ -242,6 +242,8 @@
 
 **改訂:** 2026-12-23 — **ガントチャートを、図の枠の幅いっぱいに描く (5.28.2 (11) (新)、5.28.2 (1)・5.28.3・5.28.5 の改め。オーナーの指摘「ガントチャートの幅が狭く、字が重なって読めない」、2026-12-23)。** ガントチャートは、窓の広さによらず、いつも幅 300 px で描かれていた。公開中の版にも同じ不具合がある。`MermaidFrame` が、枠の中の図の枠を `display: block` にする。ほかの種類の図の大きさは変わらない。xychart の同じ原因の重なり (縦の軸の名と目盛りの数が重なり、横の軸の名の下が切れる) も直る。画面の字と設定は足さない。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **スペルの窓の調べ直しを 1 つの状態で持つ (11-o (新)。指摘の台帳の RVF-66 の一部)。** 動きは変えない。`SpellPanel` の 3 つの真偽 (`_isPressed`・`_isCheckQueued`・`_isCheckDeferred`) は、5 つの状態のどれか 1 つになった。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -1809,6 +1811,7 @@ classDiagram
         -entries : object[]
         -selected : string
         -place : number
+        -currentSpellCheckState : string
         +isShown() : boolean
         +setMode(mode) : void
         +setReplaceEnabled(canReplace) : void
@@ -2613,7 +2616,7 @@ classDiagram
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表を持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
 | `DocumentFind` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), getBody(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が orchestrator と renderer から作る)、`host` = `{beforeReplace(), toast(message), turn}` (UIController。`beforeReplace` は 11-c の `searchReplaceRequested` と `#editor` の取り込みを行い、INV-56 で取り消されたら偽)、`messages` = `CONFIG.messages.find`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。関数 `textRanges(element, text, matchCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`) も export する (SpellPanel が語へ行く時に使う。INV-113 (5))。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
-| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
+| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
 | `textWidth.ts` | `displayWidth(text)` / `codePointWidth(cp)` (`@purity pure`。INV-61、5.14.13。範囲表は Unicode 16.0.0 から作った定数) |
 | `MarkdownTable` | `+parse(raw)$` / `+format(table)$` / `+formatTablesIn(text, lexer)$` / `+trimCell(text)$` (セルの前後の空白とタブを除く。`parse` とセルの確定で同じ規則) / `+insertRow$` / `+deleteRow$` / `+insertColumn$` / `+deleteColumn$` / `+setAlignment$` (すべて `@purity pure`。5.14.13) |
 | `InlineRuns` | `+fromTokens(tokens, {colors, offset})$` (marked のインラインのトークンから並びを作る。各要素に原文の位置 `srcFrom` / `srcTo` と最上位のトークンの番号 `top`) / `+apply(runs, start, end, op, context)$` (表示の文字の位置で。セル用) / `+applyUnits(runs, from, to, op, context)$` (要素の番号で。原文の編集欄用) / `+expandRange(runs, from, to)$` (INV-67 (6) の切らないものを含むように範囲を広げる) / `+serialize(runs, options)$` / `+layout(runs, options)$` (書き出しと、各要素と強調の記号の位置) / `+signature(runs)$` (marked が示すものだけの列。書き直しの照合に使う) / `+unitRangeOfSource(runs, srcFrom, srcTo)$` / `+fromNodes(tree, linkInfo, {colors})$` (セルの DOM の写し (`snapshotNodes`) から並びを作る。INV-63。すべて原文なし (`src: null`) の新しい文字) / `+linksOf(tokens)$` (インラインのトークンのリンクを出現順に、その表記 (INV-72 (a)) と共に) / `+linkOf(token)$` (1 つのリンクのトークンの表記) / `+inlineLink(destination)$` (INV-69 で作る普通のリンク。`href` は行き先から `<>` を除いたもの) / `+hasLinkAt(runs, start, end)$` (選択がリンクに触れるか、カーソルがリンクの文字の上 (両端を含む) か。5.15.5) / `+insertLinkAt(runs, i, label, link, context)$` (要素の番号 `i` の前に新しいリンク。文字は `label`、他の書式は前の要素 (無ければ後の要素) のもの。リンクの中なら `null`。直前の `!` は `\!`。INV-69 (b)、オーナーの裁定 F-R1) / `+canInsertLinkAt(runs, i)$` / `+runIndexAt(runs, at, brWidth)$` (表示の位置の要素の番号。改行を `brWidth` と数える (セルのカーソルは 1)。コードスパンなどの途中なら -1) / `+textParts(raw)$` (text のトークンの原文を要素の片に分ける。1 つのコードポイントごと、実体参照は 1 つの片) / `+isBlank(run)$` (空白または改行の要素か。INV-67 (4)) / `+textAround(runs, from, to)$` (範囲を、その両隣のリンクでも空白でもない文字の要素まで広げる。marked の自動リンクが取りうる語。INV-69 のリンクを外すで、外した文字を自動リンクにしないために使う) / `+escapeCellPipes(text, options)$` (表のセルでは、逃がされていない `\|` の前に `\` を付ける。INV-72 (d)、5.14.14)。リンクの文字に `\[` / `\]` があるリンク (marked はそれを括弧として読んでから字句解析する) も、原文の位置に戻して読む (戻せなければ、そのまま書く 1 つの片)。`apply` / `applyUnits` の `op.kind` に `link` (`{link, url, strictEnds}`。範囲全体を `link` にし、範囲の中の裸の URL・`<URL>` は文字も `url` にする。`strictEnds` (Ctrl+V) では、端がコードスパンなど 1 つの要素の途中なら `null`) と `unlink` (範囲のリンクを外し、外した文字を自動リンクにしないよう逃がす。カーソルだけ (`start === end`) なら、その上のリンク) を加える。`layout` / `serialize` の `options.literalUrls` (WYSIWYG のセルで外した URL の文字。リンクの外にあるものは自動リンクにならないよう書く。INV-69)。すべて `@purity pure`、CONFIG を読まない (色の値は引数)。5.14.14 |
@@ -2793,7 +2796,7 @@ classDiagram
 | `—` | 無視: その状態でも起きうる出来事で、システムは何も変えない | `ignore` |
 | `異常` | その状態で起きれば不具合になる出来事 | `error` |
 
-原本の `unhandled[]` は 246 行で、どの行も `ignore` である。`error` の行は 0 である。
+原本の `unhandled[]` は 256 行で、どの行も `ignore` である。`error` の行は 0 である。
 
 図は表のすべての遷移 (`—` 以外) を載せる。
 
@@ -2806,7 +2809,7 @@ classDiagram
 - 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
 - 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
 
-**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-n の 13 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-o の 14 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
 
 **イベントの列 (2026-12-23。レビュー基準の「R4 ステートマシン（複数のステートマシン）」)**
 
@@ -3513,7 +3516,7 @@ stateDiagram-v2
 
 **11-n [?] の押し方のステートマシン (2026-12-23、SC-16・SC-17)**
 
-定義の名前は `helpPressStateMachine`、今の状態を持つ変数は `currentHelpPressState` (`HelpPress` の `_currentHelpPressState`)。[?] の押し方を 1 つの状態で持つ。状態: `released` (押していない)、`pressing` (押している)、`promptOpened` (長押しがプロンプトの窓を開き、その押下の終わりがまだ来ていない)。はじめの状態は `released`。
+定義の名前は `helpPressStateMachine`、今の状態を持つ変数は `currentHelpPressState` (`HelpPress` の `_currentHelpPressState`)。[?] の押し方を 1 つの状態で持つ。状態: `released` (押していない)、`pressing` (押している)、`promptOpened` (長押しがプロンプトの窓を開き、次の `click`・`touchend`・新しい押下を待っている)。はじめの状態は `released`。
 
 **Help press state machine:**
 
@@ -3553,6 +3556,48 @@ stateDiagram-v2
 - 状態は、処理より先に次の状態へ移る。
 - 故障の扱い: 11-n は故障の出来事を持たない。処理は窓とタイマーだけに触れ、ファイル・通信・ライブラリを待たない。
 - 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。15 の交点のすべてをブラウザの事象で、図と表の一致)。ブラウザでは eventOrder.e2e.js。
+
+**11-o スペルの窓の調べ直しのステートマシン (2026-12-23、INV-113 (7))**
+
+定義の名前は `spellCheckStateMachine`、今の状態を持つ変数は `currentSpellCheckState` (`SpellPanel` の `_currentSpellCheckState`)。窓の中の押下と、待っている調べ直しを 1 つの状態で持つ。状態: `idle` (押していない。待つ調べ直しは無い)、`checkQueued` (手の空く時を待っている)、`pressed` (窓の中を押している)、`pressedWithCheckQueued` (押していて、手の空く時も待っている)、`pressedWithCheckDeferred` (押している間に手が空いたので、調べ直しを押下の後へ回した)。はじめの状態は `idle`。
+
+**Spelling check state machine:**
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle : appStarted
+    idle --> checkQueued : checkRequested if isWindowShown
+    pressed --> pressedWithCheckQueued : checkRequested if isWindowShown
+    pressedWithCheckDeferred --> pressedWithCheckQueued : checkRequested if isWindowShown
+    checkQueued --> idle : idleTurnArrived if isListOutdated
+    checkQueued --> idle : idleTurnArrived else
+    pressedWithCheckQueued --> pressedWithCheckDeferred : idleTurnArrived
+    idle --> pressed : pressStarted
+    checkQueued --> pressedWithCheckQueued : pressStarted
+    pressed --> pressed : pressStarted
+    pressedWithCheckQueued --> pressedWithCheckQueued : pressStarted
+    pressedWithCheckDeferred --> pressedWithCheckDeferred : pressStarted
+    pressed --> idle : pressEnded
+    pressedWithCheckQueued --> checkQueued : pressEnded
+    pressedWithCheckDeferred --> checkQueued : pressEnded if isWindowShown
+    pressedWithCheckDeferred --> idle : pressEnded else
+```
+
+| 出来事 \ 今の状態 | idle | checkQueued | pressed | pressedWithCheckQueued | pressedWithCheckDeferred |
+| --- | --- | --- | --- | --- | --- |
+| checkRequested (調べ直しの頼み: 文書の変更、Markdown ビューへの切り替え。`refresh`) | [isWindowShown] → checkQueued / askIdleTurn | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn | — | [isWindowShown] → pressedWithCheckQueued / askIdleTurn |
+| idleTurnArrived (ページの手が空いた) | — | [isListOutdated] → idle / checkDocument・[else] → idle | — | → pressedWithCheckDeferred | — |
+| pressStarted (窓の中の、主ボタンの `pointerdown`) | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressed / watchPressEnd | → pressedWithCheckQueued / watchPressEnd | → pressedWithCheckDeferred / watchPressEnd |
+| pressEnded (押下の `click`、`pointercancel`、`contextmenu`、`window` の `blur`、指を離してから `PRESS_CLICK_WAIT_MS` が過ぎた) | — | — | → idle / unwatchPressEnd | → checkQueued / unwatchPressEnd | [isWindowShown] → checkQueued / unwatchPressEnd, askIdleTurn・[else] → idle / unwatchPressEnd |
+
+- ガード: `isWindowShown` は、スペルの窓が出ている時に真。`isListOutdated` は、窓が出ていて、文書の本文が前に調べた本文と違う時に真。
+- 処理: `askIdleTurn` は、手の空く時を 1 回頼む。`checkDocument` は、文書を調べて一覧を出す。`watchPressEnd` は、押下の終わりの事象を聞き始める。`unwatchPressEnd` は、押下の終わりの事象を聞くのをやめ、離した後のタイマーを止める。
+- 押している間に調べ直すと、押した行が `click` の前に作り直されて、`click` が効かなくなる。そのため、調べ直しは押下の終わりまで待つ (INV-113 (7))。
+- `pressedWithCheckDeferred` で押下が終わると、システムは、調べ直しを次の手の空く時へ回す。行の `click` の処理が、`pressEnded` の後に動くためである。
+- 窓を閉じても、状態は変わらない。閉じている間は、ガードが調べ直しを止める。
+- 状態は、処理より先に次の状態へ移る。
+- 故障の扱い: 11-o は故障の出来事を持たない。辞書の読み込みの失敗は、`checkDocument` の先の処理が文で知らせる (INV-113 (9))。
+- 試験: AT-SCM (`SpellPanel.stateMachine.test.ts`。20 の交点のすべてをガードの枝ごとに、図と表の一致)。押下と一覧の動きは AT-SPP-07・10・12。
 
 ### 3.4 シーケンス図
 
@@ -9568,7 +9613,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | --- | --- | --- | --- | --- |
 | 用語集 | `spec/data/glossary.json` | `terms[]` (58 語。`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
 | ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
-| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-n の 13。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-n (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-o の 14。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-o (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
 - 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。

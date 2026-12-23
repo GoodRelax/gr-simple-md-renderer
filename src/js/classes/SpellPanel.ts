@@ -6,10 +6,12 @@ import { placeSidePanels } from "../sidePanels.ts";
 import { countOccurrences } from "../textSearch.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { lookupForm, matchCase } from "../spellCheck.ts";
+import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { textRanges } from "./DocumentFind.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
+import type { TableEntry } from "../stateTable.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { CONFIG } from "../config.ts";
 import type { DocumentToken } from "../documentTokens.ts";
@@ -70,6 +72,52 @@ function isWordChar(c: string | undefined): boolean {
  */
 const PRESS_END_EVENTS = ["click", "pointercancel", "contextmenu"];
 
+const IDLE = "idle";
+const CHECK_QUEUED = "checkQueued";
+const PRESSED = "pressed";
+const PRESSED_CHECK_QUEUED = "pressedWithCheckQueued";
+const PRESSED_CHECK_DEFERRED = "pressedWithCheckDeferred";
+/** @purity pure */
+const checkTransitions = (...cells: (TableEntry | null)[]) => row([IDLE, CHECK_QUEUED, PRESSED, PRESSED_CHECK_QUEUED, PRESSED_CHECK_DEFERRED], cells);
+
+/**
+ * Spec: 11-o, INV-113 (7).
+ * Why: A press in the window commits an open editor, and the check that the commit asks for waits until the
+ * press's click has begun, so that the row under the pointer is not rebuilt before its click.
+ */
+export const spellCheckStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
+  // Why: Many changes before the idle turn cost one check, because only the first one asks for a turn.
+  checkRequested: checkTransitions(
+    cell(CHECK_QUEUED, ["askIdleTurn"], "isWindowShown"),
+    null,
+    cell(PRESSED_CHECK_QUEUED, ["askIdleTurn"], "isWindowShown"),
+    null,
+    cell(PRESSED_CHECK_QUEUED, ["askIdleTurn"], "isWindowShown"),
+  ),
+  idleTurnArrived: checkTransitions(
+    null,
+    choice(cell(IDLE, ["checkDocument"], "isListOutdated"), cell(IDLE, [])),
+    null,
+    cell(PRESSED_CHECK_DEFERRED, []),
+    null,
+  ),
+  pressStarted: checkTransitions(
+    cell(PRESSED, ["watchPressEnd"]),
+    cell(PRESSED_CHECK_QUEUED, ["watchPressEnd"]),
+    cell(PRESSED, ["watchPressEnd"]),
+    cell(PRESSED_CHECK_QUEUED, ["watchPressEnd"]),
+    cell(PRESSED_CHECK_DEFERRED, ["watchPressEnd"]),
+  ),
+  pressEnded: checkTransitions(
+    null,
+    null,
+    cell(IDLE, ["unwatchPressEnd"]),
+    cell(CHECK_QUEUED, ["unwatchPressEnd"]),
+    // Why: On the click's capture the row's own handler has not run yet, so the check comes on a later turn, after it.
+    choice(cell(CHECK_QUEUED, ["unwatchPressEnd", "askIdleTurn"], "isWindowShown"), cell(IDLE, ["unwatchPressEnd"])),
+  ),
+});
+
 /**
  * Summary: The function shall return the suspect words of a text, one entry per word (in lowercase), in the order they first appear.
  * @purity semi-pure-immutable
@@ -115,10 +163,11 @@ export default class SpellPanel {
   declare _selected: string | null;
   declare _place: number;
   declare _hit: HTMLElement | null;
-  declare _isCheckQueued: boolean;
-  declare _isPressed: boolean;
-  declare _isCheckDeferred: boolean;
+  declare _currentSpellCheckState: string;
   declare _pressTimer: number;
+  declare _onPressEnded: () => void;
+  declare _onPointerLifted: () => void;
+  declare _onFocusLost: (e: FocusEvent) => void;
   declare _onResize: () => void;
 
   /**
@@ -152,10 +201,19 @@ export default class SpellPanel {
     this._selected = null; // Summary: The field shall hold the key of the selected row, or null for none.
     this._place = -1; // Summary: The field shall hold the index of the place gone to in the selected entry, or -1 for none yet.
     this._hit = null; // Summary: The field shall hold the block marked, or null.
-    this._isCheckQueued = false; // Why: The flag queues one check per idle turn, so many changes before it cost one check.
-    this._isPressed = false; // Summary: The field shall be true while a pointer is down in the window (from pointerdown to pointerup).
-    this._isCheckDeferred = false; // Summary: The field shall be true when a check came while pressed and runs after the press.
+    this._currentSpellCheckState = IDLE;
     this._pressTimer = 0; // Summary: The field shall hold the timeout id of what ends a press whose click does not come, or 0 for none.
+    this._onPressEnded = () => this._dispatch("pressEnded");
+    /** @purity non-pure */
+    this._onPointerLifted = () => {
+      clearTimeout(this._pressTimer);
+      this._pressTimer = setTimeout(this._onPressEnded, PRESS_CLICK_WAIT_MS);
+    };
+    /** @purity non-pure */
+    this._onFocusLost = (e) => {
+      // Why: Only a blur of the window ends the press, because the editor's own blur (the press takes the focus from it) is not its end.
+      if (e.target === window) this._onPressEnded();
+    };
     this._onResize = () => placeSidePanels(this.el.column, this.scrollMemento);
     this._wire();
   }
@@ -173,43 +231,11 @@ export default class SpellPanel {
       this.hide();
     });
     // Spec: INV-113 (7).
-    // Why: A press in the window commits an open editor, and the check that the commit asks for waits until the
-    // press's click has begun, so that the row under the pointer is not rebuilt before its click.
-    /** @purity non-pure */
-    const released = () => {
-      for (const type of PRESS_END_EVENTS) window.removeEventListener(type, released, true);
-      window.removeEventListener("pointerup", armTimer, true);
-      window.removeEventListener("blur", windowBlurred);
-      clearTimeout(this._pressTimer);
-      this._pressTimer = 0;
-      this._isPressed = false;
-      if (!this._isCheckDeferred) return;
-      this._isCheckDeferred = false;
-      // Why: On the click's capture the row's own handler has not run yet, so refresh() checks on a later turn, after it.
-      this.refresh();
-    };
-    /** @purity non-pure */
-    const armTimer = () => {
-      clearTimeout(this._pressTimer);
-      this._pressTimer = setTimeout(released, PRESS_CLICK_WAIT_MS);
-    };
-    /** @purity non-pure */
-    const windowBlurred = (e: FocusEvent) => {
-      // Why: Only a blur of the window ends the press, because the editor's own blur (the press takes the focus from it) is not its end.
-      if (e.target === window) released();
-    };
     /** @purity non-pure */
     this.el.panel.addEventListener(
       "pointerdown",
       (e: PointerEvent) => {
-        if (e.button !== 0) return;
-        // Why: a timer left by an earlier press without a click must not end this one.
-        clearTimeout(this._pressTimer);
-        this._pressTimer = 0;
-        this._isPressed = true;
-        for (const type of PRESS_END_EVENTS) window.addEventListener(type, released, true);
-        window.addEventListener("pointerup", armTimer, true);
-        window.addEventListener("blur", windowBlurred);
+        if (e.button === 0) this._dispatch("pressStarted");
       },
       true,
     );
@@ -276,17 +302,7 @@ export default class SpellPanel {
    * @purity non-pure
    */
   refresh() {
-    if (!this.isShown() || this._isCheckQueued) return;
-    this._isCheckQueued = true;
-    /** @purity non-pure */
-    this.idle(() => {
-      this._isCheckQueued = false;
-      if (this._isPressed) {
-        this._isCheckDeferred = true;
-        return;
-      }
-      if (this.isShown() && this._bodyText() !== this._text) this._check();
-    });
+    this._dispatch("checkRequested");
   }
 
   /**
@@ -298,6 +314,55 @@ export default class SpellPanel {
   }
 
   // Section: internals
+
+  /**
+   * Spec: 11-o.
+   * @purity non-pure
+   */
+  _dispatch(event: string) {
+    const isGuardTrue = (guard: string) => this.isShown() && (guard === "isWindowShown" || this._bodyText() !== this._text);
+    const next = selectCell(spellCheckStateMachine[event][this._currentSpellCheckState], isGuardTrue);
+    if (!next) return;
+    this._currentSpellCheckState = next.to;
+    for (const action of next.actions) {
+      switch (action) {
+        case "askIdleTurn":
+          this.idle(() => this._dispatch("idleTurnArrived"));
+          break;
+        case "checkDocument":
+          this._check();
+          break;
+        case "watchPressEnd":
+          this._watchPressEnd();
+          break;
+        case "unwatchPressEnd":
+          this._unwatchPressEnd();
+          break;
+      }
+    }
+  }
+
+  /** @purity non-pure */
+  _watchPressEnd() {
+    this._stopPressTimer(); // Why: A timer left by an earlier press without a click must not end this one.
+    for (const type of PRESS_END_EVENTS) window.addEventListener(type, this._onPressEnded, true);
+    window.addEventListener("pointerup", this._onPointerLifted, true);
+    window.addEventListener("blur", this._onFocusLost);
+  }
+
+  /** @purity non-pure */
+  _unwatchPressEnd() {
+    for (const type of PRESS_END_EVENTS) window.removeEventListener(type, this._onPressEnded, true);
+    window.removeEventListener("pointerup", this._onPointerLifted, true);
+    window.removeEventListener("blur", this._onFocusLost);
+    this._stopPressTimer();
+  }
+
+  /** @purity non-pure */
+  _stopPressTimer() {
+    clearTimeout(this._pressTimer);
+    this._pressTimer = 0;
+  }
 
   /**
    * @returns the model's body, or ""
