@@ -121,7 +121,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
   });
 
-  it("should call reloadCodeView when the code view is active", async () => {
+  it("should reload the code view when it is active, and show the name and the line count that come back", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
 
@@ -129,6 +129,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
 
     // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
     expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockElements.fileInfo.textContent).toContain("test.py  |  42 lines");
   });
 
   /** Why: A markdown document was dropped from doc.md, which gives its session and save target. */

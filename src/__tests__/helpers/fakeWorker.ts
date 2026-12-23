@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { runTask } from "../../js/backgroundTasks.ts";
 import BackgroundTask from "../../js/classes/BackgroundTask.ts";
 import { CONFIG } from "../../js/config.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort } from "../../js/libraryPorts.ts";
 import type { WorkerMessage, WorkerTask } from "../../js/backgroundTasks.ts";
 
 /** Summary: The type shall say what a fake worker does with a task: answer it by itself, or wait for the test. */
@@ -17,16 +17,16 @@ export class FakeWorker {
   declare tasks: WorkerTask[];
   declare isEnded: boolean;
   declare released: number;
-  declare _hljs: HLJSApi | null;
+  declare _colorizer: CodeColorizerPort | null;
   declare _mode: WorkerMode;
 
-  constructor(mode: WorkerMode, hljs: HLJSApi | null = null) {
+  constructor(mode: WorkerMode, colorizer: CodeColorizerPort | null = null) {
     this.onmessage = null;
     this.onerror = null;
     this.tasks = [];
     this.isEnded = false;
     this.released = 0;
-    this._hljs = hljs;
+    this._colorizer = colorizer;
     this._mode = mode;
     if (mode === "answers") queueMicrotask(() => this.send({ kind: "started" }));
   }
@@ -48,7 +48,7 @@ export class FakeWorker {
   /** Summary: The method shall do the last task for real and send its answer. */
   answer() {
     try {
-      this.send({ kind: "answered", value: runTask(this.tasks.at(-1) as WorkerTask, this._hljs) });
+      this.send({ kind: "answered", value: runTask(this.tasks.at(-1) as WorkerTask, this._colorizer) });
     } catch {
       this.send({ kind: "failed" });
     }
@@ -63,10 +63,10 @@ export class FakeWorker {
 }
 
 /** Summary: The function shall return a BackgroundTask over fake workers, with the list of those it made. */
-export function fakeBackground(mode: WorkerMode = "answers", hljs: HLJSApi | null = null) {
+export function fakeBackground(mode: WorkerMode = "answers", colorizer: CodeColorizerPort | null = null) {
   const workers: FakeWorker[] = [];
   const task = new BackgroundTask(() => {
-    const worker = new FakeWorker(mode, hljs);
+    const worker = new FakeWorker(mode, colorizer);
     workers.push(worker);
     return { worker: worker as unknown as Worker, release: () => void worker.released++ };
   }, CONFIG.background.startLimitMs);

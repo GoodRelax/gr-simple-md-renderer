@@ -229,7 +229,7 @@ test.describe("[?] (SC-16, SC-17)", () => {
     await expect(help(page)).toBeHidden();
   });
 
-  test("SC-16, SC-17 should do nothing at the first Enter on [?] and open the help at the second, after the prompt of a long mouse press was closed with Esc", async ({ page }) => {
+  test("SC-16, SC-17 should open the help at the first Enter on [?] after the prompt of a long mouse press was closed with Esc", async ({ page }) => {
     await holdUntilPrompt(page);
     await page.mouse.up();
     await page.keyboard.press("Escape");
@@ -237,12 +237,8 @@ test.describe("[?] (SC-16, SC-17)", () => {
     await expect(page.locator("#helpBtn")).toBeFocused();
 
     await page.keyboard.press("Enter");
-    await afterRelease(page);
-    const isShownAfterFirst = await help(page).isVisible();
-    await page.keyboard.press("Enter");
-    await expect(help(page)).toBeVisible();
 
-    expect(isShownAfterFirst).toBe(false);
+    await expect(help(page)).toBeVisible();
   });
 
   test("SC-16 should open the help at Enter on [?]", async ({ page }) => {

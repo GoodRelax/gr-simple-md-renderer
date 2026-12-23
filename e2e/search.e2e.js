@@ -37,7 +37,7 @@ test("INV-80 (3)(4)(6)(7) should open at f, search the source while typing, move
   await expect(input).toBeFocused();
   await input.pressSequentially("cat");
   await expectCount(page, "1 / 4"); // Why: The source of the code block counts too (S3).
-  expect((await currentMatch(page)).text).toBe("cat");
+  await expect.poll(async () => (await currentMatch(page))?.text).toBe("cat");
   await input.press("ArrowDown");
   await expectCount(page, "2 / 4");
   await input.press("ArrowUp");
@@ -73,7 +73,7 @@ test("INV-80 (4) should go to its own row for the n-th match in a big table, als
   for (let i = 0; i < 25; i++) await input.press("ArrowDown");
   await expectCount(page, "26 / 40");
   await expect.poll(async () => (await currentMatch(page))?.row).toBe("r257");
-  expect((await currentMatch(page)).inView).toBe(true);
+  await expect.poll(async () => (await currentMatch(page))?.inView).toBe(true);
   await input.fill("far right 333");
   await expectCount(page, "1 / 1");
   await expect.poll(async () => (await currentMatch(page))?.inView).toBe(true);
@@ -126,7 +126,7 @@ test("INV-80 (6), INV-77 (4) should close the palette, then Search, then the Ind
   await expect(page.locator("#indexPanel")).toBeHidden();
 });
 
-test("INV-80 (1)(5)(8) should search the lines of the code view with no replace row, and print nothing of Search", async ({ page }) => {
+test("INV-80 (1)(5)(8) should search the lines of the code view with no replace row, and print neither the panel nor the frame of the match", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: "a = 1\ncat = 2\nprint(cat)\n" });
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
   await page.locator("#findBtn").click();
@@ -173,6 +173,7 @@ for (const isRegex of [false, true])
       await page.locator("#replaceInput").fill(value);
       const stays = async (step) => {
         await settled(page);
+        // Why: The view has settled, and a paragraph that comes back to its place later would show only here.
         expect(Math.abs((await topOf()) - before), step).toBeLessThanOrEqual(POSITION_TOLERANCE_PX);
       };
       await page.locator("#replaceAllBtn").click();
@@ -353,6 +354,7 @@ test("INV-46 (20-d) should keep the paragraph read when the answer comes, after 
   await page.evaluate(() => window.__held());
   await expect(page.locator(".toast").last()).toHaveText("Replaced 40.");
   await settled(page);
+  // Why: The view has settled, and a paragraph that comes back to its place later would show only here.
   expect(Math.abs((await topOfBlock(page, label)) - before)).toBeLessThanOrEqual(POSITION_TOLERANCE_PX);
 });
 

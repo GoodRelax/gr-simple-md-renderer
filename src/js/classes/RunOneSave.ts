@@ -14,7 +14,7 @@ export type SaveEnd = "fileWritten" | "downloadStarted" | "writeFailed" | "saveC
 
 /**
  * Spec: 11-e, INV-54, INV-58.
- * Why: Only the save in progress is a state; "unsaved" is derived (UIController._isDocumentDirty).
+ * Why: Only the save in progress is a state; "unsaved" is derived (UnsavedMark.isDirty).
  * Why: A save can also end while it is prepared, so it never stays in progress.
  */
 export const saveOperationStateMachine = Object.freeze({
@@ -59,7 +59,7 @@ export default class RunOneSave {
    * @purity non-pure
    * @returns false: the state ignores the event, so the caller does nothing for it
    */
-  dispatch(event: SaveStart | "editsCommitted" | SaveEnd): boolean {
+  dispatch(event: SaveStart | "editsCommitted" | SaveEnd | "replaceRequested"): boolean {
     const next = saveOperationStateMachine[event][this._currentSaveOperationState] as { to: string } | null;
     if (!next) return false;
     this._currentSaveOperationState = next.to as SaveOperationState;

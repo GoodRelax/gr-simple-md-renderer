@@ -3,8 +3,8 @@ import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
@@ -136,7 +136,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   useLongTextRules();
   marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);
   const meta = { fileName: "a.py", fileSize: 10, lineCount: 1, language: "python", lastModified: 0, updatedAtStr: "x" };
   const drawCode = (text: string) => {
@@ -305,7 +305,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host),
       }),
   );
-  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel"]);
+  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel", "unsavedMark", "paletteCommands", "saving"]);
   const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });

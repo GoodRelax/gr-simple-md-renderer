@@ -5,6 +5,7 @@
 // 2026-10-25), and the renderer draws it again later.
 // Why: The box keeps the formula's TeX (no delimiters) in data-tex, as KaTeX keeps it in its annotation, for the Index.
 
+import { occurrences } from "./ranges.ts";
 import { escapeHtml } from "./textTransforms.ts";
 import type { MarkedExtension, Tokens } from "marked";
 import type markedKatexExtension from "marked-katex-extension";
@@ -65,6 +66,82 @@ function drawFormula(katex: KatexLike, tex: string, options: KatexOptions): stri
   }
 }
 
+type MathExtension = {
+  level: string;
+  start?: (src: string) => number | undefined;
+  tokenizer: (src: string, tokens: never[]) => Tokens.Generic | undefined;
+  renderer: (token: Tokens.Generic) => string;
+};
+
+/**
+ * Summary: The function shall tell whether the text between two "$" looks like two amounts of money: a character right after the first "$" and a space before the second one ("$90 a year, $ only").
+ * @purity pure
+ */
+function looksLikeMoney({ raw }: Tokens.Generic): boolean {
+  return /^\$+[^$\s]/.test(raw) && /\s\$+$/.test(raw);
+}
+
+const SHORT_TEXT = 1000;
+
+/** Summary: The type shall hold where a text's first formula is, where the last "$" before it ends, and where the last line that starts with "$" before it begins (its line break); 0 for none. */
+type FormulaPlace = { at: number; dollarEnd: number; line: number };
+
+/**
+ * Spec: INV-81 (3).
+ * Summary: The function shall find the first formula of a text: at its start, after a space, or at the start of a line when it does not look like money.
+ * @purity pure
+ */
+function firstFormula(src: string, tokenizer: MathExtension["tokenizer"]): FormulaPlace | null {
+  let dollarEnd = 0;
+  let line = 0;
+  for (const at of occurrences(src, "$")) {
+    const before = src[at - 1];
+    const canStartHere = at === 0 || before === " " || before === "\n";
+    if (canStartHere) {
+      const token = tokenizer(src.slice(at), []);
+      const isFormula = token && (before !== "\n" || !looksLikeMoney(token));
+      if (isFormula) return { at, dollarEnd, line };
+    }
+    dollarEnd = at + 1;
+    if (before === "\n") line = at - 1;
+  }
+  return null;
+}
+
+/**
+ * Spec: INV-81 (3).
+ * Summary: The function shall return the function that tells marked where to end a text token before the next formula.
+ * Why: marked-katex-extension looks for a "$" after a space only, and marked (from 18.4 on) takes the spaces off the start of each line of a paragraph, so a formula at the start of an indented line would no longer be found.
+ * Why: marked asks again for the rest of the same text after each token, so the last answer is kept; a new search each time takes seconds for 100 KB of lines such as "$HOME *x*".
+ * Why: The extension counts from the last "$" before the formula and not from the start of the text, so the token often ends too early and marked tries the characters after it one by one; formulas without a space before them, as in Japanese sentences, are found that way, so the count stays.
+ * @purity non-pure
+ */
+function startAtLines({ tokenizer }: MathExtension): (src: string) => number | undefined {
+  let text = "";
+  let place: FormulaPlace | null = null;
+  /** @purity non-pure */
+  return (src) => {
+    let passed = text.length - src.length;
+    let next = place;
+    // Why: "===" on the slice is ten times faster than endsWith here (Node 24, 100 KB).
+    const isPlaceStale = passed < 0 || (place && place.at < passed) || text.slice(passed) !== src;
+    if (isPlaceStale) {
+      next = firstFormula(src, tokenizer);
+      passed = 0;
+      // Why: A short text (inside an emphasis, say) is quick to search and must not push out the long one around it.
+      if (src.length >= SHORT_TEXT) {
+        text = src;
+        place = next;
+      }
+    }
+    if (src.startsWith("$") && tokenizer(src, [])) return 0;
+    if (!next) return undefined;
+    const { at, dollarEnd, line } = next;
+    if (src[at - passed - 1] === "\n") return at - passed;
+    return Math.max(line - passed, 0) + at - Math.max(dollarEnd, passed);
+  };
+}
+
 /**
  * @purity non-pure
  * @param markedKatex - marked-katex-extension
@@ -79,8 +156,9 @@ export function lazyMath(
   let current: KatexLike | null = katex;
   let pending = 0;
   const extension = markedKatex(options);
-  for (const ext of extension.extensions as Array<{ level: string; renderer: (token: Tokens.Generic) => string }>) {
+  for (const ext of extension.extensions as MathExtension[]) {
     const block = ext.level === "block";
+    if (!block) ext.start = startAtLines(ext);
     // Why: The renderer draws as marked-katex-extension does, with the KaTeX of now.
     /** @purity non-pure */
     ext.renderer = (token) => {

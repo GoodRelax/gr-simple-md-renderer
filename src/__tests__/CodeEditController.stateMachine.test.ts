@@ -10,6 +10,7 @@ import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { Mock } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
+import type { CodeEditInputEvent } from "../js/classes/CodeEditController.ts";
 import type { CodeEditorHost } from "../js/classes/CodeEditor.ts";
 import type { Transition } from "../js/stateTable.ts";
 
@@ -24,12 +25,16 @@ const JSON_TEXT = '{\n  "a": {\n    "b": 1\n  }\n}\n';
 const TABLE: Record<string, Record<string, [to: string, actions: string[], guard?: string] | null>> = {
   editToggled: {
     [VIEWING]: [EDITING, ["dropViewFolds", "startEditor", "showCodePalette"], "canEdit"],
-    [EDITING]: [VIEWING, ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]],
+    [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]],
   },
   reloadStarted: {
     [VIEWING]: null,
-    [EDITING]: [VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"]],
+    [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"]],
   },
+  codePaletteShowFailed: { [VIEWING]: null, [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]] },
+  undoRequested: { [VIEWING]: null, [EDITING]: [EDITING, ["undoStep"]] },
+  redoRequested: { [VIEWING]: null, [EDITING]: [EDITING, ["redoStep"]] },
+  findKeyPressed: { [VIEWING]: null, [EDITING]: [EDITING, ["openFind"]] },
   codeDocumentReplaced: {
     [VIEWING]: null,
     [EDITING]: [VIEWING, ["stopEditor", "hideCodePalette"]],
@@ -38,6 +43,7 @@ const TABLE: Record<string, Record<string, [to: string, actions: string[], guard
 
 let preview: HTMLDivElement;
 let host: {
+  openFind: Mock;
   toast: Mock;
   confirmOverwrite: Mock<() => Promise<boolean>>;
   codeFileSaved: Mock;
@@ -53,6 +59,7 @@ const turn = new EventTurn();
 
 function makeController({ withFactory = true } = {}) {
   host = {
+    openFind: vi.fn(),
     toast: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
     codeFileSaved: vi.fn(),
@@ -101,6 +108,8 @@ async function inState(state: string) {
 async function fire(event: string) {
   if (event === "editToggled") ctrl.toggleEdit();
   else if (event === "reloadStarted") ctrl.stopEditing();
+  else if (event === "codePaletteShowFailed") ctrl.leaveWithoutPalette();
+  else if (event !== "codeDocumentReplaced") ctrl.take(event as CodeEditInputEvent);
   else {
     const reader = ctrl.reloadReader();
     await reader.readText(new File(["[1]\n"], "x.json", { lastModified: 2 }));
@@ -122,9 +131,9 @@ afterEach(() => {
 
 const CELLS = Object.entries(TABLE).flatMap(([event, byState]) => STATES.map((state): [event: string, state: string, cell: (typeof byState)[string]] => [event, state, byState[state]]));
 
-describe("AT-CEM 11-h code edit mode (INV-85): 3 events x 2 states", () => {
-  it("should cover 6 cells, and hold in the code the table of this file", () => {
-    expect(CELLS).toHaveLength(6);
+describe("AT-CEM 11-h code edit mode (INV-85): 7 events x 2 states", () => {
+  it("should cover 14 cells, and hold in the code the table of this file", () => {
+    expect(CELLS).toHaveLength(14);
     const fromCode: typeof TABLE = {};
     for (const [event, byState] of Object.entries(codeEditModeStateMachine)) {
       fromCode[event] = {};
@@ -189,6 +198,13 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     expect([ctrl.hasDocument(), ctrl.isDirty()]).toEqual([false, false]);
   });
 
+  it("AT-CEM (INV-88, INV-80) should undo and redo the editor's step and open Find for the inputs it takes while editing", async () => {
+    await inState(EDITING);
+    expect([ctrl.take("undoRequested"), textarea().value]).toEqual([true, JSON_TEXT]);
+    expect([ctrl.take("redoRequested"), textarea().value]).toEqual([true, JSON_TEXT + "typed"]);
+    expect([ctrl.take("findKeyPressed"), host.openFind.mock.calls.length]).toEqual([true, 1]);
+  });
+
   it("AT-CEM (5.14.11) should let go of an editor that cannot stop, hide its palette and pass the error on", async () => {
     await inState(EDITING);
     vi.spyOn(ctrl.editor as CodeEditor, "stop").mockImplementation(() => {
@@ -215,7 +231,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
     expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runAction("doNothing", { text: "" })).toThrow();
+    expect(() => ctrl._runAction("doNothing", { text: "", isCut: false })).toThrow();
   });
 });
 

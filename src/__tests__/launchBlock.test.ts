@@ -75,8 +75,10 @@ describe("readLaunchBlock and isLaunchBlock (INV-104 (1)(3)(4))", () => {
     expect(isLaunchBlock(inBody.document.getElementById(LAUNCH_BLOCK_ID), inBody.document.head)).toBe(false);
     const json = page({ head: blockHtml({ type: "application/json" }) });
     expect(isLaunchBlock(json.document.getElementById(LAUNCH_BLOCK_ID), json.document.head)).toBe(false);
-    const div = page({ head: `<template><div id="${LAUNCH_BLOCK_ID}"></div></template>` });
-    expect(isLaunchBlock(div.document.getElementById(LAUNCH_BLOCK_ID), div.document.head)).toBe(false);
+    // Why: The HTML parser moves a <div> of the source out of <head>, so the script of the page puts it there.
+    const div = Object.assign(inHead.document.createElement("div"), { id: LAUNCH_BLOCK_ID, type: "text/plain" });
+    inHead.document.head.append(div);
+    expect(isLaunchBlock(div, inHead.document.head)).toBe(false);
     expect(isLaunchBlock(null, inHead.document.head)).toBe(false);
   });
 });

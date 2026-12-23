@@ -26,9 +26,9 @@ import {
   splitFontFaces,
   layoutForFastStartup,
 } from "../../tools/fastStartup.mjs";
-import type { HLJSApi } from "highlight.js";
 import type { Mermaid } from "mermaid";
 import type { KatexLike } from "../js/lazyMath.ts";
+import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
@@ -88,7 +88,6 @@ describe("the startup layout (INV-81 (1), spec 5.17.1)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).not.toContain('type="module"');
     expect(html).not.toContain("crossorigin");
-    // Why: The data's own "</script" is escaped.
     expect(html).toContain('{s:"<\\/script>"}');
   });
 
@@ -140,6 +139,26 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
     expect(() => escapeScriptData('s="<!--<script>"', "lib")).toThrow(/lib: its text would not end/);
   });
 
+  it.each([
+    ["a string", 'a="x\0y"', "x\0y"],
+    ["a string before a digit", 'a="x\0' + '1"', "x\0" + "1"],
+    ["a template", "a=`${1}\0${2}`", "1\0" + "2"],
+    ["a string after an escaped backslash", 'a="\\\\\0"', "\\\0"],
+    ["a string after a backslash of its own", 'a="\\\0"', "\0"],
+  ])("AT-FAST-65 (INV-20) should write a NUL character in %s as an escape with the same value", (_name, code, value) => {
+    const text = escapeScriptData(code, "x");
+    expect(text).not.toContain("\0");
+    expect(new Function(`let a;${text};return a`)()).toBe(value);
+  });
+
+  it.each([
+    ["\"</script\"", "a=String.raw`</script>`"],
+    ["a NUL character", "a=String.raw`${1}\0`"],
+  ])("AT-FAST-69 (INV-20) should fail the build when a tagged template holds %s", (_name, code) => {
+    expect(() => escapeScriptData(code, "lib")).toThrow(/lib: a tagged template/);
+    expect(escapeScriptData(code.replace("String.raw", ""), "lib")).toContain("\\");
+  });
+
   it("AT-FAST-35 should skip comments and take a script's text whole, \"<!--\" in it included, in scriptElementsOf", () => {
     const html = '<!-- <script>no()</script> --><script>x="<!--"</script><script type="text/plain" id="a">y</script>';
     expect(scriptElementsOf(html)).toEqual([
@@ -150,7 +169,7 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
 });
 
 describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () => {
-  it("AT-FAST-62 should put the dictionary's data block and arrival note after the PlantUML encoder, before the notices", () => {
+  it("AT-FAST-62 should put the dictionary's data block and arrival note after the PlantUML encoder, at the end of <body>", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     const plantumlNote = html.indexOf(`<script>${arrivalNote("plantuml")}</script>`);
     const data = html.indexOf(`<script type="text/plain" id="${DATA_ID_PREFIX}spell">`);
@@ -166,12 +185,13 @@ describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () 
 
 describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
   it("AT-FAST-36 should hash every script (receiver, core, arrival notes and each library's data), not JSON-LD and comments", () => {
-    const html = layoutForFastStartup(SINGLEFILE, PARTS);
+    const html = layoutForFastStartup(SINGLEFILE, PARTS).replace("<body>", "<body><!-- <script>no()</script> -->");
     const policy = csp(html);
     const scripts = scriptElementsOf(html).filter(([attrs]) => !attrs.includes("ld+json"));
     expect(scripts).toHaveLength(2 + 2 * (LAZY_LIBRARIES.length + LAZY_DICTIONARIES.length));
     for (const [, text] of scripts) expect(policy).toContain(`'sha256-${sha(text)}'`);
     expect(policy).not.toContain(sha('{"a":1}'));
+    expect(policy).not.toContain(sha("no()"));
     expect(policy).not.toMatch(/unsafe-eval|strict-dynamic|script-src[^;]*unsafe-inline/);
   });
 
@@ -180,7 +200,7 @@ describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
     expect(() => csp(html)).toThrow(/not a library's data block/);
   });
 
-  it("AT-FAST-38 should see the libraries' code too in the external import check (INV-07)", () => {
+  it("AT-FAST-38a should tell an external import, or the name of a CDN, from a local import (INV-07)", () => {
     expect(hasExternalImport('import("https://cdn.example/x.js")')).toBe(true);
     expect(hasExternalImport("x.cdnjs.y")).toBe(true);
     expect(hasExternalImport('import a from "./a.js"')).toBe(false);
@@ -205,6 +225,17 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     }
   }, 180_000);
 
+  // Why: jsdom reads the page with the rules of the HTML parser, which change NUL and CR and end a script at its first end tag, so its text is what a browser hashes.
+  it("AT-FAST-68 (INV-20) should list in the policy the hash of every script and data block as the HTML parser reads it", () => {
+    const { document } = new JSDOM(html).window;
+    const policy = document.querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')?.content ?? "";
+    const scripts = [...document.querySelectorAll("script")].filter((script) => script.type !== "application/ld+json");
+    const unlisted = scripts.filter((script) => !policy.includes(`'sha256-${sha(script.text)}'`));
+    expect(unlisted.map((script) => script.id || script.text.slice(0, 60))).toEqual([]);
+    expect(scripts.map((script) => script.id).filter(Boolean)).toEqual([...LAZY_LIBRARIES, ...LAZY_DICTIONARIES].map(({ name }) => `${DATA_ID_PREFIX}${name}`));
+    expect(policy.match(/'sha256-/g)).toHaveLength(scripts.length);
+  });
+
   // Spec: AT-MRO-10.
   it("AT-MRO-10 should hold in the built page each help part of src/help as written, with the names of the screen parts, at its place (the version and notice slots aside)", () => {
     const blank = (text: string) =>
@@ -225,6 +256,12 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
   it("AT-UIT-10 (CON-18) should hold the words of the screen and no wording ID in the built page", () => {
     expect(html).toContain('<button id="editBtn">Edit</button>');
     expect(html).not.toMatch(/\b(?:TXT|TRM)-\d/);
+  });
+
+  it("AT-FAST-38b should hold no external import in the code of any library and dictionary of the built page (INV-07)", () => {
+    const data = scriptElementsOf(html).filter(([attrs]) => attrs.includes("text/plain"));
+    expect(data).toHaveLength(LAZY_LIBRARIES.length + LAZY_DICTIONARIES.length);
+    expect(data.filter(([, text]) => hasExternalImport(text)).map(([attrs]) => attrs)).toEqual([]);
   });
 
   it("should have the data blocks in O2 order, each hashed in the CSP, and no module script", () => {
@@ -249,7 +286,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const lines: unknown[][] = [];
     const pageConsole = window.console as unknown as Record<string, (...args: unknown[]) => void>;
     for (const method of Object.keys(pageConsole)) pageConsole[method] = (...args) => void lines.push([method, ...args]);
-    const given = {} as { katex: KatexLike; hljs: HLJSApi; mermaid: Mermaid; plantuml: { encode(source: string): string } };
+    const given = {} as { katex: KatexLike; hljs: CodeColorizerPort; mermaid: Mermaid; plantuml: { encode(source: string): string } };
     const boot = { shared: { dompurify: createDOMPurify(window), marked: new Marked() }, provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
     Object.assign(window, { __grsmdBoot: boot });
     // Why: jsdom has no layout, and mermaid measures what it draws.
@@ -258,10 +295,8 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(Object.keys(given).sort()).toEqual(LAZY_LIBRARIES.map(({ name }) => name).sort());
 
     expect(given.katex.renderToString("\u79d8\u5bc6 \\message{secret}")).toContain("\u79d8");
-    const code = window.document.createElement("code");
-    code.className = "language-secretlang";
-    code.textContent = "my secret = 1";
-    given.hljs.highlightElement(code);
+    // Why: highlight.js logs a language that it does not know before it throws, and colorBlock asks first.
+    expect(() => given.hljs.color("my secret = 1", "secretlang")).toThrow();
     // Why: forceLegacyMathML takes mermaid's KaTeX path in jsdom, which has no MathML.
     given.mermaid.initialize({ startOnLoad: false, forceLegacyMathML: true });
     const { svg } = await given.mermaid.render("d1", 'flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B');
@@ -314,14 +349,13 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(lines).toEqual([]);
   }, 60_000);
 
-  it("should put the CSP first and the core before any library, with a small core", () => {
+  it("should put the CSP first, the core before any library and the third-party notices after the last one, with a small core", () => {
     const cspAt = html.indexOf('http-equiv="Content-Security-Policy"');
     const firstScript = html.search(/<script\b/);
     expect(cspAt).toBeLessThan(firstScript);
     const coreEnd = html.indexOf("</script>", html.indexOf('<script>(()=>{"use strict";')) + 9;
     expect(coreEnd).toBeLessThan(html.indexOf(`id="${DATA_ID_PREFIX}mermaid"`));
-    // Why: The third-party notices (a long comment) come after everything.
-    expect(html.indexOf("THIRD-PARTY SOFTWARE NOTICES")).toBeGreaterThan(html.indexOf(arrivalNote("plantuml")));
+    expect(html.indexOf("THIRD-PARTY SOFTWARE NOTICES")).toBeGreaterThan(html.indexOf(arrivalNote("spell")));
     const usable = gzipSync(html.slice(0, coreEnd)).length;
     console.log(`fast_startup_usable_prefix_gzip=${usable} total_gzip=${viteGzip}`);
     // Why: The libraries are not in the core, so what comes before them is a small part.

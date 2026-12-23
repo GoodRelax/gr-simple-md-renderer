@@ -5,13 +5,13 @@ import { test, expect, renderMarkdown } from "./fixtures.js";
 
 const preview = (page) => page.locator("#preview");
 
-test("INV-123 should show the first and the last line of a quote that gets one level shallower on each of 30 lines, and the text after it", async ({ page }) => {
+test("INV-123 should show every line of a quote that gets one level shallower on each of 30 lines, and the text after it", async ({ page }) => {
   const quote = Array.from({ length: 30 }, (_, i) => `${">".repeat(30 - i)} line${i}`).join("\n");
   await page.goto("/");
   await renderMarkdown(page, `# Head\n\n${quote}\n\nafter *it*\n`);
   await expect(preview(page).locator("em")).toHaveText("it");
-  await expect(preview(page)).toContainText("line0");
-  await expect(preview(page)).toContainText("line29");
+  const lines = () => preview(page).evaluate((el) => el.textContent.match(/line\d+/g));
+  await expect.poll(lines).toEqual(Array.from({ length: 30 }, (_, i) => `line${i}`));
 });
 
 test("INV-122 should nest 200 levels of a paragraph of 4,000 nested emphasis marks and leave the rest as text, with no error", async ({ page }) => {
@@ -20,4 +20,7 @@ test("INV-122 should nest 200 levels of a paragraph of 4,000 nested emphasis mar
   await expect(preview(page).locator("strong")).toHaveText("it");
   await expect(preview(page).locator("em")).toHaveCount(200);
   await expect(preview(page)).not.toContainText("Couldn't read this Markdown");
+  // Why: 200 levels use up 400 of the 8,000 marks, and no other character goes.
+  const counts = () => preview(page).locator("p").first().evaluate((el) => ["a", "b", "*"].map((char) => el.textContent.split(char).length - 1));
+  await expect.poll(counts).toEqual([4000, 4000, 7600]);
 });

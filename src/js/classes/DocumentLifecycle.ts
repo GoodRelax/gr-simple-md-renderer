@@ -10,7 +10,7 @@ import type { EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, S
 export type SaveSteps = {
   confirmStart: () => boolean;
   /** Summary: The step shall go on with then when the open edits are in the document, or with failed when they could not go in. */
-  commitEdits: (event: SaveStart, then: () => void, failed: (error: unknown) => boolean) => void;
+  commitEdits: (then: () => void, failed: (error: unknown) => boolean) => void;
   getBody: () => string;
   /** Summary: The step shall tell which session the body belongs to. */
   getDocumentId: () => number | null;
@@ -138,6 +138,17 @@ export default class DocumentLifecycle {
    */
   isSaving(): boolean {
     return this._oneSave.isSaving();
+  }
+
+  /**
+   * Spec: 11-e, INV-54.
+   * Summary: The method shall ask for another document in the place of this one (replaceRequested).
+   * Why: One question is enough, because the Markdown and the code document share the state of the save (RunOneSave).
+   * @purity non-pure
+   * @returns true when a save goes on, so the document stays
+   */
+  rejectReplace(): boolean {
+    return this._oneSave.dispatch("replaceRequested");
   }
 
   // Section: document rebuilt (5.14.11)
@@ -304,7 +315,7 @@ export default class DocumentLifecycle {
           return;
         }
         request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", location);
-        steps.commitEdits(event, write, fail);
+        steps.commitEdits(write, fail);
       } catch (error) {
         fail(error);
       }

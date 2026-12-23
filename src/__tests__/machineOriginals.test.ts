@@ -34,6 +34,7 @@ import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
+import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";
 import { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { helpPressStateMachine } from "../js/classes/HelpPress.ts";
 import { spellCheckStateMachine } from "../js/classes/SpellPanel.ts";
@@ -63,6 +64,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   themeStateMachine,
   helpPressStateMachine,
   spellCheckStateMachine,
+  eventTimerStateMachine,
 };
 
 // Why: The code and the diagrams write the end of the gesture handling as "[*]", the originals as "final".
@@ -430,6 +432,7 @@ describe("AT-MRO-13 the build step stops on a broken original and on an old outp
         [SOURCES.glossary, '"key": "toast"', '"key": "Toast!"'],
         [SOURCES.ids, '"standsFor": "Purpose"', '"standsFor": "Aim"'],
         ["spec/data/launcher-glossary.json", '"en": "Launch slot"', '"en": "Slot"'],
+        ["spec/data/launcher-id-registry.json", '"standsFor": "Background"', '"standsFor": "Ground"'],
         ["spec/data/file-types.json", '"hljs": "python"', '"hljs": "ruby"'],
         ["spec/data/ui-texts.json", '"text":{"en":"Cancel"}', '"text":{"en":"Stop"}'],
       ];
@@ -444,7 +447,7 @@ describe("AT-MRO-13 the build step stops on a broken original and on an old outp
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }
-  }, 30_000); // Why: Each of the ten builds reads the whole spec, which passes 5 s on a busy PC.
+  }, 30_000); // Why: Each of the eleven builds reads the whole spec, which passes 5 s on a busy PC.
 });
 
 describe("AT-MRO-09 the help in one file per language (src/help, English the original; tools/helpFiles.mjs)", () => {

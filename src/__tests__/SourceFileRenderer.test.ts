@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import type { Mock } from "vitest";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 
 describe("SourceFileRenderer", () => {
   let SourceFileRenderer: typeof import("../js/classes/SourceFileRenderer.ts").default;
   let showToastMock: Mock;
-  let hljsMock: Record<"getLanguage" | "highlight" | "highlightAuto", Mock>;
+  let colorizerMock: Record<"knows" | "color" | "detect", Mock>;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -17,14 +17,10 @@ describe("SourceFileRenderer", () => {
     showToastMock = vi.fn();
 
     // Why: The stub bundles only "python", so every other language takes the way of a missing one.
-    hljsMock = {
-      getLanguage: vi.fn((lang) => (lang === "python" ? {} : undefined)),
-      highlight: vi.fn((text, opts) => ({
-        value: `<span class="hljs-keyword">${text}</span>`,
-      })),
-      highlightAuto: vi.fn((text) => ({
-        value: `<span class="hljs-auto">${text}</span>`,
-      })),
+    colorizerMock = {
+      knows: vi.fn((language) => language === "python"),
+      color: vi.fn((text) => ({ html: `<span class="hljs-keyword">${text}</span>`, hasFailed: false })),
+      detect: vi.fn(() => "python"),
     };
 
     vi.doMock("../js/textTransforms.ts", async () => ({
@@ -48,7 +44,7 @@ describe("SourceFileRenderer", () => {
     };
     const previewEl = document.createElement("div");
     return {
-      renderer: new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, false, showToastMock),
+      renderer: new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, colorizerMock as unknown as CodeColorizerPort, false, showToastMock),
       previewEl,
       config,
     };
@@ -65,9 +61,9 @@ describe("SourceFileRenderer", () => {
       expect(renderer._previewEl).toBe(previewEl);
     });
 
-    it("should store the injected hljs", () => {
+    it("should store the injected colorizer", () => {
       const { renderer } = createRenderer();
-      expect(renderer._hljs).toBe(hljsMock);
+      expect(renderer._colorizer).toBe(colorizerMock);
     });
 
     it("should start with _fileHandle null", () => {
@@ -140,18 +136,16 @@ describe("SourceFileRenderer", () => {
     it("should highlight a bundled language", () => {
       const { renderer } = createRenderer();
       const result = renderer._buildCodeBody("x = 1", { name: "a.py" } as unknown as File);
-      expect(hljsMock.highlight).toHaveBeenCalledWith("x = 1", {
-        language: "python",
-      });
+      expect(colorizerMock.color).toHaveBeenCalledWith("x = 1", "python");
       expect(result.language).toBe("python");
       expect(result.html).toContain("hljs-keyword");
     });
 
-    it("should show an unknown extension as plaintext, without highlightAuto", () => {
+    it("should show an unknown extension as plaintext, without detecting a language", () => {
       const { renderer } = createRenderer();
       const result = renderer._buildCodeBody("<b>", { name: "a.unknownext" } as unknown as File);
-      expect(hljsMock.highlightAuto).not.toHaveBeenCalled();
-      expect(hljsMock.highlight).not.toHaveBeenCalled();
+      expect(colorizerMock.detect).not.toHaveBeenCalled();
+      expect(colorizerMock.color).not.toHaveBeenCalled();
       expect(result.language).toBe("plaintext");
       expect(result.html).toContain("&lt;b&gt;");
     });
@@ -160,9 +154,9 @@ describe("SourceFileRenderer", () => {
       const { renderer } = createRenderer();
       // Why: The name .ps1 maps to "powershell", which the stub does not provide.
       const result = renderer._buildCodeBody("<b>", { name: "a.ps1" } as unknown as File);
-      expect(hljsMock.getLanguage).toHaveBeenCalled();
-      expect(hljsMock.highlight).not.toHaveBeenCalled();
-      expect(hljsMock.highlightAuto).not.toHaveBeenCalled();
+      expect(colorizerMock.knows).toHaveBeenCalled();
+      expect(colorizerMock.color).not.toHaveBeenCalled();
+      expect(colorizerMock.detect).not.toHaveBeenCalled();
       expect(result.language).toBe("plaintext");
       expect(result.html).toContain("&lt;b&gt;");
     });
@@ -250,7 +244,7 @@ describe("SourceFileRenderer", () => {
 
     it("AT-SFR-01 should say that there is no file when a file came without a handle where drops give file handles (release test N5)", async () => {
       const { config, previewEl } = createRenderer();
-      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, true, showToastMock);
+      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, colorizerMock as unknown as CodeColorizerPort, true, showToastMock);
       await renderer.reload();
       expect(showToastMock).toHaveBeenCalledWith(config.codeView.reloadNoFileMsg, config.codeView.toastDurationMs);
       expect(showToastMock).not.toHaveBeenCalledWith(config.codeView.reloadUnavailableMsg, expect.anything());
@@ -346,7 +340,7 @@ describe("SourceFileRenderer", () => {
       const previewEl = document.createElement("div");
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
       await renderer.render(new File(["a"], "a.py"), null, () => true, "a");
-      renderer.useLibrary("hljs", hljsMock as unknown as Library);
+      renderer.useLibrary("hljs", colorizerMock as unknown as Library);
       previewEl.innerHTML = '<div id="codeEditBody"></div>';
       expect(renderer.recolor()).toBeNull();
       expect(previewEl.innerHTML).toBe('<div id="codeEditBody"></div>');

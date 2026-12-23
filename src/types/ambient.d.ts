@@ -1,6 +1,6 @@
 // Type declarations for the type check only (npm run typecheck); the build never reads this file.
 
-// Why: plantuml-encoder ships no types; the app calls encode() only (PlantUMLRenderer).
+// Why: plantuml-encoder ships no types; the app calls encode() only (PlantUmlTextEncoder).
 declare module "plantuml-encoder" {
   const plantumlEncoder: { encode(text: string): string };
   export default plantumlEncoder;

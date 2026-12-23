@@ -82,7 +82,7 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
     expect(app.index.isShown()).toBe(false);
     keydown(app.elements.editor, "i");
     expect(app.index.isShown()).toBe(false);
-    vi.spyOn(app.ui.blockEdit, "isBlockAboutToOpen").mockReturnValue(true);
+    vi.spyOn(app.ui.blockEdit, "takeOneKey").mockReturnValue(true);
     keydown(document.body, "i");
     expect(app.index.isShown()).toBe(false);
   });

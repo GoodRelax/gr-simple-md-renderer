@@ -160,7 +160,7 @@ describe("AT-UI-68 Insert inline math (owner ruling 2026-10-25, INV-52)", () => 
     const cell = app.preview.querySelector("table tbody td") as HTMLElement;
     tap(cell);
     await settle();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     press(btn("paletteFormat"));
     expect(formatMenu().hidden).toBe(false);
     expect(off(menuBtn("paletteInlineMath"))).toBe(true);

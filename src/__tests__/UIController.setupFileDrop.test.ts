@@ -223,7 +223,8 @@ describe("UIController.setupFileDrop", () => {
     createController();
 
     // Why: The content is ASCII only, so its bytes would pass a look at them.
-    const { event } = createDropEvent("data.xyz");
+    const { event, file } = createDropEvent("data.xyz");
+    const reads = [vi.spyOn(file, "arrayBuffer"), vi.spyOn(file, "text"), vi.spyOn(file, "slice")];
 
     alertSpy.mockClear();
     mockOrchestrator.renderCodeView.mockClear();
@@ -236,6 +237,7 @@ describe("UIController.setupFileDrop", () => {
       );
     });
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
   });
 
   it("AT-UI-74f (INV-18) should reject a listed type (.txt) whose text holds U+0000 as binary (owner ruling AQ11)", async () => {
@@ -292,7 +294,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74h (INV-18) should accept Dockerfile (a file without an extension, matched by its name)", async () => {
+  it("AT-UI-74h (INV-18) should accept Dockerfile (a file without an extension, matched by its name) with no alert", async () => {
     createController();
 
     const { event } = createDropEvent("Dockerfile");
@@ -306,10 +308,7 @@ describe("UIController.setupFileDrop", () => {
       expect(mockOrchestrator.renderCodeView).toHaveBeenCalled();
     });
 
-    const unsupportedCalls = alertSpy.mock.calls.filter(
-      (call) => typeof call[0] === "string" && call[0].includes("Unsupported"),
-    );
-    expect(unsupportedCalls).toHaveLength(0);
+    expect(alertSpy.mock.calls).toEqual([]); // Why: Each refusal has an alert of its own (CONFIG.fileDrop.messages), so an accepted file shows none of them.
   });
 
   describe("AT-UI-63 a file that cannot be read is told, not left as an unhandled rejection (release test N4)", () => {

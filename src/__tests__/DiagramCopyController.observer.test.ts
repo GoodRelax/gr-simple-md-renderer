@@ -57,7 +57,7 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     expect(all).not.toHaveBeenCalled();
   });
 
-  it("should leave a bar in the preview when the same container is moved to the top", async () => {
+  it("should give no second bar to the same container when it is moved to the top", async () => {
     setup();
     const m = document.createElement("div");
     m.className = "mermaid";
@@ -65,8 +65,63 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     await tick();
     preview.insertBefore(m, preview.firstChild);
     await tick();
-    expect(preview.querySelectorAll(".diagram-copy-bar").length).toBeGreaterThanOrEqual(1);
-    expect(hasBar(m) || m.previousElementSibling === null).toBe(true);
+    expect(preview.querySelectorAll(".diagram-copy-bar")).toHaveLength(1);
+    expect(hasBar(m)).toBe(true);
+  });
+
+  /** Summary: The function shall add diagrams named by their ids and return what the preview shows: "bar a" for a bar whose Copy SVG copies the diagram a, and "a" for the diagram. */
+  async function withDiagrams(...ids: string[]) {
+    const ctrl = setup(0);
+    const copied = vi.spyOn(ctrl, "copyAsSvg").mockResolvedValue();
+    const diagrams = ids.map((id) => {
+      const m = document.createElement("div");
+      m.className = "mermaid";
+      m.id = id;
+      return m;
+    });
+    preview.append(...diagrams);
+    await tick();
+    const shown = () => [...preview.children].map((el) => {
+      if (!el.classList.contains("diagram-copy-bar")) return el.id;
+      el.querySelector("button")?.click();
+      return `bar ${copied.mock.lastCall?.[0].id}`;
+    });
+    return { diagrams, shown };
+  }
+
+  it("should keep each bar with the diagram it copies when a container is moved to the top, the end, or between another diagram and its bar", async () => {
+    const { diagrams: [a, b], shown } = await withDiagrams("a", "b");
+    expect(shown()).toEqual(["bar a", "a", "bar b", "b"]);
+    preview.prepend(b);
+    await tick();
+    expect(shown()).toEqual(["bar b", "b", "bar a", "a"]);
+    preview.append(b);
+    await tick();
+    expect(shown()).toEqual(["bar a", "a", "bar b", "b"]);
+    a.before(b);
+    await tick();
+    expect(shown()).toEqual(["bar b", "b", "bar a", "a"]);
+  });
+
+  it("should take the bar away with a container removed alone, and give a container put in its place a bar of its own", async () => {
+    const { diagrams: [a, b], shown } = await withDiagrams("a", "b");
+    a.remove();
+    await tick();
+    expect(shown()).toEqual(["bar b", "b"]);
+    b.replaceWith(a);
+    await tick();
+    expect(shown()).toEqual(["bar a", "a"]);
+  });
+
+  it("should change nothing more once the bar has followed its container", async () => {
+    const { diagrams: [, b] } = await withDiagrams("a", "b");
+    let records = 0;
+    const counter = new MutationObserver((list) => (records += list.length));
+    counter.observe(preview, { childList: true, subtree: true });
+    preview.prepend(b);
+    for (let i = 0; i < 5; i++) await tick();
+    counter.disconnect();
+    expect(records).toBe(4); // Why: The container and then its bar are each taken out and put in once.
   });
 });
 
@@ -167,7 +222,7 @@ describe("AT-DCC-05 FS-09, R7 collect then process: the text that stands in for 
     expect(labelLayout(box, "one\ntwo", "10px")).toEqual({ x: 60, y: 34, lineHeight: 12, lines: ["one", "two"] });
   });
 
-  it("should read every style before it writes the clone, and remove a foreignObject with no text", () => {
+  it("should give the clone the styles of the drawing, a text in place of a foreignObject, and nothing in place of one with no text", () => {
     const ctrl = setup(0);
     const host = document.createElement("div");
     host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><g style="opacity: 0.5"><foreignObject x="10" y="20" width="100" height="40"><div>a label</div></foreignObject><foreignObject><div> </div></foreignObject></g></svg>';

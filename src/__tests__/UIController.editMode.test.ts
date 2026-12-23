@@ -153,9 +153,11 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
 
   it("AT-UI-20c should render #editor with the system theme and then show the palette on e in the initial state when #editor is not empty", async () => {
     app = await setupApp();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("prefers-color-scheme: dark") }));
     app.elements.editor.value = "# From editor";
     keydown(document.body, "e");
     await settle();
+    expect(app.state.currentThemeState).toBe("dark");
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("From editor");
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).toBeNull();
@@ -360,6 +362,8 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     app = await setupApp();
     const dispatch = vi.spyOn(app.ui.blockEdit, "dispatch");
     keydown(document.body, "Escape");
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(app.orchestrator.isPreRenderState()).toBe(true);
     document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null));
     await settle();
     dispatch.mockClear();
@@ -367,11 +371,12 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("should cancel the edit only on Esc in the block editor, and keep the palette (the key does not reach the shortcuts)", async () => {
+  it("should apply the edit and close the editor on Esc in it, and keep the palette (the key does not reach the shortcuts)", async () => {
     await withDocument();
     const ta = openChanged();
     keydown(ta, "Escape");
     expect(app.blockEditor()).toBeNull();
+    expect(app.orchestrator.getBody()).toContain("Changed A.");
     expect(app.ui.palette.isShown()).toBe(true);
   });
 });
@@ -508,12 +513,13 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     expect(state()).toBe("editingBlock");
   });
 
-  it("AT-BSM-08d should go from editModeIdle to browsingPreview on Esc on the body, and from editingBlock to editModeIdle (cancel)", async () => {
+  it("AT-BSM-08d should go from editModeIdle to browsingPreview on Esc on the body, and from editingBlock to editModeIdle (the edit is applied)", async () => {
     await withDocument();
     keydown(document.body, "e");
     openChanged().blur();
     keydown(document.body, "Escape");
     expect(state()).toBe("editModeIdle");
+    expect(app.orchestrator.getBody()).toContain("Changed A.");
     keydown(document.body, "Escape");
     expect(state()).toBe("browsingPreview");
   });

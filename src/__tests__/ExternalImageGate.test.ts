@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 import { srcsetCandidates } from "../js/srcset.ts";
@@ -23,7 +24,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
   beforeEach(() => {
     preview = document.createElement("div");
     document.body.appendChild(preview);
-    renderer = new MarkdownRenderer(preview, createMarked(), hljs, DOMPurify);
+    renderer = new MarkdownRenderer(preview, createMarked(), new HljsColorizer(), new DompurifyDocumentSanitizer());
   });
 
   afterEach(() => {
@@ -116,6 +117,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       await renderer.render(
         '<svg><image href="https://example.com/a.png"></image><image xlink:href="https://example.com/b.png"></image></svg>',
       );
+      expect(preview.querySelectorAll("image")).toHaveLength(2);
       preview.querySelectorAll("image").forEach((el: Element) => {
         expect(el.getAttribute("href")).toBeNull();
         expect(el.getAttribute("xlink:href")).toBeNull();
@@ -158,8 +160,8 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       await renderer.render(
         "![a](https://one.example/a.png) ![b](https://two.example/b.png)",
       );
-      expect(confirm).not.toHaveBeenCalled(); // Why: The render never asks.
-      // Why: The placeholders still name their hosts.
+      expect(confirm).not.toHaveBeenCalled();
+      // Why: The question names no host (R14), so the placeholders have to.
       expect(placeholders()[0].textContent).toContain("one.example");
       expect(placeholders()[1].textContent).toContain("two.example");
 
@@ -211,7 +213,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     it("should ask again after resetExternalImageConsent()", async () => {
-      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
 
@@ -219,6 +221,8 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       await renderer.render("![a](https://example.com/a.png)");
       expect(liveImages().length).toBe(0);
       expect(placeholders().length).toBe(1);
+      (placeholders()[0] as HTMLElement).click();
+      expect(confirm).toHaveBeenCalledTimes(2);
     });
 
     it("should not be stored in localStorage, sessionStorage or cookies (INV-04)", async () => {
@@ -247,7 +251,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     const MARK = "1763000000000";
 
     // Spec: INV-110 (1)(2).
-    it("(a) should put the mark on an image loaded while consent is active, and keep the document's URL apart", async () => {
+    it("(a) should put the mark on an image loaded while consent is active, and leave no held URL on it", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();

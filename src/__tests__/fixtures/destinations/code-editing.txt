@@ -1,0 +1,53 @@
+[the palette] palette shown, menu open: none; buttons on: Undo Find
+[Edit]: code view drawn; palette hidden; edit mode off; code edit mode off; code: "{  \"a\": [    12  ]}"
+e: nothing
+[Save]: file: startPermissionRequest; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Shift+S (kept): file: startSavePicker:a.json; file: writeFile:picked.md; toast Saved: picked.md; palette hidden; edit mode off; code edit mode off; #editor gets the document's text; model: line 1, "" -> "{ /   "a": [ /     12 /   ] / }"; view-markdown; unsaved mark off; drawn: 0 blocks out, 1 in; code: ""; theme light
+[Reload]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; unsaved mark off; code: ""
+r: nothing
+[Light]: theme light
+[Dark]: nothing
+l: nothing
+d: nothing
+[Clear]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; start screen drawn; view-unrendered; unsaved mark off; code: ""; theme light
+c: nothing
+Esc (kept): nothing
+Esc held (kept): nothing
+Esc in an IME: nothing
+ArrowUp: nothing
+ArrowDown: nothing
+i: nothing
+f: nothing
+n: nothing
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): unsaved mark off; code: "{\n  \"a\": [\n    1\n  ]\n}\n"
+Ctrl+Z held (kept): nothing
+Ctrl+Shift+Z (kept): nothing
+Ctrl+Y (kept): nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B: nothing
+Ctrl+I: nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: nothing
+closing the tab (kept): nothing
+palette: undo: unsaved mark off; code: "{\n  \"a\": [\n    1\n  ]\n}\n"
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: nothing
+palette: insertColumn: nothing
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

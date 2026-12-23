@@ -126,16 +126,15 @@ describe("AT-UTL-04 FS-06: applyTheme", () => {
 });
 
 describe("AT-UTL-05 INV-12, FS-06: systemTheme", () => {
-  it("should return 'light' or 'dark'", () => {
+  it.each([["dark", true], ["light", false]])("should return the theme of the OS: %s", (theme, isOsDark) => {
     // Why: jsdom has no matchMedia.
     window.matchMedia = (query) => ({
-      matches: false,
+      matches: query === "(prefers-color-scheme: dark)" && isOsDark,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
     }) as unknown as MediaQueryList;
-    const result = systemTheme();
-    expect(["light", "dark"]).toContain(result);
+    expect(systemTheme()).toBe(theme);
   });
 });
 

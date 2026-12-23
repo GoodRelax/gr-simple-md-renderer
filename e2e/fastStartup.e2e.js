@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown } from "./fixtures.js";
 import { pausedServer, BEFORE_CORE, BEFORE_LIBRARIES } from "./pausedServer.js";
 import { CONFIG } from "../src/js/config.ts";
 
@@ -251,7 +251,20 @@ test.describe("PlantUML and the late KaTeX (review N1, owner ruling AQ7)", () =>
   });
 });
 
-test("INV-81 (3) should render math, code and Mermaid as before once the libraries are in (theme switch included)", async ({ page }) => {
+/**
+ * Summary: The function shall give a dropped file a handle whose text is window.__e2eFileText once the test has set it, as when another app writes the file.
+ * Why: [Reload] reads the file again through its handle, and no test can drop a real one.
+ */
+function fileFromDisk() {
+  DataTransferItem.prototype.getAsFileSystemHandle = async function () {
+    const file = this.getAsFile();
+    const granted = async () => "granted";
+    return { kind: "file", name: file.name, queryPermission: granted, requestPermission: granted, getFile: async () => new File([window.__e2eFileText ?? file], file.name) };
+  };
+}
+
+test("INV-81 (3) should render math, code and Mermaid as before once the libraries are in (theme switch and Reload included)", async ({ page }) => {
+  await page.addInitScript(fileFromDisk);
   await page.goto("/");
   await renderMarkdown(page, RICH);
   const preview = page.locator("#preview");
@@ -262,6 +275,16 @@ test("INV-81 (3) should render math, code and Mermaid as before once the librari
   await expect(page.locator("body")).toHaveClass(/\bdark\b/);
   await expect(preview.locator(".mermaid svg")).toHaveCount(1);
   await expect(preview.locator(".katex")).toHaveCount(2);
+  await expect(preview.locator(".math-pending, .mermaid-loading")).toHaveCount(0);
+
+  await dropFile(page, { name: "fast.md", text: RICH, type: "text/markdown" });
+  await expect(preview.locator("h1")).toContainText("Fast");
+  await page.evaluate((text) => (window.__e2eFileText = text), RICH.replace("# Fast", "# Again"));
+  await page.locator("#reloadBtn").click();
+  await expect(preview.locator("h1")).toContainText("Again");
+  await expect(preview.locator(".mermaid svg")).toHaveCount(1);
+  await expect(preview.locator(".katex")).toHaveCount(2);
+  await expect(preview.locator("code .hljs-keyword").first()).toBeVisible();
   await expect(preview.locator(".math-pending, .mermaid-loading")).toHaveCount(0);
 });
 

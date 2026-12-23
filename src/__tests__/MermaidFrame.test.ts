@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import DOMPurify from "dompurify";
-import { Marked } from "marked";
+import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidFrame, { preparedSource } from "../js/classes/MermaidFrame.ts";
 import { CONFIG } from "../js/config.ts";
+import { sharedPackages } from "../js/sharedPackages.ts";
 import type { Token } from "marked";
 import type { Drawing } from "../js/classes/MermaidFrame.ts";
 
@@ -11,7 +11,7 @@ import type { Drawing } from "../js/classes/MermaidFrame.ts";
 // Why: jsdom runs the script in the frame but has no layout and no policy, so the real mermaid, the policy and the requests are mermaidFrame.e2e.js.
 
 const LIMIT_MS = 5000;
-const SHARED = { dompurify: DOMPurify, marked: new Marked() };
+const SHARED = sharedPackages();
 
 /** Summary: The text shall be the script of a stand-in for mermaid, whose render(id, text, host) is the body given. */
 const script = (render: string, more = "") => `
@@ -58,7 +58,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     document.head.innerHTML = "";
   });
 
-  const open = (render: string, more?: string) => new MermaidFrame(script(render, more), SHARED, gate);
+  const open = (render: string, more?: string) => new MermaidFrame(script(render, more), SHARED, new DompurifyDiagramSanitizer(), gate);
   const frameWindow = () => document.querySelector("iframe")?.contentWindow as Window & { calls: unknown[][] };
   const htmlOf = ({ content }: Drawing) => {
     const holder = document.createElement("div");
@@ -80,7 +80,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
   });
 
   it("AT-MMF-02 should make no frame to draw with for a script that hands nothing over", () => {
-    expect(() => new MermaidFrame("", SHARED, gate)).toThrow("mermaid did not run");
+    expect(() => new MermaidFrame("", SHARED, new DompurifyDiagramSanitizer(), gate)).toThrow("mermaid did not run");
     expect(document.querySelector("iframe")).toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(/red|opacity|local/.test(text)).toBe(isKept);
   });
 
-  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 should open a new tab that cannot reach the opener for a link of a label with %s", async (attributes) => {
+  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 should mark a link of a label to open in a new tab that cannot reach the opener, for a link written with %s", async (attributes) => {
     const frame = open(`return { svg: '<svg><foreignObject><a href="https://a.invalid/" ${attributes}>t</a><a href="#b">u</a></foreignObject></svg>' };`);
     const [link, plain] = (await frame.draw("a", box, 1, "light")).content?.querySelectorAll("a") ?? [];
     expect([link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["_blank", "noopener"]);
@@ -210,14 +210,17 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
         read.push(this.src);
       }
     });
-    vi.spyOn(gate, "addressOf").mockImplementation((url) => `${url}?marked`);
-    const drawing = await open(IMAGE("https://a.invalid/x.png")).draw("a", box, 1, "light");
-    expect(drawing.content).toBeNull();
-    const last = await (drawing.again as NonNullable<Drawing["again"]>)();
-    expect(read).toEqual(["https://a.invalid/x.png?marked"]);
-    expect(htmlOf(last)).toBe('<svg><image width="33" href="https://a.invalid/x.png?marked"></image></svg>');
-    expect(last.held).toBeUndefined();
-    expect(last.again).toBeUndefined();
+    vi.spyOn(gate, "addressOf").mockImplementation((url) => (url.startsWith("data:") ? url : `${url}?marked`));
+    for (const [url, address] of [["https://a.invalid/x.png", "https://a.invalid/x.png?marked"], ["data:image/png,x", "data:image/png,x"]]) {
+      read.length = 0;
+      const drawing = await open(IMAGE(url)).draw("a", box, 1, "light");
+      expect(drawing.content).toBeNull();
+      const last = await (drawing.again as NonNullable<Drawing["again"]>)();
+      expect(read).toEqual([address]);
+      expect(htmlOf(last)).toBe(`<svg><image width="33" href="${address}"></image></svg>`);
+      expect(last.held).toBeUndefined();
+      expect(last.again).toBeUndefined();
+    }
   });
 
   it("AT-MMF-10 should make the drawing fail once, without another try, for an image that cannot be read", async () => {
@@ -344,7 +347,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     return token.type === "html" || token.type === "escape" ? token.text : token.raw;
   };
 
-  // Why: Mermaid 11.17.2 brings marked 16.4.2, and the values are what that one gives, except "&#39;", which it left as it is written.
+  // Why: Mermaid 11.17.2 brings marked 16.4.2, and the values are what that one gives, except "&#39;", which it left as it is written, and the spaces of "  lead", which it kept.
   it.each([
     ["**bold** text", "<p><strong>bold</strong> text</p>"],
     ["*it* and `code`", "<p><em>it</em> and `code`</p>"],
@@ -383,7 +386,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     ["snake_case_name", "<p>snake_case_name</p>"],
     ["2 * 3 * 4", "<p>2 * 3 * 4</p>"],
     ["a\\*b", "<p>a*b</p>"],
-    ["  lead", "<p>  lead</p>"],
+    ["  lead", "<p>lead</p>"], // Why: The core's marked takes the spaces off the start of a line, which HTML does not show either.
     ["trail  ", "<p>trail  </p>"],
     ["- a\n  - b", "- a\n  - b"],
   ])("AT-MMF-18 should split an ordinary label with the core's marked as the marked of mermaid does: %j", (label, expected) => {

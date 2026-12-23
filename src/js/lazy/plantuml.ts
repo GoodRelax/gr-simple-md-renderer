@@ -1,4 +1,4 @@
 // Spec: INV-81.
-import plantumlEncoder from "plantuml-encoder";
+import PlantUmlTextEncoder from "../classes/PlantUmlTextEncoder.ts";
 
-globalThis.__grsmdBoot.provide("plantuml", plantumlEncoder);
+globalThis.__grsmdBoot.provide("plantuml", new PlantUmlTextEncoder());

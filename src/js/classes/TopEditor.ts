@@ -8,6 +8,7 @@ import type { TableEntry } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type EventTurn from "./EventTurn.ts";
+import type { Press } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 
 /** Spec: 11-c. */
@@ -19,8 +20,7 @@ type TopEditorEvent = "textTyped" | "historyApplied" | "textRendered" | "textWri
 type TopEditorHost = {
   turn: EventTurn;
   dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => void;
-  isEditOpen: () => boolean;
-  returnToEdit: () => void;
+  offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => void;
   refreshDirtyMark: () => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
@@ -179,19 +179,19 @@ export default class TopEditor {
   listen() {
     /** @purity non-pure */
     this.editor.addEventListener("beforeinput", this.host.turn.entry((e) => {
-      if (this.host.isEditOpen() && (document.activeElement === this.editor || !isHistoryInput(e))) this._closeEditFirst(e);
-      else this._judgeInput(e);
+      const isUndoFromElsewhere = isHistoryInput(e) && document.activeElement !== this.editor;
+      if (isUndoFromElsewhere) this._judgeInput(e);
+      else this._closeEditFirst(e);
     }));
     /** @purity non-pure */
     this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._events.post("textNeeded")));
     /** @purity non-pure */
     this.editor.addEventListener("input", this.host.turn.entry((e) => {
       this._events.post(isHistoryInput(e) ? "historyApplied" : "textTyped");
-      // Why: This runs also when the commit of an open block failed (11-c topEditorChanged), because the text is typed all the same.
-      /** @purity non-pure */
-      this.host.turn.add(() => {
-        if (this.host.isEditOpen()) this._refuseInput();
-      });
+      // Spec: 5.7 (5), 11-c.
+      // Summary: An input that could not be stopped (a script, an IME in some browsers) shall go back out of #editor while an editor or a cell is open whose commit fails, and the focus goes back there.
+      // Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
+      this.host.offerBlockEdit("inputBesideEditCame", { accept: () => this.setText(this.orchestrator.getBody()) });
       this.host.refreshDirtyMark();
     }));
     /** @purity non-pure */
@@ -209,26 +209,32 @@ export default class TopEditor {
    * @purity non-pure
    */
   _closeEditFirst(e: InputEvent) {
-    const { value, selectionStart, selectionEnd } = this.editor;
+    let before: Pick<HTMLTextAreaElement, "value" | "selectionStart" | "selectionEnd"> | null = null; // Summary: The variable shall hold #editor as it was before the commit, or null when nothing was open.
     /** @purity non-pure */
     const goOn = () => {
       this._judgeInput(e);
+      const { value, selectionStart, selectionEnd } = before as NonNullable<typeof before>;
       const change = MarkdownTextOps.changedRange(value, this.editor.value);
       this.editor.setSelectionRange(placeAfterChange(selectionStart, change), placeAfterChange(selectionEnd, change)); // Why: Writing the body moved the caret to the end.
       if (!e.defaultPrevented) this._putInputIn(e);
     };
     /** @purity non-pure */
-    const judgeCommit = () => {
-      if (this.host.isEditOpen()) {
-        e.preventDefault();
-        this.host.returnToEdit();
-        return;
-      }
+    const putIn = () => {
       this._events.post("textNeeded");
       this.host.turn.add(goOn);
     };
+    /** @purity non-pure */
+    const judgeCommit = () => {
+      if (!before) this._judgeInput(e);
+      else this.host.offerBlockEdit("inputBesideEditCame", { accept: () => e.preventDefault(), left: putIn });
+    };
+    /** @purity non-pure */
+    const remember = () => {
+      const { value, selectionStart, selectionEnd } = this.editor;
+      before = { value, selectionStart, selectionEnd };
+    };
     // Why: The two are apart, because a commit can fail with the editor open or closed.
-    this.host.dispatchBlockEdit("editorFocused");
+    this.host.offerBlockEdit("editorFocused", { accept: remember });
     this.host.turn.add(judgeCommit);
   }
 
@@ -280,17 +286,6 @@ export default class TopEditor {
     if (deletion && from === to) return;
     this.editor.setRangeText(value, from, to, "end");
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-
-  /**
-   * Spec: 5.7 (5), 11-c.
-   * Summary: The method shall take an input that could not be stopped (a script, an IME in some browsers) back out of #editor and give the focus back, while an editor or a cell is open whose commit fails.
-   * Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
-   * @purity non-pure
-   */
-  _refuseInput() {
-    this.setText(this.orchestrator.getBody());
-    this.host.returnToEdit();
   }
 
   /**

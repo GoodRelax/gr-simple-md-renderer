@@ -249,7 +249,7 @@ async function openCode() {
 const isBlock = (head: string) => (block: MarkdownBlock) => block.raw.startsWith(head);
 const fireInput = (el: EventTarget) => el.dispatchEvent(new Event("input", { bubbles: true }));
 const button = (id: string) => app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
-const command = (name: string, arg?: string) => void app.ui._runPaletteCommand(name, arg);
+const command = (name: string, arg?: string) => void app.ui.paletteCommands.runCommand(name, arg);
 const table = () => app.block((block) => block.type === "table").el.querySelector("table") as HTMLTableElement;
 const cellAt = (row: number, col: number) => table().rows[row].cells[col];
 const openedCell = () => app.preview.querySelector(".grsmd-cell-editing") as HTMLElement;
