@@ -264,6 +264,8 @@
 
 **改訂:** 2026-12-23 — **添字を手で進めるループを `ranges.ts` に集める (5.16.10 (新)。指摘の台帳の RVF-54)。** 動きと画面は変えない。`src/js` の 40 のファイルが持っていた 157 か所を、反復・配列のメソッド・`ranges.ts` の関数に替え、試験 AT-STA-26 が新しい所を見つける。2 つの文字の同じ所を測る処理を `ranges.ts` の 1 つに、`occurrences` を `textSearch.ts` から `ranges.ts` に移した。Shift_JIS と EUC-JP の逆引きの表は、探すのが速い数の並びで持つ (5.16.5)。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **外のライブラリと開発の道具を新しい版へ上げる (オーナーの指示「新しい版が出ていれば使う」、2026-12-23。台帳の RVF-89)。** 製品: highlight.js 11.12.0→11.13.0 (例えば、Python の呼び出しとシェルのオプションの色が細かくなる。言語の数は 36 のまま)、mermaid が使う es-toolkit 1.49.0→1.54.0 (`npm audit` の high の修正)。開発の道具: vite 8.3.4→8.4.4 (critical の修正。開発サーバーを外へ開いた時だけの問題で、GRSMD の開発サーバーは localhost だけで動く)、vitest 5.0.3→5.1.2、vite-plugin-singlefile 2.3.3→2.3.4、jsdom 28.1.0→29.1.1 (high の修正。30 からは Node 24.15 以上が要る)。出てから 1 週間たっていない版は、前の版と動きが同じなら使わない (DOMPurify 3.5.2、vite 8.4.5、typescript 7.1.2)。vite-plugin-singlefile 2.3.4 は、スクリプトとスタイルを、ビルドの最後の段でページに入れる。そのため、できたページを読む 5 つのプラグイン (並べ替え・外からの import の検査・OSS の表記・起動の印・CSP) も、同じ段でその後に動かす (`vite.config.js` の `afterInlining`)。新しい Rolldown は文字列の `\0` を NUL の字で書くので、スクリプトの中の NUL を逃がす (5.17.1)。1.4、CON-02、ライブラリの図、付録 A.1 の版を合わせる。
+
 ---
 
 ## 目次
@@ -475,7 +477,7 @@
 | Markdownパーサー       | marked.js v18.1.0 (ESM, バンドル)                    | ビルドに内包                                     |
 | ダイアグラム描画       | Mermaid.js v11.17.2 (バンドル)                       | クライアントサイドのみ                           |
 | PlantUMLエンコード     | plantuml-encoder v1.4.0 (バンドル)                   | エンコードのみ。描画は同意付き外部サーバー       |
-| シンタックスハイライト | highlight.js v11.12.0 (バンドル)                     | Markdownコードブロックとコードビューの両方で使用 |
+| シンタックスハイライト | highlight.js v11.13.0 (バンドル)                     | Markdownコードブロックとコードビューの両方で使用 |
 | 数式描画               | KaTeX v0.18.11 + marked-katex-extension v5.1.13 (バンドル) | LaTeX数式サポート                            |
 | HTMLサニタイズ         | DOMPurify v3.5.1 (バンドル)                          | Markdown出力をDOM挿入前に必ずサニタイズ (OS-14)。MarkdownRenderer の私用のインスタンスには、設定 (`PURIFY_CONFIG`) を `setConfig` で 1 度だけ与える (呼び出しごとに設定を渡すと、DOMPurify が毎回それを複製して解析し、1 MB の文書の約 15,000 ブロックでは、それがサニタイズそのものより重かった。規則は同じ) |
 
@@ -726,7 +728,7 @@ gr-simple-md-renderer/
 | ID     | 制約                                                                                                                                                                                      |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CON-01 | `DataTransferItem.getAsFileSystemHandle()` はdropイベントハンドラ内で、最初の `await` よりも前に同期的に呼び出す必要がある。返されたPromiseは保存し、後でawaitする。                      |
-| CON-02 | highlight.js 11.12.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
+| CON-02 | highlight.js 11.13.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
 | CON-03 | システムは、ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存しないこと (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.ts` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。システムは、同じ決まりをライブラリ (marked・DOMPurify・highlight.js・KaTeX・mermaid・plantuml-encoder) の書く行にも当てる (5.17.2 の「ライブラリのコンソールの行」。試験 AT-ELN・AT-FAST-63。2026-12-20)。システムは、同じ決まりを Web Worker の中にも当てる (INV-129。試験 AT-FAST-64)。処理が失敗したとき、システムは、失敗した段の名と、対象の番号・ID・名前のどれかを、コンソールの行に書く (5.17.2 の「GRSMD のコンソールの行」。試験 AT-ELN-11〜16。2026-12-22、RVF-51)。範囲の外: ブラウザ自身が書く行 (例: 利用者が同意した外部画像の読み込みの失敗の行は、画像の URL を持つ) は GRSMD が止められないので、決まりの外に置く。                                                                        |
 | CON-04 | システムは、PlantUML の図を送る前に、既存の同意ダイアログ (`window.confirm`) を出すこと (削除とバイパスをしない)。注: 4 つのライブラリが全部 ready か failed になるまで確認を遅らせること (INV-81 (3)、11-g の `librariesSettled`) は、バイパスではない (その間は送らない)。確認で許して描いた図の [Copy SVG] / [Copy PNG] が確認なしに図を取り直すことは、INV-02 の例外として許す (オーナーの裁定 AQ7)。 |
 | CON-05 | 本番リリースは単一HTMLファイルとすること。マルチファイル構成は開発時（Viteソース）だけで使い、リリースの前に 1 つに統合すること。                                                        |
@@ -1376,7 +1378,7 @@ graph TB
         end
         subgraph Lazy_Libs["On-demand Libraries (data blocks, src/js/lazy)"]
             MERMAIDJS["mermaid.js v11.17.2"]
-            HLJS["highlight.js v11.12.0"]
+            HLJS["highlight.js v11.13.0"]
             KATEX["KaTeX v0.18.11"]
             PUMLENC["plantuml-encoder v1.4.0"]
         end
@@ -6156,7 +6158,7 @@ Feature: 大きなコードの色付け
 
   Scenario: 色付けが終わらないコード
     Given アプリケーションが任意の状態である
-    When ユーザーが、改行の無い文章 400,000 字の .cs をドロップする
+    When ユーザーが、1 つの語が 400,000 字の .ts をドロップする
     Then 1 秒ほどで、文字が色なしで出る
     And 上部バーのボタンとスクロールが効く
     And 色付けを始めてから 10 秒後に、トースト "Colors are off: coloring this file takes too long." が 1 回出て、色なしのまま残る
@@ -6920,7 +6922,7 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 
 ### 5.3 EXT_TO_HLJS マッピング
 
-以下のすべての言語IDは highlight.js 11.12.0 に対して定義済み。ただし、GRSMDはnpm依存としてバンドルした **commonビルド** (`highlight.js/lib/common`) を使用しており、36言語のみが同梱されている。commonビルドに含まれない言語 (scala, powershell, elixir, erlang, haskell, clojure, dart, groovy, vim, latex, protobuf, dockerfile) は `hljs.getLanguage(lang)` が未定義となるため、ハイライトせずプレーンテキスト (`escapeHtml` のみ) として表示する。`hljs.highlightAuto()` は使用しない (最大5MBの全文に対する自動検出は低速かつ推定が不安定なため。表の言語が無いファイルも色なし。INV-18 (3))。非common言語の個別インポートはYAGNIとする (OS-17)。
+以下のすべての言語IDは highlight.js 11.13.0 に対して定義済み。ただし、GRSMDはnpm依存としてバンドルした **commonビルド** (`highlight.js/lib/common`) を使用しており、36言語のみが同梱されている。commonビルドに含まれない言語 (scala, powershell, elixir, erlang, haskell, clojure, dart, groovy, vim, latex, protobuf, dockerfile) は `hljs.getLanguage(lang)` が未定義となるため、ハイライトせずプレーンテキスト (`escapeHtml` のみ) として表示する。`hljs.highlightAuto()` は使用しない (最大5MBの全文に対する自動検出は低速かつ推定が不安定なため。表の言語が無いファイルも色なし。INV-18 (3))。非common言語の個別インポートはYAGNIとする (OS-17)。
 
 `EXT_TO_HLJS` (拡張子か名前の全体 → highlight.js の言語) は、`tools/fileTypes.mjs` が生成した `src/js/fileTypes.ts` の `FILE_TYPES` (INV-102) から、`config.ts` が作る。言語が null の行 (色なし) は入れない。開いてよいかの判定は 5.4 のファイルの種類の表で行う (INV-18。ホワイトリスト)。
 
@@ -7256,7 +7258,7 @@ public は `render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaiting
 
 **色付けの時間 (オーナーの裁定 2026-10-25 と、JGQA 問 KD1 = a、2026-12-20):**
 
-- **原因:** コードビュー (大きさの上限は CON-08) は、拡張子で決めた言語でファイルを丸ごと色付けする。highlight.js の言語の型には、中身がその言語らしくないと 2 乗の時間になるものがある。測った例 (Node の highlight.js 11.12.0 を直に呼んだ、色付けだけの時間。レビューの記録 R2-12): `.js` で空行だけの 200 KB が 17.6 s、`.cs` で改行の無い文の 200 KB が 132 s。本物のコードは線形で、`.js` の 1 MB が 0.41 s、5 MB が 1.95 s。2026-12-20 の調べでは、36 言語のうち 16 言語に 2 乗に近い形がある。
+- **原因:** コードビュー (大きさの上限は CON-08) は、拡張子で決めた言語でファイルを丸ごと色付けする。highlight.js の言語の型には、中身がその言語らしくないと 2 乗の時間になるものがある。今の版で測った例 (2026-12-23、Node の highlight.js 11.13.0): 1 つの語が 100,000 字のファイルが、`.ts` で 25 s、`.js` で 12 s。前の版で測った例 (Node の highlight.js 11.12.0 を直に呼んだ、色付けだけの時間。レビューの記録 R2-12): `.js` で空行だけの 200 KB が 17.6 s、`.cs` で改行の無い文の 200 KB が 132 s。この 2 つは、11.13.0 では 0.1 s より短い。本物のコードは線形で、`.js` の 1 MB が 0.41 s、5 MB が 1.95 s。2026-12-20 の調べでは、36 言語のうち 16 言語に 2 乗に近い形がある。
 - **止め方:** 1 回の正規表現の中で時間がかかるので、主スレッドには途中で止める口が無い。20,480 字を超える文字は Web Worker で色付けし、10 秒で Worker ごと止める (INV-127)。20,480 字までは、見つけた一番遅い型でも約 2 s なので、主スレッドで色付けする。
 - **変えない裁定 (2026-10-25):** Markdown のコードブロックの上限 (5.14.4 の 20,480 文字) は、コードビューには当てない (当てると、普通の大きさのソースファイルの多くが色を失う)。分けて色付けする案は、複数行のコメントや文字列の色がずれ、型によっては速くならないので採らない。
 - **回避 (色なしになったとき):** 中身に合う拡張子のファイルを開く。
@@ -8939,6 +8941,15 @@ should の形を選ぶ理由:
 - 合計の大きさは、ほぼ変わらない (Vite の表示で gzip 1,456.83 kB。当時の上限 1,460 kB。今の上限は 1,620 kB (オーナーの裁定 JGQA 問 SZ1 = a、2026-12-23。レビュー基準 T4))。
 - 受け口と中核は classic script。今までの `type="module"` は、ファイル全体を解析し終わるまで動かないため。
 - 遅れて読むライブラリは、それぞれ別に Vite のライブラリのビルド (IIFE、圧縮、分割なし) でまとめる (`vite.config.js` の `fastStartup`)。入口は `src/js/lazy/<名前>.ts`。
+- スクリプトの文字の中の `</script` は `<\/script` と書き、NUL の字は `\x00` と書く (`escapeScriptData`)。縮める道具 (Vite 8.4 の Rolldown) は、文字列の `\0` を NUL の字そのもので書く。ブラウザは HTML の中の NUL を U+FFFD に替えるので、CSP の hash が合わず、中核が動かなくなる。次の表は、HTML に入れると変わる字と守りである。守りは、中核 (Worker のスクリプトの文字を含む)・受け口・届いた知らせ・全部のデータの塊に掛かる。AT-FAST-68 は、ビルドしたページを HTML パーサーで読み、全部のスクリプトの hash が CSP にあることを確かめる。
+
+| 字 | HTML に入れると | 守り |
+| --- | --- | --- |
+| NUL | U+FFFD になる | `escapeScriptData` が `\x00` と書く。残ればビルドが失敗する (AT-FAST-65、AT-CSP-01) |
+| CR と CRLF | LF になる | CSP のプラグインが LF にそろえてから hash を取る。JavaScript も、テンプレートの中の CR を LF と読む (AT-CSP-01) |
+| サロゲートの片方 | UTF-8 に書けず、U+FFFD になる | ビルドが失敗する (AT-CSP-01) |
+| `</script` | スクリプトがそこで終わる | `escapeScriptData` が `<\/script` と書く (AT-FAST-34) |
+| `<!--` と、その後の `<script` | 終わりのタグが効かなくなる | `endsAtItsEndTag` が見つけ、ビルドが失敗する (AT-FAST-34) |
 
 #### 5.17.2 ライブラリの受け渡し
 
@@ -9743,7 +9754,7 @@ Playwright、Windows、画面 1280 x 720、2026-12-22、各 1 回。文書は 5.
 | ---------------------- | ---------- | --------------------------------- |
 | marked.js              | 18.1.0     | バンドル (npm、mermaid と同一コピーを共有。5.28.2 (7)) |
 | Mermaid.js             | 11.17.2    | バンドル (npm)                    |
-| highlight.js           | 11.12.0    | バンドル (npm, JS のみ。`highlight.js/lib/common`。テーマの CSS は読まない。5.8.1) |
+| highlight.js           | 11.13.0    | バンドル (npm, JS のみ。`highlight.js/lib/common`。テーマの CSS は読まない。5.8.1) |
 | KaTeX                  | 0.18.11    | バンドル (npm, CSS + woff2フォント) |
 | marked-katex-extension | 5.1.13     | バンドル (npm)                    |
 | plantuml-encoder       | 1.4.0      | バンドル (npm)                    |

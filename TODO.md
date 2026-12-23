@@ -76,9 +76,11 @@
 
 ### 依存ライブラリ
 - [ ] mermaid 12：2026-10-10 に評価して見送り。ELK レイアウトエンジンの同梱で約 +0.5MB（gzip）、flowchart・state・class・requirement 図の配置が変わる。必要になったら再評価（`layout: "dagre"`、`look: "classic"` で旧配置に戻せる）
-- [ ] jsdom 30：Node 24.15 以上が必要（開発環境は 24.12.0）。Node を上げたら更新する（jsdom 30.1.2 でのテストは通過済み）
+- [ ] jsdom 30 と 31：Node 24.15 以上が必要（開発環境は 24.12.0）。Node を上げたら更新する（2026-12-23 に 29.1.1 へ上げた）
 - [ ] `npm audit --omit=dev` の low 2 件：mermaid が内部に持つ katex 0.16.47（GHSA-238p-pmpm-9mq7）。修正版の 0.16.x か、範囲を広げた mermaid が出たら解消する
-- [ ] `npm audit` の high 3 件（開発時のみ）：braces <- micromatch <- vite-plugin-singlefile。修正版が出たら更新する
+- [x] `npm audit` の high 3 件（開発時のみ）：braces <- micromatch <- vite-plugin-singlefile。修正版が出たら更新する → 2026-12-23 済み（vite-plugin-singlefile は picomatch を使うようになり、braces が消えた。vite の critical、jsdom の下の undici と parse5 の high も、新しい版で消えた）
+- [ ] Playwright 1.66：新しいブラウザーのダウンロードが要るので、1.62.1 のまま。ダウンロードの許可を得てから上げる
+- [ ] TypeScript 7.1.2、vite 8.4.5、DOMPurify 3.5.2：2026-12-23 に、出てから 1 週間たっていなかったので見送った。次の更新で上げる
 
 ### Markdown 編集機能
 - [x] その場編集（SC-22〜24）を `feature/inplace-edit` で実装した。リリース前の実機テスト（試験仕様のセクション U / V / W と、既存の A〜T のやり直し）が残る

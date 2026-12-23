@@ -254,6 +254,24 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- Bundled libraries and development tools move to newer releases:
+
+  | Package | Version |
+  |---------|---------|
+  | highlight.js | 11.12.0 -> 11.13.0 |
+  | es-toolkit (used by mermaid) | 1.49.0 -> 1.54.0 |
+  | vite | 8.3.4 -> 8.4.4 |
+  | vite-plugin-singlefile | 2.3.3 -> 2.3.4 |
+  | vitest | 5.0.3 -> 5.1.2 |
+  | jsdom | 28.1.0 -> 29.1.1 (30 and later need Node 24.15) |
+
+  - Code colors are finer in some languages, for example calls in Python
+    and options of shell commands. The 36 languages stay the same.
+  - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,
+    undici, parse5). The critical one needs a development server that is open
+    to the network; the one of GRSMD listens on localhost only. The 2 low
+    findings below stay.
+
 - For developers: `npm run test:perf` runs the timed unit tests alone,
   one file after the other. The e2e tests that failed in Firefox, or on a
   loaded machine, because of how they were written are corrected.
