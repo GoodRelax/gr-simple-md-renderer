@@ -105,7 +105,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     type("ab\n");
     app.ui.unsavedMark.askButtons();
     expect(undoBtn.getAttribute("aria-disabled")).toBe("false");
-    app.ui.paletteCommands.run("undo");
+    app.ui.paletteCommands.runCommand("undo");
     expect(textarea().value).toBe("a\n");
     textarea().blur();
     expect(keydown(document.body, "z", { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
@@ -123,13 +123,13 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     keydown(document.body, "e");
     const redoBtn = app.paletteRoot().querySelector("#paletteRedo") as Element;
     type("ab\n");
-    app.ui.paletteCommands.run("undo");
+    app.ui.paletteCommands.runCommand("undo");
     expect(textarea().value).toBe("a\n");
     expect(redoBtn.getAttribute("aria-disabled")).toBe("false");
-    app.ui.paletteCommands.run("redo");
+    app.ui.paletteCommands.runCommand("redo");
     expect(textarea().value).toBe("ab\n");
     expect(redoBtn.getAttribute("aria-disabled")).toBe("true");
-    app.ui.paletteCommands.run("find");
+    app.ui.paletteCommands.runCommand("find");
     expect([app.search.isShown(), document.activeElement]).toEqual([true, app.searchEl.input]);
   });
 

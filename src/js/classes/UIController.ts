@@ -844,7 +844,7 @@ export default class UIController {
         event?.preventDefault(); // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
         this.codeEdit?.toggleEdit();
       },
-      saveMarkdown: ({ isSaveAs }) => this.saving.start(isSaveAs ? "saveAsRequested" : "saveRequested"),
+      saveMarkdown: ({ isSaveAs }) => this.saving.startSave(isSaveAs ? "saveAsRequested" : "saveRequested"),
       saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit?.saveAs() : this.codeEdit?.save()),
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {
@@ -1114,8 +1114,8 @@ export default class UIController {
   }
 
   /** @purity non-pure */
-  _refreshDirtyMark(options?: Parameters<UnsavedMark["ask"]>[0]) {
-    this.unsavedMark.ask(options);
+  _refreshDirtyMark(options?: Parameters<UnsavedMark["askMark"]>[0]) {
+    this.unsavedMark.askMark(options);
   }
 
   /**
@@ -1227,7 +1227,7 @@ export default class UIController {
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       /** @purity non-pure */
       runFormat: (command: "bold" | "italic") => {
-        if (this.blockEdit.canFormatSelection()) this.paletteCommands.run(command); // Spec: INV-60.
+        if (this.blockEdit.canFormatSelection()) this.paletteCommands.runCommand(command); // Spec: INV-60.
       },
       isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
       writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this.blockClipboard.writeNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
@@ -1241,7 +1241,7 @@ export default class UIController {
   _paletteHost() {
     return {
       turn: this.turn,
-      runCommand: (command: string, arg?: string) => this.paletteCommands.run(command, arg),
+      runCommand: (command: string, arg?: string) => this.paletteCommands.runCommand(command, arg),
       // Spec: INV-51.
       // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
       /** @purity non-pure */

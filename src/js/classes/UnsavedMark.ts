@@ -66,7 +66,7 @@ export default class UnsavedMark {
    * @param options -
    *   isCodeTyping: a key typed in the code editor (exact when typing stops)
    */
-  ask(options: { deferButtonStates?: boolean; isCodeTyping?: boolean } = {}) {
+  askMark(options: { deferButtonStates?: boolean; isCodeTyping?: boolean } = {}) {
     if (this._askedMark !== "exact") this._askedMark = options.isCodeTyping ? "typing" : "exact";
     if (options.deferButtonStates) this.askButtonsNextFrame();
     else this._askedButtons = true;

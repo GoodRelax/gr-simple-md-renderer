@@ -103,7 +103,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     editBlock("Hello", "Changed.");
     commitByPressingOutside();
     await settle();
-    const ask = vi.spyOn(app.ui.unsavedMark, "ask");
+    const ask = vi.spyOn(app.ui.unsavedMark, "askMark");
     expect(keydown(document.body, "z", { ctrlKey: true }).defaultPrevented).toBe(true);
     const asked = ask.mock.calls.length;
     expect(asked).toBeGreaterThan(0);

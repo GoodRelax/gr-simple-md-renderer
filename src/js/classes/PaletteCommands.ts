@@ -80,7 +80,7 @@ export default class PaletteCommands {
   }
 
   /** @purity non-pure */
-  run(command: string, arg?: string) {
+  runCommand(command: string, arg?: string) {
     switch (command) {
       case "save":
         this.parts.save();

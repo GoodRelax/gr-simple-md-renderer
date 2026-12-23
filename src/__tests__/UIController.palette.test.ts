@@ -622,7 +622,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     await withDocument();
     tap(cellEl(1, 0));
     const body = app.orchestrator.getBody();
-    app.ui.paletteCommands.run("insertTable");
+    app.ui.paletteCommands.runCommand("insertTable");
     expect(app.orchestrator.getBody()).toBe(body);
   });
 

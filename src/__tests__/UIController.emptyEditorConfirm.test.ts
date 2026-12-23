@@ -95,11 +95,11 @@ const PATHS: [name: string, run: () => unknown][] = [
   }],
   ["palette Undo with unrendered #editor changes (T31)", async () => {
     showPalette();
-    app.ui.paletteCommands.run("undo");
+    app.ui.paletteCommands.runCommand("undo");
   }],
   ["palette Insert table with unrendered #editor changes (T31)", async () => {
     showPalette();
-    app.ui.paletteCommands.run("insertTable");
+    app.ui.paletteCommands.runCommand("insertTable");
   }],
   ["Save (applyEditorText)", async () => {
     await app.ui.requestSave();

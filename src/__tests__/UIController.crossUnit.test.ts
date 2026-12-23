@@ -542,7 +542,7 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     expect(showToast).toHaveBeenCalledWith(M.formatNotApplicable, TOAST_MS);
     // Why: Remove link on a selection without a link does the same (on without checking).
     vi.mocked(showToast).mockClear();
-    app.ui.paletteCommands.run("linkRemove");
+    app.ui.paletteCommands.runCommand("linkRemove");
     expect(ta.value).toBe(before);
     expect(M.linkNotRemovable).toBe("There's no link to remove here.");
     expect(showToast).toHaveBeenCalledWith(M.linkNotRemovable, TOAST_MS);
@@ -554,7 +554,7 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     const ta = app.blockEditor();
     ta.setSelectionRange(2, 10);
     vi.mocked(showToast).mockClear();
-    app.ui.paletteCommands.run("bold");
+    app.ui.paletteCommands.runCommand("bold");
     expect(showToast).not.toHaveBeenCalled();
   });
 });

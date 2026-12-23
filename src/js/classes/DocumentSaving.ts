@@ -77,7 +77,7 @@ export default class DocumentSaving {
    * Summary: The method shall run the steps up to the use case call of DocumentLifecycle.save synchronously in the press handler.
    * @purity non-pure
    */
-  start(event: "saveRequested" | "saveAsRequested"): Promise<void> {
+  startSave(event: "saveRequested" | "saveAsRequested"): Promise<void> {
     return this.parts.documents.save(event, this._saveSteps());
   }
 
