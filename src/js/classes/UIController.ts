@@ -4,6 +4,7 @@ import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, sh
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
+import ViewModeChrome from "./ViewModeChrome.ts";
 import HelpPress from "./HelpPress.ts";
 import PromptCopy from "./PromptCopy.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
@@ -11,7 +12,6 @@ import ClipboardLink from "./ClipboardLink.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
-import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
 import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
@@ -128,7 +128,7 @@ function isTextEntry(el: Element | null): boolean {
 const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"]);
 
 /**
- * Summary: The class shall translate UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals) and manage the view mode chrome via setViewMode() and showKeyHint().
+ * Summary: The class shall translate UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals).
  */
 export default class UIController {
   declare turn: EventTurn;
@@ -137,7 +137,7 @@ export default class UIController {
   declare state: ApplicationState;
   declare elements: UIElements;
   declare scrollEngine: SmoothScrollEngine;
-  declare _keyHintTimer: number | null;
+  declare chrome: ViewModeChrome;
   declare documents: DocumentLifecycle;
   declare _saveConflict: SaveConflictDialog | null;
   declare documentIndex: DocumentIndex | null;
@@ -163,7 +163,6 @@ export default class UIController {
   declare spellPanel: SpellPanel | null;
   declare codeEdit: CodeEditController | null;
   declare codeCommands: CodeCommandPalette | null;
-  declare _keyHintDismissHandler: ((e?: Event) => void) | null;
 
   /**
    * @param services - in-place editing parts (composed in main.ts):
@@ -191,8 +190,6 @@ export default class UIController {
     this.state = state;
     this.elements = elements;
     this.scrollEngine = scrollEngine;
-    this._keyHintTimer = null;
-    this._keyHintDismissHandler = null;
 
     // Spec: INV-55, 11-e.
     this.documents = services.documents;
@@ -224,6 +221,15 @@ export default class UIController {
     this.codeCommands = services.createCodeCommands
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
       : null;
+    this.chrome = new ViewModeChrome(elements, {
+      turn: this.turn,
+      isApple: this._isApple,
+      codeEdit: this.codeEdit,
+      codeCommands: this.codeCommands,
+      documentIndex: this.documentIndex,
+      documentFind: this.documentFind,
+      spellPanel: this.spellPanel,
+    });
     this.orchestrator.setModelChangedListener(this);
     this._takers = this._inputTakers();
     this.turn.setEndListener(() => this._showAsked());
@@ -267,179 +273,21 @@ export default class UIController {
 
   // Section: View mode management
 
-  /**
-   * @param metadata - required when mode is 'code'
-   * @purity non-pure
-   */
-  setViewMode(mode: 'unrendered' | 'markdown' | 'code', metadata?: CodeViewMeta) {
-    document.body.classList.remove("view-unrendered", "view-markdown", "view-code");
-    document.body.classList.add(`view-${mode}`);
+  // Why: The opening of documents calls these three here until it moves to a class of its own (RVF-36).
 
-    const fileInfo = this.elements.fileInfo;
-    const editor = this.elements.editor;
-    const affordance = document.getElementById("affordanceText");
-    // Why: OS-06 as revised by SC-27: the code view is editable with a code document.
-    this.elements.editBtn.disabled = mode === "code" && !this.codeEdit;
-    // Spec: INV-58, INV-105.
-    if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered" || (mode === "code" && !this.codeEdit);
-    if (mode !== "code") this.codeEdit?.close(); // Spec: SC-27.
-    this._updateCodeTools(mode);
-    this.documentFind?.setMode(mode);
-    this.spellPanel?.setMode(mode);
-
-    switch (mode) {
-      case "code":
-        if (fileInfo) {
-          this._showCodeFileInfo(metadata);
-          fileInfo.style.display = "block";
-        }
-        editor.readOnly = true;
-        editor.style.display = "none";
-        if (affordance) affordance.style.display = "none";
-        break;
-      case "markdown":
-        if (fileInfo) fileInfo.style.display = "none";
-        editor.readOnly = false;
-        editor.style.display = "";
-        if (affordance) affordance.style.display = "none";
-        break;
-      case "unrendered":
-        if (fileInfo) fileInfo.style.display = "none";
-        editor.readOnly = false;
-        editor.style.display = "";
-        if (affordance) affordance.style.display = "block";
-        break;
-    }
-  }
-
-  /**
-   * Spec: INV-77, INV-91, INV-92.
-   * Summary: The method shall let the Index and the command palette follow the view and the code document's language.
-   * @purity non-pure
-   */
-  _updateCodeTools(mode: 'unrendered' | 'markdown' | 'code') {
-    const language = mode === "code" && this.codeEdit?.hasDocument() ? this.codeEdit.language() : null;
-    const hasOutline = language !== null && hasCodeOutline(language);
-    this.documentIndex?.setAvailable(mode === "markdown" || hasOutline);
-    this.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null);
-    this.codeCommands?.setAvailable(language === "json");
-  }
-
-  /**
-   * Spec: INV-91.
-   * Summary: The outline shall be of the text shown (the view's, with its folds, or the editor's), and an entry goes to its line in the editor (with the caret) or in the view.
-   * @purity non-pure
-   */
-  _codeOutline(): {
-    entries: () => ReturnType<typeof buildCodeOutline>;
-    place: (line: number) => { element: HTMLElement; offset: number } | null;
-    picked: (line: number) => void;
-  } {
-    return {
-      entries: () => buildCodeOutline((this.codeEdit as CodeEditController).shownText(), (this.codeEdit as CodeEditController).language()),
-      place: (line: number) => (this.codeEdit as CodeEditController).editor?.linePlace(line) ?? null,
-      picked: (line: number) => (this.codeEdit as CodeEditController).editor?.moveCaretToLine(line),
-    };
+  /** @purity non-pure */
+  setViewMode(mode: "unrendered" | "markdown" | "code", metadata?: CodeViewMeta) {
+    this.chrome.setViewMode(mode, metadata);
   }
 
   /** @purity non-pure */
-  showKeyHint(mode: 'unrendered' | 'markdown' | 'code') {
-    const hint = this.elements.keyHint;
-    if (!hint) return;
-    // Spec: INV-92.
-    // Summary: On a Mac, the hint shall show the fold keys as Option+Left / Right (NE-23).
-    const key = mode === "code" && this._isApple ? "codeApple" : mode;
-    const text = (CONFIG.keyHints as Record<string, string | undefined>)[key];
-    if (!text) {
-      hint.style.display = "none";
-      return;
-    }
-    this._clearKeyHintDismiss();
-
-    hint.textContent = text;
-    hint.style.opacity = "1";
-    hint.style.display = "block";
-
-    // Spec: INV-47, PRT-D01.
-    // Why: The hint can be shown inside the handler of a click or key (a render starts synchronously), and that same event still bubbles to document, so it must not dismiss the hint.
-    const showingEvent = window.event;
-    /** @purity non-pure */
-    const dismiss = this.turn.entry((e?: Event) => {
-      if (e && e === showingEvent) return;
-      hint.style.opacity = "0";
-      this._clearKeyHintDismiss();
-    });
-
-    this._keyHintTimer = setTimeout(dismiss, CONFIG.codeView.keyHintDurationMs);
-
-    // Why: No { once: true }, because the showing event may reach a listener first, and _clearKeyHintDismiss removes them all.
-    this._keyHintDismissHandler = dismiss;
-    document.addEventListener("keydown", dismiss);
-    this.elements.preview.addEventListener("scroll", dismiss);
-    document.addEventListener("click", dismiss);
-    document.addEventListener("touchmove", dismiss);
+  showKeyHint(mode: "unrendered" | "markdown" | "code") {
+    this.chrome.showKeyHint(mode);
   }
 
-  /**
-   * @purity non-pure
-   */
-  _clearKeyHintDismiss() {
-    clearTimeout(this._keyHintTimer as number);
-    if (this._keyHintDismissHandler) {
-      document.removeEventListener("keydown", this._keyHintDismissHandler);
-      this.elements.preview.removeEventListener("scroll", this._keyHintDismissHandler);
-      document.removeEventListener("click", this._keyHintDismissHandler);
-      document.removeEventListener("touchmove", this._keyHintDismissHandler);
-      this._keyHintDismissHandler = null;
-    }
-  }
-
-  /**
-   * Spec: INV-89.
-   * @purity semi-pure-immutable
-   */
-  _formatFileInfo(metadata: (CodeViewMeta & { encoding?: string; bom?: boolean; lineEndingMode?: string }) | undefined): string {
-    if (!metadata) return "";
-    const { fileName, fileSize, lineCount, updatedAtStr, encoding } = metadata;
-    const text = CONFIG.messages.fileInfo;
-    const sizeStr = text.size((fileSize / 1024).toFixed(2));
-    const linesStr = text.lines(lineCount.toLocaleString());
-    let second = text.updated(updatedAtStr);
-    if (encoding) {
-      const name = (CONFIG.messages.codeEdit.encodingNames as Record<string, string>)[encoding] ?? encoding;
-      second += `  |  ${text.encoding(name, metadata.bom ?? false)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
-    }
-    return `${fileName}  |  ${linesStr}  |  ${sizeStr}\n${second}`;
-  }
-
-  /**
-   * Spec: INV-89.
-   * @purity non-pure
-   */
-  _showCodeFileInfo(metadata: CodeViewMeta | undefined) {
-    if (!this.elements.fileInfo) return;
-    const codeInfo = metadata ? this.codeEdit?.fileInfo() : null;
-    this.elements.fileInfo.textContent = this._formatFileInfo(codeInfo ? { ...(metadata as CodeViewMeta), ...codeInfo } : metadata);
-  }
-
-  // Section: Affordance management
-
-  /**
-   * @purity non-pure
-   */
+  /** @purity non-pure */
   _showAffordance() {
-    let el = this.elements.preview.querySelector("#affordanceText") as HTMLElement | null;
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "affordanceText";
-      this.elements.preview.appendChild(el);
-    }
-    const msg = CONFIG.messages.startScreen;
-    // Spec: FS-16.
-    // Why: iOS Safari needs rendered content to register click events across the entire preview area, so whitespace lines pad it.
-    const pad = "\n" + " \n".repeat(50);
-    el.textContent = msg + pad;
-    el.style.display = "block";
+    this.chrome.showAffordance();
   }
 
   // Section: Event setup
@@ -893,7 +741,7 @@ export default class UIController {
    * @purity non-pure
    */
   onCodeViewRecolored(metadata: CodeViewMeta) {
-    this._showCodeFileInfo(metadata);
+    this.chrome.showCodeFileInfo(metadata);
     this.documentFind?.refresh(); // Spec: INV-80 (4).
   }
 
@@ -1991,8 +1839,8 @@ export default class UIController {
         if (metadata && isViewStale) {
           metadata = this.orchestrator.showCodeText((this.codeEdit as CodeEditController).shownText()) ?? metadata;
         }
-        if (metadata) this._showCodeFileInfo(metadata);
-        this._updateCodeTools("code");
+        if (metadata) this.chrome.showCodeFileInfo(metadata);
+        this.chrome.updateCodeTools("code");
         this._refreshDirtyMark();
         if (languageChanged) this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       }),
@@ -2003,7 +1851,7 @@ export default class UIController {
       /** @purity non-pure */
       showCodeText: this.turn.entry((text: string, isEdited: boolean) => {
         const metadata = this.orchestrator.showCodeText(text);
-        if (metadata && isEdited) this._showCodeFileInfo(metadata);
+        if (metadata && isEdited) this.chrome.showCodeFileInfo(metadata);
         this._codeTextSettled();
       }),
       // Spec: INV-51.
