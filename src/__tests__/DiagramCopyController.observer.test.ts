@@ -222,7 +222,7 @@ describe("AT-DCC-05 FS-09, R7 collect then process: the text that stands in for 
     expect(labelLayout(box, "one\ntwo", "10px")).toEqual({ x: 60, y: 34, lineHeight: 12, lines: ["one", "two"] });
   });
 
-  it("should read every style before it writes the clone, and remove a foreignObject with no text", () => {
+  it("should give the clone the styles of the drawing, a text in place of a foreignObject, and nothing in place of one with no text", () => {
     const ctrl = setup(0);
     const host = document.createElement("div");
     host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><g style="opacity: 0.5"><foreignObject x="10" y="20" width="100" height="40"><div>a label</div></foreignObject><foreignObject><div> </div></foreignObject></g></svg>';
