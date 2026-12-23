@@ -394,6 +394,9 @@ function regexPatterns(src: string): { pattern: string; line: number }[] {
   return out;
 }
 
+// Why: Three tests judge every pattern of src/js, so the files are parsed one time, and while the test file loads, where no time limit of a test runs: how long it takes tells of the load of the machine and not of the patterns.
+const PATTERNS = FILES.flatMap((f) => regexPatterns(read(f)).map((found) => ({ file: rel(f), ...found })));
+
 /**
  * Summary: The function shall tell whether a pattern has a nested quantifier.
  * Why: That is a repeated group (*, +, or {n} / {n,} / {n,m} with an upper bound of 2 or more) that holds a variable part: a variable quantifier (*, +, ?, {n,}, or {n,m} with m > n) or an alternation (|), as in (?:\s*\n)*, (a+)+, (a+){2,8}, (?:a?a?)* and (?:\s|\n)*.
@@ -486,16 +489,12 @@ describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReD
   });
 
   it("AT-STA-18b should find that every nested quantifier in src/js is one checked to be linear", () => {
-    const found = [];
-    for (const f of FILES) {
-      for (const { pattern, line } of regexPatterns(read(f))) {
-        if (hasNestedQuantifier(pattern) && !(LINEAR_NESTED.get(rel(f)) ?? []).includes(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
-      }
-    }
-    expect(found).toEqual([]);
+    const isFound = ({ file, pattern }: { file: string; pattern: string }) => hasNestedQuantifier(pattern) && !(LINEAR_NESTED.get(file) ?? []).includes(pattern);
+    expect(PATTERNS.length).toBeGreaterThan(0);
+    expect(PATTERNS.filter(isFound)).toEqual([]);
     // Why: The list holds only patterns that are in src/js and that the check finds.
     for (const [file, patterns] of LINEAR_NESTED) {
-      const inFile = regexPatterns(read(resolve(jsDir, file))).map((p) => p.pattern);
+      const inFile = PATTERNS.filter((p) => p.file === file).map((p) => p.pattern);
       for (const pattern of patterns) {
         expect(inFile, `${file} /${pattern}/`).toContain(pattern);
         expect(hasNestedQuantifier(pattern), pattern).toBe(true);
@@ -576,20 +575,12 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
   });
 
   it("AT-STA-19b should have no pattern in src/js that starts with a run that the rest may reject", () => {
-    const found = [];
-    for (const f of FILES) {
-      for (const { pattern, line } of regexPatterns(read(f))) if (startsWithRunThenMore(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
-    }
-    expect(found).toEqual([]);
+    expect(PATTERNS.filter(({ pattern }) => startsWithRunThenMore(pattern))).toEqual([]);
   });
 
   // Why: A lookbehind is a syntax error in Safari before 16.4 (P-05: iOS 15+), and one regex literal with it stops the whole script there (marked tests for it with new RegExp in a try, and does without it).
   it("AT-STA-19c should have no lookbehind in src/js (Safari before 16.4, P-05)", () => {
-    const found = [];
-    for (const f of FILES) {
-      for (const { pattern, line } of regexPatterns(read(f))) if (/\(\?<[=!]/.test(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
-    }
-    expect(found).toEqual([]);
+    expect(PATTERNS.filter(({ pattern }) => /\(\?<[=!]/.test(pattern))).toEqual([]);
   });
 });
 
@@ -1013,6 +1004,11 @@ function filesInCircles(imports: ReadonlyMap<string, readonly string[]>): string
   return [...imports.keys()].filter((file) => reachedFrom(file).has(file));
 }
 
+/** Summary: The function shall return the app's own files that a source of this file imports, in every form of an import, that of a type inside a type too. */
+function ownImportsOf(source: string, file: string): string[] {
+  return readModule(source).imports.filter((specifier) => specifier.startsWith(".")).map((specifier) => rel(resolve(dirname(file), specifier)));
+}
+
 describe("AT-STA-30 no import leads back to its own file, types included (R2 CA, 5.16)", () => {
   it("AT-STA-30a should find a circle of one, two and three files, and pass two ways to one file", () => {
     const graph = (edges: Record<string, string[]>) => new Map(Object.entries(edges));
@@ -1023,16 +1019,20 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
   });
 
   it("AT-STA-30b should find no file of src/js in a circle", () => {
-    const importsOf = (file: string) => {
-      const found: string[] = [];
-      for (const node of parseAst(read(file), { lang: "ts" }).body) {
-        const source = "source" in node && node.source ? (node.source as { value: string }).value : "";
-        if (source.startsWith(".")) found.push(rel(resolve(dirname(file), source)));
-      }
-      return found;
-    };
-    const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
+    const imports = new Map(FILES.map((file) => [rel(file), ownImportsOf(read(file), file)]));
     expect(imports.get("main.ts")).toContain("classes/UIController.ts");
     expect(filesInCircles(imports)).toEqual([]);
+  });
+
+  it("AT-STA-30c should read the imports of a value, a type, a passed-on name, a type inside a type and a run-time import, and skip the libraries", () => {
+    const source = [
+      'import a from "./a.ts";',
+      'import type { B } from "../b.ts";',
+      'export { c } from "./c.ts";',
+      'export type D = import("./classes/D.ts").default;',
+      'const load = () => import("./e.ts");',
+      'import { marked } from "marked";',
+    ].join("\n");
+    expect(ownImportsOf(source, resolve(jsDir, "classes/X.ts"))).toEqual(["classes/a.ts", "b.ts", "classes/c.ts", "classes/classes/D.ts", "classes/e.ts"]);
   });
 });
