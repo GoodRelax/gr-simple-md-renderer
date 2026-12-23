@@ -1,0 +1,231 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("../js/utils.ts", async () => {
+  const actual = await vi.importActual("../js/utils.ts");
+  return {
+    ...actual,
+    applyTheme: vi.fn(),
+    showToast: vi.fn(),
+    showActionToast: vi.fn(),
+    waitForDOMStability: vi.fn().mockResolvedValue(true),
+  };
+});
+vi.mock("../js/earlyInput.ts", async () => ({
+  ...(await vi.importActual("../js/earlyInput.ts")),
+  FILE_SYSTEM_HANDLE_SUPPORTED: true,
+}));
+vi.mock("../js/classes/ModalController.ts", () => ({
+  default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
+}));
+
+import { CONFIG } from "../js/config.ts";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
+import { tap, pointer, keydown } from "./helpers/editDom.ts";
+import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import type { TestApp } from "./helpers/appStack.ts";
+import type { FakeFileAccess } from "./helpers/fakeFs.ts";
+import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
+
+/** Summary: The type shall hold a mistake of the program and what makes it. */
+type Break = [name: string, breakCommit: () => void];
+
+// Spec: 11-c, 11-e, INV-21, INV-50.
+// Why: A commit throws only by a mistake in the program, and also then the text the user typed must be in the editor or in the document, and the page must warn before it closes.
+
+const DOC = "# Title\n\nHello world.\n\nSecond para.\n";
+const TABLE = "# Title\n\n| A | B |\n|---|---|\n| x | y |\n\nEnd.\n";
+const TYPED = "Typed text.";
+const isPara = (start: string) => (b: MarkdownBlock) => b.type === "paragraph" && b.raw.startsWith(start);
+
+let app: TestApp;
+let access: FakeFileAccess;
+
+/** Why: jsdom gives an error of a handler to the window, and one that nobody takes fails the run. */
+const takeError = (e: ErrorEvent) => e.preventDefault();
+
+beforeEach(() => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.spyOn(window, "alert").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  window.addEventListener("error", takeError);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  app?.teardown();
+  app = null as unknown as TestApp;
+  window.removeEventListener("error", takeError);
+  vi.unstubAllGlobals();
+});
+
+const dropFile = (name: string, text: string) => document.dispatchEvent(dropEvent(new File([text], name, { lastModified: 1000 }), fakeFileHandle({ name, content: [text], calls: access.calls })));
+
+async function openForEditing(md = DOC) {
+  access = fakeFileAccess({});
+  app = await setupApp({ fileAccess: access });
+  dropFile("doc.md", md);
+  await settle();
+  access.calls.length = 0;
+  keydown(document.body, "e");
+}
+
+/** Why: Every element of jsdom is at 0,0. */
+function press(id: string) {
+  const button = app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
+  pointer(button, "pointerdown", { x: 0, y: 0 });
+  pointer(button, "pointerup", { x: 0, y: 0 });
+}
+
+const paragraph = (start: string) => app.block(isPara(start)).el.firstElementChild as HTMLElement;
+
+function typeInBlock(text: string) {
+  app.blockEditor().value = text;
+  app.blockEditor().dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function changeBlock() {
+  await openForEditing();
+  tap(paragraph("Hello"));
+  typeInBlock(TYPED);
+}
+
+async function changeCell() {
+  await openForEditing(TABLE);
+  tap(app.preview.querySelector("td") as HTMLElement);
+  const cell = app.preview.querySelector(".grsmd-cell-editing") as HTMLElement;
+  cell.textContent = TYPED;
+  cell.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const save = (isSaveAs = false) => (isSaveAs ? app.ui.requestSaveAs() : app.ui.requestSave()).catch(() => {});
+
+const fail = () => {
+  throw new Error("commit failed");
+};
+const MODEL_BREAKS: Break = ["the new model cannot be made", () => void vi.spyOn(MarkdownBlockModel.prototype, "replaceBlock").mockImplementation(fail)];
+const STATE_BREAKS: Break = ["the state cannot take the body", () => void vi.spyOn(app.state, "setMarkdownText").mockImplementation(fail)];
+const AFTER_CLOSE: Break[] = [
+  ["the block cannot be released", () => void vi.spyOn(app.orchestrator, "releaseBlock").mockImplementation(fail)],
+  STATE_BREAKS,
+  ["#editor cannot follow the model", () => void vi.spyOn(app.ui.topEditor, "followModel").mockImplementation(fail)],
+];
+
+/** Summary: The function shall return where the typed text is, and what tells the user that it is not saved. */
+function kept() {
+  const open = app.preview.querySelector("textarea")?.value ?? app.preview.querySelector(".grsmd-cell-editing")?.textContent ?? "";
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload);
+  return {
+    isInEditorOrDocument: open.includes(TYPED) || app.orchestrator.getBody().includes(TYPED),
+    isOnScreen: open.includes(TYPED) || (app.preview.textContent ?? "").includes(TYPED),
+    isMarkedUnsaved: document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE,
+    warnsBeforeClosing: unload.defaultPrevented,
+  };
+}
+const ALL_KEPT = { isInEditorOrDocument: true, isOnScreen: true, isMarkedUnsaved: true, warnsBeforeClosing: true };
+
+/** Summary: The function shall take the break away, as a mistake that comes once, and save again. */
+async function saveOnceMore() {
+  vi.restoreAllMocks();
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  await save();
+  return access.writes.map((write) => String(write.text).includes(TYPED));
+}
+
+describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21, INV-50)", () => {
+  it.each([
+    ...[MODEL_BREAKS, ...AFTER_CLOSE].map(([name, breakCommit]) => ["block", name, changeBlock, breakCommit] as const),
+    ...AFTER_CLOSE.map(([name, breakCommit]) => ["cell", name, changeCell, breakCommit] as const),
+  ])("AT-BSM-39a (INV-21, INV-50) should keep and mark the text of an open %s in [Save], and write it the next time, when %s", async (_kind, _name, change, breakCommit) => {
+    await change();
+    breakCommit();
+    await save();
+    await settle();
+    expect(access.writes).toEqual([]);
+    expect(kept()).toEqual(ALL_KEPT);
+    expect(await saveOnceMore()).toEqual([true]);
+  });
+
+  const WAYS: [string, () => unknown][] = [
+    ["a press outside", () => pointer(document.body, "pointerdown")],
+    ["Esc", () => keydown(app.blockEditor(), "Escape")],
+    ["a tap on another block", () => tap(paragraph("Second"))],
+    ["Undo of the palette", () => press("paletteUndo")],
+    ["Insert table", () => press("paletteTable")],
+    ["Save as", () => save(true)],
+    ["a change of the theme", () => app.ui.handleRender("dark").catch(() => {})],
+    ["a focus in #editor", () => app.elements.editor.focus()],
+    ["leaving the edit mode", () => app.ui.toggleEditPalette().catch(() => {})],
+  ];
+  it.each(WAYS.flatMap(([way, go]) => [MODEL_BREAKS, STATE_BREAKS].map(([name, breakCommit]) => [way, name, go, breakCommit] as const)))("AT-BSM-39b (INV-21, INV-50) should keep and mark the text of an open block at %s when %s", async (_way, _name, go, breakCommit) => {
+    await changeBlock();
+    breakCommit();
+    await go();
+    await settle();
+    expect(kept()).toEqual(ALL_KEPT);
+    expect(await saveOnceMore()).toEqual([true]);
+  });
+
+  it.each(AFTER_CLOSE)("AT-BSM-39g (INV-45, INV-21) should not put the old text of #editor over the committed text at a change of the theme after %s", async (_name, breakCommit) => {
+    await changeBlock();
+    breakCommit();
+    keydown(app.blockEditor(), "Escape");
+    vi.restoreAllMocks();
+    await app.ui.handleRender("dark");
+    await settle();
+    expect(kept()).toEqual(ALL_KEPT);
+  });
+
+  it.each(WAYS)("AT-BSM-39c (INV-28, INV-30) should leave the editor open with its text, and commit at the next try, when the new model cannot be made at %s", async (_way, go) => {
+    await changeBlock();
+    MODEL_BREAKS[1]();
+    await go();
+    expect([app.blockEditor()?.value, app.ui.blockEdit._currentBlockEditState, app.ui.palette.isShown()]).toEqual([TYPED, "editingBlock", true]);
+    vi.mocked(MarkdownBlockModel.prototype.replaceBlock).mockRestore();
+    keydown(app.blockEditor(), "Escape");
+    expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, DOC.replace("Hello world.", TYPED)]);
+  });
+
+  it("AT-BSM-39d (INV-28) should close the editor on Esc, while no new model can be made, once its text is the block's again", async () => {
+    await changeBlock();
+    MODEL_BREAKS[1]();
+    keydown(app.blockEditor(), "Escape");
+    typeInBlock("Hello world.");
+    keydown(app.blockEditor(), "Escape");
+    expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, DOC]);
+  });
+
+  const DISCARDS: [string, () => unknown, () => string][] = [
+    ["Reload", () => app.ui.handleReload(), () => DOC],
+    ["Clear", () => app.ui.doClear(), () => ""],
+    ["a drop of another document", () => dropFile("other.md", "Other.\n"), () => "Other.\n"],
+    ["a drop of a code file", () => dropFile("a.js", "a();\n"), () => ""],
+  ];
+  it.each(DISCARDS)("AT-BSM-39e (INV-21) should ask at %s while no commit works, keep the open editor on Cancel, and drop its text on OK", async (_way, go, bodyAfter) => {
+    await changeBlock();
+    [MODEL_BREAKS, STATE_BREAKS][0][1]();
+    const confirm = vi.mocked(window.confirm).mockReturnValue(false);
+    await go();
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect([app.blockEditor()?.value, kept()]).toEqual([TYPED, ALL_KEPT]);
+    confirm.mockReturnValue(true);
+    await go();
+    await settle();
+    expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, bodyAfter()]);
+  });
+
+  it.each([
+    ["the empty document", "", () => tap(app.preview.querySelector(".md-block-empty") as HTMLElement)],
+    ["a gap", DOC, () => app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: null, beforeBlockId: app.block(() => true).block.id })],
+  ])("AT-BSM-39f (INV-31, INV-73) should leave the editor of %s open with its text when the new model cannot be made", async (_name, md, open) => {
+    await openForEditing(md);
+    open();
+    typeInBlock(TYPED);
+    vi.spyOn(MarkdownBlockModel.prototype, "insertAt").mockImplementation(fail);
+    keydown(app.blockEditor(), "Escape");
+    expect([app.blockEditor()?.value, kept()]).toEqual([TYPED, ALL_KEPT]);
+    expect(await saveOnceMore()).toEqual([true]);
+  });
+});

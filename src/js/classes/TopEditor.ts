@@ -200,7 +200,10 @@ export default class TopEditor {
    * @purity non-pure
    */
   takeIntoModel(theme: "light" | "dark"): Promise<void> {
-    this.state.setMarkdownText(normalizeLineEndings(this.text()));
+    // Spec: INV-45, 11-c.
+    // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
+    const text = this.isChangedSinceRender() ? this.text() : this.orchestrator.getBody();
+    this.state.setMarkdownText(normalizeLineEndings(text));
     this._dispatch("textRendered");
     const rendering = this.orchestrator.reRender(theme);
     this.host.refreshDirtyMark();

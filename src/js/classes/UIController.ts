@@ -2081,9 +2081,9 @@ export default class UIController {
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */
       onFinished: this.turn.entry((result: SaveResult) => {
-        if (result.applied) this._refreshDirtyMark();
         if (result.message) this._toast(result.message);
         if (result.downloadOffer) this._offerDownload(result.downloadOffer); // Spec: INV-108.
+        this._refreshDirtyMark(); // Why: A save that failed committed the open edits before it, so the mark may be old then too.
       }),
     };
   }

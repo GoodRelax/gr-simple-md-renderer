@@ -907,8 +907,8 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         file access: startPermissionRequest
         block editor closed
         the commit throws
-        unsaved mark off
       [after pointerup]
+        drawn: 1 blocks out, 1 in
         the save stops: commit failed
       [at the end]
         palette shown, menu open: none

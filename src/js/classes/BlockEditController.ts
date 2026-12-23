@@ -195,6 +195,23 @@ function addressOf(control: Element): string | null {
   return control.getAttribute("href") ?? control.getAttribute("xlink:href");
 }
 
+/**
+ * Summary: The function shall run each step, also after one that threw, and return the errors in their order.
+ * Why: The steps keep the user's text and the screen in one piece, so a mistake in one of them must not stop the rest.
+ * @purity non-pure
+ */
+function attemptEach(steps: ReadonlyArray<() => void>): unknown[] {
+  const errors: unknown[] = [];
+  for (const step of steps) {
+    try {
+      step();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return errors;
+}
+
 // Why: A press of the middle button ends in auxclick.
 const CLICK_TYPES = ["click", "auxclick"];
 
@@ -704,6 +721,7 @@ export default class BlockEditController {
   /**
    * Spec: 11-c, 11-l, INV-45.
    * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same; else a later commit would write over that text without a word.
+   * Why: A commit whose new model cannot be made leaves the editor open, so the user keeps the text and can try again, or leaves it with Clear, Reload or another document, which ask first (INV-21).
    * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
    * Why: A table session with no open cell ends, because it holds the table back from every later render.
    * @purity non-pure
@@ -716,6 +734,7 @@ export default class BlockEditController {
       try {
         this._settle(isTextKept ? next.to : this._shownState());
         if (isTextKept || !this.isEditing()) this._cells.endSession();
+        this.host.onEditStateChanged(); // Why: The text may be in the document by now, or still in the editor, and the unsaved mark follows it.
       } catch {
         // Why: The caller gets the first error, not one of its repair.
       }
@@ -1117,7 +1136,7 @@ export default class BlockEditController {
           committed = this._commitBlock();
           break;
         case "discardBlockEditor":
-          this._closeEditor();
+          this._discardEditor();
           break;
         case "showPalette":
           following.push(() => this.host.showPalette(() => this.dispatch("paletteShowFailed")));
@@ -1703,84 +1722,131 @@ export default class BlockEditController {
     return anchor && line !== null ? { offsetTop: anchor.offsetTop + textPlace.lineOffset - line } : anchor;
   }
 
-  /** @purity non-pure */
-  _closeEditor(): {
-    blockId: number | null;
-    blockType: string | null;
-    text: string;
-    original: string;
-    gap: { afterBlockId: number | null } | null;
-  } | null {
-    const openEditor = this._editor;
-    if (!openEditor) return null;
-    const { textarea } = openEditor;
+  /**
+   * Spec: 11-c.
+   * Summary: The method shall close the open editor without a commit, through each step also after one that threw.
+   * @purity non-pure
+   * @returns the errors of the steps
+   */
+  _closeEditor(): unknown[] {
+    const open = this._editor;
+    if (!open) return [];
+    const { textarea } = open;
+    this._editor = null;
+    this._composing = false;
+    this.editGeneration++;
+    this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
+    clearTimeout(this._spellTimer);
+    this._spellTimer = 0;
     textarea.removeEventListener("keydown", this._onKeyDown);
     textarea.removeEventListener("input", this._onInput);
     textarea.removeEventListener("paste", this._onPaste);
     textarea.removeEventListener("compositionstart", this._onCompositionStart);
     textarea.removeEventListener("compositionend", this._onCompositionEnd);
-    openEditor.overlay?.detach();
-    openEditor.scrolls?.stop();
-    clearTimeout(this._spellTimer);
-    this._spellTimer = 0;
-    openEditor.wrapper.replaceChildren(...openEditor.savedNodes);
-    openEditor.wrapper.classList.remove("md-block-editing");
-    if (openEditor.gap) this.blockLocator.removeGapEditor();
-    this._editor = null;
-    this._composing = false;
-    this.editGeneration++;
-    this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    this.orchestrator.releaseBlock();
-    this.host.onEditStateChanged();
-    return {
-      blockId: openEditor.blockId,
-      blockType: openEditor.blockType,
-      text: textarea.value,
-      original: openEditor.original,
-      gap: openEditor.gap,
+    /** @purity non-pure */
+    const putBlockBack = () => {
+      open.wrapper.replaceChildren(...open.savedNodes);
+      open.wrapper.classList.remove("md-block-editing");
+      if (open.gap) this.blockLocator.removeGapEditor();
     };
+    return attemptEach([
+      () => open.overlay?.detach(),
+      () => open.scrolls?.stop(),
+      putBlockBack,
+      () => this.orchestrator.releaseBlock(),
+      () => this.host.onEditStateChanged(),
+    ]);
   }
 
   /**
-   * Spec: INV-52.
+   * Spec: INV-21, 11-c.
+   * @purity non-pure
+   */
+  _discardEditor() {
+    const errors = this._closeEditor();
+    if (errors.length > 0) throw errors[0];
+  }
+
+  /**
+   * Spec: INV-52, 11-c.
    * Summary: The method shall close the editor, update the model, and return where the block's text is in the body now (start, and the text committed or kept) and the anchor taken, for an insert that follows, or null when no editor was open.
+   * Why: The new model is made before the editor closes, so when that fails the editor stays open with what the user typed; a later error is thrown only after the model has taken the text.
    * @purity non-pure
    */
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
+    const open = this._editor;
+    if (!open) return null;
     // Spec: INV-46.
     // Why: The anchor is taken while the editor is still open and the layout is still clean, because taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document); the block's top does not move when its own content changes.
-    const open = this._editor;
-    const anchor = open && (open.blockId !== null || open.gap) ? this.scrollMemento.captureAnchor(open.wrapper) : undefined;
+    const anchor = open.blockId !== null || open.gap ? this.scrollMemento.captureAnchor(open.wrapper) : undefined;
     // Spec: INV-84.
-    const line = anchor && (open as OpenEditor).blockId !== null && (open as OpenEditor).matched ? this._caretLine(open as OpenEditor) : null;
-    const model = this.orchestrator.getModel();
-    const closed = this._closeEditor();
-    if (!closed) return null;
-    if (closed.gap) return this._commitGap(closed as { text: string; gap: { afterBlockId: number | null } }, model, anchor ?? null);
-    const kept = {
-      start: !model ? 0 : closed.blockId === null ? this.orchestrator.getBody().length : model.startOffsetOf(closed.blockId),
-      text: closed.blockId === null ? "" : closed.original,
-      anchor: anchor ?? null,
-    };
+    const line = anchor && open.blockId !== null && open.matched ? this._caretLine(open) : null;
+    const planned = this._planCommit(open);
+    let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };
+    const errors = this._closeEditor();
     /** @purity non-pure */
-    const keepLine = () => {
-      if (line) {
-        const place = BlockCaretMap.placeOfLine(line, (open as OpenEditor).wrapper, closed.original, closed.blockType);
-        this.scrollMemento.restoreAnchor(BlockCaretMap.lineAnchor({ ...anchor, line } as CapturedAnchor, (open as OpenEditor).wrapper, place), (open as OpenEditor).wrapper);
-      }
-      return kept;
+    const takeText = () => {
+      if (planned.text !== null) committed = { ...committed, ...this._applyCommit(open, planned.start, planned.text, line && anchor ? { ...anchor, line } : anchor) };
+      else if (line && anchor) this._keepCaretLine(open, line, anchor);
     };
-    if (closed.text === closed.original) return keepLine();
-    const text = this._committedText(closed);
-    if (text === closed.original) return keepLine();
-    if (closed.blockId === null) {
-      // Spec: INV-31, INV-49.
-      if (text.trim() === "") return kept;
-      void this.orchestrator.insertAfter(null, text);
-      return { ...kept, start: this.orchestrator.getBody().length - text.length, text };
+    errors.push(...attemptEach([takeText]));
+    if (errors.length > 0) throw errors[0];
+    return committed;
+  }
+
+  /**
+   * Spec: INV-31, INV-49, INV-73, 11-c.
+   * Summary: The method shall work out where the open editor's text goes in the body and what text is committed (null: nothing changes), and have the new model made.
+   * @purity non-pure
+   */
+  _planCommit(open: OpenEditor): { start: number; text: string | null } {
+    const model = this.orchestrator.getModel();
+    const typed = open.textarea.value;
+    if (open.gap) {
+      const start = model ? model.gapOffset(open.gap.afterBlockId) : 0;
+      const text = this._committedText({ blockType: null, text: BlockEditController._gapText(typed).text });
+      if (!model || text === "") return { start, text: null };
+      this.orchestrator.prepareInsert(text, { offset: start });
+      return { start, text };
     }
-    void this.orchestrator.commitBlock(closed.blockId, text, line ? ({ ...anchor, line } as CapturedAnchor) : anchor);
-    return { ...kept, text };
+    const start = !model ? 0 : open.blockId === null ? this.orchestrator.getBody().length : model.startOffsetOf(open.blockId);
+    const text = typed === open.original ? typed : this._committedText({ blockType: open.blockType, text: typed });
+    if (text === open.original || (open.blockId === null && text.trim() === "")) return { start, text: null };
+    if (open.blockId === null) this.orchestrator.prepareInsert(text, { afterBlockId: null });
+    else this.orchestrator.prepareBlock(open.blockId, text);
+    return { start, text };
+  }
+
+  /**
+   * Spec: INV-31, INV-46, INV-49, INV-73.
+   * @purity non-pure
+   * @param start - from _planCommit
+   * @returns where the text is in the body now
+   */
+  _applyCommit(open: OpenEditor, start: number, text: string, anchor: CapturedAnchor | null | undefined): { start: number; text: string } {
+    if (open.gap) {
+      const { blockId } = this.orchestrator.insertBlock(text, { offset: start, scroll: anchor ?? null });
+      if (blockId === null) return { start, text: "" };
+      this._lastOpenedBlockId = blockId; // Spec: INV-52.
+      // Why: The text went in as typed, after the blank lines the gap needed, which are only newlines, so indexOf finds its start.
+      return { start: this.orchestrator.getBody().indexOf(text, start), text };
+    }
+    if (open.blockId === null) {
+      void this.orchestrator.insertAfter(null, text);
+      return { start: this.orchestrator.getBody().length - text.length, text };
+    }
+    void this.orchestrator.commitBlock(open.blockId, text, anchor);
+    return { start, text };
+  }
+
+  /**
+   * Spec: INV-84.
+   * Summary: The method shall keep the caret's line where it was when the editor closes without a change.
+   * @purity non-pure
+   */
+  _keepCaretLine(open: OpenEditor, line: { offset: number; sourceOffset: number }, anchor: CapturedAnchor) {
+    const place = BlockCaretMap.placeOfLine(line, open.wrapper, open.original, open.blockType);
+    this.scrollMemento.restoreAnchor(BlockCaretMap.lineAnchor({ ...anchor, line } as CapturedAnchor, open.wrapper, place), open.wrapper);
   }
 
   /**
@@ -1791,27 +1857,6 @@ export default class BlockEditController {
     const sourceOffset = editor.textarea.selectionStart;
     const offset = this._editorLineOffset(editor, sourceOffset);
     return offset === null ? null : { offset, sourceOffset };
-  }
-
-  /**
-   * Spec: INV-73, INV-46.
-   * @purity non-pure
-   * @param model - the model when it was open
-   */
-  _commitGap(
-    closed: { text: string; gap: { afterBlockId: number | null } },
-    model: MarkdownBlockModel | null,
-    anchor: CapturedAnchor | null,
-  ): { start: number; text: string; anchor: CapturedAnchor | null } {
-    const offset = model ? model.gapOffset(closed.gap.afterBlockId) : 0;
-    const kept = { start: offset, text: "", anchor };
-    const text = this._committedText({ blockType: null, text: BlockEditController._gapText(closed.text).text });
-    if (!model || text === "") return kept;
-    const { blockId } = this.orchestrator.insertBlock(text, { offset, scroll: anchor });
-    if (blockId === null) return kept;
-    this._lastOpenedBlockId = blockId; // Spec: INV-52.
-    // Why: The text went in as typed, after the blank lines the gap needed, which are only newlines, so indexOf finds its start.
-    return { start: this.orchestrator.getBody().indexOf(text, offset), text, anchor };
   }
 
   /**
@@ -1832,7 +1877,7 @@ export default class BlockEditController {
   _committedText(closed: { blockType: string | null; text: string }): string {
     if (closed.blockType === "table") return this.orchestrator.formatTableText(closed.text);
     if (!MarkdownTextOps.usesHardBreaks(closed.blockType)) return closed.text;
-    // Why: the editor is closed by now, so its kept lexing (_textLexers) would hold the committed text until the next one closes (review N2)
+    // Why: The editor closes right after this, so its kept lexing (_textLexers) is not used for a text of one commit.
     const { lexFull, walkTokens, lexBlocks } = this.orchestrator.textLexers();
     return MarkdownTextOps.stripMeaninglessHardBreaks(closed.text, lexFull, walkTokens, lexBlocks);
   }
