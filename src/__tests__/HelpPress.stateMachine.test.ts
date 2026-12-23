@@ -143,6 +143,16 @@ describe("AT-HPM 11-n the press of [?]", () => {
     expect(opened).toEqual(["helpModal"]);
   });
 
+  it("AT-HPM-08 should not cancel the lift of a finger that scrolls the page, for which the browser writes an error", () => {
+    const cancel = vi.spyOn(Event.prototype, "preventDefault");
+    send("touchstart");
+    send("touchend", { cancelable: false });
+    expect(cancel).not.toHaveBeenCalled();
+    send("touchstart");
+    send("touchend");
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it("AT-HPM-05 should open nothing after the browser took the press away (touchcancel), and work at the next press", () => {
     send("touchstart");
     send("touchcancel");
@@ -155,11 +165,12 @@ describe("AT-HPM 11-n the press of [?]", () => {
 
   it.each([
     ["off the button", { clientX: 10, clientY: 41 }, []],
-    ["inside the button", { clientX: 40, clientY: 40 }, ["promptModal"]],
+    ["inside the button, while a second finger moves elsewhere", { clientX: 40, clientY: 40 }, ["promptModal"]],
   ])("AT-HPM-07 should open the prompt of a long touch only while the finger is on the button: a move %s", (_where, touch, expected) => {
+    const elsewhere = { clientX: 300, clientY: 300 };
     vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ left: 0, right: 40, top: 0, bottom: 40 } as DOMRect);
     send("touchstart");
-    button.dispatchEvent(Object.assign(new Event("touchmove", { bubbles: true }), { changedTouches: [touch] }));
+    button.dispatchEvent(Object.assign(new Event("touchmove", { bubbles: true }), { targetTouches: [touch], changedTouches: [elsewhere, touch] }));
     waitLongPress();
     send("touchend");
     expect(opened).toEqual(expected);

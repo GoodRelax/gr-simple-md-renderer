@@ -51,6 +51,7 @@ beforeEach(() => {
     offerDownload: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
     codeFileSaved: vi.fn(),
+    codeTextChanged: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
   } as unknown as typeof host;
   ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave()), turn);
@@ -452,6 +453,23 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(dispatch.mock.calls.map(([event]) => event)).toEqual(["saveRequested", "editsCommitted", "fileWritten"]);
     expect(error.mock.calls).toEqual([[expect.stringMatching(/^A step after the save of code document \d+ failed:$/), "RangeError"]]);
     expect([ctrl.isDirty(), host.codeFileSaved.mock.calls.length, ctrl.isSaving()]).toEqual([isDirty, told, false]);
+  });
+
+  it("AT-CEC-76 (INV-111, INV-112) should take what GRSMD wrote as the file's state after a write whose new base throws: no question at the next save nor at the return to the tab, but one when another app wrote", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc, handle } = await open(utf8("a\n"));
+    vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementation(() => {
+      throw new RangeError("the text of the document");
+    });
+    ctrl.updateText("b\n");
+    await ctrl.save();
+    expect([ctrl.diskTarget()?.fileHandle, bytesOf(ctrl.diskTarget()?.baselineBytes ?? null)]).toEqual([handle, bytesOf(utf8("b\n"))]);
+    ctrl.updateText("c\n");
+    await ctrl.save();
+    expect([access.writes.length, host.confirmOverwrite.mock.calls.length]).toEqual([2, 0]);
+    (handle as FakeFileHandle).state.content = [utf8("other\n")];
+    await ctrl.save();
+    expect(host.confirmOverwrite).toHaveBeenCalledTimes(1);
   });
 
   it("AT-CEC-75 (INV-21, INV-137 (4)) should count the text of the opening as unsaved after a write whose new base throws, until the next save, and not in another document", async () => {

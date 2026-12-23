@@ -197,6 +197,18 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     expect(marks()).toEqual(["recieve"]);
   });
 
+  it("AT-SPO-10 (INV-114 (1), 11-p) should leave no check waiting after the editor closed in the pause", async () => {
+    await setupSpelling("Some recieve here.\n");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const textarea = open("Some");
+    vi.advanceTimersByTime(0);
+    textarea.value = "Some recieve here wrongg.";
+    textarea.dispatchEvent(new Event("input"));
+    expect(s.bec._spellTimer._currentEventTimerState).toBe("running");
+    s.bec.dispatch("escapePressed");
+    expect([s.bec.isEditing(), s.bec._spellTimer._currentEventTimerState]).toEqual([false, "stopped"]);
+  });
+
   it("AT-SPO-07 should check the open editor again after Ignore", async () => {
     await setupSpelling("Some recieve here.\n");
     open("Some");
