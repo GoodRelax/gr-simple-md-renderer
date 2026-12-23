@@ -626,3 +626,71 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
   });
 });
+
+describe("AT-KEY-14 the primary modifier + Enter goes to the cell below, in the cells and in the source (INV-64, INV-118 (5)(6))", () => {
+  const TABLE = "| A | B |\n| --- | --- |\n| x | y |\n| z | w |";
+  const table = () => app.block((b) => b.type === "table").el;
+  const cellEl = (row: number, col: number) => (table().querySelector(":scope > table") as HTMLTableElement).rows[row].cells[col];
+  const isOpen = (el: Element) => el.classList.contains("grsmd-cell-editing");
+
+  async function openTable({ isApple = false } = {}) {
+    await withDocument({ doc: `${DOC}\n${TABLE}\n`, isApple });
+    showPalette();
+  }
+
+  function openSource() {
+    tap(table().querySelector(".grsmd-table-tab") as HTMLElement);
+    const ta = app.blockEditor();
+    ta.focus();
+    ta.setSelectionRange(3, 3); // Why: The caret is after the A.
+    return ta;
+  }
+
+  it.each([
+    ["Ctrl", false, { ctrlKey: true }],
+    ["Cmd on Apple platforms", true, { metaKey: true }],
+  ])("should go down in the cells and end the table on the last row, with %s", async (_name, isApple, init) => {
+    await openTable({ isApple });
+    tap(cellEl(1, 1));
+    expect(keydown(cellEl(1, 1), "Enter", init).defaultPrevented).toBe(true);
+    expect(isOpen(cellEl(2, 1))).toBe(true);
+    expect(keydown(cellEl(2, 1), "Enter", init).defaultPrevented).toBe(true);
+    expect(app.ui.blockEdit.isEditing()).toBe(false);
+  });
+
+  it("should go down in the source over the delimiter row, close the editor on the last row, and change nothing", async () => {
+    await openTable();
+    const ta = openSource();
+    const places = [ta.value.indexOf("x") + 1, ta.value.indexOf("z") + 1];
+    for (const place of places) {
+      expect(ctrl(ta, "Enter").defaultPrevented).toBe(true);
+      expect([ta.selectionStart, ta.selectionEnd, ta.value]).toEqual([place, place, TABLE]);
+    }
+    expect(ctrl(ta, "Enter").defaultPrevented).toBe(true);
+    expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, `${DOC}\n${TABLE}\n`]);
+  });
+
+  it.each([
+    ["Ctrl+Shift", { ctrlKey: true, shiftKey: true }],
+    ["Ctrl+Alt", { ctrlKey: true, altKey: true }],
+    ["Cmd (not an Apple platform)", { metaKey: true }],
+    ["Ctrl in an IME", { ctrlKey: true, isComposing: true }],
+  ])("should leave Enter with %s in the source to the browser", async (_name, init) => {
+    await openTable();
+    const ta = openSource();
+    expect(keydown(ta, "Enter", init).defaultPrevented).toBe(false);
+    expect(ta.selectionStart).toBe(3);
+  });
+
+  it("should leave Ctrl+Enter in a paragraph, and in Find beside an open cell, to the browser", async () => {
+    await withDocument({ doc: `${DOC}\n${TABLE}\n`, withSearch: true });
+    showPalette();
+    const ta = open(isPara("Hello"));
+    ta.focus();
+    expect(ctrl(ta, "Enter").defaultPrevented).toBe(false);
+    tap(cellEl(1, 0));
+    app.search.open();
+    expect(ctrl(document.activeElement as HTMLElement, "Enter").defaultPrevented).toBe(false);
+    expect(isOpen(cellEl(1, 0))).toBe(true);
+  });
+});

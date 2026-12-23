@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import type { RoutedInput } from "../inputRoutes.ts";
-import { isImeKey, isSecondSaveAsKey, isTypingTarget, shortcutLetter } from "../utils.ts";
+import { isCellBelowKey, isImeKey, isSecondSaveAsKey, isTypingTarget, shortcutLetter } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type { BlockEditTarget } from "./BlockEditController.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
@@ -68,7 +68,7 @@ export default class KeyboardShortcuts {
       // Spec: INV-14 (1).
       if (e.defaultPrevented) return;
       // Spec: INV-14 (2).
-      if (this._handlePrimaryShortcut(e)) return;
+      if (this._handlePrimaryShortcut(e) || this._handleCellBelowKey(e)) return;
       // Spec: INV-14.
       // Why: The event target counts too, because Esc in the block editor closes it, so the focus has already left when the key reaches the document.
       if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
@@ -138,6 +138,20 @@ export default class KeyboardShortcuts {
         if (!e.repeat) this.parts.offer("escapePressed");
         break;
     }
+  }
+
+  /**
+   * Spec: INV-64, INV-118 (5)(6).
+   * Summary: The method shall offer the key that goes to the cell below, pressed in an open cell or block editor; a held key goes on row by row.
+   * @purity non-pure
+   * @returns true when the key was such a one
+   */
+  _handleCellBelowKey(e: KeyboardEvent): boolean {
+    if (!isCellBelowKey(e, this.parts.isApple)) return false;
+    const pressed = e.target as Node | null;
+    const isInEdit = this.parts.blockEdit.isEditorElement(pressed) || this.parts.blockEdit.isCellElement(pressed);
+    if (isInEdit) this.parts.offer("cellBelowRequested", null, { accept: () => e.preventDefault() });
+    return true;
   }
 
   /**

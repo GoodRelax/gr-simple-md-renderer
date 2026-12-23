@@ -60,12 +60,40 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     expect(s.host.onEditorInput).toHaveBeenCalled();
   });
 
-  it("AT-HBK-02 should do the same on Shift+Enter", async () => {
+  it.each([
+    ["a paragraph", "Hello", "Hello word\n"],
+    ["a list", "- a", "- a\n  "],
+    ["a quote", "> q", "> q\n> "],
+  ])("AT-HBK-02 (INV-118 (1)-(3)) should take Shift+Enter and break only the source line in %s", async (_name, start, expected) => {
     s = await setupEdit(DOC);
-    const ta = open(byStart("Hello"));
+    const ta = open(byStart(start));
     caretAtEnd(ta);
     expect(keydown(ta, "Enter", { shiftKey: true }).defaultPrevented).toBe(true);
-    expect(ta.value).toBe(`Hello word${S}\n`);
+    expect([ta.value, ta.selectionStart]).toEqual([expected, expected.length]);
+    expect(s.host.onEditorInput).toHaveBeenCalled();
+  });
+
+  it("AT-HBK-18 (INV-118 (1)) should show the text before and after a Shift+Enter in one paragraph without a line break", async () => {
+    s = await setupEdit(DOC);
+    const ta = open(byStart("Hello"));
+    ta.setSelectionRange(5, 6);
+    keydown(ta, "Enter", { shiftKey: true });
+    commit();
+    await flush();
+    expect(s.orchestrator.getBody()).toContain("Hello\nword\n");
+    const shown = s.block(byStart("Hello")).el.querySelector("p") as HTMLElement;
+    expect([shown.querySelector("br"), shown.textContent]).toEqual([null, "Hello\nword"]);
+  });
+
+  it.each([
+    ["Enter", {}, `He${S}\n word`],
+    ["Shift+Enter", { shiftKey: true }, "He\n word"],
+  ])("AT-HBK-19 (INV-71 (2), INV-118 (1)) should put the newline of %s in place of the selected text", async (_name, init, expected) => {
+    s = await setupEdit(DOC);
+    const ta = open(byStart("Hello"));
+    ta.setSelectionRange(2, 5);
+    keydown(ta, "Enter", init);
+    expect([ta.value, ta.selectionStart, ta.selectionEnd]).toEqual([expected, expected.indexOf(" word"), expected.indexOf(" word")]);
   });
 
   it.each([
@@ -74,6 +102,8 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     ["Meta", { metaKey: true }],
     ["IME composition", { isComposing: true }],
     ["keyCode 229", { keyCode: 229 }],
+    ["Shift during an IME composition", { shiftKey: true, isComposing: true }],
+    ["Shift and keyCode 229", { shiftKey: true, keyCode: 229 }],
   ])("AT-HBK-03 should leave Enter with %s to the browser", async (_name, init) => {
     s = await setupEdit(DOC);
     const ta = open(byStart("Hello"));
@@ -103,8 +133,8 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     expect(ta.value).toContain(`x${CONFIG.edit.tableLineBreak}`);
   });
 
-  it.each([["Ctrl", { ctrlKey: true }], ["Alt", { altKey: true }], ["Meta", { metaKey: true }]])(
-    "AT-HBK-14 should leave %s+Enter in a table's source to the browser's newline (owner ruling Q-b, INV-27)",
+  it.each([["Alt", { altKey: true }], ["Meta", { metaKey: true }]])(
+    "AT-HBK-14 should leave %s+Enter in a table's source to the browser (owner ruling Q-b, INV-27)",
     async (_name, init) => {
       s = await setupEdit(DOC);
       const ta = open(byStart("| A"));

@@ -34,6 +34,11 @@ Ctrl+B: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark
 Ctrl+I: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
 Ctrl+Left: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
 Ctrl+Right: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Enter (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; code: "{\n  \"a\": [\n    12\n  ]\n}\n\n"
+Shift+Enter: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Enter: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Alt+Enter: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Enter in an IME: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
 copy event: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
 paste event: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
 click on the page: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off

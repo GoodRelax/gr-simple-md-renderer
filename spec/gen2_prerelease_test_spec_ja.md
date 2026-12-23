@@ -1,7 +1,7 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.129
-**日付:** 2026-12-23 (v2.0: 2026-03-07)
+**バージョン:** 2.130
+**日付:** 2026-12-24 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
 **自動テスト:** `npm test` (vitest) と `npm run test:e2e` (Playwright) の全件。ID の一覧は「自動テスト (AT) の一覧」の章
@@ -268,6 +268,8 @@
 > v2.128 の変更 (2026-12-24、短い数式がページを固める不具合の直し。仕様の INV-138・5.13.5 (新)、台帳の RVF-107): AT の目録に AT-FML (新。`formulaLimits.test.ts` の 01〜07) を足した。試験は、時計でなく、KaTeX が受けた字句の数を見る。画面の見た目は誤った数式と同じなので、手で行うケースは変えていない。
 
 > v2.129 の追加 (2026-12-24、Mermaid 13 の 3 回目の点検の Low。仕様の 5.28): AT-MMF に 32・33 (上限の数を、図を描くたびに 0 から数え直す) を足した。
+
+> v2.130 の変更 (2026-12-24、改行のキー。オーナーの裁定 JGQA 問 EB1-5・EB2。仕様の INV-118・5.26): PRT-L01・U12・V14・X01・X02・X20・Y07 を改めた (表のセルの Enter はセルの中の改行、主 + Enter は下のセル、通常の文の Shift+Enter は原文だけの改行)。AT-HB-68・69、AT-HBK-18・19、AT-TCE-39〜42、AT-BSM-46、AT-KEY-14 と enterKeys.e2e.js を足し、AT-RTE を 28 の画面 × 57 の入力に広げた。改めたケースの判定は空欄 (未実施) に戻す。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -867,7 +869,7 @@
 |              | - 表示されるのは押した方の言語の本文だけ。節は EN / JP で同じ順 (ダウンロードの枠、概要、基本的な使い方、ボタンとキー、プライバシーとセキュリティ、サンプルデータ、ライセンス)。「Editing」/「編集」の章は無い (B5)。見出しに "(Japanese)" が無い (HT-1・HT-4) |
 |              | - EN "About GRSMD" / JP "概要" は 3 文で、新しい名前、"WYSIWYG Markdown editor" /「Markdown の WYSIWYG エディター」、許可したときだけ外へ送る文がある (HT-4) |
 |              | - EN "Basic Usage" / JP "基本的な使い方" に、表示を始める 4 つの方法 (貼る、`.md` か `.markdown` をドラッグ&ドロップ、ほかのテキストのファイルはコードビュー、上の [Paste Markdown...] の欄に貼る) と、スマートフォン・タブレットの貼り方の 1 文がある |
-|              | - EN "Buttons and Keys" / JP "ボタンとキー" は 12 行 ([Index]・[Find]・[Spelling]・[Light] と [Dark]・[Reload]・[New Tab]・[Edit]・[Save]・[Clear]・[?]・Esc・Ctrl+Z / Ctrl+Y)。キーは大文字のバッククォート表記。[Edit] の行に、マウスではプレビューのダブルクリックでも編集を始めることがある。[Save] の行は Ctrl+S と Ctrl+Shift+S (Save as)。最後に "More Details" /「詳しい使い方」のボタンがある (HT-3) |
+|              | - EN "Buttons and Keys" / JP "ボタンとキー" は 13 行 ([Index]・[Find]・[Spelling]・[Light] と [Dark]・[Reload]・[New Tab]・[Edit]・[Save]・[Clear]・[?]・Enter・Esc・Ctrl+Z / Ctrl+Y)。キーは大文字のバッククォート表記。[Edit] の行に、マウスではプレビューのダブルクリックでも編集を始めることがある。[Save] の行は Ctrl+S と Ctrl+Shift+S (Save as)。最後に "More Details" /「詳しい使い方」のボタンがある (HT-3) |
 |              | - EN "Privacy & Security" / JP "プライバシーとセキュリティ" は 5 行で、PlantUML・外部の画像・ダウンロードのボタン (github.com を開く)・スクリプト (DOMPurify と CSP)・「リンクを貼る」(ブラウザがクリップボードの許可を求めることがある) を 1 文ずつ書く (CON-12)。GitHub 連携の行と `[Open GitHub]` の行が無い (D40) |
 |              | - EN / JP の両方に Sample Data / サンプルデータのリンク (2 つ) があり、正常に動作する   |
 |              | - EN / JP の最後の節が Licenses / ライセンスで、見出しだけの閉じた形で出る。見出しを押すと開く (中身は PRT-AA02。HT-1) |
@@ -1683,14 +1685,14 @@
 
 ---
 
-### PRT-U12: 表の中の Enter
+### PRT-U12: 表の原文の Shift+Enter
 
 `@manual`
 
 | 項目 | 詳細 |
 | --- | --- |
 | **前提条件** | `edit-html.md` の表のブロックの原文の編集欄を、表の右上の「Markdown」のつまみで開いた (IME はオフ。セルの編集の Enter は PRT-X01) |
-| **手順** | 1. セルの途中で Enter を押す |
+| **手順** | 1. セルの途中で Shift+Enter を押す |
 | | 2. 外側をクリックして確定する |
 | **期待結果** | - 1 で、改行の代わりに `<br>` が挿入される |
 | | - 2 で、表は崩れず、そのセルの中で改行して表示される |
@@ -2381,7 +2383,7 @@
 | **手順** | 1. 段落の 1 語を選択し、パレットの Bold を押す |
 | | 2. 編集欄で Ctrl+Z (macOS は Cmd+Z) を押す |
 | | 3. Ctrl+Y (macOS は Cmd+Shift+Z) を押す |
-| | 4. 外側をクリックして確定し、表の右上のつまみ「Markdown」を押して表の原文の編集欄を開き、データの行の途中で Shift+Enter を押し、続けて Ctrl+Z を押す (セルを開いた中の Enter は下のセルへ移る (INV-64) ので、ここでは使わない) |
+| | 4. 外側をクリックして確定し、表の右上のつまみ「Markdown」を押して表の原文の編集欄を開き、データの行の途中で Shift+Enter を押し、続けて Ctrl+Z を押す |
 | **期待結果** | - 1 で、選択した語が `**` で囲まれ、選択はその語のまま |
 | | - 2 で、`**` が消えて元の語に戻り、その語が選択されている (編集欄は開いたまま) |
 | | - 3 で、もう一度 `**` で囲まれる |
@@ -3013,18 +3015,20 @@
 | --- | --- |
 | **前提条件** | パレットを表示。見出しの行と本文の 2 行、2 列の表を含む文書を表示した。Chrome・Edge・**Firefox**・Safari で行う |
 | **手順** | 1. 本文の 1 行目の左のセルをクリックし、文字を書き足す |
-|  | 2. Tab、Shift+Tab、Enter を押す |
-|  | 3. 最後の行で Enter を押す |
+|  | 2. Tab、Shift+Tab、Ctrl+Enter (Mac は Cmd+Enter) を押す |
+|  | 3. 最後の行で Ctrl+Enter (Mac は Cmd+Enter) を押す |
 |  | 4. 表の最初のセル (見出しの左) で Shift+Tab、最後のセルで Tab を押す |
 |  | 5. セルを開いたまま、同じ表の別のセルをクリックする |
-|  | 6. Ctrl+Enter (Mac は Cmd+Enter)、Alt+Enter を押す |
+|  | 6. セルの途中で Enter を押し、続けて Shift+Enter を押す。その後 Alt+Enter を押す |
+|  | 7. セルの末尾で Enter を押し、続けて Esc を押す |
 | **期待結果** | - 1 で、セルが描画されたまま編集できる (青い枠。カーソルはクリックした位置) |
 |  | - 2 で、右 / 左 / 下のセルへ移り、前のセルの変更が原文に入る (縦棒がそろう。INV-61) |
 |  | - 3 で、表の編集が終わり、パレットは残る |
 |  | - 4 で、何も起きない (行も増えない) |
 |  | - 5 で、前のセルが確定し、押したセルが開く |
-|  | - 6 で、何も起きない |
-| **備考** | 要求: INV-29、INV-30、INV-62、INV-64 |
+|  | - 6 で、Enter と Shift+Enter は、どちらもセルの中で改行する (原文では `<br>`)。Alt+Enter では何も起きない |
+|  | - 7 で、原文のセルは変わらない (終わりに `<br>` が残らない) |
+| **備考** | 要求: INV-29、INV-30、INV-62、INV-64、INV-118 (5) |
 
 ---
 
@@ -3036,7 +3040,7 @@
 | --- | --- |
 | **前提条件** | パレットを表示。数式 (`$x^2$`)、外部の画像、インラインの HTML (`<span title="t">x</span>`)、脚注の参照 (`[^1]`。表の外に `[^1]: the note` がある) のセルと、パレットの色・太字・斜体・リンクだけで、入れ子の順を正規形と違えて書いたセル (`**<span style="color: #CF222E">y</span>**` と `*[xy](https://example.com/)*`) を含む表を表示した |
 | **手順** | 1. それぞれのセルをクリックする |
-|  | 2. 原文のセルで文字を変え、`\|` を打ち、Shift+Enter を押して外側をクリックする |
+|  | 2. 原文のセルで文字を変え、`\|` を打ち、Enter を押して外側をクリックする |
 |  | 3. 色・太字・斜体・リンクだけのセルで、期待結果に書いた位置に `!` を打ち、外側をクリックする (1 か所ずつ。毎回 Undo で戻す) |
 | **期待結果** | - 1 で、数式・外部の画像・インラインの HTML・脚注の参照のセルは、セルの中にそのセルの原文が文字として出る (薄い黄色の地、等幅フォント)。色・太字・斜体・リンクだけのセルは、入れ子の順が正規形と違っても、描画のまま (WYSIWYG) 開く (オーナーの裁定 2026-10-22) |
 |  | - 色・太字・斜体・リンクだけのセルは、変えずに閉じれば原文がそのまま。1 文字足して確定すると正規形 (INV-67) で書き出され、色と書式は同じに描かれる。例 (3): 色のセルの `y` の後ろ (セルの末尾) に `!` を足すと `<span style="color: #CF222E">**y!**</span>`。`x` と `y` の間 (リンクの文字の中) に `!` を足すと `[*x!y*](https://example.com/)`。リンクのセルの末尾 (`y` の後ろ) に足した文字は、斜体のままリンクの外に入る (`[*xy*](https://example.com/)*!*`。リンクの末尾で打つと、ブラウザが文字を `a` の外・`em` の中に入れるため)。脚注の参照のセルは、確定しても原文の `[^1]` が残る (`\[^1\]` にならない。GRSMD は脚注の記法を持たないが、GitHub では脚注として読める) |
@@ -3458,6 +3462,9 @@
 | | 7. リストの中のコードブロック・HTML・見出しの中と、段落のコードスパン (`` `ab` `` の a と b の間)・インラインの数式・HTML のタグの中で Enter を押す |
 | | 8. リストの項目の間に空行を入れて外側をクリックする |
 | | 9. 1 の後の編集欄で Ctrl+Z (macOS は Cmd+Z) を押す |
+| | 10. 段落 `abc`、引用 `> abc`、リスト `- a` の文字の後ろで Shift+Enter を押し、`def` と打つ。Ctrl+Z で戻してから、もう一度行い、外側をクリックする |
+| | 11. 7 の所で Shift+Enter を押す |
+| | 12. 段落の編集欄で日本語を変換し、Enter と Shift+Enter で変換を確定する |
 | **期待結果** | - 1 で原文は `abc␣␣` と `def` の 2 行になり (␣ は空白)、描画では `abc` の後で改行される。行末の空白 2 つに印が付く (PRT-X19) |
 | | - 2 で段落が分かれ、前の行の行末の空白は消える |
 | | - 3 で選んだ文字が改行の印に置き換わる |
@@ -3467,7 +3474,10 @@
 | | - 7 で普通の改行 (空白 2 つは入らない) |
 | | - 8 で、項目の間が空くゆるいリストになる (Markdown の通常の動き) |
 | | - 9 で、改行の印と打った文字が文字単位で戻る |
-| **備考** | 要求: INV-71 (段落の記法の中は普通の改行: INV-71 (1) の (i)〜(xi)、裁定 R4 / R5)、FS-17「本文の Enter で改行する」「リストの項目の改行と新しい項目」「引用の中の改行」。ヘルプ (日英) には Enter の説明は無い (「Editing」/「編集」の章はオーナーの裁定 B5 で消した。PRT-L01) |
+| | - 10 で、`abc` の後ろに空白は入らない。次の行の先頭に、引用では `> `、リストでは字下げの空白が入る。描画では、2 行が 1 行につながる |
+| | - 11 で普通の改行 (空白 2 つは入らない) |
+| | - 12 で、変換が確定するだけで、改行は入らない |
+| **備考** | 要求: INV-118、INV-71 (段落の記法の中は普通の改行: INV-71 (1) の (i)〜(xi)、裁定 R4 / R5)、FS-17「本文の Enter で改行する」「リストの項目の改行と新しい項目」「引用の中の改行」。ヘルプ (日英) の「詳しい使い方」に、改行のキー、画面で改行しない 3 つの所、既知の制限がある。自動では enterKeys.e2e.js |
 
 ---
 
@@ -3663,7 +3673,7 @@
 
 ---
 
-### PRT-Y07: 表の原文の Enter と Shift+Enter
+### PRT-Y07: 表の原文の Enter・Shift+Enter・Ctrl+Enter
 
 `@manual`
 
@@ -3672,13 +3682,13 @@
 | **前提条件** | 表のつまみ「Markdown」で、表の原文の編集欄を開いた |
 | **手順** | 1. 最後の行の末尾で Enter を押し、`\| a \| b \|` を打つ |
 |  | 2. セルの途中で Shift+Enter を押す |
-|  | 3. 最後の行の末尾で Ctrl+Enter を押し、`\| c \| d \|` を打つ |
-|  | 4. Esc を押す |
+|  | 3. 見出しの行の 2 列目で Ctrl+Enter (Mac は Cmd+Enter) を、続けて 2 回押す |
+|  | 4. 最後の行で Ctrl+Enter (Mac は Cmd+Enter) を押す |
 | **期待結果** | - 1 で、ふつうの改行が入り、行を足せる |
 |  | - 2 で、`<br>` が入る |
-|  | - 3 で、ふつうの改行が入り、もう 1 行足せる |
-|  | - 4 で、2 行が足された表として描画され、2 のセルは中で改行して見える |
-| **備考** | 要求: INV-27 (オーナーの裁定 B2)。自動では uiFixes.e2e.js、AT-BEC-16 / 17、AT-HBK-05 |
+|  | - 3 で、カーソルが同じ列を 1 行ずつ下へ移る (区切りの行は飛ばす)。原文は変わらない |
+|  | - 4 で、編集欄が閉じ、1 行が足された表として描画され、2 のセルは中で改行して見える |
+| **備考** | 要求: INV-27 (オーナーの裁定 B2)、INV-118 (6)。自動では uiFixes.e2e.js、enterKeys.e2e.js、AT-BEC-16 / 17、AT-HBK-05、AT-BSM-46 |
 
 ---
 
@@ -5635,7 +5645,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-MATH | パレットの数式: `MarkdownTextOps.insertInlineMath` / `canInsertInlineMath` (01: カーソルの位置と、要るときだけ足す前後の空白。リスト・見出し・引用・2 行目の行頭・表の原文のセル・太字の中、選択の終わり。02: F-R1 と同じ断る所。03: 位置は良いが読み直しで合わないときは何も変えない (ボタンは有効のまま)。04: 空白だけの行では段落として入れる) と、テンプレ (05: 行内のテンプレが行内の数式 1 つ、数式ボックスが名前の段落と `$$` の 6 ブロック、KaTeX の `throwOnError: true` で、行内の式は行内の形 (`displayMode: false`)、3 つの式は表示の形でエラー無く描け、`MarkdownRenderer` で `.katex-error` が無い。06: 強調の記号のすぐ内側では、その側に空白を足さない (レビューの L1)) | INV-52、5.15.5 (オーナーの裁定 2026-10-25) | MarkdownTextOps.math.test.ts | 01〜06 |
 | AT-INS | `MarkdownTextOps.planBlockInsert` / `insertOffset` / `lineEndBreakLength` (雛形の挿入の位置と、断る場所、行内の書式をまたぐ境目、大きな段落、割った行の行末の空白と `\`。20 / 21: 行の中の長い空白の並び・長い改行の並びで線形) | INV-52 | MarkdownTextOps.planBlockInsert.test.ts | 01〜21 |
 | AT-FR | `MarkdownTextOps.formatRange` (書式、リンク。65〜67: 段落・見出し・表のセルの行の中の長い空白の並びで、`canFormatRange` が線形。68〜72: 選択の隣のバックスラッシュ (1 つは 2 つに、2 つはそのまま、3 つは 4 つに。行の頭、改行・逃がし・コード・数式の中、表のセル、選択の終わり、裸の URL の終わり)。73: 書式を付けて外すと、2 つのまま残り、もう 1 度付けても増えない) | INV-66、INV-67、INV-69 | MarkdownTextOps.formatRange.test.ts、MarkdownTextOps.link.test.ts | 01〜73 |
-| AT-HB | `MarkdownTextOps.insertHardBreak` と確定の後始末 (62 / 63: 行の中の長い空白の並びで、`hardBreakLines` と後始末が線形。64: `lineBreakSpaceCount`。65: `$` / `$$` だけの行で始まる段落はふつうの改行 (レビュー F1、2026-11-13)。66: `lexBlocks` を渡すと、多くのブロックの本文をブロックごとに決め、字句解析は 1 回 1 ブロック、全部で本文の 3 倍未満 (レビュー G10)。`$` / `$$` だけの行の空白は残り (入れ子の印の後ろも)、ブロックの種類と数は変わらない。つないだブロックの数か種類が変われば全体の本文で決める。残した `$$` の行の改行も数え、同じ段落の改行を生まない空白は develop と同じに消える。リストの最後の行の行末の空白は、行の種類どおりに決まる (レビュー N1、N3〜N6、2026-11-13)。67: develop の後始末の写し (`src/__tests__/helpers/developStrip.ts`、`3cac384`) と文字で比べる。レビューの例と、種を固定した無作為の 600 件で、2 つの道の出力が、残す `$` / `$$` の行と develop が上限に達して決めなかった行を除いて同じ (レビュー N6・N7、BOSS の決定、2026-11-13)) | INV-71 | MarkdownTextOps.insertHardBreak.test.ts | 01〜67 |
+| AT-HB | `MarkdownTextOps.insertHardBreak` と確定の後始末 (62 / 63: 行の中の長い空白の並びで、`hardBreakLines` と後始末が線形。64: `lineBreakSpaceCount`。65: `$` / `$$` だけの行で始まる段落はふつうの改行 (レビュー F1、2026-11-13)。66: `lexBlocks` を渡すと、多くのブロックの本文をブロックごとに決め、字句解析は 1 回 1 ブロック、全部で本文の 3 倍未満 (レビュー G10)。`$` / `$$` だけの行の空白は残り (入れ子の印の後ろも)、ブロックの種類と数は変わらない。つないだブロックの数か種類が変われば全体の本文で決める。残した `$$` の行の改行も数え、同じ段落の改行を生まない空白は develop と同じに消える。リストの最後の行の行末の空白は、行の種類どおりに決まる (レビュー N1、N3〜N6、2026-11-13)。67: develop の後始末の写し (`src/__tests__/helpers/developStrip.ts`、`3cac384`) と文字で比べる。レビューの例と、種を固定した無作為の 600 件で、2 つの道の出力が、残す `$` / `$$` の行と develop が上限に達して決めなかった行を除いて同じ (レビュー N6・N7、BOSS の決定、2026-11-13)。68: `insertSoftBreak` は、改行だけと引用の印・字下げを入れ、カーソルの前の空白を除き、`insertHardBreak` が `null` の所では `null`。69: `cellBelowInSource` は、同じ列の下のセルの文字の末尾を返す) | INV-71、INV-118 | MarkdownTextOps.insertHardBreak.test.ts、MarkdownTextOps.softBreak.test.ts (68・69) | 01〜69 |
 | AT-IR | `InlineRuns` (並び、正規形、表記の保持。23: 以前の 3 色はそのままの片。54: 斜体のすぐ後の、記号だけの太字の `**` は文字のまま残る) | INV-67、INV-69、INV-72、5.14.14 | InlineRuns.test.ts | 01〜54 |
 | AT-MT | `MarkdownTable` (解析、整形、行・列の操作) | INV-61、INV-65 | MarkdownTable.test.ts | (番号なし) |
 | AT-TW | `textWidth.displayWidth` | INV-61、5.14.13 | textWidth.test.ts | (番号なし) |
@@ -5651,16 +5661,16 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-BEC | `BlockEditController` (ジェスチャ、外側、IME、キー、リンク。37: タップが開いた後の `mousedown` は、編集欄・セル・パレットの外に落ちた 1 回だけ既定の動きを止める。マウス、何も開かないタップ、次の押下の後は止めない) | INV-27〜30、INV-40、INV-69、CON-17 (試験 36。回帰の守り)、INV-131 (試験 37) | BlockEditController.test.ts、BlockEditController.keys.test.ts、BlockEditController.link.test.ts、UIController.link.test.ts (35)。40: `click` で働く物の押下は `click` の時に確定し、離した場所・ドラッグ・指の移動・Enter (Firefox の `detail` が 1 の物も) を分け、押していない物の `click` を止め、押した後に作り直したリンクの `click` は通す (INV-30)。41: バックスラッシュの後の語に URL を貼ると語がリンクになり、1 回の Undo で戻る (INV-69) | 01〜37、40、41 |
 | AT-BEC-TS | ブロック編集欄の字とスクロール: 表示の字を写す種類と等幅のままの種類 (01〜04。10: リスト、11: 引用)、新しいブロックは本文の字 (12: すき間、13: 空の文書。ESF-7)、押した字にカーソル (05・06。14: 表示モードのダブルクリック)、高さを合わせても打ってもビューを動かさない (07: 字を足すだけの入力では編集欄を縮めずに測る (iPad の beta2)、08: ビューの位置の読みは 1 キーに 1 回で、高さを測る配置の中。動かなければ何もしない、09: 字が消えた入力は縮めて測る。IME の変換の間は伸ばすだけで、終わりに測り直す。同じ文のときは縮めない、16: 入力でビューが動き、元の位置でカーソルの行が見えれば戻す、17: 見えなければ、元の位置から最小に動かす (下へ・上へ。ブラウザがちょうどその分を動かしたなら何もしない)、18: カーソルの行を測れない長い文はブラウザの動きのまま、19: ただし終わりへ詰められたビューは戻す (ESF-1・ESF-8)、終わりでなければ戻さない、20: 編集欄の幅が変わったら、字を足すだけの入力でも縮めて測る、21: 編集欄が伸びてビューが動かないとき (最後に見えている行の改行)、カーソルの行が下へはみ出せば最小に動かし、見えていれば動かさず、編集欄の全体が見えていれば測らず、測れない長い文では動かさない、22: 字を消した後は、高さを戻した配置でビューをもう一度読み、元の位置へ戻す (Chromium のスクロールアンカー)、23: 高さが変わらない改行 (折り返しの所) と削除で、カーソルの行がはみ出せば最小に動かす、24: 2 回目の改行で、カーソルを最後の所へ置いた後に測る) | INV-83、INV-84、INV-40 | BlockEditController.textStyle.test.ts、UIController.doubleClick.test.ts (14) | 01〜14、16〜24 (15 (タッチのダブルタップで開いた字にカーソル) は裁定 AQ3 でタッチのダブルタップが編集を始めなくなったので消した) |
 | AT-BCM | 描画された字と原文の対応 (`caretMatching.ts`。pure): 書式・リンクの行き先・見出し・リスト・引用・コードの囲い・HTML のタグ・実体参照、逆向き、速い道が同じ答えを出すこと (05: 空白の判定・コードの行頭の印・途中で止める、06: コードの位置の直接の対応)。DOM の側 (`BlockCaretMap`): 数えない字 (04)、行の基準の取り消しと、渡したものに書かないこと (03)、長い折り返す字は測らないこと (07)、点のカーソル `caretAt` (08。表のセルも同じ関数)、編集欄の行を測る字が描画の側と同じこと、INV-40 ではカーソルが居る行の字だけを使うこと (09)、長いコードブロックの始めの近くのカーソルでは、描画された字を要る分だけ読むこと (10) | INV-84、INV-62、INV-40 (試験 09) | BlockCaretMap.test.ts | 01〜10 |
-| AT-BSM | 11-c ブロック編集のステートマシン (表のすべての交点と、図と表の一致。15: 同じ交点のガードが重ならないことも見る。30〜32: ブロックの範囲、34: 空の文書の描画の後 (`emptyBlockRendered`)、35・36: `#editor` に未描画の文字が入った時と、そろった時 (`topEditorChanged`・`topEditorMatched`)。05・20・22: 未描画の文字がある時の、ブロック・セル・つまみの押下。37: 処理が例外を投げたら、状態は、画面の編集欄・セルに合い、開いたセルの無い表の編集は終わり、初めの例外が届く (台帳の RVF-72)。38: パレットは遷移の後に動き、動かせなければ編集モードの出入りも戻る。39: 確定が例外を投げても、打った文字は編集欄か文書に残り、未保存の印と閉じる前の警告が出て、次の保存で書かれる。`#editor` に打つ・貼る・変換する時は、先に確定するか、入力を止めてフォーカスを戻す。確定をやり直した後は、語や行の単位の削除をブラウザに任せずに止め、1 字の削除は見た目の 1 字を消し、貼る文字の改行は LF にそろえる。40: 確定した本文を読む続きは、確定から生まれた仕事が全部終わってから動き、遷移の途中の出来事は遷移の後に動く。41: ブロック編集欄の中の Ctrl+Z (`undoKeyPressedInEditor`)、文書の無い `editModeRequested`、入力の受け取り (`take`)。42〜44: `findKeyPressed`・`formatKeyPressed`・`inputBesideEditCame`。45: `editModeRequested`。10・33 は欠番) | 11-c、INV-134 (試験 37) | BlockEditController.stateMachine.test.ts、BlockEditController.gap.test.ts (29)、UIController.commitFailure.test.ts (39)、UIController.editMode.test.ts、UIController.save.test.ts | 01〜09・11〜32・34〜45 |
+| AT-BSM | 11-c ブロック編集のステートマシン (表のすべての交点と、図と表の一致。15: 同じ交点のガードが重ならないことも見る。30〜32: ブロックの範囲、34: 空の文書の描画の後 (`emptyBlockRendered`)、35・36: `#editor` に未描画の文字が入った時と、そろった時 (`topEditorChanged`・`topEditorMatched`)。05・20・22: 未描画の文字がある時の、ブロック・セル・つまみの押下。37: 処理が例外を投げたら、状態は、画面の編集欄・セルに合い、開いたセルの無い表の編集は終わり、初めの例外が届く (台帳の RVF-72)。38: パレットは遷移の後に動き、動かせなければ編集モードの出入りも戻る。39: 確定が例外を投げても、打った文字は編集欄か文書に残り、未保存の印と閉じる前の警告が出て、次の保存で書かれる。`#editor` に打つ・貼る・変換する時は、先に確定するか、入力を止めてフォーカスを戻す。確定をやり直した後は、語や行の単位の削除をブラウザに任せずに止め、1 字の削除は見た目の 1 字を消し、貼る文字の改行は LF にそろえる。40: 確定した本文を読む続きは、確定から生まれた仕事が全部終わってから動き、遷移の途中の出来事は遷移の後に動く。41: ブロック編集欄の中の Ctrl+Z (`undoKeyPressedInEditor`)、文書の無い `editModeRequested`、入力の受け取り (`take`)。42〜44: `findKeyPressed`・`formatKeyPressed`・`inputBesideEditCame`。45: `editModeRequested`。46: 表の原文の `cellBelowRequested` (下のセル、最後の行、ほかのブロック)。10・33 は欠番) | 11-c、INV-134 (試験 37)、INV-118 (試験 46) | BlockEditController.stateMachine.test.ts、BlockEditController.gap.test.ts (29)、UIController.commitFailure.test.ts (39)、UIController.editMode.test.ts、UIController.save.test.ts | 01〜09・11〜32・34〜46 |
 | AT-EVQ | イベントの列 (01: 入れた仕事は後で動き、`run` は全部の後に戻る、02〜06: 並ぶ順 (生まれた仕事はすぐ後ろ、`then`、動いている間の入口、終わりの受け手、でたらめな木 200 個)、07〜09: 例外 (`failed`、続きを捨てる、ほかは続ける、最初の例外を投げる)、10: `run` の外の追加、11: 上限 100 件、14・15: 遷移の途中の遷移と、表示の値の問いを断る、16・17: `EventDispatcher`、18: 上限を超えた後の `failed` と終わりの受け手、19: 2 つ目からの例外の名前をコンソールに書く、21: `entry` と `run` の答え、22: 画面の部品がブラウザに渡す受け手は、すべて `entry` で包む (静的な検査。`await` の後の文は見ない)、23: 検索が図を描いた後に進む処理も、列の中で動く、24: `answerAfter` の答えと例外、25: `failed` が `true` を返した例外は投げない。26: `then` には `failed` を渡すか、要らない理由を試験に書く (静的な検査)。12・13・20 は欠番) | 3.3 (イベントの列)、CON-03 | EventTurn.test.ts、DocumentFind.test.ts (23) | 01〜11・14〜19・21〜26 |
-| AT-RTE | 入力の行き先 (01: 27 の画面 (始めの画面・閲覧・編集・ブロック・セル・挿入の待ち・保存中・コード。上の入力欄の文字、窓、範囲、フォーカスの所を変えた物も) の 1 つずつで、52 の入力 (ボタン・キー・押し続け・IME・コピーと貼り付けの事象・ダブルクリック・タブを閉じる・パレットの機能) を 1 つずつ新しい画面に送り、ブラウザの既定を止めたか、画面・本文・ファイル・トースト・フォーカスに何が起きたかを、`fixtures/destinations/` の記録と比べる。記録は今の動きなので、変わった行は決めてから取り直す。02: `INPUT_ROUTES` の部品と入力の組は、どれもその部品の表に行がある、03: UIController が部品の状態を尋ねる所は、決めた一覧だけ (静的な検査)) | 5.11、INV-14 | destinations.test.ts (道具は helpers/destinations.ts) | 01〜03 |
+| AT-RTE | 入力の行き先 (01: 28 の画面 (始めの画面・閲覧・編集・ブロック・表の原文・セル・挿入の待ち・保存中・コード。上の入力欄の文字、窓、範囲、フォーカスの所を変えた物も) の 1 つずつで、57 の入力 (ボタン・キー・押し続け・IME・コピーと貼り付けの事象・ダブルクリック・タブを閉じる・パレットの機能) を 1 つずつ新しい画面に送り、ブラウザの既定を止めたか、画面・本文・ファイル・トースト・フォーカスに何が起きたかを、`fixtures/destinations/` の記録と比べる。記録は今の動きなので、変わった行は決めてから取り直す。02: `INPUT_ROUTES` の部品と入力の組は、どれもその部品の表に行がある、03: UIController が部品の状態を尋ねる所は、決めた一覧だけ (静的な検査)) | 5.11、INV-14 | destinations.test.ts (道具は helpers/destinations.ts) | 01〜03 |
 | AT-RWM | 11-k 描画の後に開くのを待つステートマシン (01: 12 の交点のすべてと、仕様の図と表の一致、02: 待つ間の次の挿入・空の文書では後の描画だけが開く、03: モデルかブロックの種類が変わったら出来事を起こさない、04: 待つ間に別のブロックを開いたら挿入したブロックは開かず、1 文字のショートカットは描画の終わりまで止まる、05: 開く途中の例外で待ちが終わり、記録は例外の名前だけ、06: 終わったらモデルを忘れる、07: 待つ間に文書を離れたら待ちが終わり、編集モードを抜けた間はブロックが開くと答えない) | 11-k、INV-52、INV-31、CON-03 | BlockEditController.renderWait.test.ts | 01〜07 |
 | AT-TEM | 11-l 上の入力欄のステートマシン (01: 35 の交点のすべてをガードの枝ごとに見る。次の状態、`#editor` の文字、11-c へ起こす出来事。仕様の図と表の一致、02: `#editor` の中の Undo を止める状態、03: フォーカスの時は 11-c の確定が先で、本文の書き込みが後、04: 保存と置換の前に、未描画の文字だけを確認して取り込む、05: 描画する遷移の途中で文字がそろっても、遷移の後の状態がそろった状態になる (例外の時も)、06: ブロックの編集中に、入力がフォーカスより先に来たら、確定して閉じる、07: その確定が例外を投げても、入った文字は未描画のまま残り、次の押下で描画する。待つ出来事は最後まで処理し、最初の例外を投げる) | 11-l、11-c、5.7、INV-33、INV-45、INV-47、INV-56、INV-80 (5) | TopEditor.stateMachine.test.ts | 01〜07 |
 | AT-GAP | `BlockGapInsert` (すき間の当たり判定、表のつまみ・リンクなどを避けること、点線の表示と押下、マウスの移動を 1 フレームに 1 回にまとめること、押下と消去で残りの移動を捨てること、click にならない押下の後も追うこと。03: 点線の上のホイールでプレビューがスクロールする (裁定 AQ8)。04: 点線の上の Ctrl+ホイールを点線が取らない (既定を止めず、プレビューも動かない)。編集モードでも図の上の Ctrl+ホイールは図のズーム (e2e だけ)) | INV-73、FS-09 (試験 04) | BlockGapInsert.test.ts、e2e の uiFixes.e2e.js (03・04。AT.1 の e2e の行) | 01〜04 |
 | AT-RNG | ブロックの範囲: `MarkdownBlockModel.removeRange` / `rangeSource` (01〜08)、`RendererOrchestrator.deleteBlocks` / `readBlocksSource` (09〜13)、`BlockRangeSelection` (選択の解決、帯、押して離す、Esc、INV-45、14〜30、40、41。読むだけで表示を変えないこと 45、帯の押下で読み直すこと 46、ビューポートの近くだけの枠 47)、UIController のキーとクリップボード (31〜38)、すき間を出さないこと (39)、書き込みの失敗のトースト (25、42〜44)、ブラウザの `copy` の事象 (48、49)、Shift+Delete (50)、帯の位置の純粋な関数 `placementNearLine` (51)、選択を残したドラッグの `mouseup` の既定を止めること (52。Edge のミニメニュー)、帯の上のホイールでプレビューがスクロールし、帯と枠は残ってスクロールに付いていくこと (画素・行・ページ・Shift。Ctrl+ホイールとタッチの配置はブラウザのまま。53。AQ8 と同じ直し)、ホイールを渡す関数 `wheelScrollDelta` (純粋。ページ単位は横が要素の幅、縦が高さ) と `forwardWheel` (自分でスクロールする要素にだけ。横だけスクロールする要素も。Ctrl では渡さない) (54) | INV-74、INV-14、INV-45、INV-46、INV-48、INV-49 (試験 03)、INV-73 (試験 39・54)、INV-74 (2) (試験 53・54) | MarkdownBlockModel.removeRange.test.ts、RendererOrchestrator.edit.test.ts、BlockRangeSelection.test.ts、UIController.blockRange.test.ts、BlockGapInsert.test.ts (39)、floatingPlacement.test.ts (51)、wheelForwarding.test.ts (54)、e2e の blockRange.e2e.js (53。AT.1 の e2e の行) | 01〜54 |
-| AT-HBK | ブロック編集欄の Enter (INV-71 の結線。17: 種類の無い編集欄 (すき間、空の文書の空のブロック) の段落の行 (リスト・引用を含む) は改行の印、見出し・コード・表・HTML・打ちかけの数式の行はブラウザの改行、確定のときの後始末と行末の印も同じに働く。既存の段落のブロックの打ちかけの数式もブラウザの改行。すき間に貼った `$$␣␣` と後ろのブロックの `$$` は数式に組まない。確定の後に編集欄の字句解析のキャッシュが残らない。既存の段落・リスト・引用で、`$$` の行を含むブロックの改行を生まない空白は develop と同じに消える。すき間に貼ったリストの最後のコードの行末の空白は残る。JGQA 問 E1 = a、2026-11-13) | INV-71、INV-70、INV-73 (5) | BlockEditController.hardBreak.test.ts | 01〜17 |
+| AT-HBK | ブロック編集欄の Enter (INV-71 の結線。17: 種類の無い編集欄 (すき間、空の文書の空のブロック) の段落の行 (リスト・引用を含む) は改行の印、見出し・コード・表・HTML・打ちかけの数式の行はブラウザの改行、確定のときの後始末と行末の印も同じに働く。既存の段落のブロックの打ちかけの数式もブラウザの改行。すき間に貼った `$$␣␣` と後ろのブロックの `$$` は数式に組まない。確定の後に編集欄の字句解析のキャッシュが残らない。既存の段落・リスト・引用で、`$$` の行を含むブロックの改行を生まない空白は develop と同じに消える。すき間に貼ったリストの最後のコードの行末の空白は残る。JGQA 問 E1 = a、2026-11-13。18: 段落の Shift+Enter の前と後の文字は、同じ段落に改行の印なしで出る。19: Enter と Shift+Enter は、選んだ文字を置き換える) | INV-71、INV-70、INV-73 (5)、INV-118 | BlockEditController.hardBreak.test.ts | 01〜19 |
 | AT-TF | 表の確定の整形 (結線) | INV-61 | BlockEditController.tableFormat.test.ts | 01〜06 |
-| AT-TCE | `TableCellEditor` (セルの編集) | INV-62〜65、INV-69、INV-70、INV-72、用語集「未保存」の (b')、CON-17 (試験 37・38) | TableCellEditor.test.ts、BlockEditController.link.test.ts、e2e の tableCell.e2e.js (38。AT.1 の e2e の行) | 01〜38 |
+| AT-TCE | `TableCellEditor` (セルの編集) | INV-62〜65、INV-69、INV-70、INV-72、用語集「未保存」の (b')、CON-17 (試験 37・38)、INV-118 (5) (試験 39〜41)、INV-64 (7-c)(7-d) (試験 42) | TableCellEditor.test.ts、BlockEditController.link.test.ts、e2e の tableCell.e2e.js (38。AT.1 の e2e の行) | 01〜42 |
 | AT-ICO | `InvisibleCharOverlay` (20: 行の中の長い空白の並びで、行末の空白の判定が線形。21: 編集欄が写した字と余白を写す。22: タグ文字と向きを変える文字に印を付け、INV-101 (2) (b) の旗のタグ文字には付けない (2026-10-30)) | INV-70、INV-83 | InvisibleCharOverlay.test.ts | 01〜22 |
 | AT-PAL | `EditPalette` (表示、ジェスチャ、配置、キーボードを扱わないこと) | INV-32〜37、INV-53、INV-68、INV-85 (4) | EditPalette.test.ts、EditPalette.noKeyboard.test.ts、staticChecks.test.ts | 01〜41 (21・22・29 は欠番。36: Text format の 2 段と、2 段目の行内の数式・数式ボックス。37: グリップのダブルクリックで最小化・復活し、編集欄のフォーカスと選択を保つ。38: ボタン・隙間のダブルクリックと非表示の間の `dblclick` では最小化しない。39〜41: コードのモード (`setMode`、1 段 6 列、Redo と Find。INV-85 (4)、NE-2)) |
 | AT-PSM | 11-d パレットのジェスチャのステートマシン (15 の出来事 × 5 の状態、ガード、ポップオーバー。11: グリップのダブルクリックとダブルタップ (INV-68)。グリップ以外のどこを押しても組が切れる。12: 処理が例外を投げたら idle に戻り、次のタッチが効く (台帳の RVF-72)) | 11-d、INV-133 (試験 12) | EditPalette.stateMachine.test.ts | (族の名前) と 10〜12 |
@@ -5672,7 +5682,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-SSM | 11-e 保存の処理のステートマシン (09 は 2026-12-12 に `pushing` と一緒に外した。番号は使い回さない) | 11-e、INV-54 | UIController.save.test.ts、RunOneSave.test.ts (10・11) | 01〜08・10・11 (01 と 02 は 1 つの試験。10: `RunOneSave.dispatch` が、`replaceRequested` のほかの 21 の交点で表のとおり動く、11: `isSaving()` は `replaceRequested` の交点が有るか) |
 | AT-DLC | `DocumentLifecycle` (23: ドロップした `.md` を次の保存のダイアログのために覚える (INV-79)。UI を介さない。5.14.11 の行、文書 ID、Reload の読み込みと読む間の変化 (`reloadTarget` / `readFile` / `isStale`。08: `readFile` は中身を読む前の確かめ `check` をそのまま渡す (INV-18 (8)))、保存の順と結果) (25: `openFile`・`reload` は基準のバイト列を作り、`diskCheckTarget()` はそのハンドルと基準、26: 2026-12-12 に外した (番号は使い回さない)、27: ハンドルか基準の無い文書と保存中は `diskCheckTarget()` が null。INV-111、INV-112) | 5.14.11、11-e、INV-33、INV-54、INV-55、INV-56、INV-79、INV-108 (試験 20・24。20: `downloadOffer` を結果に渡す、24: 上書きの No は渡さない)。28: 準備の間 (`preparing`) の押下は何も始めない、29: 準備の手順が例外を投げたら `saveFailed` を出し、何も書かず、次の保存が動く、30: その後に保存のダイアログを取り消しても選んでも、何も起きない、31: 書けた後の例外では `saved` を出し、文書は未保存のまま | DocumentLifecycle.test.ts | 01〜31 |
 | AT-UI | `UIController` (結線、未保存、文書の置き換えの順序、同期、パレットのボタン、リンクのボタン。14: Clear (確認、初期状態、OS の配色)、38: 何も保存しない。70: 大きな本文は確定のたびに `#editor` へ書かず、フォーカス・ドラッグ・保存・描画のときに書く、71: 空の `#editor` を空でない文書へ取り込む前の確認、72: コードビューの #fileInfo の文字、73: キーヒントをスクロール・指の移動・クリック・キーで消し、見張りを外す、74: ドロップしたファイルの振り分け (`.md`・`.markdown`、コードビュー、表に無いファイル (`notAllowed`)、読み解いた文字の U+0000 (ダイアログと確認の前)、5 MB。2026-10-30))、113: 遅れた色で描き直したコードビューが検索へ知らせる (INV-80 (4))、114: 言語の変わる Save as の後、編集中も表示中も、今の一致の印を付け直し、ビューと選択を動かさない (INV-80 (4)、INV-90 (7)) | INV-04 (試験 38)、INV-12・INV-13 (試験 14)、INV-21、INV-22、INV-31、INV-33、INV-45、INV-47、INV-50、INV-52、INV-54〜56、INV-69、FS-03 (試験 72)、FS-03・5.7 (試験 73)、INV-11・INV-17・INV-18・INV-89 (8) (試験 74)、INV-85〜INV-92 (試験 34、75〜106)、INV-108 (試験 65、107〜110)、INV-110 (111)、INV-121 (112) | UIController.document.test.ts、UIController.crossUnit.test.ts、UIController.editMode.test.ts、UIController.save.test.ts (65、107、108、110 など)、UIController.palette.test.ts、UIController.link.test.ts、UIController.handleRender.test.ts、UIController.setupFileDrop.test.ts、UIController.math.test.ts、UIController.editorDeferredSync.test.ts (70)、UIController.emptyEditorConfirm.test.ts (71)、UIController.formatFileInfo.test.ts (72)、UIController.showKeyHint.test.ts (73)、UIController.setupFileDrop.test.ts (74)、UIController.codeEdit.test.ts (75〜83、109)、UIController.formatFileInfo.test.ts (84)、UIController.codeEditor.test.ts (85〜106)、UIController.imageReload.test.ts (111)、UIController.document.test.ts (112)、UIController.codeEdit.test.ts (115) | 01〜131 (112: 変更も描き直しも画面に出せない時、トーストを 1 回出し、`#editor` と未保存の印は変更を持つ。25 は欠番。41 は AT.1 の注。36a〜36j・37a は AT.1 の枝番。68: 行内の数式のボタン (大きなブロックでは無効で、位置を字句解析しない)、69: 数式ボックスのボタン (6 ブロック、何も開かない、Undo 1 回と Redo、最後に開いたブロック、空の文書の空のブロックと、すき間の編集欄)。34: コードの文書の部品が無い構成のコードビュー ([Edit] は無効)。75〜84: コードの文書の結線 (開くダイアログ・ファイル情報の文字コードと改行・未保存・Reload・保存中・Save as・`.md` の開き直し)。85〜98: コード編集モード (パレット・Undo・保存・Esc の順・折りたたみのキー (Mac)・`p`・目次・検索、98: Redo と Find のボタン)。99〜106: レビュー 1 回目の直し (99: Reload が確認の後 (コード編集モードが終わった後) に失敗したとき表示を描き直す、100: 打つ間の未保存の印、101: Mac のキーのヒント、102: UTF-16 の BOM の知らない拡張子、103: 押し続けた折りたたみのキーと IME、104: 編集欄の中の `e` / `p`、105: 主 + Shift + S、106: 打つのが止まったときの目次)。SC-27。65・107〜109: 保存のダイアログの `AbortError` (65: "Not saved." と [Download] のトースト、107: [Download] でダウンロードして `downloadStarted`、未保存のまま、108: 上書きの No では何も出さない、109: コードの文書、110: トーストの中の押下は、開いたブロックを確定しない。INV-108。111: [Reload] の画像の印 (本文・`#editor`・保存の中身に入らない、テーマの切り替えと確定で保つ、2 回目の Reload で新しい印、Reload の後の同意でも付く、別の `.md`・Clear・ペーストで消す、ブロック編集欄の原文に入らない、表のセルの画像は別のセルの確定で印を保ち、画像のセルの原文・表の原文に入らない。INV-110)。115: コードの文書を `.md` で Save as した後の時刻が読めなければ、開き直した文書の基準の時刻は null (今の時刻にしない)。INV-111 (6)。116: 空の文書の描画の間の挿入と、[Edit]・[Clear]・[Edit] の速い操作で、後の描画のブロックが画面に開く、117: ブロックが開くのを待つ間、1 文字のショートカットは動かず、開いている編集欄には文字が入る、118: 待つ間に Clear・`.md`・コードファイル・Esc で離れると、キーがすぐ効き、画面から外れた編集欄が残らない、119: 待つ間に `#editor` へ打つと、フォーカスと文字がそこに残る。11-k、INV-31、INV-52。120: `.md` を読む間に `d` を押し、次のドロップが断られても、初めのファイルは暗い配色で開く。INV-08 (1)。122: パレットの出し入れの途中か後で例外が出ても、パレットと編集モード (11-c・11-h) は同じ側に在り、次の [Edit]・ダブルクリック・Esc が効く。INV-32、INV-57、INV-85。123: コードの編集欄の 5 つの操作 × 途中の 7 つの故障で、Save は画面の文字を書き、それまで閉じる前に警告する。Undo は、前にあった文字だけに戻る、124: 文書が文字を受けられない間、Save は失敗と出して何も書かない、125: その間に [Edit] で抜けても編集欄が残る、126: 抜けた後の表示を描けなければ編集欄が戻る、127: 履歴の故障があっても抜けられる、128: 500,000 字のファイルで、1 打鍵が全体の文字を読むのは 1 回だけ。INV-137。129: 矢印のキー・押下・検索の選択が打つ手順を閉じられない時も、Undo は画面にあった文字だけに戻る。130: Reload が始まる時に文書が文字を受けられなければ、Reload を止めて編集欄を残す、131: 別のファイルに入れ替えられない時、文書は自分のファイルのままである。132: パレットを出せない時に、文書が文字を受けられなければ、編集欄を残す。123〜132 は `UIController.codeEditorFailure.test.ts`) |
-| AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索の箱などの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)。10: Save as の 2 つ目のキーの判定 `isSecondSaveAsKey` (AltGr・ほかの字・IME・Mac は当たらない)。11: Ctrl+Alt+S は、どの画面でも主 + Shift + S と同じに動く。12: ヘルプと README のキーの表記が `CONFIG.secondSaveAsKey` と同じ。13: 押し続けた Ctrl+Z の繰り返しでは、未保存の印を計算し直さない) | INV-13 (試験 09)、INV-14、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (試験 02) | UIController.shortcuts.test.ts、UIController.keyboard.test.ts (09)、UIController.document.test.ts (13) | 01〜13 |
+| AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索の箱などの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)。10: Save as の 2 つ目のキーの判定 `isSecondSaveAsKey` (AltGr・ほかの字・IME・Mac は当たらない)。11: Ctrl+Alt+S は、どの画面でも主 + Shift + S と同じに動く。12: ヘルプと README のキーの表記が `CONFIG.secondSaveAsKey` と同じ。13: 押し続けた Ctrl+Z の繰り返しでは、未保存の印を計算し直さない。14: 主 + Enter は、セルと表の原文で下のセルへ移り、ほかの所ではブラウザの物) | INV-13 (試験 09)、INV-14、INV-118 (試験 14)、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (試験 02) | UIController.shortcuts.test.ts、UIController.keyboard.test.ts (09)、UIController.document.test.ts (13) | 01〜14 |
 | AT-DBL | 編集モードでないときのダブルクリック (裁定 AQ3: 08: タッチと空の pointerType のダブルタップでは編集を始めない、13: タッチのダブルタップの後のブラウザの dblclick では何も開かない、15: タッチの押下の後でもマウスのダブルクリックは開く (最後の押下で決める)、16: タッチで [Edit] の後のブロックのタップで開く、17: 初期状態で `#editor` が空のとき、タッチのダブルタップで空の文書を始めない。ペンはタッチと同じ (裁定 AQ13): 18: ペンのダブルタップで編集を始めず、[Edit] の後のペンのタップで開く、19: 初期状態でペンのダブルタップで空の文書を始めない) | INV-29 (試験 16)、INV-31、INV-57 | UIController.doubleClick.test.ts | 01〜19 |
 | AT-PAN | `DiagramPanController` (図のパンの終わり 01〜03、始まりは閾値を超えたとき (5px ちょうどでは始まらない。`utils.isBeyondDragThreshold`) 04)。04 の閾値の決まりそのもの (INV-29・INV-68・INV-74 (2)・3.5 の図のパンに共通) は utils.test.ts の `isBeyondDragThreshold` の試験。05: パンを作るのは `pointer: fine` かつ `any-pointer: coarse` でないときだけ、ズームとコピーは `pointer: fine` のとき (`utils.enabledDiagramControls`。`main.ts` が使う) | INV-16 (試験 05)、INV-16b (試験 05)、FS-09、INV-29、INV-68、INV-74 | DiagramPanController.test.ts (06: パンの終わりの `click` だけを止め、次の押下と Enter は止めない)、utils.test.ts (`isBeyondDragThreshold`、05) | 01〜06 |
 | AT-SFR | `SourceFileRenderer` (01・07: コードビューの Reload。02: コンストラクタ、03: `destroy` (Clear)、04: 色付け (束に無い言語と表に無い拡張子は plaintext)、05: 外からの import が無い、06: 色付けの HTML を行に分ける。08〜13: 読んだ文字の受け取り、`readText`、`showText`、`retarget`、`highlightText`、編集欄の上に色付けし直さない。14: 表示の行を最後の行から外す (WebKit の 2 乗の時間。レビュー 1 回目の M1))。15〜27: 長いコードの裏の色付け (INV-127): 15: 長い文字だけが Worker へ行く、16: 遅れた色、17: 10 秒であきらめる、18: Worker を使えない、19・20: 別の文書・[Clear] で止める、21: 待つ間のテーマ、22: Reload と、待つ間に始めた編集、23: 編集欄の色、24: 遅い文字の編集欄は色なし、25: 編集の出入り、26: highlight.js の待ちと合わせて 3 秒まで、27: 途中の失敗、28: 編集欄のための色付けをあきらめたときは、知らせる文を渡すだけで自分ではトーストを出さない。表示のためのときは出す (INV-130 (5))、29: highlight.js を待つ間に始めた編集、30: `releaseCodeView` は、最後の行から 256 行ずつ外し、遅い塊が 2 つ続くたびにもう一方の端を 4 行で測って、速ければ替える。最後の行から速いときと、遅い塊が 1 つだけのときは、もう一方の端を測らない (5.19.5) | INV-15 (試験 01・07)、FS-04 (試験 07)、FS-03・5.5 (試験 02・06)、FS-07・INV-13 (試験 03)、FS-03・INV-05・5.3 (試験 04)、INV-07 (試験 05)、INV-86・INV-89・INV-90 (試験 08〜14) | SourceFileRenderer.test.ts (01〜14、30)、SourceFileRenderer.background.test.ts (15〜29) | 01〜30 |
@@ -5813,6 +5823,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | themeChoice.e2e.js | 後から頼んだ配色が残る (11-m)。OS が暗い時の空の文書の Mermaid の図の色、ドロップした `.md` とコードのファイル・Reload・highlight.js を待つ間の `l` / `d`、その間の [Clear] | PRT-B01、PRT-C01 |
 | uiFixes.e2e.js | UI の直し: Esc で反映して Ctrl+Z / Redo、ポップオーバー → ブロック → パレットの Esc の順 (D9)、編集欄の中の Redo はブラウザ (M5)、IME の変換中の Esc (Chromium)、Undo / Redo の単位、表の原文の Enter / Shift+Enter、文字色、すき間からの挿入 (マウスとタッチ)、点線の上のホイールでスクロールし、図の上の Ctrl+ホイールはズームのまま (AT-GAP-03 / 04、裁定 AQ8)、Pixel 7 の上部バーの上ではすき間が反応しない (M1、Chromium)、1 MB でマウスの移動 1 回の処理 (M3。`GRSMD_PERF=1`、Chromium) | PRT-Y01、Y03 (M5 の部分)、Y05〜Y08、PRT-U05 |
 | blockRange.e2e.js | ブロックの範囲: マウスのドラッグで枠と帯 (選択の下)、[削除] / Delete / Backspace、Undo / Redo、Ctrl+C / Ctrl+X と帯の [カット] / [コピー] の原文 (Chromium は本物のクリップボードも)、✓、表・コード・リスト・図を含む範囲、Ctrl+A と Delete (INV-49)、Esc の順、すき間の「+」を出さない、編集モードの外ではブラウザのまま、`#editor` の未描画の変更 (INV-45)、帯の上下の位置 (下に場所の無い段落で必ず上)、ブラウザの `copy` の事象 (メニュー・吹き出しのコピー) も原文、Shift+Delete、タッチのタップ、1 MB の Ctrl+A の後のフレーム (50 ms) と全部の削除の時間 (300 ms)、1 MB でマウスのドラッグが選択を広げる 1 フレームが 4 ms 以内 (INV-74 (性能) (a)、INV-73) (時間の試験はどれも `GRSMD_PERF=1`、Chromium)、帯の上のホイールでプレビューがスクロールし、帯と枠が付いていく (AT-RNG-53。INV-74 (2))。テストの名は確かめる INV-74 の細目を持つ | PRT-Z01〜Z07 |
+| enterKeys.e2e.js | 改行のキー (INV-118): 段落・引用・入れ子のリスト・コード・空の文書・すき間の Enter と Shift+Enter、Undo 1 回、IME の変換中の印を持つキー、セルの Enter・Shift+Enter・主 + Enter、セルの終わりの改行、表の原文の 主 + Enter と画面の追従。Chromium・WebKit・Firefox | PRT-X01、PRT-X20、PRT-Y07 |
 | tableCell.e2e.js | セルの入力と Tab、Esc (反映)・Shift+Enter・Ctrl+Z、原文のセルと表のつまみ、編集モードの外のダブルクリック、`#editor` と開いているセルのスペル検査が切れ、閉じたセルが前の値に戻る (CON-17。AT-TCE-38)、表の時間の試験 (`GRSMD_PERF=1`、Chromium だけ) | PRT-X01〜03、PRT-X08、PRT-X14、PRT-X21、PRT-X23 |
 | editModeScroll.e2e.js | 編集モードの出入りで読んでいる位置を保つ (マウスとタッチ) | PRT-X08 |
 | link.e2e.js | リンクを貼る・外す | PRT-X18 |

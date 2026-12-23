@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
-import { isImeKey, shortcutLetter } from "../utils.ts";
+import { trimTrailingRun } from "../textTransforms.ts";
+import { isCellBelowKey, isImeKey, shortcutLetter } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import InlineRuns from "./InlineRuns.ts";
@@ -414,7 +415,7 @@ export default class TableCellEditor {
   commitCell(): boolean {
     if (!this._cell) return false;
     const { element } = this._cell;
-    const text = this._readCell();
+    const text = this._textToCommit();
     const plan = text !== this._cell.openedMarkdown ? this._currentPlan().commit : null;
     this._closeDom(plan === null);
     if (!plan) return false;
@@ -884,6 +885,24 @@ export default class TableCellEditor {
   }
 
   /**
+   * Spec: INV-64 (7).
+   * Summary: The method shall return the cell's text without the line breaks at its end, and the text the cell opened with when only such breaks came after it.
+   * Why: Many tables end a cell with Enter, and a break at the end shows nothing, so it would go into the file unseen.
+   * @purity semi-pure-mutable
+   */
+  _textToCommit(): string {
+    const { kind, openedMarkdown } = this._cell as TableCellState;
+    if (kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
+    const text = this._readCell();
+    const isSameBeforeBreaks = text.startsWith(openedMarkdown) && MarkdownTable.trimCell(text.slice(openedMarkdown.length).replaceAll(CONFIG.edit.tableLineBreak, "")) === "";
+    if (isSameBeforeBreaks) return openedMarkdown;
+    const runs = this._runs();
+    /** @purity pure */
+    const hasContent = (run: InlineRun) => run.type !== "br" && !(run.type === "text" && MarkdownTable.trimCell(run.text) === "");
+    return MarkdownTable.trimCell(InlineRuns.serialize(runs.slice(0, runs.findLastIndex(hasContent) + 1), this._serializeOptions()));
+  }
+
+  /**
    * Why: A cell has no line of its own, so a newline in a text node is read as a line break.
    * @purity semi-pure-mutable
    */
@@ -955,7 +974,7 @@ export default class TableCellEditor {
    */
   _planCommit(): TableReplacePlan | null {
     if (!this._cell || !this._session) return null;
-    const text = this._readCell();
+    const text = this._textToCommit();
     if (text === this._cell.openedMarkdown) return null;
     const table = this._sessionTable();
     if (!table) return null;
@@ -987,8 +1006,8 @@ export default class TableCellEditor {
   // Section: internals: keys and input (INV-63, INV-64)
 
   /**
-   * Spec: INV-64, INV-14 (1).
-   * Why: Every key handled here is preventDefault()ed, so the document shortcuts do not take it.
+   * Spec: INV-64, INV-118 (5), INV-14 (1).
+   * Why: Every key handled here is preventDefault()ed, so the document shortcuts do not take it; the key to the cell below goes on to the page, which offers it (INPUT_ROUTES).
    * @purity non-pure
    */
   _handleKeyDown(e: KeyboardEvent) {
@@ -998,10 +1017,9 @@ export default class TableCellEditor {
       e.preventDefault();
       this.host.dispatch(e.shiftKey ? "previousCellRequested" : "nextCellRequested");
     } else if (e.key === "Enter") {
+      if (isCellBelowKey(e, this.isApple)) return;
       e.preventDefault();
-      if (!plain) return;
-      if (e.shiftKey) this._insertLineBreak();
-      else this.host.dispatch("cellBelowRequested");
+      if (plain) this._insertLineBreak();
     } else if (e.key === "Escape") {
       e.preventDefault();
       if (!e.repeat) this.host.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).

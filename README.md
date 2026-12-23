@@ -90,6 +90,8 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    | | `Ctrl+Z` | Undo while the edit palette is shown, up to 30 changes (in a block you have changed, the browser undoes your typing). Editing in Code View: GRSMD's own Undo, also in the editor (a step ends when you stop typing for 1 s or move the caret) |
    | | `Ctrl+Y` / `Ctrl+Shift+Z` | Redo while the edit palette is shown, up to 30 changes (in an open block, the browser redoes your typing). Editing in Code View: GRSMD's own Redo |
    | | `Ctrl+B` / `Ctrl+I` | Bold / Italic while editing |
+   | | `Enter` / `Shift+Enter` | While editing text: a new line in the preview too / in the Markdown only. In a table cell: both break the line inside the cell. In a table's Markdown: a new line / `<br>` |
+   | | `Ctrl+Enter` | In a table cell or a table's Markdown: go to the cell below (on the last row: finish the table) |
 
    On a Mac, use `Cmd` instead of `Ctrl` (Redo is `Cmd+Shift+Z`, Save as is `Cmd+Shift+S`); the fold keys are `Option+Left` / `Option+Right` and, in the editor, `Cmd+Option+[` / `Cmd+Option+]`.
 
@@ -118,6 +120,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 - Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
 - Code editor in Firefox: text over 48 KB has no colors, and far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %) the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
 - Spell check: correct words that are not in the dictionary (names and technical words, such as Firefox or gzip) are listed too; press Ignore. Words of 3 letters or fewer are not checked, so a short typo such as "teh" is not found. Japanese and grammar are not checked.
+- Line breaks: the preview shows a `Shift+Enter` line as one space (in Chrome and Edge, between Japanese characters too). An editor that removes spaces at line ends when it saves also removes the line breaks that `Enter` wrote.
 
 ---
 
@@ -303,6 +306,8 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | | `Ctrl+Z` | 編集パレットを表示している間、元に戻す（30 回まで。変更したブロックの中では、ブラウザが入力を元に戻す）。コードビューの編集では、編集欄の中も GRSMD の Undo（打つのを 1 秒止めるか、カーソルを動かすと区切る） |
    | | `Ctrl+Y` / `Ctrl+Shift+Z` | 編集パレットを表示している間、やり直す（30 回まで。開いているブロックの中では、ブラウザが入力をやり直す）。コードビューの編集では、GRSMD のやり直し |
    | | `Ctrl+B` / `Ctrl+I` | 編集中に太字 / 斜体 |
+   | | `Enter` / `Shift+Enter` | 文の編集中: 画面でも改行 / 原文だけを改行。表のセルの中: どちらもセルの中で改行。表の原文: 改行 / `<br>` |
+   | | `Ctrl+Enter` | 表のセルか表の原文の中で、下のセルへ移る（最後の行では表の編集を終える） |
 
    Mac では `Ctrl` の代わりに `Cmd` を使います（やり直しは `Cmd+Shift+Z`、名前を付けて保存は `Cmd+Shift+S`）。折りたたみのキーは `Option+←` / `Option+→`、編集欄の中では `Cmd+Option+[` / `Cmd+Option+]` です。
 
@@ -331,6 +336,7 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 - コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
 - Firefox のコードの編集: 48 KB を超える文字には色が付かず、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
 - スペルチェック: 辞書に無い正しい語（名前や専門の語。Firefox、gzip など）も一覧に出ます。Ignore で消します。3 字以下の語は調べないので、「teh」のような短い誤字は出ません。日本語と文法は調べません。
+- 改行: `Shift+Enter` の改行は、画面では空白 1 つになります（Chrome と Edge では、日本語の字の間でも）。行末の空白を消す設定のエディターで保存すると、`Enter` で入れた改行も消えます。
 
 ---
 
