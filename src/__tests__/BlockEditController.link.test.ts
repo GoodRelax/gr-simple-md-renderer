@@ -130,11 +130,19 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(ta.value.endsWith("[https://y.example/](https://y.example/)")).toBe(true);
   });
 
-  it("should use the URL as the text when the link text cannot go in as written (it would make a reference link inside)", async () => {
+  it("should take the brackets of a link text as letters when the text names a definition", async () => {
     s = await setupEdit("One two.\n\n[docs]: https://d.example/\n");
     const ta = openAndSelect("One", "");
     ta.setSelectionRange(0, 0);
     expect(s.bec.pasteLink(URL_A, "[docs]")).toBe(true);
+    expect(ta.value).toBe("[\\[docs\\]](https://example.com/)One two.");
+  });
+
+  it("should take the URL as the text when the link text cannot go in as written, for it holds a line break", async () => {
+    s = await setupEdit("One two.\n");
+    const ta = openAndSelect("One", "");
+    ta.setSelectionRange(0, 0);
+    expect(s.bec.pasteLink(URL_A, "two\nlines")).toBe(true);
     expect(ta.value).toBe("[https://example.com/](https://example.com/)One two.");
   });
 

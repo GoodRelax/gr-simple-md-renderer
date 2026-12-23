@@ -15,7 +15,7 @@ import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
-import { lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
+import { KATEX_OPTIONS, lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -153,6 +153,75 @@ describe("lazyMath (INV-81 (3))", () => {
     expect(math.isReady()).toBe(true);
     expect(m.parse(src)).toBe(plain().parse(src));
     expect(math.pendingCount()).toBe(2);
+  });
+});
+
+describe("formulas at the start of a line (INV-81 (3))", () => {
+  const formulasOf = (text: string) => {
+    const marked = new Marked();
+    marked.use(lazyMath(markedKatex, KATEX_OPTIONS).extension);
+    const found: string[] = [];
+    marked.walkTokens(marked.lexer(text), (token) => {
+      if (token.type === "inlineKatex") found.push(token.raw);
+    });
+    return found;
+  };
+
+  it.each([
+    ["the second line of a paragraph", "one\n$x$ two", ["$x$"]],
+    ["an indented line", "one\n   $x$ two", ["$x$"]],
+    ["a line of a list item", "- one\n  $x$ two", ["$x$"]],
+    ["a line after a formula", "a $x$ b\n$y$ c $z$", ["$x$", "$y$", "$z$"]],
+    ["a line with a space on both inner sides", "one\n$ x $ two", ["$ x $"]],
+    ["a Japanese sentence without a space before the formula", "$G$ \u3092\u5b9a\u7fa9\u3059\u308b\u3002$V$ \u306f\u96c6\u5408 $E$ \u306e\u5024", ["$G$", "$V$", "$E$"]],
+  ])("AT-FAST-66 (INV-81) should read the formula in %s", (_name, text, formulas) => {
+    expect(formulasOf(text)).toEqual(formulas);
+  });
+
+  it.each([
+    ["two amounts of money", "It costs\n$90k a year (L1), $ only, not the why"],
+    ["one amount of money", "It costs\n$5 a day"],
+    ["two amounts of money in a list item", "- It costs\n  $90k a year (L1), $ only"],
+    ["two amounts of money in a quote", "> It costs\n> $90k a year (L1), $ only"],
+    ["two amounts of money in Japanese text", "\u8cbb\u7528\u306f\n$90k \u304b\u3089 $100k \u307e\u3067"],
+    ["two amounts of money in Japanese text of a list item", "- \u8cbb\u7528\u306f\n  $90k \u304b\u3089 $100k \u307e\u3067"],
+    ["two amounts of money in Japanese text of a quote", "> \u8cbb\u7528\u306f\n> $90k \u304b\u3089 $100k \u307e\u3067"],
+    ["two amounts of money in a table cell", "| \u8cbb\u7528 |\n| --- |\n| $90k \u304b\u3089 $100k \u307e\u3067 |"],
+    ["shell variables", "Set\n$HOME and $PATH first"],
+  ])("AT-FAST-67 (INV-81) should leave %s at the start of a line as text", (_name, text) => {
+    expect(formulasOf(text)).toEqual([]);
+  });
+});
+
+describe("the search for the next formula (INV-81 (3))", () => {
+  it("AT-FAST-70 (INV-81) should keep an amount of money at the start of a line as text when a formula follows it", () => {
+    const marked = new Marked();
+    marked.use(lazyMath(markedKatex, KATEX_OPTIONS).extension);
+    expect(marked.parse("Prices\n$8k b $ a $x$ b")).toMatch(/^<p>Prices\n\$8k b /);
+  });
+
+  it.each([
+    ["no formula", ""],
+    ["one formula at the end", " $x$"],
+  ])("AT-FAST-71 (INV-81) should try each dollar sign a few times only in a long paragraph with %s", (_name, end) => {
+    const LINES = 3000;
+    let tries = 0;
+    const counted: typeof markedKatex = (options) => {
+      const extension = markedKatex(options);
+      for (const ext of extension.extensions as { tokenizer: (...args: unknown[]) => unknown }[]) {
+        const { tokenizer } = ext;
+        ext.tokenizer = (...args) => {
+          if ((args[0] as string).startsWith("$")) tries++;
+          return tokenizer(...args);
+        };
+      }
+      return extension;
+    };
+    const marked = new Marked();
+    marked.use(lazyMath(counted, KATEX_OPTIONS).extension);
+    marked.lexer("$HOME *x*\n".repeat(LINES) + end);
+    expect(tries).toBeGreaterThan(LINES);
+    expect(tries).toBeLessThan(LINES * 5);
   });
 });
 
