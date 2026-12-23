@@ -95,12 +95,12 @@ describe("AT-TW displayWidth", () => {
     }
   });
 
-  it("the module names the Unicode version and how its tables were made, and reads no CONFIG / window / document", () => {
+  it("the module names the Unicode version and how its tables were made, and reads no CONFIG / window / document (its one import is the pure ranges.ts)", () => {
     const src = readFileSync(resolve(here, "../js/textWidth.ts"), "utf8");
     expect(src).toMatch(/Unicode 16\.0\.0/);
     expect(src).toMatch(/EastAsianWidth\.txt/);
     expect(src).toMatch(/DerivedGeneralCategory\.txt/);
-    expect(src).not.toMatch(/\bimport\b/);
+    expect([...src.matchAll(/\bimport\b.*/g)].map(([line]) => line.trim())).toEqual(['import { firstInOrder } from "./ranges.ts";']);
     expect(src).not.toMatch(/\b(window|document|CONFIG)\b/);
   });
 });

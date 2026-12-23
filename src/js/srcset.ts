@@ -1,3 +1,6 @@
+import { endOfRun, walkWhile } from "./ranges.ts";
+import { trimTrailingRun } from "./textTransforms.ts";
+
 /** Spec: INV-110 (4). */
 const ASCII_WHITESPACE = /[\t\n\f\r ]/;
 
@@ -7,19 +10,18 @@ function isBetweenCandidates(c: string): boolean {
 }
 
 /**
- * Summary: The function shall return where the descriptors that start at an offset end: at the next comma outside parentheses, or at the end of the text.
+ * Spec: INV-110 (4).
  * @purity pure
+ * @returns the index of the comma that ends the descriptors starting at start (one inside parentheses does not), or the end of the text
  */
 function descriptorsEnd(srcset: string, start: number): number {
   let inParentheses = false;
-  let i = start;
-  const isCandidateEnd = () => srcset[i] === "," && !inParentheses;
-  while (i < srcset.length && !isCandidateEnd()) {
-    if (srcset[i] === "(") inParentheses = true;
-    else if (srcset[i] === ")") inParentheses = false;
-    i++;
-  }
-  return i;
+  /** @purity non-pure */
+  return endOfRun(srcset, start, (character) => {
+    if (character === "," && !inParentheses) return false;
+    if (character === (inParentheses ? ")" : "(")) inParentheses = !inParentheses;
+    return true;
+  });
 }
 
 /**
@@ -28,24 +30,20 @@ function descriptorsEnd(srcset: string, start: number): number {
  * @returns descriptors is "" when the candidate has none
  */
 export function srcsetCandidates(srcset: string): { url: string; descriptors: string }[] {
-  const candidates = [];
-  let i = 0;
-  while (i < srcset.length) {
-    while (i < srcset.length && isBetweenCandidates(srcset[i])) i++;
-    if (i >= srcset.length) break;
-    let end = i;
-    while (end < srcset.length && !ASCII_WHITESPACE.test(srcset[end])) end++;
-    let url = srcset.slice(i, end);
-    i = end;
-    let descriptors = "";
+  const candidates: { url: string; descriptors: string }[] = [];
+  /** @purity non-pure */
+  walkWhile(0, srcset.length, (at) => {
+    const start = endOfRun(srcset, at, isBetweenCandidates);
+    if (start >= srcset.length) return start;
+    const urlEnd = endOfRun(srcset, start, (character) => !ASCII_WHITESPACE.test(character));
+    const url = srcset.slice(start, urlEnd);
     if (url.endsWith(",")) {
-      while (url.endsWith(",")) url = url.slice(0, -1);
-    } else {
-      const start = i;
-      i = descriptorsEnd(srcset, start);
-      descriptors = srcset.slice(start, i).trim();
+      candidates.push({ url: trimTrailingRun(url, ","), descriptors: "" });
+      return urlEnd;
     }
-    candidates.push({ url, descriptors });
-  }
+    const end = descriptorsEnd(srcset, urlEnd);
+    candidates.push({ url, descriptors: srcset.slice(urlEnd, end).trim() });
+    return end;
+  });
   return candidates;
 }

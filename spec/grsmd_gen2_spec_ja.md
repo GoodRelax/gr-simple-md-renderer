@@ -248,6 +248,8 @@
 
 **改訂:** 2026-12-23 — **スペルの窓が、IME の Esc で閉じないようにする (INV-113 (10-a) (新)。指摘の台帳の RVF-40 のレビュー)。** 前は `isComposing` だけを見た。変換の終わりの Esc を `keyCode` 229 だけで知らせるブラウザでは、窓が閉じえた。5.13.3 に、両端を除く条件と、プロンプトの 3 つの求めを足した。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **添字を手で進めるループを `ranges.ts` に集める (5.16.10 (新)。指摘の台帳の RVF-54)。** 動きと画面は変えない。`src/js` の 37 のファイルが持っていた 138 のループを、反復・配列のメソッド・`ranges.ts` の関数に替え、試験 AT-STA-26 が新しいループを見つける。2 つの文字の同じ所を測る処理を `ranges.ts` の 1 つに、`occurrences` を `textSearch.ts` から `ranges.ts` に移した。Shift_JIS と EUC-JP の逆引きの表は、探すのが速い数の並びで持つ (5.16.5)。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -492,7 +494,7 @@ gr-simple-md-renderer/
 │   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
 │   │   ├── clamp.ts              # a number kept between two limits (pure)
-│   │   ├── ranges.ts             # index ranges [start, end) and the ends of a run (pure)
+│   │   ├── ranges.ts             # index ranges [start, end) and the walks over them, the only place that moves an index by hand (pure, 5.16.10)
 │   │   ├── floatingPlacement.ts  # where the block range bar goes (pure, INV-74)
 │   │   ├── wheelForwarding.ts    # a wheel turn over the gap line or the range bar scrolls the preview (INV-73, INV-74)
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
@@ -2592,11 +2594,11 @@ classDiagram
 | --- | --- |
 | `textTransforms.ts` | `escapeHtml(str)` / `formatDateTime(ms)` (5.12。`formatDateTime` だけ `semi-pure-immutable`。その土地の時刻を読む) / `errorNameForLog(error)` (コンソールの行に出す例外の名前。message を出さない。CON-03) / `splitMarkdownWrapper(text)` / `detectLineEnding(text)` / `normalizeLineEndings(text)` / `convertLineEndings(lfText, lineEnding)` / `hasUtf8Bom(bytes)` / `trailingRunLength(text, chars)` / `trimTrailingRun(text, chars)` / `trailingRun(text, chars)` (末尾の `chars` の文字の並びの長さ・それを除いた文字列・その並び。末尾から数え、並びの長さに比例する時間。`MarkdownTextOps`・`MarkdownBlockModel`・`MarkdownTable`・`InvisibleCharOverlay` の行末の空白と末尾の改行は、これで求める。正規表現の `/[ \t]+$/` などは長い並びで 2 乗の時間になり、後ろ読みは Safari 16.4 より前で使えないため。AT-RUN、AT-STA-19)。ほかはすべて `@purity pure` (5.13、5.14.1) |
 | `clamp.ts` | `clamp(value, min, max)` (`@purity pure`。`value` を `min` から `max` までに収める。`max` が `min` より小さければ `min`。`EditPalette`・`CodeCommandPalette`・`floatingPlacement.ts` が使う) |
-| `ranges.ts` | `indexRange(start, end)` (添字 `[start, end)` の配列) / `endOfRun(items, start, holds)` / `startOfRun(items, end, holds)` (条件が続く並び `[start, end)` の端)。どれも `@purity pure`。`InlineRuns`・`MarkdownTextOps`・`CodeEditor`・`textEncoding.ts` が使う |
+| `ranges.ts` | 添字を手で進めるただ 1 つのファイル (5.16.10)。どれも `@purity pure`。関数と使い分けは 5.16.10 の表 |
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTop()` / `shownRight()` から読む)。INV-77 (6)、INV-80 (8) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText})` (main.ts が組み立てる。`emptyText` は `CONFIG.messages.index.empty`)。`isShown()` / `setAvailable(isAvailable)` / `toggle()` / `show()` / `hide()`。見出しは、ブロックの直下の子のうち h1〜h6 (子を順に見る。選択子は使わない)。作り直しは `utils.nextFrame` で 1 フレームに 1 回、`MutationObserver` の記録から変わったブロックの分だけ。飛ぶのは `scrollMemento.scrollTargetTo(見出し, 8)`。見出しに ID を付けず、要素を直接持つ (INV-77) **(2026-10-29、INV-91)** コンストラクタの第 3 引数に `emptyCodeText` (`CONFIG.messages.index.emptyCode`)。`setCodeOutline(outline)` (`{entries(), place(line), picked(line)}` か null。コードの目次の間は `MutationObserver` を止め、項目を `index-h1` / `index-h2` で並べる) / `refresh()` (出ているコードの目次だけを作り直す)。項目を押すと、`place(line)` (編集欄) があればそこへ、無ければ表示の n 番目の `.code-line` へ飛び、`picked(line)` (カーソルをその行の頭へ) を呼ぶ。`jumpTo(element)` は、要素を見えている範囲の上端の 8 px 下へ動かす (目次を出していなくても動く。見出しの項目と、UIController の見出しへのリンク (INV-126) が使う) |
-| `textSearch.ts` | `searchPattern(query, {isRegex, matchCase})` (空の問いは null。不正な式は SyntaxError を投げる)、`findMatches(text, pattern, limit)`、`occurrences(hay, needle)` (重ならない出現の位置を順に返す generator。n 番目の数えと描画の文字の探しが同じ規則を使う)、`countOccurrences(hay, needle)`、`replaceOne(text, match, replacement)`、`replaceAll(text, pattern, replacement)` (`{text, count}`。どちらも通常の文字の置換だけ。正規表現の置換は `backgroundTasks.ts`)。すべて `@purity pure` (置換の数を数える内側の関数だけ non-pure)。INV-80 |
+| `textSearch.ts` | `searchPattern(query, {isRegex, matchCase})` (空の問いは null。不正な式は SyntaxError を投げる)、`findMatches(text, pattern, limit)`、`countOccurrences(hay, needle)` (n 番目の数え。描画の文字の探しが使う `ranges.ts` の `occurrences` と同じく、出現を重ねない)、`replaceOne(text, match, replacement)`、`replaceAll(text, pattern, replacement)` (`{text, count}`。どちらも通常の文字の置換だけ。正規表現の置換は `backgroundTasks.ts`)。すべて `@purity pure` (置換の数を数える内側の関数だけ non-pure)。INV-80 |
 | `spellWords.ts` | `spellWordsOf(text, lex)` (調べる語の `{word, start, length}` の配列。`lex` は中核の marked と数式の字句解析で、`main.ts` が渡す)、`isCheckedWord(word)` (3 字以下・全部が大文字・途中の大文字を外す)。すべて `@purity pure`。INV-113 (2) |
 | `spellCheck.ts` | `class SpellDictionary` (`constructor(entries)`: 語と順位の組。`isKnown(word, ignored)`: 小文字・`’`・所有格・短縮形を直して比べる。無視する語は辞書の語と同じに扱う (その所有格・短縮形も正しい)。`suggest(word, limit)`: 5.22.3 の並びの候補。どちらも `@purity semi-pure-immutable` (作った後に変えない Map と配列を読む))、`damerauDistance(a, b, max)`・`lookupForm(word)` (小文字にし、`’` を `'` にする)・`matchCase(word, suggestion)` (語の先頭が大文字なら候補の先頭も大文字に) (どれも `@purity pure`)。INV-113 (3)(6) |
 | `spellPack.ts` | `forms(stem)` (語幹の形の表。5.22.2)、`unpackDictionary(packed)` (`{stems, flags, ranks}` → 語と順位の組の配列)。すべて `@purity pure`。`tools/spellDictionary.mjs` の `packDictionary(levels)` (`levels` は語 → SCOWL のレベルの `Map`。`collectWords(lists)` が作る) と対。INV-115 (1) |
@@ -2731,7 +2733,7 @@ classDiagram
 | `indentText.ts` | Entity | 字下げの変化を計算する |
 | `jsonFold.ts` | Entity | JSON を 1 段たたみ、広げる |
 | `longLineTokens.ts` | Entity | 長い行の字句と断片の HTML を作る |
-| `ranges.ts` | Entity | 添字の範囲と並びの端を求める |
+| `ranges.ts` | Entity | 添字の範囲を作り、その上を歩く |
 | `spellCheck.ts` | Entity | 語のつづりを判じ、候補を出す |
 | `spellPack.ts` | Entity | 詰めた辞書を解く |
 | `spellWords.ts` | Entity | 調べる語を本文から切り出す |
@@ -8653,7 +8655,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | 裏で付けたコードの色 (直近の 1 つ) | `SourceFileRenderer._colored` | 文字か言語が違えば使わない。別の文書と Reload で捨てる。編集で色を付けられる長さを超える文字の色は、表示に使った後に捨てる | 0 |
 | 色付けにかかった時間 (直近の 1 つ) | `SourceFileRenderer._measured` | 言語が違えば使わない。別の文書と Reload で捨てる | 同じ言語の文字に、前に測った文字の時間を使う。書き足しが `CONFIG.codeView.backgroundColorChars` を超えたら測り直す |
 | 表示の折りたたみの字下げの 1 段 (文書ごとに 1 回だけ推し量る) | `CodeEditController._viewUnit` | 文書を替えた時に捨てる | 0 |
-| 文字コードの逆引きの表 | `textEncoding.ts` の `reverseTables` | 文字コードの表は変わらないので、無効化しない | 0 |
+| 文字コードの逆引きの表 | `textEncoding.ts` の `byteLists` | 文字コードの表は変わらないので、無効化しない | 0 |
 | 区切り線の速い式 | `nestingLimit.ts` の `quickRules` (`WeakMap`) | 鍵は marked の式のオブジェクトで、marked の式は変わらないので、無効化しない | 0 |
 | 長い行の幅の差 | `ColorStandOff._measured`・`_hasWidthError` | 5.19.12 の注のとおり | 5.19.12 の注のとおり |
 | 図の倍率と元の幅 | `DiagramZoomController` の 3 つの `WeakMap` | 図の要素を作り直すと、新しい要素が別の鍵になる | 0 |
@@ -8716,8 +8718,28 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 - 名前の有る条件は、変数に入れた条件と、名前の有る関数の戻り値である。
 - `!` の中の `&&` と `||` も数える。`??` は数えない。
 - 名前は、条件が利用者か文書にとって何を意味するかを書く。計算の仕方は書かない。
-- 数の上限は、試験の定数 `LEFT_COUNT` である (2026-12-23 に 136)。システムの作り手は、この数を減らすだけで、増やさない。
+- 数の上限は、試験の定数 `LEFT_COUNT` である (2026-12-23 に 133)。システムの作り手は、この数を減らすだけで、増やさない。
 - 数が減った時も、試験は落ちる。直した人は、`LEFT_COUNT` を新しい数に下げる。
+
+#### 5.16.10 添字と範囲 (レビュー基準の「R3 境界とインデックス」。2026-12-23 追記)
+
+`src/js` のファイルは、並びを反復 (`for...of`、`entries()`)、配列のメソッド、`ranges.ts` の関数のどれかで歩く。添字を手で進めるループは、`ranges.ts` だけが持つ。試験 AT-STA-26 が、ほかのファイルのループを見つけると落ちる。試験 AT-IRG が、`ranges.ts` の関数の端を確かめる。
+
+| すること | 関数 |
+| --- | --- |
+| 範囲の添字を順に使う | `indexRange` (配列。逆の順は `reverse()`)、`forEachIndex` (配列を作らない) |
+| 条件に合う最初か最後の添字を探す | `firstIndexIn`・`lastIndexIn` |
+| 順に並ぶ物を 2 分探索で探す | `firstInOrder`、1 回の読みで先まで飛ばせる時は `halveTo` |
+| 長さの違う歩幅で字を読む (例: エスケープ) | `walkWhile`。意味の無い字を飛ばすには `marksOf` と `nextMarkIn`・`endOfMarksIn` |
+| 条件が続く並びの端を求める | `endOfRun`・`startOfRun` |
+| 2 つの並びの同じ所の長さを測る | `sameStartLength`・`sameEndLength`、文字は `sameTextStart`・`sameTextEnd`、バイト列は `areSameBytes` |
+| 前にある物の長さを足す | `sizeBefore` |
+| 文字の符号を読む | `charCodesOf`・`swappedBytesOf`・`forEachCodePoint` |
+| 同じ字の並びの所を探す | `placesOf`、途中で止める時は `occurrences`、数は `countBefore`、行の頭は `lineStartIn` |
+
+- 範囲は、始めを含み、終わりを含まない (`[start, end)`)。名前は `start` と `end` か、`from` と `to` にする。
+- 最後の物も含む範囲は、名前を `first` と `last` にする (例: 選んだブロックの範囲)。
+- 長い文字を 1 字ずつ反復で歩くと、ブラウザが 1 字ごとに小さなオブジェクトを作り、3〜7 倍の時間を使う (2026-12-23、Node 24.12 の実測)。だから、長い文字を歩く所は `ranges.ts` の関数を使う。
 
 ### 5.17 高速起動 (INV-81。2026-10-26)
 

@@ -1,5 +1,6 @@
 import { EXT_TO_HLJS } from "../config.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
+import { indexRange } from "../ranges.ts";
 import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.ts";
 import { textChange } from "./CodeEditHistory.ts";
 import type { HLJSApi } from "highlight.js";
@@ -46,7 +47,12 @@ export function releaseCodeView(previewEl: HTMLElement, now: () => number = () =
   const msPerLine = (isFromEnd: boolean, lines: number): number => {
     const start = now();
     let removed = 0;
-    for (; removed < lines && body.lastChild; removed++) (isFromEnd ? body.lastChild : (body.firstChild as ChildNode)).remove();
+    for (const _line of indexRange(0, lines)) {
+      const child = isFromEnd ? body.lastChild : body.firstChild;
+      if (!child) break;
+      child.remove();
+      removed++;
+    }
     return removed === 0 ? 0 : (now() - start) / removed;
   };
   let isFromEnd = true;

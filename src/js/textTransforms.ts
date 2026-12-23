@@ -1,3 +1,4 @@
+import { startOfRun } from "./ranges.ts";
 import { countLineEndings, majorityLineEnding } from "./textEncoding.ts";
 
 // Spec: 5.13.
@@ -65,9 +66,7 @@ export function convertLineEndings(lfText: string, lineEnding: "\n" | "\r\n"): s
  * @param chars - the characters of the run, e.g. " \t"
  */
 export function trailingRunLength(text: string, chars: string): number {
-  let i = text.length;
-  while (i > 0 && chars.includes(text[i - 1])) i--;
-  return text.length - i;
+  return text.length - startOfRun(text, text.length, (character) => chars.includes(character));
 }
 
 /** @purity pure */

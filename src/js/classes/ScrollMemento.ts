@@ -1,3 +1,4 @@
+import { firstIndexIn, halveTo, indexRange, lastIndexIn } from "../ranges.ts";
 import { isTypingTarget } from "../utils.ts";
 import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
 
@@ -85,7 +86,8 @@ export default class ScrollMemento implements ScrollPort {
     let best = pos;
     let bestMiss = Math.abs(window.scrollY - pos);
     let last = pos;
-    for (let k = 1; k <= span && window.scrollY < pos; k++) {
+    for (const k of indexRange(1, span + 1)) {
+      if (window.scrollY >= pos) break;
       last = pos + k;
       window.scrollTo(0, last);
       const miss = Math.abs(window.scrollY - pos);
@@ -267,12 +269,14 @@ export default class ScrollMemento implements ScrollPort {
     const places = [first];
     const children = this.container.children;
     const bottom = this.shownBottom();
-    for (let i = first.index + 1; i < children.length; i++) {
-      if (!ScrollMemento._canBePlace(children[i])) continue;
-      const place = this._blockPlace(i) as BlockPlace;
-      if (place.offsetTop >= bottom) break;
-      places.push(place);
-    }
+    /** @purity non-pure */
+    firstIndexIn(first.index + 1, children.length, (index) => {
+      if (!ScrollMemento._canBePlace(children[index])) return false;
+      const place = this._blockPlace(index) as BlockPlace;
+      const isBelow = place.offsetTop >= bottom;
+      if (!isBelow) places.push(place);
+      return isBelow;
+    });
     return places;
   }
 
@@ -551,8 +555,7 @@ export default class ScrollMemento implements ScrollPort {
     const block = children[index];
     const blockTop = block.getBoundingClientRect().top;
     if (blockTop > top) {
-      let before = index - 1;
-      while (before >= 0 && !ScrollMemento._canBePlace(children[before])) before--;
+      const before = lastIndexIn(0, index, (i) => ScrollMemento._canBePlace(children[i]));
       if (before >= 0) {
         const element = children[before];
         return { element, anchor: { offsetTop: element.getBoundingClientRect().bottom }, edge: "bottom" };
@@ -622,18 +625,15 @@ export default class ScrollMemento implements ScrollPort {
    */
   _placeIndex(top: number): number {
     const children = this.container.children;
-    let lo = 0;
-    let hi = children.length; // Why: hi starts past the last child, because the test holds there (no place, or one below top).
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const at = ScrollMemento._placeFrom(children, mid, hi);
-      if (at === hi || children[at].getBoundingClientRect().bottom > top) hi = mid;
-      else lo = at + 1;
-    }
-    const at = ScrollMemento._placeFrom(children, lo, children.length);
+    /** @purity semi-pure-mutable */
+    const above = halveTo(0, children.length, (middle, end) => {
+      const at = ScrollMemento._placeFrom(children, middle, end);
+      return at === end || children[at].getBoundingClientRect().bottom > top ? middle : at + 1;
+    });
+    const at = ScrollMemento._placeFrom(children, above, children.length);
     if (at < children.length) return at;
-    // Why: Everything shown is above the top, so lo moved only past places.
-    return lo - 1;
+    // Why: Everything shown is above the top, so the search passed only places.
+    return above - 1;
   }
 
   /**
@@ -643,16 +643,13 @@ export default class ScrollMemento implements ScrollPort {
    */
   static _childAt(block: Element, top: number): Element | null {
     const children = block.children;
-    let lo = 0;
-    let hi = children.length; // Why: hi starts past the last child, because the test holds there (none, or one starting below top).
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const at = ScrollMemento._placeFrom(children, mid, hi, true);
-      if (at === hi || children[at].getBoundingClientRect().top > top) hi = mid;
-      else lo = at + 1;
-    }
-    // Why: lo moved only past children in the flow that start at or above top.
-    return lo > 0 ? children[lo - 1] : null;
+    /** @purity semi-pure-mutable */
+    const above = halveTo(0, children.length, (middle, end) => {
+      const at = ScrollMemento._placeFrom(children, middle, end, true);
+      return at === end || children[at].getBoundingClientRect().top > top ? middle : at + 1;
+    });
+    // Why: The search passed only children in the flow that start at or above top.
+    return above > 0 ? children[above - 1] : null;
   }
 
   /**
@@ -660,8 +657,7 @@ export default class ScrollMemento implements ScrollPort {
    * @purity semi-pure-mutable
    */
   static _placeFrom(children: HTMLCollection, i: number, end: number, inFlow = false): number {
-    while (i < end && !(inFlow ? ScrollMemento._inFlow(children[i]) : ScrollMemento._canBePlace(children[i]))) i++;
-    return i;
+    return firstIndexIn(i, end, (index) => (inFlow ? ScrollMemento._inFlow(children[index]) : ScrollMemento._canBePlace(children[index])));
   }
 
   /**
@@ -740,7 +736,8 @@ export default class ScrollMemento implements ScrollPort {
       last = request + toward * span;
       if (this._missAfterScroll(element, targetTop, last) === before) return;
     }
-    for (let k = 1; k <= span && Math.abs(bestMiss) >= 0.5; k++) {
+    for (const k of indexRange(1, span + 1)) {
+      if (Math.abs(bestMiss) < 0.5) break;
       last = request + toward * k;
       const miss = this._missAfterScroll(element, targetTop, last);
       if (Math.abs(miss) < Math.abs(bestMiss)) {

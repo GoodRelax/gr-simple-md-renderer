@@ -3,7 +3,8 @@
 // Summary: In the Markdown view the search shall look through the document's source (the model's body) and in the code view through the file's text, and it replaces in the edit modes only.
 
 import { placeSidePanels } from "../sidePanels.ts";
-import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
+import { countBefore, endOfRun, lineStartIn, occurrences } from "../ranges.ts";
+import { searchPattern, findMatches, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
 import { nextFrame, cancelFrame, isImeKey } from "../utils.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
@@ -92,7 +93,7 @@ export function textRanges(element: HTMLElement, text: string, matchCase: boolea
   let i = 0;
   /** @purity non-pure */
   const point = (offset: number, isEnd: boolean): [Text, number] => {
-    while (i + 1 < nodes.length && (isEnd ? nodes[i + 1].start < offset : nodes[i + 1].start <= offset)) i++;
+    i = endOfRun(nodes, i + 1, ({ start }) => (isEnd ? start < offset : start <= offset)) - 1; // Why: The last node of the run holds the offset.
     return [nodes[i].node, offset - nodes[i].start];
   };
   const most = Math.max(MAX_MARKS, atLeast);
@@ -637,14 +638,9 @@ export default class DocumentFind {
 
   /** @purity semi-pure-mutable */
   _codePlace(match: TextMatch): { element: HTMLElement; start: number } | null {
-    let line = 0;
-    let start = 0;
-    for (let at = this._text.indexOf("\n"); at >= 0 && at < match.index; at = this._text.indexOf("\n", at + 1)) {
-      line++;
-      start = at + 1;
-    }
+    const line = countBefore(this._text, "\n", match.index);
     const element = this._codeLines()[line] as HTMLElement | undefined;
-    return element ? { element, start } : null;
+    return element ? { element, start: lineStartIn(this._text, line) } : null;
   }
 
   /**

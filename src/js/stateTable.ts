@@ -20,9 +20,7 @@ export function cell(to: string, actions: string[], guard?: string): Transition 
  * @purity pure
  */
 export function row(states: string[], cells: Array<TableEntry | null>): Readonly<Record<string, TableEntry | null>> {
-  const byState: Record<string, TableEntry | null> = {};
-  for (let index = 0; index < states.length; index++) byState[states[index]] = cells[index] ?? null;
-  return Object.freeze(byState);
+  return Object.freeze(Object.fromEntries(states.map((state, index) => [state, cells[index] ?? null])));
 }
 
 /**
