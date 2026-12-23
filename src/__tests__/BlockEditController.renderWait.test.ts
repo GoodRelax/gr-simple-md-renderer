@@ -16,7 +16,7 @@ import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
 // Spec: 11-k, INV-52, INV-31.
-// Why: The renders are promises that a test ends, so that each event comes in each state; the state is the field, because the two waiting states look the same outside (isBlockAboutToOpen).
+// Why: The renders are promises that a test ends, so that each event comes in each state; the state is the field, because the two waiting states look the same outside (takeOneKey).
 
 const DOC = "Para one.\n\n| A | B |\n| --- | --- |\n| x | y |\n";
 const NOT = "notWaiting";
@@ -86,12 +86,12 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     ["renderFinished", renderFinished, EMPTY, NOT, ["emptyBlockRendered"]],
     ["documentLeft", documentLeft, INSERTED, NOT, []],
     ["documentLeft", documentLeft, EMPTY, NOT, []],
-  ] as [string, () => unknown, string, string, string[]][])("AT-RWM-01b should make the table's transition, events and isBlockAboutToOpen on %s in %3$s", async (_event, act, from, to, events) => {
+  ] as [string, () => unknown, string, string, string[]][])("AT-RWM-01b should make the table's transition, events and answer to a one-key shortcut on %s in %3$s", async (_event, act, from, to, events) => {
     await inState(from);
     await act();
     expect(state()).toBe(to);
     expect(sent).toEqual(events);
-    expect(s.bec.isBlockAboutToOpen()).toBe(to !== NOT);
+    expect(s.bec.takeOneKey()).toBe(to !== NOT);
   });
 
   it("AT-RWM-01c should change nothing on renderFinished and documentLeft in notWaiting", async () => {
@@ -152,10 +152,12 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     vi.mocked(s.bec.dispatch).mockRestore();
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.bec.dispatch("escapePressed");
-    expect(s.bec.isBlockAboutToOpen()).toBe(true);
+    expect(s.bec.takeOneKey()).toBe(true);
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
+    const dispatch = vi.spyOn(s.bec, "dispatch");
     await renderFinished();
-    expect(s.bec.isBlockAboutToOpen()).toBe(false);
+    expect(dispatch.mock.calls.map(([event]) => event)).toEqual(["insertedBlockRendered"]);
+    expect(s.bec.takeOneKey()).toBe(false);
     expect(s.editor().value).toBe("Para one.");
   });
 
@@ -176,7 +178,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     vi.mocked(s.bec.dispatch).mockRestore();
   });
 
-  it("AT-RWM-06 should not keep the model of the insert in the wait", async () => {
+  it("AT-RWM-06 should keep nothing of the wait, whose block model would stay in memory, after the render ends", async () => {
     await inState(INSERTED);
     expect(s.bec._latestWait).not.toBeNull();
     await renderFinished();
@@ -195,10 +197,10 @@ describe("AT-RWM 11-k the render wait state machine", () => {
       for (const isPaletteHidden of [false, true]) {
         await setup();
         start();
-        if (isPaletteHidden) s.bec.dispatch("paletteHidden");
+        if (isPaletteHidden) s.bec.dispatch("editModeToggled");
         s.bec.dispatch(event);
         expect(state()).toBe(NOT);
-        expect(s.bec.isBlockAboutToOpen()).toBe(false);
+        expect(s.bec.takeOneKey()).toBe(false);
         await renderFinished();
         expect(sent).toEqual([]);
         if (!isPaletteHidden) s.teardown();
@@ -210,9 +212,9 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     await setup();
     start();
     s.bec.dispatch("escapePressed");
-    expect(s.bec.isBlockAboutToOpen()).toBe(false);
-    s.bec.dispatch("paletteShown");
-    expect(s.bec.isBlockAboutToOpen()).toBe(true);
+    expect(s.bec.takeOneKey()).toBe(false);
+    s.bec.dispatch("editModeToggled");
+    expect(s.bec.takeOneKey()).toBe(true);
     await renderFinished();
     expect(sent).toHaveLength(1);
   });

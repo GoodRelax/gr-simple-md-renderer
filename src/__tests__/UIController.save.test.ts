@@ -246,16 +246,16 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     await withDocument();
     const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
+    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
     expect(confirmSpy).toHaveBeenCalledWith(`${C.changedTitle}\n${C.changedBody}`);
-    await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
+    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
   });
 
   it("INV-111 should ask with its own title and body (not 'changed') for a file that can't be read", async () => {
     await withDocument();
     const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
+    await expect(app.ui.saving.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
     expect(confirmSpy).toHaveBeenCalledWith(`${C.unreadableTitle}\n${C.unreadableBody}`);
     expect(C.unreadableBody).not.toBe(C.changedBody);
     expect(`${C.unreadableTitle}${C.unreadableBody}${C.changedTitle}${C.changedBody}`).toMatch(/^[\x20-\x7e]+$/);
@@ -427,8 +427,15 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     showPalette();
     const execute = vi.spyOn(app.ui.documents.saveDocument, "execute");
     const executeAs = vi.spyOn(app.ui.documents.saveDocumentAs, "execute");
+    const states = [app.ui.documents.currentSaveOperationState];
+    const ask = access.startPermissionRequest.bind(access);
+    access.startPermissionRequest = (handle) => {
+      states.push(app.ui.documents.currentSaveOperationState);
+      return ask(handle);
+    };
     press(paletteButton("paletteSave"));
-    expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
+    states.push(app.ui.documents.currentSaveOperationState);
+    expect(states).toEqual(["idle", "preparing", "writingFile"]);
     press(paletteButton("paletteSave"));
     pressSave("paletteSaveAs");
     expect(execute).toHaveBeenCalledTimes(1);
@@ -453,13 +460,16 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-SSM-06 should go writingFile -> idle with no toast on saveCanceled", async () => {
+  it("AT-SSM-06 (INV-108) should go writingFile -> idle on saveCanceled by the save dialog's AbortError, with no toast but the one with [Download]", async () => {
     const picker = Promise.reject(domError("AbortError"));
     picker.catch(() => {});
     await withDocument({ picker });
-    await app.ui.requestSaveAs();
+    const saving = app.ui.requestSaveAs();
+    expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
+    await saving;
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
     expect(showToast).not.toHaveBeenCalled();
+    expect(showActionToast).toHaveBeenCalledTimes(1);
   });
 
   it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a should return null from documents.finishSave(%s) in idle and change nothing", async (event) => {
@@ -480,7 +490,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const session = app.ui.documents.session;
     permission.resolve("granted");
     await saving;
-    expect(access.writes).toHaveLength(1); // Why: The file was written, but its outcome came in idle.
+    expect(access.writes).toHaveLength(1);
     expect(showToast).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
@@ -555,7 +565,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
     expect(app.orchestrator.getBody()).toBe(body);
     expect(app.elements.editor.value).not.toContain("Old file");
-    expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md"); // Why: The save itself was applied.
+    expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md");
     picker.resolve(fakeFileHandle({ name: "picked.md" }));
     await saving;
   });

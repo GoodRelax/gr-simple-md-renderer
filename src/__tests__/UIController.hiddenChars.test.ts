@@ -111,7 +111,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     expect(viewWhenToasted).toBe(true);
   });
 
-  it("should show the toast for a paste that starts a document, and not at [Light] / [Dark] of text typed into #editor", async () => {
+  it.each(["light", "dark"] as const)("should show the toast for a paste that starts a document, and not at a render of text typed into #editor in the %s theme", async (theme) => {
     await start();
     paste(HIDDEN_MD);
     await settle();
@@ -119,7 +119,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     app.ui.doClear();
     vi.mocked(showToast).mockClear();
     app.elements.editor.value = HIDDEN_MD;
-    await app.ui.handleRender("light");
+    await app.ui.handleRender(theme);
     await settle();
     expect(app.preview.querySelectorAll("span.grsmd-hidden-mark")).toHaveLength(3);
     expect(toasts()).toEqual([]);
@@ -176,9 +176,9 @@ describe("AT-HID-10 INV-101 (6): the open dialog and the unsaved question come f
       order.push(`dialog, toasts so far: ${vi.mocked(showToast).mock.calls.length}`);
       return { encoding: "utf-8", lineEndingMode: "\n" };
     });
-    vi.mocked(showToast).mockImplementation((message: string) => order.push(message));
+    vi.mocked(showToast).mockImplementation((message: string) => order.push(`${message} code view shown: ${app.preview.querySelector("#codeViewBody") !== null}`));
     await drop(MIXED, "mixed.txt");
-    expect(order).toEqual(["dialog, toasts so far: 0", found(1)]);
+    expect(order).toEqual(["dialog, toasts so far: 0", `${found(1)} code view shown: true`]);
   });
 
   it("should show no toast and change nothing at Cancel in the open dialog", async () => {
@@ -189,7 +189,7 @@ describe("AT-HID-10 INV-101 (6): the open dialog and the unsaved question come f
     expect(toasts()).toEqual([]);
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Kept");
     dialog.askOpen.mockResolvedValue({ encoding: "utf-8", lineEndingMode: "\n" });
-    await drop(MIXED, "mixed.txt"); // Why: The same file is opened this time.
+    await drop(MIXED, "mixed.txt");
     expect(toasts()).toEqual([found(1)]);
   });
 
@@ -206,7 +206,7 @@ describe("AT-HID-10 INV-101 (6): the open dialog and the unsaved question come f
     expect(toasts()).toEqual([]);
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Kept");
     vi.mocked(window.confirm).mockReturnValue(true);
-    await drop(HIDDEN_MD, "hidden.md"); // Why: The answer is OK this time.
+    await drop(HIDDEN_MD, "hidden.md");
     expect(toasts()).toEqual([found(3)]);
   });
 });
@@ -230,7 +230,7 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
     handle.state.content = ["# Plain\n"];
     await app.ui.handleReload();
     await settle();
-    expect(toasts()).toEqual([]); // Why: The file hides nothing now.
+    expect(toasts()).toEqual([]);
   });
 
   it("should show one toast in the code view after it shows the file read now", async () => {

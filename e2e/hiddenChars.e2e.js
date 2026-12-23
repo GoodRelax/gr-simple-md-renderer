@@ -79,7 +79,7 @@ test("AT-HID-09, AT-HID-11 (INV-101 (4)(7)) should mark the runs in the code vie
   await expect(page.locator("#toastContainer .toast")).toHaveText(["Hidden characters in 3 places. Those in the text are marked in the view."]);
   const body = page.locator("#codeViewBody");
   await expect(body.locator("span.grsmd-hidden-mark")).toHaveCount(3);
-  expect((await drawnMarks(body)).map((m) => m.label)).toEqual(["ZWSP", "RLO", "PDF"]);
+  await expect.poll(async () => (await drawnMarks(body)).map((m) => m.label)).toEqual(["ZWSP", "RLO", "PDF"]);
   // Why: A marked line must be as tall as a plain one.
   const heights = await body.locator(".code-line").evaluateAll((lines) => lines.map((l) => Math.round(l.getBoundingClientRect().height)));
   expect(new Set(heights).size).toBe(1);

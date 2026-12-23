@@ -95,11 +95,11 @@ const PATHS: [name: string, run: () => unknown][] = [
   }],
   ["palette Undo with unrendered #editor changes (T31)", async () => {
     showPalette();
-    app.ui._runPaletteCommand("undo");
+    app.ui.paletteCommands.runCommand("undo");
   }],
   ["palette Insert table with unrendered #editor changes (T31)", async () => {
     showPalette();
-    app.ui._runPaletteCommand("insertTable");
+    app.ui.paletteCommands.runCommand("insertTable");
   }],
   ["Save (applyEditorText)", async () => {
     await app.ui.requestSave();
@@ -250,9 +250,11 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     expect(own.defaultPrevented).toBe(true); // Why: The restore was a system write, so an Undo in #editor would double the text.
     app.elements.editor.blur();
     (document.activeElement as HTMLElement)?.blur();
-    const undo = new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true });
-    app.elements.editor.dispatchEvent(undo);
-    expect(undo.defaultPrevented).toBe(true);
+    for (const inputType of ["historyUndo", "historyRedo"]) {
+      const fromElsewhere = new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
+      app.elements.editor.dispatchEvent(fromElsewhere);
+      expect(fromElsewhere.defaultPrevented, inputType).toBe(true);
+    }
     expect(app.elements.editor.value).toBe(DOC);
   });
 });

@@ -88,7 +88,7 @@ describe("AT-RNG Delete / Backspace (INV-74 (3), owner ruling D8)", () => {
     expect(e.defaultPrevented).toBe(true);
     expect(body()).toBe(AFTER);
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
-    expect(showToast).not.toHaveBeenCalled(); // Why: There is no toast and no dialog (D2).
+    expect(showToast).not.toHaveBeenCalled(); // Spec: INV-74 (3).
     expect(window.confirm).not.toHaveBeenCalled();
     await settle();
     keydown(document.body, "z", { ctrlKey: true, code: "KeyZ" });
@@ -98,7 +98,7 @@ describe("AT-RNG Delete / Backspace (INV-74 (3), owner ruling D8)", () => {
   it("AT-RNG-32 should leave Delete to the browser without a range, or outside edit mode", async () => {
     await withDocument();
     expect(keydown(document.body, "Delete").defaultPrevented).toBe(false);
-    keydown(document.body, "e"); // Why: This ends edit mode.
+    keydown(document.body, "e"); // Why: A selection stands for blocks in edit mode only (D9).
     selectBlocks("Hello", "Second");
     expect(keydown(document.body, "Delete").defaultPrevented).toBe(false);
     expect(body()).toBe(DOC);
@@ -130,7 +130,7 @@ describe("AT-RNG the primary modifier + C / X (INV-74 (4), owner rulings D3, D7,
     expect((window.getSelection() as Selection).isCollapsed).toBe(false);
   });
 
-  it("AT-RNG-35 should copy and then delete in one unit on Ctrl+X (Cmd on Apple platforms)", async () => {
+  it("AT-RNG-35 should copy and then delete in one unit on Cmd+X on Apple platforms, and leave Ctrl+X to the browser there", async () => {
     await withDocument({ isApple: true });
     selectBlocks("Hello", "Second");
     expect(ctrl("x").defaultPrevented).toBe(false); // Why: Ctrl is not the primary modifier on Apple platforms.
@@ -138,6 +138,9 @@ describe("AT-RNG the primary modifier + C / X (INV-74 (4), owner rulings D3, D7,
     expect(copied).toBe("Hello world.\n\nSecond para.");
     expect(body()).toBe(AFTER);
     expect(document.querySelector(".grsmd-block-range-bar button.is-copied")).toBeNull();
+    await settle();
+    keydown(document.body, "z", { metaKey: true, code: "KeyZ" });
+    expect(body()).toBe(DOC);
   });
 
   it("AT-RNG-36 should leave Ctrl+C / Ctrl+X to the browser without a range (or outside edit mode)", async () => {
@@ -148,6 +151,8 @@ describe("AT-RNG the primary modifier + C / X (INV-74 (4), owner rulings D3, D7,
     keydown(document.body, "e");
     (window.getSelection() as Selection).removeAllRanges();
     expect(ctrl("c").defaultPrevented).toBe(false);
+    expect(ctrl("x").defaultPrevented).toBe(false);
+    expect(body()).toBe(DOC);
     expect(document.execCommand).not.toHaveBeenCalled();
   });
 

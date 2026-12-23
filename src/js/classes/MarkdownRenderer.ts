@@ -4,27 +4,13 @@ import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog, escapeHtml, normalizeLineEndings } from "../textTransforms.ts";
-import type { HLJSApi as HljsApi } from "highlight.js";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
 import type { Marked, Token, TokensList } from "marked";
-import type { Config, DOMPurify } from "dompurify";
 import type { KatexLike, LazyMath } from "../lazyMath.ts";
 import type { Library } from "../libraryNames.ts";
+import type { CodeColorizerPort, DocumentSanitizerPort } from "../libraryPorts.ts";
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
-
-// Why: Without the MathML wrappers KaTeX emits (<semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>), DOMPurify unwraps <annotation> and leaves the raw TeX as stray text inside <math>, which screen readers then read aloud.
-// Why: <annotation> holds text only, and <annotation-xml> (the HTML integration point) stays forbidden.
-// Why: <style> is forbidden because a stylesheet in the document could fetch remote resources (@import, url()) and restyle the whole app, including the external image placeholders; GitHub drops it too.
-export const PURIFY_CONFIG = Object.freeze({
-  ADD_TAGS: Object.freeze(["semantics", "annotation"]),
-  ADD_ATTR: Object.freeze(["encoding"]),
-  FORBID_TAGS: Object.freeze(["style"]),
-});
-
-// Why: This is highlight.js's own languageDetectRe, so "language--" of a fence whose info string is "-" is no language.
-const LANGUAGE_CLASS_RE = /\blang(?:uage)?-([\w-]+)\b/i;
-const NO_HIGHLIGHT_RE = /^no-?highlight$/i;
 
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
@@ -62,14 +48,14 @@ function assignLinksId(links?: BlockLinks): string {
 export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare preview: HTMLElement;
   declare marked: MarkedApi;
-  declare hljs: HljsApi | null;
+  declare colorizer: CodeColorizerPort | null;
   declare math: LazyMath | null;
   declare _missing: Set<string>;
   declare _mathPendingHtml: Set<string>;
   declare _mathPendingWritten: Set<number>;
   declare _mathCountAtWrite: number;
   declare _mathCountSeen: number;
-  declare purify: DOMPurify;
+  declare sanitizer: DocumentSanitizerPort;
   declare imageGate: ExternalImageGate;
   declare _htmlCache: Map<string, string>;
   declare _wrapperById: Map<number, HTMLElement>;
@@ -85,22 +71,22 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _bodyStartsWithBom: boolean;
 
   /**
-   * @param hljs - null until highlight.js has run (useLibrary, INV-81)
-   * @param purify - DOMPurify (marked has no built-in sanitizer)
+   * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
+   * @param sanitizer - for this renderer only, as it gets the renderer's check of each element (marked has no built-in sanitizer)
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
   constructor(
     preview: HTMLElement,
     marked: MarkedApi,
-    hljs: HljsApi | null,
-    purify: DOMPurify,
+    colorizer: CodeColorizerPort | null,
+    sanitizer: DocumentSanitizerPort,
     imageGate: ExternalImageGate = new ExternalImageGate(preview),
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
     this.marked = marked;
-    this.hljs = hljs;
+    this.colorizer = colorizer;
     this.math = math;
     this._missing = new Set(); // Spec: INV-81.
     // Spec: INV-81 (3).
@@ -109,13 +95,10 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathPendingWritten = new Set(); // Summary: The field shall hold the ids of the blocks written in place with a formula shown pending.
     this._mathCountAtWrite = 0; // Summary: The field shall hold math.pendingCount() at the last markWrittenInPlace.
     this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last takeMissingLibraries.
-    // Why: A private DOMPurify instance keeps our hook from changing what mermaid sees, because mermaid sanitizes its labels with the same bundled DOMPurify.
-    this.purify = purify(window);
-    // Why: The configuration is set once, because a config passed per call is cloned and parsed again on every call (DOMPurify), which for the ~15,000 blocks of a 1 MB document cost more than the sanitizing itself.
-    this.purify.setConfig(PURIFY_CONFIG as Config);
+    this.sanitizer = sanitizer;
     this.imageGate = imageGate;
     /** @purity non-pure */
-    this.purify.addHook("afterSanitizeAttributes", (node: Element) => {
+    this.sanitizer.checkElements((node: Element) => {
       // Spec: INV-81 (5).
       // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped; the attribute is read because a form's "id" property may be a field of it.
       if (node.getAttribute?.("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
@@ -195,12 +178,12 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
 
   /**
    * Summary: The method shall turn a parse error into an escaped error message (the caller logs it).
-   * Summary: The method shall only make HTML and write nothing to the page (F-A1), while the DOMPurify hook changes only the nodes of the fragment being sanitized.
+   * Summary: The method shall only make HTML and write nothing to the page (F-A1), while the check of the elements changes only the nodes of the fragment being sanitized.
    * @purity semi-pure-immutable
    */
   documentHtml(markdownText: string): { html: string; error: Error | null } {
     try {
-      return { html: this.purify.sanitize(this.marked.parse(markdownText) as string), error: null };
+      return { html: this.sanitizer.sanitize(this.marked.parse(markdownText) as string), error: null };
     } catch (error) {
       return { html: this._errorHtml(error as Error), error: error as Error };
     }
@@ -218,7 +201,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       const tokens = lexer.lex(raw);
       const walk = this.marked.defaults?.walkTokens;
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
-      return { html: this.purify.sanitize(this.marked.parser(tokens)), error: null };
+      return { html: this.sanitizer.sanitize(this.marked.parser(tokens)), error: null };
     } catch (error) {
       return { html: this._errorHtml(error as Error), error: error as Error };
     }
@@ -239,7 +222,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       const tokens = lexer.inlineTokens(cellRaw.replace(/\\\|/g, "|"));
       const walk = this.marked.defaults?.walkTokens;
       if (typeof walk === "function") this.marked.walkTokens(tokens, walk);
-      return this.purify.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
+      return this.sanitizer.sanitize(new this.marked.Parser(this.marked.defaults).parseInline(tokens));
     } catch (error) {
       console.error(`Markdown parse of a table cell in block ${blockId} failed:`, errorNameForLog(error));
       return escapeHtml(cellRaw);
@@ -575,7 +558,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    */
   useLibrary(name: string, library: Library | null) {
-    if (name === "hljs") this.hljs = library as HljsApi;
+    if (name === "hljs") this.colorizer = library as CodeColorizerPort;
     if (name !== "katex" || !this.math) return;
     this.math.useKatex(library as KatexLike);
     // Spec: 5.17.3.
@@ -617,7 +600,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity semi-pure-mutable
    */
   hasPendingHighlight(): boolean {
-    if (this.hljs) return false;
+    if (this.colorizer) return false;
     return ([...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)] as HTMLElement[]).some((block) => !block.classList.contains("hljs"));
   }
 
@@ -625,7 +608,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    */
   highlightPending() {
-    if (!this.hljs) return;
+    if (!this.colorizer) return;
     this._highlightAll([...this.preview.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR)].filter((block) => !block.classList.contains("hljs")));
   }
 
@@ -778,7 +761,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   _afterInsert(root: HTMLElement) {
     this.imageGate.apply(root);
     const blocks = root.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR);
-    if (this.hljs) this._highlightAll(blocks);
+    if (this.colorizer) this._highlightAll(blocks);
     else if (blocks.length > 0) this._missing.add("hljs"); // Spec: INV-81.
     this.markHiddenChars(root); // Why: The colors write the code again, so the INV-101 (4) marks run after them.
   }
@@ -811,58 +794,13 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       block.classList.add("hljs"); // Why: The hljs class gives the code color of a highlighted block, so an over-long block gets that color with no tokens.
       return;
     }
-    if (!this._hasLanguage(block)) {
-      const detected = (this.hljs as HljsApi).highlightAuto(text.slice(0, highlightDetectChars)).language;
-      block.classList.add(`language-${detected || "plaintext"}`);
+    const colorizer = this.colorizer as CodeColorizerPort;
+    if (!colorizer.namesLanguage(block)) {
+      block.classList.add(`language-${colorizer.detect(text.slice(0, highlightDetectChars)) ?? "plaintext"}`);
     }
     // Why: The code is written again from its text, so the marks of code drawn before highlight.js had run go first (no element in it), and come back afterwards.
     unmarkHiddenChars(block);
-    if (this._canHighlight(block)) {
-      // Spec: CON-03.
-      // Why: highlightElement logs a block that holds elements (raw HTML) and then colors its text alone, so the elements go first.
-      if (block.children.length > 0) block.textContent = text;
-      (this.hljs as HljsApi).highlightElement(block);
-    }
+    colorizer.colorBlock(block);
     this.markHiddenChars(block);
-  }
-
-  /**
-   * Spec: CON-03.
-   * Why: highlightElement changes nothing in a block of a language it does not know or with data-highlighted (raw HTML can carry it), but it logs the block with its text.
-   * Why: It also leaves a no-highlight block as it is, so the elements in that block must stay.
-   * @purity semi-pure-mutable
-   */
-  _canHighlight(block: HTMLElement): boolean {
-    if (block.dataset.highlighted) return false;
-    const classes = this._classesOf(block);
-    const named = LANGUAGE_CLASS_RE.exec(classes);
-    if (named !== null) return Boolean((this.hljs as HljsApi).getLanguage(named[1]));
-    return !NO_HIGHLIGHT_RE.test(this._plainLanguageOf(classes));
-  }
-
-  /**
-   * Summary: The method shall return the first class that is a language name or no-highlight, as highlightElement reads the classes when none is language-* or lang-*, or "" when there is none.
-   * @purity semi-pure-mutable
-   * @param classes - _classesOf
-   */
-  _plainLanguageOf(classes: string): string {
-    return classes.split(/\s+/).find((name) => NO_HIGHLIGHT_RE.test(name) || (name !== "" && Boolean((this.hljs as HljsApi).getLanguage(name)))) ?? "";
-  }
-
-  /**
-   * Summary: The method shall return the classes of the block and of its pre, where highlightElement reads the language.
-   * @purity semi-pure-mutable
-   */
-  _classesOf(block: HTMLElement): string {
-    return `${block.className} ${(block.parentNode as Element | null)?.className ?? ""}`;
-  }
-
-  /**
-   * Summary: The method shall tell whether the block names a language, known to highlight.js or not, or no-highlight.
-   * @purity semi-pure-mutable
-   */
-  _hasLanguage(block: HTMLElement): boolean {
-    const classes = this._classesOf(block);
-    return LANGUAGE_CLASS_RE.test(classes) || this._plainLanguageOf(classes) !== "";
   }
 }

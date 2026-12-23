@@ -5,8 +5,8 @@
       "xSection": "11-c",
       "states": ["browsingPreview", "editModeIdle", "editingBlock", "editingCell", "browsingWithUnrenderedEditor", "editModeIdleWithUnrenderedEditor"],
       "xTriggers": [
-        {"trigger": "paletteShown"},
-        {"trigger": "paletteHidden"},
+        {"trigger": "editModeToggled", "note": {"ja": "[Edit] / `e`。11-i の `toggleEditMode`"}},
+        {"trigger": "editModeRequested", "note": {"ja": "始めの画面の [Edit] で `#editor` の文字を描いた後。INV-31"}},
         {"trigger": "paletteShowFailed", "note": {"ja": "パレットを出す仕事が例外を投げた。11-f"}},
         {"trigger": "paletteHideFailed", "note": {"ja": "パレットを隠す仕事が例外を投げた。11-f"}},
         {"trigger": "emptyDocumentStarted"},
@@ -21,16 +21,18 @@
         {"trigger": "tableOperationRequested", "note": {"ja": "INV-65"}},
         {"trigger": "pointerPressedOutside"},
         {"trigger": "escapePressed"},
-        {"trigger": "saveRequested"},
-        {"trigger": "saveAsRequested"},
-        {"trigger": "searchReplaceRequested", "note": {"ja": "検索と置換の [Replace] / [All]。INV-80"}},
+        {"trigger": "commitRequested", "note": {"ja": "保存、検索と置換の [Replace] / [All]、スペルの候補の前の確定。INV-33、INV-80、INV-113"}},
         {"trigger": "documentReplaced", "note": {"ja": "Reload、`.md` ドロップ"}},
         {"trigger": "documentCleared"},
         {"trigger": "viewSwitchedToCode"},
         {"trigger": "fullRenderRequested", "note": {"ja": "`#editor` からの全体描画: [Light] / [Dark] / `l` / `d`。テーマの切り替えを含む"}},
         {"trigger": "editorFocused", "note": {"ja": "`#editor` の `focusin`。キーボードによるフォーカスの移動を含む"}},
+        {"trigger": "inputBesideEditCame", "note": {"ja": "編集欄かセルの確定が失敗したまま、`#editor` に入力が来た。11-l。5.7 (5)"}},
         {"trigger": "undoRequested", "note": {"ja": "パレットの Undo、INV-59 (c) の Ctrl+Z"}},
         {"trigger": "redoRequested", "note": {"ja": "INV-59 (c) の Redo のキー。オーナーの裁定 D5 / D7"}},
+        {"trigger": "undoKeyPressedInEditor", "note": {"ja": "ブロック編集欄の中の Ctrl+Z。INV-59 (a)"}},
+        {"trigger": "findKeyPressed", "note": {"ja": "主 + F。INV-80"}},
+        {"trigger": "formatKeyPressed", "note": {"ja": "主 + B / I。INV-60"}},
         {"trigger": "gapInsertRequested", "note": {"ja": "すき間の点線の押下。INV-73、オーナーの裁定 B1"}},
         {"trigger": "previewDoubleClicked", "note": {"ja": "INV-57"}},
         {"trigger": "blockInsertRequested", "note": {"ja": "Insert table / Mermaid の雛形 / 数式ボックス。INV-52"}},
@@ -43,12 +45,6 @@
       ],
       "transitions": [
         {"source": "initial", "target": "browsingPreview", "trigger": "appStarted"},
-        {"source": "browsingPreview", "target": "editModeIdle", "trigger": "paletteShown"},
-        {"source": "browsingWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "paletteShown"},
-        {"source": "editModeIdle", "target": "browsingPreview", "trigger": "paletteHidden"},
-        {"source": "editingBlock", "target": "browsingPreview", "trigger": "paletteHidden", "effect": ["commitBlock"]},
-        {"source": "editingCell", "target": "browsingPreview", "trigger": "paletteHidden", "effect": ["commitCell", "endTableSession"]},
-        {"source": "editModeIdleWithUnrenderedEditor", "target": "browsingWithUnrenderedEditor", "trigger": "paletteHidden"},
         {"source": "editModeIdle", "target": "browsingPreview", "trigger": "paletteShowFailed"},
         {"source": "editModeIdleWithUnrenderedEditor", "target": "browsingWithUnrenderedEditor", "trigger": "paletteShowFailed"},
         {"source": "browsingPreview", "target": "editModeIdle", "trigger": "paletteHideFailed"},
@@ -89,15 +85,11 @@
         {"source": "editModeIdle", "target": "editModeIdle", "trigger": "escapePressed", "guard": "hasBlockRange", "effect": ["clearBlockRange"], "xNote": {"ja": "ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14"}},
         {"source": "editModeIdle", "target": "browsingPreview", "trigger": "escapePressed", "guard": "else", "effect": ["hidePalette"], "xGuardNote": {"ja": "`#editor` にフォーカスが無い"}, "xNote": {"ja": "5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない"}},
         {"source": "editingBlock", "target": "editModeIdle", "trigger": "escapePressed", "guard": "isImeIdle", "effect": ["commitBlock"], "xNote": {"ja": "反映して閉じる。INV-28、オーナーの裁定 D1"}},
+        {"source": "editingBlock", "target": "editingBlock", "trigger": "escapePressed", "guard": "else"},
         {"source": "editingCell", "target": "editModeIdle", "trigger": "escapePressed", "guard": "isImeIdle", "effect": ["commitCell", "endTableSession"], "xNote": {"ja": "反映して表の編集を終える。ID を引き継げなくても同じ。R5"}},
+        {"source": "editingCell", "target": "editingCell", "trigger": "escapePressed", "guard": "else"},
         {"source": "editModeIdleWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "escapePressed", "guard": "hasBlockRange", "effect": ["clearBlockRange"]},
         {"source": "editModeIdleWithUnrenderedEditor", "target": "browsingWithUnrenderedEditor", "trigger": "escapePressed", "guard": "else", "effect": ["hidePalette"]},
-        {"source": "editingBlock", "target": "editModeIdle", "trigger": "saveRequested", "effect": ["commitBlock"]},
-        {"source": "editingCell", "target": "editModeIdle", "trigger": "saveRequested", "effect": ["commitCell", "endTableSession"]},
-        {"source": "editingBlock", "target": "editModeIdle", "trigger": "saveAsRequested", "effect": ["commitBlock"]},
-        {"source": "editingCell", "target": "editModeIdle", "trigger": "saveAsRequested", "effect": ["commitCell", "endTableSession"]},
-        {"source": "editingBlock", "target": "editModeIdle", "trigger": "searchReplaceRequested", "effect": ["commitBlock"]},
-        {"source": "editingCell", "target": "editModeIdle", "trigger": "searchReplaceRequested", "effect": ["commitCell", "endTableSession"]},
         {"source": "browsingPreview", "target": "browsingPreview", "trigger": "documentReplaced", "effect": ["sendDocumentLeft"]},
         {"source": "editModeIdle", "target": "editModeIdle", "trigger": "documentReplaced", "effect": ["sendDocumentLeft"]},
         {"source": "editingBlock", "target": "editModeIdle", "trigger": "documentReplaced", "effect": ["sendDocumentLeft", "discardBlockEditor"]},
@@ -161,15 +153,28 @@
         {"source": "editingBlock", "target": "editModeIdleWithUnrenderedEditor", "trigger": "topEditorChanged", "effect": ["commitBlock"], "xNote": {"ja": "入力がフォーカスより先に来た時だけ"}},
         {"source": "editingCell", "target": "editModeIdleWithUnrenderedEditor", "trigger": "topEditorChanged", "effect": ["commitCell", "endTableSession"], "xNote": {"ja": "入力がフォーカスより先に来た時だけ"}},
         {"source": "browsingWithUnrenderedEditor", "target": "browsingPreview", "trigger": "topEditorMatched"},
-        {"source": "editModeIdleWithUnrenderedEditor", "target": "editModeIdle", "trigger": "topEditorMatched"}
+        {"source": "editModeIdleWithUnrenderedEditor", "target": "editModeIdle", "trigger": "topEditorMatched"},
+        {"source": "browsingPreview", "target": "editModeIdle", "trigger": "editModeToggled", "effect": ["showPalette"]},
+        {"source": "editModeIdle", "target": "browsingPreview", "trigger": "editModeToggled", "effect": ["hidePalette"]},
+        {"source": "editingBlock", "target": "browsingPreview", "trigger": "editModeToggled", "effect": ["commitBlock", "hidePalette"]},
+        {"source": "editingCell", "target": "browsingPreview", "trigger": "editModeToggled", "effect": ["commitCell", "endTableSession", "hidePalette"]},
+        {"source": "browsingWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "editModeToggled", "effect": ["showPalette"]},
+        {"source": "editModeIdleWithUnrenderedEditor", "target": "browsingWithUnrenderedEditor", "trigger": "editModeToggled", "effect": ["hidePalette"]},
+        {"source": "browsingPreview", "target": "editModeIdle", "trigger": "editModeRequested", "guard": "hasDocument", "effect": ["showPalette"]},
+        {"source": "browsingWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "editModeRequested", "guard": "hasDocument", "effect": ["showPalette"]},
+        {"source": "editingBlock", "target": "editModeIdle", "trigger": "undoKeyPressedInEditor", "guard": "hasNoChange", "effect": ["commitBlock", "undoLastUnit"]},
+        {"source": "editModeIdle", "target": "editModeIdle", "trigger": "findKeyPressed", "effect": ["openFind"]},
+        {"source": "editingBlock", "target": "editingBlock", "trigger": "findKeyPressed", "effect": ["openFind"]},
+        {"source": "editingCell", "target": "editingCell", "trigger": "findKeyPressed", "effect": ["openFind"]},
+        {"source": "editModeIdleWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "findKeyPressed", "effect": ["openFind"]},
+        {"source": "editingBlock", "target": "editingBlock", "trigger": "formatKeyPressed", "effect": ["runFormat"]},
+        {"source": "editingCell", "target": "editingCell", "trigger": "formatKeyPressed", "effect": ["runFormat"]},
+        {"source": "editingBlock", "target": "editModeIdle", "trigger": "commitRequested", "effect": ["commitBlock"]},
+        {"source": "editingCell", "target": "editModeIdle", "trigger": "commitRequested", "effect": ["commitCell", "endTableSession"]},
+        {"source": "editingBlock", "target": "editingBlock", "trigger": "inputBesideEditCame", "effect": ["focusOpenEdit"]},
+        {"source": "editingCell", "target": "editingCell", "trigger": "inputBesideEditCame", "effect": ["focusOpenEdit"]}
       ],
       "unhandled": [
-        {"source": "editModeIdle", "trigger": "paletteShown", "handling": "ignore"},
-        {"source": "editingBlock", "trigger": "paletteShown", "handling": "ignore"},
-        {"source": "editingCell", "trigger": "paletteShown", "handling": "ignore"},
-        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "paletteShown", "handling": "ignore"},
-        {"source": "browsingPreview", "trigger": "paletteHidden", "handling": "ignore"},
-        {"source": "browsingWithUnrenderedEditor", "trigger": "paletteHidden", "handling": "ignore"},
         {"source": "browsingPreview", "trigger": "paletteShowFailed", "handling": "ignore"},
         {"source": "editingBlock", "trigger": "paletteShowFailed", "handling": "ignore"},
         {"source": "editingCell", "trigger": "paletteShowFailed", "handling": "ignore"},
@@ -225,21 +230,7 @@
         {"source": "browsingWithUnrenderedEditor", "trigger": "pointerPressedOutside", "handling": "ignore"},
         {"source": "editModeIdleWithUnrenderedEditor", "trigger": "pointerPressedOutside", "handling": "ignore"},
         {"source": "browsingPreview", "trigger": "escapePressed", "handling": "ignore"},
-        {"source": "editingBlock", "trigger": "escapePressed", "handling": "ignore", "guard": "else"},
-        {"source": "editingCell", "trigger": "escapePressed", "handling": "ignore", "guard": "else"},
         {"source": "browsingWithUnrenderedEditor", "trigger": "escapePressed", "handling": "ignore"},
-        {"source": "browsingPreview", "trigger": "saveRequested", "handling": "ignore"},
-        {"source": "editModeIdle", "trigger": "saveRequested", "handling": "ignore"},
-        {"source": "browsingWithUnrenderedEditor", "trigger": "saveRequested", "handling": "ignore"},
-        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "saveRequested", "handling": "ignore"},
-        {"source": "browsingPreview", "trigger": "saveAsRequested", "handling": "ignore"},
-        {"source": "editModeIdle", "trigger": "saveAsRequested", "handling": "ignore"},
-        {"source": "browsingWithUnrenderedEditor", "trigger": "saveAsRequested", "handling": "ignore"},
-        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "saveAsRequested", "handling": "ignore"},
-        {"source": "browsingPreview", "trigger": "searchReplaceRequested", "handling": "ignore"},
-        {"source": "editModeIdle", "trigger": "searchReplaceRequested", "handling": "ignore"},
-        {"source": "browsingWithUnrenderedEditor", "trigger": "searchReplaceRequested", "handling": "ignore"},
-        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "searchReplaceRequested", "handling": "ignore"},
         {"source": "browsingPreview", "trigger": "editorFocused", "handling": "ignore"},
         {"source": "editModeIdle", "trigger": "editorFocused", "handling": "ignore"},
         {"source": "browsingWithUnrenderedEditor", "trigger": "editorFocused", "handling": "ignore"},
@@ -279,7 +270,33 @@
         {"source": "browsingPreview", "trigger": "topEditorMatched", "handling": "ignore"},
         {"source": "editModeIdle", "trigger": "topEditorMatched", "handling": "ignore"},
         {"source": "editingBlock", "trigger": "topEditorMatched", "handling": "ignore"},
-        {"source": "editingCell", "trigger": "topEditorMatched", "handling": "ignore"}
+        {"source": "editingCell", "trigger": "topEditorMatched", "handling": "ignore"},
+        {"source": "browsingPreview", "trigger": "editModeRequested", "handling": "ignore", "guard": "else"},
+        {"source": "editModeIdle", "trigger": "editModeRequested", "handling": "ignore"},
+        {"source": "editingBlock", "trigger": "editModeRequested", "handling": "ignore"},
+        {"source": "editingCell", "trigger": "editModeRequested", "handling": "ignore"},
+        {"source": "browsingWithUnrenderedEditor", "trigger": "editModeRequested", "handling": "ignore", "guard": "else"},
+        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "editModeRequested", "handling": "ignore"},
+        {"source": "browsingPreview", "trigger": "undoKeyPressedInEditor", "handling": "ignore"},
+        {"source": "editModeIdle", "trigger": "undoKeyPressedInEditor", "handling": "ignore"},
+        {"source": "editingBlock", "trigger": "undoKeyPressedInEditor", "handling": "ignore", "guard": "else"},
+        {"source": "editingCell", "trigger": "undoKeyPressedInEditor", "handling": "ignore"},
+        {"source": "browsingWithUnrenderedEditor", "trigger": "undoKeyPressedInEditor", "handling": "ignore"},
+        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "undoKeyPressedInEditor", "handling": "ignore"},
+        {"source": "browsingPreview", "trigger": "findKeyPressed", "handling": "ignore"},
+        {"source": "browsingWithUnrenderedEditor", "trigger": "findKeyPressed", "handling": "ignore"},
+        {"source": "browsingPreview", "trigger": "formatKeyPressed", "handling": "ignore"},
+        {"source": "editModeIdle", "trigger": "formatKeyPressed", "handling": "ignore"},
+        {"source": "browsingWithUnrenderedEditor", "trigger": "formatKeyPressed", "handling": "ignore"},
+        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "formatKeyPressed", "handling": "ignore"},
+        {"source": "browsingPreview", "trigger": "commitRequested", "handling": "ignore"},
+        {"source": "editModeIdle", "trigger": "commitRequested", "handling": "ignore"},
+        {"source": "browsingWithUnrenderedEditor", "trigger": "commitRequested", "handling": "ignore"},
+        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "commitRequested", "handling": "ignore"},
+        {"source": "browsingPreview", "trigger": "inputBesideEditCame", "handling": "ignore"},
+        {"source": "editModeIdle", "trigger": "inputBesideEditCame", "handling": "ignore"},
+        {"source": "browsingWithUnrenderedEditor", "trigger": "inputBesideEditCame", "handling": "ignore"},
+        {"source": "editModeIdleWithUnrenderedEditor", "trigger": "inputBesideEditCame", "handling": "ignore"}
       ]
     },
     {
@@ -657,19 +674,31 @@
       "xTriggers": [
         {"trigger": "editToggled", "note": {"ja": "[Edit] / `e`。`toggleEdit`"}},
         {"trigger": "reloadStarted", "note": {"ja": "Reload。ファイルを読んで確かめ、INV-21 の確認の後。`stopEditing`"}},
-        {"trigger": "codeDocumentReplaced", "note": {"ja": "`opened`・`close`・Reload の `commit`"}}
+        {"trigger": "codeDocumentReplaced", "note": {"ja": "`opened`・`close`・Reload の `commit`"}},
+        {"trigger": "codePaletteShowFailed", "note": {"ja": "パレットを出す仕事が例外を投げた。11-f。`leaveWithoutPalette`"}},
+        {"trigger": "undoRequested", "note": {"ja": "パレットの Undo、編集欄の外の Ctrl+Z。INV-88"}},
+        {"trigger": "redoRequested", "note": {"ja": "編集欄の外の Redo のキー。INV-88"}},
+        {"trigger": "findKeyPressed", "note": {"ja": "主 + F。INV-80"}}
       ],
       "transitions": [
         {"source": "initial", "target": "viewing", "trigger": "appStarted"},
         {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが偽なら変化しない"}},
-        {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]},
-        {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["stopEditor", "keepEditedText", "hideCodePalette"]},
+        {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
+        {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["keepEditedText", "stopEditor", "hideCodePalette"]},
         {"source": "viewing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["replaceDocument"]},
-        {"source": "editing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["stopEditor", "hideCodePalette", "replaceDocument"]}
+        {"source": "editing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["stopEditor", "hideCodePalette", "replaceDocument"]},
+        {"source": "editing", "target": "viewing", "trigger": "codePaletteShowFailed", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
+        {"source": "editing", "target": "editing", "trigger": "undoRequested", "effect": ["undoStep"]},
+        {"source": "editing", "target": "editing", "trigger": "redoRequested", "effect": ["redoStep"]},
+        {"source": "editing", "target": "editing", "trigger": "findKeyPressed", "effect": ["openFind"]}
       ],
       "unhandled": [
         {"source": "viewing", "trigger": "editToggled", "handling": "ignore", "guard": "else"},
-        {"source": "viewing", "trigger": "reloadStarted", "handling": "ignore"}
+        {"source": "viewing", "trigger": "reloadStarted", "handling": "ignore"},
+        {"source": "viewing", "trigger": "codePaletteShowFailed", "handling": "ignore"},
+        {"source": "viewing", "trigger": "undoRequested", "handling": "ignore"},
+        {"source": "viewing", "trigger": "redoRequested", "handling": "ignore"},
+        {"source": "viewing", "trigger": "findKeyPressed", "handling": "ignore"}
       ]
     },
     {
@@ -680,7 +709,14 @@
         {"trigger": "markdownLoadRequested", "note": {"ja": "`loadMarkdown`。ペーストで描き始める、`.md` のドロップ、初期状態からの `#editor` の描画、Reload で `.md` を読み直す"}},
         {"trigger": "emptyDocumentRequested", "note": {"ja": "`startEmptyDocument`。空のプレビューのダブルクリック、[Edit]。INV-31"}},
         {"trigger": "codeViewRequested", "note": {"ja": "`renderCodeView`。ファイルの種類の表にある非 `.md` のドロップ"}},
-        {"trigger": "viewClearRequested", "note": {"ja": "`clear`。`c` / [Clear]"}}
+        {"trigger": "viewClearRequested", "note": {"ja": "`clear`。`c` / [Clear]"}},
+        {"trigger": "scrollKeyPressed", "note": {"ja": "↑ / ↓"}},
+        {"trigger": "renderRequested", "note": {"ja": "[Light] / [Dark] / `l` / `d`。5.8"}},
+        {"trigger": "editRequested", "note": {"ja": "[Edit] / `e`。INV-31、INV-85"}},
+        {"trigger": "fileSaveRequested", "note": {"ja": "[Save]、主 + S、主 + Shift + S、パレットの Save / Save as。INV-33、INV-58"}},
+        {"trigger": "textPasted", "note": {"ja": "`paste` の事象、起動の前のペースト。INV-81 (4)"}},
+        {"trigger": "pagePressed", "note": {"ja": "プレビューの `click`"}},
+        {"trigger": "pageDoubleClicked", "note": {"ja": "プレビューのマウスのダブルクリック。INV-31、INV-57"}}
       ],
       "transitions": [
         {"source": "initial", "target": "unrendered", "trigger": "appStarted"},
@@ -695,7 +731,30 @@
         {"source": "code", "target": "code", "trigger": "codeViewRequested", "effect": ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"]},
         {"source": "unrendered", "target": "unrendered", "trigger": "viewClearRequested", "effect": ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]},
         {"source": "markdown", "target": "unrendered", "trigger": "viewClearRequested", "effect": ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]},
-        {"source": "code", "target": "unrendered", "trigger": "viewClearRequested", "effect": ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]}
+        {"source": "code", "target": "unrendered", "trigger": "viewClearRequested", "effect": ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]},
+        {"source": "markdown", "target": "markdown", "trigger": "scrollKeyPressed", "effect": ["startScroll"]},
+        {"source": "code", "target": "code", "trigger": "scrollKeyPressed", "effect": ["startScroll"]},
+        {"source": "unrendered", "target": "unrendered", "trigger": "renderRequested", "effect": ["startDocumentFromTopEditor"]},
+        {"source": "markdown", "target": "markdown", "trigger": "renderRequested", "effect": ["renderTopEditor"]},
+        {"source": "code", "target": "code", "trigger": "renderRequested", "effect": ["changeCodeTheme"]},
+        {"source": "unrendered", "target": "unrendered", "trigger": "editRequested", "effect": ["startEditing"]},
+        {"source": "markdown", "target": "markdown", "trigger": "editRequested", "effect": ["toggleEditMode"]},
+        {"source": "code", "target": "code", "trigger": "editRequested", "effect": ["toggleCodeEditMode"]},
+        {"source": "markdown", "target": "markdown", "trigger": "fileSaveRequested", "effect": ["saveMarkdown"]},
+        {"source": "code", "target": "code", "trigger": "fileSaveRequested", "effect": ["saveCode"]},
+        {"source": "unrendered", "target": "unrendered", "trigger": "textPasted", "effect": ["startPastedDocument"]},
+        {"source": "unrendered", "target": "unrendered", "trigger": "pagePressed", "effect": ["focusTopEditor"]},
+        {"source": "unrendered", "target": "unrendered", "trigger": "pageDoubleClicked", "effect": ["startEmptyDocument"]},
+        {"source": "markdown", "target": "markdown", "trigger": "pageDoubleClicked", "effect": ["openDoubleClicked"]}
+      ],
+      "unhandled": [
+        {"source": "unrendered", "trigger": "scrollKeyPressed", "handling": "ignore"},
+        {"source": "unrendered", "trigger": "fileSaveRequested", "handling": "ignore"},
+        {"source": "markdown", "trigger": "textPasted", "handling": "ignore"},
+        {"source": "code", "trigger": "textPasted", "handling": "ignore"},
+        {"source": "markdown", "trigger": "pagePressed", "handling": "ignore"},
+        {"source": "code", "trigger": "pagePressed", "handling": "ignore"},
+        {"source": "code", "trigger": "pageDoubleClicked", "handling": "ignore"}
       ]
     },
     {
@@ -746,7 +805,8 @@
         {"trigger": "insertRenderStarted", "note": {"ja": "11-c の `insertBlock` が挿入の描画を始めた"}},
         {"trigger": "emptyRenderStarted", "note": {"ja": "11-c の `startEmptyDocument` が全体描画を始めた"}},
         {"trigger": "renderFinished", "note": {"ja": "待つ描画の Promise が解けた"}},
-        {"trigger": "documentLeft", "note": {"ja": "11-c の `sendDocumentLeft`。文書を離れた"}}
+        {"trigger": "documentLeft", "note": {"ja": "11-c の `sendDocumentLeft`。文書を離れた"}},
+        {"trigger": "oneKeyPressed", "note": {"ja": "1 文字のショートカット。INV-52、オーナーの裁定 D5"}}
       ],
       "transitions": [
         {"source": "initial", "target": "notWaiting", "trigger": "appStarted"},
@@ -761,13 +821,18 @@
         {"source": "waitingForEmptyBlock", "target": "notWaiting", "trigger": "renderFinished", "guard": "isLatestWait&&isAwaitedBlockCurrent", "effect": ["dropWait", "sendEmptyBlockRendered"]},
         {"source": "waitingForEmptyBlock", "target": "notWaiting", "trigger": "renderFinished", "guard": "isLatestWait&&isAwaitedBlockGone", "effect": ["dropWait"]},
         {"source": "waitingForInsertedBlock", "target": "notWaiting", "trigger": "documentLeft", "effect": ["dropWait"]},
-        {"source": "waitingForEmptyBlock", "target": "notWaiting", "trigger": "documentLeft", "effect": ["dropWait"]}
+        {"source": "waitingForEmptyBlock", "target": "notWaiting", "trigger": "documentLeft", "effect": ["dropWait"]},
+        {"source": "waitingForInsertedBlock", "target": "waitingForInsertedBlock", "trigger": "oneKeyPressed", "guard": "isInEditMode"},
+        {"source": "waitingForEmptyBlock", "target": "waitingForEmptyBlock", "trigger": "oneKeyPressed", "guard": "isInEditMode"}
       ],
       "unhandled": [
         {"source": "notWaiting", "trigger": "renderFinished", "handling": "ignore"},
         {"source": "notWaiting", "trigger": "documentLeft", "handling": "ignore"},
         {"source": "waitingForInsertedBlock", "trigger": "renderFinished", "handling": "ignore", "guard": "else"},
-        {"source": "waitingForEmptyBlock", "trigger": "renderFinished", "handling": "ignore", "guard": "else"}
+        {"source": "waitingForEmptyBlock", "trigger": "renderFinished", "handling": "ignore", "guard": "else"},
+        {"source": "notWaiting", "trigger": "oneKeyPressed", "handling": "ignore"},
+        {"source": "waitingForInsertedBlock", "trigger": "oneKeyPressed", "handling": "ignore", "guard": "else"},
+        {"source": "waitingForEmptyBlock", "trigger": "oneKeyPressed", "handling": "ignore", "guard": "else"}
       ]
     },
     {
@@ -854,25 +919,35 @@
         {"trigger": "longPressElapsed", "note": {"ja": "押した時から `CONFIG.ui.longPressDuration` が過ぎた"}},
         {"trigger": "pointerReleased", "note": {"ja": "`mouseup`、`mouseleave`"}},
         {"trigger": "touchReleased", "note": {"ja": "`touchend`"}},
-        {"trigger": "clicked", "note": {"ja": "`click`。キーボードの Enter と Space を含む"}}
+        {"trigger": "touchCanceled", "note": {"ja": "`touchcancel`。ブラウザが指の押下を取り上げた"}},
+        {"trigger": "pointerClicked", "note": {"ja": "マウス・指・ペンの `click`"}},
+        {"trigger": "keyClicked", "note": {"ja": "Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)"}}
       ],
       "transitions": [
         {"source": "initial", "target": "released", "trigger": "appStarted"},
         {"source": "released", "target": "pressing", "trigger": "pressStarted", "effect": ["startLongPressTimer"]},
         {"source": "pressing", "target": "pressing", "trigger": "pressStarted", "effect": ["startLongPressTimer"]},
         {"source": "promptOpened", "target": "pressing", "trigger": "pressStarted", "effect": ["startLongPressTimer"]},
-        {"source": "released", "target": "promptOpened", "trigger": "longPressElapsed", "effect": ["openPrompt"]},
         {"source": "pressing", "target": "promptOpened", "trigger": "longPressElapsed", "effect": ["openPrompt"]},
-        {"source": "promptOpened", "target": "promptOpened", "trigger": "longPressElapsed", "effect": ["openPrompt"]},
-        {"source": "released", "target": "released", "trigger": "pointerReleased", "effect": ["stopLongPressTimer"]},
         {"source": "pressing", "target": "released", "trigger": "pointerReleased", "effect": ["stopLongPressTimer"]},
-        {"source": "promptOpened", "target": "promptOpened", "trigger": "pointerReleased", "effect": ["stopLongPressTimer"]},
-        {"source": "released", "target": "released", "trigger": "touchReleased", "effect": ["stopLongPressTimer", "openHelp"]},
         {"source": "pressing", "target": "released", "trigger": "touchReleased", "effect": ["stopLongPressTimer", "openHelp"]},
-        {"source": "promptOpened", "target": "released", "trigger": "touchReleased", "effect": ["stopLongPressTimer"]},
-        {"source": "released", "target": "released", "trigger": "clicked", "effect": ["openHelp"]},
-        {"source": "pressing", "target": "pressing", "trigger": "clicked", "effect": ["openHelp"]},
-        {"source": "promptOpened", "target": "released", "trigger": "clicked", "effect": ["stopClick"]}
+        {"source": "promptOpened", "target": "released", "trigger": "touchReleased"},
+        {"source": "pressing", "target": "released", "trigger": "touchCanceled", "effect": ["stopLongPressTimer"]},
+        {"source": "promptOpened", "target": "released", "trigger": "touchCanceled"},
+        {"source": "released", "target": "released", "trigger": "pointerClicked", "effect": ["openHelp"]},
+        {"source": "pressing", "target": "released", "trigger": "pointerClicked", "effect": ["stopLongPressTimer", "openHelp"]},
+        {"source": "promptOpened", "target": "released", "trigger": "pointerClicked", "effect": ["stopClick"]},
+        {"source": "released", "target": "released", "trigger": "keyClicked", "effect": ["openHelp"]},
+        {"source": "pressing", "target": "released", "trigger": "keyClicked", "effect": ["stopLongPressTimer", "openHelp"]},
+        {"source": "promptOpened", "target": "released", "trigger": "keyClicked", "effect": ["openHelp"]}
+      ],
+      "unhandled": [
+        {"source": "released", "trigger": "longPressElapsed", "handling": "ignore"},
+        {"source": "promptOpened", "trigger": "longPressElapsed", "handling": "ignore"},
+        {"source": "released", "trigger": "pointerReleased", "handling": "ignore"},
+        {"source": "promptOpened", "trigger": "pointerReleased", "handling": "ignore"},
+        {"source": "released", "trigger": "touchReleased", "handling": "ignore"},
+        {"source": "released", "trigger": "touchCanceled", "handling": "ignore"}
       ]
     },
     {
@@ -914,6 +989,27 @@
         {"source": "pressedWithCheckDeferred", "trigger": "idleTurnArrived", "handling": "ignore"},
         {"source": "idle", "trigger": "pressEnded", "handling": "ignore"},
         {"source": "checkQueued", "trigger": "pressEnded", "handling": "ignore"}
+      ]
+    },
+    {
+      "name": "eventTimerStateMachine",
+      "xSection": "11-p",
+      "states": ["stopped", "running"],
+      "xTriggers": [
+        {"trigger": "timerStarted", "note": {"ja": "`start(limitMs)`"}},
+        {"trigger": "timerStopped", "note": {"ja": "`stop()`"}},
+        {"trigger": "timerElapsed", "note": {"ja": "始めた時から `limitMs` が過ぎた"}}
+      ],
+      "transitions": [
+        {"source": "initial", "target": "stopped", "trigger": "appStarted"},
+        {"source": "stopped", "target": "running", "trigger": "timerStarted", "effect": ["startCounting"]},
+        {"source": "running", "target": "running", "trigger": "timerStarted", "effect": ["stopCounting", "startCounting"]},
+        {"source": "running", "target": "stopped", "trigger": "timerStopped", "effect": ["stopCounting"]},
+        {"source": "running", "target": "stopped", "trigger": "timerElapsed", "effect": ["tellOwner"]}
+      ],
+      "unhandled": [
+        {"source": "stopped", "trigger": "timerStopped", "handling": "ignore"},
+        {"source": "stopped", "trigger": "timerElapsed", "handling": "ignore"}
       ]
     }
   ]

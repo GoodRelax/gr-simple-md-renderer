@@ -7,13 +7,20 @@ import { Lexer } from "marked";
 // Summary: The table shall name, for each pattern of marked, the character sets that its repeated choices take one character at a time.
 // Why: A run may stand in for the single characters only when nothing else in the choice, nor what comes after the repetition, can begin with a character of the set; that holds for each of these (and not for marked's pattern "del", which marked does not use).
 const LABEL = String.raw`[^\[\]\\]`;
+const ONE_LINE_LABEL = String.raw`[^\[\]\\\n]`;
 const INLINE_LABEL = "[^\\[\\]\\\\`]";
-export const BLOCK_SETS = { lheading: ["."], def: [LABEL, String.raw`[^"\\]`] };
+const ANGLE_ADDRESS = String.raw`[^\n<>\\]`;
+const BARE_ADDRESS = String.raw`[^ \t\n\x00-\x1f\\()]`;
+export const BLOCK_SETS = {
+  lheading: ["."],
+  lheadingAfterDef: ["."],
+  def: [ONE_LINE_LABEL, ANGLE_ADDRESS, String.raw`[^"\\\n]`, String.raw`[^'\\\n]`, String.raw`[^()\\\n]`],
+};
 export const INLINE_SETS = {
   blockSkip: ["[^\\[\\]`]", String.raw`[^\\\(\)]`],
-  link: [LABEL, INLINE_LABEL, String.raw`[^\n<>\\]`, String.raw`[^"\\]`, String.raw`[^'\\]`, String.raw`[^)\\]`],
-  reflink: [LABEL, INLINE_LABEL],
-  nolink: [LABEL],
+  link: [LABEL, INLINE_LABEL, ANGLE_ADDRESS, BARE_ADDRESS, String.raw`[^"\\]`, String.raw`[^'\\]`, String.raw`[^()\\]`],
+  reflink: [LABEL, ONE_LINE_LABEL, INLINE_LABEL],
+  nolink: [ONE_LINE_LABEL],
   reflinkSearch: [LABEL],
 };
 

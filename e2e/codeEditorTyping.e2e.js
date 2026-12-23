@@ -551,7 +551,7 @@ for (const round of [
     const commentRect = await probe(page, "rectOf", `file.${comment}`);
     const commentColor = rgb(await probe(page, "colorOf", ".hljs-comment", `file.${comment}`));
     await expect.poll(async () => pixelsNear(await screen(page), commentRect, commentColor)).toBeGreaterThan(3);
-    expect(pixelsNear(await screen(page), commentRect, rgb(await probe(page, "plainColor")), 24)).toBe(0);
+    await expect.poll(async () => pixelsNear(await screen(page), commentRect, rgb(await probe(page, "plainColor")), 24)).toBe(0);
   }
 
   test(`INV-86, PRT-AJ19 steps 1 to 3 should color the text of a .js at once for one key each half second in the ${round.theme} theme, keep the other lines the same on every frame and on the screen, keep the characters in place at Enter and Backspace, and take the block comment's color in it`, async ({ page, browserName }) => {
@@ -638,7 +638,7 @@ for (const driver of ["DevTools protocol", "synthetic events"]) {
     const color = await probe(page, "colorOf", ".hljs-string", KANA);
     expect(color).not.toBe(await probe(page, "plainColor"));
     await expect.poll(async () => pixelsNear(await screen(page), kanaRect, rgb(color))).toBeGreaterThan(3);
-    expect(hasUnderline(await screen(page), kanaRect, background)).toBe(false);
+    await expect.poll(async () => hasUnderline(await screen(page), kanaRect, background)).toBe(false);
     await expectTextInPlace(page);
   });
 }
@@ -664,6 +664,7 @@ test("INV-86 (c), PRT-AJ19 step 10 should show no underline and no error for a c
   await compose.commit(KANA);
   await expect(editor(page)).toHaveValue(JSON_TEXT.replace('"value2', `"value2${KANA}`));
   await pausePassed(page);
+  // Why: The probe has kept every bad key and frame, and stopping it gives the list once.
   expect((await probe(page, "stop")).bad).toEqual([]);
 });
 
@@ -701,7 +702,11 @@ test("INV-86 (e), PRT-AJ19 steps 7 and 8 should keep a one-line JSON of 30 KB in
   await page.keyboard.press("ArrowLeft");
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain('"item565"');
   await expect.poll(() => probe(page, "spanCount", ".hljs-string")).toBe(0);
-  await page.evaluate((minTokens) => window.__probe.watch({ skipLine: 0, minTokens }), TOKENS);
+  await page.evaluate((minTokens) => {
+    window.__probe.watch({ skipLine: 0, minTokens });
+    // Why: This listener runs after the app's own, so it holds the block that the key itself left in the layer.
+    window.addEventListener("input", () => (window.__blockAtKey = document.querySelector("#codeEditBody .code-edit-block")));
+  }, TOKENS);
   const coloredNow = async () => {
     const image = await screen(page);
     return pixelsNear(image, { x: image.left, y: image.top, width: image.width, height: image.height }, DARK_STRING);
@@ -730,6 +735,8 @@ test("INV-86 (e), PRT-AJ19 steps 7 and 8 should keep a one-line JSON of 30 KB in
   const seen = await probe(page, "stop");
   expectCleanWatch(seen, 5);
   await expect(editor(page)).toHaveValue(/"itemabc565"/);
+  // Why: The key colors its text already, so only a new block shows that the pause colored the line again.
+  await expect.poll(() => page.evaluate(() => window.__blockAtKey.isConnected)).toBe(false);
   await expect.poll(() => probe(page, "coloredTexts", "string")).toContain('"itemabc565"');
 });
 
@@ -826,7 +833,10 @@ test("INV-86 (e) should hold the text in the layer on every key and frame, with 
     // Why: a key writes no gutter, so each key before the pause sees one line
     const gutter = document.querySelector("#codeEditBody .code-edit-gutter");
     window.__gutterAtKey = [];
-    window.addEventListener("input", () => window.__gutterAtKey.push(gutter.textContent.split("\n").filter(Boolean).length));
+    window.addEventListener("input", () => {
+      window.__gutterAtKey.push(gutter.textContent.split("\n").filter(Boolean).length);
+      window.__blockAtKey = document.querySelector("#codeEditBody .code-edit-block");
+    });
   });
   await page.keyboard.press("Enter");
   await page.keyboard.type("Zy");
@@ -840,6 +850,9 @@ test("INV-86 (e) should hold the text in the layer on every key and frame, with 
   const seen = await probe(page, "stop");
   expect(seen.keys).toBe(5);
   expect(seen.bad).toEqual([]);
+  await expect.poll(() => page.evaluate(() => window.__blockAtKey.isConnected)).toBe(false);
+  await expect.poll(() => page.evaluate(() => document.querySelector("#codeEditBody .code-edit-gutter").textContent.split("\n").filter(Boolean).length)).toBe(3);
+  await expect.poll(async () => (await probe(page, "coloredTexts", "string")).length).toBeGreaterThan(0);
   await expect(editor(page)).toHaveValue(`${ONE_LINE.slice(0, at)}\nZy\nx${ONE_LINE.slice(at)}`);
   await expect.poll(() => probe(page, "lineCount")).toBe(3);
 });
@@ -949,6 +962,7 @@ test("INV-86 (e) should keep the chunks colored for a key in a short line beside
   await page.keyboard.press("7");
   await expect.poll(() => page.evaluate(() => window.__coloredAtKey)).toContain('"item1"');
   await halfSecond(page);
+  // Why: The probe has kept every bad key and frame, and stopping it gives the list once.
   expect((await probe(page, "stop")).bad).toEqual([]);
   await page.keyboard.press("Control+f");
   await page.keyboard.type("item12");
@@ -1179,6 +1193,7 @@ for (const [label, text] of [
     });
     await page.keyboard.press("a");
     await page.keyboard.press("b");
+    // Why: driftAt waits for the pause itself, and after it the text stands still.
     expect(Math.abs(await driftAt(page, 15002, background)), "after two keys").toBeLessThanOrEqual(1);
     await editor(page).evaluate((ta) => {
       ta.blur();
@@ -1193,6 +1208,7 @@ for (const [label, text] of [
       ta.focus();
     });
     await page.keyboard.press("Backspace");
+    // Why: driftAt waits for the pause itself, and after it the text stands still.
     expect(Math.abs(await driftAt(page, 15002, background)), "after Enter and Backspace").toBeLessThanOrEqual(1);
   });
 }
@@ -1270,6 +1286,7 @@ test("INV-86 (e), PRT-AJ19 step 9 should have no spacing before, and keep the en
   });
   await page.keyboard.type("0123456789");
   await pausePassed(page);
+  // Why: The pause has come, and after it the text stands still.
   expect(Math.abs(await driftAt(page, at, background))).toBeLessThanOrEqual(1);
 });
 
@@ -1281,6 +1298,7 @@ for (const length of [2999, 3001]) {
     await openEditor(page);
     await installProbes(page);
     const background = rgb(await probe(page, "background"));
+    // Why: driftAt waits for the pause itself, and after it the text stands still.
     expect(Math.abs(await driftAt(page, at, background))).toBeLessThanOrEqual(1);
   });
 }
@@ -1413,6 +1431,7 @@ for (const [label, text, places] of [
     expect(await page.evaluate(() => document.querySelector(".code-edit-layer").textContent.length)).toBeLessThan(100);
     await editor(page).press("ArrowRight");
     await page.keyboard.press("y");
+    // Why: The key itself takes the mark away, and a later read would hide a mark that goes only at the pause.
     expect(boxOf(await screen(page), isSearchMark)).toBeNull();
   });
 }
@@ -1443,11 +1462,12 @@ test("INV-130 (3)(4)(5) should turn the colors off at the pause after a paste ma
   expect(left).toBeGreaterThan(1000);
   await page.keyboard.type("2");
   await pausePassed(page);
+  // Why: The pause has come, and a view that comes back to its place later would show only here.
   expect(Math.abs((await page.evaluate(() => document.querySelector("#preview").scrollLeft)) - left), "the view's place sideways").toBeLessThan(40);
   const k = await page.evaluate(() => (/Mac/.test(navigator.platform) ? "Meta" : "Control"));
   for (let i = 0; i < 4 && (await state()).value !== JSON_TEXT; i++) await page.keyboard.press(`${k}+z`);
   await expect.poll(() => probe(page, "isPlain")).toBe(false);
-  expect((await state()).value).toBe(JSON_TEXT);
+  await expect(editor(page)).toHaveValue(JSON_TEXT);
   await expectTextInPlace(page);
   for (let i = 0; i < 2; i++) await page.keyboard.press(`${k}+Shift+z`);
   await expect.poll(() => probe(page, "isPlain")).toBe(true);

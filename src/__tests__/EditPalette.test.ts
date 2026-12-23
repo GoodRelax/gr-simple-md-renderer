@@ -258,7 +258,9 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
       expect(el.style.position).toBe("fixed");
       expect(el.hidden).toBe(true);
     }
+    expect([popover, formatMenu, tableMenu].map((el) => el.id)).toEqual(["paletteMermaidMenu", "paletteFormatMenu", "paletteTableMenu"]);
     const items = (el: Element) => [...el.querySelectorAll("button")].map((b) => [b.id, b.getAttribute("aria-label")]);
+    expect(items(popover).map(([, label]) => label)).toEqual(["Flowchart", "Sequence diagram", "State diagram", "Class diagram"]);
     expect(items(formatMenu)).toEqual([
       ["paletteColorRed", "Text color: Red"],
       ["paletteColorBlue", "Text color: Blue"],
@@ -396,7 +398,7 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     const before = positionOf(root);
     const t = CONFIG.pan.activationThresholdPx;
     pointer(grip(), "pointerdown", { x: start.x, y: start.y });
-    pointer(grip(), "pointermove", { x: start.x - t, y: start.y }); // Why: At the threshold the palette does not move yet.
+    pointer(grip(), "pointermove", { x: start.x - t, y: start.y });
     expect(positionOf(root)).toEqual(before);
     pointer(grip(), "pointermove", { x: start.x - 30, y: start.y - 20 });
     expect(positionOf(root)).toEqual({ left: before.left - 30, top: before.top - 20 });
@@ -498,6 +500,8 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     window.dispatchEvent(new Event("resize"));
     expect(formatMenu.hidden).toBe(false);
     const pop = positionOf(formatMenu);
+    expect(pop.left).toBeGreaterThanOrEqual(0);
+    expect(pop.top).toBeGreaterThanOrEqual(0);
     expect(pop.left + POPOVER_SIZE.width).toBeLessThanOrEqual(500);
     expect(pop.top + POPOVER_SIZE.height).toBeLessThanOrEqual(300);
   });
@@ -567,6 +571,10 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     press(btn("paletteFormat"));
     expect(popover.hidden).toBe(true);
     expect(formatMenu.hidden).toBe(false);
+    palette.setButtonStates({ ...ALL_ON, textColor: false });
+    press(formatMenu.querySelector("#paletteColorRed") as HTMLElement);
+    expect(formatMenu.hidden, "a disabled item").toBe(false);
+    enableAll();
     press(btn("paletteTableOptions"));
     expect(formatMenu.hidden).toBe(true);
     expect(tableMenu.hidden).toBe(false);
@@ -595,7 +603,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     expect(e.defaultPrevented).toBe(true);
     expect(seen).not.toHaveBeenCalled();
     expect(formatMenu.hidden).toBe(true);
-    const next = keydown(ta, "Escape"); // Why: With no popover open Esc is not taken.
+    const next = keydown(ta, "Escape"); // Why: The block editor needs this Esc to close itself.
     expect(next.defaultPrevented).toBe(false);
     expect(seen).toHaveBeenCalledTimes(2);
     document.removeEventListener("keydown", seen);
@@ -682,12 +690,12 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
     vi.advanceTimersByTime(CONFIG.edit.paletteLongPressMs - 1);
     expect(palette.isMinimized()).toBe(false);
     vi.advanceTimersByTime(1);
-    expect(palette.isMinimized()).toBe(true); // Why: The palette is minimized before the release.
+    expect(palette.isMinimized()).toBe(true);
     expect(root.classList.contains("edit-palette-minimized")).toBe(true);
     expect(grip().getBoundingClientRect().left).toBe(gripBefore.left);
     expect(grip().getBoundingClientRect().top).toBe(gripBefore.top);
     const before = positionOf(root);
-    pointer(grip(), "pointermove", { x: c.x - 100, y: c.y - 100 }); // Why: There is no move until the release.
+    pointer(grip(), "pointermove", { x: c.x - 100, y: c.y - 100 });
     expect(positionOf(root)).toEqual(before);
     pointer(grip(), "pointerup", { x: c.x - 100, y: c.y - 100 });
     expect(host.runCommand).not.toHaveBeenCalled();
@@ -828,7 +836,7 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
     b.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
     root.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
     expect(palette.isMinimized()).toBe(false);
-    expect(host.runCommand).toHaveBeenCalledTimes(2); // Why: Only the two presses run a command.
+    expect(host.runCommand).toHaveBeenCalledTimes(2);
     const g = centerOf(grip());
     for (let i = 0; i < 2; i++) {
       pointer(grip(), "pointerdown", { x: g.x, y: g.y });
@@ -896,7 +904,7 @@ describe("AT-PAL states, status, life cycle, security", () => {
     for (const id of Object.values(ALIGN)) expect((tableMenu.querySelector(`#${id}`) as Element).getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("AT-PAL-23c should run nothing for a disabled button even through its command path", () => {
+  it("AT-PAL-23c should run nothing for a press on a disabled button, and run Save, which is never disabled", () => {
     palette.show();
     palette.setButtonStates({});
     for (const id of ["paletteBold", "paletteUndo", "paletteRowDelete"]) press(btn(id));
@@ -916,10 +924,13 @@ describe("AT-PAL states, status, life cycle, security", () => {
     const tracker = trackListeners();
     const onGlobal = (t: unknown) => t === document || t === window;
     const before = tracker.active(onGlobal);
+    const onWindow = () => tracker.active((t) => t === window);
     palette.show();
+    expect(onWindow()).toBe(1); // Why: The one on the window is for resize.
     expect(tracker.active(onGlobal)).toBeGreaterThanOrEqual(before + 5); // Why: The five are the document listeners for move, up, cancel, down and key.
     palette.hide();
     expect(tracker.active(onGlobal)).toBe(before);
+    expect(onWindow()).toBe(0);
     enableAll();
     for (let i = 0; i < 10; i++) {
       palette.show();

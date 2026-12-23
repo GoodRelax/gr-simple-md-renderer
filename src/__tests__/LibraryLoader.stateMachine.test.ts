@@ -160,7 +160,7 @@ async function checkLibraryAction(action: string, { loader, boot, host, idle, tr
       expect(trace[1]).toMatchObject({ machine: "library", event: "libraryRan" }); // Why: This comes after the step, not nested in it.
       break;
     case "requestIdleTurn":
-      expect(idle.length).toBe(1); // Why: There is one reservation.
+      expect(idle.length).toBe(1);
       break;
     case "handToRenderers":
       expect(host.handToRenderers).toHaveBeenCalledWith(LIB, LIB_OBJECT);
@@ -404,14 +404,14 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(loader.currentPageStartupState).toBe("loading");
     const { arriveData } = await import("./helpers/fakeBoot.ts");
     for (const name of LIBRARY_NAMES) arriveData(boot, name, { name });
-    // Why: The coreStarted reservation is still the only one.
+    // Why: The data that arrives asks for no turn of its own while the turn asked for at coreStarted has not come (INV-81 (2)).
     expect(idle).toHaveLength(1);
-    const ran = [];
+    const ran: [ready: number, page: string][] = [];
     while (idle.length > 0) {
       (idle.shift() as () => void)();
-      ran.push(LIBRARY_NAMES.filter((n) => loader.libraryState(n) === "ready").length);
+      ran.push([LIBRARY_NAMES.filter((n) => loader.libraryState(n) === "ready").length, loader.currentPageStartupState]);
     }
-    expect(ran).toEqual([1, 2, 3, 4, 4]); // Why: The last turn finds no arrived library and sends nothing.
+    expect(ran).toEqual([[1, "loading"], [2, "loading"], [3, "loading"], [4, "answering"], [4, "answering"]]); // Why: The last turn finds no arrived library and sends nothing.
     expect(host.handToRenderers.mock.calls.map((c) => c[0])).toEqual(LIBRARY_NAMES);
     expect(loader.currentPageStartupState).toBe("answering");
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
@@ -447,6 +447,47 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     await expect(got).rejects.toThrow(/plantuml could not run/);
     expect(loader.currentPageStartupState).toBe("answering"); // Why: No host here answers the held boxes.
     expect(errors).toHaveBeenCalledTimes(1);
+  });
+
+  /** Summary: The function shall return a loader with KaTeX and highlight.js in the page, whose host sends an event for highlight.js while it takes KaTeX, and the log of the host. */
+  async function loaderWithSendingHost() {
+    const { arriveData } = await import("./helpers/fakeBoot.ts");
+    const boot = fakeBoot();
+    const loader = new LibraryLoader(boot, document.implementation.createHTMLDocument(""), { idle: () => {} });
+    const log: string[] = [];
+    const answers: Promise<boolean>[] = [];
+    loader.connect({
+      isShownWithout: () => false,
+      handToRenderers: (name: string) => {
+        log.push(`${name} handed`);
+        if (name === "katex") answers.push(loader.dispatch("hljs", "libraryRequested", STEP));
+      },
+      redrawShownWithout: async (name: string) => {
+        log.push(`${name} redrawn`);
+        return name === "hljs";
+      },
+    } as unknown as LibraryHost);
+    for (const name of ["katex", "hljs"]) arriveData(boot, name, { name });
+    return { loader, log, answers };
+  }
+
+  it("AT-LSM-26 (11-g) should handle an event that a host action sends after the transition that runs, before dispatch returns, and tell each caller what was drawn for its own event", async () => {
+    const { loader, log, answers } = await loaderWithSendingHost();
+    const answer = loader.dispatch("katex", "libraryRequested", STEP);
+    expect(log).toEqual(["katex handed", "katex redrawn", "hljs handed", "hljs redrawn"]);
+    expect([await answer, await answers[0]]).toEqual([false, true]);
+  });
+
+  it("AT-LSM-27 (11-g) should answer the caller inside a host action too when its event throws, and throw the error from the entry", async () => {
+    const { loader, answers } = await loaderWithSendingHost();
+    const step = loader._libraryStep.bind(loader);
+    vi.spyOn(loader, "_libraryStep").mockImplementation((name, event, ...rest) => {
+      if (name === "hljs") throw new Error("the step broke");
+      step(name, event, ...rest);
+    });
+    expect(() => loader.dispatch("katex", "libraryRequested", STEP)).toThrow("the step broke");
+    await expect(answers[0]).resolves.toBe(false);
+    expect(loader.libraryState("katex")).toBe("ready");
   });
 
   it("AT-LSM-20 (INV-81 (3)) should log a host action that throws, still run the loader's own actions and the events after them, and still settle the page (review L3)", async () => {

@@ -5,6 +5,10 @@ import SaveDocumentAs from "../../js/classes/SaveDocumentAs.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
+import { viewStateMachine } from "../../js/classes/RendererOrchestrator.ts";
+import type { Press } from "../../js/classes/EventTurn.ts";
+import type { ViewInputAction, ViewInputName } from "../../js/classes/RendererOrchestrator.ts";
+import type { Transition } from "../../js/stateTable.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
 import type EditPalette from "../../js/classes/EditPalette.ts";
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
@@ -93,10 +97,13 @@ export function fakeEditServices() {
     getSelectionRange: vi.fn(() => null),
     applyTextEdit: vi.fn(),
     isEditingTable: vi.fn(() => false),
-    isEditingCell: vi.fn(() => false),
     cellState: vi.fn(() => null),
     getLastOpenedBlockId: vi.fn(() => null),
-    isBlockAboutToOpen: vi.fn(() => false),
+    isEditorElement: vi.fn(() => false),
+    isCellElement: vi.fn(() => false),
+    readBlockRange: vi.fn(() => null),
+    take: vi.fn((_event: string, _target?: unknown, _press?: Press) => false),
+    takeOneKey: vi.fn(() => false),
   };
   const fileAccess = { readFile: vi.fn(), noteFile: vi.fn() };
   return {
@@ -110,6 +117,23 @@ export function fakeEditServices() {
   };
 }
 
+/** Summary: The function shall return the input side of the view (11-i) with the table of the app, in the kind of view that the mock tells. */
+function viewInputsOf(view: { isPreRenderState?: () => boolean; isCodeViewActive?: () => boolean }) {
+  const stateNow = () => {
+    if (view.isCodeViewActive?.()) return "code";
+    return view.isPreRenderState?.() ? "unrendered" : "markdown";
+  };
+  return {
+    takeInput: vi.fn((name: ViewInputName, press: Press, run: (action: ViewInputAction) => void) => {
+      const next = viewStateMachine[name][stateNow()] as Transition | null;
+      if (!next) return false;
+      press.accept?.();
+      if (!press.isHeld) run(next.actions[0] as ViewInputAction);
+      return true;
+    }),
+  };
+}
+
 /** Summary: The function shall add the methods that UIController calls for editing to an orchestrator mock, and return the same object, so that the test's spies stay valid. */
 export function withEditMethods<T extends object>(orchestrator: T): T {
   const defaults = {
@@ -119,6 +143,7 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
     canUndo: vi.fn(() => false),
     resetExternalImageConsent: vi.fn(),
     requestTheme: vi.fn(),
+    ...viewInputsOf(orchestrator as { isPreRenderState?: () => boolean; isCodeViewActive?: () => boolean }),
   };
   for (const [key, value] of Object.entries(defaults)) if (!(key in orchestrator)) (orchestrator as Record<string, unknown>)[key] = value;
   return orchestrator;

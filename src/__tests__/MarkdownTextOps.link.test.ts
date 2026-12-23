@@ -92,6 +92,8 @@ describe("AT-FR links: Ctrl+V and the button with a selection (INV-69)", () => {
 
   it("AT-FR-43 should link a whole code span or element selected from its edges (Ctrl+V), with the button taking a code span whole", () => {
     expect(linked("a `code` b", "`code`", PASTE("https://x.example/")).text).toBe("a [`code`](https://x.example/) b");
+    expect(linked("a <b>x</b> b", "<b>x</b>", PASTE("https://x.example/")).text).toBe("a [<b>x</b>](https://x.example/) b");
+    expect(linked("a **x** b", "**x**", PASTE("https://x.example/")).text).toBe("a [**x**](https://x.example/) b");
     expect(linked("a `code` b", "od", linkOp("https://x.example/")).text).toBe("a [`code`](https://x.example/) b");
   });
 
@@ -201,7 +203,8 @@ describe("AT-FR removeLink / canRemoveLink (INV-69, 5.15.5)", () => {
   it("AT-FR-53 should keep Remove link off for a bare URL with \\| in a table row, which cannot come off as written", () => {
     const table = "| A |\n| --- |\n| https://x.example/a\\|b |";
     const at = table.indexOf("x.example");
-    expect(can(table, at)).toBe(remove(table, at) !== null);
+    expect(can(table, at)).toBe(false);
+    expect(remove(table, at)).toBeNull();
   });
 });
 
@@ -287,6 +290,8 @@ describe("AT-FR owner ruling F-R1: where a new link can go at the caret", () => 
     expect(insert("Hello!", 6).text).toBe("Hello\\![L](u)");
     expect(app.parseInline(insert("Hello!", 6).text)).toContain('<a href="u">L</a>');
     expect(insert("Hello! there", 6).text).toBe("Hello\\![L](u) there");
+    expect(insert("C:\\dir", 3).text).toBe("C:\\\\[L](u)dir");
+    expect(app.parseInline(insert("C:\\dir", 3).text)).toBe('C:\\<a href="u">L</a>dir');
   });
 });
 
@@ -319,6 +324,11 @@ describe("AT-FR brackets in a link's text", () => {
       expect(stars?.text).toBe("**Hi!\\*\\*[world](https://x.example/) x");
       expect(app.parseInline(stars.text)).not.toContain("<strong>");
       expect(app.parseInline(stars.text)).toContain('<a href="https://x.example/">world</a>');
+      for (const mark of ["_", "~"]) {
+        const twice = linked(`${mark}${mark}Hi!${mark}${mark}world x`, "world", op);
+        expect(twice?.text).toBe(`${mark}${mark}Hi!\\${mark}\\${mark}[world](https://x.example/) x`);
+        expect(app.parseInline(twice.text)).toBe(`${mark}${mark}Hi!${mark}${mark}<a href="https://x.example/">world</a> x`);
+      }
     }
     // Why: An escaped "!" and a "!" with a space after it were fine already.
     expect(linked("Hello\\!world x", "world", PASTE("u")).text).toBe("Hello\\![world](u) x");

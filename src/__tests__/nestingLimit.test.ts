@@ -17,12 +17,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Marked, Tokenizer } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
 import katex from "katex";
 import { CONFIG } from "../js/config.ts";
 import { nestingLimit } from "../js/nestingLimit.ts";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
@@ -110,7 +110,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     ["em in link text", "[*a ".repeat(4000) + "x" + "b*](u)".repeat(4000), "em", null],
     ["a run of stars", "*".repeat(8000) + "a" + "*".repeat(8000), "strong", null],
   ])("AT-NST-03 should draw a paragraph of very many nested spans (%s)", (_name, text, tag, levels) => {
-    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, DOMPurify);
+    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, new DompurifyDocumentSanitizer());
     for (const result of [renderer.blockHtml(text), renderer.documentHtml(text)]) {
       expect(result.error).toBeNull();
       const shown = count(result.html, tag);
@@ -182,10 +182,10 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
 
   it("AT-NST-07 should leave no level behind for the next document after a failure inside marked", () => {
     const marked = makeMarked();
-    const boom = vi.spyOn(Tokenizer.prototype, "heading").mockImplementation(() => {
+    const boom = vi.spyOn(Tokenizer.prototype, "paragraph").mockImplementation(() => {
       throw new Error("boom");
     });
-    for (let i = 0; i < MAX; i++) expect(() => marked.parse("> > # x")).toThrow("boom");
+    for (let i = 0; i < MAX; i++) expect(() => marked.parse("> > x")).toThrow("boom");
     boom.mockRestore();
     expect(count(marked.parse("> > x") as string, "blockquote")).toBe(2);
   });
@@ -265,7 +265,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     marked.use(math.extension);
     marked.use(nestingLimit(CONFIG.nesting));
     const preview = document.createElement("div");
-    const renderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
+    const renderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
     const body = `${raw}\n\nafter *it* $y$\n`;
     const model = MarkdownBlockModel.fromBody(body, (text) => renderer.lex(text));
     renderer.renderBlocks(model);
@@ -333,6 +333,26 @@ describe("AT-NST a usual document is as before (INV-122, INV-123)", () => {
     for (const text of ["   - - -", "    ---", "- - -\n\nx", "* * * *\t", "- - - x", "- - _", "***\nx", "x\n---", "- a\n- - -\n- b"]) same(text);
     expect(before.Lexer.rules.block.gfm.hr).toBe(own);
     expect(own.source).toBe(source);
+  });
+
+  it("AT-NST-19 (INV-122) should leave marked's shortcut for headings on, so that 100 KB of table-like lines after a list item are read in seconds", () => {
+    const marked = makeMarked();
+    const own = Tokenizer.prototype;
+    const tokenizer = marked.defaults.tokenizer as Tokenizer<string, string>;
+    // Why: marked's lexer skips the search only while these nine are the prototype's.
+    for (const name of ["lheading", "space", "code", "hr", "list", "html", "def", "table", "text"] as const) {
+      expect(tokenizer[name] === own[name], name).toBe(true);
+    }
+    const start = performance.now();
+    marked.lexer(`- a\n${"a|b\n-|-\n".repeat(12500)}`);
+    expect(performance.now() - start).toBeLessThan(4000); // Why: It takes about 0.2 s, and 6 to 10 s without the shortcut (Node, 2026-12-23).
+  }, SLOW_MS);
+
+  it("AT-NST-20 (INV-122) should not limit a marked that has no limit of its own, such as Mermaid's", () => {
+    makeMarked();
+    const levels = MAX + 50;
+    expect(count(new Marked().parse("- ".repeat(levels) + "x") as string, "ul")).toBe(levels);
+    expect(count(makeMarked().parse("- ".repeat(levels) + "x") as string, "ul")).toBe(MAX);
   });
 
   it("AT-NST-13 should give the same tokens, links and HTML for 5,000 made documents of every mark", () => {

@@ -6,7 +6,7 @@ import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
-describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
+describe("AT-UI-72 ViewModeChrome._formatFileInfo (FS-03)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
 
   beforeEach(async () => {
@@ -81,17 +81,17 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
 
   it("should return an empty string when metadata is null", () => {
     const ctrl = createController();
-    expect(ctrl._formatFileInfo(null as unknown as undefined)).toBe("");
+    expect(ctrl.chrome._formatFileInfo(null as unknown as undefined)).toBe("");
   });
 
   it("should return an empty string when metadata is undefined", () => {
     const ctrl = createController();
-    expect(ctrl._formatFileInfo(undefined)).toBe("");
+    expect(ctrl.chrome._formatFileInfo(undefined)).toBe("");
   });
 
   it("should format two lines with a comma-separated line count", () => {
     const ctrl = createController();
-    const result = ctrl._formatFileInfo({
+    const result = ctrl.chrome._formatFileInfo({
       fileName: "dummy_small.c",
       fileSize: 551813,
       lineCount: 27243,
@@ -104,7 +104,7 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
 
   it("should not put the language field in the output", () => {
     const ctrl = createController();
-    const result = ctrl._formatFileInfo({
+    const result = ctrl.chrome._formatFileInfo({
       fileName: "test.py",
       fileSize: 1024,
       lineCount: 10,
@@ -117,7 +117,7 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
 
   it("should use the 'Updated:' label instead of 'Loaded:'", () => {
     const ctrl = createController();
-    const result = ctrl._formatFileInfo({
+    const result = ctrl.chrome._formatFileInfo({
       fileName: "a.js",
       fileSize: 512,
       lineCount: 5,
@@ -129,7 +129,7 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
 
   it("should format a small line count without a comma", () => {
     const ctrl = createController();
-    const result = ctrl._formatFileInfo({
+    const result = ctrl.chrome._formatFileInfo({
       fileName: "small.txt",
       fileSize: 100,
       lineCount: 42,
@@ -146,13 +146,13 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
     [{ encoding: "euc-jp", bom: false, lineEndingMode: "\n" }, "EUC-JP  |  LF"],
   ])("AT-UI-84 should add the encoding and the line endings on the second line of a code document (INV-89) %#", (codeInfo, tail) => {
     const ctrl = createController();
-    const result = ctrl._formatFileInfo({ fileName: "a.txt", fileSize: 1024, lineCount: 3, updatedAtStr: "2026-01-01 00:00:00", ...codeInfo } as unknown as CodeViewMeta);
+    const result = ctrl.chrome._formatFileInfo({ fileName: "a.txt", fileSize: 1024, lineCount: 3, updatedAtStr: "2026-01-01 00:00:00", ...codeInfo } as unknown as CodeViewMeta);
     expect(result).toBe(`a.txt  |  3 lines  |  1.00 KB\nUpdated: 2026-01-01 00:00:00  |  ${tail}`);
   });
 
   it("should format the file size in KB with two decimal places", () => {
     const ctrl = createController();
-    const result = ctrl._formatFileInfo({
+    const result = ctrl.chrome._formatFileInfo({
       fileName: "test.c",
       fileSize: 1536,
       lineCount: 10,

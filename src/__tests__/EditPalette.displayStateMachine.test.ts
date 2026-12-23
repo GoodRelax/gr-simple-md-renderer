@@ -170,8 +170,10 @@ function observedState() {
 const CELLS = Object.entries(TABLE).flatMap(([event, row]) => STATES.map((state): [event: string, state: string, cell: ExpectedCell | null] => [event, state, row[state] ?? null]));
 
 describe("AT-PDS 11-f palette display state machine: 13 events x 8 states", () => {
-  it("should cover 104 cells", () => {
-    expect(CELLS).toHaveLength(104);
+  it("should have 104 cells in the code's table, each with a case of its own here", () => {
+    const inCode = Object.entries(paletteDisplayStateMachine).flatMap(([event, row]) => Object.keys(row).map((state) => `${event} ${state}`));
+    expect(inCode).toHaveLength(104);
+    expect(CELLS.map(([event, state]) => `${event} ${state}`).sort()).toEqual(inCode.sort());
   });
 
   it.each(CELLS)("should follow the table cell for %s in %s", (event, state, cell) => {

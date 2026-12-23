@@ -5,6 +5,8 @@
 // Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
 // Summary: The loader shall keep its state only in _currentLibraryStateByName (one value per library) and _currentPageStartupState, and the drawing side is the LibraryHost port (RendererOrchestrator).
 
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTurn from "./EventTurn.ts";
 import { DICTIONARY_NAMES, LIBRARY_NAMES, WORKER_LIBRARY_NAME } from "../libraryNames.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { errorNameForLog } from "../textTransforms.ts";
@@ -20,7 +22,9 @@ type LoaderInput = Partial<PlantUmlStepInput> & {
   error?: unknown;
   receiveEarlyInput?: (early: EarlyInput) => void;
 };
-type LoaderEvent = { name: string | null; event: string; input: LoaderInput };
+/** Summary: The type shall hold with an event what the host drew for it (results), which its follow-up events share. */
+type PageInput = { input: LoaderInput; results: Promise<unknown>[] };
+type LibraryInput = PageInput & { name: string };
 type Waiter = { promise: Promise<Library>; resolve: (library: Library) => void; reject: (error: Error) => void };
 
 /**
@@ -152,6 +156,9 @@ export default class LibraryLoader implements LibraryPort {
   declare _dictionaryRuns: Map<string, Promise<Library>>;
   declare _dictionaryWaits: Map<string, { run: () => void; reject: (error: Error) => void }>;
   declare _workerLibraryText: string | null;
+  declare _turn: EventTurn;
+  declare _libraryEvents: EventDispatcher<string, LibraryInput>;
+  declare _pageEvents: EventDispatcher<string, PageInput>;
 
   /**
    * @param boot - window.__grsmdBoot
@@ -176,6 +183,18 @@ export default class LibraryLoader implements LibraryPort {
     this._dictionaryRuns = new Map();
     this._dictionaryWaits = new Map();
     this._workerLibraryText = null; // Spec: INV-129.
+    // Why: The two tables share one queue of their own, because checkSettled of one sends an event to the other and no press of the user waits for them.
+    this._turn = new EventTurn();
+    /** @purity non-pure */
+    this._libraryEvents = new EventDispatcher(this._turn, (event, of) => {
+      const { name, input, results } = of as LibraryInput;
+      this._libraryStep(name, event, input, results);
+    });
+    /** @purity non-pure */
+    this._pageEvents = new EventDispatcher(this._turn, (event, of) => {
+      const { input, results } = of as PageInput;
+      this._pageStep(event, input, results);
+    });
     /** @purity non-pure */
     boot.onArrive = (name) => {
       if (DICTIONARY_NAMES.includes(name)) this._dictionaryArrived(name);
@@ -275,7 +294,8 @@ export default class LibraryLoader implements LibraryPort {
 
   /**
    * Spec: 11-g (1).
-   * Summary: The method shall handle the events the actions raise (libraryRan / libraryRunFailed, librariesSettled) after this one, not nested.
+   * Summary: The method shall handle the event, and after it the events that its actions raise (libraryRan / libraryRunFailed, librariesSettled), before it returns.
+   * Why: A render step reads what the host drew right after the call; only a call from an action of the host waits in the queue until the transition that runs is over.
    * @returns true when the host drew blocks again inside the caller's render step
    * @purity non-pure
    */
@@ -284,7 +304,8 @@ export default class LibraryLoader implements LibraryPort {
     event: string,
     input: { step?: "full" | "partial" | null; library?: Library; error?: Error } = {},
   ): Promise<boolean> {
-    return this._handle([{ name, event, input }]);
+    /** @purity non-pure */
+    return this._send((results, then, failed) => this._libraryEvents.post(event, { name, input, results }, then, failed));
   }
 
   /**
@@ -296,36 +317,42 @@ export default class LibraryLoader implements LibraryPort {
     event: string,
     input: Partial<PlantUmlStepInput> & { receiveEarlyInput?: (early: EarlyInput) => void } = {},
   ): Promise<boolean> {
-    return this._handle([{ name: null, event, input }]);
+    /** @purity non-pure */
+    return this._send((results, then, failed) => this._pageEvents.post(event, { input, results }, then, failed));
   }
 
   // Section: internals
 
-  /** @purity non-pure */
-  _handle(queue: LoaderEvent[]): Promise<boolean> {
-    const results: unknown[] = [];
-    while (queue.length > 0) {
-      const { name, event, input } = queue.shift() as LoaderEvent;
-      if (name === null) this._pageStep(event, input, results);
-      else this._libraryStep(name, event, input, queue, results);
-    }
-    /** @purity pure */
-    return Promise.all(results).then((values) => values.includes(true));
+  /**
+   * Summary: The method shall post one event as an entry of the queue, and tell when all that came from it is done whether the host drew blocks again.
+   * Why: After an error it tells what was drawn until then, because the entry itself throws the error (EventTurn.run).
+   * @purity non-pure
+   */
+  _send(post: (results: Promise<unknown>[], then: () => void, failed: () => void) => void): Promise<boolean> {
+    const results: Promise<unknown>[] = [];
+    /** @purity non-pure */
+    let tell = () => {};
+    /** @purity non-pure */
+    const drawn = new Promise<boolean>((resolve) => {
+      tell = () => void Promise.all(results).then((values) => resolve(values.includes(true)));
+    });
+    this._turn.run(() => post(results, tell, tell));
+    return drawn;
   }
 
   /** @purity non-pure */
-  _libraryStep(name: string, event: string, input: LoaderInput, queue: LoaderEvent[], results: unknown[]) {
+  _libraryStep(name: string, event: string, input: LoaderInput, results: Promise<unknown>[]) {
     const cells = libraryStateMachine[event];
     if (!cells) throw new Error(`Unknown library event: ${event}`);
     if (!this._currentLibraryStateByName.has(name)) throw new Error(`Unknown library: ${name}`);
     const next = selectCell(cells[this._currentLibraryStateByName.get(name) as string], (guard) => this._isLibraryGuardTrue(guard, name)) as Transition | null;
     if (!next) return;
     this._currentLibraryStateByName.set(name, next.to);
-    for (const action of next.actions) this._runLibraryAction(action, name, input, queue, results);
+    for (const action of next.actions) this._runLibraryAction(action, name, input, results);
   }
 
   /** @purity non-pure */
-  _pageStep(event: string, input: LoaderInput, results: unknown[]) {
+  _pageStep(event: string, input: LoaderInput, results: Promise<unknown>[]) {
     const cells = pageStartupStateMachine[event];
     if (!cells) throw new Error(`Unknown page startup event: ${event}`);
     if (RECEIVER_EVENTS.has(event)) throw new Error(`${event} is handled by the receiver (boot.ts), not by the core`);
@@ -355,14 +382,15 @@ export default class LibraryLoader implements LibraryPort {
   }
 
   /** @purity non-pure */
-  _runLibraryAction(action: string, name: string, input: LoaderInput, queue: LoaderEvent[], results: unknown[]) {
+  _runLibraryAction(action: string, name: string, input: LoaderInput, results: Promise<unknown>[]) {
     const host = this._host;
     switch (action) {
       case "runLibrary":
         try {
-          queue.push({ name, event: "libraryRan", input: { ...input, library: this._runScript(name) } });
+          const library = this._runScript(name);
+          this._libraryEvents.post("libraryRan", { name, input: { ...input, library }, results });
         } catch (error) {
-          queue.push({ name, event: "libraryRunFailed", input: { ...input, error } });
+          this._libraryEvents.post("libraryRunFailed", { name, input: { ...input, error }, results });
         }
         return;
       case "requestIdleTurn":
@@ -381,7 +409,7 @@ export default class LibraryLoader implements LibraryPort {
         this._settleWaiter(name);
         return;
       case "checkSettled":
-        if (this._areLibrariesSettled()) queue.push({ name: null, event: "librariesSettled", input: {} });
+        if (this._areLibrariesSettled()) this._pageEvents.post("librariesSettled", { input: {}, results });
         return;
       case "logRunError":
         console.error(`Library ${name} could not run:`, errorNameForLog(input.error));
@@ -395,7 +423,7 @@ export default class LibraryLoader implements LibraryPort {
   }
 
   /** @purity non-pure */
-  _runPageAction(action: string, input: LoaderInput, context: { early: EarlyInput | null }, results: unknown[]) {
+  _runPageAction(action: string, input: LoaderInput, context: { early: EarlyInput | null }, results: Promise<unknown>[]) {
     const host = this._host;
     switch (action) {
       case "takeEarlyInput":

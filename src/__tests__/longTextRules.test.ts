@@ -14,10 +14,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Lexer, Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
 import { CONFIG } from "../js/config.ts";
 import { BLOCK_SETS, INLINE_SETS, takeRuns, useLongTextRules } from "../js/longTextRules.ts";
 import { nestingLimit } from "../js/nestingLimit.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
@@ -68,6 +68,9 @@ const LONG_TEXTS: [string, string, string][] = [
   ["a picture in a list", `- ${picture()}`, "<img "],
   ["a picture in a table cell", `| a | b |\n| - | - |\n| ${picture()} | c |`, "<img "],
   ["a picture by reference", `![x][p]\n\n[p]: data:image/png;base64,${base64(LONG)}`, "<img "],
+  ["a picture on the line after a definition", `[p]: u\n${picture()}`, "<img "],
+  ["a picture by reference whose address is in angle brackets", `![x][p]\n\n[p]: <data:image/png;base64,${base64(LONG)}>`, "<img "],
+  ["a picture by reference with a long title", `![x][p]\n\n[p]: u '${base64(LONG)}'`, "<img "],
   ["a picture after a dollar sign", `$5 ${picture()}`, "<img "],
   ["a picture as HTML between words", `a <img src="data:image/png;base64,${base64(LONG)}"> b`, "<img "],
   ["many pictures in one paragraph", `${picture(LONG / 20)} `.repeat(20), "<img "],
@@ -103,7 +106,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
 
   it("AT-LTX-02 should take such a picture too in the inline reading alone (a table cell, the runs of a block)", () => {
     useLongTextRules();
-    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, DOMPurify);
+    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, new DompurifyDocumentSanitizer());
     const text = `a ${picture()} b`;
     const tokens = renderer.lexInline(text);
     expect(tokens.map((t) => t.type)).toEqual(["text", "image", "text"]);

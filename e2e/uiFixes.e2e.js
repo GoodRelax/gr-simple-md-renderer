@@ -67,7 +67,7 @@ test("INV-28 should close the open Format popover first, then apply the block, a
   await expect(page.locator("#paletteSave")).toBeHidden();
 });
 
-test("INV-59 should leave Redo in a block editor to the browser, so that typing undone with Ctrl+Z comes back with Ctrl+Y / Ctrl+Shift+Z (ruling M5)", async ({ page }) => {
+test("INV-59 should leave Redo in a block editor to the browser, so that typing undone with Ctrl+Z comes back with Ctrl+Y / Ctrl+Shift+Z (ruling M5)", async ({ page, browserName }) => {
   await openEditMode(page, DOC);
   // Why: A unit to redo is on the record, and the app's Redo must not take it.
   await page.locator("#preview p", { hasText: "Second para." }).click();
@@ -85,7 +85,9 @@ test("INV-59 should leave Redo in a block editor to the browser, so that typing 
   await page.keyboard.press(`${MOD}+Shift+z`);
   await expect(editor(page)).toHaveValue("First para.X");
   await expectBody(page, DOC); // Why: The app's Redo would have changed the document.
-  if (MOD === "Control") {
+  // Why: The key is the browser's here, and a text field of WebKit does not redo on Ctrl+Y, also on a page without the app.
+  const hasRedoOnCtrlY = MOD === "Control" && browserName !== "webkit";
+  if (hasRedoOnCtrlY) {
     await page.keyboard.press("Control+z");
     await expect(editor(page)).toHaveValue("First para.");
     await page.keyboard.press("Control+y");
@@ -151,10 +153,10 @@ test("INV-27 should write a newline at Enter and a <br> at Shift+Enter in a tabl
 test("5.14.14 should show GitHub's colors for the palette's red, blue and green, and their pairs in dark (B3)", async ({ page }) => {
   await openEditMode(page, '# T\n\n<span style="color: #CF222E">r</span> <span style="color: #0550AE">b</span> <span style="color: #1A7F37">g</span> <span style="color: #B84F00">old</span>\n');
   const color = (text) => page.locator("#preview span", { hasText: new RegExp(`^${text}$`) }).evaluate((el) => getComputedStyle(el).color);
-  expect([await color("r"), await color("b"), await color("g")]).toEqual(["rgb(207, 34, 46)", "rgb(5, 80, 174)", "rgb(26, 127, 55)"]);
+  await expect.poll(async () => [await color("r"), await color("b"), await color("g")]).toEqual(["rgb(207, 34, 46)", "rgb(5, 80, 174)", "rgb(26, 127, 55)"]);
   await page.locator("#renderDark").click();
   await settled(page);
-  expect([await color("r"), await color("b"), await color("g")]).toEqual(["rgb(248, 81, 73)", "rgb(88, 166, 255)", "rgb(63, 185, 80)"]);
+  await expect.poll(async () => [await color("r"), await color("b"), await color("g")]).toEqual(["rgb(248, 81, 73)", "rgb(88, 166, 255)", "rgb(63, 185, 80)"]);
   await expect.poll(() => color("old")).toBe("rgb(184, 79, 0)"); // Why: A former color is shown as written, with no dark pair.
 });
 

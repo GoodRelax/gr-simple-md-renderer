@@ -130,11 +130,19 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(ta.value.endsWith("[https://y.example/](https://y.example/)")).toBe(true);
   });
 
-  it("should use the URL as the text when the link text cannot go in as written (it would make a reference link inside)", async () => {
+  it("should take the brackets of a link text as letters when the text names a definition", async () => {
     s = await setupEdit("One two.\n\n[docs]: https://d.example/\n");
     const ta = openAndSelect("One", "");
     ta.setSelectionRange(0, 0);
     expect(s.bec.pasteLink(URL_A, "[docs]")).toBe(true);
+    expect(ta.value).toBe("[\\[docs\\]](https://example.com/)One two.");
+  });
+
+  it("should take the URL as the text when the link text cannot go in as written, for it holds a line break", async () => {
+    s = await setupEdit("One two.\n");
+    const ta = openAndSelect("One", "");
+    ta.setSelectionRange(0, 0);
+    expect(s.bec.pasteLink(URL_A, "two\nlines")).toBe(true);
     expect(ta.value).toBe("[https://example.com/](https://example.com/)One two.");
   });
 
@@ -147,6 +155,11 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(ta.value).toBe("a b c");
     expect(s.bec.canRemoveLink()).toBe(false);
     expect(s.bec.removeLink()).toBe(false);
+    ta.value = "a [b](u) c";
+    ta.setSelectionRange(0, ta.value.length);
+    expect(s.bec.canRemoveLink(), "a selection over the link").toBe(true);
+    expect(s.bec.removeLink()).toBe(true);
+    expect(ta.value).toBe("a b c");
     ta.value = "one\n\ntwo";
     ta.setSelectionRange(0, ta.value.length);
     expect(s.bec.canPasteLink()).toBe(false);
@@ -188,6 +201,8 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
 
   it("should lex the blocks of the editor and of the rewrite once each, not every time, for the state check on an empty line (INV-51)", async () => {
     s = await setupEdit("one\n\ntwo\n");
+    tap(s.block((b) => b.raw.startsWith("one")).el.firstElementChild as HTMLElement);
+    const ta = s.editor();
     const original = s.orchestrator.textLexers.bind(s.orchestrator);
     let blockLexes = 0;
     vi.spyOn(s.orchestrator, "textLexers").mockImplementation(() => {
@@ -200,14 +215,12 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
         },
       };
     });
-    tap(s.block((b) => b.raw.startsWith("one")).el.firstElementChild as HTMLElement);
-    const ta = s.editor();
     ta.value = "one\n\ntwo";
     ta.setSelectionRange(4, 4); // Why: Position 4 is the empty line.
     expect(s.bec.canPasteLink()).toBe(true);
-    const first = blockLexes; // Why: The count holds the editor's text and the rewrite.
+    expect(blockLexes).toBe(2); // Why: One is the editor's text and one the rewrite.
     for (let i = 0; i < 3; i++) expect(s.bec.canPasteLink()).toBe(true);
-    expect(blockLexes).toBe(first);
+    expect(blockLexes).toBe(2);
   });
 
   it("should paste or remove nothing when not editing", async () => {
@@ -253,7 +266,7 @@ describe("AT-TCE-22 a cell's Ctrl+V link comes before INV-63's paste", () => {
   });
 
   it("should paste as text as INV-63 for a URL selected, no URL, no selection or inside a code span", async () => {
-    s = await setupEdit("| A | B |\n| --- | --- |\n| https://old.example/ | `code` |\n");
+    s = await setupEdit("| A | B | C |\n| --- | --- | --- |\n| https://old.example/ | `code` | one |\n");
     let td = openCell(1, 0);
     select((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, 0, 20);
     expect(paste(td, "https://new.example/").defaultPrevented).toBe(true); // Why: INV-63 pastes text/plain as text.
@@ -267,6 +280,15 @@ describe("AT-TCE-22 a cell's Ctrl+V link comes before INV-63's paste", () => {
     paste(td, URL_A);
     expect(td.querySelector("a")).toBeNull();
     expect(td.textContent).toBe(`c${URL_A}e`);
+    keydown(td, "Tab");
+    td = cellEl(1, 2);
+    const text = td.firstChild as Text;
+    select(text, 0, 3);
+    paste(td, "two words");
+    expect([td.textContent, td.querySelector("a")], "no URL").toEqual(["two words", null]);
+    select(td.firstChild as ChildNode, 0, 0);
+    paste(td, URL_A);
+    expect([td.textContent, td.querySelector("a")], "no selection").toEqual([`${URL_A}two words`, null]);
   });
 
   it("should put the link into the cell's text in a raw cell (math)", async () => {
@@ -298,7 +320,7 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
   });
 
   it("should put the link after the line break at the start of the cell's second line, and refuse it in a link or a code span (F-R1)", async () => {
-    s = await setupEdit("| A |\n| --- |\n| ab<br>cd [x](u) `code` |\n");
+    s = await setupEdit("| A |\n| --- |\n| ab<br>cd [xyz](u) `code` |\n");
     const td = openCell(1, 0);
     const second = [...td.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n as Text).data.startsWith("cd")) as ChildNode;
     select(second, 0, 0);
@@ -307,8 +329,12 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("ab<br>[L](https://example.com/)cd");
     const again = openCell(1, 0);
-    select((again.querySelector("a[href='u']") as Element).firstChild as ChildNode, 0, 0); // Why: A caret at the edge of a link is allowed.
-    expect(s.bec.canPasteLink()).toBe(true);
+    const linkText = (again.querySelector("a[href='u']") as Element).firstChild as ChildNode;
+    select(linkText, 0, 0);
+    expect(s.bec.canPasteLink(), "at the edge of a link").toBe(true);
+    select(linkText, 1, 1);
+    expect(s.bec.canPasteLink(), "in a link").toBe(false);
+    expect(s.bec.pasteLink(URL_A, "L")).toBe(false);
     const code = (again.querySelector("code") as HTMLElement).firstChild as ChildNode;
     select(code, 2, 2);
     expect(s.bec.canPasteLink(), "in a code span").toBe(false);
@@ -337,8 +363,8 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
       expect(s.bec.pasteLink(URL_A, "L")).toBe(false);
     }
     const and = [...td.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n as Text).data.includes("and")) as ChildNode;
-    select(and, 1, 1); // Why: A caret after a space is fine.
-    expect(s.bec.canPasteLink()).toBe(true);
+    select(and, 1, 1);
+    expect(s.bec.canPasteLink(), "after a space").toBe(true);
   });
 
   it("should keep as text after the commit the text of a removed link that makes an autolink with the text after it", async () => {
@@ -376,5 +402,17 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(s.bec.linkTarget()).not.toEqual(target);
     keydown(td, "Tab");
     expect(s.bec.linkTarget()).toMatchObject({ kind: "cell", row: 1, col: 1 });
+  });
+});
+
+describe("AT-BEC-41 a word after a backslash (INV-69)", () => {
+  it("should link the word on a paste of a URL, and give the text back with one Undo", async () => {
+    s = await setupEdit("In C:\\temp here.\n");
+    const ta = openAndSelect("In", "temp");
+    expect(paste(ta, "https://u.example/").defaultPrevented).toBe(true);
+    expect(ta.value).toBe("In C:\\\\[temp](https://u.example/) here.");
+    s.bec.dispatch("undoRequested");
+    expect(s.orchestrator.getBody()).toBe("In C:\\temp here.\n");
+    expect(s.orchestrator.canUndo()).toBe(false);
   });
 });

@@ -240,10 +240,11 @@ export default class DocumentFind {
     /** @purity non-pure */
     el.panel.addEventListener("keydown", this.host.turn.entry((e: KeyboardEvent) => {
       if (isImeKey(e)) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
+      const isStepKey = (e.key === "ArrowDown" || e.key === "ArrowUp") && e.target === el.input;
       if (e.key === "Escape") {
         e.preventDefault();
         this.hide();
-      } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.target === el.input) {
+      } else if (isStepKey) {
         e.preventDefault();
         this._queueStep(e.key === "ArrowDown" ? 1 : -1);
       }
@@ -329,13 +330,14 @@ export default class DocumentFind {
    * @purity non-pure
    */
   refresh() {
-    if (!this.isShown() || this._searched === null || this._problem === "invalid") return this._showCount();
+    const searched = this.isShown() && this._problem !== "invalid" ? this._searched : null;
+    if (searched === null) return this._showCount();
     if (this._documentText() === this._text) {
       const current = this._matches[this._current];
       if (current) this._mark(current);
       return this._showCount();
     }
-    if (this._searched.isRegex) return this._leaveStale();
+    if (searched.isRegex) return this._leaveStale();
     this._searchAgain();
     this._showCount();
   }
@@ -590,7 +592,8 @@ export default class DocumentFind {
    */
   async _goIntoDiagram(match: TextMatch) {
     const hit = this._hit;
-    if (!hit || this._mode !== "markdown" || !(await this.documents.drawDiagramsIn?.(hit))) return;
+    const isDrawnNow = hit && this._mode === "markdown" && (await this.documents.drawDiagramsIn?.(hit));
+    if (!isDrawnNow) return;
     /** @purity non-pure */
     this.host.turn.run(() => {
       if (this._hit === hit && this._matches[this._current] === match) this._go(match);
@@ -677,7 +680,8 @@ export default class DocumentFind {
    */
   _replace(all: boolean) {
     const editor = this._codeEditor;
-    if ((this._mode !== "markdown" && !editor) || this.el.replaceOne.disabled || this._isReplacing) return;
+    const isReplaceOff = (this._mode !== "markdown" && !editor) || this.el.replaceOne.disabled || this._isReplacing;
+    if (isReplaceOff) return;
     this._cancelPending();
     const pressed: ReplacePress = { ...this._conditions(), template: this.el.replaceInput.value, editor };
     const current = this._isSearched() ? this._current : -1;
@@ -687,9 +691,9 @@ export default class DocumentFind {
       replace();
       return;
     }
+    if (this.host.beforeReplace(replace)) return;
     // Why: The press stopped a search, or the wait for one, and without its matches the count would stay empty.
-    const isCountLeftEmpty = !this.host.beforeReplace(replace) && pressed.query !== "" && !this._isSearched();
-    if (isCountLeftEmpty) this._leaveStale();
+    if (pressed.query !== "" && !this._isSearched()) this._leaveStale();
   }
 
   /**
@@ -747,7 +751,8 @@ export default class DocumentFind {
       // Why: The document stays usable during the work, so the text, the editor or the edit mode may be another now, and the new text would undo what was typed since.
       // Why: beforeReplace closes the open block editor, so for someone who types in it by now the next keys would act as shortcuts.
       // Spec: INV-128 (3).
-      if (this._isTypingElsewhere() || this.el.replaceOne.disabled || this._codeEditor !== editor) return this._leaveStale();
+      const isPlaceChanged = this._isTypingElsewhere() || this.el.replaceOne.disabled || this._codeEditor !== editor;
+      if (isPlaceChanged) return this._leaveStale();
       /** @purity non-pure */
       const show = () => (this._documentText() === this._text ? this._showReplaced(all, pressed, match, offset, outcome.value) : this._leaveStale());
       if (editor) return show();

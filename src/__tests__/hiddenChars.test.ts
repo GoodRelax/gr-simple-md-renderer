@@ -21,11 +21,13 @@ const GIRL = "\u{1F467}";
 const ZWJ = "\u200d";
 const FAMILY = MAN + ZWJ + WOMAN + ZWJ + GIRL;
 
+/** Summary: The function shall return a code point as Unicode writes it, without the "U+". */
+const hexOf = (codePoint: number) => codePoint.toString(16).toUpperCase().padStart(4, "0");
 const labels = (text: string, options?: { textStart: boolean }) => findHiddenRuns(text, options).map((r) => r.label);
 
 describe("AT-HID-01 INV-101 (1): every character of the set is a run with its label (5.21.2)", () => {
-  it.each(Object.entries(HIDDEN_CHAR_NAMES))("should find U+%s as a run with its label", (hex, name) => {
-    const ch = String.fromCharCode(Number(hex));
+  it.each(Object.entries(HIDDEN_CHAR_NAMES).map(([code, name]) => [hexOf(Number(code)), name]))("should find U+%s as a run with its label", (hex, name) => {
+    const ch = String.fromCharCode(Number.parseInt(hex, 16));
     expect(findHiddenRuns(`a${ch}b`)).toEqual([{ start: 1, end: 2, label: name }]);
   });
 
@@ -120,8 +122,8 @@ describe("AT-HID-05 5.21.2: a tag stretch is read back as ASCII; the rest of the
     expect(labels(`a${tags(ascii)}b`)).toEqual([`hidden: ${ascii}`]);
   });
 
-  it.each([0xe0000, 0xe0001, 0xe0002, 0xe001f, 0xe007f])("should show U+%s as ?", (cp) => {
-    expect(hiddenRunLabel([cp])).toBe("hidden: ?");
+  it.each([0xe0000, 0xe0001, 0xe0002, 0xe001f, 0xe007f].map(hexOf))("should show U+%s as ?", (hex) => {
+    expect(hiddenRunLabel([Number.parseInt(hex, 16)])).toBe("hidden: ?");
   });
 
   it("should give the whole sentence, not cut", () => {
