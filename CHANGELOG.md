@@ -70,6 +70,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- A short formula that defines its own commands on top of each other (with
+  `\def` or `\newcommand`; 180 characters were enough) no longer freezes
+  the page. It is shown in red as its source, like any wrong formula, and
+  the rest of the document is drawn. Ordinary commands of your own in a
+  formula work as before.
 - The `[?]` button: after the prompt of a long press was closed, the first
   Enter opens the help (before, only the second one did). The prompt no longer
   opens late after a touch with two fingers, after a finger slid off the

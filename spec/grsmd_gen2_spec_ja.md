@@ -314,6 +314,8 @@
 
 **改訂:** 2026-12-24 — **ブロックの入れ子の深さを、試験で見張る (5.16.11 (新)。指摘の台帳の RVF-47)。** 1 つの関数の中の入れ子は 3 段までとする。`MermaidDrawer` の深い所を、名前を持つメソッドに分けた。画面と動きは変えない。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **短い数式がページを固める穴をふさぐ (INV-138 (新)・5.13.5 (新)、2.2・3.1・3.2 の改め。指摘の台帳の RVF-107)。** 数式の中で `\def` で決めた命令を重ねると、120 字の数式で 1.5〜4 s、180 字で 12 s を超えてページが止まった (Node で測った)。数式ごとに、命令が作る字句の数に上限を置く。上限を超えた数式は、誤った数式と同じ赤い原文で出る。普通の `\def`・`\newcommand`・`\gdef` の動き、画面の文、原文は変わらない。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -579,6 +581,7 @@ gr-simple-md-renderer/
 │   │   ├── bootScript.ts         # the build's entry for the receiver (an IIFE after the markup)
 │   │   ├── earlyInput.ts         # drop and paste rules shared by the receiver and UIController
 │   │   ├── lazyMath.ts           # math drawn when KaTeX has run (INV-81 (3))
+│   │   ├── formulaLimits.ts      # ends a formula whose own commands make very much (INV-138)
 │   │   ├── nestingLimit.ts       # very deep nesting stays text (INV-122, INV-123)
 │   │   ├── longTextRules.ts      # very long text is read without using up the stack (INV-136)
 │   │   ├── libraryNames.ts       # on-demand library names and id prefixes (INV-81)
@@ -916,7 +919,7 @@ XML の個人の情報: vitest の reporter は、属性 `hostname` に機械の
 | 同時操作 | INV-54 (保存中の置き換え)、INV-47 (描画のキュー)、INV-39・INV-111・INV-112 (ほかのプログラムかほかのタブがファイルを変えた時) | 同じファイルを開いた 2 つのタブの間で、編集中の内容を合わせない。1 つのページが 1 つの文書だけを扱うため (OS-04)。後から保存するタブは、INV-111 の確認で変化を知る |
 | 権限不足 | INV-25 (書き込みの許可の拒否)、INV-33 (保存のたびに許可を求める)、INV-21・INV-112 (許可が無くて読めない時)、INV-69 (クリップボード) | 許可の期限を見張らない。保存のたびに許可を求める。Reload と INV-112 は許可を求めずに読み、読めない時は INV-21・INV-112 に従う |
 | データ不整合 | INV-18 (5) (文字でないファイル)、INV-89 (文字コードと改行の混在)、INV-122・INV-123 (深い入れ子)、INV-136 (長い文字)、INV-121 (描画の失敗) | 1 つの段落が約 100 万を超える行か区切りの字を持つ文書は、エラーになる (5.13.2 の既知の制限)。marked の式が行ごとに戻り先を積むためと、実際の文書に見つけていないため |
-| 資源枯渇 | INV-11 (ファイルの大きさの上限)、INV-25 (ディスクの空きが無い時の書き込みの失敗) | ブラウザのメモリの不足を見張らない。JavaScript からメモリの残りを読む標準の方法が無く、メモリが足りない時はブラウザがタブを止めるため。ファイルの大きさの上限が、起きる見込みを下げる |
+| 資源枯渇 | INV-11 (ファイルの大きさの上限)、INV-25 (ディスクの空きが無い時の書き込みの失敗)、INV-138 (短い数式が作るとても長い字句) | ブラウザのメモリの不足を見張らない。JavaScript からメモリの残りを読む標準の方法が無く、メモリが足りない時はブラウザがタブを止めるため。ファイルの大きさの上限が、起きる見込みを下げる |
 | 重複 | INV-54 と 11-e (保存の連打)、INV-21 (ドロップの重なり) | 無い |
 
 故障で保存を終えられなかった時の扱いは INV-25 が決める: システムは文書を変えず、未保存の印を残す。
@@ -1077,6 +1080,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-135 | 常時 / イベント駆動 | 外部画像の同意がない間、システムは、Mermaid の図から外部へ通信しないこと (INV-19、CON-12。しくみは 5.28)。**(1) 掃除の前:** システムは、mermaid が返した SVG を、掃除の前に文書へ入れないこと。**(2) 上限:** システムは、短い文で長くかかる図に、小さい上限を付けること。(2-a) もし venn の図が合わせて 40 個を超える部品を持つ場合、システムは、描かずに理由を出すこと。(2-b) もし swimlane の図が合わせて 50 本を超える線を持つ場合、システムは、描かずに理由を出すこと。(2-c) もし json の図が、値の外に 1 行 250 字か合わせて 2,000 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-d) システムは、(2-a)〜(2-c) と (2-f)〜(2-h) を、図の中の図にも当てること。(2-e) もし図の文が配置 (`layout`) を選ぶ場合、システムは、その指定を使わずに描くこと。(2-f) もし yaml の図が、`yaml` の語の行に 250 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-g) yaml の図を描くとき、システムは、別名 (`*名前`) から元の値へ線を引かず、別名の字を出すこと。(2-h) もし手書き風 (`look: handDrawn`) の塗る図形の幅と高さが合わせて 80,000 px を超える場合、システムは、超えた後の図形を普通の線で描くこと。**(3) 本体に入れる前:** mermaid が SVG を返したとき、システムは、SVG を掃除した断片だけを本体に入れること。(3-a) (3) のとき、システムは、`<style>` と HTML の要素を消すこと。(3-b) (3) のとき、システムは、`target` を持つリンクを `target="_blank" rel="noopener"` にすること。(3-c) (3) のとき、システムは、`grsmd-` で始まる id を消すこと (INV-81 (5))。**(4) 外部の画像:** 外部画像の同意がない間、システムは、図の下に外部画像の代替表示を出すこと (INV-19 (2))。(4-a) 利用者が同意したとき、システムは、外部の画像を持つ図を描き直すこと。(4-b) システムは、図の CSS の `url(...)`・`<feImage>`・`poster` が名指す外部の画像を、同意の後も出さないこと。**(5) 画像の大きさ:** もし図の文が画像の大きさを書かない場合、システムは、80 x 80 px の枠の中に、縦横の比を保って画像を出すこと。**(6) 描けない時:** もし図の絵が無い場合、システムは、描けなかったことと図の原文を出すこと。(6-a) もし図の線が 500 本か、図の文が 50,000 字を超える場合、システムは、描かずに理由を出すこと。**(7) 設定:** システムは、mermaid の設定を、図の文が変えられない形で、mermaid を作る時に 1 回だけ渡すこと。(7-a) 図を描くとき、システムは、明暗のテーマを図ごとに渡すこと。**(8) ツールチップ:** システムは、ノードのツールチップを文字だけで出すこと。 |
 | INV-136 | 望ましくない動作 | もし 1 つの段落・見出し・項目・セルが、区切りの字 (改行・`\`・`[`・`(`・バッククォート) を含まない、`longTextChars` (2.2) までの長さの続いた字 (例: `data:` の画像 1 つの行き先) を持つ場合、システムは、文書をエラーにせずに、文書のすべてのブロックを表示すること (前は、marked の正規表現がブラウザの戻り先の記憶を使い切り、約 8 MB の画像 1 つで文書の全体がエラーになった)。**(1) 原文:** システムは、原文を 1 字も変えないこと。**(2) 範囲:** システムは、長い文字を、Markdown を字句解析するすべての道 (INV-122 (3)) で同じに読むこと。**(3) 普通の文書:** システムは、どの文書の字句も、marked の元の式で読んだときと同じにすること。作りは 5.13.2。 |
 | INV-137 | 望ましくない動作 | もしコードの編集欄の文字を変える処理の途中で、プログラムが例外を投げた場合、システムは、編集欄の文字を失わず、編集欄の文字と違う文字を保存しないこと (2026-12-23 に測った 22 通りで、Save が 1 つ前の文字を書き、「Saved」を出した。指摘の台帳の RVF-93)。**(1) 順番:** 編集欄の文字が変わったとき (打つ・字下げ・折りたたみ・置換・Undo・Redo)、システムは、履歴・選択・色の層・待ちのタイマーより先に、新しい文字を文書に入れること。**(2) 続ける:** もし処理の 1 つが例外を投げた場合、システムは、残りの処理を続けること。(2-a) (2) のとき、システムは、処理の名と例外の名をコンソールに書くこと (例外の文は書かない。CON-03)。**(3) 保存:** 利用者が Save / Save as を求めたとき、システムは、編集欄の文字を書くこと。(3-a) もし文書の文字が編集欄の文字と違う場合、システムは、書く前に編集欄の文字を文書に入れること。(3-b) もし文書が文字を受けられない場合、システムは、何も書かずに `messages.edit.saveFailed` を出すこと。**(4) 未保存:** 閉じる前の警告と未保存の印を決めるとき (打つ間の印を除く)、システムは、編集欄の文字を、保存した文字と比べること。(4-a) もしファイルへ書いた後に、保存した文字を覚え直す処理が例外を投げた場合、システムは、次の保存か文書の入れ替えまで、どの文字も未保存とすること (前に覚えた文字は、もうファイルの中身ではない)。(4-b) ファイルへ書いたとき、システムは、例外を投げ得る処理の前に、書いたバイト列と時刻を覚え、次の確かめ (INV-111、INV-112) の基準にすること。(4-b-1) 保存を始めたとき、システムは、文書・文字・ファイル・そのファイルの基準を、初めの待ちの前に 1 回だけ取り、待ちの後に別の文書が開いていても、取った物で確かめて書くこと。理由: 別の文書の基準で確かめると、ほかのアプリが書いた中身を、尋ねずに上書きする。(4-c) もし書いた後の処理が例外を投げた場合も、システムは、未保存の印を今の状態に合わせること。**(5) 抜ける:** コード編集モードを終えるとき、システムは、編集欄を外す前に、編集欄の文字を文書に入れること。(5-a) もし文書が文字を受けられない場合、システムは、編集欄を開いたままにすること。**(6) 表示:** もしコード編集モードを終えた後に表示を描けない場合、システムは、編集欄を文字と共に戻すこと。**(7) Undo:** もし履歴の記録か、カーソルの移動で打つ手順を閉じる処理が例外を投げた場合、システムは、履歴を今の文字から始め直すこと (前の変更は戻せない)。理由: 前の記録の場所は今の文字に合わないので、戻すと、どの時点にも無かった文字になる。**(8) 層:** もし色の層が例外を投げた場合、システムは、層を隠して編集欄の字を見せること (次に層を書けるまで)。 |
+| INV-138 | 望ましくない動作 | もし 1 つの数式の中で決めた命令 (例: `\def`・`\gdef`・`\let`・`\newcommand`) が作る字句の数が、`PIECES_ALWAYS` と、数式の字数の `PIECES_PER_CHARACTER` 倍との和 (2.2) を超える場合、システムは、数式だけを、誤った数式と同じ見た目 (赤い TeX の原文。INV-122 (5)) で表示すること (前は、180 字の数式がページを 10 秒より長く止めた。指摘の台帳の RVF-107)。**(1) ほかの文字:** システムは、同じブロックの残りの文字と、ほかのブロックを、ふだんどおりに描くこと。**(2) 原文:** システムは、原文を 1 字も変えないこと。**(3) 普通の数式:** もし字句の数が上限を超えない場合、システムは、KaTeX がひとりで描く時と同じ HTML を出すこと。**(4) 範囲:** システムは、文書の数式のすべての道 (文の中・ブロック・リスト・表、全体の描画と部分の描画) に、上限を同じに効かせること。作りは 5.13.5。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
 
@@ -1289,6 +1293,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-135 | G-01, SC-02 |
 | INV-136 | SC-41 |
 | INV-137 | SC-27 |
+| INV-138 | SC-04 |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
@@ -1350,6 +1355,8 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | `MAX_MATCHES` | 10,000 件 | 検索が場所を持つ一致の数の上限 (`DocumentFind.ts` の定数) |
 | `MESSAGE_MAX_CHARS` | 200 字 | 保存のログに書くエラーの文の長さの上限 (`SaveTrace.ts` の定数) |
 | `MIN_REREAD_CHARS` | 200 字 | 入れ子の読み直し 1 回を数える時の、最小の字数 (`nestingLimit.ts` の定数) |
+| `PIECES_ALWAYS` | 1,000 個 | 数式の中で決めた命令が、数式の長さによらず作れる字句の数 (`formulaLimits.ts` の定数。INV-138) |
+| `PIECES_PER_CHARACTER` | 10 個 | 数式の 1 字ごとに、上へ足す字句の数 (`formulaLimits.ts` の定数。INV-138) |
 | `SEARCH_WINDOW` | 64 字 | 描画の字と原文の字の対応を探す範囲 (`caretMatching.ts` の定数) |
 | `PRESS_CLICK_WAIT_MS` | 1,000 ms | スペルの窓で、指を離した後に `click` を待つ時間 (`SpellPanel.ts` の定数) |
 | `WIDTH_ROUNDING_PX` | 1 px | 同じ字の 2 つの幅を同じと見なす、丸めの差 (`CaretGapMeter.ts` の定数) |
@@ -3020,6 +3027,7 @@ classDiagram
 | `hiddenChars.ts` / `hiddenCharMarks.ts` (2026-10-30。INV-101) | `findHiddenRuns(text, {textStart})` → `[{start, end, label}]` / `countHiddenRuns(text)` / `hiddenRunLabel(codePoints)` / `flagTagLength(text, i)` (INV-101 (2) (b) の旗の長さ。InvisibleCharOverlay も使う) / `canHoldHiddenChars(text)` (すべて `@purity pure`。5.21.1・5.21.2)。`markHiddenChars(root, {skip, textStart})` / `unmarkHiddenChars(root)` (印の要素は作ったものを参照で知る。文書が書いた同じ class の `span` は印として扱わない。5.21.4)。`MarkdownRenderer` は `markHiddenChars(root)` / `unmarkHiddenChars(root)` を持ち (付けない所を除く)、`TableCellEditor` がセルを開く前と閉じた後、その場で書いた後に使う。`SourceFileRenderer` はコードの行を描くたびに付ける |
 | `fileOpenChecks.ts` (2026-10-30。INV-18) | ファイルを開くときの確かめ (ドロップと Reload で共に使う)。`classifyDroppedFile(fileName, fileSize)` → `"tooLarge"` / `"markdown"` / `"code"` / `"notAllowed"` (`@purity semi-pure-immutable`。5.4 の判定の規則) / `checkFileToOpen(file)` (読む前。大きさと名前。断れば `FileRefusal` を投げ、ほかは開き方を返す。`@purity semi-pure-immutable`) / `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げ、ほかは同じ文字を返す。`@purity pure`)。UIController と `CodeEditController.read` が使う。alert は UIController の `_alertRefusal` が 1 か所で出す |
 | `nestingLimit.ts` (2026-12-20。INV-122・INV-123) | `createNestingLimiter({maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes})` → marked の拡張 (`@purity non-pure`。`Tokenizer.prototype.list` を替える。返す拡張は、読んでいる段の数を持つ)。動きは 5.13.1 |
+| `formulaLimits.ts` (2026-12-24。INV-138) | `limitedMacros(macros, formulaLength)` → KaTeX の設定 `macros` の写し (`@purity pure`)。数式の中で決めた命令だけが、作った字句を数える。`PIECES_ALWAYS`・`PIECES_PER_CHARACTER` (2.2)。動きは 5.13.5 |
 | `longTextRules.ts` (2026-12-23。INV-136) | `takeRuns(rule, sets)` → 1 字ずつ取る選択を、続いた字を取る選択に替えた式 (`@purity pure`)。`useLongTextRules()` → なし (`@purity non-pure`。marked の表 `Lexer.rules` の 7 つの式を替える)。`BLOCK_SETS` / `INLINE_SETS` (替える式の名と、字の組)。動きは 5.13.2 |
 | `FileRefusal` (2026-10-31。INV-18) | `Error` の子 (`classes/FileRefusal.ts`。CON-09 の 1 ファイル 1 クラス)。コンストラクタ `(reason)`。`reason` は `CONFIG.fileDrop.messages` のキー `"tooLarge"` / `"notAllowed"` / `"binaryFile"`。`fileOpenChecks.ts` の確かめが投げ、UIController が受ける |
 | `LongLineSyntaxColors` (UI 層。2026-11-07) | コンストラクタ `(layer)`。`+isSupported()$` / `+colorNearScreen()` / `+colorNearScreenSoon()` / `+makeLayerLine(html)` / `+readColoredPlaces(elements)` / `+releaseChunks(elements)` / `+recolorChunks(elements, coloredPlaces, edit)` / `+noteEdit(node, at, removed, inserted)` / `+colorAll()` / `+clear()` / `+stop()`。純粋な関数は `longLineTokens.ts` に置く: `lineTokens(html)`、`layerLineHtml(html, graphemes)`、`isChunkedLine(html)`、`editedTokens(tokens, at, removed, inserted)`、`tokensByLine(tokens, starts, ends)`、`tokensFromJson(value)`、`tokensJson(tokens)`、`charSpacingPx(widthPx, stepPx, marginPx)` (`pure`。字の幅を step のすぐ下にそろえる `letter-spacing` の px を返す)、`linesOver(text, length)` (`length` より長い行)、`blockCounts(lines, size)`。編集欄の長い行の色 (INV-86 (e)。5.19.12) |
@@ -3146,6 +3154,7 @@ classDiagram
 | `lazyMath.ts` | Adapter | KaTeX が届くまで、数式を TeX のまま出す |
 | `libraryNames.ts` | Adapter | 遅れて届くライブラリの名前と型を持つ |
 | `libraryPorts.ts` | Adapter | 外のライブラリのポートの型を持つ (型だけ) |
+| `formulaLimits.ts` | Adapter | KaTeX に、数式の命令が作る字句の上限を加える |
 | `nestingLimit.ts` | Adapter | marked に、入れ子の上限を加える |
 | `longTextRules.ts` | Adapter | marked に、とても長い文字を読む式を加える |
 | `scriptWorker.ts` | Adapter | 確かめた文字から Worker を作る |
@@ -8817,6 +8826,19 @@ AI 用プロンプトは、利用者が AI のチャットに貼る文 (`CONFIG.
   - 段落のすぐ次の行から表が始まり、表の見出しの行が区切りの行と同じ形 (`-|-`) の時、表にならない。
   - コードスパンが改行で始まり、次の行が空白で始まる時、コードの頭の空白が落ちる。
 
+#### 5.13.5 数式の命令が作る字句の上限 (`limitedMacros`。INV-138。2026-12-24 追記)
+
+`lazyMath.ts` は、数式を 1 つ描くたびに、KaTeX の設定 `macros` に `limitedMacros(options.macros, 数式の字数)` を渡す。ページの中で数式を描く所は、`lazyMath.ts` の `formulaHtml` の 1 つだけである。
+
+- 原因: KaTeX の上限 `maxExpand` (初めの値 1,000。GRSMD は変えない) は、命令を 1 回使うことを 1 と数え、作った字句の数を見ない。`x` を 100 個持つ命令を、10 回・9 回・9 回と重ねると、180 字の数式が 81,000 字になる。`maxSize` は、書いた長さ (例: `\rule`) だけを抑える。
+- しくみ: KaTeX は、数式の中で決めた命令を `macros` のオブジェクトに書き、そこに関数も受ける。`limitedMacros` は、書かれた命令を、同じ命令を返す関数に替える。関数は、初めて使われた時に、KaTeX の展開の部品 (`MacroExpander`) の `pushTokens` を、字句を数える関数で包む。上限を超えたら、KaTeX の `countExpansion` を呼び、KaTeX が自分の誤り (Too many expansions) で数式を終える。そのため、見た目もツールチップも、命令の多すぎる数式の今の形と同じである。
+- 引数を写す時間: KaTeX は、引数を命令の文に入れた後で `pushTokens` を呼ぶ。引数の長さは待っている字句 (`stack`) の数を超えないので、`#` の数との積が上限の 10 倍を超えたら、写す前に終える。
+- KaTeX の初めからの命令は、命令を決めない数式では数えない。文字で書いた初めからの命令のうち、引数を 2 回書く物は `\tmspace` だけで、片方だけが残る (0.19.1 の `macros.ts` で確かめた)。
+- 上限を文書の全体で 1 つにしない理由は 5.13.1 と同じである。ブロックの HTML はそのブロックの文字だけで決まる (5.14.3)。代わりに、数式の長さに比例する上限を置く。
+- KaTeX を更新するとき: `pushTokens`・`stack`・`countExpansion` と、命令の形 (`tokens`・`numArgs`) は、KaTeX の公開の API ではない。変わると AT-FML-06 が落ちて知らせる。
+- 実測 (2026-12-24、Node 24、ほかの仕事が動いている PC、marked から HTML まで): 前は、120 字の数式が 1.5〜4.0 s、180 字が 12 s を超えた。今は、9 つの形の攻撃がどれも 31 ms 以下で終わる。上限いっぱいの数式 1 つは、一番遅い形 (根号) で約 0.2 s。
+- **既知の制限:** 上限いっぱいの数式を並べた文書は、長さに比例して時間がかかる。50,000 字の文書で、形により 1.3〜11.3 s である (同じ長さの、命令を決めない普通の数式は 0.4 s。Node)。
+
 ### 5.14 Markdown その場編集
 
 #### 5.14.1 読み込みと保存の変換 (純粋関数)
@@ -10564,6 +10586,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-CL | Clipboard Link | ClipboardLink | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-MR | Markdown Renderer | MarkdownRenderer のブロックの描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-NST | Nesting | とても深い入れ子の上限 (createNestingLimiter) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FML | Formula Limits | 数式の命令が作る字句の上限 (limitedMacros) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-LTX | Long Text | とても長い文字 (longTextRules) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-DG | Diagram | 図と PlantUML の部分描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SM | Scroll Memento | ScrollMemento | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
