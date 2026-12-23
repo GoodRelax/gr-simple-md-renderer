@@ -276,7 +276,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
   it("AT-UI-127 (INV-137 (5)) should leave edit mode with the text when the history cannot close its step", async () => {
     await openForEditing();
     typeIn(EDITED);
-    breakMethods(CodeEditHistory, "settle");
+    breakMethods(CodeEditHistory, "shrinkClosedSteps");
     app.elements.editBtn.click();
     await settle();
     expect(uncaught).toEqual([]);
