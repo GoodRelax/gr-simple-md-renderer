@@ -259,9 +259,6 @@ export default class InlineRuns {
     const run = (ch: string): InlineRun => ({ type: "text", text: ch, src: null, marks: { ...marks } });
     const added = Array.from(label).map(run);
     const out = [...runs.slice(0, i).map(copy), ...added, ...runs.slice(i).map(copy)];
-    const before = out[i - 1];
-    const isBareBackslash = before?.type === "text" && before.text === "\\" && before.src === "\\";
-    if (isBareBackslash) before.src = "\\\\";
     InlineRuns._escapeBeforeLink(out, i);
     InlineRuns._normalize(out, context);
     const after = InlineRuns._offsets(out);
@@ -1097,11 +1094,45 @@ export default class InlineRuns {
   }
 
   /**
+   * Spec: INV-69.
+   * Summary: The method shall return whether the run is a backslash that is written as it is and escapes nothing.
+   * Why: A backslash of a URL shown as text belongs to the URL, where it escapes nothing.
+   * @purity pure
+   */
+  static isBareBackslash(run: InlineRun): boolean {
+    const isBackslash = run.type === "text" && run.text === "\\" && run.src === "\\";
+    return isBackslash && !InlineRuns._isUrlAsText(run.marks.link);
+  }
+
+  /**
+   * Summary: The method shall return whether the link is a bare URL or an autolink, which is written without a marker of the link.
+   * @purity pure
+   */
+  static _isUrlAsText(link: InlineLink | null): boolean {
+    return link?.kind === "bare" || link?.kind === "autolink";
+  }
+
+  /**
+   * Summary: The method shall return whether the text of the runs gets a marker of a format right after run i: one that opens or closes there, or that closes at the end.
+   * Why: A bare URL and an autolink are written without a marker that a backslash could escape.
+   * @purity pure
+   */
+  static _isMarkerAfter(runs: InlineRun[], i: number): boolean {
+    const { marks } = runs[i];
+    const next = runs[i + 1]?.marks ?? NO_MARKS;
+    const hasUrlAsText = InlineRuns._isUrlAsText(marks.link) || InlineRuns._isUrlAsText(next.link);
+    const hasMarker = (key: (typeof LEVELS)[number]) => !(key === "link" && hasUrlAsText) && !InlineRuns._sameMark(key, marks[key], next[key]);
+    return LEVELS.some(hasMarker);
+  }
+
+  /**
    * Spec: INV-72 (d).
    * @purity pure
    */
   static _sourceOf(runs: InlineRun[], i: number, options: InlineContext): string {
     const run = runs[i];
+    // Why: The marker right after a backslash that stands for itself would be escaped by it, so that backslash is written escaped too.
+    if (InlineRuns.isBareBackslash(run) && InlineRuns._isMarkerAfter(runs, i)) return "\\\\";
     if (run.src !== null && run.src !== undefined) return run.src;
     switch (run.type) {
       case "text": {

@@ -378,3 +378,15 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(s.bec.linkTarget()).toMatchObject({ kind: "cell", row: 1, col: 1 });
   });
 });
+
+describe("AT-BEC-41 a word after a backslash (INV-69)", () => {
+  it("should link the word on a paste of a URL, and give the text back with one Undo", async () => {
+    s = await setupEdit("In C:\\temp here.\n");
+    const ta = openAndSelect("In", "temp");
+    expect(paste(ta, "https://u.example/").defaultPrevented).toBe(true);
+    expect(ta.value).toBe("In C:\\\\[temp](https://u.example/) here.");
+    s.bec.dispatch("undoRequested");
+    expect(s.orchestrator.getBody()).toBe("In C:\\temp here.\n");
+    expect(s.orchestrator.canUndo()).toBe(false);
+  });
+});
