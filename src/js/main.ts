@@ -28,6 +28,7 @@ import ScrollMemento from "./classes/ScrollMemento.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MermaidFrame from "./classes/MermaidFrame.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
+import PaperLayout from "./classes/PaperLayout.ts";
 import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
 import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
@@ -176,6 +177,7 @@ scrollManager.setJumpListener((target, blockTop) => orchestrator.keepJump(target
 nearView?.setListener(() => orchestrator.drawNearDiagrams());
 /** @purity non-pure */
 window.addEventListener("beforeprint", () => void orchestrator.drawAllDiagrams());
+new PaperLayout(window, elements.preview); // Spec: FS-14.
 
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

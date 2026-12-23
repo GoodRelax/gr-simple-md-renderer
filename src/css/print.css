@@ -1,0 +1,106 @@
+/* The look of the paper, and so of a PDF (FS-14, owner rulings PB-6, PB-7,
+   PB-16 and PF4 to PF6). The parts of the screen that are not printed are
+   hidden in style.css, next to their own rules. */
+
+/* A page with margin boxes of its own gets no header and footer (URL, date,
+   title) from Chrome and Edge. The user still chooses the margins (PB-8).
+   Firefox knows no margin boxes and prints its own header and footer. */
+@page {
+  @top-left {
+    content: "";
+  }
+
+  @top-center {
+    content: "";
+  }
+
+  @top-right {
+    content: "";
+  }
+
+  @bottom-left {
+    content: "";
+  }
+
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font: 9pt sans-serif;
+  }
+
+  @bottom-right {
+    content: "";
+  }
+}
+
+@media print {
+  /* Firefox does not break a flex box over pages */
+  body {
+    display: block;
+  }
+
+  /* the margins of the paper take the place of the screen's padding, and
+     a word longer than the line (a URL) goes on in the next one */
+  #preview {
+    padding: 0;
+    overflow-wrap: break-word;
+  }
+
+  #preview :is(h1, h2, h3, h4, h5, h6),
+  #preview > .md-block:has(> :is(h1, h2, h3, h4, h5, h6)) {
+    break-after: avoid;
+  }
+
+  #preview .mermaid,
+  #preview .plantuml-wrapper,
+  #preview .katex-display,
+  #preview img,
+  #preview tr {
+    break-inside: avoid;
+  }
+
+  /* Whole on one page: not wider and not higher than the paper */
+  #preview .mermaid,
+  #preview .plantuml-wrapper {
+    overflow: visible;
+  }
+
+  #preview img,
+  #preview .mermaid > svg {
+    max-height: calc(100vh - 80px);
+  }
+
+  #preview img,
+  #preview .mermaid > svg[style*="flex-shrink"] {
+    max-width: 100% !important; /* over the style of a zoomed diagram */
+    flex-shrink: 1 !important;
+    object-fit: contain;
+  }
+
+  .diagram-copy-bar {
+    display: none;
+  }
+
+  #preview pre,
+  #preview pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+
+  /* The cells have the widths of their longest words as far as the paper is
+     wide enough (paperTables.ts) */
+  #preview .grsmd-paper-table :is(th, td) {
+    box-sizing: border-box;
+    min-width: var(--grsmd-paper-column, 0);
+    overflow-wrap: anywhere;
+  }
+
+  /* exact: the browser darkens light text for white paper first, and the
+     filter would make it light again */
+  body.dark #preview .mermaid > svg,
+  body.dark #preview .plantuml-wrapper > img {
+    filter: invert(1) hue-rotate(180deg);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
