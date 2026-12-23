@@ -166,7 +166,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     app.searchEl.replaceInput.value = "words";
     app.searchEl.replaceAll.click();
     await settle();
-    expect(dispatch).toHaveBeenCalledWith("searchReplaceRequested");
+    expect(dispatch).toHaveBeenCalledWith("searchReplaceRequested", null, expect.any(Function), undefined);
     expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited words\n\nmore words\n");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.find.replaced(2), expect.anything());
 

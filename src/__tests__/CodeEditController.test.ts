@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController from "../js/classes/CodeEditController.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import hljs from "highlight.js/lib/common";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -36,20 +38,22 @@ let dialog: Mocked<Pick<CodeFileDialog, "askOpen" | "askSaveEncoding" | "askSave
 let host: Record<
   "toast" | "offerDownload" | "codeFileSaved" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
   Mock
-> & { confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
+> & { turn: EventTurn; confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
 let ctrl: CodeEditController;
+const turn = new EventTurn();
 
 beforeEach(() => {
   access = fakeFileAccess();
   dialog = { askOpen: vi.fn(async () => null), askSaveEncoding: vi.fn(async () => null), askSaveUtf8: vi.fn(async () => false) };
   host = {
+    turn,
     toast: vi.fn(),
     offerDownload: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
     codeFileSaved: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
   } as unknown as typeof host;
-  ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave());
+  ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave()), turn);
   vi.spyOn(window, "alert").mockImplementation(() => {});
 });
 
@@ -149,7 +153,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const text = await reader.readText(file(sjis(`${KAN}\n`) as Uint8Array<ArrayBuffer>, "a.py", 9000));
     expect(text).toBe(`${KAN}\n`);
     expect(ctrl.currentText()).toBe("typed\n"); // Why: The commit has not come yet.
-    reader.commit();
+    turn.run(() => reader.commit());
     expect([ctrl.currentText(), ctrl.isDirty(), (ctrl.document as CodeDocument).lastModified, (ctrl.document as CodeDocument).encoding, (ctrl.document as CodeDocument).lineEndingMode]).toEqual([`${KAN}\n`, false, 9000, "shift_jis", "\r\n"]);
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
   });
@@ -159,7 +163,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const reader = ctrl.reloadReader();
     await reader.readText(file(utf8("reloaded\n")));
     await open(utf8("second\n"), { name: "b.py" });
-    reader.commit();
+    turn.run(() => reader.commit());
     expect([ctrl.currentText(), ctrl.fileName()]).toEqual(["second\n", "b.py"]);
   });
 });
@@ -214,7 +218,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     ["another error", () => ({ writeError: new Error("disk full") }), m.edit.saveFailed],
   ])("AT-CEC-13 should show its toast and stay unsaved when Save fails with %s", async (_name, opts, message) => {
     access = fakeFileAccess(opts());
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"));
     ctrl.updateText("b\n");
     await ctrl.save();
@@ -226,7 +230,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   it("AT-CEC-14 should start the save dialog synchronously on Save as with the file's name and its extension as the type (NE-8)", async () => {
     const picked = fakeFileHandle({ name: "renamed.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"));
     const saving = ctrl.saveAs();
     expect(access.calls).toEqual(["startSavePicker:a.py"]);
@@ -244,7 +248,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it("AT-CEC-15 should offer all files only on Save as of a name without an extension, and write nothing and offer the download on a canceled dialog (INV-108)", async () => {
     access = fakeFileAccess({ get picker() { return Promise.reject(domError("AbortError")); } });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("all:\n"), { name: "Makefile" });
     await ctrl.saveAs();
     expect(access.pickerTypes).toEqual([[]]);
@@ -263,7 +267,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it("AT-CEC-17 should download the bytes at once as application/octet-stream with no write API, and stay unsaved", async () => {
     access = fakeFileAccess({ canWrite: false });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\r\n"));
     ctrl.updateText("b\n");
     const saving = ctrl.saveAs();
@@ -353,7 +357,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it("AT-CEC-48 (INV-90 (3)) should download in UTF-8 and remember UTF-8 on [Save in UTF-8] with no write API, and not ask about a lone surrogate in a UTF encoding, which UTF-8 cannot write either, but alert (NE-31)", async () => {
     access = fakeFileAccess({ canWrite: false });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
     await open(sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
     ctrl.updateText(`${EMOJI}\n`);
@@ -378,7 +382,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   it("AT-CEC-22 should ignore a second press while saving, as in the Markdown view (INV-54, INV-58 / 11-e) (L16)", async () => {
     const permission = deferred<string>();
     access = fakeFileAccess({ permission: permission.promise });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"));
     const first = ctrl.save();
     await ctrl.saveAs();
@@ -401,7 +405,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   ])("AT-CEC-70 (11-e) should take the save of the code document through the states of the one save: %s", async (_name, { options, isEncodingAsked = false, text = "b\n", agrees = true, saves = "save" }, events) => {
     access = fakeFileAccess(options);
     const oneSave = new RunOneSave();
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave);
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave), turn);
     const name = "a.txt";
     const onDisk = agrees ? utf8("a\n") : utf8("changed\n");
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
@@ -436,7 +440,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     ["the file for the host", () => vi.stubGlobal("File", class { constructor() { throw new RangeError("the text of the document"); } }), false, 0],
   ])("AT-CEC-73 (INV-24, 11-e) should tell Saved, not saveFailed, dispatch fileWritten and log the error when a step after the write throws (%s)", async (_name, breakStep, isDirty, told) => {
     const oneSave = new RunOneSave();
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave);
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave), turn);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { doc } = await open(utf8("a\n"));
     ctrl.updateText("b\n");
@@ -453,7 +457,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   it("AT-CEC-74 (INV-24, INV-90) should keep the name and the file of the document, tell the host no other name, and write the next Save into the file whose name is shown, when Save as writes the file and the new base then throws", async () => {
     const picked = fakeFileHandle({ name: "b.py" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { doc, handle } = await open(utf8("a\n"));
     ctrl.updateText("b\n");
@@ -471,7 +475,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it("AT-CEC-71 (INV-54) should start nothing for a save of the code document while the Markdown document is saved, which shares the one save", async () => {
     const oneSave = new RunOneSave();
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave);
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave), turn);
     await open(utf8("a\n"));
     oneSave.dispatch("saveRequested");
     await ctrl.save();
@@ -481,7 +485,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   it("AT-CEC-23 should reopen a file saved as .md as a Markdown file with the bytes and the handle, after the save has ended (NE-19)", async () => {
     const picked = fakeFileHandle({ name: "notes.md" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     let savingAtReopen = null;
     host.reopenAsMarkdown.mockImplementation(async () => {
       savingAtReopen = ctrl.isSaving();
@@ -498,7 +502,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   it("AT-CEC-24 should leave the other document as it is when a save ends after another file was opened", async () => {
     const permission = deferred<string>();
     access = fakeFileAccess({ permission: permission.promise });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"));
     ctrl.updateText("first edit\n");
     const saving = ctrl.save();
@@ -511,7 +515,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it("AT-CEC-39 should remember Save's answer to the encoding question when the download starts, with no write API (still unsaved) (L20)", async () => {
     access = fakeFileAccess({ canWrite: false });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
     dialog.askSaveEncoding.mockResolvedValue("original");
@@ -535,7 +539,7 @@ describe("CodeEditController: Save (INV-90)", () => {
   it("AT-CEC-40 should offer in Save as the name with the extension the file was opened with, after a Save as to another extension (L25, NE-8)", async () => {
     const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"), { name: "notes.txt" });
     await ctrl.saveAs();
     expect(ctrl.fileName()).toBe("notes.py");
@@ -576,7 +580,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       codeTextSettled: vi.fn(),
     });
     const createEditor = vi.fn((editorHost) => new CodeEditor(preview, editorHost));
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), { createEditor, highlight, now: () => clock });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), { createEditor, highlight, now: () => clock }), turn);
     return createEditor;
   }
 
@@ -621,7 +625,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(big, "a.py"));
-    reload.commit();
+    turn.run(() => reload.commit());
     ctrl.toggleEdit();
     expect(slow()).toBe(2);
     ctrl.toggleEdit();
@@ -658,7 +662,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(over, "a.py"));
-    reload.commit();
+    turn.run(() => reload.commit());
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
     ctrl.toggleEdit();
@@ -701,7 +705,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(text, "a.py"));
-    reload.commit();
+    turn.run(() => reload.commit());
     ctrl.toggleEdit();
     ctrl.tellColorsOff(slow);
     expect(host.toast.mock.calls).toEqual([[slow], [longLine]]);
@@ -738,7 +742,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       const reload = ctrl.reloadReader();
       await reload.readText(source);
       await show();
-      reload.commit(); // Why: The commit forgets what was told, and the view gave up before it.
+      turn.run(() => reload.commit()); // Why: The commit forgets what was told, and the view gave up before it.
       ctrl.toggleEdit();
       expect([viewToasts().length, host.toast.mock.calls]).toEqual([2, []]);
     } finally {
@@ -843,7 +847,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(text, "a.py"));
-    reload.commit();
+    turn.run(() => reload.commit());
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
     standsOff.mockReturnValue(false);
@@ -870,7 +874,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reader = ctrl.reloadReader();
     await reader.readText(file(utf8("r\n")));
-    reader.commit();
+    turn.run(() => reader.commit());
     ctrl.toggleEdit();
     expect([textarea().value, ctrl.canUndo()]).toEqual(["r\n", false]);
     ctrl.close();
@@ -979,7 +983,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     document.body.append(preview);
     Object.assign(host, { codeEditModeChanged: vi.fn(), showCodeText: vi.fn(), codeTextChanged: vi.fn(), codeTextSettled: vi.fn() });
     const highlight = vi.fn((text, language) => (language === "python" ? `<span class="py">${text}</span>` : null));
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), { createEditor: (h) => new CodeEditor(preview, h), highlight, now: () => 0 });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), { createEditor: (h) => new CodeEditor(preview, h), highlight, now: () => 0 }), turn);
     await open(utf8("x = 1\n"), { name: "notes.txt" });
     ctrl.toggleEdit();
     expect((preview.querySelector(".code-edit-layer code") as Element).innerHTML).toBe('<span class="code-edit-block">x = 1\n\n</span>');
@@ -1005,7 +1009,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     let mono = 0;
     const monoClock = vi.spyOn(performance, "now").mockImplementation(() => mono);
     const wallClock = vi.spyOn(Date, "now").mockReturnValue(0); // Why: A wall clock that stands still would join the two records into one step.
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), { createEditor: (h) => new CodeEditor(preview, h), highlight: () => null });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), { createEditor: (h) => new CodeEditor(preview, h), highlight: () => null }), turn);
     await open(utf8("a\n"));
     ctrl.toggleEdit();
     type("ab\n");
@@ -1032,7 +1036,7 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
   it("AT-CEC-44 should show no savedMarkdownUtf8 toast when a UTF-8 file is saved as .md, as it was UTF-8 already (L4)", async () => {
     const picked = fakeFileHandle({ name: "notes.md", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("# a\n"), { name: "notes.txt" });
     await ctrl.saveAs();
     expect(host.toast.mock.calls).toEqual([[m.edit.saved("notes.md")]]);
@@ -1047,7 +1051,7 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
   it("AT-CEC-35 should write UTF-8 bytes (no BOM, line endings kept), show the toast and reopen in the Markdown view on Save as of a Shift_JIS file to notes.md with original chosen", async () => {
     const picked = fakeFileHandle({ name: "notes.MD" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await sjisDoc(`# ${A}\n`);
     dialog.askSaveEncoding.mockResolvedValue("original");
     await ctrl.saveAs();
@@ -1067,7 +1071,7 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
   it("AT-CEC-36 (INV-90 (3)(6)) should ask on Save as about characters the chosen encoding cannot write before the save dialog (it may create the file), whatever name would be picked, and open it and write UTF-8 on [Save in UTF-8] (NE-31)", async () => {
     const picked = fakeFileHandle({ name: "notes.md" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await sjisDoc(`${A}\n`);
     ctrl.updateText(`${EMOJI}\n`);
     dialog.askSaveEncoding.mockResolvedValue("original");
@@ -1085,7 +1089,7 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
   it("AT-CEC-37 (INV-90 (3)(6)) should keep the chosen encoding for another name, and ask before the dialog on a later Save as with characters it cannot write (NE-31)", async () => {
     const picked = fakeFileHandle({ name: "copy.txt" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await sjisDoc(`${A}\n`);
     dialog.askSaveEncoding.mockResolvedValue("original");
     await ctrl.saveAs();
@@ -1101,7 +1105,7 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
   it("AT-CEC-38 should tell the host of a Save as to a name of another language (the view is colored again), and not of the same language", async () => {
     const picked = fakeFileHandle({ name: "data.json", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("{}\n"));
     await ctrl.saveAs();
     expect(host.codeFileSaved.mock.calls[0][0].name).toBe("data.json");
@@ -1115,7 +1119,7 @@ describe("CodeEditController: the save dialog ended with AbortError (INV-108)", 
   it("AT-CEC-51 (INV-108) should offer on Save as a download of the encoded bytes under the file's name, only when pressed, remember nothing and stay unsaved", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     access = fakeFileAccess({ get picker() { return Promise.reject(domError("AbortError")); } });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
     ctrl.updateText(`${A}${A}\n`);
     dialog.askSaveEncoding.mockResolvedValue("original");
@@ -1137,7 +1141,7 @@ describe("CodeEditController: the save dialog ended with AbortError (INV-108)", 
 
   it("AT-CEC-52 (INV-108) should treat an AbortError from the write (not the dialog) as a failure: the toast saveFailed, no offer", async () => {
     access = fakeFileAccess({ writeError: domError("AbortError") });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"));
     ctrl.updateText("b\n");
     await ctrl.saveAs();
@@ -1148,7 +1152,7 @@ describe("CodeEditController: the save dialog ended with AbortError (INV-108)", 
 
   it("AT-CEC-53 (INV-108) should treat a permission request that ends with AbortError on Save in place as a failure, with no offer", async () => {
     access = fakeFileAccess({ permission: Promise.reject(domError("AbortError")) });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"));
     ctrl.updateText("b\n");
     await ctrl.save();
@@ -1160,7 +1164,7 @@ describe("CodeEditController: the save dialog ended with AbortError (INV-108)", 
 describe("CodeEditController: review 1 of the save fixes (INV-108, INV-109)", () => {
   it("AT-CEC-54 (INV-108) should offer the download too on the save dialog's AbortError on Save without a file handle", async () => {
     access = fakeFileAccess({ get picker() { return Promise.reject(domError("AbortError")); } });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"), { handle: null });
     ctrl.updateText("b\n");
     await ctrl.save();
@@ -1178,7 +1182,7 @@ describe("CodeEditController: review 1 of the save fixes (INV-108, INV-109)", ()
     const lines: string[] = [];
     const picked = fakeFileHandle({ name: "picked.py" });
     const real = new MarkdownFileAccess({ showSaveFilePicker: async () => picked }, () => ({ now: () => 0, log: (line) => lines.push(line), userAgent: "", buildDate: "2026-11-01" }));
-    ctrl = new CodeEditController(real, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(real, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"), { name: "secret.py", handle: null });
     ctrl.updateText("b\n");
     await ctrl.saveAs();
@@ -1233,7 +1237,7 @@ describe("CodeEditController: the content check before a write in place (INV-111
     expect(ctrl.diskTarget()).toBeNull();
     const permission = deferred<string>();
     access = fakeFileAccess({ permission: permission.promise });
-    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("x\n"));
     ctrl.updateText("y\n");
     const saving = ctrl.save();

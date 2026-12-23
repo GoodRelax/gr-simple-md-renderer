@@ -9,7 +9,8 @@ import type { EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, S
 
 export type SaveSteps = {
   confirmStart: () => boolean;
-  commitEdits: (event: SaveStart) => void;
+  /** Summary: The step shall go on with then when the open edits are in the document, or with failed when they could not go in. */
+  commitEdits: (event: SaveStart, then: () => void, failed: (error: unknown) => boolean) => void;
   getBody: () => string;
   confirmer: OverwriteConfirmPort;
   onFinished: (result: SaveResult) => void;
@@ -248,50 +249,78 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-33, INV-56, 11-e.
-   * Summary: The method shall run the steps in the INV-33 order and synchronously until the use case awaits (a download starts inside the use case), and ignore a press while a save goes on or without a session.
+   * Summary: The method shall ask, start the access to the file, have the open edits taken in, and then read and write the text, in the INV-33 order and within the press until the use case awaits (a download starts inside the use case), and ignore a press while a save goes on or without a session.
    * Why: A step that throws ends the save as failed, with its toast, because a save that stops without a word looks like a written file.
    * @purity non-pure
    * @returns settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
    *   canceled by confirmStart); onFinished is not called then
    */
-  async save(event: SaveStart, steps: SaveSteps): Promise<void> {
-    if (!this._session || !this._oneSave.dispatch(event)) return;
+  save(event: SaveStart, steps: SaveSteps): Promise<void> {
+    if (!this._session || !this._oneSave.dispatch(event)) return Promise.resolve();
     const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
     const request: SaveRequest = { session: this._session, location, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
-    let outcome;
-    try {
-      if (!this._prepareSave(request, event, steps)) {
-        this._oneSave.dispatch("saveCanceled");
-        return;
+    /** @purity non-pure */
+    return new Promise((settle) => {
+      /** @purity non-pure */
+      const fail = (error: unknown) => {
+        this._endFailed(request, steps, error);
+        settle();
+        return true;
+      };
+      /** @purity non-pure */
+      const write = () => {
+        request.session = this._session as DocumentSession;
+        request.bodyText = steps.getBody();
+        this._oneSave.dispatch("editsCommitted");
+        settle(this._write(request, event, steps));
+      };
+      try {
+        if (!steps.confirmStart()) {
+          this._oneSave.dispatch("saveCanceled");
+          settle();
+          return;
+        }
+        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", location);
+        steps.commitEdits(event, write, fail);
+      } catch (error) {
+        fail(error);
       }
-      this._oneSave.dispatch("editsCommitted");
-      outcome = await (event === "saveAsRequested" ? this.saveDocumentAs : this.saveDocument).execute(request);
-    } catch (error) {
-      const documentId = request.session?.documentId;
-      console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-      // Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
-      /** @purity pure */
-      request.permissionOrPicker?.catch(() => {});
-      outcome = this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed);
-    }
-    const result = this.finishSave(outcome);
-    if (result) steps.onFinished(result);
+    });
   }
 
   /**
-   * Spec: 11-e, INV-33.
-   * Summary: The method shall ask, start the access to the file, take the open edits in, and then read the text to write into the request.
+   * Spec: 11-e, INV-24.
    * @purity non-pure
-   * @returns false when the user canceled
    */
-  _prepareSave(request: SaveRequest, event: SaveStart, steps: SaveSteps): boolean {
-    if (!steps.confirmStart()) return false;
-    request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", request.location);
-    steps.commitEdits(event);
-    request.session = this._session as DocumentSession;
-    request.bodyText = steps.getBody();
-    return true;
+  async _write(request: SaveRequest, event: SaveStart, steps: SaveSteps): Promise<void> {
+    let outcome;
+    try {
+      outcome = await (event === "saveAsRequested" ? this.saveDocumentAs : this.saveDocument).execute(request);
+    } catch (error) {
+      this._endFailed(request, steps, error);
+      return;
+    }
+    this._end(outcome, steps);
+  }
+
+  /**
+   * Spec: 11-e, INV-24, CON-03.
+   * @purity non-pure
+   */
+  _endFailed(request: SaveRequest, steps: SaveSteps, error: unknown) {
+    const documentId = request.session?.documentId;
+    console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
+    // Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+    /** @purity pure */
+    request.permissionOrPicker?.catch(() => {});
+    this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
+  }
+
+  /** @purity non-pure */
+  _end(outcome: SaveOutcome, steps: SaveSteps) {
+    const result = this.finishSave(outcome);
+    if (result) steps.onFinished(result);
   }
 
   /**

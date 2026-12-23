@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator, { themeStateMachine } from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -38,6 +39,7 @@ beforeEach(() => {
     {} as ScrollMemento,
     viewPortOf(document.createElement("div")),
     {} as SourceFileRenderer,
+    new EventTurn(),
   );
 });
 

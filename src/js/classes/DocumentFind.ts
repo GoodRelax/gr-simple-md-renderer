@@ -42,7 +42,7 @@ type FindDocuments = {
   /** Spec: INV-132 (5). */
   drawDiagramsIn?: (element: Element) => Promise<boolean>;
 };
-type FindHost = { turn: EventTurn; beforeReplace: () => boolean; toast: (message: string) => void };
+type FindHost = { turn: EventTurn; beforeReplace: (then: () => void, failed?: () => void) => boolean; toast: (message: string) => void };
 type FindCodeEditor = {
   text: () => string;
   select: (start: number, end: number) => void;
@@ -162,7 +162,7 @@ export default class DocumentFind {
    * @param scrollMemento - where the view is and how it scrolls
    * @param documents - getModel() (MarkdownBlockModel|null), getBody(),
    *   blockElement(blockId), replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
-   * @param host - turn (the page's queue of events), beforeReplace(): boolean (commits the open
+   * @param host - turn (the page's queue of events), beforeReplace(then, failed): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
    * @param messages - CONFIG.messages.find
    * @param regexTask - runs the regular expressions (INV-128)
@@ -681,11 +681,24 @@ export default class DocumentFind {
     this._cancelPending();
     const pressed: ReplacePress = { ...this._conditions(), template: this.el.replaceInput.value, editor };
     const current = this._isSearched() ? this._current : -1;
-    if (!editor && !this.host.beforeReplace()) {
-      // Why: The press stopped a search, or the wait for one, and without its matches the count would stay empty.
-      if (pressed.query !== "" && !this._isSearched()) this._leaveStale();
+    /** @purity non-pure */
+    const replace = () => this._replaceNow(all, pressed, current);
+    if (editor) {
+      replace();
       return;
     }
+    // Why: The press stopped a search, or the wait for one, and without its matches the count would stay empty.
+    const isCountLeftEmpty = !this.host.beforeReplace(replace) && pressed.query !== "" && !this._isSearched();
+    if (isCountLeftEmpty) this._leaveStale();
+  }
+
+  /**
+   * Spec: INV-80 (5).
+   * Summary: The method shall replace in the text as it is once the open edits are in it.
+   * @param current - the place gone to at the press
+   * @purity non-pure
+   */
+  _replaceNow(all: boolean, pressed: ReplacePress, current: number) {
     // Why: The commit may have changed the text; a regular expression is then
     // not searched again by itself (M2), so the press searches it.
     this._isReplacing = pressed.isRegex;
@@ -735,9 +748,15 @@ export default class DocumentFind {
       // Why: beforeReplace closes the open block editor, so for someone who types in it by now the next keys would act as shortcuts.
       // Spec: INV-128 (3).
       if (this._isTypingElsewhere() || this.el.replaceOne.disabled || this._codeEditor !== editor) return this._leaveStale();
-      if (!editor && !this.host.beforeReplace()) return this._showCount();
-      if (this._documentText() !== this._text) return this._leaveStale();
-      return this._showReplaced(all, pressed, match, offset, outcome.value);
+      /** @purity non-pure */
+      const show = () => (this._documentText() === this._text ? this._showReplaced(all, pressed, match, offset, outcome.value) : this._leaveStale());
+      if (editor) return show();
+      /** @purity non-pure */
+      return new Promise((settle) => {
+        /** @purity non-pure */
+        const stop = () => settle(this._showCount());
+        if (!this.host.beforeReplace(() => settle(show()), stop)) stop();
+      });
     });
   }
 

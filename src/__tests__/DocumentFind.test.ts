@@ -31,7 +31,7 @@ let lexer: (src: string) => TokensList;
 let model: MarkdownBlockModel;
 let search: DocumentFind;
 let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; preview: HTMLDivElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
-let host: { turn: EventTurn; beforeReplace: Mock<() => boolean>; toast: Mock };
+let host: { turn: EventTurn; beforeReplace: Mock<(then: () => void) => boolean>; toast: Mock };
 let replaced: { body: string; offset: number; newOffset: number }[];
 let memento: ScrollMemento;
 
@@ -76,7 +76,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   document.body.prepend(els.button);
   document.body.append(els.column);
   replaced = [];
-  host = { turn: new EventTurn(), beforeReplace: vi.fn(() => true), toast: vi.fn() };
+  host = { turn: new EventTurn(), beforeReplace: vi.fn((then: () => void) => (then(), true)), toast: vi.fn() };
   const documents = {
     getModel: () => model,
     getBody: () => model?.toBody() ?? "",
@@ -355,9 +355,10 @@ describe("DocumentFind (INV-80)", () => {
     type("c(a)t");
     await wait(REGEX_TYPING_PAUSE_MS + 50);
     (els.replaceInput as HTMLInputElement).value = "[$1]";
-    host.beforeReplace.mockImplementationOnce(() => {
+    host.beforeReplace.mockImplementationOnce((then) => {
       render(DOC.replace("The cat sat.", "The cat sat. A cat ran.")); // Why: This stands for the open block committed.
       search.refresh();
+      then();
       return true;
     });
     els.replaceOne.click();
@@ -899,7 +900,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     render(`${DOC}\nOne more cat.\n`);
     search.refresh();
     expect(els.count.textContent).toBe(M.stale);
-    host.beforeReplace.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    host.beforeReplace.mockImplementationOnce((then) => (then(), true)).mockReturnValueOnce(false);
     els.replaceAll.click();
     workers[1].send({ kind: "started" });
     await answer();

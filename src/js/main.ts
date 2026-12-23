@@ -153,6 +153,9 @@ const view: ViewPort = {
   lineAnchor: (anchor, element, place) => BlockCaretMap.lineAnchor(anchor, element as Element, place),
 };
 
+// Spec: 3.3, INV-33, INV-69.
+// Summary: The constant shall hold the one queue of events of the page, which each part enters by turn.entry() or turn.run().
+const turn = new EventTurn();
 const orchestrator = new RendererOrchestrator(
   state,
   markdownRenderer,
@@ -161,6 +164,7 @@ const orchestrator = new RendererOrchestrator(
   scrollManager,
   view,
   sourceFileRenderer,
+  turn,
   libraries,
 );
 
@@ -225,9 +229,6 @@ const spelling = {
     })),
 };
 
-// Spec: 3.3, INV-33, INV-69.
-// Summary: The constant shall hold the one queue of events of the page, which each part enters by turn.entry() or turn.run().
-const turn = new EventTurn();
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   turn,
   spelling,

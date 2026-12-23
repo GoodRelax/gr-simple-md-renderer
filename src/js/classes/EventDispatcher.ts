@@ -1,4 +1,5 @@
 import type EventTurn from "./EventTurn.ts";
+import type { WorkFailed } from "./EventTurn.ts";
 
 /**
  * Spec: 3.3, AT-EVQ.
@@ -23,7 +24,7 @@ export default class EventDispatcher<EventName extends string, Input = null> {
    * @param failed - runs once when any of them, or then, threw (EventTurn.add)
    * @purity non-pure
    */
-  post(event: EventName, input: Input | null = null, then?: () => void, failed?: () => void) {
+  post(event: EventName, input: Input | null = null, then?: () => void, failed?: WorkFailed) {
     /** @purity non-pure */
     this._turn.add(() => this._turn.transit(() => this._step(event, input)), then, failed);
   }

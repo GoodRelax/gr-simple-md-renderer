@@ -15,7 +15,9 @@ import { isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
+import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
+import type { WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { CapturedAnchor } from "./RendererOrchestrator.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -65,7 +67,8 @@ type InsertTarget = { kind: "insert"; raw: string; opens: "cell" | "source" | "n
 /** Summary: The target shall be an inserted block that opens nothing and is only brought into view. */
 type ShowOnlyTarget = { kind: "showOnly"; id: number };
 
-type RangeTarget = BlockRange & { id?: undefined };
+/** Summary: The target shall carry the copy event when the browser started the copy, so that the source goes into it. */
+type RangeTarget = BlockRange & { id?: undefined; copyEvent?: ClipboardEvent };
 
 type TableOperationTarget = { op: TableOperation; kind?: undefined; id?: undefined };
 
@@ -123,9 +126,8 @@ type BlockEditHost = {
   renderFromEditor: () => void;
   onEditorInput: () => void;
   onEditStateChanged: () => void;
-  onTransitionEnded?: () => void;
   showToast: (message: string) => void;
-  writeClipboardNow: (text: string) => boolean;
+  writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => boolean;
   writeClipboardLater: (text: string) => Promise<boolean>;
   isApple?: boolean;
   spelling?: BlockEditSpelling | null;
@@ -147,9 +149,6 @@ const BROWSING_UNRENDERED = "browsingWithUnrenderedEditor";
 const IDLE_UNRENDERED = "editModeIdleWithUnrenderedEditor";
 const BROWSING_STATES = new Set([BROWSING, BROWSING_UNRENDERED]);
 const IDLE_STATES = new Set([IDLE, IDLE_UNRENDERED]);
-// Spec: 11-l.
-// Summary: The set shall list the events by which TopEditor tells that its text went off the document and came back to it.
-const TOP_EDITOR_EVENTS = new Set(["topEditorChanged", "topEditorMatched"]);
 
 // Spec: INV-64.
 // Summary: The map shall turn each INV-64 event into the direction that TableCellEditor.neighbour() takes.
@@ -550,8 +549,8 @@ export default class BlockEditController {
   declare _composing: boolean;
   declare _spellTimer: number;
   declare _lastOpenedBlockId: number | null;
-  declare _transitionDepth: number;
-  declare _waitingEvents: string[];
+  declare _editEvents: EventDispatcher<string, BlockEditTarget>;
+  declare _waitEvents: EventDispatcher<string, RenderWait>;
   declare _insertPlans: WeakMap<object, ReturnType<typeof MarkdownTextOps.planBlockInsert>>;
   declare _currentRenderWaitState: string;
   declare _latestWait: RenderWait | null;
@@ -604,8 +603,8 @@ export default class BlockEditController {
     // Summary: The field shall hold the timeout id of the check after a typing pause, or 0 when none waits.
     this._spellTimer = 0;
     this._lastOpenedBlockId = null;
-    this._transitionDepth = 0; // Spec: INV-45.
-    this._waitingEvents = []; // Summary: The field shall hold the events of TopEditor that came in the middle of a transition.
+    this._editEvents = new EventDispatcher(host.turn, (event: string, target: BlockEditTarget | null) => this._step(event, target)); // Spec: 11-c.
+    this._waitEvents = new EventDispatcher(host.turn, (event: string, wait: RenderWait | null) => this._stepRenderWait(event, wait)); // Spec: 11-k.
     this._insertPlans = new WeakMap(); // Spec: INV-52.
     this._currentRenderWaitState = NOT_WAITING; // Spec: 11-k.
     this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
@@ -656,42 +655,25 @@ export default class BlockEditController {
   // Section: state machine (11-c)
 
   /**
-   * Summary: The method shall handle one 11-c event, and change nothing for a "-" cell.
-   * Why: It returns nothing, because what opens after a render (11-k) comes with an event of its own.
+   * Spec: 11-c, 3.3.
+   * Summary: The method shall queue the event and return at once.
    * @purity non-pure
    * @param target - the tapped block
+   * @param then - runs when the event and all that came from it are done; what reads the committed text belongs here
+   * @param failed - runs once when any of them, or then, threw
    */
-  dispatch(event: string, target: BlockEditTarget | null = null) {
+  dispatch(event: string, target: BlockEditTarget | null = null, then?: () => void, failed?: WorkFailed) {
     if (!blockEditStateMachine[event]) throw new Error(`Unknown block edit event: ${event}`);
-    // Why: The transition that renders #editor makes the text match in its middle, and its own next state would overwrite the state of that event.
-    if (this._transitionDepth > 0 && TOP_EDITOR_EVENTS.has(event)) {
-      this._waitingEvents.push(event);
-      return;
-    }
+    this._editEvents.post(event, target, then, failed);
+  }
+
+  /**
+   * Summary: The method shall handle one 11-c event, and change nothing for a "-" cell.
+   * @purity non-pure
+   */
+  _step(event: string, target: BlockEditTarget | null) {
     const next = this._nextTransition(event, target);
-    if (!next) return;
-    // Spec: INV-45.
-    // Why: The host defers the palette's button states while a crossing runs (a cell closes before the next one opens, K-1), and gets them once at the end of the outermost one, because a crossing can dispatch another.
-    // Why: An error stops none of the rest, so that no event of TopEditor waits for ever; the first one is thrown at the end.
-    const errors: unknown[] = [];
-    /** @purity non-pure */
-    const attempt = (work: () => void) => {
-      try {
-        work();
-      } catch (error) {
-        errors.push(error);
-      }
-    };
-    this._transitionDepth++;
-    attempt(() => this._cross(next, target, event));
-    while (this._transitionDepth === 1 && this._waitingEvents.length > 0) {
-      const waiting = this._waitingEvents.shift() as string;
-      const following = this._nextTransition(waiting, null);
-      if (following) attempt(() => this._cross(following, null, waiting));
-    }
-    this._transitionDepth--;
-    if (this._transitionDepth === 0) attempt(() => this.host.onTransitionEnded?.());
-    if (errors.length > 0) throw errors[0];
+    if (next) this._cross(next, target, event);
   }
 
   /**
@@ -748,11 +730,6 @@ export default class BlockEditController {
   isBlockAboutToOpen(): boolean {
     // Why: Outside edit mode nothing opens; the wait itself stays, because [Edit] can come back before the render ends.
     return this._currentRenderWaitState !== NOT_WAITING && !BROWSING_STATES.has(this._currentBlockEditState);
-  }
-
-  /** @purity semi-pure-mutable */
-  isInTransition(): boolean {
-    return this._transitionDepth > 0;
   }
 
   /**
@@ -1139,10 +1116,10 @@ export default class BlockEditController {
           following.push(() => this.host.hidePalette(() => this.dispatch("paletteHideFailed")));
           break;
         case "startEmptyDocument":
-          this._startEmptyDocument();
+          following.push(() => this._queueEmptyDocument(next));
           break;
         case "sendDocumentLeft":
-          this._dispatchRenderWait("documentLeft");
+          this._waitEvents.post("documentLeft");
           break;
         case "resolveBlockById":
           resolved = this._resolve(resolved);
@@ -1267,6 +1244,17 @@ export default class BlockEditController {
   // Section: state machine (11-k)
 
   /**
+   * Spec: INV-31, 3.3.
+   * Summary: The method shall queue the start of an empty document, and go back out of the edit mode when that throws before the palette showed.
+   * Why: The start is a transition of 11-i, which must not run in the middle of this one.
+   * @purity non-pure
+   */
+  _queueEmptyDocument(transition: Transition) {
+    const isEntering = transition.actions.includes("showPalette");
+    this.host.turn.add(() => this._startEmptyDocument(), undefined, isEntering ? () => this.dispatch("paletteShowFailed") : undefined);
+  }
+
+  /**
    * Spec: INV-31, 11-k.
    * @purity non-pure
    */
@@ -1281,10 +1269,10 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _waitForRender(started: "insertRenderStarted" | "emptyRenderStarted", rendering: Promise<void>, wait: RenderWait) {
-    this._dispatchRenderWait(started, wait);
+    this._waitEvents.post(started, wait);
     const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
     rendering
-      .then(this.host.turn.entry(() => this._dispatchRenderWait("renderFinished", wait)))
+      .then(this.host.turn.entry(() => this._waitEvents.post("renderFinished", wait)))
       .catch(this.host.turn.entry((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error)))); // Spec: CON-03.
   }
 
@@ -1294,7 +1282,7 @@ export default class BlockEditController {
    * @purity non-pure
    * @param wait - what the render of this event opens; null: the event is of no render
    */
-  _dispatchRenderWait(event: string, wait: RenderWait | null = null) {
+  _stepRenderWait(event: string, wait: RenderWait | null) {
     /** @purity semi-pure-mutable */
     const isTrue = (name: string): boolean => {
       if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
@@ -1355,7 +1343,7 @@ export default class BlockEditController {
   _copyBlockRange(target: BlockEditTarget | null) {
     const text = this._readRangeSource(target);
     if (text === null) return;
-    if (this.host.writeClipboardNow(text)) {
+    if (this.host.writeClipboardNow(text, target?.kind === "blockRange" ? target.copyEvent : null)) {
       this._ranges.showCopied();
       return;
     }
@@ -1984,17 +1972,24 @@ export default class BlockEditController {
     if (target?.kind === "gap") {
       // Spec: INV-73.
       // Why: An open editor or cell is committed as outside first, so the line shows where the gap is afterwards.
-      if (isEditing) this.dispatch("pointerPressedOutside");
-      const gap = isTap ? this._gaps.gapAt(e.clientX, e.clientY) : null;
-      if (gap) this._gaps.show(gap);
+      /** @purity non-pure */
+      const showGap = () => {
+        const gap = isTap ? this._gaps.gapAt(e.clientX, e.clientY) : null;
+        if (gap) this._gaps.show(gap);
+      };
+      if (isEditing) this.dispatch("pointerPressedOutside", null, showGap);
+      else showGap();
       return;
     }
     const isOutsideTouch = isEditing && press.outside && press.pointerType !== "mouse";
     if (!isTap && !isOutsideTouch) return;
     const event = isTap ? this._tapEvent(target as BlockEditTarget, isOutsideTouch) : "pointerPressedOutside";
     if (!event) return;
-    this.dispatch(event, target);
-    this._hasTapOpened = isTap && press.pointerType !== "mouse" && (this._editor !== null || this._cells.isOpen());
+    /** @purity non-pure */
+    const noteOpened = () => {
+      this._hasTapOpened = isTap && press.pointerType !== "mouse" && (this._editor !== null || this._cells.isOpen());
+    };
+    this.dispatch(event, target, noteOpened);
   }
 
   /**

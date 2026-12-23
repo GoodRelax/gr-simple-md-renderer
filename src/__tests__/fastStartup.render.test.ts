@@ -21,6 +21,7 @@ import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
@@ -107,7 +108,7 @@ function stack(libs = {}) {
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
-  const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, libraries);
+  const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
   libraries.connect(orchestrator);
   libraries.dispatchPage("coreStarted", {});
   return { preview, libraries, orchestrator, markdownRenderer, mermaidRenderer, plantumlRenderer, sourceFileRenderer, mermaidLib, scrollManager };
@@ -827,7 +828,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
     const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoder);
     const sent = sentCodes(plantumlRenderer);
-    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>), libraries);
+    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>), new EventTurn(), libraries);
     libraries.connect(orchestrator);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);

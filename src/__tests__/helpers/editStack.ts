@@ -109,6 +109,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
   const scrollMemento = new ScrollMemento(preview);
+  const host = fakeHost();
   const orchestrator = new RendererOrchestrator(
     new ApplicationState(),
     markdownRenderer,
@@ -117,8 +118,8 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
     scrollMemento,
     viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
+    host.turn,
   );
-  const host = fakeHost();
   // Why: A block range is shown once per frame (INV-74), and s.frame() runs the frames.
   const frames: (() => void)[] = [];
   let ranges: BlockRangeSelection | null = null;

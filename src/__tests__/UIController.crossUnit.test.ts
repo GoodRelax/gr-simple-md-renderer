@@ -460,7 +460,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     });
     typeInCell("t1");
     expect(() => app.ui.blockEdit.dispatch("nextCellRequested")).toThrow("boom"); // Why: This is the Tab's crossing.
-    expect(app.ui.blockEdit.isInTransition()).toBe(false);
+    expect(() => app.ui.turn.checkBetweenTransitions("after the error")).not.toThrow();
     // Why: The cell closed, and the states were not left as they were inside the crossing.
     expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
   });

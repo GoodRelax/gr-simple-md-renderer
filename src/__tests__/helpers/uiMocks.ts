@@ -86,9 +86,8 @@ export function fakeEditServices() {
     setButtonStates: vi.fn(),
   };
   const blockEdit = {
-    dispatch: vi.fn(),
+    dispatch: vi.fn((_event: string, _target?: unknown, then?: () => void) => then?.()),
     isEditing: vi.fn(() => false),
-    isInTransition: vi.fn(() => false),
     isHugeBlock: vi.fn(() => false),
     hasUncommittedChange: vi.fn(() => false),
     getSelectionRange: vi.fn(() => null),

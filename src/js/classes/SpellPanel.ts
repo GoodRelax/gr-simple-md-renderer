@@ -34,7 +34,7 @@ type SpellDocuments = {
   replaceBody: (text: string, offset: number) => Promise<void>;
 };
 type SpellHost = {
-  beforeReplace: () => boolean;
+  beforeReplace: (then: () => void) => boolean;
   spelling: {
     load: () => Promise<SpellDictionary>;
     peek: () => SpellDictionary | null;
@@ -174,7 +174,7 @@ export default class SpellPanel {
   /**
    * @param elements - button, column, panel, close, status, list
    * @param documents - getModel() (MarkdownBlockModel|null), getBody(), blockElement(blockId), replaceBody(text, offset) -> Promise
-   * @param host - beforeReplace(): boolean, spelling ({load, peek, lex, ignored, ignore}), onIgnoredChanged()
+   * @param host - beforeReplace(then): boolean, spelling ({load, peek, lex, ignored, ignore}), onIgnoredChanged()
    * @param messages - CONFIG.messages.spell
    * @param limits - CONFIG.spell
    * @purity non-pure
@@ -582,12 +582,21 @@ export default class SpellPanel {
     const entry = this._entry(key);
     if (!entry) return;
     if (this._place < 0) return this._goNext(key);
-    if (!this.host.beforeReplace()) return;
+    this.host.beforeReplace(() => this._replacePlace(key, entry.places[this._place], suggestion));
+  }
+
+  /**
+   * Spec: INV-113 (7).
+   * Summary: The method shall replace the word at the place in the text as it is once the open edits are in it, and go to the next place of the word.
+   * @param was - the place in the text that was checked
+   * @purity non-pure
+   */
+  _replacePlace(key: string, was: SpellPlace, suggestion: string) {
     const body = this._bodyText();
     // Spec: INV-113 (7).
     // Why: The commit may have changed the text before the place, so the place moves with it.
-    const [moved] = InvisibleCharOverlay.shiftMarks(this._text as string, body, [entry.places[this._place]]);
-    const place = moved ? { ...entry.places[this._place], start: moved.start } : null;
+    const [moved] = InvisibleCharOverlay.shiftMarks(this._text as string, body, [was]);
+    const place = moved ? { ...was, start: moved.start } : null;
     // Why: A change that touches the word (recieve -> recieves) leaves its letters but makes another word, so the list is checked again.
     if (!place || body.slice(place.start, place.start + place.length) !== place.word || isWordChar(body[place.start - 1]) || isWordChar(body[place.start + place.length])) {
       this._check();

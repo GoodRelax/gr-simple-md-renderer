@@ -12,6 +12,7 @@ import EventTurn from "../js/classes/EventTurn.ts";
 import TopEditor, { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import { setupEdit } from "./helpers/editStack.ts";
 import { tap, keydown } from "./helpers/editDom.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -55,7 +56,7 @@ function setupTopEditor() {
   const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
   const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), isEditOpen: vi.fn(() => false), returnToEdit: vi.fn(), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
-  const top = new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host);
+  const top = inTurn(new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host), host.turn);
   top.listen();
   const input = (text: string, inputType: string) => {
     editor.value = text;
@@ -203,10 +204,9 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     opened.elements.editor.value = text;
     opened.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  /** Why: The browser tells of the text with beforeinput first; one that can be stopped would be stopped (AT-BSM-39q). */
+  /** Why: The browser asks with beforeinput before it changes the text. */
   const insertWithoutFocus = (opened: TestApp, text: string) => {
-    opened.elements.editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", bubbles: true, cancelable: false }));
-    typeWithoutFocus(opened, text);
+    if (opened.elements.editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", bubbles: true, cancelable: true }))) typeWithoutFocus(opened, text);
   };
   const blockEditState = (opened: TestApp) => opened.ui.blockEdit._currentBlockEditState;
 
@@ -232,7 +232,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
   it("AT-TEM-05b should make topEditorMatched in the middle of a transition wait for its end, and tell the host of the end once", async () => {
     const s = await openChanged();
     const ended: string[] = [];
-    Object.assign(s.host, { onTransitionEnded: () => ended.push(s.bec._currentBlockEditState) });
+    s.host.turn.setEndListener(() => ended.push(s.bec._currentBlockEditState));
     vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(() => {
       s.bec.dispatch("topEditorMatched");
       expect(s.bec._currentBlockEditState).toBe("editingBlock");
@@ -249,7 +249,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
       throw new Error("commit failed");
     });
     expect(() => s.bec.dispatch("topEditorChanged")).toThrow("commit failed");
-    expect(s.bec.isInTransition()).toBe(false);
+    expect(() => s.host.turn.checkBetweenTransitions("after the error")).not.toThrow();
     tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     expect(s.editor().value).toBe("Hello world.");
   });
@@ -303,7 +303,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
 
     expect(errors).toEqual([failure]);
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
-    expect(opened.ui.blockEdit.isInTransition()).toBe(false);
+    expect(() => opened.ui.turn.checkBetweenTransitions("after the error")).not.toThrow();
     expect(blockEditState(opened)).toBe(IDLE_UNRENDERED);
     tap(paragraph(opened, "Second"));
     expect(opened.orchestrator.getBody()).toBe("Typed.\n");
@@ -317,7 +317,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     s.editor().value = "```js\nconst a = 2;\n```";
     s.editor().setSelectionRange(8, 8);
     const ended: string[] = [];
-    Object.assign(s.host, { onTransitionEnded: () => ended.push(s.bec._currentBlockEditState) });
+    s.host.turn.setEndListener(() => ended.push(s.bec._currentBlockEditState));
     s.host.showToast.mockImplementationOnce(() => {
       s.bec.dispatch("topEditorChanged");
       s.bec.dispatch("topEditorMatched");
@@ -327,6 +327,5 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     });
     expect(() => s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" })).toThrow("commit failed");
     expect(ended).toEqual([IDLE]);
-    expect(s.bec._waitingEvents).toEqual([]);
   });
 });

@@ -1013,3 +1013,54 @@ describe("AT-BSM-38 the palette moves after the transition, and a palette that d
     expect([s.host.shown, s.bec._currentBlockEditState]).toEqual([true, I]);
   });
 });
+
+describe("AT-BSM-40 what follows an event reads its result, and no event starts in the middle of a transition (3.3, 11-c)", () => {
+  async function openChanged() {
+    await inState(E);
+    s.editor().value = "Hello changed.";
+  }
+
+  it("AT-BSM-40a (INV-30) should run what follows an event only after the commit and all that came from it", async () => {
+    await openChanged();
+    const seen: unknown[] = [];
+    s.bec.dispatch("saveRequested", null, () => seen.push(s.bec._currentBlockEditState, s.orchestrator.getBody().includes("Hello changed.")));
+    expect(seen).toEqual([I, true]);
+  });
+
+  it("AT-BSM-40b (INV-30) should drop what follows an event and give the error to failed when the commit throws, with the editor still open", async () => {
+    await openChanged();
+    vi.spyOn(s.orchestrator, "prepareBlock").mockImplementationOnce(() => {
+      throw new Error("commit failed");
+    });
+    const then = vi.fn();
+    const failed = vi.fn(() => true);
+    s.bec.dispatch("saveRequested", null, then, failed);
+    expect([then.mock.calls, failed.mock.calls]).toEqual([[], [[new Error("commit failed")]]]);
+    expect([s.editor().value, s.bec._currentBlockEditState]).toEqual(["Hello changed.", E]);
+  });
+
+  it("AT-BSM-40c (3.3) should handle an event that comes in the middle of a transition after it", async () => {
+    await openChanged();
+    const seen: string[] = [];
+    const tellEvent = () => {
+      s.bec.dispatch("topEditorChanged");
+      seen.push(s.bec._currentBlockEditState);
+    };
+    s.host.onEditStateChanged.mockImplementationOnce(tellEvent);
+    s.bec.dispatch("escapePressed");
+    expect([seen, s.bec._currentBlockEditState]).toEqual([[E], IU]);
+  });
+
+  it("AT-BSM-40d (INV-31) should start an empty document only after the transition that enters the edit mode, and show the palette after the start", async () => {
+    await inState(B);
+    const order: string[] = [];
+    const start = vi.spyOn(s.orchestrator, "startEmptyDocument");
+    start.mockImplementationOnce(() => {
+      order.push(`start in ${s.bec._currentBlockEditState}`);
+      return new Promise(() => {});
+    });
+    s.host.showPalette.mockImplementationOnce(() => order.push("palette"));
+    s.bec.dispatch("emptyDocumentStarted");
+    expect(order).toEqual([`start in ${I}`, "palette"]);
+  });
+});

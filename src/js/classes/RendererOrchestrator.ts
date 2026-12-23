@@ -8,6 +8,7 @@ import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
+import type EventTurn from "./EventTurn.ts";
 import type { BlockChange, BlockInsertChange, TableReplacePlan } from "./MarkdownBlockModel.ts";
 import type {
   CodeDrawingPort,
@@ -143,6 +144,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare scrollManager: ScrollPort;
   declare view: ViewPort;
   declare sourceFileRenderer: CodeDrawingPort;
+  declare _turn: Pick<EventTurn, "transit">;
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
   declare _currentBody: string;
@@ -166,6 +168,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _isFromElsewhere: boolean;
 
   /**
+   * @param turn - the page's queue of events
    * @param libraries - the libraries that run on demand (INV-81); null: the renderers have them
    * @purity non-pure
    */
@@ -177,6 +180,7 @@ export default class RendererOrchestrator implements LibraryHost {
     scrollManager: ScrollPort,
     view: ViewPort,
     sourceFileRenderer: CodeDrawingPort,
+    turn: Pick<EventTurn, "transit">,
     libraries: LibraryPort | null = null,
   ) {
     this.state = state;
@@ -186,6 +190,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this.scrollManager = scrollManager;
     this.view = view;
     this.sourceFileRenderer = sourceFileRenderer;
+    this._turn = turn;
     this._currentViewState = UNRENDERED; // Spec: 11-i.
     // Spec: INV-47, INV-48.
     this._currentModel = null;
@@ -458,16 +463,21 @@ export default class RendererOrchestrator implements LibraryHost {
   // Section: Commands
 
   /**
-   * Spec: 11-i.
+   * Spec: 11-i, 3.3.
+   * Summary: The method shall run the transition at once, and throw when it is called in the middle of another one (EventTurn.transit).
+   * Why: The callers need the promise of the drawing, so each calls it in a piece of work of its own, where nothing else is in the middle.
    * Why: The state moves before the actions, with no await between, so that all they start belongs to the new kind of view.
    * @returns what the last action returned
    * @purity non-pure
    */
   _dispatchView(event: string, input: ViewInput = {}): unknown {
     const next = viewStateMachine[event][this._currentViewState] as Transition;
-    this._currentViewState = next.to;
     let result: unknown;
-    for (const action of next.actions) result = this._runViewAction(action, input, result);
+    /** @purity non-pure */
+    this._turn.transit(() => {
+      this._currentViewState = next.to;
+      for (const action of next.actions) result = this._runViewAction(action, input, result);
+    });
     return result;
   }
 
