@@ -715,16 +715,19 @@ export default class CodeEditController {
     }
     const savedName = inPlace ? name : fileHandle.name;
     const isCurrent = generation === this._generation;
-    if (isCurrent) this._followWrite(() => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
-    this._host.toast(CONFIG.messages.edit.saved(savedName));
-    this._toastIfMadeUtf8(chosen, encoded.encoding);
-    if (!isCurrent) return { event: "fileWritten", reopen: null };
-    const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
-    if (isMarkdownName(savedName)) return { event: "fileWritten", reopen: written };
-    const languageChanged = languageOfFileName(name) !== languageOfFileName(savedName);
-    if (languageChanged) this._followWrite(() => this._recolorEditor());
-    this._followWrite(() => this._host.codeFileSaved(written.file, fileHandle, languageChanged));
-    return { event: "fileWritten", reopen: null };
+    const isBaseTaken = isCurrent && this._followWrite(() => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
+    this._followWrite(() => this._host.toast(CONFIG.messages.edit.saved(savedName)));
+    this._followWrite(() => this._toastIfMadeUtf8(chosen, encoded.encoding));
+    let reopen: WrittenFile | null = null;
+    if (isCurrent) {
+      /** @purity non-pure */
+      this._followWrite(() => {
+        const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
+        if (isMarkdownName(savedName)) reopen = written;
+        else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
+      });
+    }
+    return { event: "fileWritten", reopen };
   }
 
   /**
@@ -732,13 +735,16 @@ export default class CodeEditController {
    * Summary: The method shall run a step that follows a write, and only log its error.
    * Why: The file is written already, so an error here must not tell that the save failed, and must not keep the later steps from running.
    * @purity non-pure
+   * @returns false when the step threw
    */
-  _followWrite(step: () => void) {
+  _followWrite(step: () => void): boolean {
     try {
       step();
+      return true;
     } catch (error) {
       const generation = this._generation;
       console.error(`A step after the save of code document ${generation} failed:`, errorNameForLog(error));
+      return false;
     }
   }
 
@@ -811,13 +817,20 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-90 (7).
-   * Summary: The method shall color the text of the editor again after Save as gave a name of another language.
+   * Summary: The method shall tell the host of the written file, after it colored the text of a changed language again.
    * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellPlain follows it.
    * @purity non-pure
+   * @param languageChanged - Save as gave a name of another language
    */
-  _recolorEditor() {
-    this.editor?.recolor();
-    this._tellPlain();
+  _tellCodeFileSaved({ file, fileHandle }: WrittenFile, languageChanged: boolean) {
+    if (languageChanged) {
+      /** @purity non-pure */
+      this._followWrite(() => {
+        this.editor?.recolor();
+        this._tellPlain();
+      });
+    }
+    this._host.codeFileSaved(file, fileHandle, languageChanged);
   }
 
   /**

@@ -56,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function file(bytes: Uint8Array<ArrayBuffer>, name = "a.py", lastModified = 1000) {
@@ -428,8 +429,9 @@ describe("CodeEditController: Save (INV-90)", () => {
   });
 
   it.each<[string, (doc: CodeDocument) => void, boolean, number]>([
-    ["the new base", (doc) => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementation(() => { throw new RangeError("the text of the document"); }), true, 1],
+    ["the new base", (doc) => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementation(() => { throw new RangeError("the text of the document"); }), true, 0],
     ["the host's file info", () => host.codeFileSaved.mockImplementation(() => { throw new RangeError("the text of the document"); }), false, 1],
+    ["the file for the host", () => vi.stubGlobal("File", class { constructor() { throw new RangeError("the text of the document"); } }), false, 0],
   ])("AT-CEC-73 (INV-24, 11-e) the file is written, then a step throws (%s): Saved is told, not saveFailed; the event is fileWritten, and the error is logged", async (_name, breakStep, isDirty, told) => {
     const oneSave = new RunOneSave();
     ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave);
@@ -444,6 +446,25 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(dispatch.mock.calls.map(([event]) => event)).toEqual(["saveRequested", "editsCommitted", "fileWritten"]);
     expect(error.mock.calls).toEqual([[expect.stringMatching(/^A step after the save of code document \d+ failed:$/), "RangeError"]]);
     expect([ctrl.isDirty(), host.codeFileSaved.mock.calls.length, ctrl.isSaving()]).toEqual([isDirty, told, false]);
+  });
+
+  it("AT-CEC-74 (INV-24, INV-90) Save as writes the file, then the new base throws: the document keeps its name and its file, the host is told of no other name, and the next Save writes the file whose name is shown", async () => {
+    const picked = fakeFileHandle({ name: "b.py" });
+    access = fakeFileAccess({ picker: Promise.resolve(picked) });
+    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc, handle } = await open(utf8("a\n"));
+    ctrl.updateText("b\n");
+    vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    await ctrl.saveAs();
+    expect(host.toast.mock.calls).toEqual([[CONFIG.messages.edit.saved("b.py")]]);
+    expect(host.codeFileSaved).not.toHaveBeenCalled();
+    expect([ctrl.fileName(), ctrl.isDirty()]).toEqual(["a.py", true]);
+    await ctrl.save();
+    expect(access.writes.map((write) => write.handle)).toEqual([picked, handle]);
+    expect(host.codeFileSaved.mock.calls.map(([file]) => file.name)).toEqual(["a.py"]);
   });
 
   it("AT-CEC-71 (INV-54) while the Markdown document is saved, which shares the one save, a save of the code document starts nothing", async () => {
