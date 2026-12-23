@@ -3,6 +3,7 @@ import { nextFrame, cancelFrame, isPastActivation } from "../utils.ts";
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
+import type EventTurn from "./EventTurn.ts";
 
 /** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled). */
 type PaletteItem = {
@@ -29,6 +30,7 @@ type PopoverDef = {
 
 /** Summary: The port shall hold what the palette asks of the application (implemented by UIController). */
 type EditPaletteHost = {
+  turn: EventTurn;
   runCommand: (command: string, arg?: string) => void;
   onPopoverOpened?: (key: string) => void;
 };
@@ -433,21 +435,21 @@ export default class EditPalette {
     for (const [key, def] of Object.entries(POPOVERS)) this._popovers[key] = this._buildPopover(def);
 
     /** @purity non-pure */
-    this._onPointerDown = (e: PointerEvent) => this._handlePointerDown(e);
+    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     /** @purity non-pure */
-    this._onPointerMove = (e: PointerEvent) => this._handlePointerMove(e);
+    this._onPointerMove = this.host.turn.entry((e: PointerEvent) => this._handlePointerMove(e));
     /** @purity non-pure */
-    this._onPointerUp = (e: PointerEvent) => this._handlePointerUp(e);
+    this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
     /** @purity non-pure */
-    this._onPointerCancel = (e: PointerEvent) => this._handlePointerCancel(e);
-    this._onPaletteDoubleClick = () => this.dispatch("gripDoubleClicked");
+    this._onPointerCancel = this.host.turn.entry((e: PointerEvent) => this._handlePointerCancel(e));
+    this._onPaletteDoubleClick = this.host.turn.entry(() => this.dispatch("gripDoubleClicked"));
     /** @purity non-pure */
-    this._onDocumentPointerDown = (e: PointerEvent) => this._handleDocumentPointerDown(e);
+    this._onDocumentPointerDown = this.host.turn.entry((e: PointerEvent) => this._handleDocumentPointerDown(e));
     /** @purity non-pure */
-    this._onDocumentKeyDown = (e: KeyboardEvent) => this._handleDocumentKeyDown(e);
-    this._onResize = () => this.dispatchDisplay("viewportResized");
+    this._onDocumentKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleDocumentKeyDown(e));
+    this._onResize = this.host.turn.entry(() => this.dispatchDisplay("viewportResized"));
     /** @purity non-pure */
-    this._onContextMenu = (e: Event) => e.preventDefault(); // Spec: INV-68.
+    this._onContextMenu = this.host.turn.entry((e: Event) => e.preventDefault()); // Spec: INV-68.
     for (const el of this._containers()) {
       el.addEventListener("pointerdown", this._onPointerDown);
       el.addEventListener("contextmenu", this._onContextMenu);
@@ -548,10 +550,10 @@ export default class EditPalette {
     // Why: The check runs in the next frame, when the layout is done anyway, because
     // reading it here, inside a commit, forced a layout of the whole preview.
     /** @purity non-pure */
-    this._cornerFrame = nextFrame(() => {
+    this._cornerFrame = nextFrame(this.host.turn.entry(() => {
       this._cornerFrame = 0;
       this._keepCorner();
-    });
+    }));
   }
 
   /**
@@ -707,10 +709,10 @@ export default class EditPalette {
         break;
       case "startLongPressTimer":
         /** @purity non-pure */
-        this._longPressTimer = setTimeout(() => {
+        this._longPressTimer = setTimeout(this.host.turn.entry(() => {
           this._longPressTimer = 0;
           this.dispatch("longPressElapsed");
-        }, CONFIG.edit.paletteLongPressMs);
+        }), CONFIG.edit.paletteLongPressMs);
         break;
       case "cancelLongPressTimer":
         clearTimeout(this._longPressTimer);

@@ -3,6 +3,7 @@ import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { normalizeLineEndings } from "../textTransforms.ts";
 import type { TableEntry } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
+import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 
 /** Spec: 11-c. */
@@ -10,6 +11,7 @@ export type BlockEditEventOfTopEditor = "editorFocused" | "fullRenderRequested" 
 
 /** Summary: UIController shall give the top box these functions of the other parts of the page. */
 type TopEditorHost = {
+  turn: EventTurn;
   dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => void;
   refreshDirtyMark: () => void;
   showMarkdownView: () => void;
@@ -134,7 +136,7 @@ export default class TopEditor {
    */
   listen() {
     /** @purity non-pure */
-    this.editor.addEventListener("beforeinput", (e) => {
+    this.editor.addEventListener("beforeinput", this.host.turn.entry((e) => {
       if (this._currentTopEditorState === BEHIND) {
         // Why: Input without focus or drag (defensive) would land in old text.
         e.preventDefault();
@@ -143,22 +145,22 @@ export default class TopEditor {
       }
       if (!isHistoryInput(e)) return;
       if (document.activeElement !== this.editor || STALE_HISTORY_STATES.has(this._currentTopEditorState)) e.preventDefault();
-    });
+    }));
     /** @purity non-pure */
-    this.editor.addEventListener("dragenter", () => this._dispatch("textNeeded"));
+    this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._dispatch("textNeeded")));
     /** @purity non-pure */
-    this.editor.addEventListener("input", (e) => {
+    this.editor.addEventListener("input", this.host.turn.entry((e) => {
       try {
         this._dispatch(isHistoryInput(e) ? "historyApplied" : "textTyped");
       } finally {
         this.host.refreshDirtyMark(); // Why: The text is typed even when the commit of an open block fails (11-c topEditorChanged).
       }
-    });
+    }));
     /** @purity non-pure */
-    this.editor.addEventListener("focusin", () => {
+    this.editor.addEventListener("focusin", this.host.turn.entry(() => {
       this.host.dispatchBlockEdit("editorFocused");
       this._dispatch("textNeeded");
-    });
+    }));
   }
 
   /**

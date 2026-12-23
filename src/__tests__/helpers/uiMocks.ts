@@ -3,6 +3,7 @@ import { CONFIG } from "../../js/config.ts";
 import SaveDocument from "../../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../../js/classes/SaveDocumentAs.ts";
 import DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
+import EventTurn from "../../js/classes/EventTurn.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
 import type EditPalette from "../../js/classes/EditPalette.ts";
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
@@ -104,6 +105,7 @@ export function fakeEditServices() {
   };
   const fileAccess = { readFile: vi.fn(), noteFile: vi.fn() };
   return {
+    turn: new EventTurn(),
     fileAccess,
     documents: createDocuments(fileAccess),
     createPalette: () => palette as unknown as EditPalette,

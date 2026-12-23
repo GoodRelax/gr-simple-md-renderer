@@ -9,6 +9,7 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import type { InlineContext, InlineEdit, InlineLink, InlineNode, InlineOp, InlineRun } from "./InlineRuns.ts";
 import type { TableData } from "./MarkdownTable.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
+import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
@@ -138,7 +139,7 @@ export function fixRawCellText(text: string): string {
 export default class TableCellEditor {
   declare orchestrator: RendererOrchestrator;
   declare renderer: MarkdownRenderer;
-  declare host: { dispatch: (event: string) => void; onCellInput: () => void };
+  declare host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void };
   declare isApple: boolean;
   declare _session: { blockId: number } | null;
   declare _cell: TableCellState | null;
@@ -166,7 +167,7 @@ export default class TableCellEditor {
   constructor(
     orchestrator: RendererOrchestrator,
     renderer: MarkdownRenderer,
-    host: { dispatch: (event: string) => void; onCellInput: () => void },
+    host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void },
     options: { isApple?: boolean } = {},
   ) {
     this.orchestrator = orchestrator;
@@ -185,19 +186,19 @@ export default class TableCellEditor {
     this.editGeneration = 0; // Spec: INV-69.
     this._marks = new WeakSet();
     this._fillers = new WeakSet();
-    this._onKeyDown = (e: Event) => this._handleKeyDown(e as KeyboardEvent);
-    this._onBeforeInput = (e: Event) => this._handleBeforeInput(e as InputEvent);
-    this._onInput = () => this._changed();
-    this._onPaste = (e: Event) => this._handlePaste(e as ClipboardEvent);
-    this._onDrop = (e: Event) => this._handleDrop(e as DragEvent);
+    this._onKeyDown = this.host.turn.entry((e: Event) => this._handleKeyDown(e as KeyboardEvent));
+    this._onBeforeInput = this.host.turn.entry((e: Event) => this._handleBeforeInput(e as InputEvent));
+    this._onInput = this.host.turn.entry(() => this._changed());
+    this._onPaste = this.host.turn.entry((e: Event) => this._handlePaste(e as ClipboardEvent));
+    this._onDrop = this.host.turn.entry((e: Event) => this._handleDrop(e as DragEvent));
     /** @purity non-pure */
-    this._onCompositionStart = () => {
+    this._onCompositionStart = this.host.turn.entry(() => {
       this._composing = true;
-    };
+    });
     /** @purity non-pure */
-    this._onCompositionEnd = () => {
+    this._onCompositionEnd = this.host.turn.entry(() => {
       this._composing = false;
-    };
+    });
   }
 
   // Section: queries

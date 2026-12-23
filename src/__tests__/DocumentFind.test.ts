@@ -6,6 +6,7 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
+import EventTurn from "../js/classes/EventTurn.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
@@ -31,7 +32,7 @@ let lexer: (src: string) => TokensList;
 let model: MarkdownBlockModel;
 let search: DocumentFind;
 let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; preview: HTMLDivElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
-let host: { beforeReplace: Mock<() => boolean>; toast: Mock };
+let host: { turn: EventTurn; beforeReplace: Mock<() => boolean>; toast: Mock };
 let replaced: { body: string; offset: number; newOffset: number }[];
 let memento: ScrollMemento;
 
@@ -76,7 +77,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   document.body.prepend(els.button);
   document.body.append(els.column);
   replaced = [];
-  host = { beforeReplace: vi.fn(() => true), toast: vi.fn() };
+  host = { turn: new EventTurn(), beforeReplace: vi.fn(() => true), toast: vi.fn() };
   const documents = {
     getModel: () => model,
     getBody: () => model?.toBody() ?? "",

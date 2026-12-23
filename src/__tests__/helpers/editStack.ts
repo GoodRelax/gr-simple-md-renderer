@@ -12,6 +12,7 @@ import ScrollMemento from "../../js/classes/ScrollMemento.ts";
 import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
+import EventTurn from "../../js/classes/EventTurn.ts";
 import BlockRangeSelection from "../../js/classes/BlockRangeSelection.ts";
 import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
@@ -63,6 +64,7 @@ export function fakeHost() {
   popover.innerHTML = '<button type="button">Flowchart</button>';
   document.body.append(palette, popover);
   const host = {
+    turn: new EventTurn(),
     palette,
     popover,
     shown: false,

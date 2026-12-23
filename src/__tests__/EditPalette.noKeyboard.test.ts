@@ -5,6 +5,7 @@ vi.mock("../js/utils.ts", async () => {
   return { ...actual, applyTheme: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 
+import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import { setupEdit } from "./helpers/editStack.ts";
 import { tap, keydown } from "./helpers/editDom.ts";
@@ -33,7 +34,7 @@ const ALL_ON = { bold: true, italic: true, format: true, textColor: true, linkPa
 describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", () => {
   it("every palette and popover button has tabindex -1, and there is no focus() API", () => {
     layout = fakePaletteLayout();
-    palette = new EditPalette({ runCommand: vi.fn() });
+    palette = new EditPalette({ turn: new EventTurn(), runCommand: vi.fn() });
     palette.show();
     palette.setButtonStates(ALL_ON);
     const { root, popover, formatMenu, tableMenu } = paletteElements();
@@ -48,7 +49,7 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
     "%s on a focused button is not handled: nothing runs, nothing moves, the default is kept",
     (key) => {
       layout = fakePaletteLayout();
-      const host = { runCommand: vi.fn() };
+      const host = { turn: new EventTurn(), runCommand: vi.fn() };
       palette = new EditPalette(host);
       palette.show();
       palette.setButtonStates(ALL_ON);
@@ -68,7 +69,7 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
   it("the block editor's Tab does not move to the palette (the browser keeps Tab)", async () => {
     s = await setupEdit("Hello word here.\n");
     layout = fakePaletteLayout();
-    palette = new EditPalette({ runCommand: vi.fn() });
+    palette = new EditPalette({ turn: new EventTurn(), runCommand: vi.fn() });
     s.host.isPaletteNode.mockImplementation((node) => palette.contains(node as Node));
     palette.show();
     palette.setButtonStates(ALL_ON);
