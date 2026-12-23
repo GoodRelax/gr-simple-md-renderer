@@ -1,17 +1,12 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
 import { CONFIG } from "../src/js/config.ts";
 
-// The palette's math (Text format, second row; owner ruling 2026-10-25) in
-// real browsers: inline math goes in at the caret and is drawn by KaTeX
-// once applied; Insert math boxes puts the three math boxes under their names in
-// one press, drawn without an error and with nothing opened; one Undo takes
-// them away and Redo brings them back. No request leaves the page (the
-// fixture checks it).
+// Spec: INV-52, PRT-V21.
 
-// CONFIG.edit.inlineMathTemplate
+// Why: This is CONFIG.edit.inlineMathTemplate.
 const MATH = String.raw`$e = \lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^{n} = \sum_{k=0}^{\infty} \frac{1}{k!}$`;
 const NAMES = ["Maxwell's Equations", "Einstein Field Equations and Christoffel Symbols", "Schroedinger Equation, Wavefunction Normalization, and Pauli Matrices"];
-// the three math boxes under their names, as inserted (AT-MATH-05 checks the text itself)
+// Why: AT-MATH-05 checks the text of the boxes itself.
 const BOXES = CONFIG.edit.mathBoxesTemplate;
 const DOC = "# Doc\n\nPara one.\n\nEnd.\n";
 
@@ -22,7 +17,6 @@ async function openEditMode(page, markdown) {
   await expect(page.locator("#paletteSave")).toBeVisible();
 }
 
-/** Open the block whose text starts with start, put text in it and the caret at caret. */
 async function editBlock(page, start, text, caret) {
   await page.locator("#preview > .md-block", { hasText: start }).first().click();
   const ta = page.locator("textarea.md-block-editor");
@@ -49,15 +43,15 @@ async function pressInFormat(page, id) {
 
 const body = (page) => page.locator("#editor");
 
-test("Text format shows two rows: the formats, then inline math and the math boxes", async ({ page }) => {
+test("PRT-V21 should show two rows in Text format: the formats, then inline math and the math boxes", async ({ page }) => {
   await openEditMode(page, DOC);
   await editBlock(page, "Para one.", null, 4);
   await page.locator("#paletteFormat").click();
   const red = await page.locator("#paletteColorRed").boundingBox();
   const inline = await page.locator("#paletteInlineMath").boundingBox();
   const box = await page.locator("#paletteMathBox").boundingBox();
-  expect(inline.y).toBeGreaterThan(red.y + red.height - 1); // the second row
-  expect(Math.abs(inline.x - red.x)).toBeLessThan(1); // starts under the first button
+  expect(inline.y).toBeGreaterThan(red.y + red.height - 1); // Why: The math stands in the second row.
+  expect(Math.abs(inline.x - red.x)).toBeLessThan(1); // Why: The second row starts under the first button.
   expect(Math.abs(box.y - inline.y)).toBeLessThan(1);
   expect(box.x).toBeGreaterThan(inline.x);
   const menu = await page.locator("#paletteFormatMenu").boundingBox();
@@ -66,9 +60,9 @@ test("Text format shows two rows: the formats, then inline math and the math box
   expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width);
 });
 
-test("inline math goes in at the caret; applied with Esc, KaTeX draws it", async ({ page }) => {
+test("PRT-V21 should put inline math in at the caret, and draw it with KaTeX when it is applied with Esc", async ({ page }) => {
   await openEditMode(page, DOC);
-  const ta = await editBlock(page, "Para one.", null, 4); // Para| one.
+  const ta = await editBlock(page, "Para one.", null, 4); // Why: The caret stands at "Para| one."
   await pressInFormat(page, "paletteInlineMath");
   await expect(ta).toHaveValue(`Para ${MATH} one.`);
   await expect(page.locator("#paletteFormatMenu")).toBeHidden();
@@ -83,7 +77,7 @@ test("inline math goes in at the caret; applied with Esc, KaTeX draws it", async
   await expect(body(page)).toHaveValue(`# Doc\n\nPara ${MATH} one.\n\nEnd.\n`);
 });
 
-test("inline math that would not read as itself: a toast, nothing changes", async ({ page }) => {
+test("PRT-V21 should show a toast and change nothing for inline math that would not read as itself", async ({ page }) => {
   await openEditMode(page, DOC);
   const ta = await editBlock(page, "Para one.", "costs $5 and", 12);
   await pressInFormat(page, "paletteInlineMath");
@@ -91,7 +85,7 @@ test("inline math that would not read as itself: a toast, nothing changes", asyn
   await expect(ta).toHaveValue("costs $5 and");
 });
 
-test("INV-52 Insert math boxes: three math boxes under their names in one press, drawn, nothing opened; Undo and Redo", async ({ page }) => {
+test("INV-52 should put three math boxes under their names in with one press of Insert math boxes, drawn, with nothing opened, and follow Undo and Redo", async ({ page }) => {
   await openEditMode(page, DOC);
   await editBlock(page, "Para one.", "Line one\nLine two", 4);
   await pressInFormat(page, "paletteMathBox");
@@ -111,7 +105,7 @@ test("INV-52 Insert math boxes: three math boxes under their names in one press,
   await expect(body(page)).toHaveValue(withBoxes);
 });
 
-test("the math boxes are refused in a math block: a toast, the editor stays", async ({ page }) => {
+test("INV-52 should refuse the math boxes in a math block with a toast, and keep the editor", async ({ page }) => {
   await openEditMode(page, DOC);
   const ta = await editBlock(page, "Para one.", "$$\nx\n$$", 3);
   await pressInFormat(page, "paletteMathBox");

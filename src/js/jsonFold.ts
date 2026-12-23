@@ -1,16 +1,26 @@
 // Summary: Fold and unfold shall work one level at a time and rewrite the text, and the root pair is never folded (NE-10, NE-21, NE-22).
 
+import { endOfMarksIn, marksOf, nextMarkIn, walkWhile } from "./ranges.ts";
+
+// Summary: The marks shall be the characters that mean something to each scanner.
+const PAIR_MARKS = marksOf('"\n{}[]');
+const MEMBER_MARKS = marksOf('"{}[],');
+const STRING_MARKS = marksOf('"\\');
+const BLANKS = marksOf(" \t");
+const JSON_SPACES = marksOf(" \t\n\r");
+
 /**
  * @purity pure
  * @param i - the index of the opening quote
+ * @returns the index of the closing quote, or the text's length
  */
 function stringEnd(text: string, i: number): number {
-  for (let j = i + 1; j < text.length; j++) {
-    const c = text[j];
-    if (c === "\\") j++;
-    else if (c === '"') return j;
-  }
-  return text.length;
+  return walkWhile(nextMarkIn(text, i + 1, STRING_MARKS), text.length, (at) => (text[at] === '"' ? at : nextMarkIn(text, at + 2, STRING_MARKS)));
+}
+
+/** @purity pure */
+function isClosingBracket(c: string): boolean {
+  return c === "}" || c === "]";
 }
 
 /**
@@ -19,19 +29,21 @@ function stringEnd(text: string, i: number): number {
  * @param text - LF text
  */
 function bracketPairs(text: string): { open: number; close: number; openLine: number; closeLine: number; depth: number }[] {
-  const pairs = [];
+  const pairs: { open: number; close: number; openLine: number; closeLine: number; depth: number }[] = [];
   const stack: { open: number; openLine: number; depth: number }[] = [];
   let line = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') i = stringEnd(text, i);
-    else if (c === "\n") line++;
-    else if (c === "{" || c === "[") stack.push({ open: i, openLine: line, depth: stack.length });
-    else if ((c === "}" || c === "]") && stack.length > 0) {
+  /** @purity non-pure */
+  walkWhile(0, text.length, (at) => {
+    const c = text[at];
+    if (c === '"') return stringEnd(text, at) + 1;
+    if (c === "\n") line++;
+    else if (c === "{" || c === "[") stack.push({ open: at, openLine: line, depth: stack.length });
+    else if (isClosingBracket(c) && stack.length > 0) {
       const p = stack.pop() as { open: number; openLine: number; depth: number };
-      pairs.push({ open: p.open, close: i, openLine: p.openLine, closeLine: line, depth: p.depth });
+      pairs.push({ open: p.open, close: at, openLine: p.openLine, closeLine: line, depth: p.depth });
     }
-  }
+    return nextMarkIn(text, at + 1, PAIR_MARKS);
+  });
   return pairs;
 }
 
@@ -96,36 +108,34 @@ export function foldJsonOnce(
  * @param close - the index of the close bracket
  */
 function pairMembers(text: string, open: number, close: number): string[] {
-  const members = [];
+  const members: string[] = [];
   let depth = 0;
   let from = open + 1;
-  for (let i = open + 1; i < close; i++) {
-    const c = text[i];
-    if (c === '"') i = stringEnd(text, i);
-    else if (c === "{" || c === "[") depth++;
+  /** @purity non-pure */
+  walkWhile(open + 1, close, (at) => {
+    const c = text[at];
+    if (c === '"') return stringEnd(text, at) + 1;
+    if (c === "{" || c === "[") depth++;
     else if (c === "}" || c === "]") depth--;
     else if (c === "," && depth === 0) {
-      members.push(text.slice(from, i).trim());
-      from = i + 1;
+      members.push(text.slice(from, at).trim());
+      from = at + 1;
     }
-  }
+    return nextMarkIn(text, at + 1, MEMBER_MARKS);
+  });
   members.push(text.slice(from, close).trim());
   return members;
 }
 
 /** @purity pure */
 function isEmptyPair(text: string, open: number, close: number): boolean {
-  let i = open + 1;
-  while (i < close && " \t\n\r".includes(text[i])) i++;
-  return i === close;
+  return endOfMarksIn(text, open + 1, JSON_SPACES) === close;
 }
 
 /** @purity pure */
 function lineIndentAt(text: string, offset: number): string {
   const start = offset > 0 ? text.lastIndexOf("\n", offset - 1) + 1 : 0;
-  let i = start;
-  while (text[i] === " " || text[i] === "\t") i++;
-  return text.slice(start, i);
+  return text.slice(start, endOfMarksIn(text, start, BLANKS));
 }
 
 /**

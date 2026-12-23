@@ -3,8 +3,7 @@ import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { srcsetCandidates } from "../srcset.ts";
 import { stripUrlEnds } from "../urlEnds.ts";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
+import { SVG_NAMESPACE } from "../utils.ts";
 
 // Spec: INV-19.
 // Why: Only these schemes are guaranteed not to touch the network, so a local URL starts with data: or blob: after stripUrlEnds (the characters URL parsing strips).
@@ -83,7 +82,7 @@ function isLocalSrcset(srcset: string): boolean {
 export function canAttributeFetch(node: Element, name: string, value: string): boolean {
   if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
   if (HREFS.includes(name)) {
-    return node.namespaceURI === SVG_NS && node.nodeName.toLowerCase() !== "a" && !stripUrlEnds(value).startsWith("#") && !isLocalUrl(value);
+    return node.namespaceURI === SVG_NAMESPACE && node.nodeName.toLowerCase() !== "a" && !stripUrlEnds(value).startsWith("#") && !isLocalUrl(value);
   }
   return CSS_ATTRS.includes(name) && canCssValueFetch(value);
 }
@@ -162,7 +161,7 @@ export default class ExternalImageGate {
     node.removeAttribute(PENDING_SRC);
     node.removeAttribute(PENDING_SRCSET);
 
-    if (tag === "img" && node.namespaceURI !== SVG_NS) {
+    if (tag === "img" && node.namespaceURI !== SVG_NAMESPACE) {
       this._holdAttribute(node, "src", PENDING_SRC);
       this._holdAttribute(node, "srcset", PENDING_SRCSET);
     }
@@ -173,9 +172,8 @@ export default class ExternalImageGate {
     }
 
     // Why: A style sheet holds text only, so a <style> with child elements is emptied without reading it.
-    if (tag === "style" && (node.childElementCount > 0 || canStyleSheetFetch(node.textContent ?? ""))) {
-      node.textContent = "";
-    }
+    const isUnsafeStyleSheet = tag === "style" && (node.childElementCount > 0 || canStyleSheetFetch(node.textContent ?? ""));
+    if (isUnsafeStyleSheet) node.textContent = "";
   }
 
   /**

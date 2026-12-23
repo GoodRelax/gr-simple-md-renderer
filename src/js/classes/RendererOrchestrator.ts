@@ -3,6 +3,7 @@ import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import { attemptEach } from "../attemptEach.ts";
+import { firstIndexIn } from "../ranges.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -1061,9 +1062,9 @@ export default class RendererOrchestrator implements LibraryHost {
     /** @purity non-pure */
     return () => {
       memento.restoreReadingAnchor(saved);
-      for (let i = 0; i < anchors.length; i++) {
+      for (const [i, anchor] of anchors.entries()) {
         const moved = memento.movedBy(places[i]);
-        if (moved !== 0) anchors[i].scroll = { ...anchors[i].scroll, offsetTop: anchors[i].scroll.offsetTop + moved };
+        if (moved !== 0) anchor.scroll = { ...anchor.scroll, offsetTop: anchor.scroll.offsetTop + moved };
       }
     };
   }
@@ -1334,9 +1335,9 @@ export default class RendererOrchestrator implements LibraryHost {
     const old = before?.getBlocks() ?? [];
     const blocks = after.getBlocks();
     if (!before || old.length !== blocks.length) return false;
-    let changed = 0;
-    for (let i = 0; i < blocks.length && changed < 2; i++) if (blocks[i].raw !== old[i].raw) changed++;
-    return changed < 2;
+    /** @purity pure */
+    const nextChange = (start: number) => firstIndexIn(start, blocks.length, (index) => blocks[index].raw !== old[index].raw);
+    return nextChange(nextChange(0) + 1) >= blocks.length;
   }
 
   /**

@@ -33,7 +33,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     return [...preview.children];
   }
 
-  it("AT-DG-01 placeholder mode: no confirm, no server image, a pending box with a Render button", async () => {
+  it("AT-DG-01 should ask nothing, load no server image, and show a pending box with a Render button in placeholder mode", async () => {
     const confirm = vi.spyOn(window, "confirm");
     const [w] = blocks(PUML("A -> B"));
     await new PlantUMLRenderer(preview, encoder).render("light", w, "placeholder");
@@ -47,7 +47,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(w.querySelector("code.language-plantuml")).toBeNull();
   });
 
-  it("AT-DG-02a Render asks once; Cancel sends nothing; OK creates the server image", async () => {
+  it("AT-DG-02a should ask once at Render, send nothing at Cancel, and create the server image at OK", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const [w] = blocks(PUML("A -> B"));
     const r = new PlantUMLRenderer(preview, encoder);
@@ -67,7 +67,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(w.querySelector(".plantuml-pending")).toBeNull();
   });
 
-  it("AT-DG-02b renderPending ignores an element it did not create (no user-written pending box)", async () => {
+  it("AT-DG-02b should ignore an element that renderPending did not create (no user-written pending box)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const [w] = blocks('<div class="plantuml-pending"><button>Render</button></div>');
     const r = new PlantUMLRenderer(preview, encoder);
@@ -77,7 +77,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(preview.querySelector("img")).toBeNull();
   });
 
-  it("AT-DG-03a consent mode: one confirm for all PlantUML blocks in the root (unchanged behaviour)", async () => {
+  it("AT-DG-03a should ask once for all PlantUML blocks in the root in consent mode (unchanged behaviour)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     blocks(PUML("A -> B"), PUML("C -> D"));
     await Promise.race([new PlantUMLRenderer(preview, encoder).render("light"), Promise.resolve()]);
@@ -85,7 +85,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(preview.querySelectorAll("img.plantuml-diagram")).toHaveLength(2);
   });
 
-  it("AT-DG-03b the consent, the alt text and the tooltip come from CONFIG (R14, R15)", async () => {
+  it("AT-DG-03b should take the consent, the alt text and the tooltip from CONFIG (R14, R15)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     blocks(PUML("A -> B"));
     await Promise.race([new PlantUMLRenderer(preview, encoder).render("light"), Promise.resolve()]);
@@ -96,14 +96,14 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(img.title).toBe(CONFIG.messages.diagram.tooltip);
   });
 
-  it("AT-DG-03c Cancel shows the canceled text in place of each diagram (INV-03)", async () => {
+  it("AT-DG-03c (INV-03) should show the canceled text in place of each diagram at Cancel", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     blocks(PUML("A -> B"));
     await new PlantUMLRenderer(preview, encoder).render("light");
     expect((preview.querySelector(".plantuml-error") as Element).textContent).toBe("PlantUML diagram (not sent)");
   });
 
-  it("AT-DG-04 a partial render leaves PlantUML images outside the root alone", async () => {
+  it("AT-DG-04 should leave PlantUML images outside the root alone at a partial render", async () => {
     const [done, edited] = blocks(`<div class="plantuml-wrapper"><img class="plantuml-diagram" src="${SERVER}OLD"></div>`, PUML("X"));
     const oldImg = done.querySelector("img") as HTMLImageElement;
     await new PlantUMLRenderer(preview, encoder).render("light", edited, "placeholder");
@@ -112,7 +112,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(preview.querySelectorAll("img")).toHaveLength(1);
   });
 
-  it("AT-DG-05a Mermaid converts and runs only the diagrams inside the root", async () => {
+  it("AT-DG-05a should convert and run only the Mermaid diagrams inside the root", async () => {
     const mermaid = fakeDrawer();
     const [a, b] = blocks(MERMAID("A-->B"), MERMAID("C-->D"));
     await new MermaidRenderer(preview, mermaid).render("light", b);
@@ -124,7 +124,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(nodes[0].title).toBe(CONFIG.messages.diagram.tooltip);
   });
 
-  it("AT-DG-05b Mermaid accepts a list of roots", async () => {
+  it("AT-DG-05b should accept a list of roots for Mermaid", async () => {
     const mermaid = fakeDrawer();
     const [a, b, c] = blocks(MERMAID("A-->B"), MERMAID("C-->D"), MERMAID("E-->F"));
     await new MermaidRenderer(preview, mermaid).render("light", [a, c]);
@@ -132,7 +132,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(b.querySelector("code.language-mermaid")).not.toBeNull();
   });
 
-  it("AT-DG-06 without a root, the whole preview is rendered (unchanged behaviour)", async () => {
+  it("AT-DG-06 should render the whole preview without a root (unchanged behaviour)", async () => {
     const mermaid = fakeDrawer();
     blocks(MERMAID("A-->B"), MERMAID("C-->D"));
     await new MermaidRenderer(preview, mermaid).render("dark");
@@ -140,7 +140,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(mermaid.draw.mock.calls[0][3]).toBe("dark");
   });
 
-  it("AT-DG-07 the placeholder flow sends nothing: no fetch, no server URL in the DOM (INV-01)", async () => {
+  it("AT-DG-07 (INV-01) should send nothing in the placeholder flow: no fetch, no server URL in the DOM", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const confirm = vi.spyOn(window, "confirm");
@@ -153,7 +153,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(w).toBeTruthy();
   });
 
-  it("AT-DG-08 an image the server does not answer within CONFIG.plantuml.imageLoadTimeout (5,000 ms) shows the timeout text (INV-10, FS-02)", async () => {
+  it("AT-DG-08 (INV-10, FS-02) should show the timeout text for an image the server does not answer within CONFIG.plantuml.imageLoadTimeout (5,000 ms)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     expect(CONFIG.plantuml.imageLoadTimeout).toBe(5000);
     const [w] = blocks(PUML("A -> B"));
@@ -171,7 +171,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(error.textContent).toBe("The PlantUML server didn't answer in 5 seconds.");
   });
 
-  it("AT-MR-11 ExternalImageGate.apply(root) only touches the root; no argument means the whole preview", () => {
+  it("AT-MR-11 should touch only the root in ExternalImageGate.apply(root), and take no argument for the whole preview", () => {
     const gate = new ExternalImageGate(preview);
     preview.innerHTML =
       '<div><img data-external-src="https://a.example/x.png" alt="a"></div>' +

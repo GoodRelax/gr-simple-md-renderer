@@ -7,10 +7,7 @@ import MarkdownRenderer, { PURIFY_CONFIG } from "../js/classes/MarkdownRenderer.
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { Config } from "dompurify";
 
-// The private DOMPurify instance gets its config once (setConfig). Passing the
-// config on every call made DOMPurify clone and parse it for each of the
-// ~15,000 blocks of a 1 MB document, which was most of the full render time.
-// The sanitizing rules must stay exactly the same.
+// Why: The private DOMPurify instance gets its config once (setConfig) because passing it on every call made DOMPurify clone and parse it for each of the ~15,000 blocks of a 1 MB document, which was most of the full render time, and the sanitizing rules must stay exactly the same.
 
 function setup() {
   const preview = document.createElement("div");
@@ -41,8 +38,8 @@ const CORPUS = [
   '<img src="https://example.com/a.png" alt="external">',
 ];
 
-describe("the private DOMPurify instance is configured once (render speed)", () => {
-  it("the instance holds PURIFY_CONFIG: a call without a config still forbids <style> and keeps MathML annotation", () => {
+describe("the private DOMPurify instance is configured once (render speed, OS-14)", () => {
+  it("should forbid <style> and keep MathML annotation on a call without a config, as the instance holds PURIFY_CONFIG", () => {
     const { renderer } = setup();
     expect(renderer.purify.sanitize("<p>a</p><style>x</style>")).toBe("<p>a</p>");
     expect(renderer.purify.sanitize('<math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>')).toContain(
@@ -50,7 +47,7 @@ describe("the private DOMPurify instance is configured once (render speed)", () 
     );
   });
 
-  it("renderBlocks and documentHtml never pass a config per call", () => {
+  it("should never pass a config per call from renderBlocks and documentHtml", () => {
     const { renderer, marked } = setup();
     const sanitize = vi.spyOn(renderer.purify, "sanitize");
     const body = "# A\n\nText with <b>b</b>.\n\n```js\nlet x = 1;\n```\n\n<div>raw</div>\n";
@@ -60,32 +57,32 @@ describe("the private DOMPurify instance is configured once (render speed)", () 
     for (const call of sanitize.mock.calls) expect(call).toHaveLength(1);
   });
 
-  it.each(CORPUS)("same output as a fresh instance given the config per call (same image gate hook): %s", (html) => {
+  it.each(CORPUS)("should give the same output as a fresh instance given the config per call (same image gate hook) for %s", (html) => {
     const { renderer } = setup();
     const reference = DOMPurify(window);
     reference.addHook("afterSanitizeAttributes", (node) => renderer.imageGate.neutralize(node));
     expect(renderer.purify.sanitize(html)).toBe(reference.sanitize(html, PURIFY_CONFIG as Config));
   });
 
-  it("an external image is still gated (INV-19)", () => {
+  it("should still gate an external image (INV-19)", () => {
     const { renderer } = setup();
     expect(renderer.purify.sanitize('<img src="https://example.com/a.png" alt="e">')).not.toMatch(/\ssrc="https:/);
   });
 
   // Why: A named window would let the page that a link opens reach this tab.
-  it("a link of the document that names a window opens in this tab, without the name", () => {
+  it("should open in this tab, without the name, a link of the document that names a window", () => {
     const { renderer } = setup();
     expect(renderer.purify.sanitize('<a href="https://example.com/" target="x" rel="opener">a</a>')).not.toContain("target");
   });
 
-  it("the shared DOMPurify (mermaid's) keeps its own defaults", () => {
+  it("should keep the own defaults of the shared DOMPurify (mermaid's)", () => {
     setup();
     expect(DOMPurify.sanitize("<p>a</p><style>x</style>")).toContain("<style>");
   });
 });
 
 describe("AT-STA-13 PURIFY_CONFIG is the frozen agreed value (spec 5.14.3, CON-14)", () => {
-  it("equals the agreed value and cannot be changed", () => {
+  it("should equal the agreed value and refuse a change", () => {
     expect(PURIFY_CONFIG).toEqual({
       ADD_TAGS: ["semantics", "annotation"],
       ADD_ATTR: ["encoding"],

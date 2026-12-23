@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
+import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, isImeKey, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
-  it("is past only beyond activationThresholdPx (Euclidean); exactly the threshold is not", () => {
+  it("should be past only beyond activationThresholdPx (Euclidean), and not at exactly the threshold", () => {
     expect(CONFIG.pan.activationThresholdPx).toBe(5);
     const from = { x: 10, y: 20 };
     expect(isPastActivation(from, { x: 10, y: 20 })).toBe(false);
-    expect(isPastActivation(from, { x: 15, y: 20 })).toBe(false); // exactly 5 px
-    expect(isPastActivation(from, { x: 13, y: 24 })).toBe(false); // 3-4-5
-    expect(isPastActivation(from, { x: 7, y: 16 })).toBe(false); // the other way
+    expect(isPastActivation(from, { x: 15, y: 20 })).toBe(false); // Why: The distance is exactly 5 px.
+    expect(isPastActivation(from, { x: 13, y: 24 })).toBe(false); // Why: The 3-4-5 triangle makes exactly 5 px on a slant.
+    expect(isPastActivation(from, { x: 7, y: 16 })).toBe(false);
     expect(isPastActivation(from, { x: 15.01, y: 20 })).toBe(true);
     expect(isPastActivation(from, { x: 13, y: 25 })).toBe(true);
     expect(isPastActivation(from, { x: 10, y: 14 })).toBe(true);
@@ -25,48 +25,48 @@ describe("AT-UTL-09 isPointerlessClick (INV-30, 3.5: Enter or Space versus a rea
     ["a finger", { detail: 1, pointerType: "touch" }, false],
     ["a press in a browser whose click is a MouseEvent", { detail: 1 }, false],
     ["Enter in such a browser", { detail: 0 }, true],
-  ])("%s", (_name, event, expected) => {
+  ])("should tell a click without a pointer from a press: %s", (_name, event, expected) => {
     expect(isPointerlessClick(event as PointerEvent)).toBe(expected);
   });
 });
 
 describe("AT-PAN-05 INV-16, INV-16b: which diagram controllers main.ts makes for the pointers", () => {
   it.each([
-    [{ fine: true, anyCoarse: false }, { zoomAndCopy: true, pan: true }], // a PC: mouse or trackpad only
-    [{ fine: true, anyCoarse: true }, { zoomAndCopy: true, pan: false }], // a PC with a touch screen
-    [{ fine: false, anyCoarse: true }, { zoomAndCopy: false, pan: false }], // a phone or a tablet
-    [{ fine: false, anyCoarse: false }, { zoomAndCopy: false, pan: false }], // no pointer
-  ])("%j -> %j", (pointers, expected) => {
+    [{ fine: true, anyCoarse: false }, { zoomAndCopy: true, pan: true }], // Why: A PC with a mouse or a trackpad only.
+    [{ fine: true, anyCoarse: true }, { zoomAndCopy: true, pan: false }], // Why: A PC with a touch screen.
+    [{ fine: false, anyCoarse: true }, { zoomAndCopy: false, pan: false }], // Why: A phone or a tablet.
+    [{ fine: false, anyCoarse: false }, { zoomAndCopy: false, pan: false }], // Why: A device with no pointer.
+  ])("should make for the pointers %j the controllers %j", (pointers, expected) => {
     expect(diagramControllersFor(pointers)).toEqual(expected);
   });
 });
 
 describe("AT-UTL-01 FS-01, FS-03: escapeHtml", () => {
-  it("escapes < and >", () => {
+  it("should escape < and >", () => {
     expect(escapeHtml("<div>")).toBe("&lt;div&gt;");
   });
 
-  it("escapes &", () => {
+  it("should escape &", () => {
     expect(escapeHtml("foo & bar")).toBe("foo &amp; bar");
   });
 
-  it('escapes double quotes', () => {
+  it("should escape double quotes", () => {
     expect(escapeHtml('"hello"')).toBe("&quot;hello&quot;");
   });
 
-  it("escapes single quotes", () => {
+  it("should escape single quotes", () => {
     expect(escapeHtml("'hello'")).toBe("&#39;hello&#39;");
   });
 
-  it("returns empty string for empty input", () => {
+  it("should return an empty string for empty input", () => {
     expect(escapeHtml("")).toBe("");
   });
 
-  it("does not escape normal text", () => {
+  it("should not escape normal text", () => {
     expect(escapeHtml("hello world")).toBe("hello world");
   });
 
-  it("escapes all special chars together", () => {
+  it("should escape all special chars together", () => {
     expect(escapeHtml(`<a href="x" title='y'>&`)).toBe(
       "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;",
     );
@@ -74,14 +74,12 @@ describe("AT-UTL-01 FS-01, FS-03: escapeHtml", () => {
 });
 
 describe("AT-UTL-02 FS-03, spec 5.9: formatDateTime", () => {
-  it("formats epoch 0 as 1970-01-01 in local time", () => {
+  it("should format epoch 0 as YYYY-MM-DD HH:MM:SS", () => {
     const result = formatDateTime(0);
-    // Should match YYYY-MM-DD HH:MM:SS pattern
     expect(result).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 
-  it("formats a known timestamp correctly", () => {
-    // 2024-06-15 12:30:45 UTC
+  it("should format a known timestamp in local time", () => {
     const ts = new Date(2024, 5, 15, 12, 30, 45).getTime();
     const result = formatDateTime(ts);
     expect(result).toBe("2024-06-15 12:30:45");
@@ -89,17 +87,17 @@ describe("AT-UTL-02 FS-03, spec 5.9: formatDateTime", () => {
 });
 
 describe("AT-UTL-03 spec 5.12: formatTime", () => {
-  it("formats a Date object as HH:MM:SS", () => {
+  it("should format a Date object as HH:MM:SS", () => {
     const date = new Date(2024, 0, 1, 9, 5, 3);
     expect(formatTime(date)).toBe("09:05:03");
   });
 
-  it("formats midnight correctly", () => {
+  it("should format midnight as 00:00:00", () => {
     const date = new Date(2024, 0, 1, 0, 0, 0);
     expect(formatTime(date)).toBe("00:00:00");
   });
 
-  it("formats 23:59:59 correctly", () => {
+  it("should format 23:59:59 as it is", () => {
     const date = new Date(2024, 0, 1, 23, 59, 59);
     expect(formatTime(date)).toBe("23:59:59");
   });
@@ -110,26 +108,26 @@ describe("AT-UTL-04 FS-06: applyTheme", () => {
     document.body.className = "";
   });
 
-  it("adds 'dark' class for dark theme", () => {
+  it("should add the class 'dark' for the dark theme", () => {
     applyTheme("dark");
     expect(document.body.classList.contains("dark")).toBe(true);
   });
 
-  it("removes 'dark' class for light theme", () => {
+  it("should remove the class 'dark' for the light theme", () => {
     document.body.classList.add("dark");
     applyTheme("light");
     expect(document.body.classList.contains("dark")).toBe(false);
   });
 
-  it("light theme on already-light body is no-op", () => {
+  it("should change nothing for the light theme on a body that is light already", () => {
     applyTheme("light");
     expect(document.body.classList.contains("dark")).toBe(false);
   });
 });
 
 describe("AT-UTL-05 INV-12, FS-06: systemTheme", () => {
-  it("returns 'light' or 'dark'", () => {
-    // jsdom does not implement matchMedia; provide a stub
+  it("should return 'light' or 'dark'", () => {
+    // Why: jsdom has no matchMedia.
     window.matchMedia = (query) => ({
       matches: false,
       media: query,
@@ -142,7 +140,7 @@ describe("AT-UTL-05 INV-12, FS-06: systemTheme", () => {
 });
 
 describe("AT-UTL-10 CON-03 placeIn: the place of an element for a console line", () => {
-  it("counts in the block of the preview, takes the id that the app wrote, and gives 0 for an element out of the preview", () => {
+  it("should count in the block of the preview, take the id that the app wrote, and give 0 for an element out of the preview", () => {
     const preview = document.createElement("div");
     preview.innerHTML = '<div data-block-id="3"><i></i></div><div data-block-id="5"><p data-block-id="secret"><i></i><i class="it"></i></p></div>';
     expect(placeIn(preview, "i", preview.querySelector(".it"))).toBe("2 in block 5");
@@ -154,8 +152,8 @@ describe("AT-UTL-10 CON-03 placeIn: the place of an element for a console line",
 describe("AT-UTL-06 isApplePlatform (INV-14: Cmd is the primary modifier)", () => {
   it.each([
     [{ userAgentData: { platform: "macOS" } }, true],
-    [{ userAgentData: { platform: "Windows" }, platform: "MacIntel" }, false], // userAgentData wins
-    [{ userAgentData: { platform: "" }, platform: "MacIntel" }, true], // empty: fall back to platform
+    [{ userAgentData: { platform: "Windows" }, platform: "MacIntel" }, false], // Why: userAgentData wins over platform.
+    [{ userAgentData: { platform: "" }, platform: "MacIntel" }, true], // Why: An empty platform of userAgentData says nothing, so platform decides.
     [{ platform: "MacIntel" }, true],
     [{ platform: "iPhone" }, true],
     [{ platform: "iPad" }, true],
@@ -163,13 +161,13 @@ describe("AT-UTL-06 isApplePlatform (INV-14: Cmd is the primary modifier)", () =
     [{ platform: "Linux x86_64" }, false],
     [{}, false],
     [undefined, false],
-  ])("%j -> %s", (nav, expected) => {
+  ])("should judge the platform of %j as Apple: %s", (nav, expected) => {
     expect(isApplePlatform(nav as Parameters<typeof isApplePlatform>[0])).toBe(expected);
   });
 });
 
 describe("AT-UTL-07 isTypingTarget (INV-14; also INV-74 (1): one check for both, review L5)", () => {
-  it("an input, a textarea, a contenteditable element and the inside of a toolbar take the keys; the rest do not", () => {
+  it("should be true for an input, a textarea, a contenteditable element and the inside of a toolbar, and false for the rest", () => {
     const make = (html: string) => {
       const box = document.createElement("div");
       box.innerHTML = html;
@@ -180,19 +178,30 @@ describe("AT-UTL-07 isTypingTarget (INV-14; also INV-74 (1): one check for both,
     const [input, textarea, editable, toolbar, button, select] = box.children;
     expect(isTypingTarget(input)).toBe(true);
     expect(isTypingTarget(textarea)).toBe(true);
-    // jsdom has no isContentEditable: set it as a browser does
+    // Why: jsdom has no isContentEditable, and a browser sets it.
     Object.defineProperty(editable, "isContentEditable", { value: true });
     expect(isTypingTarget(editable)).toBe(true);
     expect(isTypingTarget(toolbar.firstChild as Element)).toBe(true);
     expect(isTypingTarget(button)).toBe(false);
-    expect(isTypingTarget(select)).toBe(false); // as INV-14 lists them
+    expect(isTypingTarget(select)).toBe(false); // Why: INV-14 does not list a select.
     expect(isTypingTarget(null)).toBe(false);
     box.remove();
   });
 });
 
+describe("AT-UTL-11 isImeKey (INV-27, INV-28, INV-64)", () => {
+  it.each([
+    ["take", "a press while a word is composed", { isComposing: true, keyCode: 27 }, true],
+    ["take", "a press with the key code of the IME, when the browser tells no composition", { isComposing: false, keyCode: 229 }, true],
+    ["leave", "Esc without a composition", { isComposing: false, keyCode: 27 }, false],
+    ["leave", "a press that tells neither", {}, false],
+  ])("AT-UTL-11 should say to %s %s", (_answer, _press, event, isTaken) => {
+    expect(isImeKey(event)).toBe(isTaken);
+  });
+});
+
 describe("AT-UTL-08 showActionToast (INV-108)", () => {
-  it("shows the text and one button; the button runs the action once and removes the toast; the time removes it too", () => {
+  it("should show the text and one button that runs the action once and removes the toast, and remove the toast after the time too", () => {
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
@@ -205,7 +214,7 @@ describe("AT-UTL-08 showActionToast (INV-108)", () => {
       const button = toast.querySelector("button.toast-action-btn") as HTMLButtonElement;
       expect(button.type).toBe("button");
       expect(button.textContent).toBe("Download");
-      // a mouse press keeps the selection and the focus (INV-108 (4)); the click still runs the action
+      // Why: A mouse press keeps the selection and the focus (INV-108 (4)), and the click still runs the action.
       const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       button.dispatchEvent(press);
       expect(press.defaultPrevented).toBe(true);
@@ -220,13 +229,13 @@ describe("AT-UTL-08 showActionToast (INV-108)", () => {
       expect(container.children).toHaveLength(0);
       expect(action).toHaveBeenCalledTimes(1);
       container.remove();
-      expect(() => showActionToast("x", "y", action, 10)).not.toThrow(); // no container: nothing
+      expect(() => showActionToast("x", "y", action, 10)).not.toThrow(); // Why: The page has no toast container now.
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("isInActionToast: true for the toast with a button and what is inside it (text nodes too); false elsewhere", () => {
+  it("should tell in isInActionToast the toast with a button and what is inside it (text nodes too) from everything else", () => {
     const toast = document.createElement("div");
     toast.className = "toast toast-action";
     toast.innerHTML = "<span>Not saved.</span><button>Download</button>";
@@ -243,7 +252,7 @@ describe("AT-UTL-08 showActionToast (INV-108)", () => {
     plain.remove();
   });
 
-  it("style.css lets the toast with a button take the press (the container passes presses through)", async () => {
+  it("should let the toast with a button take the press in style.css (the container passes presses through)", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve, dirname } = await import("node:path");
     const { fileURLToPath } = await import("node:url");

@@ -1,4 +1,5 @@
 import type { DocumentToken } from "./documentTokens.ts";
+import { endOfRun, walkWhile } from "./ranges.ts";
 
 // Summary: The module shall find the words of a Markdown text that the spelling checker looks at, and where they are.
 // Spec: INV-113 (2), 5.22.1.
@@ -33,16 +34,18 @@ function isApostrophe(c: string | undefined): boolean {
  * @returns each word and its index in the run
  */
 function wordsOfRun(run: string): Array<{ word: string; index: number }> {
-  const words = [];
-  let start = -1;
-  for (let i = 0; i <= run.length; i++) {
-    const isInWord = i < run.length && (!isApostrophe(run[i]) || (i > 0 && i + 1 < run.length && !isApostrophe(run[i - 1]) && !isApostrophe(run[i + 1])));
-    if (isInWord && start < 0) start = i;
-    else if (!isInWord && start >= 0) {
-      words.push({ word: run.slice(start, i), index: start });
-      start = -1;
-    }
-  }
+  /** @purity pure */
+  const isLetter = (index: number) => index >= 0 && index < run.length && !isApostrophe(run[index]);
+  /** @purity pure */
+  const isInWord = (_character: string, index: number) => isLetter(index) || (isLetter(index - 1) && isLetter(index + 1));
+  const words: Array<{ word: string; index: number }> = [];
+  /** @purity non-pure */
+  walkWhile(0, run.length, (at) => {
+    const end = endOfRun(run, at, isInWord);
+    if (end === at) return at + 1;
+    words.push({ word: run.slice(at, end), index: at });
+    return end;
+  });
   return words;
 }
 
@@ -79,6 +82,20 @@ export function isCheckedWord(word: string): boolean {
 }
 
 /**
+ * Summary: The function shall return the checked words of a chunk, with their places in it.
+ * @purity pure
+ */
+function checkedWordsOf(chunk: string): { word: string; index: number }[] {
+  const words: { word: string; index: number }[] = [];
+  for (const run of chunk.matchAll(LETTER_RUN)) {
+    for (const { word, index } of wordsOfRun(run[0])) {
+      if (isCheckedWord(word)) words.push({ word, index: run.index + index });
+    }
+  }
+  return words;
+}
+
+/**
  * Summary: The function shall add the checked words of a piece of prose text to out, at their places in the whole text.
  * @purity pure
  * @param offset - where text starts
@@ -97,11 +114,8 @@ function wordsOfProse(text: string, offset: number, out: Array<{ word: string; s
     const end = chunk.index + chunk[0].length;
     if (joins.has(chunk.index) || joins.has(end)) continue;
     if (isLatinBeyondAscii(blanked[chunk.index - 1]) || isLatinBeyondAscii(blanked[end])) continue;
-    for (const run of chunk[0].matchAll(LETTER_RUN)) {
-      for (const { word, index } of wordsOfRun(run[0])) {
-        if (!isCheckedWord(word)) continue;
-        out.push({ word, start: offset + chunk.index + run.index + index, length: word.length });
-      }
+    for (const { word, index } of checkedWordsOf(chunk[0])) {
+      out.push({ word, start: offset + chunk.index + index, length: word.length });
     }
   }
 }
@@ -119,7 +133,8 @@ function piecesOf(token: DocumentToken, out: Array<{ prose: boolean; raw: string
   if (token.type === "link") {
     const raw = token.raw ?? "";
     // Why: An autolink (<https://...>) or a bare URL is all destination, so it is no prose.
-    if (raw.startsWith("<") || raw === token.href || raw === token.text) {
+    const isOnlyDestination = raw.startsWith("<") || raw === token.href || raw === token.text;
+    if (isOnlyDestination) {
       out.push({ prose: false, raw });
       return;
     }
@@ -133,8 +148,8 @@ function piecesOf(token: DocumentToken, out: Array<{ prose: boolean; raw: string
     return;
   }
   if (token.type === "table") {
-    for (const cell of token.header ?? []) for (const child of cell.tokens ?? []) piecesOf(child, out);
-    for (const row of token.rows ?? []) for (const cell of row) for (const child of cell.tokens ?? []) piecesOf(child, out);
+    const cells = [...(token.header ?? []), ...(token.rows ?? []).flat()];
+    for (const cell of cells) for (const child of cell.tokens ?? []) piecesOf(child, out);
     return;
   }
   if (Array.isArray(token.tokens) && token.tokens.length > 0) {

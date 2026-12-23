@@ -41,7 +41,7 @@ const dropText = (page, name, text) => dropFile(page, { name, text, type: name.e
 test.describe("the OS color scheme is dark", () => {
   test.use({ colorScheme: "dark" });
 
-  test("INV-12, 11-m: a diagram inserted into an empty document has the dark colors of the page", async ({ page }) => {
+  test("INV-12, 11-m should give a diagram inserted into an empty document the dark colors of the page", async ({ page }) => {
     await page.goto("/");
     await page.locator("#editBtn").click();
     await expect(page.locator("textarea.md-block-editor")).toBeVisible();
@@ -55,10 +55,10 @@ test.describe("the OS color scheme is dark", () => {
     await expect(node).toBeVisible();
     await expect(page.locator("body")).toHaveClass(DARK);
     // Why: These are mermaid's own colors of a node: #1f2020 in its dark theme, #ECECFF in its light one
-    expect(await node.evaluate((el) => getComputedStyle(el).fill)).toBe("rgb(31, 32, 32)");
+    await expect(node).toHaveCSS("fill", "rgb(31, 32, 32)");
   });
 
-  test("11-m: l pressed while a dropped .md file is read: it opens light", async ({ page }) => {
+  test("11-m should open a dropped .md file light when l is pressed while it is read", async ({ page }) => {
     await page.addInitScript(slowFiles);
     await page.goto("/");
     await pressDuringRead(page, () => dropText(page, "new.md", "# New\n"), "l");
@@ -70,7 +70,7 @@ test.describe("the OS color scheme is dark", () => {
 test.describe("the OS color scheme is light", () => {
   test.use({ colorScheme: "light" });
 
-  test("11-m: l pressed while a dropped code file is read: it opens light; without a key it opens dark (FS-06)", async ({ page }) => {
+  test("11-m should open a dropped code file light when l is pressed while it is read, and dark without a key (FS-06)", async ({ page }) => {
     await page.addInitScript(slowFiles);
     await page.goto("/");
     await dropText(page, "first.py", "a = 1\n");
@@ -81,7 +81,7 @@ test.describe("the OS color scheme is light", () => {
     await expect(page.locator("body")).not.toHaveClass(DARK);
   });
 
-  test("11-m: l pressed while [Reload] reads the code file: the view stays light", async ({ page }) => {
+  test("11-m should keep the view light when l is pressed while [Reload] reads the code file", async ({ page }) => {
     await page.addInitScript(slowFiles);
     await page.goto("/");
     await dropText(page, "a.py", "a = 1\n");
@@ -92,7 +92,7 @@ test.describe("the OS color scheme is light", () => {
     await expect(page.locator("body")).not.toHaveClass(DARK);
   });
 
-  test("11-m: d pressed while [Reload] reads the .md file: the document stays dark", async ({ page }) => {
+  test("11-m should keep the document dark when d is pressed while [Reload] reads the .md file", async ({ page }) => {
     await page.addInitScript(slowFiles);
     await page.goto("/");
     await dropText(page, "a.md", "# Read\n");
@@ -104,7 +104,7 @@ test.describe("the OS color scheme is light", () => {
     await expect(page.locator("body")).toHaveClass(DARK);
   });
 
-  test("11-m: l pressed while a code file waits for highlight.js: the view comes light", async ({ page, extraOrigins }) => {
+  test("11-m should show the view light when l is pressed while a code file waits for highlight.js", async ({ page, extraOrigins }) => {
     const server = await pausedServer(BEFORE_LIBRARIES);
     extraOrigins.allow(server.origin);
     try {
@@ -122,7 +122,7 @@ test.describe("the OS color scheme is light", () => {
     }
   });
 
-  test("INV-13, 11-m: [Clear] after l, both while a dropped code file is read: the file opens dark, as after any [Clear]", async ({ page }) => {
+  test("INV-13, 11-m should open the file dark, as after any [Clear], when [Clear] comes after l, both while a dropped code file is read", async ({ page }) => {
     await page.addInitScript(slowFiles);
     await page.goto("/");
     await dropText(page, "a.md", "# Before\n");

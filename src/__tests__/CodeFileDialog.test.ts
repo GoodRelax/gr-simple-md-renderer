@@ -1,18 +1,18 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import { CONFIG } from "../js/config.ts";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { decodeFileBytes, encodeText } from "../js/textEncoding.ts";
 
-// AT-CFD: the open dialog (INV-89, NE-15, NE-25) and the save encoding
-// question (INV-90, NE-24), on the real modals of src/index.html.
+// Spec: INV-89, INV-90.
+// Why: The modals are the real ones of src/index.html, so their ids are tested too.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const INDEX_HTML = readFileSync(resolve(here, "../index.html"), "utf8");
+const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 
-const A = "\u3042"; // hiragana a
+const A = "\u3042"; // Why: This is the hiragana a.
 
 function realModal(id: string) {
   const doc = new DOMParser().parseFromString(INDEX_HTML, "text/html");
@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 describe("CodeFileDialog: open (INV-89)", () => {
-  it("AT-CFD-01 a Shift_JIS file: the guessed encoding (choosable), BOM, the first 5 lines, the counts; Open answers it", async () => {
+  it("AT-CFD-01 should show the guessed encoding (choosable), the BOM, the first 5 lines and the counts of a Shift_JIS file, and answer it at Open", async () => {
     const t = setup();
     const lines = ["l1" + A, "l2", "l3", "l4", "l5", "l6"].join("\r\n") + "\r\n";
     const asked = ask(t.dialog, sjis(lines) as Uint8Array<ArrayBuffer>, "old.txt");
@@ -76,7 +76,7 @@ describe("CodeFileDialog: open (INV-89)", () => {
     ["codeOpenCrlfBtn", "\r\n"],
     ["codeOpenLfBtn", "\n"],
     ["codeOpenKeepBtn", "keep"],
-  ])("AT-CFD-02 mixed line endings in valid UTF-8: no encoding part, three buttons; %s answers %j", async (id, mode) => {
+  ])("AT-CFD-02 should show no encoding part and three buttons for mixed line endings in valid UTF-8, where %s answers %j", async (id, mode) => {
     const t = setup();
     const asked = ask(t.dialog, utf8("a\r\nb\nc\rd\r\n"));
     expect(shown(t.o("codeOpenEncodingBox") as HTMLElement)).toBe(false);
@@ -88,9 +88,9 @@ describe("CodeFileDialog: open (INV-89)", () => {
     await expect(asked).resolves.toEqual({ encoding: "utf-8", lineEndingMode: mode });
   });
 
-  it("AT-CFD-03 choosing another encoding decodes the preview, the BOM and the counts again, and answers that encoding", async () => {
+  it("AT-CFD-03 should decode the preview, the BOM and the counts again for another encoding that is chosen, and answer that encoding", async () => {
     const t = setup();
-    // UTF-16LE with a BOM: "a\r\nb\n" (mixed once read as UTF-16LE)
+    // Why: The bytes are UTF-16LE with a BOM: "a\r\nb\n", which has mixed endings once read as UTF-16LE.
     const bytes = Uint8Array.from([0xff, 0xfe, 0x61, 0, 0x0d, 0, 0x0a, 0, 0x62, 0, 0x0a, 0]);
     const asked = ask(t.dialog, bytes);
     expect((t.o("codeOpenEncoding") as HTMLInputElement).value).toBe("utf-16le");
@@ -112,7 +112,7 @@ describe("CodeFileDialog: open (INV-89)", () => {
     ["Cancel", (t: ReturnType<typeof setup>) => (t.o("codeOpenCancelBtn") as HTMLElement).click()],
     ["Esc", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))],
     ["a click outside", (t: ReturnType<typeof setup>) => t.openModal.dispatchEvent(new MouseEvent("click", { bubbles: true }))],
-  ])("AT-CFD-04 %s closes it and answers null", async (_name, close) => {
+  ])("AT-CFD-04 should close and answer null at %s", async (_name, close) => {
     const t = setup();
     const asked = ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>);
     close(t);
@@ -120,7 +120,7 @@ describe("CodeFileDialog: open (INV-89)", () => {
     expect(isOpen(t.openModal)).toBe(false);
   });
 
-  it("AT-CFD-05 the file's name and lines are shown as text, never as HTML (INV-19)", async () => {
+  it("AT-CFD-05 (INV-19) should show the file's name and lines as text, never as HTML", async () => {
     const t = setup();
     const evil = '<img src="x" id="evil">';
     const asked = ask(t.dialog, sjis(`${evil}${A}\n`) as Uint8Array<ArrayBuffer>, '<b id="evilName">n</b>.txt');
@@ -138,7 +138,7 @@ describe("CodeFileDialog: save encoding (INV-90, NE-24)", () => {
     ["codeSaveOriginalBtn", "original"],
     ["codeSaveUtf8Btn", "utf-8"],
     ["codeSaveCancelBtn", null],
-  ])("AT-CFD-06 the question names the encoding; %s answers %j", async (id, answer) => {
+  ])("AT-CFD-06 should name the encoding in the question, where %s answers %j", async (id, answer) => {
     const t = setup();
     const asked = t.dialog.askSaveEncoding("shift_jis");
     expect(isOpen(t.saveModal)).toBe(true);
@@ -150,7 +150,7 @@ describe("CodeFileDialog: save encoding (INV-90, NE-24)", () => {
     expect(isOpen(t.saveModal)).toBe(false);
   });
 
-  it("AT-CFD-07 Esc answers null; the next question asks again", async () => {
+  it("AT-CFD-07 should answer null at Esc, and ask again at the next question", async () => {
     const t = setup();
     const first = t.dialog.askSaveEncoding("euc-jp");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -161,7 +161,7 @@ describe("CodeFileDialog: save encoding (INV-90, NE-24)", () => {
     await expect(second).resolves.toBe("utf-8");
   });
 
-  it("AT-CFD-08 (INV-90 (3), NE-31) askSaveUtf8: the encoding and the lines, only [Save in UTF-8] and [Cancel]; it answers true, Cancel and Esc false; the encoding question shows its two buttons again", async () => {
+  it("AT-CFD-08 (INV-90 (3)) should show the encoding and the lines with only [Save in UTF-8] and [Cancel] in askSaveUtf8, answer true, and false at Cancel and Esc, and show the two buttons of the encoding question again (NE-31)", async () => {
     const t = setup();
     const yes = t.dialog.askSaveUtf8("shift_jis", "2, 4");
     expect(isOpen(t.saveModal)).toBe(true);

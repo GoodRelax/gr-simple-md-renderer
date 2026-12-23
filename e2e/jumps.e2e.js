@@ -52,7 +52,7 @@ const JUMPS = [
 ];
 
 for (const { name, open, change, jump } of JUMPS) {
-  test(`INV-46: ${name} goes to the place, and the render of the change before it does not take the view back`, async ({ page }) => {
+  test(`INV-46 should keep the view at the place of ${name}, when the render of the change before it ends`, async ({ page }) => {
     await page.goto("/");
     await dropFile(page, { name: "jumps.md", text: TEXT });
     await expect(page.locator("#preview .mermaid svg")).toBeVisible();
@@ -74,7 +74,7 @@ for (const { name, open, change, jump } of JUMPS) {
 
 // Why: The formulas are drawn again when KaTeX arrives after the document, which pausedServer makes happen at a chosen time.
 for (const how of ["a link", "the Index", "the wheel"]) {
-  test(`INV-78: a move by ${how} while formulas that arrived late are drawn stays`, async ({ page, extraOrigins }) => {
+  test(`INV-78 should keep a move by ${how} while formulas that arrived late are drawn`, async ({ page, extraOrigins }) => {
     const server = await pausedServer(BEFORE_LIBRARIES);
     extraOrigins.allow(server.origin);
     try {
@@ -106,6 +106,7 @@ for (const how of ["a link", "the Index", "the wheel"]) {
       server.resume();
       const moved = await page.evaluate(() => window.__moved);
       expect(moved).toBeGreaterThan(200);
+      // Why: The drawing of the formulas ends at most CONFIG.rendering.stabilityTimeout after the change, and only its end could take the view back.
       await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
       expect(Math.abs((await page.locator("#preview").evaluate((el) => el.scrollTop)) - moved)).toBeLessThanOrEqual(2);
     } finally {

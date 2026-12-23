@@ -2,6 +2,7 @@
   "terms": [
     {
       "key": "grsmd",
+      "id": "TRM-1",
       "label": {
         "en": "GRSMD",
         "ja": "GRSMD"
@@ -13,6 +14,7 @@
     },
     {
       "key": "codeView",
+      "id": "TRM-2",
       "label": {
         "en": "Code View",
         "ja": "コードビュー"
@@ -25,6 +27,7 @@
     },
     {
       "key": "markdownPreview",
+      "id": "TRM-3",
       "label": {
         "en": "Markdown Preview",
         "ja": "Markdownプレビュー"
@@ -36,6 +39,7 @@
     },
     {
       "key": "preRenderState",
+      "id": "TRM-4",
       "label": {
         "en": "Pre-render State",
         "ja": "プレレンダー状態"
@@ -60,6 +64,7 @@
     },
     {
       "key": "fileHandle",
+      "id": "TRM-5",
       "label": {
         "en": "fileHandle",
         "ja": "fileHandle"
@@ -71,6 +76,7 @@
     },
     {
       "key": "sourceFileRenderer",
+      "id": "TRM-6",
       "label": {
         "en": "SourceFileRenderer",
         "ja": "SourceFileRenderer"
@@ -82,6 +88,7 @@
     },
     {
       "key": "codeViewMeta",
+      "id": "TRM-7",
       "label": {
         "en": "CodeViewMeta",
         "ja": "CodeViewMeta"
@@ -93,6 +100,7 @@
     },
     {
       "key": "setViewMode",
+      "id": "TRM-8",
       "label": {
         "en": "setViewMode",
         "ja": "setViewMode"
@@ -104,6 +112,7 @@
     },
     {
       "key": "showKeyHint",
+      "id": "TRM-9",
       "label": {
         "en": "showKeyHint",
         "ja": "showKeyHint"
@@ -115,6 +124,7 @@
     },
     {
       "key": "smoothScrollEngine",
+      "id": "TRM-10",
       "label": {
         "en": "SmoothScrollEngine",
         "ja": "SmoothScrollEngine"
@@ -126,6 +136,7 @@
     },
     {
       "key": "scrollMemento",
+      "id": "TRM-11",
       "label": {
         "en": "ScrollMemento",
         "ja": "ScrollMemento"
@@ -137,6 +148,7 @@
     },
     {
       "key": "nearView",
+      "id": "TRM-12",
       "label": {
         "en": "NearView",
         "ja": "NearView"
@@ -148,6 +160,7 @@
     },
     {
       "key": "mermaidFrame",
+      "id": "TRM-13",
       "label": {
         "en": "MermaidFrame",
         "ja": "MermaidFrame"
@@ -159,6 +172,7 @@
     },
     {
       "key": "hiddenFrame",
+      "id": "TRM-14",
       "label": {
         "en": "Hidden frame",
         "ja": "隠した枠"
@@ -170,6 +184,7 @@
     },
     {
       "key": "waitingBox",
+      "id": "TRM-15",
       "label": {
         "en": "Waiting box",
         "ja": "待ちの枠"
@@ -181,6 +196,7 @@
     },
     {
       "key": "uiController",
+      "id": "TRM-16",
       "label": {
         "en": "UIController",
         "ja": "UIController"
@@ -192,6 +208,7 @@
     },
     {
       "key": "rendererOrchestrator",
+      "id": "TRM-17",
       "label": {
         "en": "RendererOrchestrator",
         "ja": "RendererOrchestrator"
@@ -203,6 +220,7 @@
     },
     {
       "key": "config",
+      "id": "TRM-18",
       "label": {
         "en": "CONFIG",
         "ja": "CONFIG"
@@ -214,6 +232,7 @@
     },
     {
       "key": "extToHljs",
+      "id": "TRM-19",
       "label": {
         "en": "EXT_TO_HLJS",
         "ja": "EXT_TO_HLJS"
@@ -225,6 +244,7 @@
     },
     {
       "key": "currentViewState",
+      "id": "TRM-20",
       "label": {
         "en": "_currentViewState",
         "ja": "_currentViewState"
@@ -237,6 +257,7 @@
     },
     {
       "key": "speedFrictionModel",
+      "id": "TRM-21",
       "label": {
         "en": "Speed and Friction Model",
         "ja": "速度＋摩擦モデル"
@@ -248,6 +269,7 @@
     },
     {
       "key": "toast",
+      "id": "TRM-22",
       "label": {
         "en": "Toast",
         "ja": "トースト"
@@ -260,6 +282,7 @@
     },
     {
       "key": "sri",
+      "id": "TRM-23",
       "label": {
         "en": "SRI",
         "ja": "SRI"
@@ -271,6 +294,7 @@
     },
     {
       "key": "block",
+      "id": "TRM-24",
       "label": {
         "en": "Block",
         "ja": "ブロック"
@@ -282,6 +306,7 @@
     },
     {
       "key": "blockId",
+      "id": "TRM-25",
       "label": {
         "en": "Block ID",
         "ja": "ブロック ID"
@@ -293,6 +318,7 @@
     },
     {
       "key": "editMode",
+      "id": "TRM-26",
       "label": {
         "en": "Edit Mode",
         "ja": "編集モード"
@@ -304,6 +330,7 @@
     },
     {
       "key": "blockEditor",
+      "id": "TRM-27",
       "label": {
         "en": "Block Editor",
         "ja": "ブロック編集欄"
@@ -315,17 +342,19 @@
     },
     {
       "key": "editPalette",
+      "id": "TRM-28",
       "label": {
         "en": "Edit Palette",
         "ja": "編集パレット"
       },
       "definition": {
-        "en": "The small icon-only control panel (`#editPalette`) shown by [Edit] on the top bar or the `e` key.",
-        "ja": "上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`)"
+        "en": "The small icon-only control panel (`#editPalette`) shown by [{{TXT-16 Edit}}] on the top bar or the `e` key.",
+        "ja": "上部バーの [{{TXT-16 Edit}}] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`)"
       }
     },
     {
       "key": "dirty",
+      "id": "TRM-29",
       "label": {
         "en": "Unsaved",
         "ja": "未保存"
@@ -338,6 +367,7 @@
     },
     {
       "key": "bodyText",
+      "id": "TRM-30",
       "label": {
         "en": "Body Text",
         "ja": "本文"
@@ -350,6 +380,7 @@
     },
     {
       "key": "fileText",
+      "id": "TRM-31",
       "label": {
         "en": "File Text",
         "ja": "ファイル文字列"
@@ -362,6 +393,7 @@
     },
     {
       "key": "documentSession",
+      "id": "TRM-32",
       "label": {
         "en": "DocumentSession",
         "ja": "DocumentSession"
@@ -373,6 +405,7 @@
     },
     {
       "key": "documentLocation",
+      "id": "TRM-33",
       "label": {
         "en": "DocumentLocation",
         "ja": "DocumentLocation"
@@ -384,17 +417,19 @@
     },
     {
       "key": "documentLifecycle",
+      "id": "TRM-34",
       "label": {
         "en": "DocumentLifecycle",
         "ja": "DocumentLifecycle"
       },
       "definition": {
-        "en": "A class (UseCase layer) for the life cycle of the document. It holds the current DocumentSession and DocumentLocation, numbers the document IDs, rebuilds the document by the table of 5.14.11, holds the save state machine of 11-e and runs the save, and reads the file for Reload. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
-        "ja": "クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、11-e の保存のステートマシンと保存の実行、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
+        "en": "A class (UseCase layer) for the life cycle of the document. It holds the current DocumentSession and DocumentLocation, numbers the document IDs, rebuilds the document by the table of 5.14.11, runs the save (its state is that of RunOneSave, 11-e), and reads the file for Reload. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
+        "ja": "クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、保存の実行 (状態は RunOneSave が持つ。11-e)、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
       }
     },
     {
       "key": "documentId",
+      "id": "TRM-35",
       "label": {
         "en": "Document ID",
         "ja": "文書 ID"
@@ -406,6 +441,7 @@
     },
     {
       "key": "tableSession",
+      "id": "TRM-36",
       "label": {
         "en": "Table Editing",
         "ja": "表の編集"
@@ -418,6 +454,7 @@
     },
     {
       "key": "cellEditing",
+      "id": "TRM-37",
       "label": {
         "en": "Cell Editing",
         "ja": "セルの編集"
@@ -429,6 +466,7 @@
     },
     {
       "key": "cellOpenStyle",
+      "id": "TRM-38",
       "label": {
         "en": "WYSIWYG Cell / Raw Cell",
         "ja": "WYSIWYG のセル / 原文のセル"
@@ -440,17 +478,19 @@
     },
     {
       "key": "changeUnit",
+      "id": "TRM-39",
       "label": {
         "en": "Change Unit",
         "ja": "変更の単位"
       },
       "definition": {
-        "en": "The range that one Undo takes back and one Redo does again (INV-48): a block commit that changed the body text (a commit by Esc included); an insertion of Insert table / a Mermaid template / a math box (for an insertion during block editing, the commit of the editor before it is a separate unit, INV-52); the insertion of the text typed in a gap editor (INV-73; the commit of the editor or cell open before it is a separate unit); a cell commit that changed the body text; a row or column operation and an alignment change of a table (INV-65); the deletion and the cut of a block range (INV-74; one unit for all blocks of the range; a copy makes no unit); a replacement by [Replace] / [All] of the search (INV-80 (5); [All] is one unit for all the replacements).",
-        "ja": "Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [Replace] / [All] による置き換え (INV-80 (5)。[All] は全部の置き換えで 1 つ)"
+        "en": "The range that one Undo takes back and one Redo does again (INV-48): a block commit that changed the body text (a commit by Esc included); an insertion of Insert table / a Mermaid template / a math box (for an insertion during block editing, the commit of the editor before it is a separate unit, INV-52); the insertion of the text typed in a gap editor (INV-73; the commit of the editor or cell open before it is a separate unit); a cell commit that changed the body text; a row or column operation and an alignment change of a table (INV-65); the deletion and the cut of a block range (INV-74; one unit for all blocks of the range; a copy makes no unit); a replacement by [{{TXT-35 Replace}}] / [{{TXT-37 All}}] of the search (INV-80 (5); [{{TXT-37 All}}] is one unit for all the replacements).",
+        "ja": "Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [{{TXT-35 Replace}}] / [{{TXT-37 All}}] による置き換え (INV-80 (5)。[{{TXT-37 All}}] は全部の置き換えで 1 つ)"
       }
     },
     {
       "key": "gap",
+      "id": "TRM-40",
       "label": {
         "en": "Gap",
         "ja": "すき間"
@@ -462,6 +502,7 @@
     },
     {
       "key": "blockRange",
+      "id": "TRM-41",
       "label": {
         "en": "Block Range",
         "ja": "ブロックの範囲"
@@ -474,6 +515,7 @@
     },
     {
       "key": "inlineRange",
+      "id": "TRM-42",
       "label": {
         "en": "Inline Range",
         "ja": "インラインの範囲"
@@ -485,6 +527,7 @@
     },
     {
       "key": "invisibleCharacter",
+      "id": "TRM-43",
       "label": {
         "en": "Invisible Character",
         "ja": "見えない文字"
@@ -496,6 +539,7 @@
     },
     {
       "key": "tagCharacter",
+      "id": "TRM-44",
       "label": {
         "en": "Tag Character",
         "ja": "タグ文字"
@@ -507,6 +551,7 @@
     },
     {
       "key": "fileTypeTable",
+      "id": "TRM-45",
       "label": {
         "en": "File Type Table",
         "ja": "ファイルの種類の表"
@@ -518,6 +563,7 @@
     },
     {
       "key": "minimized",
+      "id": "TRM-46",
       "label": {
         "en": "Minimized",
         "ja": "最小化"
@@ -529,6 +575,7 @@
     },
     {
       "key": "core",
+      "id": "TRM-47",
       "label": {
         "en": "Core",
         "ja": "中核"
@@ -540,6 +587,7 @@
     },
     {
       "key": "receiver",
+      "id": "TRM-48",
       "label": {
         "en": "Receiver",
         "ja": "受け口"
@@ -551,6 +599,7 @@
     },
     {
       "key": "settled",
+      "id": "TRM-49",
       "label": {
         "en": "settled",
         "ja": "settled"
@@ -563,25 +612,27 @@
     },
     {
       "key": "index",
+      "id": "TRM-50",
       "label": {
         "en": "Index",
         "ja": "目次"
       },
       "definition": {
-        "en": "The list of the document's headings shown by [Index] on the top bar or `i` (`#indexPanel`, SC-25, INV-77).",
-        "ja": "上部バーの [Index] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77)"
+        "en": "The list of the document's headings shown by [{{TXT-5 Index}}] on the top bar or `i` (`#indexPanel`, SC-25, INV-77).",
+        "ja": "上部バーの [{{TXT-5 Index}}] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77)"
       },
       "xSpecTerm": "目次 (Index)"
     },
     {
       "key": "findBox",
+      "id": "TRM-51",
       "label": {
         "en": "Find Box",
         "ja": "検索の箱"
       },
       "definition": {
-        "en": "The search and replace box shown by [Find] on the top bar, `f`, or main key + F in edit mode (`#findPanel`, SC-26, INV-80).",
-        "ja": "上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80)"
+        "en": "The search and replace box shown by [{{TXT-6 Find}}] on the top bar, `f`, or main key + F in edit mode (`#findPanel`, SC-26, INV-80).",
+        "ja": "上部バーの [{{TXT-6 Find}}]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80)"
       },
       "renames": [
         {
@@ -598,17 +649,19 @@
     },
     {
       "key": "spellPanel",
+      "id": "TRM-52",
       "label": {
         "en": "Spelling Panel",
         "ja": "スペルの窓"
       },
       "definition": {
-        "en": "The window, shown by [Spelling] on the top bar, that lists the suspicious English words (`spellPanel`). It sits below the find box in the right column (`#sidePanels`). It offers a replacement by a suggestion (edit mode only) and [Ignore] (INV-113).",
-        "ja": "上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113)"
+        "en": "The window, shown by [{{TXT-7 Spelling}}] on the top bar, that lists the suspicious English words (`spellPanel`). It sits below the find box in the right column (`#sidePanels`). It offers a replacement by a suggestion (edit mode only) and [{{TXT-107 Ignore}}] (INV-113).",
+        "ja": "上部バーの [{{TXT-7 Spelling}}] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [{{TXT-107 Ignore}}] を持つ (INV-113)"
       }
     },
     {
       "key": "suspiciousWord",
+      "id": "TRM-53",
       "label": {
         "en": "Suspicious Word",
         "ja": "怪しい語"
@@ -620,6 +673,7 @@
     },
     {
       "key": "spellDictionary",
+      "id": "TRM-54",
       "label": {
         "en": "Dictionary",
         "ja": "辞書"
@@ -632,6 +686,7 @@
     },
     {
       "key": "betaBuild",
+      "id": "TRM-55",
       "label": {
         "en": "Beta Build",
         "ja": "ベータ版"
@@ -643,6 +698,7 @@
     },
     {
       "key": "codeDocument",
+      "id": "TRM-56",
       "label": {
         "en": "Code Document",
         "ja": "コードの文書"
@@ -655,17 +711,19 @@
     },
     {
       "key": "codeEditMode",
+      "id": "TRM-57",
       "label": {
         "en": "Code Edit Mode",
         "ja": "コード編集モード"
       },
       "definition": {
-        "en": "The time from pressing [Edit] / `e` in the Code View until pressing it again. The whole file is edited in one editor (`#codeEditBody`), and the palette is in its code mode (INV-85; separate from the Markdown \"edit mode\").",
-        "ja": "コードビューで [Edit] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別)"
+        "en": "The time from pressing [{{TXT-16 Edit}}] / `e` in the Code View until pressing it again. The whole file is edited in one editor (`#codeEditBody`), and the palette is in its code mode (INV-85; separate from the Markdown \"edit mode\").",
+        "ja": "コードビューで [{{TXT-16 Edit}}] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別)"
       }
     },
     {
       "key": "encoding",
+      "id": "TRM-58",
       "label": {
         "en": "Encoding",
         "ja": "文字コード"
@@ -677,6 +735,7 @@
     },
     {
       "key": "mixedLineEndings",
+      "id": "TRM-59",
       "label": {
         "en": "Mixed Line Endings",
         "ja": "改行の混在"
@@ -688,6 +747,7 @@
     },
     {
       "key": "indentUnit",
+      "id": "TRM-60",
       "label": {
         "en": "Indent Unit",
         "ja": "字下げの 1 段"
@@ -699,6 +759,7 @@
     },
     {
       "key": "jsonFold",
+      "id": "TRM-61",
       "label": {
         "en": "Folding",
         "ja": "折りたたみ"
@@ -711,13 +772,14 @@
     },
     {
       "key": "commandPalette",
+      "id": "TRM-62",
       "label": {
         "en": "Command Palette",
         "ja": "コマンドパレット"
       },
       "definition": {
-        "en": "The small box (`#codeCommandPalette`) shown by [Commands] (`commandsBtn`) on the top bar of the Code View or by `p`. Now it holds only the two commands of JSON folding (INV-92 (5), NE-13).",
-        "ja": "コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13)"
+        "en": "The small box (`#codeCommandPalette`) shown by [{{TXT-9 Commands}}] (`commandsBtn`) on the top bar of the Code View or by `p`. Now it holds only the two commands of JSON folding (INV-92 (5), NE-13).",
+        "ja": "コードビューの上部バーの [{{TXT-9 Commands}}] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13)"
       }
     }
   ]

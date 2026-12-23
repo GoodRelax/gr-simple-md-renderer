@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.ts";
+import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
 import { shortcutLetter } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
@@ -504,9 +505,9 @@ export default class TableCellEditor {
       case "align": {
         const fresh = this._sampleCells(op.kind === "align" ? (op.value as string) : "none");
         if (!fresh) return false;
-        for (let r = 0; r < rows.length; r++) {
+        for (const [r, row] of rows.entries()) {
           const cell = (r === 0 ? fresh.head : fresh.cell).cloneNode(false) as Element;
-          const at0 = rows[r].cells[at.col];
+          const at0 = row.cells[at.col];
           if (!at0) return false;
           if (op.kind === "insertColumn") {
             at0.after(cell);
@@ -647,8 +648,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   _linkStaysAfter(runs: InlineRun[], i: number): boolean {
-    let a = i;
-    while (a > 0 && runs[a - 1].type === "text" && !/\s/.test(runs[a - 1].text)) a--;
+    const a = startOfRun(runs, i, (run) => run.type === "text" && !/\s/.test(run.text));
     if (a === i) return true;
     const options = this._serializeOptions();
     const probe = InlineRuns.insertLinkAt(runs.slice(a, i), i - a, "x", InlineRuns.inlineLink("u"), options);
@@ -706,18 +706,15 @@ export default class TableCellEditor {
     // Why: Each link taken off is kept as text with the text next to it, because an autolink could take both ("[www](u).example") when the cell is written again.
     const kept = new Set(result.runs.map((r) => r.marks.link).filter(Boolean));
     const removed: string[] = [];
-    for (let k = 0; k < runs.length; ) {
-      const link = runs[k].marks.link;
-      if (!link || kept.has(link)) {
-        k++;
-        continue;
-      }
-      let e = k;
-      while (e < runs.length && runs[e].marks.link === link) e++;
-      const around = InlineRuns.textAround(result.runs, k, e);
+    /** @purity non-pure */
+    walkWhile(0, runs.length, (from) => {
+      const link = runs[from].marks.link;
+      if (!link || kept.has(link)) return from + 1;
+      const to = endOfRun(runs, from, (run) => run.marks.link === link);
+      const around = InlineRuns.textAround(result.runs, from, to);
       removed.push(result.runs.slice(around.from, around.to).map((r) => r.text).join(""));
-      k = e;
-    }
+      return to;
+    });
     const literals = (this._cell as TableCellState).literals;
     (this._cell as TableCellState).literals = [...literals, ...removed];
     if (this._writeWysiwyg(result)) return true;
@@ -1111,7 +1108,7 @@ export default class TableCellEditor {
     const range = selection.getRangeAt(0);
     if (!this.containsNode(range.startContainer) || !this.containsNode(range.endContainer)) return false;
     range.deleteContents();
-    for (let i = nodes.length - 1; i >= 0; i--) range.insertNode(nodes[i]);
+    for (const node of nodes.slice().reverse()) range.insertNode(node);
     range.setStartAfter(nodes[nodes.length - 1]);
     range.collapse(true);
     selection.removeAllRanges();
@@ -1203,12 +1200,12 @@ export default class TableCellEditor {
     let done = false;
     /** @purity semi-pure-mutable */
     const walk = (node: Node) => {
-      for (let i = 0; i < node.childNodes.length && !done; i++) {
+      for (const [i, child] of node.childNodes.entries()) {
+        if (done) return;
         if (node === container && i === offset) {
           done = true;
           return;
         }
-        const child = node.childNodes[i];
         if (child.nodeType === Node.TEXT_NODE) {
           if (child === container) {
             n += offset;
@@ -1248,8 +1245,8 @@ export default class TableCellEditor {
     let found: { node: Node; offset: number } | null = null;
     /** @purity semi-pure-mutable */
     const walk = (node: Node) => {
-      for (let i = 0; i < node.childNodes.length && !found; i++) {
-        const child = node.childNodes[i];
+      for (const [i, child] of node.childNodes.entries()) {
+        if (found) return;
         if (child.nodeType === Node.TEXT_NODE) {
           if (left <= (child as Text).data.length) found = { node: child, offset: left };
           else left -= (child as Text).data.length;
@@ -1326,14 +1323,12 @@ export default class TableCellEditor {
     const anchors = [...cell.element.querySelectorAll("a")];
     // Why: With as many a elements as links they match by position, so an href DOMPurify took off stays a link; with more, the extra ones are URLs the user typed.
     const byPosition = anchors.length === order.length;
-    let next = 0;
     for (const a of anchors) {
-      if (next >= order.length) break;
-      if (!byPosition && !TableCellEditor._sameHref(a.getAttribute("href"), order[next].href)) continue;
-      let index = cell.linkInfo.indexOf(order[next]);
-      if (index < 0) index = cell.linkInfo.push(order[next]) - 1;
-      map.set(a, index);
-      next++;
+      const next = order.at(map.size); // Why: Each a element in the map took one link.
+      if (!next) break;
+      if (!byPosition && !TableCellEditor._sameHref(a.getAttribute("href"), next.href)) continue;
+      const index = cell.linkInfo.indexOf(next);
+      map.set(a, index < 0 ? cell.linkInfo.push(next) - 1 : index);
     }
     cell.links = map;
   }
@@ -1363,10 +1358,9 @@ export default class TableCellEditor {
   _writeRaw(edit: TextEdit | null): boolean {
     if (!edit) return false;
     const nodes: Node[] = [];
-    const lines = edit.text.split("\n");
-    for (let i = 0; i < lines.length; i++) {
+    for (const [i, line] of edit.text.split("\n").entries()) {
       if (i > 0) nodes.push(document.createElement("br"));
-      if (lines[i] !== "") nodes.push(document.createTextNode(lines[i]));
+      if (line !== "") nodes.push(document.createTextNode(line));
     }
     (this._cell as TableCellState).element.replaceChildren(...nodes);
     this._markInvisible((this._cell as TableCellState).element);

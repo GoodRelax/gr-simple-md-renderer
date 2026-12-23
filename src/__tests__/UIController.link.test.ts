@@ -24,11 +24,9 @@ import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 
-// INV-69, the palette's Paste link / Remove link (5.15.5): the clipboard is
-// read only when the button is pressed (navigator.clipboard, a fake here),
-// in the button's pointerup; while it is read, the target (block or cell,
-// selection, edit generation) must not change, else nothing changes and a
-// toast tells (INV-69).
+// Spec: INV-69, 5.15.5.
+// Why: The clipboard is read only when the button is pressed (navigator.clipboard, a fake here), in the button's pointerup.
+// Why: While it is read, the target (block or cell, selection, edit generation) must not change, else nothing changes and a toast tells (INV-69).
 
 const M = CONFIG.messages.edit;
 const TOAST_MS = CONFIG.codeView.toastDurationMs;
@@ -43,7 +41,7 @@ afterEach(() => {
 });
 beforeEach(() => vi.mocked(showToast).mockClear());
 
-/** A clipboard whose read() waits until release() (or answers at once). */
+/** Summary: The function shall give a clipboard whose read() waits until release() (or answers at once). */
 function fakeClipboard(plain: string, html: string | null = null, { wait = false, refuse = false } = {}) {
   let release: (() => void) | undefined;
   const gate = wait ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve();
@@ -80,7 +78,6 @@ function press(el: Element) {
   pointer(el, "pointerup", { x: 0, y: 0 });
 }
 
-/** Open the paragraph starting with start and select part of it. */
 async function openAndSelect(start: string, part: string) {
   tap(app.block((b) => b.raw.startsWith(start)).el.firstElementChild as HTMLElement);
   const ta = app.blockEditor();
@@ -91,17 +88,16 @@ async function openAndSelect(start: string, part: string) {
   return ta;
 }
 
-/** Press Format, then Paste copied link. */
 function pressPasteLink() {
   press(btn("paletteFormat"));
   press(popoverButton("Paste copied link"));
 }
 
 describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () => {
-  /** Open the Format popover (the link buttons' states are worked out when it opens). */
+  /** Summary: The function shall open the Format popover (the link buttons' states are worked out when it opens). */
   const openFormat = () => press(btn("paletteFormat"));
 
-  it("not editing: both off; a caret in text: Paste on, Remove off; on a link: Remove on", async () => {
+  it("should turn both off when not editing, Paste on and Remove off with a caret in text, and Remove on on a link", async () => {
     await withDocument(fakeClipboard("https://example.com/"));
     expect(off(popoverButton("Paste copied link"))).toBe(true);
     expect(off(popoverButton("Remove link"))).toBe(true);
@@ -116,7 +112,7 @@ describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () 
     expect(ta).not.toBe(app.blockEditor());
   });
 
-  it("owner ruling F-R1: a caret before a heading's # (on the marks of the line) or in a link: Paste off", async () => {
+  it("should turn Paste off with a caret before a heading's # (on the marks of the line) or in a link (owner ruling F-R1)", async () => {
     await withDocument(fakeClipboard("https://example.com/"));
     const ta = await openAndSelect("# Title", "");
     ta.setSelectionRange(0, 0);
@@ -128,12 +124,12 @@ describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () 
     expect(off(popoverButton("Paste copied link"))).toBe(false);
     pointer(document.body, "pointerdown");
     const tb = await openAndSelect("A [link]", "");
-    tb.setSelectionRange(4, 4); // in the link's text
+    tb.setSelectionRange(4, 4); // Why: The caret is in the link's text.
     openFormat();
     expect(off(popoverButton("Paste copied link"))).toBe(true);
   });
 
-  it("the popover closed: the link states are not worked out (the inline range is not lexed per frame)", async () => {
+  it("should not work the link states out with the popover closed (the inline range is not lexed per frame)", async () => {
     await withDocument(fakeClipboard("https://example.com/"));
     const ta = await openAndSelect("A [link]", "link");
     const canRemove = vi.spyOn(app.ui.blockEdit, "canRemoveLink");
@@ -148,7 +144,7 @@ describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () 
     expect(off(popoverButton("Remove link"))).toBe(false);
   });
 
-  it("in a cell: Paste on; Remove off with no link", async () => {
+  it("should turn Paste on and Remove off with no link in a cell", async () => {
     await withDocument(fakeClipboard("https://example.com/"));
     const td = (app.block((b) => b.type === "table").el.querySelector(":scope > table") as HTMLTableElement).rows[1].cells[0];
     tap(td);
@@ -164,7 +160,7 @@ describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () 
 });
 
 describe("AT-UI-49 Paste link reads the clipboard when pressed (INV-69)", () => {
-  it("the read starts inside the press (user activation); the selection becomes the link", async () => {
+  it("should start the read inside the press (user activation) and make the selection the link", async () => {
     const clipboard = fakeClipboard("https://example.com/");
     await withDocument(clipboard);
     const ta = await openAndSelect("See", "example");
@@ -176,7 +172,7 @@ describe("AT-UI-49 Paste link reads the clipboard when pressed (INV-69)", () => 
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it("no selection: a link goes in at the caret with the clipboard's link text, selected", async () => {
+  it("should put a link in at the caret with the clipboard's link text, selected, with no selection", async () => {
     await withDocument(fakeClipboard("https://example.com/", '<a href="https://example.com/">Example site</a>'));
     const ta = await openAndSelect("See", "");
     ta.setSelectionRange(0, 0);
@@ -186,7 +182,7 @@ describe("AT-UI-49 Paste link reads the clipboard when pressed (INV-69)", () => 
     expect(ta.value.slice(ta.selectionStart, ta.selectionEnd)).toBe("Example site");
   });
 
-  it("not a URL, or the read refused: nothing changes, the noUrlInClipboard toast", async () => {
+  it("should change nothing and show the noUrlInClipboard toast for no URL or a refused read", async () => {
     for (const clipboard of [fakeClipboard("just words"), fakeClipboard("https://example.com/", null, { refuse: true })]) {
       await withDocument(clipboard);
       const ta = await openAndSelect("See", "example");
@@ -200,7 +196,7 @@ describe("AT-UI-49 Paste link reads the clipboard when pressed (INV-69)", () => 
     }
   });
 
-  it("no navigator.clipboard: the noUrlInClipboard toast", async () => {
+  it("should show the noUrlInClipboard toast with no navigator.clipboard", async () => {
     await withDocument(null);
     await openAndSelect("See", "example");
     pressPasteLink();
@@ -208,16 +204,16 @@ describe("AT-UI-49 Paste link reads the clipboard when pressed (INV-69)", () => 
     expect(showToast).toHaveBeenCalledWith(M.noUrlInClipboard, TOAST_MS);
   });
 
-  it("Remove link takes the link at the caret off (a selection: AT-BEC-35)", async () => {
+  it("should take off the link at the caret on Remove link (a selection: AT-BEC-35)", async () => {
     await withDocument(fakeClipboard("x"));
     const ta = await openAndSelect("A [link]", "");
-    ta.setSelectionRange(5, 5); // the caret in "link"
+    ta.setSelectionRange(5, 5); // Why: The caret is in "link".
     press(btn("paletteFormat"));
     press(popoverButton("Remove link"));
     expect(ta.value).toBe("A link here.");
   });
 
-  it("owner ruling F-R2: a URL that cannot be put there: nothing changes, the linkNotPastable toast", async () => {
+  it("should change nothing and show the linkNotPastable toast for a URL that cannot be put there (owner ruling F-R2)", async () => {
     await withDocument(fakeClipboard("https://example.com/"));
     const ta = await openAndSelect("See", "example");
     vi.spyOn(app.ui.blockEdit, "pasteLink").mockReturnValue(false);
@@ -229,7 +225,7 @@ describe("AT-UI-49 Paste link reads the clipboard when pressed (INV-69)", () => 
 });
 
 describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes nothing", () => {
-  /** Press Paste link with a waiting clipboard, change something, then let the read end. */
+  /** Summary: The function shall press Paste link with a waiting clipboard, change something and then let the read end. */
   async function race(change: (target: HTMLTextAreaElement) => unknown) {
     const clipboard = fakeClipboard("https://example.com/", null, { wait: true });
     await withDocument(clipboard);
@@ -251,7 +247,7 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
     }],
     ["another block opened", () => tap(app.block((b) => b.raw.startsWith("A [link]")).el.firstElementChild as HTMLElement)],
     ["Ctrl+S (the editor commits)", () => keydown(document.body, "s", { ctrlKey: true })],
-  ])("%s: nothing is linked, the linkTargetChanged toast", async (_name, change) => {
+  ])("should link nothing and show the linkTargetChanged toast when %s", async (_name, change) => {
     const ta = await race(change);
     expect(app.orchestrator.getBody()).not.toContain("[example](");
     expect(ta.value).not.toContain("[example](");
@@ -259,7 +255,7 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
     expect(showToast).toHaveBeenCalledWith(M.linkTargetChanged, TOAST_MS);
   });
 
-  it("the same target when the read ends: the link goes on", async () => {
+  it("should let the link go on when the target is the same when the read ends", async () => {
     const ta = await race(async () => {
       await nextFrame();
     });
@@ -269,7 +265,7 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
 
   describe("a cell", () => {
     const table = () => app.block((b) => b.type === "table").el.querySelector(":scope > table") as HTMLTableElement;
-    /** Open cell (1, 0), select "one", press Paste link, change something, let the read end. */
+    /** Summary: The function shall open cell (1, 0), select "one", press Paste link, change something and let the read end. */
     async function raceInCell(change: (cell: HTMLTableCellElement) => unknown) {
       const clipboard = fakeClipboard("https://example.com/", null, { wait: true });
       await withDocument(clipboard);
@@ -301,14 +297,14 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
         (td.firstChild as Text).data = "one!";
         td.dispatchEvent(new Event("input", { bubbles: true }));
       }],
-    ])("%s: nothing is linked, the linkTargetChanged toast", async (_name, change) => {
+    ])("should link nothing and show the linkTargetChanged toast when %s", async (_name, change) => {
       await raceInCell(change as unknown as () => Promise<void>);
       expect(table().querySelector("a")).toBeNull();
       expect(app.orchestrator.getBody()).not.toContain("](https://example.com/)");
       expect(showToast).toHaveBeenCalledWith(M.linkTargetChanged, TOAST_MS);
     });
 
-    it("the same target when the read ends: the cell's text becomes the link", async () => {
+    it("should make the cell's text the link when the target is the same when the read ends", async () => {
       await raceInCell(async () => {
         await nextFrame();
       });
@@ -319,15 +315,15 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
 });
 
 describe("AT-UI-64 one read of the clipboard at a time (review FX-1)", () => {
-  it("while a read waits, Paste link is off and a second press reads nothing; the link goes in once, with no toast", async () => {
+  it("should turn Paste link off and read nothing on a second press while a read waits, and put the link in once with no toast", async () => {
     const clipboard = fakeClipboard("https://u.example/", null, { wait: true });
     await withDocument(clipboard);
     const ta = await openAndSelect("See", "example");
     pressPasteLink();
     expect(clipboard.read).toHaveBeenCalledTimes(1);
-    press(btn("paletteFormat")); // open the popover again while the read waits
+    press(btn("paletteFormat")); // Why: The popover is opened again while the read waits.
     expect(off(popoverButton("Paste copied link"))).toBe(true);
-    app.ui._runPaletteCommand("linkPaste"); // a press that gets through anyway
+    app.ui._runPaletteCommand("linkPaste"); // Why: This stands for a press that gets through anyway.
     expect(clipboard.read).toHaveBeenCalledTimes(1);
     clipboard.release();
     await settle();

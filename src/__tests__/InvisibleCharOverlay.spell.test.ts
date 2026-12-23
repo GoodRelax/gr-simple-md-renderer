@@ -14,13 +14,13 @@ import { setupEdit } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 
-// Summary: the wavy lines under suspect words in a block editor (INV-114), on the layer and in the editor.
+// Spec: INV-114.
 
 describe("the wavy lines on the layer (INV-114 (2))", () => {
   let wrapper: HTMLDivElement;
   let frames: (() => void)[];
   afterEach(() => wrapper?.remove());
-  /** Summary: an editor with its layer; frames run by flush(). */
+  /** Summary: The function shall make an editor with its layer, whose frames run by flush(). */
   function setup(value: string) {
     wrapper = document.createElement("div");
     const textarea = document.createElement("textarea");
@@ -34,7 +34,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
   const flush = () => frames.splice(0).forEach((fn) => fn());
   const layer = () => wrapper.querySelector(".md-invisible-overlay") as Element;
 
-  it("AT-SPO-01 draws the marks as .spell-miss, the text unchanged and transparent, with invisible marks beside them", () => {
+  it("AT-SPO-01 should draw the marks as .spell-miss, with the text unchanged and transparent and invisible marks beside them", () => {
     const { overlay } = setup("I recieve\u00a0the langauge");
     overlay.attach();
     overlay.setSpellMarks("I recieve\u00a0the langauge", [{ start: 14, length: 8 }, { start: 2, length: 7 }]);
@@ -49,7 +49,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     ]);
   });
 
-  it("AT-SPO-02 a layer with wavy lines lets them show below the last line; none: no layer", () => {
+  it("AT-SPO-02 should let wavy lines show below the last line in a layer that has them, and make no layer with none", () => {
     const { overlay } = setup("wrongg");
     overlay.attach();
     flush();
@@ -62,7 +62,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     expect(layer()).toBeNull();
   });
 
-  it("AT-SPO-03 typing moves the marks with the text and drops the one it touched (an editor with an invisible mark keeps its layer)", () => {
+  it("AT-SPO-03 should move the marks with the text on typing and drop the one it touched (an editor with an invisible mark keeps its layer)", () => {
     const before = "aaaa wrongg bbbb badd";
     const marks = [{ start: 5, length: 6 }, { start: 17, length: 4 }];
     expect(InvisibleCharOverlay.shiftMarks(before, "XX" + before, marks)).toEqual([{ start: 7, length: 6 }, { start: 19, length: 4 }]);
@@ -79,7 +79,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     expect([...layer().querySelectorAll(".spell-miss")].map((s) => s.textContent)).toEqual(["wrongg", "badd"]);
   });
 
-  it("AT-SPO-08 while typing, an editor with no invisible mark has no layer; the next check draws the wavy lines again (JGQA S8 = a)", () => {
+  it("AT-SPO-08 should have no layer while typing in an editor with no invisible mark, and draw the wavy lines again at the next check (JGQA S8 = a)", () => {
     const before = "aaaa wrongg bbbb";
     const { textarea, overlay } = setup(before);
     overlay.attach();
@@ -97,7 +97,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     overlay.setSpellMarks(textarea.value, [{ start: 5, length: 6 }]);
     flush();
     expect([...layer().querySelectorAll(".spell-miss")].map((s) => s.textContent)).toEqual(["wrongg"]);
-    // Summary: an invisible mark typed while hidden brings the layer back, the line moved; removing it hides it again.
+    // Why: An invisible mark typed while hidden brings the layer back with the line moved, and removing it hides the layer again.
     textarea.value = "\u00a0" + textarea.value;
     textarea.dispatchEvent(new Event("input"));
     flush();
@@ -123,7 +123,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     vi.unstubAllGlobals();
   });
 
-  /** Summary: the edit stack with a spelling service on its host. */
+  /** Summary: The function shall set up the edit stack with a spelling service on its host. */
   async function setupSpelling(md: string, { loaded = true } = {}) {
     s = await setupEdit(md);
     const dictionary = new SpellDictionary(["receive", "here", "text", "some", "code"].map((w): [word: string, rank: number] => [w, 0]));
@@ -150,7 +150,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
   };
 
-  it("AT-SPO-04 opening checks at the next turn, not in the opening task; a key only sets the timer", async () => {
+  it("AT-SPO-04 should check at the next turn after opening, not in the opening task, and only set the timer on a key", async () => {
     await setupSpelling("Some recieve here.\n\n```\ncodde\n```\n");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const textarea = open("Some");
@@ -169,7 +169,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     expect(s.host.spelling.peek.mock.calls.length).toBe(calls + 1);
   });
 
-  it("AT-SPO-05 not while an IME composes; its end checks again", async () => {
+  it("AT-SPO-05 should not check while an IME composes, and check again at its end", async () => {
     await setupSpelling("Some recieve here.\n");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const textarea = open("Some");
@@ -181,7 +181,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     expect(s.host.spelling.peek).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-SPO-06 no wavy lines in a code block's editor; the dictionary runs at the first check if it has not", async () => {
+  it("AT-SPO-06 should draw no wavy lines in a code block's editor, and load the dictionary at the first check if it has not run", async () => {
     await setupSpelling("Some recieve here.\n\n```\ncodde\n```\n", { loaded: false });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     open("```");
@@ -197,7 +197,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     expect(marks()).toEqual(["recieve"]);
   });
 
-  it("AT-SPO-07 after Ignore, the open editor is checked again", async () => {
+  it("AT-SPO-07 should check the open editor again after Ignore", async () => {
     await setupSpelling("Some recieve here.\n");
     open("Some");
     await new Promise((r) => setTimeout(r, 0));
@@ -209,7 +209,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     expect(marks()).toEqual([]);
   });
 
-  it("AT-SPO-09 a text edit put in without the browser (no input event) is checked after the pause too", async () => {
+  it("AT-SPO-09 should check after the pause too a text edit put in without the browser (no input event)", async () => {
     await setupSpelling("Some text here.\n");
     open("Some");
     await new Promise((r) => setTimeout(r, 0));

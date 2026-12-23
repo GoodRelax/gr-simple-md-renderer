@@ -22,7 +22,8 @@ export default class ClipboardLink {
   static isLinkableUrl(text: string | null, schemes: string[], maxLength: number): boolean {
     if (typeof text !== "string") return false;
     const s = text.trim();
-    if (s === "" || s.length > maxLength || NOT_IN_URL.test(s)) return false;
+    const isWrittenAsUrl = s !== "" && s.length <= maxLength && !NOT_IN_URL.test(s);
+    if (!isWrittenAsUrl) return false;
     let url;
     try {
       url = new URL(s);
@@ -78,26 +79,35 @@ export default class ClipboardLink {
     { schemes, maxLength, parseHtml = ClipboardLink._parseHtml }: { schemes: string[]; maxLength: number; parseHtml?: (html: string) => Document },
   ): Promise<{ url: string; text: string | null } | null> {
     if (!clipboard) return null;
-    let plainText = null;
-    let html = null;
+    let copied;
     try {
-      if (typeof clipboard.read === "function") {
-        for (const item of (await clipboard.read()) ?? []) {
-          const types = [...(item.types ?? [])];
-          if (plainText === null && types.includes("text/plain")) plainText = await (await item.getType("text/plain")).text();
-          if (html === null && types.includes("text/html")) html = await (await item.getType("text/html")).text();
-        }
-      } else if (typeof clipboard.readText === "function") {
-        plainText = await clipboard.readText();
-      } else {
-        return null;
-      }
+      copied = await ClipboardLink._readPlainAndHtml(clipboard);
     } catch {
       return null;
     }
-    if (!ClipboardLink.isLinkableUrl(plainText, schemes, maxLength)) return null;
+    if (!copied || !ClipboardLink.isLinkableUrl(copied.plainText, schemes, maxLength)) return null;
+    const { plainText, html } = copied;
     const url = (plainText as string).trim();
     return { url, text: html ? ClipboardLink.linkTextOf(html, url, parseHtml) : null };
+  }
+
+  /**
+   * Summary: The method shall read the first text/plain and the first text/html of the clipboard, and return null for a clipboard that cannot be read.
+   * @purity non-pure
+   */
+  static async _readPlainAndHtml(clipboard: Clipboard): Promise<{ plainText: string | null; html: string | null } | null> {
+    if (typeof clipboard.read === "function") {
+      let plainText = null;
+      let html = null;
+      for (const item of (await clipboard.read()) ?? []) {
+        const types = [...(item.types ?? [])];
+        if (plainText === null && types.includes("text/plain")) plainText = await (await item.getType("text/plain")).text();
+        if (html === null && types.includes("text/html")) html = await (await item.getType("text/html")).text();
+      }
+      return { plainText, html };
+    }
+    if (typeof clipboard.readText === "function") return { plainText: await clipboard.readText(), html: null };
+    return null;
   }
 
   /**

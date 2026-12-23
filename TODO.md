@@ -85,7 +85,7 @@
 
 ### 純粋関数への切り出し（その場編集の実装中に見つけた、編集機能の範囲外の指摘）
 - [ ] F-B1 `DiagramZoomController.zoom`：次の倍率の上限・下限を決める規則が、レイアウトを読みスタイルを書く状態付きのメソッドの中で計算されている。規則を純粋関数に切り出す（R7 計算ロジックの純粋性）
-- [ ] F-B2 `DiagramCopyController.inlineSvgStyles` / `convertForeignObjects`：複製を組み立てるループの中で `getComputedStyle` を読んでいる（R7 収集と処理の分離）。`convertForeignObjects` は文字の配置の計算（R7 計算ロジックの純粋性）と DOM の生成も混ざっている。読み取りと計算と生成を分ける
+- [x] F-B2 `DiagramCopyController.inlineSvgStyles` / `convertForeignObjects`：複製を組み立てるループの中で `getComputedStyle` を読んでいる（R7 収集と処理の分離）。`convertForeignObjects` は文字の配置の計算（R7 計算ロジックの純粋性）と DOM の生成も混ざっている。読み取りと計算と生成を分ける。→ 2026-12-22 に解決（読み取り・計算 `labelLayout`・生成 `svgTextOf` に分けた。AT-DCC-05）
 - [ ] F-B3 `SmoothScrollEngine._loop`：速度と摩擦の物理計算が `scrollBy` と `requestAnimationFrame` と混ざっている。計算を純粋関数に切り出す（R7 計算ロジックの純粋性）
 
 ### 表示の既存の不具合（その場編集の手動テストで見つかった、main と同じもの）
@@ -117,4 +117,4 @@
 - [ ] 試験で網羅を確かめていない点（`AT-BSM` のガードの各枝）を、次のレビューで読んで確かめる。
 
 ### リリースの手順で書き換えるもの (機械が読む原本、段階 U5、BOSS の決定 2026-12-14)
-- [ ] `spec/data/glossary.json` の `renames[].version` が `"unreleased"` の行を、リリースのバージョン (`YYYYMMDDTHHMMSSZ`) に書き換える (今は `preRenderState` の `initial` → `unrendered` の 1 行)
+- [ ] `spec/data/glossary.json` の `renames[].version` が `"unreleased"` の行を、リリースのバージョン (`YYYYMMDDTHHMMSSZ`) に書き換える (今は `preRenderState` と `findBox` の 2 行)。`spec/data/ui-texts.json` の同じ行 (今は Find・Light・Dark の 3 行) も書き換える

@@ -1,17 +1,13 @@
 import { test, expect, dropFile, renderMarkdown, settled } from "./fixtures.js";
 
-// The top bar's buttons (owner rulings BI-14 to BI-17, R6): every button but
-// [?] is a rounded rectangle (6px corners, a 1px frame) with the colors of
-// the theme, the same in every browser; [Edit] is green while editing
-// (BI-1, BI-2, R1): in the Markdown edit mode and the code edit mode, the
-// palette minimized too.
+// Spec: 5.1, 5.8.1, PRT-V11, PRT-AN01.
 
 const LIGHT = { background: "rgb(246, 248, 250)", border: "rgb(209, 217, 224)", color: "rgb(31, 35, 40)" };
 const DARK = { background: "rgb(33, 40, 48)", border: "rgb(61, 68, 77)", color: "rgb(240, 246, 252)" };
 const GREEN_LIGHT = { background: "rgb(31, 136, 61)", color: "rgb(255, 255, 255)" };
 const GREEN_DARK = { background: "rgb(35, 134, 54)", color: "rgb(255, 255, 255)" };
 
-/** The look of each shown button of the top bar, by id. */
+/** Summary: The function shall return the look of each shown button of the top bar, by id. */
 function buttonLooks(page) {
   return page.evaluate(() => {
     const look = (el) => {
@@ -48,7 +44,7 @@ function onePixelFrame(page, browserName) {
   });
 }
 
-/** The look of [Edit], with the mouse off the top bar (no hover color). */
+/** Summary: The function shall return the look of [Edit] with the mouse off the top bar, where no hover color shows. */
 async function editLook(page) {
   await page.mouse.move(400, 600);
   return page.locator("#editBtn").evaluate((el) => {
@@ -58,12 +54,12 @@ async function editLook(page) {
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`R6 (BI-14 to BI-16): every top-bar button but [?] is a 6px rounded rectangle with a 1px frame, in the ${theme} colors`, async ({ page, browserName }) => {
+  test(`5.1, 5.8.1 should draw every top-bar button but [?] as a 6px rounded rectangle with a 1px frame, in the ${theme} colors (R6, BI-14 to BI-16)`, async ({ page, browserName }) => {
     await page.goto("/");
     await renderMarkdown(page, "# Buttons\n\nText.\n");
     if (theme === "dark") await page.locator("#renderDark").click();
     await settled(page);
-    await page.mouse.move(400, 600); // off the top bar: no hover color
+    await page.mouse.move(400, 600); // Why: The mouse is off the top bar, so no hover color shows.
     const looks = await buttonLooks(page);
     const colors = theme === "dark" ? DARK : LIGHT;
     const { helpBtn, ...buttons } = looks;
@@ -76,19 +72,18 @@ for (const theme of ["light", "dark"]) {
       expect(look.background, id).toBe(colors.background);
       expect(look.border, id).toBe(colors.border);
     }
-    // the enabled ones have the theme's text color (a disabled one is paler)
+    // Why: A disabled button is paler, so only the enabled ones show the theme's text color.
     for (const id of ["renderLight", "renderDark", "reloadBtn", "newTabBtn", "editBtn", "saveBtn", "clearBtn"]) expect(buttons[id].color, id).toBe(colors.color);
-    // [?] keeps its own look (BI-15)
+    // Why: [?] keeps its own look (BI-15).
     expect(helpBtn.radius).not.toBe("6px");
   });
 }
 
-// Spec: 5.1 spellBtn. The owner on beta7: [Spelling] was wider than the other buttons; it is a two-line label as
-// [Re-load] is, as wide as the other buttons of the Markdown view and as high.
-// Why: "Spell-" is as wide as "Index" in Chromium and 1.3 px wider in WebKit (2026-12-13); one line "Spelling" was
-// 12 px wider than the widest. 2 px holds the fonts' difference and still fails the one-line label.
+// Spec: 5.1.
+// Why: The owner saw on beta7 that [Spelling] was wider than the other buttons.
+// Why: "Spell-" is as wide as "Index" in Chromium and 1.3 px wider in WebKit (2026-12-13), and one line "Spelling" was 12 px wider than the widest, so 2 px holds the fonts' difference and still fails the one-line label.
 const SPELL_WIDTH_SLACK_PX = 2;
-test("5.1 spellBtn: [Spelling] is a two-line label as wide and as high as the other buttons of the Markdown view (beta7)", async ({ page }) => {
+test("5.1 should show [Spelling] as a two-line label as wide and as high as the other buttons of the Markdown view (spellBtn, beta7)", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "# Buttons\n\nText.\n");
   await settled(page);
@@ -101,28 +96,29 @@ test("5.1 spellBtn: [Spelling] is a two-line label as wide and as high as the ot
   await expect(page.getByRole("button", { name: "Spelling", exact: true })).toHaveId("spellBtn");
 });
 
-test("R1 (BI-1, BI-2): [Edit] is green with white text while the Markdown edit mode is on, minimized too, and back after it", async ({ page }) => {
+test("5.1 should show [Edit] green with white text while the Markdown edit mode is on, minimized too, and in its own colors after it (R1, BI-1, BI-2)", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "# Edit\n\nText.\n");
   await settled(page);
-  expect(await editLook(page)).toEqual({ background: LIGHT.background, color: LIGHT.color });
+  await expect.poll(() => editLook(page)).toEqual({ background: LIGHT.background, color: LIGHT.color });
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
   await expect.poll(() => editLook(page)).toEqual(GREEN_LIGHT);
   const grip = await page.locator("#paletteGrip").boundingBox();
   await page.mouse.dblclick(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await expect(page.locator("#editPalette")).toHaveClass(/edit-palette-minimized/);
+  // Why: The palette is minimized now, and a green that only comes back later would hide that it went away.
   expect(await editLook(page)).toEqual(GREEN_LIGHT);
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).not.toHaveClass(/\bedit-mode\b/);
   await expect.poll(() => editLook(page)).toEqual({ background: LIGHT.background, color: LIGHT.color });
 });
 
-test("R1 (BI-1, BI-2): [Edit] is green in the code edit mode, and in the dark colors in the dark theme", async ({ page }) => {
+test("5.1 should show [Edit] green in the code edit mode, and in the dark green in the dark theme (R1, BI-1, BI-2)", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "data.json", text: '{\n  "a": 1\n}\n' });
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
-  await page.locator("#renderLight").click(); // the code view may open dark
+  await page.locator("#renderLight").click(); // Why: The code view may open dark.
   await expect(page.locator("body")).not.toHaveClass(/\bdark\b/);
   await page.locator("#editBtn").click();
   await expect(page.locator("#codeEditBody textarea.code-edit-input")).toBeFocused();

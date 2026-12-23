@@ -9,8 +9,7 @@ import { setupEdit, flush } from "./helpers/editStack.ts";
 import { tap, pointer } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 
-// INV-61: a table block whose source editor is committed with a change is
-// aligned (pipes lined up by display width); nothing else is.
+// Spec: INV-61.
 
 const TABLE = "|Name|Age|\n|-|-:|\n|\u5c71\u7530|30|";
 const ALIGNED = "| Name | Age |\n| ---- | --: |\n| \u5c71\u7530 | 30  |";
@@ -25,7 +24,7 @@ afterEach(() => {
 });
 
 function openTable() {
-  tap(s.block((b) => b.type === "table").el.querySelector(":scope > .grsmd-table-tab") as HTMLElement); // the source (INV-29 (b))
+  tap(s.block((b) => b.type === "table").el.querySelector(":scope > .grsmd-table-tab") as HTMLElement); // Why: The tab opens the source (INV-29 (b)).
   return s.editor();
 }
 
@@ -36,7 +35,7 @@ function commitWith(ta: HTMLTextAreaElement, text: string) {
 }
 
 describe("AT-TF INV-61 table formatting on commit", () => {
-  it("AT-TF-01 a changed table is aligned when committed (one commit, one Undo)", async () => {
+  it("AT-TF-01 should align a changed table when committed (one commit, one Undo)", async () => {
     s = await setupEdit(DOC);
     const ta = openTable();
     commitWith(ta, TABLE.replace("30", "31"));
@@ -46,7 +45,7 @@ describe("AT-TF INV-61 table formatting on commit", () => {
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("AT-TF-02 closing without a change aligns nothing", async () => {
+  it("AT-TF-02 should align nothing on closing without a change", async () => {
     s = await setupEdit(DOC);
     openTable();
     pointer(document.body, "pointerdown");
@@ -54,28 +53,28 @@ describe("AT-TF INV-61 table formatting on commit", () => {
     expect(s.orchestrator.canUndo()).toBe(false);
   });
 
-  it("AT-TF-03 an edit that splits the block: only the table part is aligned", async () => {
+  it("AT-TF-03 should align only the table part for an edit that splits the block", async () => {
     s = await setupEdit(DOC);
     const ta = openTable();
     commitWith(ta, `${TABLE}\n\nNew  |  para  |  text`);
     expect(s.orchestrator.getBody()).toBe(`# T\n\n${ALIGNED}\n\nNew  |  para  |  text\n\nA para.\n`);
   });
 
-  it("AT-TF-04 only a block of the type table: a paragraph edited into a table is not aligned", async () => {
+  it("AT-TF-04 should align only a block of the type table, not a paragraph edited into a table", async () => {
     s = await setupEdit(DOC);
     tap(s.block((b) => b.raw.startsWith("A para")).el.firstElementChild as HTMLElement);
     commitWith(s.editor(), "|x|y|\n|-|-|\n|1|2|");
     expect(s.orchestrator.getBody()).toContain("|x|y|\n|-|-|\n|1|2|");
   });
 
-  it("AT-TF-05 an edited table that is no longer a table is committed as typed", async () => {
+  it("AT-TF-05 should commit as typed an edited table that is no longer a table", async () => {
     s = await setupEdit(DOC);
     const ta = openTable();
     commitWith(ta, "|Name|Age|\nno delimiter");
     expect(s.orchestrator.getBody()).toBe("# T\n\n|Name|Age|\nno delimiter\n\nA para.\n");
   });
 
-  it("AT-TF-06 a change of the cell spacing only still counts as a change and is aligned", async () => {
+  it("AT-TF-06 should count a change of the cell spacing only as a change and align it", async () => {
     s = await setupEdit(DOC);
     const ta = openTable();
     commitWith(ta, TABLE.replace("|30|", "| 30 |"));

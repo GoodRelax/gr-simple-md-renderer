@@ -7,11 +7,8 @@ import { preprocessCSS, resolveConfig } from "vite";
 import viteConfig, { noHljsThemeCss } from "../../vite.config.js";
 import type { ResolvedConfig } from "vite";
 
-// AT-THM: the build-time PostCSS check that keeps highlight.js theme CSS out
-// of the bundle (spec 5.8.1: style.css colors the code with Primer
-// prettylights). The CSS goes through vite's own CSS pipeline with this
-// project's vite.config.js, so the file path vite hands to PostCSS is the one
-// the build uses.
+// Spec: 5.8.1.
+// Why: The CSS goes through vite's own CSS pipeline with this project's vite.config.js, so the file path that vite hands to PostCSS is the one the build uses.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -22,25 +19,25 @@ beforeAll(async () => {
   config = await resolveConfig({ configFile: resolve(root, "vite.config.js") }, "build");
 });
 
-/** The CSS after vite's pipeline, as if it were the file at `filename`. */
+/** Summary: The function shall return the CSS after vite's pipeline, as if it were the file at `filename`. */
 async function processed(css: string, filename: string) {
   return (await preprocessCSS(css, filename, config)).code;
 }
 
 describe("no-hljs-theme-css PostCSS check (spec 5.8.1)", () => {
-  it("AT-THM-11 is registered in the build's PostCSS plugins", () => {
+  it("AT-THM-11 should stand in the build's PostCSS plugins", () => {
     expect((viteConfig.css?.postcss as { plugins: unknown[] }).plugins).toContain(noHljsThemeCss);
   });
 
   it.each(["github.css", "github-dark.css", "vs2015.css", "base16/github.css"])(
-    "AT-THM-12 bundling highlight.js/styles/%s fails the build",
+    "AT-THM-12 should fail the build that bundles highlight.js/styles/%s",
     async (file) => {
       const path = resolve(stylesDir, file);
       await expect(processed(readFileSync(path, "utf8"), path)).rejects.toThrow(/must not be bundled/);
     },
   );
 
-  it("AT-THM-13 Windows paths are recognized too; other files are left as they are", async () => {
+  it("AT-THM-13 should recognize Windows paths too, and leave other files as they are", async () => {
     await expect(processed(".hljs { color: red }", "C:\\x\\node_modules\\highlight.js\\styles\\github.css")).rejects.toThrow(
       /must not be bundled/,
     );

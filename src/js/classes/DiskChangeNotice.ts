@@ -66,7 +66,8 @@ export default class DiskChangeNotice {
     }
     if (seen.state !== "changed" || !this._isCurrent(target)) return;
     const told = this._told;
-    if (told && told.baselineBytes === target.baselineBytes && sameStamp(told.stamp, seen.stamp)) return;
+    const isToldAlready = told && told.baselineBytes === target.baselineBytes && sameStamp(told.stamp, seen.stamp);
+    if (isToldAlready) return;
     this._told = { baselineBytes: target.baselineBytes, stamp: seen.stamp };
     this._notify(target);
   }

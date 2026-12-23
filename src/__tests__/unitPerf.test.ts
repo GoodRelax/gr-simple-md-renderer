@@ -27,7 +27,7 @@ function runTool(tests: Record<string, string>) {
 describe("AT-UPERF (1.8.1, INV-74 (performance)) tools/unitPerf.mjs: the timed unit tests run alone", () => {
   const TOOL_TIMEOUT_MS = 60000;
 
-  it("AT-UPERF-01 runs only the files that time something, one after the other, with GRSMD_PERF=1 and a report of its own, and returns their exit code", () => {
+  it("AT-UPERF-01 should run only the files that time something, one after the other, with GRSMD_PERF=1 and a report of its own, and return their exit code", () => {
     const { status, stdout } = runTool({ "b.test.ts": TIMED, "a.test.ts": TIMED, "plain.test.ts": "const x = 1;\n", "helper.ts": TIMED });
     expect(status).toBe(7);
     expect(JSON.parse((stdout.match(/^FAKE (.*)$/m) as RegExpMatchArray)[1])).toEqual({
@@ -36,7 +36,7 @@ describe("AT-UPERF (1.8.1, INV-74 (performance)) tools/unitPerf.mjs: the timed u
     });
   }, TOOL_TIMEOUT_MS);
 
-  it("AT-UPERF-02 with no timed test it fails and starts nothing, as vitest without a file name would run the whole suite", () => {
+  it("AT-UPERF-02 should fail and start nothing with no timed test, as vitest without a file name would run the whole suite", () => {
     const { status, stdout, stderr } = runTool({ "plain.test.ts": "const x = 1;\n" });
     expect(status).toBe(1);
     expect(stdout).not.toContain("FAKE");

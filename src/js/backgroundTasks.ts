@@ -78,11 +78,12 @@ function color({ text, language }: ColorTask, hljs: HLJSApi | null): ColorResult
 function replaceAt(text: string, pattern: RegExp, template: string, starts: number[]): string {
   const at = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}y`);
   const found = new RegExp(pattern.source, pattern.flags);
-  let next = 0;
+  const places = starts.values();
   /** @purity non-pure */
   found.exec = () => {
-    if (next >= starts.length) return null;
-    at.lastIndex = starts[next++];
+    const next = places.next();
+    if (next.done) return null;
+    at.lastIndex = next.value;
     const match = at.exec(text);
     if (!match) throw new Error("a match is not there any more");
     return match;

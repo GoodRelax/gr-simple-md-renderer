@@ -21,8 +21,7 @@ import { keydown, pointer } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type SpellPanel from "../js/classes/SpellPanel.ts";
 
-// INV-80 (5)(6)(7), 5.11, owner rulings S4, S6, S8, S9, S11: Search as
-// UIController wires it. jsdom has no layout: scrolling is stubbed.
+// Why: Search is tested as UIController wires it (INV-80, 5.11, owner rulings S4, S6, S8, S9, S11), and jsdom has no layout, so scrolling is stubbed.
 
 let app: TestApp;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +56,7 @@ afterEach(() => {
 });
 
 describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", () => {
-  it("(a) INV-80, 5.11: f opens Search in the Markdown and the code view, also in edit mode (S8), not in an input or the initial state", async () => {
+  it("(a) INV-80, 5.11 should open Search on f in the Markdown and the code view, also in edit mode, and not in an input or the initial state (S8)", async () => {
     expect(app.searchEl.button.disabled).toBe(true);
     keydown(document.body, "f");
     expect(app.search.isShown()).toBe(false);
@@ -68,7 +67,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.search.isShown()).toBe(false);
     const f = keydown(document.body, "f");
     expect(app.search.isShown()).toBe(true);
-    expect(f.defaultPrevented).toBe(true); // the f is not typed into the box
+    expect(f.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(app.searchEl.input);
     app.search.hide();
 
@@ -83,7 +82,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.searchEl.replaceRow.hidden).toBe(true);
   });
 
-  it("(b) INV-80 (7): Ctrl+F (Mac: Cmd+F) opens Search in edit mode only, also from a block editor; outside edit mode it is the browser's (S6)", async () => {
+  it("(b) INV-80 (7): should open Search on Ctrl+F (Mac: Cmd+F) in edit mode only, also from a block editor, and leave the key to the browser outside edit mode (S6)", async () => {
     await withFile("doc.md", "# A\n\nsome text\n");
     const outside = keydown(document.body, "f", { ctrlKey: true, code: "KeyF" });
     expect(outside.defaultPrevented).toBe(false);
@@ -103,7 +102,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.search.isShown()).toBe(true);
   });
 
-  it("(c) INV-80 (6), INV-77 (4): Esc: in the box it closes Search at once (S11); outside, the palette, then Search, then the Index (S9)", async () => {
+  it("(c) INV-80 (6), INV-77 (4): should close Search at once on Esc in the box, and on Esc outside close the palette, then Search, then the Index (S9, S11)", async () => {
     await withFile("doc.md", "# A\n\nsome text\n");
     keydown(document.body, "e");
     keydown(document.body, "i");
@@ -123,7 +122,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.index.isShown()).toBe(false);
   });
 
-  it("(e) INV-80 (6), INV-53 (review L17): with a palette popover open, the first Esc in the box closes the popover only; the next one closes Search", async () => {
+  it("(e) INV-80 (6), INV-53 should close only the popover on the first Esc in the box with a palette popover open, and close Search on the next one (review L17)", async () => {
     await withFile("doc.md", "# A\n\nsome text\n");
     keydown(document.body, "e");
     keydown(document.body, "f");
@@ -143,7 +142,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("(d) INV-80 (5)(7), 11-c: a replace applies the open block first (11-c searchReplaceRequested) and is one Undo; Ctrl+Z in the box is the box's own; replace follows edit mode (S4)", async () => {
+  it("(d) INV-80 (5)(7), 11-c should apply the open block first on a replace (11-c searchReplaceRequested) as one Undo, leave Ctrl+Z in the box to the box, and let replace follow edit mode (S4)", async () => {
     await withFile("doc.md", "# A\n\nsome text\n\nmore text\n");
     keydown(document.body, "f");
     expect(app.searchEl.replaceOne.disabled).toBe(true);
@@ -178,24 +177,24 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     await settle();
     expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited text\n\nmore text\n");
 
-    keydown(document.body, "e"); // the palette hides: no replacing
+    keydown(document.body, "e"); // Why: The palette hides, so nothing can be replaced.
     expect(app.searchEl.replaceAll.disabled).toBe(true);
   });
 
-  it("(f) INV-80 (5), INV-113 (7): Replace and the spelling suggestions follow the palette however it shows or hides: an empty document, Esc, a double-click, Clear (beta7: only [Edit] did)", async () => {
+  it("(f) INV-80 (5), INV-113 (7): should let Replace and the spelling suggestions follow the palette however it shows or hides: an empty document, Esc, a double-click, Clear (beta7: only [Edit] did)", async () => {
     const spell = { setReplaceEnabled: vi.fn(), setMode: vi.fn(), refresh: vi.fn(), isShown: () => false, hide: vi.fn() };
     app.ui.spellPanel = spell as unknown as SpellPanel;
     const spellEnabled = () => spell.setReplaceEnabled.mock.lastCall?.[0];
 
-    await app.ui.toggleEditPalette(); // Summary: [Edit] on an empty #editor: the empty document (11-c emptyDocumentStarted)
+    await app.ui.toggleEditPalette(); // Why: [Edit] on an empty #editor makes the empty document (11-c emptyDocumentStarted).
     await settle();
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).not.toBeNull();
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     expect(spellEnabled()).toBe(true);
 
-    keydown(app.blockEditor(), "Escape"); // Summary: the editor closes
-    keydown(document.body, "Escape"); // Summary: the palette hides (11-c escapePressed)
+    keydown(app.blockEditor(), "Escape");
+    keydown(document.body, "Escape"); // Why: This Esc is the escapePressed of 11-c, which hides the palette.
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.searchEl.replaceOne.disabled).toBe(true);
     expect(spellEnabled()).toBe(false);
@@ -207,7 +206,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     expect(spellEnabled()).toBe(true);
 
-    app.ui.doClear(); // Summary: 11-c documentCleared
+    app.ui.doClear(); // Spec: 11-c.
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.searchEl.replaceOne.disabled).toBe(true);
     expect(spellEnabled()).toBe(false);

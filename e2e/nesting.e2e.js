@@ -5,7 +5,7 @@ import { test, expect, renderMarkdown } from "./fixtures.js";
 
 const preview = (page) => page.locator("#preview");
 
-test("INV-123: a quote that gets one level shallower on each of 30 lines shows with every line, and so does the text after it", async ({ page }) => {
+test("INV-123 should show the first and the last line of a quote that gets one level shallower on each of 30 lines, and the text after it", async ({ page }) => {
   const quote = Array.from({ length: 30 }, (_, i) => `${">".repeat(30 - i)} line${i}`).join("\n");
   await page.goto("/");
   await renderMarkdown(page, `# Head\n\n${quote}\n\nafter *it*\n`);
@@ -14,7 +14,7 @@ test("INV-123: a quote that gets one level shallower on each of 30 lines shows w
   await expect(preview(page)).toContainText("line29");
 });
 
-test("INV-122: a paragraph of 4,000 nested emphasis marks is no error: 200 levels nest, and the rest is text", async ({ page }) => {
+test("INV-122 should nest 200 levels of a paragraph of 4,000 nested emphasis marks and leave the rest as text, with no error", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, `# Head\n\n${"*a ".repeat(4000)}${"b*".repeat(4000)}\n\nafter **it**\n`);
   await expect(preview(page).locator("strong")).toHaveText("it");

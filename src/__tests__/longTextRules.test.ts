@@ -89,7 +89,7 @@ afterEach(() => {
 });
 
 describe("AT-LTX a very long text (INV-136)", () => {
-  it.each(LONG_TEXTS)("AT-LTX-01 %s of 10 MB is read and drawn, and so is the paragraph after it", (_name, text, start) => {
+  it.each(LONG_TEXTS)("AT-LTX-01 should read and draw %s of 10 MB, and the paragraph after it too", (_name, text, start) => {
     useLongTextRules();
     const marked = makeMarked();
     const body = `# Head\n\n${text}\n\nafter *it*\n`;
@@ -101,7 +101,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
     expect(html.slice(-24)).toBe("<p>after <em>it</em></p>\n".slice(-24));
   }, SLOW_MS);
 
-  it("AT-LTX-02 the inline reading alone (a table cell, the runs of a block) takes such a picture too", () => {
+  it("AT-LTX-02 should take such a picture too in the inline reading alone (a table cell, the runs of a block)", () => {
     useLongTextRules();
     const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, DOMPurify);
     const text = `a ${picture()} b`;
@@ -110,7 +110,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
     expect(tokens.map((t) => t.raw).join("") === text).toBe(true);
   }, SLOW_MS);
 
-  it("AT-LTX-03 a document with such a picture is drawn by blocks, and an edit, its undo and an edit of the picture's own block keep the text", async () => {
+  it("AT-LTX-03 should draw a document with such a picture by blocks, and keep the text over an edit, its undo and an edit of the picture's own block", async () => {
     const failed = vi.spyOn(console, "error");
     const body = `# Head\n\n${picture()}\n\nafter\n`;
     s = await setupEdit(body);
@@ -134,7 +134,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
     expect(failed).not.toHaveBeenCalled();
   }, SLOW_MS);
 
-  it("AT-LTX-04 main.ts gives marked the patterns before it reads any text", () => {
+  it("AT-LTX-04 should give marked the patterns in main.ts before it reads any text", () => {
     const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
     expect(main.indexOf("useLongTextRules();")).toBeGreaterThan(0);
     expect(main.indexOf("useLongTextRules();")).toBeLessThan(main.indexOf("new MarkdownRenderer("));
@@ -148,7 +148,7 @@ describe("AT-LTX a usual document is as before (INV-136)", () => {
   ];
 
   // Why: A marked update that writes a pattern in another way would leave it as it is without a word, so each set has to be found.
-  it.each(RULES)("AT-LTX-05 marked's pattern $name has a choice for each set, and a second pass changes nothing", ({ rule, sets }) => {
+  it.each(RULES)("AT-LTX-05 should give marked's pattern $name a choice for each set, and change nothing on a second pass", ({ rule, sets }) => {
     for (const set of sets) expect([set, takeRuns(rule, [set]).source === rule.source]).toEqual([set, false]);
     const once = takeRuns(rule, sets);
     expect(once.flags).toBe(rule.flags);
@@ -168,12 +168,12 @@ describe("AT-LTX a usual document is as before (INV-136)", () => {
     ),
   ];
 
-  it.each(DOCS)("AT-LTX-06 %s gives the same tokens and links as with marked's own patterns", (_name, text) => {
+  it.each(DOCS)("AT-LTX-06 should give for %s the same tokens and links as with marked's own patterns", (_name, text) => {
     useLongTextRules();
     expect(read(text) === withOwnRules(() => read(text))).toBe(true);
   });
 
-  it("AT-LTX-07 5,000 made texts of every mark give the same matches of each pattern, and the same tokens and links", () => {
+  it("AT-LTX-07 should give the same matches of each pattern, and the same tokens and links, for 5,000 made texts of every mark", () => {
     useLongTextRules();
     const PARTS = ["a", "b c", " ", "\n", "\n", "\n\n", "\\", "\\\\", "\\]", "\\)", "[", "[", "]", "]", "(", "(", ")", ")", "](", "][", "]: ", "`", "``", "\"", "'", "<", ">", "!", "*", "_", "~", "\n===\n", "\n---\n", "|", "\n|-|\n", "\n| a | b |\n", "\n|-|-|\n", "<a b=\"c\">", "\r\n", "# ", "> ", "- ", "    ", "\u2028", "\u{1F600}", "$"];
     let seed = 20261223;
@@ -192,7 +192,7 @@ describe("AT-LTX a usual document is as before (INV-136)", () => {
   }, SLOW_MS);
 
   // Why: marked's pattern reflinkSearch takes at most 999 characters or escapes of a label, and that count has to stay one by one.
-  it.each([[998], [999], [1000], [1001]])("AT-LTX-08 a reference label of %i characters or escapes gives the same matches of each pattern, and the same tokens and links", (length) => {
+  it.each([[998], [999], [1000], [1001]])("AT-LTX-08 should give the same matches of each pattern, and the same tokens and links, for a reference label of %i characters or escapes", (length) => {
     useLongTextRules();
     for (const label of ["a".repeat(length), "\\]".repeat(length), `${"a".repeat(length - 1)}\\]`]) {
       const text = `*a [x][${label}] b* and *c [${label}] d* and *e ![${label}][] f*\n\n[${label}]: u "t"\n`;

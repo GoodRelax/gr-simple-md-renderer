@@ -147,16 +147,18 @@ export function specTableOf(rows) {
 /**
  * @param {string} specText
  * @param {string} table - specTableOf
+ * @param {string} [beginMarker]
+ * @param {string} [endMarker]
  * @returns {string}
  * @purity pure
  */
-export function specWithTable(specText, table) {
+export function specWithTable(specText, table, beginMarker = BEGIN_MARKER, endMarker = END_MARKER) {
   const eol = specText.includes("\r\n") ? "\r\n" : "\n";
   const lines = specText.split(eol);
-  const begin = lines.flatMap((l, i) => (l === BEGIN_MARKER ? [i] : []));
-  const end = lines.flatMap((l, i) => (l === END_MARKER ? [i] : []));
+  const begin = lines.flatMap((l, i) => (l === beginMarker ? [i] : []));
+  const end = lines.flatMap((l, i) => (l === endMarker ? [i] : []));
   if (begin.length !== 1 || end.length !== 1 || end[0] < begin[0]) {
-    throw new Error(`the markers must be there once each, in order, on their own lines:\n  ${BEGIN_MARKER}\n  ${END_MARKER}`);
+    throw new Error(`the markers must be there once each, in order, on their own lines:\n  ${beginMarker}\n  ${endMarker}`);
   }
   return [...lines.slice(0, begin[0] + 1), ...table.split("\n"), ...lines.slice(end[0])].join(eol);
 }

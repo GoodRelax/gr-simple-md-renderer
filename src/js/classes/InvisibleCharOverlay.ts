@@ -1,3 +1,4 @@
+import { endOfRun, sameTextEnd, sameTextStart, walkWhile } from "../ranges.ts";
 import { nextFrame } from "../utils.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
@@ -99,9 +100,7 @@ export default class InvisibleCharOverlay {
       if (last && last.mark === mark) last.text += part;
       else out.push({ text: part, mark });
     };
-    const lines = text.split("\n");
-    for (let n = 0; n < lines.length; n++) {
-      const line = lines[n];
+    for (const [n, line] of text.split("\n").entries()) {
       if (n > 0) push("\n", false);
       let body = line;
       let tail = "";
@@ -137,11 +136,8 @@ export default class InvisibleCharOverlay {
     ranges: Array<{ start: number; length: number }>,
   ): Array<{ start: number; length: number }> {
     if (before === after || ranges.length === 0) return ranges;
-    let head = 0;
-    const shortest = Math.min(before.length, after.length);
-    while (head < shortest && before[head] === after[head]) head++;
-    let tail = 0;
-    while (tail < shortest - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+    const head = sameTextStart(before, after);
+    const tail = sameTextEnd(before, after, Math.min(before.length, after.length) - head);
     const changedEnd = before.length - tail;
     const delta = after.length - before.length;
     const out = [];
@@ -166,22 +162,17 @@ export default class InvisibleCharOverlay {
     let r = 0;
     for (const part of parts) {
       const end = offset + part.text.length;
-      let at = offset;
-      while (at < end) {
-        while (r < ranges.length && ranges[r].start + ranges[r].length <= at) r++;
+      const start = offset;
+      /** @purity non-pure */
+      walkWhile(start, end, (at) => {
+        r = endOfRun(ranges, r, (range) => range.start + range.length <= at);
         const range = ranges[r];
-        if (part.mark || !range || range.start >= end) {
-          out.push({ text: part.text.slice(at - offset), kind: part.mark ? "invisible" : null });
-          at = end;
-        } else if (range.start > at) {
-          out.push({ text: part.text.slice(at - offset, range.start - offset), kind: null });
-          at = range.start;
-        } else {
-          const stop = Math.min(end, range.start + range.length);
-          out.push({ text: part.text.slice(at - offset, stop - offset), kind: "spell" });
-          at = stop;
-        }
-      }
+        const isPlain = part.mark || !range || range.start > at;
+        const stop = part.mark || !range ? end : Math.min(end, isPlain ? range.start : range.start + range.length);
+        const plainKind = part.mark ? "invisible" : null;
+        out.push({ text: part.text.slice(at - start, stop - start), kind: isPlain ? plainKind : "spell" });
+        return stop;
+      });
       offset = end;
     }
     return out;
@@ -282,7 +273,8 @@ export default class InvisibleCharOverlay {
     const ranges = this._spellRanges;
     // Spec: INV-114 (2).
     // Why: Owner ruling JGQA S8 = a hides the wavy lines while typing in an editor with no invisible mark, until the check after the pause.
-    if ((marks === 0 && (ranges.length === 0 || this._isTyping)) || marks > this.maxMarks) {
+    const hasNothingToShow = marks === 0 && (ranges.length === 0 || this._isTyping);
+    if (hasNothingToShow || marks > this.maxMarks) {
       // Why: with no mark the layer would show only the editor's own background, and
       // laying out a copy of a large text costs a frame (INV-51); while typing that copy
       // is what made WebKit slow (INV-114 (2)); with too many, as many elements as

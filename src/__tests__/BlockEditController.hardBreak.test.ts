@@ -13,9 +13,7 @@ import type { EditStack } from "./helpers/editStack.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-71: Enter / Shift+Enter in a paragraph, list or quote block editor;
-// (6) the trailing spaces that make no line break are removed on commit.
-// INV-70: the marks layer behind the block editor.
+// Spec: INV-71, INV-70.
 
 const S = "  ";
 const DOC = "# Head\n\nHello word\n\n- a\n\n> q\n\n```\ncode\n```\n\n| A | B |\n| --- | --- |\n| x | y |\n";
@@ -30,7 +28,7 @@ afterEach(() => {
 
 function open(pred: (block: MarkdownBlock) => boolean) {
   const el = s.block(pred).el;
-  tap((el.querySelector(":scope > .grsmd-table-tab") ?? el.firstElementChild) as HTMLElement); // a table: its tab (INV-29 (b))
+  tap((el.querySelector(":scope > .grsmd-table-tab") ?? el.firstElementChild) as HTMLElement); // Why: A table opens by its tab (INV-29 (b)).
   return s.editor();
 }
 const byStart = (start: string) => (b: MarkdownBlock) => b.raw.startsWith(start);
@@ -51,7 +49,7 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     ["a paragraph", "Hello", `Hello word${S}\n`],
     ["a list", "- a", `- a${S}\n`],
     ["a quote", "> q", `> q${S}\n> `],
-  ])("AT-HBK-01 Enter in %s inserts the line break mark and is taken", async (_name, start, expected) => {
+  ])("AT-HBK-01 should take Enter and insert the line break mark in %s", async (_name, start, expected) => {
     s = await setupEdit(DOC);
     const ta = open(byStart(start));
     caretAtEnd(ta);
@@ -62,7 +60,7 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     expect(s.host.onEditorInput).toHaveBeenCalled();
   });
 
-  it("AT-HBK-02 Shift+Enter does the same", async () => {
+  it("AT-HBK-02 should do the same on Shift+Enter", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("Hello"));
     caretAtEnd(ta);
@@ -76,7 +74,7 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     ["Meta", { metaKey: true }],
     ["IME composition", { isComposing: true }],
     ["keyCode 229", { keyCode: 229 }],
-  ])("AT-HBK-03 Enter with %s is left to the browser", async (_name, init) => {
+  ])("AT-HBK-03 should leave Enter with %s to the browser", async (_name, init) => {
     s = await setupEdit(DOC);
     const ta = open(byStart("Hello"));
     caretAtEnd(ta);
@@ -87,14 +85,14 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
   it.each([
     ["a heading", "# Head"],
     ["a code block", "```"],
-  ])("AT-HBK-04 Enter in %s is the browser's newline", async (_name, start) => {
+  ])("AT-HBK-04 should leave Enter to the browser's newline in %s", async (_name, start) => {
     s = await setupEdit(DOC);
     const ta = open(byStart(start));
     caretAtEnd(ta);
     expect(keydown(ta, "Enter").defaultPrevented).toBe(false);
   });
 
-  it("AT-HBK-05 a table keeps its <br> on Shift+Enter; Enter is the browser's newline (INV-27, owner ruling B2)", async () => {
+  it("AT-HBK-05 should keep a table's <br> on Shift+Enter and leave Enter to the browser's newline (INV-27, owner ruling B2)", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("| A"));
     ta.setSelectionRange(ta.value.indexOf("x") + 1, ta.value.indexOf("x") + 1);
@@ -106,7 +104,7 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
   });
 
   it.each([["Ctrl", { ctrlKey: true }], ["Alt", { altKey: true }], ["Meta", { metaKey: true }]])(
-    "AT-HBK-14 %s+Enter in a table's source is the browser's newline (owner ruling Q-b, INV-27)",
+    "AT-HBK-14 should leave %s+Enter in a table's source to the browser's newline (owner ruling Q-b, INV-27)",
     async (_name, init) => {
       s = await setupEdit(DOC);
       const ta = open(byStart("| A"));
@@ -117,7 +115,7 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     },
   );
 
-  it("AT-HBK-06 Enter where the line is a code block inside the list: the browser's newline (null)", async () => {
+  it("AT-HBK-06 should leave Enter to the browser's newline (null) where the line is a code block inside the list", async () => {
     s = await setupEdit("- a\n\n  ```\n  x\n  ```\n");
     const ta = open(byStart("- a"));
     const at = ta.value.indexOf("x") + 1;
@@ -129,8 +127,10 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
 describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (owner ruling 2026-10-23, review P-4)", () => {
   const huge = () => `${"word ".repeat(Math.ceil((CONFIG.edit.invisibleMarkMaxChars + 10) / 5))}end\n\nsmall paragraph\n`;
 
-  it("Enter is the browser's newline; at the limit or below, the line break mark as before", async () => {
-    s = await setupEdit(huge());
+  it("should leave Enter to the browser's newline above the limit, and insert the line break mark at the limit or below as before", async () => {
+    const limit = CONFIG.edit.invisibleMarkMaxChars;
+    const sized = (head: string, length: number) => `${head} ${"word ".repeat(Math.ceil(length / 5))}`.slice(0, length - 1) + "x";
+    s = await setupEdit(`${huge()}\n${sized("exact", limit)}\n\n${sized("below", limit - 1)}\n`);
     const ta = open(byStart("word"));
     expect(ta.value.length).toBeGreaterThan(CONFIG.edit.invisibleMarkMaxChars);
     const before = ta.value;
@@ -141,9 +141,18 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
     const small = open(byStart("small"));
     caretAtEnd(small);
     expect(keydown(small, "Enter").defaultPrevented).toBe(true);
+    for (const [head, length] of [["exact", limit], ["below", limit - 1]] as const) {
+      commit();
+      const edited = open(byStart(head));
+      const text = edited.value;
+      expect(text.length, head).toBe(length);
+      caretAtEnd(edited);
+      expect(keydown(edited, "Enter").defaultPrevented, head).toBe(true);
+      expect(edited.value, head).toBe(`${text}${S}\n`);
+    }
   });
 
-  it("the format and link states do not lex it: on for a selection; Bold checks when pressed", async () => {
+  it("should not lex it for the format and link states, which are on for a selection, and apply Bold when pressed", async () => {
     s = await setupEdit(huge());
     const ta = open(byStart("word"));
     const can = vi.spyOn(MarkdownTextOps, "canFormatRange");
@@ -160,6 +169,8 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
     expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
     expect(ta.value.startsWith("**word** word")).toBe(true);
     expect(s.bec.isHugeBlock()).toBe(true);
+    commit();
+    expect(s.orchestrator.getBody().startsWith("**word** word")).toBe(true);
   });
 });
 
@@ -194,7 +205,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     return keydown(ta, "Enter");
   }
 
-  it("(a) a gap editor: Enter after paragraph text inserts the line break mark", async () => {
+  it("(a) should insert the line break mark on Enter after paragraph text in a gap editor", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     expect(enterAtEnd(ta, "abc").defaultPrevented).toBe(true);
@@ -202,7 +213,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     expect(ta.selectionStart).toBe(ta.value.length);
   });
 
-  it("(b) a gap editor: Enter on the empty line after it is a paragraph break; on a blank editor the browser's newline", async () => {
+  it("(b) should make a paragraph break on Enter on the empty line after it, and leave a blank editor to the browser's newline, in a gap editor", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     expect(enterAtEnd(ta, `abc${S}\n`).defaultPrevented).toBe(true);
@@ -211,14 +222,14 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     expect(ta.value).toBe("");
   });
 
-  it.each(PLAIN_NEWLINE_LINES)("(c) a gap editor: Enter at the end of %s is the browser's newline", async (_name, text) => {
+  it.each(PLAIN_NEWLINE_LINES)("(c) should leave Enter to the browser's newline in a gap editor at the end of %s", async (_name, text) => {
     s = await setupEdit(DOC);
     const ta = openGap();
     expect(enterAtEnd(ta, text).defaultPrevented).toBe(false);
     expect(ta.value).toBe(text);
   });
 
-  it("(d) a gap editor: the committed text keeps the mark, and the new paragraph shows the line break", async () => {
+  it("(d) should keep the mark in the committed text of a gap editor and show the line break in the new paragraph", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     enterAtEnd(ta, "abc");
@@ -232,7 +243,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   it.each([
     ["a list item", "- a", `- a${S}\n`],
     ["a quote", "> q", `> q${S}\n> `],
-  ])("(d2) a gap editor: Enter after the text of %s inserts the line break mark, as in such a block", async (_name, text, expected) => {
+  ])("should insert the line break mark on Enter after the text of %s in a gap editor, as in such a block (d2)", async (_name, text, expected) => {
     s = await setupEdit(DOC);
     const ta = openGap();
     expect(enterAtEnd(ta, text).defaultPrevented).toBe(true);
@@ -240,9 +251,9 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   });
 
   // Spec: INV-71 (1).
-  it("(d3) a gap editor and an open paragraph: $$, x and $$ typed with Enter go in as a math block", async () => {
+  it("should take $$, x and $$ typed with Enter as a math block in a gap editor and in an open paragraph (d3)", async () => {
     s = await setupEdit(DOC);
-    // Why: Enter is left to the browser on these lines, so the test types the newline itself
+    // Why: Enter is left to the browser on these lines, so the test types the newline itself.
     const typeMath = (ta: HTMLTextAreaElement, x: string) => {
       for (const line of ["$$", x]) {
         typeText(ta, `${ta.value}${line}`);
@@ -265,7 +276,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   });
 
   // Spec: INV-71 (6).
-  it("(d4) a gap editor: a paste of $$ with spaces, other blocks and a closing $$ stays as it is, with its blocks (review N1)", async () => {
+  it("should keep as it is, with its blocks, a paste in a gap editor of $$ with spaces, other blocks and a closing $$ (d4, review N1)", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     const pasted = `$$${S}\n\nSee the list:\n\n- a\n- b\n\n\`\`\`js\nconst x = 1;\n\`\`\`\n\n$$\n\nEnd.`;
@@ -278,7 +289,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   });
 
   // Spec: INV-71 (6).
-  it("(d7) a gap editor: a paste whose list ends in indented code keeps the code's end spaces (review N6)", async () => {
+  it("should keep the code's end spaces of a paste in a gap editor whose list ends in indented code (d7, review N6)", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     typeText(ta, `- step\n\n      line one${S}\n\nAfter.`);
@@ -286,7 +297,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     expect(s.orchestrator.getBody()).toContain(`# Head\n\n- step\n\n      line one${S}\n\nAfter.\n\nHello word`);
   });
 
-  it("(d5) after a commit the editor's kept lexing is gone, as when it closed (review N2)", async () => {
+  it("should drop the editor's kept lexing after a commit, as when it closed (d5, review N2)", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     typeText(ta, `abc${S}\n\ndef${S}\n# H`);
@@ -299,7 +310,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     expect(s.bec._lexers).toBeNull();
   });
 
-  it("(d5b) an open editor works the leaf table of a text out once, however often the button states ask (INV-51, 5.16.5)", async () => {
+  it("should work the leaf table of a text out once in an open editor, however often the button states ask (d5b, INV-51, 5.16.5)", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("Hello"));
     typeText(ta, "Hello again, word");
@@ -319,7 +330,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     ["paragraph", "Hello", `a\n$$${S}\nb${S}`, `a\n$$${S}\nb`],
     ["list", "- a", `- a\n  $$${S}\n  b${S}`, `- a\n  $$${S}\n  b`],
     ["quote", "> q", `> a\n> $$${S}\n> b${S}`, `> a\n> $$${S}\n> b`],
-  ])("(d6) an open %s block with a $$ line inside: its end spaces that make no line break go on commit, as on develop (review N3)", async (_name, start, typed, committed) => {
+  ])("should remove on commit the end spaces that make no line break in an open %s block with a $$ line inside, as on develop (d6, review N3)", async (_name, start, typed, committed) => {
     s = await setupEdit(DOC);
     const ta = open(byStart(start));
     typeText(ta, typed);
@@ -328,20 +339,20 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     expect(s.orchestrator.getBody()).not.toContain(typed);
   });
 
-  it("(e) the empty block of an empty document: Enter after paragraph text inserts the line break mark", async () => {
+  it("(e) should insert the line break mark on Enter after paragraph text in the empty block of an empty document", async () => {
     const ta = await openEmpty();
     expect(enterAtEnd(ta, "abc").defaultPrevented).toBe(true);
     expect(ta.value).toBe(`abc${S}\n`);
   });
 
-  it.each(PLAIN_NEWLINE_LINES)("(f) the empty block: Enter at the end of %s is the browser's newline", async (_name, text) => {
+  it.each(PLAIN_NEWLINE_LINES)("(f) should leave Enter to the browser's newline in the empty block at the end of %s", async (_name, text) => {
     const ta = await openEmpty();
     expect(enterAtEnd(ta, text).defaultPrevented).toBe(false);
     expect(ta.value).toBe(text);
   });
 
   // Spec: INV-71 (6).
-  it("(g) a gap editor: Enter, then a heading typed by hand; the spaces before it go on commit", async () => {
+  it("(g) should remove on commit the spaces before a heading typed by hand after Enter in a gap editor", async () => {
     s = await setupEdit(DOC);
     const ta = openGap();
     enterAtEnd(ta, "abc");
@@ -351,7 +362,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   });
 
   // Spec: INV-71 (6).
-  it("(h) the empty block: Enter, then a heading typed by hand; the spaces before it go, a mark that makes a line break stays", async () => {
+  it("(h) should remove the spaces before a heading typed by hand after Enter in the empty block, and keep a mark that makes a line break", async () => {
     const ta = await openEmpty();
     enterAtEnd(ta, "abc");
     typeText(ta, `${ta.value}def${S}\n# H`);
@@ -360,7 +371,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   });
 
   // Spec: INV-70.
-  it("(i) a gap editor and the empty block: line end marks on paragraph lines; none on a code line", async () => {
+  it("(i) should show line end marks on paragraph lines and none on a code line in a gap editor and the empty block", async () => {
     const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const marks = () => [...s.preview.querySelectorAll(".md-block-editing > .md-invisible-overlay .grsmd-invisible")].map((m) => m.textContent);
     s = await setupEdit(DOC);
@@ -381,7 +392,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
 });
 
 describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
-  it("AT-HBK-07 a list: Enter, then a new item typed by hand; the spaces before it go", async () => {
+  it("AT-HBK-07 should remove the spaces before a new item typed by hand after Enter in a list", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("- a"));
     caretAtEnd(ta);
@@ -391,7 +402,7 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     expect(s.orchestrator.getBody()).toContain("- a\n- b\n");
   });
 
-  it("AT-HBK-08 a paragraph line break that makes a <br> stays", async () => {
+  it("AT-HBK-08 should keep a paragraph line break that makes a <br>", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("Hello"));
     typeText(ta, `Hello${S}\nword`);
@@ -399,7 +410,7 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     expect(s.orchestrator.getBody()).toContain(`Hello${S}\nword\n`);
   });
 
-  it("AT-HBK-09 a text that is the same as before after the clean-up commits nothing", async () => {
+  it("AT-HBK-09 should commit nothing for a text that is the same as before after the clean-up", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("Hello"));
     typeText(ta, `Hello word${S}`);
@@ -409,7 +420,7 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     expect(s.orchestrator.canUndo()).toBe(false);
   });
 
-  it("AT-HBK-10 other block types are committed as typed", async () => {
+  it("AT-HBK-10 should commit other block types as typed", async () => {
     s = await setupEdit(DOC);
     const ta = open(byStart("```"));
     typeText(ta, `\`\`\`\ncode${S}\n\`\`\``);
@@ -420,10 +431,10 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
 
 describe("AT-HBK the marks layer (INV-70)", () => {
   const layer = () => s.preview.querySelector(".md-block-editing > .md-invisible-overlay") as Element;
-  // the layer is drawn in the frame after the editor opens (INV-70)
+  // Why: The layer is drawn in the frame after the editor opens (INV-70).
   const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-  it("AT-HBK-11 opens with the editor (drawn in the next frame) and goes with it", async () => {
+  it("AT-HBK-11 should open the marks layer with the editor (drawn in the next frame) and remove it with the editor", async () => {
     s = await setupEdit(DOC.replace("Hello word", "Hello\u00a0word"));
     const ta = open(byStart("Hello"));
     expect(layer()).toBe(null);
@@ -434,7 +445,7 @@ describe("AT-HBK the marks layer (INV-70)", () => {
     expect(s.preview.querySelector(".md-invisible-overlay")).toBe(null);
   });
 
-  it("AT-HBK-12 line end marks in a paragraph block; none in a code block", async () => {
+  it("AT-HBK-12 should show line end marks in a paragraph block and none in a code block", async () => {
     s = await setupEdit(`a${S}\nb\n\n\`\`\`\nc${S}\n\`\`\`\n`);
     open(byStart("a"));
     await frame();
@@ -442,17 +453,17 @@ describe("AT-HBK the marks layer (INV-70)", () => {
     commit();
     open(byStart("```"));
     await frame();
-    expect(layer()).toBe(null); // no mark, no layer (AT-ICO-18)
+    expect(layer()).toBe(null); // Why: A block with no mark gets no layer (AT-ICO-18).
   });
 
-  it("AT-HBK-13 no layer for a block longer than invisibleMarkMaxChars", async () => {
+  it("AT-HBK-13 should make no layer for a block longer than invisibleMarkMaxChars", async () => {
     s = await setupEdit(`${"x".repeat(CONFIG.edit.invisibleMarkMaxChars + 1)}\n`);
     open(byStart("x"));
     await frame();
     expect(layer()).toBe(null);
   });
 
-  it("AT-HBK-15 no layer for a block with more marks than invisibleMarkMaxMarks (P-3)", async () => {
+  it("AT-HBK-15 should make no layer for a block with more marks than invisibleMarkMaxMarks (P-3)", async () => {
     const many = "a\u00a0".repeat(CONFIG.edit.invisibleMarkMaxMarks + 1);
     s = await setupEdit(`${many}\n\nfew\u00a0marks\n`);
     open(byStart("a"));

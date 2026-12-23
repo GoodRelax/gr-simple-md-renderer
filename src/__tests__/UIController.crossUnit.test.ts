@@ -26,8 +26,7 @@ import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 
-// Cases that cross the UI units (A palette x B keys x D formats x E cells x
-// G theme): review T-3 and K-1 to K-4. The whole app on the real renderer.
+// Why: These cases cross the UI units (A palette x B keys x D formats x E cells x G theme) on the whole app with the real renderer (review T-3 and K-1 to K-4).
 
 const M = CONFIG.messages.edit;
 const TOAST_MS = CONFIG.codeView.toastDurationMs;
@@ -48,9 +47,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function withDocument(doc = DOC) {
+async function withDocument(doc = DOC, options: { withSearch?: boolean } = {}) {
   access = fakeFileAccess();
-  app = await setupApp({ fileAccess: access });
+  app = await setupApp({ fileAccess: access, ...options });
   const handle = fakeFileHandle({ name: "doc.md", content: [doc], calls: access.calls });
   document.dispatchEvent(dropEvent(new File([doc], "doc.md", { lastModified: 1000 }), handle));
   await settle();
@@ -66,13 +65,13 @@ const cellEl = (r: number, c: number) => tableEl().rows[r].cells[c];
 const tableRaw = () => app.block((b) => b.type === "table").block.raw;
 const openCellEl = () => app.preview.querySelector(".grsmd-cell-editing") as HTMLElement;
 
-/** Press and release (jsdom layout: every rect is at 0,0). */
+/** Summary: The function shall press and release (jsdom layout: every rect is at 0,0). */
 function press(el: Element) {
   pointer(el, "pointerdown", { x: 0, y: 0 });
   pointer(el, "pointerup", { x: 0, y: 0 });
 }
 
-/** Select all the text of the open cell, as the user does. */
+/** Summary: The function shall select all the text of the open cell, as the user does. */
 function selectCellText() {
   const range = document.createRange();
   range.selectNodeContents(openCellEl());
@@ -83,7 +82,7 @@ function selectCellText() {
 
 const ctrl = (el: HTMLElement, key: string, init = {}) => keydown(el, key, { ctrlKey: true, ...init });
 
-/** Long press on the grip (fake timers on): minimize or restore (INV-68). */
+/** Summary: The function shall long press on the grip (fake timers on) to minimize or restore (INV-68). */
 function longPressGrip() {
   const grip = app.paletteRoot().querySelector(".edit-palette-grip") as HTMLElement;
   pointer(grip, "pointerdown", { x: 0, y: 0 });
@@ -91,10 +90,10 @@ function longPressGrip() {
   pointer(grip, "pointerup", { x: 0, y: 0 });
 }
 
-/** The marks layer is drawn in the frame after a block editor opens (INV-70). */
+/** Why: The marks layer is drawn in the frame after a block editor opens (INV-70). */
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/** Change the open cell's text (the user typed). */
+/** Summary: The function shall change the open cell's text (the user typed). */
 function typeInCell(text: string) {
   const cell = openCellEl() as Element;
   cell.replaceChildren(document.createTextNode(text));
@@ -108,7 +107,7 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
     ["Format", "paletteFormat", "paletteFormatMenu"],
   ];
   for (const [name, opener, menuId] of cases) {
-    it(`${name}: Tab and Enter from a changed cell, Insert row and Insert column keep it open`, async () => {
+    it(`should keep it open for Tab and Enter from a changed cell, Insert row and Insert column, for ${name}`, async () => {
       await withDocument();
       tap(cellEl(1, 0));
       press(btn(opener));
@@ -133,7 +132,7 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
     });
   }
 
-  it("T-3 (8): the Enter of the last row, through the real setButtonStates, closes it (11-f openerDisabled)", async () => {
+  it("should close it on the Enter of the last row, through the real setButtonStates (T-3 (8), 11-f openerDisabled)", async () => {
     await withDocument();
     tap(cellEl(2, 1));
     press(btn("paletteTableOptions"));
@@ -150,7 +149,7 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
 describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", () => {
   const repeatEsc = (el: Element) => keydown(el, "Escape", { repeat: true });
 
-  it("in a cell: the first Esc applies the cell (D1), the repeats do not hide the palette", async () => {
+  it("should apply the cell on the first Esc in a cell (D1) and not hide the palette on the repeats", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     const cell = typeInCell("changed");
@@ -162,7 +161,7 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("in a block editor: the first Esc cancels it, the repeats do not hide the palette", async () => {
+  it("should cancel the block editor on the first Esc and not hide the palette on the repeats", async () => {
     await withDocument();
     tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
@@ -172,7 +171,7 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("with a popover open: the first Esc closes the popover, the repeats keep the editor and the palette", async () => {
+  it("should close an open popover on the first Esc and keep the editor and the palette on the repeats", async () => {
     await withDocument();
     tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
@@ -187,7 +186,7 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("a repeated Esc in a cell keeps the cell open", async () => {
+  it("should keep the cell open on a repeated Esc in a cell", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     const cell = typeInCell("changed");
@@ -195,17 +194,24 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
   });
 
-  it("in edit mode with nothing open, a held Esc hides the palette once; a new press hides it", async () => {
-    await withDocument();
+  it("should hide the palette once on a held Esc in edit mode with nothing open, with no second effect from its repeats", async () => {
+    await withDocument(DOC, { withSearch: true });
+    const find = app.ui.documentFind as NonNullable<typeof app.ui.documentFind>;
+    find.open();
+    (document.activeElement as HTMLElement).blur(); // Why: The keys of the page are not taken while the focus is in the Find input.
     repeatEsc(document.body);
     expect(app.ui.palette.isShown()).toBe(true);
     keydown(document.body, "Escape");
     expect(app.ui.palette.isShown()).toBe(false);
+    repeatEsc(document.body);
+    repeatEsc(document.body);
+    expect(app.ui.palette.isShown()).toBe(false);
+    expect(find.isShown()).toBe(true);
   });
 });
 
 describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59 (c))", () => {
-  it("Ctrl+Z right after Ctrl+B applies the cell's change and undoes it; Redo brings it back (INV-48 (1), D3)", async () => {
+  it("should apply the cell's change and undo it on Ctrl+Z right after Ctrl+B, and bring it back with Redo (INV-48 (1), D3)", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     selectCellText();
@@ -223,7 +229,7 @@ describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59
     expect(tableRaw()).toContain("**x**");
   });
 
-  it("Ctrl+B, Tab, Ctrl+Z: the unit Undo goes back to the table before the format", async () => {
+  it("should go back to the table before the format with the unit Undo on Ctrl+B, Tab, Ctrl+Z", async () => {
     await withDocument();
     const before = app.orchestrator.getBody();
     tap(cellEl(1, 0));
@@ -243,7 +249,7 @@ describe("AT-UI-54 T-3 (2) Esc with a popover open while a cell is open (INV-53,
     ["Format", "paletteFormat", "paletteFormatMenu"],
     ["Align column", "paletteTableOptions", "paletteTableMenu"],
   ]) {
-    it(`${name}: the first Esc closes the popover only, the second applies the cell; the palette stays`, async () => {
+    it(`should close the popover only on the first Esc, apply the cell on the second and keep the palette, for ${name}`, async () => {
       await withDocument();
       tap(cellEl(1, 0));
       typeInCell("changed");
@@ -257,14 +263,14 @@ describe("AT-UI-54 T-3 (2) Esc with a popover open while a cell is open (INV-53,
       expect(openCellEl().textContent).toBe("changed");
       keydown(openCellEl(), "Escape");
       expect(app.ui.blockEdit.isEditingCell()).toBe(false);
-      expect(tableRaw()).toContain("changed"); // applied (D1)
+      expect(tableRaw()).toContain("changed"); // Why: The second Esc applied the cell (D1).
       expect(app.ui.palette.isShown()).toBe(true);
     });
   }
 });
 
 describe("AT-UI-55 T-3 (3) Bold over invisible characters in a cell (INV-67, INV-70, ruling V1)", () => {
-  it("the marks are there again after the cell is drawn again, the selection stays, the file keeps the characters", async () => {
+  it("should show the marks again after the cell is drawn again, keep the selection and keep the characters in the file", async () => {
     await withDocument("| A | B |\n|---|---|\n| a\u00a0b\u200bc | y |\n");
     tap(cellEl(1, 0));
     const marks = () => [...openCellEl().querySelectorAll("span.grsmd-invisible")].map((m) => m.textContent);
@@ -277,12 +283,12 @@ describe("AT-UI-55 T-3 (3) Bold over invisible characters in a cell (INV-67, INV
     keydown(openCellEl(), "Tab");
     expect(tableRaw()).toContain("**a\u00a0b\u200bc**");
     expect(tableRaw()).not.toContain("&nbsp;");
-    expect(cellEl(1, 0).querySelector("span.grsmd-invisible")).toBe(null); // no marks outside editing
+    expect(cellEl(1, 0).querySelector("span.grsmd-invisible")).toBe(null); // Why: No marks show outside editing.
   });
 });
 
 describe("AT-UI-56 T-3 (4) a cell open while the palette is minimized (INV-68)", () => {
-  it("the cell stays open; Tab, Ctrl+B and Ctrl+Z work; the dot follows unsaved", async () => {
+  it("should keep the cell open, work with Tab, Ctrl+B and Ctrl+Z and follow unsaved with the dot", async () => {
     await withDocument();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -300,11 +306,11 @@ describe("AT-UI-56 T-3 (4) a cell open while the palette is minimized (INV-68)",
       selectCellText();
       ctrl(openCellEl(), "b");
       expect(openCellEl().querySelector("strong")?.textContent).toBe("y");
-      ctrl(openCellEl(), "z"); // the cell's change: applied, then undone
+      ctrl(openCellEl(), "z"); // Why: The cell's change is applied and then undone.
       expect(app.ui.blockEdit.isEditingCell()).toBe(false);
       expect(tableRaw()).not.toContain("**y**");
       expect(tableRaw()).toContain("x1");
-      ctrl(document.body, "z"); // the unit before: the Tab's commit
+      ctrl(document.body, "z"); // Why: The unit before is the Tab's commit.
       expect(tableRaw()).not.toContain("x1");
       expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
       expect(app.ui.palette.isMinimized()).toBe(true);
@@ -315,7 +321,7 @@ describe("AT-UI-56 T-3 (4) a cell open while the palette is minimized (INV-68)",
 });
 
 describe("AT-UI-57 T-3 (5) minimized, hidden with e, then a double click on a cell outside edit mode (INV-57, INV-32)", () => {
-  it("the palette shows not minimized and the cell opens", async () => {
+  it("should show the palette not minimized and open the cell", async () => {
     await withDocument();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -335,7 +341,7 @@ describe("AT-UI-57 T-3 (5) minimized, hidden with e, then a double click on a ce
 });
 
 describe("AT-UI-58 T-3 (6) a theme switch with a changed cell or block editor open (fullRenderRequested, INV-47)", () => {
-  it("a changed cell: committed, then the full render; no cell is left open", async () => {
+  it("should commit a changed cell and then render in full, leaving no cell open", async () => {
     await withDocument("| A | B |\n|---|---|\n| x | y |\n");
     tap(cellEl(1, 0));
     selectCellText();
@@ -347,11 +353,11 @@ describe("AT-UI-58 T-3 (6) a theme switch with a changed cell or block editor op
     expect(app.ui.blockEdit.isEditing()).toBe(false);
     expect(tableRaw()).toContain(`<span style="color: ${CONFIG.edit.textColors.red.light}">x</span>`);
     expect(app.preview.querySelector(".grsmd-cell-editing, [contenteditable]")).toBe(null);
-    // the source keeps the light value; the dark one is CSS (theme e2e)
+    // Why: The source keeps the light value, and the dark one is CSS (theme e2e).
     expect((cellEl(1, 0).querySelector("span") as HTMLSpanElement).getAttribute("style")).toContain(CONFIG.edit.textColors.red.light);
   });
 
-  it("a changed block editor with its marks layer: committed, and no layer is left", async () => {
+  it("should commit a changed block editor with its marks layer and leave no layer", async () => {
     await withDocument("Para\u00a0graph.\n");
     tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
     await frame();
@@ -374,7 +380,7 @@ describe("AT-UI-59 T-3 (7) Ctrl+S / Ctrl+Shift+S with a changed cell open (INV-5
     ["Ctrl+Shift+S", { shiftKey: true }, "writeFile:picked.md"],
   ];
   for (const [name, init, write] of cases) {
-    it(`${name}: the saved body has the cell's change, the table edit ends, nothing is unsaved`, async () => {
+    it(`should save the body with the cell's change, end the table edit and leave nothing unsaved, on ${name}`, async () => {
       await withDocument();
       tap(cellEl(1, 0));
       typeInCell("saved");
@@ -391,7 +397,7 @@ describe("AT-UI-59 T-3 (7) Ctrl+S / Ctrl+Shift+S with a changed cell open (INV-5
 });
 
 describe("AT-UI-60 T-3 (8) an opener that the crossing disables closes its popover (11-f openerDisabled, real setButtonStates)", () => {
-  it("Ctrl+S with Align column open: the cell closes, Align column is disabled, the popover closes", async () => {
+  it("should close the cell, disable Align column and close its popover on Ctrl+S with Align column open", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     press(btn("paletteTableOptions"));
@@ -412,7 +418,7 @@ describe("AT-UI-62 a long press on [?] opens the MCBSMD prompt, and lifting the 
     return e;
   };
 
-  it("the touchend of a long press is taken: no click (or overlay tap) follows; a short tap opens the help", async () => {
+  it("should take the touchend of a long press so that no click (or overlay tap) follows, and open the help on a short tap", async () => {
     app = await setupApp();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -434,7 +440,7 @@ describe("AT-UI-62 a long press on [?] opens the MCBSMD prompt, and lifting the 
 });
 
 describe("AT-UI-66 review L3 / L4 / L5", () => {
-  it("L3: a repeated Esc with a popover open leaves it open (a held Esc acts once)", async () => {
+  it("should leave a popover open on a repeated Esc (a held Esc acts once) (L3)", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     press(btn("paletteFormat"));
@@ -445,7 +451,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
   });
 
-  it("L4: the deferred button states follow even when an action of the crossing throws", async () => {
+  it("should still update the deferred button states when an action of the crossing throws (L4)", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("false");
@@ -453,16 +459,16 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
       throw new Error("boom");
     });
     typeInCell("t1");
-    expect(() => app.ui.blockEdit.dispatch("nextCellRequested")).toThrow("boom"); // the Tab's crossing
+    expect(() => app.ui.blockEdit.dispatch("nextCellRequested")).toThrow("boom"); // Why: This is the Tab's crossing.
     expect(app.ui.blockEdit.isInTransition()).toBe(false);
-    // the cell closed; the states were not left as they were inside the crossing
+    // Why: The cell closed, and the states were not left as they were inside the crossing.
     expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
   });
 
   it.each([
     ["the e key", () => keydown(document.body, "e")],
     ["Esc (the editor closed first)", () => keydown(document.body, "Escape")],
-  ])("L5: a clipboard read that never settles keeps Paste link off only until edit mode ends: %s", async (_name, leave) => {
+  ])("should keep Paste link off, after a clipboard read that never settles, only until edit mode ends by %s (L5)", async (_name, leave) => {
     const pending = { read: vi.fn(() => new Promise<ClipboardItems>(() => {})), readText: vi.fn(() => new Promise<string>(() => {})) };
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access, clipboard: pending });
@@ -478,12 +484,12 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     expect(pending.read).toHaveBeenCalledTimes(1);
     expect(app.ui._isReadingClipboard).toBe(true);
     keydown(ta, "Escape");
-    leave(); // out of edit mode
+    leave(); // Why: This leaves edit mode.
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.ui._isReadingClipboard).toBe(false);
   });
 
-  it("L5: a read given up and settling late does not end the wait of a newer one (one read at a time)", async () => {
+  it("should not end the wait of a newer read when a read given up settles late (one read at a time) (L5)", async () => {
     let releaseFirst = () => {};
     const first = new Promise<void>((resolve) => (releaseFirst = resolve));
     const reads = [first, new Promise(() => {})];
@@ -502,11 +508,11 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     };
     pasteOnce();
     keydown(app.blockEditor(), "Escape");
-    keydown(document.body, "e"); // the first read is given up
-    pasteOnce(); // a second read waits
+    keydown(document.body, "e"); // Why: The first read is given up here.
+    pasteOnce(); // Why: A second read waits.
     expect(clipboard.read).toHaveBeenCalledTimes(2);
     vi.mocked(showToast).mockClear();
-    releaseFirst(); // no URL in it: given up, it shows nothing
+    releaseFirst(); // Why: There is no URL in it, and given up, it shows nothing.
     await settle();
     expect(app.ui._isReadingClipboard).toBe(true);
     expect(showToast).not.toHaveBeenCalled();
@@ -516,14 +522,14 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
 describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner ruling Q-f, INV-71)", () => {
   const HUGE = `${"- one\n- two\n".repeat(Math.ceil((CONFIG.edit.invisibleMarkMaxChars + 10) / 12))}\nsmall\n`;
 
-  it("Bold over two list items (not one inline range): nothing changes, the formatNotApplicable toast; Ctrl+B too", async () => {
+  it("should change nothing and show the formatNotApplicable toast for Bold over two list items (not one inline range), with Ctrl+B too", async () => {
     await withDocument(HUGE);
     tap(app.block((b) => b.type === "list").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
     const before = ta.value;
-    ta.setSelectionRange(2, 10); // "one\n- tw"
+    ta.setSelectionRange(2, 10); // Why: The selection is "one\n- tw".
     document.dispatchEvent(new Event("selectionchange"));
-    await frame(); // the button states follow in the next frame (INV-51)
+    await frame(); // Why: The button states follow in the next frame (INV-51).
     expect(btn("paletteBold").getAttribute("aria-disabled")).toBe("false");
     expect(M.formatNotApplicable).toBe("You can't use this format here.");
     vi.mocked(showToast).mockClear();
@@ -534,7 +540,7 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     ctrl(ta, "b");
     expect(ta.value).toBe(before);
     expect(showToast).toHaveBeenCalledWith(M.formatNotApplicable, TOAST_MS);
-    // Remove link on a selection without a link: the same (on without checking)
+    // Why: Remove link on a selection without a link does the same (on without checking).
     vi.mocked(showToast).mockClear();
     app.ui._runPaletteCommand("linkRemove");
     expect(ta.value).toBe(before);
@@ -542,7 +548,7 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     expect(showToast).toHaveBeenCalledWith(M.linkNotRemovable, TOAST_MS);
   });
 
-  it("below the limit the buttons are off where a format cannot go, so no toast", async () => {
+  it("should show no toast below the limit, where the buttons are off for a format that cannot go", async () => {
     await withDocument("- one\n- two\n");
     tap(app.block((b) => b.type === "list").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
@@ -572,7 +578,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     await drawFirst();
   };
 
-  it("AT-UI-116a [Edit] on the start screen, then Insert table at once: the first cell of the table opens on the page", async () => {
+  it("AT-UI-116a should open the first cell of the table on the page on [Edit] on the start screen and then Insert table at once", async () => {
     app = await setupApp();
     await startEmpty();
     press(btn("paletteTable"));
@@ -581,7 +587,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     expect(openCellEl().textContent).toBe("Col1");
   });
 
-  it("AT-UI-116b [Edit], [Clear], [Edit] at once: the empty block opens on the page", async () => {
+  it("AT-UI-116b should open the empty block on the page on [Edit], [Clear], [Edit] at once", async () => {
     app = await setupApp();
     await startEmpty();
     app.elements.clearBtn.click();
@@ -604,7 +610,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
       app.elements.clearBtn.click();
       app.elements.editBtn.click();
     }],
-  ])("AT-UI-117a %s, then l at once: the key is no shortcut, and the empty block opens; later l is one again (D5)", async (_name, act) => {
+  ])("AT-UI-117a should not take l at once after %s as a shortcut, open the empty block and take a later l as one again (D5)", async (_name, act) => {
     await act();
     const render = vi.spyOn(app.ui, "handleRender").mockResolvedValue(undefined);
     keydown(document.body, "l");
@@ -616,7 +622,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     expect(render).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-UI-117b Insert table, then another block opened: a letter goes into that editor", async () => {
+  it("AT-UI-117b should put a letter into the editor of another block opened after Insert table", async () => {
     await withDocument();
     await drawnAll();
     press(btn("paletteTable"));
@@ -655,7 +661,7 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     ["Esc", () => keydown(document.body, "Escape")],
   ];
 
-  it.each(LEAVING)("AT-UI-118a [Edit] on the start screen, then %s before the render ends: l works at once, and no editor is open afterwards", async (_name, leave) => {
+  it.each(LEAVING)("AT-UI-118a should make l work at once and leave no editor open afterwards for [Edit] on the start screen and then %s before the render ends", async (_name, leave) => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
@@ -668,7 +674,7 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
-  it("AT-UI-118b the theme switched with [Light] before the render ends: no editor is left open off the page", async () => {
+  it("AT-UI-118b should leave no editor open off the page when the theme is switched with [Light] before the render ends", async () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
@@ -680,7 +686,7 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     expect(app.blockEditor()).not.toBeNull();
   });
 
-  it("AT-UI-119 [Edit] on the start screen, then typing in #editor before the render ends: the focus and the text stay there", async () => {
+  it("AT-UI-119 should keep the focus and the text in #editor when typing there after [Edit] on the start screen and before the render ends", async () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();

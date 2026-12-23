@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { charSpacingPx, layerLineHtml, linesOver } from "../longLineTokens.ts";
+import { indexRange } from "../ranges.ts";
 import { escapeHtml } from "../textTransforms.ts";
 
 // Why: A long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none), so the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too.
@@ -153,7 +154,7 @@ export default class ColorStandOff {
     const charPx = start.offsetWidth / CHAR_SAMPLE_EXACT_CHARS;
     const charRectPx = start.getBoundingClientRect().width / CHAR_SAMPLE_EXACT_CHARS;
     let largest = 0;
-    for (let place = standOffPlaces; place > 0 && charPx > 0 && largest <= standOffLimitChars; place--) {
+    for (const place of charPx > 0 ? indexRange(1, standOffPlaces + 1).reverse() : []) {
       const index = Math.round(((chunks.length - 1) * place) / standOffPlaces);
       if (index === 0) break;
       const before = line.slice(0, offsets[index]);
@@ -165,6 +166,7 @@ export default class ColorStandOff {
       start.textContent = before;
       // Why: Chromium lays a div out wider or narrower than a textarea, and then the place inside the div is not the caret's
       if (Math.abs(start.offsetWidth - input.scrollWidth) <= WIDTH_ROUNDING_PX) largest = inside;
+      if (largest > standOffLimitChars) break;
     }
     for (const sample of [layer, whole, start, input]) sample.remove();
     return largest;

@@ -20,7 +20,7 @@ const RICH_MARKDOWN = [
   "",
 ].join("\n");
 
-test("page loads with its CSP and no errors", async ({ page }) => {
+test("INV-20 should load the page with its CSP and no errors", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#editor")).toBeVisible();
   await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
@@ -31,7 +31,7 @@ test("page loads with its CSP and no errors", async ({ page }) => {
   expect(csp).toContain("default-src 'none'");
 });
 
-test("INV-05: rendering Markdown, math, code and Mermaid raises no errors", async ({ page }) => {
+test("INV-05 should raise no errors for Markdown, math, code and Mermaid", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, RICH_MARKDOWN);
 
@@ -43,14 +43,10 @@ test("INV-05: rendering Markdown, math, code and Mermaid raises no errors", asyn
   await expect(preview.locator(".mermaid svg").first()).toBeVisible();
 });
 
-// Leading blank lines are read line by line (5.13 rule 1): 41 of them took
-// hours in the wrapper check before (each line doubled the time).
-// Known limit (review L3): only Chromium fails this (and the drop test in
-// fileDrop.e2e.js) without the fix. WebKit's engine gives up after about
-// 1 s and answers "no match", so it passes even without the fix; the slow
-// case there is caught by AT-WRAP-20 and by Chromium. No time check is
-// added: it would depend on the machine.
-test("5.13 rule 1: a document with 41 leading blank lines renders", async ({ page }) => {
+// Spec: 5.13.
+// Why: The wrapper check doubled its time at each leading blank line, so 41 of them took hours before the fix.
+// Why: Only Chromium fails this, and the drop test in fileDrop.e2e.js, without the fix; WebKit's engine gives up after about 1 s and answers "no match", so AT-WRAP-20 and Chromium catch the slow case. A time check would depend on the machine.
+test("5.13 (1) should render a document with 41 leading blank lines", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "\n".repeat(41) + "## Section 0\n\nParagraph 0 with **bold** text.\n");
   await expect(page.locator("#preview h2")).toHaveText("Section 0");

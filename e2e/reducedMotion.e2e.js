@@ -52,21 +52,21 @@ function expectSmooth(moves) {
   expect(new Set(moves).size, `${moves}`).toBeGreaterThan(2);
 }
 
-test("INV-119: with less motion asked for, one ArrowDown moves the view once and at once, and the key hint has no fade", async ({ page }) => {
+test("INV-119 should move the view once and at once at one ArrowDown, and show the key hint with no fade, when less motion is asked for", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openDocument(page);
   expectOneStep(await movesAfterOneKey(page));
-  expect(await hintFade(page)).toBe("0s");
+  await expect.poll(() => hintFade(page)).toBe("0s");
 });
 
-test("INV-119: the setting turned on and off while the page is open counts from the next key on", async ({ page }) => {
+test("INV-119 should follow the setting from the next key on when it is turned on and off while the page is open", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await openDocument(page);
   expectSmooth(await movesAfterOneKey(page));
-  expect(await hintFade(page)).toBe("0.6s");
+  await expect.poll(() => hintFade(page)).toBe("0.6s");
   await page.emulateMedia({ reducedMotion: "reduce" });
   expectOneStep(await movesAfterOneKey(page));
-  expect(await hintFade(page)).toBe("0s");
+  await expect.poll(() => hintFade(page)).toBe("0s");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   expectSmooth(await movesAfterOneKey(page));
 });

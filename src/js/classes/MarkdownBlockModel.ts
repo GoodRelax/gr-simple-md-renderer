@@ -1,5 +1,6 @@
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
+import { sizeBefore, walkWhile } from "../ranges.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, DocumentTokens, LinkDefinitions } from "../documentTokens.ts";
 
@@ -116,26 +117,22 @@ function gapToken(body: string, pos: number, lexer: BlockLexer): DocumentToken |
  */
 function alignPart(body: string, start: number, part: DocumentTokens, lexer: BlockLexer): { tokens: DocumentToken[]; pos: number } {
   const tokens: DocumentToken[] = [];
+  /** @purity non-pure */
+  const fillGapAt = (at: number): number => {
+    const filler = gapToken(body, at, lexer);
+    if (!filler) return at;
+    tokens.push(filler);
+    return at + filler.raw.length;
+  };
   let pos = start;
   for (const token of part) {
-    let raw = rawAt(body, pos, token.raw);
-    while (raw === null) {
-      const filler = gapToken(body, pos, lexer);
-      if (!filler) return { tokens, pos };
-      tokens.push(filler);
-      pos += filler.raw.length;
-      raw = rawAt(body, pos, token.raw);
-    }
+    pos = walkWhile(pos, body.length, (at) => (rawAt(body, at, token.raw) === null ? fillGapAt(at) : at));
+    const raw = rawAt(body, pos, token.raw);
+    if (raw === null) return { tokens, pos };
     tokens.push(raw === token.raw ? token : { ...token, raw });
     pos += raw.length;
   }
-  while (pos < body.length) {
-    const filler = gapToken(body, pos, lexer);
-    if (!filler) break;
-    tokens.push(filler);
-    pos += filler.raw.length;
-  }
-  return { tokens, pos };
+  return { tokens, pos: walkWhile(pos, body.length, fillGapAt) };
 }
 
 /**
@@ -149,18 +146,17 @@ function alignPart(body: string, start: number, part: DocumentTokens, lexer: Blo
 function lexAligned(body: string, lexer: BlockLexer): { tokens: DocumentToken[]; links: BlockLinks } | null {
   let tokens: DocumentToken[] = [];
   const links: BlockLinks = {};
-  let pos = 0;
-  while (pos < body.length) {
-    const part = lexer(body.slice(pos));
+  /** @purity non-pure */
+  const end = walkWhile(0, body.length, (at) => {
+    const part = lexer(body.slice(at));
     for (const [label, link] of Object.entries(part.links || {})) {
       if (!(label in links)) links[label] = link;
     }
-    const aligned = alignPart(body, pos, part, lexer);
-    if (aligned.pos === pos) return null;
+    const aligned = alignPart(body, at, part, lexer);
     tokens = tokens.concat(aligned.tokens);
-    pos = aligned.pos;
-  }
-  return { tokens, links };
+    return aligned.pos;
+  });
+  return end < body.length ? null : { tokens, links };
 }
 
 /**
@@ -554,10 +550,7 @@ export default class MarkdownBlockModel {
    * @returns the body offset where block index starts, so the block and its separator are [_offsetOf(index), _endOf(index))
    */
   _offsetOf(index: number): number {
-    let pos = this._leading.length;
-    // Why: The index loop is kept, because the iterator form is 77 % slower (measured 2026-12-22).
-    for (let k = 0; k < index; k++) pos += this._blocks[k].raw.length + this._blocks[k].separatorAfter.length;
-    return pos;
+    return this._leading.length + sizeBefore(this._blocks, index, ({ raw, separatorAfter }) => raw.length + separatorAfter.length);
   }
 
   /**

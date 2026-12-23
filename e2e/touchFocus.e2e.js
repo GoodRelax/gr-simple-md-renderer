@@ -24,7 +24,7 @@ test.beforeEach(async ({ page, browserName }) => {
 /** Summary: The function shall tap and wait until the browser's events after the tap have come. */
 async function tapAndWait(page, browserName, target, position) {
   await tapOn(page, browserName, target, position);
-  await page.waitForTimeout(LATE_EVENTS_MS);
+  await page.waitForTimeout(LATE_EVENTS_MS); // Why: The browser sends its mouse events and the click after the tap, and nothing tells that all have come.
 }
 
 /** Summary: The function shall check that the open block editor has this source and the focus, and that a typed letter goes into it. */
@@ -41,18 +41,18 @@ async function expectTypingInCell(page) {
   await expect(cellEditor(page)).toContainText("zz");
 }
 
-test("INV-131: a tap on a table's Markdown tab opens its source with the focus in it", async ({ page, browserName }) => {
+test("INV-131 should open a table's source with the focus in it at a tap on its Markdown tab", async ({ page, browserName }) => {
   await tapAndWait(page, browserName, page.locator(".grsmd-table-tab"));
   await expectTypingInBlock(page, /^\| A/);
 });
 
-test("INV-131: a tap on the tab while another editor is open does so too", async ({ page, browserName }) => {
+test("INV-131 should open a table's source with the focus in it at a tap on its Markdown tab while another editor is open", async ({ page, browserName }) => {
   await tapAndWait(page, browserName, para(page, "First para"));
   await tapAndWait(page, browserName, page.locator(".grsmd-table-tab"));
   await expectTypingInBlock(page, /^\| A/);
 });
 
-test("INV-131: a tap on another block while one is edited opens that block with the focus in it", async ({ page, browserName }) => {
+test("INV-131 should open another block with the focus in it at a tap on it while one is edited", async ({ page, browserName }) => {
   await tapAndWait(page, browserName, page.locator("#preview pre"));
   await tapAndWait(page, browserName, para(page, "Last para"));
   await expectTypingInBlock(page, "Last para.");
@@ -64,18 +64,18 @@ for (const [name, target, source] of [
   ["a code block", (page) => page.locator("#preview pre"), /^```js/],
   ["a formula", (page) => page.locator("#preview .katex-display"), /^\$\$/],
 ]) {
-  test(`INV-29, INV-131: a tap on ${name} opens it with the focus in it`, async ({ page, browserName }) => {
+  test(`INV-29, INV-131 should open ${name} with the focus in it at a tap`, async ({ page, browserName }) => {
     await tapAndWait(page, browserName, target(page));
     await expectTypingInBlock(page, source);
   });
 }
 
-test("INV-62, INV-131: a tap on a table's cell opens the cell with the focus in it", async ({ page, browserName }) => {
+test("INV-62, INV-131 should open a table's cell with the focus in it at a tap", async ({ page, browserName }) => {
   await tapAndWait(page, browserName, page.locator("#preview td", { hasText: "y" }));
   await expectTypingInCell(page);
 });
 
-test("INV-73, INV-131: a tap on a gap shows its line, and a tap on the line opens a new block with the focus in it", async ({ page, browserName }) => {
+test("INV-73, INV-131 should show the line of a gap at a tap on the gap, and open a new block with the focus in it at a tap on the line", async ({ page, browserName }) => {
   await tapOn(page, browserName, para(page, "Second para"), { x: 40, y: -6 });
   const line = page.locator(".grsmd-gap-insert");
   await expect(line).toBeVisible();
@@ -88,14 +88,14 @@ for (const [name, buttons] of [
   ["Format and an item of its menu", ["#paletteFormat", "#paletteFormatMenu button:not([aria-disabled=true])"]],
   ["the grip", ["#paletteGrip"]],
 ]) {
-  test(`INV-36, INV-131: a tap on ${name} of the palette leaves the focus in the open editor`, async ({ page, browserName }) => {
+  test(`INV-36, INV-131 should leave the focus in the open editor at a tap on ${name} of the palette`, async ({ page, browserName }) => {
     await tapAndWait(page, browserName, para(page, "First para"));
     for (const button of buttons) await tapAndWait(page, browserName, page.locator(button).first());
     await expectTypingInBlock(page, /First para/);
   });
 }
 
-test("INV-36, INV-131: a tap on Insert table, and on Insert row in a cell, ends with the focus in a cell", async ({ page, browserName }) => {
+test("INV-36, INV-131 should end with the focus in a cell at a tap on Insert table, and on Insert row in a cell", async ({ page, browserName }) => {
   await tapAndWait(page, browserName, page.locator("#preview td", { hasText: "y" }));
   await tapAndWait(page, browserName, page.locator("#paletteRow"));
   await expectTypingInCell(page);

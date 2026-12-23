@@ -4,8 +4,7 @@ import { CONFIG } from "../js/config.ts";
 import { keydown, pointer, trackListeners } from "./helpers/editDom.ts";
 import type { Mock } from "vitest";
 
-// AT-CCP: the code view's command palette (INV-92, NE-13): the box under
-// [Commands], its two commands, Esc / a press outside, the focus.
+// Spec: INV-92.
 
 const L = CONFIG.messages.codeCommands;
 
@@ -40,7 +39,7 @@ function make(isApple = false) {
 const commands = () => [...box.querySelectorAll("button.code-command")];
 
 describe("CodeCommandPalette (INV-92, NE-13)", () => {
-  it("AT-CCP-01 a dialog with its name, closed; Fold and Unfold with the Ctrl keys (Apple: Option)", () => {
+  it("AT-CCP-01 should make a dialog with its name, closed, with Fold and Unfold and their Ctrl keys (Apple: Option)", () => {
     make();
     expect([box.getAttribute("role"), box.getAttribute("aria-label"), box.hidden, button.getAttribute("aria-expanded")]).toEqual([
       "dialog",
@@ -58,7 +57,7 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
     expect(commands().map((b) => b.textContent)).toEqual(["Fold one level (Option+Left)", "Unfold one level (Option+Right)"]);
   });
 
-  it("AT-CCP-02 the button opens it under itself with the focus on the first command; again: closed, the focus back", () => {
+  it("AT-CCP-02 should open under the button with the focus on the first command, and close again with the focus back", () => {
     make();
     vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ left: 300, right: 380, top: 10, bottom: 40, width: 80, height: 30 } as unknown as DOMRect);
     Object.defineProperty(box, "offsetWidth", { configurable: true, value: 200 });
@@ -71,7 +70,7 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
     expect(document.activeElement).toBe(other);
   });
 
-  it("AT-CCP-03 a command runs and the box stays open (to fold again)", () => {
+  it("AT-CCP-03 should run a command and stay open (to fold again)", () => {
     make();
     palette.show();
     (commands()[0] as HTMLElement).click();
@@ -81,7 +80,7 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
     expect(palette.isShown()).toBe(true);
   });
 
-  it("AT-CCP-04 Esc in the box closes it, goes no further, and gives the focus back; not during IME composition", () => {
+  it("AT-CCP-04 should close at Esc in the box, let the key go no further and give the focus back, but not during IME composition", () => {
     make();
     other.focus();
     palette.show();
@@ -91,7 +90,7 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
     expect([e.defaultPrevented, palette.isShown(), document.activeElement === other]).toEqual([true, false, true]);
   });
 
-  it("AT-CCP-05 a press outside closes it (no focus moved); a press in the box or on the button does not", () => {
+  it("AT-CCP-05 should close at a press outside (no focus moved), and not at a press in the box or on the button", () => {
     make();
     palette.show();
     pointer(commands()[1], "pointerdown");
@@ -101,7 +100,7 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
     expect(palette.isShown()).toBe(false);
   });
 
-  it("AT-CCP-06 off (not a JSON file, not the code view): the button is disabled, the box closes and does not open", () => {
+  it("AT-CCP-06 should disable the button, close the box and not open it when off (not a JSON file, not the code view)", () => {
     make();
     palette.setAvailable(true);
     palette.show();
@@ -111,7 +110,7 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
     expect(palette.isShown()).toBe(false);
   });
 
-  it("AT-CCP-07 closed, it leaves no document or window listener", () => {
+  it("AT-CCP-07 should leave no document or window listener when closed", () => {
     const listeners = trackListeners();
     make();
     palette.show();

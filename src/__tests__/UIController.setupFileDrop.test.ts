@@ -6,12 +6,7 @@ import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-/**
- * Each UIController constructor adds document-level event listeners (drop, dragover,
- * paste, keydown, keyup). jsdom does not isolate these between tests, so listeners
- * accumulate. To work around this, we track controllers and only create one per test,
- * and clear spies right before dispatching to ignore stale calls from prior listeners.
- */
+/** Why: jsdom keeps the document-level listeners of every UIController from test to test, so each test makes one controller, and clears the spies right before it dispatches to leave out the calls of earlier listeners. */
 describe("UIController.setupFileDrop", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
@@ -33,7 +28,6 @@ describe("UIController.setupFileDrop", () => {
   beforeEach(async () => {
     vi.resetModules();
 
-    // Mock utils.ts
     vi.doMock("../js/utils.ts", async () => ({
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
@@ -41,7 +35,6 @@ describe("UIController.setupFileDrop", () => {
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
-    // Mock ModalController
     vi.doMock("../js/classes/ModalController.ts", () => ({
       default: {
         setupModal: vi.fn(),
@@ -143,7 +136,7 @@ describe("UIController.setupFileDrop", () => {
     return { event, file };
   }
 
-  it("AT-UI-74a routes .md files to loadMarkdown (INV-17, INV-18 (3))", async () => {
+  it("AT-UI-74a (INV-17, INV-18 (3)) should route .md files to loadMarkdown", async () => {
     createController();
 
     const file = new File(["# Hello"], "test.md", { type: "text/markdown" });
@@ -163,7 +156,7 @@ describe("UIController.setupFileDrop", () => {
     });
   });
 
-  it("AT-UI-74b applies preprocessInput to .md file content on D&D (INV-17)", async () => {
+  it("AT-UI-74b (INV-17) should apply preprocessInput to the content of a dropped .md file", async () => {
     createController();
 
     const mdContent = "```markdown\n# Hello\n```";
@@ -181,19 +174,18 @@ describe("UIController.setupFileDrop", () => {
     await vi.waitFor(() => {
       expect(mockOrchestrator.loadMarkdown).toHaveBeenCalled();
     });
-    // preprocessInput should strip the markdown fence
+    // Why: preprocessInput strips the Markdown fence.
     const calledWith = mockOrchestrator.loadMarkdown.mock.calls.find(
       (call) => call[0] === "# Hello",
     );
     expect(calledWith).toBeDefined();
   });
 
-  it("AT-UI-74c routes .py files to renderCodeView (INV-18 (3))", async () => {
+  it("AT-UI-74c (INV-18 (3)) should route .py files to renderCodeView", async () => {
     createController();
 
     const { event } = createDropEvent("script.py");
 
-    // Clear spies to ignore calls from stale listeners
     alertSpy.mockClear();
     mockOrchestrator.renderCodeView.mockClear();
 
@@ -204,7 +196,7 @@ describe("UIController.setupFileDrop", () => {
     });
   });
 
-  it("AT-UI-74d rejects a file of no listed type (.png) with the notAllowed alert (INV-18; D29: no black list)", async () => {
+  it("AT-UI-74d (INV-18) should reject a file of no listed type (.png) with the notAllowed alert (D29: no black list)", async () => {
     createController();
 
     const file = new File(["fakecontent"], "image.png", { type: "image/png" });
@@ -227,10 +219,10 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74e rejects an unknown text extension (.xyz) too: no look at its bytes (INV-18, owner ruling AQ1)", async () => {
+  it("AT-UI-74e (INV-18) should reject an unknown text extension (.xyz) too, with no look at its bytes (owner ruling AQ1)", async () => {
     createController();
 
-    // File with only ASCII content (no null bytes)
+    // Why: The content is ASCII only, so its bytes would pass a look at them.
     const { event } = createDropEvent("data.xyz");
 
     alertSpy.mockClear();
@@ -246,10 +238,10 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74f rejects a listed type (.txt) whose text holds U+0000 as binary (INV-18, owner ruling AQ11)", async () => {
+  it("AT-UI-74f (INV-18) should reject a listed type (.txt) whose text holds U+0000 as binary (owner ruling AQ11)", async () => {
     createController();
 
-    // File containing a null byte
+    // Why: One of these bytes is NUL.
     const content = new Uint8Array([0x48, 0x65, 0x6c, 0x00, 0x6f]);
     const file = new File([content], "data.txt", { type: "application/octet-stream" });
     const event = new Event("drop", { bubbles: true, cancelable: true });
@@ -271,7 +263,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74g rejects files exceeding 5 MB with alert (INV-11)", async () => {
+  it("AT-UI-74g (INV-11) should reject files over 5 MB with an alert", async () => {
     createController();
 
     const bigSize = 6 * 1024 * 1024;
@@ -300,12 +292,11 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74h accepts Dockerfile (extensionless file matched by name) (INV-18)", async () => {
+  it("AT-UI-74h (INV-18) should accept Dockerfile (a file without an extension, matched by its name)", async () => {
     createController();
 
     const { event } = createDropEvent("Dockerfile");
 
-    // Clear all spies right before dispatch to ignore stale listener calls
     alertSpy.mockClear();
     mockOrchestrator.renderCodeView.mockClear();
 
@@ -315,9 +306,6 @@ describe("UIController.setupFileDrop", () => {
       expect(mockOrchestrator.renderCodeView).toHaveBeenCalled();
     });
 
-    // Check that THIS test's controller did not alert
-    // (alertSpy may have been called by stale listeners from prior tests;
-    // we cleared it before dispatch, so only this test's calls remain)
     const unsupportedCalls = alertSpy.mock.calls.filter(
       (call) => typeof call[0] === "string" && call[0].includes("Unsupported"),
     );
@@ -325,7 +313,7 @@ describe("UIController.setupFileDrop", () => {
   });
 
   describe("AT-UI-63 a file that cannot be read is told, not left as an unhandled rejection (release test N4)", () => {
-    it("a code view file whose reading fails: the read error, and back to the initial state", async () => {
+    it("should show the read error and go back to the initial state for a code view file whose reading fails", async () => {
       const controller = createController();
       const { event } = createDropEvent("script.py");
       mockOrchestrator.renderCodeView.mockRejectedValue(new DOMException("could not be read", "NotReadableError"));
@@ -338,8 +326,8 @@ describe("UIController.setupFileDrop", () => {
       expect(setView).not.toHaveBeenCalledWith("code", expect.anything());
     });
 
-    it("a drop whose file handle cannot be had goes on without one", async () => {
-      // a browser whose drops give handles (jsdom gives none)
+    it("should go on without a handle for a drop whose file handle cannot be had", async () => {
+      // Why: jsdom gives no handles at a drop, so the page is told that its browser does.
       vi.resetModules();
       vi.doMock("../js/earlyInput.ts", async () => ({ ...(await vi.importActual("../js/earlyInput.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
       onTestFinished(() => vi.doUnmock("../js/earlyInput.ts"));
@@ -357,7 +345,7 @@ describe("UIController.setupFileDrop", () => {
       expect(mockOrchestrator.renderCodeView.mock.calls[0][1]).toBe(null);
     });
 
-    it("a .md drop whose handle is refused at once: no unhandled rejection while the file is read (review L1)", async () => {
+    it("should leave no unhandled rejection while the file is read, for a .md drop whose handle is refused at once (review L1)", async () => {
       vi.resetModules();
       vi.doMock("../js/earlyInput.ts", async () => ({ ...(await vi.importActual("../js/earlyInput.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
       onTestFinished(() => vi.doUnmock("../js/earlyInput.ts"));
@@ -367,7 +355,7 @@ describe("UIController.setupFileDrop", () => {
       const onUnhandled = (reason: unknown) => unhandled.push(reason);
       process.on("unhandledRejection", onUnhandled);
       onTestFinished(() => void process.off("unhandledRejection", onUnhandled));
-      // reads that end in later tasks, as a browser's do (jsdom's end in microtasks)
+      // Why: A browser's reads end in later tasks, while jsdom's end in microtasks.
       const later = (value: ArrayBuffer) => new Promise((resolve) => setTimeout(() => resolve(value), 5));
       const file = { name: "doc.md", size: 7, lastModified: 1000, arrayBuffer: () => later(new TextEncoder().encode("# Hello").buffer) };
       const event = new Event("drop", { bubbles: true, cancelable: true });
@@ -381,7 +369,7 @@ describe("UIController.setupFileDrop", () => {
       expect(unhandled).toEqual([]);
     });
 
-    it("the code view's reload whose reading fails: the reload toast", async () => {
+    it("should show the reload toast for a reload of the code view whose reading fails", async () => {
       const { showToast } = await import("../js/utils.ts");
       const controller = createController();
       mockOrchestrator.isPreRenderState.mockReturnValue(false);

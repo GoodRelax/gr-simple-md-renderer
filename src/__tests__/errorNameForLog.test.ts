@@ -28,7 +28,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const srcJs = resolve(here, "../js");
 
 describe("AT-ELN errorNameForLog: a console line names an error and leaves its message out (CON-03, RVF-52)", () => {
-  it("AT-ELN-01 CON-03 the name of the error; for a thrown non-object its type; only letters, digits and _", () => {
+  it("AT-ELN-01 CON-03 should give the name of the error, or the type for a thrown non-object, in letters, digits and _ only", () => {
     expect(errorNameForLog(new SyntaxError("Parse error on line 2: secret"))).toBe("SyntaxError");
     expect(errorNameForLog(new DOMException("a.md was changed", "NotAllowedError"))).toBe("NotAllowedError");
     expect(errorNameForLog("Parse error on line 2: secret")).toBe("string");
@@ -39,7 +39,7 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
     expect(errorNameForLog({ name: "x".repeat(100) })).toBe("x".repeat(64));
   });
 
-  it("AT-ELN-02 CON-03 a Mermaid syntax error that quotes the diagram puts only the error's name on the console", async () => {
+  it("AT-ELN-02 CON-03 should put only the error's name on the console for a Mermaid syntax error that quotes the diagram", async () => {
     const preview = document.createElement("div");
     preview.innerHTML = '<div data-block-id="4"><pre><code class="language-mermaid">flowchart TD\n  secret text --&gt;</code></pre></div>';
     const mermaid = { draw: async () => ({ content: null, error: new Error("Parse error on line 2: secret text -->") }) };
@@ -49,7 +49,7 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
     logged.mockRestore();
   });
 
-  it("AT-ELN-03 CON-03 src/js uses the console only in direct calls, and each argument is a text, errorNameForLog(...) or a listed value", () => {
+  it("AT-ELN-03 CON-03 should use the console in src/js only in direct calls, with each argument a text, errorNameForLog(...) or a listed value", () => {
     const uses = listFiles(srcJs, /\.[jt]s$/).map((file) => ({ file: relative(srcJs, file).replace(/\\/g, "/"), ...consoleUses(readFileSync(file, "utf8")) }));
     const offenders = uses.flatMap(({ file, calls, others }) => [
       ...others.map((text) => `${file}: ${text}`),
@@ -72,7 +72,7 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
     ["the console under another name", "const c = console; c.log(1);"],
     ["the console of the window", "window.console.log(text);"],
     ["a computed method", 'console[level]("x");'],
-  ])("AT-ELN-04 CON-03 the check of AT-ELN-03 catches %s", (_label, src) => {
+  ])("AT-ELN-04 CON-03 should catch %s in the check of AT-ELN-03", (_label, src) => {
     const { calls, others } = consoleUses(src);
     expect(others.length > 0 || calls.some((call) => !call.args.every((arg) => isSafeArgument(arg, [])))).toBe(true);
   });
@@ -103,14 +103,14 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     return preview;
   };
 
-  it.each(FILES)("AT-ELN-11 RVF-51 every error line of %s holds the number, the id or the name of its item, or names an item that is there once", (file) => {
+  it.each(FILES)("AT-ELN-11 should hold in every error line of %s the number, the id or the name of its item, or name an item that is there once (RVF-51)", (file) => {
     const { calls } = consoleUses(readFileSync(resolve(srcJs, file), "utf8"));
     expect(calls.length).toBeGreaterThan(0);
     const without = calls.filter(({ text }) => text.startsWith("console.error")).filter(({ args: [first] }) => !(first.type === "TemplateLiteral" && first.expressions.length > 0) && !(first.type === "Literal" && ONLY_ONE.includes(String(first.value))));
     expect(without.map((call) => call.text)).toEqual([]);
   });
 
-  it("AT-ELN-12 CON-03 the second of two Mermaid diagrams fails: the line names it by its block, also while the block above is open in an editor", async () => {
+  it("AT-ELN-12 CON-03 should name the second of two failing Mermaid diagrams by its block, also while the block above is open in an editor", async () => {
     const html = '<div data-block-id="3"><pre><code class="language-mermaid">secret one</code></pre></div><div data-block-id="5"><pre><code class="language-mermaid">secret two</code></pre></div>';
     const second = "Mermaid drawing of diagram 1 in block 5 failed:";
     const mermaid: DiagramDrawer = { draw: async (source) => (source === "secret two" ? { content: null, error: new RangeError("secret") } : drawingOf()) };
@@ -119,7 +119,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     expect(await linesOf(() => new MermaidRenderer(edited, mermaid).render("light"))).toEqual([[second, "RangeError"]]);
   });
 
-  it("AT-ELN-13 CON-03 the second of two PlantUML diagrams cannot be encoded, and the step fails at the second one: both lines name diagram 2 of the block", async () => {
+  it("AT-ELN-13 CON-03 should name diagram 2 of the block in both lines when the second of two PlantUML diagrams cannot be encoded and the step fails at the second one", async () => {
     const html = '<div data-block-id="6"><pre><code class="language-plantuml">secret one</code></pre><pre><code class="language-puml">secret two</code></pre></div>';
     const encoder = { encode: (text: string) => (text === "secret two" ? fail() : "x") as unknown as string };
     vi.stubGlobal("confirm", () => true);
@@ -133,7 +133,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     expect(await linesOf(() => placing.render("light", undefined, "placeholder"))).toEqual([["PlantUML placeholder step failed at diagram 2 in block 6:", "RangeError"]]);
   });
 
-  it("AT-ELN-14 CON-03 the parse of a block, of a table cell and of the document, and the coloring of a code block: the line names the block, the document or the code block", async () => {
+  it("AT-ELN-14 CON-03 should name the block, the document or the code block in the line for a failed parse of a block, of a table cell and of the document, and a failed coloring of a code block", async () => {
     const marked = new Marked();
     const preview = document.createElement("div");
     const hljs = { getLanguage: () => ({}), highlightElement: fail } as unknown as HLJSApi;
@@ -148,7 +148,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     vi.restoreAllMocks();
   });
 
-  it("AT-ELN-15 CON-03 a failed render step and a failed near draw: the line names the step and the render generation it began in", async () => {
+  it("AT-ELN-15 CON-03 should name the step and the render generation it began in when a render step or a near draw fails", async () => {
     const orchestrator = new RendererOrchestrator(
       new ApplicationState(),
       { setImageReloadMark: vi.fn(), lex: () => [], resetExternalImageConsent: vi.fn() } as unknown as MarkdownRenderer,
@@ -186,6 +186,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/MermaidRenderer.ts": ["place"],
   "classes/PlantUMLRenderer.ts": ["mode", "place"],
   "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
+  "classes/SaveDocumentAs.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
   "utils.ts": ["timeout"],
 };

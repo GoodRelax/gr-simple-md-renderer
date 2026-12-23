@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
+import { indexRange } from "../ranges.ts";
 import { CHUNK_CLASS, COLOR_GROUPS, TOKENS_ATTRIBUTE, editedTokens, layerLineHtml, tokensByLine, tokensFromJson, tokensJson } from "../longLineTokens.ts";
 
 // Spec: INV-86 (e).
@@ -94,7 +95,7 @@ function cutAtLineFeeds(chunk: Element) {
   const tokens = tokensByLine(readTokens(chunk), starts, ends);
   // Why: One argument however many line feeds, because jsdom overflows its stack at 92,000 arguments.
   const after = document.createDocumentFragment();
-  for (let lineIndex = 1; lineIndex < texts.length; lineIndex++) {
+  for (const lineIndex of indexRange(1, texts.length)) {
     const part = document.createElement("span");
     part.className = CHUNK_CLASS;
     part.textContent = texts[lineIndex];
@@ -191,7 +192,8 @@ export default class LongLineColors {
     const nearFlags = [];
     for (const chunk of chunks) {
       const { left, right, top, bottom } = chunk.getBoundingClientRect();
-      nearFlags.push(right > -marginXPx && left < window.innerWidth + marginXPx && bottom > -marginYPx && top < window.innerHeight + marginYPx);
+      const isNearScreen = right > -marginXPx && left < window.innerWidth + marginXPx && bottom > -marginYPx && top < window.innerHeight + marginYPx;
+      nearFlags.push(isNearScreen);
     }
     for (const [index, chunk] of chunks.entries()) {
       if (nearFlags[index]) this._color(chunk);
@@ -269,7 +271,8 @@ export default class LongLineColors {
   ) {
     for (const { chunk, lineIndex, chunkIndex } of readChunksByLine(elements)) {
       const oldLineIndex = lineIndex < first ? lineIndex : lineIndex - added + replaced;
-      if ((lineIndex >= first && lineIndex < first + added) || coloredPlaces.get(oldLineIndex)?.has(chunkIndex)) this._color(chunk);
+      const isMadeByEdit = lineIndex >= first && lineIndex < first + added;
+      if (isMadeByEdit || coloredPlaces.get(oldLineIndex)?.has(chunkIndex)) this._color(chunk);
     }
   }
 
@@ -286,7 +289,8 @@ export default class LongLineColors {
     const tokens = editedTokens(oldTokens, at, removed, inserted);
     // Why: A word cut in two goes on in the next chunk, so a character typed at the cut belongs to the word and the token end moves on by the inserted length.
     const last = tokens.at(-1);
-    if (last && last[2] === at && inserted > 0 && removed === 0 && isContinuedInNextChunk(chunk, last[0], at, node.data.length - inserted)) last[2] += inserted;
+    const isTypedAtWordCut = last && last[2] === at && inserted > 0 && removed === 0 && isContinuedInNextChunk(chunk, last[0], at, node.data.length - inserted);
+    if (isTypedAtWordCut) last[2] += inserted;
     writeTokens(chunk, tokens);
     const partCount = lineFeedsIn(node.data) + 1;
     cutAtLineFeeds(chunk);

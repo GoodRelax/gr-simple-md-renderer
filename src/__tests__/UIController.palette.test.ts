@@ -61,7 +61,7 @@ const off = (el: Element) => el.getAttribute("aria-disabled") === "true";
 const popoverButton = (label: string) =>
   document.body.querySelector(`:scope > div.edit-palette-popover button[aria-label="${label}"]`) as Element;
 
-/** Press and release (jsdom layout: every rect is at 0,0). */
+/** Why: In jsdom every rect is at 0,0. */
 function press(el: Element) {
   const down = pointer(el, "pointerdown", { x: 0, y: 0 });
   pointer(el, "pointerup", { x: 0, y: 0 });
@@ -70,11 +70,11 @@ function press(el: Element) {
 
 function open(pred: (block: MarkdownBlock) => boolean) {
   const el = app.block(pred).el;
-  tap((el.querySelector(":scope > .grsmd-table-tab") ?? el.firstElementChild) as HTMLElement); // a table: its source (INV-29 (b))
+  tap((el.querySelector(":scope > .grsmd-table-tab") ?? el.firstElementChild) as HTMLElement); // Spec: INV-29.
   return app.blockEditor();
 }
 
-/** One animation frame (the button states are batched per frame, INV-51). */
+/** Why: The button states are batched per frame, so one animation frame is waited for (INV-51). */
 const nextFrame = () =>
   new Promise<void>((resolve) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => resolve()) : setTimeout(resolve, 16)));
 
@@ -84,7 +84,6 @@ async function selectInEditor(ta: HTMLTextAreaElement, start: number, end: numbe
   await nextFrame();
 }
 
-/** Type into the open block editor (an input event, as the browser sends). */
 function typeInBlock(ta: HTMLTextAreaElement, text: string) {
   ta.value = text;
   ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -95,8 +94,8 @@ function typeInEditor(text: string) {
   app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-describe("button states follow the editor (5.15.5)", () => {
-  it("not editing: Bold / Italic / Row / Column disabled; Undo disabled without a record", async () => {
+describe("button states follow the editor (spec 5.15.5)", () => {
+  it("should disable Bold, Italic, Row and Column when not editing, and Undo without a record", async () => {
     await withDocument();
     for (const id of ["paletteBold", "paletteItalic", "paletteRow", "paletteColumn", "paletteUndo"]) {
       expect(off(btn(id)), id).toBe(true);
@@ -106,7 +105,7 @@ describe("button states follow the editor (5.15.5)", () => {
     }
   });
 
-  it("editing a paragraph: Bold needs a selection; Row / Column stay disabled", async () => {
+  it("should need a selection for Bold while editing a paragraph, and keep Row and Column disabled", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     expect(off(btn("paletteBold"))).toBe(true);
@@ -116,7 +115,7 @@ describe("button states follow the editor (5.15.5)", () => {
     expect(off(btn("paletteRow"))).toBe(true);
   });
 
-  it("editing a table: Row and Column enabled", async () => {
+  it("should enable Row and Column while editing a table", async () => {
     await withDocument();
     open((b: MarkdownBlock) => b.type === "table");
     expect(off(btn("paletteRow"))).toBe(false);
@@ -125,7 +124,7 @@ describe("button states follow the editor (5.15.5)", () => {
 });
 
 describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
-  it("Bold wraps the selection; the editor keeps the focus; nothing is committed", async () => {
+  it("should wrap the selection with Bold, keep the focus in the editor and commit nothing", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     await selectInEditor(ta, 6, 10);
@@ -138,7 +137,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(app.ui.blockEdit.isEditing()).toBe(true);
   });
 
-  it("Italic on an italic selection removes it", async () => {
+  it("should remove italic on Italic for an italic selection", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     await selectInEditor(ta, 6, 10);
@@ -149,7 +148,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(ta.value).toBe("Hello word here.");
   });
 
-  it("the states follow the selection once per frame (INV-51)", async () => {
+  it("should follow the selection with the states once per frame (INV-51)", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     const states = vi.spyOn(app.ui.palette, "setButtonStates");
@@ -164,7 +163,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(off(btn("paletteBold"))).toBe(false);
   });
 
-  it("Bold / Italic / colors are disabled where no inline range holds the selection (INV-67 (6))", async () => {
+  it("should disable Bold, Italic and colors where no inline range holds the selection (INV-67 (6))", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     typeInBlock(ta, "a\n\nb");
@@ -176,7 +175,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     for (const label of ["Text color: Red", "Remove text color"]) expect(off(popoverButton(label)), label).toBe(false);
   });
 
-  it("Bold where the selection crosses markers keeps the rest of the text (INV-67 (7))", async () => {
+  it("should keep the rest of the text on Bold where the selection crosses markers (INV-67 (7))", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     typeInBlock(ta, "x __y__ z");
@@ -185,7 +184,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(ta.value).toBe("x __y__ **z**");
   });
 
-  it("a text color from the format popover; Remove text color takes it away (INV-66)", async () => {
+  it("should apply a text color from the format popover and take it away with Remove text color (INV-66)", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     await selectInEditor(ta, 6, 10);
@@ -199,7 +198,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(ta.value).toBe("Hello word here.");
   });
 
-  it("Insert row / column in a table change only the editor text", async () => {
+  it("should change only the editor text on Insert row or column in a table", async () => {
     await withDocument();
     const ta = open((b: MarkdownBlock) => b.type === "table");
     const caret = ta.value.indexOf("x") + 1;
@@ -213,7 +212,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
 });
 
 describe("palette wiring of unit A (5.15.5, INV-68)", () => {
-  it("Format is enabled while a block editor is open; the not yet wired buttons stay disabled", async () => {
+  it("should enable Format while a block editor is open, and keep the not yet wired buttons disabled", async () => {
     await withDocument();
     expect(off(btn("paletteFormat"))).toBe(true);
     open(isPara("Hello"));
@@ -221,7 +220,7 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteTableOptions"]) expect(off(btn(id)), id).toBe(true);
   });
 
-  it("Esc with the Format popover open closes only the popover; the next Esc applies and closes the editor (INV-53, PRT-V12, D9)", async () => {
+  it("should close only the Format popover on Esc while it is open, and apply and close the editor on the next Esc (INV-53, PRT-V12, D9)", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     ta.value = "Changed.";
@@ -241,7 +240,7 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("INV-68: minimizing keeps the open editor, its text and edit mode; the dot follows unsaved (Esc, Undo, commit, Undo)", async () => {
+  it("INV-68: should keep the open editor, its text and edit mode on minimizing, with the dot following unsaved (Esc, Undo, commit, Undo)", async () => {
     await withDocument();
     const root = app.paletteRoot();
     const grip = root.querySelector(".edit-palette-grip") as HTMLElement;
@@ -257,28 +256,28 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       longPress();
       expect(app.ui.palette.isMinimized()).toBe(true);
-      expect(app.blockEditor()).toBe(ta); // the editor stays open
+      expect(app.blockEditor()).toBe(ta); // Why: The editor stays open.
       expect(ta.value).toBe("Changed.");
       expect(document.body.classList.contains("edit-mode")).toBe(true);
       expect(app.ui.palette.isShown()).toBe(true);
       expect(root.classList.contains("edit-palette-unsaved")).toBe(true);
 
-      keydown(ta, "Escape"); // applied (D1): still unsaved
+      keydown(ta, "Escape"); // Why: Esc applied the change (D1), so it is still unsaved.
       expect(app.blockEditor()).toBeNull();
       expect(app.ui.palette.isMinimized()).toBe(true);
       expect(root.classList.contains("edit-palette-unsaved")).toBe(true);
-      keydown(document.body, "z", { ctrlKey: true, code: "KeyZ" }); // taken back: nothing unsaved any more
+      keydown(document.body, "z", { ctrlKey: true, code: "KeyZ" }); // Why: The change is taken back, so nothing is unsaved any more.
       expect(app.orchestrator.getBody()).toBe(DOC);
       expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
 
       ta = open(isPara("Hello"));
       ta.value = "Changed again.";
       ta.dispatchEvent(new Event("input", { bubbles: true }));
-      pointer(document.body, "pointerdown"); // commit
+      pointer(document.body, "pointerdown");
       expect(app.orchestrator.getBody()).toContain("Changed again.");
       expect(root.classList.contains("edit-palette-unsaved")).toBe(true);
 
-      longPress(); // restore, then Undo
+      longPress();
       expect(app.ui.palette.isMinimized()).toBe(false);
       press(btn("paletteUndo"));
       expect(app.orchestrator.getBody()).toBe(DOC);
@@ -288,7 +287,7 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     }
   });
 
-  it("the unsaved dot of the minimized palette follows the unsaved mark", async () => {
+  it("should let the unsaved dot of the minimized palette follow the unsaved mark", async () => {
     await withDocument();
     const root = app.paletteRoot();
     expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
@@ -300,13 +299,13 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
 });
 
 describe("AT-UI-35 Undo", () => {
-  it("INV-48: disabled without a record and without a change; enabled by a change in the open editor; enabled after a commit; press undoes and disables it", async () => {
+  it("INV-48: should disable Undo without a record and without a change, enable it on a change in the open editor and after a commit, and undo and disable on press", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     expect(off(btn("paletteUndo"))).toBe(true);
     ta.value = "Changed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
-    await nextFrame(); // typing: the states follow in the next frame (INV-51)
+    await nextFrame(); // Why: After typing, the states follow in the next frame (INV-51).
     expect(off(btn("paletteUndo"))).toBe(false);
     pointer(document.body, "pointerdown");
     expect(off(btn("paletteUndo"))).toBe(false);
@@ -315,11 +314,11 @@ describe("AT-UI-35 Undo", () => {
     expect(off(btn("paletteUndo"))).toBe(true);
   });
 
-  it("INV-48 (1): Undo with a changed open editor cancels the change and closes it; the record stays", async () => {
+  it("INV-48 (1): should cancel the change and close the editor on Undo with a changed open editor, and keep the record", async () => {
     await withDocument();
     let ta = open(isPara("Hello"));
     ta.value = "Changed.";
-    pointer(document.body, "pointerdown"); // the record
+    pointer(document.body, "pointerdown");
     ta = open(isPara("Second"));
     ta.value = "Second changed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -328,11 +327,11 @@ describe("AT-UI-35 Undo", () => {
     expect(app.orchestrator.getBody()).toContain("Changed.");
     expect(app.orchestrator.getBody()).not.toContain("Second changed.");
     expect(off(btn("paletteUndo"))).toBe(false);
-    press(btn("paletteUndo")); // (2): the record
+    press(btn("paletteUndo"));
     expect(app.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("INV-48 (2): Undo with an unchanged open editor closes it and undoes the record", async () => {
+  it("INV-48 (2): should close the editor and undo the record on Undo with an unchanged open editor", async () => {
     await withDocument();
     let ta = open(isPara("Hello"));
     ta.value = "Changed.";
@@ -343,7 +342,7 @@ describe("AT-UI-35 Undo", () => {
     expect(app.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("with unrendered #editor changes: no undo; #editor is rendered (its text stays), toast, the record is empty", async () => {
+  it("should not undo with unrendered #editor changes: render #editor (its text stays), show a toast and empty the record", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     ta.value = "Changed.";
@@ -364,13 +363,13 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
   const selectedText = () => (window.getSelection() as Selection).toString();
   const openCellEl = () => app.preview.querySelector(".grsmd-cell-editing") as Element;
 
-  it("AT-UI-36a while editing: the editor is committed, the block is cut at the caret line, the table's Col1 opens selected", async () => {
+  it("AT-UI-36a should commit the editor, cut the block at the caret line and open the table's Col1 selected on Insert table while editing", async () => {
     await withDocument();
     const ta = open(isPara("Second"));
     typeInBlock(ta, "Line one\nLine two");
-    await selectInEditor(ta, 4, 4); // Line| one
+    await selectInEditor(ta, 4, 4); // Why: Offset 4 stands after "Line" in "Line one".
     press(btn("paletteTable"));
-    expect(app.blockEditor()).toBeNull(); // committed (synchronously)
+    expect(app.blockEditor()).toBeNull(); // Why: The commit runs synchronously.
     expect(app.orchestrator.getBody()).toContain(`Line one\n\n${T}\n\nLine two`);
     await settle();
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
@@ -379,18 +378,18 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(selectedText()).toBe("Col1");
   });
 
-  it("AT-UI-36b Undo once takes only the table away; the committed edit stays (two changes, INV-48)", async () => {
+  it("AT-UI-36b should take only the table away on one Undo and keep the committed edit (two changes, INV-48)", async () => {
     await withDocument();
     const ta = open(isPara("Second"));
     typeInBlock(ta, "Line one\nLine two");
     await selectInEditor(ta, 4, 4);
     press(btn("paletteTable"));
     await settle();
-    keydown(openCellEl(), "Escape"); // the cell is unchanged: nothing more
+    keydown(openCellEl(), "Escape"); // Why: The cell is unchanged, so there is nothing more.
     press(btn("paletteUndo"));
     await settle();
     expect(app.orchestrator.getBody()).toBe(DOC.replace("Second para.", "Line one\nLine two"));
-    expect(app.orchestrator.canUndo()).toBe(true); // the commit before is a unit of its own
+    expect(app.orchestrator.canUndo()).toBe(true); // Why: The commit before is a unit of its own.
     press(btn("paletteUndo"));
     await settle();
     expect(app.orchestrator.getBody()).toBe(DOC);
@@ -399,7 +398,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
   it.each([
     ["a code block", "```js\nconst a = 1;\n```", 12],
     ["code in a list item", "- step\n  ```sh\n  npm run\n  ```", 20],
-  ])("AT-UI-36c refused in %s: a toast, the editor stays open, nothing changes", async (_n, text, caret) => {
+  ])("AT-UI-36c should refuse in %s with a toast, keep the editor open and change nothing", async (_n, text, caret) => {
     await withDocument();
     const ta = open(isPara("Second"));
     typeInBlock(ta, text);
@@ -413,7 +412,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.ui.blockEdit.isEditingCell()).toBe(false);
   });
 
-  it("AT-UI-36d the table's source editor refuses too (Insert table stays on there, INV-35)", async () => {
+  it("AT-UI-36d should refuse in the table's source editor too (Insert table stays on there, INV-35)", async () => {
     await withDocument();
     const ta = open((b: MarkdownBlock) => b.type === "table");
     expect(off(btn("paletteTable"))).toBe(false);
@@ -422,9 +421,9 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.blockEditor()).toBe(ta);
   });
 
-  it("AT-UI-36e an empty document: the table takes the empty block's place and Col1 opens", async () => {
+  it("AT-UI-36e should put the table in the empty block's place and open Col1 in an empty document", async () => {
     app = await setupApp({ fileAccess: fakeFileAccess() });
-    keydown(document.body, "e"); // Edit with an empty #editor: the empty block's editor (INV-31)
+    keydown(document.body, "e"); // Spec: INV-31.
     await settle();
     expect(app.blockEditor()).not.toBeNull();
     press(btn("paletteTable"));
@@ -434,18 +433,18 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(selectedText()).toBe("Col1");
   });
 
-  it("AT-UI-36f not editing: the table goes after the last opened block and its Col1 opens after the render", async () => {
+  it("AT-UI-36f should put the table after the last opened block and open its Col1 after the render when not editing", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     keydown(ta, "Escape");
     press(btn("paletteTable"));
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false); // not before the render
+    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
     await settle();
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
     expect(selectedText()).toBe("Col1");
   });
 
-  it("AT-UI-36h keys typed before Col1 opens are not page shortcuts, i and f included (owner ruling D5, INV-52)", async () => {
+  it("AT-UI-36h should not take keys typed before Col1 opens as page shortcuts, i and f included (owner ruling D5, INV-52)", async () => {
     await withDocument({ withIndex: true, withSearch: true });
     const ta = open(isPara("Second"));
     await selectInEditor(ta, 3, 3);
@@ -463,22 +462,22 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(reload).not.toHaveBeenCalled();
     await settle();
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
-    expect(app.paletteRoot().hidden).toBe(false); // "e" did not hide it
+    expect(app.paletteRoot().hidden).toBe(false); // Why: The key "e" did not hide the palette.
     keydown(openCellEl(), "Escape");
-    keydown(document.body, "n"); // the cell has opened: the shortcuts are back
+    keydown(document.body, "n"); // Why: The cell has opened, so the shortcuts are back.
     expect(openTab).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-UI-36i a selection: the line of its end decides (owner ruling D2)", async () => {
+  it("AT-UI-36i should let the line of the end of a selection decide (owner ruling D2)", async () => {
     await withDocument();
     const ta = open(isPara("Second"));
     typeInBlock(ta, "Line one\nLine two");
-    await selectInEditor(ta, 4, 13); // from "Line one" into "Line two"
+    await selectInEditor(ta, 4, 13); // Why: The offsets select from "Line one" into "Line two".
     press(btn("paletteTable"));
     expect(app.orchestrator.getBody()).toContain(`Line one\nLine two\n\n${T}`);
   });
 
-  it("AT-UI-36j an unchanged editor: the insert is the only change (one Undo gives the document back)", async () => {
+  it("AT-UI-36j should make the insert the only change for an unchanged editor (one Undo gives the document back)", async () => {
     await withDocument();
     const ta = open(isPara("Second"));
     await selectInEditor(ta, 3, 3);
@@ -491,16 +490,16 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.orchestrator.canUndo()).toBe(false);
   });
 
-  it("AT-UI-36g another operation before the render: nothing opens (11-c insertedBlockRendered)", async () => {
+  it("AT-UI-36g should open nothing after another operation before the render (11-c insertedBlockRendered)", async () => {
     await withDocument();
     press(btn("paletteTable"));
-    open(isPara("Hello")); // before the render ends
+    open(isPara("Hello"));
     await settle();
     expect(app.ui.blockEdit.isEditingCell()).toBe(false);
     expect(app.blockEditor().value).toBe("Hello word here.");
   });
 
-  it("AT-UI-37a Mermaid while editing: the sample's source opens with the caret at the end of its first diagram line", async () => {
+  it("AT-UI-37a should open the Mermaid sample's source with the caret at the end of its first diagram line while editing", async () => {
     await withDocument();
     const ta = open(isPara("Second"));
     await selectInEditor(ta, ta.value.length, ta.value.length);
@@ -515,7 +514,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.orchestrator.getBody()).toContain(`Second para.\n\n${CONFIG.edit.mermaidSamples.flowchart}`);
   });
 
-  it("not editing: after the last opened block, as one model change (undoable)", async () => {
+  it("should insert after the last opened block as one model change (undoable) when not editing", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     keydown(ta, "Escape");
@@ -527,13 +526,13 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.elements.editor.value).toBe(body);
   });
 
-  it("not editing and nothing opened yet: at the end of the document", async () => {
+  it("should insert at the end of the document when not editing and nothing is opened yet", async () => {
     await withDocument();
     press(btn("paletteTable"));
     expect(app.orchestrator.getBody().trimEnd().endsWith(CONFIG.edit.tableTemplate)).toBe(true);
   });
 
-  it("not editing with unrendered #editor changes: no insert; render from #editor and toast", async () => {
+  it("should not insert with unrendered #editor changes when not editing, and render from #editor with a toast", async () => {
     await withDocument();
     typeInEditor(DOC + "Typed\n");
     const insert = vi.spyOn(app.orchestrator, "insertBlock");
@@ -543,7 +542,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.orchestrator.getBody()).toContain("Typed");
   });
 
-  it("AT-UI-37 popover Sequence diagram: the sequence sample is inserted and the popover closes", async () => {
+  it("AT-UI-37 should insert the sequence sample from the popover Sequence diagram and close the popover", async () => {
     await withDocument();
     const insert = vi.spyOn(app.orchestrator, "insertBlock");
     press(btn("paletteMermaid"));
@@ -554,7 +553,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
 });
 
 describe("AT-UI-38 nothing is stored (INV-04)", () => {
-  it("after showing, moving, editing, saving and downloading: no storage, no cookie", async () => {
+  it("should write no storage and no cookie after showing, moving, editing, saving and downloading", async () => {
     localStorage.clear();
     sessionStorage.clear();
     await withDocument();
@@ -578,7 +577,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
   const cellEl = (r: number, c: number) => tableEl().rows[r].cells[c];
   const tableRaw = () => app.block((b) => b.type === "table").block.raw;
 
-  it("Insert table and Mermaid off; Row / Column, Delete row / column and Align column on; the column's alignment pressed", async () => {
+  it("should turn off Insert table and Mermaid, turn on Row / Column, Delete row / column and Align column, and press the column's alignment", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     expect(app.ui.blockEdit.isEditingCell()).toBe(true);
@@ -590,14 +589,14 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     expect(popoverButton("Align center").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("the header row cannot be deleted; a table of one column cannot lose its column (D2)", async () => {
+  it("should not let the header row be deleted, nor a table of one column lose its column (D2)", async () => {
     await withDocument();
     tap(cellEl(0, 1));
     expect(off(btn("paletteRowDelete"))).toBe(true);
     expect(off(btn("paletteColumnDelete"))).toBe(false);
   });
 
-  it("not in a cell: Delete row / column and Align column are off (also in the table's source)", async () => {
+  it("should keep Delete row / column and Align column off outside a cell (also in the table's source)", async () => {
     await withDocument();
     for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteTableOptions"]) expect(off(btn(id)), id).toBe(true);
     open((b: MarkdownBlock) => b.type === "table");
@@ -605,7 +604,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     expect(off(btn("paletteRow"))).toBe(false);
   });
 
-  it("the buttons run INV-65 on the cell's table: Insert row, Delete column, an alignment", async () => {
+  it("should run INV-65 on the cell's table with the buttons: Insert row, Delete column, an alignment", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     press(btn("paletteRow"));
@@ -619,7 +618,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     expect(popoverButton("Align right").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("Insert table does nothing while a cell is open (W7)", async () => {
+  it("should do nothing on Insert table while a cell is open (W7)", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     const body = app.orchestrator.getBody();
@@ -627,7 +626,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     expect(app.orchestrator.getBody()).toBe(body);
   });
 
-  it("Bold follows the selection in the cell and applies to it", async () => {
+  it("should let Bold follow the selection in the cell and apply to it", async () => {
     await withDocument();
     tap(cellEl(1, 0));
     const td = cellEl(1, 0);

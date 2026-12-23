@@ -67,18 +67,17 @@ export function unpackDictionary(
     words.push([word, rank]);
   };
   let previous = "";
-  let index = 0;
-  for (const part of stems.matchAll(/([A-Z])([^A-Z]*)/g)) {
-    const stem = previous.slice(0, part[1].charCodeAt(0) - 65) + part[2];
+  const parts = stems.match(/[A-Z][^A-Z]*/g) ?? [];
+  for (const [index, part] of parts.entries()) {
+    const stem = previous.slice(0, part.charCodeAt(0) - 65) + part.slice(1);
     const rank = Number(ranks[index]);
     add(stem, rank);
     const stemForms = forms(stem);
     for (const flag of flagsOf[index] ?? "") add(stemForms[FLAG_CHARS.indexOf(flag)], rank);
     previous = stem;
-    index++;
   }
-  if (index !== ranks.length || index !== flagsOf.length) {
-    throw new Error(`packed dictionary: ${index} stems, ${ranks.length} ranks, ${flagsOf.length} flag groups`);
+  if (parts.length !== ranks.length || parts.length !== flagsOf.length) {
+    throw new Error(`packed dictionary: ${parts.length} stems, ${ranks.length} ranks, ${flagsOf.length} flag groups`);
   }
   return words;
 }

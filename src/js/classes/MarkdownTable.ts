@@ -1,4 +1,5 @@
 import MarkdownTextOps from "./MarkdownTextOps.ts";
+import { indexRange } from "../ranges.ts";
 import { displayWidth } from "../textWidth.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
 
@@ -52,7 +53,7 @@ export default class MarkdownTable {
       extra.map((cell) => ` ${cell} |`).join("");
     const delimiter = `| ${table.aligns.map((align, c) => MarkdownTable._delimiterCell(align, widths[c])).join(" | ")} |`;
     const out = [line(table.rows[0], table.extras[0] ?? []), delimiter];
-    for (let r = 1; r < table.rows.length; r++) out.push(line(table.rows[r], table.extras[r] ?? []));
+    for (const r of indexRange(1, table.rows.length)) out.push(line(table.rows[r], table.extras[r] ?? []));
     return out.join("\n");
   }
 
@@ -119,7 +120,9 @@ export default class MarkdownTable {
    * @purity pure
    */
   static deleteColumn(table: TableData, c: number): TableData | null {
-    if (table.aligns.length <= 1 || c < 0 || c >= table.aligns.length) return null;
+    const isOnlyColumn = table.aligns.length <= 1;
+    const isInTable = c >= 0 && c < table.aligns.length;
+    if (isOnlyColumn || !isInTable) return null;
     return {
       aligns: table.aligns.filter((_, i) => i !== c),
       rows: table.rows.map((row) => row.filter((_, i) => i !== c)),
@@ -161,7 +164,7 @@ export default class MarkdownTable {
   /** @purity pure */
   static _cells(line: string): string[] {
     const row = MarkdownTextOps.splitTableRow(line);
-    return row.segments.slice(row.first, row.last).map((cell) => MarkdownTable.trimCell(cell));
+    return row.segments.slice(row.start, row.end).map((cell) => MarkdownTable.trimCell(cell));
   }
 
   /**

@@ -142,7 +142,6 @@ async function press(el: Element, pointerType: "mouse" | "touch" = "mouse") {
   await send("click", () => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
 }
 
-/** Summary: The function shall send a click with no press before it, as Enter on a button does. */
 const pressWithEnter = (button: HTMLElement) => send("click by Enter", () => button.click());
 
 async function doubleClick(el: Element) {
@@ -219,7 +218,7 @@ function allowCopy(isAllowed: boolean) {
 }
 
 describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", () => {
-  it("AT-ORD-01 reading: a press on [Edit]; the palette shows (INV-32)", async () => {
+  it("AT-ORD-01 should show the palette at a press on [Edit] while reading (INV-32)", async () => {
     await openForReading();
 
     const record = await recordOf(() => press(app.elements.editBtn));
@@ -234,7 +233,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-02 editing with nothing open: a press on [Edit]; the palette hides (INV-32)", async () => {
+  it("AT-ORD-02 should hide the palette at a press on [Edit] while editing with nothing open (INV-32)", async () => {
     await openForEditing();
 
     const record = await recordOf(() => press(app.elements.editBtn));
@@ -248,7 +247,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-03 a changed block open: a mouse press on [Edit]; committed at pointerdown, hidden at the click (INV-30)", async () => {
+  it("AT-ORD-03 should commit a changed open block at pointerdown and hide the palette at the click for a mouse press on [Edit] (INV-30)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -269,7 +268,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-04 a changed block open: Enter on [Edit]; committed first, then hidden, in one handler (11-c)", async () => {
+  it("AT-ORD-04 should commit a changed open block first and then hide the palette, in one handler, for Enter on [Edit] (11-c)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -289,7 +288,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-05 a changed block open: Esc twice; the first commits, the second hides the palette (INV-28)", async () => {
+  it("AT-ORD-05 should commit a changed open block at the first Esc and hide the palette at the second (INV-28)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -313,7 +312,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-06 a changed block open: a press on [Clear], answered OK; the question comes before anything goes (INV-21)", async () => {
+  it("AT-ORD-06 should ask before anything goes when [Clear] is pressed with a changed block open, answered OK (INV-21)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -340,7 +339,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-07 a changed block open: Enter on [Clear], answered Cancel; the block stays open (INV-21)", async () => {
+  it("AT-ORD-07 should leave a changed block open when Enter on [Clear] is answered Cancel (INV-21)", async () => {
     await openForEditing();
     await changeParagraph();
     answerQuestions("Cancel");
@@ -356,7 +355,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-08 a changed block open: a code file dropped, answered OK; the change goes, the palette hides, the code shows (INV-21)", async () => {
+  it("AT-ORD-08 should drop the change, hide the palette and show the code when a code file is dropped on a changed open block, answered OK (INV-21)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -377,7 +376,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
     `);
   });
 
-  it("AT-ORD-09 a code file shown: [Edit] twice; the code editor and its palette come and go (INV-85)", async () => {
+  it("AT-ORD-09 should show and hide the code editor and its palette for [Edit] twice on a code file (INV-85)", async () => {
     await openApp({ codeDialog: {}, codeEditor: true });
     drop("a = 1\n", "a.py");
     await settle();
@@ -405,7 +404,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
 });
 
 describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () => {
-  it("AT-ORD-10 reading: a double click on a cell; the palette shows, then the cell opens (INV-57, INV-62)", async () => {
+  it("AT-ORD-10 should show the palette and then open the cell at a double click on a cell while reading (INV-57, INV-62)", async () => {
     await openForReading();
 
     const record = await recordOf(() => doubleClick(cell(1, 0)));
@@ -423,7 +422,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-11 reading: a double click on a paragraph; the palette shows, then the block opens (INV-57)", async () => {
+  it("AT-ORD-11 should show the palette and then open the block at a double click on a paragraph while reading (INV-57)", async () => {
     await openForReading();
 
     const record = await recordOf(() => doubleClick(paragraph("Para")));
@@ -440,7 +439,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-12 reading: a double click on a diagram; nothing (INV-57)", async () => {
+  it("AT-ORD-12 should do nothing at a double click on a diagram while reading (INV-57)", async () => {
     await openForReading(DIAGRAM_DOC);
 
     const record = await recordOf(() => doubleClick(app.preview.querySelector(".mermaid") as Element));
@@ -451,7 +450,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-13 reading: a double click on a blank area; the palette only (INV-57)", async () => {
+  it("AT-ORD-13 should show the palette only at a double click on a blank area while reading (INV-57)", async () => {
     await openForReading();
 
     const record = await recordOf(() => doubleClick(app.preview));
@@ -466,7 +465,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-14 #editor unrendered: a double click on a cell; the palette, then the text of #editor, and no cell (INV-45)", async () => {
+  it("AT-ORD-14 should show the palette, then render the text of #editor, and open no cell at a double click on a cell with #editor unrendered (INV-45)", async () => {
     await openForReading();
     await typeInTopEditor("New text.\n");
 
@@ -486,7 +485,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-15 #editor unrendered: a double click on a blank area; as on a cell (INV-45)", async () => {
+  it("AT-ORD-15 should do the same as on a cell at a double click on a blank area with #editor unrendered (INV-45)", async () => {
     await openForReading();
     await typeInTopEditor("New text.\n");
 
@@ -506,7 +505,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-16 #editor emptied: a double click on a paragraph, answered Cancel; the palette, the question, and #editor gets its text back (INV-56)", async () => {
+  it("AT-ORD-16 should show the palette, ask, and give #editor its text back at a double click on a paragraph with #editor emptied, answered Cancel (INV-56)", async () => {
     await openForReading();
     await typeInTopEditor("");
     answerQuestions("Cancel");
@@ -526,7 +525,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-17 a changed block open: a mouse press on another block; committed at pointerdown, the other opens at pointerup (INV-30)", async () => {
+  it("AT-ORD-17 should commit a changed open block at pointerdown and open the other at pointerup for a mouse press on another block (INV-30)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -548,7 +547,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-18 a changed block open: a tap on another block; committed and opened in the one pointerup (INV-30)", async () => {
+  it("AT-ORD-18 should commit a changed open block and open the other in the one pointerup for a tap on another block (INV-30)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -569,7 +568,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-19 a changed block and the format menu open: a tap on a cell; the menu closes first, then commit and cell (INV-30, 11-f)", async () => {
+  it("AT-ORD-19 should close the format menu first, then commit the block and open the cell, for a tap on a cell (INV-30, 11-f)", async () => {
     await openForEditing();
     await changeParagraph();
     await press(paletteButton("paletteFormat"));
@@ -594,7 +593,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-20 a changed cell open: a mouse press on a block; committed at pointerdown, the block opens at pointerup (INV-30)", async () => {
+  it("AT-ORD-20 should commit a changed open cell at pointerdown and open the block at pointerup for a mouse press on a block (INV-30)", async () => {
     await openForEditing();
     await changeCell();
 
@@ -614,7 +613,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-21 a changed cell open: Tab, then Enter in the last row; each closes the cell before the next step (INV-64)", async () => {
+  it("AT-ORD-21 should close a changed open cell before the next step for Tab, and then for Enter in the last row (INV-64)", async () => {
     await openForEditing();
     await changeCell();
 
@@ -638,7 +637,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-22 a large document, a changed block open: the focus goes into #editor; committed, then #editor gets the text (INV-47)", async () => {
+  it("AT-ORD-22 should commit a changed open block and then write the text into #editor when the focus goes into #editor of a large document (INV-47)", async () => {
     await openForEditing(LARGE_DOC);
     await changeParagraph();
 
@@ -660,7 +659,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
 });
 
 describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)", () => {
-  it("AT-ORD-23 a changed block open: a press on [Undo]; committed, then that change taken back (INV-48)", async () => {
+  it("AT-ORD-23 should commit a changed open block and then take that change back at a press on [Undo] (INV-48)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -680,7 +679,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-24 a changed cell open: Ctrl+Z; committed, then that change taken back (INV-48, INV-59)", async () => {
+  it("AT-ORD-24 should commit a changed open cell and then take that change back at Ctrl+Z (INV-48, INV-59)", async () => {
     await openForEditing();
     await changeCell();
 
@@ -702,7 +701,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-25 #editor unrendered: a press on [Undo]; the text of #editor is rendered instead (INV-45)", async () => {
+  it("AT-ORD-25 should render the text of #editor instead of an undo at a press on [Undo] with #editor unrendered (INV-45)", async () => {
     await openForEditing();
     await commitThenTypeInTopEditor("New text.\n");
 
@@ -720,7 +719,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-26 #editor emptied: a press on [Undo], answered OK; the question, then the empty document (INV-56)", async () => {
+  it("AT-ORD-26 should ask and then show the empty document at a press on [Undo] with #editor emptied, answered OK (INV-56)", async () => {
     await openForEditing();
     await commitThenTypeInTopEditor("");
 
@@ -739,7 +738,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-27 #editor emptied: a press on [Undo], answered Cancel; #editor gets its text back and nothing is undone (INV-56)", async () => {
+  it("AT-ORD-27 should give #editor its text back and undo nothing at a press on [Undo] with #editor emptied, answered Cancel (INV-56)", async () => {
     await openForEditing();
     await commitThenTypeInTopEditor("");
     answerQuestions("Cancel");
@@ -756,7 +755,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-28 a changed cell open: a press on [Save]; the permission is asked for in the press, then the commit, then the file (INV-33)", async () => {
+  it("AT-ORD-28 should ask for the permission in the press, then commit a changed open cell, then write the file at a press on [Save] (INV-33)", async () => {
     await openForEditing();
     await changeCell();
 
@@ -779,7 +778,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-29 a changed block open: a press on [Save as]; the save dialog opens in the press, then the commit, then the file (INV-33)", async () => {
+  it("AT-ORD-29 should open the save dialog in the press, then commit a changed open block, then write the file at a press on [Save as] (INV-33)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -802,7 +801,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-30 a changed block open: Ctrl+S; as [Save] (INV-33, INV-58)", async () => {
+  it("AT-ORD-30 should do what [Save] does at Ctrl+S with a changed block open (INV-33, INV-58)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -826,7 +825,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-31 #editor unrendered: a press on [Save]; the permission, then the text of #editor, then the file (INV-33, INV-45)", async () => {
+  it("AT-ORD-31 should ask for the permission, then render the text of #editor, then write the file at a press on [Save] with #editor unrendered (INV-33, INV-45)", async () => {
     await openForEditing();
     await typeInTopEditor("New text.\n");
 
@@ -848,7 +847,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-32 #editor emptied: a press on [Save], answered OK; the question comes before the permission (INV-56)", async () => {
+  it("AT-ORD-32 should ask the question before the permission at a press on [Save] with #editor emptied, answered OK (INV-56)", async () => {
     await openForEditing();
     await typeInTopEditor("");
 
@@ -871,7 +870,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-33 #editor emptied: a press on [Save], answered Cancel; no permission is asked for and nothing is written (INV-56)", async () => {
+  it("AT-ORD-33 should ask for no permission and write nothing at a press on [Save] with #editor emptied, answered Cancel (INV-56)", async () => {
     await openForEditing();
     await typeInTopEditor("");
     answerQuestions("Cancel");
@@ -889,16 +888,14 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-34 a commit that throws: a press on [Save]; the save stops and nothing is written (INV-33)", async () => {
+  it("AT-ORD-34 should stop the save, tell it in a toast and write nothing at a press on [Save] when the commit throws (INV-33, 11-e)", async () => {
     await openForEditing();
     await changeParagraph();
     vi.spyOn(app.state, "setMarkdownText").mockImplementation(() => {
       log.note("the commit throws");
       throw new Error("commit failed");
     });
-    const save = app.documents.save.bind(app.documents);
-    // Why: The press handler drops the promise of the save, so the test takes the error here, or vitest would count it as unhandled.
-    vi.spyOn(app.documents, "save").mockImplementation((...args) => save(...args).catch((error: Error) => log.note(`the save stops: ${error.message}`)));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const record = await recordOf(() => press(paletteButton("paletteSave")));
 
@@ -908,18 +905,19 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         block editor closed
         the commit throws
         #editor gets the document's text
+        toast: saveFailed
       [after pointerup]
         drawn: 1 blocks out, 1 in
-        the save stops: commit failed
       [at the end]
         palette shown, menu open: none
         buttons on: Mermaid Table Undo MathBox
     `);
+    expect(error.mock.calls).toContainEqual([expect.stringMatching(/^Saving document \d+ failed:$/), "Error"]);
   });
 });
 
 describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-68, INV-69, 11-d, 11-f)", () => {
-  it("AT-ORD-35 a word selected in an open block: Paste link; the menu closes, the clipboard is read in the press, the link comes later (INV-69)", async () => {
+  it("AT-ORD-35 should close the menu, read the clipboard in the press and put the link in later for Paste link on a selected word of an open block (INV-69)", async () => {
     const url = { text: async () => "https://example.com/" };
     const read = async () => {
       log.note("clipboard read");
@@ -949,7 +947,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-36 a changed block open: Insert table; two changes, and the first cell opens after the render (INV-52)", async () => {
+  it("AT-ORD-36 should make two changes and open the first cell after the render for Insert table with a changed block open (INV-52)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -974,7 +972,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-37 nothing open: a flowchart from the Mermaid menu; the menu closes, then the insert, and the source opens after the render (INV-52, 11-f)", async () => {
+  it("AT-ORD-37 should close the menu, then insert, and open the source after the render for a flowchart from the Mermaid menu with nothing open (INV-52, 11-f)", async () => {
     await openForEditing();
 
     const record = await recordOf(async () => {
@@ -1001,7 +999,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-38 a changed cell open: Align center; the menu closes, then the commit, the new column, the cell again (INV-65, 11-f)", async () => {
+  it("AT-ORD-38 should close the menu, then commit, align the column and open the cell again for Align center with a changed cell open (INV-65, 11-f)", async () => {
     await openForEditing();
     await changeCell();
 
@@ -1029,7 +1027,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-39 a changed cell and the column menu open: Insert row; the menu never closes (INV-65, 11-f)", async () => {
+  it("AT-ORD-39 should never close the column menu for Insert row with a changed cell open (INV-65, 11-f)", async () => {
     await openForEditing();
     await changeCell();
     await press(paletteButton("paletteTableOptions"));
@@ -1052,7 +1050,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-40 a changed block and the format menu open: a long press on the grip; minimized before the release (INV-68)", async () => {
+  it("AT-ORD-40 should minimize the palette before the release at a long press on the grip with a changed block and the format menu open (INV-68)", async () => {
     await openForEditing();
     await changeParagraph();
     await press(paletteButton("paletteFormat"));
@@ -1074,7 +1072,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-41 the format menu open: a double click on the grip; the menu closes, then minimized, at the dblclick (INV-68)", async () => {
+  it("AT-ORD-41 should close the format menu and then minimize the palette, at the dblclick, for a double click on the grip (INV-68)", async () => {
     await openForEditing();
     await changeParagraph();
     await press(paletteButton("paletteFormat"));
@@ -1091,7 +1089,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
     `);
   });
 
-  it("AT-ORD-42 nothing open: a double tap on the grip; minimized at the second pointerup (INV-68)", async () => {
+  it("AT-ORD-42 should minimize the palette at the second pointerup of a double tap on the grip with nothing open (INV-68)", async () => {
     await openForEditing();
 
     const record = await recordOf(async () => {
@@ -1121,7 +1119,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
     delete (Range.prototype as Partial<Range>).getClientRects;
   });
 
-  it("AT-ORD-43 a changed cell open and Find shown: Enter on [Replace]; the commit, then the replace, two changes (INV-80 (5))", async () => {
+  it("AT-ORD-43 should commit a changed open cell and then replace, as two changes, for Enter on [Replace] (INV-80 (5))", async () => {
     stubLayout();
     await openForEditing(DOC, { withSearch: true });
     await changeCell();
@@ -1166,7 +1164,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
   }
   const suggestion = () => app.spellEl.list.querySelector('.spell-suggestion[data-suggestion="receive"]') as HTMLElement;
 
-  it("AT-ORD-44 a changed cell open and Spelling shown: Enter on a suggestion; the commit, then the replace, two changes (INV-113 (7))", async () => {
+  it("AT-ORD-44 should commit a changed open cell and then replace, as two changes, for Enter on a suggestion of Spelling (INV-113 (7))", async () => {
     await openSpellingThenChangeCell();
 
     const record = await recordOf(() => pressWithEnter(suggestion()));
@@ -1186,7 +1184,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
     `);
   });
 
-  it("AT-ORD-45 a changed cell open and Spelling shown: a mouse press on a suggestion; committed at pointerdown, replaced at the click (INV-113 (7))", async () => {
+  it("AT-ORD-45 should commit a changed open cell at pointerdown and replace at the click for a mouse press on a suggestion of Spelling (INV-113 (7))", async () => {
     await openSpellingThenChangeCell();
 
     const record = await recordOf(() => press(suggestion()));
@@ -1207,7 +1205,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
     `);
   });
 
-  it("AT-ORD-46 blocks selected: Ctrl+X; the clipboard is written before the blocks go (INV-74 (4))", async () => {
+  it("AT-ORD-46 should write the clipboard before the selected blocks go at Ctrl+X (INV-74 (4))", async () => {
     await openForEditing();
     allowCopy(true);
     selectBlocks();
@@ -1228,7 +1226,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
     `);
   });
 
-  it("AT-ORD-47 blocks selected and a browser that refuses the copy: Ctrl+X; no block goes, a toast tells it (INV-74 (4))", async () => {
+  it("AT-ORD-47 should keep every selected block and tell it in a toast at Ctrl+X in a browser that refuses the copy (INV-74 (4))", async () => {
     await openForEditing();
     allowCopy(false);
     selectBlocks();
@@ -1244,7 +1242,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
     `);
   });
 
-  it("AT-ORD-48 blocks selected: Ctrl+C; the clipboard is written in the key press, and nothing changes (INV-74 (4))", async () => {
+  it("AT-ORD-48 should write the clipboard in the key press and change nothing at Ctrl+C with blocks selected (INV-74 (4))", async () => {
     await openForEditing();
     allowCopy(true);
     selectBlocks();
@@ -1262,7 +1260,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
 });
 
 describe("AT-ORD today's order: something else while a render waits (INV-52, INV-31)", () => {
-  it("AT-ORD-49 nothing open: Insert table twice, quickly; only a cell of the second insert opens (INV-52)", async () => {
+  it("AT-ORD-49 should open only a cell of the second insert for Insert table twice, quickly, with nothing open (INV-52)", async () => {
     await openForEditing();
 
     const record = await recordOf(async () => {
@@ -1291,7 +1289,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 
-  it("AT-ORD-50 nothing open: Insert table, then Esc at once; the palette hides and no cell opens (INV-52)", async () => {
+  it("AT-ORD-50 should hide the palette and open no cell for Insert table and then Esc at once (INV-52)", async () => {
     await openForEditing();
 
     const record = await recordOf(async () => {
@@ -1314,7 +1312,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 
-  it("AT-ORD-51 nothing open: Insert table, then the key c at once; the key does nothing and the cell opens (INV-52)", async () => {
+  it("AT-ORD-51 should open the cell, and do nothing for the key c, for Insert table and then c at once (INV-52)", async () => {
     await openForEditing();
 
     const record = await recordOf(async () => {
@@ -1339,7 +1337,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 
-  it("AT-ORD-52 the start screen: [Edit]; the palette shows, and the empty block opens after the render (INV-31)", async () => {
+  it("AT-ORD-52 should show the palette, and open the empty block after the render, for [Edit] on the start screen (INV-31)", async () => {
     await openApp();
 
     const record = await recordOf(() => press(app.elements.editBtn));
@@ -1359,7 +1357,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 
-  it("AT-ORD-53 the start screen: [Edit], then [Clear] at once; the start screen again, and nothing opens (INV-31)", async () => {
+  it("AT-ORD-53 should show the start screen again and open nothing for [Edit] and then [Clear] at once on the start screen (INV-31)", async () => {
     await openApp();
 
     const record = await recordOf(async () => {
@@ -1390,7 +1388,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
   const TYPED_DOC = "New text.\n\n| N | M |\n|---|---|\n| n | m |\n";
   const MATH_DOC = "Para one.\n\n$$\nx^2\n$$\n";
 
-  it("AT-ORD-54 editing, #editor unrendered: two quick presses on a cell; the first renders #editor, the second opens the cell of the new document (INV-45)", async () => {
+  it("AT-ORD-54 should render #editor at the first and open the cell of the new document at the second of two quick presses on a cell, while editing with #editor unrendered (INV-45)", async () => {
     await openForEditing();
     await typeInTopEditor(TYPED_DOC);
 
@@ -1415,7 +1413,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-55 reading, #editor unrendered: a double click on a cell, then a press on it at once; rendered once, then the cell opens (INV-45)", async () => {
+  it("AT-ORD-55 should render once and then open the cell for a double click on a cell and a press on it at once, while reading with #editor unrendered (INV-45)", async () => {
     await openForReading();
     await typeInTopEditor(TYPED_DOC);
 
@@ -1442,7 +1440,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-56 reading, #editor unrendered: a double click on a formula; as on a cell (INV-45)", async () => {
+  it("AT-ORD-56 should do the same as on a cell at a double click on a formula, while reading with #editor unrendered (INV-45)", async () => {
     await openForReading(MATH_DOC);
     await typeInTopEditor(TYPED_DOC);
 
@@ -1462,7 +1460,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-57 #editor unrendered: Undo, then Undo again at once; rendered once, and nothing of the time before is undone (INV-45, INV-48)", async () => {
+  it("AT-ORD-57 should render once and undo nothing of the time before for Undo twice at once with #editor unrendered (INV-45, INV-48)", async () => {
     await openForEditing();
     await commitThenTypeInTopEditor(TYPED_DOC);
 
@@ -1483,7 +1481,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-58 #editor emptied: two quick presses on a paragraph, answered Cancel; one question, then the block opens (INV-56)", async () => {
+  it("AT-ORD-58 should ask one question and then open the block for two quick presses on a paragraph with #editor emptied, answered Cancel (INV-56)", async () => {
     await openForEditing();
     await typeInTopEditor("");
     answerQuestions("Cancel");
@@ -1507,7 +1505,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-59 #editor unrendered: Esc, [Edit], then a press on a cell; the text still waits and is rendered (INV-45)", async () => {
+  it("AT-ORD-59 should keep the text waiting through Esc and [Edit], and render it at a press on a cell, with #editor unrendered (INV-45)", async () => {
     await openForEditing();
     await typeInTopEditor(TYPED_DOC);
     app.elements.editor.blur();
@@ -1536,7 +1534,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-60 #editor unrendered: a press on Insert table; the text of #editor is rendered and no table goes in (INV-45, INV-52)", async () => {
+  it("AT-ORD-60 should render the text of #editor and insert no table at a press on Insert table with #editor unrendered (INV-45, INV-52)", async () => {
     await openForEditing();
     await typeInTopEditor(TYPED_DOC);
 
@@ -1554,7 +1552,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-61 editing, #editor unrendered: [Dark], then a press on a cell at once; rendered once, with no toast, and the cell opens (INV-45)", async () => {
+  it("AT-ORD-61 should render once, with no toast, and open the cell for [Dark] and then a press on a cell at once, while editing with #editor unrendered (INV-45)", async () => {
     await openForEditing();
     await typeInTopEditor(TYPED_DOC);
 
@@ -1578,7 +1576,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-62 editing, #editor unrendered: a dropped file, answered OK, then a press on a paragraph; the block of the new file opens (INV-21)", async () => {
+  it("AT-ORD-62 should open the block of the new file for a dropped file, answered OK, and then a press on a paragraph, while editing with #editor unrendered (INV-21)", async () => {
     await openForEditing();
     await typeInTopEditor(TYPED_DOC);
 
@@ -1603,7 +1601,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-63 a large document changed, then text typed into #editor: a press on [Save]; the file gets the typed text (INV-47, INV-33)", async () => {
+  it("AT-ORD-63 should write the typed text into the file at a press on [Save] when text is typed into #editor of a changed large document (INV-47, INV-33)", async () => {
     await openForEditing(LARGE_DOC);
     await commitThenTypeInTopEditor("New text.\n");
 
@@ -1632,7 +1630,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
       app.elements.editor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     });
 
-  it("AT-ORD-64 a changed block open: text comes into #editor before its focus; the block is committed and #editor follows the document (INV-47)", async () => {
+  it("AT-ORD-64 should commit a changed open block and make #editor follow the document when text comes into #editor before its focus (INV-47)", async () => {
     await openForEditing();
     await changeParagraph();
 
@@ -1658,7 +1656,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
     `);
   });
 
-  it("AT-ORD-65 an unchanged block open: text comes into #editor before its focus; the block closes, and the next press renders the text (INV-45)", async () => {
+  it("AT-ORD-65 should close an unchanged open block and render the text at the next press when text comes into #editor before its focus (INV-45)", async () => {
     await openForEditing();
     await press(paragraph("Para"));
 

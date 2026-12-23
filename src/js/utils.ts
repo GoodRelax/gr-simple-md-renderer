@@ -161,6 +161,16 @@ export function isApplePlatform(nav: { userAgentData?: { platform?: string }; pl
   return /Mac|iPhone|iPad/.test(nav?.platform ?? "");
 }
 
+export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+/**
+ * Summary: The function shall tell whether a key press belongs to the IME: a word is being composed, or the browser gives the key code of the IME (229).
+ * @purity semi-pure-immutable
+ */
+export function isImeKey(e: { isComposing?: boolean; keyCode?: number }): boolean {
+  return e.isComposing === true || e.keyCode === 229;
+}
+
 /**
  * Spec: INV-14 (2), INV-58, INV-59, INV-60.
  * Why: AltGr arrives as Ctrl+Alt, so any Alt press is no shortcut.
@@ -181,7 +191,8 @@ export function shortcutLetter(e: {
   keyCode?: number;
 }, isApple: boolean): string | null {
   const primary = isApple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  if (!primary || e.altKey || e.isComposing || e.keyCode === 229) return null;
+  const isTypingKey = e.altKey || isImeKey(e);
+  if (!primary || isTypingKey) return null;
   const key = typeof e.key === "string" ? e.key.toLowerCase() : "";
   if (/^[a-z]$/.test(key)) return key;
   const m = /^Key([A-Z])$/.exec(e.code ?? "");
@@ -196,8 +207,9 @@ export function shortcutLetter(e: {
  */
 export function isSecondSaveAsKey(e: KeyboardEvent, isApple: boolean): boolean {
   const { key, ctrlKey, altKey, shiftKey } = CONFIG.secondSaveAsKey;
-  if (isApple || e.isComposing || e.keyCode === 229) return false;
-  if (e.ctrlKey !== ctrlKey || e.altKey !== altKey || e.shiftKey !== shiftKey || e.metaKey) return false;
+  if (isApple || isImeKey(e)) return false;
+  const hasItsModifiers = e.ctrlKey === ctrlKey && e.altKey === altKey && e.shiftKey === shiftKey && !e.metaKey;
+  if (!hasItsModifiers) return false;
   return e.key.toLowerCase() === key && !e.getModifierState("AltGraph");
 }
 

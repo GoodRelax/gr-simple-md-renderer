@@ -7,14 +7,14 @@ import { spellWordsOf } from "../js/spellWords.ts";
 import { CONFIG } from "../js/config.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 
-// Summary: the lexer as the core has it, and a small dictionary.
+// Why: This is the lexer as the core has it, and a small dictionary.
 const marked = new Marked();
 marked.use(markedKatex({ throwOnError: false }));
 const lex = (text: string) => marked.lexer(text);
 const WORDS = ["receive", "relieve", "language", "languages", "file", "this", "with", "text", "word", "words", "here", "some"];
 const dictionary = new SpellDictionary(WORDS.map((w) => [w, 0]));
 
-/** Summary: a window over a fake document whose blocks are its paragraphs (split at blank lines). */
+/** Why: setup makes a window over a fake document whose blocks are its paragraphs (split at blank lines). */
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 function setup(body: string, { loaded = true, fails = false }: { loaded?: boolean; fails?: boolean } = {}) {
@@ -105,7 +105,7 @@ beforeEach(() => {
 });
 
 describe("SpellPanel (INV-113)", () => {
-  it("AT-SPP-01 opens and closes; [Spelling] is on in the Markdown view only", () => {
+  it("AT-SPP-01 should open and close, with [Spelling] on in the Markdown view only", () => {
     const { panel } = setup("Some text here.");
     const button = document.getElementById("spellBtn") as HTMLButtonElement;
     expect(button.disabled).toBe(false);
@@ -122,7 +122,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(button.disabled).toBe(true);
   });
 
-  it("AT-SPP-02 one row per word in lowercase, in the order they first appear, with the count; at most maxListed", () => {
+  it("AT-SPP-02 should list one row per word in lowercase, in the order they first appear, with the count, and at most maxListed", () => {
     const { panel, rows } = setup("Some langauge text.\n\nRecieve this langauge and recieve Langauge here.");
     panel.open();
     expect(rows()).toEqual(["langauge (3)", "Recieve (2)"]);
@@ -136,7 +136,7 @@ describe("SpellPanel (INV-113)", () => {
     expect((document.getElementById("spellStatus") as HTMLElement).textContent).toBe(CONFIG.messages.spell.none);
   });
 
-  it("AT-SPP-03 a row goes to the next place each press, round to the first, as Find goes", () => {
+  it("AT-SPP-03 should go to the next place on each press of a row, round to the first, as Find goes", () => {
     const { panel, row, preview, scrollMemento } = setup("Some langauge text.\n\nThis langauge here.");
     panel.open();
     ((row("langauge") as Element).querySelector(".spell-word") as HTMLElement).click();
@@ -150,7 +150,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(((row("langauge") as Element).querySelector(".spell-word") as Element).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("AT-SPP-04 suggestions show under the selected row and are on in the edit mode only", () => {
+  it("AT-SPP-04 should show suggestions under the selected row and turn them on in the edit mode only", () => {
     const { panel, row } = setup("Some langauge text.");
     panel.open();
     ((row("langauge") as Element).querySelector(".spell-word") as HTMLElement).click();
@@ -166,7 +166,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(((none.row("qqqqqqqqqq") as Element).querySelector(".spell-no-suggestions") as Element).textContent).toBe(CONFIG.messages.spell.noSuggestions);
   });
 
-  it("AT-SPP-05 a suggestion replaces the place gone to: commit first, one replaceBody, the capital kept; a changed place is not replaced", async () => {
+  it("AT-SPP-05 should replace with a suggestion the place gone to, commit first, call replaceBody once and keep the capital, and not replace a changed place", async () => {
     const { panel, row, doc, documents, host } = setup("Recieve this.\n\nSome recieve here.");
     panel.open();
     panel.setReplaceEnabled(true);
@@ -193,7 +193,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(changed.rows()).toEqual(["changed"]);
   });
 
-  it("AT-SPP-06 Ignore keeps the word in memory only and it stays for the next documents", () => {
+  it("AT-SPP-06 should keep on Ignore the word in memory only, staying for the next documents", () => {
     const storage = vi.spyOn(Storage.prototype, "setItem");
     const { panel, row, rows, spelling, host } = setup("Firefox text and Firefox here.");
     panel.open();
@@ -206,7 +206,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(suspectEntries(spellWordsOf("Firefox here", lex), dictionary, spelling.ignored as unknown as Set<string>)).toEqual([]);
   });
 
-  it("AT-SPP-07 a change is checked again once, when idle, and only while shown", () => {
+  it("AT-SPP-07 should check a change again once, when idle, and only while shown", () => {
     const { panel, doc, rows, runIdle } = setup("Some text here.");
     panel.refresh();
     runIdle();
@@ -225,7 +225,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(rows()).toEqual(["wierd"]);
   });
 
-  it("AT-SPP-08 Esc inside the window closes it at once and does not reach the page", () => {
+  it("AT-SPP-08 should close the window at once on Esc inside it and not let Esc reach the page", () => {
     const { panel } = setup("Some langauge text.");
     panel.open();
     const pageKeys = vi.fn();
@@ -236,7 +236,19 @@ describe("SpellPanel (INV-113)", () => {
     document.removeEventListener("keydown", pageKeys);
   });
 
-  it("AT-SPP-09 waits for the dictionary, then lists; a dictionary that fails says so", async () => {
+  it.each([
+    ["is composed", { isComposing: true }],
+    ["has the key code of the IME", { keyCode: 229 }],
+  ])("AT-SPP-08b (INV-113 (10-a)) should keep the window open when an Esc %s", (_how, init) => {
+    const { panel } = setup("Some langauge text.");
+    panel.open();
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init });
+    (document.querySelector(".spell-word") as Element).dispatchEvent(esc);
+    expect(panel.isShown()).toBe(true);
+    expect(esc.defaultPrevented).toBe(false);
+  });
+
+  it("AT-SPP-09 should wait for the dictionary and then list, and say so for a dictionary that fails", async () => {
     const waiting = setup("Some langauge text.", { loaded: false });
     waiting.panel.open();
     expect((document.getElementById("spellStatus") as HTMLElement).textContent).toBe(CONFIG.messages.spell.loading);
@@ -251,11 +263,11 @@ describe("SpellPanel (INV-113)", () => {
     expect((document.getElementById("spellStatus") as HTMLElement).textContent).toBe(CONFIG.messages.spell.failed);
   });
 
-  it("AT-SPP-10 a press that commits an editor keeps its row: the check waits until the press ends, and the click acts", () => {
+  it("AT-SPP-10 should keep the row of a press that commits an editor, with the check waiting until the press ends, and act on the click", () => {
     const { panel, doc, rows, row, runIdle, scrollMemento } = setup("Some langauge text.\n\nSome words here.");
     panel.open();
     const word = (row("langauge") as Element).querySelector(".spell-word") as HTMLElement;
-    // Summary: the press commits an editor (the document changes), and the commit asks for a check.
+    // Why: The press commits an editor (the document changes), and the commit asks for a check.
     word.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     doc.body = "Some langauge text.\n\nSome wordds here.";
     panel.refresh();
@@ -265,14 +277,14 @@ describe("SpellPanel (INV-113)", () => {
     word.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
     word.click();
     expect(scrollMemento.scrollTargetTo).toHaveBeenCalledTimes(1);
-    // Summary: the click checked the changed document first, then went to the word.
+    // Why: The click checked the changed document first and then went to the word.
     expect(rows()).toEqual(["langauge", "wordds"]);
     expect((row("langauge") as Element).querySelector(".spell-suggestion")).not.toBeNull();
     runIdle();
     expect(rows()).toEqual(["langauge", "wordds"]);
   });
 
-  it("AT-SPP-11 after Ignore the focus goes to the row that took its place, else the one before, else [x]", () => {
+  it("AT-SPP-11 should move the focus after Ignore to the row that took its place, else the one before, else [x]", () => {
     const { panel, row } = setup("Some langauge and wordds and qqqqq text.");
     panel.open();
     const ignore = (key: string) => {
@@ -288,13 +300,13 @@ describe("SpellPanel (INV-113)", () => {
     expect(document.activeElement).toBe(document.getElementById("spellClose"));
   });
 
-  it("AT-SPP-12 a tap: the check waits past pointerup until the click; a press with no click ends by a timer; other buttons do not hold it", () => {
+  it("AT-SPP-12 should make the check wait on a tap past pointerup until the click, end a press with no click by a timer and not hold it for other buttons", () => {
     vi.useFakeTimers();
     try {
       const { panel, doc, rows, row, runIdle } = setup("Some langauge text.\n\nSome words here.");
       panel.open();
       const word = (row("langauge") as Element).querySelector(".spell-word") as HTMLElement;
-      // Summary: touch commits the editor on pointerup, after the window has seen the finger lift.
+      // Why: Touch commits the editor on pointerup, after the window has seen the finger lift.
       word.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
       word.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
       doc.body = "Some langauge text.\n\nSome wordds here.";
@@ -306,7 +318,7 @@ describe("SpellPanel (INV-113)", () => {
       word.click();
       expect(rows()).toEqual(["langauge", "wordds"]);
 
-      // Summary: no click: the timer ends the press and the check runs.
+      // Why: With no click the timer ends the press and the check runs.
       doc.body = "Some langauge text.\n\nSome qqqqq here.";
       ((row("langauge") as Element).querySelector(".spell-word") as Element).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
       window.dispatchEvent(new MouseEvent("pointerup", { button: 0 }));
@@ -317,7 +329,7 @@ describe("SpellPanel (INV-113)", () => {
       runIdle();
       expect(rows()).toEqual(["langauge", "qqqqq"]);
 
-      // Summary: a press lifted with no click, then a second press held past the first one's timer: still held.
+      // Why: A press lifted with no click and then a second press held past the first one's timer is still held.
       doc.body = "Some langauge text.\n\nSome zzzzz here.";
       const pressAgain = () => ((row("langauge") as Element).querySelector(".spell-word") as Element).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
       pressAgain();
@@ -332,7 +344,7 @@ describe("SpellPanel (INV-113)", () => {
       runIdle();
       expect(rows()).toEqual(["langauge", "zzzzz"]);
 
-      // Summary: a right button press does not hold the check.
+      // Why: A right button press does not hold the check.
       doc.body = "Some langauge text.";
       ((row("langauge") as Element).querySelector(".spell-word") as Element).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
       panel.refresh();
@@ -343,14 +355,14 @@ describe("SpellPanel (INV-113)", () => {
     }
   });
 
-  it("AT-SPP-13 Ignore also takes away the rows it makes known (the possessive of the word)", () => {
+  it("AT-SPP-13 should also take away on Ignore the rows it makes known (the possessive of the word)", () => {
     const { panel, row, rows } = setup("Firefox and Firefox's text and wordds.");
     panel.open();
     expect(rows()).toEqual(["Firefox", "Firefox's", "wordds"]);
     ((row("firefox") as Element).querySelector(".spell-ignore") as HTMLElement).click();
     expect(rows()).toEqual(["wordds"]);
 
-    // Summary: the possessive's row was selected and gone to: its selection and frame go with it.
+    // Why: The possessive's row was selected and gone to, so its selection and frame go with it.
     const selected = setup("Firefox and Firefox's text.");
     selected.panel.open();
     ((selected.row("firefox's") as Element).querySelector(".spell-word") as HTMLElement).click();
@@ -360,7 +372,7 @@ describe("SpellPanel (INV-113)", () => {
     expect((selected.preview as HTMLElement).querySelector(".spell-hit")).toBeNull();
   });
 
-  it("AT-SPP-14 a commit that changed the text before the place still replaces it, moved with the text", async () => {
+  it("AT-SPP-14 should still replace the place, moved with the text, after a commit changed the text before it", async () => {
     const { panel, row, doc, documents, host } = setup("First text.\n\nSome langauge here.");
     panel.open();
     panel.setReplaceEnabled(true);
@@ -373,7 +385,7 @@ describe("SpellPanel (INV-113)", () => {
     await flush();
     expect(documents.replaceBody).toHaveBeenCalledWith("First text and more.\n\nSome language here.", 27);
 
-    // Summary: a commit that added letters to the word itself makes another word: nothing is replaced.
+    // Why: A commit that added letters to the word itself makes another word, so nothing is replaced.
     const touched = setup("Some langauge here.");
     touched.panel.open();
     touched.panel.setReplaceEnabled(true);

@@ -1,3 +1,5 @@
+import { firstIndexIn, indexRange, sameEndLength, sameStartLength } from "../ranges.ts";
+
 /**
  * Spec: 5.14.2, INV-42.
  */
@@ -14,68 +16,49 @@ export default class BlockDiff {
     newBlocks: ReadonlyArray<{ raw: string }>,
     maxCells: number,
   ): { oldIndex: number; newIndex: number }[] {
-    const head = [];
-    let start = 0;
-    const minLen = Math.min(oldBlocks.length, newBlocks.length);
-    while (start < minLen && oldBlocks[start].raw === newBlocks[start].raw) {
-      head.push({ oldIndex: start, newIndex: start });
-      start++;
-    }
+    const oldRaws = oldBlocks.map(({ raw }) => raw);
+    const newRaws = newBlocks.map(({ raw }) => raw);
+    const start = sameStartLength(oldRaws, newRaws);
+    const tailLength = sameEndLength(oldRaws, newRaws, Math.min(oldRaws.length, newRaws.length) - start);
+    const oldEnd = oldRaws.length - tailLength;
+    const newEnd = newRaws.length - tailLength;
 
-    let oldEnd = oldBlocks.length;
-    let newEnd = newBlocks.length;
-    const tail = [];
-    while (oldEnd > start && newEnd > start && oldBlocks[oldEnd - 1].raw === newBlocks[newEnd - 1].raw) {
-      oldEnd--;
-      newEnd--;
-      tail.push({ oldIndex: oldEnd, newIndex: newEnd });
-    }
-    tail.reverse();
-
-    const k = oldEnd - start;
-    const m = newEnd - start;
-    const middle =
-      k > 0 && m > 0 && k * m <= maxCells
-        ? BlockDiff._lcs(oldBlocks, newBlocks, start, oldEnd, start, newEnd)
-        : [];
+    const head = indexRange(0, start).map((index) => ({ oldIndex: index, newIndex: index }));
+    const cells = (oldEnd - start) * (newEnd - start);
+    const isMiddleComparable = cells > 0 && cells <= maxCells;
+    const middle = isMiddleComparable
+      ? BlockDiff._lcs(oldRaws.slice(start, oldEnd), newRaws.slice(start, newEnd)).map(({ oldIndex, newIndex }) => ({ oldIndex: start + oldIndex, newIndex: start + newIndex }))
+      : [];
+    const tail = indexRange(0, tailLength).map((index) => ({ oldIndex: oldEnd + index, newIndex: newEnd + index }));
     return [...head, ...middle, ...tail];
   }
 
-  /** @purity pure */
-  static _lcs(
-    oldBlocks: ReadonlyArray<{ raw: string }>,
-    newBlocks: ReadonlyArray<{ raw: string }>,
-    o0: number,
-    o1: number,
-    n0: number,
-    n1: number,
-  ): { oldIndex: number; newIndex: number }[] {
-    const k = o1 - o0;
-    const m = n1 - n0;
-    const width = m + 1;
-    // Summary: table[i * width + j] shall hold the LCS length of old[o0 + i ..) and new[n0 + j ..).
-    const table = new Uint32Array((k + 1) * width);
-    for (let i = k - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
+  /**
+   * @purity pure
+   * @returns the pairs of a longest common subsequence, ascending in both indexes
+   */
+  static _lcs(oldRaws: string[], newRaws: string[]): { oldIndex: number; newIndex: number }[] {
+    const width = newRaws.length + 1;
+    // Summary: table[i * width + j] shall hold the LCS length of old [i ..) and new [j ..).
+    const table = new Uint32Array((oldRaws.length + 1) * width);
+    const newIndexesBack = indexRange(0, newRaws.length).reverse();
+    for (const i of indexRange(0, oldRaws.length).reverse()) {
+      for (const j of newIndexesBack) {
         table[i * width + j] =
-          oldBlocks[o0 + i].raw === newBlocks[n0 + j].raw
+          oldRaws[i] === newRaws[j]
             ? table[(i + 1) * width + j + 1] + 1
             : Math.max(table[(i + 1) * width + j], table[i * width + j + 1]);
       }
     }
-    const out = [];
-    let i = 0;
-    let j = 0;
-    while (i < k && j < m) {
-      if (oldBlocks[o0 + i].raw === newBlocks[n0 + j].raw) {
-        out.push({ oldIndex: o0 + i, newIndex: n0 + j });
-        i++;
-        j++;
-      } else if (table[(i + 1) * width + j] >= table[i * width + j + 1]) {
-        i++;
-      } else {
-        j++;
-      }
+    const out: { oldIndex: number; newIndex: number }[] = [];
+    let from = 0;
+    for (const [i, oldRaw] of oldRaws.entries()) {
+      // Summary: The function shall pass over the new blocks that a longest common subsequence leaves out before old block i, and stop where i pairs or is left out itself.
+      const j = firstIndexIn(from, newRaws.length, (index) => oldRaw === newRaws[index] || table[(i + 1) * width + index] >= table[i * width + index + 1]);
+      if (j === newRaws.length) break;
+      const isPair = oldRaw === newRaws[j];
+      if (isPair) out.push({ oldIndex: i, newIndex: j });
+      from = isPair ? j + 1 : j;
     }
     return out;
   }

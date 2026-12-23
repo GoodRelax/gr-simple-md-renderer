@@ -30,7 +30,7 @@ import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-14 (revised), INV-58 to INV-60: the primary-modifier shortcuts.
+// Spec: INV-14, INV-58 to INV-60.
 
 const DOC = "# Title\n\nHello word here.\n\nSecond para.\n";
 const isPara = (start: string) => (b: MarkdownBlock) => b.type === "paragraph" && b.raw.startsWith(start);
@@ -94,13 +94,13 @@ describe("AT-KEY-01 shortcutLetter: the INV-14 formula (pure)", () => {
     ["Latin key wins over code (AZERTY z on KeyW)", ev({ ctrlKey: true, key: "z", code: "KeyW" }), false, "z"],
     ["non-letter key, non-letter code", ev({ ctrlKey: true, key: "1", code: "Digit1" }), false, null],
     ["no modifier", ev({}), false, null],
-  ])("%s", (_name, e, isApple, expected) => {
+  ])("should give the letter of the row, or none, for %s", (_name, e, isApple, expected) => {
     expect(shortcutLetter(e, isApple)).toBe(expected);
   });
 });
 
 describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (INV-58)", () => {
-  it("taken with the palette closed, too; Shift is Save as", async () => {
+  it("should take it with the palette closed, too, with Shift as Save as", async () => {
     await withDocument();
     const save = vi.spyOn(app.ui, "requestSave");
     const saveAs = vi.spyOn(app.ui, "requestSaveAs");
@@ -114,7 +114,7 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("taken in the block editor and in #editor too (before the INV-14 guard); the editor is committed first", async () => {
+  it("should take it in the block editor and in #editor too (before the INV-14 guard), committing the editor first", async () => {
     await withDocument();
     showPalette();
     const ta = open(isPara("Hello"));
@@ -130,28 +130,28 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("the permission request starts inside the keydown (synchronous start, INV-33)", async () => {
+  it("should start the permission request inside the keydown (synchronous start, INV-33)", async () => {
     await withDocument();
     access.calls.length = 0;
     ctrl(document.body, "s");
-    expect(access.calls[0]).toBe("startPermissionRequest"); // before the first await
+    expect(access.calls[0]).toBe("startPermissionRequest"); // Why: The request starts before the first await.
   });
 
-  it("ignored while a save is running (11-e): one write only", async () => {
+  it("should ignore it while a save is running (11-e), with one write only", async () => {
     const permission = deferred<PermissionState>();
     await withDocument({ permission: permission.promise });
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
     ctrl(document.body, "s");
     const second = ctrl(document.body, "s");
-    expect(second.defaultPrevented).toBe(true); // no browser "Save page" either
+    expect(second.defaultPrevented).toBe(true); // Why: The browser's "Save page" is stopped too.
     permission.resolve("granted");
     await settle();
     expect(access.calls.filter((c: string) => c.startsWith("writeFile:"))).toHaveLength(1);
   });
 
-  it("taken in the initial state too, but nothing is saved (owner ruling: GRSMD owns Ctrl+S); in the code view it saves the code file (INV-90)", async () => {
-    // the save dialog stays open: the test ends before it answers
+  it("should take it in the initial state too but save nothing (owner ruling: GRSMD owns Ctrl+S), and save the code file in the code view (INV-90)", async () => {
+    // Why: The save dialog stays open, as the test ends before it answers.
     access = fakeFileAccess({ picker: new Promise(() => {}) });
     app = await setupApp({ fileAccess: access, codeDialog: { askOpen: vi.fn(), askSaveEncoding: vi.fn() } });
     const save = vi.spyOn(app.ui, "requestSave");
@@ -165,11 +165,11 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     await settle();
     expect(ctrl(document.body, "s").defaultPrevented).toBe(true);
     expect(save).toHaveBeenCalledTimes(1);
-    // no file handle: the save dialog, started inside the keydown (INV-33)
+    // Why: With no file handle the save dialog is started inside the keydown (INV-33).
     expect(access.calls).toEqual(["startSavePicker:a.py"]);
   });
 
-  it("a held key: the first keydown saves, the repeats are taken and do nothing (owner ruling)", async () => {
+  it("should save on the first keydown of a held key, and take the repeats and do nothing (owner ruling)", async () => {
     await withDocument();
     const save = vi.spyOn(app.ui, "requestSave");
     expect(ctrl(document.body, "s").defaultPrevented).toBe(true);
@@ -177,7 +177,7 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("Mac: Cmd+S saves, Ctrl+S is the browser's", async () => {
+  it("should save on Cmd+S on a Mac and leave Ctrl+S to the browser", async () => {
     await withDocument({ isApple: true });
     const save = vi.spyOn(app.ui, "requestSave");
     expect(ctrl(document.body, "s").defaultPrevented).toBe(false);
@@ -185,7 +185,7 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("not taken with AltGr or during IME; a repeat is taken but saves nothing; a non-Latin layout uses the code", async () => {
+  it("should not take it with AltGr or during IME, take a repeat but save nothing, and use the code for a non-Latin layout", async () => {
     await withDocument();
     const save = vi.spyOn(app.ui, "requestSave");
     expect(ctrl(document.body, "s", { altKey: true, modifierAltGraph: true }).defaultPrevented).toBe(false);
@@ -215,7 +215,7 @@ describe("AT-KEY-10 isSecondSaveAsKey: Ctrl+Alt+S, not a letter typed with AltGr
     ["IME isComposing", press("s", { isComposing: true }), false, false],
     ["IME keyCode 229", press("s", { keyCode: 229 }), false, false],
     ["a Mac", press("s"), true, false],
-  ])("%s", (_name, e, isApple, expected) => {
+  ])("should answer %s as the row says", (_name, e, isApple, expected) => {
     expect(isSecondSaveAsKey(e, isApple)).toBe(expected);
   });
 });
@@ -223,7 +223,7 @@ describe("AT-KEY-10 isSecondSaveAsKey: Ctrl+Alt+S, not a letter typed with AltGr
 describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-58, INV-90)", () => {
   const KEYS: [name: string, init: KeyboardEventInit][] = [["Ctrl+Shift+S", { key: "S", shiftKey: true }], ["Ctrl+Alt+S", { altKey: true }]];
 
-  it.each(KEYS)("%s: nothing in the initial state; Save as in the Markdown view, the top box, an open block and cell; the repeats do nothing", async (_name, init) => {
+  it.each(KEYS)("should do nothing in the initial state and on repeats, and save as in the Markdown view, the top box, an open block and cell, for %s", async (_name, init) => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     const saveAs = vi.spyOn(app.ui, "requestSaveAs").mockResolvedValue(undefined);
@@ -244,7 +244,7 @@ describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-5
     expect(save).not.toHaveBeenCalled();
   });
 
-  it.each(KEYS)("%s: Save as of the code file, in the view and in the code editor", async (_name, init) => {
+  it.each(KEYS)("should save as the code file in the view and in the code editor for %s", async (_name, init) => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access, codeDialog: { askOpen: vi.fn(), askSaveEncoding: vi.fn() }, codeEditor: true, withIndex: true, withSearch: true });
     document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py"), null));
@@ -257,7 +257,7 @@ describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-5
     expect(saveAs).toHaveBeenCalledTimes(2);
   });
 
-  it("a Mac: Ctrl+Option+S and Cmd+Option+S are left to the typing", async () => {
+  it("should leave Ctrl+Option+S and Cmd+Option+S to the typing on a Mac", async () => {
     await withDocument({ isApple: true });
     const saveAs = vi.spyOn(app.ui, "requestSaveAs");
     expect(ctrl(document.body, "s", { altKey: true }).defaultPrevented).toBe(false);
@@ -267,7 +267,7 @@ describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-5
 });
 
 describe("AT-KEY-12 the help and README name the second key of Save as that the app listens for (INV-58)", () => {
-  it.each([["../help/help-en.html", 2], ["../help/help-ja.html", 2], ["../../README.md", 2]])("%s, beside each Ctrl+Shift+S", (file, count) => {
+  it.each([["../help/help-en.html", 2], ["../help/help-ja.html", 2], ["../../README.md", 2]])("should name the second key in %s beside each Ctrl+Shift+S", (file, count) => {
     const text = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), file), "utf8").replace(/<\/?code>|`/g, "");
     const lines = text.split("\n").filter((line) => line.includes("Ctrl+Shift+S"));
     expect(lines).toHaveLength(count);
@@ -276,17 +276,17 @@ describe("AT-KEY-12 the help and README name the second key of Save as that the 
 });
 
 describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 / Q3)", () => {
-  it("(Q3) edit mode off: not taken, nothing undone", async () => {
+  it("should not take it and undo nothing with edit mode off (Q3)", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
-    showPalette(); // hide
+    showPalette(); // Why: This hides the palette.
     expect(app.ui.palette.isShown()).toBe(false);
     expect(ctrl(document.body, "z").defaultPrevented).toBe(false);
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
   });
 
-  it("(c) edit mode, no editor: taken, undoes the last unit", async () => {
+  it("(c) should take it in edit mode with no editor and undo the last unit", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -295,7 +295,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("(a) focus in #editor or in another input: the browser's", async () => {
+  it("(a) should leave it to the browser with the focus in #editor or in another input", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -309,7 +309,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
   });
 
-  it("(b) block editor with a change: the browser's character Undo; the editor stays open", async () => {
+  it("(b) should leave a block editor with a change to the browser's character Undo, with the editor staying open", async () => {
     await withDocument();
     showPalette();
     const ta = open(isPara("Hello"));
@@ -321,7 +321,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(ta.value).toBe("Hello typed.");
   });
 
-  it("(c) block editor without a change: taken; the editor closes and the last unit is undone", async () => {
+  it("(c) should take it in a block editor without a change, close the editor and undo the last unit", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -332,7 +332,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("(c) with unrendered #editor changes: no undo; #editor is rendered and the toast is shown (INV-45)", async () => {
+  it("(c) should undo nothing, render #editor and show the toast with unrendered #editor changes (INV-45)", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -346,7 +346,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toContain("Typed");
   });
 
-  it("while minimized (still edit mode, Q3): taken and undone", async () => {
+  it("should take it and undo while minimized (still edit mode, Q3)", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -356,14 +356,14 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("(c) focus outside a changed editor: the change is applied and undone (11-c [hasUncommittedChange], D3); the record before stays", async () => {
+  it("(c) should apply and undo the change of a changed editor with the focus outside, and keep the record before (11-c [hasUncommittedChange], D3)", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
     const ta = open(isPara("Second"));
     ta.value = "Second typed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
-    ta.blur(); // e.g. Tab out of the editor
+    ta.blur(); // Why: The blur stands for, e.g., Tab out of the editor.
     expect(ctrl(document.body, "z").defaultPrevented).toBe(true);
     expect(app.blockEditor()).toBeNull();
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
@@ -372,7 +372,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.canRedo()).toBe(true);
   });
 
-  it("a held key: undone once, the repeats are taken and do nothing", async () => {
+  it("should undo once for a held key, and take the repeats and do nothing", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -385,11 +385,11 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
   it.each([
     ["Ctrl+Shift+Z", (el: HTMLElement) => ctrl(el, "Z", { shiftKey: true })],
     ["Ctrl+Y", (el: HTMLElement) => ctrl(el, "y")],
-  ])("AT-KEY-08a %s in edit mode, focus outside: taken; the last undone unit comes back (D5, D7)", async (_name, redo) => {
+  ])("AT-KEY-08a should take %s in edit mode with the focus outside and bring the last undone unit back (D5, D7)", async (_name, redo) => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
-    expect(redo(document.body).defaultPrevented).toBe(true); // nothing to redo yet
+    expect(redo(document.body).defaultPrevented).toBe(true); // Why: There is nothing to redo yet.
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
     ctrl(document.body, "z");
     expect(app.orchestrator.getBody()).toBe(DOC);
@@ -398,7 +398,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.canRedo()).toBe(false);
   });
 
-  it("AT-KEY-08b Redo: in a block editor always the browser's, changed or not (ruling M5); with the focus outside, a changed editor does nothing (R2) and an unchanged one closes and redoes", async () => {
+  it("AT-KEY-08b should leave Redo in a block editor to the browser, changed or not, and with the focus outside do nothing for a changed editor (R2) and close and redo for an unchanged one (ruling M5)", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -406,8 +406,8 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     const ta = open(isPara("Second"));
     ta.value = "Second typed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(ctrl(ta, "y").defaultPrevented).toBe(false); // (b) the browser's
-    // the typing undone by the browser: the editor is as opened, Redo is still the browser's
+    expect(ctrl(ta, "y").defaultPrevented).toBe(false); // Why: The key is the browser's (b).
+    // Why: With the typing undone by the browser the editor is as opened, and Redo is still the browser's.
     ta.value = "Second para.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     expect(app.ui.blockEdit.hasUncommittedChange()).toBe(false);
@@ -419,22 +419,22 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     ta.value = "Second typed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     ta.blur();
-    expect(ctrl(document.body, "y").defaultPrevented).toBe(true); // taken, nothing done (R2)
+    expect(ctrl(document.body, "y").defaultPrevented).toBe(true); // Why: The key is taken and nothing is done (R2).
     expect(app.blockEditor()).toBe(ta);
     expect(app.orchestrator.canRedo()).toBe(true);
     ta.value = "Second para.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(ctrl(document.body, "y").defaultPrevented).toBe(true); // unchanged, focus outside: the unit Redo
+    expect(ctrl(document.body, "y").defaultPrevented).toBe(true); // Why: Unchanged, with the focus outside, it is the unit Redo.
     expect(app.blockEditor()).toBeNull();
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
   });
 
-  it("AT-KEY-08c Redo is not taken outside edit mode, in #editor, or on Apple with Ctrl+Y; Cmd+Shift+Z is Redo on Apple", async () => {
+  it("AT-KEY-08c should not take Redo outside edit mode, in #editor, or on Apple with Ctrl+Y, and take Cmd+Shift+Z as Redo on Apple", async () => {
     await withDocument();
-    expect(ctrl(document.body, "y").defaultPrevented).toBe(false); // the palette is hidden (Q3)
+    expect(ctrl(document.body, "y").defaultPrevented).toBe(false); // Why: The palette is hidden (Q3).
     showPalette();
     app.elements.editor.focus();
-    expect(ctrl(app.elements.editor, "y").defaultPrevented).toBe(false); // (a)
+    expect(ctrl(app.elements.editor, "y").defaultPrevented).toBe(false); // Why: This is case (a).
     app.teardown();
     await withDocument({ isApple: true });
     showPalette();
@@ -447,7 +447,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     expect(app.orchestrator.getBody()).toContain("Hello changed.");
   });
 
-  it("AT-KEY-08d a held Redo key redoes once", async () => {
+  it("AT-KEY-08d should redo once for a held Redo key", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -462,7 +462,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
 });
 
 describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
-  it("with a selection: taken and applied (the editor stays open, nothing committed)", async () => {
+  it("should take and apply it with a selection (the editor stays open, nothing committed)", async () => {
     await withDocument();
     showPalette();
     const ta = open(isPara("Hello"));
@@ -477,7 +477,7 @@ describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
     expect(app.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("without a selection: taken (the browser does nothing either), the text is unchanged", async () => {
+  it("should take it without a selection (the browser does nothing either) and leave the text unchanged", async () => {
     await withDocument();
     showPalette();
     const ta = open(isPara("Hello"));
@@ -486,19 +486,19 @@ describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
     expect(ta.value).toBe("Hello word here.");
   });
 
-  it("a held key: applied once, the repeats are taken and do nothing", async () => {
+  it("should apply it once for a held key, and take the repeats and do nothing", async () => {
     await withDocument();
     showPalette();
     const ta = open(isPara("Hello"));
     ta.setSelectionRange(6, 10);
     ctrl(ta, "b");
     expect(ta.value).toBe("Hello **word** here.");
-    ta.setSelectionRange(8, 12); // "word" inside the stars: a second Bold would remove them
+    ta.setSelectionRange(8, 12); // Why: "word" is inside the stars, so a second Bold would remove them.
     expect(ctrl(ta, "b", { repeat: true }).defaultPrevented).toBe(true);
     expect(ta.value).toBe("Hello **word** here.");
   });
 
-  it("not editing, or in #editor, or with Shift: the browser's", async () => {
+  it("should leave it to the browser when not editing, in #editor or with Shift", async () => {
     await withDocument();
     showPalette();
     expect(ctrl(document.body, "b").defaultPrevented).toBe(false);
@@ -511,12 +511,12 @@ describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
     expect(ta.value).toBe("Hello word here.");
   });
 
-  it("AT-KEY-04 (G49) the search box or another input while an editor is open: the browser's; the open editor is not formatted (INV-60, INV-59 (a), INV-80 (7))", async () => {
+  it("AT-KEY-04 should leave it to the browser in the search box or another input while an editor is open, and not format the open editor (G49, INV-60, INV-59 (a), INV-80 (7))", async () => {
     await withDocument({ withSearch: true });
     showPalette();
     const ta = open(isPara("Hello"));
     ta.setSelectionRange(6, 10);
-    ctrl(ta, "f"); // INV-80 (7): Search opens; the block editor stays open
+    ctrl(ta, "f"); // Why: Search opens and the block editor stays open (INV-80 (7)).
     expect(app.search.isShown()).toBe(true);
     expect(app.blockEditor()).toBe(ta);
     const box = app.searchEl.input;
@@ -532,13 +532,13 @@ describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
     other.remove();
     expect(ta.value).toBe("Hello word here.");
     ta.focus();
-    expect(ctrl(ta, "b").defaultPrevented).toBe(true); // the block editor itself still takes it
+    expect(ctrl(ta, "b").defaultPrevented).toBe(true); // Why: The block editor itself still takes it.
     expect(ta.value).toBe("Hello **word** here.");
   });
 });
 
 describe("AT-KEY-05 INV-14 (1): a key another handler already took is not a shortcut", () => {
-  it("defaultPrevented 'l' and Ctrl+S do nothing on the document", async () => {
+  it("should do nothing on the document for a defaultPrevented 'l' and Ctrl+S", async () => {
     await withDocument();
     const save = vi.spyOn(app.ui, "requestSave");
     const render = vi.spyOn(app.ui, "handleRender");
@@ -551,7 +551,7 @@ describe("AT-KEY-05 INV-14 (1): a key another handler already took is not a shor
     expect(save).not.toHaveBeenCalled();
   });
 
-  it("other Ctrl keys stay with the browser (PRT-J01)", async () => {
+  it("should leave other Ctrl keys to the browser (PRT-J01)", async () => {
     await withDocument();
     for (const key of ["c", "v", "x", "a", "f", "p", "l", "d"]) {
       expect(ctrl(document.body, key).defaultPrevented, key).toBe(false);
@@ -560,7 +560,7 @@ describe("AT-KEY-05 INV-14 (1): a key another handler already took is not a shor
 });
 
 describe("AT-KEY-06 Apple platforms: Cmd is the primary modifier", () => {
-  it("Cmd+Z and Cmd+B are taken; Ctrl+Z and Ctrl+B are the browser's", async () => {
+  it("should take Cmd+Z and Cmd+B and leave Ctrl+Z and Ctrl+B to the browser", async () => {
     await withDocument({ isApple: true });
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
@@ -585,7 +585,7 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     td.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  it("a changed cell: Ctrl+Z is taken, applies the cell and undoes it (INV-48 (1), D3); the table session ends", async () => {
+  it("should take Ctrl+Z in a changed cell, apply the cell and undo it, ending the table session (INV-48 (1), D3)", async () => {
     await withDocument({ doc: TDOC });
     showPalette();
     tap(cellEl(1, 0));
@@ -601,7 +601,7 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     expect(app.orchestrator.canRedo()).toBe(true);
   });
 
-  it("a cell without a change: Ctrl+Z undoes the last unit (the cell committed before)", async () => {
+  it("should undo the last unit (the cell committed before) on Ctrl+Z in a cell without a change", async () => {
     await withDocument({ doc: TDOC });
     showPalette();
     tap(cellEl(1, 0));
@@ -613,7 +613,7 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     expect(app.orchestrator.getBody()).toBe(TDOC);
   });
 
-  it("Ctrl+B with a selection in the cell makes it bold; Ctrl+Shift+Z is stopped (no Redo)", async () => {
+  it("should make the selection in the cell bold on Ctrl+B and stop Ctrl+Shift+Z (no Redo)", async () => {
     await withDocument({ doc: TDOC });
     showPalette();
     tap(cellEl(1, 1));

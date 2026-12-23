@@ -40,7 +40,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Spec: INV-110 (1). Drop a .md file with a fake handle, so that Reload reads the handle. */
+/**
+ * Spec: INV-110.
+ * Why: A .md file is dropped with a fake handle, so that Reload reads the handle.
+ */
 async function dropMd(text: string, name = "doc.md") {
   const handle = fakeFileHandle({ name, content: [text] });
   document.dispatchEvent(dropEvent(new File([text], name, { lastModified: 1000 }), handle));
@@ -48,7 +51,10 @@ async function dropMd(text: string, name = "doc.md") {
   return handle;
 }
 
-/** Spec: INV-19. Click the first placeholder (confirm answers OK) and return the src of every image. */
+/**
+ * Spec: INV-19.
+ * Why: The first placeholder is clicked (confirm answers OK) and the src of every image is returned.
+ */
 function consentAndReadSources() {
   (app.elements.preview.querySelector(".external-image-placeholder") as HTMLElement)?.click();
   return imageSources();
@@ -63,7 +69,7 @@ async function reload() {
 
 describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
   // Spec: INV-110 (1)(2)(6).
-  it("(a) Reload marks the image URLs; the document text, #editor and the saved body keep the URLs as written", async () => {
+  it("(a) should mark the image URLs on Reload, and keep the URLs as written in the document text, #editor and the saved body", async () => {
     app = await setupApp();
     await dropMd(DOC);
     expect(consentAndReadSources()).toEqual([IMAGE, "https://example.com/icon.png?v=1"]);
@@ -79,7 +85,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
   });
 
   // Spec: INV-110 (1)(5).
-  it("(b) a theme switch and a block commit keep the mark of the Reload; a second Reload makes a new one", async () => {
+  it("(b) should keep the mark of the Reload over a theme switch and a block commit, and make a new one on a second Reload", async () => {
     app = await setupApp();
     await dropMd(DOC);
     consentAndReadSources();
@@ -109,7 +115,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
   });
 
   // Spec: INV-110 (1).
-  it("(c) after a Reload, an image whose consent is given later carries the mark", async () => {
+  it("(c) should put the mark on an image whose consent is given after a Reload", async () => {
     app = await setupApp();
     await dropMd(DOC);
     await reload();
@@ -118,7 +124,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
   });
 
   // Spec: INV-110 (5).
-  it("(d) opening another .md, Clear and a paste load images as written", async () => {
+  it("(d) should load images as written on opening another .md, Clear and a paste", async () => {
     app = await setupApp();
     await dropMd(DOC);
     consentAndReadSources();
@@ -137,7 +143,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
   });
 
   // Spec: INV-110 (5)(6), INV-62.
-  it("(f) a table cell image keeps the mark when another cell is committed; the cell, the table source and #editor keep the URL as written", async () => {
+  it("(f) should keep the mark of a table cell image when another cell is committed, and keep the URL as written in the cell, the table source and #editor", async () => {
     const table = `# T
 
 | A | B |

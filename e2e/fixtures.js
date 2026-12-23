@@ -1,26 +1,11 @@
 import { test as base, expect } from "@playwright/test";
 
 /**
- * Shared fixtures for the e2e tests. Both guards are automatic: they run for
- * every test, named in its arguments or not, and are set up before any
- * beforeEach hook.
- *
- * - externalRequests: every request whose origin is not the local test
- *   server is aborted before it leaves the browser and recorded here. Nothing
- *   is ever sent to a real external host. At teardown the list must be empty.
- * - extraOrigins: the one opening in that guard, and a narrow one. A test
- *   that serves the page itself from a server it started on the loopback
- *   interface (pausedServer.js) lets that server through with
- *   extraOrigins.allow(origin). Only "http://127.0.0.1:<port>" is accepted
- *   (anything else throws), and the list is made new for each test (test
- *   scope), so an origin one test allows is never let through in another.
- * - pageProblems: console errors, uncaught page errors and CSP violations
- *   (securitypolicyviolation events) seen during the test. At teardown the
- *   list must be empty.
- *
- * A test that checks a guard itself opts out of the teardown check with
- * test.use({ allowExternalRequests: true }) or test.use({ allowPageProblems: true })
- * and asserts on the list on its own.
+ * Why: Both guards are automatic: they run for every test, named in its arguments or not, and stand before any beforeEach hook.
+ * Why: externalRequests aborts every request whose origin is not the local test server inside the browser and records it, so nothing reaches a real host; the list must be empty at teardown.
+ * Why: extraOrigins is the one narrow opening in that guard: a test that serves the page from its own loopback server (pausedServer.js) lets that origin through; any other origin than "http://127.0.0.1:<port>" throws, and the list is new for each test.
+ * Why: pageProblems records console errors, uncaught page errors and CSP violations; the list must be empty at teardown.
+ * Why: A test that checks a guard itself opts out with test.use({ allowExternalRequests: true }) or test.use({ allowPageProblems: true }) and checks the list on its own.
  */
 export const test = base.extend({
   allowExternalRequests: [false, { option: true }],
@@ -76,8 +61,7 @@ export const test = base.extend({
 export { expect };
 
 /**
- * Drop one file onto the page the way a file manager does: a drop event
- * whose DataTransfer carries a File. The drop handler is on document.
+ * Summary: The function shall drop one file onto the page as a file manager does, by a drop event on the document whose DataTransfer carries a File.
  * @param {import("@playwright/test").Page} page
  * @param {{name: string, text: string, type?: string}} file
  */
@@ -162,14 +146,11 @@ export async function tapOn(page, browserName, target, position) {
 }
 
 /**
- * Put Markdown into the editor and press [Light].
  * @param {import("@playwright/test").Page} page
  * @param {string} markdown
  */
 export async function renderMarkdown(page, markdown) {
-  // The value with one input event, as a paste gives it: locator.fill types
-  // a large document in pieces (about 6 s for 21 KB), which leaves the
-  // tests little room under load. The app's handler is the same either way.
+  // Why: locator.fill types a large document in pieces (about 6 s for 21 KB), which leaves the tests little room under load; one input event with the whole value is what a paste gives, and the app's handler is the same.
   await page.locator("#editor").evaluate((editor, text) => {
     editor.focus();
     editor.value = text;
@@ -180,11 +161,8 @@ export async function renderMarkdown(page, markdown) {
 }
 
 /**
- * Wait until the render has settled: nothing in the preview changed for
- * quietMs (a full or partial render puts the scroll back or restores its
- * anchor when the DOM is stable, CONFIG.rendering.stabilityDebounce 50 ms
- * after the last change), then a frame. A loaded machine only makes it
- * later; a fixed wait was too short there (review T-1).
+ * Summary: The function shall wait until nothing in the preview has changed for quietMs, and then one frame.
+ * Why: A render puts the scroll back or restores its anchor when the DOM is stable (CONFIG.rendering.stabilityDebounce, 50 ms after the last change); a loaded machine only makes it later, where a fixed wait was too short.
  * @param {import("@playwright/test").Page} page
  * @param {number} [quietMs]
  */
@@ -237,10 +215,8 @@ export async function drawAllDiagrams(page) {
 }
 
 /**
- * Run action (a theme switch: d / l), which renders the whole document
- * again, and wait until that render has replaced the blocks and settled: a
- * wait for the new theme class or for an element alone can be met by the
- * old DOM before the render (review CR-4).
+ * Summary: The function shall run an action that renders the whole document again, and wait until that render has replaced the blocks and settled.
+ * Why: The DOM before the render can meet a wait for the new theme class or for an element alone.
  * @param {import("@playwright/test").Page} page
  * @param {() => Promise<void>} action
  */

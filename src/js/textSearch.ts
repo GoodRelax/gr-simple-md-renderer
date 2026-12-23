@@ -1,3 +1,5 @@
+import { countBefore } from "./ranges.ts";
+
 // Why: Owner ruling 2026-10-25 wants a plain search or a JavaScript regular expression with ^ and $ at each line.
 
 /** Summary: The type shall be what the search reads of a match, which the worker can send (a RegExpExecArray is one too). */
@@ -36,20 +38,11 @@ export function findMatches(
 }
 
 /**
- * Why: One walk serves both the count of the n-th place (countOccurrences) and the search of the rendered text (DocumentFind), so the two agree.
+ * Why: The count of the n-th place skips a found place as a whole, as the search of the rendered text (occurrences, in DocumentFind) does, so the two agree.
  * @purity pure
- * @param needle - not empty
  */
-export function* occurrences(hay: string, needle: string): Generator<number> {
-  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) yield at;
-}
-
-/** @purity pure */
 export function countOccurrences(hay: string, needle: string): number {
-  if (needle === "") return 0;
-  let count = 0;
-  for (const _at of occurrences(hay, needle)) count++;
-  return count;
+  return countBefore(hay, needle);
 }
 
 /**

@@ -1,5 +1,6 @@
 <!-- The help in English: the original. src/help/help-ja.html follows it, part by part.
-     The build (tools/helpFiles.mjs) puts each part at its mark in src/index.html. -->
+     The build (tools/helpFiles.mjs) puts each part at its mark in src/index.html, and the name of a screen part at its mark
+     "{ {TXT-n name} }" (without the spaces; the names are in spec/data/ui-texts.json). -->
 <!-- help-part: modal -->
         <div class="help-body" lang="en">
           <div class="help-download" data-help-section="download">
@@ -24,7 +25,7 @@
           <div class="modal-section" data-help-section="about">
             <h3>About GRSMD</h3>
             <p>
-              GR Simple Markdown (GRSMD) is a WYSIWYG Markdown editor that runs only in
+              {{TXT-1 GR Simple Markdown}} (GRSMD) is a WYSIWYG Markdown editor that runs only in
               your browser. It shows Markdown, math, Mermaid and PlantUML. GRSMD sends what
               you edit outside only when you allow it.
             </p>
@@ -37,7 +38,7 @@
               <li>Paste text on the page (Ctrl+V / Cmd+V)</li>
               <li>Drag and drop a <code>.md</code> or <code>.markdown</code> file onto the page</li>
               <li>Drag and drop another text file (<code>.py</code>, <code>.json</code>, <code>.txt</code>, etc.) to open it in Code View</li>
-              <li>Paste into the <code>[Paste Markdown...]</code> box at the top</li>
+              <li>Paste into the <code>[{{TXT-4 Paste Markdown...}}]</code> box at the top</li>
             </ol>
             <p>On a phone or tablet, tap the empty page, then press and hold the top box to paste.</p>
           </div>
@@ -45,20 +46,20 @@
           <div class="modal-section" data-help-section="details">
             <h3>Buttons and Keys</h3>
             <ul>
-              <li><code>[Index]</code> / <code>I</code> : List of headings</li>
-              <li><code>[Find]</code> / <code>F</code> : Find and replace text</li>
-              <li><code>[Spelling]</code> : Check the spelling of English words</li>
-              <li><code>[Light]</code> / <code>L</code>, <code>[Dark]</code> / <code>D</code> : Show in light / dark mode</li>
-              <li><code>[Reload]</code> / <code>R</code> : Read the file again</li>
-              <li><code>[New Tab]</code> / <code>N</code> : Open GRSMD in a new tab</li>
-              <li><code>[Edit]</code> / <code>E</code> : Show the edit palette. With a mouse, a double-click on the preview also starts editing</li>
-              <li><code>[Save]</code> / <code>Ctrl+S</code> : Save (<code>Ctrl+Shift+S</code> or <code>Ctrl+Alt+S</code>: Save as)</li>
-              <li><code>[Clear]</code> / <code>C</code> : Clear and reset</li>
-              <li><code>[?]</code> : This help. A long press shows a prompt for AI</li>
+              <li><code>[{{TXT-5 Index}}]</code> / <code>I</code> : List of headings</li>
+              <li><code>[{{TXT-6 Find}}]</code> / <code>F</code> : Find and replace text</li>
+              <li><code>[{{TXT-7 Spelling}}]</code> : Check the spelling of English words</li>
+              <li><code>[{{TXT-10 Light}}]</code> / <code>L</code>, <code>[{{TXT-11 Dark}}]</code> / <code>D</code> : Show in light / dark mode</li>
+              <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : Read the file again</li>
+              <li><code>[{{TXT-14 New Tab}}]</code> / <code>N</code> : Open GRSMD in a new tab</li>
+              <li><code>[{{TXT-16 Edit}}]</code> / <code>E</code> : Show the edit palette. With a mouse, a double-click on the preview also starts editing</li>
+              <li><code>[{{TXT-17 Save}}]</code> / <code>Ctrl+S</code> : {{TXT-17 Save}} (<code>Ctrl+Shift+S</code> or <code>Ctrl+Alt+S</code>: {{TXT-18 Save as}})</li>
+              <li><code>[{{TXT-19 Clear}}]</code> / <code>C</code> : Clear and reset</li>
+              <li><code>[{{TXT-20 ?}}]</code> : This help. A long press shows a prompt for AI</li>
               <li><code>Esc</code> : Close the open block</li>
               <li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> : Undo / Redo</li>
             </ul>
-            <button type="button" class="help-guide-btn" data-open-guide>More Details</button>
+            <button type="button" class="help-guide-btn" data-open-guide>{{TXT-41 More Details}}</button>
           </div>
 
           <div class="modal-section" data-help-section="privacy">
@@ -68,7 +69,7 @@
               <li>External images: If you allow it, GRSMD loads external images.</li>
               <li>The Download button: When you press it, GRSMD opens github.com in a new tab.</li>
               <li>Scripts: GRSMD uses DOMPurify and CSP to block scripts in documents.</li>
-              <li>Paste copied link: Your browser may ask you to allow clipboard access.</li>
+              <li>{{TXT-230 Paste copied link}}: Your browser may ask you to allow clipboard access.</li>
             </ul>
           </div>
 
@@ -114,11 +115,11 @@
               </li>
               <li>
                 Pasting starts a preview only on the start screen, with the top box
-                empty. While a document is shown, press <code>[Clear]</code> first.
+                empty. While a document is shown, press <code>[{{TXT-19 Clear}}]</code> first.
                 A dropped file can be up to 5 MB.
               </li>
               <li>
-                In the Markdown view (paste, drop, [Light] / [Dark] or editing), a code block
+                In the Markdown view (paste, drop, [{{TXT-10 Light}}] / [{{TXT-11 Dark}}] or editing), a code block
                 longer than 20,480 characters (about 20 KB) is shown without syntax highlighting.
               </li>
             </ul>
@@ -127,53 +128,53 @@
           <div class="modal-section" data-guide-section="details">
             <h3>Details</h3>
             <ul>
-              <li><code>[Index]</code> / <code>I</code> : Show or hide the list of headings. Click a heading to jump to it. In the code view it lists classes and functions (Python, JS / TS, JSON, YAML, C, C++, C#, Java, Go)</li>
+              <li><code>[{{TXT-5 Index}}]</code> / <code>I</code> : Show or hide the list of headings. Click a heading to jump to it. In the code view it lists classes and functions (Python, JS / TS, JSON, YAML, C, C++, C#, Java, Go)</li>
               <li>
-                Code view: <code>[Edit]</code> / <code>E</code> edits the whole file. <code>Tab</code> / <code>Shift+Tab</code>
-                indent, <code>Enter</code> keeps the indent, <code>Esc</code> leaves the text box. Save keeps the encoding, BOM and
-                line endings (a file not in UTF-8 asks which encoding to save in; characters it cannot hold: it asks to save in UTF-8); Save as can change the extension (a <code>.md</code> name is saved in UTF-8 and opens as Markdown).
+                Code view: <code>[{{TXT-16 Edit}}]</code> / <code>E</code> edits the whole file. <code>Tab</code> / <code>Shift+Tab</code>
+                indent, <code>Enter</code> keeps the indent, <code>Esc</code> leaves the text box. {{TXT-17 Save}} keeps the encoding, BOM and
+                line endings (a file not in UTF-8 asks which encoding to save in; characters it cannot hold: it asks to save in UTF-8); {{TXT-18 Save as}} can change the extension (a <code>.md</code> name is saved in UTF-8 and opens as Markdown).
                 A file that is not UTF-8, or mixes line endings, asks how to read it. A file of 200 KB or more may take time to show and edit (a toast says so when you start editing). When coloring a file takes over 10 seconds, it stays without colors (a toast says so). In a file with a very long line, the colors can be off while you edit, so that the characters stay at the cursor (mostly in Safari; a toast says so). JSON: <code>Ctrl+&larr;</code> /
                 <code>Ctrl+&rarr;</code> (Mac: <code>Option</code>; in the text box <code>Ctrl+Shift+[</code> / <code>]</code>, Mac
-                <code>Cmd+Option+[</code> / <code>]</code>) or <code>[Commands]</code> / <code>P</code> fold one level onto one line / unfold it
+                <code>Cmd+Option+[</code> / <code>]</code>) or <code>[{{TXT-9 Commands}}]</code> / <code>P</code> fold one level onto one line / unfold it
               </li>
               <li>
-                <code>[Find]</code> / <code>F</code> : Find text in the Markdown source (code view: the file).
-                <code>Aa</code> matches case, <code>.*</code> takes a regular expression. <code>&darr;</code> /
+                <code>[{{TXT-6 Find}}]</code> / <code>F</code> : Find text in the Markdown source (code view: the file).
+                <code>{{TXT-22 Aa}}</code> matches case, <code>{{TXT-24 .*}}</code> takes a regular expression. <code>&darr;</code> /
                 <code>&uarr;</code> in the box go to the next / previous match. In edit mode, <code>Ctrl+F</code>
-                (Mac: <code>Cmd+F</code>) opens it too, and <code>Replace</code> / <code>All</code> replace (one
+                (Mac: <code>Cmd+F</code>) opens it too, and <code>{{TXT-35 Replace}}</code> / <code>{{TXT-37 All}}</code> replace (one
                 <code>Ctrl+Z</code> undoes). <code>Esc</code> in the box closes it. A regular expression that
                 takes over 2 seconds (such as nested repeats on a long line) is stopped, and the box says so.
               </li>
               <li>
-                <code>[Spelling]</code> : Show or hide a list of English words that may be misspelled,
-                one row per word, under Find. Click a row to go to the word (click again: the next
+                <code>[{{TXT-7 Spelling}}]</code> : Show or hide a list of English words that may be misspelled,
+                one row per word, under {{TXT-6 Find}}. Click a row to go to the word (click again: the next
                 place) and see up to 5 suggestions. In edit mode a suggestion replaces the word at that
-                place (one <code>Ctrl+Z</code> undoes). <code>Ignore</code> hides the word until you close
+                place (one <code>Ctrl+Z</code> undoes). <code>{{TXT-107 Ignore}}</code> hides the word until you close
                 the tab; nothing is stored. Code, HTML, URLs, images, math, words of 3 letters or fewer,
                 words all in capitals (<code>HTML</code>) and names like <code>fooBar</code> are not checked, nor
-                is Japanese. Correct names and technical words can show too: press <code>Ignore</code>.
+                is Japanese. Correct names and technical words can show too: press <code>{{TXT-107 Ignore}}</code>.
                 The dictionary (US and UK spelling, based on SCOWL) is inside GRSMD: no text is sent.
               </li>
-              <li><code>[Light]</code> / <code>L</code> : Render / switch to light mode</li>
-              <li><code>[Dark]</code> / <code>D</code> : Render / switch to dark mode</li>
-              <li><code>[Reload]</code> / <code>R</code> : Reload the current file from disk (Chrome / Edge)</li>
-              <li><code>[New Tab]</code> / <code>N</code> : Open GRSMD in a new tab</li>
-              <li><code>[Edit]</code> / <code>E</code> : Show or hide the edit palette</li>
+              <li><code>[{{TXT-10 Light}}]</code> / <code>L</code> : Render / switch to light mode</li>
+              <li><code>[{{TXT-11 Dark}}]</code> / <code>D</code> : Render / switch to dark mode</li>
+              <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : Reload the current file from disk (Chrome / Edge)</li>
+              <li><code>[{{TXT-14 New Tab}}]</code> / <code>N</code> : Open GRSMD in a new tab</li>
+              <li><code>[{{TXT-16 Edit}}]</code> / <code>E</code> : Show or hide the edit palette</li>
               <li>
                 With a mouse, double-click the preview to enter edit mode and open that block. With touch or a
-                pen, press <code>[Edit]</code>, then tap a block.
+                pen, press <code>[{{TXT-16 Edit}}]</code>, then tap a block.
               </li>
               <li>
-                <code>[Save]</code> : Same as <code>Ctrl+S</code>. When GRSMD knows where the file is, it puts that
+                <code>[{{TXT-17 Save}}]</code> : Same as <code>Ctrl+S</code>. When GRSMD knows where the file is, it puts that
                 path on the clipboard: paste it with <code>Ctrl+V</code> as the file name
               </li>
               <li>Before it saves, GRSMD checks whether another app or tab changed the file. If so, it asks before it overwrites.</li>
               <li>
                 <code>Esc</code> : Apply the open block or cell and close it.
                 With blocks selected, clear the selection first. With nothing open, hide
-                the edit palette. With the edit palette hidden, hide Find, then Spelling, then the Index.
-                In the Spelling window, Esc closes it at once.
-                Code view: in the text box, Esc only leaves it; outside, it hides [Commands], Find, then the Index.
+                the edit palette. With the edit palette hidden, hide {{TXT-6 Find}}, then {{TXT-7 Spelling}}, then the {{TXT-5 Index}}.
+                In the {{TXT-7 Spelling}} window, Esc closes it at once.
+                Code view: in the text box, Esc only leaves it; outside, it hides [{{TXT-9 Commands}}], {{TXT-6 Find}}, then the {{TXT-5 Index}}.
               </li>
               <li>
                 <code>Ctrl+Z</code> / <code>Ctrl+Y</code> (or <code>Ctrl+Shift+Z</code>) : Undo / Redo
@@ -187,8 +188,8 @@
                 to add a new block there.
               </li>
               <li>
-                Edit mode: in an open block, the second row of the edit palette's Text format
-                adds math. Insert inline math puts a formula at the cursor. Insert math boxes
+                Edit mode: in an open block, the second row of the edit palette's {{TXT-208 Text format}}
+                adds math. {{TXT-236 Insert inline math}} puts a formula at the cursor. {{TXT-238 Insert math boxes}}
                 adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
               </li>
               <li>
@@ -209,11 +210,11 @@
                 edit mode first.
               </li>
               <li>Edit mode: in a very long code block, typed characters can show a little late.</li>
-              <li><code>Ctrl+S</code> / <code>Ctrl+Shift+S</code> (or <code>Ctrl+Alt+S</code>) : Save / Save as (Mac: <code>Cmd+S</code> / <code>Cmd+Shift+S</code>)</li>
-              <li><code>[Clear]</code> / <code>C</code> : Clear and reset</li>
-              <li><code>[?]</code> : Show this help (<code>Esc</code> closes it)</li>
+              <li><code>Ctrl+S</code> / <code>Ctrl+Shift+S</code> (or <code>Ctrl+Alt+S</code>) : {{TXT-17 Save}} / {{TXT-18 Save as}} (Mac: <code>Cmd+S</code> / <code>Cmd+Shift+S</code>)</li>
+              <li><code>[{{TXT-19 Clear}}]</code> / <code>C</code> : Clear and reset</li>
+              <li><code>[{{TXT-20 ?}}]</code> : Show this help (<code>Esc</code> closes it)</li>
               <li>
-                <code>[?]</code> (long press) : Display a prompt template for
+                <code>[{{TXT-20 ?}}]</code> (long press) : Display a prompt template for
                 generating clean Markdown with AI.
               </li>
               <li>
@@ -225,7 +226,7 @@
               </li>
               <li>Pan (PC): Click and drag inside a diagram.</li>
               <li>
-                <code>Copy SVG</code> / <code>Copy PNG</code> above a diagram (PC):
+                <code>{{TXT-84 Copy SVG}}</code> / <code>{{TXT-85 Copy PNG}}</code> above a diagram (PC):
                 copy the diagram to the clipboard.
               </li>
               <li>
@@ -243,18 +244,18 @@
                 PlantUML is an exception to client-side-only operation. This
                 tool shows a confirmation dialog before sending any PlantUML data
                 to the official server, every time it renders the document (a
-                diagram you changed while editing: when you press its [Render]
+                diagram you changed while editing: when you press its [{{TXT-174 Render}}]
                 button). Only the diagrams you allowed in the dialog are sent;
                 Copy SVG / PNG of such a diagram fetches it again without asking.
-                While the page is still loading, a diagram shows "Loading
-                diagram..." and the dialog comes when loading is done.
+                While the page is still loading, a diagram shows "{{TXT-88 Loading diagram...}}"
+                and the dialog comes when loading is done.
               </li>
               <li>
                 External images (<code>![](https://...)</code>,
                 <code>&lt;img src="https://..."&gt;</code>) are not loaded until you
                 click a placeholder and confirm. Loading them tells the image
                 servers your IP address and that the document was opened. The
-                consent lasts until <code>[Clear]</code> or a new file drop, and is
+                consent lasts until <code>[{{TXT-19 Clear}}]</code> or a new file drop, and is
                 never stored. Other remote references (video, audio, CSS
                 <code>url()</code>, <code>&lt;style&gt;</code>) are removed.
               </li>
@@ -268,7 +269,7 @@
                 release. Nothing is sent until you press it.
               </li>
               <li>
-                The edit palette's Paste copied link reads the clipboard, so the
+                The edit palette's {{TXT-230 Paste copied link}} reads the clipboard, so the
                 browser may ask you to allow it. When GRSMD is opened from
                 goodrelax.github.io, in Chrome and Edge, once you allow it, other
                 pages on goodrelax.github.io can also read your clipboard without

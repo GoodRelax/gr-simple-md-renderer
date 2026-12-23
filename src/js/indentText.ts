@@ -1,12 +1,14 @@
 // Summary: The module shall give the indent unit of a file, Tab / Shift+Tab over the selected lines, and the indent that Enter carries to the new line (NE-5).
 
+import { endOfMarksIn, endOfRun, marksOf, placesOf } from "./ranges.ts";
+
 const INDENT_SIZES = [2, 4, 8];
+
+const BLANKS = marksOf(" \t");
 
 /** @purity pure */
 function blankRunLength(text: string, offset: number): number {
-  let i = offset;
-  while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
-  return i - offset;
+  return endOfMarksIn(text, offset, BLANKS) - offset;
 }
 
 /**
@@ -30,7 +32,8 @@ export function inferIndentUnit(text: string, fallback = "    "): string {
     }
     if (run > 0) spaceLines++;
     const spaces = line[run - 1] === "\t" ? -1 : run; // Summary: The function shall leave out a mix of spaces then a tab.
-    if (previous >= 0 && spaces > previous && increases.has(spaces - previous)) {
+    const isOneStepDeeper = previous >= 0 && spaces > previous && increases.has(spaces - previous);
+    if (isOneStepDeeper) {
       increases.set(
         spaces - previous,
         (increases.get(spaces - previous) as number) + 1,
@@ -50,17 +53,22 @@ function lineStartOf(text: string, offset: number): number {
 }
 
 /**
- * Summary: The function shall return the start offsets of the lines from the line of start through the line of end, where a selection that ends at the start of a line does not touch that line and a caret touches its own line.
+ * Summary: The function shall return the offset that the last touched line holds, where a selection that ends at the start of a line does not touch that line and a caret touches its own line.
+ * @purity pure
+ */
+function lastTouchedOffset(text: string, start: number, end: number): number {
+  const isEndAtLineStart = end > start && end > 0 && text[end - 1] === "\n";
+  return isEndAtLineStart ? end - 1 : end;
+}
+
+/**
+ * Summary: The function shall return the start offsets of the touched lines from the line of start through the line of end.
  * @purity pure
  */
 function touchedLineStarts(text: string, start: number, end: number): number[] {
-  const last = end > start && end > 0 && text[end - 1] === "\n" ? end - 1 : end;
+  const last = lastTouchedOffset(text, start, end);
   const starts = [lineStartOf(text, start)];
-  let i = text.indexOf("\n", starts[0]);
-  while (i >= 0 && i < last) {
-    starts.push(i + 1);
-    i = text.indexOf("\n", i + 1);
-  }
+  for (const lineEnd of placesOf(text, "\n", starts[0], last)) starts.push(lineEnd + 1);
   return starts;
 }
 
@@ -115,8 +123,9 @@ export function indentLines(
 ): { text: string; start: number; end: number } {
   const starts = touchedLineStarts(text, start, end);
   const spansLines = starts.length > 1;
+  const isEmptyLine = (at: number) => at >= text.length || text[at] === "\n";
   const edits = starts
-    .filter((at) => !spansLines || (at < text.length && text[at] !== "\n"))
+    .filter((at) => !spansLines || !isEmptyLine(at))
     .map((at) => ({ at, remove: 0, insert: unit }));
   return applyLineEdits(text, edits, start, end, spansLines ? starts[0] : null);
 }
@@ -138,7 +147,7 @@ export function outdentLines(
     let remove = 0;
     if (unit.length > 0 && text.startsWith(unit, at)) remove = unit.length;
     else if (text[at] === "\t") remove = 1;
-    else while (remove < unit.length && text[at + remove] === " ") remove++;
+    else remove = endOfRun(text.slice(at, at + unit.length), 0, (character) => character === " ");
     if (remove > 0) edits.push({ at, remove, insert: "" });
   }
   return applyLineEdits(text, edits, start, end, starts.length > 1 ? starts[0] : null);
@@ -160,7 +169,7 @@ export function indentChange(
   outdent: boolean,
 ): { at: number; removed: string; inserted: string; start: number; end: number } | null {
   const from = lineStartOf(text, start);
-  const last = end > start && end > 0 && text[end - 1] === "\n" ? end - 1 : end;
+  const last = lastTouchedOffset(text, start, end);
   const lineEnd = text.indexOf("\n", last);
   const to = lineEnd < 0 ? text.length : lineEnd;
   const removed = text.slice(from, to);

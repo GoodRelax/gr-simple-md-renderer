@@ -25,7 +25,7 @@ import type { MockInstance } from "vitest";
 import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
 // Spec: 11-i, AT-VSM.
-// Summary: Every cell of the 4 x 3 table of the original (spec/data/state-machines.json) is reached through the four methods of RendererOrchestrator, and the state is judged from outside.
+// Why: Every cell of the 4 x 3 table of the original (spec/data/state-machines.json) is reached through the four methods of RendererOrchestrator, and the state is judged from outside.
 
 const UNRENDERED = "unrendered";
 const MARKDOWN = "markdown";
@@ -137,18 +137,18 @@ function expectActionsRan(
 }
 
 describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
-  it("starts in unrendered (appStarted)", () => {
+  it("should start in unrendered (appStarted)", () => {
     const { orchestrator } = createOrchestrator();
     expect(observedState(orchestrator)).toBe(UNRENDERED);
     expect(orchestrator._currentViewState).toBe(UNRENDERED);
   });
 
-  it("covers 12 cells, and the table has no '-'", () => {
+  it("should cover 12 cells, with no '-' in the table", () => {
     expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(12);
     expect(original.unhandled ?? []).toEqual([]);
   });
 
-  it.each(CELLS)("$source x $trigger -> $target", async ({ source, trigger, target, effect }) => {
+  it.each(CELLS)("should go from $source to $target on $trigger with the actions of the table", async ({ source, trigger, target, effect }) => {
     const made = await inState(source);
     const { orchestrator } = made;
     const generationBefore = orchestrator._generation;
@@ -162,7 +162,7 @@ describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
 });
 
 describe("AT-VSM the code writes only the states of the table (11-i)", () => {
-  it("RendererOrchestrator.ts writes _currentViewState in the constructor and from the table only", () => {
+  it("should write _currentViewState in RendererOrchestrator.ts in the constructor and from the table only", () => {
     const source = readFileSync(resolve(root, "src/js/classes/RendererOrchestrator.ts"), "utf8");
     const writes = [...source.matchAll(/this\._currentViewState\s*=(?!=)\s*([^;]+);/g)].map((m) => m[1].trim());
     expect(writes).toEqual(["UNRENDERED", "next.to"]);
@@ -199,11 +199,11 @@ function specTableCells(title: string): SpecCells {
 }
 
 describe("AT-VSM the table of the code matches the spec (11-i)", () => {
-  it("11-b: the spec diagram shows exactly the transitions of the table", () => {
+  it("11-b: should show in the spec diagram exactly the transitions of the table", () => {
     expect(diagramTransitions("11-i")).toEqual(tableTransitions(viewStateMachine));
   });
 
-  it("the spec table has the same events, next states and actions as the table of the code", () => {
+  it("should have in the spec table the same events, next states and actions as the table of the code", () => {
     expect(specTableCells("11-i")).toEqual(JSON.parse(JSON.stringify(viewStateMachine)));
   });
 });

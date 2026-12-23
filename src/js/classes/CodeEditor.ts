@@ -7,7 +7,7 @@ import { FIND_HIGHLIGHTS } from "./DocumentFind.ts";
 import ColorStandOff from "./ColorStandOff.ts";
 import LongLineColors from "./LongLineColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
-import { indexRange } from "../ranges.ts";
+import { countBefore, firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
@@ -48,22 +48,8 @@ export interface CodeEditorHost {
 }
 
 /** @purity pure */
-function lineStartOffset(text: string, line: number): number {
-  let at = 0;
-  // Why: The index loop is kept, because the iterator form is 113 % slower (measured 2026-12-22).
-  for (let n = 0; n < line; n++) {
-    const next = text.indexOf("\n", at);
-    if (next < 0) return text.length;
-    at = next + 1;
-  }
-  return at;
-}
-
-/** @purity pure */
 function lineOfOffset(text: string, offset: number): number {
-  let line = 0;
-  for (let at = text.indexOf("\n"); at >= 0 && at < offset; at = text.indexOf("\n", at + 1)) line++;
-  return line;
+  return countBefore(text, "\n", offset);
 }
 
 /** @purity pure */
@@ -148,9 +134,9 @@ function gutterText(count: number): string {
  * @returns where the line's number starts in gutterText
  */
 function gutterOffset(line: number): number {
-  let offset = line; // Why: a line feed stands before each number but the first.
-  for (let first = 1; first <= line; first *= 10) offset += line - first + 1;
-  return offset;
+  // Summary: The list shall hold, for each digit place, how many of the numbers before the line's own have a digit there.
+  const digits = indexRange(0, String(line).length).map((place) => line - 10 ** place + 1);
+  return digits.reduce((sum, count) => sum + count, line); // Why: a line feed stands before each number but the first.
 }
 
 /**
@@ -285,7 +271,7 @@ export default class CodeEditor {
     this._previewEl.replaceChildren(this._root as HTMLDivElement);
     this._writeLayer(text);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
-    const caret = lineStartOffset(text, this._firstShownLine());
+    const caret = lineStartIn(text, this._firstShownLine());
     input.setSelectionRange(caret, caret);
     history.noteSelection(caret, caret);
     history.readSelectionWith(() => [input.selectionStart, input.selectionEnd]);
@@ -418,7 +404,7 @@ export default class CodeEditor {
    */
   moveCaretToLine(line: number) {
     if (!this._root) return;
-    const at = lineStartOffset((this._input as HTMLTextAreaElement).value, line);
+    const at = lineStartIn((this._input as HTMLTextAreaElement).value, line);
     this.select(at, at);
   }
 
@@ -598,12 +584,13 @@ export default class CodeEditor {
     firstLine: number,
     { at, removed, inserted }: { at: number; removed: string; inserted: string },
   ): boolean {
-    const offset = at - lineStartOffset(this._shown, span.start);
+    const offset = at - lineStartIn(this._shown, span.start);
     const block = this._joinBlocks(span);
     const walker = document.createTreeWalker(block.el, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode() as Text | null;
     let seen = 0;
-    while (node && seen + node.data.length <= offset) {
+    while (node) {
+      if (seen + node.data.length > offset) break;
       const after = walker.nextNode() as Text | null;
       if (seen + node.data.length === offset && (!node.data.endsWith("\n") || !after)) break;
       seen += node.data.length;
@@ -616,19 +603,20 @@ export default class CodeEditor {
     const local = offset - seen;
     const here = Math.min(removed.length, node.data.length - local);
     const touched = [node];
-    let rest = removed.length - here;
+    let taken = here;
     // Why: writing the node may cut its chunk at the inserted line feeds, and the walker would go into those parts
-    for (let piece = walker.nextNode() as Text | null; rest > 0 && piece; piece = walker.nextNode() as Text | null) {
-      const taken = Math.min(rest, piece.data.length);
-      piece.data = piece.data.slice(taken);
-      this._colors?.noteEdit(piece, 0, taken, 0);
-      rest -= taken;
+    for (let piece = walker.nextNode() as Text | null; piece; piece = walker.nextNode() as Text | null) {
+      if (taken === removed.length) break;
+      const cut = Math.min(removed.length - taken, piece.data.length);
+      piece.data = piece.data.slice(cut);
+      this._colors?.noteEdit(piece, 0, cut, 0);
+      taken += cut;
       touched.push(piece);
     }
     node.data = node.data.slice(0, local) + inserted + node.data.slice(local + here);
     this._colors?.noteEdit(node, local, here, inserted.length);
     this._dropFindMarks((node) => (touched as Node[]).includes(node));
-    if (rest > 0) return false;
+    if (taken < removed.length) return false;
     const lines = lineFeedsIn(inserted) + 1;
     const old = lineFeedsIn(removed) + 1;
     this._lines.splice(firstLine, old, ...Array(lines).fill(null));
@@ -824,7 +812,7 @@ export default class CodeEditor {
     if (end > text.length) return null;
     const span = this._blockSpan(lineOfOffset(text, start), 1);
     if (!span) return null;
-    const blockStart = lineStartOffset(text, span.start);
+    const blockStart = lineStartIn(text, span.start);
     return rangeIn(this._blocks[span.from].el, start - blockStart, end - blockStart);
   }
 
@@ -1256,13 +1244,6 @@ export default class CodeEditor {
     const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
     const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
     const topOf = this._readLineTops();
-    let line = 0;
-    let after = this._lineCount;
-    while (line < after) {
-      const middle = (line + after) >> 1;
-      if (topOf(middle) < below) line = middle + 1;
-      else after = middle;
-    }
-    return line;
+    return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
   }
 }

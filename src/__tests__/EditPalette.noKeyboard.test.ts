@@ -13,9 +13,8 @@ import { tap, keydown } from "./helpers/editDom.ts";
 import { fakePaletteLayout, paletteElements, removePaletteElements } from "./helpers/paletteLayout.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 
-// INV-53 / 5.15.6 (ruling K1): the palette is pointer only. No roving tab
-// stop, no arrow keys, no Enter / Space, and the block editor's Tab stays
-// with the browser.
+// Spec: INV-53, 5.15.6.
+// Why: The palette is pointer only: no roving tab stop, no arrow keys, no Enter / Space, and the block editor's Tab stays with the browser (ruling K1).
 
 let s: EditStack;
 let palette: EditPalette;
@@ -33,7 +32,7 @@ afterEach(() => {
 const ALL_ON = { bold: true, italic: true, format: true, textColor: true, linkPaste: true, linkRemove: true, insertTable: true, insertMermaid: true, undo: true, insertRow: true, insertColumn: true, rowDelete: true, columnDelete: true, tableOptions: true };
 
 describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", () => {
-  it("every palette and popover button has tabindex -1, and there is no focus() API", () => {
+  it("should give every palette and popover button tabindex -1, and have no focus() API", () => {
     layout = fakePaletteLayout();
     const turn = new EventTurn();
     palette = inTurn(new EditPalette({ turn, runCommand: vi.fn() }), turn);
@@ -41,14 +40,14 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
     palette.setButtonStates(ALL_ON);
     const { root, popover, formatMenu, tableMenu } = paletteElements();
     const buttons = [root, popover, formatMenu, tableMenu].flatMap((el) => [...el.querySelectorAll("button")]);
-    expect(buttons.length).toBe(13 + 4 + 6 + 2 + 4); // Text format: 6 formats and 2 math (owner ruling 2026-10-25)
+    expect(buttons.length).toBe(13 + 4 + 6 + 2 + 4); // Why: Text format has 6 formats and 2 math (owner ruling 2026-10-25).
     for (const b of buttons) expect(b.tabIndex, b.id || (b.getAttribute("aria-label") as string)).toBe(-1);
     expect(root.querySelector('[tabindex="0"]')).toBeNull();
     expect((palette as { focus?: unknown }).focus).toBeUndefined();
   });
 
   it.each(["Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " ", "Escape"])(
-    "%s on a focused button is not handled: nothing runs, nothing moves, the default is kept",
+    "should not handle %s on a focused button: nothing runs, nothing moves, the default is kept",
     (key) => {
       layout = fakePaletteLayout();
       const host = { turn: new EventTurn(), runCommand: vi.fn() };
@@ -68,7 +67,7 @@ describe("AT-PAL-20 the palette takes no keyboard focus and no keys (INV-53)", (
     },
   );
 
-  it("the block editor's Tab does not move to the palette (the browser keeps Tab)", async () => {
+  it("should not move to the palette on the block editor's Tab (the browser keeps Tab)", async () => {
     s = await setupEdit("Hello word here.\n");
     layout = fakePaletteLayout();
     const turn = new EventTurn();

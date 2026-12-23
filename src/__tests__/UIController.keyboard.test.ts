@@ -61,8 +61,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
   });
 
   afterEach(() => {
-    // One controller per test: a document keydown listener left from an
-    // earlier test would take the key first (INV-14 (1): defaultPrevented).
+    // Why: A document keydown listener left from an earlier test would take the key first (INV-14 (1): defaultPrevented), so each test has one controller.
     disposeListeners();
     disposeListeners = () => {};
     vi.restoreAllMocks();
@@ -115,7 +114,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     document.dispatchEvent(event);
   }
 
-  it("bare 'c' key triggers doClear (INV-13)", () => {
+  it("INV-13 should run doClear at a bare 'c' key", () => {
     const ctrl = createController();
     const clearSpy = vi.spyOn(ctrl, "doClear");
     clearSpy.mockClear();
@@ -125,7 +124,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(clearSpy).toHaveBeenCalled();
   });
 
-  it("Ctrl+C does NOT trigger doClear (INV-14)", () => {
+  it("INV-14 should not run doClear at Ctrl+C", () => {
     const ctrl = createController();
     const clearSpy = vi.spyOn(ctrl, "doClear");
     clearSpy.mockClear();
@@ -135,7 +134,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it("Meta+C does NOT trigger doClear (INV-14)", () => {
+  it("INV-14 should not run doClear at Meta+C", () => {
     const ctrl = createController();
     const clearSpy = vi.spyOn(ctrl, "doClear");
     clearSpy.mockClear();
@@ -145,7 +144,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it("Alt+C does NOT trigger doClear (INV-14)", () => {
+  it("INV-14 should not run doClear at Alt+C", () => {
     const ctrl = createController();
     const clearSpy = vi.spyOn(ctrl, "doClear");
     clearSpy.mockClear();
@@ -155,7 +154,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it("Ctrl+L does NOT trigger handleRender (INV-14)", () => {
+  it("INV-14 should not run handleRender at Ctrl+L", () => {
     const ctrl = createController();
     const renderSpy = vi.spyOn(ctrl, "handleRender");
     renderSpy.mockClear();
@@ -165,7 +164,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(renderSpy).not.toHaveBeenCalled();
   });
 
-  it("Ctrl+D does NOT trigger handleRender (INV-14)", () => {
+  it("INV-14 should not run handleRender at Ctrl+D", () => {
     const ctrl = createController();
     const renderSpy = vi.spyOn(ctrl, "handleRender");
     renderSpy.mockClear();
@@ -175,7 +174,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(renderSpy).not.toHaveBeenCalled();
   });
 
-  it("bare 'r' key triggers handleReload", () => {
+  it("should run handleReload at a bare 'r' key", () => {
     const ctrl = createController();
     const reloadSpy = vi.spyOn(ctrl, "handleReload");
     reloadSpy.mockClear();
@@ -185,7 +184,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(reloadSpy).toHaveBeenCalled();
   });
 
-  it("Ctrl+R does NOT trigger handleReload (INV-14)", () => {
+  it("INV-14 should not run handleReload at Ctrl+R", () => {
     const ctrl = createController();
     const reloadSpy = vi.spyOn(ctrl, "handleReload");
     reloadSpy.mockClear();
@@ -196,7 +195,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
   });
 
   // Spec: INV-14, 5.11.
-  it("bare 'o' does nothing: no dialog or modal opens, no request is sent, the key is not taken", async () => {
+  it("should do nothing at a bare 'o': no dialog or modal opens, no request is sent, the key is not taken", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const ctrl = createController();
@@ -216,7 +215,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     vi.unstubAllGlobals();
   });
 
-  it("bare ArrowDown triggers startScroll when not in pre-render state", () => {
+  it("should call startScroll at a bare ArrowDown when not in the pre-render state", () => {
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     createController();
     mockScrollEngine.startScroll.mockClear();
@@ -226,7 +225,7 @@ describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => 
     expect(mockScrollEngine.startScroll).toHaveBeenCalledWith(+1);
   });
 
-  it("Ctrl+ArrowDown does NOT trigger startScroll (INV-14)", () => {
+  it("INV-14 should not call startScroll at Ctrl+ArrowDown", () => {
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     createController();
     mockScrollEngine.startScroll.mockClear();

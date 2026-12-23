@@ -1,6 +1,8 @@
 // Summary: The module shall tell whether an English word is in the spelling dictionary, and give suggestions for one that is not.
 // Spec: INV-113 (3)(6), 5.22.3.
 
+import { indexRange, sameTextStart } from "./ranges.ts";
+
 /** Spec: 5.22.3. */
 const RANK_WEIGHT = Object.freeze([15, 35, 50]);
 
@@ -20,19 +22,28 @@ const NOT_STEMS = new Set(["ca", "wo", "sha"]);
 const ONE_EDIT_MAX_LENGTH = 4;
 
 /**
+ * Summary: The function shall tell whether the two letters before i in a are those before j in b, swapped.
+ * @purity pure
+ */
+function isNeighborSwap(a: string, b: string, i: number, j: number): boolean {
+  return j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1];
+}
+
+/**
  * Summary: The function shall return the restricted Damerau distance of two words (a swap of two neighbours is one edit), or max + 1 once it is over max.
  * @purity pure
  */
 export function damerauDistance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let beforePrevious = null;
-  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
+  let previous = indexRange(0, b.length + 1);
+  const columns = previous.slice(1);
+  for (const i of indexRange(1, a.length + 1)) {
     const current = [i];
     let best = i;
-    for (let j = 1; j <= b.length; j++) {
+    for (const j of columns) {
       let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (beforePrevious && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) value = Math.min(value, beforePrevious[j - 2] + 1);
+      if (beforePrevious && isNeighborSwap(a, b, i, j)) value = Math.min(value, beforePrevious[j - 2] + 1);
       current[j] = value;
       if (value < best) best = value;
     }
@@ -41,13 +52,6 @@ export function damerauDistance(a: string, b: string, max: number): number {
     previous = current;
   }
   return Math.min(previous[b.length], max + 1);
-}
-
-/** @purity pure */
-function sharedStart(a: string, b: string): number {
-  let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  return i;
 }
 
 /**
@@ -123,7 +127,7 @@ export class SpellDictionary {
     const form = lookupForm(word);
     const max = form.length <= ONE_EDIT_MAX_LENGTH ? 1 : 2;
     const found = [];
-    for (let length = Math.max(1, form.length - max); length <= form.length + max; length++) {
+    for (const length of indexRange(Math.max(1, form.length - max), form.length + max + 1)) {
       for (const candidate of this._wordsByLength[length] ?? []) {
         const distance = damerauDistance(form, candidate, max);
         if (distance > max) continue;
@@ -131,7 +135,7 @@ export class SpellDictionary {
           distance * DISTANCE_WEIGHT +
           RANK_WEIGHT[this._rankByWord.get(candidate) as number] * RANK_FACTOR +
           (candidate[0] === form[0] ? 0 : OTHER_FIRST_LETTER) -
-          Math.min(sharedStart(form, candidate), MAX_SHARED_PREFIX_BONUS);
+          Math.min(sameTextStart(form, candidate), MAX_SHARED_PREFIX_BONUS);
         found.push({ weight, candidate });
       }
     }

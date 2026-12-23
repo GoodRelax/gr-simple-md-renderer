@@ -17,8 +17,8 @@ import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { keydown } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 
-// INV-77 (4), (5), 5.11: the Index's key, Esc order and availability, as
-// UIController wires them (owner rulings T4, T7, T8, 2026-10-25).
+// Spec: INV-77 (4) (5), 5.11.
+// Why: The Index's key, Esc order and availability are tested as UIController wires them (owner rulings T4, T7, T8, 2026-10-25).
 
 let app: TestApp;
 
@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
-  it("(a) INV-77 (5), INV-91: off in the initial state and in a code view without an outline (no code document parts here); on in the Markdown view", async () => {
+  it("(a) INV-77 (5), INV-91: should turn the Index off in the initial state and in a code view without an outline (no code document parts here), and on in the Markdown view", async () => {
     expect(app.indexBtn.disabled).toBe(true);
     keydown(document.body, "i");
     expect(app.index.isShown()).toBe(false);
@@ -56,7 +56,7 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
     expect(app.index.isShown()).toBe(false);
   });
 
-  it("(a) INV-77 (5), INV-91: with the code document (as main.ts composes it), on in a code view of a language with an outline (.py), off for one without (.txt)", async () => {
+  it("(a) INV-77 (5), INV-91: should turn the Index on in a code view of a language with an outline (.py) and off for one without (.txt), with the code document (as main.ts composes it)", async () => {
     app.teardown();
     const dialog = { askOpen: vi.fn(async () => null), askSaveEncoding: vi.fn(async () => null) };
     app = await setupApp({ withIndex: true, codeDialog: dialog, codeEditor: true });
@@ -70,10 +70,10 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
     await withFile("notes.txt", "plain text\n");
     expect(app.indexBtn.disabled).toBe(true);
     expect(app.index.isShown()).toBe(false);
-    expect(dialog.askOpen).not.toHaveBeenCalled(); // UTF-8 with one line ending: no open dialog
+    expect(dialog.askOpen).not.toHaveBeenCalled(); // Why: The file is UTF-8 with one line ending, so no open dialog comes.
   });
 
-  it("(b) INV-77 (5), INV-14, INV-52: i toggles; with a modifier, in an input and while an insert is pending it does nothing", async () => {
+  it("(b) INV-77 (5), INV-14, INV-52: should toggle on i and do nothing with a modifier, in an input and while an insert is pending", async () => {
     await withFile("doc.md", "# Title\n");
     keydown(document.body, "i");
     keydown(document.body, "i");
@@ -87,7 +87,7 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
     expect(app.index.isShown()).toBe(false);
   });
 
-  it("(c) INV-77 (4), 5.11: Esc closes the palette first and the Index last (owner ruling T7)", async () => {
+  it("(c) INV-77 (4), 5.11: should close the palette first and the Index last on Esc (owner ruling T7)", async () => {
     await withFile("doc.md", "# Title\n");
     keydown(document.body, "i");
     keydown(document.body, "e");
@@ -101,7 +101,7 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
     expect(app.index.isShown()).toBe(false);
   });
 
-  it("(d) INV-77 (5): Clear hides the Index and turns it off", async () => {
+  it("(d) INV-77 (5): should hide the Index and turn it off on Clear", async () => {
     await withFile("doc.md", "# Title\n");
     keydown(document.body, "i");
     app.ui.doClear();

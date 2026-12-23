@@ -1,3 +1,4 @@
+import { areSameBytes } from "../ranges.ts";
 import type { FileAccessPort, OverwriteConfirmPort } from "./SaveDocumentAs.ts";
 
 /**
@@ -49,7 +50,7 @@ export default class FileChangeCheck {
     if (file.size !== baselineBytes.length) return seen("changed", readAll ? await readBytes(file) : null);
     const bytes = await readBytes(file);
     if (!bytes) return seen("unreadable");
-    return seen(sameBytes(bytes, baselineBytes) ? "same" : "changed", bytes);
+    return seen(areSameBytes(bytes, baselineBytes) ? "same" : "changed", bytes);
   }
 
   /**
@@ -99,7 +100,7 @@ export default class FileChangeCheck {
     if (sameStamp(stamp, seen.stamp)) return true;
     if (!seen.bytes || stamp.size !== seen.bytes.length) return false;
     const bytes = await readBytes(file);
-    return bytes !== null && sameBytes(bytes, seen.bytes);
+    return bytes !== null && areSameBytes(bytes, seen.bytes);
   }
 }
 
@@ -113,15 +114,6 @@ async function readBytes(file: File): Promise<Uint8Array | null> {
   } catch {
     return null;
   }
-}
-
-/** @purity pure */
-export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
 }
 
 /**

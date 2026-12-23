@@ -22,14 +22,14 @@ describe("AT-MMD-02 the boxes keep their heights while a full render draws them 
     return { preview, minHeights, seen, renderer: new MermaidRenderer(preview, mermaid) };
   }
 
-  it("(a) each box has at least its height from before until all are drawn, and none afterwards", async () => {
+  it("(a) should give each box at least its height from before until all are drawn, and none afterwards", async () => {
     const t = setup(2);
     await t.renderer.render("dark", t.preview, [236.5, 80]);
     expect(t.seen).toEqual([["236.5px", "80px"], ["236.5px", "80px"]]);
     expect(t.minHeights()).toEqual(["", ""]);
   });
 
-  it("(b) another number of boxes, or no heights (a partial render): the fixed height is taken (INV-132 (2))", async () => {
+  it("(b) should take the fixed height for another number of boxes, or no heights (a partial render) (INV-132 (2))", async () => {
     const fixed = `${CONFIG.rendering.waitingDiagramHeightPx}px`;
     const t = setup(2);
     await t.renderer.render("dark", t.preview, [236]);
@@ -39,7 +39,7 @@ describe("AT-MMD-02 the boxes keep their heights while a full render draws them 
     expect(partial.seen).toEqual([[fixed]]);
   });
 
-  it("(c) a drawing that fails lets the box go too, which says so and shows the source (5.28 (6))", async () => {
+  it("(c) should let go of the box of a drawing that fails too, which says so and shows the source (5.28 (6))", async () => {
     const t = setup(1, () => ({ content: null, error: new Error("boom") }));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     await t.renderer.render("dark", t.preview, [100]);
@@ -49,7 +49,7 @@ describe("AT-MMD-02 the boxes keep their heights while a full render draws them 
     consoleError.mockRestore();
   });
 
-  it("(d) diagramHeights reads the diagrams on screen in their order", () => {
+  it("(d) should read the diagrams on screen in their order in diagramHeights", () => {
     const t = setup(0);
     t.preview.innerHTML = '<div class="mermaid"></div><p></p><div class="mermaid"></div>';
     [...t.preview.querySelectorAll(".mermaid")].forEach((box, i) => {
@@ -147,7 +147,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     return { preview, fill, drawn, near, renderer, box, scroll, redraws, imageArrives: () => imageArrives() };
   }
 
-  it("(a) a render draws the diagrams on screen only; the others say Loading, keep a height and are watched", async () => {
+  it("(a) should draw the diagrams on screen only on a render, and let the others say Loading, keep a height and be watched", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);
     // Why: a takes 60 of the 100 px when it is drawn, so b comes on screen.
@@ -161,7 +161,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.renderer.hasLoadingBoxes()).toBe(true);
   });
 
-  it("(b) drawNearest draws one near diagram a call, the nearest first, and none that went by or left the page", async () => {
+  it("(b) should draw one near diagram a call in drawNearest, the nearest first, and none that went by or left the page", async () => {
     const t = setup(["a", "b", "c", "d", "e", "f"]);
     const listener = vi.fn();
     t.near.setListener(listener);
@@ -177,7 +177,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.drawn.slice(2)).toEqual(["c", "d"]);
   });
 
-  it("(b2) the near diagrams on screen are drawn in one go", async () => {
+  it("should draw the near diagrams on screen in one go (b2)", async () => {
     const t = setup(["a", "b", "c", "d", "e"]);
     await t.renderer.render("light", t.preview);
     t.preview.scrollTop = 60 + 60 + FIXED_PX - 10;
@@ -186,7 +186,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.drawn.slice(2).sort()).toEqual(["c", "d"]);
   });
 
-  it("(b3) a report that comes after its diagram was drawn draws nothing again", async () => {
+  it("should draw nothing again on a report that comes after its diagram was drawn (b3)", async () => {
     const t = setup(["a", "b", "c"]);
     await t.renderer.render("light", t.preview);
     const listener = vi.fn();
@@ -197,7 +197,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(0).querySelector("svg")).not.toBeNull();
   });
 
-  it("(c) a diagram drawn above what is shown does not move the block being read", async () => {
+  it("(c) should not move the block being read when a diagram above what is shown is drawn", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);
     t.preview.scrollTop = 60 + 60 + FIXED_PX - 10;
@@ -208,7 +208,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(3).getBoundingClientRect().top).toBe(10);
   });
 
-  it.each([1, 2.5])("(c2) in a browser that scrolls by steps of %d px, the misses of many drawings do not add up", async (step) => {
+  it.each([1, 2.5])("should not add up the misses of many drawings in a browser that scrolls by steps of %d px (c2)", async (step) => {
     const t = setup(["a", "b", "c", "d", "e", "f", "g", "h"], 60.4);
     await t.renderer.render("light", t.preview);
     let top = 0;
@@ -223,7 +223,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(Math.abs(t.box(7).getBoundingClientRect().top - start)).toBeLessThanOrEqual(step);
   });
 
-  it("(c3) a scroll made while a diagram waits for its image is kept (INV-78)", async () => {
+  it("should keep a scroll made while a diagram waits for its image (INV-78) (c3)", async () => {
     const t = setup(["a", "b", "image", "d", "e", "f"]);
     await t.renderer.render("light", t.preview);
     t.preview.scrollTop = 120 + FIXED_PX - 10;
@@ -236,7 +236,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(4).getBoundingClientRect().top).toBe(30);
   });
 
-  it("(c4) a jump that could not reach its heading reaches it when a tall diagram below is drawn, but not after the user moved (INV-77 (3))", async () => {
+  it("should reach a heading that a jump could not reach when a tall diagram below is drawn, but not after the user moved (INV-77 (3)) (c4)", async () => {
     const t = setup(["a", "b", "c", "d"], 900);
     await t.renderer.render("light", t.preview);
     const { preview } = t;
@@ -257,7 +257,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(target.getBoundingClientRect().top).toBe(-310);
   });
 
-  it.each(["wheel", "touchmove", "pointerdown", "click", "keydown", "input", "focusin", "resize"])("(c5) after a jump, %s lets go of its target: a block that grows above it is not pushed out of the view", async (type) => {
+  it.each(["wheel", "touchmove", "pointerdown", "click", "keydown", "input", "focusin", "resize"])("should let go of its target on %s after a jump (c5)", async (type) => {
     const t = setup(["a", "b", "c", "d", "e"], 60);
     await t.renderer.render("light", t.preview);
     // Summary: d shall be the target, 90 px down, so the end of c is on screen above it.
@@ -273,7 +273,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(3).getBoundingClientRect().top).toBe(topOfTarget);
   });
 
-  it("(c6) a jump to a text (a Range) is kept by its block, also when the text is drawn again", async () => {
+  it("should keep a jump to a text (a Range) by its block, also when the text is drawn again (c6)", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);
     t.preview.scrollTop = 200;
@@ -292,7 +292,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(target.getBoundingClientRect().top).toBe(20);
   });
 
-  it("(c7) a diagram that waits for its image keeps its waiting box, and neither the others nor the caller wait for it", async () => {
+  it("should keep the waiting box of a diagram that waits for its image, and let neither the others nor the caller wait for it (c7)", async () => {
     const t = setup(["a", "b", "c", "image", "e"]);
     await t.renderer.render("light", t.preview);
     await t.renderer.drawIn("light", t.preview);
@@ -303,7 +303,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(3).style.minHeight).toBe("");
   });
 
-  it("(c8) a diagram with held images gets their placeholder under it; after the consent it waits with its height and is drawn again", async () => {
+  it("should give a diagram with held images their placeholder under it, and after the consent let it wait with its height and draw it again (c8)", async () => {
     const t = setup(["held", "b", "c"]);
     await t.renderer.render("light", t.preview);
     expect(t.box(0).nextElementSibling?.className).toBe("held");
@@ -316,7 +316,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(0).querySelector("svg")).not.toBeNull();
   });
 
-  it("(d) after a reload of a changed document, a waiting diagram keeps the height its source had", async () => {
+  it("(d) should keep the height the source of a waiting diagram had after a reload of a changed document", async () => {
     const t = setup(["a", "b", "c"], 77);
     await t.renderer.render("light", t.preview);
     await t.renderer.drawIn("light", t.preview);
@@ -327,7 +327,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect([0, 1, 2].map((i) => t.box(i).style.minHeight)).toEqual(["77px", `${FIXED_PX}px`, "77px"]);
   });
 
-  it("(e) drawIn draws the waiting diagrams of one block and says whether there were any", async () => {
+  it("(e) should draw the waiting diagrams of one block in drawIn and say whether there were any", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);
     expect(await t.renderer.drawIn("light", t.preview.children[3])).toBe(true);
@@ -335,7 +335,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.drawn).toEqual(["a", "b", "d"]);
   });
 
-  it("(e2) a diagram in a closed details is not drawn by drawIn and drawAll", async () => {
+  it("should not draw a diagram in a closed details by drawIn and drawAll (e2)", async () => {
     const t = setup(["a", "b", "c"]);
     await t.renderer.render("light", t.preview);
     const closed = t.box(2);
@@ -346,7 +346,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(closed.classList.contains("mermaid-loading")).toBe(true);
   });
 
-  it("(f) drawAll draws every waiting diagram in the same task; one that waits for its image has its source for the paper", async () => {
+  it("(f) should draw every waiting diagram in the same task in drawAll, and give one that waits for its image its source for the paper", async () => {
     const t = setup(["a", "b", "c", "image", "e"]);
     await t.renderer.render("light", t.preview);
     const atNextTask = new Promise((resolve) => {
@@ -366,7 +366,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(3).style.minHeight).toBe("");
   });
 
-  it("(f2) the drawings that are ready are shown while another one does not end", async () => {
+  it("should show the drawings that are ready while another one does not end (f2)", async () => {
     const t = setup(["a", "b", "c", "stuck", "e"]);
     await t.renderer.render("light", t.preview);
     void t.renderer.drawAll("light");
@@ -374,7 +374,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect([3, 4].map((i) => t.box(i).textContent)).toEqual(Array(2).fill(CONFIG.messages.diagram.loading));
   });
 
-  it("(f4) a box that left the preview but still has a place on screen is not drawn, and the drawing ends", async () => {
+  it("should not draw a box that left the preview but still has a place on screen, and end the drawing (f4)", async () => {
     const t = setup(["a", "b", "c"]);
     const outside = document.createElement("section");
     document.body.append(outside);
@@ -382,7 +382,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.drawn).not.toContain("a");
   });
 
-  it("(f3) a box that left the page before its turn is not drawn, and waits again for when it comes back", async () => {
+  it("should not draw a box that left the page before its turn, and let it wait again for when it comes back (f3)", async () => {
     const t = setup(["a", "b", "c", "d"]);
     await t.renderer.render("light", t.preview);
     const [box, block] = [t.box(3), t.preview.children[3]];
@@ -396,7 +396,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.drawn).toEqual(["a", "b", "c", "d"]);
   });
 
-  it("(g) a diagram with an error is drawn once and does not stop the others", async () => {
+  it("(g) should draw a diagram with an error once and not stop the others", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const t = setup(["bad", "b", "c", "bad", "e"]);
     await t.renderer.render("light", t.preview);
@@ -407,7 +407,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     consoleError.mockRestore();
   });
 
-  it("(h) before mermaid has run every diagram waits; a mermaid that cannot run says so in each, without the kept height", async () => {
+  it("(h) should let every diagram wait before mermaid has run, and say so in each, without the kept height, for a mermaid that cannot run", async () => {
     const t = setup(["a", "b"]);
     t.renderer.mermaid = null;
     await t.renderer.render("light", t.preview);
