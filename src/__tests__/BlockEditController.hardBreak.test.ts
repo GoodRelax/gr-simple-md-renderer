@@ -86,6 +86,17 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
   });
 
   it.each([
+    ["Enter", {}, `He${S}\n word`],
+    ["Shift+Enter", { shiftKey: true }, "He\n word"],
+  ])("AT-HBK-19 (INV-71 (2), INV-118 (1)) should put the newline of %s in place of the selected text", async (_name, init, expected) => {
+    s = await setupEdit(DOC);
+    const ta = open(byStart("Hello"));
+    ta.setSelectionRange(2, 5);
+    keydown(ta, "Enter", init);
+    expect([ta.value, ta.selectionStart, ta.selectionEnd]).toEqual([expected, expected.indexOf(" word"), expected.indexOf(" word")]);
+  });
+
+  it.each([
     ["Ctrl", { ctrlKey: true }],
     ["Alt", { altKey: true }],
     ["Meta", { metaKey: true }],

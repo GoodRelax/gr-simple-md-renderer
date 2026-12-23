@@ -829,7 +829,7 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-118 (1).
-   * Why: Spaces left at the line end would be a line break mark, and a single backslash there is another way to write one, so it is written escaped, which shows the same.
+   * Why: Spaces left at the line end would be a line break mark, spaces that ended the line would make a line of only spaces, and a single backslash there is another way to write one, so it is written escaped, which shows the same.
    * @purity pure
    * @param marks - what the new line starts with
    */
@@ -837,7 +837,8 @@ export default class MarkdownTextOps {
     const line = trimTrailingRun(text.slice(0, start), BLANKS);
     const isBreakMark = trailingRunLength(line, "\\") % 2 === 1;
     const head = `${line}${isBreakMark ? "\\" : ""}\n${marks}`;
-    return { text: head + text.slice(end), selStart: head.length, selEnd: head.length };
+    const rest = text.slice(end);
+    return { text: head + rest.replace(/^[ \t]+(?=\n|$)/, ""), selStart: head.length, selEnd: head.length };
   }
 
   /**

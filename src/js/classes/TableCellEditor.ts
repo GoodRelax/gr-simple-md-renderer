@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
+import { trimTrailingRun } from "../textTransforms.ts";
 import { isCellBelowKey, isImeKey, shortcutLetter } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
@@ -414,7 +415,7 @@ export default class TableCellEditor {
   commitCell(): boolean {
     if (!this._cell) return false;
     const { element } = this._cell;
-    const text = this._readCell();
+    const text = this._textToCommit();
     const plan = text !== this._cell.openedMarkdown ? this._currentPlan().commit : null;
     this._closeDom(plan === null);
     if (!plan) return false;
@@ -884,6 +885,24 @@ export default class TableCellEditor {
   }
 
   /**
+   * Spec: INV-64 (7).
+   * Summary: The method shall return the cell's text without the line breaks at its end, and the text the cell opened with when only such breaks came after it.
+   * Why: Many tables end a cell with Enter, and a break at the end shows nothing, so it would go into the file unseen.
+   * @purity semi-pure-mutable
+   */
+  _textToCommit(): string {
+    const { kind, openedMarkdown } = this._cell as TableCellState;
+    if (kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
+    const text = this._readCell();
+    const isSameBeforeBreaks = text.startsWith(openedMarkdown) && MarkdownTable.trimCell(text.slice(openedMarkdown.length).replaceAll(CONFIG.edit.tableLineBreak, "")) === "";
+    if (isSameBeforeBreaks) return openedMarkdown;
+    const runs = this._runs();
+    /** @purity pure */
+    const hasContent = (run: InlineRun) => run.type !== "br" && !(run.type === "text" && MarkdownTable.trimCell(run.text) === "");
+    return MarkdownTable.trimCell(InlineRuns.serialize(runs.slice(0, runs.findLastIndex(hasContent) + 1), this._serializeOptions()));
+  }
+
+  /**
    * Why: A cell has no line of its own, so a newline in a text node is read as a line break.
    * @purity semi-pure-mutable
    */
@@ -955,7 +974,7 @@ export default class TableCellEditor {
    */
   _planCommit(): TableReplacePlan | null {
     if (!this._cell || !this._session) return null;
-    const text = this._readCell();
+    const text = this._textToCommit();
     if (text === this._cell.openedMarkdown) return null;
     const table = this._sessionTable();
     if (!table) return null;

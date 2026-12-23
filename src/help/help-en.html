@@ -190,6 +190,7 @@
                 (Mac: <code>Cmd+Enter</code>) goes to the cell below. In a table's Markdown,
                 <code>Enter</code> is a plain new line, <code>Shift+Enter</code> writes <code>&lt;br&gt;</code>, and
                 <code>Ctrl+Enter</code> goes to the cell below. In code, both are plain new lines.
+                On the last row of a table, <code>Ctrl+Enter</code> ends the table editing.
               </li>
               <li>
                 <code>Enter</code> does not break the line in the preview in three places: inside code marks, HTML
@@ -199,6 +200,8 @@
               <li>
                 The preview shows a <code>Shift+Enter</code> line as one space (in Chrome and Edge, between Japanese characters too). An editor that removes
                 spaces at line ends when it saves also removes the line breaks of <code>Enter</code>.
+                When the text after the cursor starts with a mark such as <code>- </code>, <code>1. </code>, <code># </code> or
+                <code>&gt; </code>, the new line turns into a list, a heading or a quote.
               </li>
               <li>
                 Edit mode: point between two blocks, above the first one or below the last

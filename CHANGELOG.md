@@ -268,9 +268,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   | Code | a new line (as before) | a new line (as before) | not used |
 
   Shift+Enter keeps the `>` of a quote and the indent of a list item. On the
-  last row of a table, Ctrl+Enter finishes the table. More Details in the
-  help lists the places where Enter does not break the line in the preview,
-  and two known limits.
+  last row of a table, Ctrl+Enter finishes the table. A line break left at
+  the end of a cell is not written. More Details in the help lists the places
+  where Enter does not break the line in the preview, and the known limits.
 
 - Bundled libraries and development tools move to newer releases:
 

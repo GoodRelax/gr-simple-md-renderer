@@ -438,8 +438,75 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     select(td.firstChild as ChildNode, 6, 6);
     keydown(td, "Enter", init);
     expect(td.querySelectorAll("br").length).toBe(2); // Why: The two are the break and the filler.
+    td.append("Taro");
     pointer(document.body, "pointerdown");
-    expect(tableRaw()).toContain("| Yamada<br> |");
+    expect(tableRaw()).toContain("| Yamada<br>Taro |");
+  });
+
+  describe("AT-TCE-42 (INV-64 (7-c)(7-d)) the line breaks at the end of a cell when it is applied", () => {
+    /** Summary: The function shall open a cell that holds the source, press Enter at its end that many times and put the typed text there, close it with Esc, and return the source of the cell. */
+    async function sourceAfter(source: string, presses: number, typed = "") {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      const pressEnter = () => {
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        range.collapse(false);
+        const selection = window.getSelection() as Selection;
+        selection.removeAllRanges();
+        selection.addRange(range);
+        keydown(td, "Enter");
+      };
+      for (let i = 0; i < presses; i++) pressEnter();
+      if (typed) td.append(typed);
+      keydown(td, "Escape");
+      return (MarkdownTable.parse(tableRaw()) as TableData).rows[1][0];
+    }
+
+    it.each([
+      ["after Enter", "ab", 1, "", "ab"],
+      ["after three Enters", "ab", 3, "", "ab"],
+      ["after Enter behind bold text", "**ab**", 1, "", "**ab**"],
+      ["in an empty cell", "", 1, "", ""],
+      ["with a space typed behind it", "ab", 1, " ", "ab"],
+      ["in a cell that shows its source", "$y$", 2, "", "$y$"],
+      ["behind a change", "ab<br>", 0, "c", "ab<br>c"],
+    ])("should write none %s", async (_name, source, presses, typed, expected) => {
+      expect(await sourceAfter(source, presses, typed)).toBe(expected);
+    });
+
+    it.each([
+      ["ab<br>", 0],
+      ["ab<br>", 1],
+      ["$y$<br>", 1],
+    ])("should keep the break that the source had at its end when the text is the same: %s, Enter %i times", async (source, presses) => {
+      expect(await sourceAfter(source, presses)).toBe(source);
+    });
+
+    it("should drop the break that the source had at its end when the text before it changed", async () => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| ab<br> | y |\n");
+      const td = openCell(1, 0);
+      typeText(td.firstChild as ChildNode, "abc");
+      keydown(td, "Escape");
+      expect(tableRaw()).toContain("| abc | y ");
+    });
+
+    it("should keep a <br> that is typed as text at the end of a cell that shows its source", async () => {
+      expect(await sourceAfter("$y$", 0, "<br>")).toBe("$y$<br>");
+    });
+
+    it("should undo no earlier change on Undo after only an Enter at the end", async () => {
+      s = await setupEdit(DOC);
+      const first = openCell(1, 0);
+      typeText(first.firstChild as ChildNode, "Sato");
+      keydown(first, "Tab");
+      const body = s.orchestrator.getBody();
+      const td = cellEl(1, 1);
+      select(td.querySelector("strong")?.firstChild as ChildNode, 4, 4);
+      keydown(td, "Enter");
+      s.bec.dispatch("undoRequested");
+      expect([s.bec.cellState(), s.orchestrator.getBody()]).toEqual([null, body]);
+    });
   });
 
   it("should stop Redo (Ctrl+Shift+Z, Ctrl+Y) and ask 11-c for redoRequested, keeping a changed cell as it is, and leave Ctrl+Z and Ctrl+B to the document (INV-59, D7)", async () => {

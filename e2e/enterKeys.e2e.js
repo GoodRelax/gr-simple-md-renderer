@@ -135,6 +135,37 @@ test("INV-64 should break the line in the cell at Enter and at Shift+Enter, and 
   await expect(page.locator("#paletteSave")).toBeVisible();
 });
 
+test("INV-64 (7-c) should write no break that Enter left at the end of a cell, and keep the text typed after one", async ({ page }) => {
+  await openEditMode(page, TABLE);
+  for (const [typed, expected] of [["", /\| ab \| cd \|/], ["x", /\| ab<br>x \| cd +\|/]]) {
+    await cell(page, 1, 0).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#preview .grsmd-cell-editing")).toHaveCount(0);
+    await expect(page.locator("#editor")).toHaveValue(expected);
+  }
+});
+
+test("INV-118 (6), INV-40 should bring the caret's line into view as the key goes down a source longer than the view", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 500 });
+  const rows = Array.from({ length: 80 }, (_, n) => `| r${n} | v${n} |`).join("\n");
+  await openEditMode(page, `| A | B |\n| --- | --- |\n${rows}\n`);
+  await page.locator("#preview .grsmd-table-tab").click();
+  await caretBehind(page, "| A");
+  for (let n = 0; n < 60; n++) await page.keyboard.press(`${PRIMARY}+Enter`);
+  await expect.poll(async () => (await aroundCaret(page))[0].endsWith("r59")).toBe(true);
+  const caretLine = () =>
+    editor(page).evaluate((el) => {
+      const height = parseFloat(getComputedStyle(el).lineHeight);
+      const top = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop) + height * (el.value.slice(0, el.selectionStart).split("\n").length - 1);
+      const view = document.querySelector("#preview").getBoundingClientRect();
+      return top >= Math.max(0, view.top) - 1 && top + height <= Math.min(window.innerHeight, view.bottom) + 1;
+    });
+  await expect.poll(caretLine).toBe(true);
+});
+
 test("INV-118 (6) should go down the column of a table's source over the delimiter row, change no text, and close on the last row", async ({ page }) => {
   await openEditMode(page, TABLE);
   await page.locator("#preview .grsmd-table-tab").click();
