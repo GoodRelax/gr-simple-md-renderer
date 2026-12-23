@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import { shortcutLetter } from "../utils.ts";
+import { isImeKey, shortcutLetter } from "../utils.ts";
 import { escapeHtml } from "../textTransforms.ts";
 import { runEditStep } from "../editSteps.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
@@ -697,15 +697,22 @@ export default class CodeEditor {
   _takeLinesFromLayer(span: { from: number; to: number; start: number }) {
     let start = span.start;
     for (const { el, count } of this._blocks.slice(span.from, span.to)) {
-      if (this._lines.slice(start, start + count).includes(null)) {
-        const { lines, carried } = splitHighlightedLines(el.innerHTML);
-        for (const n of indexRange(0, count)) {
-          if (this._lines[start + n] !== null) continue;
-          this._lines[start + n] = lines[n];
-          this._carried[start + n] = carried[n] || this._carried[start + n]; // Why: A block cut alone loses the context, so an earlier carried value is kept when the new one is empty.
-        }
-      }
+      if (this._lines.slice(start, start + count).includes(null)) this._takeBlockLines(el, start, count);
       start += count;
+    }
+  }
+
+  /**
+   * @purity non-pure
+   * @param start - the first line of the block
+   * @param count - the number of its lines
+   */
+  _takeBlockLines(block: Element, start: number, count: number) {
+    const { lines, carried } = splitHighlightedLines(block.innerHTML);
+    for (const n of indexRange(0, count)) {
+      if (this._lines[start + n] !== null) continue;
+      this._lines[start + n] = lines[n];
+      this._carried[start + n] = carried[n] || this._carried[start + n]; // Why: A block cut alone loses the context, so an earlier carried value is kept when the new one is empty.
     }
   }
 
@@ -889,7 +896,7 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _onKeyDown(e: KeyboardEvent) {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     if (CARET_KEYS.has(e.key)) {
       (this._history as CodeEditHistory).noteCaretMove();
       return;

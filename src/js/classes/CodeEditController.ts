@@ -740,11 +740,10 @@ export default class CodeEditController {
         const picked = await this._pickedOrOffer(started as Promise<FileSystemFileHandle>, name, encoded.bytes);
         if (picked === null) return NOT_WRITTEN;
         fileHandle = picked;
-        if (isMarkdownName(fileHandle.name) && encoded.encoding !== "utf-8") {
-          encoded = this._encode(doc, text, "utf-8", fileHandle.name);
-          if (encoded.unencodableLines) return this._notEncoded(encoded); // Why: Only a lone surrogate remains unencodable here.
-        }
       }
+      const isMadeMarkdown = !inPlace && isMarkdownName(fileHandle.name) && encoded.encoding !== "utf-8";
+      if (isMadeMarkdown) encoded = this._encode(doc, text, "utf-8", fileHandle.name);
+      if (encoded.unencodableLines) return this._notEncoded(encoded); // Why: Only a lone surrogate remains unencodable here.
       lastModified = await access.writeFile(fileHandle, encoded.bytes);
     } catch (error) {
       this._host.toast(this._failureMessage(error));
