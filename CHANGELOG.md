@@ -33,6 +33,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Added
 
+- PDF: choose "Save as PDF" in the browser's print window (`Ctrl+P`). The
+  browser offers the name of your file (`notes.pdf`).
+- The look of a print, and so of a PDF: a diagram, a picture or a formula is
+  not cut in two by the end of a page, the header row of a table shows on
+  each page, long code lines wrap, a diagram drawn in dark mode prints in
+  light colors, and the copy buttons of the diagrams are not printed. A
+  table that is too wide for the paper breaks inside words, so that every
+  column is printed. Chrome and Edge print the page number only; before,
+  they also printed the date, the title and the address of the page, which
+  can hold your user name.
+
 - When you come back to the GRSMD tab and the open file changed on disk,
   a toast says "This file changed on disk." with a [Reload] button. It
   does not show when only the file time changed. More Details in the help

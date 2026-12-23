@@ -110,6 +110,8 @@
     {"prefix": "AT-FCC", "standsFor": "File Change Check", "meaning": {"en": "FileChangeCheck", "ja": "FileChangeCheck"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SCD", "standsFor": "Save Conflict Dialog", "meaning": {"en": "SaveConflictDialog and its wiring in UIController", "ja": "SaveConflictDialog と UIController の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DCN", "standsFor": "Disk Change Notice", "meaning": {"en": "DiskChangeNotice and its wiring in UIController", "ja": "DiskChangeNotice と UIController の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-PPR", "standsFor": "Paper", "meaning": {"en": "PaperLayout, paperTables.ts and print.css", "ja": "PaperLayout・paperTables.ts・print.css (FS-14)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-PTT", "standsFor": "Print Title", "meaning": {"en": "PrintTitle", "ja": "PrintTitle (INV-116)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CEC", "standsFor": "Code Edit Controller", "meaning": {"en": "CodeEditController", "ja": "CodeEditController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CED", "standsFor": "Code Editor", "meaning": {"en": "CodeEditor", "ja": "CodeEditor"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CSO", "standsFor": "Color Stand-Off", "meaning": {"en": "ColorStandOff", "ja": "ColorStandOff"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
@@ -149,6 +151,7 @@
   "xRecordTags": [
     {"tag": "NE", "standsFor": "Non-md Editor", "meaning": {"en": "An owner ruling on editing non-.md files (NE-1 to NE-32, 2026-10-27 to 29)", "ja": "オーナーの裁定 (.md 以外のファイルの編集。NE-1〜NE-32、2026-10-27〜29)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "RL", "standsFor": "Relay and Links", "meaning": {"en": "An owner ruling on GRSMD Relay and the links of a document (RL-1 to RL-13)", "ja": "オーナーの裁定 (GRSMD Relay と文書のリンク。RL-1〜RL-13)"}, "source": "records (owner rulings, reviews)"},
+    {"tag": "PB", "standsFor": "Page Break", "meaning": {"en": "An owner ruling on printing and page breaks (PB-1 to PB-19, 2026-10-31)", "ja": "オーナーの裁定 (印刷と改ページ。PB-1〜PB-19、2026-10-31)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "PL", "standsFor": "PowerShell Launcher", "meaning": {"en": "An owner ruling on the PowerShell launcher (PL-1 to PL-23)", "ja": "オーナーの裁定 (PowerShell の起動役。PL-1〜PL-23)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "HT", "standsFor": "Help Text", "meaning": {"en": "An owner ruling on shortening the help (HT-1 to HT-6, 2026-10-31)", "ja": "オーナーの裁定 (ヘルプを短くする。HT-1〜HT-6、2026-10-31)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "ESF", "standsFor": "Editor Scroll and Font", "meaning": {"en": "An owner ruling on the text style and scrolling of block editors (ESF-1 to ESF-8, 2026-10-27)", "ja": "オーナーの裁定 (ブロック編集欄の字とスクロール。ESF-1〜ESF-8、2026-10-27)"}, "source": "records (owner rulings, reviews)"},
