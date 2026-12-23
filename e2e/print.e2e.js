@@ -117,3 +117,28 @@ test("INV-116 should name the PDF after the open file, and give the page its tit
   expect(await printedTitle()).toBe("tool");
   await expect(page).toHaveTitle(own);
 });
+
+test("INV-116 (4) should open the print window on the chosen paper with every diagram drawn, and leave the paper to the user after it", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__e2ePrints = [];
+    window.print = () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      const sizes = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule instanceof CSSPageRule && /size:/.test(rule.cssText)).map((rule) => rule.cssText);
+      window.__e2ePrints.push({ title: document.title, waiting: document.querySelectorAll("#preview .mermaid-loading").length, sizes });
+      window.dispatchEvent(new Event("afterprint"));
+    };
+  });
+  await page.goto("/");
+  await dropFile(page, { name: "notes.md", text: Array.from({ length: 12 }, () => TALL_DIAGRAM).join("\n\n") });
+  await expect(page.locator("#preview .mermaid > svg").first()).toBeVisible();
+  await page.locator("#editBtn").click();
+  await page.locator("#paletteSaveAs").click();
+  await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
+  await page.locator("#palettePaperMenu").getByRole("button", { name: "A3 landscape" }).click();
+  await expect.poll(() => page.evaluate(() => window.__e2ePrints.length)).toBe(1);
+  const [print] = await page.evaluate(() => window.__e2ePrints);
+  expect(print).toMatchObject({ title: "notes", waiting: 0 });
+  expect(print.sizes).toHaveLength(1);
+  expect(print.sizes[0]).toMatch(/size:\s*(?:a3 landscape|landscape a3)/i);
+  await expect.poll(() => page.evaluate(() => [...document.head.querySelectorAll("style")].some((style) => /@page \{ size/.test(style.textContent)))).toBe(false);
+});

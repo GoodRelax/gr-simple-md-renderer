@@ -218,6 +218,14 @@ export const UI_TEXTS = {
       alignNone: "Remove alignment", // TXT-235, 5.15.3
       inlineMath: "Insert inline math: Euler's number (Napier's constant)", // TXT-237, 5.15.3
       mathBox: "Insert math boxes: Maxwell, Einstein, Schroedinger", // TXT-239, 5.15.3
+      saveAsMenu: "Save as", // TXT-240, INV-116
+      markdownFile: ".md", // TXT-241, INV-116
+      pdfFile: ".pdf", // TXT-242, INV-116
+      paperMenu: "PDF paper", // TXT-243, INV-116
+      a4Portrait: "A4 portrait", // TXT-244, INV-116
+      a4Landscape: "A4 landscape", // TXT-245, INV-116
+      a3Portrait: "A3 portrait", // TXT-246, INV-116
+      a3Landscape: "A3 landscape", // TXT-247, INV-116
     },
   },
   fileDrop: {

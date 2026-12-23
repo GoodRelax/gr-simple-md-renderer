@@ -113,9 +113,9 @@ export async function settle() {
 
 /**
  * Summary: The function shall compose the whole app as main.ts does, on a real renderer stack, with a fake SourceFileRenderer and a fake scroll engine.
- * @param opts - fileAccess: a fake MarkdownFileAccess (save tests); isApple: Cmd is the primary modifier (INV-14); clipboard: a fake navigator.clipboard (INV-69; null: none); withIndex: the Index (INV-77) as main.ts composes it (app.index, app.indexBtn, app.indexPanel); withSearch: Find (INV-80) as main.ts composes it, with the panel of index.html (app.search, app.searchEl); codeDialog: the code document (SC-27) as main.ts composes it, with this fake CodeFileDialog ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the code editor and the command palette (SC-27) as main.ts composes them; the fake code view then draws the text's lines (#codeViewBody > .code-line); saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks); grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125); spelling: the spelling service; with it, the Spelling window (INV-113) as main.ts composes it (app.spellEl)
+ * @param opts - fileAccess: a fake MarkdownFileAccess (save tests); isApple: Cmd is the primary modifier (INV-14); clipboard: a fake navigator.clipboard (INV-69; null: none); withIndex: the Index (INV-77) as main.ts composes it (app.index, app.indexBtn, app.indexPanel); withSearch: Find (INV-80) as main.ts composes it, with the panel of index.html (app.search, app.searchEl); codeDialog: the code document (SC-27) as main.ts composes it, with this fake CodeFileDialog ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the code editor and the command palette (SC-27) as main.ts composes them; the fake code view then draws the text's lines (#codeViewBody > .code-line); saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks); grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125); spelling: the spelling service; with it, the Spelling window (INV-113) as main.ts composes it (app.spellEl); printPdf: what opens the print window (INV-116)
  */
-export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null, grsmdUrl = null, spelling = null }: {
+export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null, grsmdUrl = null, spelling = null, printPdf }: {
   fileAccess?: Partial<MarkdownFileAccess>;
   isApple?: boolean;
   clipboard?: Partial<Clipboard> | null;
@@ -126,6 +126,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   saveConflict?: Partial<SaveConflictDialog> | null;
   grsmdUrl?: string | null;
   spelling?: SpellHost["spelling"] | null;
+  printPdf?: (size: string) => void;
 } = {}): Promise<TestApp> {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   document.title = BASE_TITLE;
@@ -245,6 +246,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         documents,
         isApple,
         grsmdUrl,
+        ...(printPdf ? { printPdf } : {}),
         ...(saveConflict ? { saveConflict: saveConflict as SaveConflictDialog } : {}),
         ...(clipboard === undefined ? {} : { clipboard: clipboard as Clipboard | null }),
         ...(documentIndex ? { documentIndex } : {}),

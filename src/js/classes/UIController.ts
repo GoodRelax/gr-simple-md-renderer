@@ -83,6 +83,7 @@ interface UIServices {
   grsmdUrl?: string | null;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
+  printPdf?: (size: string) => void;
   createPalette: (host: ReturnType<UIController["_paletteHost"]>) => EditPalette;
   createBlockEdit: (host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController;
   createFind?: (host: ReturnType<UIController["_findHost"]>) => DocumentFind;
@@ -143,6 +144,7 @@ export default class UIController {
   declare _clipboardRead: number;
   declare _clipboardTextWaiting: string | null;
   declare _baseTitle: string;
+  declare _printPdf: ((size: string) => void) | null;
   declare _lastPressPointerType: string | null;
   declare _chosenTheme: { theme: 'light' | 'dark' } | null;
   declare _spelling: SpellingService | null;
@@ -202,6 +204,7 @@ export default class UIController {
     this._clipboardRead = 0; // Summary: The field shall hold the number of the latest clipboard read, the only one that ends the wait.
     this._clipboardTextWaiting = null; // Summary: The field shall hold a block range's source for the copy event that execCommand fires (INV-74).
     this._baseTitle = document.title;
+    this._printPdf = services.printPdf ?? null; // Spec: INV-116.
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
@@ -1784,6 +1787,9 @@ export default class UIController {
       case "saveAs":
         this.requestSaveAs();
         break;
+      case "savePdf":
+        this.requestPdf(arg as string);
+        break;
       case "bold":
       case "italic":
         this._formatInBlock({ kind: command === "bold" ? "strong" : "em" }); // Spec: INV-67.
@@ -1972,6 +1978,18 @@ export default class UIController {
   requestSaveAs(): Promise<void> {
     if (this._isCodeDocumentShown()) return (this.codeEdit as CodeEditController).saveAs();
     return this._startSave("saveAsRequested");
+  }
+
+  /**
+   * Spec: INV-116.
+   * Summary: The method shall take the open edits into the document as Save as does, and then have the document printed.
+   * Why: An edit that fails to commit stays open and its error is told as at any commit, so no print window opens over it.
+   * @param size - the paper, as the CSS descriptor size names it
+   * @purity non-pure
+   */
+  requestPdf(size: string) {
+    const steps = this._saveSteps();
+    if (steps.confirmStart()) steps.commitEdits("saveAsRequested", () => this._printPdf?.(size), () => false);
   }
 
   /**

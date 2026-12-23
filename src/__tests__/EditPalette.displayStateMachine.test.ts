@@ -26,8 +26,10 @@ const MERMAID = "mermaidMenuOpen";
 const FORMAT = "formatMenuOpen";
 const TABLE_OPEN = "tableMenuOpen";
 const MIN = "minimized";
-const STATES = [HIDDEN, EXPANDED, MERMAID, FORMAT, TABLE_OPEN, MIN];
-const MENUS = [MERMAID, FORMAT, TABLE_OPEN];
+const SAVE_AS = "saveAsMenuOpen";
+const PAPER = "paperMenuOpen";
+const STATES = [HIDDEN, EXPANDED, MERMAID, FORMAT, TABLE_OPEN, MIN, SAVE_AS, PAPER];
+const MENUS = [MERMAID, FORMAT, TABLE_OPEN, SAVE_AS, PAPER];
 
 /** Summary: The type shall hold the next state and the calls on the host. */
 type ExpectedCell = [to: string, effects: string[]];
@@ -37,9 +39,11 @@ const TABLE: Record<string, Record<string, ExpectedCell>> = {
   paletteShown: { [HIDDEN]: [EXPANDED, []] },
   paletteHidden: { [EXPANDED]: [HIDDEN, []], ...menuRow(HIDDEN), [MIN]: [HIDDEN, []] },
   minimizeToggled: { [EXPANDED]: [MIN, []], ...menuRow(MIN), [MIN]: [EXPANDED, []] },
-  mermaidButtonRun: { [EXPANDED]: [MERMAID, []], [MERMAID]: [EXPANDED, []], [FORMAT]: [MERMAID, []], [TABLE_OPEN]: [MERMAID, []] },
-  formatButtonRun: { [EXPANDED]: [FORMAT, []], [MERMAID]: [FORMAT, []], [FORMAT]: [EXPANDED, []], [TABLE_OPEN]: [FORMAT, []] },
-  tableOptionsButtonRun: { [EXPANDED]: [TABLE_OPEN, []], [MERMAID]: [TABLE_OPEN, []], [FORMAT]: [TABLE_OPEN, []], [TABLE_OPEN]: [EXPANDED, []] },
+  mermaidButtonRun: { [EXPANDED]: [MERMAID, []], ...menuRow(MERMAID), [MERMAID]: [EXPANDED, []] },
+  formatButtonRun: { [EXPANDED]: [FORMAT, []], ...menuRow(FORMAT), [FORMAT]: [EXPANDED, []] },
+  tableOptionsButtonRun: { [EXPANDED]: [TABLE_OPEN, []], ...menuRow(TABLE_OPEN), [TABLE_OPEN]: [EXPANDED, []] },
+  saveAsButtonRun: { [EXPANDED]: [SAVE_AS, []], ...menuRow(SAVE_AS), [SAVE_AS]: [EXPANDED, []], [PAPER]: [EXPANDED, []] },
+  pdfButtonRun: { [SAVE_AS]: [PAPER, []] },
   popoverItemRun: menuRow(EXPANDED, ["runCommand"]),
   popoverEscapePressed: menuRow(EXPANDED),
   pointerPressedOutsidePalette: menuRow(EXPANDED),
@@ -49,12 +53,14 @@ const TABLE: Record<string, Record<string, ExpectedCell>> = {
     [MERMAID]: [MERMAID, []],
     [FORMAT]: [FORMAT, []],
     [TABLE_OPEN]: [TABLE_OPEN, []],
+    [SAVE_AS]: [SAVE_AS, []],
+    [PAPER]: [PAPER, []],
     [MIN]: [MIN, []],
   },
 };
 
 const ALL_ON = { format: true, insertMermaid: true, tableOptions: true, textColor: true, linkPaste: true, linkRemove: true };
-const OPENER: Record<string, string> = { [MERMAID]: "paletteMermaid", [FORMAT]: "paletteFormat", [TABLE_OPEN]: "paletteTableOptions" };
+const OPENER: Record<string, string> = { [MERMAID]: "paletteMermaid", [FORMAT]: "paletteFormat", [TABLE_OPEN]: "paletteTableOptions", [SAVE_AS]: "paletteSaveAs" };
 const STATE_KEY: Record<string, string> = { [MERMAID]: "insertMermaid", [FORMAT]: "format", [TABLE_OPEN]: "tableOptions" };
 
 let palette: EditPalette;
@@ -81,7 +87,10 @@ afterEach(() => {
 });
 
 const btn = (id: string) => els.root.querySelector(`#${id}`) as Element;
-const menuEl = (state: string) => ({ [MERMAID]: els.popover, [FORMAT]: els.formatMenu, [TABLE_OPEN]: els.tableMenu })[state] as HTMLElement;
+const menuEl = (state: string) =>
+  ({ [MERMAID]: els.popover, [FORMAT]: els.formatMenu, [TABLE_OPEN]: els.tableMenu, [SAVE_AS]: els.saveAsMenu, [PAPER]: els.paperMenu })[state] as HTMLElement;
+const pdfButton = () => els.saveAsMenu.querySelector('button[title=".pdf"]') as Element;
+const openerOf = (state: string) => (state === PAPER ? pdfButton() : btn(OPENER[state]));
 
 function press(el: Element) {
   const c = centerOf(el);
@@ -102,7 +111,8 @@ function inState(state: string) {
   if (state === HIDDEN) return;
   palette.show();
   palette.setButtonStates(ALL_ON);
-  if (OPENER[state]) press(btn(OPENER[state]));
+  if (state === PAPER) press(btn(OPENER[SAVE_AS]));
+  if (MENUS.includes(state)) press(openerOf(state));
   if (state === MIN) longPressGrip();
   host.runCommand.mockClear();
 }
@@ -122,6 +132,10 @@ function stimulus(event: string, state: string) {
       return state === HIDDEN || state === MIN ? null : () => press(btn("paletteFormat"));
     case "tableOptionsButtonRun":
       return state === HIDDEN || state === MIN ? null : () => press(btn("paletteTableOptions"));
+    case "saveAsButtonRun":
+      return state === HIDDEN || state === MIN ? null : () => press(btn("paletteSaveAs"));
+    case "pdfButtonRun":
+      return state === SAVE_AS ? () => press(pdfButton()) : null;
     case "popoverItemRun":
       return MENUS.includes(state) ? () => press(menuEl(state).querySelector("button") as HTMLButtonElement) : null;
     case "popoverEscapePressed":
@@ -129,7 +143,7 @@ function stimulus(event: string, state: string) {
     case "pointerPressedOutsidePalette":
       return state === HIDDEN ? null : () => pointer(document.body, "pointerdown");
     case "openerDisabled":
-      return MENUS.includes(state) ? () => palette.setButtonStates({ ...ALL_ON, [STATE_KEY[state]]: false }) : null;
+      return STATE_KEY[state] ? () => palette.setButtonStates({ ...ALL_ON, [STATE_KEY[state]]: false }) : null;
     case "viewportResized":
       return state === HIDDEN ? null : () => window.dispatchEvent(new Event("resize"));
     default:
@@ -139,7 +153,7 @@ function stimulus(event: string, state: string) {
 
 function observedState() {
   const open = MENUS.filter((m) => !menuEl(m).hidden);
-  for (const m of MENUS) expect(btn(OPENER[m]).getAttribute("aria-expanded"), m).toBe(String(open.includes(m)));
+  for (const m of MENUS) expect(openerOf(m).getAttribute("aria-expanded"), m).toBe(String(open.includes(m)));
   if (els.root.hidden) {
     expect(open).toEqual([]);
     expect(els.root.classList.contains("edit-palette-minimized")).toBe(false);
@@ -155,9 +169,9 @@ function observedState() {
 
 const CELLS = Object.entries(TABLE).flatMap(([event, row]) => STATES.map((state): [event: string, state: string, cell: ExpectedCell | null] => [event, state, row[state] ?? null]));
 
-describe("AT-PDS 11-f palette display state machine: 11 events x 6 states", () => {
-  it("should cover 66 cells", () => {
-    expect(CELLS).toHaveLength(66);
+describe("AT-PDS 11-f palette display state machine: 13 events x 8 states", () => {
+  it("should cover 104 cells", () => {
+    expect(CELLS).toHaveLength(104);
   });
 
   it.each(CELLS)("should follow the table cell for %s in %s", (event, state, cell) => {
@@ -273,11 +287,12 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
     expect(act("paletteHidden", MIN)).toEqual(["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]);
     expect(act("minimizeToggled", EXPANDED)).toEqual(["keepGripPosition"]);
     expect(act("minimizeToggled", MIN)).toEqual(["keepGripPosition", "clampIntoViewport"]);
-    const runs = { mermaidButtonRun: MERMAID, formatButtonRun: FORMAT, tableOptionsButtonRun: TABLE_OPEN };
+    const runs = { mermaidButtonRun: [MERMAID], formatButtonRun: [FORMAT], tableOptionsButtonRun: [TABLE_OPEN], saveAsButtonRun: [SAVE_AS, PAPER] };
     for (const [event, own] of Object.entries(runs)) {
       expect(act(event, EXPANDED)).toEqual(["openPopover"]);
-      for (const m of MENUS) expect(act(event, m)).toEqual(m === own ? ["closePopover"] : ["closePopover", "openPopover"]);
+      for (const m of MENUS) expect(act(event, m)).toEqual(own.includes(m) ? ["closePopover"] : ["closePopover", "openPopover"]);
     }
+    expect(act("pdfButtonRun", SAVE_AS)).toEqual(["closePopover", "openPopover"]);
     expect(act("viewportResized", EXPANDED)).toEqual(["clampIntoViewport"]);
     expect(act("viewportResized", MIN)).toEqual(["clampIntoViewport"]);
   });

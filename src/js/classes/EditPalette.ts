@@ -6,14 +6,14 @@ import type { TableEntry, Transition } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
 
-/** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled). */
+/** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled; without an icon the button shows its label). */
 type PaletteItem = {
   id?: string;
   command: string;
   arg?: string;
   popover?: string;
   label: string;
-  icon: string;
+  icon?: string;
   stateKey: string | null;
 };
 
@@ -93,6 +93,8 @@ const MERMAID_OPEN = "mermaidMenuOpen";
 const FORMAT_OPEN = "formatMenuOpen";
 const TABLE_OPEN = "tableMenuOpen";
 const MINIMIZED = "minimized";
+const SAVE_AS_OPEN = "saveAsMenuOpen";
+const PAPER_OPEN = "paperMenuOpen";
 
 const L = CONFIG.messages.palette;
 
@@ -142,9 +144,33 @@ const ICONS: Record<string, string> = {
   mathBox: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M15.5 8h-7l4 4-4 4h7"/></svg>`,
 };
 
+/** @purity pure */
+const paper = (size: string, label: string): PaletteItem => ({ command: "savePdf", arg: size, label, stateKey: null });
+
 // Spec: 5.15.1, 11-f.
 // Summary: A popover of more rows (Text format: the formats, then the math) shall have rows instead of items.
 const POPOVERS: Record<string, PopoverDef> = {
+  // Spec: INV-116.
+  saveAs: {
+    id: "paletteSaveAsMenu",
+    label: L.saveAsMenu,
+    openState: SAVE_AS_OPEN,
+    runEvent: "saveAsButtonRun",
+    items: [
+      { command: "saveAs", label: L.markdownFile, stateKey: null },
+      { command: "openPopover", popover: "paper", label: L.pdfFile, stateKey: null },
+    ],
+  },
+  paper: {
+    id: "palettePaperMenu",
+    label: L.paperMenu,
+    openState: PAPER_OPEN,
+    runEvent: "pdfButtonRun",
+    rows: [
+      [paper("A4 portrait", L.a4Portrait), paper("A4 landscape", L.a4Landscape)],
+      [paper("A3 portrait", L.a3Portrait), paper("A3 landscape", L.a3Landscape)],
+    ],
+  },
   mermaid: {
     id: "paletteMermaidMenu",
     label: L.mermaidMenu,
@@ -206,7 +232,7 @@ function paletteRows(mod: string, secondSaveAs: string | null): Array<Array<Pale
       { id: "paletteFormat", command: "openPopover", popover: "format", label: L.format, icon: "format", stateKey: "format" },
       { id: "paletteMermaid", command: "openPopover", popover: "mermaid", label: L.mermaid, icon: "mermaid", stateKey: "insertMermaid" },
       { id: "paletteSave", command: "save", label: L.save(mod), icon: "save", stateKey: null },
-      { id: "paletteSaveAs", command: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
+      { id: "paletteSaveAs", command: "saveAs", popover: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
     ],
     [
       { id: "paletteTable", command: "insertTable", label: L.insertTable, icon: "table", stateKey: "insertTable" },
@@ -285,7 +311,7 @@ export const paletteGestureStateMachine: PaletteStateMachine = Object.freeze({
   ),
 });
 
-const DISPLAY_STATES = [HIDDEN, EXPANDED, MERMAID_OPEN, FORMAT_OPEN, TABLE_OPEN, MINIMIZED];
+const DISPLAY_STATES = [HIDDEN, EXPANDED, MERMAID_OPEN, FORMAT_OPEN, TABLE_OPEN, MINIMIZED, SAVE_AS_OPEN, PAPER_OPEN];
 /** @purity pure */
 const display = (...cells: (TableEntry | null)[]) => row(DISPLAY_STATES, cells);
 /** @purity pure */
@@ -293,6 +319,9 @@ const toMenu = (state: string) => cell(state, ["closePopover", "openPopover"]);
 /** @purity pure */
 const closeMenu = (actions: string[] = []) => cell(EXPANDED, ["closePopover", ...actions]);
 const minimize = cell(MINIMIZED, ["closePopover", "keepGripPosition"]);
+const hideWithMenu = cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]);
+/** @purity pure */
+const withMenuOpen = (each: TableEntry) => DISPLAY_STATES.map((state) => (state.endsWith("MenuOpen") ? each : null));
 /** @purity pure */
 const resized = (state: string) => cell(state, ["clampIntoViewport", "placePopover"]);
 
@@ -302,10 +331,12 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
   paletteHidden: display(
     null,
     cell(HIDDEN, ["endEditLook", "sendDisplayHidden"]),
-    cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]),
-    cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]),
-    cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]),
+    hideWithMenu,
+    hideWithMenu,
+    hideWithMenu,
     cell(HIDDEN, ["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]),
+    hideWithMenu,
+    hideWithMenu,
   ),
   minimizeToggled: display(
     null,
@@ -314,14 +345,18 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
     minimize,
     minimize,
     cell(EXPANDED, ["keepGripPosition", "clampIntoViewport"]),
+    minimize,
+    minimize,
   ),
-  mermaidButtonRun: display(null, cell(MERMAID_OPEN, ["openPopover"]), closeMenu(), toMenu(MERMAID_OPEN), toMenu(MERMAID_OPEN)),
-  formatButtonRun: display(null, cell(FORMAT_OPEN, ["openPopover"]), toMenu(FORMAT_OPEN), closeMenu(), toMenu(FORMAT_OPEN)),
-  tableOptionsButtonRun: display(null, cell(TABLE_OPEN, ["openPopover"]), toMenu(TABLE_OPEN), toMenu(TABLE_OPEN), closeMenu()),
-  popoverItemRun: display(null, null, closeMenu(["runItemCommand"]), closeMenu(["runItemCommand"]), closeMenu(["runItemCommand"])),
-  popoverEscapePressed: display(null, null, closeMenu(), closeMenu(), closeMenu()),
-  pointerPressedOutsidePalette: display(null, null, closeMenu(), closeMenu(), closeMenu()),
-  openerDisabled: display(null, null, closeMenu(), closeMenu(), closeMenu()),
+  mermaidButtonRun: display(null, cell(MERMAID_OPEN, ["openPopover"]), closeMenu(), toMenu(MERMAID_OPEN), toMenu(MERMAID_OPEN), null, toMenu(MERMAID_OPEN), toMenu(MERMAID_OPEN)),
+  formatButtonRun: display(null, cell(FORMAT_OPEN, ["openPopover"]), toMenu(FORMAT_OPEN), closeMenu(), toMenu(FORMAT_OPEN), null, toMenu(FORMAT_OPEN), toMenu(FORMAT_OPEN)),
+  tableOptionsButtonRun: display(null, cell(TABLE_OPEN, ["openPopover"]), toMenu(TABLE_OPEN), toMenu(TABLE_OPEN), closeMenu(), null, toMenu(TABLE_OPEN), toMenu(TABLE_OPEN)),
+  saveAsButtonRun: display(null, cell(SAVE_AS_OPEN, ["openPopover"]), toMenu(SAVE_AS_OPEN), toMenu(SAVE_AS_OPEN), toMenu(SAVE_AS_OPEN), null, closeMenu(), closeMenu()),
+  pdfButtonRun: display(null, null, null, null, null, null, toMenu(PAPER_OPEN)),
+  popoverItemRun: display(...withMenuOpen(closeMenu(["runItemCommand"]))),
+  popoverEscapePressed: display(...withMenuOpen(closeMenu())),
+  pointerPressedOutsidePalette: display(...withMenuOpen(closeMenu())),
+  openerDisabled: display(...withMenuOpen(closeMenu())),
   viewportResized: display(
     null,
     cell(EXPANDED, ["clampIntoViewport"]),
@@ -329,6 +364,8 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
     resized(FORMAT_OPEN),
     resized(TABLE_OPEN),
     cell(MINIMIZED, ["clampIntoViewport"]),
+    resized(SAVE_AS_OPEN),
+    resized(PAPER_OPEN),
   ),
 });
 
@@ -791,13 +828,23 @@ export default class EditPalette {
   _runButton(button: HTMLElement) {
     const info = this._buttons.get(button);
     if (!info || isPaletteButtonDisabled(button)) return;
-    if (info.command === "openPopover") {
+    if (this._opensPopover(button, info)) {
       this.dispatchDisplay(POPOVERS[info.popover as string].runEvent);
-    } else if (info.popover) {
+    } else if (info.popover && !this._root.contains(button)) {
       this.dispatchDisplay("popoverItemRun", { command: info.command, arg: info.arg });
     } else {
       this.host.turn.add(() => this.host.runCommand(info.command));
     }
+  }
+
+  /**
+   * Spec: INV-116 (5).
+   * Why: The code editor's [Save as] saves at once: its file has one kind.
+   * @purity semi-pure-mutable
+   */
+  _opensPopover(button: HTMLElement, { popover, command }: PaletteButtonInfo): boolean {
+    const isOpener = popover !== null && this._openers[popover] === button;
+    return isOpener && !(command === "saveAs" && this._root.classList.contains(CODE_CLASS));
   }
 
   // Section: 11-f actions
@@ -1067,19 +1114,27 @@ export default class EditPalette {
         rowEl.appendChild(grip);
         continue;
       }
-      const button = createButton(item.id, item.label, ICONS[item.icon]);
-      this._buttons.set(button, { command: item.command, arg: undefined, stateKey: item.stateKey, popover: null });
-      if (item.popover) {
-        (this._buttons.get(button) as PaletteButtonInfo).popover = item.popover;
-        this._openers[item.popover] = button;
-        button.insertAdjacentHTML("beforeend", ICONS.submenu);
-        // Why: Only aria-expanded is set: aria-haspopup="true" means a menu, and the
-        // popover is a toolbar.
-        button.setAttribute("aria-expanded", "false");
-      }
-      rowEl.appendChild(button);
+      rowEl.appendChild(this._buildButton(item, null));
     }
     return rowEl;
+  }
+
+  /**
+   * @param popover - the popover that holds the button; null: the palette holds it
+   * @purity non-pure
+   */
+  _buildButton(item: PaletteItem, popover: string | null): HTMLButtonElement {
+    const button = createButton(item.id, item.label, item.icon ? ICONS[item.icon] : item.label);
+    if (!item.icon) button.classList.add("edit-palette-text");
+    this._buttons.set(button, { command: item.command, arg: item.arg, stateKey: item.stateKey, popover: item.popover ?? popover });
+    if (item.popover) {
+      this._openers[item.popover] = button;
+      button.insertAdjacentHTML("beforeend", ICONS.submenu);
+      // Why: Only aria-expanded is set: aria-haspopup="true" means a menu, and the
+      // popover is a toolbar.
+      button.setAttribute("aria-expanded", "false");
+    }
+    return button;
   }
 
   /** @purity non-pure */
@@ -1101,9 +1156,8 @@ export default class EditPalette {
         popover.appendChild(parent);
       }
       for (const item of items) {
-        const button = createButton(item.id ?? null, item.label, ICONS[item.icon]);
+        const button = this._buildButton(item, key);
         if (item.icon === "colorSwatch") button.classList.add("edit-palette-swatch", `edit-palette-swatch-${item.arg}`);
-        this._buttons.set(button, { command: item.command, arg: item.arg, stateKey: item.stateKey, popover: key });
         parent.appendChild(button);
       }
     }

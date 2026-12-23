@@ -33,8 +33,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Added
 
-- PDF: choose "Save as PDF" in the browser's print window (`Ctrl+P`). The
-  browser offers the name of your file (`notes.pdf`).
+- PDF: [Save as] in the edit palette now asks for the kind, .md or .pdf.
+  For .pdf you choose the paper (A4 or A3, portrait or landscape) and the
+  browser's print window opens with every diagram drawn; choose "Save as
+  PDF" there. The browser offers the name of your file (`notes.pdf`).
+  `Ctrl+Shift+S` and `Ctrl+Alt+S` save as .md at once, as before.
 - The look of a print, and so of a PDF: a diagram, a picture or a formula is
   not cut in two by the end of a page, the header row of a table shows on
   each page, long code lines wrap, a diagram drawn in dark mode prints in

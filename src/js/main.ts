@@ -29,6 +29,7 @@ import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MermaidFrame from "./classes/MermaidFrame.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
 import PaperLayout from "./classes/PaperLayout.ts";
+import PdfOutput from "./classes/PdfOutput.ts";
 import PrintTitle from "./classes/PrintTitle.ts";
 import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
@@ -179,6 +180,11 @@ nearView?.setListener(() => orchestrator.drawNearDiagrams());
 /** @purity non-pure */
 window.addEventListener("beforeprint", () => void orchestrator.drawAllDiagrams());
 new PaperLayout(window, elements.preview); // Spec: FS-14.
+// Spec: INV-116.
+const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageLoadTimeout, {
+  rendered: () => orchestrator.rendered(),
+  drawAllDiagrams: () => orchestrator.drawAllDiagrams(),
+});
 
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -240,6 +246,8 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,
+  /** @purity non-pure */
+  printPdf: (size) => void pdfOutput.print(size),
   documentIndex,
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
