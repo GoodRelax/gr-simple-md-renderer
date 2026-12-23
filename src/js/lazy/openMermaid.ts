@@ -1,8 +1,7 @@
 import { createMermaid, renderErrorSvg } from "mermaid";
-import { limitedKinds } from "./mermaidLimits.ts";
-import type { Mermaid, MermaidConfig, MermaidError, MermaidPlugin } from "mermaid";
+import { limitKinds, limitedLook, startDrawing } from "./mermaidLimits.ts";
+import type { Mermaid, MermaidConfig, MermaidError } from "mermaid";
 import type { MermaidLibrary } from "../libraryPorts.ts";
-import type { Spent } from "./mermaidLimits.ts";
 
 /**
  * Spec: 5.28 (7).
@@ -30,9 +29,8 @@ const WITH_INNER = 'flowchart LR\n  mermaid A {\n    pie\n    "a": 1\n  }'; // W
  * Why: renderSync() draws only what is loaded; without a network the loading takes a few promise jobs.
  * @purity non-pure
  */
-async function loadAll(mermaid: Mermaid, kinds: MermaidPlugin[], look: MermaidPlugin) {
-  await mermaid.registerPlugins(kinds, { replace: true });
-  await mermaid.registerPlugins([look]);
+async function loadAll(mermaid: Mermaid) {
+  await mermaid.registerPlugins([limitedLook]);
   const types = mermaid.getRegisteredDiagramsMetadata().map(({ id }) => id).filter((id) => !NO_KINDS.includes(id));
   await mermaid.preload({ types, layouts: LAYOUTS, themes: THEMES as string[] });
   await mermaid.prepare(WITH_INNER);
@@ -45,16 +43,15 @@ async function loadAll(mermaid: Mermaid, kinds: MermaidPlugin[], look: MermaidPl
  */
 export function openMermaid(): MermaidLibrary {
   const mermaid = createMermaid();
-  const spent: Spent = { vennParts: 0, aliasLines: 0, handDrawnPx: 0 };
-  const { kinds, look } = limitedKinds(spent);
+  limitKinds();
   mermaid.initialize(MERMAID_CONFIG);
-  const ready = loadAll(mermaid, kinds, look);
+  const ready = loadAll(mermaid);
   /** @purity pure */
   const ignore = () => {};
   ready.catch(ignore); // Why: Each drawing waits for the promise and shows the failure itself.
   /** @purity non-pure */
   const renderSync: MermaidLibrary["renderSync"] = (text, options) => {
-    Object.assign(spent, { vennParts: 0, aliasLines: 0, handDrawnPx: 0 });
+    startDrawing();
     return mermaid.renderSync(text, options);
   };
   /** @purity pure */

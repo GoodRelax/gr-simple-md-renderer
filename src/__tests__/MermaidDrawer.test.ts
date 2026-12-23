@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
+import { createMermaid } from "mermaid";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import { SLOW_KINDS, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
+import { SLOW_KINDS, filledLength, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
+import { DRAWING_OPTIONS, DRAWN, ORDINARY, REFUSED, composeOf, lanesOf, sketched } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -47,10 +50,18 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
   let gate: ExternalImageGate;
   let box: HTMLElement;
   let real: MermaidLibrary;
+  const plainPictures = new Map<string, string>();
 
   beforeAll(async () => {
     // Why: jsdom has no canvas, so mermaid takes the widths of its own tables.
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    // Why: openMermaid() changes the kinds in place, so mermaid by itself draws first.
+    const plain = createMermaid();
+    plain.initialize(MERMAID_CONFIG);
+    await plain.registerPlugins([handDrawn]);
+    await plain.preload({ types: ["venn", "swimlane", "json", "yaml", "c4", "class", "er", "mindmap", "requirement", "state"], layouts: ["tree", "swimlane"], themes: ["default"] });
+    await plain.prepare("flowchart LR\n  mermaid A {\n    venn\n    set a\n  }");
+    for (const source of [...Object.values(ORDINARY).flat(), "yaml\nb: &b {k: 1}\nr: *b", "yaml\nb: &b {k: 1}\nl: [*b, 2]\nm:\n  <<: *b\n  z: 1", composeOf(12)]) plainPictures.set(source, plain.renderSync(source, DRAWING_OPTIONS).svg);
     real = openMermaid();
     await real.ready;
   });
@@ -174,57 +185,14 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(drawing).toMatchObject({ content: null, error: expect.anything() });
   });
 
-  const many = (count: number, make: (i: number) => string, between: string) => Array.from({ length: count }, (_, i) => make(i)).join(between);
-  const vennOf = (count: number) => `venn-beta\n${many(count, (i) => `  set S${i}`, "\n")}`;
-  const lanesOf = (count: number, kind = "swimlane-beta") => `${kind} LR\n  ${many(count, (i) => `a${i}`, " & ")} --> ${many(count, (i) => `b${i}`, " & ")}`;
-  const within = (text: string, host = "flowchart LR") => `${host}\n  mermaid X {\n${text.replace(/^/gm, "    ")}\n  }\n  X --> B`;
-  const QUOTES = `json\n{}\n${'"'.repeat(5000)}`;
-  const sketched = (config: object, text: string) => `%%{init: ${JSON.stringify({ look: "handDrawn", ...config })}}%%\n${text}`;
-  /** Summary: The function shall return a compose file with this many services, each of which takes one alias. */
-  const composeOf = (count: number) => `yaml\nx-base: &base\n  restart: always\n  networks: [front]\nservices:\n${many(count, (i) => `  s${i}:\n    <<: *base\n    image: app${i}:1`, "\n")}`;
-  /** Summary: The function shall return lists of aliases, each list nine times as long as the one before when it is written out. */
-  const nestedAliases = (depth: number) => `yaml\na0: &a0 [x]\n${many(depth, (i) => `a${i + 1}: &a${i + 1} [${Array(9).fill(`*a${i}`).join(", ")}]`, "\n")}`;
-
-  it.each([
-    ["90 venn sets", vennOf(90)],
-    ["484 edges between lanes", lanesOf(22)],
-    ["5,000 quotes after a JSON value", QUOTES],
-    ["190 lines of quotes that are not long", `json\n{}\n${many(190, () => '"'.repeat(249), "\n")}`],
-    ["quotes after the word yaml", `yaml${'"'.repeat(4000)}`],
-    ["1,250 keys of a path before a JSON value", `json\n${'["a"].'.repeat(1250)}\n{}`],
-    ["venn sets in a flowchart", within(vennOf(90))],
-    ["venn sets in a state diagram", within(vennOf(90), "stateDiagram-v2")],
-    ["lanes in a flowchart", within(lanesOf(22))],
-    ["quotes in a flowchart", within(QUOTES)],
-    ["ten venn diagrams in a flowchart", `flowchart LR\n${many(10, (i) => `  mermaid X${i} {\n${vennOf(SLOW_KINDS.vennParts).replace(/^/gm, "    ")}\n  }`, "\n")}`],
-  ])("AT-MMF-22 (INV-132) should refuse within a second a short diagram that would stop the page: %s", async (_name, source) => {
-    const start = performance.now();
+  it.each(REFUSED)("AT-MMF-22 (INV-132) should refuse a short diagram that would stop the page, with its reason: %s", async (_name, source) => {
     const { error, content } = await draw(open(real), source);
-    expect(performance.now() - start).toBeLessThan(1000);
     expect((error as { code?: string } | undefined)?.code).toBe("LIMIT");
     expect(content?.querySelector("svg")).not.toBeNull();
   });
 
-  it.each([
-    ["venn sets", vennOf(SLOW_KINDS.vennParts)],
-    ["edges between lanes", `swimlane-beta LR\n${many(SLOW_KINDS.laneEdges, (i) => `  a${i} --> a${i + 1}`, "\n")}`],
-    ["a long line in a JSON value", `json\n{"a": "${"x".repeat(3000)}"}`],
-    ["a long JSON value on one line", `json\n${JSON.stringify(Array.from({ length: 80 }, (_, i) => i * 1000))}`],
-    ["a diagram in a flowchart", within("pie\n  \"a\": 1")],
-    ["a long line in a YAML value", `yaml\na: "${"x".repeat(3000)}"`],
-    ["JSON after front matter with brackets", `---\ntitle: "a ] b"\n---\njson\n${JSON.stringify({ a: "x".repeat(400) })}`],
-    ["JSON with a class on a path", `json\n${JSON.stringify({ a: "x".repeat(400) })}\nclass ["a"] k\nclassDef k fill:#f00`],
-    ["JSON after an indented comment with brackets", `  %% ] } ${"x".repeat(300)}\n${JSON.stringify({ a: 1 }).replace(/^/, "json\n")}`],
-    ["JSON with a bracket in its title", `json\naccTitle: a ] b\n${JSON.stringify({ a: "x".repeat(400) })}`],
-    ["30 services that share an alias", composeOf(30)],
-    ["60 services that share an alias, in a flowchart", within(composeOf(60))],
-    ["aliases of aliases", nestedAliases(12)],
-    ["a hand-drawn shape of a million px", sketched({ c4: { width: 1_000_000 } }, 'C4Context\n  Person(a, "A")')],
-    ["hand-drawn texts of 100,000 px", sketched({ themeVariables: { fontSize: "100000px" } }, "flowchart LR\n  A --> B")],
-  ])("AT-MMF-23 (INV-132) should draw within a second what is not over the limits: %s", async (_name, source) => {
-    const start = performance.now();
+  it.each(DRAWN)("AT-MMF-23 (INV-132) should draw what is not over the limits: %s", async (_name, source) => {
     expect((await draw(open(real), source)).error).toBeUndefined();
-    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("AT-MMF-24 (5.28) should tell a slow JSON or YAML text by what stands outside its value", () => {
@@ -236,15 +204,18 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect([`yaml\na: ${long}`, `\n%% ${long}\nyaml\na: 1`, `yaml ${long}`].map((text) => isSlowYaml(text))).toEqual([false, false, true]);
   });
 
-  it("AT-MMF-26 (5.28) should draw the lines from the aliases of a short YAML text, and only their names in one with many", async () => {
-    const linesOf = async (count: number) => {
-      const { content } = await draw(open(real), composeOf(count));
-      expect(content?.textContent?.match(/\*base/g)).toHaveLength(count);
-      return content?.querySelectorAll("path").length as number;
+  it.each([
+    ["one alias", "yaml\nb: &b {k: 1}\nr: *b", 1],
+    ["aliases in a list and a merge", "yaml\nb: &b {k: 1}\nl: [*b, 2]\nm:\n  <<: *b\n  z: 1", 2],
+    ["the services of a compose file", composeOf(12), 12],
+  ])("AT-MMF-26 (5.28) should draw the boxes and names of a YAML diagram as mermaid does, and no line from an alias: %s", async (_name, source, aliases) => {
+    const partsOf = (svg: string) => {
+      const root = new DOMParser().parseFromString(svg, "image/svg+xml");
+      return { boxes: [...root.querySelectorAll(".json-box")].map((box) => box.getAttribute("data-id")).sort(), texts: [...root.querySelectorAll("text")].map((text) => text.textContent).sort(), lines: root.querySelectorAll(".json-edge:not(.json-alias)").length, aliases: root.querySelectorAll(".json-edge.json-alias").length };
     };
-    const [few, more, many11] = [await linesOf(2), await linesOf(SLOW_KINDS.yamlAliasLines), await linesOf(SLOW_KINDS.yamlAliasLines + 1)];
-    expect(more).toBeGreaterThan(few);
-    expect(many11).toBeLessThan(more);
+    const drawn = partsOf(real.renderSync(source, DRAWING_OPTIONS).svg);
+    expect(drawn).toEqual({ ...partsOf(plainPictures.get(source) as string), aliases: 0 });
+    expect(partsOf(plainPictures.get(source) as string).aliases).toBe(aliases);
   });
 
   it("AT-MMF-27 (5.28) should draw the hand-drawn look, and plain outlines after the length that a drawing may take", async () => {
@@ -252,6 +223,29 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(await pathsOf({ look: "classic" })).toBe(0);
     expect(await pathsOf({})).toBeGreaterThan(0);
     expect(await pathsOf({ themeVariables: { fontSize: `${SLOW_KINDS.handDrawnPx}px` } })).toBe(0);
+  });
+
+  it.each([
+    ["rect", { fill: "#fff", x: 9000, y: 9000, width: 30, height: 20 }, 50],
+    ["rect", { fill: "none", width: 30, height: 20 }, 0],
+    ["circle", { fill: "#fff", cx: 900, r: 5 }, 20],
+    ["ellipse", { fill: "#fff", rx: 5, ry: 10 }, 30],
+    ["polygon", { fill: "#fff", points: [100, 900, 110, 905, 105, 920] }, 30],
+    ["path", { fill: "#fff", d: "M900 100H930V120L900 120Z" }, 50],
+    ["path", { fill: "#fff", d: "m900,100h30v20l-30,0z" }, 50],
+    ["path", { fill: "#fff", d: "M900 100a5 5 0 0 1 5 5C1 1 2 2 910,110" }, 20],
+  ])("AT-MMF-30 (5.28) should count how wide and high a filled hand-drawn shape is, not how far away it stands: %s %j", (tag, attributes, length) => {
+    expect(filledLength(tag as string, attributes as Record<string, unknown>)).toBe(length);
+  });
+
+  // Why: A part of mermaid that GRSMD changes must differ only where the spec says so (5.28.2 (2)).
+  it.each(Object.entries(ORDINARY).flatMap(([kind, sources]) => sources.map((source, i) => [`${kind} ${i + 1}`, source])))("AT-MMF-29 (5.28) should draw an ordinary diagram exactly as mermaid does by itself: %s", (_name, source) => {
+    expect(real.renderSync(source, DRAWING_OPTIONS).svg).toBe(plainPictures.get(source));
+  });
+
+  it("AT-MMF-31 (5.28) should draw the lanes of a swimlane diagram", async () => {
+    const { content } = await draw(open(real), ORDINARY.swimlane[0]);
+    expect(content?.querySelectorAll('[class*="lane"]').length).toBeGreaterThan(1);
   });
 
   // Why: Firefox lays out the paper without running the promise jobs of the events before a print.

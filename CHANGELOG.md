@@ -315,9 +315,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   - A short diagram can no longer stop the page for many seconds: a venn
     diagram has at most 40 sets, unions and texts, a swimlane diagram at
     most 50 edges, and a JSON diagram at most 250 characters on a line
-    outside its value. A diagram over a limit says so. A YAML diagram with
-    more than 10 aliases shows them without lines, and very large shapes of
-    the hand-drawn look have plain outlines.
+    outside its value. A diagram over a limit says so. A YAML diagram shows
+    its aliases (`*name`) without lines to what they name, and very large
+    shapes of the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,
