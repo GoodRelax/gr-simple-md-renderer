@@ -45,8 +45,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function withDocument(md = DOC) {
-  app = await setupApp();
+async function withDocument(md = DOC, isApple = false) {
+  app = await setupApp({ isApple });
   const handle = fakeFileHandle({ name: "doc.md", content: [md] });
   document.dispatchEvent(dropEvent(new File([md], "doc.md", { lastModified: 1000 }), handle));
   await settle();
@@ -116,6 +116,19 @@ describe("AT-UI-19 key guards (INV-14)", () => {
     const spies = spyShortcuts();
     keydown(document.body, "l", { ctrlKey: true });
     expect(spies.handleRender).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Ctrl+L", { ctrlKey: true }, false],
+    ["Cmd+L on a Mac", { metaKey: true }, true],
+  ])("AT-UI-121 should let %s go through to the browser and keep the theme", async (_name, modifier, isApple) => {
+    await withDocument(DOC, isApple);
+    keydown(document.body, "d"); // Why: From the dark theme, the light theme of a plain L would show.
+    await settle();
+    const e = keydown(document.body, "l", modifier);
+    await settle();
+    expect(e.defaultPrevented).toBe(false);
+    expect(app.state.currentThemeState).toBe("dark");
   });
 });
 
