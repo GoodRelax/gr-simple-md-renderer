@@ -64,8 +64,7 @@ export function markHiddenChars(
   for (const text of candidateTexts(root, skip)) {
     const runs = findHiddenRuns(text.data, { textStart: text === textStart });
     // Why: Going from the last run back, splitting keeps the earlier offsets.
-    for (let i = runs.length - 1; i >= 0; i--) {
-      const { start, label } = runs[i];
+    for (const { start, label } of runs.slice().reverse()) {
       if (start === 0 && isHiddenMark(text.previousSibling)) {
         (text.previousSibling as Element).setAttribute("data-label", label);
         continue;

@@ -4,6 +4,8 @@
 // once at development time, so the product never fetches them.
 // Summary: The string shall hold consecutive code points merged into [first, last] ranges and packed as "gap.length" pairs in base 36, comma separated (gap = first - previous last, the first gap from 0; length = last - first).
 
+import { firstInOrder } from "./ranges.ts";
+
 const WIDE_PACKED =
   "3cw.2n,3i3.1,e.1,5b.3,4.0,3.0,ei.1,m.1,r.7,h.b,18.0,b.5,4.0,e.0,9.1,i.1,6.1,9.0,6.0,m.0,8.1,2.0," +
   "5.0,3.0,8.0,5.1,t.0,10.0,2.0,5.2,2.0,1q.2,p.0,f.0,nw.1,1g.0,5.0,mj.p,2.2g,d.5x,r.26,3.2d,3.2u,6." +
@@ -52,19 +54,13 @@ const ZERO_RANGES = unpackRanges(ZERO_PACKED);
  * @param ranges - sorted [first, last]
  */
 function inRanges(ranges: ReadonlyArray<ReadonlyArray<number>>, cp: number): boolean {
-  let lo = 0;
-  let hi = ranges.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (cp < ranges[mid][0]) hi = mid - 1;
-    else if (cp > ranges[mid][1]) lo = mid + 1;
-    else return true;
-  }
-  return false;
+  const next = firstInOrder(0, ranges.length, (index) => cp <= ranges[index][1]);
+  return next < ranges.length && cp >= ranges[next][0];
 }
 
 /** @purity pure */
 export function codePointWidth(cp: number): number {
+  if (cp >= 0x20 && cp < 0x7f) return 1; // Why: No range holds printable ASCII, the most of a table, so it needs no search.
   if (inRanges(ZERO_RANGES, cp)) return 0;
   return inRanges(WIDE_RANGES, cp) ? 2 : 1;
 }

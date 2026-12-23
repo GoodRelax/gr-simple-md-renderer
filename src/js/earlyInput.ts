@@ -3,6 +3,7 @@
 // (boot.ts) uses them before the core runs and UIController after.
 
 import { APP_ID_PREFIX } from "./libraryNames.ts";
+import { charCodesOf } from "./ranges.ts";
 
 /** Spec: CON-01. */
 export const FILE_SYSTEM_HANDLE_SUPPORTED =
@@ -104,8 +105,5 @@ function utf8Of(base64: string): string {
  * @purity pure
  */
 function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
+  return Uint8Array.from(charCodesOf(atob(base64)));
 }

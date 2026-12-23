@@ -1,4 +1,5 @@
 import type { DocumentToken } from "./documentTokens.ts";
+import { endOfRun, walkWhile } from "./ranges.ts";
 
 // Summary: The module shall find the words of a Markdown text that the spelling checker looks at, and where they are.
 // Spec: INV-113 (2), 5.22.1.
@@ -33,16 +34,18 @@ function isApostrophe(c: string | undefined): boolean {
  * @returns each word and its index in the run
  */
 function wordsOfRun(run: string): Array<{ word: string; index: number }> {
-  const words = [];
-  let start = -1;
-  for (let i = 0; i <= run.length; i++) {
-    const isInWord = i < run.length && (!isApostrophe(run[i]) || (i > 0 && i + 1 < run.length && !isApostrophe(run[i - 1]) && !isApostrophe(run[i + 1])));
-    if (isInWord && start < 0) start = i;
-    else if (!isInWord && start >= 0) {
-      words.push({ word: run.slice(start, i), index: start });
-      start = -1;
-    }
-  }
+  /** @purity pure */
+  const isLetter = (index: number) => index >= 0 && index < run.length && !isApostrophe(run[index]);
+  /** @purity pure */
+  const isInWord = (_character: string, index: number) => isLetter(index) || (isLetter(index - 1) && isLetter(index + 1));
+  const words: Array<{ word: string; index: number }> = [];
+  /** @purity non-pure */
+  walkWhile(0, run.length, (at) => {
+    const end = endOfRun(run, at, isInWord);
+    if (end === at) return at + 1;
+    words.push({ word: run.slice(at, end), index: at });
+    return end;
+  });
   return words;
 }
 

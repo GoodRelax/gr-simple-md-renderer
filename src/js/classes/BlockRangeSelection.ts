@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.ts";
+import { firstInOrder, indexRange } from "../ranges.ts";
 import { nextFrame, isTypingTarget, isPastActivation } from "../utils.ts";
 import { placementNearLine } from "../floatingPlacement.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
@@ -294,16 +295,13 @@ export default class BlockRangeSelection {
    */
   _findNearestWrapper(wrappers: ReadonlyArray<HTMLElement>, child: Node | null, forward: boolean): number {
     if (child === null) return forward ? wrappers.length : -1;
-    let lo = 0;
-    let hi = wrappers.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const w = wrappers[mid];
-      if (w === child || child.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING) hi = mid;
-      else lo = mid + 1;
-    }
-    if (forward) return lo;
-    return wrappers[lo] === child ? lo : lo - 1;
+    /** @purity semi-pure-mutable */
+    const next = firstInOrder(0, wrappers.length, (index) => {
+      const wrapper = wrappers[index];
+      return wrapper === child || (child.compareDocumentPosition(wrapper) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    });
+    if (forward) return next;
+    return wrappers[next] === child ? next : next - 1;
   }
 
   /**
@@ -314,16 +312,8 @@ export default class BlockRangeSelection {
     const { wrappers } = found;
     const reach = window.innerHeight;
     /** @purity semi-pure-mutable */
-    const findFirstWhere = (test: (box: DOMRect) => boolean) => {
-      let lo = found.first;
-      let hi = found.last + 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (test(wrappers[mid].getBoundingClientRect())) hi = mid;
-        else lo = mid + 1;
-      }
-      return lo;
-    };
+    const findFirstWhere = (test: (box: DOMRect) => boolean) =>
+      firstInOrder(found.first, found.last + 1, (index) => test(wrappers[index].getBoundingClientRect()));
     const first = findFirstWhere((box) => box.bottom >= -reach);
     const last = findFirstWhere((box) => box.top > 2 * reach) - 1;
     return last < first ? { first, last: first - 1 } : { first, last };
@@ -486,8 +476,8 @@ export default class BlockRangeSelection {
     const isSameList = old !== null && next !== null && old.wrappers === next.wrappers;
     /** @purity pure */
     const isIn = (part: { first: number; last: number } | null, i: number) => isSameList && i >= (part as { first: number; last: number }).first && i <= (part as { first: number; last: number }).last;
-    if (old) for (let i = old.first; i <= old.last; i++) if (!isIn(next, i)) old.wrappers[i].classList.remove(RANGE_CLASS);
-    if (next) for (let i = next.first; i <= next.last; i++) if (!isIn(old, i)) next.wrappers[i].classList.add(RANGE_CLASS);
+    if (old) for (const i of indexRange(old.first, old.last + 1)) if (!isIn(next, i)) old.wrappers[i].classList.remove(RANGE_CLASS);
+    if (next) for (const i of indexRange(next.first, next.last + 1)) if (!isIn(old, i)) next.wrappers[i].classList.add(RANGE_CLASS);
     this._marked = next;
   }
 

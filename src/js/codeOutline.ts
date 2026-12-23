@@ -1,5 +1,7 @@
 // Summary: The module shall give the entries of the index panel for a source file (NE-9, NE-20) by line based heuristics per language, never a parser, with two levels for Python, JavaScript / TypeScript, JSON and YAML and one level (imports, types, functions) for C, C++, C#, Java and Go.
 
+import { countBefore, endOfMarksIn, endOfRun, firstIndexIn, lastIndexIn, marksOf, nextMarkIn, startOfRun, walkWhile } from "./ranges.ts";
+
 const OUTLINE_LANGUAGES = new Set(["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]);
 
 // Summary: The constant shall hold words that start a statement, not a declaration.
@@ -38,16 +40,15 @@ function isNameChar(ch: string | undefined): boolean {
 
 /** @purity pure */
 function nameAt(s: string, i: number): string {
-  let j = i;
-  while (isNameChar(s[j])) j++;
   const c = s.charCodeAt(i);
-  return c >= 48 && c <= 57 ? "" : s.slice(i, j);
+  return c >= 48 && c <= 57 ? "" : s.slice(i, endOfRun(s, i, isNameChar));
 }
+
+const BLANKS = marksOf(" \t");
 
 /** @purity pure */
 function skipBlanks(s: string, i: number): number {
-  while (s[i] === " " || s[i] === "\t") i++;
-  return i;
+  return endOfMarksIn(s, i, BLANKS);
 }
 
 /**
@@ -60,6 +61,23 @@ function wordAt(s: string, i: number): { word: string; end: number } {
   return { word, end: at + word.length };
 }
 
+// Summary: The marks shall be the characters that can start a string or a comment, and the braces.
+const CODE_MARKS = marksOf("\"'`/{}");
+
+/**
+ * @purity pure
+ * @param start - after the opening quote
+ * @param hasEscapes - a backslash keeps the character after it in the text
+ * @returns the index of the closing quote, or the line's length
+ */
+function quotedEnd(line: string, start: number, quote: string, hasEscapes: boolean): number {
+  /** @purity pure */
+  return walkWhile(start, line.length, (at) => {
+    if (line[at] === quote) return at;
+    return at + (hasEscapes && line[at] === "\\" ? 2 : 1);
+  });
+}
+
 /**
  * Summary: The function shall return one line of C-like code without its comments (strings kept), its braces outside strings and comments in order, and whether a block comment is still open at its end.
  * @purity pure
@@ -67,45 +85,39 @@ function wordAt(s: string, i: number): { word: string; end: number } {
  * @param quotes - the chars that open a string on one line
  */
 function scanCodeLine(line: string, inComment: boolean, quotes: string): { code: string; braces: string; inComment: boolean } {
-  const parts = [];
-  const braces = [];
-  let i = 0;
+  const parts: string[] = [];
+  const braces: string[] = [];
+  let start = 0;
   if (inComment) {
     const end = line.indexOf("*/");
     if (end < 0) return { code: "", braces: "", inComment: true };
-    i = end + 2;
-    parts.push(" ".repeat(i));
+    start = end + 2;
+    parts.push(" ".repeat(start));
   }
-  let from = i;
+  let from = start;
   let open = false;
-  while (i < line.length) {
-    const c = line[i];
-    if (quotes.includes(c)) {
-      let j = i + 1;
-      while (j < line.length && line[j] !== c) j += line[j] === "\\" ? 2 : 1;
-      i = j + 1;
-    } else if (c === "/" && line[i + 1] === "/") {
-      break;
-    } else if (c === "/" && line[i + 1] === "*") {
-      parts.push(line.slice(from, i), " ");
-      const end = line.indexOf("*/", i + 2);
-      if (end < 0) {
-        open = true;
-        from = line.length;
-        break;
-      }
-      i = end + 2;
-      from = i;
-    } else {
-      if (c === "{" || c === "}") braces.push(c);
-      i++;
+  /** @purity non-pure */
+  const codeEnd = walkWhile(start, line.length, (at) => {
+    const c = line[at];
+    if (quotes.includes(c)) return quotedEnd(line, at + 1, c, true) + 1;
+    if (c === "/" && line[at + 1] === "/") return at;
+    if (c === "/" && line[at + 1] === "*") {
+      parts.push(line.slice(from, at), " ");
+      const end = line.indexOf("*/", at + 2);
+      open = end < 0;
+      from = open ? line.length : end + 2;
+      return from;
     }
-  }
-  if (from < i) parts.push(line.slice(from, Math.min(i, line.length)));
+    if (c === "{" || c === "}") braces.push(c);
+    return nextMarkIn(line, at + 1, CODE_MARKS);
+  });
+  parts.push(line.slice(from, codeEnd));
   return { code: parts.join(""), braces: braces.join(""), inComment: open };
 }
 
 // Section: Python
+
+const TRIPLE_QUOTE = /"""|'''/g;
 
 /**
  * @purity pure
@@ -113,22 +125,11 @@ function scanCodeLine(line: string, inComment: boolean, quotes: string): { code:
  */
 function tripleQuoteAfter(line: string, quote: string | null): string | null {
   let state = quote;
-  let i = 0;
-  for (;;) {
-    if (state !== null) {
-      const end = line.indexOf(state, i);
-      if (end < 0) return state;
-      state = null;
-      i = end + 3;
-      continue;
-    }
-    const a = line.indexOf('"""', i);
-    const b = line.indexOf("'''", i);
-    if (a < 0 && b < 0) return null;
-    const at = a < 0 ? b : b < 0 ? a : Math.min(a, b);
-    state = line.slice(at, at + 3);
-    i = at + 3;
+  for (const mark of line.match(TRIPLE_QUOTE) ?? []) {
+    if (state === null) state = mark;
+    else if (state === mark) state = null;
   }
+  return state;
 }
 
 /**
@@ -154,18 +155,18 @@ function pythonDef(s: string): { label: string; isClass: boolean } | null {
  */
 function pythonOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
   const out: { line: number; level: 1 | 2; label: string }[] = [];
-  let quote = null;
+  let quote: string | null = null;
   let inClass = false;
   let bodyIndent = -1;
-  for (let n = 0; n < lines.length; n++) {
-    const line = lines[n];
+  /** @purity non-pure */
+  lines.forEach((line, n) => {
     if (quote !== null) {
       quote = tripleQuoteAfter(line, quote);
-      continue;
+      return;
     }
     const indent = skipBlanks(line, 0);
     const rest = line.slice(indent);
-    if (rest === "" || rest[0] === "#") continue;
+    if (rest === "" || rest[0] === "#") return;
     const def = pythonDef(rest);
     if (indent === 0) {
       inClass = def !== null && def.isClass;
@@ -176,24 +177,20 @@ function pythonOutline(lines: string[]): { line: number; level: 1 | 2; label: st
       if (def && !def.isClass && indent === bodyIndent) out.push({ line: n, level: 2, label: def.label });
     }
     quote = tripleQuoteAfter(line, null);
-  }
+  });
   return out;
 }
 
 // Section: JavaScript / TypeScript
 
-/** @purity pure */
+/**
+ * @purity pure
+ * @returns the index of the first "=" from i on that is not a part of ==, =>, !=, <= or >=, or -1
+ */
 function assignmentAt(s: string, i: number): number {
-  for (let j = i; j < s.length; j++) {
-    if (s[j] !== "=") continue;
-    if (s[j + 1] === "=" || s[j + 1] === ">") {
-      j++;
-      continue;
-    }
-    if (j > 0 && "=!<>".includes(s[j - 1])) continue;
-    return j;
-  }
-  return -1;
+  const isPart = (character: string | undefined, others: string) => character !== undefined && others.includes(character);
+  const at = firstIndexIn(i, s.length, (index) => s[index] === "=" && !isPart(s[index + 1], "=>") && !isPart(s[index - 1], "=!<>"));
+  return at < s.length ? at : -1;
 }
 
 /**
@@ -262,13 +259,14 @@ function jsOutline(lines: string[]): { line: number; level: 1 | 2; label: string
   let inComment = false;
   let inClass = false;
   let bodyIndent = -1;
-  for (let n = 0; n < lines.length; n++) {
+  /** @purity non-pure */
+  lines.forEach((line, n) => {
     const startsInComment = inComment;
-    const scan = scanCodeLine(lines[n], inComment, "'\"`");
+    const scan = scanCodeLine(line, inComment, "'\"`");
     inComment = scan.inComment;
     const code = scan.code;
     const indent = skipBlanks(code, 0);
-    if (startsInComment || indent === code.length) continue;
+    if (startsInComment || indent === code.length) return;
     if (indent === 0) {
       const decl = jsDeclaration(code);
       inClass = decl !== null && decl.isClass && !code.trimEnd().endsWith("}");
@@ -279,7 +277,7 @@ function jsOutline(lines: string[]): { line: number; level: 1 | 2; label: string
       const label = indent === bodyIndent ? jsMethod(code.trim()) : null;
       if (label) out.push({ line: n, level: 2, label });
     }
-  }
+  });
   return out;
 }
 
@@ -290,14 +288,14 @@ function jsOutline(lines: string[]): { line: number; level: 1 | 2; label: string
  * @purity pure
  */
 function jsonStringEnd(text: string, i: number): number {
-  for (let j = i + 1; j < text.length; j++) {
-    const c = text[j];
-    if (c === "\n") return j - 1;
-    if (c === "\\") j++;
-    else if (c === '"') return j;
-  }
-  return text.length - 1;
+  const end = walkWhile(nextMarkIn(text, i + 1, JSON_STRING_MARKS), text.length, (at) => (text[at] === "\\" ? nextMarkIn(text, at + 2, JSON_STRING_MARKS) : at));
+  return text[end] === '"' ? end : end - 1;
 }
+
+// Summary: The marks shall be the characters that end a line, can start a string or a comment, or structure a value.
+const JSON_MARKS = marksOf("\"\n/{}[],");
+const JSON_BLANKS = marksOf(" \t\r");
+const JSON_STRING_MARKS = marksOf("\"\\\n");
 
 /**
  * Summary: The function shall list the keys that start a line in an object at depth 1 or 2 (depth 1 = members of the root) and the array elements that start a line at those depths as "[i]", skipping comments (JSONC).
@@ -305,47 +303,51 @@ function jsonStringEnd(text: string, i: number): number {
  */
 function jsonOutline(text: string): { line: number; level: 1 | 2; label: string }[] {
   const out: { line: number; level: 1 | 2; label: string }[] = [];
-  const stack = []; // Summary: The stack shall hold {isObject, index} for each open bracket.
+  const stack: { isObject: boolean; index: number }[] = []; // Summary: The stack shall hold an item for each open bracket.
   let line = 0;
   let lineStart = true;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+  /** @purity non-pure */
+  walkWhile(endOfMarksIn(text, 0, JSON_BLANKS), text.length, (at) => {
+    const c = text[at];
     if (c === "\n") {
       line++;
       lineStart = true;
-      continue;
+      return endOfMarksIn(text, at + 1, JSON_BLANKS);
     }
-    if (lineStart && (c === " " || c === "\t" || c === "\r")) continue;
     const atStart = lineStart;
     lineStart = false;
-    if (c === "/" && (text[i + 1] === "/" || text[i + 1] === "*")) {
-      const end = text[i + 1] === "/" ? text.indexOf("\n", i) - 1 : text.indexOf("*/", i + 2) + 1;
-      if (end < i) break;
-      for (let k = i; k < end; k++) if (text[k] === "\n") line++;
-      i = end;
-      continue;
+    if (c === "/" && (text[at + 1] === "/" || text[at + 1] === "*")) {
+      const isLineComment = text[at + 1] === "/";
+      const mark = isLineComment ? text.indexOf("\n", at) : text.indexOf("*/", at + 2);
+      // Why: An open block comment at the very start is one being typed above the text, so it hides no key.
+      if (mark < 0) return isLineComment || at > 0 ? at : at + 1;
+      const end = isLineComment ? mark : mark + 2;
+      line += countBefore(text.slice(at, end), "\n");
+      return end;
     }
-    const top = stack[stack.length - 1];
+    const top = stack.at(-1);
     const listed = atStart && top !== undefined && stack.length <= 2;
     if (c === '"') {
-      const end = jsonStringEnd(text, i);
+      const end = jsonStringEnd(text, at);
       if (listed && top.isObject && text[skipBlanks(text, end + 1)] === ":") {
-        out.push({ line, level: stack.length as 1 | 2, label: text.slice(i + 1, end) });
+        out.push({ line, level: stack.length as 1 | 2, label: text.slice(at + 1, end) });
       } else if (listed && !top.isObject) {
         out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
       }
-      i = end;
-      continue;
+      return end + 1;
     }
     if (listed && !top.isObject && c !== "]" && c !== ",") out.push({ line, level: stack.length as 1 | 2, label: "[" + top.index + "]" });
     if (c === "{" || c === "[") stack.push({ isObject: c === "{", index: 0 });
     else if (c === "}" || c === "]") stack.pop();
     else if (c === "," && top !== undefined) top.index++;
-  }
+    return nextMarkIn(text, at + 1, JSON_MARKS);
+  });
   return out;
 }
 
 // Section: YAML
+
+const KEY_END_MARKS = marksOf(":#");
 
 /**
  * Summary: The function shall return the key of a YAML mapping entry at pos (`key:` then a blank or the line's end; a quoted key too) with where its value starts, or null.
@@ -355,17 +357,14 @@ function yamlKey(line: string, pos: number): { key: string; valueAt: number } | 
   const c = line[pos];
   const isColon = (k: number) => line[k] === ":" && (k + 1 === line.length || line[k + 1] === " " || line[k + 1] === "\t");
   if (c === '"' || c === "'") {
-    let end = pos + 1;
-    while (end < line.length && line[end] !== c) end += c === '"' && line[end] === "\\" ? 2 : 1;
+    const end = quotedEnd(line, pos + 1, c, c === '"');
     const k = skipBlanks(line, end + 1);
     return end < line.length && isColon(k) ? { key: line.slice(pos + 1, end), valueAt: k + 1 } : null;
   }
   if (c === undefined || "[{|>!&*%@`#?,".includes(c)) return null;
-  for (let j = pos; j < line.length; j++) {
-    if (line[j] === "#" && line[j - 1] === " ") return null;
-    if (isColon(j)) return { key: line.slice(pos, j).trimEnd(), valueAt: j + 1 };
-  }
-  return null;
+  const isEnd = (index: number) => isColon(index) || (line[index] === "#" && line[index - 1] === " ");
+  const end = walkWhile(nextMarkIn(line, pos, KEY_END_MARKS), line.length, (at) => (isEnd(at) ? at : nextMarkIn(line, at + 1, KEY_END_MARKS)));
+  return line[end] === ":" ? { key: line.slice(pos, end).trimEnd(), valueAt: end + 1 } : null;
 }
 
 /**
@@ -377,22 +376,22 @@ function yamlOutline(lines: string[]): { line: number; level: 1 | 2; label: stri
   let blockIndent = -1; // Summary: The variable shall hold the indent of the key whose block scalar is open, or -1 when none is.
   let hasLevel1 = false;
   let level2Indent = -1;
-  for (let n = 0; n < lines.length; n++) {
-    const line = lines[n];
+  /** @purity non-pure */
+  lines.forEach((line, n) => {
     const indent = skipBlanks(line, 0);
-    if (indent === line.length) continue;
+    if (indent === line.length) return;
     if (blockIndent >= 0) {
-      if (indent > blockIndent) continue;
+      if (indent > blockIndent) return;
       blockIndent = -1;
     }
     const c = line[indent];
-    if (c === "#" || (indent === 0 && (line.startsWith("---") || line.startsWith("...") || c === "%"))) continue;
+    if (c === "#" || (indent === 0 && (line.startsWith("---") || line.startsWith("...") || c === "%"))) return;
     let pos = indent;
     if (c === "-" && (line[pos + 1] === " " || line[pos + 1] === undefined)) pos = skipBlanks(line, pos + 1);
     const key = yamlKey(line, pos);
     if (!key) {
       if (indent === 0) hasLevel1 = false;
-      continue;
+      return;
     }
     const value = line.slice(key.valueAt).trim();
     if (value[0] === "|" || value[0] === ">") blockIndent = indent;
@@ -404,7 +403,7 @@ function yamlOutline(lines: string[]): { line: number; level: 1 | 2; label: stri
       if (level2Indent < 0) level2Indent = indent;
       if (indent === level2Indent) out.push({ line: n, level: 2, label: key.key });
     }
-  }
+  });
   return out;
 }
 
@@ -438,11 +437,12 @@ function balancedEnd(s: string, i: number): number {
   const open = s[i];
   const close = open === "<" ? ">" : ")";
   let depth = 0;
-  for (let j = i; j < s.length; j++) {
-    if (s[j] === open) depth++;
-    else if (s[j] === close && --depth === 0) return j + 1;
-  }
-  return s.length;
+  /** @purity non-pure */
+  const end = firstIndexIn(i, s.length, (index) => {
+    if (s[index] === open) depth++;
+    return s[index] === close && --depth === 0;
+  });
+  return Math.min(end + 1, s.length);
 }
 
 /**
@@ -489,16 +489,15 @@ function functionDeclaration(code: string, language: string): string | null {
   let head = code.slice(0, paren).trimEnd();
   if (head.endsWith(">")) {
     let depth = 0;
-    let j = head.length - 1;
-    for (; j >= 0; j--) {
-      if (head[j] === ">") depth++;
-      else if (head[j] === "<" && --depth === 0) break;
-    }
-    head = head.slice(0, Math.max(j, 0)).trimEnd();
+    /** @purity non-pure */
+    const start = lastIndexIn(0, head.length, (index) => {
+      if (head[index] === ">") depth++;
+      return head[index] === "<" && --depth === 0;
+    });
+    head = head.slice(0, Math.max(start, 0)).trimEnd();
   }
-  let k = head.length;
-  while (k > 0 && (isNameChar(head[k - 1]) || head[k - 1] === ":" || head[k - 1] === "~")) k--;
-  const name = head.slice(k).replace(/^:+/, "");
+  const nameStart = startOfRun(head, head.length, (character) => isNameChar(character) || character === ":" || character === "~");
+  const name = head.slice(nameStart).replace(/^:+/, "");
   const before = head.slice(0, head.length - name.length).trim();
   if (!name || name.split("::").join("").includes(":") || CONTROL_WORDS.has(name) || CONTROL_WORDS.has(nameAt(code, 0))) return null;
   if (before === "" && !name.includes("::")) return null;
@@ -521,11 +520,12 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
   let goImports = false; // Summary: The variable shall be true inside Go's import ( ... ).
   let runLine = -1;
   let runCount = 0;
-  for (let n = 0; n < lines.length; n++) {
-    const scan = scanCodeLine(lines[n], inComment, quotes);
+  /** @purity non-pure */
+  lines.forEach((line, n) => {
+    const scan = scanCodeLine(line, inComment, quotes);
     inComment = scan.inComment;
     const code = scan.code.trim();
-    if (code === "") continue;
+    if (code === "") return;
     let weight = -1;
     if (goImports) {
       weight = code === ")" ? 0 : 1;
@@ -541,7 +541,7 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
     if (weight >= 0) {
       if (weight === 1 && runLine < 0) runLine = n;
       runCount += weight;
-      continue;
+      return;
     }
     if (runLine >= 0) {
       out.push({ line: runLine, level: 1, label: "import (" + runCount + ")" });
@@ -559,10 +559,10 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
     if (scan.braces === "") {
       if (container && !code.endsWith(";")) pendingContainer = true;
       else if (code.endsWith(";")) pendingContainer = false;
-      continue;
+      return;
     }
-    for (let b = 0; b < scan.braces.length; b++) {
-      if (scan.braces[b] === "{") {
+    for (const [b, brace] of [...scan.braces].entries()) {
+      if (brace === "{") {
         const isContainer = b === 0 && (container || pendingContainer) && hidden === 0;
         scopes.push(isContainer);
         if (!isContainer) hidden++;
@@ -571,7 +571,7 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
         hidden--;
       }
     }
-  }
+  });
   if (runLine >= 0) out.push({ line: runLine, level: 1, label: "import (" + runCount + ")" });
   return out;
 }

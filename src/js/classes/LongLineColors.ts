@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
+import { indexRange } from "../ranges.ts";
 import { CHUNK_CLASS, COLOR_GROUPS, TOKENS_ATTRIBUTE, editedTokens, layerLineHtml, tokensByLine, tokensFromJson, tokensJson } from "../longLineTokens.ts";
 
 // Spec: INV-86 (e).
@@ -94,7 +95,7 @@ function cutAtLineFeeds(chunk: Element) {
   const tokens = tokensByLine(readTokens(chunk), starts, ends);
   // Why: One argument however many line feeds, because jsdom overflows its stack at 92,000 arguments.
   const after = document.createDocumentFragment();
-  for (let lineIndex = 1; lineIndex < texts.length; lineIndex++) {
+  for (const lineIndex of indexRange(1, texts.length)) {
     const part = document.createElement("span");
     part.className = CHUNK_CLASS;
     part.textContent = texts[lineIndex];

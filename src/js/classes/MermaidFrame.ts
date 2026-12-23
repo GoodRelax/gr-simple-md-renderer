@@ -1,5 +1,6 @@
 import { canCssValueFetch, canStyleSheetFetch } from "../cssFetch.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
+import { indexRange } from "../ranges.ts";
 import { canAttributeFetch } from "./ExternalImageGate.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
 import type { Library } from "../libraryNames.ts";
@@ -93,7 +94,7 @@ function cleanSheet(text: string, id: string | null): string {
   };
   /** @purity non-pure */
   const clean = (owner: CSSStyleSheet | CSSGroupingRule) => {
-    for (let i = owner.cssRules.length - 1; i >= 0; i--) {
+    for (const i of indexRange(0, owner.cssRules.length).reverse()) {
       if (isKept(owner.cssRules[i])) continue;
       owner.deleteRule(i);
       isWhole = false;

@@ -1,3 +1,4 @@
+import { endOfRun, sameTextEnd, sameTextStart } from "../ranges.ts";
 import { nextFrame } from "../utils.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
@@ -99,9 +100,7 @@ export default class InvisibleCharOverlay {
       if (last && last.mark === mark) last.text += part;
       else out.push({ text: part, mark });
     };
-    const lines = text.split("\n");
-    for (let n = 0; n < lines.length; n++) {
-      const line = lines[n];
+    for (const [n, line] of text.split("\n").entries()) {
       if (n > 0) push("\n", false);
       let body = line;
       let tail = "";
@@ -137,11 +136,8 @@ export default class InvisibleCharOverlay {
     ranges: Array<{ start: number; length: number }>,
   ): Array<{ start: number; length: number }> {
     if (before === after || ranges.length === 0) return ranges;
-    let head = 0;
-    const shortest = Math.min(before.length, after.length);
-    while (head < shortest && before[head] === after[head]) head++;
-    let tail = 0;
-    while (tail < shortest - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+    const head = sameTextStart(before, after);
+    const tail = sameTextEnd(before, after, Math.min(before.length, after.length) - head);
     const changedEnd = before.length - tail;
     const delta = after.length - before.length;
     const out = [];
@@ -168,7 +164,7 @@ export default class InvisibleCharOverlay {
       const end = offset + part.text.length;
       let at = offset;
       while (at < end) {
-        while (r < ranges.length && ranges[r].start + ranges[r].length <= at) r++;
+        r = endOfRun(ranges, r, ({ start, length }) => start + length <= at);
         const range = ranges[r];
         if (part.mark || !range || range.start >= end) {
           out.push({ text: part.text.slice(at - offset), kind: part.mark ? "invisible" : null });

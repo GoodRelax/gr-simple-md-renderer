@@ -1,12 +1,14 @@
 // Summary: The module shall give the indent unit of a file, Tab / Shift+Tab over the selected lines, and the indent that Enter carries to the new line (NE-5).
 
+import { endOfMarksIn, endOfRun, marksOf, placesOf } from "./ranges.ts";
+
 const INDENT_SIZES = [2, 4, 8];
+
+const BLANKS = marksOf(" \t");
 
 /** @purity pure */
 function blankRunLength(text: string, offset: number): number {
-  let i = offset;
-  while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
-  return i - offset;
+  return endOfMarksIn(text, offset, BLANKS) - offset;
 }
 
 /**
@@ -56,11 +58,7 @@ function lineStartOf(text: string, offset: number): number {
 function touchedLineStarts(text: string, start: number, end: number): number[] {
   const last = end > start && end > 0 && text[end - 1] === "\n" ? end - 1 : end;
   const starts = [lineStartOf(text, start)];
-  let i = text.indexOf("\n", starts[0]);
-  while (i >= 0 && i < last) {
-    starts.push(i + 1);
-    i = text.indexOf("\n", i + 1);
-  }
+  for (const lineEnd of placesOf(text, "\n", starts[0], last)) starts.push(lineEnd + 1);
   return starts;
 }
 
@@ -138,7 +136,7 @@ export function outdentLines(
     let remove = 0;
     if (unit.length > 0 && text.startsWith(unit, at)) remove = unit.length;
     else if (text[at] === "\t") remove = 1;
-    else while (remove < unit.length && text[at + remove] === " ") remove++;
+    else remove = endOfRun(text.slice(at, at + unit.length), 0, (character) => character === " ");
     if (remove > 0) edits.push({ at, remove, insert: "" });
   }
   return applyLineEdits(text, edits, start, end, starts.length > 1 ? starts[0] : null);
