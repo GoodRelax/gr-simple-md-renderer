@@ -204,7 +204,7 @@ const { active, draw } = handDrawn.outline as Outline;
 
 /** @purity non-pure */
 const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
-  if (role !== "edge") spent.handDrawnPx += filledLength(tag, attributes);
+  spent.handDrawnPx += filledLength(tag, attributes); // Why: An edge has no filling, so it adds nothing.
   return spent.handDrawnPx <= SLOW_KINDS.handDrawnPx && draw(role, tag, attributes, sink, context);
 };
 
