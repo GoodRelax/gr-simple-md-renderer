@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController, { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
+import RunOneSave from "../js/classes/RunOneSave.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import { fakeFileAccess } from "./helpers/fakeFs.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -62,7 +63,7 @@ function makeController({ withFactory = true } = {}) {
     codeTextSettled: vi.fn(),
   };
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
-  ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], editing);
+  ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
   ran = [];
   const original = ctrl._runAction.bind(ctrl);
   vi.spyOn(ctrl, "_runAction").mockImplementation((action, input, run) => {

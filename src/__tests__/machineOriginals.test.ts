@@ -25,7 +25,7 @@ import { specTableLines, parseTransitionTable, contentOf, diagramInitials } from
 import { diagramTransitions } from "./helpers/specDiagram.ts";
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
-import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
+import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";

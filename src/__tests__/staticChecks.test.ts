@@ -86,6 +86,7 @@ const NEW_FILES = [
   "classes/SaveDocument.ts",
   "classes/SaveDocumentAs.ts",
   "classes/DocumentLifecycle.ts",
+  "classes/RunOneSave.ts",
   "classes/BlockEditController.ts",
   "classes/EditPalette.ts",
   "classes/MarkdownTable.ts",

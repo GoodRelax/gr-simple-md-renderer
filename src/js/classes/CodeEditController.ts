@@ -17,6 +17,8 @@ import type { SavePickerType } from "./MarkdownFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
 import type { OverwriteConfirmPort } from "./SaveDocumentAs.ts";
 import type { DiskTarget } from "./DocumentLifecycle.ts";
+import type RunOneSave from "./RunOneSave.ts";
+import type { SaveEnd } from "./RunOneSave.ts";
 
 // Why: The save dialog accepts only such an extension as a file type (NE-8); others are offered as "all files" only.
 const PICKER_EXTENSION = /^\.[A-Za-z0-9+]{1,15}$/;
@@ -44,6 +46,11 @@ type UnencodableText = { bytes: null; encoding: string; unencodableLines: number
 
 /** Why: A File always has a time, so lastModified tells apart a time that could not be read after the write (null). */
 type WrittenFile = { file: File; fileHandle: FileSystemFileHandle; lastModified: number | null };
+
+/** Summary: The type shall be how a save ended, with the file saved as .md to reopen (NE-19), or null for none. */
+type CodeSaveEnd = { event: SaveEnd; reopen: WrittenFile | null };
+const NOT_WRITTEN: CodeSaveEnd = Object.freeze({ event: "saveCanceled", reopen: null });
+const FAILED: CodeSaveEnd = Object.freeze({ event: "writeFailed", reopen: null });
 
 type CreateEditor = (host: CodeEditorHost) => Editor;
 
@@ -115,7 +122,7 @@ export default class CodeEditController {
   declare _fileHandle: FileSystemFileHandle | null;
   declare _fullPath: string | null;
   declare _generation: number;
-  declare _saving: boolean;
+  declare _oneSave: RunOneSave;
   declare _editor: Editor | null;
   declare _displayText: string | null;
   declare _toldSlow: boolean;
@@ -125,6 +132,7 @@ export default class CodeEditController {
   /**
    * @purity non-pure
    * @param host - CodeEditHost
+   * @param oneSave - shared with the Markdown document (DocumentLifecycle), INV-54
    * @param editing - createEditor(editorHost) -> CodeEditor (without
    *   it there is no edit mode); highlight(text, language) -> string|null
    *   (SourceFileRenderer.highlightText); isColoringOff(text, language) ->
@@ -135,12 +143,14 @@ export default class CodeEditController {
     fileAccess: MarkdownFileAccess,
     dialog: CodeFileDialog,
     host: CodeEditHost & OverwriteConfirmPort,
+    oneSave: RunOneSave,
     editing: CodeEditing = {},
   ) {
     this._fileAccess = fileAccess;
     this._changeCheck = new FileChangeCheck(fileAccess); // Spec: INV-111 (9).
     this._dialog = dialog;
     this._host = host;
+    this._oneSave = oneSave;
     this._createEditor = editing.createEditor ?? null;
     this._highlight = editing.highlight ?? (() => null);
     this._isColoringOff = editing.isColoringOff ?? (() => false);
@@ -152,7 +162,6 @@ export default class CodeEditController {
     this._fileHandle = null; // Summary: The field shall hold the file to write in place, or null.
     this._fullPath = null; // Summary: The field shall hold the file's full path from the launcher, or null (INV-105).
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
-    this._saving = false; // Spec: INV-54.
     this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
     this._toldSlow = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
@@ -224,7 +233,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   isSaving(): boolean {
-    return this._saving;
+    return this._oneSave.isSaving();
   }
 
   /**
@@ -610,11 +619,9 @@ export default class CodeEditController {
   /** @purity non-pure */
   async _save(isSaveAs: boolean): Promise<void> {
     const doc = this._document;
-    if (!doc) return;
-    if (this._saving) return; // Spec: 11-e, INV-58.
-    this._saving = true;
+    if (!doc || !this._oneSave.dispatch(isSaveAs ? "saveAsRequested" : "saveRequested")) return; // Spec: 11-e, INV-58.
     const generation = this._generation;
-    let reopen = null;
+    let end = NOT_WRITTEN;
     try {
       let encoding = this._knownEncoding(doc, isSaveAs);
       let remember = null;
@@ -624,13 +631,15 @@ export default class CodeEditController {
         encoding = answer === "original" ? doc.encoding : "utf-8";
         if (!isSaveAs) remember = answer;
       }
-      reopen = await this._write({ isSaveAs, encoding, generation, remember });
+      end = await this._write({ isSaveAs, encoding, generation, remember });
     } catch (error) {
       console.error(`Saving code document ${generation} failed:`, errorNameForLog(error));
       this._host.toast(CONFIG.messages.edit.saveFailed);
+      end = FAILED;
     } finally {
-      this._saving = false;
+      this._oneSave.dispatch(end.event);
     }
+    const { reopen } = end;
     if (reopen) await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
   }
 
@@ -654,11 +663,11 @@ export default class CodeEditController {
    * @purity non-pure
    * @param w.generation - of the document the save started from
    * @param w.remember - Save asked: the answer to remember
-   * @returns a file saved as .md to reopen (NE-19)
+   * @returns how the save ended, after its toast
    */
   async _write(
     { isSaveAs, encoding: asked, generation, remember: answer }: { isSaveAs: boolean; encoding: string; generation: number; remember: "original" | "utf-8" | null },
-  ): Promise<WrittenFile | null> {
+  ): Promise<CodeSaveEnd> {
     const doc = this._document as CodeDocument;
     const text = this.currentText();
     const access = this._fileAccess;
@@ -671,46 +680,48 @@ export default class CodeEditController {
     let remember = answer;
     let encoded = this._encode(doc, text, chosen, inPlace || download ? name : "");
     if (encoded.unencodableLines) {
-      if (!(await this._askUtf8(encoded)) || generation !== this._generation) return null;
+      if (!(await this._askUtf8(encoded)) || generation !== this._generation) return NOT_WRITTEN;
       chosen = "utf-8"; // Why: NE-31: answered UTF-8 (remembered as such for Save).
       if (remember) remember = "utf-8";
       encoded = this._encode(doc, text, chosen, name);
-      if (encoded.unencodableLines) return this._unencodable(encoded);
+      if (encoded.unencodableLines) return this._notEncoded(encoded);
     }
+    this._oneSave.dispatch("editsCommitted");
     if (download) {
       this._startDownload(name, encoded, generation, remember);
       this._toastIfMadeUtf8(chosen, encoded.encoding);
-      return null;
+      return { event: "downloadStarted", reopen: null };
     }
     let fileHandle: FileSystemFileHandle = this._fileHandle as FileSystemFileHandle;
     const started = inPlace ? access.startPermissionRequest(fileHandle) : this._startSavePicker(name);
     let lastModified;
     try {
       if (inPlace) {
-        if (!(await this._mayOverwrite(started as Promise<string>, fileHandle, doc))) return null;
+        const refused = await this._askOverwrite(started as Promise<string>, fileHandle, doc);
+        if (refused) return refused;
       } else {
         const picked = await this._pickedOrOffer(started as Promise<FileSystemFileHandle>, name, encoded.bytes);
-        if (picked === null) return null;
+        if (picked === null) return NOT_WRITTEN;
         fileHandle = picked;
         if (isMarkdownName(fileHandle.name) && encoded.encoding !== "utf-8") {
           encoded = this._encode(doc, text, "utf-8", fileHandle.name);
-          if (encoded.unencodableLines) return this._unencodable(encoded); // Why: Only a lone surrogate remains unencodable here.
+          if (encoded.unencodableLines) return this._notEncoded(encoded); // Why: Only a lone surrogate remains unencodable here.
         }
       }
       lastModified = await access.writeFile(fileHandle, encoded.bytes);
     } catch (error) {
       this._host.toast(this._failureMessage(error));
-      return null;
+      return FAILED;
     }
     const savedName = inPlace ? name : fileHandle.name;
     if (generation === this._generation) this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember });
     this._host.toast(CONFIG.messages.edit.saved(savedName));
     this._toastIfMadeUtf8(chosen, encoded.encoding);
-    if (generation !== this._generation) return null;
+    if (generation !== this._generation) return { event: "fileWritten", reopen: null };
     const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
-    if (isMarkdownName(savedName)) return written;
+    if (isMarkdownName(savedName)) return { event: "fileWritten", reopen: written };
     this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName));
-    return null;
+    return { event: "fileWritten", reopen: null };
   }
 
   /**
@@ -836,6 +847,15 @@ export default class CodeEditController {
   }
 
   /**
+   * @purity non-pure
+   * @returns nothing written, after the alert
+   */
+  _notEncoded(encoded: UnencodableText): CodeSaveEnd {
+    this._unencodable(encoded);
+    return NOT_WRITTEN;
+  }
+
+  /**
    * Why: NE-30: a .md file was written in UTF-8 although another encoding was chosen, so a toast says so (not when UTF-8 was chosen, L4).
    * @purity non-pure
    */
@@ -860,19 +880,20 @@ export default class CodeEditController {
    * @purity non-pure
    * @param permission - started in the press
    * @param doc - the document the save started from (its baseline bytes and time)
-   * @returns false: not written (a toast was shown, or the answer was Cancel)
+   * @returns how the save ended without a write (denied, after its toast, or the answer was Cancel), or null to write
    */
-  async _mayOverwrite(permission: Promise<string>, fileHandle: FileSystemFileHandle, doc: CodeDocument): Promise<boolean> {
+  async _askOverwrite(permission: Promise<string>, fileHandle: FileSystemFileHandle, doc: CodeDocument): Promise<CodeSaveEnd | null> {
     if ((await permission) !== "granted") {
       this._host.toast(CONFIG.messages.edit.saveDenied);
-      return false;
+      return FAILED;
     }
-    return this._changeCheck.confirmBeforeWrite({
+    const isAgreed = await this._changeCheck.confirmBeforeWrite({
       fileHandle,
       baselineBytes: doc.diskBytes,
       baselineTime: doc.lastModified,
       confirmer: this._host,
     });
+    return isAgreed ? null : NOT_WRITTEN;
   }
 
   /**
@@ -883,7 +904,7 @@ export default class CodeEditController {
    */
   diskTarget(): DiskTarget | null {
     const baselineBytes = this._document?.diskBytes ?? null;
-    if (this._saving || !this._fileHandle || !baselineBytes) return null;
+    if (this.isSaving() || !this._fileHandle || !baselineBytes) return null;
     return { fileHandle: this._fileHandle, baselineBytes };
   }
 

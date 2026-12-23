@@ -153,6 +153,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start({ permission: permission.promise });
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py" }));
     const saving = app.ui.requestSave();
+    expect([app.documents.currentSaveOperationState, app.codeEdit.isSaving()]).toEqual(["writingFile", true]); // Why: both documents share one state (11-e).
     await drop("# Doc\n", "doc.md");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.savingInProgress, CONFIG.codeView.toastDurationMs);
     expect(bodyView()).toBe("view-code");

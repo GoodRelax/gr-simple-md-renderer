@@ -20,6 +20,7 @@ import DocumentIndex from "../../js/classes/DocumentIndex.ts";
 import DocumentFind from "../../js/classes/DocumentFind.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
+import RunOneSave from "../../js/classes/RunOneSave.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/textTransforms.ts";
@@ -175,7 +176,8 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   scrollMemento.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new MarkdownFileAccess(window)) as MarkdownFileAccess;
-  const documents = createDocuments(fileAccess);
+  const oneSave = new RunOneSave();
+  const documents = createDocuments(fileAccess, oneSave);
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { id });
   const column = make("div", "sidePanels");
   document.body.append(column);
@@ -288,6 +290,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   fileAccess,
                   codeDialog as CodeFileDialog,
                   host,
+                  oneSave,
                   codeEditor ? { createEditor: (editorHost) => new CodeEditor(preview, editorHost, { isApple }), highlight: () => null } : {},
                 ),
             }
