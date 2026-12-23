@@ -7,7 +7,7 @@ import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("UIController.handleRender (FS-06, spec 5.8)", () => {
+describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
@@ -114,7 +114,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     const { orchestrator } = ctrl;
     vi.mocked(orchestrator.requestTheme).mockClear();
 
-    await ctrl.handleRender("dark");
+    await ctrl.renderWithTheme("dark");
 
     expect(orchestrator.requestTheme).toHaveBeenCalledWith("dark");
     expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
 
     const ctrl = createController();
     mockElements.editor.dispatchEvent(new Event("input")); // Why: Only text that the user typed is taken from #editor.
-    await ctrl.handleRender("light");
+    await ctrl.renderWithTheme("light");
 
     expect(mockState.setMarkdownText).toHaveBeenCalledWith("# Hello World");
     expect(mockOrchestrator.reRender).toHaveBeenCalledWith("light");
@@ -140,7 +140,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     mockElements.editor.value = "";
 
     const ctrl = createController();
-    await ctrl.handleRender("dark");
+    await ctrl.renderWithTheme("dark");
 
     expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
     expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
@@ -153,7 +153,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     mockElements.editor.value = "# Hello";
 
     const ctrl = createController();
-    await ctrl.handleRender("light");
+    await ctrl.renderWithTheme("light");
 
     expect(mockOrchestrator.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
     expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     // Why: The constructor has called it already.
     vi.mocked(applyTheme).mockClear();
 
-    await ctrl.handleRender("dark");
+    await ctrl.renderWithTheme("dark");
 
     // Why: The theme goes through orchestrator.reRender.
     expect(applyTheme).not.toHaveBeenCalled();
@@ -182,7 +182,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
 
     const ctrl = createController();
     mockElements.editor.dispatchEvent(new Event("input")); // Why: Only text that the user typed is taken from #editor.
-    await ctrl.handleRender("light");
+    await ctrl.renderWithTheme("light");
 
     expect(mockState.setMarkdownText).toHaveBeenCalledWith("```markdown\n# Hello\n```");
   });
@@ -193,7 +193,7 @@ describe("UIController.handleRender (FS-06, spec 5.8)", () => {
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
 
     const ctrl = createController();
-    await ctrl.handleRender("light");
+    await ctrl.renderWithTheme("light");
 
     expect(mockOrchestrator.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
     expect(mockElements.editor.value).toBe("# Hello");

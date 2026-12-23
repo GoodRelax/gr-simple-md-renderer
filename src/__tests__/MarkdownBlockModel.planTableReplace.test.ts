@@ -18,7 +18,7 @@ describe("MarkdownBlockModel.planTableReplace (pure)", () => {
     const table = tableOf(m) as Readonly<MarkdownBlock>;
     const plan = m.planTableReplace(table.id, "| a | b |\n| --- | --- |\n| 1x | 2 |", lexer, MAX);
     expect(plan.isChanged).toBe(true);
-    expect(plan.keptId).toBe(true);
+    expect(plan.isIdKept).toBe(true);
     expect(plan.anchorBlockId).toBe(table.id);
     expect(plan.model.getBlocks().map((b) => b.id)).toEqual(m.getBlocks().map((b) => b.id));
     expect(tableOf(plan.model).raw).toBe("| a | b |\n| --- | --- |\n| 1x | 2 |");
@@ -38,14 +38,14 @@ describe("MarkdownBlockModel.planTableReplace (pure)", () => {
     const table = tableOf(m) as Readonly<MarkdownBlock>;
     const plan = m.planTableReplace(table.id, "Intro\n\n| a | b |\n| --- | --- |\n| 9 | 2 |", lexer, MAX);
     expect(plan.isChanged).toBe(true);
-    expect(plan.keptId).toBe(false);
+    expect(plan.isIdKept).toBe(false);
     expect(plan.model.getBlocks().some((b) => b.id === table.id)).toBe(false);
   });
 
   it("AT-PTR-04 should not keep the id of a table that is no table any more", () => {
     const m = model();
     const plan = m.planTableReplace(tableOf(m).id, "just text", lexer, MAX);
-    expect(plan.keptId).toBe(false);
+    expect(plan.isIdKept).toBe(false);
     expect(plan.model.getBlocks().map((b) => b.type)).toEqual(["heading", "paragraph", "paragraph"]);
   });
 
@@ -54,20 +54,20 @@ describe("MarkdownBlockModel.planTableReplace (pure)", () => {
     const table = tableOf(m) as Readonly<MarkdownBlock>;
     const plan = m.planTableReplace(table.id, MarkdownBlockModel.toEditableText(table.raw), lexer, MAX);
     expect(plan.isChanged).toBe(false);
-    expect(plan.keptId).toBe(true);
+    expect(plan.isIdKept).toBe(true);
     expect(plan.model).toBe(m);
   });
 
   it("AT-PTR-06 should change nothing and keep no id for an unknown id", () => {
     const m = model();
     const plan = m.planTableReplace(999, "| x |\n| --- |", lexer, MAX);
-    expect(plan).toMatchObject({ isChanged: false, keptId: false, model: m });
+    expect(plan).toMatchObject({ isChanged: false, isIdKept: false, model: m });
   });
 
   it("AT-PTR-07 should keep the id of the kept table and not let the next id go back", () => {
     const m = model();
     const plan = m.planTableReplace(tableOf(m).id, "| a |\n| --- |\n| z |", lexer, MAX);
-    expect(plan.keptId).toBe(true);
+    expect(plan.isIdKept).toBe(true);
     expect(plan.model.getNextBlockId()).toBeGreaterThanOrEqual(m.getNextBlockId());
   });
 });
@@ -87,7 +87,7 @@ describe("MarkdownBlockModel.planTableReplace without lexing the whole body (INV
     const next = MarkdownBlockModel.toEditableText(table.raw).replace(/1/, "9 | x");
     const fast = m.planTableReplace(table.id, next, lexer, MAX);
     const full = m.replaceBlock(table.id, next, lexer, MAX);
-    expect(fast.keptId).toBe(true);
+    expect(fast.isIdKept).toBe(true);
     expect(fast.model.toBody()).toBe(full.model.toBody());
     expect(strip(fast.model)).toEqual(strip(full.model));
     expect(fast.model.links).toEqual(full.model.links);
@@ -109,7 +109,7 @@ describe("MarkdownBlockModel.planTableReplace without lexing the whole body (INV
     const m = model();
     const lex = vi.fn(lexer);
     const plan = m.planTableReplace(tableOf(m).id, "| a |\n| --- |\n| 1 |\n\npara", lex, MAX);
-    expect(plan.keptId).toBe(false);
+    expect(plan.isIdKept).toBe(false);
     expect(lex.mock.calls.some(([src]) => src.startsWith("# H"))).toBe(true);
   });
 });

@@ -50,7 +50,7 @@ type FindCodeEditor = {
   placeOf: (offset: number) => { element: HTMLElement; offset: number } | null;
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
-type FindConditions = { query: string; isRegex: boolean; matchCase: boolean };
+type FindConditions = { query: string; isRegex: boolean; matchesCase: boolean };
 type ReplacePress = FindConditions & { template: string; editor: FindCodeEditor | null };
 /** Spec: INV-80 (2), INV-128. */
 type FindProblem = "invalid" | "tooSlow" | "unavailable";
@@ -79,7 +79,7 @@ const REVEAL_MIN_PX = 8;
  * Summary: The function shall return no range when the rendered text differs from the source (markup).
  * @purity semi-pure-mutable
  */
-export function textRanges(element: HTMLElement, text: string, matchCase: boolean, atLeast: number): Range[] {
+export function textRanges(element: HTMLElement, text: string, matchesCase: boolean, atLeast: number): Range[] {
   if (text === "") return [];
   const nodes: Array<{ node: Text; start: number }> = [];
   let joined = "";
@@ -88,8 +88,8 @@ export function textRanges(element: HTMLElement, text: string, matchCase: boolea
     nodes.push({ node: node as Text, start: joined.length });
     joined += (node as Text).data;
   }
-  const hay = matchCase ? joined : joined.toLowerCase();
-  const needle = matchCase ? text : text.toLowerCase();
+  const hay = matchesCase ? joined : joined.toLowerCase();
+  const needle = matchesCase ? text : text.toLowerCase();
   const ranges = [];
   let i = 0;
   /** @purity non-pure */
@@ -143,7 +143,7 @@ export default class DocumentFind {
   declare _pattern: RegExp | null;
   declare _problem: FindProblem | null;
   declare _searched: FindConditions | null;
-  declare _stale: boolean;
+  declare _isStale: boolean;
   declare _text: string;
   declare _matches: TextMatch[];
   declare _current: number;
@@ -186,8 +186,8 @@ export default class DocumentFind {
     this._regexTask = regexTask;
     this._pattern = null; // Summary: The field shall hold the pattern of the matches, or null for none (an empty query, or an invalid one: _problem).
     this._problem = null; // Summary: The field shall hold why the search has no matches to show, or null.
-    this._searched = null; // Summary: The field shall hold the conditions of the matches ({query, isRegex, matchCase}), or null when not searched for this text.
-    this._stale = false; // Summary: The field shall be true when the text changed after a regular expression search, which is not run again by itself (M2).
+    this._searched = null; // Summary: The field shall hold the conditions of the matches ({query, isRegex, matchesCase}), or null when not searched for this text.
+    this._isStale = false; // Summary: The field shall be true when the text changed after a regular expression search, which is not run again by itself (M2).
     this._text = "";
     this._matches = [];
     this._current = -1; // Summary: The field shall hold the index of the match gone to, or -1 for none yet.
@@ -213,7 +213,7 @@ export default class DocumentFind {
     for (const toggle of [el.matchCase, el.regex]) {
       /** @purity non-pure */
       toggle.addEventListener("click", this.host.turn.entry(() => {
-        toggle.setAttribute("aria-pressed", String(!this._isOn(toggle)));
+        toggle.setAttribute("aria-pressed", String(!this._isTogglePressed(toggle)));
         this._cancelPending();
         this._search();
       }));
@@ -224,13 +224,13 @@ export default class DocumentFind {
     /** @purity non-pure */
     el.input.addEventListener("input", this.host.turn.entry(() => {
       this._cancelPending();
-      this._stale = false;
-      if (this._isOn(el.regex)) {
+      this._isStale = false;
+      if (this._isTogglePressed(el.regex)) {
         this._showCount();
         this._typingTimer = setTimeout(this.host.turn.entry(() => this._search()), REGEX_TYPING_PAUSE_MS);
         return;
       }
-      this._run();
+      this._searchDocument();
       this._showCount();
       this._typingTimer = setTimeout(this.host.turn.entry(() => this._step(1)), TYPING_PAUSE_MS);
     }));
@@ -345,25 +345,25 @@ export default class DocumentFind {
   // Section: internals
 
   /** @purity semi-pure-mutable */
-  _isOn(toggle: HTMLElement): boolean {
+  _isTogglePressed(toggle: HTMLElement): boolean {
     return toggle.getAttribute("aria-pressed") === "true";
   }
 
   /** @purity semi-pure-mutable */
   _conditions(): FindConditions {
-    return { query: this.el.input.value, isRegex: this._isOn(this.el.regex), matchCase: this._isOn(this.el.matchCase) };
+    return { query: this.el.input.value, isRegex: this._isTogglePressed(this.el.regex), matchesCase: this._isTogglePressed(this.el.matchCase) };
   }
 
   /** @purity pure */
-  static _same(a: FindConditions, b: FindConditions): boolean {
-    return a.query === b.query && a.isRegex === b.isRegex && a.matchCase === b.matchCase;
+  static _isSameSearch(a: FindConditions, b: FindConditions): boolean {
+    return a.query === b.query && a.isRegex === b.isRegex && a.matchesCase === b.matchesCase;
   }
 
   /**
    * @purity semi-pure-mutable
    */
   _isSearched() {
-    return this._searched !== null && DocumentFind._same(this._searched, this._conditions());
+    return this._searched !== null && DocumentFind._isSameSearch(this._searched, this._conditions());
   }
 
   /**
@@ -387,11 +387,11 @@ export default class DocumentFind {
    * @returns settles after next, or when the search was canceled
    * @purity non-pure
    */
-  _run(next: () => void | Promise<void> = () => {}): Promise<void> {
+  _searchDocument(next: () => void | Promise<void> = () => {}): Promise<void> {
     this._clearHit();
     const conditions = this._conditions();
     this._searched = conditions;
-    this._stale = false;
+    this._isStale = false;
     this._text = this._documentText();
     this._current = -1;
     this._problem = null;
@@ -439,7 +439,7 @@ export default class DocumentFind {
    */
   _searchAgain() {
     const current = this._current;
-    void this._run();
+    void this._searchDocument();
     this._current = Math.min(current, this._matches.length - 1);
   }
 
@@ -461,7 +461,7 @@ export default class DocumentFind {
    */
   _leaveStale() {
     this._dropMatches();
-    this._stale = true;
+    this._isStale = true;
     this._showCount();
   }
 
@@ -485,14 +485,14 @@ export default class DocumentFind {
 
   /** @purity non-pure */
   _search() {
-    void this._run(() => this._step(1));
+    void this._searchDocument(() => this._step(1));
   }
 
   /** @purity non-pure */
   _showCount() {
     const total = this._matches.length;
     const count = this.el.count;
-    if (!this._isSearched()) count.textContent = this._stale ? this.messages.stale : "";
+    if (!this._isSearched()) count.textContent = this._isStale ? this.messages.stale : "";
     else if (this._problem) count.textContent = this.messages[this._problem];
     else if (this._regexTask.isBusy()) count.textContent = ""; // Why: A count before the search ended would be a partial one.
     else if (!this._pattern) count.textContent = "";
@@ -539,7 +539,7 @@ export default class DocumentFind {
    */
   _step(steps: number): void {
     if (!this._isSearched() || this._isEditedSince()) {
-      void this._run(() => this._step(steps));
+      void this._searchDocument(() => this._step(steps));
       return;
     }
     if (this._regexTask.isBusy()) {
@@ -565,7 +565,7 @@ export default class DocumentFind {
     const editor = this._codeEditor;
     editor?.select(match.index, match.index + match[0].length);
     const mark = this._mark(match);
-    const shown = window.innerHeight - this.scrollMemento.shownTop();
+    const shown = window.innerHeight - this.scrollMemento.shownTopEdge();
     const down = Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown);
     if (editor) {
       // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
@@ -620,12 +620,12 @@ export default class DocumentFind {
     const { element, start } = place;
     element.classList.add("find-hit");
     this._hit = element;
-    const matchCase = this._isOn(this.el.matchCase);
+    const matchesCase = this._isTogglePressed(this.el.matchCase);
     /** @purity pure */
-    const fold = (text: string) => (matchCase ? text : text.toLowerCase());
+    const fold = (text: string) => (matchesCase ? text : text.toLowerCase());
     const before = this._text.slice(start, match.index);
     const nth = countOccurrences(fold(before), fold(match[0]));
-    const ranges = textRanges(element, match[0], matchCase, nth + 1);
+    const ranges = textRanges(element, match[0], matchesCase, nth + 1);
     const current = ranges[nth] ?? null;
     if (typeof Highlight === "function") {
       CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges.filter((range) => range !== current)));
@@ -712,7 +712,7 @@ export default class DocumentFind {
       return this._replaceFound(all, pressed);
     };
     const isFound = this._isSearched() && this._documentText() === this._text;
-    const work = isFound ? this._replaceFound(all, pressed) : this._run(searchThenReplace);
+    const work = isFound ? this._replaceFound(all, pressed) : this._searchDocument(searchThenReplace);
     /** @purity non-pure */
     void work.finally(this.host.turn.entry(() => {
       this._isReplacing = false;
@@ -789,8 +789,8 @@ export default class DocumentFind {
     /** @purity non-pure */
     return this._replaceText(text, match.index).then(this.host.turn.entry(() => {
       // Why: Closed, or another query since the press: nothing more (review L8).
-      if (!this.isShown() || !DocumentFind._same(pressed, this._conditions())) return;
-      // Why: refresh() (the model changed) has searched a plain query again by now, so _run() is skipped when the query is searched and the text equals this._text.
+      if (!this.isShown() || !DocumentFind._isSameSearch(pressed, this._conditions())) return;
+      // Why: refresh() (the model changed) has searched a plain query again by now, so _searchDocument() is skipped when the query is searched and the text equals this._text.
       /** @purity non-pure */
       const goOn = () => {
         const next = this._matches.findIndex((m) => m.index >= after);
@@ -798,7 +798,7 @@ export default class DocumentFind {
         this._step(1);
       };
       if (this._isSearched() && this._documentText() === this._text) return goOn();
-      return this._run(goOn);
+      return this._searchDocument(goOn);
     }));
   }
 

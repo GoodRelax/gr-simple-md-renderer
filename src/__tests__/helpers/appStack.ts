@@ -25,7 +25,7 @@ import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/textTransforms.ts";
 import { CONFIG } from "../../js/config.ts";
-import { nestingLimit } from "../../js/nestingLimit.ts";
+import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { fakeBackground } from "./fakeWorker.ts";
 import { inTurn } from "./inTurn.ts";
@@ -135,7 +135,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   useLongTextRules();
-  marked.use(nestingLimit(CONFIG.nesting));
+  marked.use(createNestingLimiter(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);

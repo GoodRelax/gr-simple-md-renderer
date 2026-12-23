@@ -273,7 +273,7 @@ describe("AT-IR serialize without source (INV-72 (d), the cell editor)", () => {
       { type: "br", text: "", src: null, marks: { ...NONE } },
       ...plain("e"),
     ];
-    expect(InlineRuns.serialize(runs, { inTableCell: true })).toBe("a\\|b`c\\|d`<br>e");
+    expect(InlineRuns.serialize(runs, { isInTableCell: true })).toBe("a\\|b`c\\|d`<br>e");
   });
 });
 
@@ -374,7 +374,7 @@ describe("AT-IR fromNodes: a cell's DOM copy to runs (INV-63, unit E)", () => {
       { kind: "del", children: [text("d")] },
     ]);
     expect(runs.map((r) => r.type)).toEqual(["text", "text", "br", "code", "text"]);
-    expect(InlineRuns.serialize(runs, { inTableCell: true })).toBe("**a*b***<br>`x\\|y`~~d~~");
+    expect(InlineRuns.serialize(runs, { isInTableCell: true })).toBe("**a*b***<br>`x\\|y`~~d~~");
   });
 
   it("should give only the text of other elements, take a mark node as its text and not read attributes", () => {
@@ -441,19 +441,19 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
   });
 
   it("AT-IR-42 should write the pipes of the URL as \\| in a table cell (INV-69)", () => {
-    const options = { inTableCell: true };
+    const options = { isInTableCell: true };
     const result = InlineRuns.apply(plain("cell"), 0, 4, LINK("https://a.example/p|q"), options) as InlineEdit;
     expect(InlineRuns.serialize(result.runs, options)).toBe("[cell](https://a.example/p\\|q)");
     const bare = InlineRuns.apply(runsOf("https://old.example/"), 0, 3, LINK("https://a.example/p|q"), options) as InlineEdit;
     expect(InlineRuns.serialize(bare.runs, options)).toBe("[https://a.example/p\\|q](https://a.example/p\\|q)");
   });
 
-  it("AT-IR-43 should not link an end inside a code span on strictEnds (Ctrl+V), and link ends at its edges", () => {
+  it("AT-IR-43 should not link an end inside a code span on hasStrictEnds (Ctrl+V), and link ends at its edges", () => {
     const runs = runsOf("a `code` b");
-    expect(InlineRuns.apply(runs, 2, 4, { ...LINK("u"), strictEnds: true })).toBeNull();
-    expect(InlineRuns.apply(runs, 0, 4, { ...LINK("u"), strictEnds: true })).toBeNull();
-    expect(InlineRuns.serialize((InlineRuns.apply(runs, 2, 6, { ...LINK("u"), strictEnds: true }) as InlineEdit).runs)).toBe("a [`code`](u) b");
-    // Why: Without strictEnds (the button) a code span is taken whole (INV-67 (6)).
+    expect(InlineRuns.apply(runs, 2, 4, { ...LINK("u"), hasStrictEnds: true })).toBeNull();
+    expect(InlineRuns.apply(runs, 0, 4, { ...LINK("u"), hasStrictEnds: true })).toBeNull();
+    expect(InlineRuns.serialize((InlineRuns.apply(runs, 2, 6, { ...LINK("u"), hasStrictEnds: true }) as InlineEdit).runs)).toBe("a [`code`](u) b");
+    // Why: Without hasStrictEnds (the button) a code span is taken whole (INV-67 (6)).
     expect(InlineRuns.serialize((InlineRuns.apply(runs, 3, 4, LINK("u")) as InlineEdit).runs)).toBe("a [`code`](u) b");
   });
 
@@ -524,7 +524,7 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.insertLinkAt(linkedRuns, 2, "L", link("v"))).toBeNull();
     expect(InlineRuns.insertLinkAt(plain("ab"), 1, "", link("v"))).toBeNull();
     const after = InlineRuns.insertLinkAt(runs, 3, "L", link("v")) as InlineEdit;
-    expect(InlineRuns.serialize(after.runs, { inTableCell: true })).toBe("ab<br>[L](v)cd");
+    expect(InlineRuns.serialize(after.runs, { isInTableCell: true })).toBe("ab<br>[L](v)cd");
     expect(InlineRuns.serialize((InlineRuns.insertLinkAt(plain("Hi!"), 3, "L", link("v")) as InlineEdit).runs)).toBe("Hi\\![L](v)");
   });
 

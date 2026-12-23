@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import { nextFrame, cancelFrame, isImeKey, isPastActivation } from "../utils.ts";
+import { nextFrame, cancelFrame, isImeKey, isBeyondDragThreshold } from "../utils.ts";
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -263,35 +263,35 @@ export function isQuickSecondGripTap(
 
 const GESTURE_STATES = [IDLE, PRESS, GRIP, DRAG, LONG];
 /** @purity pure */
-const gesture = (...cells: (TableEntry | null)[]) => row(GESTURE_STATES, cells);
+const gestureTransitions = (...cells: (TableEntry | null)[]) => row(GESTURE_STATES, cells);
 
 /**
  * Spec: 11-d.
  * Summary: The cell "[*]" shall end the gesture handling (hidden).
  */
 export const paletteGestureStateMachine: PaletteStateMachine = Object.freeze({
-  enabledButtonPressed: gesture(cell(PRESS, ["forgetGripTap", "capturePointer"])),
-  disabledButtonPressed: gesture(cell(DRAG, ["forgetGripTap", "capturePointer", "rememberOffset"])),
-  disabledPopoverButtonPressed: gesture(cell(IDLE, ["forgetGripTap"])),
-  gripPressed: gesture(cell(GRIP, ["capturePointer", "rememberOffset", "startLongPressTimer"])),
-  gapPressed: gesture(cell(DRAG, ["forgetGripTap", "capturePointer", "rememberOffset"])),
-  popoverGapPressed: gesture(cell(IDLE, ["forgetGripTap"])),
-  pointerPressedOutsidePalette: gesture(cell(IDLE, ["forgetGripTap"])),
-  pointerMoved: gesture(
+  enabledButtonPressed: gestureTransitions(cell(PRESS, ["forgetGripTap", "capturePointer"])),
+  disabledButtonPressed: gestureTransitions(cell(DRAG, ["forgetGripTap", "capturePointer", "rememberOffset"])),
+  disabledPopoverButtonPressed: gestureTransitions(cell(IDLE, ["forgetGripTap"])),
+  gripPressed: gestureTransitions(cell(GRIP, ["capturePointer", "rememberOffset", "startLongPressTimer"])),
+  gapPressed: gestureTransitions(cell(DRAG, ["forgetGripTap", "capturePointer", "rememberOffset"])),
+  popoverGapPressed: gestureTransitions(cell(IDLE, ["forgetGripTap"])),
+  pointerPressedOutsidePalette: gestureTransitions(cell(IDLE, ["forgetGripTap"])),
+  pointerMoved: gestureTransitions(
     null,
     null,
     cell(DRAG, ["cancelLongPressTimer", "forgetGripTap", "movePaletteClamped"], "hasMovedBeyondThreshold"),
     cell(DRAG, ["movePaletteClamped"]),
     null,
   ),
-  longPressElapsed: gesture(null, null, cell(LONG, ["forgetGripTap", "requestMinimizeToggle"])),
-  gripDoubleClicked: gesture(cell(IDLE, ["forgetGripTap", "requestMinimizeToggle"], "isSecondMouseGripTap")),
-  pointerLeftPressedButton: gesture(
+  longPressElapsed: gestureTransitions(null, null, cell(LONG, ["forgetGripTap", "requestMinimizeToggle"])),
+  gripDoubleClicked: gestureTransitions(cell(IDLE, ["forgetGripTap", "requestMinimizeToggle"], "isSecondMouseGripTap")),
+  pointerLeftPressedButton: gestureTransitions(
     null,
     choice(cell(DRAG, ["rememberOffset"], "isPaletteButton"), cell(IDLE, ["releasePointer"])),
   ),
-  pointerReleasedInsideButton: gesture(null, cell(IDLE, ["runButtonCommand"])),
-  pointerReleased: gesture(
+  pointerReleasedInsideButton: gestureTransitions(null, cell(IDLE, ["runButtonCommand"])),
+  pointerReleased: gestureTransitions(
     null,
     cell(IDLE, []),
     choice(
@@ -301,8 +301,8 @@ export const paletteGestureStateMachine: PaletteStateMachine = Object.freeze({
     cell(IDLE, []),
     cell(IDLE, []),
   ),
-  pointerCanceled: gesture(null, cell(IDLE, []), cell(IDLE, ["cancelLongPressTimer", "forgetGripTap"]), cell(IDLE, []), cell(IDLE, [])),
-  displayHidden: gesture(
+  pointerCanceled: gestureTransitions(null, cell(IDLE, []), cell(IDLE, ["cancelLongPressTimer", "forgetGripTap"]), cell(IDLE, []), cell(IDLE, [])),
+  displayHidden: gestureTransitions(
     cell(END, ["forgetGripTap", "releaseListeners"]),
     cell(END, ["forgetGripTap", "releasePointer", "releaseListeners"]),
     cell(END, ["cancelLongPressTimer", "forgetGripTap", "releasePointer", "releaseListeners"]),
@@ -313,22 +313,22 @@ export const paletteGestureStateMachine: PaletteStateMachine = Object.freeze({
 
 const DISPLAY_STATES = [HIDDEN, EXPANDED, MERMAID_OPEN, FORMAT_OPEN, TABLE_OPEN, MINIMIZED, SAVE_AS_OPEN, PAPER_OPEN];
 /** @purity pure */
-const display = (...cells: (TableEntry | null)[]) => row(DISPLAY_STATES, cells);
+const displayTransitions = (...cells: (TableEntry | null)[]) => row(DISPLAY_STATES, cells);
 /** @purity pure */
-const toMenu = (state: string) => cell(state, ["closePopover", "openPopover"]);
+const popoverSwitchTransition = (state: string) => cell(state, ["closePopover", "openPopover"]);
 /** @purity pure */
-const closeMenu = (actions: string[] = []) => cell(EXPANDED, ["closePopover", ...actions]);
+const popoverCloseTransition = (actions: string[] = []) => cell(EXPANDED, ["closePopover", ...actions]);
 const minimize = cell(MINIMIZED, ["closePopover", "keepGripPosition"]);
 const hideWithMenu = cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]);
 /** @purity pure */
 const withMenuOpen = (each: TableEntry) => DISPLAY_STATES.map((state) => (state.endsWith("MenuOpen") ? each : null));
 /** @purity pure */
-const resized = (state: string) => cell(state, ["clampIntoViewport", "placePopover"]);
+const resizeTransition = (state: string) => cell(state, ["clampIntoViewport", "placePopover"]);
 
 /** Spec: 11-f. */
 export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
-  paletteShown: display(cell(EXPANDED, ["startEditLook", "placeAtBottomRight"])),
-  paletteHidden: display(
+  paletteShown: displayTransitions(cell(EXPANDED, ["startEditLook", "placeAtBottomRight"])),
+  paletteHidden: displayTransitions(
     null,
     cell(HIDDEN, ["endEditLook", "sendDisplayHidden"]),
     hideWithMenu,
@@ -338,7 +338,7 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
     hideWithMenu,
     hideWithMenu,
   ),
-  minimizeToggled: display(
+  minimizeToggled: displayTransitions(
     null,
     cell(MINIMIZED, ["keepGripPosition"]),
     minimize,
@@ -348,24 +348,24 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
     minimize,
     minimize,
   ),
-  mermaidButtonRun: display(null, cell(MERMAID_OPEN, ["openPopover"]), closeMenu(), toMenu(MERMAID_OPEN), toMenu(MERMAID_OPEN), null, toMenu(MERMAID_OPEN), toMenu(MERMAID_OPEN)),
-  formatButtonRun: display(null, cell(FORMAT_OPEN, ["openPopover"]), toMenu(FORMAT_OPEN), closeMenu(), toMenu(FORMAT_OPEN), null, toMenu(FORMAT_OPEN), toMenu(FORMAT_OPEN)),
-  tableOptionsButtonRun: display(null, cell(TABLE_OPEN, ["openPopover"]), toMenu(TABLE_OPEN), toMenu(TABLE_OPEN), closeMenu(), null, toMenu(TABLE_OPEN), toMenu(TABLE_OPEN)),
-  saveAsButtonRun: display(null, cell(SAVE_AS_OPEN, ["openPopover"]), toMenu(SAVE_AS_OPEN), toMenu(SAVE_AS_OPEN), toMenu(SAVE_AS_OPEN), null, closeMenu(), closeMenu()),
-  pdfButtonRun: display(null, null, null, null, null, null, toMenu(PAPER_OPEN)),
-  popoverItemRun: display(...withMenuOpen(closeMenu(["runItemCommand"]))),
-  popoverEscapePressed: display(...withMenuOpen(closeMenu())),
-  pointerPressedOutsidePalette: display(...withMenuOpen(closeMenu())),
-  openerDisabled: display(...withMenuOpen(closeMenu())),
-  viewportResized: display(
+  mermaidButtonRun: displayTransitions(null, cell(MERMAID_OPEN, ["openPopover"]), popoverCloseTransition(), popoverSwitchTransition(MERMAID_OPEN), popoverSwitchTransition(MERMAID_OPEN), null, popoverSwitchTransition(MERMAID_OPEN), popoverSwitchTransition(MERMAID_OPEN)),
+  formatButtonRun: displayTransitions(null, cell(FORMAT_OPEN, ["openPopover"]), popoverSwitchTransition(FORMAT_OPEN), popoverCloseTransition(), popoverSwitchTransition(FORMAT_OPEN), null, popoverSwitchTransition(FORMAT_OPEN), popoverSwitchTransition(FORMAT_OPEN)),
+  tableOptionsButtonRun: displayTransitions(null, cell(TABLE_OPEN, ["openPopover"]), popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN), popoverCloseTransition(), null, popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN)),
+  saveAsButtonRun: displayTransitions(null, cell(SAVE_AS_OPEN, ["openPopover"]), popoverSwitchTransition(SAVE_AS_OPEN), popoverSwitchTransition(SAVE_AS_OPEN), popoverSwitchTransition(SAVE_AS_OPEN), null, popoverCloseTransition(), popoverCloseTransition()),
+  pdfButtonRun: displayTransitions(null, null, null, null, null, null, popoverSwitchTransition(PAPER_OPEN)),
+  popoverItemRun: displayTransitions(...withMenuOpen(popoverCloseTransition(["runItemCommand"]))),
+  popoverEscapePressed: displayTransitions(...withMenuOpen(popoverCloseTransition())),
+  pointerPressedOutsidePalette: displayTransitions(...withMenuOpen(popoverCloseTransition())),
+  openerDisabled: displayTransitions(...withMenuOpen(popoverCloseTransition())),
+  viewportResized: displayTransitions(
     null,
     cell(EXPANDED, ["clampIntoViewport"]),
-    resized(MERMAID_OPEN),
-    resized(FORMAT_OPEN),
-    resized(TABLE_OPEN),
+    resizeTransition(MERMAID_OPEN),
+    resizeTransition(FORMAT_OPEN),
+    resizeTransition(TABLE_OPEN),
     cell(MINIMIZED, ["clampIntoViewport"]),
-    resized(SAVE_AS_OPEN),
-    resized(PAPER_OPEN),
+    resizeTransition(SAVE_AS_OPEN),
+    resizeTransition(PAPER_OPEN),
   ),
 });
 
@@ -540,7 +540,7 @@ export default class EditPalette {
    * @purity semi-pure-mutable
    */
   openPopoverKey(): string | null {
-    return this._openPopoverKey();
+    return this._findOpenPopoverKey();
   }
 
   /**
@@ -572,7 +572,7 @@ export default class EditPalette {
       setAttributeIfChanged(button, "aria-disabled", String(!enabled));
       if (info.command === "alignColumn") setAttributeIfChanged(button, "aria-pressed", String(states.alignment === info.arg));
     }
-    const key = this._openPopoverKey();
+    const key = this._findOpenPopoverKey();
     if (key && isPaletteButtonDisabled(this._openers[key])) this.dispatchDisplay("openerDisabled");
   }
 
@@ -610,7 +610,7 @@ export default class EditPalette {
   setMode(mode: "markdown" | "code") {
     const isCode = mode === "code";
     if (isCode === this._root.classList.contains(CODE_CLASS)) return;
-    if (this._openPopoverKey()) this.dispatchDisplay("popoverEscapePressed");
+    if (this._findOpenPopoverKey()) this.dispatchDisplay("popoverEscapePressed");
     this._root.classList.toggle(CODE_CLASS, isCode);
     // Why: Only the buttons of the palette itself are hidden, because a popover opens from one of them only.
     for (const [button, info] of this._buttons) {
@@ -648,7 +648,7 @@ export default class EditPalette {
    * Spec: INV-36.
    * @purity semi-pure-mutable
    */
-  contains(node: Node | null): boolean {
+  isPaletteNode(node: Node | null): boolean {
     return Boolean(node) && this._containers().some((el) => el.contains(node));
   }
 
@@ -687,7 +687,7 @@ export default class EditPalette {
     if (!next) return;
     let to = IDLE;
     try {
-      for (const action of next.actions) this._runAction(action, input as PaletteGestureFull);
+      for (const action of next.actions) this._runGestureAction(action, input as PaletteGestureFull);
       if (next.to !== END) to = next.to;
     } finally {
       this._currentPaletteGestureState = to;
@@ -738,7 +738,7 @@ export default class EditPalette {
   _isGestureGuardTrue(guard: string, input: PaletteGestureFull): boolean {
     switch (guard) {
       case "hasMovedBeyondThreshold":
-        return isPastActivation((this._gesture as PaletteGesture).start, input);
+        return isBeyondDragThreshold((this._gesture as PaletteGesture).start, input);
       case "isPaletteButton":
         return this._root.contains((this._gesture as PaletteGesture).button);
       case "isQuickSecondGripTap":
@@ -753,7 +753,7 @@ export default class EditPalette {
   }
 
   /** @purity non-pure */
-  _runAction(action: string, input: PaletteGestureFull) {
+  _runGestureAction(action: string, input: PaletteGestureFull) {
     switch (action) {
       case "capturePointer":
         this._gesture = {
@@ -948,7 +948,7 @@ export default class EditPalette {
   }
 
   /** @purity semi-pure-mutable */
-  _openPopoverKey(): string | null {
+  _findOpenPopoverKey(): string | null {
     return this._popoverKeyOf(this._currentPaletteDisplayState);
   }
 
@@ -1014,7 +1014,7 @@ export default class EditPalette {
 
   /** @purity non-pure */
   _handleDocumentPointerDown(e: PointerEvent) {
-    if (this.contains(e.target as Node | null)) return;
+    if (this.isPaletteNode(e.target as Node | null)) return;
     // Spec: INV-68.
     // Why: The gesture machine gets the event too, because a press anywhere but the grip breaks a grip double tap.
     this.dispatch("pointerPressedOutsidePalette");
@@ -1027,7 +1027,7 @@ export default class EditPalette {
    * @purity non-pure
    */
   _handleDocumentKeyDown(e: KeyboardEvent) {
-    if (e.key !== "Escape" || !this._openPopoverKey()) return;
+    if (e.key !== "Escape" || !this._findOpenPopoverKey()) return;
     if (isImeKey(e)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1082,7 +1082,7 @@ export default class EditPalette {
     this._root.style.left = `${x}px`;
     this._root.style.top = `${y}px`;
     this._lastBox = { width: rect.width, height: rect.height, right: x + rect.width, bottom: y + rect.height };
-    const key = this._openPopoverKey();
+    const key = this._findOpenPopoverKey();
     if (key) this._placePopover(this._popovers[key]);
   }
 

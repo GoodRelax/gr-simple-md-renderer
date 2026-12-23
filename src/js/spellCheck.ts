@@ -109,14 +109,14 @@ export class SpellDictionary {
     const form = lookupForm(word);
     // Why: an ignored word counts as a dictionary word, so its possessive and contractions are known too (Firefox's).
     /** @purity semi-pure-immutable */
-    const has = (w: string) => this._rankByWord.has(w) || ignored.has(w);
-    if (has(form)) return true;
-    if (form.endsWith("'s")) return has(form.slice(0, -2));
-    if (form.endsWith("s'")) return has(form.slice(0, -1));
+    const isInDictionary = (w: string) => this._rankByWord.has(w) || ignored.has(w);
+    if (isInDictionary(form)) return true;
+    if (form.endsWith("'s")) return isInDictionary(form.slice(0, -2));
+    if (form.endsWith("s'")) return isInDictionary(form.slice(0, -1));
     const contraction = CONTRACTION.exec(form);
     if (!contraction) return false;
     const [, stem, ending] = contraction;
-    return has(stem) || (ending === "n't" && NOT_STEMS.has(stem));
+    return isInDictionary(stem) || (ending === "n't" && NOT_STEMS.has(stem));
   }
 
   /**

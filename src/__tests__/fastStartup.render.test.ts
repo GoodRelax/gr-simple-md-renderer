@@ -732,7 +732,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     await settle();
     allArrive(libraries);
     await settle();
-    expect(libraries.hasFailed("plantuml")).toBe(true);
+    expect(libraries.isFailed("plantuml")).toBe(true);
     expect(libraries.isSettled()).toBe(true);
     expect(preview.querySelectorAll(".plantuml-error")).toHaveLength(2);
     await orchestrator.reRender("dark");

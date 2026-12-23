@@ -156,7 +156,7 @@ describe("UIController.setupFileDrop", () => {
     });
   });
 
-  it("AT-UI-74b (INV-17) should apply preprocessInput to the content of a dropped .md file", async () => {
+  it("AT-UI-74b (INV-17) should apply unwrapMarkdown to the content of a dropped .md file", async () => {
     createController();
 
     const mdContent = "```markdown\n# Hello\n```";
@@ -174,7 +174,7 @@ describe("UIController.setupFileDrop", () => {
     await vi.waitFor(() => {
       expect(mockOrchestrator.loadMarkdown).toHaveBeenCalled();
     });
-    // Why: preprocessInput strips the Markdown fence.
+    // Why: unwrapMarkdown strips the Markdown fence.
     const calledWith = mockOrchestrator.loadMarkdown.mock.calls.find(
       (call) => call[0] === "# Hello",
     );
@@ -375,7 +375,7 @@ describe("UIController.setupFileDrop", () => {
       mockOrchestrator.isCodeViewActive.mockReturnValue(true);
       mockOrchestrator.reloadCodeView.mockRejectedValue(new DOMException("gone", "NotFoundError"));
       vi.mocked(showToast).mockClear();
-      await expect(controller.handleReload()).resolves.toBeUndefined();
+      await expect(controller.reloadDocument()).resolves.toBeUndefined();
       expect(showToast).toHaveBeenCalledWith("Couldn't reload the file.", expect.any(Number));
     });
   });

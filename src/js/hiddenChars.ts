@@ -59,7 +59,7 @@ const FLAG_TAG_SEQUENCES = Object.freeze(
  * Why: The quick test exists so that a text with no hidden character skips the closer look.
  * @purity pure
  */
-export function mayHoldHiddenChars(text: string): boolean {
+export function canHoldHiddenChars(text: string): boolean {
   return CANDIDATE.test(text);
 }
 
@@ -181,5 +181,5 @@ export function findHiddenRuns(
  * @purity pure
  */
 export function countHiddenRuns(text: string): number {
-  return mayHoldHiddenChars(text) ? findHiddenRuns(text).length : 0;
+  return canHoldHiddenChars(text) ? findHiddenRuns(text).length : 0;
 }

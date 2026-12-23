@@ -27,7 +27,7 @@ export default class CodeDocument {
   declare fileName: string;
   declare lastModified: number | null;
   declare encoding: string;
-  declare bom: boolean;
+  declare hasBom: boolean;
   declare lineEndingMode: "\r\n" | "\n" | "\r" | "keep";
   declare original: { lines: string[]; endings: string[] } | null;
   declare text: string;
@@ -51,7 +51,7 @@ export default class CodeDocument {
     fileName: string;
     lastModified: number | null;
     encoding: string;
-    bom: boolean;
+    hasBom: boolean;
     lineEndingMode: "\r\n" | "\n" | "\r" | "keep";
     original: { lines: string[]; endings: string[] } | null;
     text: string;
@@ -63,7 +63,7 @@ export default class CodeDocument {
     this.fileName = v.fileName;
     this.lastModified = v.lastModified;
     this.encoding = v.encoding;
-    this.bom = v.bom;
+    this.hasBom = v.hasBom;
     this.lineEndingMode = v.lineEndingMode;
     this.original = v.original;
     this.text = v.text;
@@ -82,12 +82,12 @@ export default class CodeDocument {
    * @param v.fileBytes - the file's size in bytes
    * @param v.diskBytes - the bytes read, the baseline of the check before a save
    */
-  static fromDecoded({ fileName, lastModified, text, encoding, bom, lineEndingMode, fileBytes = 0, diskBytes = null }: {
+  static fromDecoded({ fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes = 0, diskBytes = null }: {
     fileName: string;
     lastModified: number;
     text: string;
     encoding: string;
-    bom: boolean;
+    hasBom: boolean;
     lineEndingMode: "\r\n" | "\n" | "\r" | "keep";
     fileBytes?: number;
     diskBytes?: Uint8Array | null;
@@ -97,7 +97,7 @@ export default class CodeDocument {
       fileName,
       lastModified,
       encoding,
-      bom,
+      hasBom,
       lineEndingMode,
       original: lineEndingMode === "keep" ? originalOf(text) : null,
       text: lf,
@@ -138,7 +138,7 @@ export default class CodeDocument {
   withReloaded(
     text: string,
     lastModified: number,
-    bom: boolean,
+    hasBom: boolean,
     fileBytes = 0,
     diskBytes: Uint8Array | null = null,
   ): CodeDocument {
@@ -146,7 +146,7 @@ export default class CodeDocument {
     return new CodeDocument({
       ...this,
       lastModified,
-      bom,
+      hasBom,
       original: this.lineEndingMode === "keep" ? originalOf(text) : null,
       text: lf,
       savedText: lf,
@@ -182,7 +182,7 @@ export default class CodeDocument {
       fileName,
       lastModified,
       encoding,
-      bom: changed ? false : this.bom,
+      hasBom: changed ? false : this.hasBom,
       saveEncoding: changed ? null : this.saveEncoding,
       original: written === null ? null : originalOf(written),
       savedText,
@@ -201,6 +201,6 @@ export default class CodeDocument {
    */
   toBytes(text: string, encoding: string): { bytes: Uint8Array; unencodableLines: number[] } {
     const final = applyLineEndings(text, this.lineEndingMode, this.original as { lines: string[]; endings: string[] });
-    return encodeText(final, encoding, encoding === this.encoding ? this.bom : false);
+    return encodeText(final, encoding, encoding === this.encoding ? this.hasBom : false);
   }
 }

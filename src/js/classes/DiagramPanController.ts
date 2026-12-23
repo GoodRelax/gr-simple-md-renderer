@@ -1,4 +1,4 @@
-import { isPastActivation, isPointerlessClick } from "../utils.ts";
+import { isBeyondDragThreshold, isPointerlessClick } from "../utils.ts";
 
 export default class DiagramPanController {
   declare preview: HTMLElement;
@@ -10,13 +10,13 @@ export default class DiagramPanController {
     lastY: number;
     active: boolean;
   } | null;
-  declare hasPanned: boolean;
+  declare isPanned: boolean;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement) {
     this.preview = preview;
     this.panState = null;
-    this.hasPanned = false; // Summary: The field shall be true from the end of a pan until the next press.
+    this.isPanned = false; // Summary: The field shall be true from the end of a pan until the next press.
     this.setupListeners();
   }
 
@@ -24,7 +24,7 @@ export default class DiagramPanController {
   setupListeners() {
     /** @purity non-pure */
     this.preview.addEventListener("mousedown", (e) => {
-      this.hasPanned = false;
+      this.isPanned = false;
       if (e.button !== 0) return;
       const container = this.findScrollContainerAt(e.target as Element);
       if (!container) return;
@@ -50,7 +50,7 @@ export default class DiagramPanController {
       }
       if (!s.active) {
         // Why: The threshold is the rule that tells a tap from a drag elsewhere too, so exactly 5 px does not pan.
-        if (!isPastActivation({ x: s.startX, y: s.startY }, { x: e.clientX, y: e.clientY })) return;
+        if (!isBeyondDragThreshold({ x: s.startX, y: s.startY }, { x: e.clientX, y: e.clientY })) return;
         s.active = true;
         this.setCursor(s.container, true);
       }
@@ -72,7 +72,7 @@ export default class DiagramPanController {
     this.preview.addEventListener(
       "click",
       (e) => {
-        if (this.hasPanned && !isPointerlessClick(e)) e.preventDefault();
+        if (this.isPanned && !isPointerlessClick(e)) e.preventDefault();
       },
       true,
     );
@@ -92,7 +92,7 @@ export default class DiagramPanController {
     if (!this.panState) return;
     if (this.panState.active) {
       this.setCursor(this.panState.container, false);
-      this.hasPanned = true;
+      this.isPanned = true;
     }
     this.panState = null;
   }

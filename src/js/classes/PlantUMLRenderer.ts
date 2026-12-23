@@ -204,7 +204,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   _send(target: HTMLElement, code: string, theme: string): Promise<boolean> {
     let img;
     try {
-      img = this.createImage(this.applyTheme(code, theme));
+      img = this.createImage(this.addThemeLine(code, theme));
     } catch (error) {
       const place = placeIn(this.preview, DIAGRAMS_SELECTOR, target);
       console.error(`PlantUML encoding of diagram ${place} failed:`, errorNameForLog(error));
@@ -271,7 +271,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   }
 
   /** @purity semi-pure-immutable */
-  applyTheme(code: string, theme: string): string {
+  addThemeLine(code: string, theme: string): string {
     if (theme === "dark" && !code.includes("!theme")) {
       return code.replace(
         /(@start\w+.*)/i,

@@ -114,9 +114,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     document.dispatchEvent(event);
   }
 
-  it("INV-13 should run doClear at a bare 'c' key", () => {
+  it("INV-13 should run clearDocument at a bare 'c' key", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "doClear");
+    const clearSpy = vi.spyOn(ctrl, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c");
@@ -124,9 +124,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(clearSpy).toHaveBeenCalled();
   });
 
-  it("INV-14 should not run doClear at Ctrl+C", () => {
+  it("INV-14 should not run clearDocument at Ctrl+C", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "doClear");
+    const clearSpy = vi.spyOn(ctrl, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c", { ctrlKey: true });
@@ -134,9 +134,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it("INV-14 should not run doClear at Meta+C", () => {
+  it("INV-14 should not run clearDocument at Meta+C", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "doClear");
+    const clearSpy = vi.spyOn(ctrl, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c", { metaKey: true });
@@ -144,9 +144,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it("INV-14 should not run doClear at Alt+C", () => {
+  it("INV-14 should not run clearDocument at Alt+C", () => {
     const ctrl = createController();
-    const clearSpy = vi.spyOn(ctrl, "doClear");
+    const clearSpy = vi.spyOn(ctrl, "clearDocument");
     clearSpy.mockClear();
 
     dispatchKey("c", { altKey: true });
@@ -154,9 +154,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it("INV-14 should not run handleRender at Ctrl+L", () => {
+  it("INV-14 should not run renderWithTheme at Ctrl+L", () => {
     const ctrl = createController();
-    const renderSpy = vi.spyOn(ctrl, "handleRender");
+    const renderSpy = vi.spyOn(ctrl, "renderWithTheme");
     renderSpy.mockClear();
 
     dispatchKey("l", { ctrlKey: true });
@@ -164,9 +164,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(renderSpy).not.toHaveBeenCalled();
   });
 
-  it("INV-14 should not run handleRender at Ctrl+D", () => {
+  it("INV-14 should not run renderWithTheme at Ctrl+D", () => {
     const ctrl = createController();
-    const renderSpy = vi.spyOn(ctrl, "handleRender");
+    const renderSpy = vi.spyOn(ctrl, "renderWithTheme");
     renderSpy.mockClear();
 
     dispatchKey("d", { ctrlKey: true });
@@ -174,9 +174,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(renderSpy).not.toHaveBeenCalled();
   });
 
-  it("should run handleReload at a bare 'r' key", () => {
+  it("should run reloadDocument at a bare 'r' key", () => {
     const ctrl = createController();
-    const reloadSpy = vi.spyOn(ctrl, "handleReload");
+    const reloadSpy = vi.spyOn(ctrl, "reloadDocument");
     reloadSpy.mockClear();
 
     dispatchKey("r");
@@ -184,9 +184,9 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(reloadSpy).toHaveBeenCalled();
   });
 
-  it("INV-14 should not run handleReload at Ctrl+R", () => {
+  it("INV-14 should not run reloadDocument at Ctrl+R", () => {
     const ctrl = createController();
-    const reloadSpy = vi.spyOn(ctrl, "handleReload");
+    const reloadSpy = vi.spyOn(ctrl, "reloadDocument");
     reloadSpy.mockClear();
 
     dispatchKey("r", { ctrlKey: true });
@@ -201,7 +201,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     const ctrl = createController();
     const ModalController = (await import("../js/classes/ModalController.ts")).default;
     vi.mocked(ModalController.show).mockClear();
-    const calls = (["doClear", "handleRender", "handleReload", "toggleEditPalette"] as const).map((name) => vi.spyOn(ctrl, name));
+    const calls = (["clearDocument", "renderWithTheme", "reloadDocument", "toggleEditPalette"] as const).map((name) => vi.spyOn(ctrl, name));
     const event = new KeyboardEvent("keydown", { key: "o", bubbles: true, cancelable: true });
 
     document.dispatchEvent(event);

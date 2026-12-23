@@ -194,7 +194,7 @@ export default class DocumentIndex {
     const all = document.createDocumentFragment();
     for (let block = this.preview.firstElementChild; block; block = block.nextElementSibling) {
       if (!isBlock(block)) continue;
-      const entries = this._entriesOf(block);
+      const entries = this._headingEntriesOf(block);
       if (entries.length > 0) {
         this._entries.set(block, entries);
         for (const entry of entries) all.append(entry);
@@ -227,11 +227,11 @@ export default class DocumentIndex {
       const tail = startOfRun(entries, entries.length, isSameFromEnd);
       const oldTail = tail + longer;
       for (const button of buttons.slice(head, oldTail)) button.remove();
-      const made = entries.slice(head, tail).map((entry) => this._codeEntry(entry));
+      const made = entries.slice(head, tail).map((entry) => this._createOutlineEntry(entry));
       this.panel.insertBefore(this._fragment(made), buttons[oldTail] ?? null);
       kept = [...buttons.slice(0, head), ...made, ...buttons.slice(oldTail)];
     } else {
-      kept = entries.map((entry) => this._codeEntry(entry));
+      kept = entries.map((entry) => this._createOutlineEntry(entry));
       const scrollTop = this.panel.scrollTop;
       this.panel.replaceChildren(this._fragment(kept));
       this.panel.scrollTop = scrollTop;
@@ -243,7 +243,7 @@ export default class DocumentIndex {
   }
 
   /** @purity non-pure */
-  _codeEntry({ level, label }: { level: number; label: string }): HTMLButtonElement {
+  _createOutlineEntry({ level, label }: { level: number; label: string }): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `index-entry index-h${level}`;
@@ -276,7 +276,7 @@ export default class DocumentIndex {
     const blocks = [...added].filter((block) => block.parentNode === this.preview);
     blocks.sort(laterFirst);
     for (const block of blocks) {
-      const entries = this._entriesOf(block);
+      const entries = this._headingEntriesOf(block);
       if (entries.length === 0) continue;
       this._entries.set(block, entries);
       this.panel.insertBefore(this._fragment(entries), this._firstEntryAfter(block));
@@ -285,7 +285,7 @@ export default class DocumentIndex {
   }
 
   /** @purity non-pure */
-  _entriesOf(block: HTMLElement): HTMLButtonElement[] {
+  _headingEntriesOf(block: HTMLElement): HTMLButtonElement[] {
     const entries: HTMLButtonElement[] = [];
     for (const heading of block.children as HTMLCollectionOf<HTMLElement>) {
       if (!HEADING_TAG.test(heading.tagName)) continue;

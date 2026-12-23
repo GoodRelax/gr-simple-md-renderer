@@ -4,9 +4,9 @@ import { searchPattern, findMatches, countOccurrences, replaceOne, replaceAll } 
 
 // Spec: INV-80 (2)(5).
 
-const plain = { isRegex: false, matchCase: false };
-const regex = { isRegex: true, matchCase: false };
-const all = (text: string, query: string, options: { isRegex: boolean; matchCase: boolean }, limit = 100) => findMatches(text, searchPattern(query, options) as RegExp, limit);
+const plain = { isRegex: false, matchesCase: false };
+const regex = { isRegex: true, matchesCase: false };
+const all = (text: string, query: string, options: { isRegex: boolean; matchesCase: boolean }, limit = 100) => findMatches(text, searchPattern(query, options) as RegExp, limit);
 const where = (matches: RegExpExecArray[]) => matches.map((m) => [m.index, m[0]]);
 
 describe("textSearch (INV-80)", () => {
@@ -23,9 +23,9 @@ describe("textSearch (INV-80)", () => {
     const text = "# One\ntext\n# Two\nONE one";
     expect(where(all(text, "^# (\\w+)$", regex))).toEqual([[0, "# One"], [11, "# Two"]]);
     expect(where(all(text, "one", plain))).toEqual([[2, "One"], [17, "ONE"], [21, "one"]]);
-    expect(where(all(text, "one", { isRegex: false, matchCase: true }))).toEqual([[21, "one"]]);
+    expect(where(all(text, "one", { isRegex: false, matchesCase: true }))).toEqual([[21, "one"]]);
     expect((searchPattern("one", plain) as RegExp).flags).toBe("gim");
-    expect((searchPattern("one", { isRegex: true, matchCase: true }) as RegExp).flags).toBe("gm");
+    expect((searchPattern("one", { isRegex: true, matchesCase: true }) as RegExp).flags).toBe("gm");
     expect(() => searchPattern("(", regex)).toThrow(SyntaxError);
   });
 

@@ -79,7 +79,7 @@ describe("ScrollMemento anchors (INV-46)", () => {
     stubMatchMedia(false);
     const container = { scrollTop: 77 };
     const memento = new ScrollMemento(container as unknown as HTMLElement);
-    expect(memento.save()).toBe(77);
+    expect(memento.readScrollTop()).toBe(77);
     memento.restore(12);
     expect(container.scrollTop).toBe(12);
   });
@@ -547,7 +547,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     touch(() => {
       const doc = steppedDocument(375.3);
       const memento = new ScrollMemento({} as unknown as HTMLElement);
-      const saved = memento.save();
+      const saved = memento.readScrollTop();
       window.scrollTo(0, 900);
       memento.restore(saved);
       expect(window.scrollY).toBe(saved);
@@ -556,7 +556,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
   });
 
   it("AT-SM-33 should take one screen pixel and one more as the search span, within its bounds, whatever the device pixel ratio", () => {
-    const span = () => ScrollMemento._scrollSearchSpan();
+    const span = () => ScrollMemento._scrollSearchSpanPx();
     try {
       // Why: The e2e emulation has zoom 0.398 (a step of 2.513 px) and devicePixelRatio 0.796 or 1.194 (two or three device pixels, the zoom held).
       for (const ratio of [0.796, 1.194, 3]) {
@@ -814,7 +814,7 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     c.scrollTop = 40;
     const scrolls = memento.noteScrolls();
     expect(scrolls.last()).toBe(40);
-    const read = vi.spyOn(memento, "save");
+    const read = vi.spyOn(memento, "readScrollTop");
     expect(scrolls.last()).toBe(40);
     expect(read).not.toHaveBeenCalled(); // Why: last() reads nothing.
     read.mockReturnValue(70);
@@ -834,7 +834,7 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
   it("AT-SM-43a should give true from isPulledBackFrom only when the view is above pos and at its end", () => {
     Object.defineProperty(c, "scrollHeight", { value: 600, configurable: true });
     Object.defineProperty(c, "clientHeight", { value: 100, configurable: true });
-    const at = (pos: number) => vi.spyOn(memento, "save").mockReturnValue(pos);
+    const at = (pos: number) => vi.spyOn(memento, "readScrollTop").mockReturnValue(pos);
     at(500);
     expect(memento.isPulledBackFrom(520)).toBe(true); // Why: The view was pulled back to the end (500).
     at(499.5);
@@ -851,21 +851,21 @@ describe("ScrollMemento: the last position seen, and a pull back to the end (INV
     stubMatchMedia(true);
     const touch = new ScrollMemento(c);
     Object.defineProperty(document.documentElement, "scrollHeight", { value: 2000, configurable: true });
-    vi.spyOn(touch, "save").mockReturnValue(2000 - window.innerHeight);
+    vi.spyOn(touch, "readScrollTop").mockReturnValue(2000 - window.innerHeight);
     expect(touch.isPulledBackFrom(2000)).toBe(true);
     delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
   });
 
-  it("AT-SM-44 should give in shownBottom the container's client bottom, and when the document scrolls the visual viewport's bottom (the layout viewport's without one)", () => {
+  it("AT-SM-44 should give in shownBottomEdge the container's client bottom, and when the document scrolls the visual viewport's bottom (the layout viewport's without one)", () => {
     c.getBoundingClientRect = () => ({ top: 40 }) as DOMRect;
     Object.defineProperty(c, "clientHeight", { value: 300, configurable: true });
-    expect(memento.shownBottom()).toBe(340);
+    expect(memento.shownBottomEdge()).toBe(340);
     stubMatchMedia(true);
     const touch = new ScrollMemento(c);
     vi.stubGlobal("visualViewport", { offsetTop: 10, height: 400 });
-    expect(touch.shownBottom()).toBe(410); // Why: The bottom is above an on-screen keyboard.
+    expect(touch.shownBottomEdge()).toBe(410); // Why: The bottom is above an on-screen keyboard.
     vi.stubGlobal("visualViewport", undefined);
-    expect(touch.shownBottom()).toBe(window.innerHeight);
+    expect(touch.shownBottomEdge()).toBe(window.innerHeight);
   });
 });
 

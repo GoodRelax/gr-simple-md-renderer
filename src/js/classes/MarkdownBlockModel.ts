@@ -22,7 +22,7 @@ export type BlockLexer = (src: string) => DocumentTokens;
  */
 export type BlockChange = { model: MarkdownBlockModel; body?: string; isChanged: boolean; anchorBlockId: number | null };
 
-export type TableReplacePlan = BlockChange & { keptId: boolean };
+export type TableReplacePlan = BlockChange & { isIdKept: boolean };
 
 /** Summary: insertedBlockId shall be the first inserted block and lastInsertedBlockId the last one (the same block when raw holds one block). */
 export type BlockInsertChange = BlockChange & { insertedBlockId: number | null; lastInsertedBlockId: number | null };
@@ -116,7 +116,7 @@ function gapToken(body: string, pos: number, lexer: BlockLexer): DocumentToken |
  * Summary: The function shall line up the tokens of one lexing (part, lexed from start) with the body, filling each gap that marked left with gap tokens and going on with the tokens of part after it, and stop where a gap cannot be filled that way.
  * @purity pure
  */
-function alignPart(body: string, start: number, part: DocumentTokens, lexer: BlockLexer): { tokens: DocumentToken[]; pos: number } {
+function alignTokensToBody(body: string, start: number, part: DocumentTokens, lexer: BlockLexer): { tokens: DocumentToken[]; pos: number } {
   const tokens: DocumentToken[] = [];
   /** @purity non-pure */
   const fillGapAt = (at: number): number => {
@@ -153,7 +153,7 @@ function lexAligned(body: string, lexer: BlockLexer): { tokens: DocumentToken[];
     for (const [label, link] of Object.entries(part.links || {})) {
       if (!(label in links)) links[label] = link;
     }
-    const aligned = alignPart(body, at, part, lexer);
+    const aligned = alignTokensToBody(body, at, part, lexer);
     tokens = tokens.concat(aligned.tokens);
     return aligned.pos;
   });
@@ -202,7 +202,7 @@ function freezeLinks(links: BlockLinks): BlockLinks {
  * @param kept - a model's frozen links
  * @param fresh - marked tokens.links
  */
-function sameLinks(kept: BlockLinks, fresh: BlockLinks): BlockLinks {
+function keptOrFreshLinks(kept: BlockLinks, fresh: BlockLinks): BlockLinks {
   const keys = Object.keys(fresh || {});
   if (keys.length !== Object.keys(kept).length) return fresh;
   for (const key of keys) {
@@ -354,32 +354,32 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-42, INV-62, 11-c.
-   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, with keptId true when the new table block keeps the table's id.
+   * Summary: The method shall behave as replaceBlock() for a table block edited by cell or by a table operation, with isIdKept true when the new table block keeps the table's id.
    * Why: The guard of 11-c (canKeepTableId) reads the plan first and the commit then applies the same plan, so nothing is applied here.
    * @purity pure
    * @param newRaw - the table's new text
    */
   planTableReplace(blockId: number, newRaw: string, lexer: BlockLexer, maxCells: number): TableReplacePlan {
     const index = this.findIndexById(blockId);
-    if (index < 0) return { model: this, isChanged: false, anchorBlockId: null, keptId: false };
+    if (index < 0) return { model: this, isChanged: false, anchorBlockId: null, isIdKept: false };
     const { body, start, isChanged } = this._bodyReplacing(index, newRaw);
-    if (!isChanged) return { model: this, isChanged: false, anchorBlockId: blockId, keptId: true };
+    if (!isChanged) return { model: this, isChanged: false, anchorBlockId: blockId, isIdKept: true };
     const local = this._localTableModel(index, newRaw, lexer);
-    if (local) return { model: local, body, isChanged: true, anchorBlockId: blockId, keptId: true };
+    if (local) return { model: local, body, isChanged: true, anchorBlockId: blockId, isIdKept: true };
     const split = splitBody(body, lexer);
     const kept = this._keptTableBlocks(index, split.blocks);
     if (!kept) {
       const model = this._relex(body, lexer, maxCells);
-      return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(start), keptId: false };
+      return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(start), isIdKept: false };
     }
     const model = new MarkdownBlockModel(
       ownString(split.leading),
       this._sharedBlocks(kept),
       this._nextBlockId,
-      sameLinks(this.links, split.links),
+      keptOrFreshLinks(this.links, split.links),
       split.isWholeDocument,
     );
-    return { model, body, isChanged: true, anchorBlockId: blockId, keptId: true };
+    return { model, body, isChanged: true, anchorBlockId: blockId, isIdKept: true };
   }
 
   /**
@@ -584,7 +584,7 @@ export default class MarkdownBlockModel {
     const keep = new Map(matches.map((m) => [m.newIndex, this._blocks[m.oldIndex].id]));
     let next = this._nextBlockId;
     const numbered = blocks.map((b, i) => ({ id: keep.has(i) ? (keep.get(i) as number) : next++, ...b }));
-    return new MarkdownBlockModel(ownString(leading), this._sharedBlocks(numbered), next, sameLinks(this.links, links), isWholeDocument);
+    return new MarkdownBlockModel(ownString(leading), this._sharedBlocks(numbered), next, keptOrFreshLinks(this.links, links), isWholeDocument);
   }
 
   /**

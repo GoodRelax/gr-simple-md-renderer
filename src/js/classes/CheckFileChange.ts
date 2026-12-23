@@ -13,7 +13,7 @@ export type InspectResult = {
   bytes: Uint8Array | null;
 };
 
-export default class FileChangeCheck {
+export default class CheckFileChange {
   declare fileAccess: Pick<FileAccessPort, "getFile">;
 
   /**
@@ -74,7 +74,7 @@ export default class FileChangeCheck {
       if (seen.state === "same") return true;
       const overwrite = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime, diskTime: seen.diskTime });
       if (!overwrite) return false;
-      if (await this._stillShown(fileHandle, seen)) return true;
+      if (await this._checkFileUnchanged(fileHandle, seen)) return true;
     }
   }
 
@@ -85,7 +85,7 @@ export default class FileChangeCheck {
    * @purity non-pure
    * @param seen - what the modal showed
    */
-  async _stillShown(
+  async _checkFileUnchanged(
     fileHandle: FileSystemFileHandle,
     seen: { stamp: { size: number; lastModified: number } | null; bytes: Uint8Array | null },
   ): Promise<boolean> {
@@ -97,7 +97,7 @@ export default class FileChangeCheck {
       return seen.stamp === null;
     }
     const stamp = { size: file.size, lastModified: file.lastModified };
-    if (sameStamp(stamp, seen.stamp)) return true;
+    if (isSameStamp(stamp, seen.stamp)) return true;
     if (!seen.bytes || stamp.size !== seen.bytes.length) return false;
     const bytes = await readBytes(file);
     return bytes !== null && areSameBytes(bytes, seen.bytes);
@@ -120,7 +120,7 @@ async function readBytes(file: File): Promise<Uint8Array | null> {
  * Summary: The function shall tell whether two stamps name the same version of a file (null only equals null).
  * @purity pure
  */
-export function sameStamp(
+export function isSameStamp(
   a: { size: number; lastModified: number } | null,
   b: { size: number; lastModified: number } | null,
 ): boolean {

@@ -92,7 +92,7 @@ export function foldJsonOnce(
   for (const p of chosen) {
     parts.push(text.slice(from, p.open + 1), " ");
     if (!isEmptyPair(text, p.open, p.close)) {
-      parts.push(pairMembers(text, p.open, p.close).map(oneLineMember).join(", "), " ");
+      parts.push(membersInBrackets(text, p.open, p.close).map(oneLineMember).join(", "), " ");
     }
     parts.push(text[p.close]);
     from = p.close + 1;
@@ -107,7 +107,7 @@ export function foldJsonOnce(
  * @param open - the index of the open bracket
  * @param close - the index of the close bracket
  */
-function pairMembers(text: string, open: number, close: number): string[] {
+function membersInBrackets(text: string, open: number, close: number): string[] {
   const members: string[] = [];
   let depth = 0;
   let from = open + 1;
@@ -160,7 +160,7 @@ export function unfoldJsonOnce(
   let from = 0;
   for (const p of chosen) {
     const indent = lineIndentAt(text, p.open);
-    const members = pairMembers(text, p.open, p.close);
+    const members = membersInBrackets(text, p.open, p.close);
     parts.push(text.slice(from, p.open + 1), "\n");
     members.forEach((m, i) => parts.push(indent, unit, m, i < members.length - 1 ? ",\n" : "\n"));
     parts.push(indent, text[p.close]);

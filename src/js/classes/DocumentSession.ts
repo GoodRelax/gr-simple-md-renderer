@@ -98,7 +98,7 @@ export default class DocumentSession {
    * @purity pure
    * @returns the baseline body (last load or save)
    */
-  getBodyText(): string {
+  getBaselineBodyText(): string {
     return this.baselineBodyText;
   }
 

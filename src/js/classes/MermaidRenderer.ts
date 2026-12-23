@@ -15,7 +15,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   declare mermaid: DiagramDrawer | null;
   declare nearView: NearView | null;
   declare _loading: WeakMap<Element, string>;
-  declare _missing: boolean;
+  declare _isLibraryMissing: boolean;
   declare _heights: Map<string, number>;
 
   /**
@@ -30,7 +30,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
     this._heights = new Map(); // Summary: The field shall hold the height of each diagram drawn, by its source (INV-132 (2)).
     // Why: The map holds the loading boxes made here with their diagram source, so a user-written .mermaid-loading element is not in it and is never drawn.
     this._loading = new WeakMap();
-    this._missing = false;
+    this._isLibraryMissing = false;
   }
 
   /** @purity non-pure */
@@ -44,8 +44,8 @@ export default class MermaidRenderer implements MermaidDrawingPort {
    * @purity non-pure
    */
   takeMissingLibraries(): string[] {
-    const names = this._missing ? ["mermaid"] : [];
-    this._missing = false;
+    const names = this._isLibraryMissing ? ["mermaid"] : [];
+    this._isLibraryMissing = false;
     return names;
   }
 
@@ -103,7 +103,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
       return box;
     });
     // Why: Mermaid has not arrived yet, so the boxes show loading, and renderLoading draws the diagrams when mermaid has run.
-    if (!this.mermaid) this._missing = true;
+    if (!this.mermaid) this._isLibraryMissing = true;
     // Why: The copy buttons above the diagrams come with a MutationObserver, right after this turn, and take room too.
     await null;
     onPlaced();
