@@ -647,14 +647,14 @@ export default class InlineRuns {
           const link = InlineRuns._linkOf(token as LinkToken);
           if (link && !link.textMap) {
             InlineRuns._collect((token as LinkToken).tokens, from + link.innerFrom, { ...marks, link }, colors, runs, at);
-          } else {
-            // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
-            const inner: InlineRun[] = [];
-            if (link) InlineRuns._collect((token as LinkToken).tokens, 0, { ...marks, link }, colors, inner, at);
-            const mapped = link && InlineRuns._mapLinkText(inner, link, from + link.innerFrom);
-            if (mapped) runs.push(...mapped);
-            else add("atom", token.raw, token.raw);
+            break;
           }
+          // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
+          const inner: InlineRun[] = [];
+          if (link) InlineRuns._collect((token as LinkToken).tokens, 0, { ...marks, link }, colors, inner, at);
+          const mapped = link && InlineRuns._mapLinkText(inner, link, from + link.innerFrom);
+          if (mapped) runs.push(...mapped);
+          else add("atom", token.raw, token.raw);
           break;
         }
         case "html": {

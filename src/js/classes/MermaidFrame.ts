@@ -363,19 +363,25 @@ export default class MermaidFrame implements DiagramDrawer {
     for (const node of root.querySelectorAll("*")) {
       if (node.getAttribute("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
       if (node.localName === "style" && node.childElementCount === 0) node.textContent = cleanSheet(node.textContent as string, id);
-      if (node.localName === "image") {
-        for (const name of HREFS) {
-          const url = node.getAttribute(name);
-          node.removeAttribute(name);
-          if (url !== null) this._number(node, url, images);
-        }
-      }
+      if (node.localName === "image") this._numberAddresses(node, images);
       // Why: Without noopener the page that a link opens could lead this tab away, and a target that is no "_blank" names a window of its own.
       if (node.localName === "a" && node.hasAttribute("target")) {
         node.setAttribute("target", "_blank");
         node.setAttribute("rel", "noopener");
       }
       this.gate.neutralize(node);
+    }
+  }
+
+  /**
+   * Summary: The method shall take the addresses off an image of a drawing and keep each under a number.
+   * @purity non-pure
+   */
+  _numberAddresses(image: Element, images: Collected["images"]) {
+    for (const name of HREFS) {
+      const url = image.getAttribute(name);
+      image.removeAttribute(name);
+      if (url !== null) this._number(image, url, images);
     }
   }
 

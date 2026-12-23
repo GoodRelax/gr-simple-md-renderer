@@ -110,6 +110,14 @@ function decodeOne(decoder: TextDecoder, seq: number[]): number {
 }
 
 /**
+ * Summary: The function shall return each lead byte with each trail byte, in ascending order.
+ * @purity pure
+ */
+function bytePairs(leads: number[], trails: number[]): number[][] {
+  return leads.flatMap((lead) => trails.map((trail) => [lead, trail]));
+}
+
+/**
  * Summary: The function shall build the reverse table by decoding every byte sequence in ascending order and keeping the first one per code point, plus the WHATWG encoder's own rules (U+00A5 -> 0x5C, U+203E -> 0x7E, U+2212 as U+FF0D).
  * Why: Shift_JIS skips the leads 0xED-0xEF (NEC-selected IBM extensions, pointers
  * 8272-8835), because the WHATWG encoder does not write them.
@@ -118,19 +126,17 @@ function decodeOne(decoder: TextDecoder, seq: number[]): number {
  */
 export function buildReverseTable(encoding: "shift_jis" | "euc-jp"): Map<number, number> {
   const decoder = new TextDecoder(encoding);
-  const seqs = indexRange(0x00, 0x80).map((b) => [b]);
-  if (encoding === "shift_jis") {
-    seqs.push([0x80]);
-    for (const b of indexRange(0xa1, 0xe0)) seqs.push([b]);
-    for (const lead of [...indexRange(0x81, 0xa0), ...indexRange(0xe0, 0xed), ...indexRange(0xf0, 0xfd)]) {
-      for (const trail of indexRange(0x40, 0xfd)) if (trail !== 0x7f) seqs.push([lead, trail]);
-    }
-  } else {
-    for (const b of indexRange(0xa1, 0xe0)) seqs.push([0x8e, b]);
-    for (const lead of indexRange(0xa1, 0xff)) {
-      for (const trail of indexRange(0xa1, 0xff)) seqs.push([lead, trail]);
-    }
-  }
+  const ascii = indexRange(0x00, 0x80).map((byte) => [byte]);
+  const halfWidthKana = indexRange(0xa1, 0xe0);
+  const seqs =
+    encoding === "shift_jis"
+      ? [
+          ...ascii,
+          [0x80],
+          ...halfWidthKana.map((byte) => [byte]),
+          ...bytePairs([...indexRange(0x81, 0xa0), ...indexRange(0xe0, 0xed), ...indexRange(0xf0, 0xfd)], [...indexRange(0x40, 0x7f), ...indexRange(0x80, 0xfd)]),
+        ]
+      : [...ascii, ...bytePairs([0x8e], halfWidthKana), ...bytePairs(indexRange(0xa1, 0xff), indexRange(0xa1, 0xff))];
   const table: Map<number, number> = new Map();
   for (const seq of seqs) {
     const cp = decodeOne(decoder, seq);

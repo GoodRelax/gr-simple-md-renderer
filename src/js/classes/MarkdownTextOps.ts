@@ -995,26 +995,25 @@ export default class MarkdownTextOps {
    * @param tokens - inline tokens of the paragraph text
    */
   static _isSpanCut(tokens: Tok[], cut: number): boolean {
-    let line = 0;
+    let next = 0;
     const open: { name: string; line: number }[] = [];
     for (const token of tokens) {
-      const last = line + countNewlines(token.raw);
+      const line = next;
+      next += countNewlines(token.raw);
       const isUncutKind = UNCUT_INLINE.has(token.type) || token.type === "html";
-      const isAcrossCut = line < cut && last >= cut;
+      const isAcrossCut = line < cut && next >= cut;
       if (isUncutKind && isAcrossCut) return true;
       const tag = token.type === "html" ? INLINE_TAG.exec(token.raw) : null;
-      if (tag && !tag[3]) {
-        const name = tag[2].toLowerCase();
-        if (!tag[1]) open.push({ name, line });
-        else {
-          const at = open.map((o) => o.name).lastIndexOf(name);
-          if (at >= 0) {
-            if (open[at].line < cut && line >= cut) return true;
-            open.splice(at);
-          }
-        }
+      if (!tag || tag[3]) continue;
+      const name = tag[2].toLowerCase();
+      if (!tag[1]) {
+        open.push({ name, line });
+        continue;
       }
-      line = last;
+      const at = open.map((o) => o.name).lastIndexOf(name);
+      if (at < 0) continue;
+      if (open[at].line < cut && line >= cut) return true;
+      open.splice(at);
     }
     return false;
   }
@@ -1214,6 +1213,21 @@ export default class MarkdownTextOps {
   }
 
   /**
+   * Summary: The method shall return the insides of the parts of a text token that are written with more than one character (an escape, an entity), where the token starts at start.
+   * @purity pure
+   */
+  static _textPartInsides(raw: string, start: number): Array<{ start: number; end: number }> {
+    const insides: Array<{ start: number; end: number }> = [];
+    let from = start;
+    for (const part of InlineRuns.textParts(raw)) {
+      const to = from + part.length;
+      if (part.length > 1) insides.push({ start: from + 1, end: to });
+      from = to;
+    }
+    return insides;
+  }
+
+  /**
    * Summary: The method shall return the ranges [start, end) of the offsets a line break must not go to: the inside of a token kept whole, and the inside of the markers of emphasis and of the brackets of a link.
    * @purity pure
    */
@@ -1225,11 +1239,7 @@ export default class MarkdownTextOps {
       const to = pos + token.raw.length;
       pos = to;
       if (token.type === "text") {
-        let p = from;
-        for (const part of InlineRuns.textParts(token.raw)) {
-          if (part.length > 1) insides.push({ start: p + 1, end: p + part.length });
-          p += part.length;
-        }
+        for (const inside of MarkdownTextOps._textPartInsides(token.raw, from)) insides.push(inside);
         continue;
       }
       const inner = MarkdownTextOps._innerOf(token);

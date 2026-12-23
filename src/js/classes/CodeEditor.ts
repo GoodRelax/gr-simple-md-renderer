@@ -508,8 +508,8 @@ export default class CodeEditor {
     if (!e) return "";
     if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") return "\n";
     if (typeof e.data === "string") return e.data;
-    const isPasteOrDrop = before && typeof e.inputType === "string" && e.inputType.startsWith("insert");
-    if (isPasteOrDrop) {
+    const isInsertWithoutData = before && typeof e.inputType === "string" && e.inputType.startsWith("insert");
+    if (isInsertWithoutData) {
       return text.slice(before[0], Math.max(before[0], (this._input as HTMLTextAreaElement).selectionEnd));
     }
     return "";
@@ -720,8 +720,8 @@ export default class CodeEditor {
     const oldElements = blocks.slice(span.from, span.to).map(({ el }) => el);
     const coloredPlaces = this._colors?.readColoredPlaces(oldElements);
     this._colors?.releaseChunks(oldElements);
-    const isRewriteInPlace = oldElements.length === 1 && count <= size && (count === 1 || !lines.some(isChunkedLine));
-    if (isRewriteInPlace) {
+    const canRewriteInPlace = oldElements.length === 1 && count <= size && (count === 1 || !lines.some(isChunkedLine));
+    if (canRewriteInPlace) {
       block.el.innerHTML = blockInnerHtml(lines); // Spec: INV-19.
       block.count = count;
       this._colors?.putChunks([block.el], coloredPlaces as Map<number, Set<number>>, edit);
