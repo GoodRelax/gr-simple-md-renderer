@@ -1,8 +1,9 @@
 import { CONFIG } from "../config.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
+import { isTextOfDocument } from "../textOwner.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
-import { normalizeLineEndings } from "../textTransforms.ts";
+import { normalizeLineEndings, errorNameForLog } from "../textTransforms.ts";
 import type { TableEntry } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type ApplicationState from "./ApplicationState.ts";
@@ -119,6 +120,7 @@ export default class TopEditor {
   declare host: TopEditorHost;
   declare _events: EventDispatcher<TopEditorEvent, { isLargeBody: boolean }>;
   declare _currentTopEditorState: string;
+  declare _textDocumentId: number | null;
 
   /**
    * @param editor - #editor
@@ -131,6 +133,7 @@ export default class TopEditor {
     this.host = host;
     this._events = new EventDispatcher(host.turn, (event: TopEditorEvent, input: { isLargeBody: boolean } | null) => this._step(event, input?.isLargeBody ?? false));
     this._currentTopEditorState = RENDERED; // Why: At the start nobody but the user has written into #editor, so its undo history fits its text.
+    this._textDocumentId = null; // Summary: The field shall hold the id of the document whose text was written into #editor last, or null for none (INV-55 (6)).
   }
 
   /**
@@ -160,6 +163,7 @@ export default class TopEditor {
   _write(text: string) {
     try {
       this.editor.value = text;
+      this._textDocumentId = this.orchestrator.getDocumentId();
     } catch (error) {
       this.stayBehind();
       throw error;
@@ -194,6 +198,7 @@ export default class TopEditor {
     this.editor.addEventListener("focusin", this.host.turn.entry(() => {
       this.host.dispatchBlockEdit("editorFocused");
       this._events.post("textNeeded");
+      this._dropOldText();
     }));
   }
 
@@ -239,6 +244,10 @@ export default class TopEditor {
    * @purity non-pure
    */
   _judgeInput(e: InputEvent) {
+    if (this._dropOldText()) {
+      e.preventDefault();
+      return;
+    }
     if (this._currentTopEditorState === BEHIND) {
       // Why: Input without focus or drag (defensive) would land in old text.
       e.preventDefault();
@@ -325,18 +334,32 @@ export default class TopEditor {
   }
 
   /**
+   * Spec: INV-45 (7).
+   * Summary: The method shall make the text of #editor the body of the same document, or throw at once and change nothing, and then go through each step also after one that threw.
    * Why: Ruling T33: only line endings are normalized, and the mark drops here (T32).
+   * Why: textRendered comes only when the body has the text, because the next commit writes over a #editor that waits for nothing.
+   * Why: An error before that stops the save that asked; one after it is only logged, because the save has the text.
    * @returns the queued render
    * @purity non-pure
    */
   takeIntoModel(theme: "light" | "dark"): Promise<void> {
+    this._dropOldText();
     // Spec: INV-45, 11-c.
     // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
-    const text = this.isChangedSinceRender() ? this.text() : this.orchestrator.getBody();
-    this.state.setMarkdownText(normalizeLineEndings(text));
-    this._events.post("textRendered");
-    const rendering = this.orchestrator.reRender(theme);
-    this.host.refreshDirtyMark();
+    const body = normalizeLineEndings(this.isChangedSinceRender() ? this.text() : this.orchestrator.getBody());
+    this.orchestrator.takeDocument(this.orchestrator.prepareDocument(body, this.orchestrator.getDocumentId()));
+    let rendering: Promise<void> = Promise.resolve();
+    const errors = attemptEach([
+      () => this.state.setMarkdownText(body),
+      () => this._events.post("textRendered"),
+      /** @purity non-pure */
+      () => {
+        rendering = this.orchestrator.reRender(theme);
+      },
+      () => this.host.refreshDirtyMark(),
+    ]);
+    const documentId = this.orchestrator.getDocumentId() ?? 0;
+    for (const error of errors) console.error(`A step after taking in the text of #editor, document ${documentId}, failed:`, errorNameForLog(error));
     return rendering;
   }
 
@@ -357,7 +380,21 @@ export default class TopEditor {
    * @purity non-pure
    */
   confirmTypedText(): boolean {
+    this._dropOldText();
     return !this.isChangedSinceRender() || this.confirmIntoDocument();
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * Summary: When #editor still holds the text of a document that is not there any more, the method shall write the text of the current one into it.
+   * Why: #editor is written after the document changed, so an error between the two leaves the old text, and what is typed into it.
+   * @purity non-pure
+   * @returns true when there was such a text
+   */
+  _dropOldText(): boolean {
+    if (isTextOfDocument("#editor", this._textDocumentId, this.orchestrator.getDocumentId())) return false;
+    this.setText(this.orchestrator.getBody());
+    return true;
   }
 
   /**
@@ -365,6 +402,7 @@ export default class TopEditor {
    * @purity non-pure
    */
   takeTypedText(theme: "light" | "dark") {
+    this._dropOldText();
     if (this.isChangedSinceRender()) void this.takeIntoModel(theme);
   }
 

@@ -250,8 +250,9 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     typeIn(EDITED);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     breakMethods(CodeEditHistory, "reset");
-    const taken = app.ui._handleDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
-    await expect(taken).rejects.toThrow();
+    const told = vi.spyOn(window, "alert").mockImplementation(() => {});
+    await app.ui._handleDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
+    expect(told.mock.calls).toEqual([[CONFIG.fileDrop.messages.readError]]);
     vi.restoreAllMocks();
     await app.ui.requestSave();
     expect(access.writes.map(({ handle, text }) => [handle.name, typeof text === "string" ? text : new TextDecoder().decode(text as unknown as Uint8Array)])).toEqual([["a.json", EDITED]]);

@@ -1,3 +1,4 @@
+import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
 import { trimTrailingRun } from "../textTransforms.ts";
@@ -143,7 +144,7 @@ export default class TableCellEditor {
   declare renderer: MarkdownRenderer;
   declare host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void };
   declare isApple: boolean;
-  declare _session: { blockId: number } | null;
+  declare _session: { blockId: number; documentId: number | null } | null;
   declare _cell: TableCellState | null;
   declare _plan: TableEditPlan | null;
   declare _lastPosition: { row: number; col: number } | null;
@@ -267,7 +268,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   hasUncommittedChange(): boolean {
-    return this._cell !== null && this._readCell() !== this._cell.openedMarkdown;
+    return this._cell !== null && !this.isLeft() && this._readCell() !== this._cell.openedMarkdown;
   }
 
   /**
@@ -338,8 +339,25 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   startSession(blockId: number) {
-    this._session = { blockId };
+    this._session = { blockId, documentId: this.orchestrator.getDocumentId() };
     this.orchestrator.holdBlock(blockId);
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * Summary: The method shall tell whether the table being edited is of a document that is not there any more.
+   * @purity semi-pure-mutable
+   */
+  isLeft(): boolean {
+    return this._session !== null && this._session.documentId !== this.orchestrator.getDocumentId();
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * @purity non-pure
+   */
+  _isOfThisDocument(): boolean {
+    return isTextOfDocument("the table cell", this._session?.documentId ?? null, this.orchestrator.getDocumentId());
   }
 
   /**
@@ -414,6 +432,10 @@ export default class TableCellEditor {
    */
   commitCell(): boolean {
     if (!this._cell) return false;
+    if (!this._isOfThisDocument()) {
+      this.discardCell();
+      return false;
+    }
     const { element } = this._cell;
     const text = this._textToCommit();
     const plan = text !== this._cell.openedMarkdown ? this._currentPlan().commit : null;
@@ -449,7 +471,7 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   applyTableOperation(op: TableOperation): { row: number; col: number } | null {
-    if (!this._session) return null;
+    if (!this._session || !this._isOfThisDocument()) return null;
     // Spec: 11-c.
     // Why: 11-c always plans first (canKeepTableId); the plan is null when the operation changes nothing (the alignment the column has), so the same cell opens again and no unit is recorded.
     const plan = this._plan && this._plan.op === op ? this._plan.operation : null;

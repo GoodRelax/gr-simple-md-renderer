@@ -1090,15 +1090,27 @@ describe("AT-BSM-41 the inputs that the block editor takes or leaves (5.11, 11-c
     expect([s.bec._currentBlockEditState, s.host.showPalette.mock.calls]).toEqual([state, []]);
   });
 
-  it("AT-BSM-41c (INV-14, 3.3) should accept an input before it is handled, take a held one without doing it, and leave one that means nothing", async () => {
+  it("AT-BSM-41c (INV-14, 3.3) should accept an input before it is handled and tell it after that, take a held one without doing it, and leave one that means nothing", async () => {
     await inState(I);
     const seen: string[] = [];
     s.host.openFind.mockImplementation(() => seen.push("find"));
     const accept = () => seen.push("accepted");
-    expect(s.bec.take("findKeyPressed", null, { accept })).toBe(true);
-    expect(s.bec.take("findKeyPressed", null, { accept, isHeld: true })).toBe(true);
-    expect(s.bec.take("formatKeyPressed", { kind: "format", command: "bold" }, { accept })).toBe(false);
-    expect(seen).toEqual(["accepted", "find", "accepted"]);
+    const handled = () => seen.push("handled");
+    expect(s.bec.take("findKeyPressed", null, { accept, handled })).toBe(true);
+    expect(s.bec.take("findKeyPressed", null, { accept, handled, isHeld: true })).toBe(true);
+    expect(s.bec.take("formatKeyPressed", { kind: "format", command: "bold" }, { accept, handled })).toBe(false);
+    expect(seen).toEqual(["accepted", "handled", "find", "accepted"]); // Why: Find opens from the queue, which handled does not wait for.
+  });
+
+  it("AT-BSM-41d (INV-50, 3.3) should tell that an input was handled also when its handling threw", async () => {
+    await inState(I);
+    const handled = vi.fn();
+    vi.spyOn(s.orchestrator, "redoLastCommit").mockImplementation(() => {
+      expect(handled).not.toHaveBeenCalled();
+      throw new Error("redo");
+    });
+    expect(() => s.bec.take("redoRequested", null, { handled })).toThrow("redo");
+    expect(handled).toHaveBeenCalledOnce();
   });
 });
 

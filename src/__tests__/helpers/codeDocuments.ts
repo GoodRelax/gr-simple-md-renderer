@@ -1,0 +1,19 @@
+import type CodeDocument from "../../js/classes/CodeDocument.ts";
+import type CodeEditController from "../../js/classes/CodeEditController.ts";
+
+// Spec: 5.14.11.
+// Why: The app changes a code document in these steps with a step of the Markdown document between them (UIController), which a test of the controller alone has not.
+
+export function openCode(ctrl: CodeEditController, codeDocument: CodeDocument, fileHandle: FileSystemFileHandle | null) {
+  ctrl.takeDocument(ctrl.prepareDocument(codeDocument, { fileHandle, fullPath: null }));
+  ctrl.letEditorGo();
+  ctrl.noteFile();
+}
+
+/** Summary: The function shall make the document that a Reload read the current one, unless the reload went stale. */
+export function takeReloaded(ctrl: CodeEditController, reader: ReturnType<CodeEditController["createReloadReader"]>) {
+  const next = reader.next();
+  if (!next) return;
+  ctrl.takeDocument(next);
+  ctrl.letEditorGo();
+}

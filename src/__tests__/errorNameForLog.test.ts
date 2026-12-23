@@ -175,7 +175,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
 });
 
 /**
- * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, which of two waits ended (inserted or empty), a number of milliseconds, the place of a diagram or a code block (its number in its block and the id of the block), the id of a block, the number of a document or of a render generation since the start, and the save log's line (INV-109 (4)).
+ * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, an editor's name, which of two waits ended (inserted or empty), a number of milliseconds, the place of a diagram or a code block (its number in its block and the id of the block), the id of a block, the number of a document or of a render generation since the start, and the save log's line (INV-109 (4)).
  */
 const LISTED_VALUES: Record<string, string[]> = {
   "attemptEach.ts": ["number", "count", "where"],
@@ -192,6 +192,9 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/SaveDocumentAs.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
   "editSteps.ts": ["step"],
+  "classes/TopEditor.ts": ["documentId"],
+  "classes/UIController.ts": ["name", "documentId"],
+  "textOwner.ts": ["editor", "openedOn", "now"],
   "utils.ts": ["timeout"],
 };
 

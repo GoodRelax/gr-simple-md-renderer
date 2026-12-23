@@ -636,7 +636,7 @@
       "xTriggers": [
         {"trigger": "editToggled", "note": {"ja": "[Edit] / `e`。`toggleEdit`"}},
         {"trigger": "reloadStarted", "note": {"ja": "Reload。ファイルを読んで確かめ、INV-21 の確認の後。`stopEditing`"}},
-        {"trigger": "codeDocumentReplaced", "note": {"ja": "`opened`・`close`・Reload の `commit`"}},
+        {"trigger": "codeDocumentReplaced", "note": {"ja": "`letEditorGo`。新しい文書か、文書無しが、もう取って代わった後 (5.14.11)"}},
         {"trigger": "codePaletteShowFailed", "note": {"ja": "パレットを出す仕事が例外を投げた。11-f。`leaveWithoutPalette`"}},
         {"trigger": "undoRequested", "note": {"ja": "パレットの Undo、編集欄の外の Ctrl+Z。INV-88"}},
         {"trigger": "redoRequested", "note": {"ja": "編集欄の外の Redo のキー。INV-88"}},
@@ -647,8 +647,7 @@
         {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが偽なら変化しない"}},
         {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
         {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["keepEditedText", "stopEditor", "hideCodePalette"]},
-        {"source": "viewing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["replaceDocument"]},
-        {"source": "editing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["stopEditor", "hideCodePalette", "replaceDocument"]},
+        {"source": "editing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["stopEditor", "hideCodePalette"]},
         {"source": "editing", "target": "viewing", "trigger": "codePaletteShowFailed", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
         {"source": "editing", "target": "editing", "trigger": "undoRequested", "effect": ["undoStep"]},
         {"source": "editing", "target": "editing", "trigger": "redoRequested", "effect": ["redoStep"]},
@@ -657,6 +656,7 @@
       "unhandled": [
         {"source": "viewing", "trigger": "editToggled", "handling": "ignore", "guard": "else"},
         {"source": "viewing", "trigger": "reloadStarted", "handling": "ignore"},
+        {"source": "viewing", "trigger": "codeDocumentReplaced", "handling": "ignore"},
         {"source": "viewing", "trigger": "codePaletteShowFailed", "handling": "ignore"},
         {"source": "viewing", "trigger": "undoRequested", "handling": "ignore"},
         {"source": "viewing", "trigger": "redoRequested", "handling": "ignore"},

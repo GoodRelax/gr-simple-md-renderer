@@ -93,6 +93,7 @@ export default class DocumentSaving {
       commitEdits: (then: () => void, failed: WorkFailed) =>
         this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
       getBody: () => this.parts.orchestrator.getBody(),
+      getDocumentId: () => this.parts.orchestrator.getDocumentId(),
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */

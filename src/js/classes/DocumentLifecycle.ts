@@ -12,6 +12,8 @@ export type SaveSteps = {
   /** Summary: The step shall go on with then when the open edits are in the document, or with failed when they could not go in. */
   commitEdits: (then: () => void, failed: (error: unknown) => boolean) => void;
   getBody: () => string;
+  /** Summary: The step shall tell which session the body belongs to. */
+  getDocumentId: () => number | null;
   confirmer: OverwriteConfirmPort;
   onFinished: (result: SaveResult) => void;
 };
@@ -19,7 +21,10 @@ export type SaveSteps = {
 /** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
 export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
 
-export type ReloadTarget = { location: DocumentLocation; documentId: number | null };
+/** Summary: The type shall hold the session and the target of a new document, made before it takes the place of the current one. */
+export type OpenedDocument = { session: DocumentSession; location: DocumentLocation | null };
+
+export type ReloadTarget = { location: DocumentLocation; session: DocumentSession | null };
 
 export type SaveResult = {
   isApplied: boolean;
@@ -149,7 +154,7 @@ export default class DocumentLifecycle {
   // Section: document rebuilt (5.14.11)
 
   /**
-   * Summary: The method shall start a new session for a dropped .md file, with the file's name and handle as the target.
+   * Summary: The method shall make the session of a dropped .md file, with the file's name and handle as the target, and change nothing yet (takeDocument).
    * Why: The handle is kept so that the next save dialog starts in its folder (INV-79), and the bytes read are kept as the baseline of the check before a save (INV-111).
    * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
@@ -157,7 +162,7 @@ export default class DocumentLifecycle {
    * @param fullPath - from the launcher (INV-105)
    * @param fileBytes - the whole file as read
    */
-  openFile(
+  documentOfFile(
     fileText: string,
     hasBom: boolean,
     lastModified: number | null,
@@ -165,21 +170,42 @@ export default class DocumentLifecycle {
     fileHandle: FileSystemFileHandle | null,
     fullPath: string | null = null,
     fileBytes: Uint8Array | null = null,
-  ) {
-    this._session = DocumentSession.fromFileText(fileText, hasBom, lastModified, this._newDocumentId(), fileBytes);
-    this._location = new DocumentLocation(fileName, fileHandle, fullPath);
-    this.fileAccess.noteFile(fileHandle);
+  ): OpenedDocument {
+    return {
+      session: DocumentSession.fromFileText(fileText, hasBom, lastModified, this._newDocumentId(), fileBytes),
+      location: new DocumentLocation(fileName, fileHandle, fullPath),
+    };
+  }
+
+  /**
+   * Spec: 5.14.11, INV-55.
+   * Summary: The method shall make the opened document the current one, or leave none (null: Clear, or a non-.md drop).
+   * Why: The caller changes the body right beside it, so the two must change together; both lines only assign, so nothing can throw between them.
+   * @purity non-pure
+   */
+  takeDocument(next: OpenedDocument | null) {
+    this._session = next?.session ?? null;
+    this._location = next?.location ?? null;
+  }
+
+  /**
+   * Spec: INV-79.
+   * Summary: The method shall note the file of the current document, so that the next save dialog starts in its folder.
+   * @purity non-pure
+   */
+  noteFile() {
+    this.fileAccess.noteFile((this._location?.fileHandle ?? null) as FileSystemFileHandle | null);
   }
 
   /**
    * Spec: INV-21.
-   * Summary: The method shall note the save target and the current document id before the read, and return null when there is no file handle.
+   * Summary: The method shall note the save target and the current session before the read, and return null when there is no file handle.
    * @purity semi-pure-mutable
    */
   reloadTarget(): ReloadTarget | null {
     const location = this._location;
     if (!location || !location.fileHandle) return null;
-    return { location, documentId: this._session?.documentId ?? null };
+    return { location, session: this._session };
   }
 
   /**
@@ -199,28 +225,29 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-21.
-   * Why: Another drop, Reload, paste, Clear or a Save as may have finished while
-   * the file was read, so the caller calls it synchronously right after the read
+   * Why: Another drop, Reload, paste, Clear or save may have finished while
+   * the file was read (a save makes a new session), so the caller calls it synchronously right after the read
    * settles, in the same step as the replace.
    * @purity semi-pure-mutable
    */
   isStale(target: ReloadTarget): boolean {
-    return this._location !== target.location || (this._session?.documentId ?? null) !== target.documentId;
+    return this._location !== target.location || this._session !== target.session;
   }
 
   /**
-   * Summary: The method shall start a new session from the file read by readFile (BOM, line ending and baseline bytes read again) and keep the target.
+   * Summary: The method shall make the session of the file read by readFile (BOM, line ending and baseline bytes read again) with the same target, and change nothing yet (takeDocument).
    * Spec: 5.14.11, INV-111.
    * @purity non-pure
    */
-  reload(loaded: { bytes?: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }) {
-    this._session = DocumentSession.fromFileText(
+  documentOfReload(loaded: { bytes?: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }): OpenedDocument {
+    const session = DocumentSession.fromFileText(
       loaded.text,
       hasUtf8Bom(loaded.bytesHead),
       loaded.lastModified,
       this._newDocumentId(),
       loaded.bytes ?? null,
     );
+    return { session, location: this._location };
   }
 
   /**
@@ -238,22 +265,12 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Summary: On a paste, a render from #editor in the initial state, or an empty document (""), the method shall start a new session with no target.
+   * Summary: On a paste, a render from #editor in the initial state, or an empty document (""), the method shall make a session with no target, and change nothing yet (takeDocument).
    * @purity non-pure
    * @param bodyText - LF body, wrapper already removed
    */
-  startPasted(bodyText: string) {
-    this._session = DocumentSession.fromPastedText(bodyText, this._newDocumentId());
-    this._location = null;
-  }
-
-  /**
-   * Summary: On Clear, or a non-.md drop (code view), the method shall leave no session and no target.
-   * @purity non-pure
-   */
-  close() {
-    this._session = null;
-    this._location = null;
+  documentOfPaste(bodyText: string): OpenedDocument {
+    return { session: DocumentSession.fromPastedText(bodyText, this._newDocumentId()), location: null };
   }
 
   // Section: save (11-e)
@@ -262,6 +279,7 @@ export default class DocumentLifecycle {
    * Spec: INV-33, INV-56, 11-e.
    * Summary: The method shall ask, start the access to the file, have the open edits taken in, and then read and write the text, in the INV-33 order and within the press until the use case awaits (a download starts inside the use case), and ignore a press while a save goes on or without a session.
    * Why: A step that throws ends the save as failed, with its toast, because a save that stops without a word looks like a written file.
+   * Why: A body of another session would go into the wrong file (INV-55), so such a save writes nothing and ends as failed too.
    * @purity non-pure
    * @returns settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
@@ -281,6 +299,10 @@ export default class DocumentLifecycle {
       };
       /** @purity non-pure */
       const write = () => {
+        if (steps.getDocumentId() !== this._session?.documentId) {
+          fail(new Error("The body belongs to another document"));
+          return;
+        }
         request.session = this._session as DocumentSession;
         request.bodyText = steps.getBody();
         this._oneSave.dispatch("editsCommitted");
