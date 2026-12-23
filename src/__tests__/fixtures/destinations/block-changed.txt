@@ -1,0 +1,53 @@
+[the palette] palette shown, menu open: none; buttons on: Format Mermaid Table Undo MathBox
+[Edit]: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; palette hidden; edit mode off; drawn: 1 blocks out, 1 in
+e: nothing
+[Save]: file: startPermissionRequest; block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+S (kept): file: startPermissionRequest; block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in; file: writeFile:picked.md; toast Saved: picked.md; unsaved mark off
+[Reload]: file: readFile; question unsavedConfirm; block editor closed; unsaved mark off; drawn: 4 blocks out, 4 in
+r: nothing
+[Light]: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 4 blocks out, 4 in
+[Dark]: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 4 blocks out, 4 in; theme dark
+l: nothing
+d: nothing
+[Clear]: question unsavedConfirm; block editor closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; unsaved mark off
+c: nothing
+Esc (kept): block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in
+Esc held (kept): nothing
+Esc in an IME: nothing
+ArrowUp: nothing
+ArrowDown: nothing
+i: nothing
+f: nothing
+n: nothing
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z: nothing
+Ctrl+Z held: nothing
+Ctrl+Shift+Z: nothing
+Ctrl+Y: nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B (kept): nothing
+Ctrl+I (kept): nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; block editor opened: "Recieve."; focus: block editor; drawn: 1 blocks out, 1 in
+closing the tab (kept): nothing
+palette: undo: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; model: line 3, "Para changed." -> "Para one."; #editor gets the document's text; unsaved mark off
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: block editor: line 2, "" -> "  "
+palette: insertColumn: block editor: line 1, "Para changed." -> "Para changed.|  "
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; model: line 5, "" -> "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; cell "Col1" of table 1 opened; focus: cell "Col1" of table 1; text selected
+palette: insertMermaid: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; model: line 5, "" -> "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; block editor opened: "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; focus: block editor
+palette: insertMathBox: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; model: line 5, "" -> "Maxwell's Equations /  / $$ / \begin{aligned} / \nabla \cdot..."; #editor gets the document's text; drawn: 1 blocks out, 7 in

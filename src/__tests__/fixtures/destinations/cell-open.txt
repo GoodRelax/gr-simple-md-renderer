@@ -1,0 +1,53 @@
+[the palette] palette shown, menu open: none; buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone; buttons pressed: AlignNone
+[Edit]: cell closed; palette hidden; edit mode off
+e: cell closed; palette hidden; edit mode off
+[Save]: file: startPermissionRequest; cell closed; file: getFile; file: writeFile:doc.md; toast Saved: doc.md
+Ctrl+S (kept): file: startPermissionRequest; cell closed; file: getFile; file: writeFile:doc.md; toast Saved: doc.md
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; cell closed; file: writeFile:picked.md; toast Saved: picked.md
+[Reload]: file: readFile; cell closed; drawn: 4 blocks out, 4 in
+r: file: readFile; cell closed; drawn: 4 blocks out, 4 in
+[Light]: cell closed; drawn: 4 blocks out, 4 in
+[Dark]: cell closed; drawn: 4 blocks out, 4 in; theme dark
+l: cell closed; drawn: 4 blocks out, 4 in
+d: cell closed; drawn: 4 blocks out, 4 in; theme dark
+[Clear]: cell closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered
+c: cell closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered
+Esc: cell closed
+Esc held: nothing
+Esc in an IME: cell closed
+ArrowUp (kept): scroll -1
+ArrowDown (kept): scroll 1
+i: index shown
+f (kept): focus: #findInput; find shown
+n: new tab
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): cell closed
+Ctrl+Z held (kept): nothing
+Ctrl+Shift+Z (kept): cell closed
+Ctrl+Y (kept): cell closed
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B (kept): nothing
+Ctrl+I (kept): nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: cell closed; block editor opened: "Para one."; focus: block editor
+closing the tab: nothing
+palette: undo: cell closed
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A   | B   | / | --- | --- | / | x   | y   | / |     |     ..."; #editor gets the document's text; cell "" opened; focus: cell ""; unsaved mark on
+palette: insertColumn: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A   |     | B   | / | --- | --- | --- | / | x   |     | y ..."; #editor gets the document's text; cell "" opened; focus: cell ""; unsaved mark on
+palette: rowDelete: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A   | B   | / | --- | --- |"; #editor gets the document's text; cell "A" opened; focus: cell "A"; unsaved mark on
+palette: columnDelete: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| B   | / | --- | / | y   |"; #editor gets the document's text; cell "y" opened; focus: cell "y"; unsaved mark on
+palette: alignColumn: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A   | B   | / | :-- | --- | / | x   | y   |"; #editor gets the document's text; cell "x" opened; focus: cell "x"; unsaved mark on
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

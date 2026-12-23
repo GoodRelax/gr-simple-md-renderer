@@ -252,11 +252,11 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   paletteShown: transitions(cell(IDLE, []), null, null, null, cell(IDLE_UNRENDERED, []), null),
   paletteHidden: transitions(
     null,
-    cell(BROWSING, []),
-    cell(BROWSING, ["commitBlock"]),
-    cell(BROWSING, ["commitCell", "endTableSession"]),
+    cell(BROWSING, ["hidePalette"]),
+    cell(BROWSING, ["commitBlock", "hidePalette"]),
+    cell(BROWSING, ["commitCell", "endTableSession", "hidePalette"]),
     null,
-    cell(BROWSING_UNRENDERED, []),
+    cell(BROWSING_UNRENDERED, ["hidePalette"]),
   ),
   // Spec: 11-f.
   // Why: The palette is moved after the transition, so a failure there comes back as an event, and the edit mode fits what is on screen again.

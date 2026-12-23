@@ -164,7 +164,7 @@ type ExpectedCell = [next: string, effects: string[]];
 // Why: A cell is [next state or null for "-", side effects (sorted)], and editingCell has a change in cell x (row 1, column 0, the last row).
 const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   paletteShown: { [B]: [I, []], [I]: null, [E]: null, [C]: null, [BU]: [IU, []], [IU]: null },
-  paletteHidden: { [B]: null, [I]: [B, []], [E]: [B, ["commitBlock"]], [C]: [B, ["replaceTableBlock"]], [BU]: null, [IU]: [BU, []] },
+  paletteHidden: { [B]: null, [I]: [B, ["hidePalette"]], [E]: [B, ["commitBlock", "hidePalette"]], [C]: [B, ["hidePalette", "replaceTableBlock"]], [BU]: null, [IU]: [BU, ["hidePalette"]] },
   paletteShowFailed: { [B]: null, [I]: [B, []], [E]: null, [C]: null, [BU]: null, [IU]: [BU, []] },
   paletteHideFailed: { [B]: [I, []], [I]: null, [E]: null, [C]: null, [BU]: [IU, []], [IU]: null },
   // Why: Judged before the render: the emptyBlockRendered after it is AT-BSM-03a and AT-BSM-34
@@ -704,7 +704,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
 
   it("should list the actions of the spec table for each cell", () => {
     const act = (event: string, state: string) => (blockEditStateMachine[event][state] as Transition).actions;
-    expect(act("paletteHidden", E)).toEqual(["commitBlock"]);
+    expect(act("paletteHidden", E)).toEqual(["commitBlock", "hidePalette"]);
     expect(act("emptyDocumentStarted", B)).toEqual(["startEmptyDocument", "showPalette"]);
     expect(act("emptyDocumentStarted", I)).toEqual(["startEmptyDocument"]);
     expect(act("emptyBlockRendered", I)).toEqual(["openBlockEditor"]);

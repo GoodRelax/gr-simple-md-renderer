@@ -1459,12 +1459,11 @@ export default class UIController {
 
   /**
    * Spec: 11-c.
-   * Summary: The method shall commit an open block editor first.
+   * Summary: 11-c shall commit an open block editor first, and then hide the palette, also when something that follows the commit fails, so that the two never disagree.
    * @purity non-pure
    */
   _hidePalette() {
-    this._endClipboardWait();
-    this.blockEdit.dispatch("paletteHidden", null, () => this._movePalette(false, { failed: () => this.blockEdit.dispatch("paletteHideFailed") }));
+    this.blockEdit.dispatch("paletteHidden");
   }
 
   /**

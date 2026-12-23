@@ -175,7 +175,8 @@ export default class TopEditor {
   listen() {
     /** @purity non-pure */
     this.editor.addEventListener("beforeinput", this.host.turn.entry((e) => {
-      if (this.host.isEditOpen() && (document.activeElement === this.editor || !isHistoryInput(e))) this._closeEditFirst(e);
+      const isUndoFromElsewhere = isHistoryInput(e) && document.activeElement !== this.editor;
+      if (this.host.isEditOpen() && !isUndoFromElsewhere) this._closeEditFirst(e);
       else this._judgeInput(e);
     }));
     /** @purity non-pure */

@@ -687,8 +687,9 @@ export default class DocumentFind {
       replace();
       return;
     }
+    if (this.host.beforeReplace(replace)) return;
     // Why: The press stopped a search, or the wait for one, and without its matches the count would stay empty.
-    if (!this.host.beforeReplace(replace) && pressed.query !== "" && !this._isSearched()) this._leaveStale();
+    if (pressed.query !== "" && !this._isSearched()) this._leaveStale();
   }
 
   /**

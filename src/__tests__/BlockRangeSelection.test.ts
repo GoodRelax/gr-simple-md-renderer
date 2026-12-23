@@ -331,7 +331,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.frame();
     press(button(2));
-    expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
+    expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.", undefined);
     await flush();
     expect(s.host.writeClipboardLater).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
     expect(s.host.showToast.mock.calls).toEqual([[CONFIG.messages.blockRange.copyFailed]]);
@@ -362,7 +362,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     const copy = button(2);
     const icon = copy.innerHTML;
     press(copy);
-    expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Second para.\n\n- a\n- b\n\nLast para.");
+    expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Second para.\n\n- a\n- b\n\nLast para.", undefined);
     expect(s.host.writeClipboardLater).not.toHaveBeenCalled();
     expect(s.orchestrator.getBody()).toBe(DOC);
     expect(s.orchestrator.canUndo()).toBe(false);
@@ -409,7 +409,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.host.writeClipboardNow).not.toHaveBeenCalled();
     expect(s.orchestrator.getBody()).toBe(DOC);
     s.bec.dispatch("blockRangeCopyRequested", range);
-    expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
+    expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.", undefined);
   });
 
   it("AT-RNG-40 should let the frame follow while the mouse button is held (a drag still selecting), and let the bar wait for the release", async () => {

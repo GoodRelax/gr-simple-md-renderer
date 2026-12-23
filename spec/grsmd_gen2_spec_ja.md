@@ -2998,7 +2998,7 @@ stateDiagram-v2
 | 出来事 \ 今の状態 | browsingPreview | editModeIdle | editingBlock | editingCell | browsingWithUnrenderedEditor | editModeIdleWithUnrenderedEditor |
 | --- | --- | --- | --- | --- | --- | --- |
 | paletteShown | → editModeIdle | — | — | — | → editModeIdleWithUnrenderedEditor | — |
-| paletteHidden | — | → browsingPreview | → browsingPreview / commitBlock | → browsingPreview / commitCell, endTableSession | — | → browsingWithUnrenderedEditor |
+| paletteHidden | — | → browsingPreview / hidePalette | → browsingPreview / commitBlock, hidePalette | → browsingPreview / commitCell, endTableSession, hidePalette | — | → browsingWithUnrenderedEditor / hidePalette |
 | paletteShowFailed (パレットを出す仕事が例外を投げた。11-f) | — | → browsingPreview | — | — | — | → browsingWithUnrenderedEditor |
 | paletteHideFailed (パレットを隠す仕事が例外を投げた。11-f) | → editModeIdle | — | — | — | → editModeIdleWithUnrenderedEditor | — |
 | emptyDocumentStarted | → editModeIdle / startEmptyDocument, showPalette | → editModeIdle / startEmptyDocument | — | — | → editModeIdleWithUnrenderedEditor / startEmptyDocument, showPalette | → editModeIdleWithUnrenderedEditor / startEmptyDocument |
@@ -9953,6 +9953,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-BCM | Block Caret Map | 描画された字と原文の対応 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BSM | Block edit State Machine | ブロック編集のステートマシン (11-c) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-EVQ | Event Queue | イベントの列 (EventTurn・EventDispatcher) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RTE | Route | 入力の行き先 (キー・ボタン・事象が、どの画面でどの部品へ行くか) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-RWM | Render Wait Machine | 描画の後に開くのを待つステートマシン (11-k) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-TEM | Top Editor Machine | 上の入力欄のステートマシン (11-l) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-GAP | Gap | BlockGapInsert | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
