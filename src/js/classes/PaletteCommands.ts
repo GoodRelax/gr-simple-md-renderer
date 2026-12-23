@@ -1,0 +1,201 @@
+import { CONFIG } from "../config.ts";
+import MarkdownTextOps from "./MarkdownTextOps.ts";
+import type BlockEditController from "./BlockEditController.ts";
+import type { BlockEditTarget } from "./BlockEditController.ts";
+import type CodeEditController from "./CodeEditController.ts";
+import type DocumentFind from "./DocumentFind.ts";
+import type EditPalette from "./EditPalette.ts";
+import type { Press } from "./EventTurn.ts";
+import type { TextEdit } from "./MarkdownTextOps.ts";
+import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { TableOperation } from "./TableCellEditor.ts";
+
+/** Summary: The type shall hold what UIController hands to the commands of the palette. */
+type CommandParts = {
+  orchestrator: RendererOrchestrator;
+  blockEdit: BlockEditController;
+  codeEdit: CodeEditController | null;
+  documentFind: DocumentFind | null;
+  palette: EditPalette;
+  offer: (event: "undoRequested" | "tableOperationRequested", input?: BlockEditTarget | null, press?: Press) => void;
+  isPastingLink: () => boolean;
+  pasteLink: () => Promise<void>;
+  save: () => void;
+  saveAs: () => void;
+  refreshDirtyMark: () => void;
+  toast: (message: string) => void;
+};
+
+/**
+ * Spec: 5.15.5, INV-51.
+ * Summary: The class shall decide which buttons of the palette work, and run them.
+ */
+export default class PaletteCommands {
+  declare parts: CommandParts;
+
+  /** @purity non-pure */
+  constructor(parts: CommandParts) {
+    this.parts = parts;
+  }
+
+  /**
+   * Spec: 5.15.5, INV-60.
+   * Summary: The keys shall be those of EditPalette.setButtonStates, and bold and italic are also the condition of INV-60 for primary + B / I.
+   * @purity semi-pure-mutable
+   */
+  buttonStates(): Record<string, boolean | string | null> {
+    // Spec: INV-85.
+    if (this.parts.codeEdit?.isEditing()) return { undo: this.parts.codeEdit.canUndo(), redo: this.parts.codeEdit.canRedo() };
+    const isEditing = this.parts.blockEdit.isEditing();
+    // Spec: INV-67 (6).
+    // Summary: The value shall be true when the selection is in one inline range.
+    const canFormat = isEditing && this.parts.blockEdit.canFormatSelection();
+    const isInTableSource = isEditing && this.parts.blockEdit.isEditingTable();
+    const cell = this.parts.blockEdit.cellState(); // Summary: The value shall be null unless a cell is open.
+    const isLinkMenuOpen = isEditing && this.parts.palette.openPopoverKey() === "format";
+    // Spec: INV-69, INV-51.
+    // Why: Lexing the inline range costs time, so it runs only while the format popover is open, and it is off while a read of the clipboard waits (one at a time).
+    const canPasteLink = isLinkMenuOpen && !this.parts.isPastingLink() && this.parts.blockEdit.canPasteLink();
+    return {
+      bold: canFormat,
+      italic: canFormat,
+      textColor: canFormat,
+      linkPaste: canPasteLink,
+      linkRemove: isLinkMenuOpen && this.parts.blockEdit.canRemoveLink(),
+      // Spec: INV-51.
+      // Why: The place of inline math is lexed only while the format popover is open, as the links.
+      insertInlineMath: isLinkMenuOpen && this.parts.blockEdit.canInsertInlineMath(),
+      format: isEditing,
+      insertTable: cell === null, // Why: No insert while a cell is open (W7).
+      insertMermaid: cell === null,
+      insertMathBox: cell === null,
+      undo: this.parts.orchestrator.canUndo() || this.parts.blockEdit.hasUncommittedChange(), // Spec: INV-48.
+      insertRow: isInTableSource || cell !== null,
+      insertColumn: isInTableSource || cell !== null,
+      rowDelete: cell !== null && cell.row > 0,
+      columnDelete: cell !== null && cell.columns > 1,
+      tableOptions: cell !== null,
+      alignment: cell ? cell.alignment : null,
+    };
+  }
+
+  /** @purity non-pure */
+  runCommand(command: string, arg?: string) {
+    switch (command) {
+      case "save":
+        this.parts.save();
+        break;
+      case "saveAs":
+        this.parts.saveAs();
+        break;
+      case "bold":
+      case "italic":
+        this._formatInBlock({ kind: command === "bold" ? "strong" : "em" }); // Spec: INV-67.
+        break;
+      case "textColor":
+        // Spec: INV-66.
+        // Summary: The source shall get the light value, and "none" removes the color.
+        this._formatInBlock({ kind: "color", value: (CONFIG.edit.textColors as Record<string, { light: string } | undefined>)[arg as string]?.light ?? null });
+        break;
+      case "linkPaste":
+        void this.parts.pasteLink(); // Summary: The palette shall start it in the button's pointerup (INV-69).
+        break;
+      case "linkRemove":
+        if (this.parts.blockEdit.removeLink()) this.parts.refreshDirtyMark();
+        // Why: As the formats (owner ruling Q-f), a huge block's button is on without checking.
+        else if (this.parts.blockEdit.isHugeBlock()) this.parts.toast(CONFIG.messages.edit.linkNotRemovable);
+        break;
+      case "insertRow":
+        this._tableOperation({ kind: "insertRow" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableRow(range.text, range.selStart)));
+        break;
+      case "insertColumn":
+        this._tableOperation({ kind: "insertColumn" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableColumn(range.text, range.selStart)));
+        break;
+      case "rowDelete":
+        this._tableOperation({ kind: "deleteRow" });
+        break;
+      case "columnDelete":
+        this._tableOperation({ kind: "deleteColumn" });
+        break;
+      case "alignColumn":
+        this._tableOperation({ kind: "align", value: arg });
+        break;
+      case "undo":
+        this.parts.offer("undoRequested"); // Spec: INV-88, INV-48.
+        this.parts.refreshDirtyMark();
+        break;
+      case "redo": // Why: NE-2: the code editor's palette only.
+        this.parts.codeEdit?.redo();
+        this.parts.refreshDirtyMark();
+        break;
+      case "find":
+        this.parts.documentFind?.open();
+        break;
+      case "insertTable":
+        this._insertBlock(CONFIG.edit.tableTemplate, "cell");
+        break;
+      case "insertMermaid":
+        this._insertBlock((CONFIG.edit.mermaidSamples as Record<string, string>)[arg as string], "source");
+        break;
+      case "insertInlineMath":
+        // Spec: INV-52.
+        // Summary: The host shall change nothing unless the result reads as the math and as before.
+        if (this.parts.blockEdit.insertInlineMath(CONFIG.edit.inlineMathTemplate)) this.parts.refreshDirtyMark();
+        else this.parts.toast(CONFIG.messages.edit.mathNotInsertable);
+        break;
+      case "insertMathBox":
+        this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none");
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Spec: INV-65, 11-c.
+   * Summary: The method shall work only while a cell is open (tableOperationRequested).
+   * @purity non-pure
+   * @param left - runs when no cell is open (the source of a table is edited as text)
+   */
+  _tableOperation(op: TableOperation, left?: () => void) {
+    this.parts.offer("tableOperationRequested", { op }, { left });
+    this.parts.refreshDirtyMark();
+  }
+
+  /**
+   * Spec: INV-52.
+   * Summary: The method shall change the editor without a commit, where edit(range) returns a TextEdit, or null for no change.
+   * @purity non-pure
+   */
+  _editInBlock(
+    edit: (range: TextEdit) => Parameters<BlockEditController["applyTextEdit"]>[0] | null,
+  ) {
+    const range = this.parts.blockEdit.getSelectionRange();
+    const next = range ? edit(range) : null;
+    if (!next) return;
+    this.parts.blockEdit.applyTextEdit(next);
+    this.parts.refreshDirtyMark();
+  }
+
+  /**
+   * Spec: INV-52.
+   * Summary: The method shall change the editor without a commit.
+   * @purity non-pure
+   */
+  _formatInBlock(op: { kind: "color" | "em" | "strong"; value?: string | null }) {
+    if (this.parts.blockEdit.formatSelection(op)) this.parts.refreshDirtyMark();
+    // Spec: INV-71.
+    // Why: A huge block's buttons are on without checking, so a toast says why nothing changed (owner ruling Q-f).
+    else if (this.parts.blockEdit.isHugeBlock()) this.parts.toast(CONFIG.messages.edit.formatNotApplicable);
+  }
+
+  /**
+   * Spec: INV-52, 11-c.
+   * Summary: opens shall tell what is opened after the render, which is a table's first cell ("cell"), the Mermaid block's source ("source") or nothing ("none", the math boxes).
+   * @purity non-pure
+   */
+  _insertBlock(blockText: string, opens: "cell" | "source" | "none") {
+    this.parts.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: blockText, opens });
+    this.parts.refreshDirtyMark();
+  }
+}

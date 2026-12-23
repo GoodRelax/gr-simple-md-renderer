@@ -48,8 +48,8 @@ function startWriting(oneSave: RunOneSave) {
 function fakeSteps(calls: string[], { confirm = true, body = "# Saved\n" } = {}) {
   return {
     confirmStart: vi.fn(() => (calls.push("confirmStart"), confirm)),
-    commitEdits: vi.fn((event: string, then: () => void) => {
-      calls.push(`commitEdits:${event}`);
+    commitEdits: vi.fn((then: () => void) => {
+      calls.push("commitEdits");
       then();
     }),
     getBody: vi.fn(() => (calls.push("getBody"), body)),
@@ -217,7 +217,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const execute = vi.spyOn(documents.saveDocument, "execute").mockImplementation(() => (access.calls.push("execute"), new Promise(() => {})));
     const steps = fakeSteps(access.calls);
     void documents.save("saveRequested", steps);
-    expect(access.calls).toEqual(["confirmStart", "startPermissionRequest", "commitEdits:saveRequested", "getBody", "execute"]);
+    expect(access.calls).toEqual(["confirmStart", "startPermissionRequest", "commitEdits", "getBody", "execute"]);
     expect(documents.currentSaveOperationState).toBe("writingFile");
     expect(documents.isSaving()).toBe(true);
     const request = execute.mock.calls[0][0];
@@ -240,7 +240,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     other.documents.openFile("# A\n", false, 1, "a.md", fakeFileHandle({ name: "a.md" }));
     const executeAs = vi.spyOn(other.documents.saveDocumentAs, "execute").mockReturnValue(new Promise(() => {}));
     void other.documents.save("saveAsRequested", fakeSteps(other.access.calls));
-    expect(other.access.calls).toEqual(["confirmStart", "startSavePicker:a.md", "commitEdits:saveAsRequested", "getBody"]);
+    expect(other.access.calls).toEqual(["confirmStart", "startSavePicker:a.md", "commitEdits", "getBody"]);
     expect(executeAs).toHaveBeenCalledTimes(1);
   });
 
@@ -249,7 +249,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     documents.startPasted("# P\n");
     const steps = fakeSteps(access.calls);
     await documents.save("saveRequested", steps);
-    expect(access.calls).toEqual(["confirmStart", "commitEdits:saveRequested", "getBody", `startDownload:${NAME}`]);
+    expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody", `startDownload:${NAME}`]);
     expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.downloadStarted(NAME) });
     expect(documents.currentSaveOperationState).toBe("idle");
   });
@@ -397,7 +397,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
       void documents.save("saveAsRequested", fakeSteps(access.calls));
     };
     steps.confirmStart.mockImplementation(() => (note(), true));
-    steps.commitEdits.mockImplementation((_event, then) => {
+    steps.commitEdits.mockImplementation((then) => {
       note();
       then();
     });

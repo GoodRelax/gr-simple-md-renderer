@@ -6,7 +6,7 @@ import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("AT-KEY-09 UIController.setupKeyboard (modifier guard, INV-14)", () => {
+describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;

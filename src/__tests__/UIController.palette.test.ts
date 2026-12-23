@@ -372,7 +372,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.blockEditor()).toBeNull(); // Why: The commit runs synchronously.
     expect(app.orchestrator.getBody()).toContain(`Line one\n\n${T}\n\nLine two`);
     await settle();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(app.ui.blockEdit.cellState()).toMatchObject({ row: 0, col: 0 });
     expect(openCellEl().textContent).toBe("Col1");
     expect(selectedText()).toBe("Col1");
@@ -409,7 +409,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(ta.value).toBe(text);
     expect(app.orchestrator.getBody()).toBe(DOC);
     await settle();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
   });
 
   it("AT-UI-36d should refuse in the table's source editor too (Insert table stays on there, INV-35)", async () => {
@@ -429,7 +429,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     press(btn("paletteTable"));
     await settle();
     expect(app.orchestrator.getBody()).toBe(T);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(selectedText()).toBe("Col1");
   });
 
@@ -438,9 +438,9 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Hello"));
     keydown(ta, "Escape");
     press(btn("paletteTable"));
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     await settle();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(selectedText()).toBe("Col1");
   });
 
@@ -461,7 +461,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(render).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
     await settle();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(app.paletteRoot().hidden).toBe(false); // Why: The key "e" did not hide the palette.
     keydown(openCellEl(), "Escape");
     keydown(document.body, "n"); // Why: The cell has opened, so the shortcuts are back.
@@ -495,7 +495,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     press(btn("paletteTable"));
     open(isPara("Hello"));
     await settle();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(app.blockEditor().value).toBe("Hello word here.");
   });
 
@@ -580,7 +580,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
   it("should turn off Insert table and Mermaid, turn on Row / Column, Delete row / column and Align column, and press the column's alignment", async () => {
     await withDocument();
     tap(cellEl(1, 0));
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     for (const id of ["paletteTable", "paletteMermaid"]) expect(off(btn(id)), id).toBe(true);
     for (const id of ["paletteRow", "paletteColumn", "paletteRowDelete", "paletteColumnDelete", "paletteTableOptions", "paletteFormat"]) {
       expect(off(btn(id)), id).toBe(false);
@@ -622,7 +622,7 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     await withDocument();
     tap(cellEl(1, 0));
     const body = app.orchestrator.getBody();
-    app.ui._runPaletteCommand("insertTable");
+    app.ui.paletteCommands.runCommand("insertTable");
     expect(app.orchestrator.getBody()).toBe(body);
   });
 

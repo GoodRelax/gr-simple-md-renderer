@@ -142,7 +142,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("(d) INV-80 (5)(7), 11-c should apply the open block first on a replace (11-c searchReplaceRequested) as one Undo, leave Ctrl+Z in the box to the box, and let replace follow edit mode (S4)", async () => {
+  it("(d) INV-80 (5)(7), 11-c should apply the open block first on a replace (11-c commitRequested) as one Undo, leave Ctrl+Z in the box to the box, and let replace follow edit mode (S4)", async () => {
     await withFile("doc.md", "# A\n\nsome text\n\nmore text\n");
     keydown(document.body, "f");
     expect(app.searchEl.replaceOne.disabled).toBe(true);
@@ -166,7 +166,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     app.searchEl.replaceInput.value = "words";
     app.searchEl.replaceAll.click();
     await settle();
-    expect(dispatch).toHaveBeenCalledWith("searchReplaceRequested", null, expect.any(Function), undefined);
+    expect(dispatch).toHaveBeenCalledWith("commitRequested", null, expect.any(Function), undefined);
     expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited words\n\nmore words\n");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.find.replaced(2), expect.anything());
 

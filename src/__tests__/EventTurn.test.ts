@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import type { MockInstance } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
@@ -145,7 +145,7 @@ describe("AT-EVQ the queue of events: entries", () => {
 
   // Summary: The files shall be those whose parts post events to the queue of the page.
   // Why: The parts of the code document, the spelling window and the help button come with their own steps.
-  const PARTS = ["UIController", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "HelpPress"];
+  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteCommands", "DocumentSaving", "KeyboardShortcuts", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "HelpPress"];
   // Summary: The map shall give the arguments that are handlers, by the name of the function that takes them.
   const TAKES_HANDLER: Record<string, number[]> = { addEventListener: [1], setTimeout: [0], nextFrame: [0], requestFrame: [0], then: [0, 1], catch: [0], finally: [0] };
 
@@ -205,6 +205,73 @@ describe("AT-EVQ the queue of events: entries", () => {
   it.each(PARTS)("AT-EVQ-22b should make every handler that the browser, a timer or a promise calls an entry of the queue in %s (code after an await is not seen)", (name) => {
     const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `../js/classes/${name}.ts`), "utf8");
     expect(handlersOutsideTheQueue(source)).toEqual([]);
+  });
+});
+
+describe("AT-EVQ the queue of events: what follows a work that fails", () => {
+  // Summary: The map shall give the place of the arguments then and failed, by the name of the function that takes them.
+  const TAKES_THEN: Record<string, [then: number, failed: number | null]> = { add: [1, 2], post: [2, 3], dispatch: [2, 3], dispatchDisplay: [2, 3], answerAfter: [1, null] };
+  // Why: Other objects have methods of these names too (classList.add, libraries.dispatch).
+  const QUEUE = /^this$|[tT]urn$|[eE]vents$|blockEdit$/;
+  const NEVER: [then: number, failed: null] = [Infinity, null];
+  const CLASSES = resolve(dirname(fileURLToPath(import.meta.url)), "../js/classes");
+
+  /** Summary: The function shall list the calls of a source that give a then and no failed, as the text of the then or, for a long one, its first line. */
+  function thensWithoutFailed(source: string): string[] {
+    const found: string[] = [];
+    const text = (node: AstNode) => source.slice(node.start, node.end).split("\n")[0];
+    const visit = (value: unknown) => {
+      if (Array.isArray(value)) value.forEach(visit);
+      if (!isAstNode(value)) return;
+      if (value.type === "CallExpression" && value.callee.type === "MemberExpression") {
+        const name = text(value.callee.property);
+        const [then, failed] = QUEUE.test(text(value.callee.object)) && Object.hasOwn(TAKES_THEN, name) ? TAKES_THEN[name] : NEVER;
+        const isAlone = value.arguments.length > then && (failed === null || value.arguments.length <= failed);
+        if (isAlone) found.push(text(value.arguments[then]));
+      }
+      Object.values(value).forEach(visit);
+    };
+    visit(parseRuntimeAst(source));
+    return found;
+  }
+
+  it("AT-EVQ-26a (3.3) should find a then that has no failed", () => {
+    const source = [
+      "this.turn.add(work, follow);",
+      "this.turn.add(work, follow, failed);",
+      "this.turn.add(work);",
+      "this.blockEdit.dispatch(event, null, () => this.hide());",
+      "this.blockEdit.dispatch(event, null, follow, failed);",
+      "this._events.post(event, input, then);",
+      "this.turn.answerAfter(work, draw);",
+    ].join("\n");
+    expect(thensWithoutFailed(source)).toEqual(["follow", "() => this.hide()", "then", "draw"]);
+  });
+
+  // Summary: The map shall list each then that needs no failed, with the reason.
+  const NEEDS_NO_FAILED: Record<string, Record<string, string>> = {
+    BlockEditController: {
+      "() => this._queueInOrder(rest)": "the rest of the works is to be dropped after one that threw",
+      "showGap": "no gap line shows, and the next press shows it",
+      "noteOpened": "nothing opened",
+    },
+    EventTurn: { "() => resolve(follow())": "answerAfter leaves the error to run()" },
+    TopEditor: { render: "nothing is rendered, and the text stays in #editor with its mark" },
+    UIController: {
+      follow: "what follows a palette that did not move is nothing",
+      clearView: "nothing is cleared",
+      showReloaded: "nothing is replaced",
+      showMarkdown: "nothing is replaced",
+      showDocument: "nothing is replaced",
+      drawCode: "nothing is replaced",
+    },
+  };
+
+  it("AT-EVQ-26b (3.3) should give every then a failed, or a reason in this file why it needs none", () => {
+    const files = readdirSync(CLASSES).filter((name) => name.endsWith(".ts"));
+    const found = files.flatMap((file) => thensWithoutFailed(readFileSync(resolve(CLASSES, file), "utf8")).map((then) => `${file.replace(".ts", "")}: ${then}`));
+    const known = Object.entries(NEEDS_NO_FAILED).flatMap(([file, thens]) => Object.keys(thens).map((then) => `${file}: ${then}`));
+    expect([...new Set(found)].sort()).toEqual(known.sort());
   });
 });
 

@@ -154,7 +154,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     expect(s.bec.readBlockRange()).toBeNull();
     expect(bar()).toBeNull();
-    s.bec.dispatch("paletteShown");
+    s.bec.dispatch("editModeToggled");
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.frame();
     (window.getSelection() as Selection).removeAllRanges();
@@ -169,7 +169,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.frame();
-    s.bec.dispatch("paletteHidden");
+    s.bec.dispatch("editModeToggled");
     expect(framed()).toEqual([]);
     expect(bar().hidden).toBe(true);
     expect((window.getSelection() as Selection).isCollapsed).toBe(false);
@@ -251,7 +251,7 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     s = await setupEdit(DOC, { editMode: false });
     const hello = () => (textIn(el("Hello")) as Node).parentNode as ParentNode;
     expect(drag(hello(), hello()).defaultPrevented).toBe(false);
-    s.bec.dispatch("paletteShown");
+    s.bec.dispatch("editModeToggled");
     expect(drag(hello(), hello()).defaultPrevented).toBe(true);
     (window.getSelection() as Selection).removeAllRanges();
     // Why: A drag in the open editor stays the browser's.
@@ -267,7 +267,7 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     expect(s.bec.isEditing()).toBe(false);
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.bec.dispatch("escapePressed");
-    s.bec.dispatch("paletteHidden");
+    s.bec.dispatch("editModeToggled");
     expect(drag(hello(), hello()).defaultPrevented).toBe(false);
   });
 });

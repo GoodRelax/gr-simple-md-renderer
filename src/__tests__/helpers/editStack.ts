@@ -76,6 +76,8 @@ export function fakeHost() {
     onEditorInput: vi.fn(),
     onEditStateChanged: vi.fn(),
     showToast: vi.fn(),
+    openFind: vi.fn(),
+    runFormat: vi.fn((_command: string) => {}),
     writeClipboardNow: vi.fn((_text: string) => true), // Spec: INV-74.
     writeClipboardLater: vi.fn((_text: string) => Promise.resolve(true)),
   };
@@ -95,7 +97,7 @@ export async function drawn(s: EditStack) {
 /**
  * Summary: The function shall set up a BlockEditController with a fake host on the real renderers and the real orchestrator.
  * @param md - document to load
- * @param opts - editMode: the palette is shown (paletteShown dispatched)
+ * @param opts - editMode: the palette is shown (editModeToggled dispatched)
  */
 export async function setupEdit(md: string | null, { editMode = true }: { editMode?: boolean } = {}): Promise<EditStack> {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -132,7 +134,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   if (md !== null) await orchestrator.loadMarkdown(md, "light");
   if (editMode) {
     host.shown = true; // Why: UIController shows the palette first, and then tells the controller.
-    bec.dispatch("paletteShown");
+    bec.dispatch("editModeToggled");
   }
   const s = { preview, orchestrator, markdownRenderer, scrollMemento, mermaidLib, host, bec, ranges } as unknown as EditStack;
   /** Summary: The function shall run the frames asked for so far, and then show the selection now (BlockRangeSelection.update). */

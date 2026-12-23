@@ -26,7 +26,6 @@ import { fakeFileAccess, fakeFileHandle, deferred } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
-import type CodeEditController from "../js/classes/CodeEditController.ts";
 import type { DiskTarget } from "../js/classes/DocumentLifecycle.ts";
 
 // Spec: INV-111, INV-112.
@@ -54,7 +53,7 @@ afterEach(() => {
 // Summary: The function shall start the app with a fake file access and a fake save conflict modal, and drop doc.md with a file handle.
 async function withDocument(saveConflict = { ask: vi.fn().mockResolvedValue(false) }) {
   access = fakeFileAccess();
-  app = await setupApp({ fileAccess: access, saveConflict });
+  app = await setupApp({ fileAccess: access, saveConflict, codeDialog: {} });
   const handle = fakeFileHandle({ name: "doc.md", content: [DOC], lastModified: 1000, calls: access.calls });
   document.dispatchEvent(dropEvent(new File([DOC], "doc.md", { lastModified: 1000 }), handle));
   await settle();
@@ -78,7 +77,7 @@ describe("UIController and the save conflict modal (INV-111)", () => {
   it("AT-SCD-07 should hand the facts of confirmOverwrite to the save conflict modal, and never use window.confirm", async () => {
     const { saveConflict } = await withDocument({ ask: vi.fn().mockResolvedValue(true) });
     const facts = { reason: "changed" as const, baselineTime: 1000, diskTime: 2000 };
-    await expect(app.ui.confirmOverwrite(facts)).resolves.toBe(true);
+    await expect(app.ui.saving.confirmOverwrite(facts)).resolves.toBe(true);
     expect(saveConflict.ask).toHaveBeenCalledWith(facts);
     expect(confirmSpy).not.toHaveBeenCalled();
   });
@@ -99,7 +98,7 @@ describe("UIController and the save conflict modal (INV-111)", () => {
 describe("UIController and the check on the return to the tab (INV-112)", () => {
   it("AT-DCN-07 should take the Markdown document with its handle and baseline bytes as the target, none while saving, and show the notice as a toast with [Reload] that reloads", async () => {
     const { handle } = await withDocument({ ask: vi.fn().mockResolvedValue(true) });
-    const target = app.ui.diskTarget() as DiskTarget;
+    const target = app.ui.saving.diskTarget() as DiskTarget;
     expect(target.fileHandle).toBe(handle);
     expect(new TextDecoder().decode(target.baselineBytes)).toBe(DOC);
 
@@ -108,13 +107,13 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     access.startPermissionRequest = () => permission.promise;
     editHello();
     const saving = app.ui.requestSave();
-    expect(app.ui.diskTarget()).toBeNull();
+    expect(app.ui.saving.diskTarget()).toBeNull();
     permission.resolve("granted");
     await saving;
-    expect((app.ui.diskTarget() as DiskTarget).baselineBytes).not.toBe(target.baselineBytes); // Why: The bytes written are the new baseline (INV-111 (6)).
+    expect((app.ui.saving.diskTarget() as DiskTarget).baselineBytes).not.toBe(target.baselineBytes); // Why: The bytes written are the new baseline (INV-111 (6)).
 
     const reload = vi.spyOn(app.ui, "handleReload").mockResolvedValue(undefined);
-    app.ui.notifyDiskChanged(app.ui.diskTarget() as DiskTarget);
+    app.ui.saving.notifyDiskChanged(app.ui.saving.diskTarget() as DiskTarget);
     expect(showActionToast).toHaveBeenCalledTimes(1);
     const [message, label, action, durationMs] = vi.mocked(showActionToast).mock.calls[0];
     expect([message, label, durationMs]).toEqual(["This file changed on disk.", "Reload", CONFIG.edit.diskChangedToastMs]);
@@ -129,14 +128,14 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     app.elements.editor.value = "# Pasted\n";
     await app.ui.handleRender("light");
     await settle();
-    expect(app.ui.diskTarget()).toBeNull();
+    expect(app.ui.saving.diskTarget()).toBeNull();
     expect(M.diskChanged).toBe("This file changed on disk.");
   });
 
   it("AT-DCN-08 (INV-112 (6)) should do nothing at [Reload] when the document is no longer the one the toast was about (saved since)", async () => {
     await withDocument({ ask: vi.fn().mockResolvedValue(true) });
     const reload = vi.spyOn(app.ui, "handleReload").mockResolvedValue(undefined);
-    app.ui.notifyDiskChanged(app.ui.diskTarget() as DiskTarget);
+    app.ui.saving.notifyDiskChanged(app.ui.saving.diskTarget() as DiskTarget);
     const [, , action] = vi.mocked(showActionToast).mock.calls[0];
     editHello();
     await app.ui.requestSave(); // Why: a save gives new baseline bytes, so the toast is about an older version
@@ -144,13 +143,20 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("AT-DCN-09 (INV-112 (1)) should take the code document's target in the code view (codeEdit.diskTarget)", async () => {
-    await withDocument();
-    const codeTarget = { fileHandle: { name: "a.py" }, baselineBytes: new Uint8Array([1]) };
-    vi.spyOn(app.orchestrator, "isCodeViewActive").mockReturnValue(true);
-    app.ui.codeEdit = { diskTarget: () => codeTarget } as unknown as CodeEditController;
-    expect(app.ui.diskTarget()).toBe(codeTarget);
-    app.ui.codeEdit = null;
-    expect(app.ui.diskTarget()).toBeNull();
+  it("AT-DCN-09 (INV-112 (1)) should take the document in view as the target: the Markdown document, then the code document, and none for a code document without a place", async () => {
+    const { handle: markdownHandle } = await withDocument();
+    expect(app.ui.saving.diskTarget()?.fileHandle).toBe(markdownHandle);
+
+    const codeHandle = fakeFileHandle({ name: "a.py", content: ["x = 1\n"], lastModified: 1000, calls: access.calls });
+    document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py", { lastModified: 1000 }), codeHandle));
+    await settle();
+    const target = app.ui.saving.diskTarget() as DiskTarget;
+    expect(target.fileHandle).toBe(codeHandle);
+    expect(new TextDecoder().decode(target.baselineBytes)).toBe("x = 1\n");
+
+    document.dispatchEvent(dropEvent(new File(["y = 2\n"], "b.py", { lastModified: 1000 }), null));
+    await settle();
+    expect(app.ui.codeEdit?.fileName()).toBe("b.py");
+    expect(app.ui.saving.diskTarget()).toBeNull();
   });
 });

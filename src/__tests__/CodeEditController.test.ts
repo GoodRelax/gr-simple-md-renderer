@@ -38,7 +38,7 @@ let dialog: Mocked<Pick<CodeFileDialog, "askOpen" | "askSaveEncoding" | "askSave
 let host: Record<
   "toast" | "offerDownload" | "codeFileSaved" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
   Mock
-> & { turn: EventTurn; confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
+> & { turn: EventTurn; openFind: Mock<() => void>; confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
 let ctrl: CodeEditController;
 const turn = new EventTurn();
 
@@ -47,6 +47,7 @@ beforeEach(() => {
   dialog = { askOpen: vi.fn(async () => null), askSaveEncoding: vi.fn(async () => null), askSaveUtf8: vi.fn(async () => false) };
   host = {
     turn,
+    openFind: vi.fn(),
     toast: vi.fn(),
     offerDownload: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
@@ -240,7 +241,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("renamed.py"));
     expect(ctrl.fileName()).toBe("renamed.py");
     expect(host.codeFileSaved.mock.calls[0][1]).toBe(picked);
-    expect(host.codeFileSaved.mock.calls[0][2]).toBe(false); // Why: From .py to .py the language stays the same.
+    expect(host.codeFileSaved.mock.calls[0][2]).toEqual({ languageChanged: false, isViewStale: false }); // Why: From .py to .py the language stays the same.
     // Why: The next Save writes the chosen file in place.
     await ctrl.save();
     expect(access.writes.map((w) => w.handle)).toEqual([picked, picked]);
@@ -1109,9 +1110,9 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     await open(utf8("{}\n"));
     await ctrl.saveAs();
     expect(host.codeFileSaved.mock.calls[0][0].name).toBe("data.json");
-    expect(host.codeFileSaved.mock.calls[0][2]).toBe(true);
+    expect(host.codeFileSaved.mock.calls[0][2]).toEqual({ languageChanged: true, isViewStale: true });
     await ctrl.save();
-    expect(host.codeFileSaved.mock.calls[1][2]).toBe(false);
+    expect(host.codeFileSaved.mock.calls[1][2]).toEqual({ languageChanged: false, isViewStale: false });
   });
 });
 

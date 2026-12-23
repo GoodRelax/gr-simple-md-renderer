@@ -1,0 +1,53 @@
+[the palette] palette hidden
+[Edit]: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in; edit mode on; palette shown
+e: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in; edit mode on; palette shown
+[Save]: nothing
+Ctrl+S (kept): nothing
+Ctrl+Shift+S (kept): nothing
+[Reload]: nothing
+r: nothing
+[Light]: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in
+[Dark]: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in; theme dark
+l: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in
+d: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in; theme dark
+[Clear]: #editor gets the document's text
+c: #editor gets the document's text
+Esc: nothing
+Esc held: nothing
+Esc in an IME: nothing
+ArrowUp (kept): nothing
+ArrowDown (kept): nothing
+i: nothing
+f (kept): nothing
+n: new tab
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F: nothing
+Ctrl+Z: nothing
+Ctrl+Z held: nothing
+Ctrl+Shift+Z: nothing
+Ctrl+Y: nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B: nothing
+Ctrl+I: nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: nothing
+closing the tab: nothing
+palette: undo: nothing
+palette: redo: nothing
+palette: find: nothing
+palette: bold: nothing
+palette: insertRow: nothing
+palette: insertColumn: nothing
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

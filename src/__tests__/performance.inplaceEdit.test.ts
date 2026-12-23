@@ -346,7 +346,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
       s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
       await drawn(s);
       times.push(performance.now() - t0);
-      expect(s.bec.isEditingCell()).toBe(true);
+      expect(s.bec.cellState() !== null).toBe(true);
       s.bec.dispatch("escapePressed");
     }
     times.sort((a, b) => a - b);

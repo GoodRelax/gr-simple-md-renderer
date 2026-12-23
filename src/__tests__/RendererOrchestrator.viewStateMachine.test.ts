@@ -22,6 +22,7 @@ import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
+import type { ViewInputName } from "../js/classes/RendererOrchestrator.ts";
 import type { MockInstance } from "vitest";
 import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
@@ -36,6 +37,7 @@ const STATES = [UNRENDERED, MARKDOWN, CODE];
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const original = (readOriginal(root, "states").doc.stateMachines as StateMachine[]).find((m) => m.name === "viewStateMachine") as StateMachine;
 const CELLS = original.transitions.filter((t: MachineTransition) => t.source !== "initial");
+const UNHANDLED = original.unhandled ?? [];
 
 const lexer = makeLexer();
 
@@ -78,7 +80,8 @@ function createOrchestrator() {
     sourceFileRenderer as unknown as SourceFileRenderer,
     turn,
   );
-  return { turn, orchestrator, state, markdownRenderer, sourceFileRenderer };
+  const done: string[] = []; // Summary: The list shall hold what each input meant in the view that took it (5.11).
+  return { done, turn, orchestrator, state, markdownRenderer, sourceFileRenderer };
 }
 
 /** Summary: The function shall return the state as seen through the two queries that UIController reads. */
@@ -88,12 +91,12 @@ function observedState(orchestrator: RendererOrchestrator): string {
 }
 
 /** Summary: The function shall fire one event of the table through its method. */
-async function fire(orchestrator: RendererOrchestrator, event: string): Promise<void> {
+async function fire(orchestrator: RendererOrchestrator, event: string, done: string[] = []): Promise<void> {
   if (event === "markdownLoadRequested") await orchestrator.loadMarkdown("# a", "light");
   else if (event === "emptyDocumentRequested") await orchestrator.startEmptyDocument();
   else if (event === "codeViewRequested") await orchestrator.renderCodeView(new File(["x = 1\n"], "a.py"), null, "x = 1\n");
   else if (event === "viewClearRequested") orchestrator.clear();
-  else throw new Error(`Unknown event: ${event}`);
+  else orchestrator.takeInput(event as ViewInputName, {}, (action) => done.push(action));
 }
 
 type MadeView = ReturnType<typeof createOrchestrator> & { renderAll: MockInstance };
@@ -139,16 +142,24 @@ function expectActionsRan(
   }
 }
 
-describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
+describe("AT-VSM 11-i view kind: 11 events x 3 states", () => {
   it("should start in unrendered (appStarted)", () => {
     const { orchestrator } = createOrchestrator();
     expect(observedState(orchestrator)).toBe(UNRENDERED);
     expect(orchestrator._currentViewState).toBe(UNRENDERED);
   });
 
-  it("should cover 12 cells, with no '-' in the table", () => {
-    expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(12);
-    expect(original.unhandled ?? []).toEqual([]);
+  it("should cover 33 cells, with '-' for inputs only", () => {
+    expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(26);
+    expect(UNHANDLED).toHaveLength(7);
+    expect(new Set(UNHANDLED.map((c) => c.trigger))).toEqual(new Set(["scrollKeyPressed", "fileSaveRequested", "textPasted", "pagePressed", "pageDoubleClicked"]));
+  });
+
+  it.each(UNHANDLED)("AT-VSM (5.11) should leave $trigger in $source and do nothing", async ({ source, trigger }) => {
+    const { orchestrator, done } = await inState(source);
+    const accept = vi.fn();
+    expect(orchestrator.takeInput(trigger as ViewInputName, { accept }, (action) => done.push(action))).toBe(false);
+    expect([accept.mock.calls, done, observedState(orchestrator)]).toEqual([[], [], source]);
   });
 
   it.each(CELLS)("should go from $source to $target on $trigger with the actions of the table", async ({ source, trigger, target, effect }) => {
@@ -156,11 +167,11 @@ describe("AT-VSM 11-i view kind: 4 events x 3 states", () => {
     const { orchestrator } = made;
     const generationBefore = orchestrator._generation;
     const ran = vi.spyOn(orchestrator, "_runViewAction");
-    await fire(orchestrator, trigger);
+    await fire(orchestrator, trigger, made.done);
     expect(observedState(orchestrator)).toBe(target);
     expect(orchestrator._currentViewState).toBe(target);
-    expect(ran.mock.calls.map(([action]) => action)).toEqual(effect);
-    expectActionsRan(made, trigger, generationBefore);
+    expect([...ran.mock.calls.map(([action]) => action), ...made.done]).toEqual(effect);
+    if (made.done.length === 0) expectActionsRan(made, trigger, generationBefore);
   });
 });
 

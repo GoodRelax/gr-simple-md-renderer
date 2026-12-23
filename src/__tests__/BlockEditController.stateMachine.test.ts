@@ -80,7 +80,7 @@ function spyAll() {
     redoLastCommit: vi.spyOn(s.orchestrator, "redoLastCommit"),
     deleteBlocks: vi.spyOn(s.orchestrator, "deleteBlocks"),
   };
-  for (const name of ["showPalette", "hidePalette", "renderFromEditor", "onEditorInput", "showToast", "writeClipboardNow"] as const) {
+  for (const name of ["showPalette", "hidePalette", "openFind", "runFormat", "renderFromEditor", "onEditorInput", "showToast", "writeClipboardNow"] as const) {
     s.host[name].mockClear();
     spies[name] = s.host[name];
   }
@@ -96,7 +96,7 @@ function calledNames(spies: Record<string, Mock>) {
 
 /** Summary: The function shall return the observed state, cancelling a block that the probing tap opens. */
 function observedState() {
-  if (s.bec.isEditingCell()) return C;
+  if (s.bec.cellState() !== null) return C;
   if (s.bec.isEditing()) return E;
   s.host.renderFromEditor.mockClear();
   tap(secondEl().firstElementChild as HTMLElement);
@@ -134,6 +134,7 @@ const TARGETS: Record<string, () => BlockEditTarget> = {
   tableSourceTapped: () => ({ kind: "tableSource", id: tableBlock().block.id }),
   otherBlockTapped: () => ({ kind: "block", id: s.block((b) => b.raw.startsWith("Second")).block.id }),
   tableOperationRequested: () => ({ op: { kind: "insertRow" } }),
+  formatKeyPressed: () => ({ kind: "format", command: "bold" }),
   blockInsertRequested: () => ({ kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" }),
   insertedBlockRendered: () => ({ ...cellTarget(0, 0), selectAll: true }),
   // Why: DOC has no empty block, so another element stands for it
@@ -163,8 +164,8 @@ type ExpectedCell = [next: string, effects: string[]];
 
 // Why: A cell is [next state or null for "-", side effects (sorted)], and editingCell has a change in cell x (row 1, column 0, the last row).
 const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
-  paletteShown: { [B]: [I, []], [I]: null, [E]: null, [C]: null, [BU]: [IU, []], [IU]: null },
-  paletteHidden: { [B]: null, [I]: [B, []], [E]: [B, ["commitBlock"]], [C]: [B, ["replaceTableBlock"]], [BU]: null, [IU]: [BU, []] },
+  editModeToggled: { [B]: [I, ["showPalette"]], [I]: [B, ["hidePalette"]], [E]: [B, ["commitBlock", "hidePalette"]], [C]: [B, ["hidePalette", "replaceTableBlock"]], [BU]: [IU, ["showPalette"]], [IU]: [BU, ["hidePalette"]] },
+  editModeRequested: { [B]: [I, ["showPalette"]], [I]: null, [E]: null, [C]: null, [BU]: [IU, ["showPalette"]], [IU]: null },
   paletteShowFailed: { [B]: null, [I]: [B, []], [E]: null, [C]: null, [BU]: null, [IU]: [BU, []] },
   paletteHideFailed: { [B]: [I, []], [I]: null, [E]: null, [C]: null, [BU]: [IU, []], [IU]: null },
   // Why: Judged before the render: the emptyBlockRendered after it is AT-BSM-03a and AT-BSM-34
@@ -190,9 +191,12 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   pointerPressedOutside: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   // Why: Esc applies and closes (owner ruling D1).
   escapePressed: { [B]: null, [I]: [B, ["hidePalette"]], [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: [BU, ["hidePalette"]] },
-  saveRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
-  saveAsRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
-  searchReplaceRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
+  // Why: E and C have a change, which Ctrl+Z in the editor leaves to the browser; the unchanged editor is AT-BSM-41a.
+  undoKeyPressedInEditor: { [B]: null, [I]: null, [E]: null, [C]: null, [BU]: null, [IU]: null },
+  findKeyPressed: { [B]: null, [I]: [I, ["openFind"]], [E]: [E, ["openFind"]], [C]: [C, ["openFind"]], [BU]: null, [IU]: [IU, ["openFind"]] },
+  formatKeyPressed: { [B]: null, [I]: null, [E]: [E, ["runFormat"]], [C]: [C, ["runFormat"]], [BU]: null, [IU]: null },
+  inputBesideEditCame: { [B]: null, [I]: null, [E]: [E, []], [C]: [C, []], [BU]: null, [IU]: null },
+  commitRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   documentReplaced: { [B]: [B, []], [I]: [I, []], [E]: [I, []], [C]: [I, []], [BU]: [BU, []], [IU]: [IU, []] },
   documentCleared: { [B]: [B, []], [I]: [B, ["hidePalette"]], [E]: [B, ["hidePalette"]], [C]: [B, ["hidePalette"]], [BU]: [BU, []], [IU]: [BU, ["hidePalette"]] },
   viewSwitchedToCode: { [B]: [B, []], [I]: [B, ["hidePalette"]], [E]: [B, ["hidePalette"]], [C]: [B, ["hidePalette"]], [BU]: [BU, []], [IU]: [BU, ["hidePalette"]] },
@@ -219,15 +223,14 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
 };
 
 const IDS: Record<string, string> = {
-  paletteShown: "AT-BSM-01",
-  paletteHidden: "AT-BSM-02",
+  editModeToggled: "AT-BSM-01",
+  editModeRequested: "AT-BSM-45",
   emptyDocumentStarted: "AT-BSM-03",
   blockTapped: "AT-BSM-04",
   otherBlockTapped: "AT-BSM-06",
   pointerPressedOutside: "AT-BSM-07",
   escapePressed: "AT-BSM-08",
-  saveRequested: "AT-BSM-09",
-  saveAsRequested: "AT-BSM-10",
+  commitRequested: "AT-BSM-09",
   documentReplaced: "AT-BSM-11",
   documentCleared: "AT-BSM-12",
   viewSwitchedToCode: "AT-BSM-13",
@@ -248,7 +251,10 @@ const IDS: Record<string, string> = {
   blockRangeDeleteRequested: "AT-BSM-30",
   blockRangeCutRequested: "AT-BSM-31",
   blockRangeCopyRequested: "AT-BSM-32",
-  searchReplaceRequested: "AT-BSM-33",
+  undoKeyPressedInEditor: "AT-BSM-41",
+  findKeyPressed: "AT-BSM-42",
+  formatKeyPressed: "AT-BSM-43",
+  inputBesideEditCame: "AT-BSM-44",
   emptyBlockRendered: "AT-BSM-34",
   topEditorChanged: "AT-BSM-35",
   topEditorMatched: "AT-BSM-36",
@@ -261,9 +267,9 @@ const CELLS = Object.entries(TABLE).flatMap(([event, row]) =>
   STATES.map((state): [id: string, event: string, state: string, cell: ExpectedCell | null] => [idOf(event, state), event, state, row[state]]),
 );
 
-describe("AT-BSM 11-c block edit state machine: all 210 cells", () => {
-  it("should cover 35 events x 6 states", () => {
-    expect(CELLS).toHaveLength(210);
+describe("AT-BSM 11-c block edit state machine: all 222 cells", () => {
+  it("should cover 37 events x 6 states", () => {
+    expect(CELLS).toHaveLength(222);
   });
 
   it.each(CELLS)("should follow the 11-c table (next state and side effects) for %s %s in %s", async (_id, event, state, cell) => {
@@ -393,7 +399,7 @@ describe("AT-BSM-15 the guards of one pair do not overlap", () => {
   ] as [string, BlockEditTarget | null][])("should plan the commit once and end the table session on %s with a lost table id", async (event, target) => {
     s = await setupEdit(DOC, { editMode: true });
     tap(cellEl(0, 0));
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     const plan = vi.spyOn(s.bec._cells, "planFor").mockReturnValue(false);
     s.bec.dispatch(event, target);
     expect(plan).toHaveBeenCalledTimes(1);
@@ -403,10 +409,10 @@ describe("AT-BSM-15 the guards of one pair do not overlap", () => {
 });
 
 describe("AT-BSM cell details", () => {
-  it("AT-BSM-02 should commit first on paletteHidden while editing (the model has the text before the call returns)", async () => {
+  it("AT-BSM-02 should commit first on editModeToggled while editing (the model has the text before the call returns)", async () => {
     await inState(E);
     s.host.shown = false;
-    s.bec.dispatch("paletteHidden");
+    s.bec.dispatch("editModeToggled");
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
     expect(s.editor()).toBeNull();
   });
@@ -601,7 +607,7 @@ describe("AT-BSM cell details", () => {
     // Why: With a cell without a change the session ends and then the redo runs, which has nothing left here.
     s.bec.dispatch("undoRequested");
     tap(cellEl(1, 0));
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     s.bec.dispatch("redoRequested");
     expect(s.bec.isEditing()).toBe(false);
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
@@ -674,26 +680,29 @@ describe("AT-BSM cell details", () => {
   it("should remove the document pointer listeners on leaving edit mode, so that a tap then opens nothing", async () => {
     await inState(I);
     s.host.shown = false;
-    s.bec.dispatch("paletteHidden");
+    s.bec.dispatch("editModeToggled");
     tap(secondEl().firstElementChild as HTMLElement);
     expect(s.bec.isEditing()).toBe(false);
   });
 });
 
 describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () => {
-  it("should have the same 35 events as the table, and the same next state in all 210 cells (the first alternative of a choice)", () => {
-    expect(Object.keys(TABLE)).toHaveLength(35);
+  it("should have the same 37 events as the table, and the same next state in all 222 cells (the first alternative of a choice)", () => {
+    expect(Object.keys(TABLE)).toHaveLength(37);
     expect(Object.keys(blockEditStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
         const def = blockEditStateMachine[event][state];
-        if (row[state] === null) expect(def, `${event} x ${state}`).toBeNull();
+        // Why: The changed editor of the TABLE above has no cell for it, and an unchanged one has (AT-BSM-41a).
+        if (event === "undoKeyPressedInEditor" && state === E) expect(def).toMatchObject({ to: I, guard: "hasNoChange" });
+        else if (row[state] === null) expect(def, `${event} x ${state}`).toBeNull();
         else {
           const cells: Transition[] = Array.isArray(def) ? def : [def];
           // Why: The TABLE above expects the else of a double click without a target and the [else] of Enter on the last row, and the first cell elsewhere.
           let expected = cells[0];
           const lastOnes = ["previewDoubleClicked", "cellBelowRequested", "escapePressed"];
           if (lastOnes.includes(event)) expected = cells[cells.length - 1];
+          if (event === "escapePressed" && (state === E || state === C)) expected = cells[0]; // Why: The else is an Esc of an IME.
           if (event === "cellTapped" && state !== C) expected = cells[0];
           if (event === "insertedBlockRendered") expected = cells[1];
           expect(expected.to, `${event} x ${state}`).toBe((row[state] as ExpectedCell)[0]);
@@ -704,7 +713,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
 
   it("should list the actions of the spec table for each cell", () => {
     const act = (event: string, state: string) => (blockEditStateMachine[event][state] as Transition).actions;
-    expect(act("paletteHidden", E)).toEqual(["commitBlock"]);
+    expect(act("editModeToggled", E)).toEqual(["commitBlock", "hidePalette"]);
     expect(act("emptyDocumentStarted", B)).toEqual(["startEmptyDocument", "showPalette"]);
     expect(act("emptyDocumentStarted", I)).toEqual(["startEmptyDocument"]);
     expect(act("emptyBlockRendered", I)).toEqual(["openBlockEditor"]);
@@ -725,10 +734,9 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
     expect(act("blockRangeDeleteRequested", I)).toEqual(["deleteBlockRange"]);
     expect(act("blockRangeCutRequested", I)).toEqual(["cutBlockRange"]);
     expect(act("blockRangeCopyRequested", I)).toEqual(["copyBlockRange"]);
-    expect(act("escapePressed", E)).toEqual(["commitBlock"]);
-    expect((blockEditStateMachine.escapePressed[E] as Transition).guard).toBe("isImeIdle");
-    expect(act("escapePressed", C)).toEqual(["commitCell", "endTableSession"]);
-    expect((blockEditStateMachine.escapePressed[C] as Transition).guard).toBe("isImeIdle");
+    // Why: An Esc of an IME is taken and does nothing, so no window of the page closes at it.
+    expect((blockEditStateMachine.escapePressed[E] as Transition[]).map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([[I, "isImeIdle", ["commitBlock"]], [E, "else", []]]);
+    expect((blockEditStateMachine.escapePressed[C] as Transition[]).map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([[I, "isImeIdle", ["commitCell", "endTableSession"]], [C, "else", []]]);
     expect(act("documentReplaced", E)).toEqual(["sendDocumentLeft", "discardBlockEditor"]);
     expect(act("documentCleared", E)).toEqual(["sendDocumentLeft", "discardBlockEditor", "hidePalette"]);
     expect(act("viewSwitchedToCode", E)).toEqual(["sendDocumentLeft", "discardBlockEditor", "hidePalette"]);
@@ -736,9 +744,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
     expect(act("fullRenderRequested", E)).toEqual(["commitBlock", "enqueueFullRender"]);
     expect(act("editorFocused", E)).toEqual(["commitBlock"]);
     expect(act("pointerPressedOutside", E)).toEqual(["commitBlock"]);
-    expect(act("saveRequested", E)).toEqual(["commitBlock"]);
-    expect(act("saveAsRequested", E)).toEqual(["commitBlock"]);
-    expect(act("searchReplaceRequested", E)).toEqual(["commitBlock"]);
+    expect(act("commitRequested", E)).toEqual(["commitBlock"]);
     expect(act("topEditorChanged", E)).toEqual(["commitBlock"]);
     expect(act("topEditorChanged", C)).toEqual(["commitCell", "endTableSession"]);
   });
@@ -753,7 +759,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     const ta = s.editor();
     ta.setSelectionRange(8, 8);
     s.bec.dispatch("blockInsertRequested", insertTable());
-    expect(s.bec.isBlockAboutToOpen()).toBe(false);
+    expect(s.bec.takeOneKey()).toBe(false);
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.insertNotPossible);
     expect(s.editor()).toBe(ta);
     expect(s.orchestrator.getBody()).toBe("```js\nconst a = 1;\n```\n");
@@ -771,7 +777,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     expect(commit).toHaveBeenCalledTimes(1);
     expect(insert).toHaveBeenCalledTimes(1);
     expect(s.orchestrator.getBody()).toBe(`Line one\n\n${CONFIG.edit.tableTemplate}\n\nLine two\n`);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
   });
 
   it("AT-BSM-27a should not open the inserted block when another tap came before the render (the tapped block stays open)", async () => {
@@ -779,7 +785,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     s.bec.dispatch("blockInsertRequested", insertTable());
     tapSecond();
     await drawn(s);
-    expect(s.bec.isEditingCell()).toBe(false);
+    expect(s.bec.cellState() !== null).toBe(false);
     expect(s.editor().value).toBe("Second para.");
   });
 
@@ -837,14 +843,14 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
 
   it("AT-BSM-26c should make the inserted block the last opened one at once (review L5), with the insert pending until it opens (D5)", async () => {
     s = await setupEdit(DOC, { editMode: true });
-    expect(s.bec.isBlockAboutToOpen()).toBe(false);
+    expect(s.bec.takeOneKey()).toBe(false);
     s.bec.dispatch("blockInsertRequested", insertTable());
     const table = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("| Col1")) as Readonly<MarkdownBlock>;
     expect(s.bec.getLastOpenedBlockId()).toBe(table.id);
-    expect(s.bec.isBlockAboutToOpen()).toBe(true);
+    expect(s.bec.takeOneKey()).toBe(true);
     await drawn(s);
-    expect(s.bec.isBlockAboutToOpen()).toBe(false);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.takeOneKey()).toBe(false);
+    expect(s.bec.cellState() !== null).toBe(true);
   });
 
   it("AT-BSM-26d should drop on a cut the line end spaces that no longer make a line break, and bring them back with Undo (review L4)", async () => {
@@ -870,7 +876,7 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     expect(s.bec.isEditing()).toBe(false);
     expect(s.host.showToast).not.toHaveBeenCalled();
     expect(reveal).not.toHaveBeenCalled();
-    expect(s.bec.isBlockAboutToOpen()).toBe(false);
+    expect(s.bec.takeOneKey()).toBe(false);
   });
 });
 
@@ -899,7 +905,7 @@ describe("AT-BSM-37 an error in a transition: the state follows what is open (RV
     expect(s.bec.isEditing()).toBe(false);
     expect(s.bec._currentBlockEditState).toBe(I);
     tap(cellEl(0, 0));
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
   });
 
   it("should end the session and show a later Undo of the table when a cell fails to open after its table session began", async () => {
@@ -1023,7 +1029,7 @@ describe("AT-BSM-40 what follows an event reads its result, and no event starts 
   it("AT-BSM-40a (INV-30) should run what follows an event only after the commit and all that came from it", async () => {
     await openChanged();
     const seen: unknown[] = [];
-    s.bec.dispatch("saveRequested", null, () => seen.push(s.bec._currentBlockEditState, s.orchestrator.getBody().includes("Hello changed.")));
+    s.bec.dispatch("commitRequested", null, () => seen.push(s.bec._currentBlockEditState, s.orchestrator.getBody().includes("Hello changed.")));
     expect(seen).toEqual([I, true]);
   });
 
@@ -1034,7 +1040,7 @@ describe("AT-BSM-40 what follows an event reads its result, and no event starts 
     });
     const then = vi.fn();
     const failed = vi.fn(() => true);
-    s.bec.dispatch("saveRequested", null, then, failed);
+    s.bec.dispatch("commitRequested", null, then, failed);
     expect([then.mock.calls, failed.mock.calls]).toEqual([[], [[new Error("commit failed")]]]);
     expect([s.editor().value, s.bec._currentBlockEditState]).toEqual(["Hello changed.", E]);
   });
@@ -1062,5 +1068,34 @@ describe("AT-BSM-40 what follows an event reads its result, and no event starts 
     s.host.showPalette.mockImplementationOnce(() => order.push("palette"));
     s.bec.dispatch("emptyDocumentStarted");
     expect(order).toEqual([`start in ${I}`, "palette"]);
+  });
+});
+
+describe("AT-BSM-41 the inputs that the block editor takes or leaves (5.11, 11-c)", () => {
+  it("AT-BSM-41a (INV-59) should apply an unchanged editor and undo the unit before it on Ctrl+Z in the editor", async () => {
+    await inState(E);
+    s.bec.dispatch("commitRequested");
+    await drawn(s);
+    tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
+    s.bec.dispatch("undoKeyPressedInEditor");
+    expect([s.bec._currentBlockEditState, s.orchestrator.getBody()]).toEqual([I, DOC]);
+  });
+
+  it.each([[B], [BU]])("AT-BSM-41b (INV-31) should not enter the edit mode from %s on editModeRequested without a document", async (state) => {
+    await inState(state);
+    vi.spyOn(s.orchestrator, "getModel").mockReturnValue(null);
+    s.bec.dispatch("editModeRequested");
+    expect([s.bec._currentBlockEditState, s.host.showPalette.mock.calls]).toEqual([state, []]);
+  });
+
+  it("AT-BSM-41c (INV-14, 3.3) should accept an input before it is handled, take a held one without doing it, and leave one that means nothing", async () => {
+    await inState(I);
+    const seen: string[] = [];
+    s.host.openFind.mockImplementation(() => seen.push("find"));
+    const accept = () => seen.push("accepted");
+    expect(s.bec.take("findKeyPressed", null, { accept })).toBe(true);
+    expect(s.bec.take("findKeyPressed", null, { accept, isHeld: true })).toBe(true);
+    expect(s.bec.take("formatKeyPressed", { kind: "format", command: "bold" }, { accept })).toBe(false);
+    expect(seen).toEqual(["accepted", "find", "accepted"]);
   });
 });

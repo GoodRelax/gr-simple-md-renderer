@@ -154,13 +154,11 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     // Why: The save dialog stays open, as the test ends before it answers.
     access = fakeFileAccess({ picker: new Promise(() => {}) });
     app = await setupApp({ fileAccess: access, codeDialog: { askOpen: vi.fn(), askSaveEncoding: vi.fn() } });
-    const save = vi.spyOn(app.ui, "requestSave");
-    const saveAs = vi.spyOn(app.ui, "requestSaveAs");
     expect(ctrl(document.body, "s").defaultPrevented).toBe(true);
     app.elements.editor.focus();
     expect(ctrl(app.elements.editor, "S", { shiftKey: true }).defaultPrevented).toBe(true);
-    expect(save).not.toHaveBeenCalled();
-    expect(saveAs).not.toHaveBeenCalled();
+    expect(access.calls).toEqual([]);
+    const save = vi.spyOn(app.ui, "requestSave");
     document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py"), null));
     await settle();
     expect(ctrl(document.body, "s").defaultPrevented).toBe(true);
@@ -226,10 +224,10 @@ describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-5
   it.each(KEYS)("should do nothing in the initial state and on repeats, and save as in the Markdown view, the top box, an open block and cell, for %s", async (_name, init) => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
+    expect(ctrl(document.body, "s", init).defaultPrevented).toBe(true);
+    expect(access.calls).toEqual([]);
     const saveAs = vi.spyOn(app.ui, "requestSaveAs").mockResolvedValue(undefined);
     const save = vi.spyOn(app.ui, "requestSave").mockResolvedValue(undefined);
-    expect(ctrl(document.body, "s", init).defaultPrevented).toBe(true);
-    expect(saveAs).not.toHaveBeenCalled();
     document.dispatchEvent(dropEvent(new File(["Hello word here.\n\n| a |\n|---|\n| b |\n"], "doc.md"), null));
     await settle();
     ctrl(document.body, "s", init);
@@ -625,6 +623,6 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     expect(ctrl(td, "b").defaultPrevented).toBe(true);
     expect(td.querySelector("strong")?.textContent).toBe("y");
     expect(ctrl(td, "z", { shiftKey: true }).defaultPrevented).toBe(true);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
   });
 });

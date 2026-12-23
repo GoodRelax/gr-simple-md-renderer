@@ -19,6 +19,7 @@ import type { SavePickerType } from "./MarkdownFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
 import type { OverwriteConfirmPort } from "./SaveDocumentAs.ts";
 import type EventTurn from "./EventTurn.ts";
+import type { Press } from "./EventTurn.ts";
 import type { DiskTarget } from "./DocumentLifecycle.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
@@ -32,7 +33,9 @@ const MODE_STATES = [VIEWING, EDITING];
 /** @purity pure */
 const mode = (...cells: (TableEntry | null)[]) => row(MODE_STATES, cells);
 
-type CodeEditEvent = "editToggled" | "reloadStarted" | "codeDocumentReplaced";
+/** Summary: The type shall name the inputs that the code edit mode takes (5.11). */
+export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPressed";
+type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" | "codeDocumentReplaced" | CodeEditInputEvent;
 /** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
 type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
 /**
@@ -43,9 +46,10 @@ type CodeEditInput = { document: CodeDocument | null; place?: CodeFilePlace };
 
 interface CodeEditHost {
   turn: EventTurn;
+  openFind: () => void;
   toast: (message: string) => void;
   offerDownload: (offer: { fileName: string; start: () => void }) => void;
-  codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => void;
+  codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, change: { languageChanged: boolean; isViewStale: boolean }) => void;
   reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) => Promise<void>;
   codeEditModeChanged: (isEditing: boolean) => void;
   showCodeText: (text: string, isEdited: boolean) => void;
@@ -84,6 +88,13 @@ export const codeEditModeStateMachine = Object.freeze({
     choice(cell(EDITING, ["dropViewFolds", "startEditor", "showCodePalette"], "canEdit")),
     cell(VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]),
   ),
+  // Spec: 11-f.
+  // Why: A palette that cannot show leaves the code as it was before [Edit].
+  codePaletteShowFailed: mode(null, cell(VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"])),
+  // Spec: 5.11, INV-88, INV-80.
+  undoRequested: mode(null, cell(EDITING, ["undoStep"])),
+  redoRequested: mode(null, cell(EDITING, ["redoStep"])),
+  findKeyPressed: mode(null, cell(EDITING, ["openFind"])),
   // Spec: INV-21.
   // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
   reloadStarted: mode(null, cell(VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"])),
@@ -330,6 +341,24 @@ export default class CodeEditController {
   }
 
   /**
+   * Spec: 11-h, 11-f.
+   * @purity non-pure
+   */
+  leaveWithoutPalette() {
+    this._events.post("codePaletteShowFailed");
+  }
+
+  /**
+   * Spec: 11-h, 5.11.
+   * Summary: The method shall take an input that means something in the state now.
+   * @purity non-pure
+   * @returns true when the input was taken
+   */
+  take(event: CodeEditInputEvent, press: Press = {}): boolean {
+    return this._host.turn.take(() => this._workOf(event, null), press);
+  }
+
+  /**
    * Why: The reload, after its questions, draws the view (L5), so edit mode ends without drawing it; nothing happens when not editing.
    * @purity non-pure
    */
@@ -351,14 +380,22 @@ export default class CodeEditController {
    * @purity non-pure
    */
   _step(event: CodeEditEvent, input: CodeEditInput | null) {
+    this._workOf(event, input)?.();
+  }
+
+  /**
+   * Summary: The method shall return the work of the cell for the event, or null when the state now has none.
+   * @purity non-pure
+   */
+  _workOf(event: CodeEditEvent, input: CodeEditInput | null): (() => void) | null {
     const currentCodeEditModeState = this.isEditing() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
-    if (!next) return;
+    if (!next) return null;
     /** @purity non-pure */
     const act = () => this._runActions(next.actions, input);
-    // Why: The key and the button take no error, so it is logged without its message, which can hold text of the document (CON-03). A Reload is stopped by it instead.
-    if (event === "editToggled") runEditStep("edit mode", act);
-    else act();
+    // Why: The button, the key and a palette that could not show take no error, so it is logged without its message, which can hold text of the document (CON-03). A Reload is stopped by it instead.
+    const isErrorLogged = event === "editToggled" || event === "codePaletteShowFailed";
+    return isErrorLogged ? () => void runEditStep("edit mode", act) : act;
   }
 
   /** @purity non-pure */
@@ -406,6 +443,15 @@ export default class CodeEditController {
         break;
       case "hideCodePalette":
         this._host.codeEditModeChanged(false);
+        break;
+      case "undoStep":
+        this.undo();
+        break;
+      case "redoStep":
+        this.redo();
+        break;
+      case "openFind":
+        this._host.turn.add(() => this._host.openFind());
         break;
       case "replaceDocument":
         this._generation++;
@@ -884,7 +930,7 @@ export default class CodeEditController {
         this._tellPlain();
       });
     }
-    this._host.codeFileSaved(file, fileHandle, languageChanged);
+    this._host.codeFileSaved(file, fileHandle, { languageChanged, isViewStale: languageChanged && !this.isEditing() }); // Why: The editor colors its text itself, and the view does not.
   }
 
   /**
