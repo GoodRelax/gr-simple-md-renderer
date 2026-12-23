@@ -209,3 +209,21 @@ describe("AT-BCM-09 the editor measures the caret's line by the same character a
     expect(BlockCaretMap._ownLineCharIn("a\n", 2)).toBe(-1);
   });
 });
+
+describe("AT-BCM-10 the match reads no more of the shown text than it needs (INV-84)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("a caret near the start of a long code block reads the shown characters up to the place and a few after it", () => {
+    const shown = "word ".repeat(20_000);
+    const source = `\`\`\`\n${shown}\`\`\``;
+    const reads = vi.spyOn(String.prototype, "charCodeAt");
+    const offset = M.sourceOffsetFor(source, shown, "code", 9, false);
+    const matches = M.align(source, shown, "code", Infinity, 40);
+    const readsOfShown = reads.mock.contexts.filter((text) => (text as unknown as string).length === shown.length).length;
+    reads.mockRestore();
+    expect(offset).toBe(4 + 11);
+    expect(matches.at(-1)).toBe(40);
+    // Why: 9 + 64 characters are matched in the first call and 30 in the second, with a space after every fourth one.
+    expect(readsOfShown).toBeLessThan(150);
+  });
+});

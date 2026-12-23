@@ -82,6 +82,21 @@ export function walkWhile(start: number, end: number, next: (at: number) => numb
 }
 
 /**
+ * Summary: The function shall go from end back to the position before gives, again and again, and return the position where before stays or, at least, the start.
+ * @purity pure
+ * @param before - returns the start of the piece that ends at the given position, or the given one to stop there
+ */
+export function walkBackWhile(start: number, end: number, before: (at: number) => number): number {
+  let at = end;
+  while (at > start) {
+    const earlier = before(at);
+    if (earlier >= at) return at;
+    at = earlier;
+  }
+  return Math.max(at, Math.min(start, end));
+}
+
+/**
  * Summary: The function shall return the end of the longest run [start, end) of items that all hold (start when the item there does not).
  * @purity pure
  */
