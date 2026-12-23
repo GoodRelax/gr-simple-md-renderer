@@ -13,6 +13,8 @@ export type BlockEditEventOfTopEditor = "editorFocused" | "fullRenderRequested" 
 type TopEditorHost = {
   turn: EventTurn;
   dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => void;
+  isEditOpen: () => boolean;
+  returnToEdit: () => void;
   refreshDirtyMark: () => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
@@ -73,6 +75,8 @@ export const topEditorStateMachine: Readonly<Record<string, Readonly<Record<stri
     choice(cell(BEHIND, [], "isLargeBody"), cell(WRITTEN, ["writeText"])),
     choice(cell(BEHIND, ["sendTopEditorMatched"], "isLargeBody"), cell(WRITTEN, ["writeText", "sendTopEditorMatched"])),
   ),
+  // Why: The document has the body already, so also a text of the user gives way to it, as when the writing works.
+  writingFailed: topTransitions(cell(BEHIND, []), cell(BEHIND, ["sendTopEditorMatched"]), cell(BEHIND, []), cell(BEHIND, []), cell(BEHIND, ["sendTopEditorMatched"])),
   textNeeded: topTransitions(null, null, null, cell(WRITTEN, ["writeBody"]), null),
 });
 
@@ -137,6 +141,8 @@ export default class TopEditor {
   listen() {
     /** @purity non-pure */
     this.editor.addEventListener("beforeinput", this.host.turn.entry((e) => {
+      const isFocused = document.activeElement === this.editor;
+      if (this.host.isEditOpen() && (isFocused || !isHistoryInput(e))) this._closeEditFirst(e);
       if (this._currentTopEditorState === BEHIND) {
         // Why: Input without focus or drag (defensive) would land in old text.
         e.preventDefault();
@@ -144,7 +150,7 @@ export default class TopEditor {
         return;
       }
       if (!isHistoryInput(e)) return;
-      if (document.activeElement !== this.editor || STALE_HISTORY_STATES.has(this._currentTopEditorState)) e.preventDefault();
+      if (!isFocused || STALE_HISTORY_STATES.has(this._currentTopEditorState)) e.preventDefault();
     }));
     /** @purity non-pure */
     this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._dispatch("textNeeded")));
@@ -153,6 +159,7 @@ export default class TopEditor {
       try {
         this._dispatch(isHistoryInput(e) ? "historyApplied" : "textTyped");
       } finally {
+        if (this.host.isEditOpen()) this._refuseInput();
         this.host.refreshDirtyMark(); // Why: The text is typed even when the commit of an open block fails (11-c topEditorChanged).
       }
     }));
@@ -161,6 +168,68 @@ export default class TopEditor {
       this.host.dispatchBlockEdit("editorFocused");
       this._dispatch("textNeeded");
     }));
+  }
+
+  /**
+   * Spec: 5.7 (5), INV-30, 11-c.
+   * Summary: Before an input into #editor, the method shall commit the editor or the cell that is still open, because its commit at the focus failed, and let the input go on at its place, or stop the input and give the focus back when the commit fails again.
+   * Why: An input that comes first would be written over by the commit, or would take the open text's place in the document.
+   * @purity non-pure
+   */
+  _closeEditFirst(e: InputEvent) {
+    const { selectionStart, selectionEnd } = this.editor;
+    try {
+      this.host.dispatchBlockEdit("editorFocused");
+    } finally {
+      if (this.host.isEditOpen()) {
+        e.preventDefault();
+        this.host.returnToEdit();
+      } else {
+        this._dispatch("textNeeded");
+        this.editor.setSelectionRange(selectionStart, selectionEnd); // Why: Writing the body moved the caret to the end.
+        this._putInputIn(e);
+      }
+    }
+  }
+
+  /**
+   * Spec: 5.7 (5).
+   * Summary: The method shall put the text of an input in at the caret in the browser's place.
+   * Why: WebKit drops an input when the page writes the field in its beforeinput; an input without a text of its own (a deletion) or without the focus (a drop) is left to the browser.
+   * @purity non-pure
+   */
+  _putInputIn(e: InputEvent) {
+    if (e.data === null || !e.cancelable || document.activeElement !== this.editor) return;
+    e.preventDefault();
+    let isPutIn = false;
+    try {
+      isPutIn = typeof document.execCommand === "function" && document.execCommand("insertText", false, e.data);
+    } catch {
+      // Why: Refused, so the text is put in below.
+    }
+    if (isPutIn) return;
+    this.editor.setRangeText(e.data, this.editor.selectionStart, this.editor.selectionEnd, "end");
+    this.editor.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  /**
+   * Spec: 5.7 (5), 11-c.
+   * Summary: The method shall take an input that could not be stopped (a script, an IME in some browsers) back out of #editor and give the focus back, while an editor or a cell is open whose commit fails.
+   * Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
+   * @purity non-pure
+   */
+  _refuseInput() {
+    this.setText(this.orchestrator.getBody());
+    this.host.returnToEdit();
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Summary: The method shall note that #editor could not be written after a change of the model.
+   * @purity non-pure
+   */
+  stayBehind() {
+    this._dispatch("writingFailed");
   }
 
   /**

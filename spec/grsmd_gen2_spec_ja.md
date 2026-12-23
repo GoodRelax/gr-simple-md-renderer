@@ -487,6 +487,7 @@ gr-simple-md-renderer/
 │   │   ├── stateTable.ts         # helpers for the transition tables (11-c to 11-g, 11-h)
 │   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
+│   │   ├── attemptEach.ts        # steps that all run, also after one that threw
 │   │   ├── clamp.ts              # a number kept between two limits (pure)
 │   │   ├── ranges.ts             # index ranges [start, end) and the ends of a run (pure)
 │   │   ├── floatingPlacement.ts  # where the block range bar goes (pure, INV-74)
@@ -1920,6 +1921,7 @@ classDiagram
         +confirmIntoDocument() boolean
         +confirmTypedText() boolean
         +takeTypedText(theme) void
+        +stayBehind() void
         -_dispatch(event, text) void
     }
 
@@ -2592,7 +2594,7 @@ classDiagram
 | `ScrollMemento` | `+captureBlockPlace()` (INV-120 (1) の基準のブロック: 要素、何番目か、ブロックの数、上端。ブロックが無ければ `null`) / `+holdPlace(kept) {follow, stop}` (INV-120。`watchUserMoves` が覚えた利用者の所か、無ければ `kept` へ、すぐに 1 回と、`ResizeObserver` がブロックの高さの変化を知らせるたびに戻す。知らせは配置の後で描画の前に来るので、ずれた画面は出ない。`follow()` は差し替わったブロックを見直し、`stop()` は足した余白を消して位置を戻し、見るのをやめる。ブロックが差し替わったら、同じ番目のブロックを使う。ブロックの数が変わったら何もしない) / `+captureAnchor(element) ScrollAnchor` (`@purity semi-pure-mutable`。要素の上端の画面上の位置を読む) / `+captureReadingAnchor()` / `+restoreReadingAnchor(saved)` / `+capturePlaceAt(top)` / `+movedBy(saved)` (読んでいる位置: 表示の上端に掛かる最初の子の中身の上端。表示の上端は、Markdown の表示の上端 (タッチ端末で document がスクロールするときは、上に貼り付く `#topbar` の下端)。子を半分ずつ探し、各子を読むのは高々 1 回。表示されていない子 (`display: none`。閲覧中の隠れたブロックなど) と、編集モードの間だけ見えるブロック (`.md-block-hidden` / `.md-block-empty`) は飛ばす。戻す時点で基準の要素が表示されていなければ、何もしない。`capturePlaceAt(top)` は、その位置がブロックの中なら、そこに掛かる流れの中の表示中の子 (表のつまみは流れの外なので選ばない。無ければブロック) を、ブロックの間 (編集モードだけの帯や余白) なら、その前のブロックの下端を返す。5.1 の表のつまみ、PRT-X08) / `+restoreAnchor(anchor, element) void` (基準の要素は呼び出し側が `anchorBlockId` で探して渡す。要素が無いか、箱を持たない (閲覧中の隠れたブロックなど) なら補正しない。タッチ端末で document がスクロールするとき、スクロールが刻みで止まるブラウザ (viewport の meta が無く縮めて表示する WebKit。刻みは、Playwright の WebKit の実測で画面の 1 px (縮尺の逆数。約 2.5 CSS px で、DPR によらない) で、切り捨てる。実機の刻みは PRT-X08 で記録する) でも、基準がいちばん近くに来る位置に止める (頼んだ位置から目標の側へ数 px の範囲を試す)。これにより、出るたびに元の位置へ戻り、何度出入りしても、ずれは溜まらない。編集モードの間のずれは、刻みの半分以内 (ブラウザが止められる、いちばん近い位置) に収まる。試す範囲は刻み (画面の 1 px) と 1 px (`1 / 縮尺` の切り上げ + 1。2〜32 px。`devicePixelRatio` は、Playwright の WebKit では縮尺を含んだ値になり、実機での出方も分からないので使わない)。最初の 1 回で動かず、範囲の先でも動かなければ、文書の端として止める。`restore(pos)` も同じく、`save()` が読んだ位置に戻るまで、範囲の中で試す) (INV-46。タッチ端末では document のスクロールを使う既存の切り替えに従う) / `+reveal(element) void` (INV-52。要素が表示の中 (表示の上端から、プレビューの下端、または document がスクロールするときは画面の下端まで) にあれば何もしない。外にあれば、近い方の端がその端に来るだけスクロールする (表示より高ければ上端をそろえる)。滑らかなスクロールはしない) / `+watchUserMoves()` / `+scrollTargetTo(target, offsetPx)` (INV-78。目次・見出しへのリンク・検索・スペルで飛ぶ) / `+setJumpListener(listener)` (飛ぶたびに、動かした後で行き先を渡す。main.ts が `RendererOrchestrator.keepJump` につなぐ。INV-46) / `+shownTop()` / `+shownRight()` (見えている範囲の上端と右端。右端はスクロールバーの左、タッチ端末では文書の幅。INV-77 (6)) / `+shownBottom()` (見えている範囲の下端。プレビューの下端、タッチ端末では visual viewport の下端 (画面のキーボードの上)。無ければ画面の下端。INV-40) / `+noteScrolls()` (INV-40。編集欄を開いている間、スクロールのたびに位置を覚え、`last()` で配置せずに返す) / `+isPulledBackFrom(pos)` (INV-40。ビューが pos より上で、かつ終わりにある。今の配置の中で読む) / `+isScrollbarPress(e)` (コンテナかページのスクロールバーの押下。INV-30 の「外側」でなく、INV-78 の動かす操作) |
 | `ScrollAnchor` (新しい値の型) | `{ offsetTop : number }` (押下・確定の時点の、基準のブロックの上端の画面上の位置)。描画の時点の基準の要素は `ModelChange.anchorBlockId` で決める (INV-46) |
 | `UIController` | `+onDrawFailed() void` (`ModelChangedPort` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `+onModelChanged(change) void` (`ModelChangedPort` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`ModelChangedPort` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-_confirmDiscardIfDirty() boolean` / `-_isDocumentDirty() boolean` / `-documents : DocumentLifecycle` / `-topEditor : TopEditor` |
-| `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message), turn}` (`turn` は画面のイベントの列。`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
+| `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message), isEditOpen(), returnToEdit(), turn}` (`isEditOpen` は編集欄かセルが開いているか、`returnToEdit` はそこへフォーカスを戻す。`turn` は画面のイベントの列。`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (未描画の文字があれば `#editor` の文字を、無ければ本文を、改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `stayBehind()` (`#editor` に書けなかったことを 11-l に知らせる) / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
 | `HelpPress` (Framework 層) | コンストラクタ `(helpBtn, helpModal, promptModal)`。`listen()` が [?] のマウス・タッチ・`click` の事象を 11-n の出来事にする。責務: [?] の押し方を、ヘルプとプロンプトの窓に分けることだけ (11-n) |
 | `PromptCopy` (Framework 層) | コンストラクタ `(copyBtn, promptText, promptModal)`。`fillPromptText()` が欄に文を入れ、`listen()` が [Copy to Clipboard] の押下を受ける。責務: プロンプトの文をクリップボードへ写すことだけ (FS-11) |
 | `DocumentLifecycle` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。値を変えるのは下のメソッドだけ) / `-_nextDocumentId : number` / `+openFile(fileText, hasBom, lastModified, fileName, fileHandle) void` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+reload(loaded) void` / `+startPasted(bodyText) void` / `+close() void` / `+save(event, steps) Promise` / `+finishSave(outcome) SaveResult\|null` |
@@ -2602,6 +2604,7 @@ classDiagram
 | クラス / モジュール | メンバと決めごと |
 | --- | --- |
 | `textTransforms.ts` | `escapeHtml(str)` / `formatDateTime(ms)` (5.12。`formatDateTime` だけ `semi-pure-immutable`。その土地の時刻を読む) / `errorNameForLog(error)` (コンソールの行に出す例外の名前。message を出さない。CON-03) / `splitMarkdownWrapper(text)` / `detectLineEnding(text)` / `normalizeLineEndings(text)` / `convertLineEndings(lfText, lineEnding)` / `hasUtf8Bom(bytes)` / `trailingRunLength(text, chars)` / `trimTrailingRun(text, chars)` / `trailingRun(text, chars)` (末尾の `chars` の文字の並びの長さ・それを除いた文字列・その並び。末尾から数え、並びの長さに比例する時間。`MarkdownTextOps`・`MarkdownBlockModel`・`MarkdownTable`・`InvisibleCharOverlay` の行末の空白と末尾の改行は、これで求める。正規表現の `/[ \t]+$/` などは長い並びで 2 乗の時間になり、後ろ読みは Safari 16.4 より前で使えないため。AT-RUN、AT-STA-19)。ほかはすべて `@purity pure` (5.13、5.14.1) |
+| `attemptEach.ts` | `attemptEach(steps)` (`@purity non-pure`。手順を順に動かす。1 つが例外を投げても残りを動かし、例外を起きた順の配列で返す。呼び手が、最後に初めの例外を投げる。`BlockEditController`・`RendererOrchestrator`・`UIController` が使う) |
 | `clamp.ts` | `clamp(value, min, max)` (`@purity pure`。`value` を `min` から `max` までに収める。`max` が `min` より小さければ `min`。`EditPalette`・`CodeCommandPalette`・`floatingPlacement.ts` が使う) |
 | `ranges.ts` | `indexRange(start, end)` (添字 `[start, end)` の配列) / `endOfRun(items, start, holds)` / `startOfRun(items, end, holds)` (条件が続く並び `[start, end)` の端)。どれも `@purity pure`。`InlineRuns`・`MarkdownTextOps`・`CodeEditor`・`textEncoding.ts` が使う |
 | `EventTurn` (Entity) | コンストラクタ `({startsItself})` (`startsItself` が真なら、`run` の外の `add` がマイクロタスクで列を動かし始める。偽 (既定) なら例外を投げる)。`run(handler)` (入口だけが呼ぶ。`handler` を動かし、列を空にし、終わりの受け手を 1 回呼び、最初の例外を投げる。`handler` の答えを返す) / `entry(handler)` (`handler` を `run` の中で動かす関数を返す。ブラウザに渡す受け手は、すべてこの形にする) / `add(work, then, failed)` (遷移でない仕事を列に入れて、すぐ戻る) / `transit(transition)` (1 つの遷移を動かす。遷移の途中なら例外) / `checkBetweenTransitions(what)` (遷移の途中なら例外。表示の値を返すメソッドが先頭で呼ぶ) / `setEndListener(listener)`。決まりは 3.3 の「イベントの列」 |
@@ -2735,6 +2738,7 @@ classDiagram
 | 名前 | 層 | 責務 |
 | --- | --- | --- |
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する |
+| `attemptEach.ts` | Entity | どの手順も最後まで動かし、出た例外を集める |
 | `clamp.ts` | Entity | 値を 2 つの端の間に収める |
 | `codeOutline.ts` | Entity | コードから目次の項目を拾う |
 | `config.ts` | Entity | 定数と画面の文を持つ |
@@ -3011,14 +3015,14 @@ stateDiagram-v2
 - (2) もし 11-c の処理が例外を投げ、セルが開いている場合、`BlockEditController.dispatch` は、状態を `editingCell` にすること。
 - (3) もし 11-c の処理が例外を投げ、編集欄もセルも開いておらず、例外の前の状態が編集モードの中の状態である場合、`BlockEditController.dispatch` は、状態を `editModeIdle` (`#editor` に未描画の文字があれば `editModeIdleWithUnrenderedEditor`) にすること。
 - (4) もし 11-c の処理が例外を投げ、編集欄もセルも開いておらず、例外の前の状態が編集モードの外の状態である場合、`BlockEditController.dispatch` は、状態を `browsingPreview` (`#editor` に未描画の文字があれば `browsingWithUnrenderedEditor`) にすること。
-- (5) もし `topEditorChanged` の処理が例外を投げた場合、`BlockEditController.dispatch` は、(1)〜(4) によらず、状態を表の次の状態にすること (INV-45)。
+- (5) もし `topEditorChanged` の処理が例外を投げ、編集欄もセルも開いていない場合、`BlockEditController.dispatch` は、(3)・(4) によらず、状態を表の次の状態にすること (INV-45)。
 - (6) もし 11-c の処理が例外を投げ、編集欄もセルも開いていない場合、`BlockEditController.dispatch` は、表の編集 (`endTableSession`) を終えること。
 - (7) もし (1)〜(6) の途中でも例外が起きた場合、`BlockEditController.dispatch` は、初めの例外を投げること。
 - (8) もしパレットを出す仕事が例外を投げた場合、`EditPalette` は、パレットを隠したままにし、`BlockEditController` は、`paletteShowFailed` で編集モードの外の状態に戻ること。
 - (9) もしパレットを隠す仕事が例外を投げた場合、`EditPalette` は、パレットを出したままにし、`BlockEditController` は、`paletteHideFailed` で編集モードの中の状態に戻ること。
 
-- (10) もし新しいモデルを作れない場合、`BlockEditController` は、編集欄を閉じず、打った文字を編集欄に残し、状態を `editingBlock` のままにすること (INV-21)。セルも同じく、計画を作れない場合は開いたままにすること。
-- (11) もし編集欄を閉じた後の処理が例外を投げた場合、`BlockEditController` は、残りの片付けと確定を最後まで行い、打った文字を文書の本文に入れてから、初めの例外を投げること。`RendererOrchestrator` は、その本文を描画の列に入れること。
+- (10) もし新しいモデルを作れない場合、`BlockEditController` は、編集欄を閉じず、打った文字を編集欄に残し、状態を `editingBlock` のままにすること (INV-21)。セルも同じく、計画を作れない場合は開いたままにし、状態を `editingCell` のままにすること。編集欄かセルが開いている間、状態は、どの出来事の後でもこの 2 つのどちらかである (`_settle` の 1 か所で決める)。
+- (11) もし編集欄を閉じた後の処理が例外を投げた場合、`BlockEditController` は、残りの片付けと確定を最後まで行い、打った文字を文書の本文に入れてから、初めの例外を投げること。`RendererOrchestrator` は、残りの処理 (`#editor` と検索への知らせ) を最後まで行い、その本文を描画の列に入れること。`#editor` に書けなかった時は、11-l が `behindModel` になり、次に `#editor` を使う前に本文を書く。画面の位置を測れない時は、位置を保たずに確定すること。
 - (12) もし 11-c の処理が例外を投げた場合、`BlockEditController` は、未保存の印を今の本文と編集欄に合わせること (INV-50)。
 
 (10) の後の抜け方: 利用者は、次の 3 つで編集欄を出られる。どれも閉じ込めない。
@@ -3444,7 +3448,7 @@ stateDiagram-v2
 
 **11-l 上の入力欄のステートマシン (2026-12-22、INV-45・INV-47)**
 
-定義の名前は `topEditorStateMachine`、今の状態を持つ変数は `currentTopEditorState` (`TopEditor` の `_currentTopEditorState`)。上部の入力欄 (`#editor`) の文字と、文書の本文との関係を 1 つの状態で持つ。状態: `writtenByApp` (最後に書いたのはアプリで、ブラウザの Undo の履歴は文字と合わない。5.7 (6))、`typed` (利用者が入れた文字を、まだ描画していない。INV-45)、`typedAndRendered` (利用者が入れた文字を、文書に取り込んだ。Undo の履歴は文字と合う)、`behindModel` (大きな本文の確定の後で、`#editor` にはまだ前の文字がある。INV-47)、`undoneByBrowser` (アプリが書いた後の文字を、止められなかったブラウザの Undo / Redo が変え、まだ描画していない。Undo の履歴は、まだ文字と合わない。5.7 (6))。はじめの状態は `typedAndRendered` (アプリは `#editor` にまだ何も書いていない)。
+定義の名前は `topEditorStateMachine`、今の状態を持つ変数は `currentTopEditorState` (`TopEditor` の `_currentTopEditorState`)。上部の入力欄 (`#editor`) の文字と、文書の本文との関係を 1 つの状態で持つ。状態: `writtenByApp` (最後に書いたのはアプリで、ブラウザの Undo の履歴は文字と合わない。5.7 (6))、`typed` (利用者が入れた文字を、まだ描画していない。INV-45)、`typedAndRendered` (利用者が入れた文字を、文書に取り込んだ。Undo の履歴は文字と合う)、`behindModel` (大きな本文の確定の後か、`#editor` に書けなかった後で、`#editor` にはまだ前の文字がある。INV-47)、`undoneByBrowser` (アプリが書いた後の文字を、止められなかったブラウザの Undo / Redo が変え、まだ描画していない。Undo の履歴は、まだ文字と合わない。5.7 (6))。はじめの状態は `typedAndRendered` (アプリは `#editor` にまだ何も書いていない)。
 
 **Top editor state machine:**
 
@@ -3456,22 +3460,26 @@ stateDiagram-v2
     writtenByApp --> writtenByApp : textWritten
     writtenByApp --> behindModel : modelChanged if isLargeBody
     writtenByApp --> writtenByApp : modelChanged else
+    writtenByApp --> behindModel : writingFailed
     typed --> typed : textTyped
     typed --> typed : historyApplied
     typed --> typedAndRendered : textRendered
     typed --> writtenByApp : textWritten
     typed --> behindModel : modelChanged if isLargeBody
     typed --> writtenByApp : modelChanged else
+    typed --> behindModel : writingFailed
     typedAndRendered --> typed : textTyped
     typedAndRendered --> typed : historyApplied
     typedAndRendered --> writtenByApp : textWritten
     typedAndRendered --> behindModel : modelChanged if isLargeBody
     typedAndRendered --> writtenByApp : modelChanged else
+    typedAndRendered --> behindModel : writingFailed
     behindModel --> typed : textTyped
     behindModel --> undoneByBrowser : historyApplied
     behindModel --> writtenByApp : textWritten
     behindModel --> behindModel : modelChanged if isLargeBody
     behindModel --> writtenByApp : modelChanged else
+    behindModel --> behindModel : writingFailed
     behindModel --> writtenByApp : textNeeded
     undoneByBrowser --> typed : textTyped
     undoneByBrowser --> undoneByBrowser : historyApplied
@@ -3479,6 +3487,7 @@ stateDiagram-v2
     undoneByBrowser --> writtenByApp : textWritten
     undoneByBrowser --> behindModel : modelChanged if isLargeBody
     undoneByBrowser --> writtenByApp : modelChanged else
+    undoneByBrowser --> behindModel : writingFailed
 ```
 
 | 出来事 \ 今の状態 | writtenByApp | typed | typedAndRendered | behindModel | undoneByBrowser |
@@ -3488,15 +3497,17 @@ stateDiagram-v2
 | textRendered (`#editor` の文字を文書に取り込んだ。`takeIntoModel`) | — | → typedAndRendered / sendTopEditorMatched | — | — | → writtenByApp / sendTopEditorMatched |
 | textWritten (文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel。`setText`) | → writtenByApp / writeText | → writtenByApp / writeText, sendTopEditorMatched | → writtenByApp / writeText | → writtenByApp / writeText | → writtenByApp / writeText, sendTopEditorMatched |
 | modelChanged (確定・挿入・Undo・Redo・置換でモデルが変わった。`followModel`。INV-47) | [isLargeBody] → behindModel・[else] → writtenByApp / writeText | [isLargeBody] → behindModel / sendTopEditorMatched・[else] → writtenByApp / writeText, sendTopEditorMatched | [isLargeBody] → behindModel・[else] → writtenByApp / writeText | [isLargeBody] → behindModel・[else] → writtenByApp / writeText | [isLargeBody] → behindModel / sendTopEditorMatched・[else] → writtenByApp / writeText, sendTopEditorMatched |
+| writingFailed (モデルが変わった後に、`#editor` への書き込みが例外を投げた。`stayBehind`) | → behindModel | → behindModel / sendTopEditorMatched | → behindModel | → behindModel | → behindModel / sendTopEditorMatched |
 | textNeeded (`#editor` の `focusin`・`dragenter`・`beforeinput`。INV-47) | — | — | — | → writtenByApp / writeBody | — |
 
 - ガード: `isLargeBody` は、`modelChanged` の持つ本文が `CONFIG.edit.editorSyncMaxChars` 文字を超える時に真。渡された値だけを見る。
 - 処理: `writeText` は、出来事の持つ文字を `#editor` に書く。`writeBody` は、今の本文を `#editor` に書く。`sendTopEditorChanged` と `sendTopEditorMatched` は、11-c の `topEditorChanged` と `topEditorMatched` を起こす。未描画の 2 つの状態 (`typed`・`undoneByBrowser`) に入る時と出る時にだけ起こし、2 つの間の移動では起こさない。
 - 状態は、処理より先に次の状態へ移る。11-c が `topEditorChanged` で編集欄を確定すると、その中で `modelChanged` が起きるためである。
+- `beforeinput` の時に編集欄かセルがまだ開いていれば (フォーカスの時の確定が失敗した)、`TopEditor` は、先に確定をやり直す。確定できたら、カーソルの位置を戻し、その字を自分で入れる (WebKit は、`beforeinput` の中で欄が書き換わると、その入力を捨てる)。字を持たない入力 (削除) と、フォーカスを伴わない入力 (ドロップ) は、ブラウザに任せる。フォーカスを伴わない `historyUndo` / `historyRedo` では、確定をやり直さない。できなければ、入力を止めて、フォーカスを編集欄かセルに戻す。IME の変換は止められない。`beforeinput` の時にフォーカスが編集欄に移るので、Chromium では、変換中の字は編集欄のカーソルの所に入る。それでも `#editor` に入った字 (値を代入するスクリプトを含む) は、`input` の時に `#editor` を本文に戻して取り除き、フォーカスを戻す。開いている編集欄の文字と `#editor` の文字の両方を文書に入れることはできないので、まだ文書に無い編集欄の文字を残す。
 - `beforeinput` は、`behindModel` では止めて `textNeeded` を起こす (古い文字に入力させない)。ほかの状態では、`historyUndo` / `historyRedo` を、フォーカスが `#editor` に無い時と、`writtenByApp`・`undoneByBrowser` の時に止める (5.7 (6))。
 - `behindModel` で `textTyped`・`historyApplied` が起きるのは、`beforeinput` を伴わない入力 (例: 拡張機能が値を代入して `input` を起こす) の時だけである。古い文字を文書に入れないために、本文を書く。
 - 保存と置換は、`TopEditor.confirmTypedText()` (未描画の 2 つの状態の時だけ INV-56 の確認) と `TopEditor.takeTypedText(theme)` (同じ時だけ取り込む) を呼ぶ。UIController は、行き先を選ぶために状態を読まない。未保存の印 (11-e) だけが `isChangedSinceRender()` (未描画の 2 つの状態か) を読む。
-- 試験: AT-TEM (`TopEditor.stateMachine.test.ts`。30 の交点のすべてをガードの枝ごとに、図と表の一致、状態ごとの Undo の扱い、11-c と組んだ動き)。
+- 試験: AT-TEM (`TopEditor.stateMachine.test.ts`。35 の交点のすべてをガードの枝ごとに、図と表の一致、状態ごとの Undo の扱い、11-c と組んだ動き)。
 
 **11-m テーマのステートマシン (2026-12-22、INV-08・INV-12)**
 
@@ -7301,7 +7312,7 @@ class SmoothScrollEngine {
 
 `_currentViewState === 'markdown'` の中には、ブロック編集の状態 (`currentBlockEditState`: `browsingPreview` / `editModeIdle` / `editingBlock` / `editingCell`。3.3 の 11-c) がある。`_currentViewState` の値は増やさない。
 
-`#editor` (上部の入力欄) はペーストの入口として残す。`#editor` と文書は、`TopEditor` が次の規則で同期する: (1) ブロックの確定・Undo・挿入では、その操作のイベントハンドラの中で同期的にモデルを更新し、`onModelChanged` で UIController が `TopEditor.followModel` を呼び、`#editor.value` を本文で書き換え (本文が `CONFIG.edit.editorSyncMaxChars` を超える場合は、INV-47 のとおり `#editor` を使えるようになる前まで遅らせる)、未描画の変更の印 (`TopEditor.isChangedSinceRender()`。11-l の状態が `typed` か `undoneByBrowser` の時に立つ) を下ろす (INV-47)。描画を待ってから書き換えることはしないので、確定の直後に `#editor` へ打ち込んだ文字は上書きされない。(2) `#editor` の `input` イベントで印を立てる。(3) `#editor` からの全体描画 ([Light] / [Dark] / `l` / `d`) は、開いている編集欄を同期的に確定してから行い (描画はキューに入れる)、未保存の確認は出さない (INV-45)。ただし `#editor` が空で本文が空でない場合は、確定より前に INV-56 の確認を出し、Cancel なら `#editor` を本文に戻して印を下ろすだけにする。システムが `#editor.value` を代入する場合の一つであり、(6) のガードはそのまま働く。印は、`#editor` の内容をモデルに取り込んだ時点で (同期。描画の完了は待たない) 下ろす。 また、システムが `#editor.value` を書き換えるとき (確定・Undo・挿入の `onModelChanged`、文書の作り直し (`.md` のドロップ、Reload、初期状態からのペーストと描画、空の文書の開始)、Clear、コードビューへの切り替え) にも同期的に下ろす (INV-45 の「最後の全体描画またはブロックの確定の後の `input`」の定義にそろえる)。その後の `#editor` の `input` は、描画中であっても印をもう一度立てる (裁定 T32)。(4) 編集モードでブロックの開始ジェスチャが行われたとき、印が立っていれば、先に `#editor` の内容で全体を描画し直す (INV-45)。 (5) ブロック編集欄を開いたまま `#editor` にフォーカスが入った場合 (Shift+Tab などのキーボード操作を含む) は、その `focusin` のハンドラの中で編集欄を同期的に確定する (`#editor` への入力が、後の確定による `#editor.value` の書き換えで失われないため。裁定 T19)。(6) ブラウザの Undo / Redo の履歴は、ページの中で 1 本である (Chromium では、ブロック編集欄の履歴が尽きた後の Ctrl+Z が、以前に入力した `#editor` に `historyUndo` として届き、フォーカスも `#editor` へ移る)。システムが `#editor.value` を代入すると、それより前の `#editor` の Undo の履歴は文書と対応しなくなる。そこで `TopEditor` は `#editor` の `beforeinput` で、`inputType` が `historyUndo` / `historyRedo` で、かつフォーカス (`document.activeElement`) が `#editor` でないものを `preventDefault()` する。また、システムが `#editor.value` を代入した後は (`onModelChanged`、文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel での戻し)、利用者が `#editor` に自分で入力する (`inputType` が `historyUndo` / `historyRedo` 以外の `input` が起きる) までの間、`#editor` の中で押した Undo / Redo も `preventDefault()` する (Chromium では、代入の前の履歴が代入の後の文字列に当てはめられ、本文が二重になることがある [検証済: INV-56 の Cancel の後])。それ以外の入力は妨げない。ブロック編集欄・パレット・本体での Ctrl+Z が、`#editor` と文書をずらすことはない (INV-45、INV-47、PRT-U36)。残る制限 (受容): 利用者が `#editor` に入力した後の Undo は、その入力を戻した後、代入より前の古い履歴まで進むことがある。
+`#editor` (上部の入力欄) はペーストの入口として残す。`#editor` と文書は、`TopEditor` が次の規則で同期する: (1) ブロックの確定・Undo・挿入では、その操作のイベントハンドラの中で同期的にモデルを更新し、`onModelChanged` で UIController が `TopEditor.followModel` を呼び、`#editor.value` を本文で書き換え (本文が `CONFIG.edit.editorSyncMaxChars` を超える場合は、INV-47 のとおり `#editor` を使えるようになる前まで遅らせる)、未描画の変更の印 (`TopEditor.isChangedSinceRender()`。11-l の状態が `typed` か `undoneByBrowser` の時に立つ) を下ろす (INV-47)。描画を待ってから書き換えることはしないので、確定の直後に `#editor` へ打ち込んだ文字は上書きされない。(2) `#editor` の `input` イベントで印を立てる。(3) `#editor` からの全体描画 ([Light] / [Dark] / `l` / `d`) は、開いている編集欄を同期的に確定してから行い (描画はキューに入れる)、未保存の確認は出さない (INV-45)。ただし `#editor` が空で本文が空でない場合は、確定より前に INV-56 の確認を出し、Cancel なら `#editor` を本文に戻して印を下ろすだけにする。システムが `#editor.value` を代入する場合の一つであり、(6) のガードはそのまま働く。印は、`#editor` の内容をモデルに取り込んだ時点で (同期。描画の完了は待たない) 下ろす。 また、システムが `#editor.value` を書き換えるとき (確定・Undo・挿入の `onModelChanged`、文書の作り直し (`.md` のドロップ、Reload、初期状態からのペーストと描画、空の文書の開始)、Clear、コードビューへの切り替え) にも同期的に下ろす (INV-45 の「最後の全体描画またはブロックの確定の後の `input`」の定義にそろえる)。その後の `#editor` の `input` は、描画中であっても印をもう一度立てる (裁定 T32)。(4) 編集モードでブロックの開始ジェスチャが行われたとき、印が立っていれば、先に `#editor` の内容で全体を描画し直す (INV-45)。 (5) ブロック編集欄を開いたまま `#editor` にフォーカスが入った場合 (Shift+Tab などのキーボード操作を含む) は、その `focusin` のハンドラの中で編集欄を同期的に確定する (`#editor` への入力が、後の確定による `#editor.value` の書き換えで失われないため。裁定 T19)。(6) ブラウザの Undo / Redo の履歴は、ページの中で 1 本である (Chromium では、ブロック編集欄の履歴が尽きた後の Ctrl+Z が、以前に入力した `#editor` に `historyUndo` として届き、フォーカスも `#editor` へ移る)。システムが `#editor.value` を代入すると、それより前の `#editor` の Undo の履歴は文書と対応しなくなる。そこで `TopEditor` は `#editor` の `beforeinput` で、`inputType` が `historyUndo` / `historyRedo` で、かつフォーカス (`document.activeElement`) が `#editor` でないものを `preventDefault()` する。また、システムが `#editor.value` を代入した後は (`onModelChanged`、文書の作り直し、Clear、コードビューへの切り替え、INV-56 の Cancel での戻し)、利用者が `#editor` に自分で入力する (`inputType` が `historyUndo` / `historyRedo` 以外の `input` が起きる) までの間、`#editor` の中で押した Undo / Redo も `preventDefault()` する (Chromium では、代入の前の履歴が代入の後の文字列に当てはめられ、本文が二重になることがある [検証済: INV-56 の Cancel の後])。それ以外の入力は妨げない。ブロック編集欄・パレット・本体での Ctrl+Z が、`#editor` と文書をずらすことはない (INV-45、INV-47、PRT-U36)。残る制限 (受容): 利用者が `#editor` に入力した後の Undo は、その入力を戻した後、代入より前の古い履歴まで進むことがある。 (7) 描画・保存・置換で `#editor` の文字を文書に取り込む時、`takeIntoModel` は、利用者が入れた未描画の文字がある時だけ `#editor` の文字を使い、無い時は本文を使う。`#editor` が本文より古い時 (大きな本文、書き込みの失敗) に、古い文字で本文を上書きしないためである (INV-45、試験 AT-BSM-39g・39k)。
 
 **RendererOrchestrator ビュー状態:**
 
@@ -7454,7 +7465,7 @@ async handleRender(theme) {
 }
 ```
 
-`TopEditor.renderIntoDocument(theme)` は、11-c の `fullRenderRequested` で開いている編集欄を確定し、`#editor` の文字を改行の正規化だけでモデルに取り込み (`takeIntoModel` → `orchestrator.reRender(theme)`)、host の `showMarkdownView()` で `setViewMode("markdown")` と `showKeyHint("markdown")` を行う。`_startPastedDocument(rawText, theme)` は、改行の正規化 → `preprocessInput` の後で空白だけなら何もせず、保存中なら断り (INV-54)、`documents.startPasted` で新しい文書を作って描く。
+`TopEditor.renderIntoDocument(theme)` は、11-c の `fullRenderRequested` で開いている編集欄を確定し、`#editor` の文字を改行の正規化だけでモデルに取り込み (`takeIntoModel` → `orchestrator.reRender(theme)`。利用者が `#editor` に何も入れていない時は、本文を取り込む。5.7 (7))、host の `showMarkdownView()` で `setViewMode("markdown")` と `showKeyHint("markdown")` を行う。`_startPastedDocument(rawText, theme)` は、改行の正規化 → `preprocessInput` の後で空白だけなら何もせず、保存中なら断り (INV-54)、`documents.startPasted` で新しい文書を作って描く。
 
 **UIController.handleReload() メソッド (Reload ボタンと `r` キーで使用):**
 

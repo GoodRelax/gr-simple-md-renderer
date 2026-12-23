@@ -2,6 +2,7 @@ import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
+import { attemptEach } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -1200,8 +1201,8 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-47.
-   * Summary: The method shall have the new model drawn also when a step before it threw, and pass the error on.
-   * Why: The document has the new text by then, so the screen must show it.
+   * Summary: The method shall go through each step and have the new model drawn also after a step that threw, and then throw the first error.
+   * Why: The document has the new text by then, so #editor and the screen must follow it; an old #editor would come back into the document with the next key typed there.
    * Why: force draws a model that comes back whatever was drawn last, because a cell is written in place outside the queue (writeHeldInterior), so the difference to the model last rendered does not tell what is on screen.
    * @purity non-pure
    */
@@ -1211,16 +1212,15 @@ export default class RendererOrchestrator implements LibraryHost {
     this._currentBody = change.body ?? change.model.toBody();
     this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
     this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId } : null;
-    let rendering = Promise.resolve();
-    try {
-      this.state.setMarkdownText(this._currentBody);
-      this.scrollManager.letGoOfPlace();
-      this._modelChangedListener?.onModelChanged(change);
-      this._noticeWholeDocument(previous, change.model);
-    } finally {
-      const generation = this._generation;
-      rendering = this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
-    }
+    const errors = attemptEach([
+      () => this.state.setMarkdownText(this._currentBody),
+      () => this.scrollManager.letGoOfPlace(),
+      () => this._modelChangedListener?.onModelChanged(change),
+      () => this._noticeWholeDocument(previous, change.model),
+    ]);
+    const generation = this._generation;
+    const rendering = this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
+    if (errors.length > 0) throw errors[0];
     return rendering;
   }
 

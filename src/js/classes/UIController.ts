@@ -1,3 +1,4 @@
+import { attemptEach } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
@@ -1260,11 +1261,28 @@ export default class UIController {
   onModelChanged(change: { model: MarkdownBlockModel }) {
     /** @purity non-pure */
     this.turn.run(() => {
-      this.topEditor.followModel(this.orchestrator.getBody());
-      this._refreshDirtyMark();
-      this.documentFind?.refresh();
-      this.spellPanel?.refresh();
+      const errors = attemptEach([
+        () => this._letTopEditorFollow(),
+        () => this._refreshDirtyMark(),
+        () => this.documentFind?.refresh(),
+        () => this.spellPanel?.refresh(),
+      ]);
+      if (errors.length > 0) throw errors[0];
     });
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Why: A #editor that could not be written keeps an old text, which must not come into the document, so it is written before the user can use it.
+   * @purity non-pure
+   */
+  _letTopEditorFollow() {
+    try {
+      this.topEditor.followModel(this.orchestrator.getBody());
+    } catch (error) {
+      this.topEditor.stayBehind();
+      throw error;
+    }
   }
 
   /**
@@ -1681,6 +1699,8 @@ export default class UIController {
     return {
       turn: this.turn,
       dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
+      isEditOpen: () => this.blockEdit.isEditing(),
+      returnToEdit: () => this.blockEdit.focusOpenEdit(),
       refreshDirtyMark: () => this._refreshDirtyMark(),
       /** @purity non-pure */
       showMarkdownView: () => {

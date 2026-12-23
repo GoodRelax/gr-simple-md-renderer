@@ -196,6 +196,90 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, DOC]);
   });
 
+  it("AT-BSM-39h (INV-28, INV-46) should commit and close on Esc, with and without a change, while no place on screen can be measured", async () => {
+    await changeBlock();
+    vi.spyOn(app.ui.blockEdit.scrollMemento, "captureAnchor").mockImplementation(fail);
+    keydown(app.blockEditor(), "Escape");
+    expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, DOC.replace("Hello world.", TYPED)]);
+    await settle();
+    vi.mocked(app.ui.blockEdit.scrollMemento.captureAnchor).mockRestore();
+    tap(paragraph("Second"));
+    vi.spyOn(app.ui.blockEdit.scrollMemento, "captureAnchor").mockImplementation(fail);
+    keydown(app.blockEditor(), "Escape");
+    expect(app.blockEditor()).toBeNull();
+  });
+
+  /**
+   * Summary: The function shall put text into the focused #editor at the caret as a browser does: beforeinput, then, when nothing stopped it, the change and input.
+   * Why: The input of an IME cannot be stopped (isCancelable false).
+   */
+  function putIntoTopEditor(text: string, inputType: string, isCancelable = true) {
+    const { editor } = app.elements;
+    if (!editor.dispatchEvent(new InputEvent("beforeinput", { inputType, data: text, bubbles: true, cancelable: isCancelable }))) return;
+    editor.setRangeText(text, editor.selectionStart, editor.selectionEnd, "end");
+    editor.dispatchEvent(new InputEvent("input", { inputType, data: text, bubbles: true }));
+  }
+  const INPUTS: [string, () => void][] = [
+    ["types", () => putIntoTopEditor("X", "insertText")],
+    ["pastes", () => putIntoTopEditor("X", "insertFromPaste")],
+    ["composes with an IME", () => putIntoTopEditor("X", "insertCompositionText", false)],
+  ];
+  const PLAN_BREAKS: [string, () => Promise<void>, Break[1]][] = [
+    ["block", changeBlock, MODEL_BREAKS[1]],
+    ["cell", changeCell, () => void vi.spyOn(MarkdownBlockModel.prototype, "planTableReplace").mockImplementation(fail)],
+  ];
+  const openEdit = () => app.blockEditor() ?? app.preview.querySelector(".grsmd-cell-editing");
+  const inTopEditor = PLAN_BREAKS.flatMap(([kind, change, breakCommit]) => INPUTS.map(([how, put]) => [kind, how, change, breakCommit, put] as const));
+
+  it.each(inTopEditor)("AT-BSM-39i (INV-30, INV-21) should keep the open %s, give the focus back to it and leave #editor as it is when the user %s there while no commit works", async (_kind, _how, change, breakCommit, put) => {
+    await change();
+    const body = app.orchestrator.getBody();
+    const state = app.ui.blockEdit._currentBlockEditState;
+    breakCommit();
+    app.elements.editor.focus();
+    const back = vi.spyOn(openEdit() as HTMLElement, "focus");
+    put();
+    expect([app.elements.editor.value, app.ui.blockEdit._currentBlockEditState, back.mock.calls.length > 0]).toEqual([body, state, true]);
+    await save();
+    await app.ui.handleRender("dark").catch(() => {});
+    await settle();
+    expect(kept()).toEqual(ALL_KEPT);
+    expect(await saveOnceMore()).toEqual([true]);
+    tap(app.preview.querySelector("h1") as HTMLElement);
+    expect(app.blockEditor().value).toBe("# Title");
+  });
+
+  it.each(inTopEditor)("AT-BSM-39j (INV-30, INV-45) should commit the open %s first and keep what the user %s into #editor when only the commit at the focus failed", async (_kind, _how, change, breakCommit, put) => {
+    await change();
+    breakCommit();
+    app.elements.editor.focus();
+    vi.restoreAllMocks();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    app.elements.editor.setSelectionRange(2, 2);
+    put();
+    const body = app.orchestrator.getBody();
+    expect([openEdit(), body.includes(TYPED)]).toEqual([null, true]);
+    expect(app.elements.editor.value).toBe(`# X${body.slice(2)}`);
+    await save();
+    expect(access.writes.map((write) => write.text)).toEqual([`# X${body.slice(2)}`]);
+  });
+
+  it.each([
+    ...AFTER_CLOSE.slice(1),
+    ["the place of the view cannot be let go", () => void vi.spyOn(app.ui.blockEdit.scrollMemento, "letGoOfPlace").mockImplementationOnce(fail)] as Break,
+  ].flatMap(([name, breakCommit]) => [["block", name, changeBlock, breakCommit] as const, ["cell", name, changeCell, breakCommit] as const]))("AT-BSM-39k (INV-45, INV-47) should keep the committed text of a %s under what the user types into #editor when %s", async (_kind, _name, change, breakCommit) => {
+    await change();
+    breakCommit();
+    keydown(openEdit() as HTMLElement, "Escape");
+    vi.restoreAllMocks();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    app.elements.editor.focus();
+    app.elements.editor.setSelectionRange(0, 0);
+    putIntoTopEditor("X", "insertText");
+    await save();
+    expect(access.writes.map((write) => [String(write.text).startsWith("X"), String(write.text).includes(TYPED)])).toEqual([[true, true]]);
+  });
+
   const DISCARDS: [string, () => unknown, () => string][] = [
     ["Reload", () => app.ui.handleReload(), () => DOC],
     ["Clear", () => app.ui.doClear(), () => ""],
@@ -204,7 +288,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
   ];
   it.each(DISCARDS)("AT-BSM-39e (INV-21) should ask at %s while no commit works, keep the open editor on Cancel, and drop its text on OK", async (_way, go, bodyAfter) => {
     await changeBlock();
-    [MODEL_BREAKS, STATE_BREAKS][0][1]();
+    MODEL_BREAKS[1]();
     const confirm = vi.mocked(window.confirm).mockReturnValue(false);
     await go();
     await settle();

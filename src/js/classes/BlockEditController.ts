@@ -9,6 +9,7 @@ import BlockRangeSelection from "./BlockRangeSelection.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import { sourceOffsetFor } from "../caretMatching.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
+import { attemptEach } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
@@ -193,23 +194,6 @@ function isPressedControl(control: Element, pressed: Element | null): boolean {
  */
 function addressOf(control: Element): string | null {
   return control.getAttribute("href") ?? control.getAttribute("xlink:href");
-}
-
-/**
- * Summary: The function shall run each step, also after one that threw, and return the errors in their order.
- * Why: The steps keep the user's text and the screen in one piece, so a mistake in one of them must not stop the rest.
- * @purity non-pure
- */
-function attemptEach(steps: ReadonlyArray<() => void>): unknown[] {
-  const errors: unknown[] = [];
-  for (const step of steps) {
-    try {
-      step();
-    } catch (error) {
-      errors.push(error);
-    }
-  }
-  return errors;
 }
 
 // Why: A press of the middle button ends in auxclick.
@@ -720,7 +704,7 @@ export default class BlockEditController {
 
   /**
    * Spec: 11-c, 11-l, INV-45.
-   * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same; else a later commit would write over that text without a word.
+   * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same, unless the editor or the cell is still open (_settle); else a later commit would write over that text without a word.
    * Why: A commit whose new model cannot be made leaves the editor open, so the user keeps the text and can try again, or leaves it with Clear, Reload or another document, which ask first (INV-21).
    * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
    * Why: A table session with no open cell ends, because it holds the table back from every later render.
@@ -733,7 +717,7 @@ export default class BlockEditController {
       const isTextKept = event === "topEditorChanged";
       try {
         this._settle(isTextKept ? next.to : this._shownState());
-        if (isTextKept || !this.isEditing()) this._cells.endSession();
+        if (!this.isEditing()) this._cells.endSession();
         this.host.onEditStateChanged(); // Why: The text may be in the document by now, or still in the editor, and the unsaved mark follows it.
       } catch {
         // Why: The caller gets the first error, not one of its repair.
@@ -788,6 +772,16 @@ export default class BlockEditController {
     if (target?.kind === "cell") return { ...target, caret: this._caretOf(target, e) };
     if (target?.kind === "block") return { ...target, textPlace: this._textPlaceOf(target, e) };
     return target && target.kind !== "tableSource" && target.kind !== "tableMargin" ? target : { kind: "none" };
+  }
+
+  /**
+   * Spec: 5.7 (5), 11-c.
+   * Summary: The method shall put the focus into the open editor or cell, and bring it into view.
+   * Why: Its text could not go into the document, so the user goes on there.
+   * @purity non-pure
+   */
+  focusOpenEdit() {
+    (this._editor?.textarea ?? this._cells.openCellElement())?.focus();
   }
 
   /**
@@ -1458,7 +1452,11 @@ export default class BlockEditController {
       this._cells.endSession(); // Spec: 11-c.
       this.host.onEditStateChanged();
     }
-    const next = (to === EDITING && !this._editor) || (to === CELL && !this._cells.isOpen()) ? IDLE : to;
+    // Spec: 11-c.
+    // Why: An open editor or cell is the state, whatever the event was, because in any other state its text would leave the screen with the next render.
+    let next = to === EDITING || to === CELL ? IDLE : to;
+    if (this._cells.isOpen()) next = CELL;
+    if (this._editor) next = EDITING;
     const wasBrowsing = BROWSING_STATES.has(this._currentBlockEditState);
     const isBrowsing = BROWSING_STATES.has(next);
     this._currentBlockEditState = next;
@@ -1776,11 +1774,7 @@ export default class BlockEditController {
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
     const open = this._editor;
     if (!open) return null;
-    // Spec: INV-46.
-    // Why: The anchor is taken while the editor is still open and the layout is still clean, because taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document); the block's top does not move when its own content changes.
-    const anchor = open.blockId !== null || open.gap ? this.scrollMemento.captureAnchor(open.wrapper) : undefined;
-    // Spec: INV-84.
-    const line = anchor && open.blockId !== null && open.matched ? this._caretLine(open) : null;
+    const { anchor, line } = this._placeOfOpen(open);
     const planned = this._planCommit(open);
     let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };
     const errors = this._closeEditor();
@@ -1792,6 +1786,23 @@ export default class BlockEditController {
     errors.push(...attemptEach([takeText]));
     if (errors.length > 0) throw errors[0];
     return committed;
+  }
+
+  /**
+   * Spec: INV-46, INV-84.
+   * Summary: The method shall return the place on screen of the open editor and of its caret's line, to be kept over the commit.
+   * Why: The anchor is taken while the editor is still open and the layout is still clean, because taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document); the block's top does not move when its own content changes.
+   * Why: A place that cannot be measured is left out, because the text must get into the document all the same.
+   * @purity semi-pure-mutable
+   */
+  _placeOfOpen(open: OpenEditor): { anchor: CapturedAnchor | null | undefined; line: { offset: number; sourceOffset: number } | null } {
+    if (open.blockId === null && !open.gap) return { anchor: undefined, line: null };
+    try {
+      const anchor = this.scrollMemento.captureAnchor(open.wrapper);
+      return { anchor, line: anchor && open.blockId !== null && open.matched ? this._caretLine(open) : null };
+    } catch {
+      return { anchor: null, line: null };
+    }
   }
 
   /**
