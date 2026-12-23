@@ -67,7 +67,7 @@ test("INV-28 should close the open Format popover first, then apply the block, a
   await expect(page.locator("#paletteSave")).toBeHidden();
 });
 
-test("INV-59 should leave Redo in a block editor to the browser, so that typing undone with Ctrl+Z comes back with Ctrl+Y / Ctrl+Shift+Z (ruling M5)", async ({ page }) => {
+test("INV-59 should leave Redo in a block editor to the browser, so that typing undone with Ctrl+Z comes back with Ctrl+Y / Ctrl+Shift+Z (ruling M5)", async ({ page, browserName }) => {
   await openEditMode(page, DOC);
   // Why: A unit to redo is on the record, and the app's Redo must not take it.
   await page.locator("#preview p", { hasText: "Second para." }).click();
@@ -85,7 +85,9 @@ test("INV-59 should leave Redo in a block editor to the browser, so that typing 
   await page.keyboard.press(`${MOD}+Shift+z`);
   await expect(editor(page)).toHaveValue("First para.X");
   await expectBody(page, DOC); // Why: The app's Redo would have changed the document.
-  if (MOD === "Control") {
+  // Why: The key is the browser's here, and a text field of WebKit does not redo on Ctrl+Y, also on a page without the app.
+  const hasRedoOnCtrlY = MOD === "Control" && browserName !== "webkit";
+  if (hasRedoOnCtrlY) {
     await page.keyboard.press("Control+z");
     await expect(editor(page)).toHaveValue("First para.");
     await page.keyboard.press("Control+y");
