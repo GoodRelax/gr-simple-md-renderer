@@ -501,6 +501,9 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     const e2 = keydown(p.ta, "Enter");
     expect(e2.defaultPrevented).toBe(false);
     expect(p.ta.value).toBe(before);
+    const e3 = keydown(p.ta, "Enter", { shiftKey: true });
+    expect(e3.defaultPrevented).toBe(false);
+    expect(p.ta.value).toBe(before);
   });
 
   it.each(IME_WAYS)("AT-BEC-17 should insert nothing on Shift+Enter in a table during IME (%s)", async (_name, press) => {
