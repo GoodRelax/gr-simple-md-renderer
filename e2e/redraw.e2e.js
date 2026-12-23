@@ -82,7 +82,7 @@ test.describe("INV-120: the view holds its place in every frame of a theme switc
     ["a text under the diagram the reader is inside of", { selector: "p", text: "After 13.", px: 120 }],
     ["the last line, at the end of the document", { selector: "p", text: `After ${SECTIONS - 1}.`, px: "end" }],
   ]) {
-    test(name, async ({ page }) => {
+    test(`should hold ${name} in its place`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 720 });
       await openDocument(page);
       expectHeld(await movesDuringThemeSwitch(page, target));
@@ -91,7 +91,7 @@ test.describe("INV-120: the view holds its place in every frame of a theme switc
 
   test.describe("where the page scrolls (touch)", () => {
     test.use(touchDevice({ width: 390, height: 844 }));
-    test("a heading at the top, with less than a view of text sources below it", async ({ page }) => {
+    test("should hold a heading at the top in its place, with less than a view of text sources below it", async ({ page }) => {
       await openDocument(page);
       expectHeld(await movesDuringThemeSwitch(page, { selector: "h2", text: "Sec 14", px: 0 }));
     });
@@ -128,16 +128,16 @@ test.describe("INV-121: a change that cannot be drawn", () => {
     await page.locator("#paletteTable").click();
   }
 
-  test("every block is drawn again once, so the new table shows and nothing is said", async ({ page }) => {
+  test("should draw every block again once, so that the new table shows and nothing is said", async ({ page }) => {
     await openAndInsertTable(page, 1);
     await expect(page.locator("#preview table")).toHaveCount(1);
     await expect(page.locator("#preview")).toContainText("First one.");
     await expect(page.getByText(TOAST)).toHaveCount(0);
   });
 
-  test("when that fails too, a toast says so and the document holds the table", async ({ page }) => {
+  test("should show a toast when that fails too, and keep the table in the document", async ({ page }) => {
     await openAndInsertTable(page, 1000);
     await expect(page.getByText(TOAST)).toBeVisible();
-    expect(await page.locator("#editor").inputValue()).toContain("| Col1 | Col2 | Col3 |");
+    await expect(page.locator("#editor")).toHaveValue(/\| Col1 \| Col2 \| Col3 \|/);
   });
 });

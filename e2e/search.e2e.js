@@ -1,22 +1,17 @@
 import { test, expect, renderMarkdown, settled, dropFile } from "./fixtures.js";
 
-// Search and replace (INV-80, owner rulings S1 to S14, 2026-10-25) in a real
-// browser: the source is searched, Down / Up move, Enter does nothing, a big
-// table goes to the right row, Esc closes in its order, replacing is for the
-// edit mode and one Undo takes it back, the code view searches its lines,
-// and nothing of it is printed.
+// Spec: INV-46, INV-48, INV-80.
 
 test.beforeEach(async ({ page }) => {
   test.slow();
   await page.goto("/");
 });
 
-/** The count beside the query, once it reads expected. */
 async function expectCount(page, expected) {
   await expect(page.locator("#findCount")).toHaveText(expected);
 }
 
-/** The text of the current match and the first cell of its table row. */
+/** Summary: The function shall return the text of the current match, the first cell of its table row, and whether the view shows the match whole. */
 async function currentMatch(page) {
   return page.evaluate(() => {
     const range = [...(CSS.highlights.get("grsmd-find-current") ?? [])][0];
@@ -33,7 +28,7 @@ async function currentMatch(page) {
 
 const DOC = "# Alpha\n\nThe cat sat.\n\n## Beta\n\nA cat and a cat.\n\n```js\nconst cat = 1;\n```\n";
 
-test("INV-80 (3)(4)(6)(7): f opens it; the source is searched as you type; Down / Up move round the ends; Enter does nothing; Esc in the box closes it", async ({ page }) => {
+test("INV-80 (3)(4)(6)(7) should open at f, search the source while typing, move round the ends at Down / Up, do nothing at Enter, and close at Esc in the box", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#preview").click({ position: { x: 5, y: 5 } });
@@ -41,7 +36,7 @@ test("INV-80 (3)(4)(6)(7): f opens it; the source is searched as you type; Down 
   const input = page.locator("#findInput");
   await expect(input).toBeFocused();
   await input.pressSequentially("cat");
-  await expectCount(page, "1 / 4"); // the code block's source counts too (S3)
+  await expectCount(page, "1 / 4"); // Why: The source of the code block counts too (S3).
   expect((await currentMatch(page)).text).toBe("cat");
   await input.press("ArrowDown");
   await expectCount(page, "2 / 4");
@@ -54,7 +49,7 @@ test("INV-80 (3)(4)(6)(7): f opens it; the source is searched as you type; Down 
   await expect(page.locator("#findPanel")).toBeHidden();
 });
 
-test("INV-80 (2)(3): a regular expression is searched when typing stops; an invalid one says so", async ({ page }) => {
+test("INV-80 (2)(3) should search a regular expression when typing stops, and say so for an invalid one", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#findBtn").click();
@@ -66,7 +61,7 @@ test("INV-80 (2)(3): a regular expression is searched when typing stops; an inva
   await expectCount(page, "Invalid pattern");
 });
 
-test("INV-80 (4): a big table: the n-th match goes to its own row, also to the right edge of a wide row", async ({ page }) => {
+test("INV-80 (4) should go to its own row for the n-th match in a big table, also to the right edge of a wide row", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 });
   const rows = Array.from({ length: 400 }, (_, i) => `| r${i + 1} | value ${(i + 1) % 10} | ${"lorem ipsum dolor sit amet ".repeat(3)} | far right ${i + 1} |`);
   await renderMarkdown(page, ["# Big table", "", "| No | Value | Text | End |", "| --- | --- | --- | --- |", ...rows, ""].join("\n"));
@@ -84,7 +79,7 @@ test("INV-80 (4): a big table: the n-th match goes to its own row, also to the r
   await expect.poll(async () => (await currentMatch(page))?.inView).toBe(true);
 });
 
-test("INV-80 (5): replacing: edit mode only, Replace goes on, All counts in a toast, one Ctrl+Z takes it back; Enter in the replace box does nothing", async ({ page }) => {
+test("INV-80 (5) should replace in edit mode only, go on at Replace, tell the count of All in a toast, take it back with one Ctrl+Z, and do nothing at Enter in the replace box", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#findBtn").click();
@@ -114,7 +109,7 @@ test("INV-80 (5): replacing: edit mode only, Replace goes on, All counts in a to
   await expect(page.locator("#preview")).toContainText("The dog sat.");
 });
 
-test("INV-80 (6), INV-77 (4): Esc outside the box: the palette, then Search, then the Index", async ({ page }) => {
+test("INV-80 (6), INV-77 (4) should close the palette, then Search, then the Index at Esc outside the box", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#indexBtn").click();
@@ -131,7 +126,7 @@ test("INV-80 (6), INV-77 (4): Esc outside the box: the palette, then Search, the
   await expect(page.locator("#indexPanel")).toBeHidden();
 });
 
-test("INV-80 (1)(5)(8): the code view searches its lines and has no replace row; nothing of Search is printed", async ({ page }) => {
+test("INV-80 (1)(5)(8) should search the lines of the code view with no replace row, and print nothing of Search", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: "a = 1\ncat = 2\nprint(cat)\n" });
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
   await page.locator("#findBtn").click();
@@ -172,7 +167,7 @@ async function atTheMiddle(page, isRegex) {
 
 for (const isRegex of [false, true])
   for (const [name, value] of [["shorter", "n"], ["longer", isRegex ? `$1 ${LONG}` : LONG], ["empty", ""]])
-    test(`INV-46, INV-80 (5): All with a match in the middle as the current one, ${isRegex ? "a regular expression" : "a plain query"}, a text that is ${name}: its paragraph stays where it is on screen, and Undo and Redo keep it there`, async ({ page }) => {
+    test(`INV-46, INV-80 (5) should keep the paragraph of a current match in the middle where it is on screen at All, Undo and Redo, for ${isRegex ? "a regular expression" : "a plain query"} and a text that is ${name}`, async ({ page }) => {
       const topOf = await atTheMiddle(page, isRegex);
       const before = await topOf();
       await page.locator("#replaceInput").fill(value);
@@ -193,7 +188,7 @@ for (const isRegex of [false, true])
       await stays("Redo");
     });
 
-test("INV-80 (4-r)(5-l): Replace one by one: each time the next match comes to a quarter of the view, for a longer and an empty text", async ({ page }) => {
+test("INV-80 (4-r)(5-l) should bring the next match to a quarter of the view at each Replace, for a longer and an empty text", async ({ page }) => {
   await atTheMiddle(page, false);
   for (const value of [LONG, ""]) {
     await page.locator("#replaceInput").fill(value);
@@ -244,13 +239,13 @@ async function staysThrough(page, label, steps) {
 async function wheel(page, y) {
   await page.mouse.move(150, 400);
   await page.mouse.wheel(0, y);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // Why: A turn of the wheel scrolls over many frames, and nothing tells that it has ended.
   await settled(page);
 }
 
 for (const [way, y] of [["down", 1500], ["up", -1500]])
   for (const [name, value] of [["shorter", "n"], ["longer", LONG], ["empty", ""]])
-    test(`INV-46 (20)(21): scrolled ${way} from the current match, All with a text that is ${name}: the paragraph read stays where it is, and Undo and Redo keep it there`, async ({ page }) => {
+    test(`INV-46 (20)(21) should keep the paragraph read where it is at All with a text that is ${name}, and at Undo and Redo, after a scroll ${way} from the current match`, async ({ page }) => {
       await atTheMiddle(page, false);
       await page.locator("#replaceInput").fill(value);
       await wheel(page, y);
@@ -259,7 +254,7 @@ for (const [way, y] of [["down", 1500], ["up", -1500]])
       await staysThrough(page, label, ["All", "Undo", "Redo"]);
     });
 
-test("INV-46 (21): scrolled away after All: Undo and Redo keep the paragraph that is read then", async ({ page }) => {
+test("INV-46 (21) should keep the paragraph read at Undo and Redo after a scroll away from All", async ({ page }) => {
   await atTheMiddle(page, false);
   await page.locator("#replaceInput").fill(LONG);
   await page.locator("#replaceAllBtn").click();
@@ -268,7 +263,7 @@ test("INV-46 (21): scrolled away after All: Undo and Redo keep the paragraph tha
   await staysThrough(page, await firstInView(page), ["Undo", "Redo"]);
 });
 
-test("INV-46 (20)(21): the current match in the middle of a long paragraph: what starts below it in the view stays, and with nothing that starts in the view the paragraph itself, through All, Undo and Redo", async ({ page }) => {
+test("INV-46 (20)(21) should keep what starts in the view below a current match in the middle of a long paragraph, or that paragraph itself when nothing starts in the view, through All, Undo and Redo", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 });
   const long = `B0 ${"needle lorem ipsum dolor sit amet consectetur ".repeat(80)}`;
   await renderMarkdown(page, `needle\n\nneedle\n\n${long}\n\nC0 text.\n\n${"needle.\n\n".repeat(40)}`);
@@ -282,7 +277,7 @@ test("INV-46 (20)(21): the current match in the middle of a long paragraph: what
   for (const [presses, label] of [[29, "B0 "], [76, "C0 "]]) {
     for (let i = 0; i < presses; i++) await input.press("ArrowDown");
     await settled(page);
-    expect(await topOfBlock(page, "B0 ")).toBeLessThan(0);
+    await expect.poll(() => topOfBlock(page, "B0 ")).toBeLessThan(0);
     const c0 = await topOfBlock(page, "C0 ");
     expect(c0 < 600, label).toBe(label === "C0 ");
     await staysThrough(page, label, ["All", "Undo", "Redo", "Undo"]);
@@ -292,7 +287,7 @@ test("INV-46 (20)(21): the current match in the middle of a long paragraph: what
   }
 });
 
-test("INV-46 (21): the paragraph of the current match does not change by All: Undo and Redo keep it all the same", async ({ page }) => {
+test("INV-46 (21) should keep the paragraph of the current match at Undo and Redo, though All does not change it", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 });
   await renderMarkdown(page, `${"needle.\n\n".repeat(20)}D0 ${LONG}\n\n${"needle.\n\n".repeat(20)}`);
   await settled(page);
@@ -321,7 +316,7 @@ async function findRegex(page, markdown, query, replacement) {
   await page.locator("#replaceInput").fill(replacement);
 }
 
-test("INV-46 (20-a): scrolled away, All when the first paragraph that starts in the view lies inside a match that begins before it: the next paragraph stays", async ({ page }) => {
+test("INV-46 (20-a) should keep the next paragraph at All after a scroll away, when the first paragraph that starts in the view lies inside a match that begins before it", async ({ page }) => {
   await findRegex(page, Array.from({ length: 40 }, (_, i) => `C${i} ${WORDS}\n\nneedle ${WORDS}\n\n`).join(""), "\\n\\nneedle.*", "");
   await wheel(page, 1500);
   const firstShown = () =>
@@ -330,11 +325,11 @@ test("INV-46 (20-a): scrolled away, All when the first paragraph that starts in 
       return [...document.querySelectorAll("#preview > .md-block")].find((block) => block.getBoundingClientRect().top >= from).textContent.slice(0, 6);
     });
   for (let i = 0; i < 20 && (await firstShown()) !== "needle"; i++) await wheel(page, 20);
-  expect(await firstShown()).toBe("needle");
+  await expect.poll(() => firstShown()).toBe("needle");
   await staysThrough(page, await firstInView(page), ["All"]);
 });
 
-test("INV-46 (20-d): scrolled while a slow regular expression replaces all: the paragraph read when the answer comes stays", async ({ page }) => {
+test("INV-46 (20-d) should keep the paragraph read when the answer comes, after a scroll while a slow regular expression replaces all", async ({ page }) => {
   await page.addInitScript(() => {
     const Real = window.Worker;
     window.__held = null;
@@ -362,7 +357,7 @@ test("INV-46 (20-d): scrolled while a slow regular expression replaces all: the 
 });
 
 for (const editsFirst of [true, false])
-  test(`INV-46 (2), INV-48: a paragraph edited ${editsFirst ? "before" : "after"} another one was replaced by nothing: each Undo and Redo keeps the edited paragraph where it is`, async ({ page }) => {
+  test(`INV-46 (2), INV-48 should keep an edited paragraph where it is at each Undo and Redo, when it was edited ${editsFirst ? "before" : "after"} another one was replaced by nothing`, async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 600 });
     const filler = Array.from({ length: 30 }, (_, i) => `F${i} ${WORDS}\n\n`).join("");
     await renderMarkdown(page, `${filler}Intro\n\nneedle\n\nEnd.\n\n${filler}`);
@@ -387,7 +382,7 @@ for (const editsFirst of [true, false])
     await staysThrough(page, "Intro", ["Undo", "Undo", "Redo", "Redo"]);
   });
 
-test("INV-88, INV-80 (5): All in the code editor with a match in the middle as the current one: the view stays and the caret is where that match was", async ({ page }) => {
+test("INV-88, INV-80 (5) should keep the view, and put the caret where the match was, at All in the code editor with a match in the middle as the current one", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: Array.from({ length: 200 }, (_, i) => `cat${i} = "cat"`).join("\n") });
   await page.locator("#editBtn").click();
   await page.locator("#findBtn").click();
@@ -402,10 +397,11 @@ test("INV-88, INV-80 (5): All in the code editor with a match in the middle as t
   await page.locator("#replaceInput").fill("a longer word");
   await page.locator("#replaceAllBtn").click();
   await expectCount(page, "No results");
+  // Why: The replace has ended, and a view or a caret that comes back later would show only here.
   expect(await place()).toEqual(before);
 });
 
-test("INV-80 (5), INV-88 (7): in the code editor, pressed with the mouse right after a click into the text: Down selects the next match, and All puts the caret where the match was", async ({ page }) => {
+test("INV-80 (5), INV-88 (7) should select the next match at Down, and put the caret where the match was at All, for a press with the mouse right after a click into the text of the code editor", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: Array.from({ length: 200 }, (_, i) => `cat${i} = "cat"`).join("\n") });
   await page.locator("#editBtn").click();
   await page.keyboard.press("ControlOrMeta+f");
@@ -424,16 +420,18 @@ test("INV-80 (5), INV-88 (7): in the code editor, pressed with the mouse right a
   const selection = () => page.locator("textarea.code-edit-input").evaluate((box) => [box.value.slice(0, box.selectionStart).split("\n").length, box.value.slice(box.selectionStart, box.selectionEnd)]);
   await press("#findNext");
   await expectCount(page, "152 / 400");
+  // Why: The browser has put its own selection back by now, and a selection that is right only later would show only here.
   expect(await selection()).toEqual([76, "cat"]);
   await press("#replaceAllBtn");
   await expectCount(page, "No results");
+  // Why: The browser has put its own selection back by now, and a caret that is right only later would show only here.
   expect(await selection()).toEqual([76, ""]);
 });
 
-// Timing depends on the machine: only with GRSMD_PERF=1, as the other timing
-// checks. G10: a typed key and a Down press cost at most 4 ms on 1 MB.
+// Why: Timing depends on the machine, so this test runs only with GRSMD_PERF=1.
+// Why: The limit is G10: a typed key and a Down press cost at most 4 ms on 1 MB.
 const KEY_BUDGET_MS = 4;
-test("INV-80 (G10): 1 MB, a typed key and a Down press each take at most 4 ms in Chromium", async ({ page, browserName }) => {
+test("INV-80 (performance), INV-51 should take at most 4 ms (median) for a typed key and for a Down press, and at most 300 ms for Replace all, in 1 MB in Chromium (G10)", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "measured in Chrome");
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
   test.setTimeout(180000);
@@ -464,8 +462,8 @@ test("INV-80 (G10): 1 MB, a typed key and a Down press each take at most 4 ms in
   });
   for (const [name, ms] of Object.entries(times)) expect(ms, name).toBeLessThanOrEqual(KEY_BUDGET_MS);
 
-  // Replace all of every paragraph (INV-51): the press, up to the new model
-  // and its Undo record; the redraw that follows is as big as a document load
+  // Spec: INV-51.
+  // Why: The time runs from the press to the new model and its Undo record, because the redraw that follows is as big as a document load.
   await page.locator("#findInput").press("Escape");
   await page.locator("#editBtn").click();
   await page.locator("#findBtn").click();

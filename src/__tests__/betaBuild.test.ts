@@ -17,11 +17,7 @@ import {
 } from "../../tools/buildBeta.mjs";
 import type { Plugin } from "vite";
 
-// AT-BETA-01..08: the beta build (INV-82, spec 5.18). The beta is the output
-// of the production build with only its robots meta set to "noindex", written
-// as docs/grsmd-beta.html by tools/buildBeta.mjs; docs/index.html is never
-// touched (owner's decision 2026-10-25, ruling 2026-10-26: no BETA mark, the
-// help unchanged).
+// Spec: INV-82, 5.18.
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -41,17 +37,15 @@ const PAGE = [
 const cspOf = (html: string) => (/http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html) as RegExpExecArray)[1];
 
 /**
- * Run an npm script of package.json the way npm would, but with every path
- * moved under `into` (nothing is written to docs/ or output/ of the
- * checkout): "vite build [--mode m] [--outDir d] [--emptyOutDir]" and
- * "node tools/buildBeta.mjs a b", joined by "&&". `plugins` go into every vite
- * build. Any other command fails the test.
+ * Summary: The function shall run an npm script of package.json as npm would, but with every path moved under `into`, and fail the test for a command it does not know.
+ * Why: Nothing may be written to docs/ or output/ of the checkout.
+ * @param plugins - they go into every vite build
  */
 async function runScript(name: string, into: string, plugins: Plugin[] = []) {
   for (const command of pkg.scripts[name].split("&&").map((part: string) => part.trim().split(/\s+/))) {
     if (command[0] === "vite" && command[1] === "build") {
       const option = (flag: string) => (command.includes(flag) ? command[command.indexOf(flag) + 1] : undefined);
-      // --outDir is relative to the config's root (src); the default is ../docs
+      // Why: The --outDir is relative to the config's root (src), and the default is ../docs.
       const outDir = join(into, (option("--outDir") ?? "../docs").replace(/^\.\.\//, ""));
       await build({
         configFile: join(root, "vite.config.js"),
@@ -70,18 +64,18 @@ async function runScript(name: string, into: string, plugins: Plugin[] = []) {
 }
 
 describe("AT-BETA-01 the beta changes the robots meta only", () => {
-  it("replaces index, follow with noindex and leaves every other byte", () => {
+  it("should replace index, follow with noindex and leave every other byte", () => {
     const beta = betaHtmlOf(PAGE);
     expect(beta).toBe(PAGE.replace(PRODUCTION_ROBOTS, BETA_ROBOTS));
     expect(BETA_ROBOTS).toBe('<meta name="robots" content="noindex" />');
     expect(differingLines(PAGE, beta)).toEqual([PAGE.split("\n").indexOf(PRODUCTION_ROBOTS)]);
   });
 
-  it("keeps the scripts (so the CSP) the same", () => {
+  it("should keep the scripts (so the CSP) the same", () => {
     expect(scriptElementsOf(betaHtmlOf(PAGE))).toEqual(scriptElementsOf(PAGE));
   });
 
-  it("differingLines counts every line of a text with another line count", () => {
+  it("should count every line of a text with another line count in differingLines", () => {
     expect(differingLines("a\nb", "a\nb")).toEqual([]);
     expect(differingLines("a\nb", "a\nc")).toEqual([1]);
     expect(differingLines("a", "a\nb")).toEqual([0, 1]);
@@ -89,7 +83,7 @@ describe("AT-BETA-01 the beta changes the robots meta only", () => {
 });
 
 describe("AT-BETA-02 a page without exactly one production robots meta fails", () => {
-  it("fails with none, two, or another robots meta", () => {
+  it("should fail with none, two, or another robots meta", () => {
     expect(() => betaHtmlOf(PAGE.replace(PRODUCTION_ROBOTS, ""))).toThrow(/exactly one robots meta, found 0/);
     expect(() => betaHtmlOf(PAGE.replace(PRODUCTION_ROBOTS, PRODUCTION_ROBOTS + PRODUCTION_ROBOTS))).toThrow(/found 2/);
     expect(() => betaHtmlOf(PAGE.replace(PRODUCTION_ROBOTS, PRODUCTION_ROBOTS + BETA_ROBOTS))).toThrow(/found 2/);
@@ -98,7 +92,7 @@ describe("AT-BETA-02 a page without exactly one production robots meta fails", (
     );
   });
 
-  it("(review L1) counts a robots meta whatever the order, case or quotes of its attributes", () => {
+  it("should count a robots meta whatever the order, case or quotes of its attributes (review L1)", () => {
     const second = [
       '<meta content="index, follow" name="robots" />',
       '<META NAME="ROBOTS" CONTENT="index, follow">',
@@ -111,15 +105,15 @@ describe("AT-BETA-02 a page without exactly one production robots meta fails", (
     expect(() => betaHtmlOf(PAGE.replace(PRODUCTION_ROBOTS, '<meta name="robotsx" content="x" />'))).toThrow(/found 0/);
   });
 
-  it("fails when the robots meta shares its line with other text", () => {
+  it("should fail when the robots meta shares its line with other text", () => {
     expect(() => betaHtmlOf(PAGE.replace(PRODUCTION_ROBOTS, `<meta name="author" content="a" />${PRODUCTION_ROBOTS}`))).toThrow(
       /robots meta line only/,
     );
   });
 
-  it("fails when the only robots meta is inside a script (the CSP would differ)", () => {
+  it("should fail when the only robots meta is inside a script (the CSP would differ)", () => {
     const withoutRobots = PAGE.replace(PRODUCTION_ROBOTS + "\n", "");
-    // on its own line inside the script, and on the script's line
+    // Why: One meta stands on its own line inside the script, and the other on the script's line.
     const ownLine = withoutRobots.replace("run()", `\n${PRODUCTION_ROBOTS}\nrun()`);
     expect(() => betaHtmlOf(ownLine)).toThrow(/must not change a script/);
     const scriptLine = withoutRobots.replace("run()", `run('${PRODUCTION_ROBOTS}')`);
@@ -128,7 +122,7 @@ describe("AT-BETA-02 a page without exactly one production robots meta fails", (
 });
 
 describe("AT-BETA-03 (review M1) the beta is never built on its own", () => {
-  it("build:beta is the production build into output/beta, then tools/buildBeta.mjs", () => {
+  it("should make build:beta of the production build into output/beta and then tools/buildBeta.mjs", () => {
     expect(pkg.scripts.build).toBe("vite build");
     expect(pkg.scripts["build:beta"]).toBe(
       "vite build --outDir ../output/beta --emptyOutDir && node tools/buildBeta.mjs output/beta/index.html docs/grsmd-beta.html",
@@ -138,7 +132,7 @@ describe("AT-BETA-03 (review M1) the beta is never built on its own", () => {
     );
   });
 
-  it("no script builds in a mode of its own but release; vite.config.js has no beta plugin", () => {
+  it("should build in a mode of its own in no script but release, and have no beta plugin in vite.config.js", () => {
     for (const [name, script] of Object.entries(pkg.scripts as Record<string, string>)) {
       const modes = [...script.matchAll(/--mode\s+(\S+)/g)].map((m) => m[1]);
       expect(modes, name).toEqual(name === "build:release" ? ["release"] : []);
@@ -148,7 +142,7 @@ describe("AT-BETA-03 (review M1) the beta is never built on its own", () => {
 });
 
 describe("AT-BETA-04 writeBeta writes grsmd-beta.html from the production file", () => {
-  it("reads the production file, leaves it, and writes the beta", () => {
+  it("should read the production file, leave it, and write the beta", () => {
     const dir = mkdtempSync(join(tmpdir(), "grsmd-beta-tool-"));
     try {
       writeFileSync(join(dir, "index.html"), PAGE);
@@ -161,7 +155,7 @@ describe("AT-BETA-04 writeBeta writes grsmd-beta.html from the production file",
     }
   });
 
-  it("refuses another file name or the production file itself, and writes nothing", () => {
+  it("should refuse another file name or the production file itself, and write nothing", () => {
     const dir = mkdtempSync(join(tmpdir(), "grsmd-beta-tool-"));
     try {
       writeFileSync(join(dir, "index.html"), PAGE);
@@ -177,7 +171,7 @@ describe("AT-BETA-04 writeBeta writes grsmd-beta.html from the production file",
 });
 
 describe("AT-BETA-05 the command line", () => {
-  it("needs two paths; a failure is exit code 1", () => {
+  it("should need two paths, and end with exit code 1 at a failure", () => {
     const dir = mkdtempSync(join(tmpdir(), "grsmd-beta-tool-"));
     const stderr = process.stderr.write;
     const stdout = process.stdout.write;
@@ -209,7 +203,7 @@ describe("AT-BETA-06 / AT-BETA-07 the real builds of npm run build and npm run b
   beforeAll(async () => {
     const productionDir = mkdtempSync(join(tmpdir(), "grsmd-prod-"));
     const betaDir = mkdtempSync(join(tmpdir(), "grsmd-beta-"));
-    // docs/index.html of the beta's checkout: npm run build:beta must leave it
+    // Why: This stands for docs/index.html of the beta's checkout, which npm run build:beta must leave as it is.
     mkdirSync(join(betaDir, "docs"));
     writeFileSync(join(betaDir, "docs", "index.html"), sentinelWritten);
     try {
@@ -225,12 +219,12 @@ describe("AT-BETA-06 / AT-BETA-07 the real builds of npm run build and npm run b
     }
   }, 300_000);
 
-  it("AT-BETA-06 build:beta writes only docs/grsmd-beta.html; docs/index.html stays byte for byte", () => {
+  it("AT-BETA-06 should write only docs/grsmd-beta.html in build:beta, and leave docs/index.html byte for byte", () => {
     expect(docsFiles).toEqual([BETA_FILE, "index.html"]);
     expect(sentinelAfterBeta).toBe(sentinelWritten);
   });
 
-  it("AT-BETA-07 the beta is the production file with noindex: same CSP, same scripts, same help", () => {
+  it("AT-BETA-07 should give the beta the production file with noindex: same CSP, same scripts, same help", () => {
     expect(production).toContain(PRODUCTION_ROBOTS);
     expect(production).not.toContain("noindex");
     expect(beta).toBe(betaHtmlOf(production));
@@ -243,8 +237,7 @@ describe("AT-BETA-06 / AT-BETA-07 the real builds of npm run build and npm run b
 });
 
 describe("AT-BETA-08 (review M1) code that depends on the build's mode still gives the beta production's scripts", () => {
-  // The review's reproduction: the core reads import.meta.env.MODE, which a
-  // build in a mode of its own would change.
+  // Why: The core reads import.meta.env.MODE here, which a build in a mode of its own would change (the review's reproduction).
   const readsMode: Plugin = {
     name: "test-reads-mode",
     enforce: "pre",
@@ -266,8 +259,8 @@ describe("AT-BETA-08 (review M1) code that depends on the build's mode still giv
     }
   }, 300_000);
 
-  it("has the same mode, scripts and CSP as production", () => {
-    // the minifier may write the string with backquotes
+  it("should have the same mode, scripts and CSP as production", () => {
+    // Why: The minifier may write the string with backquotes.
     expect(production).toMatch(/__grsmdTestMode\s*=\s*(["'`])production\1/);
     expect(beta).toMatch(/__grsmdTestMode\s*=\s*(["'`])production\1/);
     expect(scriptElementsOf(beta)).toEqual(scriptElementsOf(production));

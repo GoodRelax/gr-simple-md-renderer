@@ -27,10 +27,7 @@ import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-56: taking an empty #editor (whitespace only) into a document that is
-// not empty asks first. Cancel puts the document back into #editor and
-// changes nothing else (model, open editor, save state, file access). OK goes
-// on as before.
+// Spec: INV-56.
 
 const M = CONFIG.messages.edit;
 const DOC = "# Title\n\nHello world.\n\nSecond para.\n";
@@ -69,7 +66,10 @@ function showPalette() {
   if (!app.ui.palette.isShown()) keydown(document.body, "e");
 }
 
-/** What Cancel must leave as it was (#editor and its mark are put back). */
+/**
+ * Summary: The function shall return what Cancel must leave as it was.
+ * Why: Cancel puts #editor and its mark back, so they are left out here.
+ */
 function snapshot() {
   return {
     body: app.orchestrator.getBody(),
@@ -81,7 +81,7 @@ function snapshot() {
 
 const confirmCalls = () => confirmSpy.mock.calls.filter(([message]) => message === M.emptyEditorConfirm);
 
-// Each path takes the (empty) #editor into the document.
+// Why: Each path takes the (empty) #editor into the document.
 const PATHS: [name: string, run: () => unknown][] = [
   ["l (Light) in the markdown view", async () => {
     keydown(document.body, "l");
@@ -110,12 +110,12 @@ const PATHS: [name: string, run: () => unknown][] = [
 ];
 
 describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks first", () => {
-  it("the message is ASCII English in messages.edit", () => {
-    expect(M.emptyEditorConfirm).toMatch(/^[\x20-\x7e\n]+$/); // OK and Cancel on their own lines (A08)
+  it("should hold the message as ASCII English in messages.edit", () => {
+    expect(M.emptyEditorConfirm).toMatch(/^[\x20-\x7e\n]+$/); // Why: OK and Cancel stand on their own lines (A08).
   });
 
   describe.each(PATHS)("%s", (_name, run) => {
-    it.each([[""], [" \n\t\n"]])("Cancel (#editor %j): #editor gets the document back, the mark drops; nothing else changes", async (blank) => {
+    it.each([[""], [" \n\t\n"]])("should give #editor the document back, drop the mark and change nothing else at Cancel (#editor %j)", async (blank) => {
       await withDocument();
       typeInEditor(blank);
       expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
@@ -134,7 +134,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       expect(access.calls).toEqual([]);
     });
 
-    it("after Cancel, the same operation goes on without asking again (the way out)", async () => {
+    it("should go on without asking again at the same operation after Cancel (the way out)", async () => {
       await withDocument();
       typeInEditor("");
       confirmSpy.mockReturnValue(false);
@@ -146,7 +146,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       expect(app.orchestrator.getBody()).not.toBe("");
     });
 
-    it("OK: goes on as before; the document becomes the empty #editor", async () => {
+    it("should go on as before at OK, and make the document the empty #editor", async () => {
       await withDocument();
       typeInEditor("");
       confirmSpy.mockReturnValue(true);
@@ -158,7 +158,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     });
   });
 
-  it("OK on Save: the permission request starts right after the confirm, before the use case (INV-33)", async () => {
+  it("should start the permission request right after the confirm, before the use case, at OK on Save (INV-33)", async () => {
     await withDocument();
     typeInEditor("");
     const order = [];
@@ -173,7 +173,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     expect(order).toEqual(["confirm", "startPermissionRequest"]);
   });
 
-  it("an empty #editor with an empty document does not ask", async () => {
+  it("should not ask for an empty #editor with an empty document", async () => {
     await withDocument("");
     typeInEditor(" \n");
     keydown(document.body, "l");
@@ -183,7 +183,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     expect(confirmCalls()).toHaveLength(0);
   });
 
-  it("a #editor with text does not ask, even when the text is very short", async () => {
+  it("should not ask for a #editor with text, even when the text is very short", async () => {
     await withDocument();
     typeInEditor("x");
     keydown(document.body, "l");
@@ -192,18 +192,18 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     expect(app.orchestrator.getBody()).toBe("x");
   });
 
-  it("Save with no unrendered #editor change does not ask (#editor is not taken in)", async () => {
+  it("should not ask at Save with no unrendered #editor change (#editor is not taken in)", async () => {
     await withDocument();
     await app.ui.requestSave();
     await settle();
     expect(confirmCalls()).toHaveLength(0);
   });
 
-  it("a second Save press while writing is ignored without asking", async () => {
+  it("should ignore a second Save press while writing, without asking", async () => {
     await withDocument();
     const permission = deferred<string>();
     access.startPermissionRequest = () => permission.promise;
-    const saving = app.ui.requestSave(); // no unrendered #editor change: no question
+    const saving = app.ui.requestSave(); // Why: No change of #editor is unrendered yet, so no question comes.
     expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     typeInEditor("");
     await app.ui.requestSave();
@@ -213,7 +213,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     await saving;
   });
 
-  it("Cancel recomputes the mark: a committed but unsaved change keeps the '* '", async () => {
+  it("should set the mark again at Cancel, so that a committed but unsaved change keeps the '* '", async () => {
     await withDocument();
     showPalette();
     tap(app.block(isPara("Hello")).el.firstElementChild as HTMLElement);
@@ -235,7 +235,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   });
 
-  it("the restore is a value assignment: no input event, and Undo / Redo from elsewhere stays blocked (5.7 (6))", async () => {
+  it("should restore by a value assignment, with no input event and with Undo / Redo from elsewhere still blocked (5.7 (6))", async () => {
     await withDocument();
     typeInEditor("");
     const inputs = vi.fn();
@@ -247,7 +247,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     app.elements.editor.focus();
     const own = new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true });
     app.elements.editor.dispatchEvent(own);
-    expect(own.defaultPrevented).toBe(true); // the restore was a system write: no doubled text
+    expect(own.defaultPrevented).toBe(true); // Why: The restore was a system write, so an Undo in #editor would double the text.
     app.elements.editor.blur();
     (document.activeElement as HTMLElement)?.blur();
     const undo = new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true });

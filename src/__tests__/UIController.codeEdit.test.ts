@@ -30,10 +30,9 @@ import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type DocumentSession from "../js/classes/DocumentSession.ts";
 
-// AT-UI-75..: UIController routes the code view to the code document
-// (SC-27): opening (INV-89), file info, unsaved, Reload, Save (INV-90, NE-19).
+// Spec: SC-27, INV-89, INV-90.
 
-const A = "\u3042"; // hiragana a
+const A = "\u3042"; // Why: This is the hiragana a.
 const sjis = (text: string) => encodeText(text, "shift_jis", false).bytes as Uint8Array<ArrayBuffer>;
 
 let app: TestApp;
@@ -67,7 +66,7 @@ async function drop(content: BlobPart, name: string, handle: FakeFileHandle | nu
 const bodyView = () => [...document.body.classList].find((c) => c.startsWith("view-"));
 
 describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90, INV-54)", () => {
-  it("AT-UI-75 a Shift_JIS file: the open dialog, the decoded text in the view, and the encoding and line endings in the file info", async () => {
+  it("AT-UI-75 should show the open dialog for a Shift_JIS file, the decoded text in the view, and the encoding and line endings in the file info", async () => {
     await start();
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     await drop(sjis(`x = "${A}"\r\n`), "a.py");
@@ -77,7 +76,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  Shift_JIS  |  CRLF");
   });
 
-  it("AT-UI-76 valid UTF-8: no dialog; the file info says UTF-8 BOM / LF", async () => {
+  it("AT-UI-76 should show no dialog for valid UTF-8, and say UTF-8 BOM / LF in the file info", async () => {
     await start();
     await drop(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0x0a]), "a.py");
     expect(dialog.askOpen).not.toHaveBeenCalled();
@@ -85,7 +84,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  UTF-8 BOM  |  LF");
   });
 
-  it("AT-UI-77 the open dialog canceled: the Markdown document stays, nothing is asked or drawn", async () => {
+  it("AT-UI-77 should keep the Markdown document, and ask and draw nothing, when the open dialog is canceled", async () => {
     await start();
     await drop("# Doc\n", "doc.md");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -97,7 +96,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(app.documents.fileName()).toBe("doc.md");
   });
 
-  it("AT-UI-78 an unsaved code document: the title mark, the unload guard, and Clear asks first (Cancel keeps it)", async () => {
+  it("AT-UI-78 should show the title mark, guard the unload, and ask first at Clear (Cancel keeps it) for an unsaved code document", async () => {
     await start();
     await drop("a\n", "a.py");
     app.codeEdit.updateText("b\n");
@@ -115,7 +114,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect([bodyView(), app.codeEdit.hasDocument(), document.title]).toEqual(["view-unrendered", false, BASE_TITLE]);
   });
 
-  it("AT-UI-79 a Markdown drop over an unsaved code document asks first; OK drops the code document", async () => {
+  it("AT-UI-79 should ask first at a Markdown drop over an unsaved code document, and drop the code document at OK", async () => {
     await start();
     await drop("a\n", "a.py");
     app.codeEdit.updateText("b\n");
@@ -128,7 +127,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect([bodyView(), app.codeEdit.hasDocument(), document.title]).toEqual(["view-markdown", false, BASE_TITLE]);
   });
 
-  it("AT-UI-80 Reload in the code view reads in the opened encoding; unsaved: read first, then asked (INV-21 (2)-(4)), Cancel changes nothing", async () => {
+  it("AT-UI-80 should read in the opened encoding at Reload in the code view, read first and then ask when unsaved (INV-21 (2)-(4)), and change nothing at Cancel", async () => {
     await start();
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
     const handle = fakeFileHandle({ name: "a.txt", content: [sjis(`${A}\n`)] });
@@ -141,14 +140,14 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await app.ui.handleReload();
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]); // Cancel: nothing changes
+    expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]); // Why: The answer was Cancel, so nothing may change.
     confirm.mockReturnValue(true);
     await app.ui.handleReload();
     expect([app.codeEdit.currentText(), app.codeEdit.isDirty(), dialog.askOpen.mock.calls.length]).toEqual([`${A}${A}\n`, false, 1]);
     expect(app.elements.fileInfo.textContent).toBe("a.txt  |  2 lines  |  0.00 KB\nUpdated: y  |  Shift_JIS  |  LF");
   });
 
-  it("AT-UI-81 while the code document is saved, a drop is refused with the toast (INV-54)", async () => {
+  it("AT-UI-81 should refuse a drop with the toast while the code document is saved (INV-54)", async () => {
     const permission = deferred<string>();
     await start({ permission: permission.promise });
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py" }));
@@ -161,7 +160,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await saving;
   });
 
-  it("AT-UI-109 (INV-108) Save as of a code file: the save dialog's AbortError shows the toast with [Download]; [Download] downloads the bytes; still unsaved", async () => {
+  it("AT-UI-109 (INV-108) should show the toast with [Download] at the save dialog's AbortError in Save as of a code file, download the bytes at [Download], and stay unsaved", async () => {
     await start({ get picker() { return Promise.reject(domError("AbortError")); } });
     await drop("a\n", "a.py");
     app.codeEdit.updateText("bb\n");
@@ -177,7 +176,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   });
 
-  it("AT-UI-82 Save as with another code name: the file info shows the written file; the title is clean", async () => {
+  it("AT-UI-82 should show the written file in the file info and a clean title after Save as with another code name", async () => {
     const picked = fakeFileHandle({ name: "b.py" });
     await start({ picker: Promise.resolve(picked) });
     await drop("a\n", "a.py");
@@ -190,7 +189,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.saved("b.py"), CONFIG.codeView.toastDurationMs);
   });
 
-  it("AT-UI-83 Save as .md reopens the file in the Markdown view (NE-19)", async () => {
+  it("AT-UI-83 should reopen the file in the Markdown view at Save as .md (NE-19)", async () => {
     const picked = fakeFileHandle({ name: "notes.md" });
     await start({ picker: Promise.resolve(picked) });
     await drop("# Title\n\nBody.\n", "a.txt");
@@ -205,7 +204,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
   it.each([
     ["could not be read", null],
     ["was read", 2000],
-  ])("AT-UI-115 (INV-111 (6)) Save as .md whose time after the write %s: the reopened document's base time is %s, never the time now", async (_name, writtenTime) => {
+  ])("AT-UI-115 (INV-111 (6)) should give the document reopened by Save as .md, whose time after the write %s, the base time %s, never the time now", async (_name, writtenTime) => {
     await start({ picker: Promise.resolve(fakeFileHandle({ name: "notes.md" })) });
     const write = access.writeFile.bind(access);
     access.writeFile = async (handle, data) => {

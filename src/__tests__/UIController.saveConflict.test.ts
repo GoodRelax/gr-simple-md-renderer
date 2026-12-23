@@ -29,7 +29,7 @@ import type { MockInstance } from "vitest";
 import type CodeEditController from "../js/classes/CodeEditController.ts";
 import type { DiskTarget } from "../js/classes/DocumentLifecycle.ts";
 
-// Summary: AT-SCD-07/08 and AT-DCN-07..10 check how UIController wires the save conflict modal (INV-111) and the check on the return to the tab (INV-112).
+// Spec: INV-111, INV-112.
 
 const M = CONFIG.messages.edit;
 const DOC = "# Title\n\nHello world.\n";
@@ -51,7 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Summary: the app with a fake file access and a fake save conflict modal; doc.md dropped with a file handle.
+// Summary: The function shall start the app with a fake file access and a fake save conflict modal, and drop doc.md with a file handle.
 async function withDocument(saveConflict = { ask: vi.fn().mockResolvedValue(false) }) {
   access = fakeFileAccess();
   app = await setupApp({ fileAccess: access, saveConflict });
@@ -62,7 +62,7 @@ async function withDocument(saveConflict = { ask: vi.fn().mockResolvedValue(fals
   return { handle, saveConflict };
 }
 
-// Summary: open the "Hello" paragraph in edit mode and type into it, so the document is unsaved.
+// Summary: The function shall open the "Hello" paragraph in edit mode and type into it, so that the document is unsaved.
 function editHello(text = "Changed.") {
   if (!app.ui.palette.isShown()) keydown(document.body, "e");
   tap(app.block((b) => b.type === "paragraph" && b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
@@ -75,7 +75,7 @@ function editHello(text = "Changed.") {
 const isDirtyTitle = () => document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE;
 
 describe("UIController and the save conflict modal (INV-111)", () => {
-  it("AT-SCD-07 confirmOverwrite hands the facts to the save conflict modal and never uses window.confirm", async () => {
+  it("AT-SCD-07 should hand the facts of confirmOverwrite to the save conflict modal, and never use window.confirm", async () => {
     const { saveConflict } = await withDocument({ ask: vi.fn().mockResolvedValue(true) });
     const facts = { reason: "changed" as const, baselineTime: 1000, diskTime: 2000 };
     await expect(app.ui.confirmOverwrite(facts)).resolves.toBe(true);
@@ -83,7 +83,7 @@ describe("UIController and the save conflict modal (INV-111)", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("AT-SCD-08 a dropped .md whose file changed on disk: Save shows the modal with both times; Cancel writes nothing and keeps the '* '", async () => {
+  it("AT-SCD-08 should show the modal with both times at Save of a dropped .md whose file changed on disk, and write nothing and keep the '* ' at Cancel", async () => {
     const { handle, saveConflict } = await withDocument();
     handle.state.content = ["# Title\n\nOther app.\n"];
     handle.state.lastModified = 4000;
@@ -97,7 +97,7 @@ describe("UIController and the save conflict modal (INV-111)", () => {
 });
 
 describe("UIController and the check on the return to the tab (INV-112)", () => {
-  it("AT-DCN-07 the target is the Markdown document with its handle and baseline bytes; none while saving; the notice is a toast with [Reload] that reloads", async () => {
+  it("AT-DCN-07 should take the Markdown document with its handle and baseline bytes as the target, none while saving, and show the notice as a toast with [Reload] that reloads", async () => {
     const { handle } = await withDocument({ ask: vi.fn().mockResolvedValue(true) });
     const target = app.ui.diskTarget() as DiskTarget;
     expect(target.fileHandle).toBe(handle);
@@ -111,7 +111,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(app.ui.diskTarget()).toBeNull();
     permission.resolve("granted");
     await saving;
-    expect((app.ui.diskTarget() as DiskTarget).baselineBytes).not.toBe(target.baselineBytes); // Spec: INV-111 (6): the bytes written are the new baseline
+    expect((app.ui.diskTarget() as DiskTarget).baselineBytes).not.toBe(target.baselineBytes); // Why: The bytes written are the new baseline (INV-111 (6)).
 
     const reload = vi.spyOn(app.ui, "handleReload").mockResolvedValue(undefined);
     app.ui.notifyDiskChanged(app.ui.diskTarget() as DiskTarget);
@@ -123,7 +123,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-DCN-10 a pasted document has no target", async () => {
+  it("AT-DCN-10 should give a pasted document no target", async () => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     app.elements.editor.value = "# Pasted\n";
@@ -133,7 +133,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(M.diskChanged).toBe("This file changed on disk.");
   });
 
-  it("AT-DCN-08 (INV-112 (6)) [Reload] does nothing when the document is no longer the one the toast was about (saved since)", async () => {
+  it("AT-DCN-08 (INV-112 (6)) should do nothing at [Reload] when the document is no longer the one the toast was about (saved since)", async () => {
     await withDocument({ ask: vi.fn().mockResolvedValue(true) });
     const reload = vi.spyOn(app.ui, "handleReload").mockResolvedValue(undefined);
     app.ui.notifyDiskChanged(app.ui.diskTarget() as DiskTarget);
@@ -144,7 +144,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("AT-DCN-09 (INV-112 (1)) in the code view the target is the code document's (codeEdit.diskTarget)", async () => {
+  it("AT-DCN-09 (INV-112 (1)) should take the code document's target in the code view (codeEdit.diskTarget)", async () => {
     await withDocument();
     const codeTarget = { fileHandle: { name: "a.py" }, baselineBytes: new Uint8Array([1]) };
     vi.spyOn(app.orchestrator, "isCodeViewActive").mockReturnValue(true);

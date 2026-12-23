@@ -34,7 +34,7 @@ async function expectStayed(page, dialogs, names) {
   expect(page.context().pages()).toHaveLength(1);
 }
 
-test("AT-LNK-12 INV-124: a click, Ctrl+click, a middle click and Enter on a relative link stay on the page, with one alert each", async ({ page }) => {
+test("AT-LNK-12 (INV-124) should stay on the page, with one alert each, at a click, Ctrl+click, a middle click and Enter on a relative link", async ({ page }) => {
   const dialogs = await open(page);
   await link(page, "rel").click();
   await link(page, "rel").click({ modifiers: ["ControlOrMeta"] });
@@ -44,14 +44,14 @@ test("AT-LNK-12 INV-124: a click, Ctrl+click, a middle click and Enter on a rela
   await expectStayed(page, dialogs, ["b c.md", "b c.md", "b c.md", "b c.md"]);
 });
 
-test("AT-LNK-13 INV-124: an empty address does not reload the page, and a link in a diagram counts too", async ({ page }) => {
+test("AT-LNK-13 (INV-124) should not reload the page for an empty address, and count a link in a diagram too", async ({ page }) => {
   const dialogs = await open(page);
   await link(page, "empty").click();
   await page.locator("#preview .mermaid .node", { hasText: "Node_A" }).click();
   await expectStayed(page, dialogs, ["", "m.md"]);
 });
 
-test("AT-LNK-14 INV-124: unsaved changes and edit mode stay", async ({ page }) => {
+test("AT-LNK-14 (INV-124) should keep unsaved changes and edit mode", async ({ page }) => {
   const dialogs = await open(page);
   await page.click("#editBtn");
   await page.locator("#preview p", { hasText: /^para$/ }).click();
@@ -104,7 +104,7 @@ const belowTop = (locator) => locator.evaluate((el) => Math.round(el.getBounding
 /** Summary: The function shall check that the element is at the place of a jump (8 px below the top; a browser rounds the scroll by up to 1 px). */
 const expectJumpedTo = async (locator) => expect(Math.abs((await belowTop(locator)) - 8)).toBeLessThanOrEqual(1);
 
-test("AT-LNK-15 INV-126: links to headings, to an anchor in HTML and into closed details go there as the Index does; the address and the history stay", async ({ page }) => {
+test("AT-LNK-15 (INV-126) should go to headings, to an anchor in HTML and into closed details from a link there as the Index does, and keep the address and the history", async ({ page }) => {
   const dialogs = await openAnchors(page);
   const before = await page.evaluate(() => [window.location.href, window.history.length]);
   const headings = page.locator("#preview h2");
@@ -128,24 +128,26 @@ test("AT-LNK-15 INV-126: links to headings, to an anchor in HTML and into closed
   await page.locator("#preview").evaluate((el) => (el.scrollTop = 0));
   await link(page, "two").click();
   expect(Math.abs((await belowTop(headings.nth(0))) - byIndex)).toBeLessThanOrEqual(1);
+  // Why: Every jump has ended, so an address or an entry of the history that one of them made stands by now.
   expect(await page.evaluate(() => [window.location.href, window.history.length])).toEqual(before);
   expect(page.context().pages()).toHaveLength(1);
   expect(dialogs).toEqual([]);
 });
 
-test("AT-LNK-32 INV-126: a link with no target moves nothing, #top goes back to the start, and a link in a diagram goes to its heading", async ({ page }) => {
+test("AT-LNK-32 (INV-126) should move nothing for a link with no target, go back to the start for #top, and go to the heading for a link in a diagram", async ({ page }) => {
   const dialogs = await openAnchors(page);
   const scrollTop = () => page.locator("#preview").evaluate((el) => el.scrollTop);
   await link(page, "none").click();
+  // Why: The press moves the view at once or not at all, and a view that comes back later would hide the move.
   expect(await scrollTop()).toBe(0);
   await page.locator("#preview .mermaid .node", { hasText: "Node_A" }).click();
   await expectJumpedTo(page.locator("#preview h2").nth(0));
   await link(page, "back").click();
-  expect(await scrollTop()).toBeLessThanOrEqual(40);
+  await expect.poll(() => scrollTop()).toBeLessThanOrEqual(40);
   expect(dialogs).toEqual([]);
 });
 
-test("AT-LNK-33 INV-126 (5), INV-77 (3): while a block is open, Enter on a link leaves the block open; a press on a link or on an entry of the Index commits it, and the view stays at the heading after the render", async ({ page }) => {
+test("AT-LNK-33 (INV-126 (5), INV-77 (3)) should leave an open block open at Enter on a link, commit it at a press on a link or on an entry of the Index, and keep the view at the heading after the render", async ({ page }) => {
   await openAnchors(page);
   const heading = page.locator("#preview h2").nth(0);
   const editor = page.locator("textarea.md-block-editor");

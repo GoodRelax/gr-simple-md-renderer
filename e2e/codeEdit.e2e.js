@@ -1,17 +1,16 @@
 import { test, expect } from "./fixtures.js";
 
-// Code files (SC-27): the open dialog for a file that is not UTF-8 or mixes
-// line endings (INV-89), the file info line, and Save as in the file's own
-// encoding (INV-90, NE-24) through a fake save dialog that keeps the bytes.
+// Spec: SC-27, INV-89, INV-90.
+// Why: A fake save dialog keeps the bytes that the app writes.
 
 const ASCII = (s) => [...s].map((c) => c.charCodeAt(0));
-// "# " + three hiragana (Shift_JIS 82A0 82A2 82A4), CRLF, "print(1)", CRLF
+// Why: The bytes are "# ", three hiragana (Shift_JIS 82A0 82A2 82A4), CRLF, "print(1)" and CRLF.
 const SJIS_BYTES = [...ASCII("# "), 0x82, 0xa0, 0x82, 0xa2, 0x82, 0xa4, 0x0d, 0x0a, ...ASCII("print(1)"), 0x0d, 0x0a];
-const KANA = "\u3042\u3044\u3046"; // hiragana a, i, u
+const KANA = "\u3042\u3044\u3046"; // Why: These are the hiragana a, i and u.
 
 /**
- * Drop a file built from bytes in the page (the File is made there, so no
- * text decoding happens on the way).
+ * Summary: The function shall drop a file built from bytes onto the page.
+ * Why: The File is made in the page, so nothing decodes the text on the way.
  * @param {import("@playwright/test").Page} page
  * @param {string} name
  * @param {number[]} bytes
@@ -29,7 +28,10 @@ async function dropBytes(page, name, bytes) {
   await page.dispatchEvent("#preview", "drop", { dataTransfer });
 }
 
-/** The primary modifier the page uses (INV-14): Cmd on Apple platforms. */
+/**
+ * Spec: INV-14.
+ * Summary: The function shall return the primary modifier that the page uses, which is Cmd on Apple platforms.
+ */
 async function primaryKey(page) {
   const apple = await page.evaluate(() => {
     const platform = navigator.userAgentData?.platform;
@@ -38,7 +40,7 @@ async function primaryKey(page) {
   return apple ? "Meta" : "Control";
 }
 
-test("INV-89 (1)(2)(5): a Shift_JIS file: the open dialog shows the encoding and the first lines; Open shows the file with Shift_JIS in the file info", async ({ page }) => {
+test("INV-89 (1)(2)(5) should show the encoding and the first lines of a Shift_JIS file in the open dialog, and show the file with Shift_JIS in the file info after Open", async ({ page }) => {
   await page.goto("/");
   await dropBytes(page, "old.py", SJIS_BYTES);
   const modal = page.locator("#codeOpenModal");
@@ -54,7 +56,7 @@ test("INV-89 (1)(2)(5): a Shift_JIS file: the open dialog shows the encoding and
   await expect(page.locator("#fileInfo")).toHaveText(/Shift_JIS\s+\|\s+CRLF/);
 });
 
-test("INV-89 (2)(5): mixed CRLF and LF: the three buttons; Keep as is opens it with the endings kept", async ({ page }) => {
+test("INV-89 (2)(5) should show the three buttons for mixed CRLF and LF, and open the file with the endings kept after Keep as is", async ({ page }) => {
   await page.goto("/");
   await dropBytes(page, "mixed.txt", ASCII("a\r\nb\nc"));
   await expect(page.locator("#codeOpenModal")).toBeVisible();
@@ -67,7 +69,7 @@ test("INV-89 (2)(5): mixed CRLF and LF: the three buttons; Keep as is opens it w
   await expect(page.locator("#fileInfo")).toHaveText(/UTF-8\s+\|\s+Mixed \(kept\)/);
 });
 
-test("INV-89 (4): a UTF-8 .txt opens without the dialog", async ({ page }) => {
+test("INV-89 (4) should open a UTF-8 .txt without the dialog", async ({ page }) => {
   await page.goto("/");
   await dropBytes(page, "plain.txt", ASCII("hello\nworld\n"));
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
@@ -76,9 +78,8 @@ test("INV-89 (4): a UTF-8 .txt opens without the dialog", async ({ page }) => {
   await expect(page.locator("#fileInfo")).toHaveText(/UTF-8\s+\|\s+LF/);
 });
 
-test("INV-90 (2)(4)(5): Save as of the Shift_JIS file in its original encoding writes the same bytes (fake save dialog)", async ({ page }) => {
-  // The native save dialog cannot be automated: a fake one records the call
-  // and keeps the written bytes.
+test("INV-90 (2)(4)(5) should write the same bytes at Save as of the Shift_JIS file in its original encoding (fake save dialog)", async ({ page }) => {
+  // Why: No test can drive the native save dialog, so a fake one records the call and keeps the written bytes.
   await page.addInitScript(() => {
     window.__e2eSaves = [];
     window.showSaveFilePicker = async (options) => {

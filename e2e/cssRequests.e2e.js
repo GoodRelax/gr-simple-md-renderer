@@ -66,16 +66,17 @@ for (const [name, url, serve] of PAGES) {
       await page.goto(url);
     });
 
-    test("INV-19: a document whose CSS names another host makes no request", async ({ page, externalRequests, connections }) => {
+    test("INV-19 should make no request for a document whose CSS names another host", async ({ page, externalRequests, connections }) => {
       await renderMarkdown(page, DOCUMENT);
       await expect(page.locator("#preview")).toContainText("end");
-      await page.waitForTimeout(SETTLE_MS);
+      await page.waitForTimeout(SETTLE_MS); // Why: Nothing tells that no request and no connection comes.
       expect(externalRequests).toEqual([]);
       expect(connections.hosts).toEqual([]);
+      // Why: An element that named the host for a while could have asked for it, so a later read would hide it.
       expect(await cssWithHost(page)).toEqual([]);
     });
 
-    test("INV-19: colors, local references, formulas and diagram arrows stay", async ({ page }) => {
+    test("INV-19 should keep colors, local references, formulas and diagram arrows", async ({ page }) => {
       await renderMarkdown(
         page,
         '# Local\n\n<span style="color:#ff0000">red</span>\n\n' +
@@ -84,15 +85,15 @@ for (const [name, url, serve] of PAGES) {
       );
       await expect(page.locator("#preview .mermaid svg")).toBeVisible();
       await expect(page.locator("#preview span", { hasText: /^red$/ })).toHaveCSS("color", "rgb(255, 0, 0)");
-      expect(await page.locator("#preview rect[fill^='url(#']").first().getAttribute("fill")).toBe("url(#g)");
-      expect(await page.locator("#preview .mermaid svg path[marker-end^='url(#']").count()).toBe(1);
+      await expect(page.locator("#preview rect[fill^='url(#']").first()).toHaveAttribute("fill", "url(#g)");
+      await expect(page.locator("#preview .mermaid svg path[marker-end^='url(#']")).toHaveCount(1);
       await expect(page.locator("#preview .katex [style]").first()).toBeAttached();
     });
 
     test.describe("guard check", () => {
       test.use({ allowExternalRequests: true, allowPageProblems: true });
 
-      test("a request of the page's own CSS is seen", async ({ page, externalRequests }) => {
+      test("INV-19 should see a request of the page's own CSS", async ({ page, externalRequests }) => {
         await page.evaluate((image) => (document.body.style.backgroundImage = `url(${image})`), u("control"));
         await expect.poll(() => externalRequests).toEqual([u("control")]);
       });
@@ -103,14 +104,14 @@ for (const [name, url, serve] of PAGES) {
 test.describe("guard check", () => {
   test.use({ allowExternalRequests: true, allowPageProblems: true });
 
-  test("the proxy counts a connection", async ({ browser, connections }) => {
+  test("INV-19 should count a connection in the proxy", async ({ browser, connections }) => {
     const context = await browser.newContext({ proxy: connections.proxy });
     await (await context.newPage()).goto(`https://${HOST}/`).catch(() => {});
     await context.close();
     expect(connections.hosts).toContain(`${HOST}:443`);
   });
 
-  test("the proxy counts a connection of Firefox that the route does not show", async ({ browserName, context, page, connections, externalRequests }) => {
+  test("INV-19 should count a connection of Firefox in the proxy that the route does not show", async ({ browserName, context, page, connections, externalRequests }) => {
     test.skip(browserName !== "firefox", "the other browsers make no such connection");
     await context.route((requested) => requested.href === HTTPS_PAGE, (route) => route.fulfill({ contentType: "text/html", body: "<!DOCTYPE html><p>x</p>" }));
     await page.goto(HTTPS_PAGE);

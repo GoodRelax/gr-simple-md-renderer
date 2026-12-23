@@ -1,13 +1,8 @@
 import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 
-// Typing in an open block editor keeps the caret and the view where they
-// were from the first key on (INV-40, INV-84; PRT-AG04). The owner's iPad
-// (beta2): after a tap in edit mode, the first key moved the caret to the
-// start of the block, the next key moved it back. Playwright's WebKit does
-// not show that move itself; these tests check what led to it: the editor
-// was made one line high ("auto") at each key to be measured, and a view
-// the browser moves at an insert (WebKit far off, at a hard break in a long
-// paragraph; Chromium's scroll anchoring a line) was not put back.
+// Spec: INV-40, INV-84, PRT-AG04.
+// Why: On the owner's iPad (beta2), after a tap in edit mode, the first key moved the caret to the start of the block, and the next key moved it back.
+// Why: Playwright's WebKit does not show that move itself, so these tests check what led to it: the editor was made one line high ("auto") at each key to be measured, and a view that the browser moves at an insert (WebKit far off, at a hard break in a long paragraph; Chromium's scroll anchoring a line) was not put back.
 
 test.beforeEach(() => test.slow());
 
@@ -23,11 +18,11 @@ const DOC = [
   ...CODE_LINES,
   "```",
   "",
-  // a long tail: the end of the document is far below what is shown
+  // Why: The long tail puts the end of the document far below what is shown.
   ...Array.from({ length: 200 }, (_, n) => `Tail paragraph ${n}.\n`),
 ].join("\n");
 
-/** The centre of the first rendered character of text in the preview. */
+/** Summary: The function shall return the centre of the first rendered character of text in the preview. */
 async function renderedChar(page, text) {
   return page.evaluate((text) => {
     const walker = document.createTreeWalker(document.querySelector("#preview"), NodeFilter.SHOW_TEXT);
@@ -44,7 +39,7 @@ async function renderedChar(page, text) {
   }, text);
 }
 
-/** The view's position: the document's when it scrolls (touch), else the preview's. */
+/** Summary: The function shall return the position of the view, which is that of the document when it scrolls (touch), else that of the preview. */
 function viewPos(page) {
   return page.evaluate(() => {
     const preview = document.querySelector("#preview");
@@ -52,7 +47,7 @@ function viewPos(page) {
   });
 }
 
-/** Scroll the view so that text is at the given top on screen. */
+/** Summary: The function shall scroll the view so that text stands at the given top on screen. */
 async function scrollTextTo(page, text, top) {
   const at = await renderedChar(page, text);
   await page.evaluate((dy) => {
@@ -63,10 +58,8 @@ async function scrollTextTo(page, text, top) {
 }
 
 /**
- * From now on, every height the open editor is given (its style changes,
- * noted with their old values, so a height set and changed again in the same
- * task is seen too). heightsSince() returns them in order, the last one the
- * height it has now.
+ * Summary: The function shall note every height that the open editor is given from now on, which heightsSince() returns in order, with the height it has now as the last.
+ * Why: The style changes are noted with their old values, so a height that is set and changed again in the same task is seen too.
  */
 async function recordHeights(page) {
   await page.evaluate(() => {
@@ -89,7 +82,7 @@ function heightsSince(page) {
   });
 }
 
-/** The open editor: the caret, the text around it, the view and the editor's own scroll. */
+/** Summary: The function shall return, for the open editor, the caret, the text around it, the view and the editor's own scroll. */
 async function editorState(page) {
   return {
     view: await viewPos(page),
@@ -102,10 +95,8 @@ async function editorState(page) {
 }
 
 /**
- * Type keys; each must leave the view where it was (when the browser moves
- * it in the insert, it is put back in the same task, before anything is
- * drawn) and the editor unscrolled, and the editor is never made shorter
- * than its text.
+ * Summary: The function shall type keys, and check that each leaves the view where it was and the editor unscrolled, and that the editor is never made shorter than its text.
+ * Why: When the browser moves the view in the insert, the app puts it back in the same task, before anything is drawn.
  */
 async function typeKeepingView(page, browserName, name, keys) {
   const opened = await editorState(page);
@@ -118,8 +109,7 @@ async function typeKeepingView(page, browserName, name, keys) {
   }
   const heights = await heightsSince(page);
   console.log(`${browserName} ${name}: opened ${JSON.stringify(opened)}, typed ${JSON.stringify(typed)}, heights ${JSON.stringify(heights)}`);
-  // "auto": WebKit shows the caret where it is in the short editor, and the
-  // view goes there (the iPad, beta2)
+  // Why: At a height of "auto" WebKit shows the caret where it is in the short editor, and the view goes there (the iPad, beta2).
   for (const h of heights) {
     expect(h, JSON.stringify(heights)).toMatch(/^\d+(\.\d+)?px$/);
     expect(parseFloat(h), JSON.stringify(heights)).toBeGreaterThanOrEqual(openedHeight);
@@ -135,10 +125,8 @@ test.describe("touch: [Edit], then a tap opens the block", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
   /**
-   * A tap at a point of the page (CSS pixels of the layout viewport). The
-   * page has no viewport meta, so a mobile profile lays it out 980 px wide
-   * and shows it scaled; Playwright's WebKit takes the tap in the scaled
-   * screen pixels (Chromium in CSS pixels), so the point is scaled there.
+   * Summary: The function shall tap a point of the page, in CSS pixels of the layout viewport.
+   * Why: The page has no viewport meta, so a mobile profile lays it out 980 px wide and shows it scaled, and Playwright's WebKit takes the tap in the scaled screen pixels (Chromium in CSS pixels).
    */
   async function tapAt(page, browserName, x, y) {
     const scale = browserName === "webkit" ? await page.evaluate(() => window.visualViewport.scale) : 1;
@@ -149,7 +137,7 @@ test.describe("touch: [Edit], then a tap opens the block", () => {
     { name: "a paragraph", text: "TARGET" },
     { name: "a code block", text: "target_line" },
   ]) {
-    test(`typing in ${c.name} keeps the caret and the view from the first key on (INV-40, INV-84; PRT-AG04)`, async ({ page, browserName }) => {
+    test(`INV-40, INV-84, PRT-AG04 should keep the caret and the view from the first key on while typing in ${c.name}`, async ({ page, browserName }) => {
       await page.goto("/");
       await renderMarkdown(page, DOC);
       await settled(page);
@@ -163,16 +151,15 @@ test.describe("touch: [Edit], then a tap opens the block", () => {
       const editor = page.locator("#preview textarea.md-block-editor");
       await expect(editor).toBeFocused();
       await settled(page);
-      // the tapped block starts above the view: a scroll to its start is a jump
+      // Why: The tapped block has to start above the view now, so that a scroll to its start would be a jump.
       expect(await editor.evaluate((ta) => ta.getBoundingClientRect().top)).toBeLessThan(0);
       const { opened, typed } = await typeKeepingView(page, browserName, c.name, ["x", "y", "Enter", "z"]);
       expect(opened.around.replace("|", "")).toContain(c.text.slice(0, 4));
-      // the letters go in at the tapped place, and the caret stays after them
+      // Why: The letters go in at the tapped place, and the caret stays after them.
       expect(typed[0].caret).toBe(opened.caret + 1);
       expect(typed[1].caret).toBe(opened.caret + 2);
       expect(typed[3].around).toMatch(/z\|/);
-      // a Backspace takes the z away: the editor is measured short then, and
-      // the view stays where it was
+      // Why: The Backspace takes the z away, so the editor is measured short, and the view must stay where it was.
       await page.keyboard.press("Backspace");
       const deleted = await editorState(page);
       expect(deleted.caret).toBe(typed[3].caret - 1);
@@ -183,9 +170,8 @@ test.describe("touch: [Edit], then a tap opens the block", () => {
 });
 
 /**
- * The caret's line in the open editor on screen (a hidden copy of the
- * editor's text up to the caret, then a mark), and the top and bottom of
- * what the preview shows.
+ * Summary: The function shall return the place of the caret's line in the open editor on screen, and the top and bottom of what the preview shows.
+ * Why: A hidden copy of the editor's text up to the caret, with a mark after it, gives the place of the line.
  */
 function caretLine(page) {
   return page.evaluate(() => {
@@ -219,14 +205,14 @@ test.describe("mouse: a double click opens the block", () => {
     await settled(page);
   }
 
-  test("letters and hard breaks in the middle of a long paragraph keep the view (INV-40, INV-71)", async ({ page, browserName }) => {
+  test("INV-40, INV-71 should keep the view at letters and hard breaks in the middle of a long paragraph", async ({ page, browserName }) => {
     await openAt(page, "TARGET", 300);
     await typeKeepingView(page, browserName, "long paragraph", ["x", "Enter", "y", "Enter", "z"]);
   });
 
-  test("a hard break on the last line shown scrolls the least that shows the caret (INV-40)", async ({ page, browserName }) => {
+  test("INV-40 should scroll the least that shows the caret at a hard break on the last line shown", async ({ page, browserName }) => {
     await openAt(page, "TARGET", 300);
-    // the caret's line is the last one shown
+    // Why: The caret's line has to be the last one shown.
     const opened = await caretLine(page);
     await page.evaluate((dy) => (document.querySelector("#preview").scrollTop += dy), opened.bottom - opened.shownBottom + 2);
     await settled(page);
@@ -235,14 +221,14 @@ test.describe("mouse: a double click opens the block", () => {
     const after = await viewPos(page);
     const typed = await caretLine(page);
     console.log(`${browserName} bottom edge: view ${before} -> ${after}, caret line ${JSON.stringify(typed)}`);
-    // the least move that shows the caret's line: a line or so, not a jump
+    // Why: The least move that shows the caret's line is a line or so, and not a jump.
     expect(after).toBeGreaterThan(before);
     expect(after - before).toBeLessThanOrEqual(2 * (opened.bottom - opened.top) + 2);
     expect(typed.top).toBeGreaterThanOrEqual(typed.shownTop - 1);
     expect(typed.bottom).toBeLessThanOrEqual(typed.shownBottom + 1);
   });
 
-  test("three hard breaks one after another on the last line shown of a long paragraph each keep the caret's line in view (INV-40)", async ({ page, browserName }) => {
+  test("INV-40 should keep the caret's line in view at each of three hard breaks one after another on the last line shown of a long paragraph", async ({ page, browserName }) => {
     // Why: With this text Chromium and WebKit do not move the view either (measured 2026-12-20), so the app's own move is tested in every browser.
     const paragraphs = Array.from({ length: 60 }, (_, n) => (n === 30 ? `START ${"lorem ipsum dolor ".repeat(400)}` : `Para ${n}`));
     await page.goto("/");
@@ -268,7 +254,7 @@ test.describe("mouse: a double click opens the block", () => {
   });
 
   for (const blank of [false, true]) {
-    test(`Backspace at the start of a line and Undo in the middle of a tall code block ${blank ? "of mostly blank lines" : "full of text"} keep the view (INV-40)`, async ({ page, browserName }) => {
+    test(`INV-40 should keep the view at Backspace at the start of a line and at Undo in the middle of a tall code block ${blank ? "of mostly blank lines" : "full of text"}`, async ({ page, browserName }) => {
       // Why: The editor is made short to be measured then, and Chromium's scroll anchoring moved the view by its height (2,300 px at an Undo, measured 2026-12-20).
       const lines = Array.from({ length: 110 }, (_, n) => (blank && n % 22 !== 0 ? "" : `line_${n} = ${n}`));
       const filler = Array.from({ length: 40 }, (_, n) => `Para ${n}`).join("\n\n");

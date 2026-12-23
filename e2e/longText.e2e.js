@@ -8,7 +8,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 const PICTURE = `![x](data:image/png;base64,${PNG}${"A".repeat(10 * 1024 * 1024)})`; // Summary: The value shall be a picture of one pixel with zeros after its end, which a browser draws.
 const DOC = `# Head\n\n${PICTURE}\n\nafter *it*\n`;
 
-test("INV-136: a document with one embedded picture of 10 MB shows the picture and the text; the text can be edited and undone, and the picture's own block opens and closes", async ({ page }) => {
+test("INV-136 should show the picture and the text of a document with one embedded picture of 10 MB, edit the text and undo it, and open and close the picture's own block", async ({ page }) => {
   test.slow();
   await page.goto("/");
   await renderMarkdown(page, DOC);
@@ -32,9 +32,9 @@ test("INV-136: a document with one embedded picture of 10 MB shows the picture a
 
   await preview.locator("p", { has: page.locator("img") }).click();
   await expect(editor).toBeVisible();
-  expect(await editor.evaluate((el) => el.value.length)).toBe(PICTURE.length);
+  await expect.poll(() => editor.evaluate((el) => el.value.length)).toBe(PICTURE.length);
   await page.keyboard.press("Escape");
   await expect(editor).toHaveCount(0);
   await expect(preview.locator("img")).toHaveCount(1);
-  expect(await page.locator("#editor").evaluate((el, length) => el.value.length === length && el.value.endsWith("\n\nafter *it*\n"), DOC.length)).toBe(true);
+  await expect.poll(() => page.locator("#editor").evaluate((el, length) => el.value.length === length && el.value.endsWith("\n\nafter *it*\n"), DOC.length)).toBe(true);
 });
