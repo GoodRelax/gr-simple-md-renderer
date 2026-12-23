@@ -1,6 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isImeKey, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
@@ -10,22 +10,27 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
+import { INPUT_ROUTES } from "../inputRoutes.ts";
 import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
 import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
 import type EventTurn from "./EventTurn.ts";
-import type { WorkFailed } from "./EventTurn.ts";
+import type { Press, WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { ViewInputAction, ViewInputName } from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditController from "./CodeEditController.ts";
+import type { CodeEditInputEvent } from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
 import type BlockEditController from "./BlockEditController.ts";
+import type { BlockEditInputEvent, BlockEditTarget } from "./BlockEditController.ts";
+import type { InputPart, RoutedInput } from "../inputRoutes.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type SpellPanel from "./SpellPanel.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
@@ -91,11 +96,23 @@ interface UIServices {
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
 }
 
+/** Summary: The type shall hold what an input of the view carries, and answer, which gets the promise of what the input started, if any. */
+type ViewInput = { event?: Event; text?: string; theme?: "light" | "dark"; direction?: -1 | 1; isSaveAs?: boolean; answer?: (started: Promise<void> | void) => void };
+
+/** Summary: The type shall be how a part is offered an input: true when it took it. */
+type Taker = (event: RoutedInput, input: BlockEditTarget | ViewInput | null, press: Press) => boolean;
+
 /**
- * Spec: INV-58.
- * @purity pure
+ * Spec: 5.11.
+ * Why: A window has no state table; whether it is on screen is a plain value.
+ * @purity non-pure
  */
-function noAction() {}
+function closeWindow(shown: { isShown: () => boolean; hide: () => void } | null | undefined, press: Press): boolean {
+  if (!shown?.isShown()) return false;
+  press.accept?.();
+  if (!press.isHeld) shown.hide();
+  return true;
+}
 
 /**
  * Spec: INV-59 (a).
@@ -104,16 +121,6 @@ function noAction() {}
 function isTextEntry(el: Element | null): boolean {
   if (!el) return false;
   return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable === true;
-}
-
-/**
- * Spec: 5.8, 5.14.1.
- * Why: In the markdown view the same document is kept, with line endings normalized and no wrapper split (ruling T33).
- * @purity pure
- */
-export function renderRouteFor(isCodeView: boolean, isPreRender: boolean): "theme" | "editorIntoDocument" | "newDocument" {
-  if (isCodeView) return "theme";
-  return isPreRender ? "newDocument" : "editorIntoDocument";
 }
 
 // Spec: 5.11, INV-52.
@@ -125,6 +132,7 @@ const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"])
  */
 export default class UIController {
   declare turn: EventTurn;
+  declare _takers: Readonly<Record<InputPart, Taker>>;
   declare orchestrator: RendererOrchestrator;
   declare state: ApplicationState;
   declare elements: UIElements;
@@ -217,6 +225,7 @@ export default class UIController {
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
       : null;
     this.orchestrator.setModelChangedListener(this);
+    this._takers = this._inputTakers();
     this.turn.setEndListener(() => this._showAsked());
 
     this.setupEventListeners();
@@ -442,14 +451,8 @@ export default class UIController {
    */
   setupTouchPasteAssist() {
     const preview = this.elements.preview;
-    const editor = this.elements.editor;
-
     /** @purity non-pure */
-    preview.addEventListener("click", this.turn.entry((e) => {
-      if (!this.orchestrator.isPreRenderState()) return;
-      if (editor.value.trim() !== "") return;
-      editor.focus();
-    }));
+    preview.addEventListener("click", this.turn.entry(() => this._offer("pagePressed")));
   }
 
   /** @purity non-pure */
@@ -557,8 +560,6 @@ export default class UIController {
    * @purity non-pure
    */
   saveFromButton(): Promise<void> {
-    if (this.orchestrator.isPreRenderState()) return Promise.resolve();
-    if (this.orchestrator.isCodeViewActive() && !this.codeEdit) return Promise.resolve();
     const path = this._savePathToOffer();
     if (path && !this._writeClipboardNow(path)) void this._writeClipboardLater(path);
     return this.requestSave();
@@ -566,12 +567,11 @@ export default class UIController {
 
   /**
    * Spec: INV-105.
+   * Why: Only one of the two documents is open at a time.
    * @purity semi-pure-mutable
    */
   _savePathToOffer(): string | null {
-    if (this._isCodeDocumentShown()) return (this.codeEdit as CodeEditController).pathToOffer;
-    if (this.orchestrator.isPreRenderState() || this.orchestrator.isCodeViewActive()) return null;
-    return this.documents.pathToOffer;
+    return this.codeEdit?.pathToOffer ?? this.documents.pathToOffer;
   }
 
   /**
@@ -600,20 +600,8 @@ export default class UIController {
    * Summary: The method shall toggle the theme only in the code view (CSS only, no DOM rebuild), put the #editor text into the same document in the Markdown view (an open block editor is committed first), and start a new document from the initial state with editor content.
    * @purity non-pure
    */
-  async handleRender(theme: 'light' | 'dark') {
-    const route = renderRouteFor(
-      this.orchestrator.isCodeViewActive(),
-      this.orchestrator.isPreRenderState(),
-    );
-    if (route === "theme") {
-      // Why: The code view's hljs uses CSS classes, so toggling body.dark is enough.
-      this.orchestrator.requestTheme(theme);
-    } else if (route === "editorIntoDocument") {
-      if (!this.topEditor.confirmIntoDocument()) return;
-      await this.topEditor.renderIntoDocument(theme);
-    } else {
-      await this._startPastedDocument(this.elements.editor.value, theme);
-    }
+  handleRender(theme: 'light' | 'dark'): Promise<void> {
+    return this._askView("renderRequested", { theme });
   }
 
   /**
@@ -896,8 +884,7 @@ export default class UIController {
       await this._handleDroppedFile(early.file, early.handlePromise, early.launchPath ?? null);
       return;
     }
-    if (!this.orchestrator.isPreRenderState() || !pasteStartsDocument(this.elements.editor.value, early.text)) return;
-    await this._startPastedDocument(early.text, systemTheme(), true);
+    await this._askView("textPasted", { text: early.text });
   }
 
   /**
@@ -915,13 +902,8 @@ export default class UIController {
    */
   setupAutoRenderOnPaste() {
     /** @purity non-pure */
-    document.addEventListener("paste", this.turn.entry(async (e) => {
-      if (isOtherField(e.target, this.elements.editor)) return;
-      if (!this.orchestrator.isPreRenderState()) return;
-      const raw = (e.clipboardData as DataTransfer).getData("text/plain");
-      if (!pasteStartsDocument(this.elements.editor.value, raw)) return;
-      e.preventDefault();
-      await this._startPastedDocument(raw, systemTheme(), true);
+    document.addEventListener("paste", this.turn.entry((e) => {
+      if (!isOtherField(e.target, this.elements.editor)) this._offer("textPasted", { event: e });
     }));
   }
 
@@ -941,70 +923,8 @@ export default class UIController {
       if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
       if (this._handleCodeFoldKey(e)) return; // Summary: The fold key shall run before the modifier guard (INV-92).
       if (e.ctrlKey || e.metaKey || e.altKey) return; // Spec: INV-14.
-      // Spec: INV-52.
-      // Why: Until the block that is about to open has opened, a typed letter is not a shortcut (owner ruling D5).
-      if (this.blockEdit.isBlockAboutToOpen() && ONE_KEY_SHORTCUTS.has(e.key)) return;
-
-      switch (e.key) {
-        case "ArrowUp":
-          e.preventDefault();
-          if (!this.orchestrator.isPreRenderState())
-            this.scrollEngine.startScroll(-1);
-          break;
-        case "ArrowDown":
-          e.preventDefault();
-          if (!this.orchestrator.isPreRenderState())
-            this.scrollEngine.startScroll(+1);
-          break;
-        case "i":
-          this.documentIndex?.toggle();
-          break;
-        case "f":
-          e.preventDefault(); // Why: Otherwise the f is typed into the find box.
-          this.documentFind?.open();
-          break;
-        case "l":
-          this._chooseTheme("light");
-          break;
-        case "d":
-          this._chooseTheme("dark");
-          break;
-        case "r":
-          this.handleReload();
-          break;
-        case "n":
-          this._openNewTab();
-          break;
-        case "c":
-          this.doClear();
-          break;
-        case "e":
-          // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
-          if (this.orchestrator.isCodeViewActive()) e.preventDefault();
-          this.toggleEditPalette();
-          break;
-        case "p":
-          this._toggleCodeCommands();
-          break;
-        case "Delete":
-        case "Backspace":
-          this._deleteBlockRange(e);
-          break;
-        case "Escape":
-          // Spec: INV-74, 5.11, 11-c.
-          // Summary: In the Markdown view Esc shall take a block range away, hide the palette, or apply and close the open block editor when the focus is outside it (escapePressed).
-          // Why: A held Esc acts once, and its repeats do nothing (owner ruling Q-a).
-          if (e.repeat) break;
-          if (this.orchestrator.isPreRenderState()) break;
-          // Why: The owner ruled on 2026-10-25 that Esc acts in this order: the block editor, the popover, the block range and the palette (11-c), then Find, then the Index.
-          // Summary: In the code view Esc shall close the command palette, then Find, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
-          if (this.codeCommands?.isShown()) this.codeCommands.hide();
-          else if (this.palette.isShown() && !this.codeEdit?.isEditing()) this.blockEdit.dispatch("escapePressed");
-          else if (this.documentFind?.isShown()) this.documentFind.hide();
-          else if (this.spellPanel?.isShown()) this.spellPanel.hide(); // Spec: INV-113 (10).
-          else if (this.documentIndex?.isShown()) this.documentIndex.hide();
-          break;
-      }
+      if (ONE_KEY_SHORTCUTS.has(e.key)) this._offer("oneKeyPressed", null, { left: () => this._runPageKey(e) });
+      else this._runPageKey(e);
     }));
 
     /** @purity non-pure */
@@ -1012,6 +932,168 @@ export default class UIController {
       if (e.key === "ArrowUp" || e.key === "ArrowDown")
         this.scrollEngine.stopScroll();
     }));
+  }
+
+  /**
+   * Spec: 5.11.
+   * Summary: The method shall run a key that was pressed outside every text field, without a modifier.
+   * @purity non-pure
+   */
+  _runPageKey(e: KeyboardEvent) {
+    switch (e.key) {
+      case "ArrowUp":
+      case "ArrowDown":
+        e.preventDefault();
+        this._offer("scrollKeyPressed", { direction: e.key === "ArrowUp" ? -1 : 1 });
+        break;
+      case "i":
+        this.documentIndex?.toggle();
+        break;
+      case "f":
+        e.preventDefault(); // Why: Otherwise the f is typed into the find box.
+        this.documentFind?.open();
+        break;
+      case "l":
+        this._chooseTheme("light");
+        break;
+      case "d":
+        this._chooseTheme("dark");
+        break;
+      case "r":
+        this.handleReload();
+        break;
+      case "n":
+        this._openNewTab();
+        break;
+      case "c":
+        this.doClear();
+        break;
+      case "e":
+        this.toggleEditPalette(e);
+        break;
+      case "p":
+        this._toggleCodeCommands();
+        break;
+      case "Delete":
+      case "Backspace":
+        this._deleteBlockRange(e);
+        break;
+      case "Escape":
+        // Spec: INV-74, 5.11, 11-c.
+        // Summary: In the Markdown view Esc shall take a block range away, hide the palette, or apply and close the open block editor when the focus is outside it (escapePressed).
+        // Summary: In the code view Esc shall close the command palette, then Find, then the Index, and its edit mode stays (left by e / [Edit], SC-27).
+        // Why: A held Esc acts once, and its repeats do nothing (owner ruling Q-a).
+        if (!e.repeat) this._offer("escapePressed");
+        break;
+    }
+  }
+
+  // Section: where an input goes (5.11, 3.3)
+
+  /**
+   * Spec: 5.11, 3.3.
+   * Summary: The method shall offer an input to the parts of its row in INPUT_ROUTES, in their order.
+   * @purity non-pure
+   */
+  _offer(event: RoutedInput, input: BlockEditTarget | ViewInput | null = null, press: Press = {}) {
+    const parts: ReadonlyArray<InputPart> = INPUT_ROUTES[event];
+    this.turn.offer(parts.map((part) => (offered: Press) => this._takers[part](event, input, offered)), press);
+  }
+
+  /**
+   * Spec: 5.11, 11-i.
+   * Summary: The method shall offer an input to the view and settle when what it started has ended, or at once when it means nothing there.
+   * @purity non-pure
+   */
+  _askView(event: ViewInputName, input: ViewInput = {}): Promise<void> {
+    /** @purity non-pure */
+    return new Promise((resolve) => this._offer(event, { ...input, answer: resolve }, { left: resolve }));
+  }
+
+  /** @purity non-pure */
+  _inputTakers(): Readonly<Record<InputPart, Taker>> {
+    const meanings = this._viewInputMeanings();
+    return {
+      /** @purity non-pure */
+      view: (event, input, press) => {
+        const given = (input ?? {}) as ViewInput;
+        /** @purity non-pure */
+        const run = (action: ViewInputAction) => {
+          const started = meanings[action](given);
+          given.answer?.(started);
+        };
+        return this.orchestrator.takeInput(event as ViewInputName, press, run);
+      },
+      codeEdit: (event, _input, press) => this.codeEdit?.take(event as CodeEditInputEvent, press) ?? false,
+      blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputEvent, input as BlockEditTarget | null, press),
+      renderWait: (_event, _input, press) => this.blockEdit.takeOneKey(press),
+      commandWindow: (_event, _input, press) => closeWindow(this.codeCommands, press),
+      findWindow: (_event, _input, press) => closeWindow(this.documentFind, press),
+      spellWindow: (_event, _input, press) => closeWindow(this.spellPanel, press), // Spec: INV-113 (10).
+      indexWindow: (_event, _input, press) => closeWindow(this.documentIndex, press),
+    };
+  }
+
+  /**
+   * Spec: 11-i, 5.11.
+   * Summary: The functions shall do what each input means on the start screen, in the Markdown view and in the code view, and return the promise of what it started, if any.
+   * @purity non-pure
+   */
+  _viewInputMeanings(): Readonly<Record<ViewInputAction, (input: ViewInput) => Promise<void> | void>> {
+    /** @purity non-pure */
+    const isTopEditorBlank = () => this.elements.editor.value.trim() === "";
+    return {
+      startScroll: ({ direction }) => this.scrollEngine.startScroll(direction ?? 1),
+      startDocumentFromTopEditor: ({ theme }) => this._startPastedDocument(this.elements.editor.value, theme as "light" | "dark"),
+      /** @purity non-pure */
+      renderTopEditor: ({ theme }) => {
+        if (this.topEditor.confirmIntoDocument()) return this.topEditor.renderIntoDocument(theme as "light" | "dark");
+      },
+      changeCodeTheme: ({ theme }) => this.orchestrator.requestTheme(theme as "light" | "dark"), // Why: The code view's hljs uses CSS classes, so toggling body.dark is enough.
+      /** @purity non-pure */
+      startEditing: () => {
+        if (!isTopEditorBlank()) return this._renderThenEdit();
+        this._startEmptyDocument();
+      },
+      /** @purity non-pure */
+      toggleEditMode: () => {
+        this.blockEdit.dispatch("editModeToggled");
+        this._refreshDirtyMark();
+      },
+      /** @purity non-pure */
+      toggleCodeEditMode: ({ event }) => {
+        event?.preventDefault(); // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
+        this.codeEdit?.toggleEdit();
+      },
+      saveMarkdown: ({ isSaveAs }) => this._startSave(isSaveAs ? "saveAsRequested" : "saveRequested"),
+      saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit?.saveAs() : this.codeEdit?.save()),
+      /** @purity non-pure */
+      startPastedDocument: ({ event, text }) => {
+        const pasted = text ?? ((event as ClipboardEvent).clipboardData as DataTransfer).getData("text/plain");
+        if (!pasteStartsDocument(this.elements.editor.value, pasted)) return;
+        event?.preventDefault();
+        return this._startPastedDocument(pasted, systemTheme(), true);
+      },
+      /** @purity non-pure */
+      focusTopEditor: () => {
+        if (isTopEditorBlank()) this.elements.editor.focus();
+      },
+      /** @purity non-pure */
+      startEmptyDocument: () => {
+        if (isTopEditorBlank()) this._startEmptyDocument();
+      },
+      openDoubleClicked: ({ event }) => this._openDoubleClicked(event as MouseEvent),
+    };
+  }
+
+  /**
+   * Spec: INV-31.
+   * Summary: The method shall render the text of #editor as a new document, and then enter its edit mode.
+   * @purity non-pure
+   */
+  async _renderThenEdit(): Promise<void> {
+    await this.handleRender(systemTheme());
+    this.turn.run(() => this.blockEdit.dispatch("editModeRequested"));
   }
 
   /**
@@ -1023,9 +1105,10 @@ export default class UIController {
   _handleCodeFoldKey(e: KeyboardEvent): boolean {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
     const held = this._isApple ? e.altKey && !e.ctrlKey && !e.metaKey : e.ctrlKey && !e.altKey && !e.metaKey;
-    if (!held || e.shiftKey || e.isComposing || !this._isCodeDocumentShown() || !(this.codeEdit as CodeEditController).isJson()) return false;
+    const isFoldKey = held && !e.shiftKey && !isImeKey(e);
+    if (!isFoldKey || !this.codeEdit?.isJson()) return false;
     e.preventDefault();
-    if (!e.repeat) (this.codeEdit as CodeEditController).fold(e.key === "ArrowLeft" ? "fold" : "unfold");
+    if (!e.repeat) this.codeEdit.fold(e.key === "ArrowLeft" ? "fold" : "unfold");
     return true;
   }
 
@@ -1034,108 +1117,83 @@ export default class UIController {
    * @purity non-pure
    */
   _toggleCodeCommands() {
-    if (!this._isCodeDocumentShown()) return;
-    if (!(this.codeEdit as CodeEditController).isJson()) this._toast(CONFIG.messages.codeEdit.foldJsonOnly);
+    if (!this.codeEdit?.hasDocument()) return;
+    if (!this.codeEdit.isJson()) this._toast(CONFIG.messages.codeEdit.foldJsonOnly);
     else this.codeCommands?.toggle();
   }
 
   /**
-   * Spec: INV-58, INV-59, INV-60.
-   * Why: A taken key has its default stopped, and the function runs unless the key is a repeat, so a held key runs it once (owner ruling, 2026-10-21).
+   * Spec: INV-58, INV-59, INV-60, INV-74, INV-80.
+   * Summary: The method shall send a primary-modifier shortcut where it belongs, and a key that nobody takes stays with the browser.
+   * Why: A taken key has its default stopped, and it acts unless it is a repeat, so a held key acts once (owner ruling, 2026-10-21).
    * @purity non-pure
+   * @returns true when the key is such a shortcut
    */
   _handlePrimaryShortcut(e: KeyboardEvent): boolean {
-    const run = isSecondSaveAsKey(e, this._isApple) ? this._saveKeyAction(true) : this._primaryShortcutAction(shortcutLetter(e, this._isApple), e);
-    if (!run) return false;
-    e.preventDefault();
-    if (!e.repeat) run();
+    const letter = isSecondSaveAsKey(e, this._isApple) ? "s" : shortcutLetter(e, this._isApple);
+    if (letter === null) return false;
+    const press: Press = { accept: () => e.preventDefault(), isHeld: e.repeat };
+    if (letter === "s") this._saveByKey(e);
+    else if (letter === "f" && !e.shiftKey && this.documentFind) this._offer("findKeyPressed", null, press);
+    else if (letter === "z" || letter === "y") this._undoByKey(letter, e, press);
+    else if (!e.shiftKey) this._editByKey(letter, e, press);
     return true;
   }
 
   /**
    * Spec: INV-58, INV-90, INV-33.
    * Why: Owner ruling, 2026-10-21: the key is taken in every view, it saves in the Markdown view and the code view, and it starts inside the keydown.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
-  _saveKeyAction(isSaveAs: boolean): () => void {
-    if (this.orchestrator.isPreRenderState()) return noAction;
-    if (this.orchestrator.isCodeViewActive() && !this.codeEdit) return noAction;
-    /** @purity non-pure */
-    return () => (isSaveAs ? this.requestSaveAs() : this.requestSave());
+  _saveByKey(e: KeyboardEvent) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.shiftKey || isSecondSaveAsKey(e, this._isApple)) void this.requestSaveAs();
+    else void this.requestSave();
   }
 
   /**
-   * Spec: INV-58, INV-59, INV-60.
-   * Summary: The method shall return what a primary-modifier shortcut does here, or null when it is left to the browser.
-   * @purity semi-pure-mutable
+   * Spec: INV-59, INV-88.
+   * Why: A text entry keeps the browser's Undo and Redo; the code editor handles the keys typed in it itself, and in a cell Undo is always by unit (ruling Q2), while the cell takes Redo itself.
+   * Why: Redo (primary + Shift + Z, and Ctrl+Y outside Apple platforms) goes by the same rules (owner ruling D7), except in the block editor, where it is the browser's (ruling M5).
+   * @purity non-pure
    */
-  _primaryShortcutAction(letter: string | null, e: KeyboardEvent): (() => void) | null {
-    if (letter === "s") return this._saveKeyAction(e.shiftKey);
-    if (letter === "f" && !e.shiftKey) {
-      // Spec: INV-80.
-      // Why: Owner ruling S6: in edit mode the primary + F opens Find, also from the block editor, and elsewhere the browser's find stays.
-      if (!this.palette.isShown() || !this.documentFind) return null;
-      return () => (this.documentFind as DocumentFind).open();
+  _undoByKey(letter: "z" | "y", e: KeyboardEvent, press: Press) {
+    const isRedo = letter === "z" ? e.shiftKey : !e.shiftKey && !this._isApple;
+    if (letter === "y" && !isRedo) return;
+    const active = document.activeElement;
+    const change: Press = { ...press, accept: () => this._acceptChange(e) };
+    if (this.blockEdit.isEditorElement(active)) {
+      if (!isRedo) this._offer("undoKeyPressedInEditor", null, change);
+      return;
     }
-    const isRedo = (letter === "z" && e.shiftKey) || (letter === "y" && !e.shiftKey && !this._isApple);
-    if ((letter === "z" && !e.shiftKey) || isRedo) {
-      if (this.codeEdit?.isEditing()) {
-        // Spec: INV-88.
-        // Why: The code editor handles the keys typed in it itself, so this is for a key pressed outside it, and a text entry keeps the browser's Undo and Redo.
-        if (isTextEntry(document.activeElement)) return null;
-        /** @purity non-pure */
-        return () => {
-          if (isRedo) (this.codeEdit as CodeEditController).redo();
-          else (this.codeEdit as CodeEditController).undo();
-          this._refreshDirtyMark();
-        };
-      }
-      // Spec: INV-59.
-      // Why: Edit mode only (ruling Q3).
-      // Why: Redo (primary + Shift + Z, and Ctrl+Y outside Apple platforms) goes by the same rules (owner ruling D7), except in the block editor, where it is the browser's (ruling M5).
-      if (!this.palette.isShown()) return null;
+    if (isTextEntry(active) && !this.blockEdit.isCellElement(active)) return;
+    this._offer(isRedo ? "redoRequested" : "undoRequested", null, change);
+  }
+
+  /**
+   * Spec: INV-60, INV-59 (a), INV-74.
+   * Summary: The method shall format the open editor or cell (B, I), or copy or cut the selected blocks (C, X).
+   * Why: Owner rulings D3, D7: in edit mode with a block range the key copies or cuts the blocks' source, and otherwise (and in a text entry) it is the browser's.
+   * @purity non-pure
+   */
+  _editByKey(letter: string, e: KeyboardEvent, press: Press) {
+    if (letter === "b" || letter === "i") {
       const active = document.activeElement;
-      if (this.blockEdit.isCellElement(active)) {
-        // Why: In a cell Undo is always by unit (ruling Q2), and the cell takes Redo itself.
-      } else if (this.blockEdit.isEditorElement(active)) {
-        // Why: In the block editor Undo is the browser's while its text is changed, and Redo always is, because the typing an Undo took back can come again (ruling M5, 2026-10-24).
-        if (isRedo || this.blockEdit.hasUncommittedChange()) return null;
-      } else if (active === this.elements.editor || isTextEntry(active)) {
-        return null;
-      }
-      const event = isRedo ? "redoRequested" : "undoRequested";
-      /** @purity non-pure */
-      return () => {
-        this.blockEdit.dispatch(event);
-        this._refreshDirtyMark();
-      };
+      const isInEdit = this.blockEdit.isEditorElement(active) || this.blockEdit.isCellElement(active);
+      if (isInEdit || !isTextEntry(active)) this._offer("formatKeyPressed", { kind: "format", command: letter === "b" ? "bold" : "italic" }, press);
+      return;
     }
-    if ((letter === "c" || letter === "x") && !e.shiftKey) {
-      // Spec: INV-74.
-      // Why: Owner rulings D3, D7: in edit mode with a block range the key copies or cuts the blocks' source, and otherwise (and in a text entry) it is the browser's.
-      if (!this.palette.isShown() || isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return null;
-      const range = this.blockEdit.readBlockRange();
-      if (!range) return null;
-      const event = letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested";
-      /** @purity non-pure */
-      return () => {
-        this.blockEdit.dispatch(event, range);
-        this._refreshDirtyMark();
-      };
-    }
-    if ((letter === "b" || letter === "i") && !e.shiftKey) {
-      // Spec: INV-60, INV-59 (a).
-      if (!this.blockEdit.isEditing()) return null;
-      const active = document.activeElement;
-      if (active === this.elements.editor) return null;
-      if (isTextEntry(active) && !this.blockEdit.isEditorElement(active) && !this.blockEdit.isCellElement(active)) return null;
-      const command = letter === "b" ? "bold" : "italic";
-      /** @purity non-pure */
-      return () => {
-        if (this._paletteStates()[command]) this._runPaletteCommand(command);
-      };
-    }
-    return null;
+    if (letter !== "c" && letter !== "x") return;
+    if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
+    const range = this.blockEdit.readBlockRange();
+    if (range) this._offer(letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested", range, { ...press, accept: () => this._acceptChange(e) });
+  }
+
+  /** @purity non-pure */
+  _acceptChange(e: KeyboardEvent) {
+    e.preventDefault();
+    this._refreshDirtyMark();
   }
 
   /**
@@ -1146,13 +1204,8 @@ export default class UIController {
    * @purity non-pure
    */
   _deleteBlockRange(e: KeyboardEvent) {
-    if (e.isComposing || e.keyCode === 229 || !this.palette.isShown()) return;
-    const range = this.blockEdit.readBlockRange();
-    if (!range) return;
-    e.preventDefault();
-    if (e.repeat) return;
-    this.blockEdit.dispatch("blockRangeDeleteRequested", range);
-    this._refreshDirtyMark();
+    const range = isImeKey(e) ? null : this.blockEdit.readBlockRange();
+    if (range) this._offer("blockRangeDeleteRequested", range, { accept: () => this._acceptChange(e), isHeld: e.repeat });
   }
 
   /**
@@ -1173,10 +1226,9 @@ export default class UIController {
           this._clipboardTextWaiting = null; // Why: The text is written, so nothing waits.
           return;
         }
-        if (e.defaultPrevented || !this.palette.isShown() || isTypingTarget(document.activeElement)) return;
+        if (e.defaultPrevented || isTypingTarget(document.activeElement)) return;
         const range = this.blockEdit.readBlockRange();
-        if (!range) return;
-        this.blockEdit.dispatch("blockRangeCopyRequested", { ...range, copyEvent: e });
+        if (range) this._offer("blockRangeCopyRequested", { ...range, copyEvent: e });
       }),
       true,
     );
@@ -1225,26 +1277,10 @@ export default class UIController {
   /**
    * Spec: 5.11, INV-31, SC-27, INV-85.
    * @purity non-pure
+   * @param key - the key e, or none for the button
    */
-  async toggleEditPalette(): Promise<void> {
-    if (this.orchestrator.isCodeViewActive()) {
-      this.codeEdit?.toggleEdit();
-      return;
-    }
-    if (this.orchestrator.isPreRenderState()) {
-      if (this.elements.editor.value.trim() === "") {
-        this._startEmptyDocument();
-        return;
-      }
-      await this.handleRender(systemTheme());
-      /** @purity non-pure */
-      this.turn.run(() => {
-        if (!this.orchestrator.isPreRenderState() && !this.palette.isShown()) this._showPalette();
-      });
-      return;
-    }
-    if (this.palette.isShown()) this._hidePalette();
-    else this._showPalette();
+  toggleEditPalette(key?: KeyboardEvent): Promise<void> {
+    return this._askView("editRequested", { event: key });
   }
 
   /**
@@ -1333,7 +1369,7 @@ export default class UIController {
     /** @purity non-pure */
     preview.addEventListener("dblclick", this.turn.entry((e) => {
       if (!this._isMouseDoubleClick()) return;
-      this._handlePreviewDoubleClick(e);
+      this._offer("pageDoubleClicked", { event: e });
     }));
   }
 
@@ -1347,17 +1383,12 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-31, INV-57, 11-c.
+   * Spec: INV-57, 11-c.
    * Why: Only browsingPreview has a cell for previewDoubleClicked in the Markdown view.
    * @purity non-pure
    * @param e - the dblclick
    */
-  _handlePreviewDoubleClick(e: MouseEvent) {
-    if (this._canStartEmptyDocument()) {
-      this._startEmptyDocument();
-      return;
-    }
-    if (this.orchestrator.isPreRenderState() || this.orchestrator.isCodeViewActive()) return;
+  _openDoubleClicked(e: MouseEvent) {
     const target = this.blockEdit.doubleClickTarget(e);
     if (!target) return;
     this.blockEdit.dispatch("previewDoubleClicked", target);
@@ -1375,11 +1406,6 @@ export default class UIController {
       e.preventDefault();
       e.returnValue = "";
     }));
-  }
-
-  /** @purity semi-pure-mutable */
-  _canStartEmptyDocument(): boolean {
-    return this.orchestrator.isPreRenderState() && this.elements.editor.value.trim() === "";
   }
 
   /**
@@ -1450,44 +1476,21 @@ export default class UIController {
   }
 
   /**
-   * @purity non-pure
-   */
-  _showPalette() {
-    this._movePalette(true, { moved: () => this.blockEdit.dispatch("paletteShown") });
-    this._refreshDirtyMark();
-  }
-
-  /**
-   * Spec: 11-c.
-   * Summary: 11-c shall commit an open block editor first, and then hide the palette, also when something that follows the commit fails, so that the two never disagree.
-   * @purity non-pure
-   */
-  _hidePalette() {
-    this.blockEdit.dispatch("paletteHidden");
-  }
-
-  /**
    * Spec: 3.3, INV-46, 11-f.
    * Summary: The method shall queue the palette's change, and after it put what the reader is looking at back where it was and let the replaces work or not (_setReplaceEnabled).
    * Why: Every way into and out of the edit mode of the Markdown view comes here: [Edit], a double click, an empty document, Esc, Clear and the code view.
    * Why: What follows the palette's change is parted from it, so an error there does not keep the edit mode from following the palette.
-   * @param moved - runs right after the palette has changed
    * @param failed - runs when the palette could not change
    * @purity non-pure
    */
-  _movePalette(isShown: boolean, { moved, failed }: { moved?: () => void; failed?: () => void }) {
+  _movePalette(isShown: boolean, failed: () => void) {
     const restore = this.orchestrator.holdReadingPosition();
     /** @purity non-pure */
     const follow = () => {
       restore();
       this._setReplaceEnabled(isShown);
     };
-    /** @purity non-pure */
-    const tellMoved = () => {
-      this.turn.add(follow);
-      moved?.();
-    };
-    this.turn.add(() => (isShown ? this.palette.show(failed) : this.palette.hide(failed)), tellMoved);
+    this.turn.add(() => (isShown ? this.palette.show(failed) : this.palette.hide(failed)), follow);
   }
 
   /**
@@ -1645,7 +1648,7 @@ export default class UIController {
    * @returns true when refused
    */
   _rejectWhileSaving(): boolean {
-    if (!this.documents.isSaving() && !this.codeEdit?.isSaving()) return false;
+    if (!this.documents.rejectReplace()) return false;
     this._toast(CONFIG.messages.edit.savingInProgress);
     return true;
   }
@@ -1672,7 +1675,7 @@ export default class UIController {
 
   /**
    * Spec: INV-80, INV-56, 11-c.
-   * Summary: Before a replace, the host shall commit the open block editor or cell (11-c searchReplaceRequested) and take in #editor's unrendered changes, as for a save (INV-56 asks first).
+   * Summary: Before a replace, the host shall commit the open block editor or cell (11-c commitRequested) and take in #editor's unrendered changes, as for a save (INV-56 asks first).
    * @purity non-pure
    */
   _findHost() {
@@ -1681,7 +1684,7 @@ export default class UIController {
       /** @purity non-pure */
       beforeReplace: this.turn.entry((then: () => void, failed?: WorkFailed) => {
         if (!this.topEditor.confirmTypedText()) return false;
-        this.blockEdit.dispatch("searchReplaceRequested", null, () => this._takeTypedTextThen(then), failed);
+        this.blockEdit.dispatch("commitRequested", null, () => this._takeTypedTextThen(then), failed);
         return true;
       }),
       toast: (message: string) => this._toast(message),
@@ -1717,8 +1720,7 @@ export default class UIController {
     return {
       turn: this.turn,
       dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
-      isEditOpen: () => this.blockEdit.isEditing(),
-      returnToEdit: () => this.blockEdit.focusOpenEdit(),
+      offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => this.turn.offer([(offered) => this.blockEdit.take(event, null, offered)], press),
       refreshDirtyMark: () => this._refreshDirtyMark(),
       /** @purity non-pure */
       showMarkdownView: () => {
@@ -1736,11 +1738,11 @@ export default class UIController {
     return {
       turn: this.turn,
       /** @purity non-pure */
-      showPalette: (failed: () => void) => this._movePalette(true, { failed }),
+      showPalette: (failed: () => void) => this._movePalette(true, failed),
       /** @purity non-pure */
       hidePalette: (failed: () => void) => {
         this._endClipboardWait(); // Summary: On Esc, Clear and the code view, this shall end the wait (11-c hidePalette).
-        this._movePalette(false, { failed });
+        this._movePalette(false, failed);
       },
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
@@ -1752,6 +1754,11 @@ export default class UIController {
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),
       onEditStateChanged: () => this._refreshDirtyMark(),
       showToast: (message: string) => this._toast(message),
+      openFind: () => this.documentFind?.open(), // Spec: INV-80.
+      /** @purity non-pure */
+      runFormat: (command: "bold" | "italic") => {
+        if (this.blockEdit.canFormatSelection()) this._runPaletteCommand(command); // Spec: INV-60.
+      },
       isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
       writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this._writeClipboardNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
       writeClipboardLater: (text: string) => this._writeClipboardLater(text),
@@ -1801,12 +1808,10 @@ export default class UIController {
         else if (this.blockEdit.isHugeBlock()) this._toast(CONFIG.messages.edit.linkNotRemovable);
         break;
       case "insertRow":
-        if (this.blockEdit.isEditingCell()) this._tableOperation({ kind: "insertRow" });
-        else this._editInBlock((range) => MarkdownTextOps.insertTableRow(range.text, range.selStart));
+        this._tableOperation({ kind: "insertRow" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableRow(range.text, range.selStart)));
         break;
       case "insertColumn":
-        if (this.blockEdit.isEditingCell()) this._tableOperation({ kind: "insertColumn" });
-        else this._editInBlock((range) => MarkdownTextOps.insertTableColumn(range.text, range.selStart));
+        this._tableOperation({ kind: "insertColumn" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableColumn(range.text, range.selStart)));
         break;
       case "rowDelete":
         this._tableOperation({ kind: "deleteRow" });
@@ -1818,12 +1823,11 @@ export default class UIController {
         this._tableOperation({ kind: "align", value: arg });
         break;
       case "undo":
-        if (this.codeEdit?.isEditing()) this.codeEdit.undo(); // Spec: INV-88.
-        else this.blockEdit.dispatch("undoRequested"); // Spec: INV-48, 11-c.
+        this._offer("undoRequested"); // Spec: INV-88, INV-48.
         this._refreshDirtyMark();
         break;
       case "redo": // Why: NE-2: the code editor's palette only.
-        if (this.codeEdit?.isEditing()) this.codeEdit.redo();
+        this.codeEdit?.redo();
         this._refreshDirtyMark();
         break;
       case "find":
@@ -1853,10 +1857,10 @@ export default class UIController {
    * Spec: INV-65, 11-c.
    * Summary: The method shall work only while a cell is open (tableOperationRequested).
    * @purity non-pure
+   * @param left - runs when no cell is open (the source of a table is edited as text)
    */
-  _tableOperation(op: TableOperation) {
-    if (!this.blockEdit.isEditingCell()) return;
-    this.blockEdit.dispatch("tableOperationRequested", { op });
+  _tableOperation(op: TableOperation, left?: () => void) {
+    this._offer("tableOperationRequested", { op }, { left });
     this._refreshDirtyMark();
   }
 
@@ -1949,7 +1953,6 @@ export default class UIController {
    * @purity non-pure
    */
   _insertBlock(blockText: string, opens: "cell" | "source" | "none") {
-    if (this.blockEdit.isEditingCell()) return; // Why: No insert while a cell is open (W7).
     this.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: blockText, opens });
     this._refreshDirtyMark();
   }
@@ -1963,22 +1966,12 @@ export default class UIController {
    * @purity non-pure
    */
   requestSave(): Promise<void> {
-    if (this._isCodeDocumentShown()) return (this.codeEdit as CodeEditController).save();
-    return this._startSave("saveRequested");
+    return this._askView("fileSaveRequested", { isSaveAs: false });
   }
 
   /** @purity non-pure */
   requestSaveAs(): Promise<void> {
-    if (this._isCodeDocumentShown()) return (this.codeEdit as CodeEditController).saveAs();
-    return this._startSave("saveAsRequested");
-  }
-
-  /**
-   * Spec: SC-27.
-   * @purity semi-pure-mutable
-   */
-  _isCodeDocumentShown(): boolean {
-    return this.orchestrator.isCodeViewActive() && this.codeEdit !== null;
+    return this._askView("fileSaveRequested", { isSaveAs: true });
   }
 
   /**
@@ -1987,14 +1980,15 @@ export default class UIController {
   _codeEditHost() {
     return {
       turn: this.turn,
+      openFind: () => this.documentFind?.open(), // Spec: INV-80.
       toast: (message: string) => this._toast(message),
       offerDownload: (offer: { fileName: string; start: () => void }) => this._offerDownload(offer), // Spec: INV-108.
       confirmOverwrite: (facts: Parameters<UIController["confirmOverwrite"]>[0]) => this.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
-      codeFileSaved: this.turn.entry((file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => {
+      codeFileSaved: this.turn.entry((file: File, fileHandle: FileSystemFileHandle, { languageChanged, isViewStale }: { languageChanged: boolean; isViewStale: boolean }) => {
         let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
         // Summary: The host shall color the view in the new name's language (the editor follows it itself).
-        if (metadata && languageChanged && !(this.codeEdit as CodeEditController).isEditing()) {
+        if (metadata && isViewStale) {
           metadata = this.orchestrator.showCodeText((this.codeEdit as CodeEditController).shownText()) ?? metadata;
         }
         if (metadata) this._showCodeFileInfo(metadata);
@@ -2033,13 +2027,9 @@ export default class UIController {
       this.documentIndex?.refresh();
       this._refreshDirtyMark();
     };
-    /** @purity non-pure */
-    const leaveEditing = () => {
-      if (this.codeEdit?.isEditing()) this.codeEdit.toggleEdit(); // Spec: 11-h.
-    };
     if (isEditing) this.palette.setMode("code");
     // Why: A palette that could not hide needs no more: the next [Edit] starts the code editor under it.
-    this.turn.add(() => (isEditing ? this.palette.show(leaveEditing) : this.palette.hide()), follow);
+    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit?.leaveWithoutPalette()) : this.palette.hide()), follow);
   }
 
   /**
@@ -2075,8 +2065,7 @@ export default class UIController {
    * @purity semi-pure-mutable
    */
   diskTarget(): DiskTarget | null {
-    if (this.orchestrator.isCodeViewActive()) return this.codeEdit?.diskTarget() ?? null;
-    return this.documents.diskTarget();
+    return this.codeEdit?.diskTarget() ?? this.documents.diskTarget();
   }
 
   /**
@@ -2115,8 +2104,8 @@ export default class UIController {
       // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
       confirmStart: () => this.topEditor.confirmTypedText(),
       /** @purity non-pure */
-      commitEdits: (event: "saveRequested" | "saveAsRequested", then: () => void, failed: WorkFailed) =>
-        this.blockEdit.dispatch(event, null, () => this._takeTypedTextThen(then), failed),
+      commitEdits: (then: () => void, failed: WorkFailed) =>
+        this.blockEdit.dispatch("commitRequested", null, () => this._takeTypedTextThen(then), failed),
       getBody: () => this.orchestrator.getBody(),
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).

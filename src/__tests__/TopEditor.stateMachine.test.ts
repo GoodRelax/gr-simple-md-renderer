@@ -9,6 +9,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 }));
 
 import EventTurn from "../js/classes/EventTurn.ts";
+import type { Press } from "../js/classes/EventTurn.ts";
 import TopEditor, { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
@@ -55,7 +56,10 @@ function setupTopEditor() {
   const sent: string[] = [];
   const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
-  const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), isEditOpen: vi.fn(() => false), returnToEdit: vi.fn(), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
+  const turn = new EventTurn();
+  // Why: No editor is open here, so 11-c leaves each input that it is offered.
+  const offerBlockEdit = vi.fn((_event: string, press: Press) => turn.offer([], press));
+  const host = { turn, dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), offerBlockEdit, refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = inTurn(new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host), host.turn);
   top.listen();
   const input = (text: string, inputType: string) => {

@@ -9,6 +9,7 @@ import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type EventTurn from "./EventTurn.ts";
+import type { Press } from "./EventTurn.ts";
 import type { BlockChange, BlockInsertChange, TableReplacePlan } from "./MarkdownBlockModel.ts";
 import type {
   CodeDrawingPort,
@@ -48,6 +49,23 @@ type ModelChangedPort = {
   onCodeViewRecolored?: (metadata: CodeViewMeta) => void;
 };
 
+/** Summary: The type shall name the inputs whose meaning depends on the kind of view (11-i). */
+export type ViewInputName = "scrollKeyPressed" | "renderRequested" | "editRequested" | "fileSaveRequested" | "textPasted" | "pagePressed" | "pageDoubleClicked";
+/** Summary: The type shall name what an input means in the kind of view that takes it. */
+export type ViewInputAction =
+  | "startScroll"
+  | "startDocumentFromTopEditor"
+  | "renderTopEditor"
+  | "changeCodeTheme"
+  | "startEditing"
+  | "toggleEditMode"
+  | "toggleCodeEditMode"
+  | "saveMarkdown"
+  | "saveCode"
+  | "startPastedDocument"
+  | "focusTopEditor"
+  | "startEmptyDocument"
+  | "openDoubleClicked";
 /** Summary: The type shall be where a block goes in: after a block (null: at the end), or at a body offset. */
 type InsertPlace = { afterBlockId: number | null } | { offset: number; scroll?: CapturedAnchor | null; anchorOffset?: number; removeBefore?: number };
 /** Summary: The type shall hold a change that is made but not in the document yet, and the place, the text and the model it is for. */
@@ -69,6 +87,12 @@ const VIEW_STATES = [UNRENDERED, MARKDOWN, CODE];
  * @purity pure
  */
 const view = (to: string, actions: string[]) => row(VIEW_STATES, VIEW_STATES.map(() => cell(to, actions)));
+/**
+ * Why: An input changes no kind of view by itself; what it starts sends the events that do.
+ * @purity pure
+ * @param actions - what the input means in each state, or null when it means nothing there
+ */
+const viewInput = (...actions: (ViewInputAction | null)[]) => row(VIEW_STATES, VIEW_STATES.map((state, i) => (actions[i] ? cell(state, [actions[i]]) : null)));
 
 /** Spec: 11-i. */
 export const viewStateMachine: StateTable = Object.freeze({
@@ -76,6 +100,14 @@ export const viewStateMachine: StateTable = Object.freeze({
   emptyDocumentRequested: view(MARKDOWN, ["clearReloadMark", "keepEmptyText", "renderAll"]),
   codeViewRequested: view(CODE, ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"]),
   viewClearRequested: view(UNRENDERED, ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]),
+  // Spec: 5.11.
+  scrollKeyPressed: viewInput(null, "startScroll", "startScroll"),
+  renderRequested: viewInput("startDocumentFromTopEditor", "renderTopEditor", "changeCodeTheme"),
+  editRequested: viewInput("startEditing", "toggleEditMode", "toggleCodeEditMode"),
+  fileSaveRequested: viewInput(null, "saveMarkdown", "saveCode"),
+  textPasted: viewInput("startPastedDocument", null, null),
+  pagePressed: viewInput("focusTopEditor", null, null),
+  pageDoubleClicked: viewInput("startEmptyDocument", "openDoubleClicked", null),
 });
 
 const THEMES = ["light", "dark"];
@@ -144,7 +176,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare scrollManager: ScrollPort;
   declare view: ViewPort;
   declare sourceFileRenderer: CodeDrawingPort;
-  declare _turn: Pick<EventTurn, "transit">;
+  declare _turn: Pick<EventTurn, "transit" | "take">;
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
   declare _currentBody: string;
@@ -180,7 +212,7 @@ export default class RendererOrchestrator implements LibraryHost {
     scrollManager: ScrollPort,
     view: ViewPort,
     sourceFileRenderer: CodeDrawingPort,
-    turn: Pick<EventTurn, "transit">,
+    turn: Pick<EventTurn, "transit" | "take">,
     libraries: LibraryPort | null = null,
   ) {
     this.state = state;
@@ -479,6 +511,27 @@ export default class RendererOrchestrator implements LibraryHost {
       for (const action of next.actions) result = this._runViewAction(action, input, result);
     });
     return result;
+  }
+
+  /**
+   * Spec: 11-i, 5.11.
+   * Summary: The method shall take an input when it means something in the kind of view shown now, and run what it means after the transition.
+   * Why: What it means starts transitions of other parts, and of this one (a new document).
+   * @purity non-pure
+   * @param run - does what the input means
+   * @returns true when the input was taken
+   */
+  takeInput(name: ViewInputName, press: Press, run: (action: ViewInputAction) => void): boolean {
+    let meant: string | null = null;
+    /** @purity non-pure */
+    const find = () => {
+      const next = viewStateMachine[name][this._currentViewState] as Transition | null;
+      /** @purity non-pure */
+      return next && (() => ([meant] = next.actions));
+    };
+    const isTaken = this._turn.take(find, press);
+    if (meant) run(meant as ViewInputAction);
+    return isTaken;
   }
 
   /**

@@ -258,8 +258,7 @@ describe("AT-EVQ the queue of events: what follows a work that fails", () => {
     EventTurn: { "() => resolve(follow())": "answerAfter leaves the error to run()" },
     TopEditor: { render: "nothing is rendered, and the text stays in #editor with its mark" },
     UIController: {
-      follow: "the code palette is tried again at the next [Edit]",
-      tellMoved: "the palette's own failed tells it",
+      follow: "what follows a palette that did not move is nothing",
       clearView: "nothing is cleared",
       showReloaded: "nothing is replaced",
       showMarkdown: "nothing is replaced",

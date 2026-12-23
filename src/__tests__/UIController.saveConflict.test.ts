@@ -147,7 +147,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
   it("AT-DCN-09 (INV-112 (1)) should take the code document's target in the code view (codeEdit.diskTarget)", async () => {
     await withDocument();
     const codeTarget = { fileHandle: { name: "a.py" }, baselineBytes: new Uint8Array([1]) };
-    vi.spyOn(app.orchestrator, "isCodeViewActive").mockReturnValue(true);
+    app.documents.close(); // Why: The code view closes the Markdown document.
     app.ui.codeEdit = { diskTarget: () => codeTarget } as unknown as CodeEditController;
     expect(app.ui.diskTarget()).toBe(codeTarget);
     app.ui.codeEdit = null;

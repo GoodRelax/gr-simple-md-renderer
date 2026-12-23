@@ -62,7 +62,7 @@ describe("AT-TCE-01 INV-62 (1) the structure check when the table session starts
     s = await setupEdit("| A | B |\n| --- | --- |\n| a</td><td>z | y |\n");
     expect(tableEl().rows[1].cells.length).toBe(3);
     tap(cellEl(0, 0));
-    expect(s.bec.isEditingCell()).toBe(false);
+    expect(s.bec.cellState() !== null).toBe(false);
     expect(s.editor().value).toContain("| A | B |"); // Why: The table's source opens instead.
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableNotCellEditable);
   });
@@ -72,7 +72,7 @@ describe("AT-TCE-01 INV-62 (1) the structure check when the table session starts
     s = await setupEdit(`| A | B |\n| --- | --- |\n${rows}\n`);
     const inline = vi.spyOn(s.markdownRenderer, "inlineHtml");
     openCell(5, 1);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(inline.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });
@@ -195,7 +195,7 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     expect(tableBlock().el).toBe(wrapper);
     expect(tableEl()).toBe(table);
     expect(tableBlock().block.id).toBe(id);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(cellEl(2, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     expect(tableRaw()).toContain("| A1     | **B1** |");
     s.bec.dispatch("escapePressed"); // Why: The open cell is unchanged, so nothing more happens.
@@ -436,14 +436,14 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(keydown(td, "z", { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
     expect(keydown(td, "y", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(dispatch.mock.calls.map((c) => c[0])).toEqual(["redoRequested", "redoRequested"]);
-    expect(s.bec.isEditingCell()).toBe(true); // Why: A changed cell has nothing to redo (R2).
+    expect(s.bec.cellState() !== null).toBe(true); // Why: A changed cell has nothing to redo (R2).
     expect(td.textContent).toBe("changed");
     // Why: A held key acts once.
     expect(keydown(td, "y", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(keydown(td, "z", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(keydown(td, "b", { ctrlKey: true }).defaultPrevented).toBe(false);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
   });
 
   it("should end the table session and redo the last undone unit on Redo in an unchanged cell (R2)", async () => {
@@ -466,7 +466,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(keydown(td, "Enter").defaultPrevented).toBe(false);
     expect(keydown(td, "Escape").defaultPrevented).toBe(false);
     s.bec.dispatch("escapePressed"); // Why: isImeIdle is false, so nothing happens.
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     td.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
     expect(keydown(td, "Escape").defaultPrevented).toBe(true);
     expect(s.bec.isEditing()).toBe(false);
@@ -548,7 +548,7 @@ describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
     expect(s.bec.canFormatSelection()).toBe(true);
     expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
     expect((td.querySelector("strong") as HTMLElement).textContent).toBe("Yam");
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("**Yam**ada");
   });
@@ -634,7 +634,7 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     expect(s.bec.isEditing()).toBe(true);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(s.bec.isCellElement(td.firstChild)).toBe(true);
     expect(s.bec.hasUncommittedChange()).toBe(false);
     typeText(td.firstChild as ChildNode, "x");
@@ -890,7 +890,7 @@ describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-4
     const retarget = vi.spyOn(s.orchestrator, "retargetPendingAnchor");
     const wrapper = tableBlock().el;
     tap(cellEl(1, 0), { pointerType: "touch" });
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(restore).toHaveBeenCalledWith(expect.anything(), wrapper);
     expect(retarget).toHaveBeenCalledWith(tableBlock().block.id);
   });

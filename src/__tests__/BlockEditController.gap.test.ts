@@ -132,9 +132,9 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     s = await setupEdit(`${DOC}\n| A | B |\n| --- | --- |\n| x | y |\n`);
     const table = s.block((b) => b.type === "table");
     tap((table.el.querySelector(":scope > table") as HTMLTableElement).rows[1].cells[0]);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     s.bec.dispatch("gapInsertRequested", gapAfter("| A"));
-    expect(s.bec.isEditingCell()).toBe(false);
+    expect(s.bec.cellState() !== null).toBe(false);
     expect(s.preview.lastElementChild).toBe(gapEditor());
   });
 

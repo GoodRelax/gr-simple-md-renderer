@@ -59,7 +59,7 @@ export default class RunOneSave {
    * @purity non-pure
    * @returns false: the state ignores the event, so the caller does nothing for it
    */
-  dispatch(event: SaveStart | "editsCommitted" | SaveEnd): boolean {
+  dispatch(event: SaveStart | "editsCommitted" | SaveEnd | "replaceRequested"): boolean {
     const next = saveOperationStateMachine[event][this._currentSaveOperationState] as { to: string } | null;
     if (!next) return false;
     this._currentSaveOperationState = next.to as SaveOperationState;

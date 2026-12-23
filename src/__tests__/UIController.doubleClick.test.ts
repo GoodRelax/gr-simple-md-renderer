@@ -92,10 +92,10 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     dblclick(td);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).toBeNull();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(td.classList.contains("grsmd-cell-editing")).toBe(true);
     app.ui.blockEdit.dispatch("escapePressed");
-    app.ui.blockEdit.dispatch("paletteHidden");
+    app.ui.blockEdit.dispatch("editModeToggled");
     app.ui.palette.hide();
     dblclick(el); // Why: The double click falls on the table block's margin.
     expect(app.ui.palette.isShown()).toBe(true);
@@ -109,7 +109,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     selectWordIn(td);
     dblclick(td);
     expect(app.ui.palette.isShown()).toBe(true);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(app.blockEditor()?.value).toContain("| A | B |");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableNotCellEditable, CONFIG.codeView.toastDurationMs);
     expect((window.getSelection() as Selection).isCollapsed).toBe(true);
