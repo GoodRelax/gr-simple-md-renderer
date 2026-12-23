@@ -11,7 +11,7 @@ function changedLines(a: string, b: string) {
 }
 
 describe("DocumentSession (Entity, immutable value)", () => {
-  it("AT-SES-01 fromFileText records line ending, BOM and wrapper, and keeps an LF body (INV-38, INV-44)", () => {
+  it("AT-SES-01 should record line ending, BOM and wrapper in fromFileText, and keep an LF body (INV-38, INV-44)", () => {
     const s = DocumentSession.fromFileText(WRAPPED_CRLF, true, 1000, 7);
     expect(s.documentId).toBe(7);
     expect(s.lineEnding).toBe("\r\n");
@@ -23,20 +23,20 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(s.getBodyText()).toBe(s.baselineBodyText);
   });
 
-  it("AT-SES-02 toFileText of the baseline gives back the original file (plus the BOM)", () => {
+  it("AT-SES-02 should give back the original file (plus the BOM) from toFileText of the baseline", () => {
     const s = DocumentSession.fromFileText(WRAPPED_CRLF, true, 1000, 1);
     const out = s.toFileText(s.getBodyText());
     expect(out).toBe("\uFEFF" + WRAPPED_CRLF);
     expect([...new TextEncoder().encode(out).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   });
 
-  it("AT-SES-03 changing one character changes exactly one line of the file", () => {
+  it("AT-SES-03 should change exactly one line of the file for a change of one character", () => {
     const s = DocumentSession.fromFileText(WRAPPED_CRLF, false, 1, 1);
     const body = s.getBodyText().replace("Line one", "Line 0ne");
     expect(changedLines(WRAPPED_CRLF, s.toFileText(body))).toBe(1);
   });
 
-  it("AT-SES-04 fromPastedText is LF, without BOM and wrapper; toFileText(body) === body", () => {
+  it("AT-SES-04 should make fromPastedText LF, without BOM and wrapper, with toFileText(body) === body", () => {
     const s = DocumentSession.fromPastedText("# A\n\ntext", 3);
     expect(s.lineEnding).toBe("\n");
     expect(s.hasBom).toBe(false);
@@ -45,14 +45,14 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(s.toFileText("# A\n\ntext")).toBe("# A\n\ntext");
   });
 
-  it("AT-SES-05 isBodyChanged compares with the baseline body", () => {
+  it("AT-SES-05 should compare in isBodyChanged with the baseline body", () => {
     const s = DocumentSession.fromPastedText("abc\n", 1);
     expect(s.isBodyChanged("abc\n")).toBe(false);
     expect(s.isBodyChanged("abd\n")).toBe(true);
     expect(s.isBodyChanged("abc")).toBe(true);
   });
 
-  it("withSaved with an unreadable lastModified (null) records that no file time is known: null, never the time of the last load (INV-39)", () => {
+  it("should record in withSaved that no file time is known (null, never the time of the last load) for an unreadable lastModified (INV-39)", () => {
     const fromFile = DocumentSession.fromFileText("a\n", false, 1000, 1).withSaved("b\n", null);
     const fromPaste = DocumentSession.fromPastedText("a\n", 2).withSaved("b\n", null);
     expect(fromFile.baselineLastModified).toBeNull();
@@ -60,7 +60,7 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(fromFile.baselineBodyText).toBe("b\n");
   });
 
-  it("AT-SES-06 withSaved returns a new value with the same document id; the old one is unchanged (R7 Immutability of Pure-Side Classes)", () => {
+  it("AT-SES-06 should return from withSaved a new value with the same document id, and leave the old one unchanged (R7 Immutability of Pure-Side Classes)", () => {
     const s = DocumentSession.fromPastedText("old", 5);
     const t = s.withSaved("new", 42);
     expect(t).not.toBe(s);
@@ -72,7 +72,7 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(Object.isFrozen(s)).toBe(true);
   });
 
-  it("AT-SES-07 a document that ends with a code block keeps its closing fence in the body", () => {
+  it("AT-SES-07 should keep the closing fence in the body of a document that ends with a code block", () => {
     const text = "# Doc\n\n```js\nx\n```\n";
     const s = DocumentSession.fromFileText(text, false, 1, 1);
     expect(s.wrapperSuffix).toBe("");
@@ -80,26 +80,26 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(s.toFileText(s.getBodyText())).toBe(text);
   });
 
-  it("AT-SES-08 mixed line endings with a tie are saved as LF on every line", () => {
+  it("AT-SES-08 should save every line as LF for mixed line endings with a tie", () => {
     const s = DocumentSession.fromFileText("a\r\nb\nc\r\nd\n", false, 1, 1);
     expect(s.lineEnding).toBe("\n");
     expect(s.toFileText(s.getBodyText())).toBe("a\nb\nc\nd\n");
   });
 
-  it("AT-SES-09 fromPastedText('') is an empty, unchanged document", () => {
+  it("AT-SES-09 should give an empty, unchanged document from fromPastedText('')", () => {
     const s = DocumentSession.fromPastedText("", 1);
     expect(s.getBodyText()).toBe("");
     expect(s.isBodyChanged("")).toBe(false);
   });
 
-  it("AT-SES-10 toFileText converts a 6 MB body (no size limit on save)", () => {
+  it("AT-SES-10 should convert a 6 MB body in toFileText (no size limit on save)", () => {
     const s = DocumentSession.fromFileText("x\r\n", false, 1, 1);
     const body = "0123456789\n".repeat(600000);
     const out = s.toFileText(body);
     expect(out.length).toBe(body.length + 600000);
   });
 
-  it("AT-SES-11 holds no fileHandle and takes lastModified only from the argument (INV-55, R7 Lifting External Reads)", () => {
+  it("AT-SES-11 should hold no fileHandle and take lastModified only from the argument (INV-55, R7 Lifting External Reads)", () => {
     const s = DocumentSession.fromFileText("a", false, 123, 1);
     expect(Object.keys(s).some((k) => /handle/i.test(k))).toBe(false);
     expect(s.baselineLastModified).toBe(123);
@@ -107,7 +107,7 @@ describe("DocumentSession (Entity, immutable value)", () => {
 });
 
 describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
-  it("AT-SES-12 fromFileText keeps the bytes read; withSaved takes the bytes written, or keeps them when left out; pasted: null", () => {
+  it("AT-SES-12 should keep the bytes read in fromFileText, take the bytes written in withSaved or keep them when left out, and give null for pasted text", () => {
     const read = new TextEncoder().encode("# A\n");
     const s = DocumentSession.fromFileText("# A\n", false, 1000, 1, read);
     expect(s.baselineFileBytes).toBe(read);

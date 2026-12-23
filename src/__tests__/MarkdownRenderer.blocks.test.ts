@@ -12,8 +12,7 @@ import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
 const MAX = 250000;
 
-// Heavy tests (about 1 s alone, 2 s or more when the machine is busy) get an
-// explicit timeout so CPU load cannot fail them; the global 5 s default stays.
+// Why: Heavy tests (about 1 s alone, 2 s or more when the machine is busy) get an explicit timeout so that CPU load cannot fail them; the global 5 s default stays.
 const HEAVY_TEST_TIMEOUT_MS = 30000;
 
 function createMarked() {
@@ -45,13 +44,12 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
   const model = (body: string, first = 1) => MarkdownBlockModel.fromBody(body, lexer, first);
   const wrappers = () => [...preview.children].filter((el) => el.classList.contains("md-block"));
 
-  // Children of the wrappers (or of a whole-document render), joined, with
-  // whitespace-only text nodes between top-level elements removed.
+  // Summary: The function shall join the children of the wrappers (or of a whole-document render) and remove whitespace-only text nodes between top-level elements.
   function flatHtml(root: HTMLDivElement, unwrap: boolean) {
     const box = document.createElement("div");
     for (const child of [...root.childNodes]) {
       const nodes = unwrap && (child as Element).classList?.contains("md-block") ? [...child.childNodes] : [child];
-      // the table tabs are the renderer's own (INV-29 (b)), not document HTML
+      // Why: The table tabs are the renderer's own (INV-29 (b)), not document HTML.
       for (const n of nodes) if (!renderer.isTableTab(n)) box.appendChild(n.cloneNode(true));
     }
     for (const n of [...box.childNodes]) {
@@ -60,7 +58,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     return box.innerHTML;
   }
 
-  it("AT-MR-01 one div.md-block per block, data-block-id = model id, in model order", () => {
+  it("AT-MR-01 should make one div.md-block per block, with data-block-id = model id, in model order", () => {
     const m = model("# H\n\nPara\n\n- a\n- b\n", 5);
     renderer.renderBlocks(m);
     expect(wrappers().map((w) => (w as HTMLElement).dataset.blockId)).toEqual(["5", "6", "7"]);
@@ -72,7 +70,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     "sample-data.txt",
     "sample-data-2.md",
     "sample-data-2.txt",
-  ])("AT-MR-02a the joined blocks show the same DOM as a whole-document render (%s)", async (name) => {
+  ])("AT-MR-02a should show the same DOM from the joined blocks as from a whole-document render (%s)", async (name) => {
     const body = loadSampleLf(name);
     renderer.renderBlocks(model(body));
     const other = document.createElement("div");
@@ -83,7 +81,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
   }, HEAVY_TEST_TIMEOUT_MS);
 
   it.each(["html-details.md", "html-div-center.md", "html-hidden.md", "ref-links.md"])(
-    "AT-MR-02b same DOM as a whole-document render for fixture %s",
+    "AT-MR-02b should show the same DOM as a whole-document render for fixture %s",
     async (name) => {
       const body = loadFixtureLf(name);
       renderer.renderBlocks(model(body));
@@ -96,7 +94,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     HEAVY_TEST_TIMEOUT_MS,
   );
 
-  it("AT-MR-03 def, comment-only and sanitized-away html blocks are hidden bands with their kind", () => {
+  it("AT-MR-03 should show def, comment-only and sanitized-away html blocks as hidden bands with their kind", () => {
     renderer.renderBlocks(model("Text\n\n<!-- note -->\n\n<script>alert(1)</script>\n\n[d]: https://example.com/x\n"));
     const w = wrappers();
     expect(w.map((x) => x.classList.contains("md-block-hidden"))).toEqual([false, true, true, true]);
@@ -106,14 +104,14 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect((w[0] as HTMLElement).title).toBe("");
   });
 
-  it("AT-MR-04 replacing one block keeps the other wrapper elements (same reference) and their state", () => {
+  it("AT-MR-04 should keep the other wrapper elements (same reference) and their state when one block is replaced", () => {
     const m1 = model(loadFixtureLf("diagrams.md"));
     renderer.renderBlocks(m1);
     const before = wrappers();
     const diagramWrapper = before[1] as HTMLElement;
     diagramWrapper.style.transform = "scale(2)";
     diagramWrapper.dataset.zoom = "2";
-    const target = m1.getBlocks()[2]; // "Between the diagrams."
+    const target = m1.getBlocks()[2]; // Why: Block 2 is "Between the diagrams.".
     const m2 = m1.replaceBlock(target.id, "Between the two diagrams.", lexer, MAX).model;
     renderer.replaceBlocks(m1, m2);
     const after = wrappers();
@@ -126,7 +124,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect((after[1] as HTMLElement).dataset.zoom).toBe("2");
   });
 
-  it("AT-MR-05 returns only replaced elements; removed blocks leave the DOM; new blocks go in model order", () => {
+  it("AT-MR-05 should return only replaced elements, take removed blocks out of the DOM and put new blocks in model order", () => {
     const m1 = model("A\n\nB\n\nC\n");
     renderer.renderBlocks(m1);
     const [a, b, c] = wrappers();
@@ -138,7 +136,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(wrappers().map((w) => (w as HTMLElement).dataset.blockId)).toEqual(m2.getBlocks().map((x) => String(x.id)));
   });
 
-  it("AT-MR-06 one changed block of sample-data-2 costs exactly one sanitize call", () => {
+  it("AT-MR-06 should cost exactly one sanitize call for one changed block of sample-data-2", () => {
     const m1 = model(loadSampleLf("sample-data-2.md"));
     renderer.renderBlocks(m1);
     const para = m1.getBlocks().find((b) => b.type === "paragraph" && b.raw.length > 20) as Readonly<MarkdownBlock>;
@@ -148,7 +146,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(spy).toHaveBeenCalledTimes(1);
   }, HEAVY_TEST_TIMEOUT_MS);
 
-  it("AT-MR-07 changing a definition re-renders the paragraphs that use it, not the others", () => {
+  it("AT-MR-07 should re-render the paragraphs that use a changed definition, not the others", () => {
     const m1 = model(loadFixtureLf("ref-links.md"));
     renderer.renderBlocks(m1);
     const [a, b, c] = wrappers();
@@ -162,22 +160,22 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect((a2.querySelector("a") as HTMLAnchorElement).getAttribute("href")).toBe("https://example.com/y");
   });
 
-  it("AT-MR-24 the same definitions keep the cache: an edit elsewhere, and an Undo, keep the links object, and only the changed block is made", () => {
+  it("AT-MR-24 should keep the cache for the same definitions, so that an edit elsewhere and an Undo keep the links object and only the changed block is made", () => {
     const m1 = model("[a]: https://example.com/a\n\nsee [a]\n\nB\n\nC\n");
     renderer.renderBlocks(m1);
     const made = vi.spyOn(renderer, "blockHtml");
     const m2 = m1.withBody("[a]: https://example.com/a\n\nsee [a]\n\nB edited\n\nC\n", lexer, MAX).model;
-    expect(m2.links).toBe(m1.links); // sameLinks: the same object for the same definitions
+    expect(m2.links).toBe(m1.links); // Why: sameLinks gives the same object for the same definitions.
     renderer.replaceBlocks(m1, m2);
     expect(made.mock.calls.map(([raw]) => raw)).toEqual(["B edited"]);
     made.mockClear();
-    const undone = m1.withNextBlockId(m2.getNextBlockId()); // an Undo (RendererOrchestrator._restoreModel)
+    const undone = m1.withNextBlockId(m2.getNextBlockId()); // Why: This stands for an Undo (RendererOrchestrator._restoreModel).
     expect(undone.links).toBe(m1.links);
     renderer.replaceBlocks(m2, undone);
     expect(made.mock.calls.map(([raw]) => raw)).toEqual(["B"]);
   });
 
-  it("AT-MR-25 a definition's content changed (href, title; the same length too): the cache misses, every block is made again and no old HTML is shown; going back shows the first link again", () => {
+  it("AT-MR-25 should miss the cache, make every block again and show no old HTML when a definition's content changed (href, title; the same length too), and show the first link again on going back", () => {
     const body = (href: string, title: string) => `[a]: ${href} "${title}"\n\nsee [a]\n`;
     const href = () => (preview.querySelector("a") as HTMLAnchorElement).getAttribute("href");
     const m1 = model(body("https://example.com/1", "one"));
@@ -186,7 +184,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     const m2 = m1.withBody(body("https://example.com/2", "one"), lexer, MAX).model;
     expect(m2.links).not.toBe(m1.links);
     renderer.replaceBlocks(m1, m2);
-    expect(made).toHaveBeenCalledTimes(2); // the definition's block changed too, and the paragraph
+    expect(made).toHaveBeenCalledTimes(2); // Why: The definition's block changed too, besides the paragraph.
     expect(href()).toBe("https://example.com/2");
     const m3 = m2.withBody(body("https://example.com/2", "two"), lexer, MAX).model;
     renderer.replaceBlocks(m2, m3);
@@ -196,7 +194,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect([href(), (preview.querySelector("a") as HTMLAnchorElement).getAttribute("title")]).toEqual(["https://example.com/1", "one"]);
   });
 
-  it("AT-MR-26 a block's cache key does not grow with the definitions: its length is the same for a definition of 10 and of 450,000 characters", () => {
+  it("AT-MR-26 should keep a block's cache key from growing with the definitions, its length the same for a definition of 10 and of 450,000 characters", () => {
     const longestKey = (definition: string) => {
       const m = model(`[fig]: data:image/gif;base64,${definition}\n\nFirst ![x][fig]\n\nSecond\n`);
       renderer.renderBlocks(m);
@@ -206,11 +204,11 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     };
     const short = longestKey("A".repeat(10));
     const long = longestKey("A".repeat(450000));
-    expect(Math.abs(long - short)).toBeLessThanOrEqual(3); // the number's digits at most
+    expect(Math.abs(long - short)).toBeLessThanOrEqual(3); // Why: The difference is the number's digits at most.
     expect(long).toBeLessThan("First ![x][fig]\n".length + 32);
   });
 
-  it("AT-MR-27 a definition removed: the model gets another links object, the cache misses, and the block that used it loses its link", () => {
+  it("AT-MR-27 should give the model another links object, miss the cache and drop the link of the block that used it when a definition is removed", () => {
     const m1 = model("[a]: https://example.com/a\n\n[b]: https://example.com/b\n\nsee [a] and [b]\n");
     renderer.renderBlocks(m1);
     expect(preview.querySelectorAll("a")).toHaveLength(2);
@@ -224,7 +222,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(preview.textContent).toContain("[a]");
   });
 
-  it("AT-MR-28 a block written in place stays for the same definitions, and is made again for other definitions over the same text", () => {
+  it("AT-MR-28 should keep a block written in place for the same definitions, and make it again for other definitions over the same text", () => {
     const body = (href: string, tail = "After") => `[a]: ${href}\n\n| [x][a] |\n| --- |\n| 1 |\n\n${tail}\n`;
     const m1 = model(body("https://example.com/1"));
     renderer.renderBlocks(m1);
@@ -245,7 +243,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect((preview.querySelector("a") as HTMLAnchorElement).getAttribute("href")).toBe("https://example.com/2");
   });
 
-  it("AT-MR-29 no links count as no definitions: the block is drawn once and the cache holds it", () => {
+  it("AT-MR-29 should count no links as no definitions, drawing the block once and keeping it in the cache", () => {
     const block = { id: 1, raw: "see [a]\n" };
     expect(renderer.cachedBlockHtml(block, undefined as unknown as Links)).toContain("see [a]");
     const made = vi.spyOn(renderer, "blockHtml");
@@ -253,7 +251,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(made).not.toHaveBeenCalled();
   });
 
-  it("AT-MR-30 a table's two paths keep the links object, so a table change makes only the table", () => {
+  it("AT-MR-30 should keep the links object in a table's two paths, so that a table change makes only the table", () => {
     const check = (body: (cell: string) => string) => {
       const m1 = model(body("1"));
       renderer.renderBlocks(m1);
@@ -266,11 +264,11 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       expect(made).toHaveBeenCalledTimes(1);
       made.mockRestore();
     };
-    check((cell: string) => `[a]: https://example.com/a\n\nIntro [a]\n\n| x |\n| --- |\n| ${cell} |\n\nAfter\n`); // _localTableModel
-    check((cell: string) => `[a]: https://example.com/a\n\nIntro [a]\n| x |\n| --- |\n| ${cell} |\n\nAfter\n`); // no blank line before it: the whole body
+    check((cell: string) => `[a]: https://example.com/a\n\nIntro [a]\n\n| x |\n| --- |\n| ${cell} |\n\nAfter\n`); // Why: This case takes the path of _localTableModel.
+    check((cell: string) => `[a]: https://example.com/a\n\nIntro [a]\n| x |\n| --- |\n| ${cell} |\n\nAfter\n`); // Why: With no blank line before the table the whole body is taken.
   });
 
-  it("AT-MR-08 the cache keeps only keys of the current model; renderBlocks rebuilds it from empty", () => {
+  it("AT-MR-08 should keep only keys of the current model in the cache, which renderBlocks rebuilds from empty", () => {
     const m1 = model("A\n\nB\n\nC\n");
     renderer.renderBlocks(m1);
     expect(renderer._htmlCache.size).toBe(3);
@@ -281,7 +279,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(renderer._htmlCache.size).toBe(1);
   });
 
-  it("AT-MR-10 external images in a replaced block are gated before consent, direct after; replacing never revokes", () => {
+  it("AT-MR-10 should gate external images in a replaced block before consent and put them direct after, never revoking on a replace", () => {
     const revoke = vi.spyOn(renderer.imageGate, "revoke");
     const m1 = model("Intro\n\nNo image yet\n");
     renderer.renderBlocks(m1);
@@ -300,7 +298,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(revoke).not.toHaveBeenCalled();
   });
 
-  it("AT-MR-12 only the replaced block's code is highlighted; mermaid and plantuml are not", () => {
+  it("AT-MR-12 should highlight only the replaced block's code, not mermaid and plantuml", () => {
     const m1 = model("```js\na\n```\n\n```py\nb\n```\n");
     renderer.renderBlocks(m1);
     const spy = vi.spyOn(hljs, "highlightElement");
@@ -310,7 +308,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(spy.mock.calls[0][0].textContent.trim()).toBe("c");
   });
 
-  it("AT-MR-13a an empty model shows one empty block (shown only in edit mode by CSS)", () => {
+  it("AT-MR-13a should show one empty block for an empty model (shown only in edit mode by CSS)", () => {
     renderer.renderBlocks(model(""));
     expect(preview.children).toHaveLength(1);
     expect((preview.firstElementChild as Element).classList.contains("md-block-empty")).toBe(true);
@@ -324,7 +322,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect((preview.firstElementChild as Element).classList.contains("md-block-empty")).toBe(true);
   });
 
-  it("AT-MR-13b getEmptyBlockElement returns the renderer's own empty block only (by reference)", () => {
+  it("AT-MR-13b should give only the renderer's own empty block from getEmptyBlockElement (by reference)", () => {
     expect(renderer.getEmptyBlockElement()).toBeNull();
     renderer.renderBlocks(model(""));
     expect(renderer.getEmptyBlockElement()).toBe(preview.firstElementChild);
@@ -338,10 +336,10 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(renderer.getEmptyBlockElement()).toBeNull();
   });
 
-  it("AT-MR-14a block identity comes only from the renderer's own wrappers (Q1)", () => {
+  it("AT-MR-14a should take block identity only from the renderer's own wrappers (Q1)", () => {
     const m = model(loadFixtureLf("spoof-block-id.md"));
     const paraA = m.getBlocks()[0];
-    expect(paraA.id).toBe(1); // the fixture's fake data-block-id="1" points at paragraph A
+    expect(paraA.id).toBe(1); // Why: The fixture's fake data-block-id="1" points at paragraph A.
     renderer.renderBlocks(m);
 
     const direct = [...preview.children].filter((el) => el.classList.contains("md-block"));
@@ -353,20 +351,21 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     const owner = direct.find((w) => w.contains(fakeDiv)) as HTMLElement;
     expect(renderer.findBlockIdAt(fakeDiv)).toBe(Number(owner.dataset.blockId));
     expect(renderer.findBlockIdAt(fakeDiv)).not.toBe(1);
-    // A renderer wrapper is found by reference, not by its attribute.
+    // Why: A renderer wrapper is found by reference, not by its attribute.
     owner.dataset.blockId = "999";
     expect(renderer.findBlockIdAt(fakeDiv)).not.toBe(999);
     expect(renderer.getBlockElement(paraA.id)).toBe(direct[0]);
     expect(renderer.findBlockIdAt(document.body)).toBe(null);
   });
 
-  it("AT-MR-14b the wrapper markup is code, not part of the sanitized string", () => {
+  it("AT-MR-14b should keep the wrapper markup as code, not part of the sanitized string", () => {
     const spy = vi.spyOn(renderer.purify, "sanitize");
     renderer.renderBlocks(model("Para\n"));
     expect(spy.mock.results[0].value).not.toMatch(/md-block|data-block-id/);
   });
 
-  it("a block that fails to parse shows an escaped error inside its own wrapper", () => {
+  // Spec: OS-14, FS-01.
+  it("should show an escaped error inside its own wrapper for a block that fails to parse", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const m = model("A\n\nB\n");
     const broken = {

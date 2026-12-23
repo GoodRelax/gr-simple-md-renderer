@@ -84,23 +84,23 @@ describe("AT-DTK the token shapes of the inner layers and the real marked (5.16.
   const tokens = asRead(marked.lexer(TEXT));
   const all = tokens.flatMap(withInner);
 
-  it("AT-DTK-01 every type that the inner layers name is still given", () => {
+  it("AT-DTK-01 should still give every type that the inner layers name", () => {
     const types = new Set(all.map((token) => token.type));
     expect([...BLOCK_TYPES, ...INLINE_TYPES].filter((type) => !types.has(type))).toEqual([]);
   });
 
-  it("AT-DTK-02 every field has the shape", () => {
+  it("AT-DTK-02 should give every field the shape", () => {
     expect(all.flatMap(misfits)).toEqual([]);
   });
 
-  it("AT-DTK-03 the raws of the blocks, and of the parts of a paragraph and a list, join to their source", () => {
+  it("AT-DTK-03 should join the raws of the blocks, and of the parts of a paragraph and a list, to their source", () => {
     const joined = (parts: DocumentToken[] | undefined) => (parts ?? []).map((part) => part.raw).join("");
     expect(joined(tokens)).toBe(TEXT);
     for (const token of all.filter(({ type }) => type === "paragraph")) expect(joined(token.tokens)).toBe(token.text);
     for (const token of all.filter(({ type }) => type === "list")) expect(joined(token.items)).toBe(token.raw);
   });
 
-  it("AT-DTK-04 a link holds its target, its title and its text, and the definitions come by label", () => {
+  it("AT-DTK-04 should give a link its target, title and text, and the definitions by label", () => {
     const links = all.filter(({ type }) => type === "link").map((token) => asLink(token as Tokens.Link));
     expect(links.map(({ href, title, text }) => [href, title ?? null, text])).toEqual([
       ["https://example.com", "title", "a link"],
@@ -111,7 +111,7 @@ describe("AT-DTK the token shapes of the inner layers and the real marked (5.16.
     expect({ ...tokens.links }).toEqual({ ref: { href: "https://example.com/ref", title: "reference" } });
   });
 
-  it("AT-DTK-05 the inline lexer and the walk of the renderer give the same shapes", () => {
+  it("AT-DTK-05 should give the same shapes from the inline lexer and the walk of the renderer", () => {
     const inline: Token[] = new marked.Lexer(marked.defaults).inlineTokens("a **b** [c](d)");
     expect((inline as DocumentToken[]).flatMap(withInner).flatMap(misfits)).toEqual([]);
     const walked: DocumentToken[] = [];

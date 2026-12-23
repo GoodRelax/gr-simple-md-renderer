@@ -58,7 +58,7 @@ describe("the anchors of headings (INV-126 (1))", () => {
     ["\u00c9t\u00e9", "\u00e9t\u00e9"],
     ["a\nb\tc", "abc"],
     ["!!!", ""],
-  ])("AT-LNK-16 the heading %j has the anchor %j", (text, slug) => {
+  ])("AT-LNK-16 should give the heading %j the anchor %j", (text, slug) => {
     expect(headingSlug(text)).toBe(slug);
   });
 
@@ -68,7 +68,7 @@ describe("the anchors of headings (INV-126 (1))", () => {
     [["a", "a", "a-1"], ["a", "a-1", "a-1-1"]],
     [["", ""], ["", "-1"]],
     [["constructor", "__proto__", "constructor"], ["constructor", "__proto__", "constructor-1"]],
-  ])("AT-LNK-17 %j are numbered %j", (slugs, anchors) => {
+  ])("AT-LNK-17 should number %j as %j", (slugs, anchors) => {
     expect(numberRepeated(slugs)).toEqual(anchors);
   });
 });
@@ -83,17 +83,17 @@ describe("the place a link leads to (INV-126 (1)(2))", () => {
     ["a heading in a quote", "> ## Quoted\n", "#quoted", "Quoted"],
     ["a heading in HTML", "<h2>Raw one</h2>\n", "#raw-one", "Raw one"],
     ["a repeated heading", "## A\n\n## B\n\n## A\n\ntext\n", "#a-1", "A"],
-  ])("AT-LNK-18 %s", (_label, body, address, text) => {
+  ])("AT-LNK-18 should lead to the heading for %s", (_label, body, address, text) => {
     expect(textAt(body, address)).toBe(text);
   });
 
-  it("AT-LNK-19 a repeated heading: -1 is the second one, counted in quotes too", () => {
+  it("AT-LNK-19 should lead -1 of a repeated heading to the second one, counted in quotes too", () => {
     render("## A\n\n> ## A\n\n## A\n");
     const headings = [...preview.querySelectorAll("h2")];
     expect(["#a", "#a-1", "#a-2", "#a-3"].map((href) => findAnchor(preview, href))).toEqual([...headings, null]);
   });
 
-  it("AT-LNK-20 Japanese: the plain form and the percent-encoded form lead to the same heading", () => {
+  it("AT-LNK-20 should lead from the plain form and the percent-encoded form of Japanese to the same heading", () => {
     const heading = `## ${CHAPTER} ${KANA}\n`;
     const address = `#${CHAPTER}-${KANA}`;
     expect(textAt(heading, address)).toBe(`${CHAPTER} ${KANA}`);
@@ -102,7 +102,7 @@ describe("the place a link leads to (INV-126 (1)(2))", () => {
     expect(findAnchor(preview, "#%E3%81")).toBeNull();
   });
 
-  it("AT-LNK-21 math counts as its TeX source, and an external image not at all", () => {
+  it("AT-LNK-21 should count math as its TeX source, and an external image not at all", () => {
     render("## Energy $E = mc^2$\n\n## ![logo](https://example.com/i.png) Title\n");
     const [energy, title] = preview.querySelectorAll("h2");
     expect(title.querySelector(".external-image-placeholder")).not.toBeNull();
@@ -110,7 +110,7 @@ describe("the place a link leads to (INV-126 (1)(2))", () => {
     expect(findAnchor(preview, "#-title")).toBe(title);
   });
 
-  it("AT-LNK-22 an anchor written as HTML: an id of any element, a name of an a element; the first in the document wins", () => {
+  it("AT-LNK-22 should find an anchor written as HTML: an id of any element, a name of an a element, the first in the document winning", () => {
     render('<a id="By-Id"></a>one\n\n<a name="by-name"></a>two\n\n<div id="box">three</div>\n\n<p id="far">four</p>\n\n## Far\n\n## Near\n\n<p id="near">five</p>\n');
     expect(findAnchor(preview, "#By-Id")?.tagName).toBe("A");
     expect(findAnchor(preview, "#by-name")?.getAttribute("name")).toBe("by-name");
@@ -119,7 +119,7 @@ describe("the place a link leads to (INV-126 (1)(2))", () => {
     expect(findAnchor(preview, "#near")?.tagName).toBe("H2");
   });
 
-  it("AT-LNK-23 no place: null; the app's own ids outside the document and the ids in a drawn diagram are no places", () => {
+  it("AT-LNK-23 should give null for no place, and take neither the app's own ids outside the document nor the ids in a drawn diagram as places", () => {
     const own = Object.assign(document.createElement("div"), { id: "helpModal" });
     document.body.append(own);
     render("## A\n");
@@ -128,14 +128,14 @@ describe("the place a link leads to (INV-126 (1)(2))", () => {
     own.remove();
   });
 
-  it("AT-LNK-24 # and #top lead to the start, unless the document has a place named top", () => {
+  it("AT-LNK-24 should lead # and #top to the start, unless the document has a place named top", () => {
     render("first\n\ntext\n");
     for (const href of ["#", "#top", "#TOP", " # "]) expect(findAnchor(preview, href)).toBe(preview.firstElementChild);
     render("first\n\n## Top\n");
     expect(findAnchor(preview, "#top")?.tagName).toBe("H2");
   });
 
-  it("AT-LNK-25 looking a place up changes nothing in the page", () => {
+  it("AT-LNK-25 should change nothing in the page when a place is looked up", () => {
     render("## A $x$\n\n## ![l](https://example.com/i.png) B\n");
     const before = preview.innerHTML;
     findAnchor(preview, "#a-x");
@@ -145,7 +145,7 @@ describe("the place a link leads to (INV-126 (1)(2))", () => {
 });
 
 describe("the start of the document (INV-126 (2))", () => {
-  it("AT-LNK-27 #top passes over a comment at the start, which only edit mode shows", () => {
+  it("AT-LNK-27 should pass over a comment at the start, which only edit mode shows, for #top", () => {
     render("<!-- note -->\n\n# Title\n");
     expect(preview.querySelectorAll(".md-block-hidden")).toHaveLength(1);
     expect(findAnchor(preview, "#top")?.textContent?.trim()).toBe("Title");
@@ -153,7 +153,7 @@ describe("the start of the document (INV-126 (2))", () => {
 });
 
 describe("closed details around a place (INV-126 (3))", () => {
-  it("AT-LNK-26 a place in closed details opens them, the outer ones too; a place in the summary does not", () => {
+  it("AT-LNK-26 should open closed details around a place, the outer ones too, and not for a place in the summary", () => {
     render('<details><summary id="sum">S</summary><details><summary>T</summary><p id="deep">x</p></details></details>\n');
     const [outer, inner] = preview.querySelectorAll("details");
     openDetailsAround(preview, findAnchor(preview, "#sum") as Element);

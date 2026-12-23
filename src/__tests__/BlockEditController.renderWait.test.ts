@@ -71,7 +71,7 @@ async function inState(name: string) {
 }
 
 describe("AT-RWM 11-k the render wait state machine", () => {
-  it("AT-RWM-01a the spec diagram shows exactly the transitions of the table", () => {
+  it("AT-RWM-01a should show exactly the transitions of the table in the spec diagram", () => {
     expect(diagramTransitions("11-k")).toEqual(tableTransitions(renderWaitStateMachine));
   });
 
@@ -86,7 +86,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     ["renderFinished", renderFinished, EMPTY, NOT, ["emptyBlockRendered"]],
     ["documentLeft", documentLeft, INSERTED, NOT, []],
     ["documentLeft", documentLeft, EMPTY, NOT, []],
-  ] as [string, () => unknown, string, string, string[]][])("AT-RWM-01b %s in %3$s", async (_event, act, from, to, events) => {
+  ] as [string, () => unknown, string, string, string[]][])("AT-RWM-01b should make the table's transition, events and isBlockAboutToOpen on %s in %3$s", async (_event, act, from, to, events) => {
     await inState(from);
     await act();
     expect(state()).toBe(to);
@@ -94,7 +94,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(s.bec.isBlockAboutToOpen()).toBe(to !== NOT);
   });
 
-  it("AT-RWM-01c renderFinished and documentLeft in notWaiting change nothing", async () => {
+  it("AT-RWM-01c should change nothing on renderFinished and documentLeft in notWaiting", async () => {
     await inState(INSERTED);
     documentLeft();
     await renderFinished();
@@ -108,7 +108,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     ["an insert, then an empty document", insertRenderStarted, emptyRenderStarted, "emptyBlockRendered"],
     ["an empty document, then an insert", emptyRenderStarted, insertRenderStarted, "insertedBlockRendered"],
     ["an empty document, then another one", emptyRenderStarted, emptyRenderStarted, "emptyBlockRendered"],
-  ])("AT-RWM-02 %s: the end of the first render changes nothing, and the second opens (guard isLatestWait)", async (_name, first, second, event) => {
+  ])("AT-RWM-02 should change nothing at the end of the first render and open the second (guard isLatestWait) for %s", async (_name, first, second, event) => {
     await setup();
     first();
     second();
@@ -121,7 +121,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(sent).toEqual([event]);
   });
 
-  it("AT-RWM-03a another model since the insert: the wait ends and nothing is sent (guard isAwaitedBlockGone)", async () => {
+  it("AT-RWM-03a should end the wait and send nothing for another model since the insert (guard isAwaitedBlockGone)", async () => {
     await inState(INSERTED);
     s.bec.dispatch("undoRequested");
     await renderFinished();
@@ -129,7 +129,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(sent).toEqual([]);
   });
 
-  it("AT-RWM-03c another model since the empty document (a full render): the wait ends and nothing is sent (guard isAwaitedBlockGone)", async () => {
+  it("AT-RWM-03c should end the wait and send nothing for another model since the empty document (a full render) (guard isAwaitedBlockGone)", async () => {
     await inState(EMPTY);
     void s.orchestrator.renderAll();
     await renderFinished();
@@ -137,7 +137,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(sent).toEqual([]);
   });
 
-  it("AT-RWM-03b a block of another kind (a document that could not be split): the wait ends and nothing is sent", async () => {
+  it("AT-RWM-03b should end the wait and send nothing for a block of another kind (a document that could not be split)", async () => {
     await setup();
     const para = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0] as Readonly<MarkdownBlock>;
     vi.spyOn(s.orchestrator, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });
@@ -147,7 +147,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(sent).toEqual([]);
   });
 
-  it("AT-RWM-04 another block opened meanwhile: the event is sent, 11-c ignores it, and the keys wait until the render ends (D5)", async () => {
+  it("AT-RWM-04 should send the event, let 11-c ignore it and keep the keys waiting until the render ends when another block opened meanwhile (D5)", async () => {
     await inState(INSERTED);
     vi.mocked(s.bec.dispatch).mockRestore();
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
@@ -162,7 +162,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
   it.each([
     ["inserted", insertRenderStarted],
     ["empty", emptyRenderStarted],
-  ])("AT-RWM-05 an error while the %s block opens: the wait ends, and the log has the name of the error, not its text (CON-03)", async (name, start) => {
+  ])("AT-RWM-05 should end the wait and log the name of the error, not its text, for an error while the %s block opens (CON-03)", async (name, start) => {
     await setup();
     vi.mocked(s.bec.dispatch).mockRestore();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -176,7 +176,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     vi.mocked(s.bec.dispatch).mockRestore();
   });
 
-  it("AT-RWM-06 the wait does not keep the model of the insert", async () => {
+  it("AT-RWM-06 should not keep the model of the insert in the wait", async () => {
     await inState(INSERTED);
     expect(s.bec._latestWait).not.toBeNull();
     await renderFinished();
@@ -190,7 +190,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
   const LEAVING = ["documentReplaced", "documentCleared", "viewSwitchedToCode"];
 
   it.each(WAITS.flatMap(([name, start]) => LEAVING.map((event): [string, string, () => void] => [name, event, start])))(
-    "AT-RWM-07a %s, then %s before the render ends: nothing is waited for, also after edit mode was left first",
+    "AT-RWM-07a should wait for nothing, also after edit mode was left first, for %s and then %s before the render ends",
     async (_name, event, start) => {
       for (const isPaletteHidden of [false, true]) {
         await setup();
@@ -206,7 +206,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     },
   );
 
-  it.each(WAITS)("AT-RWM-07b %s, then Esc: no block is about to open outside edit mode; back in edit mode one is, and it opens", async (_name, start) => {
+  it.each(WAITS)("AT-RWM-07b should report no block about to open outside edit mode after %s and then Esc, and one that opens back in edit mode", async (_name, start) => {
     await setup();
     start();
     s.bec.dispatch("escapePressed");

@@ -16,7 +16,7 @@ describe("SourceFileRenderer", () => {
 
     showToastMock = vi.fn();
 
-    // Injected hljs stub: only "python" is "bundled"
+    // Why: The stub bundles only "python", so every other language takes the way of a missing one.
     hljsMock = {
       getLanguage: vi.fn((lang) => (lang === "python" ? {} : undefined)),
       highlight: vi.fn((text, opts) => ({
@@ -55,67 +55,67 @@ describe("SourceFileRenderer", () => {
   }
 
   describe("AT-SFR-02 FS-03, spec 5.5: constructor", () => {
-    it("stores config reference", () => {
+    it("should store the config that it is given", () => {
       const { renderer, config } = createRenderer();
       expect(renderer._cfg).toBe(config);
     });
 
-    it("stores previewEl reference", () => {
+    it("should store the preview element that it is given", () => {
       const { renderer, previewEl } = createRenderer();
       expect(renderer._previewEl).toBe(previewEl);
     });
 
-    it("stores injected hljs reference", () => {
+    it("should store the injected hljs", () => {
       const { renderer } = createRenderer();
       expect(renderer._hljs).toBe(hljsMock);
     });
 
-    it("initializes _fileHandle to null", () => {
+    it("should start with _fileHandle null", () => {
       const { renderer } = createRenderer();
       expect(renderer._fileHandle).toBeNull();
     });
 
-    it("initializes _fileName to empty string", () => {
+    it("should start with an empty _fileName", () => {
       const { renderer } = createRenderer();
       expect(renderer._fileName).toBe("");
     });
 
-    it("initializes _lastScrollTop to 0", () => {
+    it("should start with _lastScrollTop 0", () => {
       const { renderer } = createRenderer();
       expect(renderer._lastScrollTop).toBe(0);
     });
   });
 
   describe("AT-SFR-03 FS-07, INV-13: destroy()", () => {
-    it("clears previewEl innerHTML", () => {
+    it("should clear the innerHTML of the preview element", () => {
       const { renderer, previewEl } = createRenderer();
       previewEl.innerHTML = "<p>content</p>";
       renderer.destroy();
       expect(previewEl.innerHTML).toBe("");
     });
 
-    it("resets _fileHandle to null", () => {
+    it("should reset _fileHandle to null", () => {
       const { renderer } = createRenderer();
       renderer._fileHandle = { getFile: vi.fn() } as unknown as FileSystemFileHandle;
       renderer.destroy();
       expect(renderer._fileHandle).toBeNull();
     });
 
-    it("resets _fileName to empty string", () => {
+    it("should reset _fileName to an empty string", () => {
       const { renderer } = createRenderer();
       renderer._fileName = "test.py";
       renderer.destroy();
       expect(renderer._fileName).toBe("");
     });
 
-    it("resets _lastScrollTop to 0", () => {
+    it("should reset _lastScrollTop to 0", () => {
       const { renderer } = createRenderer();
       renderer._lastScrollTop = 500;
       renderer.destroy();
       expect(renderer._lastScrollTop).toBe(0);
     });
 
-    it("AT-SFR-14 (INV-86, G10; review M1) the code view's lines are taken away from the last up (WebKit: linear, not quadratic), also when the view is drawn again", () => {
+    it("AT-SFR-14 (INV-86) should take the code view's lines away from the last up (WebKit: linear, not quadratic), also when the view is drawn again (G10; review M1)", () => {
       const { renderer, previewEl } = createRenderer();
       const lines = '<div id="codeViewBody"><span class="code-line">1</span><span class="code-line">2</span><span class="code-line">3</span></div>';
       const removed: (string | null)[] = [];
@@ -137,7 +137,7 @@ describe("SourceFileRenderer", () => {
   });
 
   describe("AT-SFR-04 FS-03, INV-05, spec 5.3: _buildCodeBody()", () => {
-    it("highlights a bundled language", () => {
+    it("should highlight a bundled language", () => {
       const { renderer } = createRenderer();
       const result = renderer._buildCodeBody("x = 1", { name: "a.py" } as unknown as File);
       expect(hljsMock.highlight).toHaveBeenCalledWith("x = 1", {
@@ -147,7 +147,7 @@ describe("SourceFileRenderer", () => {
       expect(result.html).toContain("hljs-keyword");
     });
 
-    it("shows unknown extension as plaintext without highlightAuto", () => {
+    it("should show an unknown extension as plaintext, without highlightAuto", () => {
       const { renderer } = createRenderer();
       const result = renderer._buildCodeBody("<b>", { name: "a.unknownext" } as unknown as File);
       expect(hljsMock.highlightAuto).not.toHaveBeenCalled();
@@ -156,9 +156,9 @@ describe("SourceFileRenderer", () => {
       expect(result.html).toContain("&lt;b&gt;");
     });
 
-    it("shows a registered language missing from the bundle as plaintext", () => {
+    it("should show a registered language that the bundle does not hold as plaintext", () => {
       const { renderer } = createRenderer();
-      // .ps1 maps to "powershell", which the stub does not provide
+      // Why: The name .ps1 maps to "powershell", which the stub does not provide.
       const result = renderer._buildCodeBody("<b>", { name: "a.ps1" } as unknown as File);
       expect(hljsMock.getLanguage).toHaveBeenCalled();
       expect(hljsMock.highlight).not.toHaveBeenCalled();
@@ -169,8 +169,8 @@ describe("SourceFileRenderer", () => {
   });
 
   describe("AT-SFR-05 INV-07: source guard", () => {
-    it("has no external https:// import", () => {
-      // Vitest root is the project root (vite.config.js test.root)
+    it("should have no external https:// import", () => {
+      // Why: The root of vitest is the project root (vite.config.js test.root).
       const src = readFileSync(
         resolve(process.cwd(), "src/js/classes/SourceFileRenderer.ts"),
         "utf-8",
@@ -181,7 +181,7 @@ describe("SourceFileRenderer", () => {
   });
 
   describe("AT-SFR-06 FS-03, spec 5.5: _splitHighlightedLines()", () => {
-    it("splits plain text by newlines", () => {
+    it("should split plain text at its newlines", () => {
       const { renderer } = createRenderer();
       const result = renderer._splitHighlightedLines("line1\nline2\nline3");
       expect(result).toHaveLength(3);
@@ -190,49 +190,44 @@ describe("SourceFileRenderer", () => {
       expect(result[2]).toBe("line3");
     });
 
-    it("handles single line without newlines", () => {
+    it("should give one line for a text without newlines", () => {
       const { renderer } = createRenderer();
       const result = renderer._splitHighlightedLines("single line");
       expect(result).toHaveLength(1);
       expect(result[0]).toBe("single line");
     });
 
-    it("handles empty string", () => {
+    it("should give one empty line for an empty string", () => {
       const { renderer } = createRenderer();
       const result = renderer._splitHighlightedLines("");
       expect(result).toHaveLength(1);
       expect(result[0]).toBe("");
     });
 
-    it("properly closes and reopens spans across line boundaries", () => {
+    it("should close a span at the end of a line and open it again on the next line", () => {
       const { renderer } = createRenderer();
-      // Simulate hljs output where a span crosses a newline
       const html = '<span class="hljs-keyword">if\ntrue</span>';
       const result = renderer._splitHighlightedLines(html);
       expect(result).toHaveLength(2);
-      // First line: span opened and closed at end
       expect(result[0]).toBe('<span class="hljs-keyword">if</span>');
-      // Second line: span reopened at start and closed at end
       expect(result[1]).toBe('<span class="hljs-keyword">true</span>');
     });
 
-    it("handles nested spans across line boundaries", () => {
+    it("should close and open again every nested span at a line boundary", () => {
       const { renderer } = createRenderer();
       const html =
         '<span class="hljs-meta"><span class="hljs-keyword">import\nos</span></span>';
       const result = renderer._splitHighlightedLines(html);
       expect(result).toHaveLength(2);
-      // First line: both spans opened and closed
       expect(result[0]).toBe(
         '<span class="hljs-meta"><span class="hljs-keyword">import</span></span>',
       );
-      // Second line: both spans reopened and closed
       expect(result[1]).toBe(
         '<span class="hljs-meta"><span class="hljs-keyword">os</span></span>',
       );
     });
 
-    it("handles lines with no spans", () => {
+    it("should split lines that hold no spans", () => {
       const { renderer } = createRenderer();
       const html = "plain\ntext\nonly";
       const result = renderer._splitHighlightedLines(html);
@@ -241,7 +236,7 @@ describe("SourceFileRenderer", () => {
   });
 
   describe("reload()", () => {
-    it("AT-SFR-07a FS-04, INV-15: shows toast when fileHandle is null", async () => {
+    it("AT-SFR-07a (FS-04, INV-15) should show a toast when fileHandle is null", async () => {
       const { renderer, config } = createRenderer();
       renderer._fileHandle = null;
 
@@ -253,7 +248,7 @@ describe("SourceFileRenderer", () => {
       );
     });
 
-    it("AT-SFR-01 where drops give file handles, a file without one says there is no file (release test N5)", async () => {
+    it("AT-SFR-01 should say that there is no file when a file came without a handle where drops give file handles (release test N5)", async () => {
       const { config, previewEl } = createRenderer();
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, hljsMock as unknown as HLJSApi, true, showToastMock);
       await renderer.reload();
@@ -261,7 +256,7 @@ describe("SourceFileRenderer", () => {
       expect(showToastMock).not.toHaveBeenCalledWith(config.codeView.reloadUnavailableMsg, expect.anything());
     });
 
-    it("AT-SFR-07b FS-04, INV-15: does not modify previewEl when fileHandle is null", async () => {
+    it("AT-SFR-07b (FS-04, INV-15) should not change the preview element when fileHandle is null", async () => {
       const { renderer, previewEl } = createRenderer();
       renderer._fileHandle = null;
       previewEl.innerHTML = "<p>original</p>";
@@ -276,13 +271,13 @@ describe("SourceFileRenderer", () => {
     const lines = (el: HTMLDivElement) => [...el.querySelectorAll(".code-line")].map((x) => x.textContent);
     const sjisFile = () => new File([Uint8Array.from([0x82, 0xa0, 0x0d, 0x0a])], "a.txt", { lastModified: 5 });
     beforeEach(() => {
-      vi.spyOn(window, "scrollTo").mockImplementation(() => {}); // jsdom has none
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {}); // Why: jsdom has no scrollTo.
     });
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    it("AT-SFR-08 render shows the decoded text given, not file.text()", async () => {
+    it("AT-SFR-08 should show the decoded text that render is given, not file.text()", async () => {
       const { renderer, previewEl } = createRenderer();
       const file = sjisFile();
       const text = vi.spyOn(file, "text");
@@ -292,7 +287,7 @@ describe("SourceFileRenderer", () => {
       expect([meta.fileName, meta.fileSize, meta.lineCount]).toEqual(["a.txt", 4, 2]);
     });
 
-    it("AT-SFR-09 reload reads through readText (the opened encoding)", async () => {
+    it("AT-SFR-09 should read through readText (the opened encoding) on reload", async () => {
       const { renderer, previewEl } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
       await renderer.render(new File(["x"], "a.txt"), handle as unknown as FileSystemFileHandle, () => true, "x");
@@ -303,7 +298,7 @@ describe("SourceFileRenderer", () => {
       expect(meta.lineCount).toBe(2);
     });
 
-    it("AT-FT-23 INV-21 (2)-(4) on Reload: readText answers null (a question said no, or the view went stale): nothing is drawn and reload gives null", async () => {
+    it("AT-FT-23 (INV-21 (2)-(4)) should draw nothing and give null on Reload when readText answers null (a question said no, or the view went stale)", async () => {
       const { renderer, previewEl } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
       await renderer.render(new File(["x"], "a.txt"), handle as unknown as FileSystemFileHandle, () => true, "x");
@@ -313,16 +308,16 @@ describe("SourceFileRenderer", () => {
       expect(previewEl.innerHTML).toBe(before);
     });
 
-    it("AT-SFR-10 showText draws another text of the same file: name, size and date stay, the line count follows", async () => {
+    it("AT-SFR-10 should keep the name, size and date and follow the line count when showText draws another text of the same file", async () => {
       const { renderer, previewEl } = createRenderer();
-      expect(renderer.showText("x")).toBeNull(); // no file shown
+      expect(renderer.showText("x")).toBeNull(); // Why: No file is shown yet.
       await renderer.render(new File(["abc"], "a.py", { lastModified: 7 }), null, () => true, "abc");
       const meta = renderer.showText("one\ntwo\nthree");
       expect(lines(previewEl)).toEqual(["one", "two", "three"]);
       expect(meta).toEqual({ fileName: "a.py", fileSize: 3, lineCount: 3, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
     });
 
-    it("AT-SFR-11 retarget: Reload reads the written file; the view is not drawn again", async () => {
+    it("AT-SFR-11 should read the written file on Reload after retarget, and not draw the view again at the retarget", async () => {
       const { renderer, previewEl } = createRenderer();
       await renderer.render(new File(["abc"], "a.py"), null, () => true, "abc\nd");
       const before = previewEl.innerHTML;
@@ -336,7 +331,7 @@ describe("SourceFileRenderer", () => {
       expect(renderer.retarget(new File(["x"], "c.py"), written as unknown as FileSystemFileHandle)).toBeNull();
     });
 
-    it("AT-SFR-12 highlightText (the code editor, INV-86): highlight.js HTML for a bundled language; null without it, or for another language", () => {
+    it("AT-SFR-12 (INV-86) should give highlight.js HTML from highlightText (the code editor) for a bundled language, and null without highlight.js or for another language", () => {
       const { renderer } = createRenderer();
       expect(renderer.highlightText("x<", "python")).toBe('<span class="hljs-keyword">x<</span>');
       expect(renderer.highlightText("x", "json")).toBeNull();
@@ -346,7 +341,7 @@ describe("SourceFileRenderer", () => {
       expect(waiting.highlightText("x", "python")).toBeNull();
     });
 
-    it("AT-SFR-13 recolor (highlight.js came late) does not draw over the code editor: only while the view's body is shown", async () => {
+    it("AT-SFR-13 should recolor (highlight.js came late) only while the view's body is shown, and not draw over the code editor", async () => {
       const config = { codeView: { highlightWaitMs: 1 } };
       const previewEl = document.createElement("div");
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
@@ -356,7 +351,7 @@ describe("SourceFileRenderer", () => {
       expect(renderer.recolor()).toBeNull();
       expect(previewEl.innerHTML).toBe('<div id="codeEditBody"></div>');
       renderer.showText("b");
-      expect(renderer.recolor()).toBeNull(); // shown colored already
+      expect(renderer.recolor()).toBeNull(); // Why: The second showing is colored already.
       expect((previewEl.querySelector("#codeViewBody") as Element).innerHTML).toContain("hljs-keyword");
     });
   });
@@ -391,21 +386,21 @@ describe("SourceFileRenderer", () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it("(a) the start slow (WebKit): all from the end, the start never timed", async () => {
+    it("(a) should take all lines from the end and never time the start when the start is slow (WebKit)", async () => {
       const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
       const preview = fakeBrowser({ end: () => 0.001, start: (left) => left * 0.001 });
       releaseCodeView(preview, () => clock);
       expect([counts(), preview.querySelector("#codeViewBody")]).toEqual([{ end: LINES - 1, start: 0 }, null]);
     });
 
-    it("(b) the end slow (Firefox): two pieces of 256 from the end, the rest from the start", async () => {
+    it("(b) should take two pieces of 256 from the end and the rest from the start when the end is slow (Firefox)", async () => {
       const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
       const preview = fakeBrowser({ end: (left) => left * 0.001, start: () => 0.001 });
       releaseCodeView(preview, () => clock);
       expect(counts()).toEqual({ end: 512, start: LINES - 1 - 512 });
     });
 
-    it("(c) a timing of the start slowed down by another task keeps the slow end for two more pieces, whose timing turns to the start", async () => {
+    it("(c) should keep the slow end for two more pieces, whose timing turns to the start, when another task slowed down a timing of the start", async () => {
       const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
       let disturbed = 4;
       const preview = fakeBrowser({ end: (left) => left * 0.001, start: () => (disturbed-- > 0 ? 100 : 0.001) });
@@ -413,7 +408,7 @@ describe("SourceFileRenderer", () => {
       expect(counts()).toEqual({ end: 1024, start: LINES - 1 - 1024 });
     });
 
-    it("(e) one slow piece alone (a pause of the browser) in the fast end: the start is not timed", async () => {
+    it("(e) should not time the start when one piece alone is slow (a pause of the browser) in the fast end", async () => {
       const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
       let removals = 0;
       const preview = fakeBrowser({ end: () => (++removals % 512 === 0 ? 50 : 0.001), start: (left) => left * 0.001 });
@@ -421,7 +416,7 @@ describe("SourceFileRenderer", () => {
       expect(counts()).toEqual({ end: LINES - 1, start: 0 });
     });
 
-    it("(d) both ends fast, or a clock that tells nothing: from the end, as before", async () => {
+    it("(d) should take the lines from the end, as before, when both ends are fast or the clock tells nothing", async () => {
       const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
       const preview = fakeBrowser({ end: () => 0, start: () => 0 });
       releaseCodeView(preview, () => clock);

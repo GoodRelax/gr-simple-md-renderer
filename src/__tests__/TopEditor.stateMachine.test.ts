@@ -8,6 +8,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
+import EventTurn from "../js/classes/EventTurn.ts";
 import TopEditor, { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
@@ -53,7 +54,7 @@ function setupTopEditor() {
   const sent: string[] = [];
   const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
-  const host = { dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
+  const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host);
   top.listen();
   const input = (text: string, inputType: string) => {
@@ -111,18 +112,18 @@ const TABLE: Record<string, ExpectedCell[]> = {
 };
 
 describe("AT-TEM 11-l the top editor state machine", () => {
-  it("AT-TEM-01a the spec diagram shows exactly the transitions of the table", () => {
+  it("AT-TEM-01a should show exactly the transitions of the table in the spec diagram", () => {
     expect(diagramTransitions("11-l")).toEqual(tableTransitions(topEditorStateMachine));
   });
 
-  it("AT-TEM-01b the table has the five states, and each event is in the cells below", () => {
+  it("AT-TEM-01b should have the five states, with each event in the cells below", () => {
     const events = Object.keys(TABLE).map((name) => name.split(" ")[0]);
     expect([...new Set(events)]).toEqual(Object.keys(topEditorStateMachine));
     for (const byState of Object.values(topEditorStateMachine)) expect(Object.keys(byState)).toEqual(STATES);
   });
 
   it.each(Object.entries(TABLE).flatMap(([event, cells]) => cells.map((cell, i): [string, string, ExpectedCell] => [event, STATES[i], cell])))(
-    "AT-TEM-01c %s in %s",
+    "AT-TEM-01c should make the table's next state, #editor text and sent event on %s in %s",
     (event, state, [next, text, sent]) => {
       const s = inState(state);
       const before = s.editor.value;
@@ -137,11 +138,11 @@ describe("AT-TEM 11-l the top editor state machine", () => {
     },
   );
 
-  it("AT-TEM-02 Undo in the focused #editor is the browser's only while its history fits its text (5.7 (6))", () => {
+  it("AT-TEM-02 should leave Undo in the focused #editor to the browser only while its history fits its text (5.7 (6))", () => {
     expect(STATES.map((state) => inState(state).isUndoStopped())).toEqual([true, false, false, true, true]);
   });
 
-  it("AT-TEM-03 a focus into #editor: 11-c hears of it first, then the body is written (5.7 (5), INV-47)", () => {
+  it("AT-TEM-03 should tell 11-c first of a focus into #editor and then write the body (5.7 (5), INV-47)", () => {
     const s = inState(BEHIND);
     s.host.dispatchBlockEdit.mockImplementation((event) => void s.sent.push(`${event}, #editor has the body: ${s.editor.value === BODY}`));
     s.editor.focus();
@@ -149,7 +150,7 @@ describe("AT-TEM 11-l the top editor state machine", () => {
     expect(s.editor.value).toBe(BODY);
   });
 
-  it("AT-TEM-04 before a save or a replace only typed text is asked for and taken in (INV-33, INV-56, INV-80 (5))", () => {
+  it("AT-TEM-04 should ask for and take in only typed text before a save or a replace (INV-33, INV-56, INV-80 (5))", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     for (const state of [WRITTEN, RENDERED, BEHIND]) {
       const s = inState(state);
@@ -202,7 +203,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
   };
   const blockEditState = (opened: TestApp) => opened.ui.blockEdit._currentBlockEditState;
 
-  it("AT-TEM-05a a transition that renders #editor ends in the state of the matched text", async () => {
+  it("AT-TEM-05a should end in the state of the matched text after a transition that renders #editor", async () => {
     const opened = await openApp();
     opened.elements.editor.focus();
     typeWithoutFocus(opened, "Typed.\n");
@@ -212,35 +213,41 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     expect(opened.orchestrator.getBody()).toBe("Typed.\n");
   });
 
-  it("AT-TEM-05b topEditorMatched in the middle of a transition waits for its end, and the host hears of the end once", async () => {
+  /** Summary: The function shall open the block "Hello" and change it, so that text put into #editor commits it (11-c topEditorChanged). */
+  async function openChanged() {
     const s = await setupEdit(DOC);
     stack = s;
-    s.typeInTopEditor();
+    tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
+    s.editor().value = "Hello changed.";
+    return s;
+  }
+
+  it("AT-TEM-05b should make topEditorMatched in the middle of a transition wait for its end, and tell the host of the end once", async () => {
+    const s = await openChanged();
     const ended: string[] = [];
     Object.assign(s.host, { onTransitionEnded: () => ended.push(s.bec._currentBlockEditState) });
-    s.host.renderFromEditor.mockImplementation(() => {
+    vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(() => {
       s.bec.dispatch("topEditorMatched");
-      expect(s.bec._currentBlockEditState).toBe(IDLE_UNRENDERED);
+      expect(s.bec._currentBlockEditState).toBe("editingBlock");
+      return Promise.resolve();
     });
-    s.bec.dispatch("undoRequested");
+    s.bec.dispatch("topEditorChanged");
     expect(ended).toEqual([IDLE]);
   });
 
-  it("AT-TEM-05c an error in the transition: the waiting topEditorMatched is still handled, and the next press opens a block", async () => {
-    const s = await setupEdit(DOC);
-    stack = s;
-    s.typeInTopEditor();
-    s.host.renderFromEditor.mockImplementationOnce(() => {
+  it("AT-TEM-05c should still handle the waiting topEditorMatched after an error in the transition, and open a block on the next press", async () => {
+    const s = await openChanged();
+    vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(() => {
       s.bec.dispatch("topEditorMatched");
-      throw new Error("render failed");
+      throw new Error("commit failed");
     });
-    expect(() => s.bec.dispatch("undoRequested")).toThrow("render failed");
+    expect(() => s.bec.dispatch("topEditorChanged")).toThrow("commit failed");
     expect(s.bec.isInTransition()).toBe(false);
     tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     expect(s.editor().value).toBe("Hello world.");
   });
 
-  it("AT-TEM-06a text that comes into #editor before its focus while an unchanged block is open: the block closes, and the next press renders the text", async () => {
+  it("AT-TEM-06a should close an unchanged open block when text comes into #editor before its focus, and render the text on the next press", async () => {
     const opened = await openApp();
     tap(paragraph(opened, "Hello"));
     typeWithoutFocus(opened, "Typed.\n");
@@ -250,7 +257,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     expect(opened.orchestrator.getBody()).toBe("Typed.\n");
   });
 
-  it("AT-TEM-06b the same while a changed block is open: the change is committed and #editor follows the document (INV-47)", async () => {
+  it("AT-TEM-06b should commit a changed open block when text comes into #editor before its focus, and make #editor follow the document (INV-47)", async () => {
     const opened = await openApp();
     tap(paragraph(opened, "Hello"));
     opened.blockEditor().value = "Hello changed.";
@@ -265,7 +272,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
   it.each([
     ["block", (opened: TestApp) => paragraph(opened, "Hello")],
     ["cell", (opened: TestApp) => (opened.preview.querySelector("table") as HTMLTableElement).rows[1].cells[0]],
-  ] as [string, (opened: TestApp) => HTMLElement][])("AT-TEM-07a the commit of a changed %s fails when text comes into #editor: the unsaved mark is on, and the next press renders the text, which no commit writes over", async (kind, elementOf) => {
+  ] as [string, (opened: TestApp) => HTMLElement][])("AT-TEM-07a should turn the unsaved mark on and render on the next press the text, which no commit writes over, when the commit of a changed %s fails as text comes into #editor", async (kind, elementOf) => {
     const opened = await openApp(`${DOC}\n| A | B |\n| --- | --- |\n| x | y |\n`);
     const errors: unknown[] = [];
     const onError = (e: ErrorEvent) => {
@@ -296,7 +303,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     expect(blockEditState(opened)).toBe(IDLE);
   });
 
-  it("AT-TEM-07b an error in a waiting event: the later ones are still handled, the host hears of the end once, and the first error is thrown", async () => {
+  it("AT-TEM-07b should still handle the later events after an error in a waiting event, tell the host of the end once and throw the first error", async () => {
     const s = await setupEdit("```js\nconst a = 1;\n```\n");
     stack = s;
     tap(s.block((b) => b.type === "code").el.firstElementChild as HTMLElement);

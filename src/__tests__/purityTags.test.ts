@@ -11,7 +11,8 @@ const srcJs = resolve(here, "../js");
 const repoRoot = resolve(here, "../..");
 const selfRel = relative(repoRoot, fileURLToPath(import.meta.url)).replace(/\\/g, "/");
 
-// AT-PUR-03: the renamed values pass; the old values and near misses fail.
+// Spec: AT-PUR-03.
+// Why: The renamed values pass, and the old values and near misses fail.
 const AT_PUR_03_CASES = [
   ["semi-pure-immutable", true],
   ["semi-pure-mutable", true],
@@ -25,20 +26,18 @@ const AT_PUR_03_CASES = [
   ["impure", false],
 ];
 
-// AT-PUR-04: an old value is "semi-pure-" + "a" or "b" as a whole token.
+// Why: An old value is "semi-pure-" + "a" or "b" as a whole token (AT-PUR-04).
 const OLD_VALUE = /semi-pure-[ab](?![a-z-])/;
 
-/**
- * List the paths git tracks, relative to the repository root, with "/" separators.
- */
+/** Summary: The function shall list the paths git tracks, relative to the repository root, with "/" separators. */
 function listTracked() {
   const out = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   return out.split("\0").filter(Boolean);
 }
 
 /**
- * Blank the AT-PUR-03 table in this file's text, so its old values do not count.
- * The table's newlines stay, so later line numbers stay true.
+ * Summary: The function shall blank the AT-PUR-03 table in this file's text, so that its old values do not count.
+ * Why: The table's newlines stay, so later line numbers stay true.
  */
 function withoutAtPur03Table(text: string) {
   const begin = text.indexOf("const AT_PUR_03_CASES = [");
@@ -49,7 +48,7 @@ function withoutAtPur03Table(text: string) {
 }
 
 /**
- * Return the 1-based line numbers that hold an old value.
+ * Summary: The function shall return the 1-based line numbers that hold an old value.
  * @param isSelf - true for this file (its AT-PUR-03 table does not count)
  */
 function oldValueLines(text: string, isSelf: boolean) {
@@ -62,7 +61,7 @@ function oldValueLines(text: string, isSelf: boolean) {
 }
 
 describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
-  it("AT-PUR-01 every function and method in src/js, tools and vite.config.js has exactly one valid @purity tag", () => {
+  it("AT-PUR-01 should find exactly one valid @purity tag on every function and method in src/js, tools and vite.config.js", () => {
     let total = 0;
     let tagged = 0;
     const violations = [];
@@ -91,18 +90,18 @@ describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
       ["inline callback, comment right before", `el.on("x", /** @purity non-pure */ (e) => { g(e); });`],
       ["class members", `class A {\n${tag("non-pure")}constructor() { this.a = 1; }\n${tag("semi-pure-mutable")}get v() { return this.a; }\n${tag("non-pure")}set v(x) { this.a = x; }\n${tag("pure")}static s() { return 1; }\n}`],
       ["object method", `const o = {\n${tag("pure")}m() { return 1; },\n};`],
-    ])("passes: %s", (_name, src) => {
+    ])("should pass %s", (_name, src) => {
       const r = checkPuritySource(src);
       expect(r.violations).toEqual([]);
       expect(r.tagged).toBe(r.total);
       expect(r.total).toBeGreaterThan(0);
     });
 
-    it("does not count single-expression arrows", () => {
+    it("should not count single-expression arrows", () => {
       expect(checkPuritySource("const f = (x) => x + 1;").total).toBe(0);
     });
 
-    it("counts block arrows, getters, setters and constructors", () => {
+    it("should count block arrows, getters, setters and constructors", () => {
       const src = "class A { constructor() {} get a() { return 1; } set a(v) {} }\nconst f = () => {};";
       const r = checkPuritySource(src);
       expect(r.total).toBe(4);
@@ -117,18 +116,18 @@ describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
       ["plain block comment", "/* @purity pure */\nfunction f() {}", "no JSDoc"],
       ["comment belongs to an earlier statement", "/** @purity pure */\nconst a = 1;\nfunction f() {}", "no JSDoc"],
       ["outer method tag does not cover an inner callback", `${tag("non-pure")}function f() { el.on("x", () => { g(); }); }`, "no JSDoc"],
-    ])("reports: %s", (_name, src, reason) => {
+    ])("should report %s", (_name, src, reason) => {
       const r = checkPuritySource(src);
       expect(r.violations.map((v) => v.reason)).toContain(reason);
     });
   });
 
-  it.each(AT_PUR_03_CASES)("AT-PUR-03 compares the value as a whole token: %s -> %s", (value, ok) => {
+  it.each(AT_PUR_03_CASES)("AT-PUR-03 should compare the value as a whole token: %s -> %s", (value, ok) => {
     const r = checkPuritySource(`/** @purity ${value} */\nfunction f() {}`);
     expect(r.violations.length === 0).toBe(ok);
   });
 
-  it("AT-PUR-04a no tracked text file holds an old purity value", () => {
+  it("AT-PUR-04a should find no old purity value in any tracked text file", () => {
     const hits = [];
     for (const rel of listTracked()) {
       const bytes = readFileSync(join(repoRoot, rel));
@@ -138,7 +137,7 @@ describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
     expect(hits).toEqual([]);
   });
 
-  it("AT-PUR-04b reports an old value after the AT-PUR-03 table at its real line", () => {
+  it("AT-PUR-04b should report an old value after the AT-PUR-03 table at its real line", () => {
     const old = "semi-pure-" + "a";
     const text = [
       "// line 1",

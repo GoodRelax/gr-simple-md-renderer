@@ -38,6 +38,7 @@ import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
 import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
 import DocumentLifecycle from "./classes/DocumentLifecycle.ts";
@@ -58,6 +59,7 @@ import CodeFileDialog from "./classes/CodeFileDialog.ts";
 import CodeEditController from "./classes/CodeEditController.ts";
 import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
+import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
 import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
 import type { ViewPort } from "./renderingPorts.ts";
@@ -177,9 +179,11 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 
 // Spec: INV-55, 11-e.
 const fileAccess = new MarkdownFileAccess(window);
+const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new DocumentLifecycle(fileAccess, {
   saveDocument: new SaveDocument(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
   saveDocumentAs: new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
+  oneSave,
   messages: CONFIG.messages.edit,
   defaultFileName: CONFIG.edit.defaultFileName,
 });
@@ -221,7 +225,11 @@ const spelling = {
     })),
 };
 
+// Spec: 3.3, INV-33, INV-69.
+// Summary: The constant shall hold the one queue of events of the page, which each part enters by turn.entry() or turn.run().
+const turn = new EventTurn();
 const ui = new UIController(orchestrator, state, elements, scrollEngine, {
+  turn,
   spelling,
   documents,
   grsmdUrl: boot.grsmdUrl,
@@ -239,7 +247,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
         if (isEditing) sourceFileRenderer.editingStarted(); // Spec: INV-127 (3)(4).
         host.codeEditModeChanged(isEditing);
       },
-    }, {
+    }, oneSave, {
       createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
       highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
       isColoringOff: (text, language) => sourceFileRenderer.isColoringOff(text, language),
@@ -312,14 +320,14 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
 
 // Spec: INV-127 (1)(4).
 sourceFileRenderer.setColoringListener({
-  viewRecolored: (metadata) => ui.onCodeViewRecolored(metadata),
+  viewRecolored: turn.entry((metadata) => ui.onCodeViewRecolored(metadata)),
   /** @purity non-pure */
-  editorColorsChanged: (text) => {
+  editorColorsChanged: turn.entry((text) => {
     const editor = ui.codeEdit?.editor;
     if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
     editor.recolor();
     ui.documentFind?.refresh(); // Spec: INV-80 (4).
-  },
+  }),
 });
 
 // Spec: INV-130 (5).
@@ -329,7 +337,7 @@ sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColors
 new DiskChangeNotice(window, document, {
   target: () => ui.diskTarget(),
   check: new FileChangeCheck(fileAccess),
-  notify: (target) => ui.notifyDiskChanged(target),
+  notify: turn.entry((target) => ui.notifyDiskChanged(target)),
 });
 
 // Spec: SC-16.
@@ -365,5 +373,5 @@ if (diagramControllers.pan) {
 // Why: PlantUML asks and sends only after the four libraries are ready or failed (AQ7), so one
 // dialog answers all the boxes held until then.
 libraries.connect(orchestrator);
-libraries.dispatchPage("coreStarted", { receiveEarlyInput: (early) => ui.receiveEarlyInput(early) });
+libraries.dispatchPage("coreStarted", { receiveEarlyInput: turn.entry((early) => ui.receiveEarlyInput(early)) });
 performance.mark("grsmd-core-ready");

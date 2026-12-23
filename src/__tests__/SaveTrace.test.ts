@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import SaveTrace, { browserOf, buildDateOf, typeOf, cleanMessage } from "../js/classes/SaveTrace.ts";
 
-// AT-STR: the save log (INV-109). MarkdownFileAccess writes the lines
-// (AT-FA-12..16); these tests pin the line itself.
+// Spec: INV-109, AT-STR-01.
+// Why: MarkdownFileAccess writes the lines (AT-FA-12..16), and these tests pin the line itself.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -24,7 +24,7 @@ function env(over = {}) {
 }
 
 describe("AT-STR SaveTrace (INV-109)", () => {
-  it("AT-STR-01 (INV-109 (2)) the line of the R5 example, ok lines, and the permission state", () => {
+  it("AT-STR-01 (INV-109 (2)) should write the line of the R5 example, ok lines and the permission state", () => {
     const { state, value } = env();
     const trace = new SaveTrace({ id: true, startIn: false, type: ".md" }, value);
     state.t = 462.4;
@@ -42,7 +42,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     ]);
   });
 
-  it("AT-STR-02 (INV-109 (3)) no save dialog: id and startIn are -; an error without a name or message", () => {
+  it("AT-STR-02 (INV-109 (3)) should give id and startIn as - with no save dialog, and take an error without a name or message", () => {
     const { state, value } = env();
     const trace = new SaveTrace({ id: null, startIn: null, type: "none" }, value);
     trace.fail("close", null);
@@ -53,7 +53,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     ]);
   });
 
-  it("AT-STR-03 (INV-109 (3)) the browser and its version from the user agent", () => {
+  it("AT-STR-03 (INV-109 (3)) should read the browser and its version from the user agent", () => {
     const win = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)";
     expect(browserOf(`${win} Chrome/156.0.0.0 Safari/537.36 Edg/156.0.4314.58`)).toBe("Edg/156.0.4314.58");
     expect(browserOf(`${win} Chrome/156.0.7000.1 Safari/537.36`)).toBe("Chrome/156.0.7000.1");
@@ -66,7 +66,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(browserOf(undefined as unknown as string)).toBe("unknown");
   });
 
-  it("AT-STR-04 (INV-109 (3)) the build date is the help's version date; unknown without it", () => {
+  it("AT-STR-04 (INV-109 (3)) should take the help's version date as the build date, and unknown without it", () => {
     expect(buildDateOf(document)).toBe("unknown");
     document.body.innerHTML = '<p data-build-version><time datetime="2026-11-01T02:30:00Z">2026-11-01T02:30:00Z</time></p>';
     expect(buildDateOf(document)).toBe("2026-11-01");
@@ -75,7 +75,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(buildDateOf()).toBe("unknown");
   });
 
-  it("AT-STR-05 (INV-109 (3)) the file type is an extension only: the first a save dialog offers, or a name's", () => {
+  it("AT-STR-05 (INV-109 (3)) should give as the file type an extension only: the first a save dialog offers, or a name's", () => {
     expect(typeOf([{ description: "Markdown", accept: { "text/markdown": [".md"] } }])).toBe(".md");
     expect(typeOf([{ description: "PY file", accept: { "text/plain": [".PY"] } }])).toBe(".py");
     expect(typeOf([])).toBe("none");
@@ -85,9 +85,9 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(typeOf("")).toBe("none");
   });
 
-  it("AT-STR-06 (INV-109 (4)) a message keeps no file name or path, and is ASCII with apostrophes for quotes, at most 200 characters", () => {
+  it("AT-STR-06 (INV-109 (4)) should keep no file name or path in a message, and write it as ASCII with apostrophes for quotes, at most 200 characters", () => {
     expect(cleanMessage("Could not write notes.md", ["notes.md"])).toBe("Could not write <name>");
-    // any path character left: the whole message is hidden (review 1, finding 2)
+    // Why: Any path character left hides the whole message (review 1, finding 2).
     for (const withPath of [
       "at C:\\Users\\me\\a.md now",
       "at C:\\Users\\Taro Yamada\\OneDrive - Contoso\\x.md now",
@@ -100,7 +100,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
       "in Documents\\private\\a.md",
       "in Documents/private/a.md",
       "in ~/a.md",
-      "read/write", // no path, hidden all the same: the safe side
+      "read/write", // Why: This is no path, but it is hidden all the same, on the safe side.
     ]) {
       expect(cleanMessage(withPath), withPath).toBe("<hidden>");
     }
@@ -111,7 +111,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(cleanMessage(undefined)).toBe("");
   });
 
-  it("AT-STR-07 (INV-109 (4)) the chosen file's name, added later, is kept out too; the line is ASCII", () => {
+  it("AT-STR-07 (INV-109 (4)) should keep out the chosen file's name, added later, too, and keep the line ASCII", () => {
     const { state, value } = env({ userAgent: "" });
     const trace = new SaveTrace({ id: true, startIn: true, type: ".md", names: ["untitled.md", ""] }, value);
     trace.addName("plan.md");
@@ -123,7 +123,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(state.lines[0]).toMatch(/^[\x20-\x7e]+$/);
   });
 
-  it("AT-STR-09 (INV-109 (6)) a line that cannot be made or written is dropped: no step throws; the silent trace writes nothing", () => {
+  it("AT-STR-09 (INV-109 (6)) should drop a line that cannot be made or written, so that no step throws, and write nothing with the silent trace", () => {
     const throwing = { now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" };
     const trace = new SaveTrace({ id: true, startIn: false, type: ".md" }, throwing);
     expect(() => trace.ok("close")).not.toThrow();
@@ -138,7 +138,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     expect(() => [silent.addName("a.md"), silent.ok("x"), silent.fail("x", null), silent.permission("granted")]).not.toThrow();
   });
 
-  it("AT-STR-08 (INV-109 (5)) the default environment writes with console.info only", () => {
+  it("AT-STR-08 (INV-109 (5)) should write with console.info only by the default environment", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const environment = SaveTrace.environment();

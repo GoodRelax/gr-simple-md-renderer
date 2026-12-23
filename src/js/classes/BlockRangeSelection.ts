@@ -3,6 +3,7 @@ import { firstInOrder, indexRange } from "../ranges.ts";
 import { nextFrame, isTypingTarget, isPastActivation } from "../utils.ts";
 import { placementNearLine } from "../floatingPlacement.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
+import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
@@ -38,6 +39,7 @@ type RangeIndices = { wrappers: ReadonlyArray<HTMLElement>; first: number; last:
 type FoundRange = RangeIndices & { end: SelectionPoint | null };
 
 export type BlockRangeHost = {
+  turn: EventTurn;
   canSelect: () => boolean;
   isPaletteNode: (node: Node) => boolean;
   onRangeChanged: (range: BlockRange | null) => void;
@@ -135,48 +137,48 @@ export default class BlockRangeSelection {
     this._copiedTimer = null;
     this._isPointerHeld = false; // Why: The bar waits for the release of a mouse drag that is making the selection.
     this._mousePress = null; // Summary: The field shall hold a main-button mouse press in the preview until its mouseup, as {x, y, isDrag}.
-    this._onChange = () => this._schedule();
+    this._onChange = this.host.turn.entry(() => this._schedule());
     /** @purity non-pure */
-    this._onPointerDown = (e: PointerEvent) => {
+    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => {
       this._mousePress = null; // Why: Any press ends the last one, whose mouseup may never have come (L1).
       if (e.pointerType !== "mouse" || e.button !== 0 || this.isBarNode(e.target)) return;
       this._isPointerHeld = true;
       if (e.target instanceof Node && this.preview.contains(e.target)) this._mousePress = { x: e.clientX, y: e.clientY, isDrag: false };
       this._hideBar();
-    };
+    });
     // Spec: INV-74 (2), INV-30.
     // Why: Owner ruling S1: no Edge mini menu after a drag that selected in the preview; editModeIdle is read at the release because the press may have closed an open editor.
     /** @purity non-pure */
-    this._onMouseUp = (e: MouseEvent) => {
+    this._onMouseUp = this.host.turn.entry((e: MouseEvent) => {
       const press = this._mousePress;
       this._mousePress = null;
       if (!press || e.button !== 0 || !this.host.canSelect()) return;
       if (this._isDragFrom(press, e) && this._previewSelection()) e.preventDefault();
-    };
+    });
     /** @purity non-pure */
-    this._onPointerUp = () => {
+    this._onPointerUp = this.host.turn.entry(() => {
       if (!this._isPointerHeld) return;
       this._isPointerHeld = false;
       this._schedule();
-    };
+    });
     // Why: A release outside the window may never arrive, so a move with no button held ends the drag too.
     /** @purity non-pure */
-    this._onPointerMove = (e: PointerEvent) => {
+    this._onPointerMove = this.host.turn.entry((e: PointerEvent) => {
       if (this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0) this._onPointerUp();
       if (this._mousePress && e.pointerType === "mouse" && this._isDragFrom(this._mousePress, e)) this._mousePress.isDrag = true;
-    };
+    });
     /** @purity non-pure */
-    this._onBarPress = (e: PointerEvent) => this._handleBarPress(e);
+    this._onBarPress = this.host.turn.entry((e: PointerEvent) => this._handleBarPress(e));
     /** @purity non-pure */
-    this._onBarRelease = (e: PointerEvent) => this._handleBarRelease(e);
+    this._onBarRelease = this.host.turn.entry((e: PointerEvent) => this._handleBarRelease(e));
     /** @purity non-pure */
-    this._onBarCancel = () => {
+    this._onBarCancel = this.host.turn.entry(() => {
       this._press = null;
-    };
+    });
     /** @purity non-pure */
-    this._keepSelection = (e: Event) => e.preventDefault(); // Why: A press on the bar keeps the selection and the focus.
+    this._keepSelection = this.host.turn.entry((e: Event) => e.preventDefault()); // Why: A press on the bar keeps the selection and the focus.
     /** @purity non-pure */
-    this._onBarWheel = (e: WheelEvent) => forwardWheel(e, this.preview); // Why: The bar is on the body, so the turn goes to the preview.
+    this._onBarWheel = this.host.turn.entry((e: WheelEvent) => forwardWheel(e, this.preview)); // Why: The bar is on the body, so the turn goes to the preview.
   }
 
   // Section: Queries (semi-pure-mutable: they read the selection and the layout, and change nothing)
@@ -431,10 +433,10 @@ export default class BlockRangeSelection {
     button.innerHTML = ICONS.check; // Why: ICONS holds only static markup, so setting innerHTML is safe.
     button.classList.add("is-copied");
     /** @purity non-pure */
-    this._copiedTimer = setTimeout(() => {
+    this._copiedTimer = setTimeout(this.host.turn.entry(() => {
       button.innerHTML = ICONS.copy;
       button.classList.remove("is-copied");
-    }, CONFIG.ui.copyFeedbackDuration);
+    }), CONFIG.ui.copyFeedbackDuration);
   }
 
   /**
@@ -444,10 +446,10 @@ export default class BlockRangeSelection {
     if (this._scheduled) return;
     this._scheduled = true;
     /** @purity non-pure */
-    this.requestFrame(() => {
+    this.requestFrame(this.host.turn.entry(() => {
       this._scheduled = false;
       this.update();
-    });
+    }));
   }
 
   /**

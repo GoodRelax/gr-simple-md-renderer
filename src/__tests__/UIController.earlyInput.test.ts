@@ -21,8 +21,8 @@ import { setupApp, settle } from "./helpers/appStack.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
 
-// INV-81 (4): the last drop or paste made before the core ran is handled by
-// UIController as if it came now (boot.ts keeps it; main.ts hands it over).
+// Spec: INV-81.
+// Why: boot.ts keeps the last drop or paste made before the core ran, and main.ts hands it over to UIController as if it came now.
 
 let app: TestApp;
 
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
-  it("AT-FAST-40 a .md file dropped early opens as a dropped file, with the handle asked for in the drop", async () => {
+  it("AT-FAST-40 should open a .md file dropped early as a dropped file, with the handle asked for in the drop", async () => {
     const handle = { name: "early.md" } as FileSystemFileHandle;
     const file = new File(["# Early\n\nText.\n"], "early.md", { lastModified: 0 });
     await app.ui.receiveEarlyInput({ kind: "drop", file, handlePromise: Promise.resolve(handle) });
@@ -47,13 +47,13 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     expect((app.documents.reloadTarget() as ReloadTarget).location.fileHandle).toBe(handle);
   });
 
-  it("AT-FAST-41 text pasted early starts a document when the view is still initial and the editor empty", async () => {
+  it("AT-FAST-41 should start a document from text pasted early when the view is still initial and the editor empty", async () => {
     await app.ui.receiveEarlyInput({ kind: "paste", text: "# Pasted\n" });
     await settle();
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Pasted");
   });
 
-  it("AT-FAST-42 an early paste is dropped when the editor has text by then", async () => {
+  it("AT-FAST-42 should drop an early paste when the editor has text by then", async () => {
     app.elements.editor.value = "typed";
     await app.ui.receiveEarlyInput({ kind: "paste", text: "# Pasted\n" });
     await settle();

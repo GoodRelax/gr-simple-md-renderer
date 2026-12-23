@@ -22,11 +22,8 @@ import { pointer, keydown } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-57: a mouse double click on the preview outside edit mode enters edit
-// mode and opens what was double-clicked (11-c previewDoubleClicked). A touch
-// or pen double tap does not (owner rulings AQ3, AQ13: the pen is as touch):
-// the browser's default stays (zooming is by pinch, IPD1); [Edit] and then a
-// tap opens a block.
+// Spec: INV-57.
+// Why: A touch or pen double tap does not enter edit mode (owner rulings AQ3, AQ13: the pen is as touch): the browser's default stays (zooming is by pinch, IPD1), and [Edit] and then a tap opens a block.
 
 const DOC = "# Title\n\nHello [link](https://example.com/) word.\n\n| A | B |\n|---|---|\n| x | y |\n\n```mermaid\nflowchart TD\n  A --> B\n```\n";
 const isPara = (b: MarkdownBlock) => b.type === "paragraph";
@@ -58,7 +55,7 @@ function dblclick(el: ChildNode | HTMLDivElement | HTMLElement, { x = 10, y = 10
   return e;
 }
 
-/** Select the text of el, as the browser does on a double click. */
+/** Summary: The function shall select the text of el, as the browser does on a double click. */
 function selectWordIn(el: ChildNode | HTMLTableCellElement) {
   const sel = window.getSelection() as Selection;
   sel.removeAllRanges();
@@ -70,7 +67,7 @@ function selectWordIn(el: ChildNode | HTMLTableCellElement) {
 const mermaidBlock = () => app.block((b) => b.raw.startsWith("```mermaid")).el;
 
 describe("AT-DBL INV-57 double click outside edit mode", () => {
-  it("AT-DBL-01 a paragraph: the palette shows, that block's editor opens, the selection is cleared", async () => {
+  it("AT-DBL-01 should show the palette, open that block's editor and clear the selection on a paragraph", async () => {
     await withDocument();
     const p = app.block(isPara).el.firstElementChild as Element;
     selectWordIn(p.firstChild as ChildNode);
@@ -81,14 +78,14 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect((window.getSelection() as Selection).isCollapsed).toBe(true);
   });
 
-  it("AT-DBL-02 the margin of the preview: edit mode only, no editor", async () => {
+  it("AT-DBL-02 should enter edit mode only, with no editor, on the margin of the preview", async () => {
     await withDocument();
     dblclick(app.preview);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).toBeNull();
   });
 
-  it("AT-DBL-03 a cell opens in place (INV-57, INV-62); the table's margin only enters edit mode", async () => {
+  it("AT-DBL-03 should open a cell in place, and only enter edit mode on the table's margin (INV-57, INV-62)", async () => {
     await withDocument();
     const { el } = app.block((b) => b.type === "table");
     const td = el.querySelector("td") as HTMLTableCellElement;
@@ -100,12 +97,12 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     app.ui.blockEdit.dispatch("escapePressed");
     app.ui.blockEdit.dispatch("paletteHidden");
     app.ui.palette.hide();
-    dblclick(el); // the table block's margin
+    dblclick(el); // Why: The double click falls on the table block's margin.
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
-  it("AT-DBL-14 a cell of a table not editable by cell: as a click, the table's source opens with the toast (owner ruling Q-c)", async () => {
+  it("AT-DBL-14 should open the table's source with the toast, as a click does, for a cell of a table not editable by cell (owner ruling Q-c)", async () => {
     await withDocument("# T\n\n| A | B |\n| --- | --- |\n| a</td><td>z | y |\n");
     const { el } = app.block((b) => b.type === "table");
     const td = el.querySelector("td") as HTMLTableCellElement;
@@ -118,7 +115,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect((window.getSelection() as Selection).isCollapsed).toBe(true);
   });
 
-  it("AT-DBL-04 a diagram, a link or a button: nothing (the diagram keeps its zoom reset)", async () => {
+  it("AT-DBL-04 should do nothing on a diagram, a link or a button (the diagram keeps its zoom reset)", async () => {
     await withDocument();
     const container = document.createElement("div");
     container.className = "mermaid";
@@ -137,7 +134,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     }
   });
 
-  it("AT-DBL-05 an empty document: the editor of the empty block opens", async () => {
+  it("AT-DBL-05 should open the editor of the empty block for an empty document", async () => {
     await withDocument("");
     dblclick(app.preview);
     expect(app.ui.palette.isShown()).toBe(true);
@@ -145,7 +142,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.blockEditor().value).toBe("");
   });
 
-  it("AT-DBL-06 unrendered #editor changes: no editor; #editor is rendered and the toast is shown (INV-45)", async () => {
+  it("AT-DBL-06 should open no editor, render #editor and show the toast with unrendered #editor changes (INV-45)", async () => {
     await withDocument();
     app.elements.editor.value = "# Typed\n";
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
@@ -157,7 +154,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.orchestrator.getBody()).toBe("# Typed\n");
   });
 
-  it("AT-DBL-07 in edit mode: the two clicks are start gestures; the dblclick changes nothing (no cell in 11-c)", async () => {
+  it("AT-DBL-07 should treat the two clicks as start gestures in edit mode, and change nothing on the dblclick (no cell in 11-c)", async () => {
     await withDocument();
     keydown(document.body, "e");
     const p = app.block(isPara).el.firstElementChild as HTMLElement;
@@ -169,14 +166,14 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(ta).not.toBeNull();
     const dispatch = vi.spyOn(app.ui.blockEdit, "dispatch");
     dblclick(ta);
-    expect(dispatch.mock.calls.map((c) => c[0])).toEqual([]); // inside the open editor: excluded (a textarea)
+    expect(dispatch.mock.calls.map((c) => c[0])).toEqual([]); // Why: A textarea, inside the open editor, is excluded.
     dblclick(app.preview);
     expect(dispatch.mock.calls.map((c) => c[0])).toEqual(["previewDoubleClicked"]);
-    expect(app.blockEditor()).toBe(ta); // editingBlock has no cell for it
+    expect(app.blockEditor()).toBe(ta); // Why: editingBlock has no cell for it.
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("AT-DBL-13 INV-57 (AQ3): a touch double tap followed by the browser's dblclick opens nothing", async () => {
+  it("AT-DBL-13 INV-57 should open nothing for a touch double tap followed by the browser's dblclick (AQ3)", async () => {
     await withDocument();
     const p = app.block(isPara).el.firstElementChild as HTMLElement;
     const dispatch = vi.spyOn(app.ui.blockEdit, "dispatch");
@@ -190,7 +187,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("AT-DBL-11 a diagram's dblclick still resets its zoom with the UIController listener there", async () => {
+  it("AT-DBL-11 should still reset a diagram's zoom on its dblclick with the UIController listener there", async () => {
     await withDocument();
     const zoom = new DiagramZoomController(app.preview);
     const reset = vi.spyOn(zoom, "resetZoom");
@@ -203,17 +200,17 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
-  it("AT-DBL-12 a double click on the preview's scroll bar does nothing", async () => {
+  it("AT-DBL-12 should do nothing on a double click on the preview's scroll bar", async () => {
     await withDocument();
     Object.defineProperty(app.preview, "clientWidth", { configurable: true, value: 300 });
     Object.defineProperty(app.preview, "clientHeight", { configurable: true, value: 200 });
-    dblclick(app.preview, { x: 305, y: 50 }); // jsdom: offsetX = clientX
+    dblclick(app.preview, { x: 305, y: 50 }); // Why: jsdom gives offsetX = clientX.
     expect(app.ui.palette.isShown()).toBe(false);
     dblclick(app.preview, { x: 50, y: 50 });
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it.each(["touch", ""])("AT-DBL-08 INV-57 (AQ3): a '%s' double tap (and the browser's dblclick) does not enter edit mode", async (pointerType) => {
+  it.each(["touch", ""])("AT-DBL-08 INV-57 should not enter edit mode on a '%s' double tap (and the browser's dblclick) (AQ3)", async (pointerType) => {
     await withDocument();
     const p = app.block(isPara).el.firstElementChild as HTMLElement;
     for (let i = 0; i < 2; i++) {
@@ -225,7 +222,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.blockEditor()).toBeNull();
   });
 
-  it("AT-DBL-18 INV-57 (owner ruling AQ13: the pen is as touch): a pen double tap (and the browser's dblclick) does not enter edit mode; [Edit] and then a pen tap opens the block", async () => {
+  it("AT-DBL-18 INV-57 should not enter edit mode on a pen double tap (and the browser's dblclick), and open the block on [Edit] and then a pen tap (owner ruling AQ13: the pen is as touch)", async () => {
     await withDocument();
     const p = app.block(isPara).el.firstElementChild as Element;
     for (let i = 0; i < 2; i++) {
@@ -243,7 +240,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.blockEditor().value).toBe(app.block(isPara).block.raw.trimEnd());
   });
 
-  it("AT-DBL-15 INV-57 (AQ3): a mouse double click after a touch press still opens (the last press decides)", async () => {
+  it("AT-DBL-15 INV-57 should still open on a mouse double click after a touch press (the last press decides) (AQ3)", async () => {
     await withDocument();
     const p = app.block(isPara).el.firstElementChild as HTMLElement;
     pointer(p, "pointerdown", { pointerType: "touch" });
@@ -259,7 +256,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.blockEditor()).not.toBeNull();
   });
 
-  it("AT-DBL-16 INV-29 (AQ3): on touch, [Edit] and then a tap on a block opens that block", async () => {
+  it("AT-DBL-16 INV-29 should open the block on [Edit] and then a tap on it on touch (AQ3)", async () => {
     await withDocument();
     app.elements.editBtn.click();
     expect(app.ui.palette.isShown()).toBe(true);
@@ -272,7 +269,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.blockEditor().value).toBe(app.block(isPara).block.raw.trimEnd());
   });
 
-  /** The body text style for the paragraph (jsdom computes none), and the press's place: right after "Hello". */
+  /** Summary: The function shall give the paragraph a body text style (jsdom computes none) and put the press's place right after "Hello". */
   function pressedAfterHello() {
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) =>
@@ -283,7 +280,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     return vi.spyOn(BlockCaretMap, "pointAt").mockReturnValue({ count: 5, afterSpace: false, lineOffset: 0, index: 5, text: "Hello link word." });
   }
 
-  it("AT-BEC-TS-14 a double click outside edit mode puts the caret where it was pressed (INV-84)", async () => {
+  it("AT-BEC-TS-14 should put the caret where it was pressed on a double click outside edit mode (INV-84)", async () => {
     await withDocument();
     const pointAt = pressedAfterHello();
     dblclick(app.block(isPara).el.firstElementChild as HTMLElement, { x: 31, y: 17 });
@@ -293,7 +290,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(ta.value.slice(0, 5)).toBe("Hello");
   });
 
-  it("AT-DBL-09 initial state with an empty #editor still starts an empty document (INV-31)", async () => {
+  it("AT-DBL-09 should still start an empty document in the initial state with an empty #editor (INV-31)", async () => {
     app = await setupApp();
     dblclick(app.preview);
     await settle();
@@ -301,7 +298,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.blockEditor()).not.toBeNull();
   });
 
-  it("AT-DBL-19 INV-31, INV-57 (owner ruling AQ13: the pen is as touch): initial state, empty #editor: a pen double tap starts no empty document", async () => {
+  it("AT-DBL-19 INV-31, INV-57 should start no empty document on a pen double tap in the initial state with an empty #editor (owner ruling AQ13: the pen is as touch)", async () => {
     app = await setupApp();
     for (let i = 0; i < 2; i++) {
       pointer(app.preview, "pointerdown", { pointerType: "pen" });
@@ -314,7 +311,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.orchestrator.isPreRenderState()).toBe(true);
   });
 
-  it.each(["touch"])("AT-DBL-17 INV-31 (AQ3): initial state, empty #editor: a %s double tap starts no empty document", async (pointerType) => {
+  it.each(["touch"])("AT-DBL-17 INV-31 should start no empty document on a %s double tap in the initial state with an empty #editor (AQ3)", async (pointerType) => {
     app = await setupApp();
     for (let i = 0; i < 2; i++) {
       pointer(app.preview, "pointerdown", { pointerType });
@@ -327,7 +324,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.orchestrator.isPreRenderState()).toBe(true);
   });
 
-  it("AT-DBL-10 code view: nothing", async () => {
+  it("AT-DBL-10 should do nothing in the code view", async () => {
     app = await setupApp();
     document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py"), null));
     await settle();

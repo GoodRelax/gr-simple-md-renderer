@@ -72,7 +72,7 @@ describe("AT-CND conditions with a name (R2 PIE, 5.16.9)", () => {
     ["f(a || b || c);", ["a || b || c"]],
     ["if (a && f(b && c && d)) g();", ["b && c && d"]],
     ["if (a && b && list.some((x) => { if (x && c && d) g(); })) h();", ["a && b && list.some((x) => { if (x && c && d) g(); })", "x && c && d"]],
-  ])("AT-CND-01 finds what has no name: %s", (source, texts) => {
+  ])("AT-CND-01 should find what has no name: %s", (source, texts) => {
     expect(unnamedConditions(source).map(({ text }) => text)).toEqual(texts);
   });
 
@@ -84,11 +84,11 @@ describe("AT-CND conditions with a name (R2 PIE, 5.16.9)", () => {
     "function isReady() { return a && b && c; }",
     "const e = a ?? b ?? c;",
     "if ((a as boolean) && b!) d();",
-  ])("AT-CND-02 takes what is short or has a name: %s", (source) => {
+  ])("AT-CND-02 should pass what is short or has a name: %s", (source) => {
     expect(unnamedConditions(source)).toEqual([]);
   });
 
-  it("AT-CND-03 src/js has exactly the conditions without a name that are left", () => {
+  it("AT-CND-03 should find in src/js exactly the conditions without a name that are left", () => {
     const found = listFiles(jsDir, /\.ts$/).flatMap((file) =>
       unnamedConditions(readFileSync(file, "utf8")).map(({ line, text }) => `${relative(jsDir, file).replaceAll("\\", "/")}:${line} ${text}`),
     );

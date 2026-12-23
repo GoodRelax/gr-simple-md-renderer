@@ -49,7 +49,7 @@ function expectCopied() {
 }
 
 describe("AT-PRC the copy of the prompt (SC-17)", () => {
-  it("AT-PRC-01 the press writes the prompt to the clipboard, tells it on the button, and then closes the prompt", async () => {
+  it("AT-PRC-01 should write the prompt to the clipboard at the press, tell it on the button, and then close the prompt", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     useClipboard(writeText);
     await press();
@@ -60,7 +60,7 @@ describe("AT-PRC the copy of the prompt (SC-17)", () => {
   it.each([
     ["refuses the write", () => useClipboard(() => Promise.reject(new Error("refused")))],
     ["has no clipboard", () => vi.stubGlobal("navigator", {})],
-  ])("AT-PRC-02 a browser that %s copies the selected text of the box", async (_name, setUp) => {
+  ])("AT-PRC-02 should copy the selected text of the box in a browser that %s", async (_name, setUp) => {
     setUp();
     const copied: string[] = [];
     Object.assign(document, {
@@ -79,7 +79,7 @@ describe("AT-PRC the copy of the prompt (SC-17)", () => {
   it.each([
     ["answers no", () => false, CONFIG.messages.copy.failed],
     ["throws", () => { throw new Error("blocked"); }, CONFIG.messages.copy.blocked],
-  ])("AT-PRC-03 a fallback that %s is told in an alert, and the prompt stays", async (_name, execCommand, message) => {
+  ])("AT-PRC-03 should tell it in an alert and keep the prompt open when a fallback %s", async (_name, execCommand, message) => {
     vi.stubGlobal("navigator", {});
     Object.assign(document, { execCommand });
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});

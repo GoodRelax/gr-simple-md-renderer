@@ -5,7 +5,8 @@ import { domError } from "./helpers/fakeFs.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-// Summary: a file-like value with a size, a time and bytes; arrayBuffer is a spy, so a test can tell whether the content was read.
+// Summary: The function shall return a file-like value with a size, a time and bytes.
+// Why: arrayBuffer is a spy, so a test can tell whether the content was read.
 function diskFile(text: string, lastModified = 1000, readError: DOMException | null = null): File {
   const bytes = utf8(text);
   return {
@@ -18,7 +19,8 @@ function diskFile(text: string, lastModified = 1000, readError: DOMException | n
   } as unknown as File;
 }
 
-// Summary: a fake file access whose getFile returns the next value of a list (the last one repeats); an error value is thrown.
+// Summary: The function shall return a fake file access whose getFile returns the next value of a list and throws an error value.
+// Why: The last value repeats.
 function access(...files: (File | DOMException)[]) {
   const queue = [...files];
   return {
@@ -34,7 +36,7 @@ function access(...files: (File | DOMException)[]) {
 const handle = { name: "doc.md" } as FileSystemFileHandle;
 
 describe("FileChangeCheck (INV-111)", () => {
-  it("AT-FCC-01 the same content and time: same; confirmBeforeWrite writes without asking", async () => {
+  it("AT-FCC-01 should give same for the same content and time, and write in confirmBeforeWrite without asking", async () => {
     const file = diskFile("# Doc\n");
     const check = new FileChangeCheck(access(file));
     const seen = await check.inspect(handle, utf8("# Doc\n"));
@@ -45,7 +47,7 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
   });
 
-  it("AT-FCC-02 a size that differs is a change, and the content is not read", async () => {
+  it("AT-FCC-02 should take a size that differs as a change, and not read the content", async () => {
     const file = diskFile("# Doc, longer now\n", 2000);
     const seen = await new FileChangeCheck(access(file)).inspect(handle, utf8("# Doc\n"));
     expect(seen.state).toBe("changed");
@@ -53,19 +55,19 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(file.arrayBuffer).not.toHaveBeenCalled();
   });
 
-  it("AT-FCC-03 the same size with other bytes is a change (also with the same time)", async () => {
+  it("AT-FCC-03 should take the same size with other bytes as a change (also with the same time)", async () => {
     const file = diskFile("# Dog\n", 1000);
     const seen = await new FileChangeCheck(access(file)).inspect(handle, utf8("# Doc\n"));
     expect(seen.state).toBe("changed");
     expect(file.arrayBuffer).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-FCC-04 (INV-111 (2)) only the time changed: same", async () => {
+  it("AT-FCC-04 (INV-111 (2)) should give same when only the time changed", async () => {
     const seen = await new FileChangeCheck(access(diskFile("# Doc\n", 99999))).inspect(handle, utf8("# Doc\n"));
     expect(seen).toMatchObject({ state: "same", diskTime: 99999 });
   });
 
-  it("AT-FCC-05 NotFoundError passes through inspect and confirmBeforeWrite", async () => {
+  it("AT-FCC-05 should let NotFoundError pass through inspect and confirmBeforeWrite", async () => {
     const check = new FileChangeCheck(access(domError("NotFoundError")));
     await expect(check.inspect(handle, utf8("x"))).rejects.toMatchObject({ name: "NotFoundError" });
     const confirmer = { confirmOverwrite: vi.fn() };
@@ -77,13 +79,13 @@ describe("FileChangeCheck (INV-111)", () => {
     ["getFile fails (NotAllowedError)", () => access(domError("NotAllowedError")), utf8("# Doc\n"), null],
     ["the content read fails (NotReadableError)", () => access(diskFile("# Doc\n", 3000, domError("NotReadableError"))), utf8("# Doc\n"), 3000],
     ["the document has no baseline bytes", () => access(diskFile("# Doc\n", 3000)), null, 3000],
-  ])("AT-FCC-06 unreadable when %s", async (_name, makeAccess, baselineBytes, diskTime) => {
+  ])("AT-FCC-06 should give unreadable when %s", async (_name, makeAccess, baselineBytes, diskTime) => {
     const seen = await new FileChangeCheck(makeAccess()).inspect(handle, baselineBytes);
     expect(seen.state).toBe("unreadable");
     expect(seen.diskTime).toBe(diskTime);
   });
 
-  it("AT-FCC-07 Cancel: false, and the file is not read again", async () => {
+  it("AT-FCC-07 should give false on Cancel, and not read the file again", async () => {
     const fa = access(diskFile("# Other\n", 2000));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
     const ok = await new FileChangeCheck(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
@@ -91,7 +93,7 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(fa.getFile).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-FCC-08 (INV-111 (5)) Overwrite, and the file did not move while asked: true after one more read of size and time", async () => {
+  it("AT-FCC-08 (INV-111 (5)) should give true after one more read of size and time on Overwrite when the file did not move while asked", async () => {
     const changed = diskFile("# Other\n", 2000);
     const fa = access(changed as unknown as File);
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
@@ -101,7 +103,7 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(fa.getFile).toHaveBeenCalledTimes(2);
   });
 
-  it("AT-FCC-09 (INV-111 (5)) the file moved while the modal was open: the check starts again and asks again", async () => {
+  it("AT-FCC-09 (INV-111 (5)) should start the check again and ask again when the file moved while the modal was open", async () => {
     const first = diskFile("# Other\n", 2000);
     const moved = diskFile("# Other, again\n", 2500);
     const fa = access(first as unknown as File, moved as unknown as File);
@@ -111,7 +113,7 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2500]);
   });
 
-  it("AT-FCC-10 the modal gets the reason and both times; a baseline time that is not known is null", async () => {
+  it("AT-FCC-10 should give the modal the reason and both times, with null for a baseline time that is not known", async () => {
     const unknown = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
     await new FileChangeCheck(access(diskFile("# Other\n", 2000))).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: null, confirmer: unknown });
     expect(unknown.confirmOverwrite).toHaveBeenCalledWith({ reason: "changed", baselineTime: null, diskTime: 2000 });
@@ -120,7 +122,7 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(confirmer.confirmOverwrite).toHaveBeenCalledWith({ reason: "unreadable", baselineTime: 1000, diskTime: null });
   });
 
-  it("AT-FCC-11 areSameBytes and sameStamp", () => {
+  it("AT-FCC-11 should compare in areSameBytes and sameStamp", () => {
     expect(areSameBytes(utf8("ab"), utf8("ab"))).toBe(true);
     expect(areSameBytes(utf8("ab"), utf8("ac"))).toBe(false);
     expect(areSameBytes(utf8("ab"), utf8("abc"))).toBe(false);
@@ -133,7 +135,7 @@ describe("FileChangeCheck (INV-111)", () => {
   it.each([
     ["the same size as the baseline", "# Oth\n"],
     ["another size than the baseline (the modal's version is read too)", "# Other app\n"],
-  ])("AT-FCC-12 (INV-111 (5), JGQA F4 = a) after Overwrite only the time moved (%s): written without asking again", async (_name, text) => {
+  ])("AT-FCC-12 (INV-111 (5)) should write without asking again when after Overwrite only the time moved (%s) (JGQA F4 = a)", async (_name, text) => {
     const fa = access(diskFile(text, 2000) as unknown as File, diskFile(text, 2600));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const ok = await new FileChangeCheck(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
@@ -141,7 +143,7 @@ describe("FileChangeCheck (INV-111)", () => {
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-FCC-13 (INV-111 (5)) after Overwrite the content moved with the same size: asked again", async () => {
+  it("AT-FCC-13 (INV-111 (5)) should ask again when after Overwrite the content moved with the same size", async () => {
     const fa = access(diskFile("# Oth\n", 2000) as unknown as File, diskFile("# Otx\n", 2600));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false) };
     const ok = await new FileChangeCheck(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });

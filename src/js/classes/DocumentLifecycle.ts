@@ -1,40 +1,15 @@
 import DocumentSession from "./DocumentSession.ts";
 import DocumentLocation from "./DocumentLocation.ts";
 import { errorNameForLog, hasUtf8Bom } from "../textTransforms.ts";
-import { cell } from "../stateTable.ts";
+import type RunOneSave from "./RunOneSave.ts";
+import type { SaveOperationState, SaveStart } from "./RunOneSave.ts";
 import type SaveDocument from "./SaveDocument.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
-import type { EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome } from "./SaveDocumentAs.ts";
-
-/**
- * Spec: 11-e.
- * Why: Only the save in progress is a state; "unsaved" is derived (UIController._isDocumentDirty).
- */
-export const saveOperationStateMachine = Object.freeze({
-  saveRequested: Object.freeze({
-    idle: cell("writingFile", ["startPermissionRequest", "commitOpenBlock", "applyEditorText", "runSaveDocument"]),
-    writingFile: null,
-  }),
-  saveAsRequested: Object.freeze({
-    idle: cell("writingFile", ["startSavePicker", "commitOpenBlock", "applyEditorText", "runSaveDocumentAs"]),
-    writingFile: null,
-  }),
-  fileWritten: Object.freeze({
-    idle: null,
-    writingFile: cell("idle", ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"]),
-  }),
-  downloadStarted: Object.freeze({ idle: null, writingFile: cell("idle", ["showDownloadStartedToast"]) }),
-  writeFailed: Object.freeze({ idle: null, writingFile: cell("idle", ["showErrorToast"]) }),
-  saveCanceled: Object.freeze({ idle: null, writingFile: cell("idle", []) }),
-  replaceRequested: Object.freeze({
-    idle: null,
-    writingFile: cell("writingFile", ["rejectReplace", "showSavingToast"]),
-  }),
-});
+import type { EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
 
 export type SaveSteps = {
   confirmStart: () => boolean;
-  commitEdits: (event: "saveRequested" | "saveAsRequested") => void;
+  commitEdits: (event: SaveStart) => void;
   getBody: () => string;
   confirmer: OverwriteConfirmPort;
   onFinished: (result: SaveResult) => void;
@@ -69,33 +44,35 @@ export default class DocumentLifecycle {
   declare fileAccess: FileAccessPort;
   declare saveDocument: SaveDocument;
   declare saveDocumentAs: SaveDocumentAs;
+  declare _oneSave: RunOneSave;
   declare _messages: EditMessages;
   declare _defaultFileName: string;
   declare _session: DocumentSession | null;
   declare _location: DocumentLocation | null;
   declare _nextDocumentId: number;
-  declare _currentSaveOperationState: "idle" | "writingFile";
 
   /**
    * @purity non-pure
+   * @param deps.oneSave - shared with the code document (CodeEditController)
    * @param deps.messages - CONFIG.messages.edit
    * @param deps.defaultFileName - CONFIG.edit.defaultFileName
    */
-  constructor(fileAccess: FileAccessPort, { saveDocument, saveDocumentAs, messages, defaultFileName }: {
+  constructor(fileAccess: FileAccessPort, { saveDocument, saveDocumentAs, oneSave, messages, defaultFileName }: {
     saveDocument: SaveDocument;
     saveDocumentAs: SaveDocumentAs;
+    oneSave: RunOneSave;
     messages: EditMessages;
     defaultFileName: string;
   }) {
     this.fileAccess = fileAccess;
     this.saveDocument = saveDocument;
     this.saveDocumentAs = saveDocumentAs;
+    this._oneSave = oneSave;
     this._messages = messages;
     this._defaultFileName = defaultFileName;
     this._session = null;
     this._location = null;
     this._nextDocumentId = 1;
-    this._currentSaveOperationState = "idle"; // Spec: 11-e.
   }
 
   /** @purity semi-pure-mutable */
@@ -127,8 +104,8 @@ export default class DocumentLifecycle {
   }
 
   /** @purity semi-pure-mutable */
-  get currentSaveOperationState(): "idle" | "writingFile" {
-    return this._currentSaveOperationState;
+  get currentSaveOperationState(): SaveOperationState {
+    return this._oneSave.currentSaveOperationState;
   }
 
   /** @purity semi-pure-mutable */
@@ -154,7 +131,7 @@ export default class DocumentLifecycle {
    * @purity semi-pure-mutable
    */
   isSaving(): boolean {
-    return saveOperationStateMachine.replaceRequested[this._currentSaveOperationState] !== null;
+    return this._oneSave.isSaving();
   }
 
   // Section: document rebuilt (5.14.11)
@@ -271,38 +248,50 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: INV-33, INV-56, 11-e.
-   * Summary: The method shall run the steps in the INV-33 order and synchronously until the use case awaits (a download starts inside the use case), and ignore a press while writing or without a session.
+   * Summary: The method shall run the steps in the INV-33 order and synchronously until the use case awaits (a download starts inside the use case), and ignore a press while a save goes on or without a session.
+   * Why: A step that throws ends the save as failed, with its toast, because a save that stops without a word looks like a written file.
    * @purity non-pure
    * @returns settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
    *   canceled by confirmStart); onFinished is not called then
    */
-  async save(event: "saveRequested" | "saveAsRequested", steps: SaveSteps): Promise<void> {
-    const next = saveOperationStateMachine[event][this._currentSaveOperationState];
-    if (!next || !this._session) return;
-    if (!steps.confirmStart()) return;
-    const isSaveAs = event === "saveAsRequested";
+  async save(event: SaveStart, steps: SaveSteps): Promise<void> {
+    if (!this._session || !this._oneSave.dispatch(event)) return;
     const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
-    const permissionOrPicker = this._startSaveAccess(isSaveAs, location);
-    steps.commitEdits(event);
-    this._currentSaveOperationState = next.to as "idle" | "writingFile";
-    const request = {
-      session: this._session,
-      location,
-      bodyText: steps.getBody(),
-      permissionOrPicker,
-      confirmer: steps.confirmer,
-    };
+    const request: SaveRequest = { session: this._session, location, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
     let outcome;
     try {
-      outcome = await (isSaveAs ? this.saveDocumentAs : this.saveDocument).execute(request);
+      if (!this._prepareSave(request, event, steps)) {
+        this._oneSave.dispatch("saveCanceled");
+        return;
+      }
+      this._oneSave.dispatch("editsCommitted");
+      outcome = await (event === "saveAsRequested" ? this.saveDocumentAs : this.saveDocument).execute(request);
     } catch (error) {
       const documentId = request.session?.documentId;
       console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
+      // Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+      /** @purity pure */
+      request.permissionOrPicker?.catch(() => {});
       outcome = this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed);
     }
     const result = this.finishSave(outcome);
     if (result) steps.onFinished(result);
+  }
+
+  /**
+   * Spec: 11-e, INV-33.
+   * Summary: The method shall ask, start the access to the file, take the open edits in, and then read the text to write into the request.
+   * @purity non-pure
+   * @returns false when the user canceled
+   */
+  _prepareSave(request: SaveRequest, event: SaveStart, steps: SaveSteps): boolean {
+    if (!steps.confirmStart()) return false;
+    request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", request.location);
+    steps.commitEdits(event);
+    request.session = this._session as DocumentSession;
+    request.bodyText = steps.getBody();
+    return true;
   }
 
   /**
@@ -314,9 +303,7 @@ export default class DocumentLifecycle {
    */
   finishSave(outcome: SaveOutcome): SaveResult | null {
     const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
-    const next = saveOperationStateMachine[event][this._currentSaveOperationState];
-    if (!next) return null;
-    this._currentSaveOperationState = next.to as "idle" | "writingFile";
+    if (!this._oneSave.dispatch(event)) return null;
     let applied = false;
     if (event === "fileWritten" && this._session && outcome.documentId === this._session.documentId) {
       this._session = outcome.session;

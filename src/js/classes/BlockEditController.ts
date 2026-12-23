@@ -14,12 +14,13 @@ import { isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
+import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { CapturedAnchor } from "./RendererOrchestrator.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
-import type { GapTarget } from "./BlockGapInsert.ts";
+import type { BlockGapHost, GapTarget } from "./BlockGapInsert.ts";
 import type { BlockRange, BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
 import type { TableOperation } from "./TableCellEditor.ts";
@@ -114,9 +115,9 @@ type BlockEditSpelling = {
 };
 
 type BlockEditHost = {
-  showPalette: () => void;
-  hidePalette: () => void;
-  isPaletteShown: () => boolean;
+  turn: EventTurn;
+  showPalette: (failed: () => void) => void;
+  hidePalette: (failed: () => void) => void;
   isPaletteNode: (node: EventTarget | null) => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
@@ -155,7 +156,10 @@ const MOVE_EVENTS: Record<string, string> = { nextCellRequested: "next", previou
 // Spec: INV-46.
 // Summary: PLACED_KINDS shall list the taps whose block keeps its place on screen when an editor above it closes first, and OPENING_ACTIONS the actions that open that block or its table.
 const PLACED_KINDS: Set<string | undefined> = new Set(["block", "cell", "tableSource"]);
-const OPENING_ACTIONS = new Set(["openBlockEditor", "startTableSession", "openTableSourceWithToast"]);
+const OPENING_ACTIONS = new Set(["openBlockEditor", "startTableSession", "openTableSourceWithToast", "sendTargetTapped"]);
+// Spec: INV-57.
+// Summary: The map shall give the event that opens what was double-clicked, by the kind of the target; a kind that is not here opens nothing.
+const TAP_EVENTS: Readonly<Record<string, string | undefined>> = { cell: "cellTapped", block: "blockTapped", empty: "blockTapped" };
 const CELL_ACTIONS = new Set(["openCell", "commitCell", "discardCell", "endTableSession"]);
 // Spec: INV-74.
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
@@ -242,6 +246,7 @@ function moveCells(guard: string): ReadonlyArray<Transition> {
  * Spec: 11-c, INV-45.
  * Why: With text in #editor that is not rendered yet, a press that would open or change a block renders that text first; the two states ...WithUnrenderedEditor hold that, so no guard asks TopEditor.
  * Why: The caller (TopEditor) does "enqueueFullRender" after dispatch returns and "showToast" is part of host.renderFromEditor(), so _run() does nothing for these two actions.
+ * Why: "showPalette", "hidePalette", "renderFromEditor" and "sendTargetTapped" move a state machine (11-f, 11-c), so they are queued and run in their order after the transition (3.3).
  */
 export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
   paletteShown: transitions(cell(IDLE, []), null, null, null, cell(IDLE_UNRENDERED, []), null),
@@ -253,6 +258,10 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     cell(BROWSING_UNRENDERED, []),
   ),
+  // Spec: 11-f.
+  // Why: The palette is moved after the transition, so a failure there comes back as an event, and the edit mode fits what is on screen again.
+  paletteShowFailed: transitions(null, cell(BROWSING, []), null, null, null, cell(BROWSING_UNRENDERED, [])),
+  paletteHideFailed: transitions(cell(IDLE, []), null, null, null, cell(IDLE_UNRENDERED, []), null),
   emptyDocumentStarted: transitions(
     cell(IDLE, ["startEmptyDocument", "showPalette"]),
     cell(IDLE, ["startEmptyDocument"]),
@@ -396,15 +405,8 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   ),
   editorFocused: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
   previewDoubleClicked: transitions(
-    choice(
-      cell(CELL, ["clearSelection", "showPalette", "startTableSession", "openCell"], "isCellTarget&&isCellEditableTable"),
-      // Spec: INV-62 (1).
-      // Why: A double click on a table not editable by cell opens what a click there opens (owner ruling Q-c).
-      cell(EDITING, ["clearSelection", "showPalette", "openTableSourceWithToast"], "isCellTarget&&isSourceOnlyTable"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEmptyDocument"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isBlockTarget"),
-      cell(IDLE, ["clearSelection", "showPalette"]),
-    ),
+    // Why: With the palette shown, the double click opens what a tap there opens, also a table not editable by cell (owner ruling Q-c).
+    cell(IDLE, ["clearSelection", "showPalette", "sendTargetTapped"]),
     null,
     null,
     null,
@@ -583,7 +585,7 @@ export default class BlockEditController {
     scrollMemento: ScrollMemento,
     host: BlockEditHost,
     createOverlay: (textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay = (textarea, options) => new InvisibleCharOverlay(textarea, options),
-    createGaps: (gapHost: { onGapChosen: (target: GapTarget) => void; isSuppressed: () => boolean }) => BlockGapInsert = (gapHost) => new BlockGapInsert(preview, blockLocator, gapHost),
+    createGaps: (gapHost: BlockGapHost) => BlockGapInsert = (gapHost) => new BlockGapInsert(preview, blockLocator, gapHost),
     createRanges: (rangeHost: BlockRangeHost) => BlockRangeSelection = (rangeHost) => new BlockRangeSelection(preview, blockLocator, rangeHost, { isApple: Boolean(host.isApple) }),
   ) {
     this.preview = preview;
@@ -608,34 +610,36 @@ export default class BlockEditController {
     this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
     this.editGeneration = 0; // Spec: INV-69.
     /** @purity non-pure */
-    this._onPointerDown = (e: PointerEvent) => this._handlePointerDown(e);
+    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     /** @purity non-pure */
-    this._onPointerUp = (e: PointerEvent) => this._handlePointerUp(e);
-    this._onPointerCancel = () => this._forgetPress();
-    this._onMouseDown = (e: MouseEvent) => this._handleMouseDown(e);
+    this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
+    this._onPointerCancel = this.host.turn.entry(() => this._forgetPress());
+    this._onMouseDown = this.host.turn.entry((e: MouseEvent) => this._handleMouseDown(e));
     this._hasTapOpened = false; // Spec: INV-131.
     this._pressedControl = null; // Summary: The field shall hold what the last press was on, when it works by a click (CLICK_CONTROL_SELECTOR), or null.
     this._commitsAtClick = false; // Summary: The field shall be true while a press on such a control waits for its click to commit the open editor or cell (INV-30).
-    this._onClick = (e: MouseEvent) => this._handleClick(e);
+    this._onClick = this.host.turn.entry((e: MouseEvent) => this._handleClick(e));
     /** @purity non-pure */
-    this._onKeyDown = (e: KeyboardEvent) => this._handleKeyDown(e);
-    this._onInput = () => this._handleInput();
+    this._onKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleKeyDown(e));
+    this._onInput = this.host.turn.entry(() => this._handleInput());
     /** @purity non-pure */
-    this._onPaste = (e: ClipboardEvent) => this._handlePaste(e);
-    this._onCompositionStart = () => this._setComposing(true);
-    this._onCompositionEnd = () => this._handleCompositionEnd();
+    this._onPaste = this.host.turn.entry((e: ClipboardEvent) => this._handlePaste(e));
+    this._onCompositionStart = this.host.turn.entry(() => this._setComposing(true));
+    this._onCompositionEnd = this.host.turn.entry(() => this._handleCompositionEnd());
     this._cells = new TableCellEditor(
       orchestrator,
       blockLocator,
-      { dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
+      { turn: host.turn, dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
       { isApple: Boolean(host.isApple) },
     );
     this._gaps = createGaps({
+      turn: host.turn,
       /** @purity non-pure */
       onGapChosen: (target: GapTarget) => this.dispatch("gapInsertRequested", target),
       isSuppressed: () => this._ranges.hasRange(), // Spec: INV-74.
     });
     this._ranges = createRanges({
+      turn: host.turn,
       canSelect: () => IDLE_STATES.has(this._currentBlockEditState) && !this.isEditing(),
       /** @purity non-pure */
       isPaletteNode: (node: Node) => this.host.isPaletteNode(node),
@@ -721,15 +725,16 @@ export default class BlockEditController {
 
   /**
    * Spec: 11-c.
-   * Summary: The method shall return the state that fits what is on screen: the open editor or cell, else the palette, with the text of #editor as it was.
+   * Summary: The method shall return the state that fits what is on screen after a failed transition: the open editor or cell, else in or out of the edit mode, and with the text of #editor, as before the transition.
+   * Why: The palette moves after the transition only, so it is as it was.
    * @purity semi-pure-mutable
    */
   _shownState(): string {
     if (this._editor) return EDITING;
     if (this._cells.isOpen()) return CELL;
     const isUnrendered = [BROWSING_UNRENDERED, IDLE_UNRENDERED].includes(this._currentBlockEditState);
-    if (this.host.isPaletteShown()) return isUnrendered ? IDLE_UNRENDERED : IDLE;
-    return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
+    if (BROWSING_STATES.has(this._currentBlockEditState)) return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
+    return isUnrendered ? IDLE_UNRENDERED : IDLE;
   }
 
   /**
@@ -1068,10 +1073,6 @@ export default class BlockEditController {
         return !this._composing && !this._cells.isComposing();
       case "hasUncommittedChange":
         return this.hasUncommittedChange();
-      case "isEmptyDocument":
-        return target?.kind === "empty";
-      case "isBlockTarget":
-        return target?.kind === "block";
       case "isCellTarget":
         return target?.kind === "cell";
       case "isShowOnlyTarget":
@@ -1109,6 +1110,7 @@ export default class BlockEditController {
     const modelBefore = this.orchestrator.getModel();
     // Spec: INV-46, PRT-U07.
     const tapped = this._tappedPlace(next, target);
+    const following: (() => void)[] = []; // Why: They are queued at the end, so a transition that fails moves no other state machine.
     for (const action of next.actions) {
       switch (action) {
         case "commitBlock":
@@ -1118,10 +1120,10 @@ export default class BlockEditController {
           this._closeEditor();
           break;
         case "showPalette":
-          this.host.showPalette();
+          following.push(() => this.host.showPalette(() => this.dispatch("paletteShowFailed")));
           break;
         case "hidePalette":
-          this.host.hidePalette();
+          following.push(() => this.host.hidePalette(() => this.dispatch("paletteHideFailed")));
           break;
         case "startEmptyDocument":
           this._startEmptyDocument();
@@ -1136,7 +1138,10 @@ export default class BlockEditController {
           this._openBlockEditor(resolved, tapped);
           break;
         case "renderFromEditor":
-          this.host.renderFromEditor();
+          following.push(() => this.host.renderFromEditor());
+          break;
+        case "sendTargetTapped":
+          following.push(() => this._sendTargetTapped(target, tapped));
           break;
         case "clearSelection":
           // Spec: INV-57.
@@ -1222,6 +1227,18 @@ export default class BlockEditController {
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
     this._settle(next.to);
+    for (const work of following) this.host.turn.add(work);
+  }
+
+  /**
+   * Spec: INV-57, INV-46.
+   * Summary: The method shall send the event that opens the target, with its place on screen from before the palette showed.
+   * @purity non-pure
+   */
+  _sendTargetTapped(target: BlockEditTarget | null, tapped: TappedPlace | null) {
+    const event = TAP_EVENTS[target?.kind ?? ""];
+    if (!event) return;
+    this.dispatch(event, tapped ? ({ ...target, place: tapped } as BlockEditTarget) : target);
   }
 
   // Section: state machine (11-k)
@@ -1244,8 +1261,8 @@ export default class BlockEditController {
     this._dispatchRenderWait(started, wait);
     const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
     rendering
-      .then(() => this._dispatchRenderWait("renderFinished", wait))
-      .catch((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error))); // Spec: CON-03.
+      .then(this.host.turn.entry(() => this._dispatchRenderWait("renderFinished", wait)))
+      .catch(this.host.turn.entry((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error)))); // Spec: CON-03.
   }
 
   /**
@@ -1320,10 +1337,10 @@ export default class BlockEditController {
       return;
     }
     /** @purity non-pure */
-    void this.host.writeClipboardLater(text).then((isWritten) => {
+    void this.host.writeClipboardLater(text).then(this.host.turn.entry((isWritten) => {
       if (isWritten) this._ranges.showCopied();
       else this.host.showToast(RANGE_MESSAGES.copyFailed);
-    });
+    }));
   }
 
   /**
@@ -1889,7 +1906,7 @@ export default class BlockEditController {
     if (this._commitsAtClick) {
       // Why: The click comes before a timer. A press dragged off the control makes none, and a mouse press outside commits all the same; a finger that moved was a scroll, which commits nothing.
       /** @purity non-pure */
-      if (press.pointerType === "mouse") setTimeout(() => this._commitAtClick(), 0);
+      if (press.pointerType === "mouse") setTimeout(this.host.turn.entry(() => this._commitAtClick()), 0);
       else if (isPastActivation(press, { x: e.clientX, y: e.clientY })) this._commitsAtClick = false;
       return;
     }
@@ -1979,7 +1996,7 @@ export default class BlockEditController {
    */
   _forgetPress() {
     /** @purity non-pure */
-    if (this._press?.pointerType === "mouse") setTimeout(() => this._commitAtClick(), 0);
+    if (this._press?.pointerType === "mouse") setTimeout(this.host.turn.entry(() => this._commitAtClick()), 0);
     this._press = null;
   }
 
@@ -2127,10 +2144,10 @@ export default class BlockEditController {
     if (!spelling || !this._editor || !SPELL_BLOCK_TYPES.has(this._editor.blockType)) return;
     clearTimeout(this._spellTimer);
     /** @purity non-pure */
-    const checkNow = () => {
+    const checkNow = this.host.turn.entry(() => {
       this._spellTimer = 0;
       this.refreshSpelling();
-    };
+    });
     this._spellTimer = setTimeout(checkNow, pauseMs);
   }
 
@@ -2147,9 +2164,9 @@ export default class BlockEditController {
     const dictionary = spelling.peek();
     if (!dictionary) {
       /** @purity non-pure */
-      const again = () => {
+      const again = this.host.turn.entry(() => {
         if (this._editor === editor) this.refreshSpelling();
-      };
+      });
       // Spec: INV-115 (2).
       // Why: A dictionary that cannot run draws no wavy lines, and there is nothing to tell here.
       /** @purity pure */

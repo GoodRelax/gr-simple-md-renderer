@@ -2,23 +2,17 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
-// Spec 11-b: a state diagram shows every transition of its table (all cells
-// that are not "-"). These helpers read the Mermaid diagram of a section of
-// spec/grsmd_gen2_spec_ja.md and list the transitions of a table definition
-// in the same form, so a test can compare the two.
+// Spec: 11-b.
+// Why: A state diagram shows every transition of its table, so both are listed in one form that a test can compare.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SPEC = resolve(here, "../../../spec/grsmd_gen2_spec_ja.md");
 
 /**
- * Transitions of the first Mermaid diagram (or the one at index, counted
- * from 0) after the line that starts with the bold section title (e.g.
- * "**11-d "). Lines from [*] (the start) are left out: they are not cells
- * of the table. Any other line that is not a transition throws, so a
- * malformed line cannot slip through.
+ * Summary: The function shall return the transitions of a Mermaid diagram after the line that starts with the bold section title (e.g. "**11-d "), sorted, each as "from --> to : event [if guard]".
+ * Why: A line from [*] (the start) is no cell of the table; any other line that is no transition throws, so a malformed line cannot slip through.
  * @param title - e.g. "11-d"
  * @param index - which diagram of the section (11-g has two)
- * @returns "from --> to : event [if guard]" sorted
  */
 export function diagramTransitions(title: string, index = 0): string[] {
   const text = readFileSync(SPEC, "utf8").replace(/\r\n/g, "\n");
@@ -40,11 +34,7 @@ export function diagramTransitions(title: string, index = 0): string[] {
   return out.sort();
 }
 
-/**
- * The same form for a table definition (event -> state -> cell, choice or null).
- * A guard "a&&b" is written "if a and b"; an alternative without a guard
- * after guarded ones is "else".
- */
+/** Summary: The function shall return the transitions of a table definition (event -> state -> cell, choice or null) in the form of diagramTransitions, with a guard "a&&b" written "if a and b", and "else" for an alternative without a guard after guarded ones. */
 export function tableTransitions(machine: object): string[] {
   const out = [];
   for (const [event, byState] of Object.entries(machine)) {

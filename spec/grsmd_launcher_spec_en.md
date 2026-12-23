@@ -1,4 +1,4 @@
-**Version:** 20261220T095534Z
+**Version:** 20261223T004806Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -69,7 +69,7 @@ The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L11), and 4.1 gives the
 
 | ID | Text |
 | --- | --- |
-| APR-1 | The launcher code holds about 375 lines (`launcher/Open-Grsmd.ps1`), and one reading of this spec takes about 20,000 to 30,000 tokens (about 3 % of the window). The window of the AI in use holds about 1,000,000 tokens. The project keeps the glossary and the ID registry of this spec as tables only, and the spec has no state transition table (4.4). The GRSMD BOSS decided on the tables on 2026-12-14 (the first candidate of OPI-2), and the stage U6a of the move to the new standards reviews the decision together with the main spec. |
+| APR-1 | The launcher code holds about 375 lines (`launcher/Open-Grsmd.ps1`), and one reading of this spec takes about 20,000 to 30,000 tokens (about 3 % of the window). The window of the AI in use holds about 1,000,000 tokens. The project keeps the glossary and the ID registry of this spec in JSON (`spec/data/launcher-glossary.json`, `spec/data/launcher-id-registry.json`), and a tool makes the tables of 1.11 and A.4 from the JSON. The spec has no state transition table (4.4). The owner decided on JSON on 2026-12-22 (JGQA question LO4). |
 
 ### 1.8 Scope
 
@@ -122,31 +122,31 @@ The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L11), and 4.1 gives the
 
 ### 1.11 Glossary
 
-The project keeps the glossary as a table (APR-1). The rows from `path` down hold the external identifiers. The terms stay as written until the owner confirms the terms, and every row has an empty ruling record until then. (provisional: OPI-3)
+The tool `tools/launcherTables.mjs` makes the table from the original `spec/data/launcher-glossary.json` (APR-1). An editor changes the original and runs `npm run generate`. A term of the main spec (the row `receiver`) comes from the main original `spec/data/glossary.json`. The rows from `path` down hold the external identifiers. The terms stay as written until the owner confirms the terms, and every row of the launcher original has a provisional mark until then. (provisional: OPI-3)
 
 | Key | Term (label) | Definition | Rephrasings to Avoid | Rename History | Ruling Record |
 | --- | --- | --- | --- | --- | --- |
-| launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | — |
-| grsmdHtml | GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) | — | — | — |
-| targetFile | Target file | The file that the user names on the command line | — | — | — |
-| launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | — |
-| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-grsmd-url="...">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3) | — | — | — |
-| temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | — |
-| deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | — |
-| tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | — |
-| receiver | Receiver | `src/js/boot.ts`: the small script that runs before the core and keeps an early drop or paste (main spec glossary, INV-81 (4)) | — | — | — |
-| earlyInput | Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) | — | — | — |
-| personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18) | — | — | — |
-| referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | — |
-| path | `-Path` | The parameter that names the target file (5.1) | — | — | — |
-| grsmdPath | `-GrsmdPath` | The parameter that names the GRSMD build to copy (5.1) | — | — | — |
-| browser | `-Browser` | The parameter that chooses the browser (5.1) | — | — | — |
-| keepSeconds | `-KeepSeconds`, `KeepSeconds` | The parameter that sets the wait before the launcher deletes the temporary copy (5.1) | — | — | — |
-| noStart | `-NoStart` | The switch that makes the launcher write the temporary copy without a browser start (5.1) | — | — | — |
-| grsmdLaunchFile | `grsmd-launch-file` | The id of the launch block (5.3) | — | — | — |
-| dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | — |
-| dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | — |
-| dataGrsmdUrl | `data-grsmd-url` | The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3) | — | — | — |
+| launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | (provisional: OPI-3) |
+| grsmdHtml | GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) | — | — | (provisional: OPI-3) |
+| targetFile | Target file | The file that the user names on the command line | — | — | (provisional: OPI-3) |
+| launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | (provisional: OPI-3) |
+| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-grsmd-url="...">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3) | — | — | (provisional: OPI-3) |
+| temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | (provisional: OPI-3) |
+| deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | (provisional: OPI-3) |
+| tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | (provisional: OPI-3) |
+| receiver | Receiver | A small script that runs before the core (`boot.ts`, which the build makes from `bootScript.ts`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)). | — | — | — |
+| earlyInput | Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) | — | — | (provisional: OPI-3) |
+| personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18) | — | — | (provisional: OPI-3) |
+| referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | (provisional: OPI-3) |
+| path | `-Path` | The parameter that names the target file (5.1) | — | — | (provisional: OPI-3) |
+| grsmdPath | `-GrsmdPath` | The parameter that names the GRSMD build to copy (5.1) | — | — | (provisional: OPI-3) |
+| browser | `-Browser` | The parameter that chooses the browser (5.1) | — | — | (provisional: OPI-3) |
+| keepSeconds | `-KeepSeconds`, `KeepSeconds` | The parameter that sets the wait before the launcher deletes the temporary copy (5.1) | — | — | (provisional: OPI-3) |
+| noStart | `-NoStart` | The switch that makes the launcher write the temporary copy without a browser start (5.1) | — | — | (provisional: OPI-3) |
+| grsmdLaunchFile | `grsmd-launch-file` | The id of the launch block (5.3) | — | — | (provisional: OPI-3) |
+| dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | (provisional: OPI-3) |
+| dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | (provisional: OPI-3) |
+| dataGrsmdUrl | `data-grsmd-url` | The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3) | — | — | (provisional: OPI-3) |
 
 ### 1.12 Notation
 
@@ -757,9 +757,11 @@ No dependency is added. The launcher is part of this repository (MIT, `LICENSE`)
 | ID | Undecided point | Places searched | Decider | Provisional handling (first candidate and reasons) | Tests to fix on reversal |
 | --- | --- | --- | --- | --- | --- |
 | OPI-1 | The wording of the Chapter 1 line of reasoning (PUR-1, ISS-1, CH-1 to CH-4) and of the intents of UC-1 and UC-2, and a form of GL-4 that an observation can judge. The AI drafted the sentences in the move to ANMS v0.36 from the earlier text (the earlier 1.1 to 1.3 and the earlier Chapter 2). The earlier CH-1 to CH-3 held facts; the facts moved word for word to AN-1 to AN-3, and CH-1 to CH-3 now hold the matching Challenges on the same topics | This spec (version 0.8), the main spec (SC-29, INV-104, INV-105), the rulings PL-1 to PL-23 as this spec cites the rulings, JGQA question V8 | Owner | The drafted sentences. The Goals keep the meaning of the earlier text (GL-2 now in the active voice), and GL-4 keeps the earlier words "few steps" | None |
-| OPI-3 | The ruling records of the 20 rows of the glossary (1.11). ANMS asks a ruling record on every row of a glossary kept only as a table, and allows a provisional name only in a machine-readable source of names | This spec, JGQA question V6 (the owner confirms the 57 terms of the main spec in one GQA when the project makes the JSON, and keeps the provisional terms until then) | Owner | The terms stay as written. The 20 rows join the one GQA of JGQA question V6 | None |
+| OPI-3 | The ruling records of the 20 terms of the launcher glossary (1.11). The upstream review standards ask a ruling record or a provisional mark on every term | This spec, JGQA question V6 (the owner confirms the 57 terms of the main spec in one GQA when the project makes the JSON, and keeps the provisional terms until then) | Owner | The terms stay as written, each with the provisional mark. The 20 terms join the one check of the main glossary (JGQA questions V6 and GL9) | None |
 
 ### A.4 ID Registry
+
+The tool `tools/launcherTables.mjs` makes the table from the original `spec/data/launcher-id-registry.json`. The name and the meaning of a prefix that the main spec uses too come from the main original `spec/data/id-registry.json`.
 
 | prefix | standsFor | meaning | section |
 | --- | --- | --- | --- |
@@ -770,30 +772,30 @@ No dependency is added. The launcher is part of this repository (MIT, `LICENSE`)
 | CH | Challenge | What to take on for the Issue | 1.5 |
 | GL | Goal | The state after the Challenge | 1.6 |
 | APR | Approach | A choice that affects the whole launcher | 1.7 |
-| SC-L | Scope, Launcher | An in-scope item (one digit: SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L10) | 1.8, 6.2 |
+| SC-L | Scope, Launcher | An in-scope item of the launcher spec. The items have one digit (SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L10) | 1.8, 6.2 |
 | OS-L | Out of Scope, Launcher | An out-of-scope item | 1.8 |
 | CON-L | Constraint, Launcher | A constraint | 1.9 |
-| L | Limitation | A limitation | 1.10 |
+| L | Limitation | A limitation of the launcher spec | 1.10 |
 | NTN | Notation | A notation rule | 1.12 |
 | UC | Use Case | A use case | 2.1 |
 | UCF | Use Case Flow | A flow of linked use cases | 2.2 |
 | FR-L | Functional Requirement, Launcher | A functional requirement of the launcher | 3.1 |
-| FR-G | Functional Requirement, GRSMD | A functional requirement of the GRSMD side (receiver, build, [Save]) | 3.1 |
+| FR-G | Functional Requirement, GRSMD | A functional requirement of the GRSMD side of the launcher. The GRSMD side is the receiver, the build, and [Save] | 3.1 |
 | NFR-L | Non-Functional Requirement, Launcher | A non-functional requirement | 3.2 |
-| ADR-L | Architecture Decision Record, Launcher | A design decision (ADR-L0 is the comparison with the minimum configuration) | 4.6 |
+| ADR-L | Architecture Decision Record, Launcher | A design decision of the launcher. ADR-L0 is the comparison with the minimum configuration | 4.6 |
 | LMSG | Launcher Message | The wording ID of a message | 5.2 |
-| AT-LAUNCH | Automatic Test, Launch | An automatic test | 6.1 (`src/__tests__`, `e2e`) |
+| AT-LAUNCH | Launcher | An automatic test of the PowerShell launcher | 6.1 (`src/__tests__`, `e2e`) |
 | T-L-PERF | Test, Launcher, Performance | The performance test | 6.1 |
-| M-L | Manual test, Launcher | A manual test (= PRT-AM01 to AM05 of [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) | 6.1 |
-| OPI | Open Item | An undecided point | A.3 |
-| PL | Owner ruling, Launcher | A ruling of the owner (2026-10-30; PL-1 to PL-13: the Q&A sheet of the branch `feature/ps1-launcher`; PL-14 to PL-18: the Q&A sheet of the review; PL-19 to PL-23: the Q&A sheet of the save path). PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5 | Records outside the spec (the Q&A sheets of 2026-10-30) |
-| RL | Owner ruling, Relay | A ruling of the owner on GRSMD Relay and the links of a document (RL-12: the launcher writes the place of the original `GRSMD.html`) | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md`) |
-| RVF | Review Finding | A finding of a review | Records outside the spec ([review_findings_ja.md](review_findings_ja.md)) |
-| INV | Invariant | An invariant of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| CON | Constraint | A constraint of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| SC | Scope | An in-scope item of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| OS | Out of Scope | An out-of-scope item of the main spec that this spec cites | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
-| PRT | Pre-release Test | A case of the pre-release test spec that this spec cites | Records outside the spec ([gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) |
+| M-L | Manual test, Launcher | A manual test of the launcher (= PRT-AM01 to AM05). The cases are in [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md) | 6.1 |
+| OPI | Open Item | An undecided point (the main spec and the launcher spec share one series of numbers) | A.3 |
+| PL | PowerShell Launcher | An owner ruling on the PowerShell launcher (PL-1 to PL-23). The rulings are of 2026-10-30. PL-1 to PL-13: the Q&A sheet of the branch `feature/ps1-launcher`; PL-14 to PL-18: the Q&A sheet of the review; PL-19 to PL-23: the Q&A sheet of the save path. PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5 | Records outside the spec (the Q&A sheets of 2026-10-30) |
+| RL | Relay and Links | An owner ruling on GRSMD Relay and the links of a document (RL-1 to RL-13). RL-12: the launcher writes the place of the original `GRSMD.html` | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md`) |
+| RVF | Review Finding | A review finding kept in the ledger (deferred or accepted) | Records outside the spec ([review_findings_ja.md](review_findings_ja.md)) |
+| INV | Invariant | An invariant requirement (EARS). The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| CON | Constraint | A constraint. The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| SC | Scope | An item in scope. The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| OS | Out of Scope | An item out of scope. The launcher spec cites the ones of the main spec | Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md)) |
+| PRT | Pre-Release Test | A manual pre-release test case (example: PRT-A01; the letters name the section). The launcher spec cites the ones of the pre-release test spec | Records outside the spec ([gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)) |
 | JGQA question | J-team GoodRelax Q&A, question | A question of the owner's Q&A sheet of GRSMD, with the owner's answer (example: V5) | Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md` on the branch `develop`) |
 | Review n (letter and number) | Review finding of the launcher branch | A finding of the reviews 1 to 4 of 2026-10-30 and 2026-10-31 (example: Review 1 (M2)); the earlier changelog names the findings | Records outside the spec (the review reports of the branch `feature/ps1-launcher`) |
 

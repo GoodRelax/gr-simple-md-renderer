@@ -13,6 +13,7 @@ import { Marked } from "marked";
 import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
+import { withUiTexts } from "../../tools/uiTexts.mjs";
 import { contentSecurityPolicy, scriptElementsOf, hasExternalImport, workerSources } from "../../vite.config.js";
 import {
   LAZY_DICTIONARIES,
@@ -32,7 +33,7 @@ import type { KatexLike } from "../js/lazyMath.ts";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
 
-/** Run the CSP plugin's generateBundle on one HTML asset; return the new HTML. */
+/** Summary: The function shall run the CSP plugin's generateBundle on one HTML asset and return the new HTML. */
 function csp(html: string) {
   const bundle = { "index.html": { type: "asset", fileName: "index.html", source: html } };
   const ctx = {
@@ -44,8 +45,7 @@ function csp(html: string) {
   return (/http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(bundle["index.html"].source) as RegExpExecArray)[1];
 }
 
-// vite-plugin-singlefile's output, in small: the code holds "</head>" and
-// "<body>" in strings, as the real core does (DOMPurify).
+// Why: This is vite-plugin-singlefile's output in small, whose code holds "</head>" and "<body>" in strings, as the real core does (DOMPurify).
 const SINGLEFILE = [
   "<!doctype html><html><head>",
   '<meta charset="UTF-8" />',
@@ -63,7 +63,7 @@ const PARTS = {
 };
 
 describe("the startup layout (INV-81 (1), spec 5.17.1)", () => {
-  it("AT-FAST-29 order O2: CSS without fonts in head; markup; receiver; core; mermaid, hljs, KaTeX, fonts, PlantUML", () => {
+  it("AT-FAST-29 should lay out in order O2: CSS without fonts in head; markup; receiver; core; mermaid, hljs, KaTeX, fonts, PlantUML", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     const at = (text: string) => {
       const i = html.indexOf(text);
@@ -88,33 +88,33 @@ describe("the startup layout (INV-81 (1), spec 5.17.1)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).not.toContain('type="module"');
     expect(html).not.toContain("crossorigin");
-    // the data's own "</script" is escaped
+    // Why: The data's own "</script" is escaped.
     expect(html).toContain('{s:"<\\/script>"}');
   });
 
-  it("AT-FAST-30 a file that is not singlefile's layout fails (INV-06)", () => {
+  it("AT-FAST-30 should fail for a file that is not singlefile's layout (INV-06)", () => {
     expect(() => layoutForFastStartup("<html><body></body></html>", PARTS)).toThrow(/unexpected layout/);
     const scriptInBody = SINGLEFILE.replace('<script type="module" crossorigin>', "</head><body><script type=\"module\">");
     expect(() => layoutForFastStartup(scriptInBody, PARTS)).toThrow();
   });
 
-  it("AT-FAST-46 (C1) the arrival note hands over the element right before it (the data block), by reference", () => {
+  it("AT-FAST-46 should hand over in the arrival note the element right before it (the data block), by reference (C1)", () => {
     expect(arrivalNote("katex")).toBe('__grsmdBoot.arrive("katex",document.currentScript.previousElementSibling)');
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     for (const { name } of LAZY_LIBRARIES) {
       const data = html.indexOf(`<script type="text/plain" id="${DATA_ID_PREFIX}${name}">`);
       const end = html.indexOf("</script>", data) + "</script>".length;
-      // only white space between the block and its note: the note's previous element is the block
+      // Why: With only white space between the block and its note, the note's previous element is the block.
       expect(html.slice(end).startsWith(`\n<script>${arrivalNote(name)}</script>`), name).toBe(true);
     }
   });
 
-  it("AT-FAST-31 the core runs as a classic script in strict mode; import.meta fails the build", () => {
+  it("AT-FAST-31 should run the core as a classic script in strict mode, and fail the build on import.meta", () => {
     expect(classicCore("a()")).toBe('(()=>{"use strict";\na()\n})();');
     expect(() => classicCore("console.log(import.meta.url)")).toThrow(/import\.meta/);
   });
 
-  it("AT-FAST-32 the KaTeX @font-face rules are split off; the rest of the CSS stays as it was", () => {
+  it("AT-FAST-32 should split off the KaTeX @font-face rules and keep the rest of the CSS as it was", () => {
     expect(splitFontFaces("a{x:1}@font-face{src:url(a)}@font-face {src:url(b)}c{y:2}")).toEqual({
       css: "a{x:1}c{y:2}",
       fonts: "@font-face{src:url(a)}@font-face {src:url(b)}",
@@ -131,16 +131,16 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
     ['"<!-->" closes at once', 's="<!-->";t="<script>"', true],
     ['"<SCRIPT/" (any case, "/")', 's="<!--<SCRIPT/"', false],
     ['"<scriptx" is no tag', 's="<!--<scriptx>"', true],
-  ])("AT-FAST-33 %s", (_name, text, ends) => {
+  ])("AT-FAST-33 should tell whether a script's text ends at its end tag for %s", (_name, text, ends) => {
     expect(endsAtItsEndTag(text)).toBe(ends);
   });
 
-  it("AT-FAST-34 every \"</script\" (any case) is written \"<\\/script\"; text that would not end fails the build", () => {
+  it("AT-FAST-34 should write every \"</script\" (any case) as \"<\\/script\", and fail the build for a text that would not end", () => {
     expect(escapeScriptData('a="</script>";b="</SCRIPT "', "x")).toBe('a="<\\/script>";b="<\\/SCRIPT "');
     expect(() => escapeScriptData('s="<!--<script>"', "lib")).toThrow(/lib: its text would not end/);
   });
 
-  it("AT-FAST-35 scriptElementsOf skips comments and takes a script's text whole, \"<!--\" in it included", () => {
+  it("AT-FAST-35 should skip comments and take a script's text whole, \"<!--\" in it included, in scriptElementsOf", () => {
     const html = '<!-- <script>no()</script> --><script>x="<!--"</script><script type="text/plain" id="a">y</script>';
     expect(scriptElementsOf(html)).toEqual([
       ["", 'x="<!--"'],
@@ -150,7 +150,7 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
 });
 
 describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () => {
-  it("AT-FAST-62 the dictionary's data block and arrival note come after the PlantUML encoder, before the notices", () => {
+  it("AT-FAST-62 should put the dictionary's data block and arrival note after the PlantUML encoder, before the notices", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     const plantumlNote = html.indexOf(`<script>${arrivalNote("plantuml")}</script>`);
     const data = html.indexOf(`<script type="text/plain" id="${DATA_ID_PREFIX}spell">`);
@@ -165,7 +165,7 @@ describe("the spelling dictionary in the layout (INV-115 (2), spec 5.22.4)", () 
 });
 
 describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
-  it("AT-FAST-36 every script is hashed: receiver, core, arrival notes and each library's data; JSON-LD and comments are not", () => {
+  it("AT-FAST-36 should hash every script (receiver, core, arrival notes and each library's data), not JSON-LD and comments", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS);
     const policy = csp(html);
     const scripts = scriptElementsOf(html).filter(([attrs]) => !attrs.includes("ld+json"));
@@ -175,12 +175,12 @@ describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
     expect(policy).not.toMatch(/unsafe-eval|strict-dynamic|script-src[^;]*unsafe-inline/);
   });
 
-  it("AT-FAST-37 a text/plain script that is not a library's data block fails the build", () => {
+  it("AT-FAST-37 should fail the build for a text/plain script that is not a library's data block", () => {
     const html = layoutForFastStartup(SINGLEFILE, PARTS).replace(`id="${DATA_ID_PREFIX}hljs"`, 'id="other"');
     expect(() => csp(html)).toThrow(/not a library's data block/);
   });
 
-  it("AT-FAST-38 the external import check sees the libraries' code too (INV-07)", () => {
+  it("AT-FAST-38 should see the libraries' code too in the external import check (INV-07)", () => {
     expect(hasExternalImport('import("https://cdn.example/x.js")')).toBe(true);
     expect(hasExternalImport("x.cdnjs.y")).toBe(true);
     expect(hasExternalImport('import a from "./a.js"')).toBe(false);
@@ -206,7 +206,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
   }, 180_000);
 
   // Spec: AT-MRO-10.
-  it("AT-MRO-10 the built page holds each help part of src/help as written, at its place (the version and notice slots aside)", () => {
+  it("AT-MRO-10 should hold in the built page each help part of src/help as written, with the names of the screen parts, at its place (the version and notice slots aside)", () => {
     const blank = (text: string) =>
       text
         .replace(/\r\n/g, "\n")
@@ -215,13 +215,19 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const page = blank(html);
     for (const lang of HELP_LANGUAGES) {
       const parts = helpPartsOf(readFileSync(join(root, helpFileOf(lang)), "utf8").replace(/\r\n/g, "\n"));
-      for (const part of HELP_PARTS) expect(page.split(blank(parts.get(part) as string)), `${lang} ${part}`).toHaveLength(2);
+      for (const part of HELP_PARTS) expect(page.split(blank(withUiTexts(root, parts.get(part) as string))), `${lang} ${part}`).toHaveLength(2);
     }
     expect(page.indexOf('<div class="help-body" lang="en">')).toBeLessThan(page.indexOf('<div class="help-body" lang="ja" hidden>'));
     expect(page).not.toMatch(/<!-- help(?:-part)?: /);
   });
 
-  it("has the data blocks in O2 order, each hashed in the CSP, and no module script", () => {
+  // Spec: AT-UIT-10.
+  it("AT-UIT-10 (CON-18) should hold the words of the screen and no wording ID in the built page", () => {
+    expect(html).toContain('<button id="editBtn">Edit</button>');
+    expect(html).not.toMatch(/\b(?:TXT|TRM)-\d/);
+  });
+
+  it("should have the data blocks in O2 order, each hashed in the CSP, and no module script", () => {
     const policy = (/http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html) as RegExpExecArray)[1];
     const scripts = scriptElementsOf(html);
     const data = scripts.filter(([attrs]) => attrs.includes("text/plain"));
@@ -236,7 +242,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
 
   // Spec: CON-03, AT-FAST-63.
   // Why: The console of the page is watched while the library scripts of the built file run and draw text that makes KaTeX (the product's and mermaid's own) and highlight.js log.
-  it("AT-FAST-63 CON-03 the libraries of the built page write nothing to the console, whatever the document holds", async () => {
+  it("AT-FAST-63 CON-03 should write nothing to the console from the libraries of the built page, whatever the document holds", async () => {
     const page = new JSDOM(html);
     const codeOf = (name: string) => (page.window.document.getElementById(`${DATA_ID_PREFIX}${name}`) as HTMLElement).textContent;
     const { window } = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
@@ -268,7 +274,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
 
   // Spec: INV-20, INV-129, CON-03, AT-FAST-64.
   // Why: The context has only what a worker has of these names, so the worker's script is seen to need no page.
-  it("AT-FAST-64 the worker of the built page: its script is in the core once and checked, highlight.js comes from the page's one data block, the colors are the page's, and the console stays silent", async () => {
+  it("AT-FAST-64 should have the worker's script in the core once and checked, take highlight.js from the page's one data block, give the page's colors and keep the console silent in the worker of the built page", async () => {
     const plugin = workerSources(root);
     const failed = (message: string) => {
       throw new Error(message);
@@ -308,17 +314,17 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(lines).toEqual([]);
   }, 60_000);
 
-  it("puts the CSP first, and the core before any library; the core is small", () => {
+  it("should put the CSP first and the core before any library, with a small core", () => {
     const cspAt = html.indexOf('http-equiv="Content-Security-Policy"');
     const firstScript = html.search(/<script\b/);
     expect(cspAt).toBeLessThan(firstScript);
     const coreEnd = html.indexOf("</script>", html.indexOf('<script>(()=>{"use strict";')) + 9;
     expect(coreEnd).toBeLessThan(html.indexOf(`id="${DATA_ID_PREFIX}mermaid"`));
-    // the third-party notices (a long comment) come after everything
+    // Why: The third-party notices (a long comment) come after everything.
     expect(html.indexOf("THIRD-PARTY SOFTWARE NOTICES")).toBeGreaterThan(html.indexOf(arrivalNote("plantuml")));
     const usable = gzipSync(html.slice(0, coreEnd)).length;
     console.log(`fast_startup_usable_prefix_gzip=${usable} total_gzip=${viteGzip}`);
-    // the libraries are not in the core: what comes before them is a small part
+    // Why: The libraries are not in the core, so what comes before them is a small part.
     expect(usable).toBeLessThan(viteGzip / 5);
   });
 });

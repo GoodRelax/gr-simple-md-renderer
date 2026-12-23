@@ -12,9 +12,6 @@
     "kind": 33,
     "summary-form": 1
   },
-  "e2e/codeEditorTyping.e2e.js": {
-    "spec-text": 4
-  },
   "e2e/crossUnit.e2e.js": {
     "kind": 13
   },
@@ -24,9 +21,6 @@
   "e2e/editScrollFont.e2e.js": {
     "kind": 14
   },
-  "e2e/externalConsent.e2e.js": {
-    "kind": 7
-  },
   "e2e/fastStartup.e2e.js": {
     "kind": 20,
     "spec-text": 1
@@ -34,14 +28,8 @@
   "e2e/fileDrop.e2e.js": {
     "kind": 6
   },
-  "e2e/fixtures.js": {
-    "kind": 6
-  },
   "e2e/guards.e2e.js": {
     "kind": 2
-  },
-  "e2e/help.e2e.js": {
-    "kind": 19
   },
   "e2e/hiddenChars.e2e.js": {
     "kind": 7
@@ -51,9 +39,6 @@
   },
   "e2e/index.e2e.js": {
     "kind": 18
-  },
-  "e2e/insertBlock.e2e.js": {
-    "kind": 10
   },
   "e2e/launcher.e2e.js": {
     "kind": 6
@@ -72,9 +57,6 @@
   },
   "e2e/paletteDoubleClick.e2e.js": {
     "kind": 12
-  },
-  "e2e/pausedServer.js": {
-    "kind": 2
   },
   "e2e/save.e2e.js": {
     "kind": 6,
@@ -115,60 +97,11 @@
   "src/__tests__/BlockCaretMap.test.ts": {
     "kind": 8
   },
-  "src/__tests__/BlockDiff.test.ts": {
-    "kind": 3
-  },
-  "src/__tests__/BlockEditController.gap.test.ts": {
-    "kind": 9
-  },
-  "src/__tests__/BlockEditController.hardBreak.test.ts": {
-    "kind": 4
-  },
-  "src/__tests__/BlockEditController.keys.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/BlockEditController.link.test.ts": {
-    "kind": 14
-  },
-  "src/__tests__/BlockEditController.stateMachine.test.ts": {
-    "kind": 35
-  },
-  "src/__tests__/BlockEditController.tableFormat.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/BlockEditController.test.ts": {
-    "kind": 24
-  },
-  "src/__tests__/BlockEditController.textStyle.test.ts": {
-    "kind": 20
-  },
-  "src/__tests__/BlockGapInsert.test.ts": {
-    "kind": 18
-  },
-  "src/__tests__/BlockRangeSelection.test.ts": {
-    "kind": 33
-  },
-  "src/__tests__/ClipboardLink.test.ts": {
-    "kind": 8
-  },
   "src/__tests__/CodeCommandPalette.test.ts": {
     "kind": 1
   },
   "src/__tests__/CodeDocument.test.ts": {
     "kind": 9
-  },
-  "src/__tests__/CodeEditController.stateMachine.test.ts": {
-    "kind": 7
-  },
-  "src/__tests__/CodeEditController.test.ts": {
-    "kind": 28,
-    "summary-form": 1
-  },
-  "src/__tests__/CodeEditHistory.test.ts": {
-    "kind": 17
-  },
-  "src/__tests__/CodeEditor.test.ts": {
-    "kind": 69
   },
   "src/__tests__/CodeFileDialog.test.ts": {
     "kind": 3
@@ -176,155 +109,11 @@
   "src/__tests__/DiagramCopyController.observer.test.ts": {
     "kind": 2
   },
-  "src/__tests__/DiagramPanController.test.ts": {
-    "kind": 4
-  },
-  "src/__tests__/DiskChangeNotice.test.ts": {
-    "spec-text": 1,
-    "summary-form": 2
-  },
-  "src/__tests__/DocumentIndex.test.ts": {
-    "kind": 12
-  },
   "src/__tests__/DocumentLifecycle.test.ts": {
     "kind": 5
   },
-  "src/__tests__/DocumentFind.test.ts": {
-    "kind": 23
-  },
-  "src/__tests__/EditPalette.displayStateMachine.test.ts": {
-    "kind": 3
-  },
-  "src/__tests__/EditPalette.noKeyboard.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/EditPalette.stateMachine.test.ts": {
-    "kind": 15,
-    "spec-text": 1
-  },
-  "src/__tests__/EditPalette.test.ts": {
-    "kind": 30
-  },
-  "src/__tests__/ExternalImageGate.test.ts": {
-    "kind": 3
-  },
-  "src/__tests__/FileChangeCheck.test.ts": {
-    "summary-form": 2
-  },
-  "src/__tests__/HelpLanguageSwitch.test.ts": {
-    "kind": 16
-  },
-  "src/__tests__/InlineRuns.test.ts": {
-    "kind": 17
-  },
-  "src/__tests__/InvisibleCharOverlay.spell.test.ts": {
-    "summary-form": 4
-  },
-  "src/__tests__/InvisibleCharOverlay.test.ts": {
-    "kind": 9
-  },
-  "src/__tests__/LibraryLoader.dictionary.test.ts": {
-    "summary-form": 3
-  },
-  "src/__tests__/LibraryLoader.stateMachine.test.ts": {
-    "kind": 27
-  },
-  "src/__tests__/LibraryLoader.test.ts": {
-    "kind": 24
-  },
-  "src/__tests__/MarkdownBlockModel.duplicateDefs.test.ts": {
-    "kind": 4
-  },
-  "src/__tests__/MarkdownBlockModel.planTableReplace.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/MarkdownBlockModel.removeRange.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/MarkdownBlockModel.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/MarkdownFileAccess.test.ts": {
-    "kind": 20
-  },
-  "src/__tests__/MarkdownRenderer.blockLex.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/MarkdownRenderer.blocks.test.ts": {
-    "kind": 12
-  },
-  "src/__tests__/MarkdownRenderer.highlightLimit.test.ts": {
-    "kind": 6
-  },
-  "src/__tests__/MarkdownRenderer.purifyConfig.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/MarkdownRenderer.test.ts": {
-    "kind": 5
-  },
-  "src/__tests__/MarkdownTable.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/MarkdownTextOps.formatRange.test.ts": {
-    "kind": 5
-  },
-  "src/__tests__/MarkdownTextOps.insertHardBreak.test.ts": {
-    "kind": 6
-  },
-  "src/__tests__/MarkdownTextOps.link.test.ts": {
-    "kind": 10
-  },
-  "src/__tests__/MarkdownTextOps.math.test.ts": {
-    "kind": 10
-  },
-  "src/__tests__/MarkdownTextOps.planBlockInsert.test.ts": {
-    "kind": 22
-  },
-  "src/__tests__/MarkdownTextOps.test.ts": {
-    "kind": 1
-  },
   "src/__tests__/ModalController.test.ts": {
     "kind": 15
-  },
-  "src/__tests__/RendererOrchestrator.edit.test.ts": {
-    "kind": 18
-  },
-  "src/__tests__/RendererOrchestrator.replace.test.ts": {
-    "kind": 6
-  },
-  "src/__tests__/RendererOrchestrator.test.ts": {
-    "kind": 7
-  },
-  "src/__tests__/RendererOrchestrator.viewStateMachine.test.ts": {
-    "summary-form": 1
-  },
-  "src/__tests__/SaveConflictDialog.test.ts": {
-    "summary-form": 1
-  },
-  "src/__tests__/SaveDocument.test.ts": {
-    "kind": 1,
-    "summary-form": 2
-  },
-  "src/__tests__/SaveTrace.test.ts": {
-    "kind": 3
-  },
-  "src/__tests__/ScrollMemento.anchor.test.ts": {
-    "kind": 40
-  },
-  "src/__tests__/SmoothScrollEngine.test.ts": {
-    "kind": 19
-  },
-  "src/__tests__/SourceFileRenderer.test.ts": {
-    "kind": 11
-  },
-  "src/__tests__/SpellPanel.test.ts": {
-    "summary-form": 10
-  },
-  "src/__tests__/TableCellEditor.test.ts": {
-    "kind": 36
-  },
-  "src/__tests__/UIController.blockRange.test.ts": {
-    "kind": 9
   },
   "src/__tests__/UIController.codeEdit.test.ts": {
     "kind": 3
@@ -333,29 +122,8 @@
     "kind": 7,
     "summary-form": 4
   },
-  "src/__tests__/UIController.crossUnit.test.ts": {
-    "kind": 20
-  },
-  "src/__tests__/UIController.document.test.ts": {
-    "kind": 11
-  },
-  "src/__tests__/UIController.doubleClick.test.ts": {
-    "kind": 7
-  },
-  "src/__tests__/UIController.earlyInput.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/UIController.editMode.test.ts": {
-    "kind": 8
-  },
-  "src/__tests__/UIController.editorDeferredSync.test.ts": {
-    "kind": 3
-  },
   "src/__tests__/UIController.emptyEditorConfirm.test.ts": {
     "kind": 6
-  },
-  "src/__tests__/UIController.handleReload.test.ts": {
-    "kind": 3
   },
   "src/__tests__/UIController.handleRender.test.ts": {
     "kind": 4
@@ -363,203 +131,39 @@
   "src/__tests__/UIController.hiddenChars.test.ts": {
     "kind": 12
   },
-  "src/__tests__/UIController.imageReload.test.ts": {
-    "spec-text": 2
-  },
-  "src/__tests__/UIController.index.test.ts": {
-    "kind": 2
-  },
   "src/__tests__/UIController.keyboard.test.ts": {
     "kind": 1
   },
-  "src/__tests__/UIController.link.test.ts": {
-    "kind": 11
-  },
   "src/__tests__/UIController.math.test.ts": {
     "kind": 16
-  },
-  "src/__tests__/UIController.palette.test.ts": {
-    "kind": 22
-  },
-  "src/__tests__/UIController.reloadChecks.test.ts": {
-    "kind": 14
-  },
-  "src/__tests__/UIController.save.test.ts": {
-    "kind": 12,
-    "spec-text": 1
-  },
-  "src/__tests__/UIController.saveButton.test.ts": {
-    "kind": 8
   },
   "src/__tests__/UIController.saveConflict.test.ts": {
     "spec-text": 1,
     "summary-form": 3
   },
-  "src/__tests__/UIController.search.test.ts": {
-    "kind": 3,
-    "summary-form": 4
-  },
   "src/__tests__/UIController.setupFileDrop.test.ts": {
     "kind": 11
-  },
-  "src/__tests__/UIController.shortcuts.test.ts": {
-    "kind": 17
-  },
-  "src/__tests__/UIController.showKeyHint.test.ts": {
-    "kind": 2
   },
   "src/__tests__/betaBuild.test.ts": {
     "kind": 7
   },
-  "src/__tests__/codeOutline.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/config.edit.test.ts": {
-    "kind": 7
-  },
-  "src/__tests__/config.test.ts": {
-    "kind": 5
-  },
-  "src/__tests__/cspPlugin.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/e2ePerf.test.ts": {
-    "spec-text": 6
-  },
-  "src/__tests__/fastStartup.build.test.ts": {
-    "kind": 6
-  },
-  "src/__tests__/fastStartup.render.test.ts": {
-    "kind": 28
-  },
-  "src/__tests__/fileTypes.test.ts": {
-    "kind": 4
-  },
-  "src/__tests__/floatingPlacement.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/helpers/appStack.ts": {
-    "kind": 7
-  },
-  "src/__tests__/helpers/contrast.ts": {
-    "kind": 2
-  },
-  "src/__tests__/helpers/editDom.ts": {
-    "kind": 5
-  },
-  "src/__tests__/helpers/editStack.ts": {
-    "kind": 10
-  },
-  "src/__tests__/helpers/fakeBoot.ts": {
-    "kind": 2
-  },
-  "src/__tests__/helpers/fakeFs.ts": {
-    "kind": 7,
-    "summary-form": 2
-  },
-  "src/__tests__/helpers/paletteLayout.ts": {
-    "kind": 6
-  },
-  "src/__tests__/helpers/purityCheck.ts": {
-    "kind": 1
-  },
-  "src/__tests__/helpers/samples.ts": {
-    "kind": 8
-  },
-  "src/__tests__/helpers/specDiagram.ts": {
-    "kind": 3
-  },
-  "src/__tests__/helpers/uiMocks.ts": {
-    "kind": 7
-  },
-  "src/__tests__/helpers/wholeText.ts": {
-    "kind": 3
-  },
   "src/__tests__/hiddenChars.render.test.ts": {
     "kind": 5
-  },
-  "src/__tests__/hiddenChars.test.ts": {
-    "kind": 4
   },
   "src/__tests__/hljsThemePlugin.test.ts": {
     "kind": 2
   },
-  "src/__tests__/indentText.test.ts": {
-    "kind": 5
-  },
   "src/__tests__/jsonFold.test.ts": {
     "kind": 6
   },
-  "src/__tests__/launchBlock.test.ts": {
-    "kind": 12
-  },
-  "src/__tests__/launcher.test.ts": {
-    "kind": 28
-  },
-  "src/__tests__/notices.test.ts": {
-    "kind": 10
-  },
   "src/__tests__/performance.index.test.ts": {
     "kind": 6
-  },
-  "src/__tests__/performance.inplaceEdit.test.ts": {
-    "kind": 19
-  },
-  "src/__tests__/preprocessInput.test.ts": {
-    "kind": 4
-  },
-  "src/__tests__/purityTags.test.ts": {
-    "kind": 5
-  },
-  "src/__tests__/roundTrip.samples.test.ts": {
-    "kind": 2
-  },
-  "src/__tests__/security.textColor.test.ts": {
-    "kind": 1
   },
   "src/__tests__/spellCheck.test.ts": {
     "spec-text": 1,
     "summary-form": 1
   },
-  "src/__tests__/spellPack.test.ts": {
-    "summary-form": 1
-  },
-  "src/__tests__/spellWords.test.ts": {
-    "spec-text": 4,
-    "summary-form": 4
-  },
-  "src/__tests__/splitMarkdownWrapper.test.ts": {
-    "kind": 3
-  },
-  "src/__tests__/stateTable.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/staticChecks.test.ts": {
-    "kind": 41,
-    "spec-text": 1
-  },
-  "src/__tests__/textEncoding.test.ts": {
-    "kind": 18
-  },
   "src/__tests__/textSearch.test.ts": {
     "kind": 1
-  },
-  "src/__tests__/textWidth.test.ts": {
-    "kind": 28
-  },
-  "src/__tests__/themeColors.test.ts": {
-    "kind": 24
-  },
-  "src/__tests__/trailingRun.test.ts": {
-    "kind": 1
-  },
-  "src/__tests__/utils.test.ts": {
-    "kind": 16
-  },
-  "src/__tests__/versions.test.ts": {
-    "kind": 8
-  },
-  "src/__tests__/wheelForwarding.test.ts": {
-    "kind": 5
   }
 }

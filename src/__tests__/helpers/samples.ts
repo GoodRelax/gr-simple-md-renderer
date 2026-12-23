@@ -14,15 +14,13 @@ const fixtureDir = resolve(here, "../fixtures/inplace-edit");
 const toLf = (s: string) => s.replace(/\r\n?/g, "\n");
 
 /**
- * Read docs/<name> and normalize CRLF and lone CR to LF.
- * The working tree may hold CRLF (core.autocrlf=true), so tests never read samples directly.
+ * Why: The working tree may hold CRLF (core.autocrlf=true), so a test never reads a sample directly.
  * @param name - file name under docs/
  */
 export function loadSampleLf(name: string): string {
   return toLf(readFileSync(resolve(docsDir, name), "utf8"));
 }
 
-/** Read src/__tests__/fixtures/inplace-edit/<name> as LF text. */
 export function loadFixtureLf(name: string): string {
   return toLf(readFileSync(resolve(fixtureDir, name), "utf8"));
 }
@@ -32,12 +30,11 @@ export function listFixtures(): string[] {
   return readdirSync(fixtureDir).filter((n) => n.endsWith(".md")).sort();
 }
 
-/** LF -> CRLF. */
 export function toCrlf(s: string): string {
   return s.replace(/\n/g, "\r\n");
 }
 
-/** UTF-8 bytes of s, with the BOM (EF BB BF) in front. */
+/** Why: The BOM is the bytes EF BB BF. */
 export function withBom(s: string): Uint8Array<ArrayBuffer> {
   const body = new TextEncoder().encode(s);
   const out = new Uint8Array(body.length + 3);
@@ -46,7 +43,7 @@ export function withBom(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** The same lexer setup as main.ts: Marked + markedKatex({ throwOnError: false }) + nestingLimit. */
+/** Why: The lexer has the same setup as the one of main.ts. */
 export function makeLexer() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
@@ -56,9 +53,7 @@ export function makeLexer() {
 }
 
 /**
- * sample-data-2.md repeated `units` times; after each of the first
- * `duplicates` copies, a reference definition and a second definition of the
- * same label (case differs), which marked skips. Deterministic.
+ * Summary: The function shall repeat sample-data-2.md `units` times, with a reference definition and a second definition of the same label (case differs), which marked skips, after each of the first `duplicates` copies.
  * @param duplicates - defaults to units
  */
 export function makeDocWithDuplicateDefs(units: number, duplicates: number = units): string {
@@ -72,12 +67,9 @@ export function makeDocWithDuplicateDefs(units: number, duplicates: number = uni
 }
 
 /**
- * A Markdown document of text, code, tables and headings only (no diagrams,
- * no math), as PRT-U25 prescribes: sample-data-2.md (LF) without its mermaid
- * and plantuml fences, its $$ blocks and its inline $...$ (each replaced by
- * "x"); every heading of copy k gets "[k] " after its hashes; copies are
- * joined with a blank line (two newlines after each). By default as many
- * copies as make the text at least 1 MiB (121 copies, 1,051,590 bytes).
+ * Spec: PRT-U25.
+ * Summary: The function shall make a document of text, code, tables and headings only from sample-data-2.md: without its mermaid and plantuml fences and its $$ blocks, with "x" for each inline $...$, with "[k] " after the hashes of every heading of copy k, and with a blank line between copies.
+ * Why: 121 copies (1,051,590 bytes) are the first number that makes at least 1 MiB.
  */
 export function makeOneMegabyteTextDoc(copies?: number): string {
   let unit = loadSampleLf("sample-data-2.md");
@@ -91,11 +83,7 @@ export function makeOneMegabyteTextDoc(copies?: number): string {
   return doc;
 }
 
-/**
- * sample-data-2.md (LF) repeated with one newline between copies until the
- * text is at least 1 MiB, then cut at the first blank line after 1 MiB.
- * Deterministic (test-design 7.3).
- */
+/** Summary: The function shall repeat sample-data-2.md with one newline between copies, up to the first blank line after 1 MiB. */
 export function makeOneMegabyteDoc() {
   const unit = loadSampleLf("sample-data-2.md");
   const MIB = 1024 * 1024;

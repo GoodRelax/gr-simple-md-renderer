@@ -15,15 +15,8 @@ import type { LibraryHost } from "../js/renderingPorts.ts";
 import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
 import type { MockInstance } from "vitest";
 
-// Spec 3.3 11-g (owner rulings AQ2, AQ7): every cell of the library table
-// (6 events x 4 states, with the guard's two branches) and of the page
-// table (6 events x 4 states, with the two guards' branches), reached
-// through dispatch() / dispatchPage() (the earlyInputArrived row through
-// the receiver, installBoot, which does it). Each cell is checked twice: the
-// transition taken (from, to, the actions run in order) and what each
-// action does (the host's calls, the idle turn, get()'s promise, the log,
-// the data block, the page's next event). The first states (3 branches)
-// and the spec's diagrams are checked too (G9).
+// Spec: 11-g.
+// Why: Every cell of the library table (6 events x 4 states, with the guard's two branches) and of the page table (6 events x 4 states, with the two guards' branches) is reached (owner rulings AQ2, AQ7).
 
 type LoaderInput = NonNullable<Parameters<LibraryLoader["dispatch"]>[2]> & NonNullable<Parameters<LibraryLoader["dispatchPage"]>[1]>;
 
@@ -38,7 +31,7 @@ type LoaderOptions = { shown?: boolean; othersFinal?: boolean; page?: string; li
 type TraceStep = { machine: "library" | "page"; name?: string; event: string; from: string; to?: string; actions: string[] };
 type LoaderContext = ReturnType<typeof loaderIn>;
 
-/** The spec table 11-g (1), written out again: [to, actions] or null ("-"). */
+/** Why: This is the spec table 11-g (1), written out again: [to, actions] or null ("-"). */
 const LIBRARY_TABLE: Record<string, Record<string, ExpectedCell | { shown: ExpectedCell; notShown: ExpectedCell }>> = {
   dataArrived: {
     notArrived: { shown: ["arrived", ["runLibrary"]], notShown: ["arrived", ["requestIdleTurn"]] },
@@ -74,10 +67,7 @@ const LIBRARY_TABLE: Record<string, Record<string, ExpectedCell | { shown: Expec
 };
 
 const CORE: string[] = ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"];
-/**
- * The spec table 11-g (2), written out again: [to, actions], null ("-"), or
- * the branches of a guard: {label: [[to, actions], test options]}.
- */
+/** Why: This is the spec table 11-g (2), written out again: [to, actions], null ("-"), or the branches of a guard: {label: [[to, actions], test options]}. */
 const PAGE_TABLE: Record<string, Record<string, ExpectedCell | Record<string, [expected: ExpectedCell, options: LoaderOptions]>>> = {
   earlyInputArrived: { receiving: ["receiving", ["keepLastInput"]], loading: null, answering: null, settled: null },
   coreStarted: {
@@ -105,11 +95,7 @@ const PAGE_TABLE: Record<string, Record<string, ExpectedCell | Record<string, [e
 
 const LIB_OBJECT = { name: LIB };
 
-/**
- * A loader with katex in `state`, the other libraries ready (othersFinal)
- * or notArrived, the page in `page`, a host made of spies, idle turns kept
- * in a list, and a trace of every step: {machine, event, from, to, actions}.
- */
+/** Summary: The function shall return a loader with katex in `state`, the other libraries ready (othersFinal) or notArrived, the page in `page`, a host made of spies and the idle turns kept. */
 function loaderIn(state: string, { shown = false, othersFinal = true, page = "loading", libsFinal }: LoaderOptions = {}) {
   const doc = document.implementation.createHTMLDocument("");
   const boot = fakeBoot();
@@ -166,15 +152,15 @@ function loaderIn(state: string, { shown = false, othersFinal = true, page = "lo
   return { loader, boot, host, idle, trace };
 }
 
-/** What each library action does, seen from outside the table. */
+/** Why: Each library action is checked as it shows outside the table. */
 async function checkLibraryAction(action: string, { loader, boot, host, idle, trace, errors, waiter }: LoaderContext & { errors: MockInstance; waiter: Promise<unknown> }) {
   switch (action) {
     case "runLibrary":
-      expect(boot.data.has(LIB)).toBe(false); // the block ran and left
-      expect(trace[1]).toMatchObject({ machine: "library", event: "libraryRan" }); // after the step, not nested
+      expect(boot.data.has(LIB)).toBe(false); // Why: The block ran and left.
+      expect(trace[1]).toMatchObject({ machine: "library", event: "libraryRan" }); // Why: This comes after the step, not nested in it.
       break;
     case "requestIdleTurn":
-      expect(idle.length).toBe(1); // one reservation
+      expect(idle.length).toBe(1); // Why: There is one reservation.
       break;
     case "handToRenderers":
       expect(host.handToRenderers).toHaveBeenCalledWith(LIB, LIB_OBJECT);
@@ -190,7 +176,7 @@ async function checkLibraryAction(action: string, { loader, boot, host, idle, tr
       else await expect(waiter).rejects.toThrow(/katex could not run/);
       break;
     case "checkSettled":
-      // the other three are ready: the page goes on to answering (the held PlantUML boxes)
+      // Why: The other three are ready, so the page goes on to answering (the held PlantUML boxes).
       expect(trace.some((t) => t.machine === "page" && t.event === "librariesSettled")).toBe(true);
       expect(loader.currentPageStartupState).toBe("answering");
       expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
@@ -222,22 +208,22 @@ afterEach(() => {
 });
 
 describe("AT-LSM library state machine (spec 11-g (1), INV-81 (2), owner ruling AQ2)", () => {
-  it("AT-LSM-01 (INV-81) the table has 6 events x 4 states: 24 cells, 25 with the guard's two branches", () => {
+  it("AT-LSM-01 (INV-81) should give the table 6 events x 4 states: 24 cells, 25 with the guard's two branches", () => {
     expect(Object.keys(libraryStateMachine)).toEqual(Object.keys(LIBRARY_TABLE));
     for (const byState of Object.values(libraryStateMachine)) expect(Object.keys(byState)).toEqual(LIBRARY_STATES);
     expect(libraryCells).toHaveLength(25);
   });
 
-  it.each(libraryCells)("AT-LSM-02 (INV-81) %s in %s %s: the cell of the spec table and what its actions do", async (event, state, _guard, expected, options) => {
+  it.each(libraryCells)("AT-LSM-02 (INV-81) should do what the cell of the spec table says for %s in %s %s", async (event, state, _guard, expected, options) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    // libraryRunFailed's input carries the error; libraryRan's the library
+    // Why: The input of libraryRunFailed carries the error, and that of libraryRan the library.
     const input: LoaderInput = event === "libraryRunFailed" ? { ...STEP, error: new Error("blocked") } : event === "libraryRan" ? { ...STEP, library: LIB_OBJECT as unknown as Library } : STEP;
-    // for libraryRunFailed / parsingEnded the library does not hand itself over
+    // Why: For libraryRunFailed and parsingEnded the library does not hand itself over.
     const ctx = loaderIn(state, options);
     if (event === "libraryRunFailed") ctx.boot.provided.delete(LIB);
     if (event === "libraryRan" && state === "arrived") ctx.boot.data.delete(LIB);
     if (event === "dataArrived" && state === "notArrived") {
-      ctx.boot.data.set(LIB, document.createElement("script")); // the block is in when its note runs
+      ctx.boot.data.set(LIB, document.createElement("script")); // Why: The block is in when its note runs.
       ctx.boot.provided.set(LIB, LIB_OBJECT as unknown as Library);
     }
     const waiter = ctx.loader._waiter(LIB).promise;
@@ -257,7 +243,7 @@ describe("AT-LSM library state machine (spec 11-g (1), INV-81 (2), owner ruling 
     for (const action of actions) await checkLibraryAction(action, { ...ctx, errors, waiter });
   });
 
-  it("AT-LSM-03 (INV-81) checkSettled does not settle the page while another library is still on its way; the page's answering is entered once", () => {
+  it("AT-LSM-03 (INV-81) should not settle the page in checkSettled while another library is still on its way, and enter the page's answering once", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const { loader, host, trace } = loaderIn("notArrived", { othersFinal: false });
     loader.dispatch(LIB, "parsingEnded");
@@ -269,10 +255,10 @@ describe("AT-LSM library state machine (spec 11-g (1), INV-81 (2), owner ruling 
     expect(errors).toHaveBeenCalledTimes(4);
   });
 
-  it("AT-LSM-04 (INV-81) the first state, tried in order: provided -> ready, arrived before the loader -> arrived, else notArrived", () => {
+  it("AT-LSM-04 (INV-81) should give the first state, tried in order: provided -> ready, arrived before the loader -> arrived, else notArrived", () => {
     const doc = document.implementation.createHTMLDocument("");
     const boot = fakeBoot({ provided: { mermaid: { dev: true } } });
-    boot.arrived.add("mermaid"); // provided wins
+    boot.arrived.add("mermaid"); // Why: provided wins.
     boot.arrived.add("hljs");
     const loader = new LibraryLoader(boot, doc, { idle: () => {} });
     expect(loader.libraryState("mermaid")).toBe("ready");
@@ -285,12 +271,12 @@ describe("AT-LSM library state machine (spec 11-g (1), INV-81 (2), owner ruling 
     expect(loader.peek("hljs")).toBeNull();
   });
 
-  it("AT-LSM-05 (INV-81) the spec's library diagram shows every transition of the code's table (11-b)", () => {
+  it("AT-LSM-05 (INV-81) should show in the spec's library diagram every transition of the code's table (11-b)", () => {
     expect(diagramTransitions("11-g", 0)).toEqual(tableTransitions(libraryStateMachine));
   });
 });
 
-/** What each page action does, seen from outside the table. */
+/** Why: Each page action is checked as it shows outside the table. */
 function checkPageAction(action: string, { loader, boot, host, idle, input, early }: LoaderContext & { input: LoaderInput; early: EarlyInput }) {
   switch (action) {
     case "takeEarlyInput":
@@ -325,7 +311,7 @@ function checkPageAction(action: string, { loader, boot, host, idle, input, earl
 
 const pageCells: [event: string, state: string, guard: string, expected: ExpectedCell, options: LoaderOptions][] = [];
 for (const [event, byState] of Object.entries(PAGE_TABLE)) {
-  if (event === "earlyInputArrived") continue; // the receiver's row: AT-LSM-07 (receiver) below
+  if (event === "earlyInputArrived") continue; // Why: The receiver's row is AT-LSM-07 (receiver) below.
   for (const state of PAGE_STARTUP_STATES) {
     const entry = byState[state];
     if (entry && !Array.isArray(entry)) {
@@ -337,13 +323,13 @@ for (const [event, byState] of Object.entries(PAGE_TABLE)) {
 }
 
 describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-02, owner rulings AQ2, AQ7)", () => {
-  it("AT-LSM-06 (INV-81) the table has 6 events x 4 states: 24 cells, 26 with the two guards' branches", () => {
+  it("AT-LSM-06 (INV-81) should give the table 6 events x 4 states: 24 cells, 26 with the two guards' branches", () => {
     expect(Object.keys(pageStartupStateMachine)).toEqual(Object.keys(PAGE_TABLE));
     for (const byState of Object.values(pageStartupStateMachine)) expect(Object.keys(byState)).toEqual(PAGE_STARTUP_STATES);
-    expect(pageCells.length + PAGE_STARTUP_STATES.length).toBe(26); // + the receiver's row
+    expect(pageCells.length + PAGE_STARTUP_STATES.length).toBe(26); // Why: The 1 more is the receiver's row.
   });
 
-  it.each(pageCells)("AT-LSM-07a (INV-81) %s in %s %s: the cell of the spec table and what its actions do (INV-02: no PlantUML step before the libraries are settled; one batch while answering)", (event, state, _guard, expected, options) => {
+  it.each(pageCells)("AT-LSM-07a (INV-81) should do what the cell of the spec table says for %s in %s %s (INV-02: no PlantUML step before the libraries are settled; one batch while answering)", (event, state, _guard, expected, options) => {
     const ctx = loaderIn("notArrived", { page: state, libsFinal: options.libsFinal ?? false });
     const early: EarlyInput = { kind: "paste", text: "# Early" };
     ctx.boot.early = early;
@@ -367,9 +353,8 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     for (const action of actions) checkPageAction(action, { ...ctx, input, early });
   });
 
-  // the receiver's row (11-g (2)): boot.ts keeps the last early input
-  // until the core takes it at coreStarted; after that it keeps nothing
-  it.each(PAGE_STARTUP_STATES)("AT-LSM-07b (INV-81 (4)) earlyInputArrived in %s: the receiver (installBoot) does the cell of the spec table", (state) => {
+  // Why: In the receiver's row (11-g (2)) boot.ts keeps the last early input until the core takes it at coreStarted, and after that it keeps nothing.
+  it.each(PAGE_STARTUP_STATES)("AT-LSM-07b (INV-81 (4)) should do the cell of the spec table in the receiver (installBoot) for earlyInputArrived in %s", (state) => {
     const { window } = new JSDOM('<!doctype html><html><body><textarea id="editor"></textarea></body></html>');
     installBoot(window);
     const boot = window.__grsmdBoot;
@@ -388,15 +373,15 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     paste("# Last");
     if (state === "receiving") {
       expect(PAGE_TABLE.earlyInputArrived.receiving).toEqual(["receiving", ["keepLastInput"]]);
-      expect(boot.early).toEqual({ kind: "paste", text: "# Last" }); // keepLastInput: the last one only
+      expect(boot.early).toEqual({ kind: "paste", text: "# Last" }); // Why: keepLastInput keeps the last one only.
     } else {
       expect(PAGE_TABLE.earlyInputArrived[state]).toBeNull();
-      expect(boot.early).toBeNull(); // the receiver's listeners went at coreStarted
+      expect(boot.early).toBeNull(); // Why: The receiver's listeners went at coreStarted.
     }
     expect(loader.currentPageStartupState).toBe(state);
   });
 
-  it("AT-LSM-22 (INV-81 (4), review L5) the core never handles earlyInputArrived: dispatchPage refuses it and changes nothing", () => {
+  it("AT-LSM-22 (INV-81 (4)) should never handle earlyInputArrived in the core: dispatchPage refuses it and changes nothing (review L5)", () => {
     const { loader, boot, trace } = loaderIn("notArrived", { page: "receiving" });
     expect(() => loader.dispatchPage("earlyInputArrived", { early: { kind: "paste", text: "x" } } as unknown as LoaderInput)).toThrow(/receiver/);
     expect(boot.early).toBeNull();
@@ -404,11 +389,11 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(loader.currentPageStartupState).toBe("receiving");
   });
 
-  it("AT-LSM-08 (INV-81) the spec's page diagram shows every transition of the code's table (11-b)", () => {
+  it("AT-LSM-08 (INV-81) should show in the spec's page diagram every transition of the code's table (11-b)", () => {
     expect(diagramTransitions("11-g", 1)).toEqual(tableTransitions(pageStartupStateMachine));
   });
 
-  it("AT-LSM-09 (INV-81) a whole start: loading until the last library is ready, then answering (runWaitingPlantUml once) and settled; idle turns one at a time in O2 order (INV-81 (2))", async () => {
+  it("AT-LSM-09 (INV-81) should be loading until the last library is ready, then answering (runWaitingPlantUml once) and settled on a whole start, with idle turns one at a time in O2 order (INV-81 (2))", async () => {
     const doc = document.implementation.createHTMLDocument("");
     const boot = fakeBoot();
     const idle: (() => void)[] = [];
@@ -419,26 +404,26 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(loader.currentPageStartupState).toBe("loading");
     const { arriveData } = await import("./helpers/fakeBoot.ts");
     for (const name of LIBRARY_NAMES) arriveData(boot, name, { name });
-    // the coreStarted reservation is still the only one
+    // Why: The coreStarted reservation is still the only one.
     expect(idle).toHaveLength(1);
     const ran = [];
     while (idle.length > 0) {
       (idle.shift() as () => void)();
       ran.push(LIBRARY_NAMES.filter((n) => loader.libraryState(n) === "ready").length);
     }
-    expect(ran).toEqual([1, 2, 3, 4, 4]); // the last turn finds no arrived library and sends nothing
+    expect(ran).toEqual([1, 2, 3, 4, 4]); // Why: The last turn finds no arrived library and sends nothing.
     expect(host.handToRenderers.mock.calls.map((c) => c[0])).toEqual(LIBRARY_NAMES);
     expect(loader.currentPageStartupState).toBe("answering");
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
-    loader.dispatchPage("waitingPlantUmlAnswered"); // the host dealt with the held boxes
+    loader.dispatchPage("waitingPlantUmlAnswered"); // Why: The host has dealt with the held boxes.
     expect(loader.isSettled()).toBe(true);
-    // a DOMContentLoaded after that changes nothing (failed / ready are final)
+    // Why: A DOMContentLoaded after that changes nothing, as failed and ready are final.
     doc.dispatchEvent(new Event("DOMContentLoaded"));
     expect(LIBRARY_NAMES.map((n) => loader.libraryState(n))).toEqual(["ready", "ready", "ready", "ready"]);
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-LSM-10 (INV-81) the dev server: every library provided, coreStarted goes straight to settled (no runWaitingPlantUml)", () => {
+  it("AT-LSM-10 (INV-81) should go straight to settled on coreStarted with every library provided, as on the dev server (no runWaitingPlantUml)", () => {
     const doc = document.implementation.createHTMLDocument("");
     const provided = Object.fromEntries(LIBRARY_NAMES.map((n) => [n, { n }]));
     const loader = new LibraryLoader(fakeBoot({ provided }), doc, { idle: () => {} });
@@ -449,7 +434,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(host.runWaitingPlantUml).not.toHaveBeenCalled();
   });
 
-  it("AT-LSM-11 (INV-81) DOMContentLoaded sends parsingEnded: a library that never arrived fails (logged), its get() rejects, the page settles", async () => {
+  it("AT-LSM-11 (INV-81) should fail (logged) a library that never arrived on DOMContentLoaded's parsingEnded, reject its get() and settle the page", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const doc = document.implementation.createHTMLDocument("");
     const boot = fakeBoot({ provided: { mermaid: {}, hljs: {}, katex: {} } });
@@ -464,24 +449,24 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-LSM-20 (INV-81 (3), review L3) a host action that throws is logged; the loader's own actions and the events after them still run, and the page still settles", async () => {
+  it("AT-LSM-20 (INV-81 (3)) should log a host action that throws, still run the loader's own actions and the events after them, and still settle the page (review L3)", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const { loader, host, idle } = loaderIn("arrived");
     host.handToRenderers.mockImplementation(() => {
       throw new Error("host broke");
     });
     host.redrawShownWithout.mockImplementation(() => Promise.reject(new Error("redraw broke")));
-    const got = loader.get(LIB); // needed -> runLibrary -> libraryRan
-    await expect(got).resolves.toBe(LIB_OBJECT); // settleWaiters ran
+    const got = loader.get(LIB); // Why: needed leads to runLibrary and then libraryRan.
+    await expect(got).resolves.toBe(LIB_OBJECT); // Why: settleWaiters has run.
     expect(loader.libraryState(LIB)).toBe("ready");
-    expect(idle).toHaveLength(1); // requestIdleTurn ran
+    expect(idle).toHaveLength(1); // Why: requestIdleTurn has run.
     expect(loader.currentPageStartupState).toBe("answering"); // Why: checkSettled ran and moved the page on.
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);
-    await expect(loader.dispatch(LIB, "libraryRequested", STEP)).resolves.toBe(false); // a rejected redraw resolves as false
+    await expect(loader.dispatch(LIB, "libraryRequested", STEP)).resolves.toBe(false); // Why: A rejected redraw resolves as false.
     expect(errors.mock.calls.map((c) => c[0])).toEqual(["LibraryHost handToRenderers failed:", "LibraryHost redrawShownWithout failed:", "LibraryHost handToRenderers failed:", "LibraryHost redrawShownWithout failed:"]);
   });
 
-  it("AT-LSM-21 (INV-81 (2), review L4) a loader made after the file was parsed sends parsingEnded at once: a library that never arrived fails, and the page settles at coreStarted", () => {
+  it("AT-LSM-21 (INV-81 (2)) should send parsingEnded at once in a loader made after the file was parsed: a library that never arrived fails, and the page settles at coreStarted (review L4)", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const doc = document.implementation.createHTMLDocument("");
     Object.defineProperty(doc, "readyState", { value: "complete" });

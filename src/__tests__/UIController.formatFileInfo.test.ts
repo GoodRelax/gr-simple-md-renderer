@@ -79,17 +79,17 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
-  it("returns empty string when metadata is null", () => {
+  it("should return an empty string when metadata is null", () => {
     const ctrl = createController();
     expect(ctrl._formatFileInfo(null as unknown as undefined)).toBe("");
   });
 
-  it("returns empty string when metadata is undefined", () => {
+  it("should return an empty string when metadata is undefined", () => {
     const ctrl = createController();
     expect(ctrl._formatFileInfo(undefined)).toBe("");
   });
 
-  it("formats two-line output with comma-separated line count", () => {
+  it("should format two lines with a comma-separated line count", () => {
     const ctrl = createController();
     const result = ctrl._formatFileInfo({
       fileName: "dummy_small.c",
@@ -102,7 +102,7 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
     );
   });
 
-  it("does not include language field in output", () => {
+  it("should not put the language field in the output", () => {
     const ctrl = createController();
     const result = ctrl._formatFileInfo({
       fileName: "test.py",
@@ -115,7 +115,7 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
     expect(result).not.toContain("Loaded");
   });
 
-  it("uses 'Updated:' label instead of 'Loaded:'", () => {
+  it("should use the 'Updated:' label instead of 'Loaded:'", () => {
     const ctrl = createController();
     const result = ctrl._formatFileInfo({
       fileName: "a.js",
@@ -127,7 +127,7 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
     expect(result).not.toContain("Loaded");
   });
 
-  it("formats small line count without comma", () => {
+  it("should format a small line count without a comma", () => {
     const ctrl = createController();
     const result = ctrl._formatFileInfo({
       fileName: "small.txt",
@@ -144,13 +144,13 @@ describe("AT-UI-72 UIController._formatFileInfo (FS-03)", () => {
     [{ encoding: "shift_jis", bom: false, lineEndingMode: "\r" }, "Shift_JIS  |  CR"],
     [{ encoding: "utf-16le", bom: true, lineEndingMode: "keep" }, "UTF-16LE BOM  |  Mixed (kept)"],
     [{ encoding: "euc-jp", bom: false, lineEndingMode: "\n" }, "EUC-JP  |  LF"],
-  ])("AT-UI-84 a code document: the second line adds the encoding and the line endings (INV-89) %#", (codeInfo, tail) => {
+  ])("AT-UI-84 should add the encoding and the line endings on the second line of a code document (INV-89) %#", (codeInfo, tail) => {
     const ctrl = createController();
     const result = ctrl._formatFileInfo({ fileName: "a.txt", fileSize: 1024, lineCount: 3, updatedAtStr: "2026-01-01 00:00:00", ...codeInfo } as unknown as CodeViewMeta);
     expect(result).toBe(`a.txt  |  3 lines  |  1.00 KB\nUpdated: 2026-01-01 00:00:00  |  ${tail}`);
   });
 
-  it("formats file size in KB with two decimal places", () => {
+  it("should format the file size in KB with two decimal places", () => {
     const ctrl = createController();
     const result = ctrl._formatFileInfo({
       fileName: "test.c",

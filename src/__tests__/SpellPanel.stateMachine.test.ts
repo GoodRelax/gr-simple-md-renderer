@@ -121,15 +121,15 @@ afterEach(() => {
 });
 
 describe("AT-SCM 11-o the check of the spelling window", () => {
-  it("AT-SCM-01a the spec diagram shows exactly the transitions of the table", () => {
+  it("AT-SCM-01a should show exactly the transitions of the table in the spec diagram", () => {
     expect(diagramTransitions("11-o")).toEqual(tableTransitions(spellCheckStateMachine));
   });
 
-  it("AT-SCM-01b the original has 4 events x 5 states", () => {
+  it("AT-SCM-01b should cover 4 events x 5 states in the original", () => {
     expect(new Set(CASES.map(([event, , state]) => `${event} x ${state}`)).size).toBe(20);
   });
 
-  it.each(CASES)("AT-SCM-01c %s (%s) in %s [%s]", (event, _way, state, guard, act, target, effect) => {
+  it.each(CASES)("AT-SCM-01c should follow the original for %s (%s) in %s [%s]", (event, _way, state, guard, act, target, effect) => {
     const s = setup();
     REACH[state](s);
     expect(s.panel._currentSpellCheckState).toBe(state);
@@ -148,7 +148,7 @@ describe("AT-SCM 11-o the check of the spelling window", () => {
     expect(vi.getTimerCount()).toBe(isPressedIn(target) ? 1 : 0);
   });
 
-  it("AT-SCM-01d a window that is hidden checks nothing when its idle turn comes", () => {
+  it("AT-SCM-01d should check nothing when the idle turn of a hidden window comes", () => {
     const s = setup();
     s.panel.refresh();
     s.doc.body = "Changed text.";

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import DocumentLifecycle, { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
+import DocumentLifecycle from "../js/classes/DocumentLifecycle.ts";
+import RunOneSave from "../js/classes/RunOneSave.ts";
 import SaveDocument from "../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
 import { CONFIG } from "../js/config.ts";
@@ -23,13 +24,21 @@ afterEach(() => {
 
 function setup(opts = {}) {
   const access = fakeFileAccess(opts);
+  const oneSave = new RunOneSave();
   const documents = new DocumentLifecycle(access, {
     saveDocument: new SaveDocument(access, M, NAME),
     saveDocumentAs: new SaveDocumentAs(access, M, NAME),
+    oneSave,
     messages: M,
     defaultFileName: NAME,
   });
-  return { access, documents };
+  return { access, documents, oneSave };
+}
+
+/** Summary: The function shall bring the save to writing, as a save that waits for the disk. */
+function startWriting(oneSave: RunOneSave) {
+  oneSave.dispatch("saveRequested");
+  oneSave.dispatch("editsCommitted");
 }
 
 /** A fake SaveSteps; every call goes into `calls` (shared with the file access). */
@@ -176,19 +185,19 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     ["another Reload finished (same target, new id)", (d: DocumentLifecycle) => d.reload(loaded("# R\n"))],
     [
       "the save target changed (a Save as finished; white box: its state)",
-      (d: DocumentLifecycle) => {
-        d._currentSaveOperationState = "writingFile";
+      (d: DocumentLifecycle, oneSave: RunOneSave) => {
+        startWriting(oneSave);
         d.finishSave({ status: "saved", documentId: (d.session as DocumentSession).documentId, session: d.session as DocumentSession, location: { fileName: "x.md" } as DocumentLocation, message: "m" });
       },
     ],
-  ])("AT-DLC-10 %s while the file was read: stale", async (_name, change) => {
-    const { access, documents } = setup();
+  ] as [name: string, change: (d: DocumentLifecycle, oneSave: RunOneSave) => void][])("AT-DLC-10 %s while the file was read: stale", async (_name, change) => {
+    const { access, documents, oneSave } = setup();
     documents.openFile("# A\n", false, 1, "a.md", fakeFileHandle());
     const gate = deferred<Awaited<ReturnType<MarkdownFileAccess["readFile"]>>>();
     vi.spyOn(access, "readFile").mockReturnValue(gate.promise);
     const target = documents.reloadTarget() as ReloadTarget;
     const reading = documents.readFile(target);
-    change(documents);
+    change(documents, oneSave);
     gate.resolve(loaded("# X\n") as Awaited<ReturnType<MarkdownFileAccess["readFile"]>>);
     await reading;
     expect(documents.isStale(target)).toBe(true);
@@ -362,12 +371,90 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(access.noted).toEqual([handle, null]);
   });
 
-  it("AT-DLC-22 isSaving follows the replaceRequested cell of 11-e", () => {
-    expect(saveOperationStateMachine.replaceRequested.idle).toBeNull();
-    expect(saveOperationStateMachine.replaceRequested.writingFile.to).toBe("writingFile");
-    const { documents } = setup();
-    documents._currentSaveOperationState = "writingFile";
-    expect(documents.isSaving()).toBe(true);
+  it("AT-DLC-22 isSaving is that of the one save, which the code document shares (INV-54)", () => {
+    const { documents, oneSave } = setup();
+    expect(documents.isSaving()).toBe(false);
+    oneSave.dispatch("saveRequested");
+    expect([documents.isSaving(), documents.currentSaveOperationState]).toEqual([true, "preparing"]);
+    oneSave.dispatch("editsCommitted");
+    expect([documents.isSaving(), documents.currentSaveOperationState]).toEqual([true, "writingFile"]);
+  });
+
+  it("AT-DLC-28 (11-e) should stay in preparing up to the text that is written, so that a press in a step before starts nothing", () => {
+    const { access, documents } = setup({ permission: new Promise(() => {}) });
+    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
+    const execute = vi.spyOn(documents.saveDocument, "execute").mockReturnValue(new Promise(() => {}));
+    const seen: string[] = [];
+    const steps = fakeSteps(access.calls);
+    const note = () => {
+      seen.push(documents.currentSaveOperationState);
+      void documents.save("saveAsRequested", fakeSteps(access.calls));
+    };
+    steps.confirmStart.mockImplementation(() => (note(), true));
+    steps.commitEdits.mockImplementation(() => (note(), 0));
+    steps.getBody.mockImplementation(() => (note(), "# Saved\n"));
+    void documents.save("saveRequested", steps);
+    expect(seen).toEqual(["preparing", "preparing", "preparing"]);
+    expect(documents.currentSaveOperationState).toBe("writingFile");
+    expect(access.calls).toEqual(["startPermissionRequest"]);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["confirmStart", "commitEdits", "getBody"] as const)("AT-DLC-29 (11-e) should write nothing, tell and log saveFailed, and let the next save work when %s throws while the save is prepared", async (step) => {
+    const { access, documents } = setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
+    const session = documents.session as DocumentSession;
+    const steps = fakeSteps(access.calls);
+    steps[step].mockImplementation(() => {
+      throw new RangeError("the text of the document");
+    });
+    await documents.save("saveRequested", steps);
+    expect(error.mock.calls).toEqual([[`Saving document ${session.documentId} failed:`, "RangeError"]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ applied: false, message: M.saveFailed }]]);
+    expect(access.writes).toEqual([]);
+    expect([documents.session, documents.currentSaveOperationState]).toEqual([session, "idle"]);
+    const again = fakeSteps(access.calls);
+    await documents.save("saveRequested", again);
+    expect(again.onFinished).toHaveBeenCalledWith({ applied: true, message: M.saved("a.md") });
+  });
+
+  it.each<[string, (picker: { resolve: (handle: FileSystemFileHandle) => void; reject: (error: Error) => void }) => void]>([
+    ["cancels it: no unhandled rejection", ({ reject }) => reject(domError("AbortError"))],
+    ["picks a file: nothing is written", ({ resolve }) => resolve(fakeFileHandle({ name: "picked.md" }))],
+  ])("AT-DLC-30 (11-e) should write nothing and leave no unhandled rejection when a step throws while the save dialog is open, and the user then %s", async (_name, answer) => {
+    const picker = deferred<FileSystemFileHandle>();
+    const { access, documents } = setup({ picker: picker.promise });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    documents.startPasted("# P\n");
+    const steps = fakeSteps(access.calls);
+    steps.commitEdits.mockImplementation(() => {
+      throw new Error("commit failed");
+    });
+    await documents.save("saveAsRequested", steps).catch(() => {});
+    answer(picker);
+    await new Promise((resolve) => setTimeout(resolve));
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect([access.writes, documents.location, documents.currentSaveOperationState]).toEqual([[], null, "idle"]);
+  });
+
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-31 (INV-24) should tell Saved, leave the document unsaved and log the error when a step after the written file throws, for %s", async (event) => {
+    const { access, documents } = setup();
+    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
+    const session = documents.session as DocumentSession;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Object.getPrototypeOf(session) as DocumentSession, "withSaved").mockImplementation(() => {
+      throw new RangeError("the text of the document");
+    });
+    const steps = fakeSteps(access.calls, { body: "# B\n" });
+    await documents.save(event, steps);
+    expect(access.writes).toHaveLength(1);
+    expect(steps.onFinished.mock.calls).toEqual([[{ applied: true, message: M.saved(event === "saveRequested" ? "a.md" : "picked.md") }]]);
+    expect(error.mock.calls).toEqual([[`Taking the written text of document ${session.documentId} as the base failed:`, "RangeError"]]);
+    expect([documents.isBodyChanged("# B\n"), documents.currentSaveOperationState]).toEqual([true, "idle"]);
   });
 });
 
@@ -386,14 +473,14 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
   });
 
   it("AT-DLC-27 no disk target without a handle, without baseline bytes, or while saving", () => {
-    const { documents } = setup();
+    const { documents, oneSave } = setup();
     expect(documents.diskTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", null, null, utf8("# A\n"));
     expect(documents.diskTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle());
     expect(documents.diskTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle(), null, utf8("# A\n"));
-    documents._currentSaveOperationState = "writingFile";
+    startWriting(oneSave);
     expect(documents.diskTarget()).toBeNull();
   });
 });

@@ -13,12 +13,14 @@ import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
 import EditPalette from "../../js/classes/EditPalette.ts";
+import EventTurn from "../../js/classes/EventTurn.ts";
 import MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import UIController from "../../js/classes/UIController.ts";
 import DocumentIndex from "../../js/classes/DocumentIndex.ts";
 import DocumentFind from "../../js/classes/DocumentFind.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
+import RunOneSave from "../../js/classes/RunOneSave.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/textTransforms.ts";
@@ -26,6 +28,7 @@ import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { fakeBackground } from "./fakeWorker.ts";
+import { inTurn } from "./inTurn.ts";
 import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
 import type { TestUiElements } from "./uiMocks.ts";
@@ -41,10 +44,7 @@ import type { CodeViewMeta } from "../../js/renderingPorts.ts";
 
 export { createUiElements, trackGlobalListeners };
 
-// The whole app as main.ts composes it, with a fake SourceFileRenderer and
-// fake scroll engine. Test files that use it must mock utils.ts partially
-// (waitForDOMStability, showToast, applyTheme) and mock
-// ModalController.
+// Why: jsdom has no layout to wait for, so a test file that uses this helper mocks utils.ts partially (waitForDOMStability, showToast, applyTheme) and mocks ModalController.
 
 export const BASE_TITLE = "GRSMD";
 
@@ -85,7 +85,7 @@ export interface TestApp {
   teardown: () => void;
 }
 
-/** A drop event like the browser's: items (handle) and files. */
+/** Summary: The function shall make a drop event like the browser's, with items (the handle) and files. */
 export function dropEvent(file: File, handle: FileSystemHandle | null = null): Event & { calls: string[] } {
   const event = new Event("drop", { bubbles: true, cancelable: true }) as Event & { calls: string[] };
   const calls: string[] = [];
@@ -106,26 +106,14 @@ export function dropEvent(file: File, handle: FileSystemHandle | null = null): E
   return event;
 }
 
-/** Let queued renders and awaited reads finish. */
+/** Summary: The function shall let the queued renders and the awaited reads finish. */
 export async function settle() {
   for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
 /**
- * The composed app on a real renderer stack.
- * @param opts - fileAccess: a fake
- *   MarkdownFileAccess (save tests); isApple: Cmd is the primary modifier (INV-14);
- *   clipboard: a fake navigator.clipboard (INV-69; null: none); withIndex: the
- *   Index (INV-77) as main.ts composes it (app.index, app.indexBtn, app.indexPanel);
- *   withSearch: Find (INV-80) as main.ts composes it, with the panel of
- *   index.html (app.search, app.searchEl); codeDialog: the code document
- *   (SC-27) as main.ts composes it, with this fake CodeFileDialog
- *   ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the
- *   code editor and the command palette (SC-27) as main.ts composes them; the
- *   fake code view then draws the text's lines (#codeViewBody > .code-line);
- *   saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks);
- *   grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125);
- *   spelling: the spelling service; with it, the Spelling window (INV-113) as main.ts composes it (app.spellEl)
+ * Summary: The function shall compose the whole app as main.ts does, on a real renderer stack, with a fake SourceFileRenderer and a fake scroll engine.
+ * @param opts - fileAccess: a fake MarkdownFileAccess (save tests); isApple: Cmd is the primary modifier (INV-14); clipboard: a fake navigator.clipboard (INV-69; null: none); withIndex: the Index (INV-77) as main.ts composes it (app.index, app.indexBtn, app.indexPanel); withSearch: Find (INV-80) as main.ts composes it, with the panel of index.html (app.search, app.searchEl); codeDialog: the code document (SC-27) as main.ts composes it, with this fake CodeFileDialog ({askOpen, askSaveEncoding}; app.codeEdit); codeEditor: with codeDialog, the code editor and the command palette (SC-27) as main.ts composes them; the fake code view then draws the text's lines (#codeViewBody > .code-line); saveConflict: the save conflict modal service ({ask(facts)}; INV-111; without it a plain confirm asks); grsmdUrl: the URL of the GRSMD.html that the launcher copied (INV-125); spelling: the spelling service; with it, the Spelling window (INV-113) as main.ts composes it (app.spellEl)
  */
 export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipboard, withIndex = false, withSearch = false, codeDialog = null, codeEditor = false, saveConflict = null, grsmdUrl = null, spelling = null }: {
   fileAccess?: Partial<MarkdownFileAccess>;
@@ -157,15 +145,14 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       .map((line) => `<span class="code-line">${escapeHtml(line)}</span>`)
       .join("")}</div>`;
   };
-  let shownFile: File | null = null; // the file the fake code view shows (Reload reads it again)
+  let shownFile: File | null = null; // Why: Reload reads the shown file again.
   const sourceFileRenderer = {
     render: vi.fn(async (file: File, _handle: FileSystemFileHandle | null, _isCurrent: () => boolean, text?: string) => {
       shownFile = file;
       if (codeEditor && text !== undefined) drawCode(text);
       return meta;
     }),
-    // as SourceFileRenderer.reload: readText runs the caller's checks and
-    // questions (INV-21 (2)-(4)); null stops the reload
+    // Why: SourceFileRenderer.reload lets readText run the caller's checks and questions (INV-21 (2)-(4)), and null stops the reload.
     reload: vi.fn(async (_isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
       if (readText && shownFile && (await readText(shownFile)) === null) return null;
       return meta;
@@ -190,7 +177,8 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   scrollMemento.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new MarkdownFileAccess(window)) as MarkdownFileAccess;
-  const documents = createDocuments(fileAccess);
+  const oneSave = new RunOneSave();
+  const documents = createDocuments(fileAccess, oneSave);
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { id });
   const column = make("div", "sidePanels");
   document.body.append(column);
@@ -248,9 +236,11 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     column.append(spellEl.panel);
     elements._bar.prepend(spellEl.button);
   }
-  const { result: ui, dispose } = trackGlobalListeners(
+  const turn = new EventTurn();
+  const { result, dispose } = trackGlobalListeners(
     () =>
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
+        turn,
         documents,
         isApple,
         grsmdUrl,
@@ -302,6 +292,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   fileAccess,
                   codeDialog as CodeFileDialog,
                   host,
+                  oneSave,
                   codeEditor ? { createEditor: (editorHost) => new CodeEditor(preview, editorHost, { isApple }), highlight: () => null } : {},
                 ),
             }
@@ -313,6 +304,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host),
       }),
   );
+  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel"]);
   const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });
@@ -325,7 +317,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   };
   app.teardown = () => {
     dispose();
-    ui.codeEdit?.close(); // the code editor's typing pause must not fire into the next test
+    ui.codeEdit?.close(); // Why: The code editor's typing pause must not fire into the next test.
     ui.blockEdit.dispatch("documentCleared");
     ui.palette.hide();
     app.paletteRoot()?.remove();

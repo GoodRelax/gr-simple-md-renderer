@@ -63,7 +63,6 @@ function positionsIn(body: AstNode): Set<string> {
   return names;
 }
 
-/** Summary: The function shall return the names of the positions a loop moves by hand. */
 function movedByHand(loop: Loop): string[] {
   const ends = new Set([...variablesOf(loop.test), ...positionsIn(loop.body)]);
   const moved = new Set<string>();

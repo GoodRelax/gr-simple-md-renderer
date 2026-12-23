@@ -16,7 +16,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
     rafIdCounter = 0;
     rafCallback = null as unknown as FrameRequestCallback;
 
-    // Mock requestAnimationFrame to capture the callback
+    // Why: requestAnimationFrame is mocked to capture the callback.
     vi.stubGlobal("requestAnimationFrame", vi.fn((cb) => {
       rafCallback = cb;
       return ++rafIdCounter;
@@ -24,7 +24,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
 
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
 
-    // Mock window.scrollBy for _loop usage
+    // Why: window.scrollBy is mocked for the use of _loop.
     vi.stubGlobal("scrollBy", vi.fn());
   });
 
@@ -33,83 +33,83 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   });
 
   describe("AT-SSE-01 constructor", () => {
-    it("stores config reference", () => {
+    it("should keep the config reference", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(engine._cfg).toBe(mockConfig);
     });
 
-    it("initializes velocity to 0", () => {
+    it("should start with a velocity of 0", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(engine._velocity).toBe(0);
     });
 
-    it("initializes direction to 0", () => {
+    it("should start with a direction of 0", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(engine._direction).toBe(0);
     });
 
-    it("initializes _keyHeld to false", () => {
+    it("should start with _keyHeld false", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(engine._keyHeld).toBe(false);
     });
 
-    it("initializes _rafId to null", () => {
+    it("should start with a _rafId of null", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(engine._rafId).toBeNull();
     });
 
-    it("initializes _lastTs to null", () => {
+    it("should start with a _lastTs of null", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(engine._lastTs).toBeNull();
     });
   });
 
   describe("AT-SSE-02 startScroll(direction)", () => {
-    it("sets direction to +1 for scrolling down", () => {
+    it("should set the direction to +1 for scrolling down", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(+1);
       expect(engine._direction).toBe(1);
     });
 
-    it("sets direction to -1 for scrolling up", () => {
+    it("should set the direction to -1 for scrolling up", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(-1);
       expect(engine._direction).toBe(-1);
     });
 
-    it("sets _keyHeld to true", () => {
+    it("should set _keyHeld to true", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       expect(engine._keyHeld).toBe(true);
     });
 
-    it("calls requestAnimationFrame to start the loop", () => {
+    it("should call requestAnimationFrame to start the loop", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       expect(requestAnimationFrame).toHaveBeenCalledOnce();
       expect(engine._rafId).toBe(1);
     });
 
-    it("does not call requestAnimationFrame again if already running", () => {
+    it("should not call requestAnimationFrame again when already running", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       engine.startScroll(-1);
-      // Only one RAF call; direction updated but no second RAF
+      // Why: There is only one RAF call; the direction is updated but no second RAF is requested.
       expect(requestAnimationFrame).toHaveBeenCalledOnce();
       expect(engine._direction).toBe(-1);
     });
 
-    it("resets _lastTs to null when starting fresh", () => {
+    it("should reset _lastTs to null when starting fresh", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine._lastTs = 999;
-      engine._rafId = null; // ensure no active loop
+      engine._rafId = null; // Why: This ensures that no loop is active.
       engine.startScroll(1);
       expect(engine._lastTs).toBeNull();
     });
   });
 
   describe("AT-SSE-03 stopScroll()", () => {
-    it("sets _keyHeld to false", () => {
+    it("should set _keyHeld to false", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       expect(engine._keyHeld).toBe(true);
@@ -119,7 +119,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   });
 
   describe("AT-SSE-04 destroy()", () => {
-    it("calls cancelAnimationFrame when RAF is active", () => {
+    it("should call cancelAnimationFrame when a RAF is active", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       const savedId = engine._rafId;
@@ -127,28 +127,28 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(cancelAnimationFrame).toHaveBeenCalledWith(savedId);
     });
 
-    it("sets _rafId to null", () => {
+    it("should set _rafId to null", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       engine.destroy();
       expect(engine._rafId).toBeNull();
     });
 
-    it("resets _velocity to 0", () => {
+    it("should reset _velocity to 0", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine._velocity = 5;
       engine.destroy();
       expect(engine._velocity).toBe(0);
     });
 
-    it("resets _lastTs to null", () => {
+    it("should reset _lastTs to null", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine._lastTs = 100;
       engine.destroy();
       expect(engine._lastTs).toBeNull();
     });
 
-    it("does not call cancelAnimationFrame when no RAF is active", () => {
+    it("should not call cancelAnimationFrame when no RAF is active", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.destroy();
       expect(cancelAnimationFrame).not.toHaveBeenCalled();
@@ -156,14 +156,14 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   });
 
   describe("AT-SSE-05 scrolling class (INV-18b)", () => {
-    it("adds .scrolling class to scrollTarget on startScroll", () => {
+    it("should add the .scrolling class to scrollTarget on startScroll", () => {
       const target = document.createElement("div");
       const engine = new SmoothScrollEngine(mockConfig, target);
       engine.startScroll(1);
       expect(target.classList.contains("scrolling")).toBe(true);
     });
 
-    it("removes .scrolling class on destroy", () => {
+    it("should remove the .scrolling class on destroy", () => {
       const target = document.createElement("div");
       const engine = new SmoothScrollEngine(mockConfig, target);
       engine.startScroll(1);
@@ -171,19 +171,18 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(target.classList.contains("scrolling")).toBe(false);
     });
 
-    it("removes .scrolling class when velocity drops to zero", () => {
+    it("should remove the .scrolling class when the velocity drops to zero", () => {
       const target = document.createElement("div");
       target.scrollBy = vi.fn();
       const engine = new SmoothScrollEngine(mockConfig, target);
       engine.startScroll(1);
 
-      // First frame
       rafCallback(0);
-      // Second frame: tiny velocity
+      // Why: The second frame gives a tiny velocity.
       rafCallback(1);
       engine.stopScroll();
 
-      // Bleed velocity to zero
+      // Why: These frames bleed the velocity to zero.
       let ts = 1;
       for (let i = 0; i < 100; i++) {
         ts += 16;
@@ -194,7 +193,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(target.classList.contains("scrolling")).toBe(false);
     });
 
-    it("does not throw when scrollTarget is null", () => {
+    it("should not throw when scrollTarget is null", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       expect(() => engine.startScroll(1)).not.toThrow();
       expect(() => engine.destroy()).not.toThrow();
@@ -202,34 +201,33 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   });
 
   describe("AT-SSE-06 _loop(ts)", () => {
-    it("on first call stores ts and schedules next frame", () => {
+    it("should store ts and schedule the next frame on the first call", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       vi.mocked(requestAnimationFrame).mockClear();
 
-      // Simulate first RAF callback
       rafCallback(100);
 
       expect(engine._lastTs).toBe(100);
       expect(requestAnimationFrame).toHaveBeenCalledOnce();
     });
 
-    it("on second call with keyHeld, increases velocity and scrolls", () => {
+    it("should increase the velocity and scroll on the second call with keyHeld", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
 
-      // First frame: just records timestamp
+      // Why: The first frame only records the timestamp.
       rafCallback(100);
       vi.mocked(requestAnimationFrame).mockClear();
 
-      // Second frame: dt = 16ms, accelerates
+      // Why: The second frame has dt = 16 ms and accelerates.
       rafCallback(116);
 
       expect(engine._velocity).toBeGreaterThan(0);
       expect(scrollBy).toHaveBeenCalled();
     });
 
-    it.each([1, 4, 5])("a held key whose first frame gap is %i ms goes on to scroll (a fast display, Firefox)", (gap) => {
+    it.each([1, 4, 5])("should go on to scroll for a held key whose first frame gap is %i ms (a fast display, Firefox)", (gap) => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       rafCallback(100);
@@ -240,44 +238,41 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(engine._velocity).toBeGreaterThan(0.005);
     });
 
-    it("applies friction when key is released", () => {
+    it("should apply friction when the key is released", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
 
-      // First frame
       rafCallback(0);
-      // Second frame: build velocity
+      // Why: The second frame builds up velocity.
       rafCallback(16);
       const velAfterAccel = engine._velocity;
 
-      // Release key
       engine.stopScroll();
-      // Third frame: friction applied
+      // Why: The third frame applies friction.
       rafCallback(32);
 
       expect(engine._velocity).toBeLessThan(velAfterAccel);
     });
 
-    it("stops loop when velocity drops below threshold", () => {
+    it("should stop the loop when the velocity drops below the threshold", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
 
-      // First frame
       rafCallback(0);
-      // Second frame: tiny velocity
-      rafCallback(1); // dt=1ms -> very small acceleration
+      // Why: The second frame gives a tiny velocity.
+      rafCallback(1); // Why: dt = 1 ms gives a very small acceleration.
       engine.stopScroll();
 
       vi.mocked(requestAnimationFrame).mockClear();
 
-      // Many frames with friction to bleed velocity
+      // Why: Many frames with friction bleed the velocity.
       let ts = 1;
       for (let i = 0; i < 100 && engine._rafId !== null; i++) {
         ts += 16;
         rafCallback(ts);
       }
 
-      // Eventually _rafId should be null (loop stopped)
+      // Why: At the end _rafId is null, as the loop has stopped.
       expect(engine._rafId).toBeNull();
       expect(engine._velocity).toBe(0);
     });
@@ -292,7 +287,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
     };
     const steps = (el: HTMLElement) => vi.mocked(el.scrollBy as (x: number, y: number) => void).mock.calls;
 
-    it("each keydown, a held key's repeats too, moves one step at once, with no frame after it", () => {
+    it("should move one step at once, with no frame after it, on each keydown, a held key's repeats too", () => {
       const el = target();
       const engine = new SmoothScrollEngine(mockConfig, el, () => true);
       engine.startScroll(+1);
@@ -305,7 +300,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(requestAnimationFrame).not.toHaveBeenCalled();
     });
 
-    it("the code line under the mouse is not lit while the key is held, and is again after it (INV-18b)", () => {
+    it("should not light the code line under the mouse while the key is held, and light it again after (INV-18b)", () => {
       const el = target();
       const engine = new SmoothScrollEngine(mockConfig, el, () => true);
       engine.startScroll(+1);
@@ -314,7 +309,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(el.classList.contains("scrolling")).toBe(false);
     });
 
-    it("turned on while the view is moving: the motion ends at the next frame, and the next key is a step", () => {
+    it("should end the motion at the next frame and take the next key as a step when turned on while the view is moving", () => {
       const el = target();
       let isReduced = false;
       const engine = new SmoothScrollEngine(mockConfig, el, () => isReduced);
@@ -332,7 +327,7 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(steps(el)[1]).toEqual([0, 40]);
     });
 
-    it("turned off while the page is open: the next key is smooth again", () => {
+    it("should make the next key smooth again when turned off while the page is open", () => {
       const el = target();
       let isReduced = true;
       const engine = new SmoothScrollEngine(mockConfig, el, () => isReduced);
@@ -348,19 +343,19 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
 describe("AT-SSE-08 the motion rules are pure functions (FS-05, R7 functional core)", () => {
   const config = { acceleration: 0.001, maxSpeed: 0.5, friction: 0.5, reducedMotionStepPx: 40 };
 
-  it("caps a frame step at 50 ms", () => {
+  it("should cap a frame step at 50 ms", () => {
     expect(frameStepMs(116, 100)).toBe(16);
     expect(frameStepMs(1000, 100)).toBe(50);
   });
 
-  it("speeds up to the limit while the key is held, and slows by friction after it", () => {
+  it("should speed up to the limit while the key is held, and slow by friction after it", () => {
     expect(nextVelocity(0.1, 16, true, config)).toBeCloseTo(0.116);
     expect(nextVelocity(0.49, 50, true, config)).toBe(0.5);
     expect(nextVelocity(0.4, 16.67, false, config)).toBeCloseTo(0.2);
     expect(nextVelocity(0.4, 33.34, false, { ...config, friction: 0.1 })).toBeCloseTo(0.004, 5);
   });
 
-  it("goes on while the key is held or the speed is over the stop speed", () => {
+  it("should go on while the key is held or the speed is over the stop speed", () => {
     expect(isMotionContinued(0, true)).toBe(true);
     expect(isMotionContinued(0.006, false)).toBe(true);
     expect(isMotionContinued(0.005, false)).toBe(false);

@@ -5,13 +5,12 @@ import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("UIController.preprocessInput", () => {
+describe("UIController.preprocessInput (INV-44, spec 5.13)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
 
   beforeEach(async () => {
     vi.resetModules();
 
-    // Mock utils.ts
     vi.doMock("../js/utils.ts", async () => ({
       ...(await vi.importActual("../js/utils.ts")),
       showToast: vi.fn(),
@@ -19,7 +18,6 @@ describe("UIController.preprocessInput", () => {
       systemTheme: vi.fn().mockReturnValue("light"),
     }));
 
-    // Mock ModalController
     vi.doMock("../js/classes/ModalController.ts", () => ({
       default: {
         setupModal: vi.fn(),
@@ -87,25 +85,25 @@ describe("UIController.preprocessInput", () => {
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
-  it("strips triple-backtick markdown wrapper", () => {
+  it("should strip a markdown wrapper of 3 backticks", () => {
     const ctrl = createController();
     const input = "```markdown\n# Hello\n```";
     expect(ctrl.preprocessInput(input)).toBe("# Hello");
   });
 
-  it("strips wrapper with 4 backticks", () => {
+  it("should strip a wrapper of 4 backticks", () => {
     const ctrl = createController();
     const input = "````markdown\n# Hello\n````";
     expect(ctrl.preprocessInput(input)).toBe("# Hello");
   });
 
-  it("strips wrapper with 5+ backticks", () => {
+  it("should strip a wrapper of 5 or more backticks", () => {
     const ctrl = createController();
     const input = "`````markdown\nsome content\n`````";
     expect(ctrl.preprocessInput(input)).toBe("some content");
   });
 
-  it("preserves content without wrapper", () => {
+  it("should keep content without a wrapper", () => {
     const ctrl = createController();
     const input = "# Hello World\n\nThis is plain markdown.";
     expect(ctrl.preprocessInput(input)).toBe(
@@ -113,57 +111,54 @@ describe("UIController.preprocessInput", () => {
     );
   });
 
-  it("handles empty string", () => {
+  it("should give an empty string for an empty string", () => {
     const ctrl = createController();
     expect(ctrl.preprocessInput("")).toBe("");
   });
 
-  it("is case-insensitive for MARKDOWN", () => {
+  it("should strip a wrapper named MARKDOWN", () => {
     const ctrl = createController();
     const input = "```MARKDOWN\n# Title\n```";
     expect(ctrl.preprocessInput(input)).toBe("# Title");
   });
 
-  it("is case-insensitive for mixed case (Markdown)", () => {
+  it("should strip a wrapper named in mixed case (Markdown)", () => {
     const ctrl = createController();
     const input = "```Markdown\n# Title\n```";
     expect(ctrl.preprocessInput(input)).toBe("# Title");
   });
 
-  it("does not strip opening fence for non-markdown languages", () => {
+  it("should not strip the opening fence of a language other than markdown", () => {
     const ctrl = createController();
     const input = "```python\nprint('hi')\n```";
-    // Only a `markdown` opening fence counts as a wrapper, so ```python stays.
-    // Without an opening wrapper the closing ``` is kept too (spec 5.13 rule 3).
+    // Why: Only a `markdown` opening fence counts as a wrapper, and without one the closing fence stays too (5.13).
     const result = ctrl.preprocessInput(input);
     expect(result).toContain("```python");
     expect(result).toContain("print('hi')");
   });
 
-  it("handles leading blank lines before the fence", () => {
+  it("should strip a wrapper after leading blank lines", () => {
     const ctrl = createController();
     const input = "\n\n```markdown\n# Hello\n```";
     expect(ctrl.preprocessInput(input)).toBe("# Hello");
   });
 
-  it("handles trailing whitespace after closing fence", () => {
+  it("should strip a wrapper with whitespace after the closing fence", () => {
     const ctrl = createController();
     const input = "```markdown\n# Hello\n```   ";
     expect(ctrl.preprocessInput(input)).toBe("# Hello");
   });
 
-  it("preserves internal code blocks within the content", () => {
+  it("should keep the code blocks inside the content", () => {
     const ctrl = createController();
     const input =
       "```markdown\n# Title\n\n```js\nconsole.log('hi')\n```\n\nEnd\n```";
-    // The opening fence is stripped; the closing fence matches the last ```
-    // Internal ```js block is preserved
     const result = ctrl.preprocessInput(input);
     expect(result).toContain("# Title");
     expect(result).toContain("```js");
   });
 
-  it("handles multiline content correctly", () => {
+  it("should keep every line of the content inside a wrapper", () => {
     const ctrl = createController();
     const input = "```markdown\n# Title\n\n## Section\n\n- item 1\n- item 2\n```";
     const expected = "# Title\n\n## Section\n\n- item 1\n- item 2";
@@ -179,13 +174,13 @@ describe("UIController.preprocessInput", () => {
     ["count mismatch", "```markdown\n# A\n````"],
     ["plain text", "plain"],
     ["empty", ""],
-  ])("AT-WRAP-18a delegates to splitMarkdownWrapper and returns its body (%s)", async (_name, input) => {
+  ])("AT-WRAP-18a should return the body of splitMarkdownWrapper (%s)", async (_name, input) => {
     const { splitMarkdownWrapper } = await import("../js/textTransforms.ts");
     const ctrl = createController();
     expect(ctrl.preprocessInput(input)).toBe(splitMarkdownWrapper(input).body);
   });
 
-  it("AT-WRAP-18b keeps the closing fence of a document that ends with a code block (change 00 (a))", () => {
+  it("AT-WRAP-18b should keep the closing fence of a document that ends with a code block (change 00 (a))", () => {
     const ctrl = createController();
     const input = "# Doc\n\n```js\nx\n```";
     expect(ctrl.preprocessInput(input)).toBe(input);

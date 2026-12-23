@@ -42,7 +42,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       ["raw <img> https", '<img src="https://example.com/a.png" alt="logo">'],
       ["protocol-relative", '<img src="//example.com/a.png" alt="logo">'],
       ["relative path", "![logo](images/a.png)"],
-    ])("%s: no <img> with a live src, placeholder shown", async (_, md) => {
+    ])("should show a placeholder and no <img> with a live src for %s", async (_, md) => {
       await renderer.render(md);
       expect(liveImages().length).toBe(0);
       expect(preview.querySelector("[src]")).toBeNull();
@@ -50,12 +50,12 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(placeholders()[0].textContent).toContain("logo");
     });
 
-    it("names the image host in the placeholder", async () => {
+    it("should name the image host in the placeholder", async () => {
       await renderer.render("![logo](https://img.example.org/a.png)");
       expect(placeholders()[0].textContent).toContain("img.example.org");
     });
 
-    it("gates srcset with any external candidate", async () => {
+    it("should gate srcset with any external candidate", async () => {
       await renderer.render(
         '<img srcset="https://example.com/a.png 1x, https://example.com/a@2x.png 2x" alt="s">',
       );
@@ -63,7 +63,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(placeholders().length).toBe(1);
     });
 
-    it("keeps data: images as they are", async () => {
+    it("should keep data: images as they are", async () => {
       await renderer.render(`![dot](${PNG_DATA})\n\n<img src="${PNG_DATA}" alt="raw">`);
       const imgs = liveImages();
       expect(imgs.length).toBe(2);
@@ -71,9 +71,8 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(placeholders().length).toBe(0);
     });
 
-    it("does not gate blob: or data: (DOMPurify itself drops them where unsafe)", async () => {
-      // DOMPurify's URI rules remove blob: src and data: in srcset; the gate
-      // must neither resurrect them nor show a placeholder for them.
+    it("should not gate blob: or data: (DOMPurify itself drops them where unsafe)", async () => {
+      // Why: DOMPurify's URI rules remove blob: src and data: in srcset, so the gate must neither resurrect them nor show a placeholder for them.
       await renderer.render(
         `<img src="blob:https://example.com/0000" alt="b"><img srcset="${PNG_DATA} 2x" alt="s">`,
       );
@@ -82,7 +81,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(preview.querySelector("[data-external-src], [data-external-srcset]")).toBeNull();
     });
 
-    it("strips remote <source>, <video poster/src>, <audio>, <input type=image>, background", async () => {
+    it("should strip remote <source>, <video poster/src>, <audio>, <input type=image> and background", async () => {
       await renderer.render(
         '<picture><source srcset="https://example.com/a.webp"><img src="https://example.com/a.png"></picture>\n\n' +
           '<video src="https://example.com/v.mp4" poster="https://example.com/p.png"></video>\n\n' +
@@ -95,7 +94,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       });
     });
 
-    it("strips remote url() in style and SVG presentation attributes, keeps #fragments", async () => {
+    it("should strip remote url() in style and SVG presentation attributes, and keep #fragments", async () => {
       await renderer.render(
         '<div style="background:url(https://example.com/bg.png)">a</div>\n\n' +
           '<div style="background:u\\72l(https://example.com/bg.png)">b</div>\n\n' +
@@ -113,7 +112,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(rects[1].getAttribute("fill")).toBe("url(#local)");
     });
 
-    it("strips remote href from SVG <image>", async () => {
+    it("should strip remote href from SVG <image>", async () => {
       await renderer.render(
         '<svg><image href="https://example.com/a.png"></image><image xlink:href="https://example.com/b.png"></image></svg>',
       );
@@ -123,7 +122,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       });
     });
 
-    it("removes <style> elements", async () => {
+    it("should remove <style> elements", async () => {
       await renderer.render(
         "<style>@import url(https://example.com/x.css); body{background:url(https://example.com/b.png)}</style>\n\ntext",
       );
@@ -131,7 +130,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(preview.innerHTML).not.toContain("example.com");
     });
 
-    it("ignores data-external-src written by the document itself", async () => {
+    it("should ignore data-external-src written by the document itself", async () => {
       await renderer.render(
         '<div data-external-src="https://example.com/a.png">x</div><img alt="n" data-external-src="https://example.com/b.png">',
       );
@@ -139,7 +138,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(placeholders().length).toBe(0);
     });
 
-    it("still strips event handlers and javascript: URLs", async () => {
+    it("should still strip event handlers and javascript: URLs", async () => {
       await renderer.render(
         '<img src="https://example.com/a.png" onerror="alert(1)" alt="x">\n\n' +
           '<a href="javascript:alert(1)">j</a>\n\n[m](javascript:alert(2))',
@@ -147,20 +146,20 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(preview.innerHTML).not.toMatch(/onerror|javascript:/i);
     });
 
-    it("does not add its hook to the shared DOMPurify instance (mermaid uses it)", () => {
+    it("should not add its hook to the shared DOMPurify instance (mermaid uses it)", () => {
       const out = DOMPurify.sanitize('<img src="https://example.com/a.png">');
       expect(out).toContain('src="https://example.com/a.png"');
     });
   });
 
   describe("AT-EIG-02 consent", () => {
-    it("asks once with the fixed sentence (no host list, R14) and loads all pending images on OK", async () => {
+    it("should ask once with the fixed sentence (no host list, R14) and load all pending images on OK", async () => {
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render(
         "![a](https://one.example/a.png) ![b](https://two.example/b.png)",
       );
-      expect(confirm).not.toHaveBeenCalled(); // never asked on render
-      // the placeholders still name their hosts
+      expect(confirm).not.toHaveBeenCalled(); // Why: The render never asks.
+      // Why: The placeholders still name their hosts.
       expect(placeholders()[0].textContent).toContain("one.example");
       expect(placeholders()[1].textContent).toContain("two.example");
 
@@ -175,7 +174,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(preview.querySelector("[data-external-src]")).toBeNull();
     });
 
-    it("restores srcset too", async () => {
+    it("should restore srcset too", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render('<img src="https://example.com/a.png" srcset="https://example.com/a@2x.png 2x">');
       (placeholders()[0] as HTMLElement).click();
@@ -183,7 +182,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(img.getAttribute("srcset")).toBe("https://example.com/a@2x.png 2x");
     });
 
-    it("keeps placeholders on Cancel", async () => {
+    it("should keep placeholders on Cancel", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
@@ -192,7 +191,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(renderer.imageGate.addressOf("https://example.com/a.png")).toBeNull();
     });
 
-    it("does not follow a surrounding link when the placeholder is clicked", async () => {
+    it("should not follow a surrounding link when the placeholder is clicked", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render("[![badge](https://example.com/b.svg)](https://example.com/)");
       const event = new MouseEvent("click", { bubbles: true, cancelable: true });
@@ -200,7 +199,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(event.defaultPrevented).toBe(true);
     });
 
-    it("loads images directly on later renders while consent is active", async () => {
+    it("should load images directly on later renders while consent is active", async () => {
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
@@ -211,7 +210,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(liveImages().length).toBe(2);
     });
 
-    it("asks again after resetExternalImageConsent()", async () => {
+    it("should ask again after resetExternalImageConsent()", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
@@ -222,7 +221,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(placeholders().length).toBe(1);
     });
 
-    it("is not stored in localStorage, sessionStorage or cookies (INV-04)", async () => {
+    it("should not be stored in localStorage, sessionStorage or cookies (INV-04)", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       localStorage.clear();
       sessionStorage.clear();
@@ -233,7 +232,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(document.cookie).toBe("");
     });
 
-    it("can be triggered from the keyboard (Enter)", async () => {
+    it("should be triggered from the keyboard (Enter)", async () => {
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       placeholders()[0].dispatchEvent(
@@ -248,7 +247,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     const MARK = "1763000000000";
 
     // Spec: INV-110 (1)(2).
-    it("(a) an image loaded while consent is active carries the mark; the document's URL is kept apart", async () => {
+    it("(a) should put the mark on an image loaded while consent is active, and keep the document's URL apart", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
@@ -260,7 +259,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-110 (1).
-    it("(b) an image loaded by the consent click carries the mark", async () => {
+    it("(b) should put the mark on an image loaded by the consent click", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       renderer.setImageReloadMark(MARK);
       await renderer.render("![a](https://example.com/a.png)");
@@ -270,7 +269,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-110 (3)(4).
-    it("(c) srcset candidates carry the mark; a signed URL and a data: image stay as written", async () => {
+    it("(c) should put the mark on srcset candidates, and keep a signed URL and a data: image as written", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       renderer.setImageReloadMark(MARK);
       await renderer.render(
@@ -284,7 +283,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19, INV-110 (4).
-    it("(e) a srcset URL with a comma is held whole before consent and carries the mark after it", async () => {
+    it("(e) should hold a srcset URL with a comma whole before consent, and put the mark on it after it", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       renderer.setImageReloadMark(MARK);
       await renderer.render('<img alt="c" srcset="https://example.com/a,b.png 1x">');
@@ -295,7 +294,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19, INV-110 (2)(7).
-    it("(f) a srcset URL that starts with U+00A0 still goes to the host the placeholder names after the mark", async () => {
+    it("(f) should still send a srcset URL that starts with U+00A0 to the host the placeholder names, after the mark", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       renderer.setImageReloadMark(MARK);
       await renderer.render('<img alt="m" srcset=", \u00a0https://h.example/a.png 1x">');
@@ -308,7 +307,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-110 (5).
-    it("(d) without a mark (null), images load as written", async () => {
+    it("(d) should load images as written without a mark (null)", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       renderer.setImageReloadMark(MARK);
       renderer.setImageReloadMark(null);
@@ -327,7 +326,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     const placeholderFor = (alt: string) => CONFIG.messages.externalImage.placeholder(alt, "evil.example");
 
     // Spec: INV-19, INV-110 (4).
-    it.each(CRAFTED)("(a) <img srcset>: %s", async (_, srcset) => {
+    it.each(CRAFTED)("(a) should hold a crafted <img srcset> before consent: %s", async (_, srcset) => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render(`<img alt="c" src="${PNG_DATA}" srcset="${srcset}">`);
       expect(preview.querySelectorAll("img[srcset]").length).toBe(0);
@@ -336,7 +335,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it.each(CRAFTED)("(b) <picture><source srcset>: %s", async (_, srcset) => {
+    it.each(CRAFTED)("(b) should remove the crafted <picture><source srcset>: %s", async (_, srcset) => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render(`<picture><source srcset="${srcset}"><img alt="p" src="${PNG_DATA}"></picture>`);
       const source = preview.querySelector("source") as HTMLSourceElement;
@@ -345,7 +344,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it("(c) a srcset that only the comma split reads as external is still held (the second reading)", async () => {
+    it("(c) should still hold a srcset that only the comma split reads as external (the second reading)", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render(`<img alt="d" src="${PNG_DATA}" srcset=", data:image/png;base64,AAAA,https://evil.example/b.png 1x">`);
       expect(preview.querySelectorAll("img[srcset]").length).toBe(0);
@@ -359,7 +358,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     ];
 
     // Spec: INV-19.
-    it.each(LEADING_SPACES)("(d) <img srcset>: %s is a relative URL, held before consent", async (_, srcset) => {
+    it.each(LEADING_SPACES)("(d) should hold before consent an <img srcset> where %s is a relative URL", async (_, srcset) => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render(`<img alt="u" srcset="${srcset}">`);
       expect(preview.querySelectorAll("img[srcset]").length).toBe(0);
@@ -367,14 +366,14 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it.each(LEADING_SPACES)("(d) <picture><source srcset>: %s is a relative URL, removed", async (_, srcset) => {
+    it.each(LEADING_SPACES)("(d) should remove a <picture><source srcset> where %s is a relative URL", async (_, srcset) => {
       vi.spyOn(window, "confirm").mockReturnValue(false);
       await renderer.render(`<picture><source srcset="${srcset}"><img alt="p" src="${PNG_DATA}"></picture>`);
       expect((preview.querySelector("source") as HTMLSourceElement).hasAttribute("srcset")).toBe(false);
     });
 
     // Spec: INV-19.
-    it("(d) a C0 control before data: is stripped by URL parsing, so the candidate stays local", async () => {
+    it("(d) should keep the candidate local when a C0 control before data: is stripped by URL parsing", async () => {
       await renderer.render(`<img alt="v" srcset=",\u000bdata:x 1x">`);
       expect(placeholders().length).toBe(0);
       expect((preview.querySelector("img") as HTMLImageElement).getAttribute("srcset")).toBe(",\u000bdata:x 1x");
@@ -387,7 +386,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       ["url( U+00A0 data:)", "background-image:url(\u00a0data:image/png,x)"],
       ["url(\" U+00A0 data:\")", 'background-image:url(&quot;\u00a0data:image/png,x&quot;)'],
       ["url( U+3000 blob:)", "background-image:url(\u3000blob:x)"],
-    ])("(a) %s is removed before consent", async (_, css) => {
+    ])("(a) should remove %s before consent", async (_, css) => {
       await renderer.render(`<span style="${css}">a</span>`);
       const span = preview.querySelector("span") as HTMLSpanElement;
       expect(span).not.toBeNull();
@@ -395,7 +394,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it("(b) CSS whitespace before data: is skipped, so the value stays local", async () => {
+    it("(b) should keep the value local when CSS whitespace before data: is skipped", async () => {
       await renderer.render('<span style="background-image:url(\tdata:image/png,x)">a</span>');
       expect((preview.querySelector("span") as HTMLSpanElement).getAttribute("style")).toContain("data:image/png,x");
     });
@@ -457,7 +456,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       ["@import", `@import "${U}"`],
     ];
 
-    it.each(DROPPED)("(a) %s: the style attribute is dropped whole", (_, css) => {
+    it.each(DROPPED)("(a) should drop the style attribute whole for %s", (_, css) => {
       expect(attributeAfter("style", `color:red;${css}`)).toBeNull();
     });
 
@@ -481,13 +480,13 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       ["two local urls", "fill:url(#a);background:url('data:image/avif;base64,AAAA')"],
     ];
 
-    it.each(KEPT)("(b) %s: the style attribute stays as written", (_, css) => {
+    it.each(KEPT)("(b) should keep the style attribute as written for %s", (_, css) => {
       expect(attributeAfter("style", css)).toBe(css);
     });
 
     // Spec: INV-19.
     it.each(["fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end", "cursor"])(
-      "(c) the SVG attribute %s follows the same rule",
+      "(c) should keep a fragment url() and drop an external one in the SVG attribute %s, as the same rule says",
       (name) => {
         expect(attributeAfter(name, "url(#a)")).toBe("url(#a)");
         expect(attributeAfter(name, `url(${U})`)).toBeNull();
@@ -518,12 +517,12 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       ["a comment and no url()", "/* a */.a{color:red}"],
       ["a child element in a harmless sheet", ".a{color:|<g|red}"],
       ["a child element that splits a word", `.a{background:u|<g|rl(${U})}`],
-    ])("(d) a <style> with %s is emptied", (_, css) => {
+    ])("(d) should empty a <style> with %s", (_, css) => {
       expect(sheetAfter(css)).toBe("");
     });
 
     // Spec: INV-19.
-    it("(e) a harmless <style> stays as written", () => {
+    it("(e) should keep a harmless <style> as written", () => {
       const css =
         ".a{color:rgba(0,0,0,.5);filter:drop-shadow(0 0 2px var(--c))}@keyframes k{to{transform:rotate(9deg)}}@media print{.b{fill:none}}";
       expect(sheetAfter(css)).toBe(css);
@@ -532,7 +531,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it("(f) the rule holds for a rendered document, and color spans and formulas stay", async () => {
+    it("(f) should hold the rule for a rendered document, and keep color spans and formulas", async () => {
       await renderer.render(
         `<p style="/*url(#*/background:url(${U})">a</p>\n\n` +
           '<span style="color:#cf222e">red</span> $\\sqrt{x}$\n\n' +
@@ -545,7 +544,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it("(h) every style that KaTeX and the palette write stays as written", async () => {
+    it("(h) should keep every style that KaTeX and the palette write as written", async () => {
       const formulas = [
         "\\frac{a}{b}",
         "\\sqrt[3]{x+y}",
@@ -568,7 +567,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it("(i) an SVG href is a fragment only when # comes first after the characters URL parsing strips", () => {
+    it("(i) should take an SVG href as a fragment only when # comes first after the characters URL parsing strips", () => {
       const hrefAfter = (value: string) => {
         const image = document.createElementNS(SVG_NS, "image");
         image.setAttribute("href", value);
@@ -581,7 +580,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     // Spec: INV-19.
-    it("(g) a long value with many local urls is read in a moment", () => {
+    it("(g) should read a long value with many local urls within 1,000 ms", () => {
       const css = "background:" + "url('#".repeat(20000) + "\"".repeat(20000);
       const start = performance.now();
       expect(attributeAfter("style", css)).toBeNull();

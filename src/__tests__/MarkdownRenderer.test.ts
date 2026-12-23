@@ -7,16 +7,15 @@ import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { TokensList } from "marked";
 
-// Same marked setup as src/js/main.ts, but on an isolated instance.
+// Why: The marked setup is the same as in src/js/main.ts, on an isolated instance.
 function createMarked() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   return marked;
 }
 
-// AT-MR-09: the sanitization and content tests run through all three paths
-// that put Markdown into the preview: render (whole document), renderBlocks
-// (full render by block) and replaceBlocks (partial render after an edit).
+// Spec: AT-MR-09.
+// Why: The sanitization and content tests run through all three paths that put Markdown into the preview: render (whole document), renderBlocks (full render by block) and replaceBlocks (partial render after an edit).
 const PATHS = ["render", "renderBlocks", "replaceBlocks"];
 
 describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
@@ -37,7 +36,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
     vi.restoreAllMocks();
   });
 
-  // Same signature as renderer.render(markdown), routed through the path.
+  // Summary: The function shall render markdown through the path, with the same signature as renderer.render(markdown).
   function show(markdown: string) {
     if (path === "render") return renderer.render(markdown);
     const model = MarkdownBlockModel.fromBody(markdown, lexer, 1);
@@ -48,60 +47,59 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
   }
 
   describe("AT-MR-21 OS-14, FS-01: sanitization", () => {
-    it("strips inline event handlers from raw HTML", async () => {
+    it("should strip inline event handlers from raw HTML", async () => {
       await show("before\n\n<img src=x onerror=alert(1)>\n\nafter");
       expect(preview.querySelector("[onerror]")).toBeNull();
       expect(preview.innerHTML).not.toMatch(/onerror/i);
     });
 
-    it("removes <script> elements", async () => {
+    it("should remove <script> elements", async () => {
       await show("<script>alert(1)</script>\n\ntext");
       expect(preview.querySelector("script")).toBeNull();
       expect(preview.innerHTML).not.toMatch(/<script/i);
     });
 
-    it("removes javascript: URLs from raw HTML anchors", async () => {
+    it("should remove javascript: URLs from raw HTML anchors", async () => {
       await show('<a href="javascript:alert(1)">raw</a>');
       preview.querySelectorAll("a").forEach((a: Element) => {
         expect(a.getAttribute("href") || "").not.toMatch(/^\s*javascript:/i);
       });
     });
 
-    it("removes javascript: URLs from Markdown links", async () => {
+    it("should remove javascript: URLs from Markdown links", async () => {
       await show("[md](javascript:alert(1))");
       preview.querySelectorAll("a").forEach((a: Element) => {
         expect(a.getAttribute("href") || "").not.toMatch(/^\s*javascript:/i);
       });
     });
 
-    it("removes nested event handlers on other elements", async () => {
+    it("should remove nested event handlers on other elements", async () => {
       await show('<div onclick="alert(1)"><svg onload="alert(1)"></svg></div>');
       expect(preview.querySelector("[onclick]")).toBeNull();
       expect(preview.querySelector("[onload]")).toBeNull();
     });
 
-    it("does not let MathML annotation smuggle active HTML", async () => {
+    it("should not let MathML annotation smuggle active HTML", async () => {
       await show(
         '<math><semantics><mi>x</mi><annotation encoding="text/html"><img src=x onerror=alert(1)></annotation></semantics></math>\n\n' +
           '<math><semantics><mi>y</mi><annotation-xml encoding="text/html"><img src=x onerror=alert(2)></annotation-xml></semantics></math>',
       );
       expect(preview.querySelector("[onerror]")).toBeNull();
-      // <img> breaks out of foreign content and is sanitized as a plain
-      // inert image (same as with the default config); nothing stays inside.
+      // Why: <img> breaks out of foreign content and is sanitized as a plain inert image (same as with the default config), so nothing stays inside.
       expect(preview.querySelector("math img")).toBeNull();
       expect(preview.querySelector("annotation-xml")).toBeNull();
     });
   });
 
   describe("AT-MR-22 FS-01, INV-05: legitimate content survives sanitization", () => {
-    it("keeps class language-mermaid on mermaid fenced blocks", async () => {
+    it("should keep class language-mermaid on mermaid fenced blocks", async () => {
       await show("```mermaid\ngraph TD\n  A-->B\n```");
       const code = preview.querySelector("pre code.language-mermaid") as Element;
       expect(code).not.toBeNull();
       expect(code.textContent).toContain("A-->B");
     });
 
-    it("keeps class language-plantuml and language-puml", async () => {
+    it("should keep class language-plantuml and language-puml", async () => {
       await show(
         "```plantuml\n@startuml\nA -> B\n@enduml\n```\n\n```puml\n@startuml\nC -> D\n@enduml\n```",
       );
@@ -109,7 +107,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
       expect(preview.querySelector("pre code.language-puml")).not.toBeNull();
     });
 
-    it("renders KaTeX (HTML spans with style and MathML)", async () => {
+    it("should render KaTeX (HTML spans with style and MathML)", async () => {
       await show("Inline $x^2 + y^2 = z^2$ math.\n\n$$\n\\frac{a}{b}\n$$");
       expect(preview.querySelector(".katex")).not.toBeNull();
       expect(preview.querySelector(".katex-display")).not.toBeNull();
@@ -117,21 +115,21 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
       expect(preview.querySelector(".katex-html [style]")).not.toBeNull();
     });
 
-    it("keeps KaTeX MathML semantics/annotation without stray TeX text", async () => {
+    it("should keep KaTeX MathML semantics/annotation without stray TeX text", async () => {
       await show("$x^2$");
       const math = preview.querySelector(".katex math") as Element;
       const annotation = math.querySelector("semantics > annotation") as Element;
       expect(annotation).not.toBeNull();
       expect(annotation.getAttribute("encoding")).toBe("application/x-tex");
       expect(annotation.textContent).toBe("x^2");
-      // No bare text nodes directly under <math> (the leak seen with defaults)
+      // Why: With the defaults bare text nodes leaked directly under <math>.
       const strayText = [...math.childNodes].filter(
         (n) => n.nodeType === Node.TEXT_NODE && (n.textContent as string).trim() !== "",
       );
       expect(strayText).toEqual([]);
     });
 
-    it("keeps task-list checkboxes", async () => {
+    it("should keep task-list checkboxes", async () => {
       await show("- [x] done\n- [ ] todo");
       const boxes = preview.querySelectorAll('input[type="checkbox"]');
       expect(boxes.length).toBe(2);
@@ -139,13 +137,13 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
       expect((boxes[1] as HTMLInputElement).checked).toBe(false);
     });
 
-    it("keeps tables", async () => {
+    it("should keep tables", async () => {
       await show("| a | b |\n|---|---|\n| 1 | 2 |");
       expect(preview.querySelector("table thead th")).not.toBeNull();
       expect(preview.querySelectorAll("table tbody td").length).toBe(2);
     });
 
-    it("highlights ordinary code blocks", async () => {
+    it("should highlight ordinary code blocks", async () => {
       await show("```js\nconst x = 1;\n```");
       const code = preview.querySelector("pre code.language-js") as Element;
       expect(code).not.toBeNull();
@@ -154,7 +152,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
   });
 
   describe("AT-MR-23 FS-01, OS-14: parse error path", () => {
-    it.runIf(path === "render")("escapes the error message instead of injecting it as HTML", async () => {
+    it.runIf(path === "render")("should escape the error message instead of injecting it as HTML", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       const throwingMarked = {
         parse: () => {

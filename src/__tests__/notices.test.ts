@@ -53,7 +53,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NM = "/p/node_modules";
 const MIT = "MIT License\n\nCopyright (c) 2020 Someone\n\nPermission is hereby granted...";
 
-/** A file system over a {path: content} map; list() gives the names in a folder. */
+/** Summary: The function shall give a file system over a {path: content} map, with list() giving the names in a folder. */
 function fakeFs(files: Record<string, string | Uint8Array>) {
   return {
     readText(path: string) {
@@ -83,7 +83,7 @@ const none: Extras = {
   ofl: { file: "ofl/OFL.txt" },
 };
 
-/** One bundled package "a" with the given files under its root. */
+/** Summary: The function shall collect the notices of one bundled package "a" with the given files under its root. */
 function run({ files = {}, modules, extras = none }: { files?: Record<string, string>; modules?: BundledModule[]; extras?: Extras }) {
   return collectNotices({
     modules: modules ?? [{ id: `${NM}/a/index.js`, renderedLength: 10 }],
@@ -99,7 +99,7 @@ function run({ files = {}, modules, extras = none }: { files?: Record<string, st
 }
 
 describe("AT-OSS-01 which packages count (spec A.2)", () => {
-  it("takes the package from the last node_modules segment (nested copies are their own)", () => {
+  it("should take the package from the last node_modules segment (nested copies are their own)", () => {
     expect(packageOfModuleId("C:\\w\\node_modules\\d3-sankey\\node_modules\\d3-array\\src\\x.js")).toEqual({
       root: "C:/w/node_modules/d3-sankey/node_modules/d3-array",
       name: "d3-array",
@@ -113,13 +113,13 @@ describe("AT-OSS-01 which packages count (spec A.2)", () => {
     expect(packageOfModuleId("/w/src/js/main.ts")).toBeNull();
   });
 
-  it("counts a module with rendered code, and CSS (rendered as 0)", () => {
+  it("should count a module with rendered code, and CSS (rendered as 0)", () => {
     expect(contributes("/a.js", 1)).toBe(true);
     expect(contributes("/a.js", 0)).toBe(false);
     expect(contributes("/katex.min.css", 0)).toBe(true);
   });
 
-  it("knows the license file names", () => {
+  it("should know the license file names", () => {
     for (const name of ["LICENSE", "LICENSE.md", "license.txt", "LICENCE", "COPYING", "NOTICE", "license"]) {
       expect(isLicenseFileName(name), name).toBe(true);
     }
@@ -128,13 +128,13 @@ describe("AT-OSS-01 which packages count (spec A.2)", () => {
     }
   });
 
-  it("reads the package's license files, and a NOTICE with them", () => {
+  it("should read the package's license files, and a NOTICE with them", () => {
     const { entries, problems } = run({ files: { [`${NM}/a/NOTICE`]: "Notice text" } });
     expect(problems).toEqual([]);
     expect(entries).toEqual([{ name: "a", versions: ["1.0.0"], license: "MIT", note: undefined, texts: [MIT, "Notice text"] }]);
   });
 
-  it("skips modules without code, and the app's own files", () => {
+  it("should skip modules without code, and the app's own files", () => {
     const { entries } = run({
       modules: [
         { id: `${NM}/a/index.js`, renderedLength: 0 },
@@ -144,47 +144,47 @@ describe("AT-OSS-01 which packages count (spec A.2)", () => {
     expect(entries).toEqual([]);
   });
 
-  it("reads everything first (stage 1), then decides from that snapshot alone (stage 2)", () => {
+  it("should read everything first (stage 1) and then decide from that snapshot alone (stage 2)", () => {
     const fs = fakeFs({ [`${NM}/a/package.json`]: pkg("a", "1.0.0", "MIT"), [`${NM}/a/LICENSE`]: MIT, [`${NM}/a/index.js`]: "" });
     const snapshot = readInputs({ modules: [{ id: `${NM}/a/index.js`, renderedLength: 1 }], nodeModules: NM, fs, extras: none });
     expect([...snapshot.files.keys()].sort()).toEqual([`${NM}/a/LICENSE`, `${NM}/a/index.js`, `${NM}/a/package.json`, `${NM}/ofl/OFL.txt`]);
-    expect(snapshot.files.get(`${NM}/ofl/OFL.txt`)).toBeNull(); // not there: stage 2 reports it only if it is needed
+    expect(snapshot.files.get(`${NM}/ofl/OFL.txt`)).toBeNull(); // Why: The file is not there, and stage 2 reports it only if it is needed.
     expect(noticesOf(snapshot, none).entries.map((e) => e.name)).toEqual(["a"]);
   });
 });
 
 describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", () => {
-  it("a license outside ALLOWED_LICENSES (GPL), none, or in the old form", () => {
+  it("should refuse a license outside ALLOWED_LICENSES (GPL), none, or in the old form", () => {
     expect(run({ files: { [`${NM}/a/package.json`]: pkg("a", "1.0.0", "GPL-3.0-only") } }).problems[0]).toMatch(/GPL-3.0-only.*not allowed/);
     expect(run({ files: { [`${NM}/a/package.json`]: pkg("a", "1.0.0") } }).problems[0]).toMatch(/null.*not allowed/);
     expect(run({ files: { [`${NM}/a/package.json`]: pkg("a", "1.0.0", { type: "MIT" }) } }).problems[0]).toMatch(/not a string \(old form\)/);
     for (const copyleft of ["GPL-2.0", "LGPL-3.0", "AGPL-3.0", "MPL-2.0"]) expect(ALLOWED_LICENSES.has(copyleft)).toBe(false);
   });
 
-  it("an override for a package without a license field does not apply to one in the old form", () => {
+  it("should not apply an override for a package without a license field to one in the old form", () => {
     const extras = { ...none, overrides: { a: { published: null, license: "MIT" } } };
     expect(run({ files: { [`${NM}/a/package.json`]: pkg("a", "1.0.0") }, extras }).problems).toEqual([]);
     const old = run({ files: { [`${NM}/a/package.json`]: JSON.stringify({ name: "a", version: "1.0.0", licenses: [{ type: "GPL-3.0" }] }) }, extras });
     expect(old.problems[0]).toMatch(/old form/);
   });
 
-  it("no license text", () => {
+  it("should report no license text", () => {
     const fs = fakeFs({ [`${NM}/a/package.json`]: pkg("a", "1.0.0", "MIT"), [`${NM}/a/index.js`]: "" });
     const r = collectNotices({ modules: [{ id: `${NM}/a/index.js`, renderedLength: 1 }], nodeModules: NM, fs, extras: none });
     expect(r.problems[0]).toMatch(/no license text found/);
   });
 
-  it("an override whose package.json license has changed", () => {
+  it("should report an override whose package.json license has changed", () => {
     const extras = { ...none, overrides: { a: { published: "(MPL-2.0 OR Apache-2.0)", license: "Apache-2.0" } } };
     expect(run({ extras }).problems[0]).toMatch(/expects "\(MPL-2.0 OR Apache-2.0\)"/);
   });
 
-  it("a virtual module the bundler adds that is not listed", () => {
+  it("should report a virtual module the bundler adds that is not listed", () => {
     const r = run({ modules: [{ id: "\0rolldown/new-helper.js", renderedLength: 5 }] });
     expect(r.problems[0]).toMatch(/not in BUILD_HELPERS/);
   });
 
-  it("third-party code inside a dist that the list does not have (all three marks)", () => {
+  it("should report third-party code inside a dist that the list does not have (all three marks)", () => {
     const source = [
       "// node_modules/.pnpm/hidden@1.0.0/node_modules/hidden/lib/x.js",
       'var z = require("zlib-copy/lib/deflate.js");',
@@ -198,7 +198,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
     ]);
   });
 
-  it("a require of another bundled package is not a mark", () => {
+  it("should not take a require of another bundled package as a mark", () => {
     const r = run({
       modules: [
         { id: `${NM}/a/index.js`, renderedLength: 1 },
@@ -214,7 +214,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
     expect(r.problems).toEqual([]);
   });
 
-  it("a listed entry or ignored mark that is no longer found (stale list)", () => {
+  it("should report a listed entry or ignored mark that is no longer found (stale list)", () => {
     const extras = {
       ...none,
       embedded: [{ name: "gone", license: "MIT", in: [{ host: "a", paths: ["gone"] }], texts: [{ pending: "x" }] }],
@@ -228,7 +228,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
     ]);
   });
 
-  it("a listed version that the pnpm path comments contradict (a saved text left behind)", () => {
+  it("should report a listed version that the pnpm path comments contradict (a saved text left behind)", () => {
     const source = "// node_modules/.pnpm/hidden@2.0.0/node_modules/hidden/x.js\nvar x;";
     const extras = {
       ...none,
@@ -240,7 +240,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
     ]);
   });
 
-  it("(a) a declared dependency that is not a module, unless listed inside or ignored with a reason; both must still apply", () => {
+  it("(a) should report a declared dependency that is not a module, unless listed inside or ignored with a reason, and require both rules still to apply", () => {
     const withDeps = { [`${NM}/a/package.json`]: pkg("a", "1.0.0", "MIT", { dependencies: { inner: "^1", types: "^1" } }) };
     expect(run({ files: withDeps }).problems).toEqual([
       'a@1.0.0: declares the dependency "inner", which is not a module of the bundle; list it in tools/third-party-extras.mjs (EMBEDDED with declared, or IGNORED_DEPENDENCIES with the reason)',
@@ -253,14 +253,14 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
       distRecords: { "a@1.0.0": ["inner"] },
     };
     expect(run({ files: withDeps, extras }).problems).toEqual([]);
-    // the package stops declaring them: both rules are stale
+    // Why: When the package stops declaring them, both rules are stale.
     expect(run({ extras }).problems).toEqual([
       'a (inner): the dependency "inner" is no longer declared and missing',
       'a (types only): the dependency "types" is no longer declared and missing',
     ]);
   });
 
-  it("(b) a prebuilt dist without a record for its version, a stale record, and records that disagree with EMBEDDED", () => {
+  it("(b) should report a prebuilt dist without a record for its version, a stale record, and records that disagree with EMBEDDED", () => {
     const prebuilt = { [`${NM}/a/dist/a.js`]: "export const a = 1;" };
     const modules = [{ id: `${NM}/a/dist/a.js`, renderedLength: 10 }];
     expect(run({ files: prebuilt, modules }).problems).toEqual([
@@ -271,7 +271,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
       "a@1.0.0: its dist is prebuilt; read it and record what it bundles in DIST_RECORDS (tools/third-party-extras.mjs)",
       "a@0.9.0: DIST_RECORDS has a record for a version that is not bundled",
     ]);
-    // the record says the dist carries "heap" but EMBEDDED lost it (and the other way)
+    // Why: The record says the dist carries "heap" but EMBEDDED lost it, and the other way round.
     expect(run({ files: prebuilt, modules, extras: { ...none, distRecords: { "a@1.0.0": ["heap"] } } }).problems).toEqual([
       'a: DIST_RECORDS says it bundles "heap", but EMBEDDED has no such entry inside it',
     ]);
@@ -281,7 +281,7 @@ describe("AT-OSS-02 the build fails instead of leaving a notice out (INV-76)", (
     ]);
   });
 
-  it("a text that would end the comment", () => {
+  it("should report a text that would end the comment", () => {
     const r = run({ files: { [`${NM}/a/LICENSE`]: "MIT --> <script>" } });
     expect(r.problems[0]).toMatch(/"-->" would break the notices comment/);
   });
@@ -300,7 +300,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
   ];
   const records = { "a@1.0.0": ["hidden"] };
 
-  it("adds the entry with its texts, and reports the pending part", () => {
+  it("should add the entry with its texts, and report the pending part", () => {
     const r = run({ files: { [`${NM}/a/index.js`]: source }, extras: { ...none, embedded, distRecords: records } });
     expect(r.problems).toEqual([]);
     expect(r.pending).toEqual(["hidden (inside a): Q1: no text"]);
@@ -313,7 +313,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
     });
   });
 
-  it("an entry in several hosts names those that are bundled", () => {
+  it("should name in an entry of several hosts those that are bundled", () => {
     const two = [{ ...embedded[0], in: [...embedded[0].in, { host: "gone-host", contains: ["x"] }], texts: [{ file: "a/LICENSE" }] }];
     const r = run({ files: { [`${NM}/a/index.js`]: source }, extras: { ...none, embedded: two, distRecords: records } });
     expect(r.entries[1].note).toBe("inside a");
@@ -323,7 +323,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
     ]);
   });
 
-  it("a saved text comes from tools/third-party-licenses/ next to node_modules", () => {
+  it("should take a saved text from tools/third-party-licenses/ next to node_modules", () => {
     const saved = [{ ...embedded[0], texts: [{ saved: "hidden-1.0.0/LICENSE", from: "Copyright" }] }];
     const r = run({
       files: { [`${NM}/a/index.js`]: source, "/p/tools/third-party-licenses/hidden-1.0.0/LICENSE": "MIT\r\nCopyright Ann\r\nterms" },
@@ -333,7 +333,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
     expect(r.entries[1].texts).toEqual(["Copyright Ann\nterms"]);
   });
 
-  it("a pending text fails a release build and warns in any other; a problem always fails", () => {
+  it("should fail a release build for a pending text and warn in any other, and always fail for a problem", () => {
     const pending = { problems: [], pending: ["x: Q1"] };
     expect(verdictOf(pending, "release")).toEqual({ error: expect.stringContaining("1 text(s) pending"), warning: null });
     expect(verdictOf(pending, "production")).toEqual({ error: null, warning: expect.stringContaining("x: Q1") });
@@ -341,7 +341,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
     expect(verdictOf({ problems: [], pending: [] }, "release")).toEqual({ error: null, warning: null });
   });
 
-  it("an override can choose a license, name the text and add one", () => {
+  it("should let an override choose a license, name the text and add one", () => {
     const extras = {
       ...none,
       overrides: {
@@ -373,7 +373,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
     });
   });
 
-  it("the KaTeX fonts entry comes with the KaTeX CSS, from its .ttf name tables", () => {
+  it("should bring the KaTeX fonts entry with the KaTeX CSS, from its .ttf name tables", () => {
     const ttf = readFileSync(join(root, "node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf"));
     const r = collectNotices({
       modules: [{ id: `${NM}/katex/dist/katex.min.css`, renderedLength: 0 }],
@@ -397,7 +397,7 @@ describe("AT-OSS-03 listed embedded code, overrides and pending texts", () => {
 });
 
 describe("AT-OSS-04 the text helpers", () => {
-  it("marksOf finds esbuild path comments, bare requires and legal comments only", () => {
+  it("should find with marksOf esbuild path comments, bare requires and legal comments only", () => {
     const source = [
       "// ../../node_modules/.pnpm/langium@4.2.1/node_modules/langium/lib/index.js",
       "var s = 'node_modules/not-a-comment/x';",
@@ -414,7 +414,7 @@ describe("AT-OSS-04 the text helpers", () => {
     });
   });
 
-  it("marksOf reads scoped and peer-suffixed pnpm versions", () => {
+  it("should read scoped and peer-suffixed pnpm versions with marksOf", () => {
     const source = [
       "// node_modules/.pnpm/@chevrotain+gast@11.1.2/node_modules/@chevrotain/gast/lib/a.js",
       "// node_modules/.pnpm/chevrotain-allstar@0.3.1_chevrotain@11.1.2/node_modules/chevrotain-allstar/lib/b.js",
@@ -422,20 +422,20 @@ describe("AT-OSS-04 the text helpers", () => {
     expect(marksOf(source).versions).toEqual(["@chevrotain/gast@11.1.2", "chevrotain-allstar@0.3.1"]);
   });
 
-  it("packageNameOf and normalizeNewlines", () => {
+  it("should join a scoped name with packageNameOf and turn line ends into LF with normalizeNewlines", () => {
     expect(packageNameOf(["@scope", "pkg", "x.js"])).toBe("@scope/pkg");
     expect(packageNameOf(["pkg", "x.js"])).toBe("pkg");
     expect(normalizeNewlines("a\r\nb\rc\n")).toBe("a\nb\nc\n");
   });
 
-  it("publishedLicenseOf tells a string, no field and the old forms apart", () => {
+  it("should tell a string, no field and the old forms apart with publishedLicenseOf", () => {
     expect(publishedLicenseOf({ license: "MIT" })).toEqual({ value: "MIT" });
     expect(publishedLicenseOf({})).toEqual({ value: null });
     expect(publishedLicenseOf({ license: { type: "MIT" } })).toEqual({ invalid: true });
     expect(publishedLicenseOf({ licenses: [{ type: "MIT" }] })).toEqual({ invalid: true });
   });
 
-  it("needsDistRecord: built folders, or files outside src/ of a package with a bundler", () => {
+  it("should need a dist record with needsDistRecord for built folders, or files outside src/ of a package with a bundler", () => {
     expect(needsDistRecord({}, ["dist/a.mjs"])).toBe(true);
     expect(needsDistRecord({}, ["bundled/rough.esm.js"])).toBe(true);
     expect(needsDistRecord({ devDependencies: { webpack: "^5" } }, ["layout-base.js"])).toBe(true);
@@ -443,7 +443,7 @@ describe("AT-OSS-04 the text helpers", () => {
     expect(needsDistRecord({}, ["index.js", "_baseGet.js"])).toBe(false);
   });
 
-  it("excerptOf and uncomment take lines out of a commented source", () => {
+  it("should take lines out of a commented source with excerptOf and uncomment", () => {
     const text = "a\n// (C) 1995 X\n//\n// 3. This notice may not be removed\nb";
     const part = excerptOf(text, { from: "(C) 1995", to: "3. This notice" });
     expect(uncomment(part)).toBe("(C) 1995 X\n\n3. This notice may not be removed");
@@ -451,21 +451,21 @@ describe("AT-OSS-04 the text helpers", () => {
     expect(() => excerptOf("x", { from: "nope" })).toThrow(/not found/);
   });
 
-  it("legalCommentOf returns the comment without its syntax", () => {
+  it("should return the comment without its syntax from legalCommentOf", () => {
     expect(legalCommentOf("x /*!\nEvent object, MIT license\n\nhttps://a/\n*/ y", "Event object")).toBe(
       "Event object, MIT license\n\nhttps://a/",
     );
     expect(() => legalCommentOf("/* none */", "Event")).toThrow(/no legal comment/);
   });
 
-  it("fontLicenseOf reads the OFL statement of a KaTeX font", () => {
+  it("should read the OFL statement of a KaTeX font with fontLicenseOf", () => {
     const ttf = readFileSync(join(root, "node_modules/katex/dist/fonts/KaTeX_AMS-Regular.ttf"));
     const text = fontLicenseOf(new Uint8Array(ttf));
     expect(text).toContain("Copyright (c) 2009-2010, Design Science, Inc.");
     expect(text).toContain("SIL Open Font License, Version 1.1");
   });
 
-  it("assertCommentSafe refuses what would end or open a comment", () => {
+  it("should refuse with assertCommentSafe what would end or open a comment", () => {
     for (const bad of ["a --> b", "a --!> b", "a <!-- b"]) expect(() => assertCommentSafe(bad, "t")).toThrow();
     expect(() => assertCommentSafe("a -- b ->", "t")).not.toThrow();
   });
@@ -479,7 +479,7 @@ describe("AT-OSS-05 the notices comment and the help list", () => {
     { name: "two", versions: ["1.0.0", "2.0.0"], license: "MIT", texts: ["Zlib text"] },
   ];
 
-  it("lists every entry, then each text once under all entries that carry it (white space aside)", () => {
+  it("should list every entry, then each text once under all entries that carry it (white space aside)", () => {
     const text = formatNotices(entries, "Own license");
     expect(text).toMatch(/\n\n\nTHIRD-PARTY SOFTWARE NOTICES\n/);
     expect(text).toContain("  d3-a 3.0.1 (ISC)\n  d3-b 3.0.0 (ISC)\n  pako 1.0.10 (MIT AND Zlib) -- inside x\n  two 1.0.0, 2.0.0 (MIT)");
@@ -490,14 +490,14 @@ describe("AT-OSS-05 the notices comment and the help list", () => {
     ]);
   });
 
-  it("starts with GRSMD's own notice and writes the own license text once (LIC-2)", () => {
-    // the project's LICENSE is the text of an entry: the own notice points to that section
+  it("should start with GRSMD's own notice and write the own license text once (LIC-2)", () => {
+    // Why: The project's LICENSE is the text of an entry, so the own notice points to that section.
     const shared = formatNotices(entries, "Zlib\r\ntext\r\n");
     expect(shared.startsWith(
       `${OWN_NOTICE}\n\nThe full text of the License is below, in the section that starts with "pako 1.0.10 (MIT AND Zlib)".\n\n\nTHIRD-PARTY SOFTWARE NOTICES\n`,
     )).toBe(true);
     expect(shared.split("Zlib text")).toHaveLength(2);
-    // no entry carries it: the full text follows the own notice, with LF line ends
+    // Why: When no entry carries it, the full text follows the own notice, with LF line ends.
     const alone = formatNotices(entries, "Own\r\nlicense\r\n");
     expect(alone.startsWith(`${OWN_NOTICE}\n\nThe full text of the License follows.\n\nOwn\nlicense\n\n\nTHIRD-PARTY SOFTWARE NOTICES\n`)).toBe(true);
     expect(OWN_NOTICE).toMatch(/^GR Simple Markdown \(GRSMD\)\nCopyright 2026 GoodRelax\n\nLicensed under the Apache License, Version 2\.0/);
@@ -505,7 +505,7 @@ describe("AT-OSS-05 the notices comment and the help list", () => {
     expect(() => formatNotices(entries, " ")).toThrow(/LICENSE/);
   });
 
-  it("the help list is sorted, comma-separated and escaped", () => {
+  it("should sort, comma-separate and escape the help list", () => {
     expect(formatHelpList([...entries, { name: "<x>", license: "MIT" }])).toBe(
       "&lt;x&gt; (MIT), d3-a 3.0.1 (ISC), d3-b 3.0.0 (ISC), pako 1.0.10 (MIT AND Zlib), two 1.0.0, 2.0.0 (MIT)",
     );
@@ -515,20 +515,20 @@ describe("AT-OSS-05 the notices comment and the help list", () => {
     '<!doctype html><html><head>\n<meta charset="UTF-8" />\n<script type="module">go()</script></head><body>' +
     "<p data-third-party-list></p><p data-third-party-list></p>\n  </body>\n</html>";
 
-  it("stampNotices fills both slots, adds the pointer and puts the comment on its own lines before </body>", () => {
+  it("should fill both slots, add the pointer and put the comment on its own lines before </body> with stampNotices", () => {
     const html = stampNotices(page, { notices: "NOTICES", list: "a 1 (MIT)" });
     expect(html.match(/data-third-party-list>a 1 \(MIT\)<\/p>/g)).toHaveLength(2);
     expect(html).toContain(`<meta charset="UTF-8" />\n    ${POINTER_COMMENT}`);
     expect(html.endsWith("\n<!--\nNOTICES\n-->\n  </body>\n</html>")).toBe(true);
   });
 
-  it("stampNotices needs exactly two empty slots and safe text", () => {
+  it("should need exactly two empty slots and safe text in stampNotices", () => {
     expect(() => stampNotices(page.replace("<p data-third-party-list></p>", ""), { notices: "", list: "" })).toThrow(/found 1/);
     expect(() => stampNotices(page.replace("<p data-third-party-list></p>", "<p data-third-party-list>x</p>"), { notices: "", list: "" })).toThrow(/empty/);
     expect(() => stampNotices(page, { notices: "a-->b", list: "" })).toThrow(/would break/);
   });
 
-  it("the notices do not change the CSP hash (comment and text only)", () => {
+  it("should not change the CSP hash with the notices (comment and text only)", () => {
     const cspOf = (html: string) => {
       const bundle = { "index.html": { type: "asset", fileName: "index.html", source: html } };
       (contentSecurityPolicy.generateBundle as unknown as (options: object, bundle: object) => void).call({ error: (m: string) => { throw new Error(m); } }, {}, bundle);
@@ -542,7 +542,7 @@ describe("AT-OSS-05 the notices comment and the help list", () => {
 });
 
 describe("AT-OSS-06 the plugin and the hand-made list", () => {
-  it("is build-only and runs after singlefile, before the CSP", () => {
+  it("should be build-only and run after singlefile, before the CSP", () => {
     const plugin = thirdPartyNotices();
     expect(plugin.apply).toBe("build");
     expect(plugin.enforce).toBe("post");
@@ -551,7 +551,7 @@ describe("AT-OSS-06 the plugin and the hand-made list", () => {
     expect(names.indexOf("third-party-notices")).toBeLessThan(names.indexOf("content-security-policy"));
   });
 
-  it("every listed license is allowed and every listed file is there", () => {
+  it("should allow every listed license and have every listed file there", () => {
     const parts = [
       ...EMBEDDED.flatMap((e) => e.texts.map((t) => ({ ...t, base: "node_modules" }))),
       ...Object.entries(PACKAGE_OVERRIDES).flatMap(([name, o]) =>
@@ -569,12 +569,12 @@ describe("AT-OSS-06 the plugin and the hand-made list", () => {
     }
   });
 
-  it("no text is pending (rulings Q1, Q-A and Q-C are answered)", () => {
+  it("should leave no text pending (rulings Q1, Q-A and Q-C are answered)", () => {
     const pending = [...EMBEDDED.flatMap((e) => e.texts), OFL_TEXT].filter((t: TextSource) => t.pending);
     expect(pending).toEqual([]);
   });
 
-  it("every saved file is used, and the saved folder says where each came from", () => {
+  it("should use every saved file, and say in the saved folder where each came from", () => {
     const saved = new Set(EMBEDDED.flatMap((e) => e.texts.filter((t) => t.saved).map((t) => t.saved)));
     saved.add(OFL_TEXT.saved);
     const readme = readFileSync(join(root, "tools/third-party-licenses/README.md"), "utf8");
@@ -587,7 +587,7 @@ describe("AT-OSS-06 the plugin and the hand-made list", () => {
     expect(onDisk.sort()).toEqual([...folders].sort());
   });
 
-  it("every rule says where its code is and how it is found; every ignored mark and dependency says why", () => {
+  it("should say for every rule where its code is and how it is found, and why for every ignored mark and dependency", () => {
     for (const e of EMBEDDED) {
       expect(e.in.length, e.name).toBeGreaterThan(0);
       for (const place of e.in) {
@@ -604,7 +604,7 @@ describe("AT-OSS-06 the plugin and the hand-made list", () => {
     }
   });
 
-  it("checkMarks, checkDeclaredDependencies and checkDistRecords report nothing when all is covered", () => {
+  it("should report nothing from checkMarks, checkDeclaredDependencies and checkDistRecords when all is covered", () => {
     const marks = new Map([["h", { paths: ["x"], requires: ["y"], legal: ["Z header"], sources: ["has Q"] }]]);
     const embedded: EmbeddedEntry[] = [{ name: "x", license: "MIT", texts: [], in: [{ host: "h", paths: ["x"], contains: ["Q"], declared: ["d"] }] }];
     const ignored = [{ host: "h", requires: ["y"], legal: ["Z"], why: "w" }];
@@ -614,7 +614,7 @@ describe("AT-OSS-06 the plugin and the hand-made list", () => {
     expect(checkDistRecords(packages, { embedded, distRecords: { "h@1.0.0": ["x"] } })).toEqual([]);
   });
 
-  it("the new tools code carries one @purity tag per function (R7)", () => {
+  it("should carry one @purity tag per function in the new tools code (R7)", () => {
     for (const file of ["tools/notices.mjs", "tools/third-party-extras.mjs"]) {
       const r = checkPuritySource(readFileSync(join(root, file), "utf8"));
       expect(r.violations, file).toEqual([]);
@@ -623,7 +623,7 @@ describe("AT-OSS-06 the plugin and the hand-made list", () => {
     const start = viteConfig.lastIndexOf("/**", viteConfig.indexOf("export function thirdPartyNotices("));
     const plugin = viteConfig.slice(start, viteConfig.indexOf("\n}\n", start) + 3);
     const r = checkPuritySource(plugin);
-    expect(r.total).toBe(5); // thirdPartyNotices, configResolved, buildStart, renderChunk, generateBundle
+    expect(r.total).toBe(5); // Why: The five functions are thirdPartyNotices, configResolved, buildStart, renderChunk and generateBundle.
     expect(r.violations).toEqual([]);
   });
 });
@@ -643,7 +643,7 @@ describe("AT-OSS-07 the real bundle: the lists cover it, and taking out any rule
           {
             name: "collect-modules",
             configResolved(config) {
-              // the on-demand libraries are built apart (INV-81); their modules are in the file too
+              // Why: The on-demand libraries are built apart (INV-81), and their modules are in the file too.
               fastStartup = config.plugins.find((p) => p.name === "fast-startup") as unknown as typeof fastStartup;
             },
             renderChunk(_code, chunk) {
@@ -667,24 +667,23 @@ describe("AT-OSS-07 the real bundle: the lists cover it, and taking out any rule
     snapshot = readInputs({ modules, nodeModules: join(root, "node_modules"), fs });
   }, 180_000);
 
-  // Each case runs noticesOf over the whole bundle (about 0.1 s); the cases
-  // below run it dozens of times, so they get a longer timeout.
+  // Why: Each case runs noticesOf over the whole bundle (about 0.1 s), and the cases below run it dozens of times, so they get a longer timeout.
   const without = (key: string, keep: unknown) => ({ ...DEFAULT_EXTRAS, [key]: keep });
 
-  it("the hand-made lists cover the bundle (no problem, nothing pending)", () => {
+  it("should cover the bundle with the hand-made lists (no problem, nothing pending)", () => {
     const r = noticesOf(snapshot);
     expect(r.problems).toEqual([]);
     expect(r.pending).toEqual([]);
   }, 120_000);
 
-  it("taking out any EMBEDDED entry fails (heap included)", () => {
+  it("should fail on taking out any EMBEDDED entry (heap included)", () => {
     for (const entry of EMBEDDED) {
       const r = noticesOf(snapshot, without("embedded", EMBEDDED.filter((e) => e !== entry)));
       expect(r.problems.length, entry.name).toBeGreaterThan(0);
     }
   }, 120_000);
 
-  it("taking out any ignored mark, ignored dependency or dist record fails", () => {
+  it("should fail on taking out any ignored mark, ignored dependency or dist record", () => {
     for (const rule of IGNORED_MARKS) {
       expect(noticesOf(snapshot, without("ignored", IGNORED_MARKS.filter((r) => r !== rule))).problems.length, rule.why).toBeGreaterThan(0);
     }
@@ -698,14 +697,14 @@ describe("AT-OSS-07 the real bundle: the lists cover it, and taking out any rule
     }
   }, 120_000);
 
-  it("taking out the overrides that make a package's notice possible fails", () => {
+  it("should fail on taking out the overrides that make a package's notice possible", () => {
     for (const name of ["dompurify", "fastdom", "khroma", "wordlist-english"]) {
       const { [name]: _gone, ...rest } = PACKAGE_OVERRIDES;
       expect(noticesOf(snapshot, without("overrides", rest)).problems.length, name).toBeGreaterThan(0);
     }
   }, 120_000);
 
-  it("AT-OSS-08 the spelling dictionary: its notice has the preface and the whole Copyright, from the JSON ids in lazyModules (INV-115 (3)(4))", () => {
+  it("AT-OSS-08 should give the spelling dictionary's notice the preface and the whole Copyright, from the JSON ids in lazyModules (INV-115 (3)(4))", () => {
     const entry = noticesOf(snapshot).entries.find((e) => e.name === "wordlist-english") as NoticeEntry;
     expect(entry).toBeDefined();
     expect(entry.versions).toEqual(["1.2.1"]);

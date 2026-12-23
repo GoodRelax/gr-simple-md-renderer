@@ -29,17 +29,17 @@ const items = (text: string) => judgeSpecText(text).map((finding) => finding.ite
 
 describe("Spec sentence lint (R1 Sentence rules, spec 5.16.4)", () => {
   describe("AT-SNT-01 R1 Sentence rules: the lint counts the word nado", () => {
-    it("counts each nado in the text", () => {
+    it("should count each nado in the text", () => {
       expect(items(`A ${NADO} B ${NADO}.`)).toEqual(["nado", "nado"]);
     });
 
-    it("skips nado in code, in a quote and in a link target", () => {
+    it("should skip nado in code, in a quote and in a link target", () => {
       expect(items(`\`${NADO}\` ${QUOTE(NADO)} [a](${NADO}.md)`)).toEqual([]);
     });
   });
 
   describe("AT-SNT-02 R1 Sentence rules: the lint counts the kanji tou alone and skips its compounds", () => {
-    it("counts tou after a word", () => {
+    it("should count tou after a word", () => {
       expect(items(`PDF ${TOU}`)).toEqual(["tou"]);
     });
 
@@ -47,13 +47,13 @@ describe("Spec sentence lint (R1 Sentence rules, spec 5.16.4)", () => {
       ["monospace", TOU_MONOSPACE],
       ["equal", TOU_EQUAL],
       ["same", TOU_SAME],
-    ])("skips the compound for %s", (_name, word) => {
+    ])("should skip the compound for %s", (_name, word) => {
       expect(items(`A ${word} B`)).toEqual([]);
     });
   });
 
   describe("AT-SNT-03 R1 Sentence rules: the lint counts the English demonstratives of the upstream list", () => {
-    it.each(["it", "its", "this", "these", "they", "them", "their", "itself", "It", "THIS", "IT", "it's"])("counts %s", (word) => {
+    it.each(["it", "its", "this", "these", "they", "them", "their", "itself", "It", "THIS", "IT", "it's"])("should count %s", (word) => {
       expect(items(`The launcher reads ${word} now.`)).toEqual(["demonstrative-en"]);
     });
 
@@ -63,25 +63,25 @@ describe("Spec sentence lint (R1 Sentence rules, spec 5.16.4)", () => {
       ["code", "Call `this.state` and `it()`."],
       ["a quote of the screen", 'The toast shows "Save it now".'],
       ["an identifier with a dot, a slash or a hyphen", "Read this.x, a/it, it-1 and #this."],
-    ])("skips %s", (_name, text) => {
+    ])("should skip %s", (_name, text) => {
       expect(items(text)).toEqual([]);
     });
 
-    it("skips a glossary term that holds a counted word", () => {
+    it("should skip a glossary term that holds a counted word", () => {
       const text = "| Term | Definition |\n| --- | --- |\n| Make it so | A command |\n\nThe user runs Make it so.";
       expect(glossaryTerms(text)).toEqual(["Make it so"]);
       expect(items(text)).toEqual([]);
     });
 
-    it("reads the Japanese glossary header too, and a term with an escaped bar", () => {
+    it("should read the Japanese glossary header too, and a term with an escaped bar", () => {
       expect(glossaryTerms(`| ${TERM_HEADER_JA} | x |\n|:---|:---|\n| **A b** | c |\n| \`D\` | e |\n| a \\| b | f |\nend`)).toEqual(["A b", "D", "a | b"]);
     });
 
-    it("skips a glossary table inside a code block", () => {
+    it("should skip a glossary table inside a code block", () => {
       expect(glossaryTerms("```text\n| Term | Definition |\n| --- | --- |\n| Make it so | x |\n```\n")).toEqual([]);
     });
 
-    it("masks only terms of 3 or more characters that hold a counted word, as whole words", () => {
+    it("should mask only terms of 3 or more characters that hold a counted word, as whole words", () => {
       expect(maskTerms("Make it so; Make it sooner", ["Make it so"])).toBe("          ; Make it sooner");
       expect(maskTerms("it and this", ["it", "Launcher"])).toBe("it and this");
       expect(maskTerms(`x ${NADO}A y`, [`${NADO}A`])).toBe("x     y");
@@ -89,13 +89,13 @@ describe("Spec sentence lint (R1 Sentence rules, spec 5.16.4)", () => {
   });
 
   describe("AT-SNT-04 R1 Requirements notation (EARS): the lint counts te-wa-naranai and de-wa-naranai", () => {
-    it("counts both endings", () => {
+    it("should count both endings", () => {
       expect(items(`A${TE_WA_NARANAI}. B${DE_WA_NARANAI}.`)).toEqual(["shite-wa-naranai", "shite-wa-naranai"]);
     });
   });
 
   describe("AT-SNT-05 the mask blanks code blocks but reads gherkin, and keeps line numbers", () => {
-    it("blanks a code block and an indented tilde fence of mermaid, and reads a gherkin block", () => {
+    it("should blank a code block and an indented tilde fence of mermaid, and read a gherkin block", () => {
       const text = [
         "```javascript",
         `// ${NADO} it`,
@@ -114,24 +114,24 @@ describe("Spec sentence lint (R1 Sentence rules, spec 5.16.4)", () => {
       ]);
     });
 
-    it("reads the lines of a fence that never closes, so an open fence hides no words", () => {
+    it("should read the lines of a fence that never closes, so that an open fence hides no words", () => {
       expect(judgeSpecText(`${NADO}\n\`\`\`javascript\n${NADO}\n`).map((finding) => finding.line)).toEqual([1, 3]);
       expect(blankFences("```\na\n```\nb")).toBe("   \n \n   \nb");
     });
 
-    it("keeps the length and the line breaks", () => {
+    it("should keep the length and the line breaks", () => {
       const text = `a \`b\`\n${QUOTE("c")} "d"\n`;
       const masked = maskSpecText(text);
       expect(masked.length).toBe(text.length);
       expect(masked.split("\n").length).toBe(text.split("\n").length);
     });
 
-    it("reports the findings in line order", () => {
+    it("should report the findings in line order", () => {
       expect(judgeSpecText(`it\n${NADO}\nPDF ${TOU}`).map((finding) => finding.line)).toEqual([1, 2, 3]);
     });
   });
 
-  it("AT-SNT-06 every spec file has exactly the ratchet counts of the baseline JSON", () => {
+  it("AT-SNT-06 should find in every spec file exactly the ratchet counts of the baseline JSON", () => {
     const findings = SPEC_FILES.flatMap((file) => judgeSpecText(readFileSync(resolve(repoRoot, file), "utf8")).map((finding) => ({ file, ...finding })));
     const current = countByFile(findings);
     let baseline = existsSync(BASELINE_PATH) ? JSON.parse(readFileSync(BASELINE_PATH, "utf8")) : null;
