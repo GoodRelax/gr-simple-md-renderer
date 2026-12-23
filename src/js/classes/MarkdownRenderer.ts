@@ -109,7 +109,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathPendingWritten = new Set(); // Summary: The field shall hold the ids of the blocks written in place with a formula shown pending.
     this._mathCountAtWrite = 0; // Summary: The field shall hold math.pendingCount() at the last markWrittenInPlace.
     this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last takeMissingLibraries.
-    // Why: A private DOMPurify instance keeps our hook from changing what mermaid sees, because mermaid sanitizes its labels with the same bundled DOMPurify.
+    // Why: A private DOMPurify instance keeps our hook and configuration from changing what MermaidFrame lets through, because it cleans SVG with the same bundled DOMPurify.
     this.purify = purify(window);
     // Why: The configuration is set once, because a config passed per call is cloned and parsed again on every call (DOMPurify), which for the ~15,000 blocks of a 1 MB document cost more than the sanitizing itself.
     this.purify.setConfig(PURIFY_CONFIG as Config);

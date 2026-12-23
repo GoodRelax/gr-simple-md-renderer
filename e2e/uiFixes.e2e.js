@@ -183,7 +183,7 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await expect(line(page)).toHaveCount(0);
     await page.locator("#editBtn").click();
     await settled(page);
-    p = await gapPoint(page, "flowchart");
+    p = await gapPoint(page, "Copy SVG"); // Why: Only the block of a diagram has this button.
     await page.mouse.move(p.x, p.y - 1);
     await page.mouse.move(p.x, p.y);
     await expect(line(page)).toBeVisible();

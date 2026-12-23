@@ -164,8 +164,8 @@ export default class MermaidRenderer implements MermaidDrawingPort {
 
   /**
    * Spec: INV-132 (3)(4), 5.28 (5)(6).
-   * Summary: The method shall draw waiting boxes and put them into the page together, and each one that waits for an image when that has arrived, which the promise does not wait for.
-   * Why: Each style element put into the page makes the browser work out the style of all of it (WebKit: 0.2 s with 100 diagrams), and those of one task do so once.
+   * Summary: The method shall draw waiting boxes and put them into the page together.
+   * Why: Each change of the page makes the browser work out its layout again, and the changes of one task do so once.
    * Why: A drawing that ends takes no task, so the timer fires only while one does not end, and then shows the ones drawn before it.
    * @purity non-pure
    */
@@ -185,8 +185,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
         continue;
       }
       const drawing = await (this.mermaid as DiagramDrawer).draw(source, box, width, theme);
-      if (drawing.again) void drawing.again().then((last) => this._show(theme, [{ box, source, drawing: last }]));
-      else drawn.push({ box, source, drawing });
+      drawn.push({ box, source, drawing });
     }
     clearInterval(timer);
     this._show(theme, drawn);

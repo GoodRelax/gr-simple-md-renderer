@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import DiagramCopyController, { labelLayout } from "../js/classes/DiagramCopyController.ts";
+import DiagramCopyController from "../js/classes/DiagramCopyController.ts";
 import { CONFIG } from "../js/config.ts";
 
 // Spec: FS-09.
@@ -214,53 +214,17 @@ describe("AT-DCC-04 R3 Resource Lifecycle (RVF-55): dispose() disconnects the ob
   });
 });
 
-describe("AT-DCC-05 FS-09, R7 collect then process: the text that stands in for a foreignObject", () => {
-  const box = { x: 10, y: 20, width: 100, height: 40 };
-
-  it("should centre one line in the box, and several lines as one block", () => {
-    expect(labelLayout(box, "one", "10px")).toEqual({ x: 60, y: 40, lineHeight: 0, lines: ["one"] });
-    expect(labelLayout(box, "one\ntwo", "10px")).toEqual({ x: 60, y: 34, lineHeight: 12, lines: ["one", "two"] });
-  });
-
-  it("should read every style before it writes the clone, and remove a foreignObject with no text", () => {
+describe("the copy of a diagram (FS-09)", () => {
+  it("AT-DCC-05 (INV-14) should copy the picture as mermaid wrote it, with its size on the page", () => {
     const ctrl = setup(0);
     const host = document.createElement("div");
-    host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><g style="opacity: 0.5"><foreignObject x="10" y="20" width="100" height="40"><div>a label</div></foreignObject><foreignObject><div> </div></foreignObject></g></svg>';
+    host.innerHTML = '<svg viewBox="0 0 9 9" width="100%"><g fill="#f00"><text font-size="14">a</text></g></svg>';
     preview.append(host);
     const svg = host.querySelector("svg") as SVGSVGElement;
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({ width: 90, height: 40 } as DOMRect);
     const clone = ctrl.prepareSvg(svg);
-    expect(clone.querySelector("g")?.getAttribute("opacity")).toBe("0.5");
-    expect(clone.querySelectorAll("foreignObject")).toHaveLength(0);
-    const texts = clone.querySelectorAll("text");
-    expect(texts).toHaveLength(1);
-    expect([texts[0].getAttribute("x"), texts[0].getAttribute("y"), texts[0].textContent]).toEqual(["60", "40", "a label"]);
-    expect(svg.querySelectorAll("foreignObject")).toHaveLength(2);
-  });
-
-  it("should call the last getComputedStyle before the first setAttribute in each method", () => {
-    const ctrl = setup(0);
-    const host = document.createElement("div");
-    host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div style="opacity: 0.5">one</div></foreignObject><foreignObject><div style="opacity: 0.5">two</div></foreignObject></svg>';
-    preview.append(host);
-    const svg = host.querySelector("svg") as SVGSVGElement;
-    const calls: string[] = [];
-    const readStyle = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
-      calls.push("read");
-      return readStyle(el);
-    });
-    const writeAttribute = Element.prototype.setAttribute;
-    vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name, value) {
-      calls.push("write");
-      writeAttribute.call(this, name, value);
-    });
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    for (const method of [() => ctrl.inlineSvgStyles(svg), () => ctrl.convertForeignObjects(clone, svg)]) {
-      calls.length = 0;
-      method();
-      expect(calls).toContain("read");
-      expect(calls).toContain("write");
-      expect(calls.lastIndexOf("read")).toBeLessThan(calls.indexOf("write"));
-    }
+    expect(clone.innerHTML).toBe(svg.innerHTML);
+    expect([clone.getAttribute("width"), clone.getAttribute("height"), clone.getAttribute("viewBox")]).toEqual(["90", "40", "0 0 9 9"]);
+    expect(svg.getAttribute("width")).toBe("100%");
   });
 });

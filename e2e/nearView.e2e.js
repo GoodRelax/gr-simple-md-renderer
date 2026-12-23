@@ -484,7 +484,7 @@ test("INV-132 (5) should draw a far diagram and go to the word at a search for a
   await page.locator("#findBtn").click();
   await page.locator("#findInput").fill("Harbor_26_7");
   await page.keyboard.press("Enter");
-  const label = page.locator("#preview .mermaid .nodeLabel", { hasText: "Harbor_26_7" }).first();
+  const label = page.locator("#preview .mermaid .node", { hasText: "Harbor_26_7" }).first();
   await expect(label).toBeInViewport();
 });
 
@@ -519,8 +519,6 @@ test.describe("INV-132 (6): the browser's own print", () => {
         const preview = document.querySelector("#preview");
         window.__e2ePrinted = {
           waiting: preview.querySelectorAll(".mermaid-loading").length,
-          withoutSource: preview.querySelectorAll(".mermaid-loading:not([data-waiting-source])").length,
-          styles: preview.querySelectorAll(".mermaid > svg").length - preview.querySelectorAll(".mermaid > svg > style").length,
         };
       });
     });
@@ -532,7 +530,7 @@ test.describe("INV-132 (6): the browser's own print", () => {
     await openDocument(page);
     // Why: The far diagrams have to wait right before the print, and the call after it prints once.
     expect(await waiting(page).count()).toBeGreaterThan(0);
-    expect(await printed(page)).toMatchObject({ waiting: 0, styles: 0 });
+    expect(await printed(page)).toMatchObject({ waiting: 0 });
   });
 
   test("should miss the diagrams without the app's own step (the check above can fail)", async ({ page }) => {
@@ -541,7 +539,7 @@ test.describe("INV-132 (6): the browser's own print", () => {
     expect((await printed(page)).waiting).toBeGreaterThan(0);
   });
 
-  test("should have a diagram that waits for an image on the paper as its source, and the ones after it drawn", async ({ page }) => {
+  test("should draw a diagram whose image does not answer yet, and the ones after it too", async ({ page }) => {
     let answer = () => {};
     const asked = new Promise((resolve) => (answer = resolve));
     await page.route("**/*.png", async (route) => {
@@ -552,11 +550,11 @@ test.describe("INV-132 (6): the browser's own print", () => {
     const url = new URL("/slow.png", test.info().project.use.baseURL).href;
     const image = `\`\`\`mermaid\nflowchart TD\n  A@{ img: "${url}", label: "Picture", w: 60, h: 60 }\n\`\`\``;
     await openDocument(page, `![first](/first.png)\n\n${DOC}\n${image}\n\n## Behind\n\n${diagram(88, 2)}\n`);
-    // Why: Without the consent the image of the diagram is held, and the diagram does not wait for it.
+    // Why: Without the consent the image of the diagram is held, and with it the browser would ask for the image.
     await page.locator("#preview .external-image-placeholder").click();
     await expect(page.locator("#preview p > img")).toBeVisible();
     const paper = await printed(page);
-    expect(paper).toMatchObject({ waiting: 1, withoutSource: 0, styles: 0 });
+    expect(paper).toMatchObject({ waiting: 0 });
     expect(paper.pages, "the text and the diagrams are on the paper").toBeGreaterThan(5);
     answer();
     await page.locator("#preview").evaluate((preview) => (preview.scrollTop = preview.scrollHeight));

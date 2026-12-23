@@ -30,12 +30,13 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@mermaid-js/plugin-hand-drawn": "13.0.0",
     "dompurify": "^3.5.1",
     "highlight.js": "^11.13.0",
     "katex": "^0.19.1",
     "marked": "^18.4.4",
     "marked-katex-extension": "^5.1.13",
-    "mermaid": "^11.17.2",
+    "mermaid": "13.0.0",
     "plantuml-encoder": "^1.4.0",
     "wordlist-english": "1.2.1"
   },

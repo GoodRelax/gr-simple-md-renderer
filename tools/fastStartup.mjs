@@ -24,10 +24,10 @@ import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libra
 export { DATA_ID_PREFIX };
 
 /**
- * Summary: The constant shall hold the on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.ts), where mermaid's "dompurify" and "marked" are the core's.
+ * Summary: The constant shall hold the on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.ts).
  */
 export const LAZY_LIBRARIES = Object.freeze(
-  LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.ts`, sharesPackages: name === "mermaid" })),
+  LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.ts` })),
 );
 
 /**
@@ -38,7 +38,7 @@ export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Ob
 
 /**
  * Spec: CON-03.
- * Why: The libraries write text of the document to the console (mermaid's own KaTeX, its parser and its layout library too) and not all of them have a setting for it, so each on-demand script runs with a console that writes nothing. An error still reaches GRSMD, which logs its name.
+ * Why: The libraries write text of the document to the console (KaTeX does so for a character that math does not take) and not all of them have a setting for it, so each on-demand script runs with a console that writes nothing. An error still reaches GRSMD, which logs its name.
  * @purity pure
  * @param {string} code - the script of one library
  * @returns {string}

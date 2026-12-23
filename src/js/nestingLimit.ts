@@ -35,7 +35,7 @@ const listReaders = new WeakMap<Tokenizer<string, string>, ContainerReader>();
 /**
  * Summary: The function shall read a list as marked does, inside the limit of a tokenizer that has one.
  * Why: marked skips a search for headings (seconds for 100 KB of table-like lines after a list item) only while a tokenizer's "list" and "hr" are those of the prototype, so the limit of lists sits here and not in an override of the tokenizer.
- * Why: The prototype is shared with the marked of Mermaid, whose tokenizer has no limit here and so reads as before.
+ * Why: The prototype is shared by every marked of the page, and a tokenizer without a limit here reads as before.
  * @purity non-pure
  */
 function listInLimit(this: Tokenizer<string, string>, src: string): ReturnType<typeof originalList> {
