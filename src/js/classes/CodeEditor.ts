@@ -603,20 +603,20 @@ export default class CodeEditor {
     const local = offset - seen;
     const here = Math.min(removed.length, node.data.length - local);
     const touched = [node];
-    let rest = removed.length - here;
+    let taken = here;
     // Why: writing the node may cut its chunk at the inserted line feeds, and the walker would go into those parts
     for (let piece = walker.nextNode() as Text | null; piece; piece = walker.nextNode() as Text | null) {
-      if (rest === 0) break;
-      const taken = Math.min(rest, piece.data.length);
-      piece.data = piece.data.slice(taken);
-      this._colors?.noteEdit(piece, 0, taken, 0);
-      rest -= taken;
+      if (taken === removed.length) break;
+      const cut = Math.min(removed.length - taken, piece.data.length);
+      piece.data = piece.data.slice(cut);
+      this._colors?.noteEdit(piece, 0, cut, 0);
+      taken += cut;
       touched.push(piece);
     }
     node.data = node.data.slice(0, local) + inserted + node.data.slice(local + here);
     this._colors?.noteEdit(node, local, here, inserted.length);
     this._dropFindMarks((node) => (touched as Node[]).includes(node));
-    if (rest > 0) return false;
+    if (taken < removed.length) return false;
     const lines = lineFeedsIn(inserted) + 1;
     const old = lineFeedsIn(removed) + 1;
     this._lines.splice(firstLine, old, ...Array(lines).fill(null));

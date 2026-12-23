@@ -236,7 +236,7 @@
 
 **改訂:** 2026-12-23 — **既知の不具合の直し: とても長い文字 (オーナーの指示「既知の不具合をすべて直す」、2026-12-20)。** **INV-136 (新):** 約 8 MB を超える埋め込みの画像が 1 つあると、marked の正規表現がブラウザの戻り先の記憶 (64 MB) を使い切り、文書の全体がエラーになった (Chromium と Firefox)。画像でない長い段落・リンク・コードの字も同じだった。`src/js/longTextRules.ts` (新) が、marked の 7 つの式を、同じ字に当たり、戻り先を字ごとに積まない式に替える。上限と画面の文は足さない。原文を変えず、普通の文書の字句は前と同じである。SC-41・FS-39・5.13.2 を足し、1.9・2.1・2.2・3.2 を合わせる。依存の追加はない (付録A 不変)。
 
-**改訂:** 2026-12-23 — **添字を手で進めるループを `ranges.ts` に集める (5.16.8 (新)。指摘の台帳の RVF-54)。** 動きと画面は変えない。`src/js` の 37 のファイルが持っていた 138 のループを、反復・配列のメソッド・`ranges.ts` の関数に替え、試験 AT-STA-26 が新しいループを見つける。2 つの文字の同じ所を測る処理を `ranges.ts` の 1 つに、`occurrences` を `textSearch.ts` から `ranges.ts` に移した。Shift_JIS と EUC-JP の逆引きの表は、探すのが速い数の並びで持つ (5.16.5)。依存の追加はない (付録A 不変)。
+**改訂:** 2026-12-23 — **添字を手で進めるループを `ranges.ts` に集める (5.16.10 (新)。指摘の台帳の RVF-54)。** 動きと画面は変えない。`src/js` の 39 のファイルが持っていた 152 か所を、反復・配列のメソッド・`ranges.ts` の関数に替え、試験 AT-STA-26 が新しい所を見つける。2 つの文字の同じ所を測る処理を `ranges.ts` の 1 つに、`occurrences` を `textSearch.ts` から `ranges.ts` に移した。Shift_JIS と EUC-JP の逆引きの表は、探すのが速い数の並びで持つ (5.16.5)。依存の追加はない (付録A 不変)。
 
 ---
 
@@ -482,7 +482,7 @@ gr-simple-md-renderer/
 │   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
 │   │   ├── clamp.ts              # a number kept between two limits (pure)
-│   │   ├── ranges.ts             # index ranges [start, end) and the walks over them, the only place that moves an index by hand (pure, 5.16.8)
+│   │   ├── ranges.ts             # index ranges [start, end) and the walks over them, the only place that moves an index by hand (pure, 5.16.10)
 │   │   ├── floatingPlacement.ts  # where the block range bar goes (pure, INV-74)
 │   │   ├── wheelForwarding.ts    # a wheel turn over the gap line or the range bar scrolls the preview (INV-73, INV-74)
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
@@ -2552,7 +2552,7 @@ classDiagram
 | --- | --- |
 | `textTransforms.ts` | `escapeHtml(str)` / `formatDateTime(ms)` (5.12。`formatDateTime` だけ `semi-pure-immutable`。その土地の時刻を読む) / `errorNameForLog(error)` (コンソールの行に出す例外の名前。message を出さない。CON-03) / `splitMarkdownWrapper(text)` / `detectLineEnding(text)` / `normalizeLineEndings(text)` / `convertLineEndings(lfText, lineEnding)` / `hasUtf8Bom(bytes)` / `trailingRunLength(text, chars)` / `trimTrailingRun(text, chars)` / `trailingRun(text, chars)` (末尾の `chars` の文字の並びの長さ・それを除いた文字列・その並び。末尾から数え、並びの長さに比例する時間。`MarkdownTextOps`・`MarkdownBlockModel`・`MarkdownTable`・`InvisibleCharOverlay` の行末の空白と末尾の改行は、これで求める。正規表現の `/[ \t]+$/` などは長い並びで 2 乗の時間になり、後ろ読みは Safari 16.4 より前で使えないため。AT-RUN、AT-STA-19)。ほかはすべて `@purity pure` (5.13、5.14.1) |
 | `clamp.ts` | `clamp(value, min, max)` (`@purity pure`。`value` を `min` から `max` までに収める。`max` が `min` より小さければ `min`。`EditPalette`・`CodeCommandPalette`・`floatingPlacement.ts` が使う) |
-| `ranges.ts` | 添字を手で進めるただ 1 つのファイル (5.16.8)。どれも `@purity pure`。関数と使い分けは 5.16.8 の表 |
+| `ranges.ts` | 添字を手で進めるただ 1 つのファイル (5.16.10)。どれも `@purity pure`。関数と使い分けは 5.16.10 の表 |
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTop()` / `shownRight()` から読む)。INV-77 (6)、INV-80 (8) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText})` (main.ts が組み立てる。`emptyText` は `CONFIG.messages.index.empty`)。`isShown()` / `setAvailable(isAvailable)` / `toggle()` / `show()` / `hide()`。見出しは、ブロックの直下の子のうち h1〜h6 (子を順に見る。選択子は使わない)。作り直しは `utils.nextFrame` で 1 フレームに 1 回、`MutationObserver` の記録から変わったブロックの分だけ。飛ぶのは `scrollMemento.scrollTargetTo(見出し, 8)`。見出しに ID を付けず、要素を直接持つ (INV-77) **(2026-10-29、INV-91)** コンストラクタの第 3 引数に `emptyCodeText` (`CONFIG.messages.index.emptyCode`)。`setCodeOutline(outline)` (`{entries(), place(line), picked(line)}` か null。コードの目次の間は `MutationObserver` を止め、項目を `index-h1` / `index-h2` で並べる) / `refresh()` (出ているコードの目次だけを作り直す)。項目を押すと、`place(line)` (編集欄) があればそこへ、無ければ表示の n 番目の `.code-line` へ飛び、`picked(line)` (カーソルをその行の頭へ) を呼ぶ。`jumpTo(element)` は、要素を見えている範囲の上端の 8 px 下へ動かす (目次を出していなくても動く。見出しの項目と、UIController の見出しへのリンク (INV-126) が使う) |
@@ -8522,16 +8522,16 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 
 **トークンの形:** 内側の層は、字句解析のトークンのうち、読む項目の形だけを `documentTokens.ts` で名指す (`DocumentToken`・`CellToken`・`LinkToken`・`LinkDefinitions`・`DocumentTokens`)。描き手が、marked のトークンをその形で渡す。試験 AT-DTK (`src/__tests__/documentTokens.test.ts`) が、本物の marked の出力と形を照らす: 内側の層が名指す種類が全部出ること、項目の型、原文のつながり。marked を上げて種類か項目の名前が変わると、この試験が落ちる。
 
-#### 5.16.8 添字と範囲 (レビュー基準の「R3 境界とインデックス」。2026-12-23 追記)
+#### 5.16.10 添字と範囲 (レビュー基準の「R3 境界とインデックス」。2026-12-23 追記)
 
-`src/js` のファイルは、並びを反復 (`for...of`、`entries()`)、配列のメソッド、`ranges.ts` の関数のどれかで歩く。添字を手で進めるループは、`ranges.ts` だけが持つ。試験 AT-STA-26 が、ほかのファイルのループを見つけると落ちる。試験 AT-IRG が、`ranges.ts` の関数の端を確かめる。
+`src/js` のファイルは、並びを反復 (`for...of`、`entries()`)、配列のメソッド、`ranges.ts` の関数のどれかで歩く。添字を手で進める所は、`ranges.ts` だけが持つ。試験 AT-STA-26 が、ほかのファイルに次の 2 つの形を見つけると落ちる: 終わりを決めるか並びを読む位置を進める `for`・`while`・`do`、並びを読む添字を決まった数ずつ進める `for...of` とコールバック。試験 AT-IRG が、`ranges.ts` の関数の端を確かめる。
 
 | すること | 関数 |
 | --- | --- |
 | 範囲の添字を順に使う | `indexRange` (配列。逆の順は `reverse()`)、`forEachIndex` (配列を作らない) |
 | 条件に合う最初か最後の添字を探す | `firstIndexIn`・`lastIndexIn` |
 | 順に並ぶ物を 2 分探索で探す | `firstInOrder`、1 回の読みで先まで飛ばせる時は `halveTo` |
-| 長さの違う歩幅で字を読む (例: エスケープ) | `walkWhile`。意味の無い字を飛ばすには `marksOf` と `nextMarkIn`・`endOfMarksIn` |
+| 長さの違う歩幅で字を読む (例: エスケープ) | `walkWhile`、終わりから戻る時は `walkBackWhile`。意味の無い字を飛ばすには `marksOf` と `nextMarkIn`・`endOfMarksIn` |
 | 条件が続く並びの端を求める | `endOfRun`・`startOfRun` |
 | 2 つの並びの同じ所の長さを測る | `sameStartLength`・`sameEndLength`、文字は `sameTextStart`・`sameTextEnd`、バイト列は `areSameBytes` |
 | 前にある物の長さを足す | `sizeBefore` |
@@ -8541,6 +8541,8 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 - 範囲は、始めを含み、終わりを含まない (`[start, end)`)。名前は `start` と `end` か、`from` と `to` にする。
 - 最後の物も含む範囲は、名前を `first` と `last` にする (例: 選んだブロックの範囲)。
 - 長い文字を 1 字ずつ反復で歩くと、ブラウザが 1 字ごとに小さなオブジェクトを作り、3〜7 倍の時間を使う (2026-12-23、Node 24.12 の実測)。だから、長い文字を歩く所は `ranges.ts` の関数を使う。
+- 前の物の長さを足して次の始まりを求める変数 (例: `pos += raw.length`) と、書き込む先の添字 (例: `bytes[size++] = code`) は、反復が進めるので、`for...of` とコールバックの中で使ってよい。
+- 試験 AT-STA-26 は、次の形を見ない。書く人とレビューが見る: 位置を進める文が、ループの外で宣言した関数の中にある形。関数が自分を呼んで位置を進める形。文字列の鍵でフィールドを進める形 (`state["at"]++`)。`for...of` の横の添字を、長さの違う歩幅で進めて並びを読む形。
 
 ### 5.17 高速起動 (INV-81。2026-10-26)
 

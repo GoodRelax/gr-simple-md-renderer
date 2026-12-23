@@ -1,5 +1,5 @@
 import InlineRuns, { rawOf } from "./InlineRuns.ts";
-import { countBefore, endOfRun, indexRange, placesOf, sameTextEnd, sameTextStart, sizeBefore, startOfRun } from "../ranges.ts";
+import { countBefore, endOfRun, firstInOrder, indexRange, placesOf, sameTextEnd, sameTextStart, sizeBefore, startOfRun } from "../ranges.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 import type { InlineLink, InlineMarks, InlineOp, InlineRun } from "./InlineRuns.ts";
@@ -1123,15 +1123,9 @@ export default class MarkdownTextOps {
    * @param offset - in [0, text length]
    */
   static _lineAt(starts: number[], offset: number): number {
-    // Why: The line is in [line, end) all the time; the last entry of starts is no line.
-    let line = 0;
-    let end = starts.length - 1;
-    while (end - line > 1) {
-      const middle = (line + end) >> 1;
-      if (starts[middle] <= offset) line = middle;
-      else end = middle;
-    }
-    return line;
+    const lineCount = starts.length - 1; // Why: The last entry of starts is the end of the text, no line.
+    const firstAfter = firstInOrder(0, lineCount, (line) => starts[line] > offset);
+    return firstAfter - 1;
   }
 
   /**

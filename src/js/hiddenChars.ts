@@ -3,6 +3,8 @@
 // (a prompt for an AI that a reader does not see), so this module finds their runs
 // and labels each run.
 
+import { walkBackWhile } from "./ranges.ts";
+
 const TAG_FIRST = 0xe0000;
 const TAG_LAST = 0xe007f;
 const TAG_CANCEL = 0xe007f;
@@ -99,12 +101,13 @@ function isPictographic(cp: number): boolean {
  */
 function isEmojiJoiner(text: string, i: number): boolean {
   if (i + 1 >= text.length || !isPictographic(text.codePointAt(i + 1) as number)) return false;
-  let end = i;
-  for (;;) {
-    const cp = codePointBefore(text, end);
-    if (cp === VS16 || (cp >= SKIN_FIRST && cp <= SKIN_LAST)) end -= cp > 0xffff ? 2 : 1;
-    else return isPictographic(cp);
-  }
+  /** @purity pure */
+  const emojiEnd = walkBackWhile(0, i, (at) => {
+    const cp = codePointBefore(text, at);
+    if (cp === VS16) return at - 1;
+    return cp >= SKIN_FIRST && cp <= SKIN_LAST ? at - 2 : at;
+  });
+  return isPictographic(codePointBefore(text, emojiEnd));
 }
 
 /**

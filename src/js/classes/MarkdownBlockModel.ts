@@ -117,27 +117,22 @@ function gapToken(body: string, pos: number, lexer: BlockLexer): DocumentToken |
  */
 function alignPart(body: string, start: number, part: DocumentTokens, lexer: BlockLexer): { tokens: DocumentToken[]; pos: number } {
   const tokens: DocumentToken[] = [];
-  let pos = start;
-  for (const token of part) {
-    let raw = rawAt(body, pos, token.raw);
-    while (raw === null) {
-      const filler = gapToken(body, pos, lexer);
-      if (!filler) return { tokens, pos };
-      tokens.push(filler);
-      pos += filler.raw.length;
-      raw = rawAt(body, pos, token.raw);
-    }
-    tokens.push(raw === token.raw ? token : { ...token, raw });
-    pos += raw.length;
-  }
   /** @purity non-pure */
-  const end = walkWhile(pos, body.length, (at) => {
+  const fillGapAt = (at: number): number => {
     const filler = gapToken(body, at, lexer);
     if (!filler) return at;
     tokens.push(filler);
     return at + filler.raw.length;
-  });
-  return { tokens, pos: end };
+  };
+  let pos = start;
+  for (const token of part) {
+    pos = walkWhile(pos, body.length, (at) => (rawAt(body, at, token.raw) === null ? fillGapAt(at) : at));
+    const raw = rawAt(body, pos, token.raw);
+    if (raw === null) return { tokens, pos };
+    tokens.push(raw === token.raw ? token : { ...token, raw });
+    pos += raw.length;
+  }
+  return { tokens, pos: walkWhile(pos, body.length, fillGapAt) };
 }
 
 /**
@@ -151,18 +146,17 @@ function alignPart(body: string, start: number, part: DocumentTokens, lexer: Blo
 function lexAligned(body: string, lexer: BlockLexer): { tokens: DocumentToken[]; links: BlockLinks } | null {
   let tokens: DocumentToken[] = [];
   const links: BlockLinks = {};
-  let pos = 0;
-  while (pos < body.length) {
-    const part = lexer(body.slice(pos));
+  /** @purity non-pure */
+  const end = walkWhile(0, body.length, (at) => {
+    const part = lexer(body.slice(at));
     for (const [label, link] of Object.entries(part.links || {})) {
       if (!(label in links)) links[label] = link;
     }
-    const aligned = alignPart(body, pos, part, lexer);
-    if (aligned.pos === pos) return null;
+    const aligned = alignPart(body, at, part, lexer);
     tokens = tokens.concat(aligned.tokens);
-    pos = aligned.pos;
-  }
-  return { tokens, links };
+    return aligned.pos;
+  });
+  return end < body.length ? null : { tokens, links };
 }
 
 /**

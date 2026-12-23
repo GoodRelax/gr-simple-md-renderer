@@ -1322,14 +1322,12 @@ export default class TableCellEditor {
     const anchors = [...cell.element.querySelectorAll("a")];
     // Why: With as many a elements as links they match by position, so an href DOMPurify took off stays a link; with more, the extra ones are URLs the user typed.
     const byPosition = anchors.length === order.length;
-    let next = 0;
     for (const a of anchors) {
-      if (next >= order.length) break;
-      if (!byPosition && !TableCellEditor._sameHref(a.getAttribute("href"), order[next].href)) continue;
-      let index = cell.linkInfo.indexOf(order[next]);
-      if (index < 0) index = cell.linkInfo.push(order[next]) - 1;
-      map.set(a, index);
-      next++;
+      const next = order.at(map.size); // Why: Each a element in the map took one link.
+      if (!next) break;
+      if (!byPosition && !TableCellEditor._sameHref(a.getAttribute("href"), next.href)) continue;
+      const index = cell.linkInfo.indexOf(next);
+      map.set(a, index < 0 ? cell.linkInfo.push(next) - 1 : index);
     }
     cell.links = map;
   }

@@ -904,6 +904,25 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
       "function f(text: string) { let at = 0; while (at < (text as string).length) { if (use(at)) at++; else at += 2; } }",
     ];
     for (const source of counted) expect(loopsOf(source), source).toHaveLength(1);
+    const indirect = [
+      "while (s.at < text.length) { use(s); s.at++; }",
+      "while (this.i < n) { use(this.i); this.i += 1; }",
+      "while (i < n) { const next = i + 1; use(a[i]); i = next; }",
+      "while (i < n) { let next; next = i + 1; const again = next; i = again; }",
+      "while (i < n) { use(a[i]); i = after(i); }",
+      "while (start < end) { const stop = pieceEnd(text, start); start = stop; }",
+      "for (;;) { const code = codeBefore(text, end); if (code !== x) break; end -= code > y ? 2 : 1; }",
+      "while (end - line > 1) { const middle = (line + end) >> 1; if (a[middle] <= x) line = middle; else end = middle; }",
+      "while (i < n) { for (const item of items) { use(item); i++; } }",
+      "while (i < n) items.forEach((item) => { use(item); i++; });",
+      "while (i < n) { while (isMore()) i++; }",
+      "while (go) { go = step(i); i++; }",
+      "let i = 0; for (const part of parts) { use(part, ranks[i]); i++; }",
+      "let i = 0; for (const part of parts) { use(part, text.charCodeAt(i)); i = i + 1; }",
+      "for (const part of parts) { if (part) { use(order[this.next]); this.next += 1; } }",
+      "let i = 0; parts.forEach((part) => { use(part, ranks[i]); i++; });",
+    ];
+    for (const source of indirect) expect(loopsOf(source).length, source).toBeGreaterThan(0);
     expect(loopsOf("for (let i = 0; i < n; i++) {\n  for (let j = 0; j < m; j++) use(i, j);\n}")).toEqual(["1 i", "2 j"]);
   });
 
@@ -919,6 +938,11 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
       "while (url.endsWith(x)) url = url.slice(0, -1);",
       "walkWhile(0, text.length, (at) => { line++; return at + 1; });",
       "while (word.isPrefix) word = wordAt(code, word.end);",
+      "let offset = 0; for (const part of parts) { use(text.slice(offset)); offset += part.length; }",
+      "let size = 0; for (const code of codes) { bytes[size++] = code; }",
+      "for (let isGrowing = true; isGrowing; ) { const grown = grownOnce(range); isGrowing = grown.to > range.to; range = grown; }",
+      "import { endOfRun } from \"./ranges.ts\"; let next = 0; for (const part of parts) { next = endOfRun(items, next, holds); use(items[next]); }",
+      "for (const line of lines) { let depth = 0; for (const c of line) if (c === open) depth++; use(depth); }",
     ];
     for (const source of passed) expect(loopsOf(source), source).toEqual([]);
   });

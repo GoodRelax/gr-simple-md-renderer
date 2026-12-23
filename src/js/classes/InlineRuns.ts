@@ -334,24 +334,33 @@ export default class InlineRuns {
    */
   static expandRange(runs: InlineRun[], from: number, to: number): { from: number; to: number } {
     const partner = InlineRuns._tagPartners(runs);
-    let i = from;
-    let j = to;
-    for (let changed = true; changed; ) {
-      const firstLink = runs[i].marks.link;
-      const lastLink = runs[j - 1].marks.link;
-      if (firstLink) i = startOfRun(runs, i, (run) => run.marks.link === firstLink);
-      if (lastLink) j = endOfRun(runs, j, (run) => run.marks.link === lastLink);
-      const [start, end] = [i, j];
-      /** @purity non-pure */
-      forEachIndex(start, end, (index) => {
-        const p = partner[index];
-        if (p < 0) return;
-        i = Math.min(i, p);
-        j = Math.max(j, p + 1);
-      });
-      changed = i < start || j > end;
+    let range = { from, to };
+    for (let isGrowing = true; isGrowing; ) {
+      const grown = InlineRuns._grownOnce(runs, partner, range);
+      isGrowing = grown.from < range.from || grown.to > range.to;
+      range = grown;
     }
-    return { from: i, to: j };
+    return range;
+  }
+
+  /**
+   * Summary: The method shall return the range grown over the links at its ends, then over the other tag of each tag in it.
+   * @purity pure
+   * @param partner - from _tagPartners
+   */
+  static _grownOnce(runs: InlineRun[], partner: number[], { from, to }: { from: number; to: number }): { from: number; to: number } {
+    const firstLink = runs[from].marks.link;
+    const lastLink = runs[to - 1].marks.link;
+    const start = firstLink ? startOfRun(runs, from, (run) => run.marks.link === firstLink) : from;
+    const end = lastLink ? endOfRun(runs, to, (run) => run.marks.link === lastLink) : to;
+    let first = start;
+    let last = end - 1;
+    for (const index of partner.slice(start, end)) {
+      if (index < 0) continue;
+      first = Math.min(first, index);
+      last = Math.max(last, index);
+    }
+    return { from: first, to: last + 1 };
   }
 
   /**

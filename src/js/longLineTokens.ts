@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { ZWJ, isLowSurrogate } from "./hiddenChars.ts";
-import { endOfRun, firstIndexIn, forEachIndex, placesOf } from "./ranges.ts";
+import { endOfRun, firstIndexIn, forEachIndex, placesOf, walkWhile } from "./ranges.ts";
 import { escapeHtml } from "./textTransforms.ts";
 
 // Spec: INV-86 (e).
@@ -243,15 +243,16 @@ export function lineTokens(html: string): { text: string; tokens: number[][] } {
 function chunksHtml(text: string, tokens: number[][], graphemes: Intl.Segmenter): string {
   let html = "";
   let next = 0;
-  for (let start = 0; start < text.length; ) {
+  /** @purity semi-pure-immutable */
+  walkWhile(0, text.length, (start) => {
     const end = chunkEnd(text, start, start + CONFIG.codeEdit.lineChunkChars, graphemes);
     const tokensEnd = endOfRun(tokens, next, ([, from]) => from < end);
     const ownTokens = tokens.slice(next, tokensEnd).map(([group, from, to]) => [group, Math.max(from, start) - start, Math.min(to, end) - start]);
     // Why: The tokens do not overlap, so only the last one can go on in the next chunk.
     next = endOfRun(tokens, next, ([, , to]) => to <= end);
     html += `<span class="${CHUNK_CLASS}" ${TOKENS_ATTRIBUTE}="${tokensJson(ownTokens)}">${escapeHtml(text.slice(start, end))}</span>`;
-    start = end;
-  }
+    return end;
+  });
   return html;
 }
 

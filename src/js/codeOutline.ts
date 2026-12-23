@@ -237,14 +237,13 @@ function named(prefix: string, name: string, isClass: boolean): { label: string;
  * @param code - trimmed, without comments
  */
 function jsMethod(code: string): string | null {
-  let i = 0;
-  for (;;) {
-    const w = wordAt(code, i);
+  /** @purity pure */
+  const afterPrefixes = walkWhile(0, code.length, (at) => {
+    const w = wordAt(code, at);
     const after = skipBlanks(code, w.end);
-    if (!JS_METHOD_PREFIXES.has(w.word) || "(<".includes(code[after]) || code[after] === "?") break;
-    i = after;
-  }
-  if (code[i] === "*") i = skipBlanks(code, i + 1);
+    return !JS_METHOD_PREFIXES.has(w.word) || "(<".includes(code[after]) || code[after] === "?" ? at : after;
+  });
+  const i = code[afterPrefixes] === "*" ? skipBlanks(code, afterPrefixes + 1) : afterPrefixes;
   const hash = code[i] === "#" ? "#" : "";
   const name = nameAt(code, i + hash.length);
   if (!name || CONTROL_WORDS.has(name)) return null;
