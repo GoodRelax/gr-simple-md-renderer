@@ -260,7 +260,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       const table = m1.getBlocks().find((b) => b.type === "table") as Readonly<MarkdownBlock>;
       const made = vi.spyOn(renderer, "blockHtml");
       const plan = m1.planTableReplace(table.id, "| x |\n| --- |\n| 2 |", lexer, MAX);
-      expect(plan.keptId).toBe(true);
+      expect(plan.isIdKept).toBe(true);
       expect(plan.model.links).toBe(m1.links);
       renderer.replaceBlocks(m1, plan.model);
       expect(made).toHaveBeenCalledTimes(1);

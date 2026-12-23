@@ -20,19 +20,19 @@ describe("DocumentSession (Entity, immutable value)", () => {
     expect(s.wrapperSuffix).toBe("\n```\n");
     expect(s.baselineBodyText).toBe("# Title\n\nLine one\nLine two");
     expect(s.baselineLastModified).toBe(1000);
-    expect(s.getBodyText()).toBe(s.baselineBodyText);
+    expect(s.getBaselineBodyText()).toBe(s.baselineBodyText);
   });
 
   it("AT-SES-02 should give back the original file (plus the BOM) from toFileText of the baseline", () => {
     const s = DocumentSession.fromFileText(WRAPPED_CRLF, true, 1000, 1);
-    const out = s.toFileText(s.getBodyText());
+    const out = s.toFileText(s.getBaselineBodyText());
     expect(out).toBe("\uFEFF" + WRAPPED_CRLF);
     expect([...new TextEncoder().encode(out).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   });
 
   it("AT-SES-03 should change exactly one line of the file for a change of one character", () => {
     const s = DocumentSession.fromFileText(WRAPPED_CRLF, false, 1, 1);
-    const body = s.getBodyText().replace("Line one", "Line 0ne");
+    const body = s.getBaselineBodyText().replace("Line one", "Line 0ne");
     expect(changedLines(WRAPPED_CRLF, s.toFileText(body))).toBe(1);
   });
 
@@ -76,19 +76,19 @@ describe("DocumentSession (Entity, immutable value)", () => {
     const text = "# Doc\n\n```js\nx\n```\n";
     const s = DocumentSession.fromFileText(text, false, 1, 1);
     expect(s.wrapperSuffix).toBe("");
-    expect(s.getBodyText()).toBe(text);
-    expect(s.toFileText(s.getBodyText())).toBe(text);
+    expect(s.getBaselineBodyText()).toBe(text);
+    expect(s.toFileText(s.getBaselineBodyText())).toBe(text);
   });
 
   it("AT-SES-08 should save every line as LF for mixed line endings with a tie", () => {
     const s = DocumentSession.fromFileText("a\r\nb\nc\r\nd\n", false, 1, 1);
     expect(s.lineEnding).toBe("\n");
-    expect(s.toFileText(s.getBodyText())).toBe("a\nb\nc\nd\n");
+    expect(s.toFileText(s.getBaselineBodyText())).toBe("a\nb\nc\nd\n");
   });
 
   it("AT-SES-09 should give an empty, unchanged document from fromPastedText('')", () => {
     const s = DocumentSession.fromPastedText("", 1);
-    expect(s.getBodyText()).toBe("");
+    expect(s.getBaselineBodyText()).toBe("");
     expect(s.isBodyChanged("")).toBe(false);
   });
 

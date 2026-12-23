@@ -24,7 +24,7 @@ type SavingParts = {
   reload: () => void;
   takeTypedText: (then: () => void) => void;
   writeClipboardNow: (text: string) => boolean;
-  writeClipboardLater: (text: string) => Promise<boolean>;
+  writeClipboardAsync: (text: string) => Promise<boolean>;
   refreshDirtyMark: () => void;
   toast: (message: string) => void;
 };
@@ -48,7 +48,7 @@ export default class DocumentSaving {
    */
   saveFromButton(): Promise<void> {
     const path = this._savePathToOffer();
-    if (path && !this.parts.writeClipboardNow(path)) void this.parts.writeClipboardLater(path);
+    if (path && !this.parts.writeClipboardNow(path)) void this.parts.writeClipboardAsync(path);
     return this.parts.requestSave();
   }
 
@@ -69,7 +69,7 @@ export default class DocumentSaving {
     const labels = CONFIG.messages.saveButton;
     const mod = this.parts.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
     if (!this._savePathToOffer()) return labels.title(mod);
-    return this.parts.documents.savesByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
+    return this.parts.documents.isSavedByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
   }
 
   /**
@@ -141,8 +141,8 @@ export default class DocumentSaving {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskTarget(): DiskTarget | null {
-    return this.parts.codeEdit?.diskTarget() ?? this.parts.documents.diskTarget();
+  diskCheckTarget(): DiskTarget | null {
+    return this.parts.codeEdit?.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 
   /**
@@ -156,7 +156,7 @@ export default class DocumentSaving {
     const m = CONFIG.messages.edit;
     /** @purity non-pure */
     const reload = this.parts.turn.entry(() => {
-      const now = this.diskTarget();
+      const now = this.diskCheckTarget();
       const isSameDocument = now && now.fileHandle === target.fileHandle && now.baselineBytes === target.baselineBytes;
       if (isSameDocument) this.parts.reload();
     });

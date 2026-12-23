@@ -111,7 +111,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect(readers.filter((file) => LAYERS[layerOf(file) as number] !== "Adapter")).toEqual([]);
     const isReader = (file: string, specifier: string) => readers.includes(importedPath(file, specifier) as string);
     expect(FILES.filter(isInner).filter((file) => read(sourceOf(file)).imports.some((specifier) => isReader(file, specifier)))).toEqual([]);
-    expect(outwardImports("textSearch.ts", 'import { nestingLimit } from "./nestingLimit.ts";')).toEqual(["textSearch.ts -> nestingLimit.ts"]);
+    expect(outwardImports("textSearch.ts", 'import { createNestingLimiter } from "./nestingLimit.ts";')).toEqual(["textSearch.ts -> nestingLimit.ts"]);
   });
 
   it.each([

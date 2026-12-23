@@ -4,7 +4,7 @@ import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
 
 // Why: The top bar stays at the top when the document scrolls (style.css, touch), so what is shown starts under it.
 const STICKY_BAR_ID = "topbar";
-// Summary: The bounds shall say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpan).
+// Summary: The bounds shall say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpanPx).
 const SCROLL_SEARCH_MIN_PX = 2;
 const SCROLL_SEARCH_MAX_PX = 32;
 // Spec: INV-78.
@@ -40,11 +40,11 @@ const CONTAINER_SELECTOR = "ul, ol, li, dl, dd, blockquote, details[open], secti
 const KEPT_PLACE_ENDERS = ["wheel", "touchmove", "pointerdown", "click", "keydown", "input", "focusin", "resize"];
 
 // Summary: The field top shall hold the scroll position when the user began to move the view, or at the last place noted.
-type ScrollWatch = { moving: boolean; top: number; place: ReadingPlace | null; block: BlockPlace | null };
+type ScrollWatch = { isMoving: boolean; top: number; place: ReadingPlace | null; block: BlockPlace | null };
 
 export default class ScrollMemento implements ScrollPort {
   declare container: HTMLElement;
-  declare useDocumentScroll: boolean;
+  declare isDocumentScrollUsed: boolean;
   declare _watch: ScrollWatch | null;
   declare _onJump: ((target: Element | Range, blockTop?: number) => void) | null;
   declare _kept: KeptPlace | null;
@@ -53,7 +53,7 @@ export default class ScrollMemento implements ScrollPort {
   /** @purity non-pure */
   constructor(container: HTMLElement) {
     this.container = container;
-    this.useDocumentScroll = window.matchMedia(
+    this.isDocumentScrollUsed = window.matchMedia(
       "(any-pointer: coarse)",
     ).matches;
     // Spec: INV-78.
@@ -65,8 +65,8 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /** @purity semi-pure-mutable */
-  save(): number {
-    return this.useDocumentScroll
+  readScrollTop(): number {
+    return this.isDocumentScrollUsed
       ? window.scrollY
       : this.container.scrollTop;
   }
@@ -77,12 +77,12 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   restore(pos: number) {
-    if (!this.useDocumentScroll) {
+    if (!this.isDocumentScrollUsed) {
       this.container.scrollTop = pos;
       return;
     }
     window.scrollTo(0, pos);
-    const span = ScrollMemento._scrollSearchSpan();
+    const span = ScrollMemento._scrollSearchSpanPx();
     let best = pos;
     let bestMiss = Math.abs(window.scrollY - pos);
     let last = pos;
@@ -105,10 +105,10 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   noteScrolls(): { last: () => number; stop: () => void } {
-    let last = this.save();
+    let last = this.readScrollTop();
     /** @purity non-pure */
     const onScroll = (e: Event) => {
-      if (e.target === this.container || e.target === document) last = this.save();
+      if (e.target === this.container || e.target === document) last = this.readScrollTop();
     };
     window.addEventListener("scroll", onScroll, true);
     return {
@@ -121,13 +121,13 @@ export default class ScrollMemento implements ScrollPort {
   /**
    * Summary: The method shall return true when the browser pulled the view back because the document got shorter.
    * Why: The caller reads it while the layout is current, so that it lays out nothing.
-   * @param pos - a position save() returned
+   * @param pos - a position readScrollTop() returned
    * @purity semi-pure-mutable
    */
   isPulledBackFrom(pos: number): boolean {
-    const now = this.save();
+    const now = this.readScrollTop();
     if (now >= pos) return false;
-    const end = this.useDocumentScroll
+    const end = this.isDocumentScrollUsed
       ? document.documentElement.scrollHeight - window.innerHeight
       : this.container.scrollHeight - this.container.clientHeight;
     return now >= end - 1;
@@ -140,24 +140,24 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   watchUserMoves(): { place: () => ReadingPlace | null; stop: () => void } {
-    const watch: ScrollWatch = { moving: false, top: 0, place: null, block: null };
+    const watch: ScrollWatch = { isMoving: false, top: 0, place: null, block: null };
     /** @purity non-pure */
     const onAct = (e: Event) => {
-      if (watch.moving || !this._isMove(e)) return;
-      watch.moving = true;
-      watch.top = this.save();
+      if (watch.isMoving || !this._isMove(e)) return;
+      watch.isMoving = true;
+      watch.top = this.readScrollTop();
     };
     /** @purity non-pure */
     const onScroll = (e: Event) => {
       const isScrollOfView = e.target === this.container || e.target === document;
-      if (watch.moving && isScrollOfView) this._notePlace(watch);
+      if (watch.isMoving && isScrollOfView) this._notePlace(watch);
     };
     // Spec: INV-120 (3).
     // Why: The editor moves the view by itself to follow the caret, and its height changes as the user types, so from its opening the place is where the view is.
     /** @purity non-pure */
     const onFocus = (e: Event) => {
       if (!isTypingTarget(e.target as Element | null) || !this.container.contains(e.target as Node)) return;
-      watch.moving = true;
+      watch.isMoving = true;
       this._notePlace(watch);
     };
     for (const type of USER_ACTS) window.addEventListener(type, onAct, true);
@@ -168,7 +168,7 @@ export default class ScrollMemento implements ScrollPort {
       // Why: The scroll event comes a frame after the view moved, and the place asked for in between would be the one before the move.
       /** @purity non-pure */
       place: () => {
-        if (watch.moving && this.save() !== watch.top) this._notePlace(watch);
+        if (watch.isMoving && this.readScrollTop() !== watch.top) this._notePlace(watch);
         return watch.place;
       },
       /** @purity non-pure */
@@ -186,9 +186,9 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   _notePlace(watch: ScrollWatch) {
-    watch.top = this.save();
+    watch.top = this.readScrollTop();
     watch.place = this.captureReadingAnchor();
-    watch.block = this._withInner(this._blockPlace(this._placeIndex(this.shownTop())));
+    watch.block = this._withInner(this._blockPlace(this._placeIndex(this.shownTopEdge())));
   }
 
   /**
@@ -199,11 +199,11 @@ export default class ScrollMemento implements ScrollPort {
    */
   captureBlockPlace(): BlockPlace | null {
     const children = this.container.children;
-    const top = this.shownTop();
+    const top = this.shownTopEdge();
     const at = this._placeIndex(top);
     if (at < 0 || children[at].getBoundingClientRect().top >= top) return this._blockPlace(at);
-    const next = ScrollMemento._placeFrom(children, at + 1, children.length);
-    const isShown = next < children.length && children[next].getBoundingClientRect().top < this.shownBottom();
+    const next = ScrollMemento._placeIndexFrom(children, at + 1, children.length);
+    const isShown = next < children.length && children[next].getBoundingClientRect().top < this.shownBottomEdge();
     return isShown ? this._blockPlace(next) : this._withInner(this._blockPlace(at));
   }
 
@@ -214,9 +214,9 @@ export default class ScrollMemento implements ScrollPort {
    * @purity semi-pure-mutable
    */
   _withInner(place: BlockPlace | null): BlockPlace | null {
-    const top = this.shownTop();
+    const top = this.shownTopEdge();
     if (!place || place.offsetTop >= top) return place;
-    const inner = ScrollMemento._placeInside(place.element, top, this.shownBottom());
+    const inner = ScrollMemento._placeInside(place.element, top, this.shownBottomEdge());
     const path = inner && ScrollMemento._pathTo(place.element, inner.element);
     return path ? { ...place, inner: { path, edge: inner.edge, offsetTop: inner.element.getBoundingClientRect()[inner.edge] } } : place;
   }
@@ -268,7 +268,7 @@ export default class ScrollMemento implements ScrollPort {
     if (!first) return [];
     const places = [first];
     const children = this.container.children;
-    const bottom = this.shownBottom();
+    const bottom = this.shownBottomEdge();
     /** @purity non-pure */
     firstIndexIn(first.index + 1, children.length, (index) => {
       if (!ScrollMemento._canBePlace(children[index])) return false;
@@ -288,7 +288,7 @@ export default class ScrollMemento implements ScrollPort {
    */
   keepPlace(): KeptPlace | null {
     const kept = this._kept;
-    const isViewAtPlace = kept && kept.at === this.save() && (kept.element.isConnected || this._elementOf(kept.block));
+    const isViewAtPlace = kept && kept.at === this.readScrollTop() && (kept.element.isConnected || this._elementOf(kept.block));
     if (isViewAtPlace) return kept;
     return this._keep(this._placeRead());
   }
@@ -302,12 +302,12 @@ export default class ScrollMemento implements ScrollPort {
   _placeRead(): KeptPlace | null {
     const block = this.captureBlockPlace();
     if (!block) return null;
-    const top = this.shownTop();
+    const top = this.shownTopEdge();
     const first = this._blockPlace(this._placeIndex(top)) as BlockPlace;
-    const inner = first.offsetTop < top ? ScrollMemento._placeInside(first.element, top, this.shownBottom()) : null;
+    const inner = first.offsetTop < top ? ScrollMemento._placeInside(first.element, top, this.shownBottomEdge()) : null;
     const isInside = inner !== null && (inner.startsInView || block.element === first.element);
     const { element, edge } = isInside ? inner : { element: block.element, edge: "top" as const };
-    return { element, edge, offsetTop: element.getBoundingClientRect()[edge], block: isInside ? first : block, isJump: false, at: this.save() };
+    return { element, edge, offsetTop: element.getBoundingClientRect()[edge], block: isInside ? first : block, isJump: false, at: this.readScrollTop() };
   }
 
   /**
@@ -326,7 +326,7 @@ export default class ScrollMemento implements ScrollPort {
       atTop = inner ?? { element: last, edge: rect.bottom > top ? "top" : "bottom", startsInView: false };
     }
     let next = last ? last.nextElementSibling : parent.firstElementChild;
-    const isBesideText = (element: Element) => element.classList.contains(COPY_BAR_CLASS) || !ScrollMemento._inFlow(element);
+    const isBesideText = (element: Element) => element.classList.contains(COPY_BAR_CLASS) || !ScrollMemento._isInFlow(element);
     while (next && isBesideText(next)) next = next.nextElementSibling;
     if (next && next.getBoundingClientRect().top < bottom) return { element: next, edge: "top", startsInView: true };
     return atTop;
@@ -360,7 +360,7 @@ export default class ScrollMemento implements ScrollPort {
     const { element, edge, offsetTop, block } = place;
     if (element.isConnected) this.restoreAnchor({ offsetTop: edge === "top" ? offsetTop : offsetTop - element.getBoundingClientRect().height }, element);
     else this._restoreBlock(block);
-    place.at = this.save();
+    place.at = this.readScrollTop();
     if (this._watch?.place) this._notePlace(this._watch);
   }
 
@@ -438,7 +438,7 @@ export default class ScrollMemento implements ScrollPort {
    */
   _addRoomBelow(element: Element, offsetTop: number): boolean {
     const missing = element.getBoundingClientRect().top - offsetTop;
-    if (missing <= ScrollMemento._scrollSearchSpan()) return false;
+    if (missing <= ScrollMemento._scrollSearchSpanPx()) return false;
     const padding = parseFloat(window.getComputedStyle(this.container).paddingBottom) || 0;
     this.container.style.paddingBottom = `${padding + missing}px`;
     return true;
@@ -494,7 +494,7 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   scrollTargetTo(target: Element | Range, offsetPx: number) {
-    const offsetTop = this.shownTop() + offsetPx;
+    const offsetTop = this.shownTopEdge() + offsetPx;
     this.restoreAnchor({ offsetTop }, target);
     const kept = this._keep(this._placeOfTarget(target, offsetTop));
     if (this._watch) this._notePlace(this._watch);
@@ -513,7 +513,7 @@ export default class ScrollMemento implements ScrollPort {
     const block = this._blockPlace([...this.container.children].indexOf(node as Element));
     if (!block) return null;
     const moved = offsetTop - target.getBoundingClientRect().top;
-    return { element, edge: "top", offsetTop: element.getBoundingClientRect().top + moved, block: { ...block, offsetTop: block.offsetTop + moved }, isJump: true, at: this.save() };
+    return { element, edge: "top", offsetTop: element.getBoundingClientRect().top + moved, block: { ...block, offsetTop: block.offsetTop + moved }, isJump: true, at: this.readScrollTop() };
   }
 
   /**
@@ -532,10 +532,10 @@ export default class ScrollMemento implements ScrollPort {
    * @purity semi-pure-mutable
    */
   captureReadingAnchor(): ReadingPlace | null {
-    const index = this._placeIndex(this.shownTop());
+    const index = this._placeIndex(this.shownTopEdge());
     if (index < 0) return null;
     const block = this.container.children[index];
-    const first = ScrollMemento._placeFrom(block.children, 0, block.children.length, true);
+    const first = ScrollMemento._placeIndexFrom(block.children, 0, block.children.length, true);
     const element = first < block.children.length ? block.children[first] : block;
     return { element, anchor: this.captureAnchor(element) as ScrollAnchor, block: this._withInner(this._blockPlace(index)) as BlockPlace };
   }
@@ -592,8 +592,8 @@ export default class ScrollMemento implements ScrollPort {
    * Summary: The method shall return the left of the container's scroll bar, or, when the document scrolls, the left of the page's.
    * @purity semi-pure-mutable
    */
-  shownRight(): number {
-    if (this.useDocumentScroll) return document.documentElement.clientWidth;
+  shownRightEdge(): number {
+    if (this.isDocumentScrollUsed) return document.documentElement.clientWidth;
     return this.container.getBoundingClientRect().left + this.container.clientLeft + this.container.clientWidth;
   }
 
@@ -601,8 +601,8 @@ export default class ScrollMemento implements ScrollPort {
    * Summary: The method shall return the container's top, or, when the document scrolls (touch), the bottom of the sticky top bar (0 without one).
    * @purity semi-pure-mutable
    */
-  shownTop(): number {
-    if (!this.useDocumentScroll) return this.container.getBoundingClientRect().top;
+  shownTopEdge(): number {
+    if (!this.isDocumentScrollUsed) return this.container.getBoundingClientRect().top;
     const bar = document.getElementById(STICKY_BAR_ID);
     return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
   }
@@ -611,8 +611,8 @@ export default class ScrollMemento implements ScrollPort {
    * Summary: The method shall return the bottom of the container's client area, or, when the document scrolls (touch), the bottom of the visual viewport (above an on-screen keyboard; the layout viewport's where there is none).
    * @purity semi-pure-mutable
    */
-  shownBottom(): number {
-    if (!this.useDocumentScroll) return this.container.getBoundingClientRect().top + this.container.clientHeight;
+  shownBottomEdge(): number {
+    if (!this.isDocumentScrollUsed) return this.container.getBoundingClientRect().top + this.container.clientHeight;
     const viewport = window.visualViewport;
     return viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
   }
@@ -627,10 +627,10 @@ export default class ScrollMemento implements ScrollPort {
     const children = this.container.children;
     /** @purity semi-pure-mutable */
     const above = halveTo(0, children.length, (middle, end) => {
-      const at = ScrollMemento._placeFrom(children, middle, end);
+      const at = ScrollMemento._placeIndexFrom(children, middle, end);
       return at === end || children[at].getBoundingClientRect().bottom > top ? middle : at + 1;
     });
-    const at = ScrollMemento._placeFrom(children, above, children.length);
+    const at = ScrollMemento._placeIndexFrom(children, above, children.length);
     if (at < children.length) return at;
     // Why: Everything shown is above the top, so the search passed only places.
     return above - 1;
@@ -645,7 +645,7 @@ export default class ScrollMemento implements ScrollPort {
     const children = block.children;
     /** @purity semi-pure-mutable */
     const above = halveTo(0, children.length, (middle, end) => {
-      const at = ScrollMemento._placeFrom(children, middle, end, true);
+      const at = ScrollMemento._placeIndexFrom(children, middle, end, true);
       return at === end || children[at].getBoundingClientRect().top > top ? middle : at + 1;
     });
     // Why: The search passed only children in the flow that start at or above top.
@@ -656,15 +656,15 @@ export default class ScrollMemento implements ScrollPort {
    * Summary: The method shall return the first child in [i, end) that can be the reader's place, or, with inFlow, that is shown and in the flow (end when there is none).
    * @purity semi-pure-mutable
    */
-  static _placeFrom(children: HTMLCollection, i: number, end: number, inFlow = false): number {
-    return firstIndexIn(i, end, (index) => (inFlow ? ScrollMemento._inFlow(children[index]) : ScrollMemento._canBePlace(children[index])));
+  static _placeIndexFrom(children: HTMLCollection, i: number, end: number, inFlow = false): number {
+    return firstIndexIn(i, end, (index) => (inFlow ? ScrollMemento._isInFlow(children[index]) : ScrollMemento._canBePlace(children[index])));
   }
 
   /**
    * Why: What is placed out of the flow (the tab of a table, at the top of its block) is skipped, because it does not stand for where the content is.
    * @purity semi-pure-mutable
    */
-  static _inFlow(child: Element): boolean {
+  static _isInFlow(child: Element): boolean {
     if (child.getClientRects().length === 0) return false;
     const position = window.getComputedStyle(child).position;
     return position !== "absolute" && position !== "fixed";
@@ -684,15 +684,15 @@ export default class ScrollMemento implements ScrollPort {
   reveal(element: Element | null) {
     if (!element || element.getClientRects().length === 0) return;
     const rect = element.getBoundingClientRect();
-    const top = this.shownTop();
-    const bottom = this.useDocumentScroll
+    const top = this.shownTopEdge();
+    const bottom = this.isDocumentScrollUsed
       ? window.innerHeight
       : this.container.getBoundingClientRect().top + this.container.clientHeight;
     let delta = 0;
     if (rect.top < top) delta = rect.top - top;
     else if (rect.bottom > bottom) delta = Math.min(rect.bottom - bottom, rect.top - top);
     if (delta === 0) return;
-    if (this.useDocumentScroll) window.scrollTo(0, window.scrollY + delta);
+    if (this.isDocumentScrollUsed) window.scrollTo(0, window.scrollY + delta);
     else this.container.scrollTop += delta;
   }
 
@@ -707,7 +707,7 @@ export default class ScrollMemento implements ScrollPort {
     if (!canRestore) return;
     const delta = element.getBoundingClientRect().top - anchor.offsetTop;
     if (delta === 0) return;
-    if (this.useDocumentScroll) {
+    if (this.isDocumentScrollUsed) {
       this._scrollDocumentNear(element, anchor.offsetTop, window.scrollY + delta);
     } else {
       this.container.scrollTop += delta;
@@ -728,7 +728,7 @@ export default class ScrollMemento implements ScrollPort {
     let bestMiss = this._missAfterScroll(element, targetTop, request);
     let last = request;
     const toward = bestMiss > 0 ? 1 : -1;
-    const span = ScrollMemento._scrollSearchSpan();
+    const span = ScrollMemento._scrollSearchSpanPx();
     // Why: Nothing moved, and nothing moves a whole span further either, so the
     // document is at its end that way (when the far try does move, the search
     // below ends on the best try, so the page does not stay there).
@@ -754,7 +754,7 @@ export default class ScrollMemento implements ScrollPort {
    * Why: One screen pixel is the step of WebKit on a zoomed-out page as measured in the e2e emulation, whatever the device pixel ratio, which there already holds the zoom.
    * @purity semi-pure-mutable
    */
-  static _scrollSearchSpan(): number {
+  static _scrollSearchSpanPx(): number {
     const scale = window.visualViewport?.scale || 1;
     return Math.min(SCROLL_SEARCH_MAX_PX, Math.max(SCROLL_SEARCH_MIN_PX, Math.ceil(1 / scale) + 1));
   }

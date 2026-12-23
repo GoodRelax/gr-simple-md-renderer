@@ -198,7 +198,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
     const { access, save, saveAs } = setup({ lastModified: 1000 });
     const original = "```markdown\r\n# T\r\n```\r\n";
     const session = DocumentSession.fromFileText(original, true, 1000, 1);
-    await save.execute(request({ session, bodyText: session.getBodyText() }));
+    await save.execute(request({ session, bodyText: session.getBaselineBodyText() }));
     expect(access.writes[0].text).toBe(BOM + original);
     const pasted = DocumentSession.fromPastedText("# T", 2);
     await saveAs.execute(request({ session: pasted, bodyText: "# T", permissionOrPicker: Promise.resolve(fakeFileHandle()) }));

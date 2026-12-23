@@ -1,4 +1,4 @@
-import { findHiddenRuns, mayHoldHiddenChars } from "./hiddenChars.ts";
+import { findHiddenRuns, canHoldHiddenChars } from "./hiddenChars.ts";
 
 // Spec: INV-101 (4), INV-101 (5), 5.21.4.
 // Summary: A mark shall be an empty inline element right before each run, its label shown by CSS (style.css, .grsmd-hidden-mark::before).
@@ -37,7 +37,7 @@ function createMark(label: string): HTMLSpanElement {
 function candidateTexts(root: Node, skip: string | null): Text[] {
   /** @purity semi-pure-mutable */
   const accept = (node: Node): number => {
-    if (node.nodeType === Node.TEXT_NODE) return mayHoldHiddenChars((node as Text).data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    if (node.nodeType === Node.TEXT_NODE) return canHoldHiddenChars((node as Text).data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
     const isLeftOut = MARKS.has(node) || (skip && (node as Element).matches(skip));
     if (isLeftOut) return NodeFilter.FILTER_REJECT;
     return NodeFilter.FILTER_SKIP;
@@ -61,7 +61,7 @@ export function markHiddenChars(
 ): number {
   const isInLeftOut = skip && root.nodeType === Node.ELEMENT_NODE && (root as Element).closest(skip);
   if (isInLeftOut) return 0;
-  if (!mayHoldHiddenChars(root.textContent as string)) return 0;
+  if (!canHoldHiddenChars(root.textContent as string)) return 0;
   let added = 0;
   for (const text of candidateTexts(root, skip)) {
     const runs = findHiddenRuns(text.data, { textStart: text === textStart });

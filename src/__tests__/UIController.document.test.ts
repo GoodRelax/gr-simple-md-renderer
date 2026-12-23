@@ -125,7 +125,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     typeInEditor(app.elements.editor.value + "x");
     expect(app.ui._isDocumentDirty()).toBe(true);
     typeInEditor(DOC);
-    await app.ui.handleRender("light");
+    await app.ui.renderWithTheme("light");
     expect(app.ui._isDocumentDirty()).toBe(false);
   });
 
@@ -159,7 +159,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     ["undo", () => { editBlock("Hello", "C."); commitByPressingOutside(); app.orchestrator.undoLastCommit(); }, false],
     ["editor input", () => editBlock("Hello", "C."), true],
     ["#editor input", () => typeInEditor("# Other\n"), true],
-    ["full render (taken in)", async () => { typeInEditor(DOC); await app.ui.handleRender("dark"); }, false],
+    ["full render (taken in)", async () => { typeInEditor(DOC); await app.ui.renderWithTheme("dark"); }, false],
   ])("AT-UI-04 should set the title right right after: %s", async (_name, act, dirty) => {
     app = await setupApp();
     await dropMd(DOC);
@@ -310,7 +310,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
     typeInEditor("# changed\n");
     const model = app.orchestrator.getModel();
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(showToast).toHaveBeenCalledWith(M.reloadFailed, CONFIG.codeView.toastDurationMs);
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(app.orchestrator.getModel()).toBe(model);
@@ -327,7 +327,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
       },
     };
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
-    const reloading = app.ui.handleReload();
+    const reloading = app.ui.reloadDocument();
     await dropMd("# Other\n", { name: "other.md" });
     const model = app.orchestrator.getModel();
     gate.resolve();
@@ -349,11 +349,11 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     const reset = vi.spyOn(app.orchestrator, "resetExternalImageConsent");
 
     confirmSpy.mockReturnValueOnce(false);
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(app.elements.editor.value).toBe("# changed\n");
     expect((app.ui.documents.session as DocumentSession).documentId).toBe(oldId);
 
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(confirmSpy).toHaveBeenCalledTimes(2);
     expect(app.orchestrator.getBody()).toBe("# Disk\n\nNew.\n");
     expect(app.elements.editor.value).toBe("# Disk\n\nNew.\n");
@@ -370,7 +370,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     await app.ui._startPastedDocument("# Pasted\n", "light");
     const model = app.orchestrator.getModel();
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(showToast).toHaveBeenCalledWith(CONFIG.codeView.reloadNoFileMsg, CONFIG.codeView.toastDurationMs);
     expect(app.orchestrator.getModel()).toBe(model);
   });
@@ -423,9 +423,9 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
   it.each(["clear", "drop", "reload"])("AT-UI-15 should ask no confirm when not unsaved for %s", async (what) => {
     app = await setupApp();
     await dropMd(DOC);
-    if (what === "clear") app.ui.doClear();
+    if (what === "clear") app.ui.clearDocument();
     if (what === "drop") await dropMd("# B\n", { name: "b.md" });
-    if (what === "reload") await app.ui.handleReload();
+    if (what === "reload") await app.ui.reloadDocument();
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
@@ -509,7 +509,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     const session = app.ui.documents.session;
     editBlock("Hello", "Committed by render.");
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
-    const rendering = app.ui.handleRender("dark");
+    const rendering = app.ui.renderWithTheme("dark");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     expect(app.orchestrator.getBody()).toContain("Committed by render.");
     await rendering;
@@ -583,7 +583,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     typeInEditor(DOC + "A\n");
     const gate = deferred<boolean>();
     vi.mocked(waitForDOMStability).mockReturnValueOnce(gate.promise);
-    const rendering = app.ui.handleRender("light");
+    const rendering = app.ui.renderWithTheme("light");
     expect(app.ui._isDocumentDirty()).toBe(true); // Why: The body now differs from the baseline.
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     typeInEditor(app.elements.editor.value + "B\n");
@@ -605,7 +605,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.orchestrator.getBody().startsWith("```markdown\n# ex\n```")).toBe(true);
     expect(app.orchestrator.getBody().trimEnd().endsWith("```js\nx\n```")).toBe(true);
 
-    app.ui.doClear();
+    app.ui.clearDocument();
     await app.ui._startPastedDocument(edited, "light");
     expect(app.orchestrator.getBody().startsWith("```markdown")).toBe(false);
   });
@@ -624,9 +624,9 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
 
   const ROWS: [name: string, act: () => unknown, session: string, location: string, consentReset: boolean][] = [
     ["a .md drop", async () => dropMd("# B\n", { name: "b.md" }), "new", "b.md", true],
-    ["Reload", async () => app.ui.handleReload(), "new", "same", false],
-    ["markdown view render from #editor", async () => app.ui.handleRender("light"), "same", "same", false],
-    ["Clear", async () => app.ui.doClear(), "none", "none", true],
+    ["Reload", async () => app.ui.reloadDocument(), "new", "same", false],
+    ["markdown view render from #editor", async () => app.ui.renderWithTheme("light"), "same", "same", false],
+    ["Clear", async () => app.ui.clearDocument(), "none", "none", true],
     ["a non-.md drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }, "none", "none", false],
   ];
 
@@ -665,8 +665,8 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
 describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
   it.each([
     ["a .md drop", async () => dropMd("# B\n\nPara b.\n", { name: "b.md" }), true],
-    ["Reload", async () => app.ui.handleReload(), true],
-    ["Clear", async () => app.ui.doClear(), false],
+    ["Reload", async () => app.ui.reloadDocument(), true],
+    ["Clear", async () => app.ui.clearDocument(), false],
     ["a non-.md drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }, false],
   ])("should be clean afterwards for %s (OK)", async (_name, act, opensBlock) => {
     app = await setupApp();

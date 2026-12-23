@@ -129,7 +129,7 @@ export function snapshotNodes(
  * @purity semi-pure-immutable
  */
 export function fixRawCellText(text: string): string {
-  return InlineRuns.escapeCellPipes(text, { inTableCell: true }).replace(/\n/g, CONFIG.edit.tableLineBreak);
+  return InlineRuns.escapeCellPipes(text, { isInTableCell: true }).replace(/\n/g, CONFIG.edit.tableLineBreak);
 }
 
 /**
@@ -147,7 +147,7 @@ export default class TableCellEditor {
   declare _plan: TableEditPlan | null;
   declare _lastPosition: { row: number; col: number } | null;
   declare _parsed: { raw: string; table: TableData | null } | null;
-  declare _composing: boolean;
+  declare _isComposing: boolean;
   declare _savedSpellcheck: string | null;
   declare editGeneration: number;
   declare _marks: WeakSet<Element>;
@@ -177,10 +177,10 @@ export default class TableCellEditor {
     this.isApple = Boolean(options.isApple);
     this._session = null;
     this._cell = null;
-    this._plan = null; // Summary: The field shall hold the { generation, commit, operation, op } from planFor().
+    this._plan = null; // Summary: The field shall hold the { generation, commit, operation, op } from canKeepTableId().
     this._lastPosition = null; // Summary: The field shall hold the cell closed last, where a table operation acts.
     this._parsed = null; // Summary: The field shall hold the session's table as data, { raw, table }.
-    this._composing = false;
+    this._isComposing = false;
     // Spec: CON-17.
     // Why: The open cell's own spellcheck value (or none) is kept, so the cell gets it back when it closes.
     this._savedSpellcheck = null;
@@ -194,11 +194,11 @@ export default class TableCellEditor {
     this._onDrop = this.host.turn.entry((e: Event) => this._handleDrop(e as DragEvent));
     /** @purity non-pure */
     this._onCompositionStart = this.host.turn.entry(() => {
-      this._composing = true;
+      this._isComposing = true;
     });
     /** @purity non-pure */
     this._onCompositionEnd = this.host.turn.entry(() => {
-      this._composing = false;
+      this._isComposing = false;
     });
   }
 
@@ -227,11 +227,11 @@ export default class TableCellEditor {
 
   /** @purity semi-pure-mutable */
   isComposing(): boolean {
-    return this._composing;
+    return this._isComposing;
   }
 
   /** @purity semi-pure-mutable */
-  containsNode(node: Node | null): boolean {
+  isInOpenCell(node: Node | null): boolean {
     return this._cell !== null && node instanceof Node && this._cell.element.contains(node);
   }
 
@@ -251,7 +251,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   isCellEditableTable(blockId: number): boolean {
-    const block = this._block(blockId);
+    const block = this._modelBlock(blockId);
     const table = this.renderer.getTableElement(blockId);
     const isTableOnScreen = block && block.type === "table" && table;
     if (!isTableOnScreen) return false;
@@ -316,7 +316,7 @@ export default class TableCellEditor {
    * @purity non-pure
    * @param op - tableOperationRequested
    */
-  planFor(op: TableOperation | null = null): boolean {
+  canKeepTableId(op: TableOperation | null = null): boolean {
     const commit = this._planCommit();
     let operation = null;
     if (op) {
@@ -327,7 +327,7 @@ export default class TableCellEditor {
       if (next) operation = this.orchestrator.planTableReplace((this._session as { blockId: number }).blockId, MarkdownTable.format(next), base as MarkdownBlockModel | undefined);
     }
     this._plan = { generation: this.editGeneration, commit, operation, op };
-    return (!commit || commit.keptId) && (!operation || operation.keptId);
+    return (!commit || commit.isIdKept) && (!operation || operation.isIdKept);
   }
 
   // Section: session and cell
@@ -359,7 +359,7 @@ export default class TableCellEditor {
   /**
    * Spec: INV-62, INV-52.
    * Summary: The method shall open cell (row, col) of the session's table, keep its children aside, and show a copy to edit as rendered (WYSIWYG) when the cell's HTML and the written-back Markdown both match what is shown, or else as its text (a raw cell).
-   * Summary: caret shall be where the click was, and selectAll selects the cell's whole text instead (a table just inserted), so that typing replaces it.
+   * Summary: caret shall be where the click was, and selectsAll selects the cell's whole text instead (a table just inserted), so that typing replaces it.
    * @purity non-pure
    * @returns true when a cell opened
    */
@@ -367,7 +367,7 @@ export default class TableCellEditor {
     row: number,
     col: number,
     caret: { x: number; y: number; top?: number | null } | null = null,
-    selectAll = false,
+    selectsAll = false,
   ): boolean {
     if (!this._session || this._cell) return false;
     const table = this.renderer.getTableElement(this._session.blockId);
@@ -401,7 +401,7 @@ export default class TableCellEditor {
     this._listen(element, true);
     this.editGeneration++;
     element.focus({ preventScroll: true });
-    if (selectAll) this._selectAll(element);
+    if (selectsAll) this._selectAll(element);
     else this._placeCaret(element, point);
     return true;
   }
@@ -419,7 +419,7 @@ export default class TableCellEditor {
     this._closeDom(plan === null);
     if (!plan) return false;
     this.orchestrator.replaceTableBlock((this._session as { blockId: number }).blockId, plan);
-    if (plan.keptId) {
+    if (plan.isIdKept) {
       const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
       this.orchestrator.writeHeldInterior(
         (this._session as { blockId: number }).blockId,
@@ -457,21 +457,21 @@ export default class TableCellEditor {
     if (!plan || !plan.isChanged) return from && op.kind === "align" ? from : null;
     const before = this.orchestrator.getModel();
     this.orchestrator.replaceTableBlock(this._session.blockId, plan);
-    if (!plan.keptId || this.orchestrator.getModel() === before) return null;
+    if (!plan.isIdKept || this.orchestrator.getModel() === before) return null;
     const blockId = this._session.blockId;
     const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
-    const block = this._block(blockId);
+    const block = this._modelBlock(blockId);
     /** @purity non-pure */
     this.orchestrator.writeHeldInterior(blockId, () => {
       const old = this.renderer.getTableElement(blockId);
       if (!old || this._writeRowChange(old, op, from)) return;
-      const table = this._parsedTable(this.renderer.cachedBlockHtml(block as NonNullable<ReturnType<TableCellEditor["_block"]>>, links));
+      const table = this._parsedTable(this.renderer.cachedBlockHtml(block as NonNullable<ReturnType<TableCellEditor["_modelBlock"]>>, links));
       if (!table) return;
       old.replaceWith(table);
       this.renderer.applyImageGate(table);
       this.renderer.markHiddenChars?.(table); // Spec: INV-101 (4).
     });
-    return from ? TableCellEditor.cellAfter(op, from) : null;
+    return from ? TableCellEditor.cellPositionAfterOperation(op, from) : null;
   }
 
   /**
@@ -495,7 +495,7 @@ export default class TableCellEditor {
         for (const row of rows) row.cells[at.col]?.remove();
         return true;
       case "insertRow": {
-        const fresh = this._sampleCells("none", this._sessionTable()?.aligns);
+        const fresh = this._createSampleCells("none", this._sessionTable()?.aligns);
         if (!fresh) return false;
         if (at.row === 0) body.prepend(fresh.row);
         else rows[at.row].after(fresh.row);
@@ -504,7 +504,7 @@ export default class TableCellEditor {
       }
       case "insertColumn":
       case "align": {
-        const fresh = this._sampleCells(op.kind === "align" ? (op.value as string) : "none");
+        const fresh = this._createSampleCells(op.kind === "align" ? (op.value as string) : "none");
         if (!fresh) return false;
         for (const [r, row] of rows.entries()) {
           const cell = (r === 0 ? fresh.head : fresh.cell).cloneNode(false) as Element;
@@ -528,7 +528,7 @@ export default class TableCellEditor {
    * @purity non-pure
    * @param aligns - for the row
    */
-  _sampleCells(align: string, aligns: string[] = [align]): { head: Element; cell: Element; row: HTMLTableRowElement } | null {
+  _createSampleCells(align: string, aligns: string[] = [align]): { head: Element; cell: Element; row: HTMLTableRowElement } | null {
     const empty = aligns.map(() => "");
     const raw = MarkdownTable.format({ aligns, rows: [empty, [...empty]], extras: [[], []] });
     const table = this._parsedTable(this.renderer.blockHtml(raw, {}).html);
@@ -553,7 +553,7 @@ export default class TableCellEditor {
    * Why: A cell of a table nested inside is not one, so closest("td") is not used.
    * @purity semi-pure-mutable
    */
-  static cellAt(table: HTMLTableElement, node: Node | null): { row: number; col: number } | null {
+  static cellPositionOf(table: HTMLTableElement, node: Node | null): { row: number; col: number } | null {
     for (let el = node; el && el !== table; el = el.parentNode) {
       const isCell = el.nodeType === Node.ELEMENT_NODE && ((el as Element).tagName === "TD" || (el as Element).tagName === "TH");
       if (!isCell) continue;
@@ -567,7 +567,7 @@ export default class TableCellEditor {
    * Spec: INV-65.
    * @purity pure
    */
-  static cellAfter(op: TableOperation, at: { row: number; col: number }): { row: number; col: number } {
+  static cellPositionAfterOperation(op: TableOperation, at: { row: number; col: number }): { row: number; col: number } {
     switch (op.kind) {
       case "insertRow":
         return { row: at.row + 1, col: at.col };
@@ -614,7 +614,7 @@ export default class TableCellEditor {
    * Summary: The method shall return what Paste link acts on, with start and end null when the selection is not in the cell, or null when no cell is open.
    * @purity semi-pure-mutable
    */
-  linkTarget(): { kind: "cell"; blockId: number; row: number; col: number; generation: number; start: number | null; end: number | null } | null {
+  linkPasteTarget(): { kind: "cell"; blockId: number; row: number; col: number; generation: number; start: number | null; end: number | null } | null {
     if (!this._cell) return null;
     const range = this._selectionOffsets();
     return {
@@ -637,10 +637,10 @@ export default class TableCellEditor {
     const range = this._selectionOffsets();
     if (!range) return false;
     if (range.start !== range.end) return this.canFormatSelection();
-    if ((this._cell as TableCellState).kind === "raw") return MarkdownTextOps.canInsertLink(this._rawText(), range.start, this._rawContext());
+    if ((this._cell as TableCellState).kind === "raw") return MarkdownTextOps.canInsertLink(this._rawText(), range.start, this._formatContext());
     const runs = this._runs();
     const index = this._caretRunIndex();
-    return InlineRuns.canInsertLinkAt(runs, index) && this._linkStaysAfter(runs, index);
+    return InlineRuns.canInsertLinkAt(runs, index) && this._isLinkRecognizedAfter(runs, index);
   }
 
   /**
@@ -649,7 +649,7 @@ export default class TableCellEditor {
    * Summary: The method shall write the word and a stand-in link as insertLinkAt writes them (a "!" before it as \!).
    * @purity semi-pure-mutable
    */
-  _linkStaysAfter(runs: InlineRun[], i: number): boolean {
+  _isLinkRecognizedAfter(runs: InlineRun[], i: number): boolean {
     const a = startOfRun(runs, i, (run) => run.type === "text" && !/\s/.test(run.text));
     if (a === i) return true;
     const options = this._serializeOptions();
@@ -667,7 +667,7 @@ export default class TableCellEditor {
     const range = this._selectionOffsets();
     if (!range) return false;
     if ((this._cell as TableCellState).kind === "wysiwyg") return InlineRuns.hasLinkAt(this._runs(), range.start, range.end);
-    return MarkdownTextOps.canRemoveLink(this._rawText(), range.start, range.end, this._rawContext());
+    return MarkdownTextOps.canRemoveLink(this._rawText(), range.start, range.end, this._formatContext());
   }
 
   /**
@@ -684,11 +684,11 @@ export default class TableCellEditor {
     if ((this._cell as TableCellState).kind === "wysiwyg") {
       const runs = this._runs();
       const index = this._caretRunIndex();
-      if (!this._linkStaysAfter(runs, index)) return false;
+      if (!this._isLinkRecognizedAfter(runs, index)) return false;
       return texts.some((text) => this._writeWysiwyg(InlineRuns.insertLinkAt(runs, index, text, op.link, this._serializeOptions())));
     }
     const raw = this._rawText();
-    return texts.some((text) => this._writeRaw(MarkdownTextOps.insertLink(raw, range.start, text, op.link, this._rawContext())));
+    return texts.some((text) => this._writeRaw(MarkdownTextOps.insertLink(raw, range.start, text, op.link, this._formatContext())));
   }
 
   /**
@@ -700,7 +700,7 @@ export default class TableCellEditor {
     const range = this._selectionOffsets();
     if (!range) return false;
     if ((this._cell as TableCellState).kind === "raw") {
-      return this._writeRaw(MarkdownTextOps.removeLink(this._rawText(), range.start, range.end, this._rawContext()));
+      return this._writeRaw(MarkdownTextOps.removeLink(this._rawText(), range.start, range.end, this._formatContext()));
     }
     const runs = this._runs();
     const result = InlineRuns.apply(runs, range.start, range.end, { kind: "unlink" }, this._serializeOptions());
@@ -739,7 +739,7 @@ export default class TableCellEditor {
   ): { nodes: Node[]; links: Map<Element, number>; linkInfo: Array<InlineLink | null> } | null {
     if (FOOTNOTE_REFERENCE.test(raw) || raw.includes(HTML_COMMENT)) return null;
     const links = this.orchestrator.getModel()?.links;
-    if (this._normalized(this.renderer.inlineHtml(raw, links, this._session?.blockId)) !== element.innerHTML) return null;
+    if (this._normalizedHtml(this.renderer.inlineHtml(raw, links, this._session?.blockId)) !== element.innerHTML) return null;
     const linkInfo = InlineRuns.linksOf(this.orchestrator.textLexers().lexInline(raw.replace(/\\\|/g, "|")));
     const nodes = [...element.childNodes].map((n) => n.cloneNode(true));
     const holder = document.createElement("div");
@@ -750,7 +750,7 @@ export default class TableCellEditor {
     const tree = snapshotNodes(holder, { links: map, marks: this._marks, fillers: this._fillers });
     const runs = InlineRuns.fromNodes(tree, linkInfo, this._colors());
     const html = this.renderer.inlineHtml(InlineRuns.serialize(runs, this._serializeOptions()), links, this._session?.blockId);
-    const isWrittenBackAlike = this._normalized(html) === element.innerHTML || (TableCellEditor._plainFormats(holder) && this._sameFormats(tree, runs, html, linkInfo));
+    const isWrittenBackAlike = this._normalizedHtml(html) === element.innerHTML || (TableCellEditor._hasOnlyAllowedAttributes(holder) && this._hasSameFormats(tree, runs, html, linkInfo));
     if (!isWrittenBackAlike) return null;
     return { nodes: [...holder.childNodes], links: map, linkInfo };
   }
@@ -761,20 +761,20 @@ export default class TableCellEditor {
    * @param runs - its format runs
    * @param html - the normal form drawn (marked + DOMPurify)
    */
-  _sameFormats(tree: InlineNode[], runs: InlineRun[], html: string, linkInfo: Array<InlineLink | null>): boolean {
-    if (!this._onlyFormats(tree, linkInfo)) return false;
+  _hasSameFormats(tree: InlineNode[], runs: InlineRun[], html: string, linkInfo: Array<InlineLink | null>): boolean {
+    if (!this._hasOnlyAllowedFormats(tree, linkInfo)) return false;
     const template = document.createElement("template");
     template.innerHTML = html;
     const anchors = [...template.content.querySelectorAll("a")];
     if (anchors.length !== linkInfo.length) return false;
     const drawn = snapshotNodes(template.content, { links: new Map(anchors.map((a, i) => [a, i])), marks: new WeakSet(), fillers: new WeakSet() });
-    if (!this._onlyFormats(drawn, linkInfo)) return false;
+    if (!this._hasOnlyAllowedFormats(drawn, linkInfo)) return false;
     const again = InlineRuns.fromNodes(drawn, linkInfo, this._colors());
     return JSON.stringify(InlineRuns.signature(again)) === JSON.stringify(InlineRuns.signature(runs));
   }
 
   /** @purity semi-pure-mutable */
-  static _plainFormats(root: ParentNode): boolean {
+  static _hasOnlyAllowedAttributes(root: ParentNode): boolean {
     for (const el of root.querySelectorAll("*")) {
       const allowed = FORMAT_ATTRIBUTES[el.tagName.toLowerCase()] ?? [];
       for (const attr of el.attributes) if (!allowed.includes(attr.name)) return false;
@@ -783,7 +783,7 @@ export default class TableCellEditor {
   }
 
   /** @purity semi-pure-mutable */
-  _onlyFormats(tree: InlineNode[], linkInfo: Array<InlineLink | null>): boolean {
+  _hasOnlyAllowedFormats(tree: InlineNode[], linkInfo: Array<InlineLink | null>): boolean {
     const colors = this._colors().colors.map((c) => c.toLowerCase());
     for (const node of tree) {
       if (!FORMAT_KINDS.has(node.kind)) return false;
@@ -793,7 +793,7 @@ export default class TableCellEditor {
         const color = /^color: (#[0-9A-Fa-f]{6})$/.exec(node.style ?? "");
         if (!color || !colors.includes(color[1].toLowerCase())) return false;
       }
-      if (node.children && !this._onlyFormats(node.children, linkInfo)) return false;
+      if (node.children && !this._hasOnlyAllowedFormats(node.children, linkInfo)) return false;
     }
     return true;
   }
@@ -802,7 +802,7 @@ export default class TableCellEditor {
    * Why: The result is compared with an element's innerHTML, so the DOM writes the HTML back, in an inert template where nothing of it runs.
    * @purity semi-pure-mutable
    */
-  _normalized(html: string): string {
+  _normalizedHtml(html: string): string {
     const template = document.createElement("template");
     template.innerHTML = html;
     return template.innerHTML;
@@ -916,7 +916,7 @@ export default class TableCellEditor {
   _closeDom(restore: boolean) {
     const cell = this._cell as TableCellState;
     this._cell = null;
-    this._composing = false;
+    this._isComposing = false;
     this._lastPosition = { row: cell.row, col: cell.col };
     const { element } = cell;
     this._listen(element, false);
@@ -992,7 +992,7 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   _handleKeyDown(e: KeyboardEvent) {
-    if (isImeKey(e) || this._composing) return;
+    if (isImeKey(e) || this._isComposing) return;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     if (e.key === "Tab" && plain) {
       e.preventDefault();
@@ -1057,7 +1057,7 @@ export default class TableCellEditor {
    * @returns true when the selection became a link
    */
   _pasteAsLink(e: ClipboardEvent): boolean {
-    if (this._composing) return false; // Why: As in the block editor, nothing acts during IME composition.
+    if (this._isComposing) return false; // Why: As in the block editor, nothing acts during IME composition.
     const range = this._selectionOffsets();
     if (!range || range.start === range.end) return false;
     const options = ClipboardLink.urlOptions();
@@ -1109,7 +1109,7 @@ export default class TableCellEditor {
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0) return false;
     const range = selection.getRangeAt(0);
-    if (!this.containsNode(range.startContainer) || !this.containsNode(range.endContainer)) return false;
+    if (!this.isInOpenCell(range.startContainer) || !this.isInOpenCell(range.endContainer)) return false;
     range.deleteContents();
     for (const node of nodes.slice().reverse()) range.insertNode(node);
     range.setStartAfter(nodes[nodes.length - 1]);
@@ -1126,7 +1126,7 @@ export default class TableCellEditor {
   _changed() {
     if (!this._cell) return;
     this.editGeneration++;
-    if (this._needsRemark(this._cell.element)) {
+    if (this._hasStaleMarks(this._cell.element)) {
       const caret = this._selectionOffsets(1);
       this._unmark(this._cell.element);
       this._markInvisible(this._cell.element);
@@ -1170,7 +1170,7 @@ export default class TableCellEditor {
   }
 
   /** @purity semi-pure-mutable */
-  _needsRemark(root: Node): boolean {
+  _hasStaleMarks(root: Node): boolean {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const parts = InvisibleCharOverlay.segments((n as Text).data);
@@ -1191,7 +1191,7 @@ export default class TableCellEditor {
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0) return null;
     const range = selection.getRangeAt(0);
-    if (!this.containsNode(range.startContainer) || !this.containsNode(range.endContainer)) return null;
+    if (!this.isInOpenCell(range.startContainer) || !this.isInOpenCell(range.endContainer)) return null;
     const start = this._offsetOf(range.startContainer, range.startOffset, brWidth);
     const end = this._offsetOf(range.endContainer, range.endOffset, brWidth);
     return { start: Math.min(start, end), end: Math.max(start, end) };
@@ -1232,8 +1232,8 @@ export default class TableCellEditor {
   _selectOffsets(start: number, end: number, brWidth: number) {
     const selection = window.getSelection();
     if (!selection || !this._cell) return;
-    const a = this._pointAt(start, brWidth);
-    const b = this._pointAt(end, brWidth);
+    const a = this._domPointAt(start, brWidth);
+    const b = this._domPointAt(end, brWidth);
     const range = document.createRange();
     range.setStart(a.node, a.offset);
     range.setEnd(b.node, b.offset);
@@ -1242,7 +1242,7 @@ export default class TableCellEditor {
   }
 
   /** @purity semi-pure-mutable */
-  _pointAt(target: number, brWidth: number): { node: Node; offset: number } {
+  _domPointAt(target: number, brWidth: number): { node: Node; offset: number } {
     const root = (this._cell as TableCellState).element;
     let left = target;
     let found: { node: Node; offset: number } | null = null;
@@ -1329,7 +1329,7 @@ export default class TableCellEditor {
     for (const a of anchors) {
       const next = order.at(map.size); // Why: Each a element in the map took one link.
       if (!next) break;
-      if (!byPosition && !TableCellEditor._sameHref(a.getAttribute("href"), next.href)) continue;
+      if (!byPosition && !TableCellEditor._isSameHref(a.getAttribute("href"), next.href)) continue;
       const index = cell.linkInfo.indexOf(next);
       map.set(a, index < 0 ? cell.linkInfo.push(next) - 1 : index);
     }
@@ -1340,7 +1340,7 @@ export default class TableCellEditor {
    * Why: marked writes the href URI-encoded, so the attribute is compared with the encoded href too.
    * @purity pure
    */
-  static _sameHref(attribute: string | null, href: string): boolean {
+  static _isSameHref(attribute: string | null, href: string): boolean {
     if (attribute === href) return true;
     try {
       return attribute === encodeURI(href).replace(/%25/g, "%");
@@ -1351,7 +1351,7 @@ export default class TableCellEditor {
 
   /** @purity non-pure */
   _formatRaw(op: InlineOp, range: { start: number; end: number }): boolean {
-    return this._writeRaw(MarkdownTextOps.formatRange(this._rawText(), range.start, range.end, op, this._rawContext()));
+    return this._writeRaw(MarkdownTextOps.formatRange(this._rawText(), range.start, range.end, op, this._formatContext()));
   }
 
   /**
@@ -1382,7 +1382,7 @@ export default class TableCellEditor {
   /**
    * @purity semi-pure-mutable
    */
-  _rawContext() {
+  _formatContext() {
     const { lexBlocks, lexInline } = this.orchestrator.textLexers();
     return { lexBlocks, lexInline, colors: this._colors().colors };
   }
@@ -1394,7 +1394,7 @@ export default class TableCellEditor {
   _serializeOptions(): InlineContext {
     const { lexInline } = this.orchestrator.textLexers();
     return {
-      inTableCell: true,
+      isInTableCell: true,
       literalUrls: this._cell?.literals ?? [],
       /** @purity semi-pure-mutable */
       isLinkableUrl: (text: string): boolean => {
@@ -1409,7 +1409,7 @@ export default class TableCellEditor {
   }
 
   /** @purity semi-pure-mutable */
-  _block(blockId: number) {
+  _modelBlock(blockId: number) {
     const model = this.orchestrator.getModel();
     const index = model ? model.findIndexById(blockId) : -1;
     return index < 0 ? null : (model as MarkdownBlockModel).getBlocks()[index];
@@ -1417,7 +1417,7 @@ export default class TableCellEditor {
 
   /** @purity semi-pure-mutable */
   _sessionTable(): TableData | null {
-    const block = this._session ? this._block(this._session.blockId) : null;
+    const block = this._session ? this._modelBlock(this._session.blockId) : null;
     if (!block) return null;
     // Why: The table is parsed once per raw, because the guards and the palette ask several times.
     if (this._parsed?.raw !== block.raw) this._parsed = { raw: block.raw, table: MarkdownTable.parse(block.raw) };

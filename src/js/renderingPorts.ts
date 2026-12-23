@@ -116,10 +116,10 @@ export type PlaceHold = { follow: () => void; stop: () => void };
 
 /** Summary: ScrollMemento shall implement the port. */
 export interface ScrollPort {
-  save(): number;
+  readScrollTop(): number;
   restore(pos: number): void;
   isPulledBackFrom(pos: number): boolean;
-  shownTop(): number;
+  shownTopEdge(): number;
   watchUserMoves(): { place: () => ReadPlace | null; stop: () => void };
   captureBlockPlace(): ShownPlace | null;
   captureShownBlocks(): ShownPlace[];
@@ -134,14 +134,14 @@ export interface ScrollPort {
 }
 
 /** Summary: The type shall hold a caret's place in what is drawn: the characters before it, and whether a space comes between. */
-export type LinePlace = { count: number; afterSpace: boolean };
+export type LinePlace = { count: number; isAfterSpace: boolean };
 
 /** Summary: main.ts shall make the port from the functions for the page and for the drawn text. */
 export interface ViewPort {
   applyTheme(theme: Theme): void;
   waitForStable(): Promise<unknown>;
   placeOfLine(line: { offset: number; sourceOffset: number }, element: DrawnBlock, source: string, type: string | null): LinePlace | null;
-  lineAnchor(anchor: { offsetTop: number; line?: { offset: number } }, element: DrawnBlock, place: LinePlace | null): { offsetTop: number } | null;
+  anchorMovedToCaretLine(anchor: { offsetTop: number; line?: { offset: number } }, element: DrawnBlock, place: LinePlace | null): { offsetTop: number } | null;
 }
 
 /**

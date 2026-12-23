@@ -55,7 +55,7 @@ function createOrchestrator() {
     setImageReloadMark: vi.fn(),
   };
   const scrollManager = {
-    save: vi.fn().mockReturnValue(0),
+    readScrollTop: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
     watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
     captureBlockPlace: vi.fn().mockReturnValue(null),

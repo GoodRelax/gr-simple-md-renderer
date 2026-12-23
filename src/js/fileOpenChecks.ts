@@ -3,7 +3,7 @@
 // Why: A drop and a Reload run the same checks, so the checks sit here, and a refusal is thrown as a FileRefusal for the caller to show its alert.
 
 import { CONFIG, FILE_TYPE_BY_MATCH } from "./config.ts";
-import { containsNul } from "./textEncoding.ts";
+import { hasNul } from "./textEncoding.ts";
 import FileRefusal from "./classes/FileRefusal.ts";
 
 /**
@@ -41,6 +41,6 @@ export function checkFileToOpen(file: { name: string; size: number }): "markdown
  * @throws {FileRefusal} the text holds U+0000
  */
 export function checkTextToOpen(text: string): string {
-  if (containsNul(text)) throw new FileRefusal("binaryFile");
+  if (hasNul(text)) throw new FileRefusal("binaryFile");
   return text;
 }

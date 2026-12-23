@@ -25,18 +25,18 @@ const RUNNING = "running";
 /** Spec: 11-j. */
 export const BACKGROUND_TASK_STATES = Object.freeze([IDLE, STARTING, RUNNING]) as string[];
 /** @purity pure */
-const background = (...cells: (TableEntry | null)[]) => row(BACKGROUND_TASK_STATES, cells);
+const backgroundTaskTransitions = (...cells: (TableEntry | null)[]) => row(BACKGROUND_TASK_STATES, cells);
 const REPLACED = ["stopWorker", "answerCanceled", "startWorker"];
 
 /** Spec: 11-j. */
 export const backgroundTaskStateMachine = Object.freeze({
-  taskRequested: background(cell(STARTING, ["startWorker"]), cell(STARTING, REPLACED), cell(STARTING, REPLACED)),
-  workerStarted: background(null, cell(RUNNING, ["sendTask"])),
-  taskAnswered: background(null, null, cell(IDLE, ["stopWorker", "answerDone"])),
-  taskFailed: background(null, null, cell(IDLE, ["stopWorker", "answerFailed"])),
-  workerFailed: background(null, cell(IDLE, ["stopWorker", "answerUnavailable"]), cell(IDLE, ["stopWorker", "answerFailed"])),
-  limitPassed: background(null, cell(IDLE, ["stopWorker", "answerUnavailable"]), cell(IDLE, ["stopWorker", "answerTooSlow"])),
-  taskCanceled: background(null, cell(IDLE, ["stopWorker", "answerCanceled"]), cell(IDLE, ["stopWorker", "answerCanceled"])),
+  taskRequested: backgroundTaskTransitions(cell(STARTING, ["startWorker"]), cell(STARTING, REPLACED), cell(STARTING, REPLACED)),
+  workerStarted: backgroundTaskTransitions(null, cell(RUNNING, ["sendTask"])),
+  taskAnswered: backgroundTaskTransitions(null, null, cell(IDLE, ["stopWorker", "answerDone"])),
+  taskFailed: backgroundTaskTransitions(null, null, cell(IDLE, ["stopWorker", "answerFailed"])),
+  workerFailed: backgroundTaskTransitions(null, cell(IDLE, ["stopWorker", "answerUnavailable"]), cell(IDLE, ["stopWorker", "answerFailed"])),
+  limitPassed: backgroundTaskTransitions(null, cell(IDLE, ["stopWorker", "answerUnavailable"]), cell(IDLE, ["stopWorker", "answerTooSlow"])),
+  taskCanceled: backgroundTaskTransitions(null, cell(IDLE, ["stopWorker", "answerCanceled"]), cell(IDLE, ["stopWorker", "answerCanceled"])),
 }) as Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
 
 const EVENT_OF_MESSAGE = { started: "workerStarted", answered: "taskAnswered", failed: "taskFailed" } as const;
@@ -116,11 +116,11 @@ export default class BackgroundTask {
     const next = selectCell(backgroundTaskStateMachine[event][this._currentBackgroundTaskState], () => false) as Transition | null;
     if (!next) return;
     this._currentBackgroundTaskState = next.to;
-    for (const action of next.actions) this._runAction(action, input);
+    for (const action of next.actions) this._runTransitionAction(action, input);
   }
 
   /** @purity non-pure */
-  _runAction(action: string, input: TaskInput) {
+  _runTransitionAction(action: string, input: TaskInput) {
     switch (action) {
       case "startWorker":
         this._request = input.request as Request;

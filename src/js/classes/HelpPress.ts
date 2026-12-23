@@ -100,11 +100,11 @@ export default class HelpPress {
     const next = selectCell(helpPressStateMachine[event][this._currentHelpPressState], () => false); // Why: The table has no guard.
     if (!next) return;
     this._currentHelpPressState = next.to;
-    for (const action of next.actions) this._runAction(action, click);
+    for (const action of next.actions) this._runTransitionAction(action, click);
   }
 
   /** @purity non-pure */
-  _runAction(action: string, click: MouseEvent | null) {
+  _runTransitionAction(action: string, click: MouseEvent | null) {
     switch (action) {
       case "startLongPressTimer":
         this._longPressTimer.start(CONFIG.ui.longPressDuration);

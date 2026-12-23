@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findHiddenRuns, countHiddenRuns, hiddenRunLabel, isLowSurrogate, mayHoldHiddenChars, HIDDEN_CHAR_NAMES } from "../js/hiddenChars.ts";
+import { findHiddenRuns, countHiddenRuns, hiddenRunLabel, isLowSurrogate, canHoldHiddenChars, HIDDEN_CHAR_NAMES } from "../js/hiddenChars.ts";
 
 // Spec: INV-101 (1)(2), 5.21.1, 5.21.2.
 
@@ -47,7 +47,7 @@ describe("AT-HID-01 INV-101 (1): every character of the set is a run with its la
     for (const ch of ["\u00a0", "\u2007", "\u202f", "\u00ad", "\ufe0f", "\u200a", " "]) {
       expect(findHiddenRuns(`a${ch}b`), JSON.stringify(ch)).toEqual([]);
     }
-    expect(mayHoldHiddenChars("plain text\u00a0")).toBe(false);
+    expect(canHoldHiddenChars("plain text\u00a0")).toBe(false);
   });
 });
 

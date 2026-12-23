@@ -1,7 +1,7 @@
 // Spec: INV-110.
 // Why: The reload mark on external image URLs is owner ruling JGQA W1, W2 = a, 2026-11-13.
 import { srcsetCandidates } from "./srcset.ts";
-import { stripUrlEnds } from "./urlEnds.ts";
+import { trimUrlWhitespace } from "./urlEnds.ts";
 
 /** Spec: INV-110 (2). */
 export const RELOAD_MARK_PARAM = "grsmd";
@@ -72,7 +72,7 @@ function paramKey(name: string): string {
  * @returns true when the query has a parameter of SIGNED_URL_PARAMS
  */
 export function isSignedUrl(url: string): boolean {
-  const { head } = splitFragment(stripUrlEnds(url));
+  const { head } = splitFragment(trimUrlWhitespace(url));
   const at = head.indexOf("?");
   if (at < 0) return false;
   return head
@@ -91,7 +91,7 @@ export function isSignedUrl(url: string): boolean {
 export function isReloadable(url: string, baseUrl: string): boolean {
   let protocol;
   try {
-    protocol = new URL(stripUrlEnds(url), baseUrl).protocol;
+    protocol = new URL(trimUrlWhitespace(url), baseUrl).protocol;
   } catch (_) {
     return false;
   }
@@ -107,7 +107,7 @@ export function isReloadable(url: string, baseUrl: string): boolean {
  */
 export function markUrlForReload(url: string, mark: string | null, baseUrl: string): string {
   if (mark === null || !isReloadable(url, baseUrl)) return url;
-  const { head, fragment } = splitFragment(stripUrlEnds(url));
+  const { head, fragment } = splitFragment(trimUrlWhitespace(url));
   const pair = `${RELOAD_MARK_PARAM}=${encodeURIComponent(mark)}`;
   if (!head.includes("?")) return `${head}?${pair}${fragment}`;
   const joiner = head.endsWith("?") || head.endsWith("&") ? "" : "&";

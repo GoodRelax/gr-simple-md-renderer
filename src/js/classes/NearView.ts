@@ -30,7 +30,7 @@ export default class NearView {
     this._near = new Set();
     this._onNear = null;
     this._observer = new IntersectionObserver((entries) => this._note(entries), {
-      root: scroll.useDocumentScroll ? null : scroll.container,
+      root: scroll.isDocumentScrollUsed ? null : scroll.container,
       rootMargin: NEAR_MARGIN,
     });
   }
@@ -102,6 +102,6 @@ export default class NearView {
   /** @purity semi-pure-mutable */
   _distance(element: Element): number {
     const { top, bottom } = element.getBoundingClientRect();
-    return Math.max(0, this.scroll.shownTop() - bottom, top - this.scroll.shownBottom());
+    return Math.max(0, this.scroll.shownTopEdge() - bottom, top - this.scroll.shownBottomEdge());
   }
 }

@@ -16,7 +16,7 @@ import { Lexer, Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import { CONFIG } from "../js/config.ts";
 import { BLOCK_SETS, INLINE_SETS, takeRuns, useLongTextRules } from "../js/longTextRules.ts";
-import { nestingLimit } from "../js/nestingLimit.ts";
+import { createNestingLimiter } from "../js/nestingLimit.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
@@ -50,7 +50,7 @@ function withOwnRules<T>(read: () => T): T {
 function makeMarked() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  marked.use(nestingLimit(CONFIG.nesting));
+  marked.use(createNestingLimiter(CONFIG.nesting));
   return marked;
 }
 

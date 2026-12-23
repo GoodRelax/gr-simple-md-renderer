@@ -23,7 +23,7 @@ export function isOtherField(target: (EventTarget & { tagName?: string }) | null
  * Summary: The function shall return true when the top editor is empty and the text is not blank, and the caller checks the initial view.
  * @purity pure
  */
-export function pasteStartsDocument(editorValue: string, text: string): boolean {
+export function canPasteStartDocument(editorValue: string, text: string): boolean {
   return editorValue.trim() === "" && text.trim() !== "";
 }
 
@@ -34,7 +34,7 @@ export function pasteStartsDocument(editorValue: string, text: string): boolean 
  * @purity non-pure
  * @param supported - FILE_SYSTEM_HANDLE_SUPPORTED
  */
-export function dropHandlePromise(
+export function requestDroppedHandle(
   item: DataTransferItem | null,
   supported: boolean,
 ): Promise<FileSystemHandle | null> | null {
@@ -67,10 +67,10 @@ export function isLaunchBlock(element: Element | null, head: HTMLHeadElement | n
  */
 export function readLaunchBlock(block: Element): { name: string; path: string | null; bytes: Uint8Array<ArrayBuffer> } | null {
   try {
-    const name = utf8Of(block.getAttribute("data-name") ?? "");
+    const name = textFromBase64(block.getAttribute("data-name") ?? "");
     if (name === "") return null;
     const pathText = block.getAttribute("data-path");
-    const path = pathText === null ? null : utf8Of(pathText) || null;
+    const path = pathText === null ? null : textFromBase64(pathText) || null;
     return { name, path, bytes: base64Bytes(block.textContent ?? "") };
   } catch {
     return null;
@@ -85,7 +85,7 @@ export function readLaunchBlock(block: Element): { name: string; path: string | 
  */
 export function readGrsmdUrl(block: Element): string | null {
   try {
-    const url = new URL(utf8Of(block.getAttribute("data-grsmd-url") ?? ""));
+    const url = new URL(textFromBase64(block.getAttribute("data-grsmd-url") ?? ""));
     return url.protocol === "file:" ? url.href : null;
   } catch {
     return null;
@@ -96,7 +96,7 @@ export function readGrsmdUrl(block: Element): string | null {
  * Summary: The function shall throw on a bad character or bad UTF-8.
  * @purity pure
  */
-function utf8Of(base64: string): string {
+function textFromBase64(base64: string): string {
   return new TextDecoder("utf-8", { fatal: true }).decode(base64Bytes(base64));
 }
 

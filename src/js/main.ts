@@ -13,7 +13,7 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
-import { applyTheme, diagramControllersFor, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
+import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import { sharedPackages } from "./sharedPackages.ts";
@@ -42,7 +42,7 @@ import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
 import DocumentLifecycle from "./classes/DocumentLifecycle.ts";
-import FileChangeCheck from "./classes/FileChangeCheck.ts";
+import CheckFileChange from "./classes/CheckFileChange.ts";
 import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
 import DiskChangeNotice from "./classes/DiskChangeNotice.ts";
 import EditPalette from "./classes/EditPalette.ts";
@@ -145,7 +145,7 @@ const view: ViewPort = {
   applyTheme,
   waitForStable: () => waitForDOMStability(elements.preview),
   placeOfLine: (line, element, source, type) => BlockCaretMap.placeOfLine(line, element as Element, source, type),
-  lineAnchor: (anchor, element, place) => BlockCaretMap.lineAnchor(anchor, element as Element, place),
+  anchorMovedToCaretLine: (anchor, element, place) => BlockCaretMap.anchorMovedToCaretLine(anchor, element as Element, place),
 };
 
 // Spec: 3.3, INV-33, INV-69.
@@ -331,8 +331,8 @@ sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColors
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
-  target: () => ui.saving.diskTarget(),
-  check: new FileChangeCheck(fileAccess),
+  target: () => ui.saving.diskCheckTarget(),
+  check: new CheckFileChange(fileAccess),
   notify: turn.entry((target) => ui.saving.notifyDiskChanged(target)),
 });
 
@@ -352,7 +352,7 @@ for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
 
 // Spec: INV-16, INV-16b.
 // Summary: Only fine-pointer (mouse/trackpad) devices shall get the controllers, and the pan also needs no coarse pointer.
-const diagramControllers = diagramControllersFor({
+const diagramControllers = enabledDiagramControls({
   fine: window.matchMedia("(pointer: fine)").matches,
   anyCoarse: window.matchMedia("(any-pointer: coarse)").matches,
 });

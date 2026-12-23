@@ -162,7 +162,7 @@ describe("DocumentIndex (INV-77)", () => {
 
     // Why: A commit replaces the block of "C" by "C2" and adds a new block after "D".
     const blocks = [...preview.children];
-    const entriesOf = vi.spyOn(index, "_entriesOf");
+    const entriesOf = vi.spyOn(index, "_headingEntriesOf");
     blocks[2].replaceWith(blockWith(2, "C2"));
     preview.append(blockWith(3, "E"));
     blocks[0].before(blockWith(1, "Top"));
@@ -209,8 +209,8 @@ describe("DocumentIndex (INV-77)", () => {
 
   it("AT-IDX-09 (INV-77 (6)) should put the column under the top of what is shown at its right edge, down to the window's bottom, and again on a resize", () => {
     render("# A\n");
-    const top = vi.spyOn(memento, "shownTop").mockReturnValue(50);
-    vi.spyOn(memento, "shownRight").mockReturnValue(985);
+    const top = vi.spyOn(memento, "shownTopEdge").mockReturnValue(50);
+    vi.spyOn(memento, "shownRightEdge").mockReturnValue(985);
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(1000);
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(750);
     index.show();

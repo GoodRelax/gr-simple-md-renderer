@@ -228,7 +228,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     const saving = app.ui.requestSave();
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
     const result = app.ui.documents.finishSave({ status: "saved", documentId: 999, session: { documentId: 999 } as DocumentSession, location: { fileName: "x.md" } as DocumentLocation, message: "m" });
-    expect(result).toEqual({ applied: false, message: "m" }); // Why: The toast is still shown (11-e).
+    expect(result).toEqual({ isApplied: false, message: "m" }); // Why: The toast is still shown (11-e).
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
     permission.resolve("granted");
@@ -267,7 +267,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(isDirtyTitle()).toBe(true);
     expect(showToast).not.toHaveBeenCalled();
     // Why: Reload takes the other app's version as the baseline; then only the file time changes (OneDrive), and Save asks nothing (INV-111 (2)).
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     await settle();
     handle.state.lastModified = 7777;
     confirmSpy.mockClear();
@@ -492,7 +492,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
   const REPLACES: [name: string, act: () => unknown][] = [
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
     ["non-.md drop", async () => { document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null)); await settle(); }],
-    ["Reload", async () => app.ui.handleReload()],
+    ["Reload", async () => app.ui.reloadDocument()],
     ["initial paste (entry point)", async () => app.ui._startPastedDocument("# P\n", "light")],
     ["initial #editor render (entry point)", async () => app.ui._startPastedDocument("# R\n", "dark")],
     ["empty document (entry point)", async () => app.ui._startEmptyDocument()],
@@ -539,7 +539,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     const read = deferred<Awaited<ReturnType<FakeFileAccess["readFile"]>>>();
     access.readFile = () => read.promise;
-    const reloading = app.ui.handleReload();
+    const reloading = app.ui.reloadDocument();
     const body = app.orchestrator.getBody();
     const session = app.ui.documents.session as DocumentSession;
     // Why: The Save as outcome comes in the same turn, in the microtask right after the read settles.

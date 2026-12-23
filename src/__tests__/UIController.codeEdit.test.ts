@@ -138,11 +138,11 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     });
     app.codeEdit.updateText("typed\n");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect(confirm).toHaveBeenCalledTimes(1);
     expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]); // Why: The answer was Cancel, so nothing may change.
     confirm.mockReturnValue(true);
-    await app.ui.handleReload();
+    await app.ui.reloadDocument();
     expect([app.codeEdit.currentText(), app.codeEdit.isDirty(), dialog.askOpen.mock.calls.length]).toEqual([`${A}${A}\n`, false, 1]);
     expect(app.elements.fileInfo.textContent).toBe("a.txt  |  2 lines  |  0.00 KB\nUpdated: y  |  Shift_JIS  |  LF");
   });

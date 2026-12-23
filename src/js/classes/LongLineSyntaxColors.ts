@@ -111,7 +111,7 @@ function cutAtLineFeeds(chunk: Element) {
  * Spec: INV-86 (e).
  * Why: a scroll runs this in its own task, before the frame, so no frame shows a chunk uncolored, whichever element scrolls
  */
-export default class LongLineColors {
+export default class LongLineSyntaxColors {
   declare _layer: HTMLElement;
   declare _chunks: HTMLCollectionOf<Element>;
   declare _graphemes: Intl.Segmenter;
@@ -264,7 +264,7 @@ export default class LongLineColors {
    * @param coloredPlaces - from readColoredPlaces
    * @param edit - the lines the edit replaced and those it made, from the first block's first line
    */
-  putChunks(
+  recolorChunks(
     elements: Element[],
     coloredPlaces: Map<number, Set<number>>,
     { first, replaced, added }: { first: number; replaced: number; added: number },

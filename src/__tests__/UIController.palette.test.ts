@@ -455,9 +455,9 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Second"));
     await selectInEditor(ta, 3, 3);
     const openTab = vi.spyOn(window, "open").mockReturnValue(null);
-    const clear = vi.spyOn(app.ui, "doClear");
-    const render = vi.spyOn(app.ui, "handleRender");
-    const reload = vi.spyOn(app.ui, "handleReload");
+    const clear = vi.spyOn(app.ui, "clearDocument");
+    const render = vi.spyOn(app.ui, "renderWithTheme");
+    const reload = vi.spyOn(app.ui, "reloadDocument");
     press(btn("paletteTable"));
     for (const key of ["i", "f", "n", "c", "l", "d", "r", "e"]) keydown(document.body, key);
     expect(app.index.isShown()).toBe(false);

@@ -296,7 +296,7 @@ const LONG_RUN_BUDGET_MS = 1000;
 // Spec: INV-67, INV-69.
 // Why: The marker of a format right after a backslash would be escaped by it, so the backslash is written escaped too, which shows the same.
 describe("AT-FR a backslash right beside the selection", () => {
-  const LINK: InlineOp = { kind: "link", link: InlineRuns.inlineLink("https://u.example"), url: "https://u.example", strictEnds: true };
+  const LINK: InlineOp = { kind: "link", link: InlineRuns.inlineLink("https://u.example"), url: "https://u.example", hasStrictEnds: true };
   const COLOR: InlineOp = { kind: "color", value: RED };
   const textOf = (text: string, part: string, op: InlineOp) => format(text, part, op)?.text;
 

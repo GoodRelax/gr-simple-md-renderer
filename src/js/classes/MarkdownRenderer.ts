@@ -28,11 +28,11 @@ let nextLinksId = 1;
 /**
  * Spec: INV-42, 5.14.3.
  * Why: The number is part of the HTML cache key, so a changed definition re-renders the blocks.
- * Why: links is always MarkdownBlockModel.links: it never changes (freezeLinks) and stays the same object while the definitions do (sameLinks), so the number stands for them; a whole definition in every block key would cost memory of blocks x definition length.
+ * Why: links is always MarkdownBlockModel.links: it never changes (freezeLinks) and stays the same object while the definitions do (keptOrFreshLinks), so the number stands for them; a whole definition in every block key would cost memory of blocks x definition length.
  * @purity non-pure
  * @param links - MarkdownBlockModel.links; none means no definitions
  */
-function assignLinksId(links?: BlockLinks): string {
+function linksIdOf(links?: BlockLinks): string {
   if (!links) return "#0";
   let id = LINKS_IDS.get(links);
   if (id === undefined) {
@@ -65,7 +65,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _emptyBlock: HTMLElement | null;
   declare _gap: { element: HTMLElement; afterBlockId: number | null } | null;
   declare _blockElements: ReadonlyArray<HTMLElement> | null;
-  declare _bodyStartsWithBom: boolean;
+  declare _hasBomAtBodyStart: boolean;
 
   /**
    * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
@@ -113,7 +113,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._emptyBlock = null;
     this._gap = null; // Spec: INV-73.
     this._blockElements = null; // Summary: The field shall hold the wrappers in order, made again after the order changes.
-    this._bodyStartsWithBom = false; // Summary: The field shall tell whether the shown body starts with U+FEFF, which is not a hidden character there (5.21.1).
+    this._hasBomAtBodyStart = false; // Summary: The field shall tell whether the shown body starts with U+FEFF, which is not a hidden character there (5.21.1).
   }
 
   /**
@@ -224,7 +224,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._forgetBlocks();
     const { html, error } = this.documentHtml(markdownText);
     if (error) console.error("Markdown parse of the whole document failed:", errorNameForLog(error));
-    this._bodyStartsWithBom = markdownText.charCodeAt(0) === 0xfeff;
+    this._hasBomAtBodyStart = markdownText.charCodeAt(0) === 0xfeff;
     this.preview.innerHTML = html;
     this._afterInsert(this.preview);
   }
@@ -236,8 +236,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   renderBlocks(model: MarkdownBlockModel) {
     this._forgetBlocks();
-    this._bodyStartsWithBom = model.startsWithBom();
-    const signature = assignLinksId(model.links);
+    this._hasBomAtBodyStart = model.startsWithBom();
+    const signature = linksIdOf(model.links);
     const elements = model
       .getBlocks()
       .map((block) => this._createWrapper(block, this._cachedHtml(block, model.links, signature)));
@@ -263,8 +263,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     keepBlockId: number | null = null,
   ): HTMLElement[] {
     void renderedModel; // Why: renderedModel is unused, because the wrappers on screen are tracked by id.
-    this._bodyStartsWithBom = currentModel.startsWithBom();
-    const signature = assignLinksId(currentModel.links);
+    this._hasBomAtBodyStart = currentModel.startsWithBom();
+    const signature = linksIdOf(currentModel.links);
     const replaced: HTMLElement[] = [];
     const order: HTMLElement[] = [];
     const keep = new Set();
@@ -491,7 +491,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    */
   markHiddenChars(root: HTMLElement) {
-    const textStart = this._bodyStartsWithBom ? firstTextNode(this.preview) : null;
+    const textStart = this._hasBomAtBodyStart ? firstTextNode(this.preview) : null;
     markHiddenChars(root, { skip: NO_HIDDEN_MARKS, textStart });
   }
 
@@ -516,7 +516,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     if (count > this._mathCountAtWrite) this._mathPendingWritten.add(block.id);
     this._mathCountAtWrite = count;
     if (!this._wrapperById.has(block.id)) return;
-    this._writtenKeys.set(block.id, `${block.raw}\u0000${assignLinksId(links)}`);
+    this._writtenKeys.set(block.id, `${block.raw}\u0000${linksIdOf(links)}`);
     this._staleIds.delete(block.id);
   }
 
@@ -526,7 +526,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @param links - MarkdownBlockModel.links
    */
   cachedBlockHtml(block: { id: number; raw: string }, links: BlockLinks): string {
-    return this._cachedHtml(block, links, assignLinksId(links));
+    return this._cachedHtml(block, links, linksIdOf(links));
   }
 
   /** @purity semi-pure-mutable */

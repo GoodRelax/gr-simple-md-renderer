@@ -1,7 +1,7 @@
 // Spec: 5.13, 5.16.7.
 import { marked } from "marked";
 import { useLongTextRules } from "../longTextRules.ts";
-import { nestingLimit } from "../nestingLimit.ts";
+import { createNestingLimiter } from "../nestingLimit.ts";
 import { normalizeLineEndings } from "../textTransforms.ts";
 import type { Marked, Token, TokensList } from "marked";
 import type { LinkDefinitions } from "../documentTokens.ts";
@@ -33,7 +33,7 @@ export default class MarkedParser implements MarkdownParserPort {
   static create(math: LazyMath, limits: NestingLimits): MarkedParser {
     marked.use(math.extension);
     useLongTextRules();
-    marked.use(nestingLimit(limits));
+    marked.use(createNestingLimiter(limits));
     return new MarkedParser(marked);
   }
 

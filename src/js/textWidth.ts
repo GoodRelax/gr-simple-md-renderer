@@ -53,7 +53,7 @@ const ZERO_RANGES = unpackRanges(ZERO_PACKED);
  * @purity pure
  * @param ranges - sorted [first, last]
  */
-function inRanges(ranges: ReadonlyArray<ReadonlyArray<number>>, cp: number): boolean {
+function isInRanges(ranges: ReadonlyArray<ReadonlyArray<number>>, cp: number): boolean {
   const next = firstInOrder(0, ranges.length, (index) => cp <= ranges[index][1]);
   return next < ranges.length && cp >= ranges[next][0];
 }
@@ -61,8 +61,8 @@ function inRanges(ranges: ReadonlyArray<ReadonlyArray<number>>, cp: number): boo
 /** @purity pure */
 export function codePointWidth(cp: number): number {
   if (cp >= 0x20 && cp < 0x7f) return 1; // Why: No range holds printable ASCII, the most of a table, so it needs no search.
-  if (inRanges(ZERO_RANGES, cp)) return 0;
-  return inRanges(WIDE_RANGES, cp) ? 2 : 1;
+  if (isInRanges(ZERO_RANGES, cp)) return 0;
+  return isInRanges(WIDE_RANGES, cp) ? 2 : 1;
 }
 
 /**

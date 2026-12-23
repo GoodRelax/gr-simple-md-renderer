@@ -27,7 +27,7 @@ export function detectBom(bytes: Uint8Array): "utf-8" | "utf-16le" | "utf-16be" 
  * UTF-16 text do not count; only a NUL character does.
  * @purity pure
  */
-export function containsNul(text: string): boolean {
+export function hasNul(text: string): boolean {
   return text.includes("\u0000");
 }
 
@@ -59,24 +59,24 @@ function halfWidthKanaCount(text: string): number {
  * Summary: The function shall set valid to true only for UTF-8 (with or without BOM) that decoded without error.
  * @purity pure
  */
-export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: string; bom: boolean; valid: boolean } {
+export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: string; hasBom: boolean; valid: boolean } {
   const bom = detectBom(bytes);
   if (bom) {
     const strict = decodeStrict(bytes, bom);
     const text = strict ?? decodeAs(bytes, bom);
-    return { text, encoding: bom, bom: true, valid: bom === "utf-8" && strict !== null };
+    return { text, encoding: bom, hasBom: true, valid: bom === "utf-8" && strict !== null };
   }
   const utf8 = decodeStrict(bytes, "utf-8");
-  if (utf8 !== null) return { text: utf8, encoding: "utf-8", bom: false, valid: true };
+  if (utf8 !== null) return { text: utf8, encoding: "utf-8", hasBom: false, valid: true };
 
   const sjis = decodeStrict(bytes, "shift_jis");
   const euc = decodeStrict(bytes, "euc-jp");
   const isShiftJisLikelier = sjis !== null && (euc === null || halfWidthKanaCount(sjis) <= halfWidthKanaCount(euc));
   if (isShiftJisLikelier) {
-    return { text: sjis, encoding: "shift_jis", bom: false, valid: false };
+    return { text: sjis, encoding: "shift_jis", hasBom: false, valid: false };
   }
-  if (euc !== null) return { text: euc, encoding: "euc-jp", bom: false, valid: false };
-  return { text: decodeAs(bytes, "shift_jis"), encoding: "shift_jis", bom: false, valid: false };
+  if (euc !== null) return { text: euc, encoding: "euc-jp", hasBom: false, valid: false };
+  return { text: decodeAs(bytes, "shift_jis"), encoding: "shift_jis", hasBom: false, valid: false };
 }
 
 /**
@@ -165,7 +165,7 @@ function bytesByCodePoint(encoding: "shift_jis" | "euc-jp"): Int32Array {
  * Why: A CRLF ends its line at the LF, so a CR counts only when no LF follows.
  * @purity pure
  */
-function endsLineAt(text: string, i: number): boolean {
+function isLineEndAt(text: string, i: number): boolean {
   const c = text.charCodeAt(i);
   return c === 10 || (c === 13 && text.charCodeAt(i + 1) !== 10);
 }
@@ -181,7 +181,7 @@ function encodeWithList(text: string, list: Int32Array): { bytes: Uint8Array; un
   let line = 1;
   /** @purity non-pure */
   forEachCodePoint(text, (codePoint, index) => {
-    if (codePoint <= 0xffff && endsLineAt(text, index)) line++;
+    if (codePoint <= 0xffff && isLineEndAt(text, index)) line++;
     const code = codePoint < list.length ? list[codePoint] : NOT_ENCODABLE;
     if (code === NOT_ENCODABLE) {
       if (unencodableLines.at(-1) !== line) unencodableLines.push(line);
@@ -211,8 +211,8 @@ function loneSurrogateLines(text: string): number[] {
 }
 
 /** @purity pure */
-function encodeUtf16(text: string, littleEndian: boolean, bom: boolean): Uint8Array {
-  const mark = bom ? (littleEndian ? BOMS["utf-16le"] : BOMS["utf-16be"]) : [];
+function encodeUtf16(text: string, littleEndian: boolean, hasBom: boolean): Uint8Array {
+  const mark = hasBom ? (littleEndian ? BOMS["utf-16le"] : BOMS["utf-16be"]) : [];
   const codes = charCodesOf(text);
   // Why: Every machine that a supported browser runs on keeps the low byte first, so only the other order needs a swap.
   const ordered = littleEndian ? codes : swappedBytesOf(codes);
@@ -223,13 +223,13 @@ function encodeUtf16(text: string, littleEndian: boolean, bom: boolean): Uint8Ar
 }
 
 /**
- * Summary: text shall be final (line endings applied), and bom counts for utf-8 and utf-16* only.
+ * Summary: text shall be final (line endings applied), and hasBom counts for utf-8 and utf-16* only.
  * Summary: When a line holds a character the encoding cannot write, the function shall return empty bytes (the caller does not save) and list those lines in unencodableLines, 1-based, as in the LF text.
  * Why: The reverse table of Shift_JIS / EUC-JP is built once and kept in the module; the result depends on the arguments only.
  * @purity semi-pure-immutable
  * @param encoding - one of TEXT_ENCODINGS
  */
-export function encodeText(text: string, encoding: string, bom: boolean): { bytes: Uint8Array; unencodableLines: number[] } {
+export function encodeText(text: string, encoding: string, hasBom: boolean): { bytes: Uint8Array; unencodableLines: number[] } {
   if (encoding === "shift_jis" || encoding === "euc-jp") {
     const result = encodeWithList(text, bytesByCodePoint(encoding));
     return result.unencodableLines.length > 0 ? { bytes: new Uint8Array(0), unencodableLines: result.unencodableLines } : result;
@@ -237,10 +237,10 @@ export function encodeText(text: string, encoding: string, bom: boolean): { byte
   const lone = loneSurrogateLines(text);
   if (lone.length > 0) return { bytes: new Uint8Array(0), unencodableLines: lone };
   if (encoding === "utf-16le" || encoding === "utf-16be") {
-    return { bytes: encodeUtf16(text, encoding === "utf-16le", bom), unencodableLines: [] };
+    return { bytes: encodeUtf16(text, encoding === "utf-16le", hasBom), unencodableLines: [] };
   }
   const body = new TextEncoder().encode(text);
-  if (!bom) return { bytes: body, unencodableLines: [] };
+  if (!hasBom) return { bytes: body, unencodableLines: [] };
   const out = new Uint8Array(body.length + 3);
   out.set(BOMS["utf-8"]);
   out.set(body, 3);

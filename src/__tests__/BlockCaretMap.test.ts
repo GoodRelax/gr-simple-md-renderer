@@ -11,8 +11,8 @@ afterEach(() => vi.restoreAllMocks());
 function offsetBefore(source: string, rendered: string, type: string, at: string) {
   const before = rendered.slice(0, rendered.indexOf(at));
   const count = before.replace(/\s/g, "").length;
-  const afterSpace = before.length === 0 || /\s$/.test(before);
-  return M.sourceOffsetFor(source, rendered, type, count, afterSpace);
+  const isAfterSpace = before.length === 0 || /\s$/.test(before);
+  return M.sourceOffsetFor(source, rendered, type, count, isAfterSpace);
 }
 
 describe("AT-BCM-01 sourceOffsetFor: the caret lands at the same text in the source", () => {
@@ -59,37 +59,37 @@ describe("AT-BCM-02 renderedPlaceFor: the inverse of sourceOffsetFor", () => {
     for (let i = 0; i <= rendered.length; i++) {
       const before = rendered.slice(0, i);
       const count = before.replace(/\s/g, "").length;
-      const afterSpace = before.length === 0 || /\s$/.test(before);
-      const offset = M.sourceOffsetFor(source, rendered, type, count, afterSpace, i); // Why: A click gives the caret's index too.
-      expect(M.renderedPlaceFor(source, rendered, type, offset), `caret at ${i}`).toEqual({ count, afterSpace });
+      const isAfterSpace = before.length === 0 || /\s$/.test(before);
+      const offset = M.sourceOffsetFor(source, rendered, type, count, isAfterSpace, i); // Why: A click gives the caret's index too.
+      expect(M.renderedPlaceFor(source, rendered, type, offset), `caret at ${i}`).toEqual({ count, isAfterSpace });
     }
   });
 
   it("should count the text before an offset inside markup", () => {
     // Why: The offset is at "Some **|bold**", after "Some" and before "bold".
-    expect(M.renderedPlaceFor("Some **bold**", "Some bold", "paragraph", 6)).toEqual({ count: 4, afterSpace: true });
-    expect(M.renderedPlaceFor("Some **bold**", "Some bold", "paragraph", 4)).toEqual({ count: 4, afterSpace: false });
+    expect(M.renderedPlaceFor("Some **bold**", "Some bold", "paragraph", 6)).toEqual({ count: 4, isAfterSpace: true });
+    expect(M.renderedPlaceFor("Some **bold**", "Some bold", "paragraph", 4)).toEqual({ count: 4, isAfterSpace: false });
   });
 });
 
-describe("AT-BCM-03 lineAnchor falls back to the block's top", () => {
+describe("AT-BCM-03 anchorMovedToCaretLine falls back to the block's top", () => {
   const element = document.createElement("div");
 
   it("should give the anchor as it was when there is no line", () => {
     const anchor = { offsetTop: 40 };
-    expect(BlockCaretMap.lineAnchor(anchor, element, { count: 0, afterSpace: true })).toBe(anchor);
-    expect(BlockCaretMap.lineAnchor(null, element, null)).toBe(null);
+    expect(BlockCaretMap.anchorMovedToCaretLine(anchor, element, { count: 0, isAfterSpace: true })).toBe(anchor);
+    expect(BlockCaretMap.anchorMovedToCaretLine(null, element, null)).toBe(null);
   });
 
   it("should give the block's top for a caret past the block's source (a commit that split the block), and without a layout", () => {
     const line = { offset: 30, sourceOffset: 99 };
     expect(BlockCaretMap.placeOfLine(line, element, "short", "paragraph")).toBe(null);
-    expect(BlockCaretMap.lineAnchor({ offsetTop: 40, line }, element, null)).toEqual({ offsetTop: 40 });
+    expect(BlockCaretMap.anchorMovedToCaretLine({ offsetTop: 40, line }, element, null)).toEqual({ offsetTop: 40 });
     element.textContent = "some text";
     const near = { offset: 30, sourceOffset: 4 };
     const place = BlockCaretMap.placeOfLine(near, element, "some text", "paragraph");
-    expect(place).toEqual({ count: 4, afterSpace: false });
-    expect(BlockCaretMap.lineAnchor({ offsetTop: 40, line: near }, element, place)).toEqual({ offsetTop: 40 });
+    expect(place).toEqual({ count: 4, isAfterSpace: false });
+    expect(BlockCaretMap.anchorMovedToCaretLine({ offsetTop: 40, line: near }, element, place)).toEqual({ offsetTop: 40 });
   });
 
   it("should not write to what it is given (the caller keeps what was found)", () => {
@@ -97,7 +97,7 @@ describe("AT-BCM-03 lineAnchor falls back to the block's top", () => {
     const line = Object.freeze({ offset: 30, sourceOffset: 4 });
     const anchor = Object.freeze({ offsetTop: 40, line });
     const place = BlockCaretMap.placeOfLine(line, element, "some text", "paragraph");
-    expect(() => BlockCaretMap.lineAnchor(anchor, element, Object.freeze(place))).not.toThrow();
+    expect(() => BlockCaretMap.anchorMovedToCaretLine(anchor, element, Object.freeze(place))).not.toThrow();
     expect(Object.keys(line)).toEqual(["offset", "sourceOffset"]);
   });
 });
@@ -147,18 +147,18 @@ describe("AT-BCM-06 a code block shows its source as it is: the offset is found 
     for (let index = 0; index <= rendered.length; index++) {
       const before = rendered.slice(0, index);
       const count = before.replace(/\s/g, "").length;
-      const afterSpace = index === 0 || /\s$/.test(before);
-      expect(M.sourceOffsetFor(source, rendered, "code", count, afterSpace, index), `index ${index}`).toBe(6 + index);
+      const isAfterSpace = index === 0 || /\s$/.test(before);
+      expect(M.sourceOffsetFor(source, rendered, "code", count, isAfterSpace, index), `index ${index}`).toBe(6 + index);
     }
   });
 
   it("should give the place of each source offset in the code", () => {
-    expect(M.renderedPlaceFor(source, rendered, "code", 6)).toEqual({ count: 0, afterSpace: true });
-    expect(M.renderedPlaceFor(source, rendered, "code", source.indexOf("// two"))).toEqual({ count: 9, afterSpace: true });
-    expect(M.renderedPlaceFor(source, rendered, "code", source.indexOf(" = 2"))).toEqual({ count: 24, afterSpace: false });
+    expect(M.renderedPlaceFor(source, rendered, "code", 6)).toEqual({ count: 0, isAfterSpace: true });
+    expect(M.renderedPlaceFor(source, rendered, "code", source.indexOf("// two"))).toEqual({ count: 9, isAfterSpace: true });
+    expect(M.renderedPlaceFor(source, rendered, "code", source.indexOf(" = 2"))).toEqual({ count: 24, isAfterSpace: false });
     for (let index = 0; index <= rendered.length; index++) {
       const before = rendered.slice(0, index);
-      const place = { count: before.replace(/\s/g, "").length, afterSpace: index === 0 || /\s$/.test(before) };
+      const place = { count: before.replace(/\s/g, "").length, isAfterSpace: index === 0 || /\s$/.test(before) };
       expect(M.renderedPlaceFor(source, rendered, "code", 6 + index), `index ${index}`).toEqual(place);
     }
   });
@@ -170,8 +170,8 @@ describe("AT-BCM-07 a long wrapping text is not measured (INV-84, CONFIG.edit.ca
     textarea.value = "word ".repeat(100);
     document.body.append(textarea);
     // Why: jsdom lays nothing out, so the text is taken as wrapping, and the copy would be measured.
-    expect(BlockCaretMap.caretOffsetIn(textarea, 300, 200)).toBe(null);
-    expect(typeof BlockCaretMap.caretOffsetIn(textarea, 100, 200)).toBe("number");
+    expect(BlockCaretMap.caretTextLineTopIn(textarea, 300, 200)).toBe(null);
+    expect(typeof BlockCaretMap.caretTextLineTopIn(textarea, 100, 200)).toBe("number");
     textarea.remove();
   });
 });

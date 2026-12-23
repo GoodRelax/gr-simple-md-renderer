@@ -193,7 +193,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _prepared: PreparedChange | null;
   declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
-  declare _redrawsAll: boolean;
+  declare _isFullRedrawDue: boolean;
   declare _lexer: MarkdownLexers["lexBlocks"];
   declare libraries: LibraryPort | null;
   declare _isNearDrawingAsked: boolean;
@@ -242,7 +242,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
     // Spec: INV-121 (1).
     // Summary: The field shall be true from a partial render that failed until the next render that does not, which draws every block again.
-    this._redrawsAll = false;
+    this._isFullRedrawDue = false;
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
     this._isNearDrawingAsked = false; // Summary: The field shall be true from drawNearDiagrams until its drawing has ended.
@@ -395,7 +395,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * Why: An arrived library runs now and is drawn again inside this step, so no frame shows the page without it; a notArrived one is drawn again when it is ready, and a failed one says so at once.
    * @purity non-pure
    */
-  async _settleLibraries(step: "full" | "partial"): Promise<boolean> {
+  async _requestMissingLibraries(step: "full" | "partial"): Promise<boolean> {
     if (!this.libraries) return false;
     let redrawn = false;
     const names = new Set([...this.markdownRenderer.takeMissingLibraries(), ...this.mermaidRenderer.takeMissingLibraries()]);
@@ -443,7 +443,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (step === "full") return true;
     const theme = this.state.currentThemeState;
     await this.mermaidRenderer.render(theme, replaced, [], goBack);
-    await this._settleLibraries("partial");
+    await this._requestMissingLibraries("partial");
     await this._plantUmlStep(theme, replaced, step === "loaded" ? "consent" : "placeholder", keepRender);
     return true;
   }
@@ -569,13 +569,13 @@ export default class RendererOrchestrator implements LibraryHost {
         return this.sourceFileRenderer.render(
           file as File,
           fileHandle as FileSystemFileHandle | null,
-          this._codeViewIsCurrent(),
+          this._createCodeViewCheck(),
           ...(text === undefined ? [] : [text]),
         );
       case "settleCodeView":
         /** @purity non-pure */
         return (before as Promise<CodeViewMeta | null>).then((metadata) => {
-          this._settleCodeView();
+          this._requestCodeViewLibraries();
           return metadata;
         });
       case "resetImageConsent":
@@ -664,7 +664,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @returns whether the code view is still the current document
    * @purity semi-pure-mutable
    */
-  _codeViewIsCurrent(): () => boolean {
+  _createCodeViewCheck(): () => boolean {
     const generation = this._generation;
     return () => generation === this._generation && this.isCodeViewActive();
   }
@@ -674,7 +674,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * Summary: When the code view was shown plain (highlight.js did not come within its wait), the method shall send libraryRequested and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
    * @purity non-pure
    */
-  _settleCodeView() {
+  _requestCodeViewLibraries() {
     if (!this.libraries) return;
     for (const name of this.sourceFileRenderer.takeMissingLibraries?.() ?? []) this.libraries.dispatch(name, "libraryRequested");
   }
@@ -722,10 +722,10 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   async reloadCodeView(readText?: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null> {
     const metadata = await this.sourceFileRenderer.reload(
-      this._codeViewIsCurrent(),
+      this._createCodeViewCheck(),
       ...(readText === undefined ? [] : [readText]),
     );
-    this._settleCodeView();
+    this._requestCodeViewLibraries();
     return metadata;
   }
 
@@ -828,7 +828,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (!model || model.findIndexById(blockId) < 0) return Promise.resolve();
     const prepared = this._takePrepared(`block ${blockId}`, newRaw, model);
     if (!prepared) markCommitStart();
-    const scroll = anchor !== undefined ? anchor : this._capture(this.markdownRenderer.getBlockElement(blockId));
+    const scroll = anchor !== undefined ? anchor : this._captureElementAnchor(this.markdownRenderer.getBlockElement(blockId));
     const change = prepared ?? model.replaceBlock(blockId, newRaw, this._lexer, CONFIG.edit.diffMaxCells);
     if (!change.isChanged) {
       clearCommitMark();
@@ -854,7 +854,7 @@ export default class RendererOrchestrator implements LibraryHost {
       clearCommitMark();
       return Promise.resolve();
     }
-    const scroll = this._capture(this.markdownRenderer.getBlockElement(firstId));
+    const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(firstId));
     this._recordUnit(model);
     return this._applyChange(change, scroll, change.anchorBlockId);
   }
@@ -865,7 +865,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity semi-pure-mutable
    */
   _shownBlockIds(): (number | null)[] {
-    const top = this.scrollManager.shownTop();
+    const top = this.scrollManager.shownTopEdge();
     return this.scrollManager.captureShownBlocks().filter((place) => place.offsetTop >= top).map((place) => this.markdownRenderer.findBlockIdAt(place.element));
   }
 
@@ -912,7 +912,7 @@ export default class RendererOrchestrator implements LibraryHost {
     }
     const idAtOffset = model.blockIdAt(offset);
     const id = newOffset === undefined ? idAtOffset : this._blockIdToHold(idAtOffset, change.model); // Why: The view can have moved since the caller chose the place (a slow regular expression), and a block that does not change needs no newOffset.
-    const scroll = this._capture(this.markdownRenderer.getBlockElement(id));
+    const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(id));
     const newId = change.model.blockIdAfterChange(id, newOffset ?? offset);
     this._recordUnit(model);
     this._heldPairs.set(model, [newId, id]);
@@ -930,7 +930,7 @@ export default class RendererOrchestrator implements LibraryHost {
   /**
    * Spec: INV-42, INV-62, 11-c.
    * Summary: The method shall return the change a table block's new text would make, on base (the current model by default; a table operation after a cell commit plans on the cell commit's model), or null without a model.
-   * Summary: The method shall apply nothing (guard canKeepTableId), so that replaceTableBlock() applies the change as it is, with keptId telling that the table keeps its id.
+   * Summary: The method shall apply nothing (guard canKeepTableId), so that replaceTableBlock() applies the change as it is, with isIdKept telling that the table keeps its id.
    * @purity semi-pure-mutable
    */
   planTableReplace(blockId: number, newRaw: string, base: MarkdownBlockModel | null = this._currentModel): TablePlan | null {
@@ -1025,7 +1025,7 @@ export default class RendererOrchestrator implements LibraryHost {
     let anchorBlockId;
     if ("afterBlockId" in at) {
       const known = at.afterBlockId !== null && model.findIndexById(at.afterBlockId) >= 0;
-      scroll = known ? this._capture(this.markdownRenderer.getBlockElement(at.afterBlockId)) : null;
+      scroll = known ? this._captureElementAnchor(this.markdownRenderer.getBlockElement(at.afterBlockId)) : null;
       anchorBlockId = known ? at.afterBlockId : change.anchorBlockId;
     } else {
       scroll = at.scroll ?? null;
@@ -1215,7 +1215,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (pair) {
       const [shownId, comingId] = this._heldPairNow(pair, current, restored);
       this._heldPairs.set(left, [comingId, shownId]);
-      const scroll = this._capture(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
+      const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
       return this._applyChange({ model: restored, isChanged: true, anchorBlockId: comingId }, scroll, comingId, true);
     }
     let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
@@ -1232,7 +1232,7 @@ export default class RendererOrchestrator implements LibraryHost {
         element = same ? this.markdownRenderer.getBlockElement(same.id) : null;
       }
     }
-    const scroll = this._capture(element);
+    const scroll = this._captureElementAnchor(element);
     const change = { model: restored, isChanged: true, anchorBlockId };
     return this._applyChange(change, scroll, anchorBlockId, true);
   }
@@ -1260,7 +1260,7 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /** @purity non-pure */
-  _capture(element: DrawnBlock | null): CapturedAnchor | null {
+  _captureElementAnchor(element: DrawnBlock | null): CapturedAnchor | null {
     return element ? this.scrollManager.captureAnchor(element) : null;
   }
 
@@ -1328,7 +1328,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (generation !== this._generation) return;
     const model = this._currentModel;
     if (!model) return;
-    const scrollTop = this.scrollManager.save();
+    const scrollTop = this.scrollManager.readScrollTop();
     // Spec: INV-78.
     const userMoves = this.scrollManager.watchUserMoves();
     // Spec: INV-120.
@@ -1355,11 +1355,11 @@ export default class RendererOrchestrator implements LibraryHost {
     try {
       this.markdownRenderer.renderBlocks(model);
       this._renderedModel = model;
-      this._redrawsAll = false;
+      this._isFullRedrawDue = false;
       hold = this.scrollManager.holdPlace(kept);
-      if (await this._settleLibraries("full")) hold.follow();
+      if (await this._requestMissingLibraries("full")) hold.follow();
       await this.mermaidRenderer.render(this.state.currentThemeState, undefined, heights, goToPlace);
-      if (await this._settleLibraries("full")) hold.follow();
+      if (await this._requestMissingLibraries("full")) hold.follow();
       await this._plantUmlStep(this.state.currentThemeState, undefined, "consent");
       await this.view.waitForStable();
       hold.stop();
@@ -1381,7 +1381,7 @@ export default class RendererOrchestrator implements LibraryHost {
   _shownBlockIn(model: MarkdownBlockModel): ShownPlace | null {
     const before = this._renderedModel?.getBlocks() ?? [];
     const after = model.getBlocks();
-    const hasNoPlaceToKeep = this._isFromElsewhere || this.scrollManager.save() <= 0 || before.length === 0;
+    const hasNoPlaceToKeep = this._isFromElsewhere || this.scrollManager.readScrollTop() <= 0 || before.length === 0;
     if (hasNoPlaceToKeep) return null;
     const shown = this.scrollManager.captureShownBlocks();
     if (shown.length === 0 || shown[0].count !== before.length) return null;
@@ -1421,8 +1421,8 @@ export default class RendererOrchestrator implements LibraryHost {
       const id = blockId ?? 0;
       console.error(`Drawing a change of render generation ${generation} at block ${id} failed:`, errorNameForLog(error));
       if (generation !== this._generation) return;
-      this._redrawsAll = true;
-      const scrollTop = this.scrollManager.save();
+      this._isFullRedrawDue = true;
+      const scrollTop = this.scrollManager.readScrollTop();
       const anchor = this._pendingAnchor ?? this._renderingAnchor;
       this._pendingAnchor = anchor;
       try {
@@ -1455,7 +1455,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this.scrollManager.letGoOfPlace(true);
     let replaced: DrawnBlock[];
     try {
-      replaced = this._redrawsAll
+      replaced = this._isFullRedrawDue
         ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
         : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
     } catch (error) {
@@ -1465,26 +1465,26 @@ export default class RendererOrchestrator implements LibraryHost {
     }
     measureCommit();
     this._renderedModel = target;
-    const redrawn = await this._settleLibraries("partial");
+    const redrawn = await this._requestMissingLibraries("partial");
     // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
     const line = Boolean(this._renderingAnchor?.scroll?.line);
-    if (line || !this._onlyAnchorChanged(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
+    if (line || !this._isOnlyAnchorBlockReplaced(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
     // Why: A block drawn again with its math (settled above) left the page, so only the blocks still in it are rendered.
     const shown = redrawn ? this.markdownRenderer.stillShown(replaced) : replaced;
     if (shown.length > 0) {
       const theme = this.state.currentThemeState;
       await this.mermaidRenderer.render(theme, shown, [], () => this._restoreAnchor(this._renderingAnchor, generation));
-      await this._settleLibraries("partial");
+      await this._requestMissingLibraries("partial");
       await this._plantUmlStep(theme, shown, "placeholder");
     }
     await this.view.waitForStable();
     // Why: An editor opened meanwhile may have retargeted the anchor, so it is read again.
     this._restoreAnchor(this._renderingAnchor, generation);
-    this._redrawsAll = false;
+    this._isFullRedrawDue = false;
   }
 
   /** @purity semi-pure-mutable */
-  _onlyAnchorChanged(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: DrawnBlock[]): boolean {
+  _isOnlyAnchorBlockReplaced(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: DrawnBlock[]): boolean {
     const anchor = this._renderingAnchor;
     if (!anchor || replaced.length !== 1) return false;
     if (before.getBlocks().length !== target.getBlocks().length) return false;
@@ -1517,6 +1517,6 @@ export default class RendererOrchestrator implements LibraryHost {
       const block = (model as MarkdownBlockModel).getBlocks()[index];
       anchor.found = { element, place: this.view.placeOfLine(anchor.scroll.line, element, MarkdownBlockModel.toEditableText(block.raw), block.type) };
     }
-    return this.view.lineAnchor(anchor.scroll, element, anchor.found.place);
+    return this.view.anchorMovedToCaretLine(anchor.scroll, element, anchor.found.place);
   }
 }

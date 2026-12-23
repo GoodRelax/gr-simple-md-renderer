@@ -79,7 +79,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     const handle = fakeFileHandle({ name: "a.md" });
     documents.openFile("```markdown\r\n# A\r\n```", true, 5000, "a.md", handle);
     const s = documents.session as DocumentSession;
-    expect(s.getBodyText()).toBe("# A");
+    expect(s.getBaselineBodyText()).toBe("# A");
     expect(s.wrapperPrefix).toBe("```markdown\n");
     expect(s.lineEnding).toBe("\r\n");
     expect(s.hasBom).toBe(true);
@@ -98,7 +98,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     const oldId = (documents.session as DocumentSession).documentId;
     documents.reload(loaded("# B\r\n", { bom: true, lastModified: 7000 }));
     expect((documents.session as DocumentSession).documentId).toBeGreaterThan(oldId);
-    expect((documents.session as DocumentSession).getBodyText()).toBe("# B\n");
+    expect((documents.session as DocumentSession).getBaselineBodyText()).toBe("# B\n");
     expect((documents.session as DocumentSession).hasBom).toBe(true);
     expect((documents.session as DocumentSession).lineEnding).toBe("\r\n");
     expect((documents.session as DocumentSession).baselineLastModified).toBe(7000);
@@ -109,14 +109,14 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     const { documents } = setup();
     documents.openFile("# A\n", false, 1000, "a.md", null);
     documents.startPasted("# P\n");
-    expect((documents.session as DocumentSession).getBodyText()).toBe("# P\n");
+    expect((documents.session as DocumentSession).getBaselineBodyText()).toBe("# P\n");
     expect((documents.session as DocumentSession).lineEnding).toBe("\n");
     expect((documents.session as DocumentSession).hasBom).toBe(false);
     expect((documents.session as DocumentSession).baselineLastModified).toBeNull();
     expect(documents.location).toBeNull();
     expect(documents.fileName()).toBe(NAME);
     documents.startPasted("");
-    expect((documents.session as DocumentSession).getBodyText()).toBe("");
+    expect((documents.session as DocumentSession).getBaselineBodyText()).toBe("");
   });
 
   it("AT-DLC-05 should have no session and no target, and no change, after Clear or a drop that is no .md", () => {
@@ -250,7 +250,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(access.calls);
     await documents.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody", `startDownload:${NAME}`]);
-    expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.downloadStarted(NAME) });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: M.downloadStarted(NAME) });
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
@@ -279,7 +279,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-DLC-16 should take the new session and target for the same document when saved, and call onFinished(applied, Saved)", async () => {
+  it("AT-DLC-16 should take the new session and target for the same document when saved, and call onFinished(isApplied, Saved)", async () => {
     const { access, documents } = setup({ lastModified: 1000, writtenLastModified: 2000 });
     const handle = fakeFileHandle({ name: "a.md", calls: access.calls });
     documents.openFile("# A\n", false, 1000, "a.md", handle);
@@ -288,7 +288,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(access.calls, { body: "# A2\n" });
     await documents.save("saveRequested", steps);
     expect(steps.onFinished).toHaveBeenCalledTimes(1);
-    expect(steps.onFinished).toHaveBeenCalledWith({ applied: true, message: M.saved("a.md") });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: true, message: M.saved("a.md") });
     expect((documents.session as DocumentSession).documentId).toBe(id);
     expect((documents.session as DocumentSession).baselineLastModified).toBe(2000);
     expect(documents.isBodyChanged("# A2\n")).toBe(false);
@@ -317,7 +317,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     await saving;
     expect(documents.session).toBe(other);
     expect(documents.location).toBeNull();
-    expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.saved("a.md") });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: M.saved("a.md") });
   });
 
   it("AT-DLC-19 should end as failed with saveFailed and go back to idle when a use case throws", async () => {
@@ -328,7 +328,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     vi.spyOn(documents.saveDocument, "execute").mockRejectedValue(new Error("boom"));
     const steps = fakeSteps(access.calls);
     await documents.save("saveRequested", steps);
-    expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: M.saveFailed });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: M.saveFailed });
     expect(documents.session).toBe(session);
     expect(documents.currentSaveOperationState).toBe("idle");
   });
@@ -340,7 +340,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     documents.startPasted("# P\n");
     const steps = fakeSteps(access.calls);
     await documents.save("saveAsRequested", steps);
-    expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: null, downloadOffer: { fileName: NAME, start: expect.any(Function) } });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: null, downloadOffer: { fileName: NAME, start: expect.any(Function) } });
     expect(documents.currentSaveOperationState).toBe("idle");
     expect(access.downloads).toEqual([]);
     steps.onFinished.mock.calls[0][0].downloadOffer.start();
@@ -355,7 +355,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     steps.confirmer.confirmOverwrite.mockResolvedValue(false);
     await documents.save("saveRequested", steps);
     expect(steps.confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
-    expect(steps.onFinished).toHaveBeenCalledWith({ applied: false, message: null });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: null });
   });
 
   it.each(["saved", "downloadStarted", "failed", "canceled"] as const)("AT-DLC-21 should return null and change nothing for finishSave(%s) in idle", (status) => {
@@ -420,12 +420,12 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     });
     await documents.save("saveRequested", steps);
     expect(error.mock.calls).toEqual([[`Saving document ${session.documentId} failed:`, "RangeError"]]);
-    expect(steps.onFinished.mock.calls).toEqual([[{ applied: false, message: M.saveFailed }]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, message: M.saveFailed }]]);
     expect(access.writes).toEqual([]);
     expect([documents.session, documents.currentSaveOperationState]).toEqual([session, "idle"]);
     const again = fakeSteps(access.calls);
     await documents.save("saveRequested", again);
-    expect(again.onFinished).toHaveBeenCalledWith({ applied: true, message: M.saved("a.md") });
+    expect(again.onFinished).toHaveBeenCalledWith({ isApplied: true, message: M.saved("a.md") });
   });
 
   it.each<[string, (picker: { resolve: (handle: FileSystemFileHandle) => void; reject: (error: Error) => void }) => void]>([
@@ -461,7 +461,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(access.calls, { body: "# B\n" });
     await documents.save(event, steps);
     expect(access.writes).toHaveLength(1);
-    expect(steps.onFinished.mock.calls).toEqual([[{ applied: true, message: M.saved(event === "saveRequested" ? "a.md" : "picked.md") }]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: true, message: M.saved(event === "saveRequested" ? "a.md" : "picked.md") }]]);
     expect(error.mock.calls).toEqual([[`Taking the written text of document ${session.documentId} as the base failed:`, "RangeError"]]);
     expect([documents.isBodyChanged("# B\n"), documents.currentSaveOperationState]).toEqual([true, "idle"]);
   });
@@ -474,22 +474,22 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
     const bytes = utf8("# A\n");
     documents.openFile("# A\n", false, 1000, "a.md", handle, null, bytes);
     expect((documents.session as DocumentSession).baselineFileBytes).toBe(bytes);
-    expect(documents.diskTarget()).toEqual({ fileHandle: handle, baselineBytes: bytes });
+    expect(documents.diskCheckTarget()).toEqual({ fileHandle: handle, baselineBytes: bytes });
     const reread = utf8("# B\n");
     documents.reload({ ...loaded("# B\n"), bytes: reread });
     expect((documents.session as DocumentSession).baselineFileBytes).toBe(reread);
-    expect((documents.diskTarget() as DiskTarget).baselineBytes).toBe(reread);
+    expect((documents.diskCheckTarget() as DiskTarget).baselineBytes).toBe(reread);
   });
 
   it("AT-DLC-27 should give no disk target without a handle, without baseline bytes, or while saving", () => {
     const { documents, oneSave } = setup();
-    expect(documents.diskTarget()).toBeNull();
+    expect(documents.diskCheckTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", null, null, utf8("# A\n"));
-    expect(documents.diskTarget()).toBeNull();
+    expect(documents.diskCheckTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle());
-    expect(documents.diskTarget()).toBeNull();
+    expect(documents.diskCheckTarget()).toBeNull();
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle(), null, utf8("# A\n"));
     startWriting(oneSave);
-    expect(documents.diskTarget()).toBeNull();
+    expect(documents.diskCheckTarget()).toBeNull();
   });
 });

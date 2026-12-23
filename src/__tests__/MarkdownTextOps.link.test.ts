@@ -34,7 +34,7 @@ function contextWith(links = {}) {
 const ctx = contextWith();
 
 /** Summary: The function shall make the op of INV-69 for a URL the user has (as BlockEditController makes it). */
-const linkOp = (url: string, strictEnds = false): InlineOp => ({ kind: "link", link: InlineRuns.inlineLink(ClipboardLink.toDestination(url)), url, strictEnds });
+const linkOp = (url: string, hasStrictEnds = false): InlineOp => ({ kind: "link", link: InlineRuns.inlineLink(ClipboardLink.toDestination(url)), url, hasStrictEnds });
 const PASTE = (url: string) => linkOp(url, true);
 
 /** Summary: The function shall select part (its n-th occurrence) and run fn(text, start, end). */

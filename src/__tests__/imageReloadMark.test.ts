@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isSignedUrl, isReloadable, markUrlForReload, markSrcsetForReload, RELOAD_MARK_PARAM } from "../js/imageReloadMark.ts";
-import { stripUrlEnds } from "../js/urlEnds.ts";
+import { trimUrlWhitespace } from "../js/urlEnds.ts";
 
 const PAGES = "https://goodrelax.github.io/gr-simple-md-renderer/";
 const LOCAL_FILE = "file:///C:/Users/someone/GRSMD.html";
@@ -107,12 +107,12 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
   });
 
   // Spec: INV-19, INV-110 (2).
-  it("AT-IRM-06a should strip only C0 controls and SPACE from both ends in stripUrlEnds", () => {
-    expect(stripUrlEnds(" \u000b\t\nhttps://h/a.png \r ")).toBe("https://h/a.png");
-    expect(stripUrlEnds("\u00a0https://h/a.png\u3000")).toBe("\u00a0https://h/a.png\u3000");
-    expect(stripUrlEnds("\ufeffdata:x\u2028")).toBe("\ufeffdata:x\u2028");
-    expect(stripUrlEnds("a b")).toBe("a b");
-    expect(stripUrlEnds("  ")).toBe("");
+  it("AT-IRM-06a should strip only C0 controls and SPACE from both ends in trimUrlWhitespace", () => {
+    expect(trimUrlWhitespace(" \u000b\t\nhttps://h/a.png \r ")).toBe("https://h/a.png");
+    expect(trimUrlWhitespace("\u00a0https://h/a.png\u3000")).toBe("\u00a0https://h/a.png\u3000");
+    expect(trimUrlWhitespace("\ufeffdata:x\u2028")).toBe("\ufeffdata:x\u2028");
+    expect(trimUrlWhitespace("a b")).toBe("a b");
+    expect(trimUrlWhitespace("  ")).toBe("");
   });
 
   // Spec: INV-110 (2)(7).
