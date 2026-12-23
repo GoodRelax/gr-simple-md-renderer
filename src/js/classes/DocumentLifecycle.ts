@@ -249,6 +249,7 @@ export default class DocumentLifecycle {
   /**
    * Spec: INV-33, INV-56, 11-e.
    * Summary: The method shall run the steps in the INV-33 order and synchronously until the use case awaits (a download starts inside the use case), and ignore a press while a save goes on or without a session.
+   * Why: A step that throws ends the save as failed, with its toast, because a save that stops without a word looks like a written file.
    * @purity non-pure
    * @returns settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
@@ -256,14 +257,22 @@ export default class DocumentLifecycle {
    */
   async save(event: SaveStart, steps: SaveSteps): Promise<void> {
     if (!this._session || !this._oneSave.dispatch(event)) return;
-    const request = this._prepareSave(event, steps);
-    if (!request) return;
+    const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
+    const request: SaveRequest = { session: this._session, location, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
     let outcome;
     try {
+      if (!this._prepareSave(request, event, steps)) {
+        this._oneSave.dispatch("saveCanceled");
+        return;
+      }
+      this._oneSave.dispatch("editsCommitted");
       outcome = await (event === "saveAsRequested" ? this.saveDocumentAs : this.saveDocument).execute(request);
     } catch (error) {
       const documentId = request.session?.documentId;
       console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
+      // Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+      /** @purity pure */
+      request.permissionOrPicker?.catch(() => {});
       outcome = this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed);
     }
     const result = this.finishSave(outcome);
@@ -272,23 +281,17 @@ export default class DocumentLifecycle {
 
   /**
    * Spec: 11-e, INV-33.
-   * Summary: The method shall ask, start the access to the file, take the open edits in and then read the text to write.
-   * Why: A step that throws passes its error on, with the save ended, so no older text is written and the next save works.
+   * Summary: The method shall ask, start the access to the file, take the open edits in, and then read the text to write into the request.
    * @purity non-pure
-   * @returns null when the user canceled
+   * @returns false when the user canceled
    */
-  _prepareSave(event: SaveStart, steps: SaveSteps): SaveRequest | null {
-    let request: SaveRequest | null = null;
-    try {
-      if (!steps.confirmStart()) return null;
-      const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
-      const permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", location);
-      steps.commitEdits(event);
-      request = { session: this._session as DocumentSession, location, bodyText: steps.getBody(), permissionOrPicker, confirmer: steps.confirmer };
-      return request;
-    } finally {
-      this._oneSave.dispatch(request ? "editsCommitted" : "saveCanceled");
-    }
+  _prepareSave(request: SaveRequest, event: SaveStart, steps: SaveSteps): boolean {
+    if (!steps.confirmStart()) return false;
+    request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", request.location);
+    steps.commitEdits(event);
+    request.session = this._session as DocumentSession;
+    request.bodyText = steps.getBody();
+    return true;
   }
 
   /**

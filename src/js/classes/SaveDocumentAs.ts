@@ -1,4 +1,5 @@
 import DocumentLocation from "./DocumentLocation.ts";
+import { errorNameForLog } from "../textTransforms.ts";
 import type { CONFIG } from "../config.ts";
 import type DocumentSession from "./DocumentSession.ts";
 
@@ -98,14 +99,24 @@ export default class SaveDocumentAs {
     } catch (error) {
       return this.outcome(request, "failed", this.failureMessage(error));
     }
-    const location = new DocumentLocation(handle.name, handle);
-    return {
-      status: "saved",
-      documentId: request.session.documentId,
-      session: request.session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)),
-      location,
-      message: this.messages.saved(location.fileName as string),
-    };
+    return this.savedOutcome(request, new DocumentLocation(handle.name, handle), handle.name, fileText, lastModified);
+  }
+
+  /**
+   * Spec: INV-24, 11-e.
+   * Summary: The method shall return the outcome of a written file, with the written text and bytes as the new base.
+   * Why: The file is written already, so an error here must not tell that the save failed: the document only stays unsaved.
+   * @purity non-pure
+   */
+  savedOutcome(request: SaveRequest, location: DocumentLocation, name: string, fileText: string, lastModified: number | null): SaveOutcome {
+    const saved = { ...this.outcome(request, "saved", this.messages.saved(name)), location };
+    try {
+      return { ...saved, session: request.session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)) };
+    } catch (error) {
+      const { documentId } = saved;
+      console.error(`Taking the written text of document ${documentId} as the base failed:`, errorNameForLog(error));
+      return saved;
+    }
   }
 
   /** @purity pure */

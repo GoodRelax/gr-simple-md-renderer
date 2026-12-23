@@ -248,7 +248,7 @@
 
 **改訂:** 2026-12-23 — **長い条件に名前を付け、残りを試験で数える (5.16.9 (新)。指摘の台帳の RVF-43 の一部)。** 動きは変えない。`src/js` の 25 ファイルの 64 か所の条件を、意味を表す名前の変数か関数に置いた。IME のキーかを答える `isImeKey` を `utils.ts` に足した。依存の追加はない (付録A 不変)。
 
-**改訂:** 2026-12-23 — **保存を同時に 1 つだけ進める (11-e・3.1・3.2・5.19.6・INV-54・INV-112 (1-a) の改め。指摘の台帳の RVF-66 の保存の側)。** 動きと画面の字は変えない。`RunOneSave` (新) が 11-e の状態を 1 つだけ持ち、`DocumentLifecycle` と `CodeEditController` が共に使う。`CodeEditController` の真偽値 `_saving` を消した。11-e に状態 `preparing` と出来事 `editsCommitted` を足し、交点を 14 から 24 にした。依存の追加はない (付録A 不変)。
+**改訂:** 2026-12-23 — **保存を同時に 1 つだけ進める (11-e・3.1・3.2・5.19.6・INV-54・INV-112 (1-a) の改め。指摘の台帳の RVF-66 の保存の側)。** 画面の字は変えない。`RunOneSave` (新) が 11-e の状態を 1 つだけ持ち、`DocumentLifecycle` と `CodeEditController` が共に使う。`CodeEditController` の真偽値 `_saving` を消した。1 つだけ動きを改める: 保存の準備の途中でプログラムが例外を投げた時に、トースト `saveFailed` を出す (前は何も出さなかった)。書けた後の例外では `saveFailed` を出さず、`saved` を出す (調整役の裁定 2026-12-23)。11-e に状態 `preparing` と出来事 `editsCommitted` を足し、交点を 14 から 24 にした。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-23 — **画面の文と名前の原本を 1 つにする (CON-18 (新)・5.2.1 (新)、5.2・3.2・付録 B の改め。指摘の台帳の RVF-10・RVF-13・RVF-14)。** 動きと画面の字は変えない。原本 `spec/data/ui-texts.json` (新) が、画面の部品の名とメッセージの 239 行を、文言 ID を付けて持つ。用語集の 62 語にも ID を付けた。道具 `tools/uiTexts.mjs` (新) が、`src/js/uiTexts.ts` と 5.2.1 の表を原本から作る。`src/index.html` とヘルプは、名を ID の印で引き、ビルドが字に替える。5.2 の `CONFIG` の写しから文を外した。写しは、コードと食い違っていた (例: `codeEdit.unencodable` の文が古く、`diagram.drawFailed` の行が無い)。AI 用プロンプトの本文は `src/help/ai-prompt-en.md` に移した。[Render Light]・[Render Dark]・[Search] の改名の行は、付録 B.1 から原本の `renames[]` へ移した。
 
@@ -3168,7 +3168,9 @@ stateDiagram-v2
 | `startWriting` | `SaveDocument` か `SaveDocumentAs` を動かす | 権限の要求か保存のダイアログを始め、許可と中身の確かめの後に書く |
 
 - Markdown の `prepareSave` は、押下の中で同期に終わる。確認で Cancel なら `saveCanceled` を起こし、`#editor` を本文に戻すだけで、権限の要求も保存のダイアログも始めない。確認は同期なので、権限の要求か保存のダイアログの開始は最初の `await` より前のままである (INV-33)。
-- 故障の扱い: Markdown の `prepareSave` の手順が例外を投げたとき、`DocumentLifecycle` は `saveCanceled` を起こして idle に戻し、例外を呼んだ側へ渡す。本文を読まずに終わるので、古い本文を書かない。保存中のまま止まることも無い。コードの文書では、`CodeEditController` が `writeFailed` を起こし、トースト `saveFailed` を出す。書き込みの間の例外は、どちらの文書でも `writeFailed` にする。
+- 準備の故障 (調整役の裁定 2026-12-23): `prepareSave` の手順が例外を投げたとき、どちらの文書でも、システムは `writeFailed` を起こし、トースト `saveFailed` を出す。理由: 何も言わずに止まる保存を、利用者は書けたと思う。例外の名はコンソールに書く (INV-134 の形)。ファイルには何も書かず、次の保存は動く。保存のダイアログか権限の要求が残っていれば、答えを捨てる (後から選んだファイルにも書かない)。
+- 書き込みの故障: 書き込みの間の例外も `writeFailed` にする。
+- 書いた後の故障: ファイルを書けた後の手順 (基準の置き換え、色付けのし直し、ファイル情報) が例外を投げても、出来事は `fileWritten` のままとし、トーストは `saved` を出す。例外の名はコンソールに書き、残りの手順を続ける。基準を置き換えられなかった文書は、未保存のまま残る。コードの文書では、名前と保存先も前のままにし、`codeFileSaved` を呼ばない (画面の名前と、次の Save が書くファイルを同じにするため)。
 - 書けない文字の `alert` の後、窓の Cancel、保存のダイアログの取り消しは、`saveCanceled` を起こす。権限の拒否は `writeFailed` を起こす。
 - `applyOutcomeIfSameDocument` は、`SaveOutcome.documentId` が現在の `DocumentSession.documentId` と一致するときだけ、セッションと保存先を置き換え、未保存の印を再計算する (INV-54)。コードの文書では、文書の世代 (`_generation`) で判じる。保存のトースト (`messages.edit.saved`) は、別の文書の結果でも出す。ファイルは実際に書かれたので、それを知らせない方が利用者を惑わせるためである。
 
