@@ -280,7 +280,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
-    showPalette(); // Why: This hides the palette.
+    showPalette();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(ctrl(document.body, "z").defaultPrevented).toBe(false);
     expect(app.orchestrator.getBody()).toContain("Hello changed.");

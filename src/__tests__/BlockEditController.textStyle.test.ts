@@ -56,8 +56,10 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
     const { ta } = open(isType("paragraph"));
     expect(ta.style.fontFamily).toBe("BodySans");
     expect(ta.style.fontSize).toBe("16px");
+    expect(ta.style.fontWeight).toBe("400");
     expect(ta.style.lineHeight).toBe("normal");
     expect(ta.style.marginTop).toBe("16px");
+    expect(ta.style.marginBottom).toBe("16px");
     expect(ta.style.paddingTop).toBe(""); // Why: style.css gives no padding.
   });
 

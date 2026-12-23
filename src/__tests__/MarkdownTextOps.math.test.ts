@@ -92,7 +92,7 @@ describe("AT-MATH-01 inline math goes in at the caret, with a space only where i
     expectInserted(insert(bold, 6), `**bold ${M} text**`);
   });
 
-  it("(g) should put it in at the end of a selection and keep the selected text", () => {
+  it("(g) should put it in after the last word, where a selection of the words ends, and keep them", () => {
     // Why: BlockEditController passes the selection end (INV-52).
     expectInserted(insert("alpha beta", 10), `alpha beta ${M}`);
   });

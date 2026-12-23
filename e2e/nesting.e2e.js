@@ -20,4 +20,7 @@ test("INV-122 should nest 200 levels of a paragraph of 4,000 nested emphasis mar
   await expect(preview(page).locator("strong")).toHaveText("it");
   await expect(preview(page).locator("em")).toHaveCount(200);
   await expect(preview(page)).not.toContainText("Couldn't read this Markdown");
+  // Why: 200 levels use up 400 of the 8,000 marks, and no other character goes.
+  const counts = () => preview(page).locator("p").first().evaluate((el) => ["a", "b", "*"].map((char) => el.textContent.split(char).length - 1));
+  await expect.poll(counts).toEqual([4000, 4000, 7600]);
 });

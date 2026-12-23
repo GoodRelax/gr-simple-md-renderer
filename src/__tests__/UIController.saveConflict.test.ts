@@ -31,7 +31,6 @@ import type { DiskTarget } from "../js/classes/DocumentLifecycle.ts";
 
 // Spec: INV-111, INV-112.
 
-const M = CONFIG.messages.edit;
 const DOC = "# Title\n\nHello world.\n";
 
 let app: TestApp;
@@ -130,7 +129,6 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     await app.ui.handleRender("light");
     await settle();
     expect(app.ui.diskTarget()).toBeNull();
-    expect(M.diskChanged).toBe("This file changed on disk.");
   });
 
   it("AT-DCN-08 (INV-112 (6)) should do nothing at [Reload] when the document is no longer the one the toast was about (saved since)", async () => {

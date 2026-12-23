@@ -516,7 +516,7 @@ describe("AT-BSM cell details", () => {
     expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
-  it("AT-BSM-17a should call commitBlock (nothing) and then undoLastUnit on undoRequested in editingBlock without a change", async () => {
+  it("AT-BSM-17a should commit nothing, close the editor and undo the last unit on undoRequested in editingBlock without a change", async () => {
     s = await setupEdit(DOC);
     tap(helloEl().firstElementChild as HTMLElement);
     s.editor().value = "Hello changed.";
@@ -525,7 +525,7 @@ describe("AT-BSM cell details", () => {
     expect(s.bec.hasUncommittedChange()).toBe(false);
     const commit = vi.spyOn(s.orchestrator, "commitBlock");
     s.bec.dispatch("undoRequested");
-    expect(commit).not.toHaveBeenCalled(); // Why: The unchanged raw commits nothing.
+    expect(commit).not.toHaveBeenCalled();
     expect(s.editor()).toBeNull();
     expect(s.orchestrator.getBody()).toBe(DOC);
     expect(observedState()).toBe(I);
@@ -702,7 +702,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
     }
   });
 
-  it("should list the actions of the spec table for each cell", () => {
+  it("should list the actions of the spec table in the main cells", () => {
     const act = (event: string, state: string) => (blockEditStateMachine[event][state] as Transition).actions;
     expect(act("paletteHidden", E)).toEqual(["commitBlock"]);
     expect(act("emptyDocumentStarted", B)).toEqual(["startEmptyDocument", "showPalette"]);
