@@ -889,16 +889,14 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-34 a commit that throws: a press on [Save]; the save stops and nothing is written (INV-33)", async () => {
+  it("AT-ORD-34 a commit that throws: a press on [Save]; the save stops, a toast tells it, and nothing is written (INV-33, 11-e)", async () => {
     await openForEditing();
     await changeParagraph();
     vi.spyOn(app.state, "setMarkdownText").mockImplementation(() => {
       log.note("the commit throws");
       throw new Error("commit failed");
     });
-    const save = app.documents.save.bind(app.documents);
-    // Why: The press handler drops the promise of the save, so the test takes the error here, or vitest would count it as unhandled.
-    vi.spyOn(app.documents, "save").mockImplementation((...args) => save(...args).catch((error: Error) => log.note(`the save stops: ${error.message}`)));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const record = await recordOf(() => press(paletteButton("paletteSave")));
 
@@ -907,13 +905,13 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         file access: startPermissionRequest
         block editor closed
         the commit throws
+        toast: saveFailed
         unsaved mark off
-      [after pointerup]
-        the save stops: commit failed
       [at the end]
         palette shown, menu open: none
         buttons on: Mermaid Table Undo MathBox
     `);
+    expect(error.mock.calls).toContainEqual([expect.stringMatching(/^Saving document \d+ failed:$/), "Error"]);
   });
 });
 

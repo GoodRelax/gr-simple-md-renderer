@@ -185,6 +185,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/MermaidRenderer.ts": ["place"],
   "classes/PlantUMLRenderer.ts": ["mode", "place"],
   "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
+  "classes/SaveDocumentAs.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
   "utils.ts": ["timeout"],
 };

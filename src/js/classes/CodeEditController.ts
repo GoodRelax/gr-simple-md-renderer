@@ -714,14 +714,32 @@ export default class CodeEditController {
       return FAILED;
     }
     const savedName = inPlace ? name : fileHandle.name;
-    if (generation === this._generation) this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember });
+    const isCurrent = generation === this._generation;
+    if (isCurrent) this._followWrite(() => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
     this._host.toast(CONFIG.messages.edit.saved(savedName));
     this._toastIfMadeUtf8(chosen, encoded.encoding);
-    if (generation !== this._generation) return { event: "fileWritten", reopen: null };
+    if (!isCurrent) return { event: "fileWritten", reopen: null };
     const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
     if (isMarkdownName(savedName)) return { event: "fileWritten", reopen: written };
-    this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName));
+    const languageChanged = languageOfFileName(name) !== languageOfFileName(savedName);
+    if (languageChanged) this._followWrite(() => this._recolorEditor());
+    this._followWrite(() => this._host.codeFileSaved(written.file, fileHandle, languageChanged));
     return { event: "fileWritten", reopen: null };
+  }
+
+  /**
+   * Spec: 11-e, INV-24.
+   * Summary: The method shall run a step that follows a write, and only log its error.
+   * Why: The file is written already, so an error here must not tell that the save failed, and must not keep the later steps from running.
+   * @purity non-pure
+   */
+  _followWrite(step: () => void) {
+    try {
+      step();
+    } catch (error) {
+      const generation = this._generation;
+      console.error(`A step after the save of code document ${generation} failed:`, errorNameForLog(error));
+    }
   }
 
   /**
@@ -793,17 +811,13 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-90 (7).
-   * Summary: The method shall tell the host of the written file, after it colored the text of a changed language again.
+   * Summary: The method shall color the text of the editor again after Save as gave a name of another language.
    * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellPlain follows it.
    * @purity non-pure
-   * @param languageChanged - Save as gave a name of another language
    */
-  _tellCodeFileSaved({ file, fileHandle }: WrittenFile, languageChanged: boolean) {
-    if (languageChanged) {
-      this.editor?.recolor();
-      this._tellPlain();
-    }
-    this._host.codeFileSaved(file, fileHandle, languageChanged);
+  _recolorEditor() {
+    this.editor?.recolor();
+    this._tellPlain();
   }
 
   /**

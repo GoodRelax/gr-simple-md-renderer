@@ -1,4 +1,4 @@
-import SaveDocumentAs, { utf8BytesOf } from "./SaveDocumentAs.ts";
+import SaveDocumentAs from "./SaveDocumentAs.ts";
 import FileChangeCheck from "./FileChangeCheck.ts";
 import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
 
@@ -62,12 +62,6 @@ export default class SaveDocument {
     } catch (error) {
       return this.saveAs.outcome(request, "failed", this.saveAs.failureMessage(error));
     }
-    return {
-      status: "saved",
-      documentId: session.documentId,
-      session: session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)),
-      location: request.location,
-      message: this.messages.saved(request.location.fileName || handle.name),
-    };
+    return this.saveAs.savedOutcome(request, request.location, request.location.fileName || handle.name, fileText, lastModified);
   }
 }

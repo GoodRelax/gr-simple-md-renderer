@@ -412,6 +412,40 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect([oneSave.currentSaveOperationState, ctrl.isSaving()]).toEqual(["idle", false]);
   });
 
+  it("AT-CEC-72 (11-e) a step that throws while the save of the code document is prepared: nothing is written, saveFailed is told and logged as for the Markdown document (AT-DLC-29), and the next save works", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc } = await open(utf8("a\n"));
+    ctrl.updateText("b\n");
+    vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "toBytes").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    await ctrl.save();
+    expect(error.mock.calls).toEqual([[expect.stringMatching(/^Saving code document \d+ failed:$/), "RangeError"]]);
+    expect(host.toast.mock.calls).toEqual([[CONFIG.messages.edit.saveFailed]]);
+    expect([access.calls, access.writes, ctrl.isSaving()]).toEqual([[], [], false]);
+    await ctrl.save();
+    expect([access.writes.length, ctrl.isDirty()]).toEqual([1, false]);
+  });
+
+  it.each<[string, (doc: CodeDocument) => void, boolean, number]>([
+    ["the new base", (doc) => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementation(() => { throw new RangeError("the text of the document"); }), true, 1],
+    ["the host's file info", () => host.codeFileSaved.mockImplementation(() => { throw new RangeError("the text of the document"); }), false, 1],
+  ])("AT-CEC-73 (INV-24, 11-e) the file is written, then a step throws (%s): Saved is told, not saveFailed; the event is fileWritten, and the error is logged", async (_name, breakStep, isDirty, told) => {
+    const oneSave = new RunOneSave();
+    ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc } = await open(utf8("a\n"));
+    ctrl.updateText("b\n");
+    breakStep(doc);
+    const dispatch = vi.spyOn(oneSave, "dispatch");
+    await ctrl.save();
+    expect(access.writes).toHaveLength(1);
+    expect(host.toast.mock.calls).toEqual([[CONFIG.messages.edit.saved("a.py")]]);
+    expect(dispatch.mock.calls.map(([event]) => event)).toEqual(["saveRequested", "editsCommitted", "fileWritten"]);
+    expect(error.mock.calls).toEqual([[expect.stringMatching(/^A step after the save of code document \d+ failed:$/), "RangeError"]]);
+    expect([ctrl.isDirty(), host.codeFileSaved.mock.calls.length, ctrl.isSaving()]).toEqual([isDirty, told, false]);
+  });
+
   it("AT-CEC-71 (INV-54) while the Markdown document is saved, which shares the one save, a save of the code document starts nothing", async () => {
     const oneSave = new RunOneSave();
     ctrl = new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], oneSave);

@@ -400,21 +400,61 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["confirmStart", "commitEdits", "getBody"] as const)("AT-DLC-29 (11-e) %s throws while the save is prepared: nothing is written, the error passes on, and the next save works", async (step) => {
+  it.each(["confirmStart", "commitEdits", "getBody"] as const)("AT-DLC-29 (11-e) %s throws while the save is prepared: nothing is written, saveFailed is told and logged, and the next save works", async (step) => {
     const { access, documents } = setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
     const session = documents.session as DocumentSession;
     const steps = fakeSteps(access.calls);
     steps[step].mockImplementation(() => {
       throw new RangeError("the text of the document");
     });
-    await expect(documents.save("saveRequested", steps)).rejects.toThrow(RangeError);
-    expect(steps.onFinished).not.toHaveBeenCalled();
+    await documents.save("saveRequested", steps);
+    expect(error.mock.calls).toEqual([[`Saving document ${session.documentId} failed:`, "RangeError"]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ applied: false, message: M.saveFailed }]]);
     expect(access.writes).toEqual([]);
     expect([documents.session, documents.currentSaveOperationState]).toEqual([session, "idle"]);
     const again = fakeSteps(access.calls);
     await documents.save("saveRequested", again);
     expect(again.onFinished).toHaveBeenCalledWith({ applied: true, message: M.saved("a.md") });
+  });
+
+  it.each<[string, (picker: { resolve: (handle: FileSystemFileHandle) => void; reject: (error: Error) => void }) => void]>([
+    ["cancels it: no unhandled rejection", ({ reject }) => reject(domError("AbortError"))],
+    ["picks a file: nothing is written", ({ resolve }) => resolve(fakeFileHandle({ name: "picked.md" }))],
+  ])("AT-DLC-30 (11-e) a step throws while the save dialog is open, and the user then %s", async (_name, answer) => {
+    const picker = deferred<FileSystemFileHandle>();
+    const { access, documents } = setup({ picker: picker.promise });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    documents.startPasted("# P\n");
+    const steps = fakeSteps(access.calls);
+    steps.commitEdits.mockImplementation(() => {
+      throw new Error("commit failed");
+    });
+    await documents.save("saveAsRequested", steps).catch(() => {});
+    answer(picker);
+    await new Promise((resolve) => setTimeout(resolve));
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect([access.writes, documents.location, documents.currentSaveOperationState]).toEqual([[], null, "idle"]);
+  });
+
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-31 (INV-24) %s: the file is written, then a step throws: Saved is told, the document stays unsaved, and the error is logged", async (event) => {
+    const { access, documents } = setup();
+    documents.openFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" }));
+    const session = documents.session as DocumentSession;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Object.getPrototypeOf(session) as DocumentSession, "withSaved").mockImplementation(() => {
+      throw new RangeError("the text of the document");
+    });
+    const steps = fakeSteps(access.calls, { body: "# B\n" });
+    await documents.save(event, steps);
+    expect(access.writes).toHaveLength(1);
+    expect(steps.onFinished.mock.calls).toEqual([[{ applied: true, message: M.saved(event === "saveRequested" ? "a.md" : "picked.md") }]]);
+    expect(error.mock.calls).toEqual([[`Taking the written text of document ${session.documentId} as the base failed:`, "RangeError"]]);
+    expect([documents.isBodyChanged("# B\n"), documents.currentSaveOperationState]).toEqual([true, "idle"]);
   });
 });
 
