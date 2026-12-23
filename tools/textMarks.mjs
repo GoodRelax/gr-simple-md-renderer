@@ -18,23 +18,23 @@ export function markedIds(text) {
 /**
  * Summary: The function shall return the text with each mark replaced by the name that its ID stands for.
  * @param {string} text
- * @param {(id: string) => string} nameOf - throws on an ID it does not know
+ * @param {(id: string, index: number) => string} nameOf - gets the place of the mark too, and throws on an ID it does not know
  * @returns {string}
  * @purity semi-pure-immutable
  */
 export function expandMarks(text, nameOf) {
-  return text.replace(MARK, (_mark, id) => nameOf(id));
+  return text.replace(MARK, (_mark, id, _copy, index) => nameOf(id, index));
 }
 
 /**
  * Summary: The function shall return the text with the reader's copy of each mark written again from its ID.
  * @param {string} text
- * @param {(id: string) => string} nameOf
+ * @param {(id: string, index: number) => string} nameOf
  * @returns {string}
  * @purity semi-pure-immutable
  */
 export function refreshMarks(text, nameOf) {
-  return text.replace(MARK, (_mark, id) => `{{${id} ${nameOf(id)}}}`);
+  return text.replace(MARK, (_mark, id, _copy, index) => `{{${id} ${nameOf(id, index)}}}`);
 }
 
 /**

@@ -6,7 +6,7 @@
 //   node tools/uiTexts.mjs --check    exit 1 when the source breaks a rule, an output differs, or an old name is left in PROSE_FILES
 //   node tools/uiTexts.mjs --spread   write the outputs, and replace the old names (renames) in PROSE_FILES by the names of now
 //
-// To change a text: change it in its row, add the old one to the row's "renames", then run --spread and --check.
+// To change a text: change it in its row, add the old one to the row's "renames", then run --spread and --check. --spread lists the places that read like a code name, for a person to judge.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -53,8 +53,13 @@ const CONDITIONS = Object.freeze({
   true: { code: "$", ja: "$ \u304c\u771f" },
 });
 const ENTITIES = Object.freeze({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\n": "<br />", "\u00a9": "&copy;", "\u00d7": "&times;", "\u2191": "&uarr;", "\u2193": "&darr;" });
-// Summary: A line of the revision history shall keep the old names ("revision" in the spec, "changes of v2.x" in the test spec).
-const HISTORY_LINE = /^\*\*\u6539\u8a02:\*\*|^> v\d[\d.]* \u306e\u5909\u66f4/;
+// Summary: A line of the revision history shall keep the old names ("revision" in the spec, "changes of v2.x" and "additions of v2.x" in the test spec).
+const HISTORY_LINE = /^\*\*\u6539\u8a02:\*\*|^> v\d[\d.]* \u306e(?:\u5909\u66f4|\u8ffd\u52a0)/;
+// Why: One word may be a name in the code too (save), and a text with a space or a period in it cannot.
+const ONE_WORD = /^[\w$-]+$/;
+// Why: A scenario or a drawing of the screen shows the names of the screen, and any other fenced block is code.
+const FENCE = /^\s*```(\w*)/;
+const PROSE_FENCES = Object.freeze(["", "gherkin"]);
 const ENCLOSURES = Object.freeze([["[", "]"], ['"', '"'], ["`", "`"], ["\u300c", "\u300d"]]);
 // Summary: The words shall be those of the table in the spec, which is Japanese.
 const JA = Object.freeze({
@@ -91,20 +96,40 @@ export function englishOf(originals, id, path = []) {
 }
 
 /**
- * Summary: The function shall return the text of a row as HTML writes it, in an element or in a double-quoted attribute.
+ * Summary: The function shall tell where a place of a page is: in a script (the JSON-LD), in a tag (an attribute) or in the text of an element.
+ * @param {string} html
+ * @param {number} index
+ * @returns {"json"|"attribute"|"text"}
+ * @purity pure
+ */
+export function placeInHtml(html, index) {
+  const before = html.slice(0, index);
+  if (before.lastIndexOf("<script") > before.lastIndexOf("</script")) return "json";
+  return before.lastIndexOf("<") > before.lastIndexOf(">") ? "attribute" : "text";
+}
+
+/**
+ * Summary: The function shall return the text of a row as its place in a page writes it: in a JSON string, in a double-quoted attribute or in an element.
  * @param {Originals} originals
  * @param {string} id
+ * @param {"json"|"attribute"|"text"} [place]
  * @returns {string}
  * @purity semi-pure-immutable
  */
-export function htmlOf(originals, id) {
+export function htmlOf(originals, id, place = "text") {
   const text = englishOf(originals, id);
-  const html = text.replace(/[^\x20-\x7e]|[&<>"]/g, /** @purity pure */ (char) => {
+  if (place === "json") {
+    // Why: JSON-LD is not read as HTML, so an entity would stay as it is, and "<" could end the script.
+    return JSON.stringify(text)
+      .slice(1, -1)
+      .replace(/[^\x20-\x7e]|</g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  }
+  if (place === "attribute" && text.includes("\n")) throw new Error(`${SOURCE}: ${id} has a line break, which an attribute cannot show`);
+  return text.replace(/[^\x20-\x7e]|[&<>"]/g, /** @purity pure */ (char) => {
     const entity = ENTITIES[/** @type {keyof typeof ENTITIES} */ (char)];
     if (!entity) throw new Error(`${SOURCE}: ${id} holds ${JSON.stringify(char)}, which has no entity in tools/uiTexts.mjs`);
     return entity;
   });
-  return html;
 }
 
 /**
@@ -122,15 +147,21 @@ export function readOriginals(root) {
 }
 
 /**
- * Summary: The function shall return a page or a part of it with the marks replaced by the words of the original, as the build does.
+ * Summary: The function shall return a page or a part of it with the marks replaced by the words of the original, as the build does, and throw when an output differs from the original or a malformed mark is left.
+ * Why: A page made while src/js/uiTexts.ts is old would show two names for one thing.
  * @param {string} root
  * @param {string} html
  * @returns {string}
  * @purity non-pure
  */
 export function withUiTexts(root, html) {
+  const problems = outputProblems(root);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
   const originals = readOriginals(root);
-  return expandMarks(html, (id) => htmlOf(originals, id));
+  const page = expandMarks(html, (id, index) => htmlOf(originals, id, placeInHtml(html, index)));
+  const left = page.indexOf("{{");
+  if (left >= 0) throw new Error(`a malformed mark is left: ${page.slice(left, left + 40).split("\n")[0]}`);
+  return page;
 }
 
 // Section: checks
@@ -219,6 +250,7 @@ function rowProblems(row, doc, specIds, at) {
   else for (const id of row.specs) if (!specIds.has(id)) problems.push(`${row.id}: the spec has no ${id}`);
   problems.push(...variantProblems(row), ...parameterProblems(row));
   if ("renames" in row) problems.push(...renameProblems(row.renames, row.id));
+  if ("renames" in row && ("variants" in row || "file" in row)) problems.push(`${row.id}: renames needs a row of one text, because an old name goes to one new name (write the old text of this row in its note)`);
   return problems;
 }
 
@@ -414,44 +446,65 @@ export function specTableOf(originals) {
 // Section: old names in the documents
 
 /**
- * Summary: The function shall return the enclosed old names of the texts with the names of now; an old name with a parameter has no exact form, so it is left out.
- * @param {Originals} originals
- * @returns {{id: string, from: string, to: string}[]}
- * @purity semi-pure-immutable
+ * Summary: The function shall tell whether an enclosed word of a line reads like a name in the code: in a code span or a code block, as the value of an attribute, or as an index.
+ * @param {string} line
+ * @param {number} index - of the opening mark
+ * @param {boolean} isCodeBlock
+ * @returns {boolean}
+ * @purity pure
  */
-function enclosedRenames(originals) {
-  return originals.doc.texts.flatMap((row) =>
-    (row.renames ?? [])
-      .filter(({ from }) => !from.match(PLACEHOLDER))
-      .flatMap(({ from }) => ENCLOSURES.map(([open, close]) => ({ id: row.id, from: `${open}${from}${close}`, to: `${open}${englishOf(originals, row.id)}${close}` }))),
-  );
+function isCodeName(line, index, isCodeBlock) {
+  const before = line.slice(0, index);
+  const isInSpan = (before.match(/`/g) ?? []).length % 2 === 1;
+  if (isCodeBlock || line[index] === "`") return true;
+  if (line[index] === '"') return isInSpan || before.endsWith("=");
+  return line[index] === "[" && /[\w$)\]]$/.test(before);
 }
 
 /**
- * Summary: The function shall return the old names that a document still has outside its history.
+ * Summary: The function shall return the enclosed old names that a document has outside its history, in order, each with its place; an old name with a parameter has no exact form, so it is left out.
  * @param {string} text
  * @param {Originals} originals
- * @returns {{line: number, id: string, from: string, to: string}[]}
+ * @returns {{line: number, column: number, id: string, from: string, to: string, isCode: boolean}[]}
  * @purity semi-pure-immutable
  */
 export function oldNamesIn(text, originals) {
-  const renames = enclosedRenames(originals);
-  return text.split("\n").flatMap((line, i) => (HISTORY_LINE.test(line) ? [] : renames.filter(({ from }) => line.includes(from)).map((rename) => ({ line: i + 1, ...rename }))));
+  const renames = originals.doc.texts.flatMap((row) => (row.renames ?? []).filter(({ from }) => !from.match(PLACEHOLDER)).map(({ from }) => ({ id: row.id, from, to: englishOf(originals, row.id) })));
+  const found = [];
+  let isCodeBlock = false;
+  let isFenced = false;
+  for (const [i, line] of text.split("\n").entries()) {
+    const fence = FENCE.exec(line);
+    if (fence) {
+      isFenced = !isFenced;
+      isCodeBlock = isFenced && !PROSE_FENCES.includes(fence[1]);
+    }
+    if (HISTORY_LINE.test(line)) continue;
+    for (const { id, from, to } of renames) {
+      for (const [open, close] of ENCLOSURES) {
+        const old = `${open}${from}${close}`;
+        for (let at = line.indexOf(old); at >= 0; at = line.indexOf(old, at + 1)) {
+          found.push({ line: i + 1, column: at, id, from: old, to: `${open}${to}${close}`, isCode: ONE_WORD.test(from) && isCodeName(line, at, isCodeBlock) });
+        }
+      }
+    }
+  }
+  return found;
 }
 
 /**
- * Summary: The function shall return a document with the enclosed old names replaced by the names of now, its history left as it is.
+ * Summary: The function shall return a document with the enclosed old names replaced by the names of now; its history and the names that read like code stay.
  * @param {string} text
  * @param {Originals} originals
  * @returns {string}
  * @purity semi-pure-immutable
  */
 export function withNewNames(text, originals) {
-  const renames = enclosedRenames(originals);
-  return text
-    .split("\n")
-    .map((line) => (HISTORY_LINE.test(line) ? line : renames.reduce((now, { from, to }) => now.replaceAll(from, () => to), line)))
-    .join("\n");
+  const lines = text.split("\n");
+  // Why: From the end, a replacement moves no place that is still to be replaced.
+  const names = oldNamesIn(text, originals).filter((name) => !name.isCode).sort((a, b) => b.column - a.column);
+  for (const { line, column, from, to } of names) lines[line - 1] = lines[line - 1].slice(0, column) + to + lines[line - 1].slice(column + from.length);
+  return lines.join("\n");
 }
 
 // Section: outputs
@@ -478,16 +531,46 @@ export function outputsOf(root) {
   const spec = originals.read(SPEC_OUTPUT);
   /** @purity semi-pure-immutable */
   const jsonOf = (/** @type {string} */ id) => JSON.stringify(englishOf(originals, id)).slice(1, -1);
-  /** @purity semi-pure-immutable */
-  const pageOf = (/** @type {string} */ id) => htmlOf(originals, id);
   return [
     { path: CODE_OUTPUT, actual: code, expected: withEolOf(codeModuleOf(originals), code) },
     { path: SPEC_OUTPUT, actual: spec, expected: specWithTable(spec, specTableOf(originals), BEGIN_MARKER, END_MARKER) },
     ...MARKED_FILES.map(/** @purity semi-pure-mutable */ (path) => {
       const actual = originals.read(path);
-      return { path, actual, expected: refreshMarks(actual, HTML_FILES.includes(path) ? pageOf : jsonOf) };
+      const isPage = HTML_FILES.includes(path);
+      return { path, actual, expected: refreshMarks(actual, (id, index) => (isPage ? htmlOf(originals, id, placeInHtml(actual, index)) : jsonOf(id))) };
     }),
   ];
+}
+
+/**
+ * Summary: The function shall return the problems of the source and of the outputs of a repository.
+ * @param {string} root
+ * @returns {string[]}
+ * @purity non-pure
+ */
+export function outputProblems(root) {
+  try {
+    const differing = outputsOf(root).filter((output) => output.actual !== output.expected);
+    return differing.map(({ path }) => `${path}: differs from ${SOURCE} (run node tools/uiTexts.mjs)`);
+  } catch (error) {
+    return /** @type {Error} */ (error).message.split("\n");
+  }
+}
+
+/**
+ * Summary: The function shall return the lines that name the old names of the documents, those that read like code or the others.
+ * @param {string} root
+ * @param {boolean} isCode
+ * @returns {string[]}
+ * @purity non-pure
+ */
+function oldNameLines(root, isCode) {
+  const originals = readOriginals(root);
+  return PROSE_FILES.flatMap((path) =>
+    oldNamesIn(originals.read(path), originals)
+      .filter((name) => name.isCode === isCode)
+      .map((name) => `${path}:${name.line}: ${name.from} is ${name.to} now (${name.id})`),
+  );
 }
 
 /**
@@ -497,14 +580,10 @@ export function outputsOf(root) {
  * @purity non-pure
  */
 export function checkOutputs(root) {
-  try {
-    const differing = outputsOf(root).filter((output) => output.actual !== output.expected);
-    const originals = readOriginals(root);
-    const old = PROSE_FILES.flatMap((path) => oldNamesIn(originals.read(path), originals).map((each) => `${path}:${each.line}: ${each.from} is ${each.to} now (${each.id}; run node tools/uiTexts.mjs --spread)`));
-    return [...differing.map(({ path }) => `${path}: differs from ${SOURCE} (run node tools/uiTexts.mjs)`), ...old];
-  } catch (error) {
-    return /** @type {Error} */ (error).message.split("\n");
-  }
+  const problems = outputProblems(root);
+  // Why: The names of a broken source cannot be read.
+  if (problems.some((problem) => !problem.includes(`: differs from ${SOURCE}`))) return problems;
+  return [...problems, ...oldNameLines(root, false).map((line) => `${line}; run node tools/uiTexts.mjs --spread`)];
 }
 
 /**
@@ -543,7 +622,9 @@ export function run(root, args) {
     return { code: problems.length > 0 ? 1 : 0, lines: problems };
   }
   try {
-    return { code: 0, lines: writeOutputs(root, option === "--spread").map((path) => `written: ${path}`) };
+    const isSpread = option === "--spread";
+    const written = writeOutputs(root, isSpread).map((path) => `written: ${path}`);
+    return { code: 0, lines: isSpread ? [...written, ...oldNameLines(root, true).map((line) => `by hand, if it is a name of the screen: ${line}`)] : written };
   } catch (error) {
     return { code: 1, lines: /** @type {Error} */ (error).message.split("\n") };
   }

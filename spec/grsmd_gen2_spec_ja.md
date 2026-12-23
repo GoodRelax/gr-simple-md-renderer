@@ -238,6 +238,8 @@
 
 **改訂:** 2026-12-23 — **画面の文と名前の原本を 1 つにする (CON-18 (新)・5.2.1 (新)、5.2・3.2・付録 B の改め。指摘の台帳の RVF-10・RVF-13・RVF-14)。** 動きと画面の字は変えない。原本 `spec/data/ui-texts.json` (新) が、画面の部品の名とメッセージの 239 行を、文言 ID を付けて持つ。用語集の 62 語にも ID を付けた。道具 `tools/uiTexts.mjs` (新) が、`src/js/uiTexts.ts` と 5.2.1 の表を原本から作る。`src/index.html` とヘルプは、名を ID の印で引き、ビルドが字に替える。5.2 の `CONFIG` の写しから文を外した。写しは、コードと食い違っていた (例: `codeEdit.unencodable` の文が古く、`diagram.drawFailed` の行が無い)。AI 用プロンプトの本文は `src/help/ai-prompt-en.md` に移した。[Render Light]・[Render Dark]・[Search] の改名の行は、付録 B.1 から原本の `renames[]` へ移した。
 
+**改訂:** 2026-12-23 — **仕様の表と図を原本から作る (用語集・11-b・3.3 の図と表・5.2.1・付録 B の改め、B.2 (新)。指摘の台帳の RVF-10・RVF-16・RVF-71)。** 動きは変えない。`tools/specTables.mjs` が、用語集の表、ID の頭文字の表 (B.2)、ステートマシンの図と表を `spec/data` の JSON から仕様へ書く。11-b の既知の制限 (図と表を手で書く) を外した。状態遷移表の 8 行は、ガードがどれも真でない場合の「変化しない」を `[else] —` と書く形にそろえた。5 つの図は遷移の並びだけが変わった。`npm run generate` (新) が、原本から作る物をすべて書く。
+
 ---
 
 ## 目次
@@ -304,72 +306,72 @@
 
 ## 用語集
 
-原本は `spec/data/glossary.json` (上流のレビュー基準の付録 A.6 の `terms[]`。`key`・`label`・`definition` を英日で持ち、英語を正とする)。下の表と原本の中身は試験 AT-MRO-06 が同じに保ち、表を原本から作るのは段階 U6a で行う (付録 B)。
+原本は `spec/data/glossary.json` (上流のレビュー基準の付録 A.6 の `terms[]`。`key`・`label`・`definition` を英日で持ち、英語を正とする)。下の表は、道具 `tools/specTables.mjs` が原本から作る。手で直さない (付録 B)。
 
-| 用語                     | 定義                                                                                                                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GRSMD                    | GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。                                                                                          |
-| コードビュー (Code View) | 非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。                                                                                        |
-| Markdownプレビュー       | Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。                                                                                              |
-| プレレンダー状態         | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。                                                                                              |
-| fileHandle               | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。                                                                 |
-| SourceFileRenderer       | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。                |
-| CodeViewMeta             | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
-| setViewMode              | UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。                                                                                               |
-| showKeyHint              | UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。                                                                                                      |
-| SmoothScrollEngine       | JS クラス。requestAnimationFrame による速度＋摩擦モデルのキーボードスクロールアニメーション。Markdown ビューとコードビューの両方で使う。                                                                                                            |
-| ScrollMemento            | クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。全体の描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78)、目次と検索で飛ぶ (`scrollTargetTo`)。                                                                                                                                    |
+| 用語 | 定義 |
+| --- | --- |
+| GRSMD | GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。 |
+| コードビュー (Code View) | 非.mdファイル用の表示モード。シンタックスハイライトと行番号付きでソースコードを表示する。正式名称: Quick Code View。 |
+| Markdownプレビュー | Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。 |
+| プレレンダー状態 | アプリケーションの初期状態。何も描画していない (`_currentViewState === 'unrendered'`)。上の入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。 コードの値 `unrendered` は「プレビューにまだ何も描いていない」を指し、11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別。 |
+| fileHandle | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。 |
+| SourceFileRenderer | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。 |
+| CodeViewMeta | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
+| setViewMode | UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。 |
+| showKeyHint | UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。 |
+| SmoothScrollEngine | JS クラス。requestAnimationFrame による速度＋摩擦モデルのキーボードスクロールアニメーション。Markdown ビューとコードビューの両方で使う。 |
+| ScrollMemento | クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。全体の描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78)、目次と検索で飛ぶ (`scrollTargetTo`)。 |
 | NearView | クラス (Adapter 層)。待ちの枠のうち、見えている範囲に近い物を答える (INV-132)。位置は `ScrollMemento` が持つ。 |
 | MermaidFrame | クラス (Adapter 層)。Mermaid を隠した枠の中で動かし、掃除した図を 1 つずつ返す (5.28)。 |
 | 隠した枠 | Mermaid が図を描いて字を測る、画面の外の `<iframe>`。枠の CSP は画像も通信も許さない (5.28)。 |
 | 待ちの枠 | まだ描いていない Mermaid の図の場所を取る枠 (class `mermaid-loading`)。図を描くまで「Loading diagram...」を出す (INV-132)。 |
-| UIController             | クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。                                                                                                  |
-| RendererOrchestrator     | クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。                                                       |
-| CONFIG                   | `src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。                                                                                                       |
-| EXT_TO_HLJS              | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。                                                                                                                                            |
-| \_currentViewState              | RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。                                                                                                                            |
-| 速度＋摩擦モデル         | スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。                                                       |
-| トースト (Toast)         | ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。                                                                                                                   |
-| SRI                      | Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。                                                                                                                    |
-| ブロック                 | Markdown の原文を `marked.lexer()` で字句解析したときの最上位トークン 1 つ (生 HTML は INV-41 の例外でまとめる) に対応する範囲。見出し・段落・表・コードフェンス (Mermaid / PlantUML を含む)・`$$` 数式・リスト (全体で 1 つ)・引用・水平線・生 HTML・参照リンク定義。ブロック間の空行 (`space` トークン) はブロックではない |
-| ブロック ID              | ブロックを識別する、文書の中で一意の整数。確定で内容が変わらなかったブロックは ID を引き継ぐ (`data-block-id`) |
-| 編集モード               | 編集パレットを表示している状態。この間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85) |
-| ブロック編集欄           | ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。そのブロックの原文を編集する |
-| 編集パレット             | 上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`) |
-| 未保存 (dirty)           | 導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`TopEditor.isChangedSinceRender()` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29) |
-| 本文 (bodyText)          | LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う |
+| UIController | クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。 |
+| RendererOrchestrator | クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。 |
+| CONFIG | `src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。 |
+| EXT_TO_HLJS | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。 |
+| \_currentViewState | RendererOrchestrator 内部の状態フラグ。列挙値: 'unrendered' / 'markdown' / 'code'。 |
+| 速度＋摩擦モデル | スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。 |
+| トースト (Toast) | ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。 |
+| SRI | Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。 |
+| ブロック | Markdown の原文を `marked.lexer()` で字句解析したときの最上位トークン 1 つ (生 HTML は INV-41 の例外でまとめる) に対応する範囲。見出し・段落・表・コードフェンス (Mermaid / PlantUML を含む)・`$$` 数式・リスト (全体で 1 つ)・引用・水平線・生 HTML・参照リンク定義。ブロック間の空行 (`space` トークン) はブロックではない |
+| ブロック ID | ブロックを識別する、文書の中で一意の整数。確定で内容が変わらなかったブロックは ID を引き継ぐ (`data-block-id`) |
+| 編集モード | 編集パレットを表示している状態。この間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85) |
+| ブロック編集欄 | ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。そのブロックの原文を編集する |
+| 編集パレット | 上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`) |
+| 未保存 (dirty) | 導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`TopEditor.isChangedSinceRender()` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29) |
+| 本文 (bodyText) | LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う |
 | ファイル文字列 (fileText) | 保存するときの文字列。本文にラッパー・改行コード・BOM を戻したもの |
-| DocumentSession          | JS クラス (Entity、不変の値)。編集中の文書の値を持つ: 文書 ID、ラッパー、改行コード、BOM の有無、基準の本文、基準の更新日時、基準のファイルのバイト列 (INV-111)。ブラウザの型 (fileHandle) は持たない |
-| DocumentLocation         | 値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。DocumentLifecycle が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55) |
-| DocumentLifecycle        | クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、11-e の保存のステートマシンと保存の実行、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る |
-| 文書 ID                  | 文書を作り直すたびに増える整数 (`DocumentSession.documentId`)。保存の結果を、保存を始めたときと同じ文書にだけ反映するために使う (INV-54) |
+| DocumentSession | JS クラス (Entity、不変の値)。編集中の文書の値を持つ: 文書 ID、ラッパー、改行コード、BOM の有無、基準の本文、基準の更新日時、基準のファイルのバイト列 (INV-111)。ブラウザの型 (fileHandle) は持たない |
+| DocumentLocation | 値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。DocumentLifecycle が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55) |
+| DocumentLifecycle | クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、11-e の保存のステートマシンと保存の実行、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る |
+| 文書 ID | 文書を作り直すたびに増える整数 (`DocumentSession.documentId`)。保存の結果を、保存を始めたときと同じ文書にだけ反映するために使う (INV-54) |
 | 表の編集 (表のセッション) | 最上位の表のブロック 1 つについて、セルの編集を続けている間。開始はセルの開始ジェスチャ (INV-29 の (a)、INV-57)、終了は表の外の押下・Esc (確定する)・最後の行の Enter・表のつまみ・別のブロック・すき間・保存など (11-c)。間は表のブロック ID を保ち (INV-62)、外枠を保持する (INV-47) |
-| セルの編集               | 表の編集の中で、セル 1 つを `contenteditable` にして編集している状態 (INV-62〜64) |
+| セルの編集 | 表の編集の中で、セル 1 つを `contenteditable` にして編集している状態 (INV-62〜64) |
 | WYSIWYG のセル / 原文のセル | セルの開き方。描画されたまま編集するもの / セルの中に原文の文字を出して編集するもの (class `grsmd-cell-raw`。INV-62) |
-| 変更の単位               | Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [Replace] / [All] による置き換え (INV-80 (5)。[All] は全部の置き換えで 1 つ) |
-| すき間                   | 編集モードで、最上位のブロック (INV-41) とブロックの間、文書の最初のブロックの前、最後のブロックの後ろ。点線と「+」から新しいブロックを入れる場所 (INV-73) |
+| 変更の単位 | Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [Replace] / [All] による置き換え (INV-80 (5)。[All] は全部の置き換えで 1 つ) |
+| すき間 | 編集モードで、最上位のブロック (INV-41) とブロックの間、文書の最初のブロックの前、最後のブロックの後ろ。点線と「+」から新しいブロックを入れる場所 (INV-73) |
 | ブロックの範囲 (ブロックの範囲の選択) | 編集モード (editModeIdle) で、プレビューの文字の選択がかかった最上位のブロック (INV-41) の連続した並び: 選択の両端を含むブロックと、その間のブロック。枠と帯 [削除][カット][コピー] で示し、まとめて削除・カット・コピーできる (INV-74) |
-| インラインの範囲         | 書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は含まない (INV-67) |
-| 見えない文字             | 表示で空白または幅 0 に見え、原文の上で見分けにくい文字。次の 2 つを言う。(a) INV-70 の列挙のもの。編集欄とセルで薄い背景の印を付ける。(b) INV-101 (1) のもの (隠した指示に使われうるタグ文字・幅の無い文字・向きを変える文字)。開くときに知らせ、表示に印を付ける (5.21)。(b) は (a) の一部ではない (U+200D (ZWJ) は (b) にだけある) |
-| タグ文字                 | U+E0000〜U+E007F の字。表示では幅 0 で見えない。U+E0020〜U+E007E は ASCII の字に 1 対 1 で当たるので、文を隠せる (INV-101) |
-| ファイルの種類の表       | 開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、その開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102) |
-| 最小化                   | パレットをグリップだけにした表示 (INV-68、11-f) |
-| 中核                     | 配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17) |
-| 受け口                   | 中核より前に動く小さなスクリプト (`boot.ts`。ビルドが `bootScript.ts` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4)) |
+| インラインの範囲 | 書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は含まない (INV-67) |
+| 見えない文字 | 表示で空白または幅 0 に見え、原文の上で見分けにくい文字。次の 2 つを言う。(a) INV-70 の列挙のもの。編集欄とセルで薄い背景の印を付ける。(b) INV-101 (1) のもの (隠した指示に使われうるタグ文字・幅の無い文字・向きを変える文字)。開くときに知らせ、表示に印を付ける (5.21)。(b) は (a) の一部ではない (U+200D (ZWJ) は (b) にだけある) |
+| タグ文字 | U+E0000〜U+E007F の字。表示では幅 0 で見えない。U+E0020〜U+E007E は ASCII の字に 1 対 1 で当たるので、文を隠せる (INV-101) |
+| ファイルの種類の表 | 開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、その開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102) |
+| 最小化 | パレットをグリップだけにした表示 (INV-68、11-f) |
+| 中核 | 配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17) |
+| 受け口 | 中核より前に動く小さなスクリプト (`boot.ts`。ビルドが `bootScript.ts` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4)) |
 | settled (ページの起動の状態) | 遅れて読む 4 つのライブラリが、全部 ready (動いた) か failed (動かせない) になり (`librariesSettled`)、それまで待たせた PlantUML の図にも答えたページの状態 (終わり)。その前は receiving (受け口だけ)、loading (中核は動いた)、answering (4 つは決まった。待たせた図に描画の列で答える前)。PlantUML の確認と送信は、4 つが決まってから (answering から。11-g、INV-81 (3)) |
-| 目次 (Index)             | 上部バーの [Index] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77) |
-| 検索の箱                 | 上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80) |
-| スペルの窓               | 上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113) |
-| 怪しい語                 | スペルチェッカーが調べた英語の語のうち、辞書にも無視する語の組にも無い語 (INV-113 (3))。正しい専門語・固有名詞も含みうる |
-| 辞書 (スペル)            | 配布ファイルの中に持つ英語の語の一覧 (米英 63,367 語、SCOWL 由来)。遅れて動くデータで、初めて要る時に動かす (INV-115) |
-| ベータ版                 | `npm run build:beta` で作る `docs/grsmd-beta.html`。本番と同じビルドで、robots の meta だけを `noindex` にしたもの (INV-82、5.18) |
+| 目次 (Index) | 上部バーの [Index] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77) |
+| 検索の箱 | 上部バーの [Find]・`f`・編集モードの主 + F で出す、検索と置換の欄 (`#findPanel`。SC-26、INV-80) |
+| スペルの窓 | 上部バーの [Spelling] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索の箱の下。候補での置き換え (編集モードだけ) と [Ignore] を持つ (INV-113) |
+| 怪しい語 | スペルチェッカーが調べた英語の語のうち、辞書にも無視する語の組にも無い語 (INV-113 (3))。正しい専門語・固有名詞も含みうる |
+| 辞書 (スペル) | 配布ファイルの中に持つ英語の語の一覧 (米英 63,367 語、SCOWL 由来)。遅れて動くデータで、初めて要る時に動かす (INV-115) |
+| ベータ版 | `npm run build:beta` で作る `docs/grsmd-beta.html`。本番と同じビルドで、robots の meta だけを `noindex` にしたもの (INV-82、5.18) |
 | コードの文書 (CodeDocument) | コードビューで開いた .md 以外のファイル 1 つの値 (Entity、不変)。LF にそろえた文字、基準の文字 (最後に読み込んだ時点または保存した時点)、文字コード・BOM の有無・改行の扱い、Save で選んだ文字コードを持つ (INV-89、INV-90。2026-10-29) |
-| コード編集モード         | コードビューで [Edit] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別) |
-| 文字コード               | ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2) |
-| 改行の混在               | 1 つのファイルに CRLF・LF・CR のうち 2 種類以上があること。開くときにだけ、そろえるか、そのままにするかを聞く (INV-89、NE-16・NE-25)。「そのまま」(`keep`) は 5.19.3 |
-| 字下げの 1 段            | Tab / Shift+Tab と JSON を開くときに足し引きする字下げの文字。ファイルから推し量る (タブ、または空白 2・4・8 個。INV-87 (1)) |
-| 折りたたみ (JSON)        | 何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10) |
-| コマンドパレット         | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
+| コード編集モード | コードビューで [Edit] / `e` を押してから、もう一度押すまで。ファイル全体を 1 つの編集欄 (`#codeEditBody`) で編集し、パレットはコードのモード (INV-85。Markdown の「編集モード」とは別) |
+| 文字コード | ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2) |
+| 改行の混在 | 1 つのファイルに CRLF・LF・CR のうち 2 種類以上があること。開くときにだけ、そろえるか、そのままにするかを聞く (INV-89、NE-16・NE-25)。「そのまま」(`keep`) は 5.19.3 |
+| 字下げの 1 段 | Tab / Shift+Tab と JSON を開くときに足し引きする字下げの文字。ファイルから推し量る (タブ、または空白 2・4・8 個。INV-87 (1)) |
+| 折りたたみ (JSON) | 何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10) |
+| コマンドパレット | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
 
 **略語 (2026-12-22 追記):** 用語集の語でない、外の規格と技術の略語を、次の表で開く。
 
@@ -2744,20 +2746,16 @@ classDiagram
 | `—` | 無視: その状態でも起きうる出来事で、システムは何も変えない | `ignore` |
 | `異常` | その状態で起きれば不具合になる出来事 | `error` |
 
-原本の `unhandled[]` は 246 行で、どの行も `ignore` である。`error` の行は 0 である。
+原本の `unhandled[]` のどの行も、今は `ignore` である。
 
-図は表のすべての遷移 (`—` 以外) を載せる。
+**原本 (2026-12-23 に改めた):** 11-c からの節の図と表は、原本 `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`) から道具 `tools/specTables.mjs` が作る。人は、図と表を手で直さず、原本を直して `npm run generate` を実行する。図は、表のすべての遷移 (`—` 以外) を、原本の順に載せる。表は、ガードのどれも真でない場合を `[else]` で書く。
 
-**正の表:** 図と表を手で別々に書くので、レビュー基準の「R4 ステートマシン（状態遷移表とテスト）」に従い、**仕様の状態遷移表を正とする**。図は正の表に合わせて書き、表と同じ節 (例: 11-c) に置いて、節の番号で辿る。コードの表も正の表に合わせる。
+- 原本の `name` と `states` は、コードの定義の名と同じ字にする。
+- 原本の `xSection` は、図と表を置く節を指す (例: `11-g (2)` は、11-g の 2 つ目の図と表)。
+- 終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。
+- 表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。
 
-**既知の制限 (図と表の原稿):** レビュー基準の「R4 ステートマシン（状態遷移表の形式）」は、状態遷移図と状態遷移表を 1 つの原稿から作ることを推奨する。GRSMD はそうしていない (オーナーの裁定、2026-10-24)。2026-12-14 からのレビュー基準は、「R4 ステートマシン（状態遷移表の形式）」の行を FAIL とし、指摘の台帳 `spec/review_findings_ja.md` の RVF で追う (レビュー基準 5.1 の注)。
-
-- 今の作り: 仕様の図 (Mermaid) と表 (Markdown) は手で書く。コードの表は、`stateTable.ts` の補助 (`cell` / `row` / `choice`) で作るデータで、図は作らない。
-- 理由: 1 つの原稿から図と表を作る仕組みは、別の作業になる。
-- 影響: 仕様の図・仕様の表・コードの表の 3 つが、ずれうる。
-- 回避: 図は表のすべての遷移を載せる (上の段落)。コードの表と仕様の表の一致は、全交点の試験で確かめる。レビューでは、3 つを G9 で照らす。
-
-**機械が読む原本 (2026-12-14、段階 U5):** 11-c〜11-m の 12 の表 (11-g は 2 つ) の原本は `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`)。`name` と `states` はコードの定義の名と同じ字にする。道具 `tools/specTables.mjs` が原本を検査し (`node tools/specTables.mjs --check`)、この節の形の表を出す (`node tools/specTables.mjs states`)。作った表は、変化しない交点を `ignore` (異常は `error`) と書き、凡例を表の下に付ける。終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。この節の表を原本から作った表で置き換えるのは段階 U6a で行い、それまでは試験 AT-MRO-03〜05 が、原本とコードの表・図・この節の表の中身 (次の状態・ガード・処理・注) が同じであることを確かめる。
+**正の表:** レビュー基準の「R4 ステートマシン（状態遷移表とテスト）」に従い、原本を正とする。コードの表は、`stateTable.ts` の補助 (`cell` / `row` / `choice`) で作るデータで、原本に合わせて手で書く。試験 AT-MRO-03 が、コードの表と原本の全交点を照らす。試験 AT-MRO-04・05 が、この章の図と表を、原本から作った物と照らす。新しいステートマシンを足す人は、節に空の Mermaid のコードブロックと表の見出しの行を置き、原本に行を足す。
 
 **11-c ブロック編集のステートマシン**
 
@@ -2769,69 +2767,33 @@ classDiagram
 stateDiagram-v2
     [*] --> browsingPreview : appStarted
     browsingPreview --> editModeIdle : paletteShown
-    browsingPreview --> editModeIdle : emptyDocumentStarted
-    browsingPreview --> browsingPreview : fullRenderRequested
-    browsingPreview --> editingCell : previewDoubleClicked if isCellTarget and isCellEditableTable
-    browsingPreview --> editingBlock : previewDoubleClicked if isCellTarget and isSourceOnlyTable
-    browsingPreview --> editingBlock : previewDoubleClicked if isEmptyDocument
-    browsingPreview --> editingBlock : previewDoubleClicked if isBlockTarget
-    browsingPreview --> editModeIdle : previewDoubleClicked else
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : paletteShown
     editModeIdle --> browsingPreview : paletteHidden
+    editingBlock --> browsingPreview : paletteHidden
+    editingCell --> browsingPreview : paletteHidden
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : paletteHidden
+    browsingPreview --> editModeIdle : emptyDocumentStarted
     editModeIdle --> editModeIdle : emptyDocumentStarted
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
     editModeIdle --> editingBlock : emptyBlockRendered
     editModeIdle --> editingBlock : blockTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockTapped
+    editingBlock --> editingBlock : otherBlockTapped
+    editingCell --> editingBlock : otherBlockTapped
     editModeIdle --> editingCell : cellTapped if isCellEditableTable
     editModeIdle --> editingBlock : cellTapped else
-    editModeIdle --> editingBlock : tableSourceTapped
-    editModeIdle --> editModeIdle : escapePressed if hasBlockRange
-    editModeIdle --> browsingPreview : escapePressed else
-    editModeIdle --> editModeIdle : undoRequested
-    editModeIdle --> editModeIdle : redoRequested
-    editModeIdle --> editingBlock : gapInsertRequested
-    browsingPreview --> browsingPreview : documentReplaced
-    browsingPreview --> browsingPreview : documentCleared
-    browsingPreview --> browsingPreview : viewSwitchedToCode
-    editModeIdle --> editModeIdle : documentReplaced
-    editModeIdle --> browsingPreview : documentCleared
-    editModeIdle --> browsingPreview : viewSwitchedToCode
-    editModeIdle --> editModeIdle : fullRenderRequested
-    editModeIdle --> editModeIdle : blockInsertRequested
-    editModeIdle --> editModeIdle : insertedBlockRendered if isShowOnlyTarget
-    editModeIdle --> editingCell : insertedBlockRendered if isCellTarget and isCellEditableTable
-    editModeIdle --> editingBlock : insertedBlockRendered if isCellTarget and isSourceOnlyTable
-    editModeIdle --> editingBlock : insertedBlockRendered else
-    editModeIdle --> editModeIdle : blockRangeDeleteRequested
-    editModeIdle --> editModeIdle : blockRangeCutRequested
-    editModeIdle --> editModeIdle : blockRangeCopyRequested
-    editingBlock --> browsingPreview : paletteHidden
-    editingBlock --> editingBlock : otherBlockTapped
     editingBlock --> editingCell : cellTapped if isCellEditableTable
     editingBlock --> editingBlock : cellTapped else
-    editingBlock --> editingBlock : tableSourceTapped
-    editingBlock --> editModeIdle : pointerPressedOutside
-    editingBlock --> editModeIdle : escapePressed if isImeIdle
-    editingBlock --> editModeIdle : undoRequested if hasUncommittedChange
-    editingBlock --> editModeIdle : undoRequested else
-    editingBlock --> editingBlock : redoRequested if hasUncommittedChange
-    editingBlock --> editModeIdle : redoRequested else
-    editingBlock --> editingBlock : gapInsertRequested
-    editingBlock --> editModeIdle : saveRequested
-    editingBlock --> editModeIdle : saveAsRequested
-    editingBlock --> editModeIdle : searchReplaceRequested
-    editingBlock --> editModeIdle : documentReplaced
-    editingBlock --> browsingPreview : documentCleared
-    editingBlock --> browsingPreview : viewSwitchedToCode
-    editingBlock --> editModeIdle : fullRenderRequested
-    editingBlock --> editModeIdle : editorFocused
-    editingBlock --> editModeIdle : blockInsertRequested if canInsertBlock
-    editingBlock --> editingBlock : blockInsertRequested else
-    editingCell --> browsingPreview : paletteHidden
-    editingCell --> editingBlock : otherBlockTapped
     editingCell --> editingCell : cellTapped if isInSessionTable and canKeepTableId
     editingCell --> editModeIdle : cellTapped if isInSessionTable and isTableIdLost
     editingCell --> editingCell : cellTapped if isInOtherTable and isCellEditableTable
     editingCell --> editingBlock : cellTapped else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : cellTapped
+    editModeIdle --> editingBlock : tableSourceTapped
+    editingBlock --> editingBlock : tableSourceTapped
     editingCell --> editingBlock : tableSourceTapped
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : tableSourceTapped
     editingCell --> editingCell : nextCellRequested if hasNextCell and canKeepTableId
     editingCell --> editModeIdle : nextCellRequested if hasNextCell and isTableIdLost
     editingCell --> editingCell : previousCellRequested if hasPreviousCell and canKeepTableId
@@ -2841,51 +2803,87 @@ stateDiagram-v2
     editingCell --> editModeIdle : cellBelowRequested else
     editingCell --> editingCell : tableOperationRequested if canApplyTableOperation and canKeepTableId
     editingCell --> editModeIdle : tableOperationRequested if canApplyTableOperation and isTableIdLost
+    editingBlock --> editModeIdle : pointerPressedOutside
     editingCell --> editModeIdle : pointerPressedOutside
+    editModeIdle --> editModeIdle : escapePressed if hasBlockRange
+    editModeIdle --> browsingPreview : escapePressed else
+    editingBlock --> editModeIdle : escapePressed if isImeIdle
     editingCell --> editModeIdle : escapePressed if isImeIdle
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasBlockRange
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : escapePressed else
+    editingBlock --> editModeIdle : saveRequested
+    editingCell --> editModeIdle : saveRequested
+    editingBlock --> editModeIdle : saveAsRequested
+    editingCell --> editModeIdle : saveAsRequested
+    editingBlock --> editModeIdle : searchReplaceRequested
+    editingCell --> editModeIdle : searchReplaceRequested
+    browsingPreview --> browsingPreview : documentReplaced
+    editModeIdle --> editModeIdle : documentReplaced
+    editingBlock --> editModeIdle : documentReplaced
+    editingCell --> editModeIdle : documentReplaced
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentReplaced
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : documentReplaced
+    browsingPreview --> browsingPreview : documentCleared
+    editModeIdle --> browsingPreview : documentCleared
+    editingBlock --> browsingPreview : documentCleared
+    editingCell --> browsingPreview : documentCleared
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
+    browsingPreview --> browsingPreview : viewSwitchedToCode
+    editModeIdle --> browsingPreview : viewSwitchedToCode
+    editingBlock --> browsingPreview : viewSwitchedToCode
+    editingCell --> browsingPreview : viewSwitchedToCode
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
+    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
+    browsingPreview --> browsingPreview : fullRenderRequested
+    editModeIdle --> editModeIdle : fullRenderRequested
+    editingBlock --> editModeIdle : fullRenderRequested
+    editingCell --> editModeIdle : fullRenderRequested
+    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : fullRenderRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : fullRenderRequested
+    editingBlock --> editModeIdle : editorFocused
+    editingCell --> editModeIdle : editorFocused
+    editModeIdle --> editModeIdle : undoRequested
+    editingBlock --> editModeIdle : undoRequested if hasUncommittedChange
+    editingBlock --> editModeIdle : undoRequested else
     editingCell --> editModeIdle : undoRequested if hasUncommittedChange
     editingCell --> editModeIdle : undoRequested else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : undoRequested
+    editModeIdle --> editModeIdle : redoRequested
+    editingBlock --> editingBlock : redoRequested if hasUncommittedChange
+    editingBlock --> editModeIdle : redoRequested else
     editingCell --> editingCell : redoRequested if hasUncommittedChange
     editingCell --> editModeIdle : redoRequested else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : redoRequested
+    editModeIdle --> editingBlock : gapInsertRequested
+    editingBlock --> editingBlock : gapInsertRequested
     editingCell --> editingBlock : gapInsertRequested
-    editingCell --> editModeIdle : saveRequested
-    editingCell --> editModeIdle : saveAsRequested
-    editingCell --> editModeIdle : searchReplaceRequested
-    editingCell --> editModeIdle : documentReplaced
-    editingCell --> browsingPreview : documentCleared
-    editingCell --> browsingPreview : viewSwitchedToCode
-    editingCell --> editModeIdle : fullRenderRequested
-    editingCell --> editModeIdle : editorFocused
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : gapInsertRequested
+    browsingPreview --> editingCell : previewDoubleClicked if isCellTarget and isCellEditableTable
+    browsingPreview --> editingBlock : previewDoubleClicked if isCellTarget and isSourceOnlyTable
+    browsingPreview --> editingBlock : previewDoubleClicked if isEmptyDocument
+    browsingPreview --> editingBlock : previewDoubleClicked if isBlockTarget
+    browsingPreview --> editModeIdle : previewDoubleClicked else
+    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : previewDoubleClicked
+    editModeIdle --> editModeIdle : blockInsertRequested
+    editingBlock --> editModeIdle : blockInsertRequested if canInsertBlock
+    editingBlock --> editingBlock : blockInsertRequested else
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockInsertRequested
+    editModeIdle --> editModeIdle : insertedBlockRendered if isShowOnlyTarget
+    editModeIdle --> editingCell : insertedBlockRendered if isCellTarget and isCellEditableTable
+    editModeIdle --> editingBlock : insertedBlockRendered if isCellTarget and isSourceOnlyTable
+    editModeIdle --> editingBlock : insertedBlockRendered else
+    editModeIdle --> editModeIdle : blockRangeDeleteRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeDeleteRequested
+    editModeIdle --> editModeIdle : blockRangeCutRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCutRequested
+    editModeIdle --> editModeIdle : blockRangeCopyRequested
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCopyRequested
     browsingPreview --> browsingWithUnrenderedEditor : topEditorChanged
     editModeIdle --> editModeIdleWithUnrenderedEditor : topEditorChanged
     editingBlock --> editModeIdleWithUnrenderedEditor : topEditorChanged
     editingCell --> editModeIdleWithUnrenderedEditor : topEditorChanged
-    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : paletteShown
-    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentReplaced
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
-    browsingWithUnrenderedEditor --> browsingWithUnrenderedEditor : fullRenderRequested
-    browsingWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : previewDoubleClicked
     browsingWithUnrenderedEditor --> browsingPreview : topEditorMatched
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : paletteHidden
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : emptyDocumentStarted
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockTapped
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : cellTapped
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : tableSourceTapped
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasBlockRange
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : escapePressed else
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : documentReplaced
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : documentCleared
-    editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : viewSwitchedToCode
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : fullRenderRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : undoRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : redoRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : gapInsertRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockInsertRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeDeleteRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCutRequested
-    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : blockRangeCopyRequested
     editModeIdleWithUnrenderedEditor --> editModeIdle : topEditorMatched
 ```
 
@@ -2899,12 +2897,12 @@ stateDiagram-v2
 | otherBlockTapped | — | — | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | — |
 | cellTapped (INV-29 (a)) | — | [isCellEditableTable] → editingCell / startTableSession, openCell・[else] → editingBlock / openTableSourceWithToast | [isCellEditableTable] → editingCell / commitBlock, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitBlock, resolveBlockById, openTableSourceWithToast | [isInSessionTable かつ canKeepTableId] → editingCell / commitCell, openCell・[isInSessionTable かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[isInOtherTable かつ isCellEditableTable] → editingCell / commitCell, endTableSession, resolveBlockById, startTableSession, openCell・[else] → editingBlock / commitCell, endTableSession, resolveBlockById, openTableSourceWithToast | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
 | tableSourceTapped (INV-29 (b)、表のつまみ) | — | → editingBlock / openBlockEditor | → editingBlock / commitBlock, resolveBlockById, openBlockEditor | → editingBlock / commitCell, endTableSession, resolveBlockById, openBlockEditor | — | → editModeIdleWithUnrenderedEditor / renderFromEditor, showToast (INV-45) |
-| nextCellRequested (Tab、INV-64) | — | — | — | [hasNextCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasNextCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast | — | — |
-| previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast | — | — |
+| nextCellRequested (Tab、INV-64) | — | — | — | [hasNextCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasNextCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] — | — | — |
+| previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] — | — | — |
 | cellBelowRequested (Enter) | — | — | — | [hasCellBelow かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasCellBelow かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] → editModeIdle / commitCell, endTableSession | — | — |
-| tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast | — | — |
+| tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast・[else] — | — | — |
 | pointerPressedOutside | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
-| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | → editModeIdle [isImeIdle] / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1) | → editModeIdle [isImeIdle] / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5) | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[else] → browsingWithUnrenderedEditor / hidePalette |
+| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | [isImeIdle] → editModeIdle / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1)・[else] — | [isImeIdle] → editModeIdle / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5)・[else] — | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[else] → browsingWithUnrenderedEditor / hidePalette |
 | saveRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
 | saveAsRequested | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
 | searchReplaceRequested (検索と置換の [Replace] / [All]。INV-80) | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
@@ -2960,27 +2958,27 @@ stateDiagram-v2
     [*] --> idle : paletteShown
     idle --> pressingButton : enabledButtonPressed
     idle --> draggingPalette : disabledButtonPressed
+    idle --> idle : disabledPopoverButtonPressed
     idle --> pressingGrip : gripPressed
     idle --> draggingPalette : gapPressed
-    idle --> idle : disabledPopoverButtonPressed
     idle --> idle : popoverGapPressed
     idle --> idle : pointerPressedOutsidePalette
-    pressingButton --> idle : pointerReleasedInsideButton
+    pressingGrip --> draggingPalette : pointerMoved if hasMovedBeyondThreshold
+    draggingPalette --> draggingPalette : pointerMoved
+    pressingGrip --> longPressHandled : longPressElapsed
+    idle --> idle : gripDoubleClicked if isSecondMouseGripTap
     pressingButton --> draggingPalette : pointerLeftPressedButton if isPaletteButton
     pressingButton --> idle : pointerLeftPressedButton else
+    pressingButton --> idle : pointerReleasedInsideButton
     pressingButton --> idle : pointerReleased
-    pressingButton --> idle : pointerCanceled
-    pressingGrip --> draggingPalette : pointerMoved if hasMovedBeyondThreshold
-    pressingGrip --> longPressHandled : longPressElapsed
     pressingGrip --> idle : pointerReleased if isQuickSecondGripTap
     pressingGrip --> idle : pointerReleased else
-    pressingGrip --> idle : pointerCanceled
-    draggingPalette --> draggingPalette : pointerMoved
     draggingPalette --> idle : pointerReleased
-    draggingPalette --> idle : pointerCanceled
     longPressHandled --> idle : pointerReleased
+    pressingButton --> idle : pointerCanceled
+    pressingGrip --> idle : pointerCanceled
+    draggingPalette --> idle : pointerCanceled
     longPressHandled --> idle : pointerCanceled
-    idle --> idle : gripDoubleClicked if isSecondMouseGripTap
     idle --> [*] : paletteHidden
     pressingButton --> [*] : paletteHidden
     pressingGrip --> [*] : paletteHidden
@@ -2997,9 +2995,9 @@ stateDiagram-v2
 | gapPressed (パレット本体の隙間・枠) | → draggingPalette / forgetGripTap, capturePointer, rememberOffset | — | — | — | — |
 | popoverGapPressed | → idle / forgetGripTap | — | — | — | — |
 | pointerPressedOutsidePalette (パレットとポップオーバーの外の `pointerdown`。11-f の同じ名前の出来事と同じ押下で起きる) | → idle / forgetGripTap | — | — | — | — |
-| pointerMoved | — | — (押したボタンの内側) | [hasMovedBeyondThreshold] → draggingPalette / cancelLongPressTimer, forgetGripTap, movePaletteClamped | → draggingPalette / movePaletteClamped | — |
+| pointerMoved | — | — (押したボタンの内側) | [hasMovedBeyondThreshold] → draggingPalette / cancelLongPressTimer, forgetGripTap, movePaletteClamped・[else] — | → draggingPalette / movePaletteClamped | — |
 | longPressElapsed | — | — | → longPressHandled / forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled) | — | — |
-| gripDoubleClicked (パレット本体の `dblclick`) | [isSecondMouseGripTap] → idle / forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled)。偽なら — | — | — | — | — |
+| gripDoubleClicked (パレット本体の `dblclick`) | [isSecondMouseGripTap] → idle / forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled)・[else] — | — | — | — | — |
 | pointerLeftPressedButton | — | [isPaletteButton] → draggingPalette / rememberOffset・[else] → idle / releasePointer (ポップオーバーのボタンからずれたら機能を実行せず、ポインタの capture を解く) | — | — | — |
 | pointerReleasedInsideButton | — | → idle / runButtonCommand | — | — | — |
 | pointerReleased (押したボタンの矩形の外で離した、など) | — | → idle (機能は実行しない。INV-34) | [isQuickSecondGripTap] → idle / cancelLongPressTimer, forgetGripTap, requestMinimizeToggle (11-f の minimizeToggled)・[else] → idle / cancelLongPressTimer, rememberGripTap | → idle | → idle |
@@ -3148,13 +3146,13 @@ stateDiagram-v2
     [*] --> notArrived : loaderCreated else
     notArrived --> arrived : dataArrived if isShownWithout
     notArrived --> arrived : dataArrived else
-    notArrived --> failed : parsingEnded
     arrived --> arrived : libraryRequested
+    ready --> ready : libraryRequested
+    failed --> failed : libraryRequested
     arrived --> arrived : idleTurnGranted
     arrived --> ready : libraryRan
     arrived --> failed : libraryRunFailed
-    ready --> ready : libraryRequested
-    failed --> failed : libraryRequested
+    notArrived --> failed : parsingEnded
 ```
 
 | 出来事 \ 今の状態 | notArrived | arrived | ready | failed |
@@ -3184,12 +3182,12 @@ stateDiagram-v2
     receiving --> receiving : earlyInputArrived
     receiving --> settled : coreStarted if areLibrariesSettled
     receiving --> loading : coreStarted else
-    loading --> loading : plantUmlStepReached
     loading --> answering : librariesSettled
+    loading --> loading : plantUmlStepReached
     answering --> answering : plantUmlStepReached if isConsentStep
     answering --> answering : plantUmlStepReached else
-    answering --> settled : waitingPlantUmlAnswered
     settled --> settled : plantUmlStepReached
+    answering --> settled : waitingPlantUmlAnswered
     settled --> settled : blockReleased
 ```
 
@@ -3230,7 +3228,7 @@ stateDiagram-v2
 
 | 出来事 \ 今の状態 | viewing | editing |
 | --- | --- | --- |
-| editToggled ([Edit] / `e`。`toggleEdit`) | [canEdit] → editing / dropViewFolds, startEditor, showCodePalette (ガードが偽なら変化しない) | → viewing / stopEditor, keepEditedText, drawView, hideCodePalette |
+| editToggled ([Edit] / `e`。`toggleEdit`) | [canEdit] → editing / dropViewFolds, startEditor, showCodePalette (ガードが偽なら変化しない)・[else] — | → viewing / stopEditor, keepEditedText, drawView, hideCodePalette |
 | reloadStarted (Reload。ファイルを読んで確かめ、INV-21 の確認の後。`stopEditing`) | — | → viewing / stopEditor, keepEditedText, hideCodePalette |
 | documentReplaced (`opened`・`close`・Reload の `commit`) | → viewing / replaceDocument | → viewing / stopEditor, hideCodePalette, replaceDocument |
 
@@ -3346,7 +3344,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | insertRenderStarted (11-c の `insertBlock` が挿入の描画を始めた) | → waitingForInsertedBlock / keepWait | → waitingForInsertedBlock / keepWait | → waitingForInsertedBlock / keepWait |
 | emptyRenderStarted (11-c の `startEmptyDocument` が全体描画を始めた) | → waitingForEmptyBlock / keepWait | → waitingForEmptyBlock / keepWait | → waitingForEmptyBlock / keepWait |
-| renderFinished (待つ描画の Promise が解けた) | — | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendInsertedBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendEmptyBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait |
+| renderFinished (待つ描画の Promise が解けた) | — | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendInsertedBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait・[else] — | [isLatestWait かつ isAwaitedBlockCurrent] → notWaiting / dropWait, sendEmptyBlockRendered・[isLatestWait かつ isAwaitedBlockGone] → notWaiting / dropWait・[else] — |
 | documentLeft (11-c の `sendDocumentLeft`。文書を離れた) | — | → notWaiting / dropWait | → notWaiting / dropWait |
 
 - ガード: `isLatestWait` は、終わった描画が、いちばん新しく覚えた待ちの描画である時に真。前の描画の終わりは何も変えない。`isAwaitedBlockCurrent` は、モデルが待ちを始めた時のままで、挿入ならそのブロックがその種類のまま (表なら `table`、Mermaid なら `code`。数式ボックスは種類を見ない) の時に真。`isAwaitedBlockGone` はその逆。どちらも値を比べるだけで、ほかのステートマシンの状態を読まない。
@@ -3368,33 +3366,33 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> typedAndRendered : appStarted
     writtenByApp --> typed : textTyped
+    typed --> typed : textTyped
+    typedAndRendered --> typed : textTyped
+    behindModel --> typed : textTyped
+    undoneByBrowser --> typed : textTyped
     writtenByApp --> undoneByBrowser : historyApplied
+    typed --> typed : historyApplied
+    typedAndRendered --> typed : historyApplied
+    behindModel --> undoneByBrowser : historyApplied
+    undoneByBrowser --> undoneByBrowser : historyApplied
+    typed --> typedAndRendered : textRendered
+    undoneByBrowser --> writtenByApp : textRendered
     writtenByApp --> writtenByApp : textWritten
+    typed --> writtenByApp : textWritten
+    typedAndRendered --> writtenByApp : textWritten
+    behindModel --> writtenByApp : textWritten
+    undoneByBrowser --> writtenByApp : textWritten
     writtenByApp --> behindModel : modelChanged if isLargeBody
     writtenByApp --> writtenByApp : modelChanged else
-    typed --> typed : textTyped
-    typed --> typed : historyApplied
-    typed --> typedAndRendered : textRendered
-    typed --> writtenByApp : textWritten
     typed --> behindModel : modelChanged if isLargeBody
     typed --> writtenByApp : modelChanged else
-    typedAndRendered --> typed : textTyped
-    typedAndRendered --> typed : historyApplied
-    typedAndRendered --> writtenByApp : textWritten
     typedAndRendered --> behindModel : modelChanged if isLargeBody
     typedAndRendered --> writtenByApp : modelChanged else
-    behindModel --> typed : textTyped
-    behindModel --> undoneByBrowser : historyApplied
-    behindModel --> writtenByApp : textWritten
     behindModel --> behindModel : modelChanged if isLargeBody
     behindModel --> writtenByApp : modelChanged else
-    behindModel --> writtenByApp : textNeeded
-    undoneByBrowser --> typed : textTyped
-    undoneByBrowser --> undoneByBrowser : historyApplied
-    undoneByBrowser --> writtenByApp : textRendered
-    undoneByBrowser --> writtenByApp : textWritten
     undoneByBrowser --> behindModel : modelChanged if isLargeBody
     undoneByBrowser --> writtenByApp : modelChanged else
+    behindModel --> writtenByApp : textNeeded
 ```
 
 | 出来事 \ 今の状態 | writtenByApp | typed | typedAndRendered | behindModel | undoneByBrowser |
@@ -6444,7 +6442,7 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 - `src/index.html` の字と、`title`・`aria-label`・`placeholder` の値
 - `src/help` の 2 つのファイルの、画面の部品の名
 
-ビルドは、`src/index.html` とヘルプの印を、ほかの処理より先に字へ替える (`tools/helpFiles.mjs` の `help-files`)。配布ファイルは ID を持たない。仕様・試験仕様・README は人が Markdown のまま読むので、印を置かずに名前をじかに書く。文の中の用語 (例: 「編集モード」) も、文法で形が変わるので、じかに書く。
+ビルドは、`src/index.html` とヘルプの印を、ほかの処理より先に字へ替える (`tools/helpFiles.mjs` の `help-files`)。もし作った物が原本と食い違う場合、または形の違う印が残る場合、ビルドは失敗する。配布ファイルは ID を持たない。仕様・試験仕様・README は人が Markdown のまま読むので、印を置かずに名前をじかに書く。文の中の用語 (例: 「編集モード」) も、文法で形が変わるので、じかに書く。
 
 **道具:** `node tools/uiTexts.mjs` が、次の 3 つを原本から作る。`--check` は、原本の形、作った物の食い違い、文書に残った前の名を調べる。
 
@@ -6455,8 +6453,8 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 **1 つの名前を変える手順:**
 
 1. 変える人は、原本の 1 行の字を変え、前の字を `renames[]` に書く。
-2. 変える人は、`node tools/uiTexts.mjs --spread` を実行する。道具は、画面・ヘルプ・下の表に新しい字を出し、仕様・試験仕様・README の本文で囲んだ前の字 (`[ ]`・`" "`・バッククォート・「 」) を新しい字に替える。改訂の履歴の行は替えない。
-3. 変える人は、`node tools/uiTexts.mjs --check` と試験を実行し、囲まずに書いた所と試験の期待の字を直す。
+2. 変える人は、`node tools/uiTexts.mjs --spread` を実行する。道具は、画面・ヘルプ・下の表に新しい字を出し、仕様・試験仕様・README の本文で囲んだ前の字 (`[ ]`・`" "`・バッククォート・「 」) を新しい字に替える。改訂の履歴の行は替えない。前の字が 1 語で、コードの名に読める所 (コードの中、属性の値、バッククォートの中) も替えず、所の一覧を出す。
+3. 変える人は、`node tools/uiTexts.mjs --check` と試験を実行し、囲まずに書いた所、一覧の中の画面の名、試験の期待の字を直す。
 
 用語集の語の改名は、`tools/rename.mjs` が受け持つ。
 
@@ -9504,13 +9502,13 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 
 | 原本 | 置き場 | 中身 | 表を置く節 | 道具と試験 |
 | --- | --- | --- | --- | --- |
-| 用語集 | `spec/data/glossary.json` | `terms[]` (62 語。用語の ID `id` (`TRM-n`)・`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は今の表の用語の欄の字。定義は画面の部品の名を印 (5.2.1) で引く) | 用語集 | `tools/specTables.mjs glossary`、AT-MRO-01・02・06 |
+| 用語集 | `spec/data/glossary.json` | `terms[]` (62 語。用語の ID `id` (`TRM-n`)・`key`・`label`・`definition` の英日、改名の履歴 `renames[]`。`xSpecTerm` は、表の用語の欄に見出しと違う字を出す語だけが持つ。定義は画面の部品の名を印 (5.2.1) で引く) | 用語集 | `tools/specTables.mjs`、AT-MRO-01・02・06 |
 | 画面の文と名前 | `spec/data/ui-texts.json` | `texts[]` (文言 ID `TXT-n` を持つ行)、`roles[]`、`places[]` | 5.2.1 | `tools/uiTexts.mjs`、AT-UIT |
-| ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | 表を置かない (この付録) | `tools/specTables.mjs ids`、AT-MRO-01・02・07 |
-| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (11-c〜11-m の 12。11-g は 2 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c〜11-m (原本の説明は 11-b) | `tools/specTables.mjs states`、AT-MRO-01〜05 |
+| ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | B.2 | `tools/specTables.mjs`、AT-MRO-01・02・07・11 |
+| 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (図と表の組ごとに 1 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c からの節 (原本の説明は 11-b) | `tools/specTables.mjs`、AT-MRO-01〜05 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
-- 仕様の表を原本から作った表で置き換えるのは、仕様を ANMS v0.36 へ移す段階 (U6a) で行う。それまでは、仕様の表と原本の中身が同じであることを試験 AT-MRO が確かめる。
+- 人は、原本を直した後と枝を merge した後に、`npm run generate` を実行する。この 1 つの命令が、原本から作る物 (仕様の表と図、`src/js/fileTypes.ts`、`src/js/uiTexts.ts`、印の写し) をすべて書く。`npm run generate:check` は、書かずに食い違いを調べる。もし merge の衝突が、作る表か図の中にある場合、人は、原本の衝突を先に直し、表か図の衝突をどちらか一方の字で片付けてから、命令を実行する。
 - ヘルプの 2 つのファイルは同じ節 (`data-help-section` / `data-guide-section`) を同じ順に持つ (AT-MRO-09)。ビルドの結果は、印の所に各本文をそのまま持つ (バージョンと同梱 OSS の一覧の差し込み口を除く。AT-MRO-10)。分ける前の `src/index.html` と、分けた後に差し込んだ `src/index.html` は、ヘルプの置き場を書いた HTML のコメントの 2 行を除いて同じバイト列である (2026-12-14 に確かめた)。開発サーバー (`npm run dev`) は、ページを読むたびにヘルプのファイルを読むので、ヘルプのファイルを変えたらページを読み直す (自動では読み直さない)。
 
 ### B.1 改名の履歴 (2026-12-22 追記)
@@ -9523,3 +9521,173 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | 状態機械 | ステートマシン | 2026-11-15 | 上流のレビュー基準の語にそろえた (2026-11-15 の改訂) |
 | `_blockEditState`・`_paletteGestureState`・`_paletteDisplayState`・`_saveOperationState`・`_pageStartupState`・`_libraryStates` | `_currentBlockEditState`・`_currentPaletteGestureState`・`_currentPaletteDisplayState`・`_currentSaveOperationState`・`_currentPageStartupState`・`_currentLibraryStateByName` | 2026-12-12 | レビュー基準の「R4 ステートマシン（命名）」(段階 F) |
 | 版 (バージョンの意味) | バージョン | 2026-12-12 | オーナーの裁定 JGQA 問 Z2 = a (段階 F) |
+
+### B.2 ID の頭文字の表 (2026-12-23 追記)
+
+原本 `spec/data/id-registry.json` から道具 `tools/specTables.mjs` が作る。手で直さない。1 つ目の表は ID の頭文字、2 つ目の表は裁定とレビューの記録の札である。
+
+| 頭文字 | 表す英語 | 意味 | 使う節 |
+| --- | --- | --- | --- |
+| PUR | Purpose | GRSMD の目的 | `spec/grsmd_gen2_spec_ja.md 1.1` |
+| ISS | Issue | GRSMD が解く課題 | `spec/grsmd_gen2_spec_ja.md 1.2` |
+| G | Goal | GRSMD の目標 | `spec/grsmd_gen2_spec_ja.md 1.3` |
+| SC | Scope | スコープ内の項目 | `spec/grsmd_gen2_spec_ja.md 1.5` |
+| OS | Out of Scope | スコープ外の項目 | `spec/grsmd_gen2_spec_ja.md 1.5` |
+| CON | Constraint | 制約事項 | `spec/grsmd_gen2_spec_ja.md 1.6` |
+| INV | Invariant | 不変要件 (EARS) | `spec/grsmd_gen2_spec_ja.md 2` |
+| OPI | Open Item | 未決事項 (番号は起動役の仕様から続く) | `spec/grsmd_gen2_spec_ja.md A.4` |
+| FS | Functional Scenario | 機能シナリオ (Gherkin) | `spec/grsmd_gen2_spec_ja.md 4` |
+| FT | File Type | ファイルの種類の表の行 | `spec/grsmd_gen2_spec_ja.md 5.4` |
+| TXT | Text | 画面の名か文 (文言 ID) | `spec/grsmd_gen2_spec_ja.md 5.2.1` |
+| TRM | Term | 用語集の語 (文言 ID) | `spec/grsmd_gen2_spec_ja.md 5.2.1` |
+| P | Precondition | プレリリース総合テストの前提条件 | `spec/gen2_prerelease_test_spec_ja.md 前提条件` |
+| PRT | Pre-Release Test | 手で行うプレリリースの試験のケース (PRT-<セクションの英字><番号>) | `spec/gen2_prerelease_test_spec_ja.md セクション A〜AN` |
+| SC-L | Scope, Launcher | 主の仕様が引く、起動役の仕様のスコープ内の項目 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| L | Limitation | 主の仕様が引く、起動役の仕様の制限 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| FR-L | Functional Requirement, Launcher | 主の仕様が引く、起動役の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| FR-G | Functional Requirement, GRSMD | 主の仕様が引く、起動役のための GRSMD の側の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| ADR-L | Architecture Decision Record, Launcher | 主の仕様が引く、起動役の設計の決定 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| M-L | Manual test, Launcher | 起動役の手での試験 (= PRT-AM01〜AM05) | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| RVF | Review Finding | 台帳で追うレビューの指摘 (据置きか受容) | `spec/review_findings_ja.md` |
+| AT-WRAP | Wrapper | ラッパーの分け方と AI 出力の前処理 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-EOL | End Of Line | 改行コードと BOM の変換 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RUN | Trailing Run | 末尾の並び | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SES | Session | DocumentSession | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BM | Block Model | MarkdownBlockModel | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PTR | Plan Table Replace | MarkdownBlockModel.planTableReplace | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DIFF | Diff | BlockDiff.diffBlocks | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RT | Round Trip | サンプルとフィクスチャの往復 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TXT | Text | MarkdownTextOps | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MATH | Math | パレットの数式 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-INS | Insert | ブロックの挿入の計画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FR | Format Range | MarkdownTextOps.formatRange | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HB | Hard Break | MarkdownTextOps.insertHardBreak と確定の後始末 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IR | Inline Runs | InlineRuns | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MT | Markdown Table | MarkdownTable | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TW | Text Width | textWidth.displayWidth | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CL | Clipboard Link | ClipboardLink | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MR | Markdown Renderer | MarkdownRenderer のブロックの描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-NST | Nesting | とても深い入れ子の上限 (nestingLimit) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LTX | Long Text | とても長い文字 (longTextRules) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DG | Diagram | 図と PlantUML の部分描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SM | Scroll Memento | ScrollMemento | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ORC | Orchestrator | RendererOrchestrator | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IDX | Index | DocumentIndex | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BEC | Block Edit Controller | BlockEditController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BEC-TS | Block Edit Controller Text Style | ブロック編集欄の字とスクロール | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BCM | Block Caret Map | 描画された字と原文の対応 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BSM | Block edit State Machine | ブロック編集のステートマシン (11-c) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RWM | Render Wait Machine | 描画の後に開くのを待つステートマシン (11-k) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TEM | Top Editor Machine | 上の入力欄のステートマシン (11-l) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-GAP | Gap | BlockGapInsert | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RNG | Range | ブロックの範囲 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HBK | Hard Break Keys | ブロック編集欄の Enter | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TF | Table Format | 表の確定の整形 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TCE | Table Cell Editor | TableCellEditor | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ICO | Invisible Character Overlay | InvisibleCharOverlay | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PAL | Palette | EditPalette | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PSM | Palette gesture State Machine | パレットのジェスチャのステートマシン (11-d) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PDS | Palette Display State machine | パレットの表示とポップオーバーのステートマシン (11-f) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SRCH | Search | 検索と置換 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FA | File Access | MarkdownFileAccess | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-STR | Save Trace | SaveTrace | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SAVE | Save | SaveDocument と SaveDocumentAs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SSM | Save State Machine | 保存の処理のステートマシン (11-e) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DLC | Document Lifecycle | DocumentLifecycle | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UI | UI | UIController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-KEY | Key | 主の修飾キーのショートカット | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DBL | Double click | 編集モードでないときのダブルクリック | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PAN | Pan | DiagramPanController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SFR | Source File Renderer | SourceFileRenderer | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UTL | Utilities | utils.ts の関数 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RLD | Reload | UIController.handleReload | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TPA | Touch Paste Assist | タッチのペーストの助け | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SSE | Smooth Scroll Engine | SmoothScrollEngine | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-APS | Application State | ApplicationState | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-EIG | External Image Gate | ExternalImageGate | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IRM | Image Reload Mark | imageReloadMark.ts と urlEnds.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SRCSET | srcset | srcset.ts の srcsetCandidates | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MMD | Mermaid | MermaidRenderer | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MMF | Mermaid Frame | MermaidFrame | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ELN | Error Name | コンソールの行は例外の名前だけを出す (errorNameForLog) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DCC | Diagram Copy Controller | DiagramCopyController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CSP | Content Security Policy | CSP のビルドのプラグイン | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CFG | Config | CONFIG.edit と文言 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TC | Text Color | 文字色の span の安全 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-THM | Theme | 配色と印刷の色、highlight.js のテーマ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-STA | Static | src/js と src/css の静的な検査 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PUR | Purity | @purity の検査 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CMT | Comment | R3 コメントの lint | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SNT | Sentence | 仕様の文の lint | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PERF | Performance | 性能と計算量の上限 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HLP | Help | ヘルプ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-VER | Version | バージョンの規則 (仕様 1.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FAST | Fast startup | 高速起動 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BGT | Background Task | BackgroundTask とそのステートマシン (11-j) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LSM | Library State Machine | 起動とライブラリのステートマシン (11-g) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-OSS | Open Source Software | 同梱 OSS の表記 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BETA | Beta | ベータ版のビルド | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ENC | Encoding | textEncoding.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-IND | Indent | indentText.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-JFO | JSON Fold | jsonFold.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-COL | Code Outline | codeOutline.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CEH | Code Edit History | CodeEditHistory | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CDOC | Code Document | CodeDocument | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CFD | Code File Dialog | CodeFileDialog | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FCC | File Change Check | FileChangeCheck | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SCD | Save Conflict Dialog | SaveConflictDialog と UIController の結線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DCN | Disk Change Notice | DiskChangeNotice と UIController の結線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CEC | Code Edit Controller | CodeEditController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CED | Code Editor | CodeEditor | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CSO | Color Stand-Off | ColorStandOff | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LLC | Long Line Colors | LongLineColors | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CEM | Code Edit Mode | コード編集モードのステートマシン (11-h) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TSM | Theme State Machine | テーマのステートマシン (11-m) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-VSM | View State Machine | 閲覧の種類のステートマシン (11-i) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-CCP | Code Command Palette | CodeCommandPalette | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FT | File Type | ファイルの種類の判定と開くときの確かめ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-HID | Hidden characters | 見えない文字の知らせ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-GEN | Generator | ファイルの種類の表の生成器 tools/fileTypes.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-E2EP | E2E Performance | tools/e2ePerf.mjs と tools/e2ePerfPinning.mjs の固定 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UPERF | Unit Performance | tools/unitPerf.mjs が時間の単体試験だけを流すこと | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LAUNCH | Launcher | PowerShell の起動役 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LNK | Link | 文書の中のリンク (INV-124) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPW | Spell Words | spellWords.ts の語の切り出し | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPK | Spell Pack | 辞書の詰め方 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPC | Spell Check | spellCheck.ts の判定と候補 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPP | Spell Panel | SpellPanel | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPO | Spell Overlay | 波線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SPL | Spell Loading | 辞書の読み込みの枠 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-MRO | Machine-Readable Originals | JSON の原本と tools/specTables.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-GH | GitHub | 廃止 (2026-12-12): GitHub 連携の試験。変更の注だけが引く | `spec/gen2_prerelease_test_spec_ja.md (revision notes)` |
+| AT-LAY | Layer | 層の間の依存の向き (5.16.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DTK | Document Tokens | 内側の層が読むトークンの形と本物の marked (5.16.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ORD | Order | 利用者が気付ける事の順番 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DZC | Diagram Zoom Controller | DiagramZoomController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-UIT | User Interface Text | 画面の文の原本 (spec/data/ui-texts.json) と tools/uiTexts.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-RNM | Rename | 名前の一括置き換えの道具 (tools/rename.mjs) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+
+| 記録の札 | 表す英語 | 意味 | 出所 |
+| --- | --- | --- | --- |
+| NE | Non-md Editor | オーナーの裁定 (.md 以外のファイルの編集。NE-1〜NE-32、2026-10-27〜29) | records (owner rulings, reviews) |
+| RL | Relay and Links | オーナーの裁定 (GRSMD Relay と文書のリンク。RL-1〜RL-13) | records (owner rulings, reviews) |
+| PL | PowerShell Launcher | オーナーの裁定 (PowerShell の起動役。PL-1〜PL-23) | records (owner rulings, reviews) |
+| HT | Help Text | オーナーの裁定 (ヘルプを短くする。HT-1〜HT-6、2026-10-31) | records (owner rulings, reviews) |
+| ESF | Editor Scroll and Font | オーナーの裁定 (ブロック編集欄の字とスクロール。ESF-1〜ESF-8、2026-10-27) | records (owner rulings, reviews) |
+| LIC | License | オーナーの裁定 (ライセンスを Apache 2.0 に変える。LIC-1〜LIC-8) | records (owner rulings, reviews) |
+| GHH | GitHub Help | オーナーの裁定 (GitHub 連携のヘルプ。GHH-1〜GHH-9、2026-10-26〜29) | records (owner rulings, reviews) |
+| BI | — | オーナーの裁定の BI の一覧の項目 (BI-1〜BI-26: 上部バーのボタン、保存のログ、Edge の AbortError ほか) | records (owner rulings, reviews) |
+| PT | — | GitHub 連携を外すオーナーの裁定の PT の一覧の項目 (PT-2、PT-4) | records (owner rulings, reviews) |
+| F-R | — | オーナーの裁定 (リンクと行内の数式を入れてよい所。F-R1〜F-R3、2026-10-22) | records (owner rulings, reviews) |
+| F5 | — | JGQA の問 F5 の小問 2 (F5-2、2026-12-12) | records (owner rulings, reviews) |
+| R | — | 保存のログの JGQA の問 (R-1) と、PT-2 の一覧の項目 (R-1〜R-4) | records (owner rulings, reviews) |
+| R2 | — | レビューの記録 R2 の項目 12 (R2-12) | records (owner rulings, reviews) |
+| R4 | — | バージョンの規則の要望 R4 の項目 (R4-3、R4-4) | records (owner rulings, reviews) |
+| UIR | UI Review | UI 改善のレビューの指摘 (UIR-01〜UIR-47) | records (owner rulings, reviews) |
+| FX | — | 全体のレビューのリンクの貼り付けの指摘 (FX-1、FX-2) | records (owner rulings, reviews) |
+| CR | — | 全体のレビューの携帯の配置の指摘 (CR-10) | records (owner rulings, reviews) |
+| K | — | 全体のレビューの単位をまたぐ指摘 (K-1、K-2) | records (owner rulings, reviews) |
+| T | — | 全体のレビューの試験の指摘 (T-3、T-4) | records (owner rulings, reviews) |
+| S | — | 全体のレビューのセキュリティの指摘 (S-2) | records (owner rulings, reviews) |
+| C | — | 調整役の裁定 (C-1) | records (owner rulings, reviews) |
+| RTC2 | — | 前の試験の回 RTC2 のバグ 7 (RTC2-07) | records (owner rulings, reviews) |

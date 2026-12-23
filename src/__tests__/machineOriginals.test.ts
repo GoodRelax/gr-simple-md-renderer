@@ -1,5 +1,5 @@
-// Spec: 11-b, AT-MRO-01, AT-MRO-02, AT-MRO-03, AT-MRO-04, AT-MRO-05, AT-MRO-06, AT-MRO-07, AT-MRO-08, AT-MRO-09.
-// Why: The JSON originals (spec/data) are the source of the glossary, the ID registry and the state transition tables, and the help lives in one file per language; these tests keep them equal to the code, the spec diagrams and the spec tables until the spec takes its tables from tools/specTables.mjs.
+// Spec: 11-b, AT-MRO-01, AT-MRO-02, AT-MRO-03, AT-MRO-04, AT-MRO-05, AT-MRO-06, AT-MRO-07, AT-MRO-08, AT-MRO-09, AT-MRO-11.
+// Why: The JSON originals (spec/data) are the source of the glossary, the ID tables, the state diagrams and the state transition tables of the spec, and the help lives in one file per language; these tests keep the code and the spec equal to them.
 
 import { describe, it, expect } from "vitest";
 import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from "node:fs";
@@ -9,21 +9,24 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import {
   SOURCES,
-  STATE_TABLE_LEGEND,
+  SPEC_OUTPUT,
   readOriginal,
   checkOriginals,
   glossaryProblems,
   idRegistryProblems,
   stateMachineProblems,
   glossaryTable,
+  idRegistryTables,
+  run,
+  specOutputOf,
+  specWithOriginals,
+  stateMachineDiagram,
   stateMachineTable,
   alternativesOf,
   triggersOf,
 } from "../../tools/specTables.mjs";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf, expandHelp, readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { withUiTexts } from "../../tools/uiTexts.mjs";
-import { specTableLines, parseTransitionTable, contentOf, diagramInitials } from "./helpers/transitionTableText.ts";
-import { diagramTransitions } from "./helpers/specDiagram.ts";
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
@@ -63,12 +66,6 @@ const codeTarget = (target: string) => (target === "final" ? "[*]" : target);
 /** Summary: The type shall be a state machine as a JSON file may hold it, a wrong one included, because the checks are there to find those. */
 type LooseMachine = { name: string; states: string[]; transitions: Record<string, unknown>[]; unhandled: Record<string, unknown>[]; xTriggers?: unknown };
 
-/** Summary: The function shall return the section title and the table index of a state machine from its xSection, e.g. "11-g (2)". */
-function sectionOf(xSection: string): { title: string; index: number } {
-  const m = /^(\S+)(?: \((\d+)\))?$/.exec(xSection) as RegExpExecArray;
-  return { title: m[1], index: m[2] ? Number(m[2]) - 1 : 0 };
-}
-
 /** Summary: The function shall return a code table entry (a cell, a choice or null) as plain alternatives. */
 function codeAlternatives(
   entry: TableEntry | null,
@@ -88,27 +85,14 @@ function originalAlternatives(
     .map((a) => ({ guard: a.guard && a.guard !== "else" ? a.guard : null, to: codeTarget(a.target), actions: a.effect ?? [] }));
 }
 
-/**
- * Summary: The function shall return the trimmed cells of the body rows of a two-column Markdown table.
- * @param lines - the head row, the rule row and the rows
- */
-function tableRows(lines: string[]): string[][] {
-  return lines.slice(2).map((l) => {
-    const inner = l.slice(1, -1);
-    const at = inner.indexOf(" | ");
-    return [inner.slice(0, at).trim(), inner.slice(at + 3).trim()];
-  });
+/** Summary: The function shall return the spec as it is and as the originals make it, as lines. */
+function specLines(): { actual: string[]; expected: string[] } {
+  const { actual, expected } = specOutputOf(root);
+  return { actual: actual.split(/\r?\n/), expected: expected.split(/\r?\n/) };
 }
 
-/** Summary: The function shall return the rows (term cell, definition cell) of the glossary table of the main spec. */
-function specGlossaryRows(): string[][] {
-  const lines = readText(SPECS[0]).split("\n");
-  // Why: The heading reads "Glossary"; the test files stay ASCII (AT-STA-20).
-  const head = lines.indexOf("## \u7528\u8a9e\u96c6");
-  const first = lines.findIndex((l, i) => i > head && l.startsWith("|"));
-  const end = lines.findIndex((l, i) => i > first && !l.startsWith("|"));
-  return tableRows(lines.slice(first, end));
-}
+/** Summary: The function shall return how many times the lines stand in a text one after the other. */
+const timesIn = (text: string[], lines: string[]) => text.join("\n").split(`\n${lines.join("\n")}\n`).length - 1;
 
 /** Summary: The function shall return the section names (data-help-section or data-guide-section) of a help part, in order. */
 function sectionsOf(part: string): string[] {
@@ -223,29 +207,17 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     }
   });
 
-  it("AT-MRO-04 each state machine of the originals has exactly the transitions of its spec diagram, the initial ones included", () => {
-    for (const m of machines()) {
-      const { title, index } = sectionOf(m.xSection as string);
-      const label = (t: MachineTransition) => {
-        if (!t.guard) return "";
-        return t.guard === "else" ? " else" : ` if ${t.guard.split("&&").join(" and ")}`;
-      };
-      const moves = m.transitions.filter((t: MachineTransition) => t.source !== "initial").map((t: MachineTransition) => `${t.source} --> ${codeTarget(t.target)} : ${t.trigger}${label(t)}`);
-      expect(moves.sort(), m.name).toEqual(diagramTransitions(title, index));
-      const initials = m.transitions.filter((t: MachineTransition) => t.source === "initial").map((t: MachineTransition) => `[*] --> ${t.target} : ${t.trigger}${label(t)}`);
-      expect(initials, m.name).toEqual(diagramInitials(title, index));
-    }
+  it("AT-MRO-04 the spec holds the diagram of each state machine as the tool makes it, once", () => {
+    const { actual } = specLines();
+    for (const m of machines()) expect(timesIn(actual, ["```mermaid", ...stateMachineDiagram(m), "```"]), m.name).toBe(1);
   });
 
-  it("AT-MRO-05a the tool makes each state transition table with the content of the spec table (next states, guards, effects, notes)", () => {
-    for (const m of machines()) {
-      const { title, index } = sectionOf(m.xSection as string);
-      const made = contentOf(parseTransitionTable(stateMachineTable(m)));
-      expect(made, m.name).toEqual(contentOf(parseTransitionTable(specTableLines(title, index))));
-    }
+  it("AT-MRO-05a the spec holds the state transition table of each state machine as the tool makes it, once", () => {
+    const { actual } = specLines();
+    for (const m of machines()) expect(timesIn(actual, stateMachineTable(m)), m.name).toBe(1);
   });
 
-  it("AT-MRO-05b the made table writes an unhandled pair as ignore or error, the end as the spec's end mark, and joins guards in order", () => {
+  it("AT-MRO-05b the made table writes an unhandled pair with the mark of ignore or error (the legend of 11-b), the end with its mark, and joins guards in order; the diagram writes every transition", () => {
     const m = {
       name: "doorStateMachine",
       states: ["closed", "open"],
@@ -265,10 +237,10 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(stateMachineTable(m)).toEqual([
       "| \u51fa\u6765\u4e8b \\ \u4eca\u306e\u72b6\u614b | closed | open |",
       "| --- | --- | --- |",
-      "| opened (INV-1) | [isUnlocked \u304b\u3064 isDry] \u2192 open / swing, creak\u30fb[else] ignore | error |",
-      "| closed | ignore | \u2192 (\u7d42\u4e86) |",
+      "| opened (INV-1) | [isUnlocked \u304b\u3064 isDry] \u2192 open / swing, creak\u30fb[else] \u2014 | \u7570\u5e38 |",
+      "| closed | \u2014 | \u2192 (\u7d42\u4e86) |",
     ]);
-    expect(STATE_TABLE_LEGEND.join("\n")).toMatch(/`ignore`[^`]+`error`/);
+    expect(stateMachineDiagram(m)).toEqual(["stateDiagram-v2", "    [*] --> closed : appStarted", "    closed --> open : opened if isUnlocked and isDry", "    open --> [*] : closed"]);
   });
 
   it("AT-MRO-05c a final state gets no column and may not be a source", () => {
@@ -287,9 +259,8 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(stateMachineProblems({ stateMachines: [m] })).toEqual(["stateMachines[0] lampStateMachine.transitions[2]: a final state is a source"]);
   });
 
-  it("AT-MRO-06 the tool makes the glossary table with the rows of the spec glossary (term and definition, in order)", () => {
-    const { doc } = readOriginal(root, "glossary");
-    expect(tableRows(glossaryTable(doc))).toEqual(specGlossaryRows());
+  it("AT-MRO-06 the spec holds the glossary table as the tool makes it, once", () => {
+    expect(timesIn(specLines().actual, glossaryTable(readOriginal(root, "glossary").doc))).toBe(1);
   });
 
   it("AT-MRO-07a every ID prefix that the main spec and the test spec use is in the ID registry, a record tag or a word the registry lists as no ID", () => {
@@ -311,7 +282,8 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
 
   it("AT-MRO-07b every prefix and record tag of the registry is used in a spec or in the findings ledger", () => {
     const { doc } = readOriginal(root, "ids");
-    const text = [...SPECS, "spec/review_findings_ja.md"].map(readText).join("\n");
+    // Why: The generated tables of the registry itself (B.2) name every prefix, so they are no use of one.
+    const text = [...SPECS, "spec/review_findings_ja.md"].map(readText).join("\n").replace(idRegistryTables(doc).join("\n"), "");
     const cited = (word: string) => new RegExp(`(?<![\\w-])${word}-?[A-Z]{0,2}\\d`).test(text);
     // Why: An AT family is used by its AT.2 row (the next test), and a prefix with no ID yet is used by the file its section names (e.g. RVF and its ledger).
     const named = (row: IdRegistry["prefixes"][number]) => row.prefix.startsWith("AT-") || (/^spec\/[\w.]+\.md$/.test(row.section) && readText(row.section).includes(row.prefix));
@@ -333,31 +305,61 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect([...registered].sort()).toEqual([...families].sort());
   });
 
-  it("AT-MRO-08 the command line: --check exits 0 on the originals and 1 on a broken one; a table kind prints its table; a wrong kind or name exits 2", () => {
-    const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  it("AT-MRO-08 the command line: --check exits 0 on the originals and 1 on a broken one; no option writes the spec; a table kind prints its table; a wrong kind or name exits 2", () => {
+    const spawn = (script: string, ...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
     const script = resolve(root, "tools/specTables.mjs");
-    expect(run(script, "--check")).toMatchObject({ status: 0, stderr: "" });
-    const states = run(script, "states", "saveOperationStateMachine");
+    expect(spawn(script, "--check")).toMatchObject({ status: 0, stdout: "", stderr: "" });
+    const states = spawn(script, "states", "saveOperationStateMachine");
     expect(states.status).toBe(0);
-    expect(states.stdout.split("\n").slice(2, 4)).toEqual(stateMachineTable(machine("saveOperationStateMachine")).slice(0, 2));
-    expect(states.stdout).toContain(STATE_TABLE_LEGEND[0]);
-    expect(run(script, "toString").status).toBe(2);
-    expect(run(script, "states", "noSuchStateMachine").status).toBe(2);
-    expect(run(script, "--check", "extra").status).toBe(2);
-    expect(run(script, "states", "saveOperationStateMachine", "extra").status).toBe(2);
+    expect(states.stdout).toContain(stateMachineTable(machine("saveOperationStateMachine")).join("\n"));
+    expect(states.stdout).toContain(stateMachineDiagram(machine("saveOperationStateMachine")).join("\n"));
+    expect(run(root, ["toString"]).code).toBe(2);
+    expect(run(root, ["states", "noSuchStateMachine"]).code).toBe(2);
+    expect(run(root, ["--check", "extra"]).code).toBe(2);
+    expect(run(root, ["states", "saveOperationStateMachine", "extra"]).code).toBe(2);
     const copy = mkdtempSync(join(tmpdir(), "grsmd-mro-"));
     try {
-      mkdirSync(join(copy, "tools"));
       mkdirSync(join(copy, "spec/data"), { recursive: true });
-      for (const tool of ["specTables.mjs", "textMarks.mjs"]) copyFileSync(resolve(root, "tools", tool), join(copy, "tools", tool));
-      for (const path of Object.values(SOURCES)) copyFileSync(resolve(root, path), join(copy, path));
+      for (const path of [...Object.values(SOURCES), SPEC_OUTPUT]) copyFileSync(resolve(root, path), join(copy, path));
+      const spec = readFileSync(join(copy, SPEC_OUTPUT), "utf8");
+      writeFileSync(join(copy, SPEC_OUTPUT), spec.replace(" --> writingFile : saveRequested", " --> idle : saveRequested"));
+      expect(run(copy, ["--check"])).toMatchObject({ code: 1, lines: [expect.stringContaining(`${SPEC_OUTPUT}: differs from the originals`)] });
+      expect(run(copy, [])).toEqual({ code: 0, lines: [`written: ${SPEC_OUTPUT}`] });
+      expect(readFileSync(join(copy, SPEC_OUTPUT), "utf8")).toBe(spec);
       writeFileSync(join(copy, SOURCES.ids), "{ not json");
-      const broken = run(join(copy, "tools/specTables.mjs"), "--check");
-      expect(broken.status).toBe(1);
-      expect(broken.stderr).toMatch(/^spec\/data\/id-registry\.json: cannot read the JSON/);
+      const broken = run(copy, ["--check"]);
+      expect(broken.code).toBe(1);
+      expect(broken.lines[0]).toMatch(/^spec\/data\/id-registry\.json: cannot read the JSON/);
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }
+  });
+
+  it("AT-MRO-11 the tool replaces only the tables and the diagrams of their sections, and refuses a missing place and a table without an original", () => {
+    const glossary = { terms: [{ key: "gap", label: { en: "Gap", ja: "G" }, definition: { en: "d", ja: "D {{TXT-1 Edit}}" } }] };
+    const ids = { prefixes: [{ prefix: "INV", standsFor: "Invariant", meaning: { en: "m", ja: "M" }, section: "2" }], xRecordTags: [{ tag: "NE", meaning: { en: "m", ja: "N" }, source: "records" }], xNotIds: [] };
+    const lamp = (name: string, xSection: string, state: string) => ({ name, xSection, states: [state], transitions: [{ source: "initial", target: state, trigger: "started" }, { source: state, target: "final", trigger: "ended" }] });
+    const states = { stateMachines: [lamp("oneStateMachine", "11-g", "on"), lamp("twoStateMachine", "11-g (2)", "off")] };
+    // Why: The escapes are the headings and the head cells of the spec, which is Japanese, so this file stays ASCII.
+    const head = "| \u51fa\u6765\u4e8b \\ \u4eca\u306e\u72b6\u614b |";
+    const section = (diagram: string[], table: string[]) => ["```mermaid", ...diagram, "```", "between", ...table, "after"];
+    const spec = (machineTables: string[][], glossaryRows: string[], idRows: string[]) =>
+      ["## \u7528\u8a9e\u96c6", "", "intro", "", ...glossaryRows, "", "**more**", "", "| a | b |", "", "**11-g two**", "", ...machineTables.flat(), "**11-h next**", "", "```mermaid", "flowchart TD", "```", "", "### B.2 ids", "", ...idRows].join("\r\n");
+    const old = spec([section(["old"], [`${head} x |`, "| old |"]), section([], [`${head} y |`])], ["| old |", "| old |"], ["| old |"]);
+    const made = specWithOriginals(old, { glossary, ids, states } as never);
+    const [one, two] = states.stateMachines;
+    expect(made).toBe(
+      spec(
+        [section(stateMachineDiagram(one), stateMachineTable(one)), section(stateMachineDiagram(two), stateMachineTable(two))],
+        ["| \u7528\u8a9e | \u5b9a\u7fa9 |", "| --- | --- |", "| G | D Edit |"],
+        idRegistryTables(ids),
+      ),
+    );
+    expect(specWithOriginals(made, { glossary, ids, states } as never)).toBe(made);
+    expect(() => specWithOriginals(old, { glossary, ids, states: { stateMachines: [one] } } as never)).toThrow("2 state transition tables, and spec/data/state-machines.json has 1 state machines");
+    expect(() => specWithOriginals(old, { glossary, ids, states: { stateMachines: [one, lamp("twoStateMachine", "11-x", "off")] } } as never)).toThrow("no section");
+    expect(() => specWithOriginals(old, { glossary, ids, states: { stateMachines: [one, lamp("twoStateMachine", "11-g (3)", "off")] } } as never)).toThrow("twoStateMachine: no diagram or no table at 11-g (3)");
+    expect(() => specWithOriginals(old.replace("### B.2 ids", ""), { glossary, ids, states } as never)).toThrow("no section");
   });
 });
 

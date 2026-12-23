@@ -1,4 +1,4 @@
-// Spec: CON-18, 5.2.1, AT-UIT-01, AT-UIT-02, AT-UIT-03, AT-UIT-04, AT-UIT-05, AT-UIT-06, AT-UIT-07, AT-UIT-08, AT-UIT-09.
+// Spec: CON-18, 5.2.1, AT-UIT-01, AT-UIT-02, AT-UIT-03, AT-UIT-04, AT-UIT-05, AT-UIT-06, AT-UIT-07, AT-UIT-08, AT-UIT-09, AT-UIT-11.
 // Why: One original (spec/data/ui-texts.json) holds every name and text of the screen; these tests fail when the code, the page, the help, the spec or the glossary says something else.
 
 import { describe, it, expect } from "vitest";
@@ -19,11 +19,13 @@ import {
   htmlOf,
   oldNamesIn,
   outputsOf,
+  placeInHtml,
   readOriginals,
   run,
   specTableOf,
   uiTextProblems,
   withNewNames,
+  withUiTexts,
 } from "../../tools/uiTexts.mjs";
 import type { Glossary, Originals, UiText } from "../../tools/uiTexts.mjs";
 import { expandMarks, markedIds, readMarks, refreshMarks } from "../../tools/textMarks.mjs";
@@ -86,6 +88,8 @@ describe("AT-UIT CON-18: the original of the screen texts (spec/data/ui-texts.js
     expect(problems({ ...good, specs: ["INV-9"] })).toEqual(["TXT-1: the spec has no INV-9"]);
     expect(problems({ ...good, text: { en: "{count} lines" } })).toEqual(["TXT-1: {count} is not in parameters"]);
     expect(problems({ ...good, parameters: { count: "number" } })).toEqual(["TXT-1: parameter count is not used"]);
+    const rename = { from: "Change", version: "unreleased", reason: { en: "r", ja: "r" }, basis: "b" };
+    expect(problems({ id: "TXT-1", codeKey: "a", parameters: { n: "number" }, variants: [{ when: { n: "one" }, text: { en: "a" } }, { text: { en: "{n}" } }], renames: [rename] })[0]).toMatch(/^TXT-1: renames needs a row of one text/);
     expect(problems({ ...good, renames: [{ from: "Change" }] })).toEqual(["version", "reason", "basis"].map((key) => `TXT-1.renames[0]: missing key "${key}"`).concat("TXT-1.renames[0]: version is neither YYYYMMDDTHHMMSSZ nor unreleased", "TXT-1.renames[0]: basis is not a non-empty string"));
   });
 
@@ -149,18 +153,28 @@ describe("AT-UIT CON-18: the original of the screen texts (spec/data/ui-texts.js
     }
   });
 
-  it("AT-UIT-06 an old name in quotes or brackets is found and replaced in a document, and its history stays", () => {
+  it("AT-UIT-06a an old name in quotes or brackets is found and replaced in a document, and its history stays", () => {
     const rename = { from: "Render Light", version: "unreleased", reason: { en: "r", ja: "r" }, basis: "b" };
     const originals = originalsOf([{ id: "TXT-1", text: { en: "Light" }, renames: [rename] }]);
     // Why: The escapes are the word for "revision" and the corner brackets, so this file stays ASCII.
     const history = "**\u6539\u8a02:** 2026 [Render Light]";
     const text = `Press [Render Light].\n${history}\nRender Light mode, \`Render Light\`, \u300cRender Light\u300d`;
+    expect(oldNamesIn("> v2.94 \u306e\u8ffd\u52a0 [Render Light]\n> v2.95 \u306e\u5909\u66f4 [Render Light]", originals)).toEqual([]);
     expect(oldNamesIn(text, originals).map(({ line, from, to }) => [line, from, to])).toEqual([
       [1, "[Render Light]", "[Light]"],
       [3, "`Render Light`", "`Light`"],
       [3, "\u300cRender Light\u300d", "\u300cLight\u300d"],
     ]);
     expect(withNewNames(text, originals)).toBe(`Press [Light].\n${history}\nRender Light mode, \`Light\`, \u300cLight\u300d`);
+  });
+
+  it("AT-UIT-06b an old name of one word is left where it reads like a code name, and --spread lists the place", () => {
+    const rename = { from: "save", version: "unreleased", reason: { en: "r", ja: "r" }, basis: "b" };
+    const originals = originalsOf([{ id: "TXT-1", text: { en: "keep" }, renames: [rename] }]);
+    const code = ['<b class="save">', "the command `save`", '`run("save")` and items[save]', "```js", 'run("save", [save]);', "```"].join("\n");
+    expect(withNewNames(code, originals)).toBe(code);
+    expect(oldNamesIn(code, originals).map(({ line, isCode }) => [line, isCode])).toEqual([1, 2, 3, 3, 5, 5].map((line) => [line, true]));
+    expect(withNewNames('Press [save] or "save".\n```gherkin\nWhen "save"\n```\n```\n[save]\n```', originals)).toBe('Press [keep] or "keep".\n```gherkin\nWhen "keep"\n```\n```\n[keep]\n```');
   });
 
   it("AT-UIT-07 CON-18 one changed row brings a new name to the code, the page, the help, the spec table, the glossary and the documents", () => {
@@ -222,6 +236,11 @@ describe("AT-UIT CON-18: the original of the screen texts (spec/data/ui-texts.js
   it("AT-UIT-08b a text goes into HTML with its entities, and into a table cell with its line breaks and bars escaped", () => {
     const originals = originalsOf([{ id: "TXT-1", text: { en: 'A & <b> "c"\n\u00d7 | d' } }, { id: "TXT-2", text: { en: "\u3042" } }]);
     expect(htmlOf(originals, "TXT-1")).toBe("A &amp; &lt;b&gt; &quot;c&quot;<br />&times; | d");
+    expect(() => htmlOf(originals, "TXT-1", "attribute")).toThrow("TXT-1 has a line break, which an attribute cannot show");
+    expect(htmlOf(originals, "TXT-1", "json")).toBe('A & \\u003cb> \\"c\\"\\n\\u00d7 | d');
+    expect(JSON.parse(`"${htmlOf(originals, "TXT-1", "json")}"`)).toBe(englishOf(originals, "TXT-1"));
+    const page = '<script type="application/ld+json">{"name": "@"}</script><b title="@">@</b>';
+    expect([...page.matchAll(/@/g)].map((match) => placeInHtml(page, match.index))).toEqual(["json", "attribute", "text"]);
     expect(() => htmlOf(originals, "TXT-2")).toThrow(/^spec\/data\/ui-texts\.json: TXT-2 holds /);
     expect(specTableOf(originals).split("\n")[4]).toBe('| TXT-1 | `A & <b> "c"\\n\u00d7 \\| d` | x | x | \u2014 | INV-1 |');
     expect(englishOf(originals, "TRM-1")).toBe("Gap");
@@ -245,6 +264,16 @@ describe("AT-UIT CON-18: the original of the screen texts (spec/data/ui-texts.js
       expect(run(copy, ["--check"])).toMatchObject({ code: 1, lines: expect.arrayContaining(["duplicate id TXT-1"]) });
       expect(run(copy, []).code).toBe(1);
       expect(readFileSync(join(copy, CODE_OUTPUT), "utf8")).toBe(readFileSync(resolve(root, CODE_OUTPUT), "utf8"));
+    });
+  });
+
+  it("AT-UIT-11 CON-18 (3) the build stops when the original changed and the outputs did not, and when a malformed mark would reach the page", () => {
+    for (const mark of ["{{TXT-16Edit}}", "{{ TXT-16 Edit }}", "{{Edit}}"]) expect(() => withUiTexts(root, `<b>${mark}</b>`)).toThrow(`a malformed mark is left: ${mark}`);
+    expect(() => withUiTexts(root, "<b>{{TXT-99999 x}}</b>")).toThrow("no text TXT-99999");
+    onCopy((copy) => {
+      expect(withUiTexts(copy, "<b>{{TXT-16 Edit}}</b>")).toBe("<b>Edit</b>");
+      writeFileSync(join(copy, SOURCE), readFileSync(join(copy, SOURCE), "utf8").replace('"text":{"en":"Edit"}', '"text":{"en":"Modify"}'));
+      expect(() => readExpandedIndexHtml(copy)).toThrow(`${CODE_OUTPUT}: differs from ${SOURCE}`);
     });
   });
 

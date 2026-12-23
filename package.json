@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:perf": "node tools/unitPerf.mjs",
+    "generate": "node tools/fileTypes.mjs && node tools/uiTexts.mjs && node tools/specTables.mjs",
+    "generate:check": "node tools/fileTypes.mjs --check && node tools/uiTexts.mjs --check && node tools/specTables.mjs --check",
     "typecheck": "tsc -b tsconfig.json tsconfig.node.json",
     "build:e2e": "vite build --outDir ../output/e2e --emptyOutDir && node tools/buildBeta.mjs output/e2e/index.html output/e2e/grsmd-beta.html",
     "test:e2e": "npm run build:e2e && playwright test",
