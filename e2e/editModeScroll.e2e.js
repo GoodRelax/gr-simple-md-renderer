@@ -4,7 +4,7 @@ import { test, expect, renderMarkdown, settled, touchDevice, pressOnTouchDevice 
 // the strip for its "Markdown" tab (5.1). Entering or leaving it must not
 // move what the reader is looking at (PRT-X08): the element at the top of the
 // preview stays where it was, within 1 px, in Chromium and WebKit. WebKit has
-// no scroll anchoring: without RendererOrchestrator.keepReadingPosition the
+// no scroll anchoring: without RendererOrchestrator.holdReadingPosition the
 // text moved by 329 px here when edit mode was left (2026-10-22). Blocks with
 // no box while browsing (comments, reference definitions) once made the
 // search pick a block far below the top (-1074 px in both browsers).
