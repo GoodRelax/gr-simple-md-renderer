@@ -114,10 +114,13 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
 
   it("AT-CCP-07 should leave no document or window listener when closed", () => {
     const listeners = trackListeners();
+    const onDocument = () => listeners.active((t) => t === document);
+    const onWindow = () => listeners.active((t) => t === window);
     make();
     palette.show();
+    expect([onDocument(), onWindow()]).toEqual([1, 1]);
     palette.hide();
-    expect(listeners.active((t) => t === document || t === window)).toBe(0);
+    expect([onDocument(), onWindow()]).toEqual([0, 0]);
     listeners.restore();
   });
 });

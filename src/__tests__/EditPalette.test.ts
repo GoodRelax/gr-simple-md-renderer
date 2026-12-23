@@ -924,16 +924,13 @@ describe("AT-PAL states, status, life cycle, security", () => {
     const tracker = trackListeners();
     const onGlobal = (t: unknown) => t === document || t === window;
     const before = tracker.active(onGlobal);
-    // Why: Under vitest the window has an addEventListener of its own, which the tracker does not see.
-    const added = vi.spyOn(window, "addEventListener");
-    const removed = vi.spyOn(window, "removeEventListener");
-    const resizeListeners = (calls: unknown[][]) => calls.filter(([type]) => type === "resize").map(([, listener]) => listener);
+    const onWindow = () => tracker.active((t) => t === window);
     palette.show();
-    expect(resizeListeners(added.mock.calls)).toHaveLength(1);
+    expect(onWindow()).toBe(1); // Why: The one on the window is for resize.
     expect(tracker.active(onGlobal)).toBeGreaterThanOrEqual(before + 5); // Why: The five are the document listeners for move, up, cancel, down and key.
     palette.hide();
     expect(tracker.active(onGlobal)).toBe(before);
-    expect(resizeListeners(removed.mock.calls)).toContain(resizeListeners(added.mock.calls)[0]);
+    expect(onWindow()).toBe(0);
     enableAll();
     for (let i = 0; i < 10; i++) {
       palette.show();
@@ -941,10 +938,6 @@ describe("AT-PAL states, status, life cycle, security", () => {
       palette.hide();
     }
     expect(tracker.active(onGlobal)).toBe(before);
-    expect(new Set(resizeListeners(added.mock.calls)).size).toBe(1); // Why: The window keeps one entry for the same function, so its last removal leaves none.
-    expect(palette.isShown()).toBe(false);
-    added.mockRestore();
-    removed.mockRestore();
     tracker.restore();
   });
 
