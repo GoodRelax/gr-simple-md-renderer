@@ -5,7 +5,7 @@ import { contentSecurityPolicy, buildCsp } from "../../vite.config.js";
 
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
 
-/** Run the plugin's generateBundle on one HTML asset; return the new HTML. */
+/** Summary: The function shall run the plugin's generateBundle on one HTML asset and return the new HTML. */
 function run(html: string) {
   const bundle = { "index.html": { type: "asset", fileName: "index.html", source: html } };
   const ctx = {
@@ -27,11 +27,11 @@ describe("AT-CSP-01 content-security-policy build plugin (INV-20)", () => {
     '<meta charset="UTF-8" />\n<script type="application/ld+json">{"a":1}</script>\n' +
     `<script type="module" crossorigin>${script}</script>\n</head><body></body></html>`;
 
-  it("is build-only", () => {
+  it("should be build-only", () => {
     expect(contentSecurityPolicy.apply).toBe("build");
   });
 
-  it("hashes the inlined module script only (not JSON-LD, not comments)", () => {
+  it("should hash the inlined module script only (not JSON-LD, not comments)", () => {
     const code = 'console.log("hi")';
     const csp = cspOf(run(page(code))) as string;
     expect(csp).toContain(`script-src 'sha256-${sha(code)}'`);
@@ -39,25 +39,25 @@ describe("AT-CSP-01 content-security-policy build plugin (INV-20)", () => {
     expect((csp.match(/'sha256-/g) as RegExpMatchArray).length).toBe(1);
   });
 
-  it("hashes with CR LF normalized to LF, like the HTML parser", () => {
+  it("should hash with CR LF normalized to LF, like the HTML parser", () => {
     const csp = cspOf(run(page("a();\r\nb();")));
     expect(csp).toContain(`'sha256-${sha("a();\nb();")}'`);
   });
 
-  it("places the meta right after <meta charset>, before any script", () => {
+  it("should place the meta right after <meta charset>, before any script", () => {
     const html = run(page("x()"));
     const csp = html.indexOf("Content-Security-Policy");
     expect(csp).toBeGreaterThan(html.indexOf("<meta charset"));
     expect(csp).toBeLessThan(html.indexOf("<script type="));
   });
 
-  it("fails the build on <script src> (INV-06, INV-07)", () => {
+  it("should fail the build on <script src> (INV-06, INV-07)", () => {
     expect(() =>
       run('<html><head><meta charset="UTF-8"><script src="a.js"></script></head></html>'),
     ).toThrow(/script src/);
   });
 
-  it("has the expected directives", () => {
+  it("should have the expected directives", () => {
     const csp = buildCsp(["AAA="]);
     expect(csp).toContain("default-src 'none'");
     // Why: the PlantUML server is the only host the page may fetch (CON-14).

@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { cell, row, choice, selectCell } from "../js/stateTable.ts";
 
-// Helpers of the transition tables (spec 11-b): guards are tried in order.
+// Spec: 11-b.
+// Why: Guards are tried in order.
 
 describe("stateTable", () => {
-  it("cell and row build frozen values; a missing cell is null", () => {
+  it("should build frozen values with cell and row, with null for a missing cell", () => {
     const c = cell("b", ["x"], "isReady");
     expect(c).toEqual({ to: "b", actions: ["x"], guard: "isReady" });
     expect(Object.isFrozen(c)).toBe(true);
@@ -15,7 +16,7 @@ describe("stateTable", () => {
     expect(Object.isFrozen(r)).toBe(true);
   });
 
-  it("choice keeps the order and is frozen", () => {
+  it("should keep the order in choice and freeze it", () => {
     const a = cell("x", [], "isA");
     const b = cell("y", []);
     const ch = choice(a, b);
@@ -23,7 +24,7 @@ describe("stateTable", () => {
     expect(Object.isFrozen(ch)).toBe(true);
   });
 
-  it("selectCell: null entry -> null; an unguarded cell always matches; a guarded single cell needs its guard", () => {
+  it("should give with selectCell null for a null entry, always match an unguarded cell, and need the guard of a guarded single cell", () => {
     const yes = () => true;
     const no = () => false;
     expect(selectCell(null, yes)).toBeNull();
@@ -34,7 +35,7 @@ describe("stateTable", () => {
     expect(selectCell(guarded, no)).toBeNull();
   });
 
-  it("selectCell: the first true guard wins, in order; else is the last; without else no match is null", () => {
+  it("should let the first true guard win in selectCell, in order, else the last, and give null without else when none matches", () => {
     const a = cell("a", [], "isA");
     const b = cell("b", [], "isB");
     const otherwise = cell("c", []);

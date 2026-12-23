@@ -11,9 +11,8 @@ import { pointer, tap } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-74 (owner rulings D1 to D14, U1 to U5): the block range of edit mode
-// on the real renderer stack. jsdom has no layout: the bar's place is not
-// checked here (e2e does), only what it shows and does (AT-RNG-14..30).
+// Spec: INV-74, AT-RNG-14, AT-RNG-30.
+// Why: The tests run on the real renderer stack; jsdom has no layout, so the bar's place is not checked here (e2e does), only what it shows and does (owner rulings D1 to D14, U1 to U5).
 
 const DOC = "# Title\n\nHello world.\n\nSecond para.\n\n- a\n- b\n\nLast para.\n";
 
@@ -30,12 +29,10 @@ afterEach(() => {
 
 const el = (text: string) => s.block((b) => b.raw.startsWith(text)).el;
 const id = (text: string) => s.block((b) => b.raw.startsWith(text)).block.id;
-/** The first text node under a block's wrapper. */
 function textIn(wrapper: HTMLElement) {
   const walker = document.createTreeWalker(wrapper, NodeFilter.SHOW_TEXT, { acceptNode: (n) => ((n as Text).data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
   return walker.nextNode();
 }
-/** Select from (startNode, startOffset) to (endNode, endOffset). */
 function select(startNode: Node | HTMLElement | ChildNode, startOffset: number, endNode: Node | HTMLElement | ChildNode, endOffset: number) {
   const r = document.createRange();
   r.setStart(startNode, startOffset);
@@ -47,7 +44,7 @@ function select(startNode: Node | HTMLElement | ChildNode, startOffset: number, 
 const bar = () => document.querySelector(".grsmd-block-range-bar") as HTMLElement;
 const button = (index: number) => bar().querySelectorAll("button")[index];
 const framed = () => [...s.preview.querySelectorAll(":scope > .md-block-range")];
-/** Press and release a bar button (the bar's handlers ask where it was released). */
+/** Why: The bar's handlers ask where the button was released. */
 function press(btn: HTMLButtonElement, upOn = btn) {
   document.elementFromPoint = () => upOn;
   pointer(btn, "pointerdown");
@@ -56,7 +53,7 @@ function press(btn: HTMLButtonElement, upOn = btn) {
 }
 
 describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", () => {
-  it("AT-RNG-14 a selection over two blocks: both, framed, and the bar shows", async () => {
+  it("AT-RNG-14 should read a selection over two blocks as both, frame them and show the bar", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 2, textIn(el("Second")) as Node, 3);
     expect(s.bec.readBlockRange()).toEqual({ kind: "blockRange", firstId: id("Hello"), lastId: id("Second") });
@@ -65,7 +62,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(bar().hidden).toBe(false);
   });
 
-  it("AT-RNG-41 the frame follows a range that grows, shrinks and moves", async () => {
+  it("AT-RNG-41 should let the frame follow a range that grows, shrinks and moves", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Last")) as Node, 1);
     s.frame();
@@ -81,7 +78,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(framed()).toEqual([el("- a"), el("Last")]);
   });
 
-  it("AT-RNG-15 a selection inside one block is that block (D4); an item of a list is the whole list (D13)", async () => {
+  it("AT-RNG-15 should take a selection inside one block as that block (D4), and an item of a list as the whole list (D13)", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Hello")) as Node, 5);
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("Hello"), lastId: id("Hello") });
@@ -90,31 +87,31 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("- a"), lastId: id("- a") });
   });
 
-  it("AT-RNG-16 ends that touch no text of a block go inward: the start at a block's end, the end at a block's start", async () => {
+  it("AT-RNG-16 should move ends that touch no text of a block inward: the start at a block's end, the end at a block's start", async () => {
     s = await setupEdit(DOC);
     const hello = textIn(el("Hello")) as Text;
     const second = textIn(el("Second")) as Node;
-    // as a triple click: the end at the very start of the next block
+    // Why: A triple click leaves the end at the very start of the next block.
     select(hello, 0, second, 0);
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("Hello"), lastId: id("Hello") });
     select(hello, hello.data.length, textIn(el("Last")) as Node, 2);
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("Second"), lastId: id("Last") });
-    // nothing of any block: no range, no bar, no frame
+    // Why: Nothing of any block is selected, so there is no range, no bar and no frame.
     select(hello, hello.data.length, second, 0);
     expect(s.bec.readBlockRange()).toBeNull();
     s.frame();
-    expect(bar()?.hidden ?? true).toBe(true); // never made, or hidden
+    expect(bar()?.hidden ?? true).toBe(true); // Why: The bar was never made, or is hidden.
     expect(framed()).toEqual([]);
   });
 
-  it("AT-RNG-17 ends between the blocks (the preview itself) go inward to the next block", async () => {
+  it("AT-RNG-17 should move ends between the blocks (the preview itself) inward to the next block", async () => {
     s = await setupEdit(DOC);
     const children = [...s.preview.childNodes];
     select(s.preview, children.indexOf(el("Hello")), s.preview, children.indexOf(el("- a")));
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("Hello"), lastId: id("Second") });
   });
 
-  it("AT-RNG-18 a selection of the whole page (Ctrl+A) is every block (U4)", async () => {
+  it("AT-RNG-18 should take a selection of the whole page (Ctrl+A) as every block (U4)", async () => {
     s = await setupEdit(DOC);
     const r = document.createRange();
     r.selectNodeContents(document.body);
@@ -126,7 +123,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(framed()).toHaveLength(blocks.length);
   });
 
-  it("AT-RNG-19 a selection outside the preview only makes no range", async () => {
+  it("AT-RNG-19 should make no range for a selection outside the preview only", async () => {
     s = await setupEdit(DOC);
     const outside = document.createElement("p");
     outside.textContent = "outside";
@@ -136,7 +133,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     outside.remove();
   });
 
-  it("AT-RNG-20 no range with the focus in a text entry, or an end in the palette (U5)", async () => {
+  it("AT-RNG-20 should make no range with the focus in a text entry, or with an end in the palette (U5)", async () => {
     s = await setupEdit(DOC);
     const input = document.createElement("textarea");
     document.body.appendChild(input);
@@ -145,14 +142,14 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(s.bec.readBlockRange()).toBeNull();
     input.blur();
     input.remove();
-    select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2); // jsdom moves the selection on focus
+    select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2); // Why: jsdom moves the selection on focus.
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.host.palette.textContent = "palette text";
     select(textIn(el("Hello")) as Node, 0, s.host.palette.firstChild as ChildNode, 3);
     expect(s.bec.readBlockRange()).toBeNull();
   });
 
-  it("AT-RNG-21 only in editModeIdle: not outside edit mode, not while a block editor is open (D9)", async () => {
+  it("AT-RNG-21 should make a range only in editModeIdle: not outside edit mode, not while a block editor is open (D9)", async () => {
     s = await setupEdit(DOC, { editMode: false });
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     expect(s.bec.readBlockRange()).toBeNull();
@@ -167,7 +164,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(s.bec.readBlockRange()).toBeNull();
     s.frame();
     expect(bar().hidden).toBe(true);
-    // edit mode ends: no frame, no bar, the selection is the browser's
+    // Why: When edit mode ends there is no frame and no bar, and the selection is the browser's.
     s.bec.dispatch("escapePressed");
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     expect(s.bec.readBlockRange()).not.toBeNull();
@@ -181,17 +178,15 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
 
 describe("AT-RNG-52 the release of a mouse drag that selected in the preview has its default stopped (INV-74 (2), owner ruling S1)", () => {
   const t = CONFIG.pan.activationThresholdPx;
-  /** Dispatch a mouseup on el and return it (defaultPrevented tells if it was stopped). */
+  /** Summary: The function shall dispatch a mouseup on el and return the event, whose defaultPrevented tells if it was stopped. */
   function mouseup(target: ParentNode | Element, { button = 0, x = 10 } = {}) {
     const e = new MouseEvent("mouseup", { bubbles: true, cancelable: true, button, clientX: x, clientY: 10 });
     target.dispatchEvent(e);
     return e;
   }
-  /** A move with the main button held, x px right of the press (at 10, 10). */
   function move(target: ParentNode | Element, x: number, pointerType = "mouse") {
     target.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType, buttons: 1, clientX: 10 + x, clientY: 10 }));
   }
-  /** Press on downEl, select over two blocks while moving dx px, release on upEl. */
   function drag(downEl: ParentNode | HTMLElement, upEl: ParentNode | HTMLElement, { button = 0, pointerType = "mouse", dx = 40 } = {}) {
     pointer(downEl, "pointerdown", { button, pointerType });
     move(downEl, dx / 2, pointerType);
@@ -201,65 +196,65 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     return mouseup(upEl, { button, x: 10 + dx });
   }
 
-  it("a drag that selected in the preview: the release's default is stopped (no Edge mini menu), also released outside the preview", async () => {
+  it("should stop the default of the release after a drag that selected in the preview (no Edge mini menu), also released outside the preview", async () => {
     s = await setupEdit(DOC);
     expect(drag((textIn(el("Hello")) as Node).parentNode as ParentNode, (textIn(el("Second")) as Node).parentNode as ParentNode).defaultPrevented).toBe(true);
     expect(drag((textIn(el("Hello")) as Node).parentNode as ParentNode, document.body).defaultPrevented).toBe(true);
-    expect(s.bec.readBlockRange()).not.toBeNull(); // the selection stays
+    expect(s.bec.readBlockRange()).not.toBeNull(); // Why: The selection stays.
   });
 
-  it("H1: a click (moved no more than activationThresholdPx) keeps the default, also on the selected text, so the browser clears the selection", async () => {
+  it("should keep the default of a click (moved no more than activationThresholdPx), also on the selected text, so that the browser clears the selection (H1)", async () => {
     s = await setupEdit(DOC);
     const hello = (textIn(el("Hello")) as Node).parentNode as ParentNode;
-    expect(drag(hello, hello).defaultPrevented).toBe(true); // a range
-    // a press on the selected text and a release without a move
+    expect(drag(hello, hello).defaultPrevented).toBe(true); // Why: This drag makes a range.
+    // Why: This is a press on the selected text and a release without a move.
     pointer(hello, "pointerdown");
     pointer(hello, "pointerup");
     expect(mouseup(hello).defaultPrevented).toBe(false);
-    // a press that moved within the threshold, the selection still there
+    // Why: This press moved within the threshold, with the selection still there.
     pointer(hello, "pointerdown");
     move(hello, t);
     pointer(hello, "pointerup", { x: 10 + t });
     expect(mouseup(hello, { x: 10 + t }).defaultPrevented).toBe(false);
-    // a move past the threshold and back is a drag
+    // Why: A move past the threshold and back is a drag.
     pointer(hello, "pointerdown");
     move(hello, t + 1);
     expect(mouseup(hello).defaultPrevented).toBe(true);
-    // nothing selected
+    // Why: Nothing is selected.
     (window.getSelection() as Selection).removeAllRanges();
     pointer(hello, "pointerdown");
     move(hello, 40);
     expect(mouseup(hello, { x: 50 }).defaultPrevented).toBe(false);
   });
 
-  it("a press outside the preview, another button, a touch or a pen keep the default; a release is never stopped by an earlier press (L1)", async () => {
+  it("should keep the default for a press outside the preview, another button, a touch or a pen, and never stop a release by an earlier press (L1)", async () => {
     s = await setupEdit(DOC);
     const hello = (textIn(el("Hello")) as Node).parentNode as ParentNode;
     expect(drag(document.body, hello).defaultPrevented).toBe(false);
     expect(drag(hello, hello, { button: 2 }).defaultPrevented).toBe(false);
     expect(drag(hello, hello, { pointerType: "touch" }).defaultPrevented).toBe(false);
     expect(drag(hello, hello, { pointerType: "pen" }).defaultPrevented).toBe(false);
-    // a mouse drag whose mouseup never came (WebKit, when the pressed element left the DOM), then a pen press
+    // Why: A mouse drag whose mouseup never came (WebKit, when the pressed element left the DOM) is followed by a pen press.
     pointer(hello, "pointerdown");
     move(hello, 40);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     pointer(hello, "pointerdown", { pointerType: "pen" });
     expect(mouseup(hello, { x: 50 }).defaultPrevented).toBe(false);
-    // the same, then a press of the other button
+    // Why: The same lost mouseup is followed by a press of the other button.
     pointer(hello, "pointerdown");
     move(hello, 40);
     pointer(hello, "pointerdown", { button: 2 });
     expect(mouseup(hello, { button: 0, x: 50 }).defaultPrevented).toBe(false);
   });
 
-  it("editModeIdle at the release (H2): not outside edit mode, not in an open block editor; a drag that closed an open editor is stopped", async () => {
+  it("should stop the release by editModeIdle at that time: not outside edit mode, not in an open block editor, and stop a drag that closed an open editor (H2)", async () => {
     s = await setupEdit(DOC, { editMode: false });
     const hello = () => (textIn(el("Hello")) as Node).parentNode as ParentNode;
     expect(drag(hello(), hello()).defaultPrevented).toBe(false);
     s.bec.dispatch("paletteShown");
     expect(drag(hello(), hello()).defaultPrevented).toBe(true);
     (window.getSelection() as Selection).removeAllRanges();
-    // a drag in the open editor stays the browser's
+    // Why: A drag in the open editor stays the browser's.
     tap(el("Last").firstElementChild as HTMLElement);
     expect(s.bec.isEditing()).toBe(true);
     const editor = s.preview.querySelector("textarea.md-block-editor") as HTMLElement;
@@ -267,7 +262,7 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     move(editor, 40);
     expect(mouseup(editor, { x: 50 }).defaultPrevented).toBe(false);
     expect(s.bec.isEditing()).toBe(true);
-    // the press on another block applies and closes the editor (INV-30); the drag then selects: stopped
+    // Why: The press on another block applies and closes the editor (INV-30), and the drag then selects, so it is stopped.
     expect(drag(hello(), hello()).defaultPrevented).toBe(true);
     expect(s.bec.isEditing()).toBe(false);
     expect(s.bec.readBlockRange()).not.toBeNull();
@@ -278,7 +273,7 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
 });
 
 describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
-  it("AT-RNG-22 three icon buttons with their tooltips and aria-labels from config.ts (U1)", async () => {
+  it("AT-RNG-22 should show three icon buttons with their tooltips and aria-labels from config.ts (U1)", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Hello")) as Node, 3);
     s.frame();
@@ -292,7 +287,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(bar().parentNode).toBe(document.body);
   });
 
-  it("AT-RNG-23 Delete: the blocks go in one unit, no toast, the selection and the bar go; one Undo brings them back", async () => {
+  it("AT-RNG-23 should delete the blocks in one unit with no toast, remove the selection and the bar, and bring them back by one Undo", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 2, textIn(el("- a")) as Node, 0);
     s.frame();
@@ -308,7 +303,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });
 
-  it("AT-RNG-24 Cut: the source goes to the clipboard first, then the blocks go", async () => {
+  it("AT-RNG-24 should write the source to the clipboard first and then remove the blocks on Cut", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.frame();
@@ -317,7 +312,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });
 
-  it("AT-RNG-25 a cut whose write failed deletes nothing and says so in one toast; it never waits for a later write", async () => {
+  it("AT-RNG-25 should delete nothing and say so in one toast when the write of a cut fails, and never wait for a later write", async () => {
     s = await setupEdit(DOC);
     s.host.writeClipboardNow.mockReturnValue(false);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
@@ -329,7 +324,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.host.showToast.mock.calls).toEqual([[CONFIG.messages.blockRange.cutFailed]]);
   });
 
-  it("AT-RNG-42 a copy whose write failed: one toast, no check; nothing changes", async () => {
+  it("AT-RNG-42 should show one toast and no check, and change nothing, when the write of a copy fails", async () => {
     s = await setupEdit(DOC);
     s.host.writeClipboardNow.mockReturnValue(false);
     s.host.writeClipboardLater.mockReturnValue(Promise.resolve(false));
@@ -344,7 +339,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("AT-RNG-43 a copy written a little later (navigator.clipboard): the check once written, or the toast when it fails", async () => {
+  it("AT-RNG-43 should show the check once a copy is written a little later (navigator.clipboard), or the toast when it fails", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.frame();
@@ -359,7 +354,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.host.showToast.mock.calls).toEqual([[CONFIG.messages.blockRange.copyFailed]]);
   });
 
-  it("AT-RNG-26 Copy: the source goes to the clipboard, nothing changes, the selection stays, the button shows a check for a moment (D11)", async () => {
+  it("AT-RNG-26 should put the source on the clipboard on Copy, change nothing, keep the selection and show a check on the button for a moment (D11)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     s = await setupEdit(DOC);
     select(textIn(el("Second")) as Node, 0, textIn(el("Last")) as Node, 1);
@@ -379,7 +374,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(copy.innerHTML).toBe(icon);
   });
 
-  it("AT-RNG-27 a press released on another button, or a press with another button, runs nothing (as INV-34)", async () => {
+  it("AT-RNG-27 should run nothing on a press released on another button, or a press with another button (as INV-34)", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.frame();
@@ -389,10 +384,10 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     pointer(button(0), "pointerup", { button: 2 });
     expect(s.orchestrator.getBody()).toBe(DOC);
     const down = pointer(button(0), "pointerdown");
-    expect(down.defaultPrevented).toBe(true); // the selection and the focus stay
+    expect(down.defaultPrevented).toBe(true); // Why: The selection and the focus stay.
   });
 
-  it("AT-RNG-28 Esc takes the range away first and keeps edit mode; the next Esc hides the palette (D14)", async () => {
+  it("AT-RNG-28 should take the range away first on Esc and keep edit mode, and hide the palette on the next Esc (D14)", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.bec.dispatch("escapePressed");
@@ -403,7 +398,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.host.hidePalette).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-RNG-29 with an unrendered #editor change: a delete or a cut does the full render only (INV-45); a copy still copies", async () => {
+  it("AT-RNG-29 should only do the full render (INV-45) on a delete or a cut with an unrendered #editor change, and still copy on a copy", async () => {
     s = await setupEdit(DOC);
     s.typeInTopEditor();
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
@@ -417,18 +412,18 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
   });
 
-  it("AT-RNG-40 while the mouse button is held (a drag still selecting) the frame follows, the bar waits for the release", async () => {
+  it("AT-RNG-40 should let the frame follow while the mouse button is held (a drag still selecting), and let the bar wait for the release", async () => {
     s = await setupEdit(DOC);
     pointer((textIn(el("Hello")) as Node).parentNode as ParentNode, "pointerdown");
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.frame();
     expect(framed()).toHaveLength(2);
-    expect(bar()?.hidden ?? true).toBe(true); // not made yet, or hidden
+    expect(bar()?.hidden ?? true).toBe(true); // Why: The bar is not made yet, or is hidden.
     pointer((textIn(el("Second")) as Node).parentNode as ParentNode, "pointerup", { x: 80 });
     s.frame();
     expect(bar().hidden).toBe(false);
-    // a release that never arrives (outside the window): a move with no button ends the drag
+    // Why: A release outside the window never arrives, so a move with no button ends the drag.
     pointer((textIn(el("Hello")) as Node).parentNode as ParentNode, "pointerdown");
     s.frame();
     expect(bar().hidden).toBe(true);
@@ -437,7 +432,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(bar().hidden).toBe(false);
   });
 
-  it("AT-RNG-45 INV-74 (1) (L1): reading the range changes nothing: no frame, no bar, the gaps are not told", async () => {
+  it("AT-RNG-45 INV-74 (1) should change nothing on reading the range: no frame, no bar, the gaps are not told (L1)", async () => {
     s = await setupEdit(DOC);
     const told = vi.spyOn(s.bec._gaps, "hide");
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
@@ -451,20 +446,20 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(told).toHaveBeenCalled();
   });
 
-  it("AT-RNG-46 INV-74 (1) (L7): a press on the bar reads the selection again; a range made in the same frame is the one acted on", async () => {
+  it("AT-RNG-46 INV-74 (1) should read the selection again on a press on the bar, and act on a range made in the same frame (L7)", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Hello")) as Node, 3);
-    s.frame(); // the bar shows Hello
-    select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 3); // no frame yet
+    s.frame(); // Why: The bar shows Hello.
+    select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 3); // Why: No frame has run yet.
     press(button(0));
     expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });
 
-  it("AT-RNG-47 INV-74 (2) (M1): only the blocks within a screen of the viewport get the frame; the scroll moves it", async () => {
+  it("AT-RNG-47 INV-74 (2) should frame only the blocks within a screen of the viewport, and move the frame on scroll (M1)", async () => {
     s = await setupEdit(DOC);
     const wrappers = s.markdownRenderer.getBlockElements();
     const height = window.innerHeight;
-    // boxes far apart: the second block is in view, the others 3 or more screens away
+    // Why: The boxes are far apart, so the second block is in view and the others are 3 or more screens away.
     let shift = 0;
     const tops = [-4 * height, 10, 4 * height, 8 * height, 12 * height];
     wrappers.forEach((w, i) => {
@@ -474,15 +469,15 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     r.selectNodeContents(s.preview);
     (window.getSelection() as Selection).removeAllRanges();
     (window.getSelection() as Selection).addRange(r);
-    expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("# Title"), lastId: id("Last") }); // the range is still every block
+    expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("# Title"), lastId: id("Last") }); // Why: The range is still every block.
     s.frame();
     expect(framed()).toEqual([wrappers[1]]);
-    shift = 4 * height; // scrolled down by 4 screens: the third block is in view
+    shift = 4 * height; // Why: Scrolled down by 4 screens, the third block is in view.
     s.frame();
     expect(framed()).toEqual([wrappers[2]]);
   });
 
-  it("AT-RNG-30 a range whose blocks are gone (an undo, a newer render) does nothing", async () => {
+  it("AT-RNG-30 should do nothing for a range whose blocks are gone (an undo, a newer render)", async () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     const range = s.bec.readBlockRange();
@@ -494,7 +489,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
 });
 
 describe("AT-RNG-53 a wheel turn over the bar scrolls the preview (INV-74 (2), as AQ8 for the gap line)", () => {
-  /** The preview scrolls itself (the desktop layout); its scrollBy fires a scroll as the browser's. */
+  /** Why: The preview scrolls itself (the desktop layout), and its scrollBy fires a scroll as the browser's. */
   function scrollable(preview: HTMLElement) {
     preview.style.overflowY = "auto";
     Object.defineProperty(preview, "clientHeight", { configurable: true, value: 400 });
@@ -513,7 +508,7 @@ describe("AT-RNG-53 a wheel turn over the bar scrolls the preview (INV-74 (2), a
     expect(bar().hidden).toBe(false);
   }
 
-  it("the preview scrolls by the turn (pixels, lines, pages, Shift sideways); the default is taken; the bar and the frame stay; Ctrl+wheel and the touch layout are the browser's", async () => {
+  it("should scroll the preview by the wheel turn (pixels, lines, pages, Shift sideways), take the default, keep the bar and the frame, and leave Ctrl+wheel and the touch layout to the browser", async () => {
     await shownRange();
     scrollable(s.preview);
     const e = wheel({ deltaY: 120 });
@@ -525,10 +520,10 @@ describe("AT-RNG-53 a wheel turn over the bar scrolls the preview (INV-74 (2), a
     expect(s.preview.scrollBy).toHaveBeenLastCalledWith({ left: 0, top: -400 });
     wheel({ deltaY: 50, shiftKey: true });
     expect(s.preview.scrollBy).toHaveBeenLastCalledWith({ left: 50, top: 0 });
-    s.frame(); // the scroll places them again
+    s.frame(); // Why: The scroll places the bar and the frame again.
     expect(bar().hidden).toBe(false);
     expect(framed()).toEqual([el("Hello"), el("Second")]);
-    // Ctrl+wheel (the browser's zoom), or a preview that does not scroll itself (the touch layout): the browser's
+    // Why: Ctrl+wheel (the browser's zoom), or a preview that does not scroll itself (the touch layout), is the browser's.
     expect(s.preview.scrollBy).toHaveBeenCalledTimes(4);
     expect(wheel({ deltaY: -100, ctrlKey: true }).defaultPrevented).toBe(false);
     s.preview.style.overflowY = "visible";

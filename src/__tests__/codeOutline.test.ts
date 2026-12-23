@@ -1,29 +1,29 @@
 import { describe, it, expect } from "vitest";
 import { hasCodeOutline, buildCodeOutline } from "../js/codeOutline.ts";
 
-// NE-9, NE-20: the index entries of a source file, per language.
+// Spec: INV-91.
+// Why: These are the index entries of a source file, per language (NE-9, NE-20).
 
-// Timing (AT-COL-18) only with GRSMD_PERF=1 (test spec AT.1; review L7): a
-// loaded machine must not fail it. The entries are checked always.
+// Why: The time of AT-COL-18 is checked only with GRSMD_PERF=1, so that a loaded machine does not fail it, and the entries are checked always (test spec AT.1, review L7).
 const PERF = process.env.GRSMD_PERF === "1";
 
 const lines = (...rows: string[]) => rows.join("\n");
 const e = (line: number, level: number, label: string) => ({ line, level, label });
 
 describe("codeOutline (INV-91; NE-9, NE-20)", () => {
-  it("AT-COL-01 hasCodeOutline: the ten languages only", () => {
+  it("AT-COL-01 should answer hasCodeOutline true for the ten languages only", () => {
     for (const lang of ["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]) {
       expect(hasCodeOutline(lang), lang).toBe(true);
     }
     for (const lang of ["plaintext", "rust", "markdown", "xml", "", "JSON"]) expect(hasCodeOutline(lang), lang).toBe(false);
   });
 
-  it("AT-COL-02 any other language gives []", () => {
+  it("AT-COL-02 should give [] for any other language", () => {
     expect(buildCodeOutline("fn main() {}\nstruct A {}", "rust")).toEqual([]);
     expect(buildCodeOutline("class A:\n  pass", "plaintext")).toEqual([]);
   });
 
-  it("AT-COL-03 python: top-level class / def / async def, and defs one level inside a class", () => {
+  it("AT-COL-03 should outline in python the top-level class / def / async def, and defs one level inside a class", () => {
     const text = lines(
       "import os",
       "",
@@ -54,7 +54,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-04 python: lines in triple-quoted strings and comments are skipped; a def after a class is not its method", () => {
+  it("AT-COL-04 should skip in python the lines in triple-quoted strings and comments, and not take a def after a class as its method", () => {
     const text = lines(
       "class A:",
       '    """Doc',
@@ -71,7 +71,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     expect(buildCodeOutline(text, "python")).toEqual([e(0, 1, "class A"), e(4, 2, "def real()"), e(6, 1, "def f()")]);
   });
 
-  it("AT-COL-05 javascript / typescript: declarations at line start and the methods of a class", () => {
+  it("AT-COL-05 should outline in javascript / typescript the declarations at line start and the methods of a class", () => {
     const text = lines(
       'import x from "y";',
       "/* function fake() {}",
@@ -116,7 +116,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-06 typescript: interface, type, enum and const enum; a method named get", () => {
+  it("AT-COL-06 should outline in typescript interface, type, enum and const enum, and a method named get", () => {
     const text = lines(
       "export interface Props { a: string }",
       "export type Id = string | number;",
@@ -142,7 +142,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-07 json: keys at depth 1 and 2 that start a line, and array elements as [i]", () => {
+  it("AT-COL-07 should outline in json the keys at depth 1 and 2 that start a line, and array elements as [i]", () => {
     const text = lines(
       "{",
       '  "a": 1,',
@@ -170,16 +170,16 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-08 json: a root array lists its elements; strings with brackets do not change the depth; comments are skipped", () => {
+  it("AT-COL-08 should list the elements of a json root array, not change the depth by strings with brackets, and skip comments", () => {
     const text = lines("[", '  "a{[",', "  // note", '  {"k": 1},', "  [", "    3", "  ]", "]");
     expect(buildCodeOutline(text, "json")).toEqual([e(1, 1, "[0]"), e(3, 1, "[1]"), e(4, 1, "[2]"), e(5, 2, "[0]")]);
   });
 
-  it("AT-COL-09 json: minified JSON (one line) gives []", () => {
+  it("AT-COL-09 should give [] for minified JSON (one line)", () => {
     expect(buildCodeOutline('{"a":1,"b":{"c":[1,2]}}', "json")).toEqual([]);
   });
 
-  it("AT-COL-10 yaml: keys with no indent and the next indent under them; comments, markers, block scalars skipped", () => {
+  it("AT-COL-10 should outline in yaml the keys with no indent and the next indent under them, and skip comments, markers and block scalars", () => {
     const text = lines(
       "# comment",
       "---",
@@ -215,7 +215,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-11 (NE-20) java: imports as one entry (package not counted), types, constructors and methods, not statements", () => {
+  it("AT-COL-11 should outline in java the imports as one entry (package not counted), types, constructors and methods, and not statements (NE-20)", () => {
     const text = lines(
       "package com.example;",
       "",
@@ -258,7 +258,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-12 c: #include run, prototypes and definitions (also with the brace on the next line), struct; not calls or comments", () => {
+  it("AT-COL-12 should outline in c the #include run, prototypes and definitions (also with the brace on the next line) and struct, and not calls or comments", () => {
     const text = lines(
       "#include <stdio.h>",
       '#include "foo.h"',
@@ -295,7 +295,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-13 cpp: other preprocessor lines do not break the run; namespace, template class, members, Class::method", () => {
+  it("AT-COL-13 should not break the run at other preprocessor lines in cpp, and outline namespace, template class, members and Class::method", () => {
     const text = lines(
       "#pragma once",
       "#include <vector>",
@@ -332,7 +332,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-14 csharp: using directives (not using statements), namespace, class, record, interface, members", () => {
+  it("AT-COL-14 should outline in csharp the using directives (not using statements), namespace, class, record, interface and members", () => {
     const text = lines(
       "using System;",
       "using System.Collections.Generic;",
@@ -367,7 +367,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-15 (NE-20) go: the import block as one entry (package not counted), struct / interface types, func and methods; not func literals", () => {
+  it("AT-COL-15 should outline in go the import block as one entry (package not counted), struct / interface types, func and methods, and not func literals (NE-20)", () => {
     const text = lines(
       "package main",
       "",
@@ -405,7 +405,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-16 a run of 12 import lines becomes one entry import (12); code between runs splits them", () => {
+  it("AT-COL-16 should make a run of 12 import lines one entry import (12), and split runs that code comes between", () => {
     const imports = [];
     for (let i = 0; i < 12; i++) imports.push(`import pkg.Class${i};`);
     imports.splice(6, 0, "", "/* grouped */");
@@ -413,7 +413,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     expect(buildCodeOutline(text, "java")).toEqual([e(0, 1, "import (12)"), e(15, 1, "class A"), e(16, 1, "import (1)")]);
   });
 
-  it("AT-COL-19 (NE-20) csharp: # directives (#nullable, #region, #if, #pragma) neither break nor join the using run", () => {
+  it("AT-COL-19 should not let csharp # directives (#nullable, #region, #if, #pragma) break or join the using run (NE-20)", () => {
     const text = lines(
       "#nullable enable",
       "using A;",
@@ -439,7 +439,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     expect(buildCodeOutline(text, "csharp")).toEqual([e(1, 1, "import (4)"), e(11, 1, "class X"), e(14, 1, "Run()"), e(18, 1, "class Y")]);
   });
 
-  it("AT-COL-20 (NE-20) java / go: package is not an import: not counted, does not start or break a run", () => {
+  it("AT-COL-20 should not take package in java / go as an import: it is not counted and does not start or break a run (NE-20)", () => {
     expect(buildCodeOutline(lines("package a.b;", "", "class A {}"), "java")).toEqual([e(2, 1, "class A")]);
     expect(buildCodeOutline(lines("import x.One;", "package a.b;", "import x.Two;"), "java")).toEqual([e(0, 1, "import (2)")]);
     const twelve = ["package a.b;", ""];
@@ -452,7 +452,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     expect(buildCodeOutline(lines("package main", "", "func main() {}"), "go")).toEqual([e(2, 1, "main()")]);
   });
 
-  it("AT-COL-17 never throws, for odd input in every language", () => {
+  it("AT-COL-17 should never throw for odd input in every language", () => {
     const odd = ['"""', "/*", "{[{[", "- : :", "class", "func (", "#include", "\"\\", "type =", "}}}}"].join("\n");
     for (const lang of ["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]) {
       expect(Array.isArray(buildCodeOutline(odd, lang)), lang).toBe(true);
@@ -460,7 +460,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     }
   });
 
-  it("AT-COL-18 (INV-91) a 1 MB source in each language is outlined, an entry per unit (within 5,000 ms with GRSMD_PERF=1)", () => {
+  it("AT-COL-18 (INV-91) should outline a 1 MB source in each language, an entry per unit (within 5,000 ms with GRSMD_PERF=1)", () => {
     const samples = {
       python: "class C:\n    def m(self):\n        return 1\n\ndef f():\n    pass\n",
       javascript: "export class C {\n  m() {\n    return 1;\n  }\n}\nfunction f() {}\n",

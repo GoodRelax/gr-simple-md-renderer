@@ -46,16 +46,16 @@ afterEach(() => {
 });
 
 describe("AT-TSM 11-m theme: 2 events x 2 states", () => {
-  it("starts in light (appStarted)", () => {
+  it("should start in light (appStarted)", () => {
     expect(state.currentThemeState).toBe("light");
   });
 
-  it("covers 4 cells, and the table has no '-'", () => {
+  it("should cover 4 cells, with no '-' in the table", () => {
     expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(4);
     expect(original.unhandled ?? []).toEqual([]);
   });
 
-  it.each(CELLS)("$source x $trigger -> $target", ({ source, trigger, target, effect }) => {
+  it.each(CELLS)("should go from $source to $target on $trigger and show the theme", ({ source, trigger, target, effect }) => {
     orchestrator.requestTheme(source as Theme);
     orchestrator.requestTheme(trigger.replace("ThemeRequested", "") as Theme);
     expect(state.currentThemeState).toBe(target);
@@ -65,11 +65,11 @@ describe("AT-TSM 11-m theme: 2 events x 2 states", () => {
 });
 
 describe("AT-TSM the table of the code matches the spec (11-m)", () => {
-  it("11-b: the spec diagram shows exactly the transitions of the table", () => {
+  it("11-b: should show in the spec diagram exactly the transitions of the table", () => {
     expect(diagramTransitions("11-m")).toEqual(tableTransitions(themeStateMachine));
   });
 
-  it("only requestTheme writes and shows the theme", () => {
+  it("should write and show the theme only by requestTheme", () => {
     const js = resolve(root, "src/js");
     const uses = listFiles(js, /\.ts$/).flatMap((file) =>
       [...readFileSync(file, "utf8").matchAll(/(?<!function )(?<!this\.)\b(setTheme|applyTheme)\((?=\w*\)?;)/g)].map((m) => `${relative(js, file).replace(/\\/g, "/")}: ${m[1]}`),

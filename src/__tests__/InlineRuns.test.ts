@@ -5,9 +5,7 @@ import InlineRuns from "../js/classes/InlineRuns.ts";
 import type { InlineEdit, InlineLink, InlineMarks, InlineOp, InlineRun } from "../js/classes/InlineRuns.ts";
 import type { Links } from "marked";
 
-// INV-66 / 67 / 72, spec 5.14.14: the inline format as a list of runs
-// (one per character, code span, line break or kept-as-written piece),
-// split and merged per format; written back in the normal form.
+// Spec: INV-66, INV-67, INV-72, 5.14.14.
 
 const app = new Marked();
 app.use(markedKatex({ throwOnError: false }));
@@ -15,7 +13,7 @@ const RED = "#CF222E";
 const BLUE = "#0550AE";
 const COLORS = [RED, BLUE, "#1A7F37"];
 
-/** The app's inline lexer (same marked setup), with reference definitions. */
+/** Why: This is the app's inline lexer (same marked setup), with reference definitions. */
 function lexInline(src: string, links = {}) {
   const lexer = new app.Lexer(app.defaults);
   Object.assign(lexer.tokens.links, links);
@@ -27,14 +25,14 @@ const roundTrip = (src: string, links?: Links) => InlineRuns.serialize(runsOf(sr
 const visible = (runs: InlineRun[]) => runs.map((r) => r.text).join("");
 const render = (src: string) => app.parseInline(src);
 
-/** apply + serialize; offsets are in the visible text. */
+/** Why: The offsets are in the visible text, and the result is applied and serialized. */
 function applied(src: string, start: number, end: number, op: InlineOp, links?: Links) {
   const result = InlineRuns.apply(runsOf(src, links), start, end, op);
   return result && InlineRuns.serialize(result.runs);
 }
 
 const NONE = Object.freeze({ color: null, link: null, del: false, strong: false, em: false });
-/** Runs with no source (as the cell editor makes them, unit E). */
+/** Why: The cell editor makes runs with no source (unit E). */
 const plain = (s: string, marks: InlineMarks = NONE): InlineRun[] => Array.from(s).map((ch) => ({ type: "text", text: ch, src: null, marks: { ...marks } }));
 
 describe("AT-IR fromTokens and serialize keep the source", () => {
@@ -53,20 +51,20 @@ describe("AT-IR fromTokens and serialize keep the source", () => {
     "a\nb",
     "\u65e5\u672c\u8a9e\u300c**\u592a\u5b57**\u300d\u3067\u3059",
     "e\u0301 \ud83d\udc68\u200d\ud83d\udc69 \u00a0x\u200b",
-  ])("AT-IR-01 %j", (src) => {
+  ])("AT-IR-01 should keep the source over a round trip: %j", (src) => {
     expect(roundTrip(src)).toBe(src);
   });
 
-  it("AT-IR-02 reference links: full, collapsed and shortcut forms are kept", () => {
+  it("AT-IR-02 should keep the full, collapsed and shortcut forms of reference links", () => {
     const links = { foo: { href: "u", title: null }, r: { href: "v", title: null } };
     expect(roundTrip("[a][r] [foo][] [foo]", links)).toBe("[a][r] [foo][] [foo]");
   });
 
-  it("AT-IR-03 the normal form (OS-13): __x__ -> **x**, _x_ -> *x*, ~x~ -> ~~x~~", () => {
+  it("AT-IR-03 should write the normal form (OS-13): __x__ as **x**, _x_ as *x*, ~x~ as ~~x~~", () => {
     expect(roundTrip("__x__ _y_ ~z~")).toBe("**x** *y* ~~z~~");
   });
 
-  it("AT-IR-04 one run per character; an escape keeps its backslash as its source", () => {
+  it("AT-IR-04 should make one run per character, and keep the backslash of an escape as its source", () => {
     const runs = runsOf("a\\*b");
     expect(runs.map((r) => [r.type, r.text, r.src])).toEqual([
       ["text", "a", "a"],
@@ -75,7 +73,7 @@ describe("AT-IR fromTokens and serialize keep the source", () => {
     ]);
   });
 
-  it("AT-IR-05 source offsets of each run", () => {
+  it("AT-IR-05 should give each run its source offsets", () => {
     const runs = runsOf("a **b** `c`");
     expect(runs.map((r) => [r.text, r.srcFrom, r.srcTo])).toEqual([
       ["a", 0, 1],
@@ -86,7 +84,7 @@ describe("AT-IR fromTokens and serialize keep the source", () => {
     ]);
   });
 
-  it("AT-IR-06 a color span with a palette value becomes the color of its runs; other spans are kept as written", () => {
+  it("AT-IR-06 should make a color span with a palette value the color of its runs, and keep other spans as written", () => {
     const runs = runsOf(`<span style="color: ${BLUE}">x</span> <span style="color: #123456">y</span>`);
     expect(runs[0]).toMatchObject({ type: "text", text: "x" });
     expect(runs[0].marks.color).toBe(BLUE);
@@ -94,7 +92,7 @@ describe("AT-IR fromTokens and serialize keep the source", () => {
     expect(runs[3].marks.color).toBe(null);
   });
 
-  it("AT-IR-07 a span inside a color span is kept; an unpaired closing tag is kept", () => {
+  it("AT-IR-07 should keep a span inside a color span, and an unpaired closing tag", () => {
     const src = `<span style="color: ${RED}">a<span class="k">b</span></span></span>`;
     const runs = runsOf(src);
     expect(runs.filter((r) => r.type === "text").every((r) => r.marks.color === RED)).toBe(true);
@@ -103,7 +101,7 @@ describe("AT-IR fromTokens and serialize keep the source", () => {
 });
 
 describe("AT-IR apply: Bold / Italic (INV-67 (2)(3)(4))", () => {
-  it("AT-IR-08 wraps the selection; a second time removes it", () => {
+  it("AT-IR-08 should wrap the selection, and remove it on a second time", () => {
     const runs = runsOf("Hello word here.");
     const once = InlineRuns.apply(runs, 6, 10, { kind: "strong" }) as InlineEdit;
     expect(InlineRuns.serialize(once.runs)).toBe("Hello **word** here.");
@@ -112,66 +110,66 @@ describe("AT-IR apply: Bold / Italic (INV-67 (2)(3)(4))", () => {
     expect(InlineRuns.serialize(twice.runs)).toBe("Hello word here.");
   });
 
-  it("AT-IR-09 does not change its input (pure)", () => {
+  it("AT-IR-09 should not change its input (pure)", () => {
     const runs = runsOf("Hello word");
     const before = JSON.stringify(runs);
     InlineRuns.apply(runs, 0, 5, { kind: "em" });
     expect(JSON.stringify(runs)).toBe(before);
   });
 
-  it("AT-IR-10 removes only where all selected characters have it; else adds to the whole range", () => {
+  it("AT-IR-10 should remove only where all selected characters have it, else add to the whole range", () => {
     expect(applied("**abc**", 1, 2, { kind: "strong" })).toBe("**a**b**c**");
     expect(applied("a**b**c", 0, 3, { kind: "strong" })).toBe("**abc**");
   });
 
-  it("AT-IR-11 spaces at the ends go outside the markers", () => {
+  it("AT-IR-11 should put spaces at the ends outside the markers", () => {
     expect(applied("a word b", 1, 7, { kind: "strong" })).toBe("a **word** b");
     expect(applied("*a b*", 0, 3, { kind: "em" })).toBe("a b");
   });
 
-  it("AT-IR-12 neighbouring runs of the same format merge", () => {
+  it("AT-IR-12 should merge neighbouring runs of the same format", () => {
     expect(applied("**bb**cc", 2, 4, { kind: "strong" })).toBe("**bbcc**");
   });
 
-  it("AT-IR-13 a selection of spaces only changes nothing", () => {
+  it("AT-IR-13 should change nothing for a selection of spaces only", () => {
     expect(InlineRuns.apply(runsOf("a  b"), 1, 3, { kind: "strong" })).toBe(null);
   });
 
-  it("AT-IR-14 a line break inside the range stays inside", () => {
+  it("AT-IR-14 should keep a line break inside the range", () => {
     expect(applied("a  \nb", 0, 2, { kind: "strong" })).toBe("**a  \nb**");
   });
 });
 
 describe("AT-IR apply: the range (INV-67 (6))", () => {
-  it("AT-IR-15 a selection end inside a code span takes the whole code span", () => {
+  it("AT-IR-15 should take the whole code span for a selection end inside a code span", () => {
     const runs = runsOf("x `code` y");
     const result = InlineRuns.apply(runs, 3, 4, { kind: "strong" }) as InlineEdit;
     expect(InlineRuns.serialize(result.runs)).toBe("x **`code`** y");
     expect([result.start, result.end]).toEqual([2, 6]);
   });
 
-  it("AT-IR-16 a selection end inside a link takes the whole link", () => {
+  it("AT-IR-16 should take the whole link for a selection end inside a link", () => {
     expect(applied("x [link](u) y", 3, 5, { kind: "strong" })).toBe("x [**link**](u) y");
   });
 });
 
 describe("AT-IR apply: punctuation at the ends (INV-67 (5), ruling E1)", () => {
-  it("AT-IR-17 drops the brackets that would stop the markers from working", () => {
+  it("AT-IR-17 should drop the brackets that would stop the markers from working", () => {
     expect(applied("\u65e5\u672c\u8a9e\u300c\u592a\u5b57\u300d\u3067\u3059", 3, 7, { kind: "strong" })).toBe(
       "\u65e5\u672c\u8a9e\u300c**\u592a\u5b57**\u300d\u3067\u3059",
     );
   });
 
-  it("AT-IR-18 keeps punctuation where the markers work with it", () => {
+  it("AT-IR-18 should keep punctuation where the markers work with it", () => {
     expect(applied("100% \u3067\u3059", 0, 4, { kind: "strong" })).toBe("**100%** \u3067\u3059");
     expect(applied("say \u300c\u592a\u5b57\u300d.", 4, 8, { kind: "em" })).toBe("say *\u300c\u592a\u5b57\u300d*.");
   });
 
-  it("AT-IR-19 a range of punctuation only gets no format", () => {
+  it("AT-IR-19 should give a range of punctuation only no format", () => {
     expect(applied("a\u300c\u300db", 1, 3, { kind: "strong" })).toBe("a\u300c\u300db");
   });
 
-  it("AT-IR-20 uses the characters around the runs (context) when the runs are a part of a text", () => {
+  it("AT-IR-20 should use the characters around the runs (context) when the runs are a part of a text", () => {
     const runs = runsOf("\u300c\u592a\u5b57\u300d");
     const inWord = InlineRuns.apply(runs, 0, 4, { kind: "strong" }, { before: "\u8a9e", after: "\u3067" }) as InlineEdit;
     expect(InlineRuns.serialize(inWord.runs)).toBe("\u300c**\u592a\u5b57**\u300d");
@@ -181,7 +179,7 @@ describe("AT-IR apply: punctuation at the ends (INV-67 (5), ruling E1)", () => {
 });
 
 describe("AT-IR apply: text color (INV-66)", () => {
-  it("AT-IR-21 the owner's example: red, then blue in the middle (3 spans), red again (1 span), then no color", () => {
+  it("AT-IR-21 should apply red, blue in the middle (3 spans), red again (1 span) and then no color (the owner's example)", () => {
     const span = (c: string, t: string) => `<span style="color: ${c}">${t}</span>`;
     let runs = runsOf("bbbbaaaabbbb");
     runs = (InlineRuns.apply(runs, 0, 12, { kind: "color", value: RED }) as InlineEdit).runs;
@@ -194,17 +192,17 @@ describe("AT-IR apply: text color (INV-66)", () => {
     expect(InlineRuns.serialize(runs)).toBe("bbbbaaaabbbb");
   });
 
-  it("AT-IR-22 a color read from the source keeps the case it was written in", () => {
+  it("AT-IR-22 should keep the case a color read from the source was written in", () => {
     const src = '<span style="color: #0550ae">x</span>';
     expect(roundTrip(src)).toBe(src);
   });
 
-  it.each(["#B84F00", "#0072B2", "#007A58"])("AT-IR-23a the former palette color %s is a verbatim piece, not a color (B3)", (old) => {
+  it.each(["#B84F00", "#0072B2", "#007A58"])("AT-IR-23a should take the former palette color %s as a verbatim piece, not a color (B3)", (old) => {
     const src = `<span style="color: ${old}">x</span>`;
     const runs = runsOf(src);
     expect(runs.some((r) => r.marks.color !== null)).toBe(false);
     expect(roundTrip(src)).toBe(src);
-    // the palette's color goes around the piece; the old color stays as written
+    // Why: The palette's color goes around the piece, and the old color stays as written.
     const colored = InlineRuns.serialize((InlineRuns.apply(runs, 0, runs.length, { kind: "color", value: RED }) as InlineEdit).runs);
     expect(colored).toContain(src);
   });
@@ -238,13 +236,13 @@ describe("AT-IR the normal form (INV-67 (1), (8)): every example of 5.14.14, ren
       "\u65e5\u672c\u8a9e\u300c<strong>\u592a\u5b57</strong>\u300d\u3067\u3059",
     ],
     ["bold code", "`x`", 0, 1, { kind: "strong" }, "**`x`**", "<strong><code>x</code></strong>"],
-  ])("AT-IR-23b %s", (_name, src, start, end, op, markdown, html) => {
+  ])("AT-IR-23b should write and render %s", (_name, src, start, end, op, markdown, html) => {
     const out = applied(src, start, end, op) as string;
     expect(out).toBe(markdown);
     expect(render(out)).toBe(html);
   });
 
-  it("AT-IR-24 italic followed by bold: the markers meet and still work", () => {
+  it("AT-IR-24 should let italic followed by bold meet its markers and still work", () => {
     const out = applied("*x*a", 1, 2, { kind: "strong" }) as string;
     expect(out).toBe("*x***a**");
     expect(render(out)).toBe("<em>x</em><strong>a</strong>");
@@ -252,7 +250,7 @@ describe("AT-IR the normal form (INV-67 (1), (8)): every example of 5.14.14, ren
 });
 
 describe("AT-IR serialize without source (INV-72 (d), the cell editor)", () => {
-  it("AT-IR-25 escapes the characters that would be syntax; _ inside a word stays", () => {
+  it("AT-IR-25 should escape the characters that would be syntax, and keep _ inside a word", () => {
     const text = "*x* _y_ snake_case [z] <w> ~ $ & \\ ` | done";
     const out = InlineRuns.serialize(plain(text));
     expect(out).toBe("\\*x\\* \\_y\\_ snake_case \\[z\\] \\<w> \\~ \\$ \\& \\\\ \\` \\| done");
@@ -260,7 +258,7 @@ describe("AT-IR serialize without source (INV-72 (d), the cell editor)", () => {
     expect(lexInline(out).some((t) => t.type === "inlineKatex")).toBe(false);
   });
 
-  it("AT-IR-26 code spans: a fence longer than the backticks inside, padded when needed", () => {
+  it("AT-IR-26 should write code spans with a fence longer than the backticks inside, padded when needed", () => {
     const code = (text: string): InlineRun[] => [{ type: "code", text, src: null, marks: { ...NONE } }];
     expect(InlineRuns.serialize(code("x"))).toBe("`x`");
     expect(InlineRuns.serialize(code("a`b"))).toBe("``a`b``");
@@ -268,7 +266,7 @@ describe("AT-IR serialize without source (INV-72 (d), the cell editor)", () => {
     expect(InlineRuns.serialize(code(" a "))).toBe("`  a  `");
   });
 
-  it("AT-IR-27 in a table cell: | is \\| also inside code, and a line break is <br>", () => {
+  it("AT-IR-27 should write | as \\| also inside code, and a line break as <br>, in a table cell", () => {
     const runs: InlineRun[] = [
       ...plain("a|b"),
       { type: "code", text: "c|d", src: null, marks: { ...NONE } },
@@ -282,7 +280,7 @@ describe("AT-IR serialize without source (INV-72 (d), the cell editor)", () => {
 describe("AT-IR link notation (INV-72 (a))", () => {
   const links = { foo: { href: "u", title: null }, r: { href: "v", title: null } };
 
-  /** Replace the visible text of the first link with text, keeping its marks. */
+  /** Summary: The function shall replace the visible text of the first link with text and keep its marks. */
   function relabel(runs: InlineRun[], text: string): InlineRun[] {
     const first = runs.findIndex((r) => r.marks.link);
     let last = first;
@@ -299,22 +297,22 @@ describe("AT-IR link notation (INV-72 (a))", () => {
     ["inline with a title", '[foo](u "t")', '[bar](u "t")'],
     ["autolink", "<http://x.y>", "[bar](http://x.y)"],
     ["bare URL", "https://z.w", "[bar](https://z.w)"],
-  ])("AT-IR-28 %s: unchanged text keeps the form; changed text -> %s", (_name, src, changed) => {
+  ])("AT-IR-28 should keep the form of %s (%s) for unchanged text, and write the changed text in its form", (_name, src, changed) => {
     expect(roundTrip(src, links)).toBe(src);
     expect(InlineRuns.serialize(relabel(runsOf(src, links), "bar"))).toBe(changed);
   });
 
-  it("AT-IR-29 an autolink or bare URL whose new text is a URL keeps its form (isLinkableUrl)", () => {
+  it("AT-IR-29 should keep the form of an autolink or bare URL whose new text is a URL (isLinkableUrl)", () => {
     const options = { isLinkableUrl: (t: string) => t.startsWith("http") };
     expect(InlineRuns.serialize(relabel(runsOf("<http://x.y>"), "http://n.z"), options)).toBe("<http://n.z>");
     expect(InlineRuns.serialize(relabel(runsOf("https://z.w"), "https://n.z"), options)).toBe("https://n.z");
   });
 
-  it("AT-IR-30 a format inside a shortcut reference keeps the label", () => {
+  it("AT-IR-30 should keep the label for a format inside a shortcut reference", () => {
     expect(applied("see [foo] now", 4, 7, { kind: "strong" }, links)).toBe("see [**foo**][foo] now");
   });
 
-  it("AT-IR-31 a bold bare URL becomes an inline link with the bold inside", () => {
+  it("AT-IR-31 should make a bold bare URL an inline link with the bold inside", () => {
     const out = applied("see https://z.w now", 4, 15, { kind: "strong" }) as string;
     expect(out).toBe("see [**https://z.w**](https://z.w) now");
     expect(render(out)).toBe('see <a href="https://z.w"><strong>https://z.w</strong></a> now');
@@ -322,20 +320,20 @@ describe("AT-IR link notation (INV-72 (a))", () => {
 });
 
 describe("AT-IR signature (used to check a rewrite against marked)", () => {
-  it("AT-IR-32 equal for the same format written differently; different when a format differs", () => {
+  it("AT-IR-32 should give equal signatures for the same format written differently, and different ones when a format differs", () => {
     expect(InlineRuns.signature(runsOf("__a__ b"))).toEqual(InlineRuns.signature(runsOf("**a** b")));
     expect(InlineRuns.signature(runsOf("**a** b"))).not.toEqual(InlineRuns.signature(runsOf("*a* b")));
     expect(InlineRuns.signature(runsOf("[a](u) [b](u)"))).not.toEqual(InlineRuns.signature(runsOf("[a b](u)")));
   });
 
-  it("AT-IR-33 unitRangeOfSource maps a source selection to the runs it touches (indices, end exclusive)", () => {
+  it("AT-IR-33 should map in unitRangeOfSource a source selection to the runs it touches (indices, end exclusive)", () => {
     const runs = runsOf("a **bc** d");
     expect(InlineRuns.unitRangeOfSource(runs, 2, 8)).toEqual({ from: 2, to: 4 });
     expect(InlineRuns.unitRangeOfSource(runs, 5, 6)).toEqual({ from: 3, to: 4 });
     expect(InlineRuns.unitRangeOfSource(runs, 2, 4)).toEqual(null);
   });
 
-  it("AT-IR-34 applyUnits takes run indices (the source editor's path)", () => {
+  it("AT-IR-34 should take run indices in applyUnits (the source editor's path)", () => {
     const runs = runsOf("a **bc** d");
     const result = InlineRuns.applyUnits(runs, 0, 1, { kind: "strong" }) as { runs: InlineRun[]; from: number; to: number };
     expect(InlineRuns.serialize(result.runs)).toBe("**a** **bc** d");
@@ -344,13 +342,13 @@ describe("AT-IR signature (used to check a rewrite against marked)", () => {
 });
 
 describe("AT-IR entities and HTML elements", () => {
-  it("AT-IR-35 an entity reference is one run, written as it was", () => {
+  it("AT-IR-35 should make one run of an entity reference, written as it was", () => {
     const runs = runsOf("a &amp; &#x41; b");
     expect(runs.map((r) => r.text)).toEqual(["a", " ", "&amp;", " ", "&#x41;", " ", "b"]);
     expect(InlineRuns.serialize(runs)).toBe("a &amp; &#x41; b");
   });
 
-  it("AT-IR-36 expandRange takes a link whole and both tags of an element; void elements stand alone", () => {
+  it("AT-IR-36 should take a link whole and both tags of an element in expandRange, with void elements alone", () => {
     const runs = runsOf("a <b>x</b> [li](u) <br> c");
     const at = (text: string) => runs.findIndex((r) => r.text === text);
     expect(InlineRuns.expandRange(runs, at("x"), at("</b>") + 2)).toEqual({ from: at("<b>"), to: at("</b>") + 2 });
@@ -358,7 +356,7 @@ describe("AT-IR entities and HTML elements", () => {
     expect(InlineRuns.expandRange(runs, at("<br>"), at("<br>") + 1)).toEqual({ from: at("<br>"), to: at("<br>") + 1 });
   });
 
-  it("AT-IR-37 an unclosed tag inside an element does not stop the pairing", () => {
+  it("AT-IR-37 should not let an unclosed tag inside an element stop the pairing", () => {
     const runs = runsOf("<i>a<b>b</i> c");
     const at = (text: string) => runs.findIndex((r) => r.text === text);
     expect(InlineRuns.expandRange(runs, at("</i>"), at("</i>") + 1)).toEqual({ from: at("<i>"), to: at("</i>") + 1 });
@@ -368,7 +366,7 @@ describe("AT-IR entities and HTML elements", () => {
 describe("AT-IR fromNodes: a cell's DOM copy to runs (INV-63, unit E)", () => {
   const text = (t: string) => ({ kind: "text", text: t });
 
-  it("the allowed formats nest; a code span is one run; a line break is a run", () => {
+  it("should nest the allowed formats, and make one run of a code span and of a line break", () => {
     const runs = InlineRuns.fromNodes([
       { kind: "strong", children: [text("a"), { kind: "em", children: [text("b")] }] },
       { kind: "br" },
@@ -379,7 +377,7 @@ describe("AT-IR fromNodes: a cell's DOM copy to runs (INV-63, unit E)", () => {
     expect(InlineRuns.serialize(runs, { inTableCell: true })).toBe("**a*b***<br>`x\\|y`~~d~~");
   });
 
-  it("other elements give their text only; a mark node is its text; attributes are not read", () => {
+  it("should give only the text of other elements, take a mark node as its text and not read attributes", () => {
     const runs = InlineRuns.fromNodes([
       { kind: "other", children: [{ kind: "strong", children: [text("in")] }] },
       { kind: "mark", children: [text("\u00a0")] },
@@ -389,7 +387,7 @@ describe("AT-IR fromNodes: a cell's DOM copy to runs (INV-63, unit E)", () => {
     expect(InlineRuns.serialize(runs)).toBe("in\u00a0s");
   });
 
-  it("a span is a color only for a palette value written exactly; a link only by its index", () => {
+  it("should take a span as a color only for a palette value written exactly, and a link only by its index", () => {
     const link = { kind: "inline", href: "u", title: null, innerSrc: "l", dest: "(u)" } as InlineLink;
     const runs = InlineRuns.fromNodes([
       { kind: "span", style: `color: ${BLUE}`, children: [text("c")] },
@@ -399,7 +397,7 @@ describe("AT-IR fromNodes: a cell's DOM copy to runs (INV-63, unit E)", () => {
     expect(InlineRuns.serialize(runs)).toBe(`<span style="color: ${BLUE}">c</span>[l](u)n`);
   });
 
-  it("linksOf lists the links of tokens in order, inside formats too", () => {
+  it("should list in linksOf the links of tokens in order, inside formats too", () => {
     const links = InlineRuns.linksOf(lexInline("**[a](x)** and [b][r] <https://c.example/>", { r: { href: "y", title: null } }));
     expect(links.map((l) => (l as InlineLink).kind)).toEqual(["inline", "reference", "autolink"]);
   });
@@ -409,7 +407,7 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
   const link = (dest: string) => InlineRuns.inlineLink(dest);
   const LINK = (dest: string, url = dest): InlineOp => ({ kind: "link", link: link(dest), url });
   const UNLINK: InlineOp = { kind: "unlink" };
-  /** apply + serialize, and marked reads the result as meant (INV-67 (8)). */
+  /** Why: The result is applied and serialized, and marked reads it as meant (INV-67 (8)). */
   function checked(src: string, start: number, end: number, op: InlineOp, links?: Links, options = {}) {
     const result = InlineRuns.apply(runsOf(src, links), start, end, op, options);
     if (!result) return null;
@@ -419,30 +417,30 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     return text;
   }
 
-  it("AT-IR-38 inlineLink: an inline link whose href is what marked reads from the destination", () => {
+  it("AT-IR-38 should make in inlineLink an inline link whose href is what marked reads from the destination", () => {
     expect(link("https://a.example/x")).toMatchObject({ kind: "inline", href: "https://a.example/x", title: null, dest: "(https://a.example/x)" });
     expect(link("<https://a.example/a%20b>")).toMatchObject({ href: "https://a.example/a%20b", dest: "(<https://a.example/a%20b>)" });
   });
 
-  it("AT-IR-39 the selected text becomes a link; other formats stay, the link goes outside emphasis", () => {
+  it("AT-IR-39 should make the selected text a link, keep other formats and put the link outside emphasis", () => {
     expect(checked("see this page", 4, 8, LINK("https://a.example/"))).toBe("see [this](https://a.example/) page");
     expect(checked("a **bold** b", 2, 6, LINK("https://a.example/"))).toBe("a [**bold**](https://a.example/) b");
     expect(checked(`<span style="color: ${RED}">red</span>`, 0, 3, LINK("u"))).toBe(`<span style="color: ${RED}">[red](u)</span>`);
     expect(checked("x <https://a.example/> y", 2, 5, LINK("<https://b.example/a%20b>", "https://b.example/a b"))).not.toBeNull();
   });
 
-  it("AT-IR-40 in a link: the whole link takes the new URL; a reference link becomes an inline link (its definition stays)", () => {
+  it("AT-IR-40 should give the whole link the new URL in a link, and make a reference link an inline link (its definition stays)", () => {
     expect(checked("a [text](old) b", 3, 4, LINK("new"))).toBe("a [text](new) b");
     const links = { r: { href: "old", title: null } };
     expect(checked("a [text][r] b", 2, 6, LINK("new"), links)).toBe("a [text](new) b");
   });
 
-  it("AT-IR-41 a bare URL or <URL>: its text and URL become the new URL", () => {
+  it("AT-IR-41 should make the text and URL of a bare URL or <URL> the new URL", () => {
     expect(checked("see https://old.example/ now", 6, 10, LINK("https://new.example/"))).toBe("see [https://new.example/](https://new.example/) now");
     expect(checked("see <https://old.example/> now", 4, 8, LINK("https://new.example/"))).toBe("see [https://new.example/](https://new.example/) now");
   });
 
-  it("AT-IR-42 in a table cell the pipes of the URL are written \\| (INV-69)", () => {
+  it("AT-IR-42 should write the pipes of the URL as \\| in a table cell (INV-69)", () => {
     const options = { inTableCell: true };
     const result = InlineRuns.apply(plain("cell"), 0, 4, LINK("https://a.example/p|q"), options) as InlineEdit;
     expect(InlineRuns.serialize(result.runs, options)).toBe("[cell](https://a.example/p\\|q)");
@@ -450,36 +448,36 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.serialize(bare.runs, options)).toBe("[https://a.example/p\\|q](https://a.example/p\\|q)");
   });
 
-  it("AT-IR-43 strictEnds (Ctrl+V): an end inside a code span is not linked; ends at its edges are", () => {
+  it("AT-IR-43 should not link an end inside a code span on strictEnds (Ctrl+V), and link ends at its edges", () => {
     const runs = runsOf("a `code` b");
     expect(InlineRuns.apply(runs, 2, 4, { ...LINK("u"), strictEnds: true })).toBeNull();
     expect(InlineRuns.apply(runs, 0, 4, { ...LINK("u"), strictEnds: true })).toBeNull();
     expect(InlineRuns.serialize((InlineRuns.apply(runs, 2, 6, { ...LINK("u"), strictEnds: true }) as InlineEdit).runs)).toBe("a [`code`](u) b");
-    // without strictEnds (the button) a code span is taken whole (INV-67 (6))
+    // Why: Without strictEnds (the button) a code span is taken whole (INV-67 (6)).
     expect(InlineRuns.serialize((InlineRuns.apply(runs, 3, 4, LINK("u")) as InlineEdit).runs)).toBe("a [`code`](u) b");
   });
 
-  it("AT-IR-44 taking a link off keeps its text and the other formats", () => {
+  it("AT-IR-44 should keep the text and the other formats when a link is taken off", () => {
     expect(checked("a [**text**](u) b", 3, 4, UNLINK)).toBe("a **text** b");
     expect(checked("a [x](u) and [y](v) b", 0, 5, UNLINK)).toBe("a x and [y](v) b");
     expect(checked("a [x](u) and [y](v) b", 0, 11, UNLINK)).toBe("a x and y b");
     expect(checked("plain", 1, 3, UNLINK)).toBeNull();
   });
 
-  it("AT-IR-45 a bare URL or <URL> taken off does not become a link again: \\: (www.: \\., an address: \\@)", () => {
+  it("AT-IR-45 should not let a bare URL or <URL> taken off become a link again: \\: (www.: \\., an address: \\@)", () => {
     expect(checked("see https://a.example/x now", 6, 8, UNLINK)).toBe("see https\\://a.example/x now");
     expect(checked("see <https://a.example/x> now", 6, 8, UNLINK)).toBe("see https\\://a.example/x now");
     expect(checked("see www.a.example now", 5, 6, UNLINK)).toBe("see www\\.a.example now");
     expect(checked("see a@b.example now", 4, 5, UNLINK)).toBe("see a\\@b.example now");
     expect(checked("<mailto:a@b.example>", 2, 3, UNLINK)).toBe("mailto\\:a\\@b.example");
-    // a link whose text looks like a URL is not made an autolink either
+    // Why: A link whose text looks like a URL is not made an autolink either.
     expect(checked("[http://www.a.example](u)", 2, 3, UNLINK)).toBe("http\\://www\\.a.example");
     for (const src of ["see https\\://a.example/x now", "www\\.a.example", "a\\@b.example", "http\\://www\\.a.example"]) {
       expect(render(src), src).not.toContain("<a ");
     }
   });
 
-  it("AT-IR-46 a caret (no selection): the link the caret is on comes off, its edges included", () => {
+  it("AT-IR-46 should take off the link the caret is on (no selection), its edges included", () => {
     expect(checked("a [text](u) b", 4, 4, UNLINK)).toBe("a text b");
     expect(checked("a [text](u) b", 2, 2, UNLINK)).toBe("a text b");
     expect(checked("a [text](u) b", 6, 6, UNLINK)).toBe("a text b");
@@ -491,7 +489,7 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.hasLinkAt(runsOf("a [text](u) b"), 0, 2)).toBe(false);
   });
 
-  it("AT-IR-47 insertLinkAt: no selection, the link goes in at the caret with its text selected (ruling V2)", () => {
+  it("AT-IR-47 should put the link in at the caret with its text selected in insertLinkAt with no selection (ruling V2)", () => {
     const result = InlineRuns.insertLinkAt(plain("ab"), 1, "Example *x*", link("https://a.example/")) as InlineEdit;
     expect(InlineRuns.serialize(result.runs)).toBe("a[Example \\*x\\*](https://a.example/)b");
     expect(visible(result.runs).slice(result.start, result.end)).toBe("Example *x*");
@@ -502,25 +500,25 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect([empty.start, empty.end]).toEqual([0, 18]);
   });
 
-  it("AT-IR-48 literalUrls: a URL text taken off a link in a cell stays text when written again from the DOM", () => {
+  it("AT-IR-48 should keep a URL text taken off a link in a cell as text when written again from the DOM (literalUrls)", () => {
     const runs = plain("see https://a.example/x and https://b.example/");
     expect(InlineRuns.serialize(runs, { literalUrls: ["https://a.example/x"] })).toBe("see https\\://a.example/x and https://b.example/");
     expect(InlineRuns.serialize(runs)).toBe("see https://a.example/x and https://b.example/");
-    // inside a link the text is the link's own
+    // Why: Inside a link the text is the link's own.
     const linked = (InlineRuns.apply(runs, 0, 3, LINK("u")) as InlineEdit).runs;
     expect(InlineRuns.serialize(linked, { literalUrls: ["see"] })).toBe("[see](u) https://a.example/x and https://b.example/");
   });
 
-  it("AT-IR-49 runIndexAt / canInsertLinkAt / insertLinkAt (owner ruling F-R1)", () => {
+  it("AT-IR-49 should give the run index and whether a link can go in, and insert it or refuse, around a line break, a code span and a link, in runIndexAt / canInsertLinkAt / insertLinkAt (owner ruling F-R1)", () => {
     const br: InlineRun = { type: "br", text: "", src: null, marks: { ...NONE } };
     const runs = [...plain("ab"), br, ...plain("cd")];
-    expect(InlineRuns.runIndexAt(runs, 2, 1)).toBe(2); // before the break
-    expect(InlineRuns.runIndexAt(runs, 3, 1)).toBe(3); // after it: the second line's start
+    expect(InlineRuns.runIndexAt(runs, 2, 1)).toBe(2); // Why: This offset is before the break.
+    expect(InlineRuns.runIndexAt(runs, 3, 1)).toBe(3); // Why: After the break is the second line's start.
     expect(InlineRuns.runIndexAt(runs, 2, 0)).toBe(2);
-    expect(InlineRuns.runIndexAt(runsOf("a `code` b"), 4)).toBe(-1); // inside a code span
+    expect(InlineRuns.runIndexAt(runsOf("a `code` b"), 4)).toBe(-1); // Why: This offset is inside a code span.
     const linkedRuns = (InlineRuns.apply(plain("abcd"), 1, 3, LINK("u")) as InlineEdit).runs;
-    expect(InlineRuns.canInsertLinkAt(linkedRuns, 2)).toBe(false); // inside the link
-    expect(InlineRuns.canInsertLinkAt(linkedRuns, 1)).toBe(true); // at its edges
+    expect(InlineRuns.canInsertLinkAt(linkedRuns, 2)).toBe(false); // Why: This offset is inside the link.
+    expect(InlineRuns.canInsertLinkAt(linkedRuns, 1)).toBe(true); // Why: These offsets are at its edges.
     expect(InlineRuns.canInsertLinkAt(linkedRuns, 3)).toBe(true);
     expect(InlineRuns.canInsertLinkAt(linkedRuns, -1)).toBe(false);
     expect(InlineRuns.insertLinkAt(linkedRuns, 2, "L", link("v"))).toBeNull();
@@ -530,27 +528,27 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.serialize((InlineRuns.insertLinkAt(plain("Hi!"), 3, "L", link("v")) as InlineEdit).runs)).toBe("Hi\\![L](v)");
   });
 
-  it("AT-IR-50 a link whose text has \\[ \\] is read as a link (marked lexes its text with them as brackets)", () => {
+  it("AT-IR-50 should read a link whose text has \\[ \\] as a link (marked lexes its text with them as brackets)", () => {
     const runs = runsOf("a [x \\[1\\]](u) b");
     expect(runs.some((r) => r.type === "atom")).toBe(false);
     expect(visible(runs)).toBe("a x [1] b");
     expect(InlineRuns.serialize(runs)).toBe("a [x \\[1\\]](u) b");
     const bracket = runs.find((r) => r.text === "[") as InlineRun;
-    expect([bracket.srcFrom, bracket.srcTo, bracket.src]).toEqual([5, 7, "\\["]); // its source: \[
-    // a code span in such a text, holding a backslash marked took off, is kept whole
+    expect([bracket.srcFrom, bracket.srcTo, bracket.src]).toEqual([5, 7, "\\["]); // Why: The source of the bracket is \[.
+    // Why: A code span in such a text, holding a backslash that marked took off, is kept whole.
     expect(runsOf("[`a\\[b`](u)").some((r) => r.type === "atom")).toBe(true);
   });
 
-  it("AT-IR-51 the dot of every www. is escaped when a link comes off (also after a letter)", () => {
+  it("AT-IR-51 should escape the dot of every www. when a link comes off (also after a letter)", () => {
     expect(checked("[xwww.a.example](u)", 1, 2, UNLINK)).toBe("xwww\\.a.example");
     expect(render("xwww\\.a.example")).not.toContain("<a ");
   });
 
-  it("AT-IR-52 a raw bracket put inside a new link is escaped", () => {
+  it("AT-IR-52 should escape a raw bracket put inside a new link", () => {
     expect(checked("a b]c d", 2, 5, LINK("u"))).toBe("a [b\\]c](u) d");
   });
 
-  it("AT-IR-53 runs without source (a cell written from its DOM): a \"!\" right before a link is \\! (no image)", () => {
+  it("AT-IR-53 should write a \"!\" right before a link as \\! (no image) for runs without source (a cell written from its DOM)", () => {
     const runs = (InlineRuns.apply(plain("Hi!ab"), 3, 5, LINK("u")) as InlineEdit).runs;
     expect(InlineRuns.serialize(runs)).toBe("Hi\\![ab](u)");
     expect(render(InlineRuns.serialize(runs))).not.toContain("<img");

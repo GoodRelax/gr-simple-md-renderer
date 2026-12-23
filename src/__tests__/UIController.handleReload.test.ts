@@ -111,7 +111,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services);
   }
 
-  it("does nothing when in pre-render state", async () => {
+  it("should do nothing when in the pre-render state", async () => {
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     const ctrl = createController();
 
@@ -121,22 +121,22 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
   });
 
-  it("calls reloadCodeView when code view is active", async () => {
+  it("should call reloadCodeView when the code view is active", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
 
     await ctrl.handleReload();
 
-    // readText decodes with the open checks of a drop (INV-18 on Reload)
+    // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
     expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(expect.any(Function));
   });
 
-  /** A markdown document dropped from doc.md (its session and save target). */
+  /** Why: A markdown document was dropped from doc.md, which gives its session and save target. */
   function withSaveTarget(ctrl: UIController, handle: { name: string }) {
     ctrl.documents.openFile("", false, 0, "doc.md", handle as unknown as FileSystemFileHandle);
   }
 
-  it("markdown view: reads through MarkdownFileAccess.readFile, then loads the file body (wrapper split)", async () => {
+  it("should read through MarkdownFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     mockState.currentThemeState = "light";
@@ -151,13 +151,13 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
 
     await ctrl.handleReload();
 
-    // with the open checks by name and size before the read (INV-18 on Reload)
+    // Why: The open checks by name and size run before the read (INV-18 on Reload).
     expect(services.fileAccess.readFile).toHaveBeenCalledWith(handle, expect.any(Function));
     expect(mockOrchestrator.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: true });
     expect(mockElements.editor.value).toBe("# Hello");
   });
 
-  it("markdown view without a save target: a toast, nothing read or loaded (INV-55, Q7)", async () => {
+  it("should show a toast and read or load nothing in the markdown view without a save target (INV-55, Q7)", async () => {
     const { showToast } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
@@ -172,7 +172,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     expect(setViewModeSpy).not.toHaveBeenCalled();
   });
 
-  it("markdown view without a save target: the toast is shown synchronously, before any await (as before the split)", async () => {
+  it("should show the toast synchronously, before any await, in the markdown view without a save target (as before the split)", async () => {
     const { showToast } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
@@ -184,7 +184,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     await reloading;
   });
 
-  it("markdown view: a read failure is told in the first microtask after the read rejects (one step, as before the split)", async () => {
+  it("should tell a read failure in the first microtask after the read rejects, in the markdown view (one step, as before the split)", async () => {
     const { showToast } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
@@ -201,7 +201,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
     await reloading;
   });
 
-  it("markdown view: a read failure loads nothing", async () => {
+  it("should load nothing on a read failure in the markdown view", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     services.fileAccess.readFile.mockRejectedValue(new Error("NotReadableError"));

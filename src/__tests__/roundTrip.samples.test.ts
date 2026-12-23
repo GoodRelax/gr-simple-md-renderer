@@ -11,13 +11,11 @@ import {
   makeLexer,
 } from "./helpers/samples.ts";
 
-// Line endings never come from the working tree (F5): every input is read as LF
-// and the CRLF / BOM variants are built here.
+// Why: Line endings never come from the working tree, so every input is read as LF and the CRLF / BOM variants are built here (F5).
 
 const lexer = makeLexer();
 
-// Heavy tests (about 1 s alone, 2 s or more when the machine is busy) get an
-// explicit timeout so CPU load cannot fail them; the global 5 s default stays.
+// Why: Heavy tests (about 1 s alone, 2 s or more when the machine is busy) get an explicit timeout so CPU load cannot fail them; the global 5 s default stays.
 const HEAVY_TEST_TIMEOUT_MS = 30000;
 const SAMPLES = ["sample-data.md", "sample-data.txt", "sample-data-2.md", "sample-data-2.txt"];
 const NUL = String.fromCharCode(0);
@@ -39,19 +37,19 @@ function fileTextThroughModel(session: DocumentSession) {
 }
 
 describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
-  it.each(SAMPLES)("AT-RT-01 split -> fromBody -> toBody gives back the body (%s)", (name) => {
+  it.each(SAMPLES)("AT-RT-01 should give back the body through split, fromBody and toBody (%s)", (name) => {
     const { body } = splitMarkdownWrapper(loadSampleLf(name));
     expect(MarkdownBlockModel.fromBody(body, lexer, 1).toBody()).toBe(body);
   });
 
-  it.each(SAMPLES)("AT-RT-02 the CRLF file comes back unchanged (%s)", (name) => {
+  it.each(SAMPLES)("AT-RT-02 should give back the CRLF file unchanged (%s)", (name) => {
     const crlf = toCrlf(loadSampleLf(name));
     const s = DocumentSession.fromFileText(crlf, false, 1, 1);
     expect(fileTextThroughModel(s)).toBe(crlf);
   });
 
   it.each(SAMPLES.flatMap((n) => [[n, "LF"], [n, "CRLF"]]))(
-    "AT-RT-03 the BOM file comes back byte for byte (%s, %s)",
+    "AT-RT-03 should give back the BOM file byte for byte (%s, %s)",
     async (name, eol) => {
       const lf = loadSampleLf(name);
       const text = eol === "CRLF" ? toCrlf(lf) : lf;
@@ -72,7 +70,7 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
     [n, "CRLF+BOM", toCrlf(lf), true],
   ]);
 
-  it.each(fixtureCases)("AT-RT-04 fixture %s (%s) round-trips", async (_n, _v, text, bom) => {
+  it.each(fixtureCases)("AT-RT-04 should round-trip fixture %s (%s)", async (_n, _v, text, bom) => {
     const bytes = bom ? withBom(text) : new TextEncoder().encode(text);
     const s = await sessionFromBytes(bytes, 1, 1);
     const body = s.getBodyText();
@@ -80,7 +78,7 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
     expect([...new TextEncoder().encode(fileTextThroughModel(s))]).toEqual([...bytes]);
   });
 
-  it("AT-RT-05 editing any one block of sample-data-2 (CRLF + BOM) changes exactly one line", async () => {
+  it("AT-RT-05 should change exactly one line when any one block of sample-data-2 (CRLF + BOM) is edited", async () => {
     const original = toCrlf(loadSampleLf("sample-data-2.md"));
     const s = await sessionFromBytes(withBom(original), 1, 1);
     const m = MarkdownBlockModel.fromBody(s.getBodyText(), lexer, 1);
@@ -96,7 +94,7 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
     }
   }, HEAVY_TEST_TIMEOUT_MS);
 
-  it("AT-RT-06 the fixtures cover every block type the model must handle", () => {
+  it("AT-RT-06 should cover in the fixtures every block type the model must handle", () => {
     const types = new Set();
     const langs = new Set();
     for (const n of listFixtures()) {

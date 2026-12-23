@@ -4,10 +4,7 @@ import { makeLexer, makeDocWithDuplicateDefs } from "./helpers/samples.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type { Links } from "marked";
 
-// marked skips a reference definition whose label is already
-// defined (case-insensitive) and adds the following newline to the previous
-// token. The model must still hold every definition as its own block, so that
-// joining the raws gives the body back (INV-41).
+// Why: marked skips a reference definition whose label is already defined (case-insensitive) and adds the following newline to the previous token, so the model holds every definition as its own block to give the body back (INV-41).
 
 const lexer = makeLexer();
 const MAX = 250000;
@@ -26,19 +23,19 @@ const CASES: [name: string, body: string, defs: number][] = [
 ];
 
 describe("AT-BM-38 INV-41 duplicate reference definitions keep the round trip (INV-41)", () => {
-  it.each(CASES)("%s", (_name, body, defs) => {
+  it.each(CASES)("should keep the body and every definition as its own block for %s", (_name, body, defs) => {
     const m = model(body);
     expect(m.toBody()).toBe(body);
     expect(types(m).filter((t) => t === "def")).toHaveLength(defs);
     expect(m.isWholeDocument).toBe(false);
   });
 
-  it("the first definition wins in links, as in a whole-document parse", () => {
+  it("should use the first definition in links, as a whole-document parse does", () => {
     const m = model("[a]: /first\n\n[A]: /second\n\nsee [a]\n");
     expect(m.links.a.href).toBe("/first");
   });
 
-  it("editing a paragraph keeps both definitions in the body", () => {
+  it("should keep both definitions in the body when a paragraph is edited", () => {
     const body = "[a]: https://example.com/x\n\n[a]: https://example.com/y\n\nSee [a].\n";
     const m = model(body);
     const para = m.getBlocks().find((b) => b.type === "paragraph") as Readonly<MarkdownBlock>;
@@ -46,7 +43,7 @@ describe("AT-BM-38 INV-41 duplicate reference definitions keep the round trip (I
     expect(next.toBody()).toBe("[a]: https://example.com/x\n\n[a]: https://example.com/y\n\nSee [a]. More.\n");
   });
 
-  it("each definition can be edited on its own", () => {
+  it("should edit each definition on its own", () => {
     const m = model("[a]: /x\n[a]: /y\n");
     const second = m.getBlocks().filter((b) => b.type === "def")[1];
     expect(MarkdownBlockModel.toEditableText(second.raw)).toBe("[a]: /y");
@@ -56,7 +53,6 @@ describe("AT-BM-38 INV-41 duplicate reference definitions keep the round trip (I
 });
 
 describe("AT-BM-39 duplicate definitions cost about one lexing of the body (R5 Algorithms and Data Structures, INV-51)", () => {
-  /** A lexer that counts the characters it is given. */
   function countingLexer() {
     const counter = { chars: 0 };
     const lex = (src: string) => {
@@ -66,7 +62,7 @@ describe("AT-BM-39 duplicate definitions cost about one lexing of the body (R5 A
     return { lex, counter };
   }
 
-  it("fromBody: 20 skipped definitions spread over ~380 KB lex the body about once, not once per definition", () => {
+  it("should lex the body about once, not once per definition, in fromBody when 20 skipped definitions are spread over ~380 KB", () => {
     const body = makeDocWithDuplicateDefs(20);
     const { lex, counter } = countingLexer();
     const m = MarkdownBlockModel.fromBody(body, lex, 1);
@@ -76,7 +72,7 @@ describe("AT-BM-39 duplicate definitions cost about one lexing of the body (R5 A
     expect(counter.chars).toBeLessThan(body.length * 1.1);
   });
 
-  it("replaceBlock (one commit) also lexes the body about once", () => {
+  it("should also lex the body about once in replaceBlock (one commit)", () => {
     const body = makeDocWithDuplicateDefs(20);
     const m = model(body);
     const para = m.getBlocks().find((b) => b.type === "paragraph" && b.raw.length > 40) as Readonly<MarkdownBlock>;
@@ -87,7 +83,7 @@ describe("AT-BM-39 duplicate definitions cost about one lexing of the body (R5 A
     expect(counter.chars).toBeLessThan(body.length * 1.1);
   });
 
-  it("consecutive definitions with no blank line after them", () => {
+  it("should keep the round trip of consecutive definitions with no blank line after them", () => {
     const lines = Array.from({ length: 300 }, (_, i) => `[${i % 2 ? "a" : "A"}${Math.floor(i / 2)}]: /u${i}`);
     const body = `${lines.join("\n")}\ntail paragraph\n`;
     const m = model(body);
@@ -96,7 +92,7 @@ describe("AT-BM-39 duplicate definitions cost about one lexing of the body (R5 A
     expect(types(m).filter((t) => t === "def")).toHaveLength(300);
   });
 
-  it("a skipped definition with a very long title still round-trips as its own block", () => {
+  it("should still round-trip a skipped definition with a very long title as its own block", () => {
     const body = `[a]: /x\n\n[a]: /y\n  "${"t".repeat(9000)}"\n\ntext\n`;
     const m = model(body);
     expect(m.toBody()).toBe(body);
@@ -106,7 +102,7 @@ describe("AT-BM-39 duplicate definitions cost about one lexing of the body (R5 A
 });
 
 describe("AT-BM-40 INV-41 links are deeply immutable copies", () => {
-  it("each entry is a frozen {href, title}, not the lexer's own object", () => {
+  it("should make each links entry a frozen {href, title} that is not the lexer's own object", () => {
     const tokensLinks: Links = {};
     const spyLexer = (src: string) => {
       const tokens = lexer(src);
@@ -121,10 +117,10 @@ describe("AT-BM-40 INV-41 links are deeply immutable copies", () => {
 });
 
 describe("AT-BM-41 INV-41 fallback: a body the blocks cannot reproduce is kept whole", () => {
-  // A lexer whose raws do not cover the input (stands in for any future marked behaviour).
+  // Why: A lexer whose raws do not cover the input stands in for any future marked behaviour.
   const badLexer = (src: string) => Object.assign([{ type: "paragraph", raw: "zzz" }], { links: {} });
 
-  it("becomes one block with the whole body; the body is never rewritten", () => {
+  it("should make one block with the whole body and never rewrite the body", () => {
     const body = "# A\n\nB\n";
     const m = MarkdownBlockModel.fromBody(body, badLexer, 7);
     expect(m.isWholeDocument).toBe(true);
@@ -134,7 +130,7 @@ describe("AT-BM-41 INV-41 fallback: a body the blocks cannot reproduce is kept w
     expect(m.getNextBlockId()).toBe(8);
   });
 
-  it("a lexer that throws also gives the whole body as one block", () => {
+  it("should also give the whole body as one block when the lexer throws", () => {
     const throwing = () => {
       throw new Error("boom");
     };
@@ -143,12 +139,12 @@ describe("AT-BM-41 INV-41 fallback: a body the blocks cannot reproduce is kept w
     expect(m.toBody()).toBe("text\n");
   });
 
-  it("an empty body is not a fallback", () => {
+  it("should not treat an empty body as a fallback", () => {
     expect(MarkdownBlockModel.fromBody("", badLexer, 1).getBlocks()).toHaveLength(0);
   });
 });
 
-/** mulberry32: a small seeded PRNG (test only). */
+/** Why: A small seeded PRNG (mulberry32) keeps the random documents the same in every run. */
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -192,7 +188,7 @@ describe("AT-BM-42 INV-41 property: join(raw) === source for random documents (s
   const SEED = 20261010;
   const COUNT = 600;
 
-  it(`${COUNT} random documents round-trip; none falls back to one block`, () => {
+  it(`should round-trip ${COUNT} random documents, none of them falling back to one block`, () => {
     const r = rng(SEED);
     const failures = [];
     let fallbacks = 0;

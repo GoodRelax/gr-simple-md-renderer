@@ -1,67 +1,66 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { inferIndentUnit, indentLines, outdentLines, indentChange, leadingIndentAt } from "../js/indentText.ts";
 
-// NE-5: Tab / Shift+Tab over the selected lines, the indent unit read from
-// the file, and the indent Enter carries.
+// Spec: INV-87.
 
 describe("indentText (INV-87; NE-5)", () => {
-  it("AT-IND-01 infers a tab when more indented lines start with a tab than with a space", () => {
+  it("AT-IND-01 should infer a tab when more indented lines start with a tab than with a space", () => {
     expect(inferIndentUnit("a:\n\tb\n\tc\n  d\n")).toBe("\t");
   });
 
-  it("AT-IND-02 infers the most common increase of leading spaces (2, 4 or 8)", () => {
+  it("AT-IND-02 should infer the most common increase of leading spaces (2, 4 or 8)", () => {
     expect(inferIndentUnit("a\n  b\n    c\n  d\ne\n  f\n")).toBe("  ");
     expect(inferIndentUnit("def f():\n    x = 1\n    if x:\n        y\n")).toBe("    ");
     expect(inferIndentUnit("a\n        b\nc\n        d\n")).toBe(" ".repeat(8));
   });
 
-  it("AT-IND-03 a tie between increases takes the smaller; blank lines between do not break the pair", () => {
+  it("AT-IND-03 should take the smaller increase on a tie, and not let blank lines between break the pair", () => {
     expect(inferIndentUnit("a\n  b\nc\n    d\n")).toBe("  ");
     expect(inferIndentUnit("a\n\n   \n    b\n")).toBe("    ");
   });
 
-  it("AT-IND-04 increases other than 2, 4, 8 are not counted; no indent gives the fallback", () => {
+  it("AT-IND-04 should not count increases other than 2, 4, 8, and give the fallback with no indent", () => {
     expect(inferIndentUnit("a\n   b\n      c\n")).toBe("    ");
     expect(inferIndentUnit("a\nb\n", "\t")).toBe("\t");
     expect(inferIndentUnit("", "  ")).toBe("  ");
   });
 
-  it("AT-IND-05 Tab at a caret indents its line and the caret moves with its text", () => {
+  it("AT-IND-05 should indent the line of a caret on Tab and move the caret with its text", () => {
     expect(indentLines("ab\ncd", 4, 4, "  ")).toEqual({ text: "ab\n  cd", start: 6, end: 6 });
     expect(indentLines("ab\ncd", 3, 3, "\t")).toEqual({ text: "ab\n\tcd", start: 4, end: 4 });
     expect(indentLines("", 0, 0, "  ")).toEqual({ text: "  ", start: 2, end: 2 });
   });
 
-  it("AT-IND-06 Tab on a selection inside one line indents the line and keeps the selection on the same text", () => {
+  it("AT-IND-06 should indent the line and keep the selection on the same text on Tab with a selection inside one line", () => {
     expect(indentLines("x\nabcd\ny", 3, 5, "  ")).toEqual({ text: "x\n  abcd\ny", start: 5, end: 7 });
   });
 
-  it("AT-IND-07 Tab on lines: every touched line, empty lines skipped, the selection starts at the first line's start", () => {
+  it("AT-IND-07 should indent every touched line on Tab, skip empty lines and start the selection at the first line's start", () => {
     const text = "a\nbb\n\ncc\ndd";
-    // from inside "bb" to inside "cc"
+    // Why: Offset 3 is inside "bb" and offset 7 inside "cc".
     expect(indentLines(text, 3, 7, "  ")).toEqual({ text: "a\n  bb\n\n  cc\ndd", start: 2, end: 11 });
   });
 
-  it("AT-IND-08 a selection that ends at a line's start does not touch that line", () => {
+  it("AT-IND-08 should not touch the line at whose start a selection ends", () => {
     expect(indentLines("aa\nbb\ncc", 0, 6, "\t")).toEqual({ text: "\taa\n\tbb\ncc", start: 0, end: 8 });
   });
 
-  it("AT-IND-09 Shift+Tab removes one unit, else one tab, else up to unit.length spaces", () => {
+  it("AT-IND-09 should remove on Shift+Tab one unit, else one tab, else up to unit.length spaces", () => {
     expect(outdentLines("    a\n\tb\n  c\nd", 0, 13, "    ")).toEqual({ text: "a\nb\nc\nd", start: 0, end: 6 });
     expect(outdentLines("      a", 0, 0, "    ")).toEqual({ text: "  a", start: 0, end: 0 });
     expect(outdentLines("\t\ta", 3, 3, "\t")).toEqual({ text: "\ta", start: 2, end: 2 });
   });
 
-  it("AT-IND-10 Shift+Tab: a caret in the removed indent goes to the line start; after it moves back with its text", () => {
+  it("AT-IND-10 should move a caret in the removed indent to the line start on Shift+Tab, and move a caret after it back with its text", () => {
     expect(outdentLines("x\n    abc", 4, 4, "    ")).toEqual({ text: "x\nabc", start: 2, end: 2 });
     expect(outdentLines("x\n    abc", 8, 8, "    ")).toEqual({ text: "x\nabc", start: 4, end: 4 });
   });
 
-  it("AT-IND-11 Shift+Tab on a line without indent changes nothing", () => {
+  it("AT-IND-11 should change nothing on Shift+Tab on a line without indent", () => {
     expect(outdentLines("abc\ndef", 5, 5, "  ")).toEqual({ text: "abc\ndef", start: 5, end: 5 });
   });
 
-  it("AT-IND-12 indent then outdent gives the text back", () => {
+  it("AT-IND-12 should give the text back after indent and then outdent", () => {
     const text = "if x:\n    a\n    b\n";
     const ind = indentLines(text, 6, 17, "    ");
     expect(ind.text).toBe("if x:\n        a\n        b\n");
@@ -69,7 +68,7 @@ describe("indentText (INV-87; NE-5)", () => {
     expect(out).toEqual({ text, start: 6, end: 17 });
   });
 
-  it("AT-IND-13 leadingIndentAt gives the line's leading white space, up to the offset", () => {
+  it("AT-IND-13 should give the line's leading white space up to the offset from leadingIndentAt", () => {
     const text = "a\n  \tb c\nd";
     expect(leadingIndentAt(text, 8)).toBe("  \t");
     expect(leadingIndentAt(text, 3)).toBe(" ");
@@ -82,7 +81,7 @@ describe("indentText (INV-87; NE-5)", () => {
 describe("indentText: Tab / Shift+Tab as the change of the touched lines (INV-87 (1); review N1)", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("AT-IND-14 (INV-87 (1), N1) indentChange gives the same text and selection as indentLines / outdentLines on the whole text, as a change of the touched lines only", () => {
+  it("AT-IND-14 (INV-87 (1)) should give in indentChange the same text and selection as indentLines / outdentLines on the whole text, as a change of the touched lines only (N1)", () => {
     let seed = 11;
     const random = (n: number) => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -105,7 +104,6 @@ describe("indentText: Tab / Shift+Tab as the change of the touched lines (INV-87
         expect(text.slice(change.at, change.at + change.removed.length), label).toBe(change.removed);
         const applied = text.slice(0, change.at) + change.inserted + text.slice(change.at + change.removed.length);
         expect({ text: applied, start: change.start, end: change.end }, label).toEqual(whole);
-        // the change covers whole lines and nothing past them
         expect(change.at === 0 || text[change.at - 1] === "\n", label).toBe(true);
         const after = change.at + change.removed.length;
         expect(after === text.length || text[after] === "\n", label).toBe(true);
@@ -113,8 +111,8 @@ describe("indentText: Tab / Shift+Tab as the change of the touched lines (INV-87
     }
   });
 
-  it("AT-IND-15 (INV-87 (1), N1) on a 5 MB text, indentChange reads only the touched lines (count-based: no copy or scan of the whole text)", () => {
-    const text = "function f() {\n  return 1;\n}\n".repeat(180000); // about 5 MB
+  it("AT-IND-15 (INV-87 (1)) should read only the touched lines in indentChange on a 5 MB text (count-based: no copy or scan of the whole text) (N1)", () => {
+    const text = "function f() {\n  return 1;\n}\n".repeat(180000); // Why: The repeated block gives about 5 MB.
     const start = text.length / 2 + 3;
     const reads: string[] = [];
     for (const name of ["slice", "indexOf", "lastIndexOf", "split", "startsWith"]) {
@@ -134,7 +132,7 @@ describe("indentText: Tab / Shift+Tab as the change of the touched lines (INV-87
     vi.restoreAllMocks();
     expect(reads).toEqual([]);
     const from = text.lastIndexOf("\n", start - 1) + 1;
-    expect([change.at, change.removed]).toEqual([from, text.slice(from, text.indexOf("\n", start + 40))]); // the lines touched
+    expect([change.at, change.removed]).toEqual([from, text.slice(from, text.indexOf("\n", start + 40))]);
     expect(change.inserted).toBe("  " + change.removed.replace(/\n/g, "\n  "));
   });
 });

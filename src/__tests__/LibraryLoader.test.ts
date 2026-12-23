@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-// Chrome and Edge give a file handle with a drop (CON-01); jsdom has none.
+// Why: Chrome and Edge give a file handle with a drop (CON-01), and jsdom has none.
 vi.mock("../js/earlyInput.ts", async () => ({
   ...(await vi.importActual("../js/earlyInput.ts")),
   FILE_SYSTEM_HANDLE_SUPPORTED: true,
@@ -18,31 +18,28 @@ import type { LibraryHost } from "../js/renderingPorts.ts";
 /** Summary: The type shall be the window of the test's page, with the globals that the libraries' data blocks set. */
 type TestWindow = Window & typeof globalThis & { marks: string[]; runs?: number; tried?: number; hijacked?: unknown };
 
-/** jsdom has no User Timing marks: a list stands in (window.marks). */
+/** Why: jsdom has no User Timing marks, so a list stands in (window.marks). */
 function withMarks(window: TestWindow) {
   window.marks = [];
   window.performance.mark = (name: string) => window.marks.push(name) as unknown as PerformanceMark;
 }
 
 /**
- * A page that runs its scripts, with the receiver in it, as the built file
- * has it before the core runs. Libraries come as data blocks added later,
- * each followed by its arrival note (run as the file's own script).
+ * Summary: The function shall return a page that runs its scripts, with the receiver in it, as the built file has it before the core runs.
+ * Why: Libraries come as data blocks added later, each followed by its arrival note (run as the file's own script).
  */
 async function page(body = "", { provided = {} } = {}) {
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, { runScripts: "dangerously" });
   const window = dom.window as TestWindow;
   withMarks(window);
   installBoot(window);
-  // the file is parsed before the loader is made here; the loader is told
-  // the file is still being parsed (as in the built page), so parsingEnded
-  // is sent by hand when a test needs it
+  // Why: The file is parsed before the loader is made here, and the loader is told the file is still being parsed (as in the built page), so a test sends parsingEnded by hand when it needs it.
   if (window.document.readyState === "loading") await new Promise((r) => window.document.addEventListener("DOMContentLoaded", r));
   Object.defineProperty(window.document, "readyState", { value: "loading", configurable: true });
   for (const [name, lib] of Object.entries(provided)) window.__grsmdBoot.provide(name, lib as Library);
   const idleTasks: (() => void)[] = [];
   const loader = new LibraryLoader(window.__grsmdBoot, window.document, { idle: (task) => idleTasks.push(task) });
-  /** The data block of a library, then (by default) its arrival note. */
+  /** Summary: The function shall add the data block of a library, then (by default) its arrival note. */
   const addData = (name: string, code = `__grsmdBoot.provide(${JSON.stringify(name)}, { name: ${JSON.stringify(name)}, runs: (window.runs = (window.runs || 0) + 1) });`, arrive = true) => {
     const data = window.document.createElement("script");
     data.type = "text/plain";
@@ -52,7 +49,7 @@ async function page(body = "", { provided = {} } = {}) {
     if (arrive) runNote(name);
     return data;
   };
-  /** The note after the data block, as the build writes it. */
+  /** Why: The build writes the note after the data block. */
   const runNote = (name: string) => {
     const note = window.document.createElement("script");
     note.textContent = arrivalNote(name);
@@ -75,48 +72,48 @@ afterEach(() => {
 });
 
 describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
-  it("AT-FAST-01 the names and the data id are one list for the loader and the build (O2 order)", () => {
+  it("AT-FAST-01 should give the loader and the build one list of the names and the data id (O2 order)", () => {
     expect(LAZY_LIBRARIES.map((l) => l.name)).toEqual(LIBRARY_NAMES);
     expect(LIBRARY_NAMES).toEqual(["mermaid", "hljs", "katex", "plantuml"]);
     expect(BUILD_DATA_ID_PREFIX).toBe(DATA_ID_PREFIX);
     expect(DATA_ID_PREFIX).toBe("grsmd-lib-");
   });
 
-  it("AT-FAST-02 data that arrived first: needed (get) runs it at once, once; its data block and script leave (11-g)", async () => {
+  it("AT-FAST-02 should run at once, and once, data that arrived first when it is needed (get), and remove its data block and script (11-g)", async () => {
     const { window, loader, addData } = await page();
     addData("hljs");
     expect(loader.isArrived("hljs")).toBe(true);
     expect(loader.libraryState("hljs")).toBe("arrived");
     expect(loader.peek("hljs")).toBeNull();
     const got = loader.get("hljs");
-    expect(loader.libraryState("hljs")).toBe("ready"); // in the same task
+    expect(loader.libraryState("hljs")).toBe("ready"); // Why: The library is ready in the same task.
     const lib = loader.peek("hljs");
     expect(lib).toEqual({ name: "hljs", runs: 1 });
     await expect(got).resolves.toBe(lib);
-    expect(loader.get("hljs")).toBe(got); // the same promise
-    loader.dispatch("hljs", "libraryRequested"); // ready: not run again
+    expect(loader.get("hljs")).toBe(got); // Why: get gives the same promise.
+    loader.dispatch("hljs", "libraryRequested"); // Why: A ready library is not run again.
     expect(window.runs).toBe(1);
     expect(window.document.querySelectorAll('script[type="text/plain"]')).toHaveLength(0);
   });
 
-  it("AT-FAST-03 data not yet in: needed runs nothing; get() settles when it has arrived and run (an idle turn)", async () => {
+  it("AT-FAST-03 should run nothing when data not yet in is needed, and settle get() when it has arrived and run (an idle turn)", async () => {
     const { window, loader, addData, runNote, runIdle } = await page();
     const got = loader.get("katex");
-    expect(loader.get("katex")).toBe(got); // the same promise
+    expect(loader.get("katex")).toBe(got); // Why: get gives the same promise.
     expect(loader.libraryState("katex")).toBe("notArrived");
     expect(loader.hasFailed("katex")).toBe(false);
-    // the data block is parsed but its arrival note has not run yet
+    // Why: The data block is parsed but its arrival note has not run yet.
     addData("katex", undefined, false);
     await flush();
     expect(window.runs).toBeUndefined();
     runNote("katex");
-    expect(window.runs).toBeUndefined(); // nothing on screen waits for it: the next idle turn
+    expect(window.runs).toBeUndefined(); // Why: Nothing on screen waits for it, so it waits for the next idle turn.
     expect(runIdle()).toBe(true);
     await expect(got).resolves.toEqual({ name: "katex", runs: 1 });
     expect(window.runs).toBe(1);
   });
 
-  it("AT-FAST-04 a library that does not hand itself over (blocked or failing): failed (logged once), get() rejects, needed again runs nothing", async () => {
+  it("AT-FAST-04 should take a library that does not hand itself over (blocked or failing) as failed (logged once), reject get() and run nothing when needed again", async () => {
     const { window, loader, addData } = await page();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     addData("mermaid", "window.tried = (window.tried || 0) + 1; /* provides nothing */");
@@ -131,16 +128,16 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-FAST-05 an arrival without its data block fails the same way", async () => {
+  it("AT-FAST-05 should fail the same way for an arrival without its data block", async () => {
     const { loader, runNote } = await page();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    runNote("plantuml"); // the element before the note is not the block
+    runNote("plantuml"); // Why: The element before the note is not the block.
     await expect(loader.get("plantuml")).rejects.toThrow(/plantuml could not run/);
     expect(error.mock.calls[0]).toEqual(["Library plantuml could not run:", "Error"]); // Spec: CON-03.
     expect(loader.hasFailed("plantuml")).toBe(true);
   });
 
-  it("AT-FAST-06 a library the page provides (the dev server) is ready from the start, with no data block", async () => {
+  it("AT-FAST-06 should take a library the page provides (the dev server) as ready from the start, with no data block", async () => {
     const lib = { dev: true };
     const { loader } = await page("", { provided: { mermaid: lib } });
     expect(loader.libraryState("mermaid")).toBe("ready");
@@ -149,24 +146,24 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     await expect(loader.get("mermaid")).resolves.toBe(lib);
   });
 
-  it("AT-FAST-07 idle turns run each library in its own idle time, in order, after it arrives (owner ruling 2026-10-25, 11-g requestIdleTurn)", async () => {
+  it("AT-FAST-07 should run each library in its own idle time, in order, after it arrives (owner ruling 2026-10-25, 11-g requestIdleTurn)", async () => {
     const { window, loader, addData, runIdle, idleTasks } = await page();
     const loaded: [name: string, runs: number][] = [];
     loader.connect({ isShownWithout: () => false, handToRenderers: (name: string, lib: unknown) => loaded.push([name, (lib as { runs: number }).runs]), redrawShownWithout() {}, showFailure() {}, runWaitingPlantUml() {} } as unknown as LibraryHost);
     loader.dispatchPage("coreStarted", {});
     addData("mermaid");
-    expect(idleTasks).toHaveLength(1); // one reservation at a time
-    expect(window.runs).toBeUndefined(); // arriving runs nothing
-    expect(runIdle()).toBe(true); // mermaid runs in an idle time of its own
+    expect(idleTasks).toHaveLength(1); // Why: There is one reservation at a time.
+    expect(window.runs).toBeUndefined(); // Why: Arriving runs nothing.
+    expect(runIdle()).toBe(true); // Why: mermaid runs in an idle time of its own.
     expect(loaded).toEqual([["mermaid", 1]]);
-    // hljs is not in yet: the next turn sends nothing
+    // Why: hljs is not in yet, so the next turn sends nothing.
     expect(runIdle()).toBe(true);
     expect(loaded).toHaveLength(1);
     expect(runIdle()).toBe(false);
     addData("hljs");
     runIdle();
     expect(loaded.map((l) => l[0])).toEqual(["mermaid", "hljs"]);
-    // katex runs meanwhile because a render needed it
+    // Why: katex runs meanwhile because a render needed it.
     addData("katex");
     loader.dispatch("katex", "libraryRequested");
     addData("plantuml");
@@ -176,7 +173,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(loader.currentPageStartupState).toBe("answering"); // Why: The libraries settled, and this host answers no held box.
   });
 
-  it("AT-FAST-08 idle turns skip a library that failed and go on", async () => {
+  it("AT-FAST-08 should skip a library that failed and go on in idle turns", async () => {
     const { loader, addData, runIdle } = await page();
     vi.spyOn(console, "error").mockImplementation(() => {});
     const loaded: string[] = [];
@@ -190,9 +187,8 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(loader.hasFailed("mermaid")).toBe(true);
   });
 
-  it("AT-FAST-44 (C1) a document's element with a data block's id never stands in: the real block runs, the element stays, nothing else runs", async () => {
-    // a document shown in the preview before the libraries arrived; its
-    // text is a script the CSP would allow (an arrival note)
+  it("AT-FAST-44 should run the real block and not a document's element with a data block's id, which stays, and run nothing else (C1)", async () => {
+    // Why: The preview shows a document before the libraries arrived, and its text is a script the CSP would allow (an arrival note).
     const doc =
       '<div id="preview"><span id="grsmd-lib-katex">__grsmdBoot.arrive("hljs")</span>' +
       '<script type="text/plain" id="grsmd-lib-mermaid">window.hijacked = true</script></div>';
@@ -204,14 +200,14 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(loader.peek("katex")).toEqual({ name: "katex", runs: 1 });
     expect(loader.peek("mermaid")).toEqual({ name: "mermaid", runs: 2 });
     expect(window.hijacked).toBeUndefined();
-    expect([...window.__grsmdBoot.arrived].sort()).toEqual(["katex", "mermaid"]); // no "hljs"
+    expect([...window.__grsmdBoot.arrived].sort()).toEqual(["katex", "mermaid"]); // Why: "hljs" is not among them.
     expect(loader.libraryState("hljs")).toBe("notArrived");
     expect(window.marks.filter((m: string) => m.startsWith("grsmd-arrived-"))).toEqual(["grsmd-arrived-katex", "grsmd-arrived-mermaid"]);
     expect(window.document.querySelector("#preview span")?.textContent).toBe('__grsmdBoot.arrive("hljs")');
     expect(window.document.querySelector("#preview script")).not.toBeNull();
   });
 
-  it("AT-FAST-45 (C1) arrive() keeps only a text/plain script with the library's own id as its data block", async () => {
+  it("AT-FAST-45 should keep in arrive() only a text/plain script with the library's own id as its data block (C1)", async () => {
     const { window } = await page();
     const boot = window.__grsmdBoot;
     const make = (tag: string, attrs: { id: string } | { type: string; id: string }) => {
@@ -220,8 +216,8 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
       return el;
     };
     boot.arrive("hljs", make("span", { id: "grsmd-lib-hljs" }));
-    boot.arrive("katex", make("script", { id: "grsmd-lib-katex" })); // no type: it would run
-    boot.arrive("mermaid", make("script", { type: "text/plain", id: "grsmd-lib-hljs" })); // another's id
+    boot.arrive("katex", make("script", { id: "grsmd-lib-katex" })); // Why: With no type the script would run.
+    boot.arrive("mermaid", make("script", { type: "text/plain", id: "grsmd-lib-hljs" })); // Why: This is another library's id.
     boot.arrive("plantuml", null);
     expect(boot.data.size).toBe(0);
     const real = make("script", { type: "text/plain", id: "grsmd-lib-plantuml" });
@@ -229,11 +225,8 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     expect(boot.data.get("plantuml")).toBe(real);
   });
 
-  // A document with a diagram, opened before the file was all in (an early
-  // drop, the launcher of INV-104), made mermaid put its tooltip at the end
-  // of <body>, between the KaTeX data and its note: KaTeX then failed with
-  // "no data block for katex" and the math was not drawn.
-  it("AT-FAST-60 (INV-81 (2)) arrive() skips elements the page put between a data block and its note", async () => {
+  // Why: A document with a diagram, opened before the file was all in (an early drop, the launcher of INV-104), made mermaid put its tooltip at the end of <body>, between the KaTeX data and its note: KaTeX then failed with "no data block for katex" and the math was not drawn.
+  it("AT-FAST-60 (INV-81 (2)) should skip in arrive() elements the page put between a data block and its note", async () => {
     const { window } = await page();
     const boot = window.__grsmdBoot;
     const body = window.document.body;
@@ -245,11 +238,11 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     tooltip.className = "mermaidTooltip";
     const other = window.document.createElement("span");
     body.append(tooltip, other);
-    boot.arrive("katex", other); // the note's previous element
+    boot.arrive("katex", other); // Why: This is the note's previous element.
     expect(boot.data.get("katex")).toBe(data);
   });
 
-  it("AT-FAST-61 (INV-81 (2)) arrive() stops at the first <script> before the note: an earlier block never stands in", async () => {
+  it("AT-FAST-61 (INV-81 (2)) should stop in arrive() at the first <script> before the note, so that an earlier block never stands in", async () => {
     const { window } = await page();
     const boot = window.__grsmdBoot;
     const body = window.document.body;
@@ -297,7 +290,7 @@ describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
     return event;
   }
 
-  it("AT-FAST-09 a drop never opens the file; the last file is kept with its handle asked for inside the event (CON-01)", async () => {
+  it("AT-FAST-09 should never open the file on a drop, and keep the last file with its handle asked for inside the event (CON-01)", async () => {
     const window = receiver();
     const over = new window.Event("dragover", { bubbles: true, cancelable: true });
     window.document.dispatchEvent(over);
@@ -312,14 +305,14 @@ describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
     await expect(early.handlePromise).resolves.toBe("handle-b");
   });
 
-  it("AT-FAST-10 a drop with no file (text) is stopped and not kept", () => {
+  it("AT-FAST-10 should stop a drop with no file (text) and not keep it", () => {
     const window = receiver();
     const { event } = drop(window, [], null);
     expect(event.defaultPrevented).toBe(true);
     expect(window.__grsmdBoot.takeEarlyInput()).toBeNull();
   });
 
-  it("AT-FAST-11 a paste into the empty editor (or the page) is kept; into a filled editor or another field it is left alone", () => {
+  it("AT-FAST-11 should keep a paste into the empty editor (or the page), and leave a paste into a filled editor or another field alone", () => {
     const window = receiver();
     const editor = window.document.getElementById("editor") as HTMLElement;
     const other = window.document.getElementById("findInput") as HTMLElement;
@@ -333,7 +326,7 @@ describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
     expect(window2.__grsmdBoot.takeEarlyInput()).toBeNull();
   });
 
-  it("AT-FAST-12 takeEarlyInput hands over once and removes the listeners (the core handles what comes after)", () => {
+  it("AT-FAST-12 should hand over once in takeEarlyInput and remove the listeners (the core handles what comes after)", () => {
     const window = receiver();
     drop(window, [{ name: "a.md" }], null);
     expect((window.__grsmdBoot.takeEarlyInput() as Extract<EarlyInput, { kind: "drop" }>).file.name).toBe("a.md");
@@ -343,7 +336,7 @@ describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
     expect(window.__grsmdBoot.takeEarlyInput()).toBeNull();
   });
 
-  it("AT-FAST-13 arrive() records the arrival, marks it, and tells the loader; provide() keeps the library", () => {
+  it("AT-FAST-13 should record the arrival, mark it and tell the loader in arrive(), and keep the library in provide()", () => {
     const window = receiver();
     const boot = window.__grsmdBoot;
     const told: string[] = [];
