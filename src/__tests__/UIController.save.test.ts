@@ -239,16 +239,16 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     await withDocument();
     const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
+    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
     expect(confirmSpy).toHaveBeenCalledWith(`${C.changedTitle}\n${C.changedBody}`);
-    await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
+    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
   });
 
   it("INV-111 should ask with its own title and body (not 'changed') for a file that can't be read", async () => {
     await withDocument();
     const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
+    await expect(app.ui.saving.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
     expect(confirmSpy).toHaveBeenCalledWith(`${C.unreadableTitle}\n${C.unreadableBody}`);
     expect(C.unreadableBody).not.toBe(C.changedBody);
     expect(`${C.unreadableTitle}${C.unreadableBody}${C.changedTitle}${C.changedBody}`).toMatch(/^[\x20-\x7e]+$/);

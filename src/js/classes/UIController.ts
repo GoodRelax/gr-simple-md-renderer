@@ -1,6 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { systemTheme, showToast, showActionToast, isInActionToast, shortcutLetter, isImeKey, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { systemTheme, showToast, isInActionToast, shortcutLetter, isImeKey, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
@@ -13,6 +13,7 @@ import BlockClipboard from "./BlockClipboard.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
+import DocumentSaving from "./DocumentSaving.ts";
 import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
@@ -37,7 +38,6 @@ import type SpellPanel from "./SpellPanel.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { DiskTarget, SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 
@@ -140,8 +140,8 @@ export default class UIController {
   declare blockClipboard: BlockClipboard;
   declare unsavedMark: UnsavedMark;
   declare paletteCommands: PaletteCommands;
+  declare saving: DocumentSaving;
   declare documents: DocumentLifecycle;
-  declare _saveConflict: SaveConflictDialog | null;
   declare documentIndex: DocumentIndex | null;
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
@@ -187,9 +187,6 @@ export default class UIController {
 
     // Spec: INV-55, 11-e.
     this.documents = services.documents;
-    // Spec: INV-111.
-    // Summary: When it is null, a plain confirm shall ask instead.
-    this._saveConflict = services.saveConflict ?? null;
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
@@ -240,6 +237,23 @@ export default class UIController {
       topEditor: this.topEditor,
       palette: this.palette,
       buttonStates: () => this.paletteCommands.buttonStates(),
+    });
+    this.saving = new DocumentSaving({
+      turn: this.turn,
+      documents: this.documents,
+      orchestrator,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      topEditor: this.topEditor,
+      saveConflict: services.saveConflict ?? null, // Summary: When it is null, a plain confirm shall ask instead (INV-111).
+      isApple: this._isApple,
+      requestSave: () => this.requestSave(),
+      reload: () => void this.handleReload(),
+      takeTypedText: (then) => this._takeTypedTextThen(then),
+      writeClipboardNow: (text) => this.blockClipboard.writeNow(text),
+      writeClipboardLater: (text) => this.blockClipboard.writeLater(text),
+      refreshDirtyMark: () => this._refreshDirtyMark(),
+      toast: (message) => this._toast(message),
     });
     this.chrome = new ViewModeChrome(elements, {
       turn: this.turn,
@@ -359,12 +373,12 @@ export default class UIController {
       // Summary: The tooltip shall say Ctrl+V only when there is a path to paste.
       /** @purity non-pure */
       const retitle = this.turn.entry(() => {
-        saveBtn.title = this._saveButtonTitle();
+        saveBtn.title = this.saving.buttonTitle();
       });
       /** @purity non-pure */
       saveBtn.addEventListener("click", this.turn.entry(() => {
         // Why: A save gives the document its file, and the pointer may still be over the button, so the title is refreshed after the save.
-        void this.saveFromButton().finally(retitle);
+        void this.saving.saveFromButton().finally(retitle);
       }));
       saveBtn.addEventListener("pointerenter", retitle);
       saveBtn.addEventListener("focus", retitle);
@@ -420,37 +434,6 @@ export default class UIController {
     if (!place) return;
     openDetailsAround(this.elements.preview, place);
     this.documentIndex?.jumpTo(place);
-  }
-
-  /**
-   * Spec: INV-105.
-   * Why: When GRSMD knows the file's full path (the launcher opened it) and the save will ask where, the path goes to the clipboard first, inside the press, so that it can be pasted as the file name with Ctrl+V.
-   * @purity non-pure
-   */
-  saveFromButton(): Promise<void> {
-    const path = this._savePathToOffer();
-    if (path && !this.blockClipboard.writeNow(path)) void this.blockClipboard.writeLater(path);
-    return this.requestSave();
-  }
-
-  /**
-   * Spec: INV-105.
-   * Why: Only one of the two documents is open at a time.
-   * @purity semi-pure-mutable
-   */
-  _savePathToOffer(): string | null {
-    return this.codeEdit?.pathToOffer ?? this.documents.pathToOffer;
-  }
-
-  /**
-   * Spec: INV-105.
-   * @purity semi-pure-mutable
-   */
-  _saveButtonTitle(): string {
-    const labels = CONFIG.messages.saveButton;
-    const mod = this._isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
-    if (!this._savePathToOffer()) return labels.title(mod);
-    return this.documents.savesByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
   }
 
   /**
@@ -933,7 +916,7 @@ export default class UIController {
         event?.preventDefault(); // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
         this.codeEdit?.toggleEdit();
       },
-      saveMarkdown: ({ isSaveAs }) => this._startSave(isSaveAs ? "saveAsRequested" : "saveRequested"),
+      saveMarkdown: ({ isSaveAs }) => this.saving.start(isSaveAs ? "saveAsRequested" : "saveRequested"),
       saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit?.saveAs() : this.codeEdit?.save()),
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {
@@ -1345,21 +1328,6 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-108, INV-26.
-   * Why: The save dialog ended with AbortError (a cancel, or a save the browser did not write), so the toast offers the same file as a download, and its button press starts it (still unsaved).
-   * @purity non-pure
-   */
-  _offerDownload(offer: { fileName: string; start: () => void }) {
-    const messages = CONFIG.messages.edit;
-    /** @purity non-pure */
-    const download = this.turn.entry(() => {
-      offer.start();
-      this._toast(messages.downloadStarted(offer.fileName));
-    });
-    showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
-  }
-
-  /**
    * Spec: INV-80, INV-56, 11-c.
    * Summary: Before a replace, the host shall commit the open block editor or cell (11-c commitRequested) and take in #editor's unrendered changes, as for a save (INV-56 asks first).
    * @purity non-pure
@@ -1492,8 +1460,8 @@ export default class UIController {
       turn: this.turn,
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       toast: (message: string) => this._toast(message),
-      offerDownload: (offer: { fileName: string; start: () => void }) => this._offerDownload(offer), // Spec: INV-108.
-      confirmOverwrite: (facts: Parameters<UIController["confirmOverwrite"]>[0]) => this.confirmOverwrite(facts), // Spec: INV-111
+      offerDownload: (offer: { fileName: string; start: () => void }) => this.saving.offerDownload(offer), // Spec: INV-108.
+      confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
       codeFileSaved: this.turn.entry((file: File, fileHandle: FileSystemFileHandle, { languageChanged, isViewStale }: { languageChanged: boolean; isViewStale: boolean }) => {
         let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
@@ -1550,82 +1518,6 @@ export default class UIController {
     this.documentFind?.refresh();
     this.documentIndex?.refresh();
     this._refreshDirtyMark(); // Summary: The host shall make the unsaved mark and the Undo button exact now (L17).
-  }
-
-  /**
-   * Summary: The method shall ask, as the OverwriteConfirmPort, whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
-   * Why: the save conflict modal shows the two file times and starts on Cancel; without it (a test host) a plain confirm with the same title and body asks.
-   * Spec: INV-111 (1) (4).
-   * @returns true: Overwrite
-   * @purity non-pure
-   */
-  confirmOverwrite(
-    facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null },
-  ): Promise<boolean> {
-    if (this._saveConflict) return this._saveConflict.ask(facts);
-    const m = CONFIG.messages.edit.saveConflict;
-    const unreadable = facts.reason === "unreadable";
-    const lines = unreadable ? [m.unreadableTitle, m.unreadableBody] : [m.changedTitle, m.changedBody];
-    return Promise.resolve(window.confirm(lines.join("\n")));
-  }
-
-  /**
-   * Summary: The method shall return what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
-   * Spec: INV-112 (1).
-   * @purity semi-pure-mutable
-   */
-  diskTarget(): DiskTarget | null {
-    return this.codeEdit?.diskTarget() ?? this.documents.diskTarget();
-  }
-
-  /**
-   * Summary: The method shall tell that the file changed on disk, with a [Reload] button that reloads as the Reload button does, while the document is still the one the toast was shown for.
-   * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
-   * Spec: INV-112 (6).
-   * @purity non-pure
-   * @param target - the document the check found changed (DiskChangeNotice)
-   */
-  notifyDiskChanged(target: DiskTarget) {
-    const m = CONFIG.messages.edit;
-    /** @purity non-pure */
-    const reload = this.turn.entry(() => {
-      const now = this.diskTarget();
-      if (!now || now.fileHandle !== target.fileHandle || now.baselineBytes !== target.baselineBytes) return;
-      this.handleReload();
-    });
-    showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
-  }
-
-  /**
-   * Spec: 11-e, INV-33.
-   * Summary: The method shall run the steps up to the use case call of DocumentLifecycle.save synchronously in the press handler.
-   * @purity non-pure
-   */
-  _startSave(event: "saveRequested" | "saveAsRequested"): Promise<void> {
-    return this.documents.save(event, this._saveSteps());
-  }
-
-  /**
-   * @purity non-pure
-   */
-  _saveSteps(): SaveSteps {
-    return {
-      // Spec: INV-56.
-      // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
-      confirmStart: () => this.topEditor.confirmTypedText(),
-      /** @purity non-pure */
-      commitEdits: (then: () => void, failed: WorkFailed) =>
-        this.blockEdit.dispatch("commitRequested", null, () => this._takeTypedTextThen(then), failed),
-      getBody: () => this.orchestrator.getBody(),
-      confirmer: this,
-      // Summary: When the use case settles, the host shall show the outcome at once (11-e).
-      /** @purity non-pure */
-      onFinished: this.turn.entry((result: SaveResult) => {
-        if (result.message) this._toast(result.message);
-        if (result.downloadOffer) this._offerDownload(result.downloadOffer); // Spec: INV-108.
-        this._refreshDirtyMark(); // Why: A save that failed committed the open edits before it, so the mark may be old then too.
-      }),
-    };
   }
 
   /** @purity non-pure */

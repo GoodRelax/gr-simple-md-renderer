@@ -134,7 +134,7 @@ describe("the [Save] button (INV-105)", () => {
   it("AT-LAUNCH-39a should keep [Save] off in the initial view, where a click does nothing", async () => {
     await start();
     expect(app.elements.saveBtn.disabled).toBe(true);
-    await app.ui.saveFromButton();
+    await app.ui.saving.saveFromButton();
     expect(clipboard.writeText).not.toHaveBeenCalled();
     expect(access.calls).toEqual([]);
   });
@@ -143,7 +143,7 @@ describe("the [Save] button (INV-105)", () => {
     await start();
     await launch("x = 1\n", "a.py", CODE_PATH);
     expect(app.elements.saveBtn.disabled).toBe(true);
-    await app.ui.saveFromButton();
+    await app.ui.saving.saveFromButton();
     expect(clipboard.writeText).not.toHaveBeenCalled();
     expect(access.calls).toEqual([]);
   });

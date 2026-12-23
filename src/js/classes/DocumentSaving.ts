@@ -1,0 +1,165 @@
+import { CONFIG } from "../config.ts";
+import { showActionToast } from "../utils.ts";
+import type BlockEditController from "./BlockEditController.ts";
+import type CodeEditController from "./CodeEditController.ts";
+import type DocumentLifecycle from "./DocumentLifecycle.ts";
+import type { DiskTarget, SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
+import type EventTurn from "./EventTurn.ts";
+import type { WorkFailed } from "./EventTurn.ts";
+import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type SaveConflictDialog from "./SaveConflictDialog.ts";
+import type TopEditor from "./TopEditor.ts";
+
+/** Summary: The type shall hold what UIController hands to the page's side of a save. */
+type SavingParts = {
+  turn: EventTurn;
+  documents: DocumentLifecycle;
+  orchestrator: RendererOrchestrator;
+  blockEdit: BlockEditController;
+  codeEdit: CodeEditController | null;
+  topEditor: TopEditor;
+  saveConflict: SaveConflictDialog | null; // Spec: INV-111.
+  isApple: boolean;
+  requestSave: () => Promise<void>;
+  reload: () => void;
+  takeTypedText: (then: () => void) => void;
+  writeClipboardNow: (text: string) => boolean;
+  writeClipboardLater: (text: string) => Promise<boolean>;
+  refreshDirtyMark: () => void;
+  toast: (message: string) => void;
+};
+
+/**
+ * Spec: 11-e, 5.14.7, INV-105, INV-108, INV-111, INV-112.
+ * Summary: The class shall lead the page's side of a save, from the press to what is told about the file.
+ */
+export default class DocumentSaving {
+  declare parts: SavingParts;
+
+  /** @purity non-pure */
+  constructor(parts: SavingParts) {
+    this.parts = parts;
+  }
+
+  /**
+   * Spec: INV-105.
+   * Why: When GRSMD knows the file's full path (the launcher opened it) and the save will ask where, the path goes to the clipboard first, inside the press, so that it can be pasted as the file name with Ctrl+V.
+   * @purity non-pure
+   */
+  saveFromButton(): Promise<void> {
+    const path = this._savePathToOffer();
+    if (path && !this.parts.writeClipboardNow(path)) void this.parts.writeClipboardLater(path);
+    return this.parts.requestSave();
+  }
+
+  /**
+   * Spec: INV-105.
+   * Why: Only one of the two documents is open at a time.
+   * @purity semi-pure-mutable
+   */
+  _savePathToOffer(): string | null {
+    return this.parts.codeEdit?.pathToOffer ?? this.parts.documents.pathToOffer;
+  }
+
+  /**
+   * Spec: INV-105.
+   * @purity semi-pure-mutable
+   */
+  buttonTitle(): string {
+    const labels = CONFIG.messages.saveButton;
+    const mod = this.parts.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
+    if (!this._savePathToOffer()) return labels.title(mod);
+    return this.parts.documents.savesByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
+  }
+
+  /**
+   * Spec: 11-e, INV-33.
+   * Summary: The method shall run the steps up to the use case call of DocumentLifecycle.save synchronously in the press handler.
+   * @purity non-pure
+   */
+  start(event: "saveRequested" | "saveAsRequested"): Promise<void> {
+    return this.parts.documents.save(event, this._saveSteps());
+  }
+
+  /**
+   * @purity non-pure
+   */
+  _saveSteps(): SaveSteps {
+    return {
+      // Spec: INV-56.
+      // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
+      confirmStart: () => this.parts.topEditor.confirmTypedText(),
+      /** @purity non-pure */
+      commitEdits: (then: () => void, failed: WorkFailed) =>
+        this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
+      getBody: () => this.parts.orchestrator.getBody(),
+      confirmer: this,
+      // Summary: When the use case settles, the host shall show the outcome at once (11-e).
+      /** @purity non-pure */
+      onFinished: this.parts.turn.entry((result: SaveResult) => {
+        if (result.message) this.parts.toast(result.message);
+        if (result.downloadOffer) this.offerDownload(result.downloadOffer); // Spec: INV-108.
+        this.parts.refreshDirtyMark(); // Why: A save that failed committed the open edits before it, so the mark may be old then too.
+      }),
+    };
+  }
+
+  /**
+   * Spec: INV-108, INV-26.
+   * Why: The save dialog ended with AbortError (a cancel, or a save the browser did not write), so the toast offers the same file as a download, and its button press starts it (still unsaved).
+   * @purity non-pure
+   */
+  offerDownload(offer: { fileName: string; start: () => void }) {
+    const messages = CONFIG.messages.edit;
+    /** @purity non-pure */
+    const download = this.parts.turn.entry(() => {
+      offer.start();
+      this.parts.toast(messages.downloadStarted(offer.fileName));
+    });
+    showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
+  }
+
+  /**
+   * Summary: The method shall ask, as the OverwriteConfirmPort, whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
+   * Why: the save conflict modal shows the two file times and starts on Cancel; without it (a test host) a plain confirm with the same title and body asks.
+   * Spec: INV-111 (1) (4).
+   * @returns true: Overwrite
+   * @purity non-pure
+   */
+  confirmOverwrite(
+    facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null },
+  ): Promise<boolean> {
+    if (this.parts.saveConflict) return this.parts.saveConflict.ask(facts);
+    const m = CONFIG.messages.edit.saveConflict;
+    const unreadable = facts.reason === "unreadable";
+    const lines = unreadable ? [m.unreadableTitle, m.unreadableBody] : [m.changedTitle, m.changedBody];
+    return Promise.resolve(window.confirm(lines.join("\n")));
+  }
+
+  /**
+   * Summary: The method shall return what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   */
+  diskTarget(): DiskTarget | null {
+    return this.parts.codeEdit?.diskTarget() ?? this.parts.documents.diskTarget();
+  }
+
+  /**
+   * Summary: The method shall tell that the file changed on disk, with a [Reload] button that reloads as the Reload button does, while the document is still the one the toast was shown for.
+   * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
+   * Spec: INV-112 (6).
+   * @purity non-pure
+   * @param target - the document the check found changed (DiskChangeNotice)
+   */
+  notifyDiskChanged(target: DiskTarget) {
+    const m = CONFIG.messages.edit;
+    /** @purity non-pure */
+    const reload = this.parts.turn.entry(() => {
+      const now = this.diskTarget();
+      if (!now || now.fileHandle !== target.fileHandle || now.baselineBytes !== target.baselineBytes) return;
+      this.parts.reload();
+    });
+    showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
+  }
+}
