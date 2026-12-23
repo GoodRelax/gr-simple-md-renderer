@@ -266,6 +266,8 @@
 
 **改訂:** 2026-12-23 — **コードの編集欄の途中の故障で、画面と違う文字を保存しない (INV-137 (新)、11-h・5.19.5〜5.19.7 の改め。指摘の台帳の RVF-93。調整役の裁定 2026-12-23)。** 編集欄の文字は、履歴・色の層・タイマーより先に文書へ入る。Save と閉じる前の警告は、編集欄の文字を見る。普通の打鍵が読む文字の量は変えない。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **裏の仕事の出来事と時計を列に入れる (11-j の改め、11-p (新)。指摘の台帳の RVF-67・RVF-68 の一部。ca-ports の段 C5-e の 1 つ目)。** 動きと画面は変えない。`BackgroundTask` は、自分の列を 1 本持ち、出来事を 1 つずつ動かす。時計は、新しいクラス `EventTimer` が 2 つの状態で持つ。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -602,6 +604,7 @@ gr-simple-md-renderer/
 │   │       ├── CodeDocument.ts
 │   │       ├── CodeEditHistory.ts
 │   │       ├── BackgroundTask.ts
+│   │       ├── EventTimer.ts
 │   │       ├── CodeFileDialog.ts
 │   │       ├── CodeEditor.ts
 │   │       ├── CodeCommandPalette.ts
@@ -2077,6 +2080,11 @@ classDiagram
     class EventDispatcher {
         +post(event, input, then, failed) void
     }
+    class EventTimer {
+        -currentEventTimerState : string
+        +start(limitMs) void
+        +stop() void
+    }
     class DocumentSession {
         +documentId : number
         +wrapperPrefix : string
@@ -2644,6 +2652,7 @@ classDiagram
 | `ranges.ts` | 添字を手で進めるただ 1 つのファイル (5.16.10)。どれも `@purity pure`。関数と使い分けは 5.16.10 の表 |
 | `EventTurn` (Entity) | コンストラクタ `({startsItself})` (`startsItself` が真なら、`run` の外の `add` がマイクロタスクで列を動かし始める。偽 (既定) なら例外を投げる)。`run(handler)` (入口だけが呼ぶ。`handler` を動かし、列を空にし、終わりの受け手を 1 回呼び、最初の例外を投げる。`handler` の答えを返す) / `entry(handler)` (`handler` を `run` の中で動かす関数を返す。ブラウザに渡す受け手は、すべてこの形にする) / `add(work, then, failed)` (遷移でない仕事を列に入れて、すぐ戻る) / `transit(transition)` (1 つの遷移を動かす。遷移の途中なら例外) / `checkBetweenTransitions(what)` (遷移の途中なら例外。表示の値を返すメソッドが先頭で呼ぶ) / `setEndListener(listener)`。決まりは 3.3 の「イベントの列」 |
 | `EventDispatcher` (Entity) | コンストラクタ `(turn, step)` (`step(event, input)` は、部品の表を引いて交点を動かす)。`post(event, input, then, failed)` (イベントを列に入れて、すぐ戻る。`step` は列が `transit` で呼ぶ)。部品 1 つに 1 つ置く |
+| `EventTimer` (Entity) | コンストラクタ `(turn, onElapsed, {yieldsToMessages})`。11-p の表を持つ。`start(limitMs)` (今から数える。動いている時計は忘れる) / `stop()`。どちらも出来事を列に入れて、すぐ戻るので、遷移の処理から呼べる。時間が過ぎたら、列の新しい入口として `onElapsed` を 1 回呼ぶ。`onElapsed` は、持ち主の出来事を列に入れるだけにする。`yieldsToMessages` が真なら、もう届いている知らせを先に通す |
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTop()` / `shownRight()` から読む)。INV-77 (6)、INV-80 (8) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText})` (main.ts が組み立てる。`emptyText` は `CONFIG.messages.index.empty`)。`isShown()` / `setAvailable(isAvailable)` / `toggle()` / `show()` / `hide()`。見出しは、ブロックの直下の子のうち h1〜h6 (子を順に見る。選択子は使わない)。作り直しは `utils.nextFrame` で 1 フレームに 1 回、`MutationObserver` の記録から変わったブロックの分だけ。飛ぶのは `scrollMemento.scrollTargetTo(見出し, 8)`。見出しに ID を付けず、要素を直接持つ (INV-77) **(2026-10-29、INV-91)** コンストラクタの第 3 引数に `emptyCodeText` (`CONFIG.messages.index.emptyCode`)。`setCodeOutline(outline)` (`{entries(), place(line), picked(line)}` か null。コードの目次の間は `MutationObserver` を止め、項目を `index-h1` / `index-h2` で並べる) / `refresh()` (出ているコードの目次だけを作り直す)。項目を押すと、`place(line)` (編集欄) があればそこへ、無ければ表示の n 番目の `.code-line` へ飛び、`picked(line)` (カーソルをその行の頭へ) を呼ぶ。`jumpTo(element)` は、要素を見えている範囲の上端の 8 px 下へ動かす (目次を出していなくても動く。見出しの項目と、UIController の見出しへのリンク (INV-126) が使う) |
@@ -2654,7 +2663,7 @@ classDiagram
 | `backgroundTasks.ts` | `runTask(task, hljs)` (`@purity semi-pure-mutable`。時間を測るため): `{kind: "color", text, language}` → `{html, ms}`、`{kind: "find", text, source, flags, limit}` → `{index, 0: 一致した文字}` の配列、`{kind: "replace", text, source, flags, template, starts, before}` (`starts` は置き換える一致の位置。null ならすべて。[All] では、`before` が基準の所 (INV-46 (20)) より前の一致の位置で、`starts` は残りの位置) → `{text, count, moved}` (`moved` は、`before` の置き換えで基準の所が動いた字数)。探すのは `textSearch.ts` の関数を使い、正規表現の置換はここだけが行う。INV-127、INV-128 |
 | `scriptWorker.ts` | `startScriptWorker(scripts)` → `{worker, release}` (スクリプトの文字をつないだ 1 つの blob の URL から Worker を作る。ブラウザが断れば、URL を解放して例外を投げる)。INV-129 |
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
-| `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表を持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
+| `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表と、自分の列 (`EventTurn`) と、時計 (`EventTimer`) を 1 つずつ持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
 | `DocumentFind` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), getBody(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が orchestrator と renderer から作る)、`host` = `{beforeReplace(), toast(message), turn}` (UIController。`beforeReplace` は 11-c の `searchReplaceRequested` と `#editor` の取り込みを行い、INV-56 で取り消されたら偽)、`messages` = `CONFIG.messages.find`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。関数 `textRanges(element, text, matchCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`) も export する (SpellPanel が語へ行く時に使う。INV-113 (5))。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
 | `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{beforeReplace(), spelling, onIgnoredChanged()}` (UIController。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
 | `textWidth.ts` | `displayWidth(text)` / `codePointWidth(cp)` (`@purity pure`。INV-61、5.14.13。範囲表は Unicode 16.0.0 から作った定数) |
@@ -2715,6 +2724,7 @@ classDiagram
 | `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | INV-88 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | INV-55 |
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | SC-22, SC-23 |
+| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-38 |
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
@@ -2863,7 +2873,7 @@ classDiagram
 6. 1 回の `run` の仕事は 100 件まで。超えたら残りを捨て、捨てた仕事の `failed` を動かし、例外を投げる。`failed` が入れる仕事と、終わりの受け手が入れる仕事は、別に 20 件ずつまで動く。`failed` が入れた仕事が 20 件を超えた時は、捨てるだけで、その `failed` は動かさない。1 回の操作の仕事は 20 件に届かないという推測から、100 件に達するのはプログラムの誤りだけと見る (実際の数は、段 C4e-2 で全部の試験を流して測る)。
 7. 遷移の途中に別の遷移を直接始めたら、`transit` が例外を投げる。遷移の途中に表示の値を尋ねたら、`checkBetweenTransitions` が例外を投げる。
 
-試験は AT-EVQ (`EventTurn.test.ts`)。main.ts は、画面の列を 1 つだけ作り、UIController と、編集・検索・パレットの部品に渡す。これらの部品は、ブラウザに渡す受け手をすべて `EventTurn.entry` で包む (AT-EVQ-22)。2026-12-23 の時点で、出来事を列で受けるのは 11-d と 11-f だけである。11-c は直接に遷移し、パレットの出し入れ・全体描画・ダブルクリックで開く出来事だけを列に入れる。ほかの表は、ca-ports の段 C4e-2 の続きと C5-e で載せる。
+試験は AT-EVQ (`EventTurn.test.ts`)。main.ts は、画面の列を 1 つだけ作り、UIController と、編集・検索・パレットの部品に渡す。これらの部品は、ブラウザに渡す受け手をすべて `EventTurn.entry` で包む (AT-EVQ-22)。2026-12-23 の時点で、出来事を列で受けるのは 11-d と 11-f だけである。11-c は直接に遷移し、パレットの出し入れ・全体描画・ダブルクリックで開く出来事だけを列に入れる。11-j は、`BackgroundTask` 1 つに 1 本の列を使う (11-j の注)。ほかの表は、ca-ports の段 C4e-2 の続きと C5-e で載せる。
 
 **11-c ブロック編集のステートマシン**
 
@@ -3443,10 +3453,12 @@ stateDiagram-v2
 | limitPassed (時間切れ) | — | → idle / stopWorker, answerUnavailable | → idle / stopWorker, answerTooSlow |
 | taskCanceled (`cancel()`) | — | → idle / stopWorker, answerCanceled | → idle / stopWorker, answerCanceled |
 
-- 処理: `startWorker` は、仕事を覚え、`CONFIG.background.startLimitMs` (5,000 ms) の時計を始め、Worker を作る (作れなければ、続けて `workerFailed` を扱う)。`sendTask` は、仕事の時間の上限の時計を始め、仕事を Worker へ送る (Worker が動き出すまでの時間を、仕事の時間に数えない)。`stopWorker` は、時計を止め、Worker を終わらせ (`terminate`)、blob の URL を解放する。`answerDone`・`answerTooSlow`・`answerUnavailable`・`answerFailed`・`answerCanceled` は、`run` の Promise を、種類 `done` (結果の全体を持つ)・`tooSlow`・`unavailable`・`failed`・`canceled` で解く。
-- 時計が切れた時にページ自身が忙しく、答えがもう届いていれば、答えを先に扱う (時間切れは、次のタイマーの番で送る)。
+- 処理: `startWorker` は、仕事を覚え、`CONFIG.background.startLimitMs` (5,000 ms) の時計を始め、Worker を作る (作れなければ、`workerFailed` を列に入れる)。`sendTask` は、仕事の時間の上限の時計を始め、仕事を Worker へ送る (Worker が動き出すまでの時間を、仕事の時間に数えない)。`stopWorker` は、時計を止め、Worker を終わらせ (`terminate`)、blob の URL を解放する。`answerDone`・`answerTooSlow`・`answerUnavailable`・`answerFailed`・`answerCanceled` は、`run` の Promise を、種類 `done` (結果の全体を持つ)・`tooSlow`・`unavailable`・`failed`・`canceled` で解く。
+- 列: `BackgroundTask` は、1 つにつき 1 本の列 (`EventTurn`) を持つ。ほかの部品は、この遷移の結果を同じ操作の中で待たないので、画面の列と分ける。`run`・`cancel`・Worker の知らせと誤り・時計の 5 つが入口である。入口は、列を空にしてから戻る (`isBusy()` は、`run` のすぐ後に正しい答えを返す)。そのため、`startsItself` は使わない。
+- 時計は `EventTimer` (11-p) が持つ。`startWorker` と `sendTask` は `start` を、`stopWorker` は `stop` を送るだけである。
+- 時計が切れた時にページ自身が忙しく、答えがもう届いていれば、答えを先に扱う (`EventTimer` の `yieldsToMessages`)。
 - 終わらせた Worker から遅れて来た知らせは、捨てる (次の仕事の答えにしない)。
-- 試験: AT-BGT (`BackgroundTask.test.ts`。21 の交点のすべて、図と表の一致、時間切れ、Worker を使えないブラウザ)。
+- 試験: AT-BGT (`BackgroundTask.test.ts`。21 の交点のすべて、図と表の一致、時間切れ、Worker を使えないブラウザ、列)。
 
 **11-k 描画の後に開くのを待つステートマシン (2026-12-22、INV-52・INV-31)**
 
@@ -3661,6 +3673,34 @@ stateDiagram-v2
 - 状態は、処理より先に次の状態へ移る。
 - 故障の扱い: 11-o は故障の出来事を持たない。辞書の読み込みの失敗は、`checkDocument` の先の処理が文で知らせる (INV-113 (9))。
 - 試験: AT-SCM (`SpellPanel.stateMachine.test.ts`。20 の交点のすべてをガードの枝ごとに、図と表の一致)。押下と一覧の動きは AT-SPP-07・10・12。
+
+**11-p 時計のステートマシン (2026-12-23、R4 ステートマシン（処理とタイマー）)**
+
+定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは 11-j の時間の上限である。
+
+**Event timer state machine:**
+
+```mermaid
+stateDiagram-v2
+    [*] --> stopped : appStarted
+    stopped --> running : timerStarted
+    running --> running : timerStarted
+    running --> stopped : timerStopped
+    running --> stopped : timerElapsed
+```
+
+| 出来事 \ 今の状態 | stopped | running |
+| --- | --- | --- |
+| timerStarted (`start(limitMs)`) | → running / startCounting | → running / stopCounting, startCounting |
+| timerStopped (`stop()`) | — | → stopped / stopCounting |
+| timerElapsed (始めた時から `limitMs` が過ぎた) | — | → stopped / tellOwner |
+
+- 処理: `startCounting` は、`limitMs` のブラウザのタイマーを始める。`stopCounting` は、そのタイマーを止める。`tellOwner` は、持ち主の受け手 (`onElapsed`) を呼ぶ。受け手は、持ち主の出来事を列に入れるだけである。
+- 時計は、持ち主の列 (`EventTurn`) を使う。持ち主の処理が送った `timerStarted` と `timerStopped` は、その処理が終わった後に動く。
+- `yieldsToMessages` が真の時計は、時間が過ぎた後、0 ms のタイマーをもう 1 回はさんでから `timerElapsed` を送る。ページが忙しくて遅れた時に、もう届いている知らせを先に通すためである。その間の状態は `running` のままなので、知らせの処理が時計を止められる。
+- 時計が持ち主より後に残ることは無い。`stopped` では、ブラウザのタイマーが 1 つも動いていない。
+- 故障の扱い: 11-p は故障の出来事を持たない。処理はブラウザのタイマーだけに触れる。
+- 試験: AT-ETM (`EventTimer.test.ts`。6 の交点のすべて、図と表の一致、遷移の中からの `start` と `stop`、`yieldsToMessages`)。
 
 ### 3.4 シーケンス図
 
@@ -9990,6 +10030,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-LLC | Long Line Colors | LongLineColors | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-CEM | Code Edit Mode | コード編集モードのステートマシン (11-h) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-TSM | Theme State Machine | テーマのステートマシン (11-m) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-ETM | Event Timer | EventTimer とそのステートマシン (11-p) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-HPM | Help Press Machine | [?] の押し方のステートマシン (11-n) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-PRC | Prompt Copy | PromptCopy | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-VSM | View State Machine | 閲覧の種類のステートマシン (11-i) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

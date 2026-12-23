@@ -1,5 +1,8 @@
 // Spec: INV-127, INV-128, 11-j.
 
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTimer from "./EventTimer.ts";
+import EventTurn from "./EventTurn.ts";
 import { cell, row, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { ResultOf, WorkerMessage, WorkerTask } from "../backgroundTasks.ts";
@@ -48,7 +51,9 @@ export default class BackgroundTask {
   declare _currentBackgroundTaskState: string;
   declare _request: Request | null;
   declare _started: StartedWorker | null;
-  declare _timer: number;
+  declare _turn: EventTurn;
+  declare _limitTimer: EventTimer;
+  declare _events: EventDispatcher<string, TaskInput>;
 
   /**
    * @purity non-pure
@@ -61,7 +66,13 @@ export default class BackgroundTask {
     this._currentBackgroundTaskState = IDLE;
     this._request = null;
     this._started = null;
-    this._timer = 0;
+    // Why: Each task has a queue of its own, because it is one component and no other one waits for its transitions.
+    this._turn = new EventTurn();
+    /** @purity non-pure */
+    this._events = new EventDispatcher(this._turn, (event, input) => this._step(event, input ?? {}));
+    // Why: When the page itself was busy past the limit, the answer already waits in the browser, so it comes first (yieldsToMessages).
+    /** @purity non-pure */
+    this._limitTimer = new EventTimer(this._turn, () => this._events.post("limitPassed"), { yieldsToMessages: true });
   }
 
   /** @purity semi-pure-mutable */
@@ -89,8 +100,18 @@ export default class BackgroundTask {
 
   // Section: internals
 
-  /** @purity non-pure */
+  /**
+   * Summary: The method shall be the entry of each event: a call, a message or an error of the worker.
+   * Why: The queue is empty when it returns, because isBusy() is asked right after run().
+   * @purity non-pure
+   */
   _dispatch(event: string, input: TaskInput = {}) {
+    /** @purity non-pure */
+    this._turn.run(() => this._events.post(event, input));
+  }
+
+  /** @purity non-pure */
+  _step(event: string, input: TaskInput) {
     const next = selectCell(backgroundTaskStateMachine[event][this._currentBackgroundTaskState], () => false) as Transition | null;
     if (!next) return;
     this._currentBackgroundTaskState = next.to;
@@ -102,15 +123,15 @@ export default class BackgroundTask {
     switch (action) {
       case "startWorker":
         this._request = input.request as Request;
-        this._watch(this._startLimitMs);
+        this._limitTimer.start(this._startLimitMs);
         this._openWorker();
         return;
       case "sendTask":
-        this._watch((this._request as Request).limitMs);
+        this._limitTimer.start((this._request as Request).limitMs);
         (this._started as StartedWorker).worker.postMessage((this._request as Request).task);
         return;
       case "stopWorker":
-        clearTimeout(this._timer);
+        this._limitTimer.stop();
         this._started?.worker.terminate();
         this._started?.release();
         this._started = null;
@@ -142,25 +163,13 @@ export default class BackgroundTask {
     request.settle(outcome);
   }
 
-  /**
-   * Why: When the page itself was busy past the limit, the answer already waits in the queue, so the second timer lets it come first.
-   * @purity non-pure
-   */
-  _watch(limitMs: number) {
-    clearTimeout(this._timer);
-    /** @purity non-pure */
-    this._timer = setTimeout(() => {
-      this._timer = setTimeout(() => this._dispatch("limitPassed"), 0);
-    }, limitMs);
-  }
-
   /** @purity non-pure */
   _openWorker() {
     let started: StartedWorker;
     try {
       started = this._startWorker();
     } catch {
-      this._dispatch("workerFailed");
+      this._events.post("workerFailed");
       return;
     }
     this._started = started;

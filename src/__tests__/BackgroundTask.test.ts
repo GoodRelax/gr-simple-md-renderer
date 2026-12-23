@@ -1,4 +1,4 @@
-// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-BGT-14, AT-SRCH-04.
+// Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-BGT-14, AT-BGT-16, AT-SRCH-04.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
@@ -134,6 +134,21 @@ describe("BackgroundTask (11-j)", () => {
     await vi.advanceTimersByTimeAsync(CONFIG.background.startLimitMs + 1);
     expect([failing.outcomes, silent.outcomes]).toEqual([[{ kind: "unavailable" }], [{ kind: "unavailable" }]]);
     expect(silent.workers[0].isEnded).toBe(true);
+  });
+
+  it("AT-BGT-16 (11-j) should handle workerFailed after the transition of taskRequested, not inside it, and before run returns, when no worker can be made", async () => {
+    const task = refusedBackground();
+    const log: string[] = [];
+    const step = task._step.bind(task);
+    vi.spyOn(task, "_step").mockImplementation((event, input) => {
+      log.push(`${event} begins`);
+      step(event, input);
+      log.push(`${event} ends`);
+    });
+    const outcome = task.run(TASK, LIMIT_MS);
+    expect(log).toEqual(["taskRequested begins", "taskRequested ends", "workerFailed begins", "workerFailed ends"]);
+    expect([task.isBusy(), vi.getTimerCount()]).toEqual([false, 0]);
+    expect(await outcome).toEqual({ kind: "unavailable" });
   });
 
   it("AT-BGT-06 work that throws ends as failed, and so does a worker that dies at work", async () => {

@@ -869,6 +869,27 @@
         {"source": "idle", "trigger": "pressEnded", "handling": "ignore"},
         {"source": "checkQueued", "trigger": "pressEnded", "handling": "ignore"}
       ]
+    },
+    {
+      "name": "eventTimerStateMachine",
+      "xSection": "11-p",
+      "states": ["stopped", "running"],
+      "xTriggers": [
+        {"trigger": "timerStarted", "note": {"ja": "`start(limitMs)`"}},
+        {"trigger": "timerStopped", "note": {"ja": "`stop()`"}},
+        {"trigger": "timerElapsed", "note": {"ja": "始めた時から `limitMs` が過ぎた"}}
+      ],
+      "transitions": [
+        {"source": "initial", "target": "stopped", "trigger": "appStarted"},
+        {"source": "stopped", "target": "running", "trigger": "timerStarted", "effect": ["startCounting"]},
+        {"source": "running", "target": "running", "trigger": "timerStarted", "effect": ["stopCounting", "startCounting"]},
+        {"source": "running", "target": "stopped", "trigger": "timerStopped", "effect": ["stopCounting"]},
+        {"source": "running", "target": "stopped", "trigger": "timerElapsed", "effect": ["tellOwner"]}
+      ],
+      "unhandled": [
+        {"source": "stopped", "trigger": "timerStopped", "handling": "ignore"},
+        {"source": "stopped", "trigger": "timerElapsed", "handling": "ignore"}
+      ]
     }
   ]
 }
