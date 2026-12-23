@@ -1,8 +1,8 @@
-// Spec: 11-b, AT-MRO-01, AT-MRO-02, AT-MRO-03, AT-MRO-04, AT-MRO-05, AT-MRO-06, AT-MRO-07, AT-MRO-08, AT-MRO-09, AT-MRO-11.
+// Spec: 11-b, AT-MRO-01, AT-MRO-02, AT-MRO-03, AT-MRO-04, AT-MRO-05, AT-MRO-06, AT-MRO-07, AT-MRO-08, AT-MRO-09, AT-MRO-11, AT-MRO-12, AT-MRO-13.
 // Why: The JSON originals (spec/data) are the source of the glossary, the ID tables, the state diagrams and the state transition tables of the spec, and the help lives in one file per language; these tests keep the code and the spec equal to them.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, cpSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -25,8 +25,9 @@ import {
   alternativesOf,
   triggersOf,
 } from "../../tools/specTables.mjs";
-import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf, expandHelp, readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
+import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpFiles, helpPartsOf, expandHelp, readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { withUiTexts } from "../../tools/uiTexts.mjs";
+import { LAUNCHER_SPEC, launcherGlossaryTable, launcherIdTable, launcherProblems, launcherSpecOf, readLauncherOriginals, run as runLauncherTables } from "../../tools/launcherTables.mjs";
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { saveOperationStateMachine } from "../js/classes/DocumentLifecycle.ts";
@@ -64,7 +65,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
 const codeTarget = (target: string) => (target === "final" ? "[*]" : target);
 
 /** Summary: The type shall be a state machine as a JSON file may hold it, a wrong one included, because the checks are there to find those. */
-type LooseMachine = { name: string; states: string[]; transitions: Record<string, unknown>[]; unhandled: Record<string, unknown>[]; xTriggers?: unknown };
+type LooseMachine = { name: string; xSection?: string; states: string[]; transitions: Record<string, unknown>[]; unhandled: Record<string, unknown>[]; xTriggers?: unknown };
 
 /** Summary: The function shall return a code table entry (a cell, a choice or null) as plain alternatives. */
 function codeAlternatives(
@@ -146,6 +147,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
   it("AT-MRO-02c the state machine checks find an uncovered pair, a bad guard order, an unknown state, a pseudo state name, a bad handling, a bad note", () => {
     const good = (): LooseMachine => ({
       name: "doorStateMachine",
+      xSection: "11-x",
       states: ["closed", "open"],
       transitions: [
         { source: "initial", target: "closed", trigger: "appStarted" },
@@ -182,6 +184,12 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(problems((m) => (m.transitions[1].xNote = { ja: "a | b" }))).toEqual(['m.transitions[1].xNote.ja: holds "|" or a line break, which a table cell cannot']);
     expect(problems((m) => (m.name = "Door"))).toEqual(['m: name "Door" is not a value name ending in StateMachine']);
     expect(problems((m) => m.transitions.splice(0, 1))).toEqual(["m: no initial transition"]);
+    expect(problems((m) => delete m.xSection)).toEqual(['m: missing key "xSection"']);
+    const twin = (name: string, xSection: string) => ({ ...good(), name, xSection });
+    expect(stateMachineProblems({ stateMachines: [twin("oneStateMachine", "11-g"), twin("twoStateMachine", "11-g (2)")] })).toEqual([]);
+    expect(stateMachineProblems({ stateMachines: [twin("oneStateMachine", "11-g"), twin("twoStateMachine", "11-g (1)")] })).toEqual([
+      "stateMachines: oneStateMachine and twoStateMachine have the same xSection 11-g",
+    ]);
     expect(problems((m) => (m.xTriggers = [{ trigger: "opened" }]))).toEqual([
       "m.transitions[2]: trigger closed is not in xTriggers",
       "m.unhandled[1]: trigger closed is not in xTriggers",
@@ -220,6 +228,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
   it("AT-MRO-05b the made table writes an unhandled pair with the mark of ignore or error (the legend of 11-b), the end with its mark, and joins guards in order; the diagram writes every transition", () => {
     const m = {
       name: "doorStateMachine",
+      xSection: "11-x",
       states: ["closed", "open"],
       xTriggers: [{ trigger: "opened", note: { ja: "INV-1" } }, { trigger: "closed" }],
       transitions: [
@@ -246,6 +255,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
   it("AT-MRO-05c a final state gets no column and may not be a source", () => {
     const m = {
       name: "lampStateMachine",
+      xSection: "11-x",
       states: ["on", "broken"],
       finalStates: ["broken"],
       transitions: [
@@ -361,6 +371,75 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     expect(() => specWithOriginals(old, { glossary, ids, states: { stateMachines: [one, lamp("twoStateMachine", "11-g (3)", "off")] } } as never)).toThrow("twoStateMachine: no diagram or no table at 11-g (3)");
     expect(() => specWithOriginals(old.replace("### B.2 ids", ""), { glossary, ids, states } as never)).toThrow("no section");
   });
+});
+
+describe("AT-MRO-12 the glossary and the ID registry of the launcher spec (tools/launcherTables.mjs, owner ruling JGQA LO4)", () => {
+  it("AT-MRO-12a the originals pass the checks, the launcher spec holds what the tool makes, and the registry has every prefix the launcher spec uses", () => {
+    expect(runLauncherTables(root, ["--check"])).toEqual({ code: 0, lines: [] });
+    expect(runLauncherTables(root, ["--all"]).code).toBe(2);
+    const { ids } = readLauncherOriginals(root);
+    const known = new Set([...ids.prefixes.map((row) => ("xMainPrefix" in row ? row.xMainPrefix : row.prefix)), ...ids.xRecordTags.map((row) => row.tag)]);
+    // Why: An ID is a prefix, a hyphen and a number, or a prefix that ends with a letter right before the number (SC-L1, FR-L07).
+    const used = [...readText(LAUNCHER_SPEC).matchAll(/(?<![\w-])(?:([A-Z]+(?:-[A-Z]+)*)-\d+|([A-Z]+-[A-Z])\d+)(?![\w-])/g)].map((m) => m[1] ?? m[2]).filter((prefix) => !/^PRT-/.test(prefix)); // Why: PRT-A01 puts section letters before the number (prefix PRT).
+    const notIds = ["UTF", "RFC", "SHA", "ADR"]; // Why: ADR-0 stands only in the copied checklist of ANMS.
+    expect([...new Set(used)].filter((prefix) => !known.has(prefix) && !notIds.includes(prefix))).toEqual([]);
+  });
+
+  it("AT-MRO-12b a shared row shows the words of the main original, and the checks find a wrong reference, a term written twice and a bad row", () => {
+    const main = { key: "gap", id: "TRM-1", label: { en: "Gap", ja: "x" }, definition: { en: "the place of {{TXT-1 Edit}}", ja: "y" } };
+    const own = { key: "slot", id: "TRM-2", label: { en: "Slot", ja: "z" }, definition: { en: "a comment", ja: "w" }, provisional: "OPI-3" };
+    const mainIds = { prefixes: [{ prefix: "INV", standsFor: "Invariant", meaning: { en: "A rule" }, section: "2" }], xRecordTags: [{ tag: "PL", meaning: { en: "A ruling" }, source: "records" }] };
+    const originals = (terms: object[], prefixes: object[] = []) => ({ glossary: { terms }, ids: { prefixes, xRecordTags: [] }, mainGlossary: { terms: [main] }, mainIds }) as unknown as ReturnType<typeof readLauncherOriginals>;
+    const good = originals([own, { xMainTerm: "TRM-1" }], [{ xMainPrefix: "INV", section: "A" }, { xMainPrefix: "PL", section: "B", xNote: { en: "Old" } }]);
+    expect(launcherProblems(good)).toEqual([]);
+    expect(launcherGlossaryTable(good).slice(2)).toEqual(["| slot | Slot | a comment | \u2014 | \u2014 | (provisional: OPI-3) |", "| gap | Gap | the place of Edit | \u2014 | \u2014 | \u2014 |"]);
+    expect(launcherIdTable(good).slice(2)).toEqual(["| INV | Invariant | A rule | A |", "| PL | \u2014 | A ruling. Old | B |"]);
+    const file = "spec/data/launcher-glossary.json";
+    expect(launcherProblems(originals([{ xMainTerm: "TRM-9" }]))).toEqual([`${file}: spec/data/glossary.json has no TRM-9`]);
+    expect(launcherProblems(originals([{ ...main, id: "TRM-3" }]))).toEqual([`${file}: duplicate key gap (name a main term by xMainTerm)`]);
+    expect(launcherProblems(originals([{ ...own, id: "TRM-1" }]))).toEqual([`${file}: duplicate id TRM-1`]);
+    expect(launcherProblems(originals([], [{ xMainPrefix: "ZZ", section: "A" }, { prefix: "bg", standsFor: "s", meaning: { en: "m" }, section: "1" }]))).toEqual([
+      "spec/data/launcher-id-registry.json: row 1: spec/data/id-registry.json has no ZZ",
+      'spec/data/launcher-id-registry.json: row 2: bad prefix "bg"',
+    ]);
+    expect(() => launcherSpecOf("# nothing", good)).toThrow(`${LAUNCHER_SPEC}: no section`);
+  });
+});
+
+describe("AT-MRO-13 the build step stops on a broken original and on an old output (tools/originals.mjs)", () => {
+  it("AT-MRO-13 the plugin help-files throws for each original of spec/data that is broken or changed without npm run generate", () => {
+    const copy = mkdtempSync(join(tmpdir(), "grsmd-build-"));
+    try {
+      for (const folder of ["spec", "src/js", "src/help"]) mkdirSync(join(copy, folder), { recursive: true });
+      cpSync(resolve(root, "spec/data"), join(copy, "spec/data"), { recursive: true });
+      cpSync(resolve(root, "src/help"), join(copy, "src/help"), { recursive: true });
+      const documents = [...SPECS, "spec/grsmd_launcher_spec_en.md", "src/index.html", "src/js/fileTypes.ts", "src/js/uiTexts.ts"];
+      for (const path of documents) copyFileSync(resolve(root, path), join(copy, path));
+      const hook = helpFiles(copy).transformIndexHtml as unknown as { handler: (html: string) => string };
+      const build = () => hook.handler(readFileSync(join(copy, "src/index.html"), "utf8"));
+      expect(build()).toContain('<button id="editBtn">Edit</button>');
+      const changes = [
+        [SOURCES.states, '"trigger": "saveRequested"', '"trigger": "saveAsked"'],
+        [SOURCES.states, '"xSection": "11-e"', '"xSection": "11-f"'],
+        [SOURCES.glossary, '"en": "Index"', '"en": "Contents"'],
+        [SOURCES.glossary, '"key": "toast"', '"key": "Toast!"'],
+        [SOURCES.ids, '"standsFor": "Purpose"', '"standsFor": "Aim"'],
+        ["spec/data/launcher-glossary.json", '"en": "Launch slot"', '"en": "Slot"'],
+        ["spec/data/file-types.json", '"hljs": "python"', '"hljs": "ruby"'],
+        ["spec/data/ui-texts.json", '"text":{"en":"Cancel"}', '"text":{"en":"Stop"}'],
+      ];
+      for (const [path, from, to] of changes) {
+        const text = readFileSync(join(copy, path), "utf8");
+        expect(text, `${path} ${from}`).toContain(from);
+        writeFileSync(join(copy, path), text.replace(from, to));
+        expect(build, `${path} ${to}`).toThrow(/^help-files: /);
+        writeFileSync(join(copy, path), text);
+      }
+      expect(build()).toContain('<button id="editBtn">Edit</button>');
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
+  }, 20_000); // Why: Each of the ten builds reads the whole spec.
 });
 
 describe("AT-MRO-09 the help in one file per language (src/help, English the original; tools/helpFiles.mjs)", () => {

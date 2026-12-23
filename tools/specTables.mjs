@@ -26,7 +26,7 @@ import { readMarks } from "./textMarks.mjs";
  * @typedef {MachineRow & {target: string, effect?: string[], handling?: undefined}} MachineTransition
  * @typedef {MachineRow & {handling: string, target?: undefined, effect?: undefined}} UnhandledEntry
  * @typedef {MachineTransition|UnhandledEntry} Alternative
- * @typedef {{name: string, states: string[], transitions: MachineTransition[], unhandled?: UnhandledEntry[], finalStates?: string[], xTriggers?: {trigger: string, note?: TextByLanguage}[], xSection?: string}} StateMachine
+ * @typedef {{name: string, states: string[], transitions: MachineTransition[], unhandled?: UnhandledEntry[], finalStates?: string[], xTriggers?: {trigger: string, note?: TextByLanguage}[], xSection: string}} StateMachine
  * @typedef {{stateMachines: StateMachine[]}} StateMachines
  * @typedef {{glossary: Glossary, ids: IdRegistry, states: StateMachines}} Originals
  */
@@ -108,7 +108,7 @@ export function keyProblems(object, required, optional, at) {
  * @returns {string[]}
  * @purity pure
  */
-function textProblems(value, at, needed) {
+export function textProblems(value, at, needed) {
   if (!isObject(value)) return [`${at}: not a text by language`];
   const problems = needed.filter((tag) => !(tag in value)).map((tag) => `${at}: no "${tag}" text`);
   for (const [tag, text] of Object.entries(value)) {
@@ -125,7 +125,7 @@ function textProblems(value, at, needed) {
  * @returns {string[]}
  * @purity pure
  */
-function cellTextProblems(text, at) {
+export function cellTextProblems(text, at) {
   if (typeof text !== "string" || text.trim() === "") return [`${at}: empty or not a string`];
   return /[|\n]/.test(text) ? [`${at}: holds "|" or a line break, which a table cell cannot`] : [];
 }
@@ -151,7 +151,7 @@ export function duplicates(values) {
  * @returns {{list: unknown[], problems: string[]}}
  * @purity pure
  */
-function arrayOf(object, key, at) {
+export function arrayOf(object, key, at) {
   if (!(key in object)) return { list: [], problems: [] };
   const list = object[key];
   return Array.isArray(list) ? { list, problems: [] } : { list: [], problems: [`${at}: ${key} is not an array`] };
@@ -425,7 +425,7 @@ function unhandledProblems(unhandled, m, at, triggers) {
  */
 function machineProblems(value, at) {
   const m = /** @type {StateMachine & Record<string, unknown>} */ (value);
-  const own = keyProblems(m, ["name", "states", "transitions"], ["unhandled", "finalStates"], at);
+  const own = keyProblems(m, ["name", "xSection", "states", "transitions"], ["unhandled", "finalStates"], at);
   if (!isObject(m) || !Array.isArray(m.states) || !Array.isArray(m.transitions)) return own.length > 0 ? own : [`${at}: states or transitions is not an array`];
   const problems = [...own];
   if (typeof m.name !== "string" || !/^[a-z]\w*StateMachine$/.test(m.name)) problems.push(`${at}: name ${JSON.stringify(m.name)} is not a value name ending in StateMachine`);
@@ -475,6 +475,12 @@ export function stateMachineProblems(doc) {
   if (!Array.isArray(doc.stateMachines)) return ["stateMachines is not an array"];
   const problems = doc.stateMachines.flatMap((m, i) => machineProblems(m, `stateMachines[${i}]${m?.name ? ` ${m.name}` : ""}`));
   for (const name of duplicates(doc.stateMachines.map((m) => m?.name))) problems.push(`stateMachines: duplicate name ${name}`);
+  // Why: Two machines at one place would write over each other's table, and "11-g (1)" is the place of "11-g".
+  const places = doc.stateMachines.flatMap((m) => (typeof m?.xSection === "string" ? [m.xSection.replace(/ \(1\)$/, "")] : []));
+  for (const place of duplicates(places)) {
+    const names = doc.stateMachines.filter((m) => typeof m?.xSection === "string" && m.xSection.replace(/ \(1\)$/, "") === place).map((m) => m.name);
+    problems.push(`stateMachines: ${names.join(" and ")} have the same xSection ${place}`);
+  }
   return problems;
 }
 
@@ -548,12 +554,13 @@ function replaced(lines, start, end, replacement) {
  * @param {string[]} lines
  * @param {RegExp} title
  * @param {RegExp} nextTitle
+ * @param {string} [path] of the document, for the messages
  * @returns {{start: number, end: number}}
  * @purity pure
  */
-function sectionOf(lines, title, nextTitle) {
+function sectionOf(lines, title, nextTitle, path = SPEC_OUTPUT) {
   const start = lines.findIndex((line) => title.test(line));
-  if (start < 0) throw new Error(`${SPEC_OUTPUT}: no section ${title.source}`);
+  if (start < 0) throw new Error(`${path}: no section ${title.source}`);
   const next = lines.findIndex((line, i) => i > start && nextTitle.test(line));
   return { start, end: next < 0 ? lines.length : next };
 }
@@ -563,13 +570,14 @@ function sectionOf(lines, title, nextTitle) {
  * @param {string[]} lines
  * @param {RegExp} title
  * @param {string[]} table
+ * @param {string} [path] of the document, for the messages
  * @returns {string[]}
  * @purity pure
  */
-function withSectionTables(lines, title, table) {
-  const { start, end } = sectionOf(lines, title, ANY_HEADING);
+export function withSectionTables(lines, title, table, path = SPEC_OUTPUT) {
+  const { start, end } = sectionOf(lines, title, ANY_HEADING, path);
   const first = lines.findIndex((line, i) => i > start && i < end && line.startsWith("|"));
-  if (first < 0) throw new Error(`${SPEC_OUTPUT}: no table in section ${title.source}`);
+  if (first < 0) throw new Error(`${path}: no table in section ${title.source}`);
   const prose = lines.findIndex((line, i) => i > first && line !== "" && !line.startsWith("|"));
   let last = prose < 0 || prose > end ? end : prose;
   while (lines[last - 1] === "") last--;
@@ -584,7 +592,7 @@ function withSectionTables(lines, title, table) {
  * @purity pure
  */
 function withStateMachine(lines, machine) {
-  const [section, order] = (machine.xSection ?? "").split(" ");
+  const [section, order] = machine.xSection.split(" ");
   const index = order ? Number(order.slice(1, -1)) - 1 : 0;
   const title = new RegExp(`^\\*\\*${section} `);
   /** @purity pure */

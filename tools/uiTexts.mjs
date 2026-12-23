@@ -37,7 +37,7 @@ const HTML_FILES = Object.freeze(["src/index.html", "src/help/help-en.html", "sr
 // Summary: These files shall name the screen parts by marks.
 export const MARKED_FILES = Object.freeze([SOURCE, SOURCES.glossary, ...HTML_FILES]);
 // Why: A Markdown document is read as it is, so it cannot hold marks; an old name left in one is found by the row's renames.
-export const PROSE_FILES = Object.freeze([SPEC_OUTPUT, "spec/gen2_prerelease_test_spec_ja.md", "README.md", "src/help/help-en.html", "src/help/help-ja.html"]);
+export const PROSE_FILES = Object.freeze([SPEC_OUTPUT, "spec/gen2_prerelease_test_spec_ja.md", "spec/grsmd_launcher_spec_en.md", "README.md", "src/help/help-en.html", "src/help/help-ja.html"]);
 
 const TEXT_ID = /^TXT-[1-9]\d*$/;
 const TERM_ID = /^TRM-[1-9]\d*$/;

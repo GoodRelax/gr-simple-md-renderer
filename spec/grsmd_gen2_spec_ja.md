@@ -240,6 +240,8 @@
 
 **改訂:** 2026-12-23 — **仕様の表と図を原本から作る (用語集・11-b・3.3 の図と表・5.2.1・付録 B の改め、B.2 (新)。指摘の台帳の RVF-10・RVF-16・RVF-71)。** 動きは変えない。`tools/specTables.mjs` が、用語集の表、ID の頭文字の表 (B.2)、ステートマシンの図と表を `spec/data` の JSON から仕様へ書く。11-b の既知の制限 (図と表を手で書く) を外した。状態遷移表の 8 行は、ガードがどれも真でない場合の「変化しない」を `[else] —` と書く形にそろえた。5 つの図は遷移の並びだけが変わった。`npm run generate` (新) が、原本から作る物をすべて書く。
 
+**改訂:** 2026-12-23 — **起動役の仕様の用語集と ID の登録簿を JSON にし、ビルドがすべての原本を検査する (CON-18 (3)・5.2.1・11-b・付録 B・B.2 の改め。オーナーの裁定 JGQA 問 LO4)。** 動きは変えない。`tools/launcherTables.mjs` (新) が、起動役の仕様の 1.11 と A.4 の表を原本から作る。2 つの仕様が共に使う行は、主の原本だけが持つ。ビルドは、`spec/data` の原本が壊れているか、作った物が古い場合、失敗する (`tools/originals.mjs` (新))。
+
 ---
 
 ## 目次
@@ -715,7 +717,7 @@ gr-simple-md-renderer/
 | CON-15 | 製品コード (`src/js/`) のすべての関数とメソッドは、JSDoc のコメント内に `@purity` タグをちょうど 1 つ持つこと。値は `pure` / `semi-pure-immutable` / `semi-pure-mutable` / `non-pure` の 4 値とする (レビュー基準 `spec/grsmd_review_standards_ja.md` の「R7 純粋性の分類」と「R7 `@purity` タグ」)。既存コードにも適用する。数え方と検査の方法は 5.16 に定める |
 | CON-16 | (欠番) **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | CON-17 | システムは、利用者が文を打つ欄のすべてで、ブラウザのスペル検査を切ること (`spellcheck="false"`)。対象: 貼り付け欄 `#editor`、ブロック編集欄、セルの編集 (開いている間だけ。閉じる時に、開く前の値 (無いときは無し) に戻す)、コード編集の欄 (`#codeEditBody` の `textarea`)、検索と置換の箱。読むだけの欄 (`readonly`) は対象の外。理由: ブラウザの検査は、打った文をブラウザの会社のサーバーへ送りうる (Edge の既定の Microsoft Editor、Chrome の「拡張スペルチェック」)。ページはその送信を CSP で止められず、`spellcheck` 属性だけが手段である。CON-12 の「同意なしに送らない」を守るため (オーナーの裁定 JGQA 問 S1 = a、2026-12-12)。開発者は、文を打つ欄を新しく足す時も、同じく切ること。確かめる試験: AT-STA-23 (`src/index.html` の欄)、AT-BEC-36 (ブロック編集欄)、AT-TCE-37 (セル)、AT-TCE-38 (e2e。実ブラウザの `#editor` とセル)、AT-CED (コード編集の欄) |
-| CON-18 | 開発者は、画面の部品の名とメッセージの原本を、`spec/data/ui-texts.json` だけとすること (5.2.1。レビュー基準の「NDD 機械が読む原本」「NDD 文言 ID」「NDD 変わりやすい名前の ID」)。(1) 開発者は、文の 1 行ごとに文言 ID を 1 つ振ること。(2) 開発者は、コード・`src/index.html`・ヘルプに出す部品の名を、原本から作るか、文言 ID の印で引くこと。(3) もし作った物が原本と食い違う場合、または仕様・試験仕様・README が囲んだ前の名を持つ場合、試験は失敗すること |
+| CON-18 | 開発者は、画面の部品の名とメッセージの原本を、`spec/data/ui-texts.json` だけとすること (5.2.1。レビュー基準の「NDD 機械が読む原本」「NDD 文言 ID」「NDD 変わりやすい名前の ID」)。(1) 開発者は、文の 1 行ごとに文言 ID を 1 つ振ること。(2) 開発者は、コード・`src/index.html`・ヘルプに出す部品の名を、原本から作るか、文言 ID の印で引くこと。(3) もし作った物が原本と食い違う場合、または仕様・試験仕様・起動役の仕様・README・ヘルプが囲んだ前の名を持つ場合、試験は失敗すること。(3-a) 例外: もし前の名が 1 語で、コードの名に読める所 (コードの中、属性の値、バッククォートの中) に在る場合、道具は、試験を失敗させずに、`--spread` の一覧に所を出すこと |
 
 ### 1.7 バージョンの規則
 
@@ -2751,7 +2753,7 @@ classDiagram
 **原本 (2026-12-23 に改めた):** 11-c からの節の図と表は、原本 `spec/data/state-machines.json` (上流のレビュー基準の付録 A.6 の `stateMachines[]`) から道具 `tools/specTables.mjs` が作る。人は、図と表を手で直さず、原本を直して `npm run generate` を実行する。図は、表のすべての遷移 (`—` 以外) を、原本の順に載せる。表は、ガードのどれも真でない場合を `[else]` で書く。
 
 - 原本の `name` と `states` は、コードの定義の名と同じ字にする。
-- 原本の `xSection` は、図と表を置く節を指す (例: `11-g (2)` は、11-g の 2 つ目の図と表)。
+- 原本の `xSection` は、図と表を置く節を指す (例: `11-g (2)` は、11-g の 2 つ目の図と表)。どのステートマシンも `xSection` を持ち、2 つのステートマシンは同じ所を指さない。
 - 終わりの行き先 (11-d の「(終了)」、図の `[*]`) は、原本では `final` と書く (A.6 の `initial` と対になる、このプロジェクトの決まり)。
 - 表の行と交点の注は、原本の `xTriggers[].note`・`xNote`・`xGuardNote` (日本語) に持つ。
 
@@ -6453,7 +6455,7 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 **1 つの名前を変える手順:**
 
 1. 変える人は、原本の 1 行の字を変え、前の字を `renames[]` に書く。
-2. 変える人は、`node tools/uiTexts.mjs --spread` を実行する。道具は、画面・ヘルプ・下の表に新しい字を出し、仕様・試験仕様・README の本文で囲んだ前の字 (`[ ]`・`" "`・バッククォート・「 」) を新しい字に替える。改訂の履歴の行は替えない。前の字が 1 語で、コードの名に読める所 (コードの中、属性の値、バッククォートの中) も替えず、所の一覧を出す。
+2. 変える人は、`node tools/uiTexts.mjs --spread` を実行する。道具は、画面・ヘルプ・下の表に新しい字を出し、仕様・試験仕様・起動役の仕様・README の本文で囲んだ前の字 (`[ ]`・`" "`・バッククォート・「 」) を新しい字に替える。改訂の履歴の行は替えない。前の字が 1 語で、コードの名に読める所 (コードの中、属性の値、バッククォートの中) も替えず、所の一覧を出す。
 3. 変える人は、`node tools/uiTexts.mjs --check` と試験を実行し、囲まずに書いた所、一覧の中の画面の名、試験の期待の字を直す。
 
 用語集の語の改名は、`tools/rename.mjs` が受け持つ。
@@ -9506,9 +9508,10 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | 画面の文と名前 | `spec/data/ui-texts.json` | `texts[]` (文言 ID `TXT-n` を持つ行)、`roles[]`、`places[]` | 5.2.1 | `tools/uiTexts.mjs`、AT-UIT |
 | ID の登録簿 | `spec/data/id-registry.json` | `prefixes[]` (仕様・試験仕様・起動役の仕様・指摘の台帳の ID の頭文字と AT の族)。`xRecordTags[]` は仕様が引く裁定とレビューの記録の札、`xNotIds` は ID に似た ID でない語 (例: `UTF-8` の `UTF`) | B.2 | `tools/specTables.mjs`、AT-MRO-01・02・07・11 |
 | 状態遷移表 | `spec/data/state-machines.json` | `stateMachines[]` (図と表の組ごとに 1 つ。`unhandled[]` の `handling` は `ignore` か `error`) | 3.3 の 11-c からの節 (原本の説明は 11-b) | `tools/specTables.mjs`、AT-MRO-01〜05 |
+| 起動役の仕様の用語集と ID の登録簿 | `spec/data/launcher-glossary.json`、`spec/data/launcher-id-registry.json` | `terms[]` (起動役だけの 20 語)、`prefixes[]`、`xRecordTags[]`。主の仕様と共に使う行は、`xMainTerm`・`xMainPrefix` で主の原本の行を指す | 起動役の仕様の 1.11 と A.4 | `tools/launcherTables.mjs`、AT-MRO-12 |
 | ヘルプ (画面に出す長い文書) | `src/help/help-en.html` (正)、`src/help/help-ja.html` | 言語ごとに、ヘルプの窓の本文 (`modal`) と詳しい使い方の窓の本文 (`guide`)。行 `<!-- help-part: NAME -->` で分ける | `src/index.html` の印 `<!-- help: LANG NAME -->` | ビルドのプラグイン `help-files` (`tools/helpFiles.mjs`。ほかのプラグインより先に動く)、AT-MRO-09・10 |
 
-- 人は、原本を直した後と枝を merge した後に、`npm run generate` を実行する。この 1 つの命令が、原本から作る物 (仕様の表と図、`src/js/fileTypes.ts`、`src/js/uiTexts.ts`、印の写し) をすべて書く。`npm run generate:check` は、書かずに食い違いを調べる。もし merge の衝突が、作る表か図の中にある場合、人は、原本の衝突を先に直し、表か図の衝突をどちらか一方の字で片付けてから、命令を実行する。
+- 人は、原本を直した後と枝を merge した後に、`npm run generate` を実行する。この 1 つの命令が、原本から作る物 (仕様の表と図、`src/js/fileTypes.ts`、`src/js/uiTexts.ts`、印の写し) をすべて書く。`npm run generate:check` は、書かずに食い違いを調べる。ビルドも、始めに同じ検査を行い (文書に残る前の名の検査を除く)、もし原本が壊れているか、作った物が古い場合、失敗する。もし merge の衝突が、作る表か図の中にある場合、人は、原本の衝突を先に直し、表か図の衝突をどちらか一方の字で片付けてから、命令を実行する。
 - ヘルプの 2 つのファイルは同じ節 (`data-help-section` / `data-guide-section`) を同じ順に持つ (AT-MRO-09)。ビルドの結果は、印の所に各本文をそのまま持つ (バージョンと同梱 OSS の一覧の差し込み口を除く。AT-MRO-10)。分ける前の `src/index.html` と、分けた後に差し込んだ `src/index.html` は、ヘルプの置き場を書いた HTML のコメントの 2 行を除いて同じバイト列である (2026-12-14 に確かめた)。開発サーバー (`npm run dev`) は、ページを読むたびにヘルプのファイルを読むので、ヘルプのファイルを変えたらページを読み直す (自動では読み直さない)。
 
 ### B.1 改名の履歴 (2026-12-22 追記)
@@ -9535,18 +9538,18 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | OS | Out of Scope | スコープ外の項目 | `spec/grsmd_gen2_spec_ja.md 1.5` |
 | CON | Constraint | 制約事項 | `spec/grsmd_gen2_spec_ja.md 1.6` |
 | INV | Invariant | 不変要件 (EARS) | `spec/grsmd_gen2_spec_ja.md 2` |
-| OPI | Open Item | 未決事項 (番号は起動役の仕様から続く) | `spec/grsmd_gen2_spec_ja.md A.4` |
+| OPI | Open Item | 未決事項 (主の仕様と起動役の仕様が、1 つの番号の並びを使う) | `spec/grsmd_gen2_spec_ja.md A.4` |
 | FS | Functional Scenario | 機能シナリオ (Gherkin) | `spec/grsmd_gen2_spec_ja.md 4` |
 | FT | File Type | ファイルの種類の表の行 | `spec/grsmd_gen2_spec_ja.md 5.4` |
 | TXT | Text | 画面の名か文 (文言 ID) | `spec/grsmd_gen2_spec_ja.md 5.2.1` |
 | TRM | Term | 用語集の語 (文言 ID) | `spec/grsmd_gen2_spec_ja.md 5.2.1` |
 | P | Precondition | プレリリース総合テストの前提条件 | `spec/gen2_prerelease_test_spec_ja.md 前提条件` |
-| PRT | Pre-Release Test | 手で行うプレリリースの試験のケース (PRT-<セクションの英字><番号>) | `spec/gen2_prerelease_test_spec_ja.md セクション A〜AN` |
-| SC-L | Scope, Launcher | 主の仕様が引く、起動役の仕様のスコープ内の項目 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
-| L | Limitation | 主の仕様が引く、起動役の仕様の制限 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
-| FR-L | Functional Requirement, Launcher | 主の仕様が引く、起動役の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
-| FR-G | Functional Requirement, GRSMD | 主の仕様が引く、起動役のための GRSMD の側の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
-| ADR-L | Architecture Decision Record, Launcher | 主の仕様が引く、起動役の設計の決定 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| PRT | Pre-Release Test | 手で行うプレリリースの試験のケース (例: PRT-A01。英字はセクションを表す) | `spec/gen2_prerelease_test_spec_ja.md セクション A〜AN` |
+| SC-L | Scope, Launcher | 起動役の仕様のスコープ内の項目 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| L | Limitation | 起動役の仕様の制限 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| FR-L | Functional Requirement, Launcher | 起動役の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| FR-G | Functional Requirement, GRSMD | 起動役のための GRSMD の側の機能要求 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
+| ADR-L | Architecture Decision Record, Launcher | 起動役の設計の決定 | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
 | M-L | Manual test, Launcher | 起動役の手での試験 (= PRT-AM01〜AM05) | `spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)` |
 | RVF | Review Finding | 台帳で追うレビューの指摘 (据置きか受容) | `spec/review_findings_ja.md` |
 | AT-WRAP | Wrapper | ラッパーの分け方と AI 出力の前処理 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { originalProblems } from "./originals.mjs";
 import { withUiTexts } from "./uiTexts.mjs";
 
 export const HELP_DIR = "src/help";
@@ -109,7 +110,7 @@ export function readExpandedIndexHtml(root) {
 }
 
 /**
- * Summary: The function shall return the Vite plugin that puts the help files and the screen texts into the page before any other plugin reads it.
+ * Summary: The function shall return the Vite plugin that puts the help files and the screen texts into the page before any other plugin reads it, and stops the build when an original of spec/data is broken or an output of one is old.
  * @param {string} root the repository folder
  * @purity non-pure
  */
@@ -125,6 +126,8 @@ export function helpFiles(root) {
        */
       handler(html) {
         try {
+          const problems = originalProblems(root);
+          if (problems.length > 0) throw new Error(problems.join("\n"));
           return pageOf(root, html);
         } catch (error) {
           throw new Error(`help-files: ${/** @type {Error} */ (error).message}`);
