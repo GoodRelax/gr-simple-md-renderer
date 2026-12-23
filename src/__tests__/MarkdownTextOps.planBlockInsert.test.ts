@@ -139,11 +139,10 @@ describe("AT-INS planBlockInsert after the first review (owner rulings D6-D8)", 
     expect(plan(quote, at(quote, "y"), "blockquote")).toEqual({ kind: "refuse" });
   });
 
-  it("AT-INS-16 lines marked drops (a duplicate definition with its title on the next line): below, not cut (D8)", () => {
+  it("AT-INS-16 should plan the blocks after a duplicate definition with its title on the next line as usual, because marked keeps the definition (owner ruling D8)", () => {
     const text = '[a]: u\n[A]: v\n  "title"\n\npara one\npara two\n\n```\ncd\n```';
-    for (const caret of [at(text, "para one", 4), at(text, "```\ncd"), at(text, "cd")]) {
-      expect(plan(text, caret)).toEqual({ kind: "below", line: text.split("\n").length });
-    }
+    expect(plan(text, at(text, "para one", 4))).toEqual({ kind: "split", line: 5 });
+    for (const caret of [at(text, "```\ncd"), at(text, "cd")]) expect(plan(text, caret)).toEqual({ kind: "refuse" });
   });
 });
 

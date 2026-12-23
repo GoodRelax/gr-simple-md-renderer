@@ -182,10 +182,10 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
 
   it("AT-NST-07 a failure inside marked leaves no level behind for the next document", () => {
     const marked = makeMarked();
-    const boom = vi.spyOn(Tokenizer.prototype, "heading").mockImplementation(() => {
+    const boom = vi.spyOn(Tokenizer.prototype, "paragraph").mockImplementation(() => {
       throw new Error("boom");
     });
-    for (let i = 0; i < MAX; i++) expect(() => marked.parse("> > # x")).toThrow("boom");
+    for (let i = 0; i < MAX; i++) expect(() => marked.parse("> > x")).toThrow("boom");
     boom.mockRestore();
     expect(count(marked.parse("> > x") as string, "blockquote")).toBe(2);
   });
@@ -333,6 +333,26 @@ describe("AT-NST a usual document is as before (INV-122, INV-123)", () => {
     for (const text of ["   - - -", "    ---", "- - -\n\nx", "* * * *\t", "- - - x", "- - _", "***\nx", "x\n---", "- a\n- - -\n- b"]) same(text);
     expect(before.Lexer.rules.block.gfm.hr).toBe(own);
     expect(own.source).toBe(source);
+  });
+
+  it("AT-NST-19 (INV-122) should leave marked's shortcut for headings on, so that 100 KB of table-like lines after a list item are read in seconds", () => {
+    const marked = makeMarked();
+    const own = Tokenizer.prototype;
+    const tokenizer = marked.defaults.tokenizer as Tokenizer<string, string>;
+    // Why: marked's lexer skips the search only while these nine are the prototype's.
+    for (const name of ["lheading", "space", "code", "hr", "list", "html", "def", "table", "text"] as const) {
+      expect(tokenizer[name] === own[name], name).toBe(true);
+    }
+    const start = performance.now();
+    marked.lexer(`- a\n${"a|b\n-|-\n".repeat(12500)}`);
+    expect(performance.now() - start).toBeLessThan(4000); // Why: It takes about 0.2 s, and 6 to 10 s without the shortcut (Node, 2026-12-23).
+  }, SLOW_MS);
+
+  it("AT-NST-20 (INV-122) should not limit a marked that has no limit of its own, such as Mermaid's", () => {
+    makeMarked();
+    const levels = MAX + 50;
+    expect(count(new Marked().parse("- ".repeat(levels) + "x") as string, "ul")).toBe(levels);
+    expect(count(makeMarked().parse("- ".repeat(levels) + "x") as string, "ul")).toBe(MAX);
   });
 
   it("AT-NST-13 5,000 made documents of every mark give the same tokens, links and HTML", () => {

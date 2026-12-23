@@ -27,13 +27,30 @@ function quickRuleLine(rule: RegExp): RegExp {
   return quick;
 }
 
+type ContainerReader = <T>(src: string, read: () => T) => T | undefined;
+
+const originalList = Tokenizer.prototype.list;
+const listReaders = new WeakMap<Tokenizer<string, string>, ContainerReader>();
+
+/**
+ * Summary: The function shall read a list as marked does, inside the limit of a tokenizer that has one.
+ * Why: marked skips a search for headings (seconds for 100 KB of table-like lines after a list item) only while a tokenizer's "list" and "hr" are those of the prototype, so the limit of lists sits here and not in an override of the tokenizer.
+ * Why: The prototype is shared with the marked of Mermaid, whose tokenizer has no limit here and so reads as before.
+ * @purity non-pure
+ */
+function listInLimit(this: Tokenizer<string, string>, src: string): ReturnType<typeof originalList> {
+  const read = () => originalList.call(this, src);
+  const inLimit = listReaders.get(this);
+  return inLimit ? inLimit(src, read) : read();
+}
+
 /**
  * Spec: INV-122, INV-123.
  * Summary: The function shall return the marked extension that leaves a mark deeper than maxLevels, and every further nested quote or list of a block whose second readings passed their limit, as text.
  * Why: When a line without its quote mark goes on an inner quote or list, marked reads that inner part a second time, at every level again, so the readings double with each level (about 1.6 s for 20 short lines); the sum of those second readings is counted for each outermost block, so that a block read alone gives the same tokens as in its document.
  * Why: The limit is the smaller of a fixed sum and a multiple of the block's own length, so many short quotes together cost no more than the length of the document allows; one sum for the whole document would make the HTML of a block depend on the blocks before it, which the HTML cache and the partial renders rule out.
  * Why: The second readings come from marked's own quote code, which needs their token, so they are never refused; only the marks inside them are.
- * @purity pure
+ * @purity non-pure
  */
 export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes }: NestingLimits): MarkedExtension {
   let blockLevel = 0;
@@ -48,7 +65,7 @@ export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxSho
     Math.min(maxRereadChars + maxRereadTimes * longestReread, maxShortRereadTimes * Math.max(longestReread, MIN_REREAD_CHARS));
 
   /** @purity non-pure */
-  const container = <T>(src: string, read: () => T): T | undefined => {
+  const container: ContainerReader = (src, read) => {
     if (src !== lexerSrc) {
       rereadChars += Math.max(src.length, MIN_REREAD_CHARS);
       longestReread = Math.max(longestReread, src.length);
@@ -78,12 +95,14 @@ export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxSho
   };
 
   const original: Tokenizer<string, string> = Tokenizer.prototype;
+  original.list = listInLimit;
   return {
     tokenizer: {
-      // Why: The lexer asks for a rule line just before a quote and a list, with the same text, so this is where its text is noted; false keeps marked's own reading.
+      // Why: The lexer asks for a heading before a rule line, a quote and a list, with the same text, so this is where its text is noted; false keeps marked's own reading.
       /** @purity non-pure */
-      hr(src) {
+      heading(src) {
         lexerSrc = src;
+        listReaders.set(this, container);
         const { block } = this.rules;
         const rule = quickRuleLine(block.hr);
         // Why: marked's rules are shared by every Marked instance, so this lexer gets its own copy; the list code reads the same rule.
@@ -93,10 +112,6 @@ export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxSho
       /** @purity non-pure */
       blockquote(src) {
         return container(src, () => original.blockquote.call(this, src));
-      },
-      /** @purity non-pure */
-      list(src) {
-        return container(src, () => original.list.call(this, src));
       },
       /** @purity non-pure */
       emStrong(src, maskedSrc, prevChar) {

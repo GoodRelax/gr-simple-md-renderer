@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
+import { lazyMath } from "../js/lazyMath.ts";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
@@ -14,7 +15,7 @@ import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 // put in at the caret of the block editor, and the templates themselves.
 
 const app = new Marked();
-app.use(markedKatex({ throwOnError: false }));
+app.use(lazyMath(markedKatex, { throwOnError: false }).extension);
 
 /** Block tokens only, as MarkdownRenderer.lex. */
 function lexBlocks(src: string) {
@@ -82,7 +83,7 @@ describe("AT-MATH-01 inline math goes in at the caret, with a space only where i
     expectInserted(insert("- item\n- two", 6), `- item ${M}\n- two`);
     expectInserted(insert("# Title", 7), `# Title ${M}`);
     expectInserted(insert("> quoted", 8), `> quoted ${M}`);
-    // a line start is not the start of the inline text: "\n$...$" is not read as math
+    // a formula at the start of a line is read as math, with or without a space before it
     expectInserted(insert("first\nsecond", 6), `first\n ${M} second`);
   });
 

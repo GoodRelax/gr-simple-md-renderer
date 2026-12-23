@@ -397,6 +397,29 @@ describe("AT-BM-34 the undo record shares the blocks (INV-48, 30 units on 1 MB)"
 // Runs always, as AT-WRAP-20: a few ms now, against a 1,000 ms budget.
 const LONG_RUN_BUDGET_MS = 1000;
 
+describe("AT-BM lines without an indent after a list item or a quote (spec 5.13.3)", () => {
+  const TABLE = "| a | b |\n| - | - |\n| 1 | 2 |\n";
+
+  it.each([
+    ["a list item", "- item\n", "list"],
+    ["a numbered list item", "1. item\n", "list"],
+    ["a quote", "> item\n", "blockquote"],
+  ])("AT-BM-44 (INV-41) should read a table on the line right after %s as its text, and after an empty line as a table", (_name, before, type) => {
+    const joined = model(before + TABLE);
+    expect(types(joined)).toEqual([type]);
+    expect(joined.toBody()).toBe(before + TABLE);
+    expect(types(model(`${before}\n${TABLE}`))).toEqual([type, "table"]);
+  });
+
+  it("AT-BM-45 (INV-41) should end a list item and its code block at a code line without the indent of the item", () => {
+    const body = "- item\n  ```\n  one\ntwo\n  ```\n\n# Head\n";
+    const m = model(body);
+    expect(types(m)).toEqual(["list", "paragraph", "code"]);
+    expect(m.toBody()).toBe(body);
+    expect(types(model(body.replace("two", "  two")))).toEqual(["list", "heading"]);
+  });
+});
+
 describe("AT-BM a long run of newlines inside a block (linear trailing-newline search)", () => {
   it("AT-BM-35 toEditableText: a code block of 300,000 blank lines loses only its trailing newlines, within 1,000 ms", () => {
     const inner = "```\n" + "\n".repeat(300000) + "x\n```";

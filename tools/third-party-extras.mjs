@@ -369,7 +369,7 @@ export const DIST_RECORDS = {
   "khroma@2.1.0": [],
   "layout-base@1.0.2": ["Babel helpers", "webpack runtime"],
   "layout-base@2.0.1": ["Babel helpers", "webpack runtime", "JamaJS singular value decomposition (adapted)"],
-  "marked@18.1.0": [],
+  "marked@18.4.4": [],
   "marked-katex-extension@5.1.13": [],
   "mermaid@11.17.2": ["js-yaml", "esbuild runtime helpers", "@rollup/plugin-commonjs helpers"],
   "plantuml-encoder@1.4.0": ["pako", "browserify prelude (browser-pack)"],

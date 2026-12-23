@@ -530,15 +530,24 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.serialize((InlineRuns.insertLinkAt(plain("Hi!"), 3, "L", link("v")) as InlineEdit).runs)).toBe("Hi\\![L](v)");
   });
 
-  it("AT-IR-50 a link whose text has \\[ \\] is read as a link (marked lexes its text with them as brackets)", () => {
+  it("AT-IR-50 should read a link whose text has \\[ \\] or a code span with a backslash as a link", () => {
     const runs = runsOf("a [x \\[1\\]](u) b");
     expect(runs.some((r) => r.type === "atom")).toBe(false);
     expect(visible(runs)).toBe("a x [1] b");
     expect(InlineRuns.serialize(runs)).toBe("a [x \\[1\\]](u) b");
     const bracket = runs.find((r) => r.text === "[") as InlineRun;
     expect([bracket.srcFrom, bracket.srcTo, bracket.src]).toEqual([5, 7, "\\["]); // its source: \[
-    // a code span in such a text, holding a backslash marked took off, is kept whole
-    expect(runsOf("[`a\\[b`](u)").some((r) => r.type === "atom")).toBe(true);
+    const code = runsOf("[`a\\[b`](u)");
+    expect(code.some((r) => r.type === "atom")).toBe(false);
+    expect(visible(code)).toBe("a\\[b");
+    expect(InlineRuns.serialize(code)).toBe("[`a\\[b`](u)");
+  });
+
+  it("AT-IR-54 should keep the marks of a bold punctuation mark right after italics as text, as GFM does", () => {
+    const runs = runsOf("*i***.** x");
+    expect(visible(runs)).toBe("i**.** x");
+    expect(InlineRuns.serialize(runs)).toBe("*i***.** x");
+    expect(visible(runsOf("_i_**.** x"))).toBe("i. x");
   });
 
   it("AT-IR-51 the dot of every www. is escaped when a link comes off (also after a letter)", () => {

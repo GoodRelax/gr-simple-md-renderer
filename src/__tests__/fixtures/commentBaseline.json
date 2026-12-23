@@ -183,14 +183,14 @@
     "spec-text": 1,
     "summary-form": 2
   },
+  "src/__tests__/DocumentFind.test.ts": {
+    "kind": 23
+  },
   "src/__tests__/DocumentIndex.test.ts": {
     "kind": 12
   },
   "src/__tests__/DocumentLifecycle.test.ts": {
     "kind": 5
-  },
-  "src/__tests__/DocumentFind.test.ts": {
-    "kind": 23
   },
   "src/__tests__/EditPalette.displayStateMachine.test.ts": {
     "kind": 3
@@ -215,7 +215,7 @@
     "kind": 16
   },
   "src/__tests__/InlineRuns.test.ts": {
-    "kind": 17
+    "kind": 16
   },
   "src/__tests__/InvisibleCharOverlay.spell.test.ts": {
     "summary-form": 4
