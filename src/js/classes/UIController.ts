@@ -8,7 +8,7 @@ import UnsavedMark from "./UnsavedMark.ts";
 import ViewModeChrome from "./ViewModeChrome.ts";
 import HelpPress from "./HelpPress.ts";
 import PromptCopy from "./PromptCopy.ts";
-import MarkdownTextOps from "./MarkdownTextOps.ts";
+import PaletteCommands from "./PaletteCommands.ts";
 import BlockClipboard from "./BlockClipboard.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
@@ -39,9 +39,7 @@ import type DocumentIndex from "./DocumentIndex.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
 import type { DiskTarget, SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
-import type { TableOperation } from "./TableCellEditor.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
-import type { TextEdit } from "./MarkdownTextOps.ts";
 
 /** Summary: main.ts shall look up these elements of index.html for UIController to wire. */
 export interface UIElements {
@@ -141,6 +139,7 @@ export default class UIController {
   declare chrome: ViewModeChrome;
   declare blockClipboard: BlockClipboard;
   declare unsavedMark: UnsavedMark;
+  declare paletteCommands: PaletteCommands;
   declare documents: DocumentLifecycle;
   declare _saveConflict: SaveConflictDialog | null;
   declare documentIndex: DocumentIndex | null;
@@ -218,6 +217,20 @@ export default class UIController {
     this.codeCommands = services.createCodeCommands
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
       : null;
+    this.paletteCommands = new PaletteCommands({
+      orchestrator,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      documentFind: this.documentFind,
+      palette: this.palette,
+      offer: (event, input, press) => this._offer(event, input, press),
+      isPastingLink: () => this.blockClipboard.isReading,
+      pasteLink: () => this.blockClipboard.pasteLink(),
+      save: () => void this.requestSave(),
+      saveAs: () => void this.requestSaveAs(),
+      refreshDirtyMark: () => this._refreshDirtyMark(),
+      toast: (message) => this._toast(message),
+    });
     this.unsavedMark = new UnsavedMark({
       turn: this.turn,
       documents: this.documents,
@@ -226,7 +239,7 @@ export default class UIController {
       codeEdit: this.codeEdit,
       topEditor: this.topEditor,
       palette: this.palette,
-      buttonStates: () => this._paletteStates(),
+      buttonStates: () => this.paletteCommands.buttonStates(),
     });
     this.chrome = new ViewModeChrome(elements, {
       turn: this.turn,
@@ -1307,46 +1320,6 @@ export default class UIController {
   }
 
   /**
-   * Spec: 5.15.5, INV-60.
-   * Summary: The keys shall be those of EditPalette.setButtonStates, and bold and italic are also the condition of INV-60 for primary + B / I.
-   * @purity semi-pure-mutable
-   */
-  _paletteStates(): Record<string, boolean | string | null> {
-    // Spec: INV-85.
-    if (this.codeEdit?.isEditing()) return { undo: this.codeEdit.canUndo(), redo: this.codeEdit.canRedo() };
-    const isEditing = this.blockEdit.isEditing();
-    // Spec: INV-67 (6).
-    // Summary: The value shall be true when the selection is in one inline range.
-    const canFormat = isEditing && this.blockEdit.canFormatSelection();
-    const isInTableSource = isEditing && this.blockEdit.isEditingTable();
-    const cell = this.blockEdit.cellState(); // Summary: The value shall be null unless a cell is open.
-    const isLinkMenuOpen = isEditing && this.palette.openPopoverKey() === "format";
-    return {
-      bold: canFormat,
-      italic: canFormat,
-      textColor: canFormat,
-      // Spec: INV-69, INV-51.
-      // Why: Lexing the inline range costs time, so it runs only while the format popover is open, and it is off while a read of the clipboard waits (one at a time).
-      linkPaste: isLinkMenuOpen && !this.blockClipboard.isReading && this.blockEdit.canPasteLink(),
-      linkRemove: isLinkMenuOpen && this.blockEdit.canRemoveLink(),
-      // Spec: INV-51.
-      // Why: The place of inline math is lexed only while the format popover is open, as the links.
-      insertInlineMath: isLinkMenuOpen && this.blockEdit.canInsertInlineMath(),
-      format: isEditing,
-      insertTable: cell === null, // Why: No insert while a cell is open (W7).
-      insertMermaid: cell === null,
-      insertMathBox: cell === null,
-      undo: this.orchestrator.canUndo() || this.blockEdit.hasUncommittedChange(), // Spec: INV-48.
-      insertRow: isInTableSource || cell !== null,
-      insertColumn: isInTableSource || cell !== null,
-      rowDelete: cell !== null && cell.row > 0,
-      columnDelete: cell !== null && cell.columns > 1,
-      tableOptions: cell !== null,
-      alignment: cell ? cell.alignment : null,
-    };
-  }
-
-  /**
    * Spec: INV-21.
    * @purity non-pure
    * @returns true to go on
@@ -1470,7 +1443,7 @@ export default class UIController {
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       /** @purity non-pure */
       runFormat: (command: "bold" | "italic") => {
-        if (this.blockEdit.canFormatSelection()) this._runPaletteCommand(command); // Spec: INV-60.
+        if (this.blockEdit.canFormatSelection()) this.paletteCommands.run(command); // Spec: INV-60.
       },
       isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
       writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this.blockClipboard.writeNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
@@ -1484,7 +1457,7 @@ export default class UIController {
   _paletteHost() {
     return {
       turn: this.turn,
-      runCommand: (command: string, arg?: string) => this._runPaletteCommand(command, arg),
+      runCommand: (command: string, arg?: string) => this.paletteCommands.run(command, arg),
       // Spec: INV-51.
       // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
       /** @purity non-pure */
@@ -1492,126 +1465,6 @@ export default class UIController {
         if (key === "format") this.unsavedMark.askButtons();
       },
     };
-  }
-
-  /** @purity non-pure */
-  _runPaletteCommand(command: string, arg?: string) {
-    switch (command) {
-      case "save":
-        this.requestSave();
-        break;
-      case "saveAs":
-        this.requestSaveAs();
-        break;
-      case "bold":
-      case "italic":
-        this._formatInBlock({ kind: command === "bold" ? "strong" : "em" }); // Spec: INV-67.
-        break;
-      case "textColor":
-        // Spec: INV-66.
-        // Summary: The source shall get the light value, and "none" removes the color.
-        this._formatInBlock({ kind: "color", value: (CONFIG.edit.textColors as Record<string, { light: string } | undefined>)[arg as string]?.light ?? null });
-        break;
-      case "linkPaste":
-        void this.blockClipboard.pasteLink(); // Summary: The palette shall start it in the button's pointerup (INV-69).
-        break;
-      case "linkRemove":
-        if (this.blockEdit.removeLink()) this._refreshDirtyMark();
-        // Why: As the formats (owner ruling Q-f), a huge block's button is on without checking.
-        else if (this.blockEdit.isHugeBlock()) this._toast(CONFIG.messages.edit.linkNotRemovable);
-        break;
-      case "insertRow":
-        this._tableOperation({ kind: "insertRow" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableRow(range.text, range.selStart)));
-        break;
-      case "insertColumn":
-        this._tableOperation({ kind: "insertColumn" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableColumn(range.text, range.selStart)));
-        break;
-      case "rowDelete":
-        this._tableOperation({ kind: "deleteRow" });
-        break;
-      case "columnDelete":
-        this._tableOperation({ kind: "deleteColumn" });
-        break;
-      case "alignColumn":
-        this._tableOperation({ kind: "align", value: arg });
-        break;
-      case "undo":
-        this._offer("undoRequested"); // Spec: INV-88, INV-48.
-        this._refreshDirtyMark();
-        break;
-      case "redo": // Why: NE-2: the code editor's palette only.
-        this.codeEdit?.redo();
-        this._refreshDirtyMark();
-        break;
-      case "find":
-        this.documentFind?.open();
-        break;
-      case "insertTable":
-        this._insertBlock(CONFIG.edit.tableTemplate, "cell");
-        break;
-      case "insertMermaid":
-        this._insertBlock((CONFIG.edit.mermaidSamples as Record<string, string>)[arg as string], "source");
-        break;
-      case "insertInlineMath":
-        // Spec: INV-52.
-        // Summary: The host shall change nothing unless the result reads as the math and as before.
-        if (this.blockEdit.insertInlineMath(CONFIG.edit.inlineMathTemplate)) this._refreshDirtyMark();
-        else this._toast(CONFIG.messages.edit.mathNotInsertable);
-        break;
-      case "insertMathBox":
-        this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none");
-        break;
-      default:
-        break;
-    }
-  }
-
-  /**
-   * Spec: INV-65, 11-c.
-   * Summary: The method shall work only while a cell is open (tableOperationRequested).
-   * @purity non-pure
-   * @param left - runs when no cell is open (the source of a table is edited as text)
-   */
-  _tableOperation(op: TableOperation, left?: () => void) {
-    this._offer("tableOperationRequested", { op }, { left });
-    this._refreshDirtyMark();
-  }
-
-  /**
-   * Spec: INV-52.
-   * Summary: The method shall change the editor without a commit, where edit(range) returns a TextEdit, or null for no change.
-   * @purity non-pure
-   */
-  _editInBlock(
-    edit: (range: TextEdit) => Parameters<BlockEditController["applyTextEdit"]>[0] | null,
-  ) {
-    const range = this.blockEdit.getSelectionRange();
-    const next = range ? edit(range) : null;
-    if (!next) return;
-    this.blockEdit.applyTextEdit(next);
-    this._refreshDirtyMark();
-  }
-
-  /**
-   * Spec: INV-52.
-   * Summary: The method shall change the editor without a commit.
-   * @purity non-pure
-   */
-  _formatInBlock(op: { kind: "color" | "em" | "strong"; value?: string | null }) {
-    if (this.blockEdit.formatSelection(op)) this._refreshDirtyMark();
-    // Spec: INV-71.
-    // Why: A huge block's buttons are on without checking, so a toast says why nothing changed (owner ruling Q-f).
-    else if (this.blockEdit.isHugeBlock()) this._toast(CONFIG.messages.edit.formatNotApplicable);
-  }
-
-  /**
-   * Spec: INV-52, 11-c.
-   * Summary: opens shall tell what is opened after the render, which is a table's first cell ("cell"), the Mermaid block's source ("source") or nothing ("none", the math boxes).
-   * @purity non-pure
-   */
-  _insertBlock(blockText: string, opens: "cell" | "source" | "none") {
-    this.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: blockText, opens });
-    this._refreshDirtyMark();
   }
 
   // Section: Save (11-e, 5.14.7)

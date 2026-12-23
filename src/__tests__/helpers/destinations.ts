@@ -284,7 +284,7 @@ function fire(el: EventTarget, e: Event) {
 const withClipboard = (type: string, clipboardData: object) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clipboardData });
 
 const command = (name: string, value?: string) => () => {
-  app.ui._runPaletteCommand(name, value);
+  app.ui.paletteCommands.run(name, value);
   return false;
 };
 

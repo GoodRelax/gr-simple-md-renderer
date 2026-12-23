@@ -145,7 +145,7 @@ describe("AT-EVQ the queue of events: entries", () => {
 
   // Summary: The files shall be those whose parts post events to the queue of the page.
   // Why: The parts of the code document, the spelling window and the help button come with their own steps.
-  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind"];
+  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteCommands", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind"];
   // Summary: The map shall give the arguments that are handlers, by the name of the function that takes them.
   const TAKES_HANDLER: Record<string, number[]> = { addEventListener: [1], setTimeout: [0], nextFrame: [0], requestFrame: [0], then: [0, 1], catch: [0], finally: [0] };
 

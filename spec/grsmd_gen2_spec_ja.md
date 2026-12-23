@@ -576,6 +576,7 @@ gr-simple-md-renderer/
 │   │       ├── TopEditor.ts
 │   │       ├── HelpPress.ts
 │   │       ├── PromptCopy.ts
+│   │       ├── PaletteCommands.ts
 │   │       ├── UnsavedMark.ts
 │   │       ├── BlockClipboard.ts
 │   │       ├── ViewModeChrome.ts
@@ -1327,6 +1328,7 @@ graph TB
             TOPEDITOR["TopEditor<br/>(Text of the top box and the body)"]:::framework
             HELPPRESS["HelpPress<br/>(Short and long press of the help button)"]:::framework
             PROMPTCOPY["PromptCopy<br/>(Prompt to the clipboard)"]:::framework
+            PALETTECOMMANDS["PaletteCommands<br/>(The palette's commands)"]:::framework
             UNSAVEDMARK["UnsavedMark<br/>(The unsaved mark)"]:::framework
             BLOCKCLIPBOARD["BlockClipboard<br/>(The clipboard of the blocks)"]:::framework
             VIEWMODECHROME["ViewModeChrome<br/>(What surrounds the document)"]:::framework
@@ -1404,6 +1406,7 @@ graph TB
     UI -->|"owns (top box)"| TOPEDITOR
     UI -->|"owns (help button)"| HELPPRESS
     UI -->|"owns (prompt)"| PROMPTCOPY
+    UI -->|"owns (palette commands)"| PALETTECOMMANDS
     UI -->|"owns (unsaved mark)"| UNSAVEDMARK
     UI -->|"owns (clipboard)"| BLOCKCLIPBOARD
     UI -->|"owns (view mode)"| VIEWMODECHROME
@@ -1965,6 +1968,16 @@ classDiagram
         +showAsked() void
     }
 
+    class PaletteCommands {
+        -parts : CommandParts
+        +buttonStates() Record
+        +run(command, arg) void
+        -_tableOperation(op, left) void
+        -_editInBlock(edit) void
+        -_formatInBlock(op) void
+        -_insertBlock(blockText, opens) void
+    }
+
     class PromptCopy {
         -copyBtn : HTMLButtonElement
         -promptText : HTMLTextAreaElement
@@ -2457,6 +2470,10 @@ classDiagram
     UIController --> TopEditor : owns
     UIController --> HelpPress : owns
     UIController --> PromptCopy : owns
+    UIController --> PaletteCommands : owns
+    PaletteCommands ..> BlockEditController : formats, inserts
+    PaletteCommands ..> CodeEditController : redo, edit state
+    PaletteCommands ..> MarkdownTextOps : edits a table source
     UIController --> UnsavedMark : owns
     UnsavedMark ..> DocumentLifecycle : reads the baseline
     UnsavedMark ..> BlockEditController : reads the open change
@@ -2615,6 +2632,7 @@ classDiagram
     style HelpLanguageSwitch fill:#87CEEB,stroke:#333,color:#000
     style HelpPress fill:#87CEEB,stroke:#333,color:#000
     style PromptCopy fill:#87CEEB,stroke:#333,color:#000
+    style PaletteCommands fill:#87CEEB,stroke:#333,color:#000
     style UnsavedMark fill:#87CEEB,stroke:#333,color:#000
     style BlockClipboard fill:#87CEEB,stroke:#333,color:#000
     style ViewModeChrome fill:#87CEEB,stroke:#333,color:#000
@@ -2692,6 +2710,7 @@ classDiagram
 | `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message), offerBlockEdit(event, press), turn}` (`offerBlockEdit` は、11-c に `editorFocused` か `inputBesideEditCame` を差し出す。編集欄かセルが開いていれば 11-c が受け取る。`turn` は画面のイベントの列。`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (未描画の文字があれば `#editor` の文字を、無ければ本文を、改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `stayBehind()` (`#editor` に書けなかったことを 11-l に知らせる)。文字を書く 2 つ (`followModel`・`setText`) は、その場で `#editor` に書き、11-l の出来事は列に入れる / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
 | `HelpPress` (Framework 層) | コンストラクタ `(helpBtn, helpModal, promptModal)`。`listen()` が [?] のマウス・タッチ・`click` の事象を 11-n の出来事にする。責務: [?] の押し方を、ヘルプとプロンプトの窓に分けることだけ (11-n) |
 | `PromptCopy` (Framework 層) | コンストラクタ `(copyBtn, promptText, promptModal)`。`fillPromptText()` が欄に文を入れ、`listen()` が [Copy to Clipboard] の押下を受ける。責務: プロンプトの文をクリップボードへ写すことだけ (FS-11) |
+| `PaletteCommands` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{orchestrator, blockEdit, codeEdit, documentFind, palette, offer(event, input, press), isPastingLink(), pasteLink(), save(), saveAs(), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`buttonStates()` (5.15.5 の表の判定。キーは `EditPalette.setButtonStates` と同じ) / `run(command, arg)` (パレットのボタンの実行)。責務: パレットのボタンの有効・無効と実行を決めることだけ |
 | `UnsavedMark` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, orchestrator, blockEdit, codeEdit, topEditor, palette, buttonStates()}`。UIController が渡す)。`isDirty(isCodeTyping)` (`@purity semi-pure-mutable`。11-e の導出値) / `ask(options)` (未保存の印とボタンの状態を、操作の終わりに 1 回示すように頼む) / `askButtons()` (ボタンの状態だけを頼む) / `askButtonsNextFrame()` (次のフレームに頼む。INV-51) / `showAsked()` (列の終わりに、頼まれた物を示す。3.3)。責務: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。UIController の `_isDocumentDirty`・`_refreshDirtyMark` は、文書を開く処理が別のクラスに移るまで、これを呼ぶだけの入口として残す |
 | `BlockClipboard` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, blockEdit, palette, clipboard(), offerCopy(range), refreshDirtyMark(), updatePaletteStates(), toast(message)}`。UIController が渡す)。`listen()` (`copy` のイベント。INV-74 (4)) / `writeNow(text, copyEvent)` (押した時に書く。書けたら真) / `writeLater(text)` / `pasteLink()` ([Paste link]。INV-69) / `endWait()` (待っている読み取りをやめる) / `isReading` (読み取りを待つ間だけ真) / `isSameLinkTarget(a, b)$` (`@purity pure`。INV-69 の待つ間の対象の比較)。責務: ブロックの原文とリンクを、クリップボードとやり取りすることだけ |
 | `ViewModeChrome` (Framework 層) | コンストラクタ `(elements, parts)` (`parts` は、ビューに従う部品 `{turn, isApple, codeEdit, codeCommands, documentIndex, documentFind, spellPanel}`)。`setViewMode(mode, metadata)` (`body` の class、上部バーのボタン、`#fileInfo`、`#editor`、始めの画面の文を切り替え、窓に知らせる。5.7) / `updateCodeTools(mode)` (目次とコマンドパレットを、コードの言語に合わせる。INV-91、INV-92) / `showCodeFileInfo(metadata)` (INV-89) / `showKeyHint(mode)` (5.7) / `showAffordance()` (FS-16)。責務: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。UIController の `setViewMode`・`showKeyHint`・`_showAffordance` は、文書を開く処理が別のクラスに移るまで、これを呼ぶだけの入口として残す |
@@ -2827,6 +2846,7 @@ classDiagram
 | `HelpPress` | Framework | [?] の押し方を、ヘルプとプロンプトの窓に分ける | SC-16, SC-17 |
 | `InvisibleCharOverlay` | Framework | 編集欄の後ろに印の層を描く | INV-70, INV-114 |
 | `LongLineColors` | Framework | とても長い行に色を付ける | INV-86 |
+| `PaletteCommands` | Framework | パレットのボタンの有効・無効と実行を決める | INV-51, INV-52 |
 | `PromptCopy` | Framework | プロンプトの文をクリップボードへ写す | SC-17 |
 | `SaveConflictDialog` | Framework | 上書きの前に利用者に聞く | INV-111 |
 | `SpellPanel` | Framework | 怪しい語の一覧を出す | SC-30 |
@@ -8771,7 +8791,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定された機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`handleRender()` はキーとボタンで共用。                                                                                                                                                                             |
 | **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は UIController に委譲）。SmoothScrollEngine: アニメーション物理のみ。UIController: イベント配線 + ビューモード管理（setViewMode, showKeyHint）。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 全定数を集約。 |
-| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIControllerはUI表示変更時のみ変更。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の実行だけ (5.14.11、11-e)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
+| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIControllerはUI表示変更時のみ変更。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。PaletteCommands: パレットのボタンの有効・無効と実行を決めることだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の実行だけ (5.14.11、11-e)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
 | **OCP**      | EXT_TO_HLJSへの拡張子追加にロジック変更は不要。新レンダラーはUIControllerを変更せずRendererOrchestratorに追加可能。                                                                                                                                                                                                 |
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
 | **ISP**      | 描き手ごとに 1 つのポートを置く。ポートは、RendererOrchestrator が呼ぶメソッドだけを持つ。画面の部品だけが使うメソッド (例: `MarkdownRenderer.inlineHtml`) は、ポートに無い。 |

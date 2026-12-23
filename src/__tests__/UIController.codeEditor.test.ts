@@ -105,7 +105,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     type("ab\n");
     app.ui.unsavedMark.askButtons();
     expect(undoBtn.getAttribute("aria-disabled")).toBe("false");
-    app.ui._runPaletteCommand("undo");
+    app.ui.paletteCommands.run("undo");
     expect(textarea().value).toBe("a\n");
     textarea().blur();
     expect(keydown(document.body, "z", { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
@@ -123,13 +123,13 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     keydown(document.body, "e");
     const redoBtn = app.paletteRoot().querySelector("#paletteRedo") as Element;
     type("ab\n");
-    app.ui._runPaletteCommand("undo");
+    app.ui.paletteCommands.run("undo");
     expect(textarea().value).toBe("a\n");
     expect(redoBtn.getAttribute("aria-disabled")).toBe("false");
-    app.ui._runPaletteCommand("redo");
+    app.ui.paletteCommands.run("redo");
     expect(textarea().value).toBe("ab\n");
     expect(redoBtn.getAttribute("aria-disabled")).toBe("true");
-    app.ui._runPaletteCommand("find");
+    app.ui.paletteCommands.run("find");
     expect([app.search.isShown(), document.activeElement]).toEqual([true, app.searchEl.input]);
   });
 
@@ -184,7 +184,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     expect(compare).not.toHaveBeenCalled();
     await new Promise((r) => setTimeout(r, CONFIG.codeEdit.highlightPauseMs + 20));
     expect(compare).toHaveBeenCalled();
-    expect([document.title, app.ui._paletteStates().undo]).toEqual([BASE_TITLE, false]);
+    expect([document.title, app.ui.paletteCommands.buttonStates().undo]).toEqual([BASE_TITLE, false]);
   });
 
   it("AT-UI-101 (INV-92 (4)) should name Option for the fold keys in the key hint of the code view on a Mac (NE-23; review L12)", async () => {

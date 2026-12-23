@@ -152,7 +152,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
   it("should defer Undo and insert the same way, and write the current body on a later focus", async () => {
     await withDocument();
     commit("Hello", "Hello changed.");
-    app.ui._runPaletteCommand("undo");
+    app.ui.paletteCommands.run("undo");
     expect(app.orchestrator.getBody()).toBe(DOC);
     app.elements.editor.focus();
     expect(app.elements.editor.value).toBe(DOC);
