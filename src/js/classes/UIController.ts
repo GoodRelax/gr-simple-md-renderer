@@ -1,9 +1,10 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { systemTheme, showToast, showActionToast, isInActionToast, nextFrame, shortcutLetter, isImeKey, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { systemTheme, showToast, showActionToast, isInActionToast, shortcutLetter, isImeKey, isSecondSaveAsKey, isTypingTarget, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
+import UnsavedMark from "./UnsavedMark.ts";
 import ViewModeChrome from "./ViewModeChrome.ts";
 import HelpPress from "./HelpPress.ts";
 import PromptCopy from "./PromptCopy.ts";
@@ -139,15 +140,12 @@ export default class UIController {
   declare scrollEngine: SmoothScrollEngine;
   declare chrome: ViewModeChrome;
   declare blockClipboard: BlockClipboard;
+  declare unsavedMark: UnsavedMark;
   declare documents: DocumentLifecycle;
   declare _saveConflict: SaveConflictDialog | null;
   declare documentIndex: DocumentIndex | null;
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
-  declare _paletteStatesPending: boolean;
-  declare _askedMark: "exact" | "typing" | null;
-  declare _askedButtons: boolean;
-  declare _baseTitle: string;
   declare _lastPressPointerType: string | null;
   declare _chosenTheme: { theme: 'light' | 'dark' } | null;
   declare _spelling: SpellingService | null;
@@ -196,10 +194,6 @@ export default class UIController {
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
-    this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
-    this._askedMark = null; // Summary: The field shall hold how the unsaved mark is to show at the end of this operation, exact or as for a key typed in the code editor, or null.
-    this._askedButtons = false; // Summary: The field shall be true when the button states are to show at the end of this operation.
-    this._baseTitle = document.title;
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
@@ -215,7 +209,7 @@ export default class UIController {
       clipboard: "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null,
       offerCopy: (range) => this._offer("blockRangeCopyRequested", range),
       refreshDirtyMark: () => this._refreshDirtyMark(),
-      updatePaletteStates: () => this._updatePaletteStates(),
+      updatePaletteStates: () => this.unsavedMark.askButtons(),
       toast: (message) => this._toast(message),
     });
     this.documentFind = services.createFind ? services.createFind(this._findHost()) : null;
@@ -224,6 +218,16 @@ export default class UIController {
     this.codeCommands = services.createCodeCommands
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
       : null;
+    this.unsavedMark = new UnsavedMark({
+      turn: this.turn,
+      documents: this.documents,
+      orchestrator,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      topEditor: this.topEditor,
+      palette: this.palette,
+      buttonStates: () => this._paletteStates(),
+    });
     this.chrome = new ViewModeChrome(elements, {
       turn: this.turn,
       isApple: this._isApple,
@@ -235,7 +239,7 @@ export default class UIController {
     });
     this.orchestrator.setModelChangedListener(this);
     this._takers = this._inputTakers();
-    this.turn.setEndListener(() => this._showAsked());
+    this.turn.setEndListener(() => this.unsavedMark.showAsked());
 
     this.setupEventListeners();
     this.setupModals();
@@ -1130,7 +1134,7 @@ export default class UIController {
     document.addEventListener(
       "selectionchange",
       this.turn.entry(() => {
-        if (this.palette.isShown()) this._schedulePaletteStates();
+        if (this.palette.isShown()) this.unsavedMark.askButtonsNextFrame();
       }),
       true,
     );
@@ -1290,94 +1294,16 @@ export default class UIController {
     this.spellPanel?.setReplaceEnabled(isEnabled);
   }
 
-  /**
-   * Spec: 11-e.
-   * Summary: The method shall derive unsaved each time, because it is never stored (glossary).
-   * @purity semi-pure-mutable
-   * @param isCodeTyping - the mark of a key typed in the code editor
-   */
-  _isDocumentDirty(isCodeTyping = false): boolean {
-    // Spec: SC-27.
-    // Why: A key typed in the code document must stay fast, so the texts are not compared on each key (G10).
-    if (this.codeEdit?.isDirty(isCodeTyping)) return true;
-    if (!this.documents.hasSession()) return false;
-    return (
-      this.documents.isBodyChanged(this.orchestrator.getBody()) ||
-      this.blockEdit.hasUncommittedChange() ||
-      this.topEditor.isChangedSinceRender()
-    );
+  // Why: The opening of documents calls these two here until it moves to a class of its own (RVF-36).
+
+  /** @purity semi-pure-mutable */
+  _isDocumentDirty(): boolean {
+    return this.unsavedMark.isDirty();
   }
 
-  /**
-   * Spec: INV-50, 5.15.5, 3.3.
-   * Summary: The method shall ask for the unsaved mark and the button states, which show once at the end of the operation, or the buttons in the next frame (deferButtonStates).
-   * Why: In the middle of an operation the open cell or editor is closed for a moment, and its states would disable the openers and close an open popover (K-1).
-   * @purity non-pure
-   * @param options -
-   *   isCodeTyping: a key typed in the code editor (exact when typing stops)
-   */
-  _refreshDirtyMark(options: { deferButtonStates?: boolean; isCodeTyping?: boolean } = {}) {
-    if (this._askedMark !== "exact") this._askedMark = options.isCodeTyping ? "typing" : "exact";
-    if (options.deferButtonStates) this._schedulePaletteStates();
-    else this._askedButtons = true;
-  }
-
-  /**
-   * Spec: 3.3, INV-50, 5.15.5, 11-f.
-   * Summary: The method shall show the unsaved mark and the button states that the operation asked for (the end listener of the queue).
-   * @purity non-pure
-   */
-  _showAsked() {
-    const mark = this._askedMark;
-    const hasButtons = this._askedButtons;
-    this._askedMark = null;
-    this._askedButtons = false;
-    if (mark) this._showDirtyMark(mark === "typing");
-    if (hasButtons) this.palette.setButtonStates(this._paletteStates());
-  }
-
-  /**
-   * Spec: INV-50.
-   * Summary: The method shall put no file name in the title.
-   * @purity non-pure
-   */
-  _showDirtyMark(isCodeTyping: boolean) {
-    const dirty = this._isDocumentDirty(isCodeTyping);
-    document.title = dirty ? CONFIG.edit.titleUnsavedPrefix + this._baseTitle : this._baseTitle;
-    const m = CONFIG.messages.edit;
-    const name = this.documents.fileName();
-    let status = "";
-    if (this.documents.hasSession()) status = dirty ? m.statusUnsaved(name) : m.statusSaved(name);
-    else if (this.codeEdit?.hasDocument()) {
-      const codeName = this.codeEdit.fileName();
-      status = dirty ? m.statusUnsaved(codeName) : m.statusSaved(codeName);
-    }
-    this.palette.setStatusText(status);
-    this.palette.setUnsaved(dirty);
-  }
-
-  /**
-   * Spec: 5.15.5, 3.3.
-   * Summary: The method shall ask for the button states, which show once at the end of the operation.
-   * @purity non-pure
-   */
-  _updatePaletteStates() {
-    this._askedButtons = true;
-  }
-
-  /**
-   * Spec: INV-51.
-   * Why: Several selection changes in one frame need only one update.
-   * @purity non-pure
-   */
-  _schedulePaletteStates() {
-    if (this._paletteStatesPending) return;
-    this._paletteStatesPending = true;
-    /** @purity non-pure */
-    nextFrame(this.turn.entry(() => {
-      this._paletteStatesPending = false;
-      if (this.palette.isShown()) this._updatePaletteStates();
-    }));
+  /** @purity non-pure */
+  _refreshDirtyMark(options?: Parameters<UnsavedMark["ask"]>[0]) {
+    this.unsavedMark.ask(options);
   }
 
   /**
@@ -1563,7 +1489,7 @@ export default class UIController {
       // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
       /** @purity non-pure */
       onPopoverOpened: (key: string) => {
-        if (key === "format") this._updatePaletteStates();
+        if (key === "format") this.unsavedMark.askButtons();
       },
     };
   }

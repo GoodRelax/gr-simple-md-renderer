@@ -14,7 +14,7 @@ export type SaveEnd = "fileWritten" | "downloadStarted" | "writeFailed" | "saveC
 
 /**
  * Spec: 11-e, INV-54, INV-58.
- * Why: Only the save in progress is a state; "unsaved" is derived (UIController._isDocumentDirty).
+ * Why: Only the save in progress is a state; "unsaved" is derived (UnsavedMark.isDirty).
  * Why: A save can also end while it is prepared, so it never stays in progress.
  */
 export const saveOperationStateMachine = Object.freeze({
