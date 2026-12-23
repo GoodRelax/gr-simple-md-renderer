@@ -92,21 +92,29 @@ function spyShortcuts() {
     handleReload: vi.spyOn(ui, "handleReload").mockResolvedValue(undefined),
     open: vi.spyOn(window, "open").mockImplementation(() => null),
     startScroll: vi.spyOn(scrollEngine, "startScroll"),
+    toggleEditPalette: vi.spyOn(ui, "toggleEditPalette").mockResolvedValue(undefined),
   };
 }
 
 const noneCalled = (spies: Record<string, Mock>) => Object.values(spies).every((spy) => spy.mock.calls.length === 0);
 
+const KEYS = ["c", "l", "r", "e", "d", "n", "ArrowUp"];
+
 describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", () => {
-  it("should reach the shortcuts with the same keys on the body (positive control)", async () => {
+  it("should reach a shortcut with each of the same keys on the body (positive control)", async () => {
     const spies = spyShortcuts();
-    keydown(document.body, "c");
-    keydown(document.body, "l");
-    expect(spies.doClear).toHaveBeenCalledTimes(1);
-    expect(spies.handleRender).toHaveBeenCalledWith("light");
+    for (const key of KEYS) keydown(document.body, key);
+    expect(Object.entries(spies).map(([name, spy]) => [name, spy.mock.calls.length])).toEqual([
+      ["doClear", 1],
+      ["handleRender", 2],
+      ["handleReload", 1],
+      ["open", 1],
+      ["startScroll", 1],
+      ["toggleEditPalette", 1],
+    ]);
   });
 
-  it.each(["c", "l", "r", "e", "d", "n", "ArrowUp"])("should call no shortcut and not prevent '%s' in the editor", async (key) => {
+  it.each(KEYS)("should call no shortcut and not prevent '%s' in the editor", async (key) => {
     s = await setupEdit("Hello world.\n");
     tap(s.preview.querySelector(".md-block p") as HTMLElement);
     const ta = s.editor();

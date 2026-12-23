@@ -248,7 +248,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     await settle();
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(0);
     expect(count(preview, ".katex")).toBe(3);
-    expect(preview.querySelector("h1")).not.toBe(heading); // Why: The block was drawn again.
+    expect(preview.querySelector("h1")).not.toBe(heading);
     libraries.arrive("hljs");
     await settle();
     expect(count(preview, "code.hljs .hljs-keyword")).toBe(1);
@@ -287,8 +287,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     await orchestrator.renderAll();
     expect(libraries.ran).toEqual([]);
     const para = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1];
-    orchestrator.commitBlock(para.id, "Para $y$.\n");
-    await settle();
+    await orchestrator.commitBlock(para.id, "Para $y$.\n"); // Why: A formula that a later redraw brings would still be a pending box here.
     expect(count(preview, ".katex")).toBe(1);
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(0);
     expect(libraries.ran).toEqual(["katex"]);
@@ -506,7 +505,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(preview.querySelector(".plantuml-loading")).toBeNull();
     expect((preview.querySelector("img") as HTMLImageElement).src).toBe(`${CONFIG.plantuml.serverUrl}ENC`);
-    await expect(r.runWaiting()).resolves.toBe(false); // Why: The dialog came once.
+    await expect(r.runWaiting()).resolves.toBe(false);
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
@@ -639,7 +638,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs - 1000);
       await expect(first).resolves.toBeNull(); // Why: The first wait is over, with nothing shown.
-      expect(r.isWaitingForHljs()).toBe(true); // Why: The second still waits.
+      expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
       await expect(second).resolves.toMatchObject({ language: "plaintext" });
       expect(r.isWaitingForHljs()).toBe(true); // Why: The code is shown plain.

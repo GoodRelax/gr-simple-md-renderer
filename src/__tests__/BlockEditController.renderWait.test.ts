@@ -154,7 +154,9 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     s.bec.dispatch("escapePressed");
     expect(s.bec.takeOneKey()).toBe(true);
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
+    const dispatch = vi.spyOn(s.bec, "dispatch");
     await renderFinished();
+    expect(dispatch.mock.calls.map(([event]) => event)).toEqual(["insertedBlockRendered"]);
     expect(s.bec.takeOneKey()).toBe(false);
     expect(s.editor().value).toBe("Para one.");
   });
@@ -176,7 +178,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     vi.mocked(s.bec.dispatch).mockRestore();
   });
 
-  it("AT-RWM-06 should not keep the model of the insert in the wait", async () => {
+  it("AT-RWM-06 should keep nothing of the wait, whose block model would stay in memory, after the render ends", async () => {
     await inState(INSERTED);
     expect(s.bec._latestWait).not.toBeNull();
     await renderFinished();

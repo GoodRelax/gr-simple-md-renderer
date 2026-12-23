@@ -80,5 +80,9 @@ describe("AT-TSM the table of the code matches the spec (11-m)", () => {
       "classes/RendererOrchestrator.ts: applyTheme",
       "classes/RendererOrchestrator.ts: setTheme",
     ]);
+    const orchestratorSource = readFileSync(resolve(js, "classes/RendererOrchestrator.ts"), "utf8");
+    const method = /\r?\n {2}requestTheme\([\s\S]*?\r?\n {2}\}/.exec(orchestratorSource)?.[0];
+    expect(method).toContain(".setTheme(");
+    expect(method).toContain(".applyTheme(");
   });
 });

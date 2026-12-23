@@ -167,7 +167,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     expect(/red|opacity|local/.test(text)).toBe(isKept);
   });
 
-  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 should open a new tab that cannot reach the opener for a link of a label with %s", async (attributes) => {
+  it.each(['target="_blank" rel="noopener"', 'target="x"', 'target="_top" rel="opener"'])("AT-MMF-15 should mark a link of a label to open in a new tab that cannot reach the opener, for a link written with %s", async (attributes) => {
     const frame = open(`return { svg: '<svg><foreignObject><a href="https://a.invalid/" ${attributes}>t</a><a href="#b">u</a></foreignObject></svg>' };`);
     const [link, plain] = (await frame.draw("a", box, 1, "light")).content?.querySelectorAll("a") ?? [];
     expect([link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["_blank", "noopener"]);
@@ -210,14 +210,17 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
         read.push(this.src);
       }
     });
-    vi.spyOn(gate, "addressOf").mockImplementation((url) => `${url}?marked`);
-    const drawing = await open(IMAGE("https://a.invalid/x.png")).draw("a", box, 1, "light");
-    expect(drawing.content).toBeNull();
-    const last = await (drawing.again as NonNullable<Drawing["again"]>)();
-    expect(read).toEqual(["https://a.invalid/x.png?marked"]);
-    expect(htmlOf(last)).toBe('<svg><image width="33" href="https://a.invalid/x.png?marked"></image></svg>');
-    expect(last.held).toBeUndefined();
-    expect(last.again).toBeUndefined();
+    vi.spyOn(gate, "addressOf").mockImplementation((url) => (url.startsWith("data:") ? url : `${url}?marked`));
+    for (const [url, address] of [["https://a.invalid/x.png", "https://a.invalid/x.png?marked"], ["data:image/png,x", "data:image/png,x"]]) {
+      read.length = 0;
+      const drawing = await open(IMAGE(url)).draw("a", box, 1, "light");
+      expect(drawing.content).toBeNull();
+      const last = await (drawing.again as NonNullable<Drawing["again"]>)();
+      expect(read).toEqual([address]);
+      expect(htmlOf(last)).toBe(`<svg><image width="33" href="${address}"></image></svg>`);
+      expect(last.held).toBeUndefined();
+      expect(last.again).toBeUndefined();
+    }
   });
 
   it("AT-MMF-10 should make the drawing fail once, without another try, for an image that cannot be read", async () => {

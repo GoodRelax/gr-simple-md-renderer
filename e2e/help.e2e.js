@@ -305,7 +305,7 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
 test.describe("More details on a touch device (HT-3)", () => {
   test.use({ locale: "en-US", ...touchDevice({ width: 390, height: 844 }) });
 
-  test("AT-HLP-24b should show the entry to More details on a phone or iPad, and open it (HT-3)", async ({ page }) => {
+  test("AT-HLP-24b should show the entry to More details on a touch device as wide as a phone, and open it (HT-3)", async ({ page }) => {
     await page.goto("/");
     await openHelp(page);
     await expect(guideEntry(page, "en")).toBeVisible();

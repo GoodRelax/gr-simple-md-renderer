@@ -47,7 +47,7 @@ test("INV-52 should insert the table only, with Col1 open and selected so that t
   await page.keyboard.press("Tab");
   await expect(page.locator("#preview table tr").first().locator("th").first()).toHaveText("Name");
   await expect(page.locator("textarea.md-block-editor")).toHaveCount(0);
-  await expectBody(page, /^\| Name/);
+  await expectBody(page, /^\| Name \| Col2 \| Col3 \|\n\|[ |-]+\|(\n\|[ |]+\|){3}\n?$/);
 });
 
 test.describe("while editing a block: cut at a line boundary", () => {

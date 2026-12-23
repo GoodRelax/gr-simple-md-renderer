@@ -165,7 +165,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     renderer.renderBlocks(m1);
     const made = vi.spyOn(renderer, "blockHtml");
     const m2 = m1.withBody("[a]: https://example.com/a\n\nsee [a]\n\nB edited\n\nC\n", lexer, MAX).model;
-    expect(m2.links).toBe(m1.links); // Why: sameLinks gives the same object for the same definitions.
+    expect(m2.links).toBe(m1.links);
     renderer.replaceBlocks(m1, m2);
     expect(made.mock.calls.map(([raw]) => raw)).toEqual(["B edited"]);
     made.mockClear();
@@ -351,7 +351,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     const owner = direct.find((w) => w.contains(fakeDiv)) as HTMLElement;
     expect(renderer.findBlockIdAt(fakeDiv)).toBe(Number(owner.dataset.blockId));
     expect(renderer.findBlockIdAt(fakeDiv)).not.toBe(1);
-    // Why: A renderer wrapper is found by reference, not by its attribute.
+    // Why: A document can write the attribute itself, so its value must not decide.
     owner.dataset.blockId = "999";
     expect(renderer.findBlockIdAt(fakeDiv)).not.toBe(999);
     expect(renderer.getBlockElement(paraA.id)).toBe(direct[0]);

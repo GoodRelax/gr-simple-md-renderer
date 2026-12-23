@@ -89,6 +89,7 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
   it("AT-ENC-11 should decode non-strictly in decodeAs and strip only the BOM of its own encoding", () => {
     expect(decodeAs(bytes([0xef, 0xbb, 0xbf, 0x61]), "utf-8")).toBe("a");
     expect(decodeAs(bytes([0xff, 0xfe, 0x61, 0x00]), "utf-16le")).toBe("a");
+    expect(decodeAs(bytes([0xfe, 0xff, 0x00, 0x61]), "utf-16le")).toBe("\uFFFE\u6100");
     expect(decodeAs(bytes(SJIS_KONNICHIWA), "shift_jis")).toBe(KONNICHIWA);
     expect(decodeAs(bytes([0x61, 0xff]), "utf-8")).toBe("a\uFFFD");
   });
@@ -197,7 +198,6 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     const original = { lines: "l1\nl2\nl3\nl4\nl5\n".split("\n"), endings: lineEndingsOf(decoded) };
     // Why: l3 is edited and a line is inserted after it.
     expect(applyLineEndings("l1\nl2\nL3\nnew\nl4\nl5\n", "keep", original)).toBe("l1\r\nl2\nL3\r\nnew\r\nl4\r\nl5\n");
-    // Why: An unchanged text gives the decoded text back.
     expect(applyLineEndings("l1\nl2\nl3\nl4\nl5\n", "keep", original)).toBe(decoded);
   });
 

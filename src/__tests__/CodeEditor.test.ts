@@ -114,7 +114,7 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     start("a\nz");
     host.highlight.mockClear();
     type("a<b\nz", 3);
-    expect(host.highlight.mock.calls).toEqual([["a<b"]]); // Why: Only the line typed is colored.
+    expect(host.highlight.mock.calls).toEqual([["a<b"]]);
     expect(layer().innerHTML).toBe(coloredLines("a<b\nz"));
     expect(body().classList.contains("code-edit-typing")).toBe(false); // Why: The textarea's text stays transparent.
     expect(editor.rangeOf(0, 1)).toBeNull(); // Why: The Search's offsets wait for the pause.
@@ -123,7 +123,7 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     vi.advanceTimersByTime(PAUSE - 1);
     expect([host.highlight.mock.calls.length, host.onTextSettled.mock.calls.length]).toEqual([2, 0]);
     vi.advanceTimersByTime(1);
-    expect(host.highlight.mock.calls.at(-1)).toEqual(["a<bc\nz"]); // Why: The whole text is colored, in context.
+    expect(host.highlight.mock.calls.at(-1)).toEqual(["a<bc\nz"]); // Why: A construct over several lines gets its colors only from the whole text.
     expect(layer().innerHTML).toBe(coloredLines("a<bc\nz"));
     expect(body().classList.contains("code-edit-typing")).toBe(false);
     expect((editor.rangeOf(0, 1) as Range).toString()).toBe("a");
@@ -268,7 +268,7 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     start("a<");
     expect(layer().innerHTML).toBe(lineHtml("a&lt;"));
     type("a<b");
-    expect(layer().innerHTML).toBe(lineHtml("a&lt;b")); // Why: The text shows at once, escaped.
+    expect(layer().innerHTML).toBe(lineHtml("a&lt;b"));
     vi.advanceTimersByTime(PAUSE);
     expect(layer().innerHTML).toBe(lineHtml("a&lt;b"));
   });
@@ -668,12 +668,13 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
       const range = found(text, "Z1");
       const line = match();
       const place = () => [line.style.top, line.style.textIndent];
-      expect(place()).toEqual(["28px", "1000px"]);
+      expect([place(), editor.plainReason]).toEqual([["28px", "1000px"], "length"]);
       lineHeight = 21;
       caretPx = 1010;
       window.dispatchEvent(new Event("resize"));
       vi.advanceTimersByTime(PAUSE);
       expect([place(), match() === line, range.toString(), host.onTextSettled.mock.calls.length]).toEqual([["29px", "1010px"], true, "Z1", 0]);
+      expect(editor.plainReason).toBe("length");
       type(`${text}y`);
       vi.advanceTimersByTime(PAUSE);
       window.dispatchEvent(new Event("resize"));
@@ -813,7 +814,7 @@ describe("CodeEditor: operations, Undo and Redo write only the changed part (INV
     expect(extraLines()).toBe("2");
     editor.undo();
     expect(extraLines()).toBe("0");
-    type(big + "\n"); // Why: A line typed makes room again.
+    type(big + "\n");
     expect(extraLines()).toBe("1");
   });
 
@@ -923,10 +924,10 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     const ta = input() as HTMLTextAreaElement;
     ta.setSelectionRange(3, 3);
     ta.dispatchEvent(new CompositionEvent("compositionstart", { data: "", bubbles: true }));
-    expect(composingText()).toBeNull(); // Why: An empty composition has no underline.
+    expect(composingText()).toBeNull();
     host.highlight.mockClear();
     compose("k", 3, 0);
-    expect(host.highlight.mock.calls).toEqual([["akb"]]); // Why: The line is written once, not cut at the composition.
+    expect(host.highlight.mock.calls).toEqual([["akb"]]);
     expect(lineNodes()[1].innerHTML).toBe('<span class="hljs-string">akb</span>\n');
     expect(composingText()).toBe("k");
     compose("ka", 3, 1);
@@ -1092,7 +1093,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     const [b0, b1, b2] = lineNodes();
     expect(lineNodes().map((b) => b.textContent)).toEqual(["l0\nl1\n", "l2\nl3\n", "l4\n"]);
     type("l0\nl1\nl2x\nl3\nl4", 9);
-    expect(lineNodes()).toEqual([b0, b1, b2]); // Why: The blocks are the same, and only b1 is written.
+    expect(lineNodes()).toEqual([b0, b1, b2]);
     expect(b1.innerHTML).toBe(`${colored("l2x")}\n${colored("l3")}\n`);
     type("l0\nl1\nl2x\n\nl3\nl4", 10); // Why: After Enter b1 has 3 lines, over the size.
     expect(lineNodes().map((b) => b.textContent)).toEqual(["l0\nl1\n", "l2x\n\n", "l3\n", "l4\n"]);
@@ -1352,6 +1353,11 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       editor.undo();
       pause();
       expect([plain(), input().value]).toEqual([false, "short"]);
+      asked = [];
+      paste(long, 0);
+      expect([asked, plain()]).toEqual([[], false]);
+      pause();
+      expect(plain()).toBe(true);
     });
 
     it("(c) should follow a zoom or a new window size with one check after the last resize, and tell the host only when the answer changed", () => {
@@ -1539,7 +1545,7 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       start(`ab\n${long}`);
       const chunk = chunks()[0];
       type(`abc\n${long}`, 3);
-      expect(chunks()[0]).toBe(chunk); // Why: a block of its own, so a key elsewhere does not write it
+      expect(chunks()[0]).toBe(chunk);
       expect(lineNodes()).toHaveLength(2);
       expect(stringRanges()[0].startContainer).toBe(chunk.firstChild);
     });

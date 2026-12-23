@@ -178,7 +178,6 @@ test.describe("touch", () => {
     const at = { x: p.x + 10, y: p.y + p.height / 2 };
     const p2 = await page.locator("#preview > .md-block", { hasText: "Para two." }).first().boundingBox();
     const elsewhere = { x: p2.x + 10, y: p2.y + p2.height / 2 };
-    // Why: On touch a double tap on the preview starts no editing (AQ3).
     await page.touchscreen.tap(at.x, at.y);
     await page.touchscreen.tap(at.x, at.y);
     await lateGesture(page);
@@ -201,7 +200,7 @@ test.describe("touch", () => {
     await page.touchscreen.tap(at.x, at.y);
     await expect(blockEditor(page)).toHaveCount(1); // Spec: INV-29.
     await expectMinimized(page, true);
-    await page.touchscreen.tap(c.x, c.y); // Why: A tap on the preview and one on the grip make no pair.
+    await page.touchscreen.tap(c.x, c.y);
     await page.clock.runFor(LONG_PRESS_MS + 100);
     await lateGesture(page);
     await expectMinimized(page, true);

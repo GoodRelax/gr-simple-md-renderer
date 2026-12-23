@@ -26,6 +26,7 @@ import { pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import { OrderLog } from "./helpers/orderLog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
+import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 
 // Why: The records are the order of today, right or wrong, so that a change of the event flow that moves anything a user can notice fails with the moved line.
 // Why: Each record is in one place, its inline snapshot; `npx vitest run src/__tests__/eventOrder.test.ts -u` takes the records again after a change that was meant, and the diff of this file then shows what moved.
@@ -1621,6 +1622,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         palette shown, menu open: none
         buttons on: Mermaid Table MathBox
     `);
+    expect((app.fileAccess as FakeFileAccess).writes.map(({ text }) => text)).toEqual(["New text.\n"]);
   });
 
   /** Why: The page stops every drop of text, so only text that a program puts into #editor (e.g. an extension) comes before its focus. */

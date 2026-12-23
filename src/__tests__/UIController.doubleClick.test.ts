@@ -115,7 +115,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect((window.getSelection() as Selection).isCollapsed).toBe(true);
   });
 
-  it("AT-DBL-04 should do nothing on a diagram, a link or a button (the diagram keeps its zoom reset)", async () => {
+  it("AT-DBL-04 should do nothing on a diagram, a link, a button, a summary or the placeholder of an external image (the diagram keeps its zoom reset)", async () => {
     await withDocument();
     const container = document.createElement("div");
     container.className = "mermaid";
@@ -131,6 +131,15 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
       mermaidBlock().appendChild(el);
       dblclick(el);
       expect(app.ui.palette.isShown(), cls).toBe(false);
+    }
+    const paragraph = app.block(isPara).el.firstElementChild as Element;
+    for (const html of ["<button>b</button>", "<details><summary>s</summary></details>", '<span class="external-image-placeholder">i</span>']) {
+      const holder = document.createElement("div");
+      holder.innerHTML = html;
+      paragraph.append(holder);
+      const control = holder.querySelector("button, summary, .external-image-placeholder") as HTMLElement;
+      dblclick(control);
+      expect([app.ui.palette.isShown(), app.blockEditor()], html).toEqual([false, null]);
     }
   });
 

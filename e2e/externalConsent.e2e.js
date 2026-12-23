@@ -79,14 +79,22 @@ test.describe("PlantUML", () => {
   test.describe("guard check", () => {
     useGuardCheck();
 
-    test("INV-03 should contact the server only after consent", async ({ page, externalRequests }) => {
-      const dialogs = answerDialogs(page, true);
+    test("INV-02 should contact the server only after consent", async ({ page, externalRequests }) => {
+      const dialogs = [];
+      const requestsBeforeAnswer = [];
+      page.on("dialog", async (dialog) => {
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // Why: A request sent before the question has this long to come.
+        requestsBeforeAnswer.push(...externalRequests);
+        dialogs.push(dialog.message());
+        await dialog.accept();
+      });
       await page.goto("/");
       expect(externalRequests).toEqual([]);
       await renderMarkdown(page, PLANTUML_MARKDOWN);
 
       // Why: confirm() comes from the asynchronous render after the button press.
       await expect.poll(() => dialogs.length).toBe(1);
+      expect(requestsBeforeAnswer).toEqual([]);
       await expect
         .poll(() => externalRequests.filter((url) => url.startsWith(`${PLANTUML_ORIGIN}/`)).length)
         .toBeGreaterThan(0);

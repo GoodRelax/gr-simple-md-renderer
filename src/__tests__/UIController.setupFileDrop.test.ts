@@ -223,7 +223,8 @@ describe("UIController.setupFileDrop", () => {
     createController();
 
     // Why: The content is ASCII only, so its bytes would pass a look at them.
-    const { event } = createDropEvent("data.xyz");
+    const { event, file } = createDropEvent("data.xyz");
+    const reads = [vi.spyOn(file, "arrayBuffer"), vi.spyOn(file, "text"), vi.spyOn(file, "slice")];
 
     alertSpy.mockClear();
     mockOrchestrator.renderCodeView.mockClear();
@@ -236,6 +237,7 @@ describe("UIController.setupFileDrop", () => {
       );
     });
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
   });
 
   it("AT-UI-74f (INV-18) should reject a listed type (.txt) whose text holds U+0000 as binary (owner ruling AQ11)", async () => {

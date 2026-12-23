@@ -116,7 +116,6 @@ describe("versions (AT-VER)", () => {
     expect(rel).toContain('<span data-build-kind="release">Version</span>');
     expect(rel).not.toContain("Development build");
     expect(rel).not.toContain('data-build-kind="dev"');
-    // Why: Only the slots change.
     expect(rel.replace(/<p class="help-version"[\s\S]*?<\/p>/g, "")).toBe(html.replace(/<p class="help-version"[\s\S]*?<\/p>/g, ""));
 
     const slot = '<p data-build-version><span data-build-kind="release">V</span><span data-build-kind="dev">D</span> <time></time></p>';
@@ -185,7 +184,6 @@ describe("versions (AT-VER)", () => {
     for (const form of ["YYYYMMDDTHHMMSSZ", "YYYY-MM-DDTHH:MM:SSZ", "Release-", "build:release", "tools/release.mjs"]) {
       expect(section[1], `spec 1.7 names ${form}`).toContain(form);
     }
-    // Why: Outside 1.7 the spec does not restate the forms either.
     const outside = spec.replace(section[0], "");
     for (const form of ["YYYYMMDDTHHMMSSZ", "YYYY-MM-DDTHH:MM:SSZ"]) {
       expect(outside.includes(form), `spec outside 1.7 restates ${form}`).toBe(false);

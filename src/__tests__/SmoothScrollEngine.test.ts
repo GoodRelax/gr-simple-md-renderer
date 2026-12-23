@@ -16,7 +16,6 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
     rafIdCounter = 0;
     rafCallback = null as unknown as FrameRequestCallback;
 
-    // Why: requestAnimationFrame is mocked to capture the callback.
     vi.stubGlobal("requestAnimationFrame", vi.fn((cb) => {
       rafCallback = cb;
       return ++rafIdCounter;
@@ -24,7 +23,6 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
 
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
 
-    // Why: window.scrollBy is mocked for the use of _loop.
     vi.stubGlobal("scrollBy", vi.fn());
   });
 
@@ -94,7 +92,6 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
       engine.startScroll(-1);
-      // Why: There is only one RAF call; the direction is updated but no second RAF is requested.
       expect(requestAnimationFrame).toHaveBeenCalledOnce();
       expect(engine._direction).toBe(-1);
     });
@@ -272,7 +269,6 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
         rafCallback(ts);
       }
 
-      // Why: At the end _rafId is null, as the loop has stopped.
       expect(engine._rafId).toBeNull();
       expect(engine._velocity).toBe(0);
     });

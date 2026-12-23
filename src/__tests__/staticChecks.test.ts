@@ -630,8 +630,10 @@ describe("style.css for in-place editing", () => {
       expect(print, sel).toContain(sel);
     }
     expect(ruleBody(print, ".edit-palette")).toMatch(/display:\s*none/);
+    expect(ruleBody(print, ".edit-palette-popover")).toMatch(/display:\s*none/);
     expect(ruleBody(print, "#preview > .md-block-hidden")).toMatch(/display:\s*none/);
-    expect(ruleBody(print, ".md-block-editor")).toMatch(/border:\s*none/);
+    // Why: The frame is an outline (INV-83), a thicker one while the editor has the focus.
+    for (const sel of [".md-block-editor", ".md-block-editor:focus"]) expect(ruleBody(print, sel), sel).toMatch(/outline:\s*none/);
   });
 
   it("should make the block editor border-box and full width with no inner scroll bar (INV-40)", () => {
@@ -757,9 +759,10 @@ describe("style.css: the marks layer has the block editor's text box (INV-70)", 
     expect(layer.border).toBe("0");
   });
 
-  it("AT-STA-09 should give the layer the editor's ground (light and dark) and make the overlaid editor transparent", () => {
+  it("AT-STA-09 should give the layer the editor's ground (light and dark) and transparent text, and make the ground of the overlaid editor transparent", () => {
     expect(declarations(".md-invisible-overlay").background).toBe(declarations(".md-block-editor").background);
     expect(declarations(".dark .md-invisible-overlay").background).toBe(declarations(".dark .md-block-editor").background);
+    expect(declarations(".md-invisible-overlay").color).toBe("transparent");
     expect(declarations(".md-block-editor.md-block-editor-overlaid").background).toBe("transparent");
     // Why: Firefox throws away a textarea's undo history when its position changes, so the layer coming or going must not change it (INV-59).
     expect(declarations(".md-block-editor").position).toBe("relative");

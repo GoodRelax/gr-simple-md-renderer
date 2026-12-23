@@ -161,7 +161,7 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("should cancel the block editor on the first Esc and not hide the palette on the repeats", async () => {
+  it("should close the block editor on the first Esc and not hide the palette on the repeats", async () => {
     await withDocument();
     tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
@@ -484,7 +484,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     expect(pending.read).toHaveBeenCalledTimes(1);
     expect(app.ui.blockClipboard.isReading).toBe(true);
     keydown(ta, "Escape");
-    leave(); // Why: This leaves edit mode.
+    leave();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.ui.blockClipboard.isReading).toBe(false);
   });
@@ -553,9 +553,13 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     tap(app.block((b) => b.type === "list").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
     ta.setSelectionRange(2, 10);
+    document.dispatchEvent(new Event("selectionchange"));
+    await frame();
+    expect(btn("paletteBold").getAttribute("aria-disabled")).toBe("true");
     vi.mocked(showToast).mockClear();
     app.ui.paletteCommands.runCommand("bold");
     expect(showToast).not.toHaveBeenCalled();
+    expect(ta.value).toBe("- one\n- two");
   });
 });
 
@@ -622,7 +626,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     expect(render).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-UI-117b should put a letter into the editor of another block opened after Insert table", async () => {
+  it("AT-UI-117b should not take c typed in the editor of another block opened after Insert table as a shortcut, and keep that editor", async () => {
     await withDocument();
     await drawnAll();
     press(btn("paletteTable"));

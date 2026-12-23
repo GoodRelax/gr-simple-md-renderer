@@ -187,8 +187,10 @@ test("INV-113 (10), INV-80 (6) should close the palette, Find, the spelling wind
   // Why: a press on the preview in the edit mode would open a block editor; the focus only leaves the panels.
   await page.evaluate(() => document.activeElement?.blur());
   const shown = () => page.evaluate(() => ["findPanel", "spellPanel", "indexPanel"].filter((id) => !document.getElementById(id).hidden));
-  // Why: the first Esc closes the palette (11-c escapePressed).
+  await expect(page.locator("#paletteSave")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.locator("#paletteSave")).toBeHidden();
+  await expect.poll(shown).toEqual(["findPanel", "spellPanel", "indexPanel"]);
   await page.keyboard.press("Escape");
   await expect.poll(shown).toEqual(["spellPanel", "indexPanel"]);
   await page.keyboard.press("Escape");
