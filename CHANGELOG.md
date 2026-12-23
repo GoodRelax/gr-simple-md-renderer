@@ -300,7 +300,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     - An image in a node without a size of its own is drawn 80 x 80 px at
       most, in its own proportions.
     - A diagram with a mistake says in which line it is, and why.
+    - The layout that a text names (`layout: elk`, `swimlane`, `compass`) is
+      not used: every diagram has the default layout of its kind.
     - `npm audit` for the released file has no finding left.
+  - A short diagram can no longer stop the page for many seconds: a venn
+    diagram has at most 40 sets, unions and texts, a swimlane diagram at
+    most 50 edges, and a JSON diagram no line of more than 250 characters
+    outside a valid JSON value. A diagram over a limit says so.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,

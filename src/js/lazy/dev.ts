@@ -27,6 +27,6 @@ function putData(name: string, code: string) {
 // Why: The built page has highlight.js as a data block for the worker; here an element of the same shape stands in for it, and the loader never runs it because the library is provided.
 putData(WORKER_LIBRARY_NAME, hljsSource);
 // Spec: 5.28.
-// Why: Mermaid runs in its frame here too, from the text of its script.
+// Why: The loader adapts mermaid when it has run, so here too it runs from the text of its script.
 putData("mermaid", mermaidSource);
 boot.arrived.add("mermaid");

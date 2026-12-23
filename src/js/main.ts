@@ -26,7 +26,7 @@ import BackgroundTask from "./classes/BackgroundTask.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
-import MermaidFrame from "./classes/MermaidFrame.ts";
+import MermaidDrawer from "./classes/MermaidDrawer.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
 import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
@@ -62,6 +62,7 @@ import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
 import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
+import type { MermaidLibrary } from "./libraryNames.ts";
 import type { ViewPort } from "./renderingPorts.ts";
 import type { HLJSApi } from "highlight.js";
 
@@ -96,9 +97,9 @@ const elements = {
 // Summary: src/js/boot.ts shall make window.__grsmdBoot before the core runs.
 const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
-  runners: {
+  adapters: {
     // Spec: 5.28.
-    mermaid: (code) => new MermaidFrame(code, DOMPurify, markdownRenderer.imageGate),
+    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, DOMPurify, markdownRenderer.imageGate),
   },
 });
 

@@ -1,0 +1,250 @@
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import DOMPurify from "dompurify";
+import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
+import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
+import { CONFIG } from "../js/config.ts";
+import { MERMAID_CONFIG, SLOW_KINDS, isSlowJson, openMermaid } from "../js/lazy/openMermaid.ts";
+import type { Drawing } from "../js/classes/MermaidDrawer.ts";
+import type { MermaidLibrary } from "../js/libraryNames.ts";
+
+// Spec: 5.28, INV-19, CON-12.
+// Why: Mermaid 13 needs no layout of the browser, so the real one draws here too; the policy, the requests and the fonts are mermaidDrawer.e2e.js.
+
+/** Summary: The function shall make a stand-in for mermaid that returns this text, with the id of the drawing for ID. */
+const returning = (svg: string): MermaidLibrary => ({
+  ready: Promise.resolve(),
+  renderSync: (_text, { id }) => ({ svg: svg.replaceAll("ID", id as string) }) as ReturnType<MermaidLibrary["renderSync"]>,
+  renderErrorSvg: () => "<svg class='error'></svg>",
+});
+const KINDS = [
+  "flowchart LR\n  A[one] -- text --> B{two}\n  subgraph S\n    C((c))\n  end\n  B -.-> C\n  style A fill:#f00",
+  "sequenceDiagram\n  participant A\n  actor B\n  A->>B: hi\n  loop x\n    B-->>A: yes\n  end\n  Note over A,B: note",
+  "classDiagram\n  class A {\n    +String name\n    +run() void\n  }\n  A <|-- B",
+  "stateDiagram-v2\n  [*] --> A\n  A --> B : go",
+  "erDiagram\n  A ||--o{ B : has\n  A {\n    string name PK\n  }",
+  "gantt\n  dateFormat YYYY-MM-DD\n  section S\n  T :a1, 2026-01-01, 30d",
+  "pie title P\n  \"a\" : 1\n  \"b\" : 2",
+  "mindmap\n  root((r))\n    a\n    b",
+  "gitGraph\n  commit\n  branch b\n  commit",
+  "timeline\n  title T\n  2026 : one",
+  "journey\n  title J\n  section S\n    Go: 5: Me",
+  "quadrantChart\n  x-axis Low --> High\n  A: [0.3, 0.6]",
+  "xychart-beta\n  x-axis [a, b]\n  bar [1, 2]",
+  "sankey-beta\nA,B,10",
+  "block-beta\n  columns 2\n  a b",
+  "C4Context\n  Person(a, \"A\")\n  System(b, \"B\")\n  Rel(a, b, \"u\")",
+  "requirementDiagram\n  requirement r {\n    id: 1\n    text: t\n    risk: high\n    verifymethod: test\n  }",
+  "architecture-beta\n  service a(server)[A]",
+  "packet-beta\n  0-15: \"p\"",
+  "kanban\n  todo[Todo]\n    t1[one]",
+  "%%{init: {\"look\": \"handDrawn\"}}%%\nflowchart LR\n  A --> B",
+];
+
+describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleaned (5.28)", () => {
+  let preview: HTMLElement;
+  let gate: ExternalImageGate;
+  let box: HTMLElement;
+  let real: MermaidLibrary;
+
+  beforeAll(async () => {
+    // Why: jsdom has no canvas, so mermaid takes the widths of its own tables.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    real = openMermaid();
+    await real.ready;
+  });
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="preview"><blockquote class="q"><div class="mermaid"></div></blockquote></div>';
+    preview = document.getElementById("preview") as HTMLElement;
+    box = preview.querySelector(".mermaid") as HTMLElement;
+    gate = new ExternalImageGate(preview);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+    document.head.innerHTML = "";
+  });
+
+  const open = (library: MermaidLibrary) => new MermaidDrawer(library, DOMPurify, gate);
+  const draw = (drawer: MermaidDrawer, source: string, theme = "light") => drawer.draw(source, box, 500, theme);
+  const htmlOf = ({ content }: Drawing) => {
+    const holder = document.createElement("div");
+    if (content) holder.append(document.importNode(content, true));
+    return holder.innerHTML;
+  };
+
+  it("AT-MMF-03 (CON-12) should give the theme and an id of its own for each drawing, after mermaid is ready", async () => {
+    const calls: unknown[][] = [];
+    let isReady = false;
+    const library = { ...returning("<svg><g></g></svg>"), ready: Promise.resolve().then(() => void (isReady = true)) };
+    const drawer = open({ ...library, renderSync: (text, options) => (calls.push([isReady, text, options.id, options.config]), library.renderSync(text, options)) });
+    expect(htmlOf(await draw(drawer, "a", "dark"))).toBe("<svg><g></g></svg>");
+    await draw(drawer, "b");
+    expect(calls.map(([ready, text, , config]) => [ready, text, config])).toEqual([[true, "a", { theme: "dark", gantt: { useWidth: 500 } }], [true, "b", { theme: "default", gantt: { useWidth: 500 } }]]);
+    expect(calls[0][2]).not.toBe(calls[1][2]);
+    expect(document.body.children).toHaveLength(1);
+  });
+
+  it("AT-MMF-04 (CON-12) should keep the fixed settings whatever the text of a diagram asks for", async () => {
+    const frame = open(real);
+    const link = 'flowchart LR\n  A --> B\n  click A href "javascript:alert(1)"';
+    const drawing = await draw(frame, `%%{init: {"securityLevel": "loose", "output": {"cssVariables": true}, "maxEdges": 9999, "theme": "forest"}}%%\n${link}`);
+    expect(drawing.error).toBeUndefined();
+    expect(htmlOf(drawing)).not.toMatch(/javascript|var\(/);
+    expect(htmlOf(drawing)).toContain("#cde498"); // Why: This is a color of the theme "forest", which a text may choose.
+    expect(MERMAID_CONFIG).toEqual({ startOnLoad: false, securityLevel: "strict", output: { cssVariables: false }, maxTextSize: 50_000, maxEdges: 500, secure: ["layout"] });
+  });
+
+  it.each([
+    ["\n  a\n    b\n  ", "a\n  b"],
+    ["a\n  b\n c", "a\n b\nc"],
+    ["a", "a"],
+    ["x<br>y<BR />z", "x<br/>y<br/>z"],
+  ])("AT-MMF-05 should prepare the source as mermaid.run does: %j", (source, expected) => {
+    expect(preparedSource(source)).toBe(expected);
+  });
+
+  it("AT-MMF-07 (INV-19) should clean what mermaid returns before it can come into the page: scripts, HTML, values that can fetch, and ids of the app", async () => {
+    const frame = open(returning(`<svg onload="x()"><script>x()</script><style>g{fill:url(https://a.invalid/x)}</style><g filter="url(https://a.invalid/x#f)" fill="url(#g)"></g><foreignObject><img src="https://a.invalid/x"><b>t</b></foreignObject><g id="grsmd-lib-katex"></g></svg>`));
+    expect(htmlOf(await draw(frame, "a"))).toBe('<svg><g fill="url(#g)"></g><g></g></svg>');
+  });
+
+  it.each(["_blank", "_top", "own"])("AT-MMF-15 should open a new tab that cannot reach GRSMD for a link with the target %s", async (target) => {
+    const frame = open(returning(`<svg><a href="https://a.invalid/" target="${target}" rel="opener"><text>t</text></a><a href="#b"><text>u</text></a></svg>`));
+    const [link, plain] = (await draw(frame, "a")).content?.querySelectorAll("a") ?? [];
+    expect([link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["_blank", "noopener"]);
+    expect(plain.hasAttribute("target")).toBe(false);
+  });
+
+  const IMAGE = 'flowchart LR\n  A@{ img: "https://a.invalid/x.png", label: "x" } --> B';
+
+  it("AT-MMF-08 (INV-19) should hold an external image: no URL, and the placeholder of the gate, whose consent asks for the drawing again", async () => {
+    const drawing = await draw(open(real), IMAGE);
+    expect(drawing.content?.querySelectorAll("image")).toHaveLength(1);
+    expect(htmlOf(drawing)).not.toContain("a.invalid");
+    const redraw = vi.fn();
+    const placeholder = (drawing.held as NonNullable<Drawing["held"]>)(redraw);
+    expect(placeholder.textContent).toBe(CONFIG.messages.externalImage.placeholder("", "a.invalid"));
+    preview.append(placeholder);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    expect(gate.requestConsent()).toBe(true);
+    expect(redraw).toHaveBeenCalledExactlyOnceWith(placeholder);
+  });
+
+  it("AT-MMF-09 (INV-19) should put the address of the gate into the image after the consent, whole and not stretched", async () => {
+    vi.spyOn(gate, "addressOf").mockImplementation((url) => `${url}?marked`);
+    const drawing = await draw(open(real), IMAGE);
+    const image = drawing.content?.querySelector("image");
+    expect(image?.getAttribute("href")).toBe("https://a.invalid/x.png?marked");
+    expect(image?.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
+    expect(drawing.held).toBeUndefined();
+  });
+
+  it("AT-MMF-11 (CON-03) should give mermaid's picture of an error, and no content when there is none", async () => {
+    const wrong = await draw(open(real), "flowchart LR\n  A[x (((");
+    expect(wrong.content?.querySelector("svg")?.textContent).toContain("line 2");
+    expect((wrong.error as Error).name).toBe("MermaidError");
+    const fail = () => {
+      throw new Error("a");
+    };
+    const none = await draw(open({ ...returning(""), renderSync: fail, renderErrorSvg: fail }), "a");
+    expect(none.content).toBeNull();
+    expect(none.error).toBeDefined();
+  });
+
+  it.each([
+    ["500 edges", 500, false],
+    ["501 edges", 501, true],
+  ])("AT-MMF-12 (INV-132) should limit the size of a diagram, because a drawing cannot be stopped: %s", async (_name, count, isRefused) => {
+    const source = `flowchart LR\n${Array.from({ length: count }, (_, i) => `  n${i} --> n${i + 1}`).join("\n")}`;
+    const { error } = await draw(open(real), source);
+    expect((error as { code?: string } | undefined)?.code).toBe(isRefused ? "LIMIT" : undefined);
+  });
+
+  it("AT-MMF-13 should make the tooltip of a node a title with its text", async () => {
+    const drawing = await draw(open(real), 'flowchart LR\n  A[one] --> B\n  click A href "https://a.invalid/" "tip <b>two</b>"');
+    expect([...(drawing.content?.querySelectorAll("title") ?? [])].map((title) => title.textContent)).toContain("tip <b>two</b>");
+    expect(drawing.content?.querySelector("a")?.getAttribute("href")).toBe("https://a.invalid/");
+  });
+
+  it("AT-MMF-19 (5.28) should give no content when mermaid does not get ready", async () => {
+    const drawing = await draw(open({ ...returning("<svg></svg>"), ready: Promise.reject(new Error("a")) }), "a");
+    expect(drawing).toMatchObject({ content: null, error: expect.anything() });
+  });
+
+  const many = (count: number, make: (i: number) => string, between: string) => Array.from({ length: count }, (_, i) => make(i)).join(between);
+  const vennOf = (count: number) => `venn-beta\n${many(count, (i) => `  set S${i}`, "\n")}`;
+  const lanesOf = (count: number, kind = "swimlane-beta") => `${kind} LR\n  ${many(count, (i) => `a${i}`, " & ")} --> ${many(count, (i) => `b${i}`, " & ")}`;
+  const within = (text: string, host = "flowchart LR") => `${host}\n  mermaid X {\n${text.replace(/^/gm, "    ")}\n  }\n  X --> B`;
+  const QUOTES = `json\n{}\n${'"'.repeat(5000)}`;
+
+  it.each([
+    ["90 venn sets", vennOf(90)],
+    ["484 edges between lanes", lanesOf(22)],
+    ["5,000 quotes after a JSON value", QUOTES],
+    ["1,250 keys of a path before a JSON value", `json\n${'["a"].'.repeat(1250)}\n{}`],
+    ["venn sets in a flowchart", within(vennOf(90))],
+    ["venn sets in a state diagram", within(vennOf(90), "stateDiagram-v2")],
+    ["lanes in a flowchart", within(lanesOf(22))],
+    ["quotes in a flowchart", within(QUOTES)],
+    ["ten venn diagrams in a flowchart", `flowchart LR\n${many(10, (i) => `  mermaid X${i} {\n${vennOf(SLOW_KINDS.vennParts).replace(/^/gm, "    ")}\n  }`, "\n")}`],
+  ])("AT-MMF-22 (INV-132) should refuse within a second a short diagram that would stop the page: %s", async (_name, source) => {
+    const start = performance.now();
+    const { error, content } = await draw(open(real), source);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect((error as { code?: string } | undefined)?.code).toBe("LIMIT");
+    expect(content?.querySelector("svg")).not.toBeNull();
+  });
+
+  it.each([
+    ["venn sets", vennOf(SLOW_KINDS.vennParts)],
+    ["edges between lanes", `swimlane-beta LR\n${many(SLOW_KINDS.laneEdges, (i) => `  a${i} --> a${i + 1}`, "\n")}`],
+    ["a long line in a JSON value", `json\n{"a": "${"x".repeat(3000)}"}`],
+    ["a long JSON value on one line", `json\n${JSON.stringify(Array.from({ length: 80 }, (_, i) => i * 1000))}`],
+    ["a diagram in a flowchart", within("pie\n  \"a\": 1")],
+  ])("AT-MMF-23 (INV-132) should draw within a second what is not over the limits: %s", async (_name, source) => {
+    const start = performance.now();
+    expect((await draw(open(real), source)).error).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("AT-MMF-24 (5.28) should tell a slow JSON text by a long line outside a valid value", () => {
+    const long = "x".repeat(SLOW_KINDS.jsonLineChars + 1);
+    expect(isSlowJson(`json\n{"a": "${long}"}\nstyle a fill:red`)).toBe(false);
+    expect(isSlowJson(`json\n{"a": 1}\n${long}`)).toBe(true);
+    expect(isSlowJson(`json\n{"a": "${long}"`)).toBe(true);
+    expect(isSlowJson('json\n{"a": }')).toBe(false);
+  });
+
+  it.each(["swimlane", "compass", "constructor"])("AT-MMF-25 (CON-12) should not let the text choose the layout %s", async (layout) => {
+    const flow = lanesOf(9, "flowchart");
+    const plain = await draw(open(real), flow);
+    for (const head of [`%%{init: {"layout": "${layout}"}}%%\n`, `---\nconfig:\n  layout: ${layout}\n---\n`, `%%{init: {"flowchart": {"layout": "${layout}"}}}%%\n`]) {
+      const drawing = await draw(open(real), head + flow);
+      expect(drawing.error).toBeUndefined();
+      expect(drawing.content?.querySelector("svg")?.getAttribute("viewBox")).toBe(plain.content?.querySelector("svg")?.getAttribute("viewBox"));
+    }
+  });
+
+  it("AT-MMF-20 (5.28) should draw a Gantt chart as wide as the box, or as its text says", async () => {
+    const gantt = "gantt\n  dateFormat YYYY-MM-DD\n  section S\n  T :a1, 2026-01-01, 30d";
+    const widthOf = async (source: string) => (await drawer.draw(source, box, 640, "light")).content?.querySelector("svg")?.getAttribute("viewBox")?.split(" ")[2];
+    const drawer = open(real);
+    expect(await widthOf(gantt)).toBe("640");
+    expect(await widthOf(`---\nconfig:\n  gantt:\n    useWidth: 900\n---\n${gantt}`)).toBe("900");
+  });
+
+  it.each(KINDS.map((source) => [source.split("\n").find((line) => !line.startsWith("%%"))?.split(" ")[0], source]))("AT-MMF-21 (CON-12) should lose nothing of mermaid's own picture in the cleaning: %s", async (_name, source) => {
+    const drawing = await draw(open(real), source as string);
+    expect(drawing.error).toBeUndefined();
+    const id = drawing.content?.querySelector("svg")?.id as string;
+    const whole = new DOMParser().parseFromString(real.renderSync(preparedSource(source as string), { id, config: { theme: "default", gantt: { useWidth: 500 } } }).svg, "image/svg+xml");
+    whole.documentElement.classList.remove("mermaid"); // Why: The class names the box of GRSMD.
+    /** Summary: The function shall list each element with its attributes. */
+    const partsOf = (root: ParentNode) =>
+      [...root.querySelectorAll("*")].map((node) => `${node.localName} ${[...node.attributes].map(({ name, value }) => (name === "rel" ? name : `${name}=${value}`)).filter((text) => !text.startsWith("xmlns")).sort().join(" ")}`);
+    expect(partsOf(drawing.content as DocumentFragment)).toEqual(partsOf(whole));
+    expect(drawing.content?.textContent).toBe(whole.documentElement.textContent);
+    expect(drawing.content?.querySelector("style, foreignObject, script, .mermaid")).toBeNull();
+  });
+});

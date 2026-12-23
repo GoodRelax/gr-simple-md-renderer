@@ -18,7 +18,7 @@ import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
-import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
+import type { DiagramDrawer } from "../js/classes/MermaidDrawer.ts";
 import type { HLJSApi } from "highlight.js";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";

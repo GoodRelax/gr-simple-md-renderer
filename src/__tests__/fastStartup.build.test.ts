@@ -291,8 +291,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     code.className = "language-secretlang";
     code.textContent = "my secret = 1";
     given.hljs.highlightElement(code);
-    given.mermaid.initialize({ startOnLoad: false });
-    await vi.waitFor(() => expect(given.mermaid.isReady()).toBe(true));
+    await given.mermaid.ready;
     const { svg, warnings } = given.mermaid.renderSync('flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B', { id: "d1" });
     expect(svg).toContain("\u79d8");
     expect(warnings.length).toBeGreaterThan(0); // Why: Mermaid gives what it has to say as a value.

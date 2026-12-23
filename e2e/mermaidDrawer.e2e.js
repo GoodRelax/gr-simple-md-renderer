@@ -2,7 +2,7 @@ import { HOST, HTTPS_PAGE, PAGES, SETTLE_MS, httpsPage, pageWithMermaid, test } 
 import { afterFullRender, diagramsOnScreenDrawn, drawAllDiagrams, expect, renderMarkdown, settled } from "./fixtures.js";
 
 // Spec: 5.28, INV-19.
-// Why: The real mermaid, the policy of the frame, and the requests need a browser; the steps themselves are AT-MMF and AT-MMD.
+// Why: The policy of the page, the fonts and the requests need a browser; the steps themselves are AT-MMF and AT-MMD.
 
 const u = (name) => `https://${HOST}/${name}.png`;
 const fence = (source) => `\`\`\`mermaid\n${source}\n\`\`\``;
@@ -83,16 +83,15 @@ for (const [name, url, serve] of PAGES) {
       // Why: An element that named the host for a while could have asked for it, so a later read would hide it.
       expect(await leftInPage(page)).toEqual([]);
       expect(problemsOf(pageProblems)).toEqual([]);
-      // Why: Every drawing has ended, so the frame must be empty now and not only later.
-      expect(await page.locator("iframe").evaluateAll((frames) => frames.map((frame) => frame.contentDocument.body.childElementCount))).toEqual([0]);
+      await expect(page.locator("iframe")).toHaveCount(0);
     });
   });
 }
 
-const standIn = (render) => `__grsmdBoot.provide("mermaid",{initialize(){},isReady:()=>true,renderErrorSvg:()=>"",renderSync:(text,{id})=>{${render}}})`;
+const standIn = (render) => `__grsmdBoot.provide("mermaid",{ready:Promise.resolve(),renderErrorSvg:()=>"",renderSync:(text,{id})=>{${render}}})`;
 
-test("5.28 (3) should stop with the last cleaning alone what the guards of the frame did not see", async ({ context, page, externalRequests, connections }) => {
-  // Why: This stand-in returns the source as the SVG, with the id of the diagram for ID, so nothing passes the setters of the frame.
+test("5.28 (3) should stop with the cleaning what mermaid would let through", async ({ context, page, externalRequests, connections }) => {
+  // Why: This stand-in returns the source as the SVG, with the id of the diagram for ID, so nothing of mermaid cleans it.
   await openPage(context, page, standIn('return {svg:text.replaceAll("ID",id)}'));
   const svg = (css, body = "") => `<svg id="ID" xmlns="http://www.w3.org/2000/svg" width="50" height="50"><style>${css}</style><text class="q">x</text>${body}</svg>`;
   const svgs = [
@@ -113,8 +112,7 @@ test("5.28 (3) should stop with the last cleaning alone what the guards of the f
   expect(connections.hosts).toEqual([]);
   // Why: An element that named the host for a while could have asked for it, so a later read would hide it.
   expect(await leftInPage(page)).toEqual([]);
-  // Why: Only the rule that names the host goes.
-  await expect(page.locator("#preview .mermaid > svg style").nth(2)).toHaveText(/color: red/);
+  await expect(page.locator("#preview .mermaid > svg style")).toHaveCount(0);
 });
 
 test.describe("5.28 (4)(5): the images of a diagram", () => {
@@ -161,17 +159,13 @@ test.describe("5.28 (4)(5): the images of a diagram", () => {
   });
 });
 
-test("5.28 (3) should keep the style sheet of a diagram from reaching anything outside the diagram", async ({ context, page }) => {
+test("5.28 (3) should let a diagram bring no style sheet, also with a theme that follows the system", async ({ context, page }) => {
   await openPage(context, page);
   await renderMarkdown(page, doc(["stateDiagram-v2\n  [*] --> A\n  classDef c --x:a#125; body#123; display:none;;\n  class A c", init({ theme: "auto" })]));
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(2);
   await expect(page.locator("body")).toBeVisible();
   await expect(page.locator("#preview p", { hasText: "end" })).toBeVisible();
-  // Summary: Every rule of the page's diagrams shall be for its own diagram, or an animation.
-  const outside = await page.locator("#preview .mermaid > svg").evaluateAll((svgs) =>
-    svgs.flatMap((svg) => [...svg.querySelectorAll("style")].flatMap((style) => [...style.sheet.cssRules]).filter((rule) => rule.type !== CSSRule.KEYFRAMES_RULE && !rule.selectorText?.startsWith(`#${svg.id}`)).map((rule) => rule.cssText)),
-  );
-  expect(outside).toEqual([]);
+  await expect(page.locator("#preview .mermaid style")).toHaveCount(0);
 });
 
 test("5.28 (3) should open a link of a node in another tab, without a way back to GRSMD", async ({ context, page }) => {
@@ -260,10 +254,35 @@ test.describe("5.28 (6)(7): errors", () => {
     expect(pageProblems).toEqual([]);
   });
 
+  test("5.28 (6) should leave the source and say so for a diagram without any picture, not even one of its error", async ({ context, page }) => {
+    await openPage(context, page, `__grsmdBoot.provide("mermaid",{ready:Promise.resolve(),renderSync(){throw new Error("a")},renderErrorSvg(){throw new Error("b")}})`);
+    await renderMarkdown(page, doc(["flowchart LR\n  A --> B"]));
+    // Why: The whole text counts, with its line ends, which toHaveText would make one space.
+    await expect(page.locator("#preview .mermaid")).toHaveJSProperty("textContent", "This diagram could not be drawn.\n\nflowchart LR\n  A --> B\n");
+  });
+
   test("5.28 (6) should leave the source and say so when mermaid does not run", async ({ context, page }) => {
     await openPage(context, page, "/* hands nothing over */");
     await renderMarkdown(page, doc(["flowchart LR\n  A --> B"]));
     await expect(page.locator("#preview .mermaid")).toHaveText(/The diagram library could not be loaded\.\s+flowchart LR\s+A --> B/);
+  });
+
+  test("5.28 (2) should refuse at once short diagrams that would stop the page, and draw the next one", async ({ context, page }) => {
+    await openPage(context, page);
+    const many = (count, make, between) => Array.from({ length: count }, (_, i) => make(i)).join(between);
+    const attacks = [
+      `venn-beta\n${many(90, (i) => `  set S${i}`, "\n")}`,
+      `swimlane-beta LR\n  ${many(22, (i) => `a${i}`, " & ")} --> ${many(22, (i) => `b${i}`, " & ")}`,
+      `json\n{}\n${'"'.repeat(5000)}`,
+      `flowchart LR\n  mermaid X {\n    venn-beta\n${many(90, (i) => `    set S${i}`, "\n")}\n  }`,
+    ];
+    await renderMarkdown(page, doc([...attacks, "flowchart LR\n  A --> B"]));
+    const start = Date.now();
+    await drawAllDiagrams(page);
+    await expect(page.locator("#preview .mermaid > svg")).toHaveCount(attacks.length + 1);
+    expect(Date.now() - start).toBeLessThan(2000);
+    for (let i = 0; i < attacks.length; i++) await expect(page.locator("#preview .mermaid").nth(i)).toContainText("LIMIT");
+    await expect(page.locator("#preview .mermaid").last().locator(".node")).toHaveCount(2);
   });
 
   test("5.28 (7) should refuse a diagram over the limit at once, and draw the next one", async ({ context, page }) => {
@@ -295,7 +314,7 @@ test("INV-132 (6) should print every diagram drawn, also one with an image", asy
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(14);
 });
 
-test.describe("5.28 (10): a file: page", () => {
+test.describe("5.28 (10), INV-132 (6): a file: page", () => {
   const [, url, serve] = PAGES[1];
   const MANY = Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? `sequenceDiagram\n  A->>B: m${i}` : i % 3 === 1 ? `flowchart LR\n  A[a${i}] --> B` : `flowchart LR\n  A@{ img: "${u("held")}", label: "h${i}" }`));
 
@@ -324,30 +343,6 @@ test.describe("5.28 (10): a file: page", () => {
     expect(await leftInTask(page)).toBe(0);
     await expect(page.locator("#preview .mermaid > svg")).toHaveCount(MANY.length);
     expect(pageProblems).toEqual([]);
-  });
-
-  test("5.28 (10) should keep the same frame from drawing to drawing, and still print every diagram in the task of the print after the loading was stopped", async ({ page }) => {
-    await page.goto(url);
-    await renderMarkdown(page, doc(MANY.slice(0, 1)));
-    await diagramsOnScreenDrawn(page);
-    const frame = await page.locator("iframe").elementHandle();
-    await renderMarkdown(page, doc(MANY));
-    await diagramsOnScreenDrawn(page);
-    await settled(page);
-    await renderMarkdown(page, doc(Array.from({ length: 150 }, (_, i) => `flowchart LR\n  C${i} --> D`)));
-    await drawAllDiagrams(page);
-    await renderMarkdown(page, doc(MANY));
-    await diagramsOnScreenDrawn(page);
-    await settled(page);
-    // Why: A frame that is replaced does not come back, so one read after the last drawing is enough.
-    expect(await frame.evaluate((element) => element.isConnected)).toBe(true);
-    await page.evaluate(() => {
-      window.stop();
-      document.querySelector("iframe").contentWindow.stop();
-    });
-    // Why: leftInTask starts the print itself, and the paper is laid out in that task, so a later read says nothing.
-    expect(await leftInTask(page)).toBe(0);
-    await expect(page.locator("#preview .mermaid > svg")).toHaveCount(MANY.length);
   });
 
   test("5.28 (10) should not keep the load event waiting for a diagram drawn before it, and print every diagram in the task of a print after it", async ({ page }) => {

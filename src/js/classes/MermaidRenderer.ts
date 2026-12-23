@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
-import type { DiagramDrawer, Drawing } from "./MermaidFrame.ts";
+import type { DiagramDrawer, Drawing } from "./MermaidDrawer.ts";
 import type { MermaidDrawingPort } from "../renderingPorts.ts";
 
 // Summary: The constant shall be how often the drawings that are ready are shown while another one does not end.
@@ -19,7 +19,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   declare _heights: Map<string, number>;
 
   /**
-   * @param mermaid - the frame mermaid runs in (5.28), or null until it has run (useLibrary, INV-81)
+   * @param mermaid - what draws with mermaid (5.28), or null until it has run (useLibrary, INV-81)
    * @param nearView - null: every diagram is drawn at once
    * @purity non-pure
    */

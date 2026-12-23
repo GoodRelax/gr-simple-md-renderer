@@ -75,7 +75,7 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     expect(renderer.purify.sanitize('<a href="https://example.com/" target="x" rel="opener">a</a>')).not.toContain("target");
   });
 
-  it("should keep the own defaults of the shared DOMPurify (MermaidFrame makes its own from it)", () => {
+  it("should keep the own defaults of the shared DOMPurify (MermaidDrawer makes its own from it)", () => {
     setup();
     expect(DOMPurify.sanitize("<p>a</p><style>x</style>")).toContain("<style>");
   });
