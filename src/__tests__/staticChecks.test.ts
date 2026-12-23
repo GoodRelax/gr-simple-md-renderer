@@ -11,8 +11,7 @@ import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import type { ESTree } from "vite";
 
-// AT-STA: static checks over src/js (test design 3.18). No new dependency:
-// the AST comes from vite's parseAst, like the @purity checker, without the types (helpers/runtimeAst.ts).
+// Why: AT-STA holds static checks over src/js (test design 3.18) with no new dependency, as the AST comes from vite's parseAst, like the @purity checker, without the types (helpers/runtimeAst.ts).
 
 const here = dirname(fileURLToPath(import.meta.url));
 const jsDir = resolve(here, "../js");
@@ -21,7 +20,7 @@ const FILES = listFiles(jsDir, /\.ts$/);
 const rel = (f: string) => relative(jsDir, f).replace(/\\/g, "/");
 const read = (f: string) => readFileSync(f, "utf8");
 
-/** Source without comments (strings and regex literals stay). */
+/** Summary: The function shall give the source without comments (strings and regex literals stay). */
 function stripComments(src: string) {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
 }
@@ -38,7 +37,7 @@ function walk(node: AstNode, visit: (node: AstNode) => void) {
 /** Summary: The function shall return the name of a member's property; a computed one has none. */
 const propertyName = (node: ESTree.MemberExpression) => ("name" in node.property ? (node.property.name as string) : undefined);
 
-/** Identifier names, member expressions "a.b" and import sources of a file. */
+/** Summary: The function shall give the identifier names, member expressions "a.b" and import sources of a file. */
 function scan(file: string) {
   const ast = parseRuntimeAst(read(file));
   const identifiers = new Set();
@@ -55,9 +54,8 @@ function scan(file: string) {
 }
 
 /**
- * The HTML without the Japanese help bodies (each <div class="help-body"
- * lang="ja"> and everything up to its own closing tag), which are Japanese
- * by design.
+ * Summary: The function shall give the HTML without the Japanese help bodies.
+ * Why: Each <div class="help-body" lang="ja"> and everything up to its own closing tag is Japanese by design.
  */
 function withoutJapaneseHelp(html: string) {
   const open = '<div class="help-body" lang="ja"';
@@ -121,29 +119,29 @@ const ENTITY_FILES = [
   "classes/InlineRuns.ts",
   "textTransforms.ts",
   "textWidth.ts",
-  // the pure modules of the code editor (5.19.1)
+  // Why: These are the pure modules of the code editor (5.19.1).
   "textEncoding.ts",
   "indentText.ts",
   "jsonFold.ts",
   "codeOutline.ts",
-  // the clock comes from CodeEditController (L21)
+  // Why: The clock comes from CodeEditController (L21).
   "classes/CodeEditHistory.ts",
-  // hidden characters (INV-101, spec 5.21.1)
+  // Why: This module holds the hidden characters (INV-101, spec 5.21.1).
   "hiddenChars.ts",
 ];
 
 describe("AT-STA static checks of src/js and src/index.html", () => {
-  it("covers the new files", () => {
+  it("should cover the new files", () => {
     const names = FILES.map(rel);
     for (const f of NEW_FILES) expect(names, f).toContain(f);
   });
 
-  it("AT-STA-01 no storage API at all (CON-13, INV-04)", () => {
+  it("AT-STA-01 should use no storage API at all (CON-13, INV-04)", () => {
     const pattern = /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|document\.cookie|\bcaches\.|navigator\.storage/;
     for (const f of FILES) expect(stripComments(read(f)), rel(f)).not.toMatch(pattern);
   });
 
-  it("AT-STA-02 fetch( only in DiagramCopyController.ts (2); no XMLHttpRequest / sendBeacon / WebSocket / EventSource (CON-14)", () => {
+  it("AT-STA-02 should call fetch( only in DiagramCopyController.ts (2) and use no XMLHttpRequest / sendBeacon / WebSocket / EventSource (CON-14)", () => {
     const counts: Record<string, number> = {};
     for (const f of FILES) {
       const src = stripComments(read(f));
@@ -154,17 +152,15 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(counts).toEqual({ "classes/DiagramCopyController.ts": 2 });
   });
 
-  it("AT-STA-03a every file is ASCII only (CON-06)", () => {
+  it("AT-STA-03a should keep every file ASCII only (CON-06)", () => {
     for (const f of FILES) {
       const bytes = readFileSync(f);
       expect(bytes.some((b) => b > 0x7f), rel(f)).toBe(false);
     }
   });
 
-  // Review standard G5: the test code is English and ASCII too (coordinator's
-  // ruling Q6, review L9). A character outside ASCII is written as an escape
-  // (backslash, u and four hex digits) with its name in a comment.
-  it("AT-STA-20 every test file (src/__tests__ .ts and e2e .js) is ASCII only (G5, CON-06)", () => {
+  // Why: The test code is English and ASCII too (review standard G5, coordinator's ruling Q6, review L9), so a character outside ASCII is written as an escape (backslash, u and four hex digits) with its name in a comment.
+  it("AT-STA-20 should keep every test file (src/__tests__ .ts and e2e .js) ASCII only (G5, CON-06)", () => {
     const repo = resolve(here, "../..");
     const testFiles = [...listFiles(here, /\.ts$/), ...listFiles(resolve(repo, "e2e"), /\.js$/)];
     expect(testFiles.length).toBeGreaterThan(100);
@@ -174,7 +170,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-03b src/index.html (with the help files put back) is ASCII only outside the Japanese help (CON-06)", () => {
+  it("AT-STA-03b should keep src/index.html (with the help files put back) ASCII only outside the Japanese help (CON-06)", () => {
     const html = readExpandedIndexHtml(resolve(here, "../.."));
     const rest = withoutJapaneseHelp(html);
     expect(rest.length).toBeLessThan(html.length);
@@ -182,15 +178,14 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(lines, "non-ASCII lines outside the Japanese help").toEqual([]);
   });
 
-  it("AT-STA-22 the top bar's theme buttons read Light and Dark (SC-08, owner ruling 2026-11-01)", () => {
+  it("AT-STA-22 should read Light and Dark on the top bar's theme buttons (SC-08, owner ruling 2026-11-01)", () => {
     const html = readExpandedIndexHtml(resolve(here, "../.."));
     expect(html).toContain('<button id="renderLight">Light</button>');
     expect(html).toContain('<button id="renderDark">Dark</button>');
     expect(html).not.toMatch(/Render(<br\s*\/?>|\s|&nbsp;)+(Light|Dark)/);
   });
 
-  // Spec: CON-17 - every field of src/index.html where the user types text turns the spell checker off.
-  it("AT-STA-23 every text field of src/index.html has spellcheck=false (CON-17, owner ruling JGQA S1)", () => {
+  it("AT-STA-23 should give every text field of src/index.html spellcheck=false (CON-17, owner ruling JGQA S1)", () => {
     const html = readFileSync(resolve(here, "../index.html"), "utf8");
     const doc = new DOMParser().parseFromString(html, "text/html");
     const textTypes = ["", "text", "search", "url", "email", "tel", "password"];
@@ -205,7 +200,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(on, "text fields without spellcheck=false").toEqual([]);
   });
 
-  it("AT-STA-04 no inline event handler in HTML strings, no setAttribute('on...') (INV-20)", () => {
+  it("AT-STA-04 should put no inline event handler in HTML strings and call no setAttribute('on...') (INV-20)", () => {
     for (const f of FILES) {
       const src = read(f);
       expect(src, rel(f)).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
@@ -213,7 +208,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-05 the pure entities import no config and use no window / document / Date.now / Math.random", () => {
+  it("AT-STA-05 should import no config and use no window / document / Date.now / Math.random in the pure entities", () => {
     for (const name of ENTITY_FILES) {
       const { identifiers, members, imports } = scan(resolve(jsDir, name));
       expect(imports.filter((i) => i.includes("config")), name).toEqual([]);
@@ -224,7 +219,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-06 no _mdFileHandle / readMarkdownFile in src/js; no fileHandle in the entities (INV-55)", () => {
+  it("AT-STA-06 should name no _mdFileHandle / readMarkdownFile in src/js and no fileHandle in the entities (INV-55)", () => {
     for (const f of FILES) {
       const { identifiers } = scan(f);
       expect(identifiers.has("_mdFileHandle"), rel(f)).toBe(false);
@@ -235,7 +230,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-17 DocumentLifecycle (UseCase) imports no config and uses no window / document; UIController keeps no file access (INV-55)", () => {
+  it("AT-STA-17 should import no config and use no window / document in DocumentLifecycle (UseCase), and keep no file access in UIController (INV-55)", () => {
     const { identifiers, imports } = scan(resolve(jsDir, "classes/DocumentLifecycle.ts"));
     expect(imports.filter((i) => i.includes("config"))).toEqual([]);
     expect(identifiers.has("window")).toBe(false);
@@ -246,7 +241,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-07 only TableCellEditor.ts makes rendered output editable, with plaintext-only or true (OS-13, INV-62)", () => {
+  it("AT-STA-07 should make rendered output editable only in TableCellEditor.ts, with plaintext-only or true (OS-13, INV-62)", () => {
     for (const f of FILES) {
       const src = stripComments(read(f));
       if (rel(f).endsWith("TableCellEditor.ts")) {
@@ -260,7 +255,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-15a the check below finds prose and skips code, console.* and errors", () => {
+  it("AT-STA-15a should find prose and skip code, console.* and errors in the check below", () => {
     const found = (src: string) => proseLiterals(src).map((p) => p.text);
     expect(found('el.title = "Copy SVG";')).toEqual(["Copy SVG"]);
     expect(found('t("This format cannot be applied here.");')).toEqual(["This format cannot be applied here."]);
@@ -278,7 +273,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(found('const d = "5.0,3.0,f.0,nw.1,3.";')).toEqual([]);
     expect(found('if (e.key === "ArrowUp") go(" ");')).toEqual([]);
     expect(found('import x from "./A b.js";')).toEqual([]);
-    // one word put where the user sees it (strict review L3)
+    // Why: One word put where the user sees it counts too (strict review L3).
     expect(found('btn.textContent = "Failed";')).toEqual(["Failed"]);
     expect(found('tab.innerText = "Markdown";')).toEqual(["Markdown"]);
     expect(found('img.alt = "Diagram";')).toEqual(["Diagram"]);
@@ -293,7 +288,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     expect(found('el.setAttribute("data-kind", "table");')).toEqual([]);
   });
 
-  it("AT-STA-15b should find no user-visible English text in src/js outside the generated uiTexts.ts, and in config.ts only the names in its math template (R15)", () => {
+  it("AT-STA-15b should keep user-visible English text out of src/js outside the generated uiTexts.ts, and hold in config.ts only the names in its math template (R15)", () => {
     // Why: proseLiterals reads a raw template with its backslash letters as escapes, so both sides leave them out.
     const plain = (text: string) => text.replace(/\\[bfnrtv]?|[\b\f\n\r\t\v]/g, "");
     const left = [];
@@ -307,18 +302,10 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
 });
 
 /**
- * String and template literals of a JS source that read like UI text: the
- * text (HTML tags removed, a template's ${...} read as "X") ends a sentence
- * (a word of 2+ letters, then . ? !, as in "Copied!" or "... here."), or
- * holds a space and starts like a word (uppercase, then lowercase, as in
- * "Copy SVG"). Code-like strings (selectors, attribute lists, SVG markup,
- * key names, packed data) do neither. Also, whatever its form (one word
- * too), a literal with a letter put where the user sees it: assigned to
- * textContent / innerText / title / alt / placeholder / label, set as the
- * aria-label / title / alt / placeholder attribute, or passed to
- * showToast / alert / confirm (strict review L3). Skipped: console.* calls,
- * thrown or constructed errors (developer text) and import / export
- * sources. Comments are not literals, so they never match.
+ * Summary: The function shall give the string and template literals of a JS source that read like UI text.
+ * Why: Such a text (HTML tags removed, a template's ${...} read as "X") ends a sentence (a word of 2+ letters, then . ? !, as in "Copied!" or "... here."), or holds a space and starts like a word (uppercase, then lowercase, as in "Copy SVG"), and code-like strings (selectors, attribute lists, SVG markup, key names, packed data) do neither.
+ * Why: Whatever its form (one word too), a literal with a letter put where the user sees it counts: assigned to textContent / innerText / title / alt / placeholder / label, set as the aria-label / title / alt / placeholder attribute, or passed to showToast / alert / confirm (strict review L3).
+ * Why: console.* calls, thrown or constructed errors (developer text) and import / export sources are skipped, and comments are not literals, so they never match.
  */
 function proseLiterals(src: string): { text: string; line: number }[] {
   const out: { text: string; line: number }[] = [];
@@ -338,7 +325,7 @@ function proseLiterals(src: string): { text: string; line: number }[] {
   const SHOWN_ATTRS = new Set(["aria-label", "title", "alt", "placeholder"]);
   const SHOWING_CALLS = new Set(["showToast", "alert", "confirm"]);
   const calleeName = (callee: AstNode) => (callee.type === "Identifier" ? callee.name : callee.type === "MemberExpression" ? propertyName(callee) : null);
-  // the literal a node puts where the user sees it, or null
+  // Why: This gives the literal a node puts where the user sees it, or null.
   const shownLiteral = (node: AstNode): AstNode | null => {
     if (node.type === "AssignmentExpression" && node.left.type === "MemberExpression" && SHOWN_PROPS.has(propertyName(node.left) as string)) return node.right;
     if (node.type !== "CallExpression") return null;
@@ -346,7 +333,7 @@ function proseLiterals(src: string): { text: string; line: number }[] {
     if (name === "setAttribute" && SHOWN_ATTRS.has(textOf(node.arguments[0]) as string)) return node.arguments[1];
     return SHOWING_CALLS.has(name as string) ? node.arguments[0] : null;
   };
-  const seen = new Set(); // literals already reported by the sink rule
+  const seen = new Set(); // Why: These literals are already reported by the sink rule.
   const visit = (node: AstNode) => {
     if (!node || typeof node.type !== "string") return;
     if (node.type === "ImportDeclaration" || node.type === "ExportAllDeclaration" || node.type === "ThrowStatement") return;
@@ -376,12 +363,11 @@ function proseLiterals(src: string): { text: string; line: number }[] {
   return out;
 }
 
-// ---- regular expressions (AT-STA-18) ----
+// Section: regular expressions (AT-STA-18)
 
 /**
- * The patterns of a JS source: regex literals, and the first argument of
- * RegExp(...) / new RegExp(...) when it is built from string literals (a
- * part that is not a literal is read as "0", e.g. a count in {n}).
+ * Summary: The function shall give the patterns of a JS source: regex literals, and the first argument of RegExp(...) / new RegExp(...) when it is built from string literals.
+ * Why: A part that is not a literal is read as "0", e.g. a count in {n}.
  */
 function regexPatterns(src: string): { pattern: string; line: number }[] {
   const out: { pattern: string; line: number }[] = [];
@@ -407,20 +393,15 @@ function regexPatterns(src: string): { pattern: string; line: number }[] {
 }
 
 /**
- * Whether a pattern has a nested quantifier: a repeated group (*, +, or
- * {n} / {n,} / {n,m} with an upper bound of 2 or more) that holds a
- * variable part: a variable quantifier (*, +, ?, {n,}, or {n,m} with
- * m > n) or an alternation (|). Examples: (?:\s*\n)*, (a+)+, (a+){2,8},
- * (?:a?a?)*, (?:\s|\n)*. Such a group may split one text in many ways and
- * take exponential (or high polynomial) time on a text it does not match
- * (ReDoS). Escapes and character classes are skipped; a lookaround counts
- * as a group; the ? of a lazy quantifier and of a group's (?:, (?=, (?<name>
- * is not a quantifier.
+ * Summary: The function shall tell whether a pattern has a nested quantifier.
+ * Why: That is a repeated group (*, +, or {n} / {n,} / {n,m} with an upper bound of 2 or more) that holds a variable part: a variable quantifier (*, +, ?, {n,}, or {n,m} with m > n) or an alternation (|), as in (?:\s*\n)*, (a+)+, (a+){2,8}, (?:a?a?)* and (?:\s|\n)*.
+ * Why: Such a group may split one text in many ways and take exponential (or high polynomial) time on a text it does not match (ReDoS).
+ * Why: Escapes and character classes are skipped, a lookaround counts as a group, and the ? of a lazy quantifier and of a group's (?:, (?=, (?<name> is not a quantifier.
  */
 function hasNestedQuantifier(pattern: string): boolean {
-  const stack = []; // per open group: does it hold a variable part
-  let last = null; // the group that just closed, or null
-  let afterQuantifier = false; // a ? here is a lazy mark
+  const stack = []; // Why: The stack holds per open group whether it holds a variable part.
+  let last = null; // Why: last is the group that just closed, or null.
+  let afterQuantifier = false; // Why: A ? here is a lazy mark.
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
     if (ch === "?" && afterQuantifier) {
@@ -456,32 +437,29 @@ function hasNestedQuantifier(pattern: string): boolean {
   return false;
 }
 
-// Nested quantifiers checked by hand to run in linear time: the repeated
-// group has a delimiter that its inner quantifier cannot match, so a text
-// splits into repeats in exactly one way.
-// - Blank lines: white space that is not a newline, then the newline.
-// - Quote marks: ">", then spaces and tabs (which are not ">").
+// Why: These nested quantifiers were checked by hand to run in linear time, as the repeated group has a delimiter that its inner quantifier cannot match, so a text splits into repeats in exactly one way.
+// Why: For blank lines it is white space that is not a newline, then the newline; for quote marks it is ">", then spaces and tabs (which are not ">").
 const LINEAR_NESTED = new Map([
-  ["classes/BlockEditController.ts", ["^(?:[ \\t]*\\n)*"]], // _gapText: leading blank lines
-  ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n"]], // WRAPPER_OPEN_RE: 5.13 rule 1
-  ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // quote marks
+  ["classes/BlockEditController.ts", ["^(?:[ \\t]*\\n)*"]], // Why: This is _gapText's pattern for leading blank lines.
+  ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n"]], // Why: This is WRAPPER_OPEN_RE, rule 1 of 5.13.
+  ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // Why: These patterns read quote marks.
 ]);
 
 describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReDoS)", () => {
-  it("AT-STA-18a the check below finds nested quantifiers and passes plain ones", () => {
+  it("AT-STA-18a should find nested quantifiers and pass plain ones in the check below", () => {
     expect(hasNestedQuantifier("^(?:\\s*\\n)*(`{3,})markdown\\s*\\n")).toBe(true);
     expect(hasNestedQuantifier("(a+)+")).toBe(true);
     expect(hasNestedQuantifier("(?:a|b*)*c")).toBe(true);
     expect(hasNestedQuantifier("((?:ab)+)*")).toBe(true);
     expect(hasNestedQuantifier("(a{1,3}){2,}")).toBe(true);
     expect(hasNestedQuantifier("(x*?y)+?")).toBe(true);
-    // an outer quantifier with an upper bound of 2 or more (review L1 (1))
+    // Why: An outer quantifier with an upper bound of 2 or more counts too (review L1 (1)).
     expect(hasNestedQuantifier("(a+){2,8}b")).toBe(true);
     expect(hasNestedQuantifier("(a+){2}b")).toBe(true);
-    // an inner ? (review L1 (2)), not the ? of (?: or of a lazy quantifier
+    // Why: An inner ? counts (review L1 (2)), not the ? of (?: or of a lazy quantifier.
     expect(hasNestedQuantifier("(?:a?a?)*b")).toBe(true);
     expect(hasNestedQuantifier("(?<name>a?)+")).toBe(true);
-    // an alternation, whose branches may overlap (review L1 (3))
+    // Why: An alternation counts, as its branches may overlap (review L1 (3)).
     expect(hasNestedQuantifier("(?:\\s|\\n)*x")).toBe(true);
     expect(hasNestedQuantifier("(?:a|a)*b")).toBe(true);
     expect(hasNestedQuantifier("((?:a|b)c)+")).toBe(true);
@@ -505,7 +483,7 @@ describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReD
     ]);
   });
 
-  it("AT-STA-18b every nested quantifier in src/js is one checked to be linear", () => {
+  it("AT-STA-18b should find that every nested quantifier in src/js is one checked to be linear", () => {
     const found = [];
     for (const f of FILES) {
       for (const { pattern, line } of regexPatterns(read(f))) {
@@ -513,7 +491,7 @@ describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReD
       }
     }
     expect(found).toEqual([]);
-    // the list holds only patterns that are in src/js and that the check finds
+    // Why: The list holds only patterns that are in src/js and that the check finds.
     for (const [file, patterns] of LINEAR_NESTED) {
       const inFile = regexPatterns(read(resolve(jsDir, file))).map((p) => p.pattern);
       for (const pattern of patterns) {
@@ -524,7 +502,7 @@ describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReD
   });
 });
 
-/** The end of the group that opens at i (the index of its ")"), or -1. */
+/** Summary: The function shall give the end of the group that opens at i (the index of its ")"), or -1. */
 function groupEnd(pattern: string, i: number) {
   let depth = 0;
   for (; i < pattern.length; i++) {
@@ -538,7 +516,7 @@ function groupEnd(pattern: string, i: number) {
   return -1;
 }
 
-/** The top-level alternatives of a group's body. */
+/** Summary: The function shall give the top-level alternatives of a group's body. */
 function alternatives(body: string) {
   const out = [];
   let depth = 0;
@@ -560,15 +538,9 @@ function alternatives(body: string) {
 }
 
 /**
- * Whether a pattern is not anchored at the start and begins with one atom
- * (a character, an escape or a class) repeated without bound (*, +, {n,}),
- * with more pattern after it, as in /[ \t]+$/, / {2,}$/ or /\n*$/. The engine
- * tries a match from every position of a long run of that atom, and each
- * try reads the rest of the run again before the part after it fails: the
- * time is quadratic in the run (ReDoS). A first group counts through its
- * alternatives (/(?:^|[ \t]+)#+$/); a lookaround at the start is skipped; a
- * repeated group is AT-STA-18's case. A pattern that is the run alone
- * (/\s+/) succeeds where it starts, so it is linear.
+ * Summary: The function shall tell whether a pattern is not anchored at the start and begins with one atom repeated without bound (*, +, {n,}) with more pattern after it.
+ * Why: In /[ \t]+$/, / {2,}$/ or /\n*$/ the engine tries a match from every position of a long run of that atom (a character, an escape or a class), and each try reads the rest of the run again before the part after it fails, so the time is quadratic in the run (ReDoS).
+ * Why: A first group counts through its alternatives (/(?:^|[ \t]+)#+$/), a lookaround at the start is skipped, a repeated group is AT-STA-18's case, and a pattern that is the run alone (/\s+/) succeeds where it starts, so it is linear.
  * @param after - the pattern that follows (inside a group)
  */
 function startsWithRunThenMore(pattern: string, after = ""): boolean {
@@ -592,7 +564,7 @@ function startsWithRunThenMore(pattern: string, after = ""): boolean {
 }
 
 describe("AT-STA-19 regular expressions in src/js do not start with a run that the rest may reject (ReDoS), and have no lookbehind", () => {
-  it("AT-STA-19a the check below finds a leading run with more after it and passes the others", () => {
+  it("AT-STA-19a should find a leading run with more after it and pass the others in the check below", () => {
     for (const p of ["[ \\t]+$", " {2,}$", " +$", "\\n+$", "\\n*$", "\\\\+$", "(?:^|[ \\t]+)#+[ \\t]*$", "(?<! ) +$", "a*?b", "(x+)y"]) {
       expect(startsWithRunThenMore(p), p).toBe(true);
     }
@@ -601,7 +573,7 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
     }
   });
 
-  it("AT-STA-19b no pattern in src/js starts with a run that the rest may reject", () => {
+  it("AT-STA-19b should have no pattern in src/js that starts with a run that the rest may reject", () => {
     const found = [];
     for (const f of FILES) {
       for (const { pattern, line } of regexPatterns(read(f))) if (startsWithRunThenMore(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
@@ -609,10 +581,8 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
     expect(found).toEqual([]);
   });
 
-  // A lookbehind is a syntax error in Safari before 16.4 (P-05: iOS 15+):
-  // one regex literal with it stops the whole script there. (marked tests
-  // for it with new RegExp in a try, and does without it.)
-  it("AT-STA-19c no lookbehind in src/js (Safari before 16.4, P-05)", () => {
+  // Why: A lookbehind is a syntax error in Safari before 16.4 (P-05: iOS 15+), and one regex literal with it stops the whole script there (marked tests for it with new RegExp in a try, and does without it).
+  it("AT-STA-19c should have no lookbehind in src/js (Safari before 16.4, P-05)", () => {
     const found = [];
     for (const f of FILES) {
       for (const { pattern, line } of regexPatterns(read(f))) if (/\(\?<[=!]/.test(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
@@ -621,11 +591,11 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
   });
 });
 
-// ---- style.css (AT-PAL-27 and the editing rules; the look itself is PRT-V) ----
+// Section: style.css (AT-PAL-27 and the editing rules; the look itself is PRT-V)
 
 const css = readFileSync(resolve(here, "../css/style.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** The body of every "@media print { ... }" block, joined. */
+/** Summary: The function shall give the body of every "@media print { ... }" block, joined. */
 function printBlocks(text: string) {
   const out = [];
   let i = text.indexOf("@media print");
@@ -643,7 +613,7 @@ function printBlocks(text: string) {
   return out.join("\n");
 }
 
-/** The declarations of the first rule whose selector list has exactly this selector. */
+/** Summary: The function shall give the declarations of the first rule whose selector list has exactly this selector. */
 function ruleBody(text: string, selector: string) {
   for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const selectors = m[1].split(",").map((s: string) => s.trim());
@@ -653,7 +623,7 @@ function ruleBody(text: string, selector: string) {
 }
 
 describe("style.css for in-place editing", () => {
-  it("AT-PAL-27 @media print hides the palette, the popover, the hidden-block bands and the editor frame", () => {
+  it("AT-PAL-27 should hide the palette, the popover, the hidden-block bands and the editor frame under @media print", () => {
     const print = printBlocks(css);
     for (const sel of [".edit-palette", ".edit-palette-popover", "#preview > .md-block-hidden"]) {
       expect(print, sel).toContain(sel);
@@ -663,7 +633,7 @@ describe("style.css for in-place editing", () => {
     expect(ruleBody(print, ".md-block-editor")).toMatch(/border:\s*none/);
   });
 
-  it("the block editor is border-box and full width; no inner scroll bar (INV-40)", () => {
+  it("should make the block editor border-box and full width with no inner scroll bar (INV-40)", () => {
     const body = ruleBody(css, ".md-block-editor");
     expect(body).toMatch(/box-sizing:\s*border-box/);
     expect(body).toMatch(/width:\s*100%/);
@@ -671,16 +641,15 @@ describe("style.css for in-place editing", () => {
     expect(body).toMatch(/font-family:[^;]*monospace;/);
   });
 
-  it("bands and the empty block show only in edit mode (INV-41, INV-49)", () => {
+  it("should show bands and the empty block only in edit mode (INV-41, INV-49)", () => {
     expect(ruleBody(css, "#preview > .md-block-hidden")).toMatch(/display:\s*none/);
     expect(ruleBody(css, "#preview > .md-block-empty")).toMatch(/display:\s*none/);
     expect(ruleBody(css, "body.edit-mode #preview > .md-block-hidden")).toMatch(/display:\s*block/);
     expect(ruleBody(css, "body.edit-mode #preview > .md-block-empty")).toMatch(/display:\s*block/);
   });
 
-  it("AT-STA-14 the app's classes hide or style only the renderer's own elements (release test N2) and the band's cursor wins (N3)", () => {
-    // a document's own class="grsmd-table-tab" / "md-block-hidden" / "md-block-empty"
-    // sits inside a block wrapper, never as a child of #preview or of a table block
+  it("AT-STA-14 should hide or style by the app's classes only the renderer's own elements (release test N2) and let the band's cursor win (N3)", () => {
+    // Why: A document's own class="grsmd-table-tab" / "md-block-hidden" / "md-block-empty" sits inside a block wrapper, never as a child of #preview or of a table block.
     for (const cls of ["grsmd-table-tab", "md-block-hidden", "md-block-empty"]) {
       for (const m of css.matchAll(/([^{}]+)\{/g)) {
         for (const selector of m[1].split(",").map((x) => x.trim())) {
@@ -694,19 +663,20 @@ describe("style.css for in-place editing", () => {
     expect(ruleBody(css, "body.edit-mode #preview > .md-block.md-block-hidden:not(.md-block-editing):hover")).toMatch(/cursor:\s*pointer/);
   });
 
-  it("palette, popover and pending-box classes exist for light and dark (5.15.2)", () => {
+  // Spec: SC-23, 5.15.2.
+  it("should have palette, popover and pending-box classes for light and dark (5.15.2)", () => {
     for (const sel of [".edit-palette", ".edit-palette-btn", ".edit-palette-popover", ".edit-palette-grip", ".edit-palette-status", ".plantuml-pending"]) {
       expect(css, sel).toContain(sel);
       expect(css, `.dark ${sel}`).toContain(`.dark ${sel}`);
     }
   });
 
-  it("the palette is a 7-column grid with no separators; minimized and swatch rules exist (5.15.1, INV-68)", () => {
+  it("should make the palette a 7-column grid with no separators, with minimized and swatch rules (5.15.1, INV-68)", () => {
     expect(css).not.toContain("edit-palette-sep");
     expect(ruleBody(css, ".edit-palette-popover")).toMatch(/--grsmd-palette-button:\s*28px;/);
     expect(ruleBody(css, ".edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(7, var\(--grsmd-palette-button\)\)/);
     expect(css).toMatch(/\.edit-palette\.edit-palette-minimized\.edit-palette-unsaved \.edit-palette-grip::after/);
-    // Minimized: everything but the grip is hidden (the other buttons, the second row, the status).
+    // Why: Minimized, everything but the grip is hidden (the other buttons, the second row, the status).
     const hiding = ruleBody(css, ".edit-palette.edit-palette-minimized .edit-palette-row > :not(.edit-palette-grip)");
     expect(hiding).toMatch(/display:\s*none/);
     expect(ruleBody(css, ".edit-palette.edit-palette-minimized .edit-palette-row + .edit-palette-row")).toBe(hiding);
@@ -721,19 +691,18 @@ describe("style.css for in-place editing", () => {
     }
   });
 
-  it("the block editor and #editor use the full-width monospace system fonts (5.14.13, INV-61); no @font-face", () => {
+  it("should use the full-width monospace system fonts in the block editor and #editor with no @font-face (5.14.13, INV-61)", () => {
     const stack = /font-family:\s*"BIZ UDGothic", "MS Gothic", "Osaka-Mono", "Noto Sans Mono CJK JP", monospace;/;
     expect(ruleBody(css, "#editor")).toMatch(stack);
     expect(ruleBody(css, ".md-block-editor")).toMatch(stack);
     expect(css).not.toMatch(/@font-face/);
-    // INV-83: a block editor takes a matched block's font from the rendered
-    // block (its computed style); no font is named in the code
+    // Why: A block editor takes a matched block's font from the rendered block (its computed style), so no font is named in the code (INV-83).
     const bec = readFileSync(resolve(jsDir, "classes/BlockEditController.ts"), "utf8");
     expect(bec).not.toMatch(/BIZ UDGothic|sans-serif|monospace["']/);
   });
 
-  it("AT-STA-12 no url() in the editing rules, selectors and declarations both (CSP, no external fetch; review T-5)", () => {
-    /** The rules (innermost: inside @media too) whose selector names an editing class, with url() in the body. */
+  it("AT-STA-12 should use no url() in the editing rules, selectors and declarations both (CSP, no external fetch; review T-5)", () => {
+    /** Summary: The function shall give the selectors of the rules (innermost, inside @media too) that name an editing class and have url() in the body. */
     const withUrl = (text: string) => {
       const out = [];
       for (const m of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -742,7 +711,7 @@ describe("style.css for in-place editing", () => {
       }
       return out;
     };
-    // the check sees a declaration on its own line and a rule inside @media
+    // Why: The check sees a declaration on its own line and a rule inside @media.
     expect(withUrl(".grsmd-cell-raw {\n  background: url(x.png);\n}")).toEqual([".grsmd-cell-raw"]);
     expect(withUrl("@media screen {\n  .dark .edit-palette {\n    background-image: URL(x);\n  }\n}")).toEqual([".dark .edit-palette"]);
     expect(withUrl(".other {\n  background: url(x.png);\n}")).toEqual([]);
@@ -751,13 +720,13 @@ describe("style.css for in-place editing", () => {
 });
 
 describe("style.css: toasts (R11)", () => {
-  it("AT-STA-16 a toast wraps inside the screen; the container is never wider than the screen", () => {
+  it("AT-STA-16 should wrap a toast inside the screen and never make the container wider than the screen", () => {
     const toast = ruleBody(css, ".toast");
     expect(toast).not.toMatch(/white-space:\s*nowrap/);
     expect(toast).toMatch(/white-space:\s*normal/);
     expect(toast).toMatch(/max-width:\s*calc\(100vw - 32px\)/);
     expect(toast).toMatch(/text-align:\s*center/);
-    // the screen rule (the print rule only hides it)
+    // Why: This takes the screen rule, as the print rule only hides it.
     const container = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter((m) => m[1].trim() === "#toastContainer" && /position:\s*fixed/.test(m[2]))
       .map((m) => m[2]);
@@ -767,7 +736,7 @@ describe("style.css: toasts (R11)", () => {
 });
 
 describe("style.css: the marks layer has the block editor's text box (INV-70)", () => {
-  /** The declarations of a rule as {property: value}. */
+  /** Summary: The function shall give the declarations of a rule as {property: value}. */
   function declarations(selector: string) {
     const body = ruleBody(css, selector) as string;
     expect(body, selector).not.toBe(null);
@@ -776,18 +745,18 @@ describe("style.css: the marks layer has the block editor's text box (INV-70)", 
     return out;
   }
 
-  it("AT-STA-08 the same font, size, line height, padding, border width and radius, box, wrapping and tab size", () => {
+  it("AT-STA-08 should give the layer the same font, size, line height, padding, border width and radius, box, wrapping and tab size as the block editor", () => {
     const editor = declarations(".md-block-editor");
     const layer = declarations(".md-invisible-overlay");
     for (const key of ["font-family", "font-size", "line-height", "padding", "border-radius", "box-sizing", "white-space", "overflow-wrap", "tab-size"]) {
       expect(layer[key], key).toBe(editor[key]);
     }
-    // INV-83: neither has a border (the editor's frame is an outline)
+    // Why: Neither has a border, as the editor's frame is an outline (INV-83).
     expect(editor.border).toBe("0");
     expect(layer.border).toBe("0");
   });
 
-  it("AT-STA-09 the layer has the editor's ground (light and dark); the overlaid editor is transparent", () => {
+  it("AT-STA-09 should give the layer the editor's ground (light and dark) and make the overlaid editor transparent", () => {
     expect(declarations(".md-invisible-overlay").background).toBe(declarations(".md-block-editor").background);
     expect(declarations(".dark .md-invisible-overlay").background).toBe(declarations(".dark .md-block-editor").background);
     expect(declarations(".md-block-editor.md-block-editor-overlaid").background).toBe("transparent");
@@ -796,13 +765,13 @@ describe("style.css: the marks layer has the block editor's text box (INV-70)", 
     expect(declarations(".md-block-editor.md-block-editor-overlaid").position).toBeUndefined();
   });
 
-  it("AT-STA-10 print hides the layer (INV-53)", () => {
+  it("AT-STA-10 should hide the layer in print (INV-53)", () => {
     expect(ruleBody(printBlocks(css), ".md-invisible-overlay")).toMatch(/display:\s*none/);
   });
 });
 
 describe("style.css: table cells (INV-62, INV-53)", () => {
-  it("AT-STA-11 the open cell keeps its spaces (pre-wrap); print hides the tab, the cell frame and the raw ground", () => {
+  it("AT-STA-11 should keep the spaces of the open cell (pre-wrap) and hide the tab, the cell frame and the raw ground in print", () => {
     expect(ruleBody(css, "#preview td.grsmd-cell-editing")).toMatch(/white-space:\s*pre-wrap/);
     const print = printBlocks(css);
     expect(ruleBody(print, "#preview > .md-block-table > .grsmd-table-tab")).toMatch(/display:\s*none/);
@@ -812,7 +781,7 @@ describe("style.css: table cells (INV-62, INV-53)", () => {
 });
 
 describe("AT-STA-24 no two tests start their names with the same test ID (AT.1)", () => {
-  it("AT-STA-24a the check reads it, test, their modifiers, it.each and template names, skips describe, and finds a shared ID", () => {
+  it("AT-STA-24a should read it, test, their modifiers, it.each and template names, skip describe, and find a shared ID in the check", () => {
     const src = [
       'describe("AT-X-01 a group", () => {});',
       'it("AT-X-01 one", () => {});',
@@ -828,7 +797,7 @@ describe("AT-STA-24 no two tests start their names with the same test ID (AT.1)"
     expect(duplicateTestIds(tests).map(([id, list]) => [id, list.length])).toEqual([["AT-X-01", 2]]);
   });
 
-  it("AT-STA-24b no two tests of src/__tests__ and e2e share an ID (the count stays 0)", () => {
+  it("AT-STA-24b should find no ID that two tests of src/__tests__ and e2e share (the count stays 0)", () => {
     const shared = duplicateTestIds(testIdsOfRoot(resolve(here, "../.."))).map(([id, list]) => `${id}: ${list.map((t) => `${t.file}:${t.line}`).join(", ")}`);
     expect(shared).toEqual([]);
   });
@@ -860,7 +829,7 @@ function publicUndefinedLines(source: string): number[] {
 }
 
 describe("AT-STA-25 the public side never writes undefined for \"nothing\" (5.16.6)", () => {
-  it("AT-STA-25a the check reads parameters, results, fields and types, and skips bodies, inner members and left out fields", () => {
+  it("AT-STA-25a should read parameters, results, fields and types in the check, and skip bodies, inner members and left out fields", () => {
     const source = [
       "export function f(a: number | undefined): string { let b: string | undefined; return b ?? ''; }",
       "export class C { _p: number | undefined; q: number | undefined;",
@@ -873,7 +842,7 @@ describe("AT-STA-25 the public side never writes undefined for \"nothing\" (5.16
     expect(publicUndefinedLines(source)).toEqual([1, 2, 4, 6, 7]);
   });
 
-  it("AT-STA-25c the check follows the types of the same file that a public part uses, through other types too, and skips a type used only inside", () => {
+  it("AT-STA-25c should follow in the check the types of the same file that a public part uses, through other types too, and skip a type used only inside", () => {
     const source = [
       "type Sizes = Map<string, number | undefined>;",
       "type Info = { sizes: Sizes; next: Info | null };",
@@ -885,7 +854,7 @@ describe("AT-STA-25 the public side never writes undefined for \"nothing\" (5.16
     expect(publicUndefinedLines(source)).toEqual([1, 4]);
   });
 
-  it("AT-STA-25b no exported function, class or type of src/js names undefined: a result, a field and a needed argument say null, and what can be left out has a \"?\" or a default", () => {
+  it("AT-STA-25b should name no undefined in an exported function, class or type of src/js, so that a result, a field and a needed argument say null and what can be left out has a \"?\" or a default", () => {
     expect(FILES.flatMap((f) => publicUndefinedLines(read(f)).map((line) => `${rel(f)}:${line}`))).toEqual([]);
   });
 });

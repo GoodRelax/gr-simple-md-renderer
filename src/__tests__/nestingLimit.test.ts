@@ -78,7 +78,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     s = null as unknown as EditStack;
   });
 
-  it.each(DEEP)("AT-NST-01 a document with a line of very many %s is drawn: the first levels nest, the rest is text, the other blocks are as usual", async (_name, marks, tag, levels) => {
+  it.each(DEEP)("AT-NST-01 should draw a document with a line of very many %s, with the first levels nested, the rest as text and the other blocks as usual", async (_name, marks, tag, levels) => {
     const body = `# Head\n\n${marks}deep\n\nafter *it*\n`;
     s = await setupEdit(body);
     const model = s.orchestrator.getModel() as MarkdownBlockModel;
@@ -91,7 +91,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     expect(s.preview.querySelector(".md-block:last-child em")?.textContent).toBe("it");
   }, SLOW_MS);
 
-  it("AT-NST-02 the limit is exact: 200 marks nest 200 levels with no mark left, and the 201st mark is text", () => {
+  it("AT-NST-02 should keep the limit exact: 200 marks nest 200 levels with no mark left, and the 201st mark is text", () => {
     const marked = makeMarked();
     for (const [levels, left] of [[MAX - 1, 0], [MAX, 0], [MAX + 1, 1]]) {
       const quote = marked.parse(`${"> ".repeat(levels)}x`) as string;
@@ -109,7 +109,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     ["del", "~~a ".repeat(4000) + "b~~".repeat(4000), "del", MAX],
     ["em in link text", "[*a ".repeat(4000) + "x" + "b*](u)".repeat(4000), "em", null],
     ["a run of stars", "*".repeat(8000) + "a" + "*".repeat(8000), "strong", null],
-  ])("AT-NST-03 a paragraph of very many nested spans is drawn (%s)", (_name, text, tag, levels) => {
+  ])("AT-NST-03 should draw a paragraph of very many nested spans (%s)", (_name, text, tag, levels) => {
     const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, DOMPurify);
     for (const result of [renderer.blockHtml(text), renderer.documentHtml(text)]) {
       expect(result.error).toBeNull();
@@ -123,7 +123,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     expect(raws).toBe(text);
   }, SLOW_MS);
 
-  it.each(DEEP)("AT-NST-04 an edit that puts in a line of very many %s draws that block again and keeps the text", async (_name, marks, tag, levels) => {
+  it.each(DEEP)("AT-NST-04 should draw that block again and keep the text on an edit that puts in a line of very many %s", async (_name, marks, tag, levels) => {
     s = await setupEdit("first\n\nsecond\n\nthird\n");
     const firstEl = s.block((b) => b.raw.startsWith("first")).el;
     const { block } = s.block((b) => b.raw.startsWith("second"));
@@ -140,7 +140,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
   it.each([
     ["quote", "> ".repeat(MANY)],
     ["list", "- ".repeat(MANY)],
-  ])("AT-NST-05 the block editor opens, takes a key and commits such a %s, and only the typed text changes", async (_name, marks) => {
+  ])("AT-NST-05 should open the block editor, take a key and commit such a %s, changing only the typed text", async (_name, marks) => {
     const raw = `${marks}deep`;
     s = await setupEdit(`first\n\n${raw}\n\nlast\n`);
     tap(s.block((b) => b.raw === raw).el.firstElementChild as HTMLElement);
@@ -157,7 +157,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     expect(s.preview.textContent).toContain("last");
   }, SLOW_MS);
 
-  it("AT-NST-06 Find, Index and the spelling words work in a document with such a line", async () => {
+  it("AT-NST-06 should make Find, Index and the spelling words work in a document with such a line", async () => {
     Element.prototype.scrollIntoView = vi.fn();
     Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) as DOMRect;
     Range.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
@@ -180,7 +180,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     delete (Range.prototype as Partial<Range>).getClientRects;
   }, SLOW_MS);
 
-  it("AT-NST-07 a failure inside marked leaves no level behind for the next document", () => {
+  it("AT-NST-07 should leave no level behind for the next document after a failure inside marked", () => {
     const marked = makeMarked();
     const boom = vi.spyOn(Tokenizer.prototype, "heading").mockImplementation(() => {
       throw new Error("boom");
@@ -190,7 +190,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     expect(count(marked.parse("> > x") as string, "blockquote")).toBe(2);
   });
 
-  it("AT-NST-08 main.ts gives the limit to the marked that every path uses", () => {
+  it("AT-NST-08 should give in main.ts the limit to the marked that every path uses", () => {
     const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
     expect(main).toContain("marked.use(nestingLimit(CONFIG.nesting));");
     expect(main.match(/new MarkdownRenderer\(\s*elements\.preview,\s*marked,/)).not.toBeNull();
@@ -210,7 +210,7 @@ describe("AT-NST quotes whose depth falls line by line (INV-123)", () => {
     return calls;
   }
 
-  it.each([[20], [40], [150]])("AT-NST-09 a quote of %i falling levels is read a bounded number of times, with every line kept", (levels) => {
+  it.each([[20], [40], [150]])("AT-NST-09 should read a quote of %i falling levels a bounded number of times and keep every line", (levels) => {
     countQuotes(300_000); // Why: marked alone reads 20 falling levels 1,048,575 times, and twice as often for each level more.
     const text = fallingQuote(levels);
     const marked = makeMarked();
@@ -220,12 +220,12 @@ describe("AT-NST quotes whose depth falls line by line (INV-123)", () => {
     for (let i = 0; i < levels; i++) expect(html).toContain(`a${i}`);
   });
 
-  it("AT-NST-10 a mail of eight falling levels with 200 lines each is under the bound: the tokens are marked's own", () => {
+  it("AT-NST-10 should give marked's own tokens for a mail of eight falling levels with 200 lines each, which is under the bound", () => {
     const text = fallingQuote(8, 200, "The quick brown fox jumps over the lazy dog and runs away from here.");
     expect(JSON.stringify(makeMarked().lexer(text))).toBe(JSON.stringify(makeMarked(null).lexer(text)));
   });
 
-  it("AT-NST-11 the count starts again at each outermost block, so a block alone gives the tokens it has in the document", () => {
+  it("AT-NST-11 should start the count again at each outermost block, so that a block alone gives the tokens it has in the document", () => {
     const limits = { maxLevels: MAX, maxRereadChars: 2000, maxRereadTimes: 0, maxShortRereadTimes: Infinity };
     const marked = makeMarked(limits);
     const [a, b] = [fallingQuote(8), fallingQuote(6)];
@@ -237,7 +237,7 @@ describe("AT-NST quotes whose depth falls line by line (INV-123)", () => {
     expect(JSON.stringify([whole[0]])).not.toBe(plain(makeMarked(null).lexer(a))); // Why: This shows that the small bound was passed.
   });
 
-  it("AT-NST-16 thirty short quotes of 30 falling levels in one document are read a bounded number of times in all, with every line kept", () => {
+  it("AT-NST-16 should read thirty short quotes of 30 falling levels in one document a bounded number of times in all and keep every line", () => {
     countQuotes(600_000); // Why: With the fixed sum alone, each of the thirty took about 200,000 readings.
     const text = Array.from({ length: 30 }, () => fallingQuote(30)).join("\n\n");
     const tokens = makeMarked().lexer(text);
@@ -245,7 +245,7 @@ describe("AT-NST quotes whose depth falls line by line (INV-123)", () => {
     expect(tokens.filter((t) => t.type === "blockquote")).toHaveLength(30);
   });
 
-  it.each([[1], [20]])("AT-NST-17 a quote of eleven falling levels with %i lines each is under the bound: the tokens are marked's own", (linesEach) => {
+  it.each([[1], [20]])("AT-NST-17 should give marked's own tokens for a quote of eleven falling levels with %i lines each, which is under the bound", (linesEach) => {
     const text = fallingQuote(11, linesEach, "The quick brown fox jumps over the lazy dog and runs away from here.");
     expect(JSON.stringify(makeMarked().lexer(text))).toBe(JSON.stringify(makeMarked(null).lexer(text)));
   });
@@ -259,7 +259,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     ["as a block", `$$\n${DEEP_TEX}\n$$`, "", ""],
     ["in a list", `- one\n- before $${DEEP_TEX}$ behind`, "one", "behind"],
     ["in a table", `| a | b |\n| - | - |\n| one | $${DEEP_TEX}$ |`, "one", ""],
-  ])("AT-NST-15 a formula of 50,000 nested braces %s shows its source as a wrong formula does; the text around it and the next paragraph are drawn", (_name, raw, first, last) => {
+  ])("AT-NST-15 should show the source of a formula of 50,000 nested braces %s as a wrong formula does, and draw the text around it and the next paragraph", (_name, raw, first, last) => {
     const marked = new Marked();
     const math = lazyMath(markedKatex, KATEX_OPTIONS, katex);
     marked.use(math.extension);
@@ -279,7 +279,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     expect(preview.querySelector(".md-block:last-child .katex")).not.toBeNull();
   }, SLOW_MS);
 
-  it("AT-NST-18 a formula on which KaTeX throws has the tag, class, color and source of KaTeX's own wrong formula", () => {
+  it("AT-NST-18 should give a formula on which KaTeX throws the tag, class, color and source of KaTeX's own wrong formula", () => {
     const draw = (library: { renderToString: (tex: string) => string }) => {
       const marked = new Marked();
       marked.use(lazyMath(markedKatex, KATEX_OPTIONS, library).extension);
@@ -314,13 +314,13 @@ describe("AT-NST a usual document is as before (INV-122, INV-123)", () => {
     ),
   ];
 
-  it.each(DOCS)("AT-NST-12 %s gives the same tokens, links and HTML with and without the limit, also as a quote and as a list item", (_name, text) => {
+  it.each(DOCS)("AT-NST-12 should give the same tokens, links and HTML with and without the limit for %s, also as a quote and as a list item", (_name, text) => {
     const quoted = text.split("\n").map((line) => `> ${line}`).join("\n");
     const listed = `- ${text.split("\n").join("\n  ")}`;
     for (const doc of [text, quoted, listed]) expect(read(after, doc) === read(before, doc)).toBe(true);
   });
 
-  it("AT-NST-14 the quick rule line pattern takes the same lines as marked's own, and marked's shared rules stay as they are", () => {
+  it("AT-NST-14 should take with the quick rule line pattern the same lines as marked's own, and keep marked's shared rules as they are", () => {
     const own = before.Lexer.rules.block.gfm.hr;
     const source = own.source;
     const MARKS = ["-", "_", "*", " ", "\t", "\n", "a"];
@@ -335,7 +335,7 @@ describe("AT-NST a usual document is as before (INV-122, INV-123)", () => {
     expect(own.source).toBe(source);
   });
 
-  it("AT-NST-13 5,000 made documents of every mark give the same tokens, links and HTML", () => {
+  it("AT-NST-13 should give the same tokens, links and HTML for 5,000 made documents of every mark", () => {
     const PARTS = ["> ", ">", "- ", "* ", "1. ", "  ", "    ", "\t", "a", "b c", "*", "**", "_", "~~", "~", "`", "```", "[x](u)", "[", "](u)", "][r]", "![", "\n", "\n", "\n", "\n\n", "# h", "---", "===", "|a|b|\n|-|-|\n|c|d|", "<b>", "</b>", "<div>", "[r]: u", "$x$", "$$", "  \n", "\\", "[ ] "];
     let seed = 20261220;
     const next = (n: number) => {

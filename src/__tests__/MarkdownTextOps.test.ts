@@ -20,7 +20,7 @@ const cellTexts = (row: { text: string }[]) => row.map((c) => c.text);
 const caretIn = (text: string, needle: string, delta = 1) => text.indexOf(needle) + delta;
 
 describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
-  // Bold / Italic go through formatRange (INV-67; toggleWrap was replaced).
+  // Why: Bold / Italic go through formatRange, which replaced toggleWrap (INV-67).
   const lexBlocks = (src: string) => lex(src);
   const ctx = {
     lexBlocks,
@@ -33,7 +33,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
   };
   const wrap = (text: string, s: number, e: number, kind: InlineOp["kind"]) => MarkdownTextOps.formatRange(text, s, e, { kind }, ctx) as TextEdit;
 
-  it("AT-TXT-01 wraps the selection with ** and keeps the word selected", () => {
+  it("AT-TXT-01 should wrap the selection with ** and keep the word selected", () => {
     expect(wrap("a word b", 2, 6, "strong")).toEqual({
       text: "a **word** b",
       selStart: 4,
@@ -41,7 +41,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     });
   });
 
-  it("AT-TXT-02 unwraps when the markers surround the selection, or are inside it (Q6 a)", () => {
+  it("AT-TXT-02 should unwrap when the markers surround the selection, or are inside it (Q6 a)", () => {
     expect(wrap("a **word** b", 4, 8, "strong")).toEqual({
       text: "a word b",
       selStart: 2,
@@ -54,7 +54,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     });
   });
 
-  it("AT-TXT-03 does the same with * for italic, and does not take a bold marker as italic", () => {
+  it("AT-TXT-03 should do the same with * for italic, and not take a bold marker as italic", () => {
     expect(wrap("a word b", 2, 6, "em").text).toBe("a *word* b");
     expect(wrap("a *word* b", 3, 7, "em")).toEqual({
       text: "a word b",
@@ -64,13 +64,13 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     expect(wrap("a **word** b", 4, 8, "em").text).toBe("a ***word*** b");
   });
 
-  it("AT-TXT-04 an empty selection changes nothing (null)", () => {
+  it("AT-TXT-04 should change nothing (null) for an empty selection", () => {
     expect(wrap("a word b", 3, 3, "strong")).toBe(null);
   });
 
   const T = "| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |";
 
-  it("AT-TXT-05 insertTableRow adds an empty row under the caret line with the header's cell count", () => {
+  it("AT-TXT-05 should add an empty row under the caret line with the header's cell count in insertTableRow", () => {
     const edit = MarkdownTextOps.insertTableRow(T, caretIn(T, "| 1 |"));
     const table = tableOf(edit.text);
     expect(table.rows).toHaveLength(3);
@@ -86,7 +86,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
   it.each([
     ["header line", "| A"],
     ["delimiter line", "|---"],
-  ])("AT-TXT-06 a caret on the %s inserts the row right under the delimiter (Q6 b)", (_n, needle) => {
+  ])("AT-TXT-06 should insert the row right under the delimiter for a caret on the %s (Q6 b)", (_n, needle) => {
     const edit = MarkdownTextOps.insertTableRow(T, caretIn(T, needle));
     const table = tableOf(edit.text);
     expect(table.rows).toHaveLength(3);
@@ -94,7 +94,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     expect(cellTexts(table.rows[1])).toEqual(["1", "2"]);
   });
 
-  it("AT-TXT-07 insertTableColumn adds a column right of the caret column on every row", () => {
+  it("AT-TXT-07 should add a column right of the caret column on every row in insertTableColumn", () => {
     const edit = MarkdownTextOps.insertTableColumn(T, caretIn(T, "| 2", 2));
     const table = tableOf(edit.text);
     expect(cellTexts(table.header)).toEqual(["A", "B", ""]);
@@ -107,7 +107,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     expect(cellTexts(tableOf(first.text).header)).toEqual(["A", "", "B"]);
   });
 
-  it("AT-TXT-08 an escaped pipe in a cell is not a separator (same as marked)", () => {
+  it("AT-TXT-08 should not take an escaped pipe in a cell as a separator (same as marked)", () => {
     const t = "| Expr | Meaning |\n|---|---|\n| `a \\| b` | or |";
     const before = tableOf(t);
     expect(before.header).toHaveLength(2);
@@ -118,7 +118,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     expect(after.rows[0][0].text).toBe(before.rows[0][0].text);
   });
 
-  it("AT-TXT-09 an unescaped pipe inside a code span is a separator (same as marked)", () => {
+  it("AT-TXT-09 should take an unescaped pipe inside a code span as a separator (same as marked)", () => {
     const t = "| A | B | C |\n|---|---|---|\n| `p | q` | r |\n| s | t | u |";
     expect(tableOf(t).header).toHaveLength(3);
     const edit = MarkdownTextOps.insertTableColumn(t, caretIn(t, "| s", 2));
@@ -128,7 +128,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     expect(cellTexts(after.rows[1])).toEqual(["s", "", "t", "u"]);
   });
 
-  it("AT-TXT-10 a table without outer pipes stays a table with one more column", () => {
+  it("AT-TXT-10 should keep a table without outer pipes a table with one more column", () => {
     const t = "a | b\n--|--\n1 | 2";
     const edit = MarkdownTextOps.insertTableColumn(t, caretIn(t, "1", 0));
     const after = tableOf(edit.text);
@@ -136,13 +136,13 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     expect(cellTexts(after.rows[0])).toEqual(["1", "", "2"]);
   });
 
-  it("AT-TXT-11 existing alignments are kept and the new column has the default alignment", () => {
+  it("AT-TXT-11 should keep existing alignments and give the new column the default alignment", () => {
     const t = "| Left | Right | Center |\n|:--|--:|:-:|\n| l | r | c |";
     const edit = MarkdownTextOps.insertTableColumn(t, caretIn(t, "| r", 2));
     expect(tableOf(edit.text).align).toEqual(["left", "right", null, "center"]);
   });
 
-  it("AT-TXT-12 insertBlockText in the middle of a paragraph adds blank lines around the block", () => {
+  it("AT-TXT-12 should add blank lines around the block for insertBlockText in the middle of a paragraph", () => {
     const text = "Para one two";
     const edit = MarkdownTextOps.insertBlockText(text, 8, CONFIG.edit.tableTemplate);
     expect(blockTokens(edit.text).map((t) => t.type)).toEqual(["paragraph", "table", "paragraph"]);
@@ -159,13 +159,13 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     ["blank line already after", "A\n\nC", 1, "A\n\nB\n\nC"],
     ["empty text", "", 0, "B"],
     ["offset out of range is clamped (Q6 d)", "A", 99, "A\n\nB"],
-  ])("AT-TXT-13 insertBlockText never doubles blank lines (%s)", (_n, text, offset, expected) => {
+  ])("AT-TXT-13 should never double blank lines in insertBlockText (%s)", (_n, text, offset, expected) => {
     const edit = MarkdownTextOps.insertBlockText(text, offset, "B");
     expect(edit.text).toBe(expected);
     expect(edit.text).not.toContain("\n\n\n");
   });
 
-  it("AT-TXT-14 insertTextAt puts <br> at the caret and moves the caret after it", () => {
+  it("AT-TXT-14 should put <br> at the caret with insertTextAt and move the caret after it", () => {
     expect(MarkdownTextOps.insertTextAt("| a b |", 4, "<br>")).toEqual({
       text: "| a <br>b |",
       selStart: 8,
@@ -173,7 +173,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     });
   });
 
-  it("AT-TXT-15 the templates from CONFIG.edit become a table and mermaid code blocks", () => {
+  it("AT-TXT-15 should turn the templates from CONFIG.edit into a table and mermaid code blocks", () => {
     const table = blockTokens(MarkdownTextOps.insertBlockText("", 0, CONFIG.edit.tableTemplate).text);
     expect(table.map((t) => t.type)).toEqual(["table"]);
     for (const key of ["flowchart", "sequence", "state", "class"]) {
@@ -184,7 +184,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     }
   });
 
-  it("AT-TXT-16 same arguments give the same result; inputs are not changed", () => {
+  it("AT-TXT-16 should give the same result for the same arguments and not change the inputs", () => {
     const args: Parameters<typeof MarkdownTextOps.formatRange> = ["a word b", 2, 6, { kind: "strong" }, ctx];
     expect(MarkdownTextOps.formatRange(...args)).toEqual(MarkdownTextOps.formatRange(...args));
     expect(args[3]).toEqual({ kind: "strong" });
@@ -204,7 +204,7 @@ describe("MarkdownTextOps.changedRange (replace only the changed range, INV-52)"
     ["no change", "same", "same", { start: 4, end: 4, text: "" }],
     ["from empty", "", "new", { start: 0, end: 0, text: "new" }],
     ["to empty", "old", "", { start: 0, end: 3, text: "" }],
-  ])("%s", (_name, before, after, expected) => {
+  ])("should give the changed range only for %s", (_name, before, after, expected) => {
     const r = MarkdownTextOps.changedRange(before, after);
     expect(r).toEqual(expected);
     expect(apply(before, r)).toBe(after);

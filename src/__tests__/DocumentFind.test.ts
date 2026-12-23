@@ -17,13 +17,12 @@ import type BackgroundTask from "../js/classes/BackgroundTask.ts";
 import type { Mock } from "vitest";
 import type { TokensList } from "marked";
 
-// INV-80: Search (owner rulings S1 to S14, 2026-10-25) on the real renderer.
-// jsdom has no CSS Custom Highlight API and no scrollIntoView: small stubs
-// stand in for them.
+// Spec: INV-80.
+// Why: The renderer is the real one, and as jsdom has no CSS Custom Highlight API and no scrollIntoView, small stubs stand in for them (owner rulings S1 to S14, 2026-10-25).
 
 const M = CONFIG.messages.find;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Longer than a frame (nextFrame falls back to a 16 ms timer in jsdom). */
+/** Why: The wait is longer than a frame, as nextFrame falls back to a 16 ms timer in jsdom. */
 const frame = () => wait(40);
 
 let preview: HTMLDivElement;
@@ -85,7 +84,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
     offsetsToHold: vi.fn((offset: number) => [offset]),
     replaceBody: vi.fn((body, offset, newOffset) => {
       replaced.push({ body, offset, newOffset });
-      render(body); // as the orchestrator does; UIController.onModelChanged refreshes
+      render(body); // Why: The orchestrator does the same, and UIController.onModelChanged refreshes.
       search.refresh();
       return Promise.resolve();
     }),
@@ -144,18 +143,18 @@ afterEach(() => {
 const DOC = "# Alpha\n\nThe cat sat.\n\n## Beta\n\nA cat and a cat.\n\n```js\nconst cat = 1;\n```\n";
 
 describe("DocumentFind (INV-80)", () => {
-  it("AT-SRCH-06 a plain query is searched at each key and the view moves when typing stops; a regular expression is searched only then (S13); an invalid one says so", async () => {
+  it("AT-SRCH-06 should search a plain query at each key and move the view when typing stops, search a regular expression only then, and say so for an invalid one (S13)", async () => {
     render(DOC);
     search.open();
     expect(document.activeElement).toBe(els.input);
     type("cat");
-    expect(els.count.textContent).toBe("4"); // the code block's source counts too (S3)
+    expect(els.count.textContent).toBe("4"); // Why: The code block's source counts too (S3).
     expect(marked()).toBeNull();
     await wait(TYPING_PAUSE_MS + 50);
     expect(els.count.textContent).toBe(M.count(1, "4"));
     expect(marked().textContent).toContain("The cat sat.");
 
-    els.regex.click(); // a toggle searches again at once
+    els.regex.click(); // Why: A toggle searches again at once.
     expect(els.count.textContent).toBe(""); // Why: The worker has not answered yet (INV-128).
     await frame();
     expect(els.count.textContent).toBe(M.count(1, "4"));
@@ -176,7 +175,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.none);
   });
 
-  it("AT-SRCH-07 Down / Up and the buttons go next / previous round the ends; Up with none chosen goes to the last; held keys move once a frame; Enter does nothing (S7)", async () => {
+  it("AT-SRCH-07 should go next / previous round the ends with Down / Up and the buttons, go to the last on Up with none chosen, move once a frame for held keys and do nothing on Enter (S7)", async () => {
     render(DOC);
     search.open();
     type("cat");
@@ -208,10 +207,10 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.count(4, "4"));
     expect(enter.defaultPrevented).toBe(false);
     expect(enterInReplace.defaultPrevented).toBe(false);
-    expect(host.beforeReplace).not.toHaveBeenCalled(); // S12
+    expect(host.beforeReplace).not.toHaveBeenCalled(); // Why: Enter does not replace (S12).
   });
 
-  it("AT-SRCH-08 the block of the match is marked and the n-th place of the text in it is the current one, also in a big table; a match across cells goes to its row", async () => {
+  it("AT-SRCH-08 should mark the block of the match and make the n-th place of the text in it the current one, also in a big table, and go to its row for a match across cells", async () => {
     const rows = Array.from({ length: 30 }, (_, i) => `| r${i} | value ${i % 10} |`).join("\n");
     render(`# T\n\n| No | Value |\n| --- | --- |\n${rows}\n`);
     const scrollTargetTo = vi.spyOn(memento, "scrollTargetTo");
@@ -225,12 +224,12 @@ describe("DocumentFind (INV-80)", () => {
     const hl = highlight("grsmd-find-current").ranges[0];
     expect(hl.toString()).toBe("value 7");
     expect(((hl.startContainer.parentElement as Element).closest("tr") as HTMLTableRowElement).cells[0].textContent).toBe("r27");
-    expect(highlight("grsmd-find").ranges).toHaveLength(2); // the other places of the block
+    expect(highlight("grsmd-find").ranges).toHaveLength(2); // Why: These are the other places of the block.
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-    // a quarter of what is shown down (jsdom: #preview at 0, the window 768 px high)
+    // Why: The target is a quarter of what is shown down (jsdom: #preview at 0, the window 768 px high).
     expect(scrollTargetTo).toHaveBeenLastCalledWith(hl, 0.25 * window.innerHeight);
 
-    // the rendered text does not read "r12 | value" (two cells): its row instead
+    // Why: The rendered text does not read "r12 | value" (two cells), so the search goes to its row instead.
     type("r12 | value");
     await wait(TYPING_PAUSE_MS + 50);
     expect(current()).toEqual([]);
@@ -239,7 +238,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(row.cells[0].textContent).toBe("r12");
   });
 
-  it("AT-SRCH-09 replacing: edit mode only (S4), the open edits first (beforeReplace), Replace moves on past the new text, All counts in a toast; a plain template is literal", async () => {
+  it("AT-SRCH-09 should replace in edit mode only, with the open edits first (beforeReplace), move on past the new text with Replace, count All in a toast and take a plain template as literal (S4)", async () => {
     render(DOC);
     search.open();
     type("cat");
@@ -252,15 +251,15 @@ describe("DocumentFind (INV-80)", () => {
     expect((els.replaceInput as HTMLButtonElement).disabled && (els.replaceOne as HTMLButtonElement).disabled && (els.replaceAll as HTMLButtonElement).disabled).toBe(true);
     search.setReplaceEnabled(true);
 
-    host.beforeReplace.mockReturnValueOnce(false); // INV-56 canceled
+    host.beforeReplace.mockReturnValueOnce(false); // Why: This is a canceled INV-56 confirm.
     els.replaceOne.click();
     expect(replaced).toEqual([]);
 
-    els.replaceOne.click(); // the 1st of 4: "The cat sat."
+    els.replaceOne.click(); // Why: This replaces the 1st of 4, "The cat sat.".
     await frame();
     expect(replaced[0].body).toContain("The dogs $& sat.");
     expect(replaced[0].offset).toBe(DOC.indexOf("cat"));
-    expect(els.count.textContent).toBe(M.count(1, "3")); // the next one, not the new text
+    expect(els.count.textContent).toBe(M.count(1, "3")); // Why: The current match is the next one, not the new text.
     expect(marked().textContent).toContain("A cat and a cat.");
 
     const afterOne = replaced[0].body;
@@ -270,7 +269,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(M.replaced(3)).toBe("Replaced 3.");
     expect(els.count.textContent).toBe(M.none);
 
-    // a replacement that matches again: Replace goes on past it, not into it
+    // Why: With a replacement that matches again, Replace goes on past it, not into it.
     render("cat cat\n");
     type("cat");
     await wait(TYPING_PAUSE_MS + 50);
@@ -281,7 +280,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.count(2, "2"));
   });
 
-  it("AT-SRCH-10 setMode: off and closed in the initial state, no replace row in the code view, which searches its lines; Esc in the panel closes it (S11); nothing is stored", async () => {
+  it("AT-SRCH-10 should be off and closed in the initial state and have no replace row in the code view, which searches its lines, with Esc in the panel closing it and nothing stored (setMode) (S11)", async () => {
     const stored = localStorage.length;
     render(DOC);
     search.open();
@@ -315,7 +314,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(localStorage.length).toBe(stored);
   });
 
-  it("AT-SRCH-14 (INV-80 (3), review M2) a regular expression is not run again by itself when the text changes: the count says Down searches again, and Down does; a plain query is searched again", async () => {
+  it("AT-SRCH-14 (INV-80 (3)) should not run a regular expression again by itself when the text changes, say in the count that Down searches again and search with Down, and search a plain query again (review M2)", async () => {
     render(DOC);
     search.open();
     els.regex.click();
@@ -324,32 +323,32 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.count(1, "4"));
     const run = vi.spyOn(search, "_run");
 
-    render(`${DOC}\nOne more cat.\n`); // a commit
+    render(`${DOC}\nOne more cat.\n`); // Why: This stands for a commit.
     search.refresh();
     expect(run).not.toHaveBeenCalled();
     expect(els.count.textContent).toBe(M.stale);
     expect(M.stale).toBe("Down: search again");
     expect(marked()).toBeNull();
-    search.refresh(); // the same text again: still waiting for Down
+    search.refresh(); // Why: With the same text again the search still waits for Down.
     expect(els.count.textContent).toBe(M.stale);
     key("ArrowDown");
     await frame();
     expect(run).toHaveBeenCalledTimes(1);
     expect(els.count.textContent).toBe(M.count(1, "5"));
 
-    els.regex.click(); // plain
+    els.regex.click(); // Why: The click turns the query plain again.
     type("cat");
     run.mockClear();
     render(`${DOC}\nTwo more cat cat.\n`);
     search.refresh();
     expect(run).toHaveBeenCalledTimes(1);
-    expect(els.count.textContent).toBe(M.count(0, "6")); // none chosen yet: the total
+    expect(els.count.textContent).toBe(M.count(0, "6")); // Why: None is chosen yet, so the count is the total.
     run.mockClear();
-    search.refresh(); // the same text: nothing to search
+    search.refresh(); // Why: With the same text there is nothing to search.
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("AT-SRCH-19 (INV-80 (5), review M2) a regular expression replace after a commit searches the new text itself and moves on", async () => {
+  it("AT-SRCH-19 (INV-80 (5)) should search the new text itself and move on for a regular expression replace after a commit (review M2)", async () => {
     render(DOC);
     search.open();
     els.regex.click();
@@ -357,18 +356,18 @@ describe("DocumentFind (INV-80)", () => {
     await wait(REGEX_TYPING_PAUSE_MS + 50);
     (els.replaceInput as HTMLInputElement).value = "[$1]";
     host.beforeReplace.mockImplementationOnce(() => {
-      render(DOC.replace("The cat sat.", "The cat sat. A cat ran.")); // the open block committed
+      render(DOC.replace("The cat sat.", "The cat sat. A cat ran.")); // Why: This stands for the open block committed.
       search.refresh();
       return true;
     });
     els.replaceOne.click();
     await frame();
     expect(replaced[0].body).toContain("The [a] sat. A cat ran.");
-    expect(els.count.textContent).toBe(M.count(1, "4")); // the next one: "A cat ran."
+    expect(els.count.textContent).toBe(M.count(1, "4")); // Why: The next one is "A cat ran.".
     expect(marked().textContent).toContain("A cat ran.");
   });
 
-  it("AT-SRCH-15 (INV-80 (2), review L5) an invalid expression stays invalid after the text changes and after a replace press", async () => {
+  it("AT-SRCH-15 (INV-80 (2)) should keep an invalid expression invalid after the text changes and after a replace press (review L5)", async () => {
     render(DOC);
     search.open();
     els.regex.click();
@@ -386,7 +385,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.invalid);
   });
 
-  it("AT-SRCH-16 (INV-80 (4)(6), review L3) while the IME composes, Down / Up and Esc are its own: nothing moves and the panel stays", async () => {
+  it("AT-SRCH-16 (INV-80 (4)(6)) should leave Down / Up and Esc to the IME while it composes, so that nothing moves and the panel stays (review L3)", async () => {
     render(DOC);
     search.open();
     type("cat");
@@ -402,7 +401,7 @@ describe("DocumentFind (INV-80)", () => {
     expect(search.isShown()).toBe(true);
   });
 
-  it("AT-SRCH-17 (INV-80 (5)(6), review L8) after Replace, closing the panel or another query before the render ends: no move, no mark", async () => {
+  it("AT-SRCH-17 (INV-80 (5)(6)) should not move or mark when the panel is closed or another query comes before the render ends after Replace (review L8)", async () => {
     render(DOC);
     search.open();
     type("cat");
@@ -422,14 +421,14 @@ describe("DocumentFind (INV-80)", () => {
     expect(marked()).toBeNull();
     expect(CSS.highlights.size).toBe(0);
 
-    search.open(); // searched again: the place of the current match is kept
+    search.open(); // Why: Searched again, the place of the current match is kept.
     els.replaceOne.click();
-    type("sat"); // another query before the render ends
+    type("sat"); // Why: Another query comes before the render ends.
     settle();
     await frame();
     expect(go).not.toHaveBeenCalled();
   });
-  it("AT-SRCH-18 (INV-80 (4), 5.1, review L2) the buttons of src/index.html: Up / Down in the titles (Enter does nothing), and their labels", () => {
+  it("AT-SRCH-18 (INV-80 (4), 5.1) should give the buttons of src/index.html Up / Down in the titles (Enter does nothing) and their labels (review L2)", () => {
     const html = readExpandedIndexHtml(resolve(dirname(fileURLToPath(import.meta.url)), "../.."));
     const doc = new DOMParser().parseFromString(html, "text/html");
     const look = (id: string) => [(doc.getElementById(id) as HTMLElement).title, (doc.getElementById(id) as HTMLElement).getAttribute("aria-label")];
@@ -442,7 +441,7 @@ describe("DocumentFind (INV-80)", () => {
 });
 
 describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
-  /** An editor as CodeEditor shows itself to Search; setText changes its text (one undo step there). */
+  /** Summary: The function shall make an editor as CodeEditor shows itself to Search, whose setText changes its text (one undo step there). */
   function fakeEditor(text: string) {
     const target = document.createElement("textarea");
     const editor = {
@@ -464,7 +463,7 @@ describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
     search.setReplaceEnabled(false);
   });
 
-  it("AT-SRCH-20 setCodeEditor: the replace row is there; the editor's text is searched (not the view's); a match is selected in it and its line scrolled to", async () => {
+  it("AT-SRCH-20 should show the replace row after setCodeEditor, search the editor's text (not the view's), select a match in it and scroll to its line", async () => {
     const editor = fakeEditor("a cat\nthe cat\n");
     expect(els.replaceRow.hidden).toBe(true);
     search.setCodeEditor(editor);
@@ -485,7 +484,7 @@ describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
     expect(els.count.textContent).toBe(M.none);
   });
 
-  it("AT-SRCH-21 the match is colored on the editor's layer when it holds the text", async () => {
+  it("AT-SRCH-21 should color the match on the editor's layer when the layer holds the text", async () => {
     const layer = document.createElement("code");
     layer.innerHTML = '<span class="k">a cat</span>';
     preview.append(layer);
@@ -504,7 +503,7 @@ describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-SRCH-22 Replace / Replace all change the editor's text through setText (one undo step each), not the Markdown body; Replace moves on", async () => {
+  it("AT-SRCH-22 should change the editor's text through setText (one undo step each), not the Markdown body, with Replace / Replace all, and move on after Replace", async () => {
     const editor = fakeEditor("cat cat cat");
     search.setCodeEditor(editor);
     search.setReplaceEnabled(true);
@@ -524,7 +523,7 @@ describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
     expect(search.documents.replaceBody).not.toHaveBeenCalled();
   });
 
-  it("AT-SRCH-23 in the view (no editor): the code view's lines; Replace does nothing", async () => {
+  it("AT-SRCH-23 should search the code view's lines in the view (no editor) and do nothing on Replace", async () => {
     search.setReplaceEnabled(true);
     search.open();
     type("view");
@@ -564,7 +563,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     await frame();
   };
 
-  it("AT-SRCH-24 the page's own thread runs no regular expression of the user; a plain query is still searched at once and starts no worker", async () => {
+  it("AT-SRCH-24 should run no regular expression of the user on the page's own thread, and still search a plain query at once, starting no worker", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     const exec = vi.spyOn(RegExp.prototype, "exec");
@@ -582,7 +581,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(workers[0].isEnded).toBe(true);
   });
 
-  it("AT-SRCH-25 after the time limit: the worker ends, the count says so and never No results or a part of the matches; a change of the text asks to search again", async () => {
+  it("AT-SRCH-25 should end the worker after the time limit, say so in the count and never No results or a part of the matches, and ask to search again on a change of the text", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     els.regex.click();
@@ -607,7 +606,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     }
   });
 
-  it("AT-SRCH-26 no worker in this browser: the count says so, and a plain query still works", async () => {
+  it("AT-SRCH-26 should say so in the count with no worker in this browser, and still search a plain query", async () => {
     render(DOC);
     over({ task: refusedBackground(), workers: [] });
     await typeRegex("c.t");
@@ -620,7 +619,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(els.count.textContent).toBe("4");
   });
 
-  it("AT-SRCH-27 another query, closing the box and a change of the text end the search at work, and its late answer shows nothing", async () => {
+  it("AT-SRCH-27 should end the search at work on another query, closing the box and a change of the text, and show nothing for its late answer", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -644,7 +643,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(marked()).toBeNull();
   });
 
-  it("AT-SRCH-28 Down pressed while it searches moves as far when the matches come", async () => {
+  it("AT-SRCH-28 should move as far when the matches come as Down was pressed while it searches", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -657,7 +656,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(els.count.textContent).toBe(M.count(3, "4"));
   });
 
-  it("AT-SRCH-29 All: the toast's count is the number replaced; over the time limit nothing is replaced and a toast says so, with the matches still there", async () => {
+  it("AT-SRCH-29 should count in the toast of All the number replaced, and over the time limit replace nothing, say so in a toast and keep the matches", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c(a)t");
@@ -683,7 +682,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(host.toast).toHaveBeenLastCalledWith(M.replaced(4));
   });
 
-  it("AT-SRCH-30 the text changed, or edit mode ended, while it replaces: nothing is written over it", async () => {
+  it("AT-SRCH-30 should write nothing over the text when it changed, or edit mode ended, while it replaces", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -706,7 +705,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect([replaced, host.toast.mock.calls, els.count.textContent]).toEqual([[], [], M.stale]);
   });
 
-  it("AT-SRCH-31 a second press of Replace while the first one works does not cancel it", async () => {
+  it("AT-SRCH-31 should not cancel the first Replace on a second press while the first one works", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -753,7 +752,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     return { box, editor, draw };
   }
 
-  it("AT-SRCH-32 (INV-128 (4)) typed in the code editor while it searches: the answer selects nothing, so the next key deletes nothing, and the count asks to search again", async () => {
+  it("AT-SRCH-32 (INV-128 (4)) should select nothing on the answer after typing in the code editor while it searches, so that the next key deletes nothing, and ask in the count to search again", async () => {
     over(fakeBackground("waits"));
     const { box, editor } = codeEditor("KEEPME cat");
     await typeRegex("KEEPME");
@@ -767,7 +766,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     box.remove();
   });
 
-  it("AT-SRCH-33 (INV-80 (4), INV-128 (4)) gone to another text box before the search ends, no key typed yet: the count comes, the selection and the view stay, for a regular expression and for the pause of a plain query; back in the box Down goes on", async () => {
+  it("AT-SRCH-33 (INV-80 (4), INV-128 (4)) should show the count and keep the selection and the view when gone to another text box before the search ends with no key typed yet, for a regular expression and for the pause of a plain query, and go on with Down back in the box", async () => {
     over(fakeBackground("waits"));
     const { box, editor } = codeEditor("a cat, a cat");
     const scroll = vi.spyOn(memento, "scrollTargetTo");
@@ -788,7 +787,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     box.remove();
   });
 
-  it("AT-SRCH-34 (INV-128 (3)) someone types in a block editor when the replace is ready: nothing is replaced, and the open editor is not closed under the keys", async () => {
+  it("AT-SRCH-34 (INV-128 (3)) should replace nothing and not close the open editor under the keys when someone types in a block editor as the replace is ready", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -804,7 +803,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     block.remove();
   });
 
-  it("AT-SRCH-35 (INV-80 (4)) the same text drawn again (late colors, a layer that came back): refresh marks the current match again, and neither scrolls nor selects", async () => {
+  it("AT-SRCH-35 (INV-80 (4)) should mark the current match again on refresh when the same text is drawn again (late colors, a layer that came back), and neither scroll nor select", async () => {
     over(fakeBackground("waits"));
     const lines = '<div id="codeViewBody"><span class="code-line">a cat</span><span class="code-line">cat</span></div>';
     preview.innerHTML = lines;
@@ -831,7 +830,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     box.remove();
   });
 
-  it("AT-SRCH-36 (INV-128 (1)(3)) Down pressed while it replaces is not kept: after a replace that was stopped the next Down moves by one", async () => {
+  it("AT-SRCH-36 (INV-128 (1)(3)) should not keep a Down pressed while it replaces, so that after a stopped replace the next Down moves by one", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -850,7 +849,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(els.count.textContent).toBe(M.count(2, "4"));
   });
 
-  it("AT-SRCH-37 (INV-128 (3)) the replace gets the places of the matches, and none when the search stopped at its limit", async () => {
+  it("AT-SRCH-37 (INV-128 (3)) should give the replace the places of the matches, and none when the search stopped at its limit", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -869,7 +868,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(workers.at(-1)?.tasks[0]).toMatchObject({ kind: "replace", starts: null });
   });
 
-  it("AT-SRCH-41 (INV-128 (3-m)) the code editor is another one, or gone, when the replace is ready, with the same text: nothing is replaced, and the count asks to search again", async () => {
+  it("AT-SRCH-41 (INV-128 (3-m)) should replace nothing and ask in the count to search again when the code editor is another one, or gone, with the same text as the replace is ready", async () => {
     for (const next of ["another", "none"]) {
       over(fakeBackground("waits"));
       const { box, editor } = codeEditor("a cat");
@@ -892,7 +891,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     }
   });
 
-  it("AT-SRCH-42 (INV-80 (5-v)) the user refuses the question of INV-56 after the search or the replace of a press: nothing is replaced, and the count is there", async () => {
+  it("AT-SRCH-42 (INV-80 (5-v)) should replace nothing and keep the count when the user refuses the question of INV-56 after the search or the replace of a press", async () => {
     render(DOC);
     over(fakeBackground("waits"));
     await typeRegex("c.t");
@@ -910,7 +909,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect([replaced, host.beforeReplace.mock.calls.length, els.count.textContent]).toEqual([[], 2, "5"]);
   });
 
-  it("AT-SRCH-45 (INV-80 (5-x)) the user refuses the question of INV-56 while a regular expression is searched, or before its search began: the count asks to search again, and Down does; without a query nothing is said", async () => {
+  it("AT-SRCH-45 (INV-80 (5-x)) should ask in the count to search again, and search with Down, when the user refuses the question of INV-56 while or before a regular expression is searched, and say nothing without a query", async () => {
     render(DOC);
     for (const isSearching of [true, false]) {
       over(fakeBackground("waits"));
@@ -937,7 +936,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(els.count.textContent).toBe("");
   });
 
-  it("AT-SRCH-46 (INV-46 (20)) All holds the block the document names: the places before its start are counted, also with none after it, and past the last match counted the current match is held", async () => {
+  it("AT-SRCH-46 (INV-46 (20)) should hold on All the block the document names, counting the places before its start, also with none after it, and hold the current match past the last match counted", async () => {
     const text = "cat\n\ncat\n\nEnd.\n";
     render(text);
     for (const isRegex of [false, true])
@@ -964,7 +963,7 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(replaced.map((r) => [r.offset, r.newOffset])).toEqual([[0, 0]]);
   });
 
-  it("AT-SRCH-43 (INV-80 (5), INV-46, INV-88) All with the third match as the current one: the document and the code editor are told where that match was and where its replacement is, for a plain query and a regular expression", async () => {
+  it("AT-SRCH-43 (INV-80 (5), INV-46, INV-88) should tell the document and the code editor where the third, current, match was and where its replacement is on All, for a plain query and a regular expression", async () => {
     const text = "cat cat cat cat\n";
     for (const isRegex of [false, true])
       for (const template of ["", "ox", "elephant"]) {
@@ -1013,7 +1012,7 @@ describe("a match in a diagram that still waits (INV-132 (5))", () => {
     return { went, draw };
   }
 
-  it("AT-SRCH-39 it is drawn first, then the view goes to the text in it, which gets the color", async () => {
+  it("AT-SRCH-39 should draw a waiting diagram first, then go to the text in it and color it", async () => {
     const { went, draw } = waiting();
     search.documents.drawDiagramsIn = vi.fn().mockImplementationOnce(async () => Boolean(draw())).mockResolvedValue(false);
     type("Harbor");
@@ -1023,7 +1022,7 @@ describe("a match in a diagram that still waits (INV-132 (5))", () => {
     expect(current()).toEqual(["Harbor"]);
   });
 
-  it("AT-SRCH-40 when the search was closed meanwhile, the view does not move again", async () => {
+  it("AT-SRCH-40 should not move the view again when the search was closed meanwhile", async () => {
     const { went, draw } = waiting();
     let drawn: (isDrawn: boolean) => void = () => {};
     search.documents.drawDiagramsIn = vi.fn(() => new Promise<boolean>((resolve) => (drawn = resolve)));
@@ -1041,7 +1040,7 @@ describe("a match in a diagram that still waits (INV-132 (5))", () => {
 
 // Spec: INV-80 (4), AT-SRCH-38.
 describe("revealSideways (INV-80 (4))", () => {
-  it("AT-SRCH-38 the match itself comes into sight, not the wide element that holds it: in sight nothing moves; out of sight to the middle; wider than the view its start; a box that scrolls by itself moves before the window", () => {
+  it("AT-SRCH-38 should bring the match itself into sight, not the wide element that holds it: nothing moves when in sight, to the middle when out of sight, to its start when wider than the view, and a box that scrolls by itself moves before the window", () => {
     const line = document.createElement("span");
     line.textContent = "long line";
     const box = document.createElement("div");

@@ -6,12 +6,11 @@ import { displayWidth } from "../js/textWidth.ts";
 import type { TableData } from "../js/classes/MarkdownTable.ts";
 import type { Tokens } from "marked";
 
-// INV-61 / 5.14.13: parse and format a GFM table; the row and column
-// operations of INV-65 (used by the cell editor, unit E).
+// Spec: INV-61, 5.14.13, INV-65.
 
 const lexer = (src: string) => marked.lexer(src, { gfm: true });
 
-/** Display columns of the pipes that separate cells, per line. */
+/** Summary: The function shall return the display columns of the pipes that separate cells, per line. */
 function pipeColumns(text: string) {
   return text.split("\n").map((line) => {
     const cols = [];
@@ -33,7 +32,7 @@ function pipeColumns(text: string) {
 const fmt = (raw: string) => MarkdownTable.format(MarkdownTable.parse(raw) as TableData);
 
 describe("AT-MT parse", () => {
-  it("reads the alignments, the header and the body; cells keep their text, trimmed of spaces and tabs only", () => {
+  it("should read the alignments, the header and the body, the cells keeping their text, trimmed of spaces and tabs only", () => {
     const t = MarkdownTable.parse("| A | :B | C: | :D: |\n|---|:---|---:|:-:|\n| a1 |\u3000b1\u3000| c1 | d1 |") as TableData;
     expect(t.aligns).toEqual(["none", "left", "right", "center"]);
     expect(t.rows).toEqual([
@@ -43,7 +42,7 @@ describe("AT-MT parse", () => {
     expect(t.extras).toEqual([[], []]);
   });
 
-  it("tables without outer pipes; escaped pipes and pipes inside code spans", () => {
+  it("should read tables without outer pipes, with escaped pipes and pipes inside code spans", () => {
     const t = MarkdownTable.parse("A | B\n--- | ---\nx \\| y | `a\\|b`") as TableData;
     expect(t.rows).toEqual([
       ["A", "B"],
@@ -51,7 +50,7 @@ describe("AT-MT parse", () => {
     ]);
   });
 
-  it("a short row is padded with empty cells; a long row keeps its extra cells", () => {
+  it("should pad a short row with empty cells and keep the extra cells of a long row", () => {
     const t = MarkdownTable.parse("| A | B | C |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 | 5 |") as TableData;
     expect(t.rows).toEqual([
       ["A", "B", "C"],
@@ -68,13 +67,13 @@ describe("AT-MT parse", () => {
     ["a broken delimiter cell", "| A | B |\n|---|-x-|"],
     ["a paragraph", "just text\nmore text"],
     ["empty", ""],
-  ])("not a table: %s -> null", (_name, raw) => {
+  ])("should give null for %s, which is not a table", (_name, raw) => {
     expect(MarkdownTable.parse(raw)).toBeNull();
   });
 });
 
 describe("AT-MT format (INV-61)", () => {
-  it("outer pipes, one space around cells, columns padded to the widest cell, the delimiter keeps the colons", () => {
+  it("should write outer pipes and one space around cells, pad columns to the widest cell and keep the colons of the delimiter", () => {
     expect(fmt("|A|:B|C:|:D:|\n|-|:-|-:|:-:|\n|long cell|b|c|d|")).toBe(
       [
         "| A         | :B  | C:  | :D: |",
@@ -84,11 +83,11 @@ describe("AT-MT format (INV-61)", () => {
     );
   });
 
-  it("a column is at least 3 wide (the delimiter needs 3)", () => {
+  it("should make a column at least 3 wide (the delimiter needs 3)", () => {
     expect(fmt("|a|b|\n|-|-|\n|1|2|")).toBe(["| a   | b   |", "| --- | --- |", "| 1   | 2   |"].join("\n"));
   });
 
-  it("full-width text: the pipes line up by display width", () => {
+  it("should line up the pipes of full-width text by display width", () => {
     const out = fmt("| \u540d\u524d | Age |\n|---|---|\n| \u5c71\u7530\u592a\u90ce | 30 |\n| Bob | \u4e8c\u5341 |");
     const cols = pipeColumns(out);
     for (const c of cols) expect(c).toEqual(cols[0]);
@@ -100,26 +99,26 @@ describe("AT-MT format (INV-61)", () => {
     ["an Ambiguous character", "\u25cb\u2460\u03b1"],
     ["a surrogate pair", "\ud840\udc0b\ud840\udc0b"],
     ["a ZWJ and a zero-width space", "a\u200db\u200bc"],
-  ])("the pipes line up by display width with %s", (_name, text) => {
+  ])("should line up the pipes by display width with %s", (_name, text) => {
     const out = fmt(`| A | B |\n|---|---|\n| ${text} | x |\n| y | ${text}${text} |`);
     const cols = pipeColumns(out);
     for (const c of cols) expect(c).toEqual(cols[0]);
   });
 
-  it("tables without outer pipes get them; a short row is padded; extra cells stay at the end as they were", () => {
+  it("should give outer pipes to tables without them, pad a short row and keep extra cells at the end as they were", () => {
     expect(fmt("A | B\n--- | ---\n1\n1 | 2 | x | y")).toBe(
       ["| A   | B   |", "| --- | --- |", "| 1   |     |", "| 1   | 2   | x | y |"].join("\n"),
     );
   });
 
-  it("escaped pipes and code-span pipes are kept and counted as written", () => {
+  it("should keep escaped pipes and code-span pipes and count them as written", () => {
     const out = fmt("| A | B |\n|---|---|\n| x \\| y | `a\\|b` |");
     expect(out).toBe(["| A      | B      |", "| ------ | ------ |", "| x \\| y | `a\\|b` |"].join("\n"));
     const cols = pipeColumns(out);
     for (const c of cols) expect(c).toEqual(cols[0]);
   });
 
-  it("formatting a formatted table changes nothing; the result is still the same table for marked", () => {
+  it("should change nothing on formatting a formatted table, the result still being the same table for marked", () => {
     const raw = "|A|B|\n|:-|-:|\n|\u6f22|x|";
     const once = fmt(raw);
     expect(fmt(once)).toBe(once);
@@ -133,14 +132,14 @@ describe("AT-MT format (INV-61)", () => {
 });
 
 describe("AT-MT formatTablesIn (INV-61: the table blocks of an edited text)", () => {
-  it("formats every table block and leaves the rest of the text as it is", () => {
+  it("should format every table block and leave the rest of the text as it is", () => {
     const text = "|a|b|\n|-|-|\n|1|2|\n\nA *paragraph*  \nline\n\n|x|\n|-|";
     expect(MarkdownTable.formatTablesIn(text, lexer)).toBe(
       "| a   | b   |\n| --- | --- |\n| 1   | 2   |\n\nA *paragraph*  \nline\n\n| x   |\n| --- |",
     );
   });
 
-  it("text without a table, or that does not lex back to itself, is returned unchanged", () => {
+  it("should return unchanged a text without a table, or that does not lex back to itself", () => {
     expect(MarkdownTable.formatTablesIn("just text", lexer)).toBe("just text");
     expect(MarkdownTable.formatTablesIn("|a|b|\n|-|-|", () => [{ type: "table", raw: "|a|" }])).toBe("|a|b|\n|-|-|");
   });
@@ -168,7 +167,7 @@ describe("AT-MT formatting never changes what marked renders (the app's marked: 
     ["a table in a list (left as it is)", "- | A | B |\n  |---|---|\n  | 1 | 2 |"],
     ["short rows and empty extra cells", "| A | B | C |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 |  |  |"],
     ["full-width text and spaces", "| \u540d | \u3000\u5024\u3000 |\n|---|---|\n| \u00a0x | \u5c71\u7530 |"],
-  ])("%s", (_name, src) => {
+  ])("should keep what marked renders for %s", (_name, src) => {
     const once = MarkdownTable.formatTablesIn(src, appLexer);
     expect(app.parse(once)).toBe(app.parse(src));
     expect(MarkdownTable.formatTablesIn(once, appLexer)).toBe(once);
@@ -178,35 +177,35 @@ describe("AT-MT formatting never changes what marked renders (the app's marked: 
 describe("AT-MT row and column operations (INV-65, D2)", () => {
   const base = () => MarkdownTable.parse("| A | B |\n|:--|--:|\n| 1 | 2 |\n| 3 | 4 |") as TableData;
 
-  it("insertRow: under the row; under the header it becomes the first body row", () => {
+  it("should insert a row under the row, under the header as the first body row", () => {
     expect(MarkdownTable.insertRow(base(), 2).rows).toEqual([["A", "B"], ["1", "2"], ["3", "4"], ["", ""]]);
     expect(MarkdownTable.insertRow(base(), 0).rows).toEqual([["A", "B"], ["", ""], ["1", "2"], ["3", "4"]]);
   });
 
-  it("deleteRow: a body row goes; the header row cannot be deleted (D2) -> null", () => {
+  it("should delete a body row and give null for the header row, which cannot be deleted (D2)", () => {
     expect((MarkdownTable.deleteRow(base(), 1) as TableData).rows).toEqual([["A", "B"], ["3", "4"]]);
     expect(MarkdownTable.deleteRow(base(), 0)).toBeNull();
   });
 
-  it("insertColumn: right of the column, empty cells, default alignment", () => {
+  it("should insert a column right of the column with empty cells and default alignment", () => {
     const t = MarkdownTable.insertColumn(base(), 0);
     expect(t.aligns).toEqual(["left", "none", "right"]);
     expect(t.rows).toEqual([["A", "", "B"], ["1", "", "2"], ["3", "", "4"]]);
   });
 
-  it("deleteColumn: the column goes; the last column cannot be deleted (D2) -> null", () => {
+  it("should delete the column and give null for the last column, which cannot be deleted (D2)", () => {
     const t = MarkdownTable.deleteColumn(base(), 0) as TableData;
     expect(t.aligns).toEqual(["right"]);
     expect(t.rows).toEqual([["B"], ["2"], ["4"]]);
     expect(MarkdownTable.deleteColumn(t, 0)).toBeNull();
   });
 
-  it("setAlignment: left / center / right / none", () => {
+  it("should set the alignment left / center / right / none", () => {
     for (const a of ["left", "center", "right", "none"]) expect(MarkdownTable.setAlignment(base(), 1, a).aligns).toEqual(["left", a]);
     expect(MarkdownTable.format(MarkdownTable.setAlignment(base(), 0, "center")).split("\n")[1]).toBe("| :-: | --: |");
   });
 
-  it("operations do not change their input (pure)", () => {
+  it("should not change the input of the operations (pure)", () => {
     const t = base() as TableData;
     const snapshot = JSON.stringify(t);
     MarkdownTable.insertRow(t, 1);

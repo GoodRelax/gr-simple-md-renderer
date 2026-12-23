@@ -11,10 +11,8 @@ import { pointer, tap, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 
-// INV-73 (owner ruling B1): a new block from a gap between blocks. The empty
-// gap editor and the unit of Undo follow the Esc / Undo agreement (D1, D3,
-// D9; coordinator ruling): Esc applies, an empty one changes nothing, and one
-// Undo takes the new block away.
+// Spec: INV-73.
+// Why: The empty gap editor and the unit of Undo follow the Esc / Undo agreement (D1, D3, D9; owner ruling B1): Esc applies, an empty one changes nothing, and one Undo takes the new block away.
 
 const DOC = "# Title\n\nHello world.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n";
 
@@ -43,7 +41,7 @@ function type(text: string) {
 }
 
 describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
-  it("after the last block (a diagram): typed text goes in as a new block below it, with a blank line between", async () => {
+  it("should add typed text as a new block below the last block (a diagram), with a blank line between", async () => {
     s = await setupEdit(DOC);
     s.bec.dispatch("gapInsertRequested", gapAfter("```mermaid"));
     const ta = s.editor();
@@ -54,20 +52,20 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.bec.hasUncommittedChange()).toBe(false);
     type("New text.");
     expect(s.bec.hasUncommittedChange()).toBe(true);
-    keydown(ta, "Escape"); // D1: applied
+    keydown(ta, "Escape"); // Why: Esc applies the typed text (D1).
     expect(s.editor()).toBeNull();
     expect(gapEditor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(`${DOC}\nNew text.\n`); // the last newline stays (L1)
+    expect(s.orchestrator.getBody()).toBe(`${DOC}\nNew text.\n`); // Why: The last newline stays (L1).
     await flush();
     expect((s.preview.lastElementChild as Element).textContent.trim()).toBe("New text.");
   });
 
-  it("before the first block and between two blocks", async () => {
+  it("should add a new block before the first block and between two blocks", async () => {
     s = await setupEdit(DOC);
     s.bec.dispatch("gapInsertRequested", gapAfter(null));
     expect(s.preview.firstElementChild).toBe(gapEditor());
     type("Top.");
-    pointer(document.body, "pointerdown"); // a press outside commits
+    pointer(document.body, "pointerdown"); // Why: A press outside commits.
     expect(s.orchestrator.getBody()).toBe(`Top.\n\n${DOC}`);
     s.bec.dispatch("gapInsertRequested", gapAfter("# Title"));
     expect(gapEditor().previousElementSibling).toBe(s.markdownRenderer.getBlockElement(idOf("# Title")));
@@ -76,7 +74,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.orchestrator.getBody()).toBe(`Top.\n\n# Title\n\nMiddle.\n\nHello world.\n\n${DOC.slice(DOC.indexOf("```"))}`);
   });
 
-  it("left empty (or blank) and closed with Esc or a press outside: nothing changes, no unit, not unsaved (D9)", async () => {
+  it("should change nothing, add no unit and not be unsaved when left empty (or blank) and closed with Esc or a press outside (D9)", async () => {
     s = await setupEdit(DOC);
     for (const close of [() => keydown(s.editor(), "Escape"), () => pointer(document.body, "pointerdown")]) {
       for (const text of ["", "  \n\n "]) {
@@ -91,7 +89,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     }
   });
 
-  it("one Undo takes the new block away; Redo brings it back", async () => {
+  it("should take the new block away with one Undo and bring it back with Redo", async () => {
     s = await setupEdit(DOC);
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     type("Added.");
@@ -104,7 +102,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.orchestrator.getBody()).toContain("Hello world.\n\nAdded.\n\n```mermaid");
   });
 
-  it("Undo with typed text in the gap editor: applied, then undone (D3); nothing before it is undone", async () => {
+  it("should apply the typed text of the gap editor and then undo it, and nothing before it, on Undo (D3)", async () => {
     s = await setupEdit(DOC);
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     type("Added.");
@@ -114,10 +112,10 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.orchestrator.canRedo()).toBe(true);
   });
 
-  it("while a block is open: it is committed first (a unit of its own), then the gap opens where the gap still is", async () => {
+  it("should commit an open block first (a unit of its own) and then open the gap where the gap still is", async () => {
     s = await setupEdit(DOC);
     tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
-    const target = gapAfter("Hello"); // Hello's commit gives it a new id
+    const target = gapAfter("Hello"); // Why: Hello's commit gives it a new id.
     type("Hello changed.");
     s.bec.dispatch("gapInsertRequested", target);
     expect(gapEditor()).not.toBeNull();
@@ -130,7 +128,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 
-  it("while a cell is open: the cell is committed and the table session ends first", async () => {
+  it("should commit an open cell and end the table session first", async () => {
     s = await setupEdit(`${DOC}\n| A | B |\n| --- | --- |\n| x | y |\n`);
     const table = s.block((b) => b.type === "table");
     tap((table.el.querySelector(":scope > table") as HTMLTableElement).rows[1].cells[0]);
@@ -140,7 +138,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.preview.lastElementChild).toBe(gapEditor());
   });
 
-  it("with unrendered #editor changes: #editor is rendered instead (INV-45); outside edit mode nothing happens", async () => {
+  it("should render #editor instead when #editor holds unrendered changes (INV-45), and do nothing outside edit mode", async () => {
     s = await setupEdit(DOC);
     s.typeInTopEditor();
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
@@ -152,11 +150,11 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.editor()).toBeNull();
   });
 
-  it("the gap editor stays in its place through a partial render queued before it opened", async () => {
+  it("should keep the gap editor in its place through a partial render queued before it opened", async () => {
     s = await setupEdit(DOC);
     tap(s.block((b) => b.raw.startsWith("# Title")).el.firstElementChild as HTMLElement);
     type("# Title 2");
-    s.bec.dispatch("gapInsertRequested", gapAfter("Hello")); // the commit's render is still queued
+    s.bec.dispatch("gapInsertRequested", gapAfter("Hello")); // Why: The commit's render is still queued.
     const editor = gapEditor() as Element;
     await flush();
     expect(gapEditor()).toBe(editor);
@@ -164,7 +162,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.editor()).not.toBeNull();
   });
 
-  it("Insert table in the gap editor: the table goes in at the gap", async () => {
+  it("should put the table in at the gap for Insert table in the gap editor", async () => {
     s = await setupEdit(DOC);
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     const ret = s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
@@ -174,7 +172,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
 });
 
 describe("INV-73 a touch: the first tap on a gap shows the line, a tap on the line inserts", () => {
-  /** Give the preview and the block wrappers rectangles, one block per 40px with 20px gaps. */
+  /** Summary: The function shall give the preview and the block wrappers rectangles, one block per 40px with 20px gaps. */
   function layout() {
     const r = (el: HTMLElement, top: number, bottom: number) => {
       el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 600, height: bottom - top, width: 600, x: 0, y: top }) as DOMRect;
@@ -183,10 +181,10 @@ describe("INV-73 a touch: the first tap on a gap shows the line, a tap on the li
     s.markdownRenderer.getBlockElements().forEach((el, i) => r(el, 20 + i * 60, 60 + i * 60));
   }
 
-  it("tap, line, tap: the editor opens in that gap; the first tap opens no block", async () => {
+  it("should show the line on the first tap without opening a block, and open the editor in that gap on a tap on the line", async () => {
     s = await setupEdit(DOC);
     layout();
-    // y = 70: the gap between block 1 (20..60) and block 2 (80..120)
+    // Why: y = 70 is the gap between block 1 (20..60) and block 2 (80..120).
     pointer(s.preview, "pointerdown", { x: 100, y: 70, pointerType: "touch" });
     pointer(s.preview, "pointerup", { x: 100, y: 70, pointerType: "touch" });
     expect(s.editor()).toBeNull();
@@ -199,7 +197,7 @@ describe("INV-73 a touch: the first tap on a gap shows the line, a tap on the li
     expect(gapEditor().previousElementSibling).toBe(s.markdownRenderer.getBlockElement(idOf("# Title")));
   });
 
-  it("a tap elsewhere hides the line; a first tap while editing commits the open block", async () => {
+  it("should hide the line on a tap elsewhere and commit the open block on a first tap while editing", async () => {
     s = await setupEdit(DOC);
     layout();
     pointer(s.preview, "pointerdown", { x: 100, y: 70, pointerType: "touch" });
@@ -207,7 +205,7 @@ describe("INV-73 a touch: the first tap on a gap shows the line, a tap on the li
     const line = document.querySelector(".grsmd-gap-insert") as HTMLElement;
     pointer(document.body, "pointerdown", { x: 5, y: 500, pointerType: "touch" });
     expect(line.hidden).toBe(true);
-    const hello = s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement; // at 80..120
+    const hello = s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement; // Why: The block stands at 80..120.
     pointer(hello, "pointerdown", { x: 100, y: 100, pointerType: "touch" });
     pointer(hello, "pointerup", { x: 100, y: 100, pointerType: "touch" });
     type("Hello changed.");
@@ -221,7 +219,7 @@ describe("INV-73 a touch: the first tap on a gap shows the line, a tap on the li
 });
 
 describe("INV-73 review M1 / M3", () => {
-  it("M1: a touch on something over the preview (a sticky top bar) at a gap's place shows no line", async () => {
+  it("should show no line when a touch lands on something over the preview (a sticky top bar) at a gap's place (M1)", async () => {
     s = await setupEdit(DOC);
     const r = (el: HTMLElement, top: number, bottom: number) => {
       el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 600, height: bottom - top, width: 600, x: 0, y: top }) as DOMRect;
@@ -241,7 +239,7 @@ describe("INV-73 review M1 / M3", () => {
     }
   });
 
-  it("M3: the renderer keeps the list of block wrappers until the order changes", async () => {
+  it("should keep the list of block wrappers in the renderer until the order changes (M3)", async () => {
     s = await setupEdit(DOC);
     const first = s.markdownRenderer.getBlockElements();
     expect(Object.isFrozen(first)).toBe(true);

@@ -27,9 +27,8 @@ import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-// INV-14: keys typed into the block editor, a contenteditable element or a
-// role="toolbar" (the edit palette, or any element with that role) are not
-// document shortcuts. One UIController listens on the document for the file.
+// Spec: INV-14.
+// Why: One UIController listens on the document for the file.
 
 let ui: UIController;
 let scrollEngine: { startScroll: Mock; stopScroll: Mock; destroy: Mock };
@@ -99,7 +98,7 @@ function spyShortcuts() {
 const noneCalled = (spies: Record<string, Mock>) => Object.values(spies).every((spy) => spy.mock.calls.length === 0);
 
 describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", () => {
-  it("positive control: the same keys on the body reach the shortcuts", async () => {
+  it("should reach the shortcuts with the same keys on the body (positive control)", async () => {
     const spies = spyShortcuts();
     keydown(document.body, "c");
     keydown(document.body, "l");
@@ -107,7 +106,7 @@ describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", 
     expect(spies.handleRender).toHaveBeenCalledWith("light");
   });
 
-  it.each(["c", "l", "r", "e", "d", "n", "ArrowUp"])("'%s' in the editor calls no shortcut and is not prevented", async (key) => {
+  it.each(["c", "l", "r", "e", "d", "n", "ArrowUp"])("should call no shortcut and not prevent '%s' in the editor", async (key) => {
     s = await setupEdit("Hello world.\n");
     tap(s.preview.querySelector(".md-block p") as HTMLElement);
     const ta = s.editor();
@@ -121,7 +120,7 @@ describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", 
 });
 
 describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
-  it("(5) focus on a link inside a user-written role=toolbar: 'c' does not clear", async () => {
+  it("should not clear on 'c' with focus on a link inside a user-written role=toolbar (5)", async () => {
     s = await setupEdit(loadFixtureLf("spoof-block-id.md"));
     const link = s.preview.querySelector('[role="toolbar"] a') as HTMLElement;
     link.focus();
@@ -131,7 +130,7 @@ describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
     expect(spies.doClear).not.toHaveBeenCalled();
   });
 
-  it("focus on a palette button (role=toolbar): 'c' and 'l' do nothing", async () => {
+  it("should do nothing on 'c' and 'l' with focus on a palette button (role=toolbar)", async () => {
     s = await setupEdit("Hello world.\n");
     const button = s.host.palette.querySelector("button") as HTMLButtonElement;
     button.focus();
@@ -141,7 +140,7 @@ describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
     expect(noneCalled(spies)).toBe(true);
   });
 
-  it("focus on a contenteditable element: 'c' does not clear", () => {
+  it("should not clear on 'c' with focus on a contenteditable element", () => {
     const el = document.createElement("div");
     el.tabIndex = 0;
     Object.defineProperty(el, "isContentEditable", { value: true });

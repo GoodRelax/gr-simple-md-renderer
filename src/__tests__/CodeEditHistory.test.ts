@@ -3,7 +3,8 @@ import CodeEditHistory, { textChange } from "../js/classes/CodeEditHistory.ts";
 import { watchWholeTextWork } from "./helpers/wholeText.ts";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 
-// NE-7, NE-18, NE-26: Undo / Redo of the code editor. The clock is injected.
+// Spec: INV-88.
+// Why: The clock is injected.
 
 function makeHistory(options = {}) {
   const clock = { t: 0 };
@@ -14,7 +15,7 @@ function makeHistory(options = {}) {
 const state = (text: string, selStart: number, selEnd = selStart) => ({ text, selStart, selEnd });
 
 describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
-  it("AT-CEH-01 a fresh or reset history has nothing to undo or redo", () => {
+  it("AT-CEH-01 should have nothing to undo or redo in a fresh or reset history", () => {
     const { history } = makeHistory();
     expect(history.canUndo()).toBe(false);
     expect(history.canRedo()).toBe(false);
@@ -25,54 +26,54 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(history.undo()).toBeNull();
   });
 
-  it("AT-CEH-02 typing without a pause of 1 s is one step; undo restores the text and selection before it", () => {
+  it("AT-CEH-02 should make one step of typing without a pause of 1 s, and restore the text and selection before it on undo", () => {
     const { history, clock } = makeHistory();
     history.reset("x", 1, 1);
     history.recordTyping("xa", 2, 2);
     clock.t = 600;
     history.recordTyping("xab", 3, 3);
-    clock.t = 1500; // 900 ms after the last key
+    clock.t = 1500; // Why: This is 900 ms after the last key.
     history.recordTyping("xabc", 4, 4);
     expect(history.canUndo()).toBe(true);
     expect(history.undo()).toEqual(state("x", 1));
     expect(history.canUndo()).toBe(false);
   });
 
-  it("AT-CEH-03 a pause of 1 s (pauseMs) since the last key starts a new step", () => {
+  it("AT-CEH-03 should start a new step after a pause of 1 s (pauseMs) since the last key", () => {
     const { history, clock } = makeHistory();
     history.reset("", 0, 0);
     history.recordTyping("a", 1, 1);
     clock.t = 999;
     history.recordTyping("ab", 2, 2);
-    clock.t = 1999; // exactly 1000 ms after the last key
+    clock.t = 1999; // Why: This is exactly 1000 ms after the last key.
     history.recordTyping("abc", 3, 3);
     expect(history.undo()).toEqual(state("ab", 2));
     expect(history.undo()).toEqual(state("", 0));
   });
 
-  it("AT-CEH-04 moving the caret ends the typing step; the next step begins at the selection before its first input (M2)", () => {
+  it("AT-CEH-04 should end the typing step on a caret move, with the next step beginning at the selection before its first input (M2)", () => {
     const { history } = makeHistory();
     history.reset("abc", 3, 3);
     history.recordTyping("abcd", 4, 4);
     history.noteCaretMove();
-    history.recordTyping("Xabcd", 1, 1, [0, 0]); // the caret was moved to 0
+    history.recordTyping("Xabcd", 1, 1, [0, 0]); // Why: The caret was moved to 0.
     expect(history.undo()).toEqual(state("abcd", 0));
     expect(history.undo()).toEqual(state("abc", 3));
   });
 
-  it("AT-CEH-05 each operation is its own step, also right after typing", () => {
+  it("AT-CEH-05 should make each operation its own step, also right after typing", () => {
     const { history } = makeHistory();
     history.reset("a b", 0, 0);
     history.recordTyping("a bc", 4, 4);
-    history.recordOperation("A B C", 0, 5); // e.g. replace all
-    history.recordOperation("  A B C", 0, 7); // e.g. indent
+    history.recordOperation("A B C", 0, 5); // Why: This stands for, e.g., replace all.
+    history.recordOperation("  A B C", 0, 7); // Why: This stands for, e.g., indent.
     expect(history.undo()).toEqual(state("A B C", 0, 5));
     expect(history.undo()).toEqual(state("a bc", 4));
     expect(history.undo()).toEqual(state("a b", 0));
     expect(history.undo()).toBeNull();
   });
 
-  it("AT-CEH-06 redo walks forward again with the selection after each step", () => {
+  it("AT-CEH-06 should walk forward again on redo with the selection after each step", () => {
     const { history } = makeHistory();
     history.reset("one", 0, 0);
     history.recordOperation("one two", 7, 7);
@@ -86,7 +87,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(history.redo()).toBeNull();
   });
 
-  it("AT-CEH-07 a new record clears redo", () => {
+  it("AT-CEH-07 should clear redo on a new record", () => {
     const { history } = makeHistory();
     history.reset("a", 1, 1);
     history.recordOperation("ab", 2, 2);
@@ -99,7 +100,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(history.canRedo()).toBe(false);
   });
 
-  it("AT-CEH-08 keeps at most limit steps; the oldest is dropped (typing steps count too)", () => {
+  it("AT-CEH-08 should keep at most limit steps and drop the oldest (typing steps count too)", () => {
     const { history } = makeHistory({ limit: 3 });
     history.reset("0", 1, 1);
     for (const t of ["1", "2", "3"]) history.recordOperation(t, 1, 1);
@@ -111,7 +112,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(undone).toEqual(["3", "2", "1"]);
   });
 
-  it("AT-CEH-09 the default limit is 30", () => {
+  it("AT-CEH-09 should have 30 as the default limit", () => {
     const { history } = makeHistory();
     history.reset("", 0, 0);
     for (let i = 1; i <= 35; i++) history.recordOperation(String(i), 0, 0);
@@ -125,7 +126,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(last).toBe("5");
   });
 
-  it("AT-CEH-10 a record that does not change the text adds no step (known once settled)", () => {
+  it("AT-CEH-10 should add no step for a record that does not change the text (known once settled)", () => {
     const { history } = makeHistory();
     history.reset("same", 0, 0);
     history.recordOperation("same", 1, 1);
@@ -136,16 +137,16 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(history.undo()).toBeNull();
   });
 
-  it("AT-CEH-13 L17: typed and deleted back to the text before: Undo is off once settled (the pause), and undoes nothing", () => {
+  it("AT-CEH-13 should turn Undo off, and undo nothing, once settled (the pause) after typing and deleting back to the text before (L17)", () => {
     const { history } = makeHistory();
     history.reset("same", 4, 4);
     history.recordTyping("sameX", 5, 5);
     history.recordTyping("same", 4, 4);
-    expect(history.canUndo()).toBe(true); // not compared on a key
+    expect(history.canUndo()).toBe(true); // Why: The text is not compared on a key.
     history.settle();
     expect(history.canUndo()).toBe(false);
     expect(history.undo()).toBeNull();
-    // a step closed by a caret move that changed nothing is dropped as well
+    // Why: A step closed by a caret move that changed nothing is dropped as well.
     history.recordTyping("sameY", 5, 5);
     history.recordTyping("same", 4, 4);
     history.noteCaretMove();
@@ -154,20 +155,20 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(history.canUndo()).toBe(false);
   });
 
-  it("AT-CEH-14 M2: Undo of typing puts back the selection just before its first input, also after an operation and a reset", () => {
+  it("AT-CEH-14 should put back on Undo of typing the selection just before its first input, also after an operation and a reset (M2)", () => {
     const { history } = makeHistory();
     history.reset("hello world", 0, 0);
-    history.noteSelection(6, 6); // the caret placed (start), or a selection made
+    history.noteSelection(6, 6); // Why: This is the caret placed (start), or a selection made.
     history.recordTyping("hello Xworld", 7, 7);
     expect(history.undo()).toEqual(state("hello world", 6));
-    history.recordTyping("hello Yworld", 7, 7, [6, 11]); // typed over a selection
-    history.recordTyping("hello YZworld", 8, 8, [7, 7]); // the same step: its before is not used
+    history.recordTyping("hello Yworld", 7, 7, [6, 11]); // Why: The text is typed over a selection.
+    history.recordTyping("hello YZworld", 8, 8, [7, 7]); // Why: This is the same step, so its before is not used.
     expect(history.undo()).toEqual(state("hello world", 6, 11));
     history.recordOperation("HELLO world", 0, 5, [0, 5]);
     expect(history.undo()).toEqual(state("hello world", 0, 5));
   });
 
-  it("AT-CEH-15 M1: a key costs no work on the whole text: no character is compared until settle() (count-based, G10)", () => {
+  it("AT-CEH-15 should cost no work on the whole text for a key, with no character compared until settle() (count-based, G10) (M1)", () => {
     const { history, clock } = makeHistory();
     const big = "x".repeat(5 * 1024 * 1024);
     history.reset(big, 0, 0);
@@ -178,18 +179,18 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
       clock.t += 10;
       history.recordTyping(text, text.length, text.length);
     }
-    history.noteCaretMove(); // the step closes, still not compared
+    history.noteCaretMove(); // Why: The step closes, still not compared.
     history.recordTyping(text + "b", text.length + 1, text.length + 1);
     expect(history.canUndo()).toBe(true);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
-    history.settle(); // the pause: now the changed parts
+    history.settle(); // Why: At the pause the changed parts are worked out.
     expect(history._undo[0].change).toEqual({ at: big.length, removed: "", inserted: "a".repeat(20) });
     expect((history.undo() as TextEdit).text).toBe(text);
     expect((history.undo() as TextEdit).text).toBe(big);
   });
 
-  it("AT-CEH-11 changes in the middle of a long text are undone and redone exactly (stored as changed parts)", () => {
+  it("AT-CEH-11 should undo and redo exactly the changes in the middle of a long text (stored as changed parts)", () => {
     const { history } = makeHistory();
     const base = "head\n" + "x".repeat(10000) + "\ntail";
     history.reset(base, 0, 0);
@@ -205,7 +206,7 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
     expect(step).toEqual({ at: 2000, removed: "x".repeat(500), inserted: "INSERTED" });
   });
 
-  it("AT-CEH-12 the default pause is 1000 ms; the clock is given by the caller (L21: no clock of its own)", () => {
+  it("AT-CEH-12 should have 1000 ms as the default pause and take the clock from the caller (L21: no clock of its own)", () => {
     expect(() => new CodeEditHistory(undefined as unknown as ConstructorParameters<typeof CodeEditHistory>[0])).toThrow(TypeError);
     expect(() => new CodeEditHistory({} as unknown as { now: () => number; limit?: number; pauseMs?: number })).toThrow(TypeError);
     const fixed = makeHistory();
@@ -224,11 +225,11 @@ describe("CodeEditHistory (INV-88; NE-7, NE-18, NE-26)", () => {
 });
 
 describe("CodeEditHistory: an operation, Undo and Redo do no work on the whole text (INV-88 (6), INV-86; review N1, count-based)", () => {
-  const big = () => "0123456789abcdef\n".repeat(320 * 1024); // about 5 MB
+  const big = () => "0123456789abcdef\n".repeat(320 * 1024); // Why: The text is about 5 MB.
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("AT-CEH-16 (INV-88 (6), N1) an operation given its changed part is recorded without comparing the texts; Undo / Redo put the part back through the editor's edit", () => {
+  it("AT-CEH-16 (INV-88 (6)) should record an operation given its changed part without comparing the texts, and put the part back with Undo / Redo through the editor's edit (N1)", () => {
     const { history } = makeHistory();
     const base = big();
     const at = 2 * 1024 * 1024;
@@ -238,7 +239,7 @@ describe("CodeEditHistory: an operation, Undo and Redo do no work on the whole t
     const edits: [where: string, removed: string, inserted: string][] = [];
     const edit = (where: string, removed: string, inserted: string) => {
       edits.push([where, removed, inserted]);
-      return inserted === change.inserted ? after : base; // the editor's text after the edit
+      return inserted === change.inserted ? after : base; // Why: The return value is the editor's text after the edit.
     };
     const work = watchWholeTextWork();
     work.start();
@@ -253,13 +254,13 @@ describe("CodeEditHistory: an operation, Undo and Redo do no work on the whole t
     ]);
     expect([undone.text === base, undone.selStart, undone.selEnd]).toEqual([true, at, at + 3]);
     expect([redone.text === after, redone.selStart, redone.selEnd]).toEqual([true, at, at + 4]);
-    // a change that changes nothing adds no step
+    // Why: A change that changes nothing adds no step.
     history.recordOperation(after, 0, 0, null, { at: 5, removed: "", inserted: "" });
     expect((history.undo(edit as unknown as (at: number, removed: string, inserted: string) => string) as TextEdit).text === base).toBe(true);
     expect(history.canUndo()).toBe(false);
   });
 
-  it("AT-CEH-17 (INV-88 (6), N1) textChange compares the common parts in blocks: the same change as char by char, with few char reads on a 5 MB text", () => {
+  it("AT-CEH-17 (INV-88 (6)) should compare the common parts in blocks in textChange, giving the same change as char by char with few char reads on a 5 MB text (N1)", () => {
     const naive = (a: string, b: string) => {
       let p = 0;
       while (p < Math.min(a.length, b.length) && a[p] === b[p]) p++;
@@ -286,6 +287,6 @@ describe("CodeEditHistory: an operation, Undo and Redo do no work on the whole t
     const edited = base.slice(0, mid) + "!" + base.slice(mid + 1);
     const reads = vi.spyOn(String.prototype, "charCodeAt");
     expect(textChange(base, edited)).toEqual({ at: mid, removed: base[mid], inserted: "!" });
-    expect(reads.mock.calls.length).toBeLessThan(2000); // char by char: about 5,000,000
+    expect(reads.mock.calls.length).toBeLessThan(2000); // Why: Char by char would take about 5,000,000 reads.
   });
 });

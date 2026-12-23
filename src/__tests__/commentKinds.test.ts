@@ -89,7 +89,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["empty line comment", "//"],
       ["empty block comment", "/**/"],
       ["empty JSDoc", "/** */"],
-    ])("passes: %s", (_name, text) => {
+    ])("should pass %s", (_name, text) => {
       expect(items(text)).not.toContain("kind");
     });
 
@@ -107,7 +107,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["section rule", "// ---- regular expressions ----"],
       ["kind only on a later line of a // comment", "// The first line\n// Why: goes on here."],
       ["kind only on a later line of a JSDoc", "/**\n * The first line.\n * Why: goes on here.\n */"],
-    ])("reports: %s", (_name, text) => {
+    ])("should report %s", (_name, text) => {
       expect(items(text)).toContain("kind");
     });
   });
@@ -116,31 +116,31 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     // Why: The test file stays ASCII (AT-STA-20), so the code builds the e-acute character.
     const eAcute = String.fromCharCode(0xe9);
 
-    it("passes an ASCII comment", () => {
+    it("should pass an ASCII comment", () => {
       expect(items("// Why: plain ASCII text.")).not.toContain("english");
     });
 
-    it("reports a character outside ASCII", () => {
+    it("should report a character outside ASCII", () => {
       expect(items(`// Why: caf${eAcute} text.`)).toContain("english");
     });
 
-    it("reports a character outside ASCII on the line after a tool directive", () => {
+    it("should report a character outside ASCII on the line after a tool directive", () => {
       expect(items(`// @vitest-environment node\n// Why: caf${eAcute}.`)).toContain("english");
     });
   });
 
   describe("AT-CMT-03 R3 Comments (Spec): every cited ID exists in the three spec files", () => {
-    it("collects spec IDs, section numbers and AT families, and no other hyphenated words", () => {
+    it("should collect spec IDs, section numbers and AT families, and no other hyphenated words", () => {
       expect([...KNOWN_FIXTURE.ids].sort()).toEqual(["AT-PUR", "INV-78", "PRT-U07"]);
       expect([...KNOWN_FIXTURE.sections].sort()).toEqual(["11-c", "5.14.3"]);
       expect([...KNOWN_FIXTURE.atFamilies]).toEqual(["AT-PUR"]);
     });
 
-    it("reads spec IDs and section numbers but not versions, code spans or other hyphenated words", () => {
+    it("should read spec IDs and section numbers but not versions, code spans or other hyphenated words", () => {
       expect(citedIds("INV-78, 5.14.3 and 11-c; v2.51 `FS-99` UTF-8 SHA-256 XINV-1.")).toEqual(["INV-78", "5.14.3", "11-c"]);
     });
 
-    it("accepts an AT ID whose family the AT table lists", () => {
+    it("should accept an AT ID whose family the AT table lists", () => {
       expect(specIdExists("AT-PUR-03", KNOWN_FIXTURE)).toBe(true);
       expect(specIdExists("AT-XYZ-03", KNOWN_FIXTURE)).toBe(false);
     });
@@ -150,7 +150,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["test spec ID", "// Spec: PRT-U07."],
       ["section numbers", "// Spec: 5.14.3 and 11-c."],
       ["AT ID by family", "// Spec: AT-PUR-04."],
-    ])("passes: %s", (_name, text) => {
+    ])("should pass %s", (_name, text) => {
       expect(items(text)).not.toContain("spec-id");
     });
 
@@ -161,11 +161,11 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["a word the spec holds but no spec ID", "// Spec: UTF-8."],
       ["other hyphenated words", "// Spec: SHA-256, BSD-3-Clause."],
       ["a ruling mark", "// Spec: D40."],
-    ])("reports: %s", (_name, text) => {
+    ])("should report %s", (_name, text) => {
       expect(items(text)).toContain("spec-id");
     });
 
-    it("finds the IDs that the comments cite today in the real spec files", () => {
+    it("should find in the real spec files the IDs that the comments cite today", () => {
       expect(specIdExists("INV-78", known)).toBe(true);
       expect(specIdExists("PRT-U07", known)).toBe(true);
       expect(specIdExists("AT-PUR-01", known)).toBe(true);
@@ -176,7 +176,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
   });
 
   describe("AT-CMT-04 R3 Comments (Summary): at most 3 sentences, and 2 or more need Temporary", () => {
-    it("counts sentences without breaking at dots inside words, numbers, code, quotes or e.g.", () => {
+    it("should count sentences without breaking at dots inside words, numbers, code, quotes or e.g.", () => {
       expect(countSentences("When x is 1.5, f shall read main.ts, e.g. a file.")).toBe(1);
       expect(countSentences("When a, f shall b. If c, then f shall d! Is e?")).toBe(3);
       expect(countSentences("f shall return `a. b. c.` here")).toBe(1);
@@ -186,38 +186,38 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     it.each([
       ["one sentence", "// Summary: When the file exists, f shall return it."],
       ["three sentences with Temporary", "// Summary: When a, f shall b.\n// If c, then f shall d.\n// If e, then f shall g.\n// Temporary: The summary is long. Until: The spec holds it."],
-    ])("passes: %s", (_name, text) => {
+    ])("should pass %s", (_name, text) => {
       expect(items(text)).not.toContain("summary");
     });
 
     it.each([
       ["two sentences without Temporary", "// Summary: When a, f shall b. If c, then f shall d."],
       ["four sentences", "// Summary: A. B. C. D.\n// Temporary: Long. Until: Split."],
-    ])("reports: %s", (_name, text) => {
+    ])("should report %s", (_name, text) => {
       expect(items(text)).toContain("summary");
     });
   });
 
   describe("AT-CMT-05 R3 Comments (Temporary): Temporary holds Until:", () => {
-    it("passes a Temporary with Until:", () => {
+    it("should pass a Temporary with Until:", () => {
       expect(items("// Temporary: The cache is off. Until: The spec defines it.")).not.toContain("temporary");
     });
 
     it.each([
       ["no Until", "// Temporary: The cache is off."],
       ["empty Until", "// Temporary: The cache is off. Until:"],
-    ])("reports: %s", (_name, text) => {
+    ])("should report %s", (_name, text) => {
       expect(items(text)).toContain("temporary");
     });
   });
 
   describe("AT-CMT-06 R7 `@purity` Tag: the lint reuses the AT-PUR-01 checker for src/js", () => {
-    it("passes a tagged function in product code", () => {
+    it("should pass a tagged function in product code", () => {
       const src = "/**\n * Spec: INV-78.\n * @purity pure\n */\nexport function f() { return 1; }\n";
       expect(scanSource(src, KNOWN_FIXTURE, true)).toEqual([]);
     });
 
-    it("reports a function without a tag in product code, and not in test code", () => {
+    it("should report a function without a tag in product code, and not in test code", () => {
       const src = "/** Spec: INV-78. */\nexport function f() { return 1; }\n";
       expect(scanSource(src, KNOWN_FIXTURE, true).map((v) => v.item)).toEqual(["purity"]);
       expect(scanSource(src, KNOWN_FIXTURE, false)).toEqual([]);
@@ -225,23 +225,23 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
   });
 
   describe("AT-CMT-07 the extractor masks literals and joins adjacent // lines", () => {
-    it("skips // and /* inside strings, templates and regex literals", () => {
+    it("should skip // and /* inside strings, templates and regex literals", () => {
       const src = 'const a = "x // y";\nconst b = `p /* q ${a} r`;\nconst c = /\\/\\/*/g;\n';
       expect(commentsOf(src)).toEqual([]);
     });
 
-    it("keeps a comment inside a template expression", () => {
+    it("should keep a comment inside a template expression", () => {
       const src = "const a = `p ${/* Why: here */ 1} q`;\n";
       expect(commentsOf(src)).toEqual([{ line: 1, text: "/* Why: here */" }]);
     });
 
-    it("skips the hashbang line, also when it holds //", () => {
+    it("should skip the hashbang line, also when it holds //", () => {
       const src = "#!/usr/bin/env -S node --x=//y\n// Why: here\nexport const a = 1;\n";
       expect(commentsOf(src)).toEqual([{ line: 2, text: "// Why: here" }]);
       expect(extractComments("#!/usr/bin/env node //x")).toEqual([]);
     });
 
-    it("joins own-line // comments on adjacent lines and keeps line numbers", () => {
+    it("should join own-line // comments on adjacent lines and keep line numbers", () => {
       const src = "/**\n * Spec: INV-78.\n */\nconst a = 1; // Why: trailing\n// Why: one\n//   two\n\n// Why: three\n";
       expect(commentsOf(src)).toEqual([
         { line: 1, text: "/**\n * Spec: INV-78.\n */" },
@@ -251,7 +251,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ]);
     });
 
-    it("reads the body lines and kind segments of a comment", () => {
+    it("should read the body lines and kind segments of a comment", () => {
       expect(commentLines("/**\n * Spec: INV-78.\n * @purity pure\n */")).toEqual(["Spec: INV-78.", "@purity pure"]);
       expect(commentLines("/**/")).toEqual([]);
       expect(segmentsOf(["Lead text", "Why: a", "b"])).toEqual({ lead: "Lead text", segments: [{ kind: "Why", text: "a b" }] });
@@ -262,12 +262,12 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
   describe("AT-CMT-08 the ratchet fails a rise and a fall, and its update only lowers", () => {
     const baseline = { "a.js": { kind: 3 }, "b.js": { "spec-id": 1 } };
 
-    it("passes equal counts", () => {
+    it("should pass equal counts", () => {
       expect(ratchetRises(baseline, { "a.js": { kind: 3 }, "b.js": { "spec-id": 1 } })).toEqual([]);
       expect(ratchetFalls(baseline, { "a.js": { kind: 3 }, "b.js": { "spec-id": 1 } })).toEqual([]);
     });
 
-    it("reports a rise, a new item in a known file, and any violation in a new file", () => {
+    it("should report a rise, a new item in a known file, and any violation in a new file", () => {
       expect(ratchetRises(baseline, { "a.js": { kind: 4, summary: 1 }, "new.js": { kind: 1 } })).toEqual([
         { file: "a.js", item: "kind", base: 3, now: 4 },
         { file: "a.js", item: "summary", base: 0, now: 1 },
@@ -275,41 +275,41 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ]);
     });
 
-    it("reports a fall, also for a file with no violations left or a file that is gone", () => {
+    it("should report a fall, also for a file with no violations left or a file that is gone", () => {
       expect(ratchetFalls(baseline, { "a.js": { kind: 2 } })).toEqual([
         { file: "a.js", item: "kind", base: 3, now: 2 },
         { file: "b.js", item: "spec-id", base: 1, now: 0 },
       ]);
     });
 
-    it("lowers the counts and never raises them", () => {
+    it("should lower the counts and never raise them", () => {
       expect(lowerBaseline(baseline, { "a.js": { kind: 5 }, "b.js": { "spec-id": 0 }, "new.js": { kind: 2 } })).toEqual({ "a.js": { kind: 3 } });
       expect(lowerBaseline(baseline, { "a.js": { kind: 1 } })).toEqual({ "a.js": { kind: 1 } });
     });
 
-    it("update lowers an existing JSON and refuses to run without one", () => {
+    it("should lower an existing JSON on update and refuse to run without one", () => {
       expect(planBaseline("update", baseline, { "a.js": { kind: 1 } })).toEqual({ write: { "a.js": { kind: 1 } }, error: null });
       expect(planBaseline("update", null, { "a.js": { kind: 1 } }).write).toBeNull();
       expect(planBaseline("update", null, { "a.js": { kind: 1 } }).error).toMatch(/create/);
     });
 
-    it("names the environment variable that the caller gives in the errors", () => {
+    it("should name in the errors the environment variable that the caller gives", () => {
       expect(planBaseline("update", null, {}, "GRSMD_X").error).toMatch(/GRSMD_X=create/);
       expect(planBaseline("create", baseline, {}, "GRSMD_X").error).toMatch(/GRSMD_X=update/);
       expect(planBaseline("update", null, {}).error).toMatch(/GRSMD_COMMENT_BASELINE=create/);
     });
 
-    it("create writes the current counts only when no JSON exists", () => {
+    it("should write the current counts on create only when no JSON exists", () => {
       expect(planBaseline("create", null, { "b.js": { kind: 2 }, "a.js": { kind: 1, summary: 0 } })).toEqual({ write: { "a.js": { kind: 1 }, "b.js": { kind: 2 } }, error: null });
       expect(planBaseline("create", baseline, { "a.js": { kind: 9 } }).write).toBeNull();
       expect(planBaseline("create", baseline, { "a.js": { kind: 9 } }).error).toMatch(/update/);
     });
 
-    it("writes nothing without a mode", () => {
+    it("should write nothing without a mode", () => {
       expect(planBaseline(undefined, baseline, { "a.js": { kind: 9 } })).toEqual({ write: null, error: null });
     });
 
-    it("counts violations per file and item", () => {
+    it("should count violations per file and item", () => {
       expect(countByFile([{ file: "a.js", item: "kind" }, { file: "a.js", item: "kind" }, { file: "b.js", item: "english" }])).toEqual({
         "a.js": { kind: 2 },
         "b.js": { english: 1 },
@@ -327,7 +327,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     ]);
     const marks = (text: string) => judgeComment(text, LIST_FIXTURE).map((v) => v.item);
 
-    it("collects the IDs of the open item lists and every mentioned open item ID", () => {
+    it("should collect the IDs of the open item lists and every mentioned open item ID", () => {
       expect([...LIST_FIXTURE.openItems].sort()).toEqual(["OPI-1", "OPI-2", "OPI-4", "OPI-5"]);
       expect([...LIST_FIXTURE.openItemMentions].sort()).toEqual(["OPI-1", "OPI-2", "OPI-3", "OPI-4", "OPI-5", "OPI-6", "OPI-9"]);
     });
@@ -336,7 +336,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["Unimplemented", "// Unimplemented: OPI-1"],
       ["Provisional with a period", "// Provisional: OPI-4."],
       ["JSDoc", "/**\n * Provisional: OPI-2\n */"],
-    ])("passes: %s", (_name, text) => {
+    ])("should pass %s", (_name, text) => {
       expect(marks(text)).toEqual([]);
     });
 
@@ -349,16 +349,16 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["an ID that no spec mentions", "// Provisional: OPI-77", "open-item"],
       ["an ID gone from the list", "// Unimplemented: OPI-3", "closed-open-item"],
       ["an ID outside a list table", "// Provisional: OPI-9", "closed-open-item"],
-    ])("reports: %s", (_name, text, item) => {
+    ])("should report %s", (_name, text, item) => {
       expect(marks(text)).toEqual([item]);
     });
 
-    it("fails any mark while the list is empty, as the real spec files are today", () => {
+    it("should fail any mark while the list is empty, as the real spec files are today", () => {
       expect(judgeOpenItemMark("OPI-1", { openItems: new Set(), openItemMentions: new Set() }).map((v) => v.item)).toEqual(["open-item"]);
       expect(judgeOpenItemMark("OPI-1", {}).map((v) => v.item)).toEqual(["open-item"]);
     });
 
-    it("finds the marks of files that are no JavaScript, and reads only the kind at the start of a comment", () => {
+    it("should find the marks of files that are no JavaScript, and read only the kind at the start of a comment", () => {
       const text = ["/* Provisional: OPI-7 */", "  <!-- Unimplemented: OPI-1 -->", "# Provisional: OPI-2 by name", "/*", " * Provisional: OPI-4", " */", "a Provisional: OPI-5", "/* the size is Provisional: OPI-5 */"].join("\n");
       expect(openItemMarksIn(text)).toEqual([
         { line: 1, text: "OPI-7" },
@@ -368,7 +368,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ]);
     });
 
-    it("finds a mark behind code and the mark of a provisional sentence, and judges both by the same rule", () => {
+    it("should find a mark behind code and the mark of a provisional sentence, and judge both by the same rule", () => {
       const judged = (text: string, isMarkdown = false) => openItemMarksIn(text, { isMarkdown }).map((mark) => [mark.line, mark.text, judgeOpenItemMark(mark.text, LIST_FIXTURE).map((v) => v.item)]);
       // Why: The planted marks are in CSS behind a value, two in one line, and in HTML and PowerShell behind code.
       expect(judged(".a {\n  width: 28px; /* Provisional: OPI-99 */\n  height: 28px; /* Provisional: OPI-1 */\n}")).toEqual([[2, "OPI-99", ["open-item"]], [3, "OPI-1", []]]);
@@ -383,7 +383,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       expect(judged(spec, true)).toEqual([[1, "OPI-4", []], [2, "OPI-99", ["open-item"]], [3, "JGQA KD18", ["open-item"]], [4, "OPI-1, OPI-2", ["open-item"]]]);
     });
 
-    it("the marks of the CSS, the HTML, the help, the launcher and the three specs each name one open item of the list", () => {
+    it("should find that the marks of the CSS, the HTML, the help, the launcher and the three specs each name one open item of the list", () => {
       const files = [...listFiles(resolve(repoRoot, "src"), /\.(?:css|html|md)$/), ...listFiles(resolve(repoRoot, "launcher"), /\.(?:ps1|psm1|md)$/), ...SPEC_FILES.map((name) => resolve(repoRoot, "spec", name))];
       expect(files.length).toBeGreaterThan(3);
       const wrong = files.flatMap((full) =>
@@ -392,7 +392,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       expect(wrong).toEqual([]);
     });
 
-    it("each file of src that a row of the open item list names holds the mark of that row", () => {
+    it("should find in each file of src that a row of the open item list names the mark of that row", () => {
       const named = filesOfOpenItems(SPEC_FILES.map((name) => readFileSync(resolve(repoRoot, "spec", name), "utf8")));
       expect(named.length).toBeGreaterThan(0);
       const unmarked = named.filter(({ id, file }) => !openItemMarksIn(readFileSync(resolve(repoRoot, file), "utf8")).some(({ text }) => text.replace(/\.$/, "") === id));
@@ -408,7 +408,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["a range of clause marks", "// Spec: INV-78 (1)-(5)."],
       ["the word in quotes in another kind", '// Why: The lint reads "Spec: " as a kind.'],
       ["text under its own kind", "// Spec: INV-78.\n// Why: The owner ruled so."],
-    ])("passes: %s", (_name, text) => {
+    ])("should pass %s", (_name, text) => {
       expect(items(text)).not.toContain("spec-text");
     });
 
@@ -420,7 +420,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["another kind on the same line", "// Spec: INV-78. Why: The owner ruled so."],
       ["Spec inside a tag", "/**\n * @param {number} a - Spec: INV-78. a: the place\n */"],
       ["Spec inside a Why", "// Why: It is fast. Spec: INV-78."],
-    ])("reports: %s", (_name, text) => {
+    ])("should report %s", (_name, text) => {
       expect(items(text)).toContain("spec-text");
     });
   });
@@ -434,7 +434,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["not and only", "// Summary: A cell shall not move, and it stays open."],
       ["a quoted subject", '// Summary: A "-" cell shall change nothing.'],
       ["three sentences with Temporary", "// Summary: When a, f shall b.\n// If c, then f shall d.\n// If e, then f shall g.\n// Temporary: The summary is long. Until: The spec holds it."],
-    ])("passes: %s", (_name, text) => {
+    ])("should pass %s", (_name, text) => {
       expect(items(text)).not.toContain("summary-form");
     });
 
@@ -449,12 +449,12 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       ["the condition after shall", "// Summary: The method shall, when the file exists, return it."],
       ["If without then", "// Summary: If the file is missing, f shall return null."],
       ["a later sentence that is a noun phrase", "// Summary: f shall return the sum. The sum of a and b.\n// Temporary: Long. Until: Split."],
-    ])("reports: %s", (_name, text) => {
+    ])("should report %s", (_name, text) => {
       expect(items(text)).toContain("summary-form");
     });
   });
 
-  it("AT-CMT-09 every file in src, tools and e2e has exactly the ratchet counts of the baseline JSON", () => {
+  it("AT-CMT-09 should keep every file in src, tools and e2e at exactly the ratchet counts of the baseline JSON", () => {
     const files = SCOPE_DIRS.flatMap((dir) => listFiles(resolve(repoRoot, dir), /\.m?js$|(?<!\.d)\.ts$/))
       .map((full) => relative(repoRoot, full).replace(/\\/g, "/"))
       .filter((file) => !EXCLUDED.has(file));

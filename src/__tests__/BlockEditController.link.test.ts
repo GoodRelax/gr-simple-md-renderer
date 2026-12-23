@@ -10,11 +10,7 @@ import { pointer, tap, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { Mock } from "vitest";
 
-// INV-69 in the editors: Ctrl+V / Cmd+V on selected text with a URL makes a
-// link (no permission; the paste event's text/plain only); otherwise the
-// paste is the browser's (block editor) or text (INV-63, a cell). The
-// palette's buttons (pasteLink / removeLink) and the edit generation the
-// button's wait is checked against.
+// Spec: INV-69, INV-63.
 
 let s: EditStack;
 afterEach(() => {
@@ -24,7 +20,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A paste event like the browser's, with text/plain and text/html. */
+/** Summary: The function shall dispatch a paste event like the browser's, with text/plain and text/html. */
 function paste(el: HTMLElement, plain: string, html = "") {
   const e = new Event("paste", { bubbles: true, cancelable: true }) as Event & { getData: Mock };
   const getData = vi.fn((type) => (type === "text/plain" ? plain : type === "text/html" ? html : ""));
@@ -34,7 +30,7 @@ function paste(el: HTMLElement, plain: string, html = "") {
   return e;
 }
 
-/** Open the block whose source starts with start; select part in it. */
+/** Summary: The function shall open the block whose source starts with start and select part in it. */
 function openAndSelect(start: string, part: string) {
   tap(s.block((b) => b.raw.startsWith(start)).el.firstElementChild as HTMLElement);
   const ta = s.editor();
@@ -46,7 +42,7 @@ function openAndSelect(start: string, part: string) {
 const URL_A = "https://example.com/";
 
 describe("AT-BEC-33 the block editor's Ctrl+V link (INV-69 (i)-(iv))", () => {
-  it("selected text and a URL: the browser's paste is stopped, the text becomes [text](URL), still selected", async () => {
+  it("should stop the browser's paste and make [text](URL) of the selected text and a URL, still selected", async () => {
     s = await setupEdit("See the example here.\n");
     const ta = openAndSelect("See", "example");
     const e = paste(ta, `  ${URL_A}  `, '<a href="https://evil.example/">x</a>');
@@ -57,7 +53,7 @@ describe("AT-BEC-33 the block editor's Ctrl+V link (INV-69 (i)-(iv))", () => {
     expect(s.host.onEditorInput).toHaveBeenCalled();
   });
 
-  it("the browser's paste stays: no selection, not a URL, a URL selected (ruling Q6), a code block, a code span, a link destination", async () => {
+  it("should keep the browser's paste with no selection, for text that is no URL, a URL selected (ruling Q6), a code block, a code span and a link destination", async () => {
     s = await setupEdit("See the example here.\n\nAlso https://old.example/ and `code` and [t](https://d.example/).\n\n```\nfoo\n```\n");
     let ta = openAndSelect("See", "example");
     ta.setSelectionRange(3, 3);
@@ -65,7 +61,7 @@ describe("AT-BEC-33 the block editor's Ctrl+V link (INV-69 (i)-(iv))", () => {
     ta.setSelectionRange(4, 7);
     expect(paste(ta, "plain words").defaultPrevented).toBe(false);
     expect(paste(ta, "javascript:alert(1)").defaultPrevented).toBe(false);
-    // a control character in it: not a URL (INV-69), so nothing is linked
+    // Why: A control character in it makes it no URL (INV-69), so nothing is linked.
     expect(paste(ta, "https://x.example/\u0007a").defaultPrevented).toBe(false);
     expect(paste(ta, "\u0001https://x.example/").defaultPrevented).toBe(false);
     expect(ta.value).toBe("See the example here.");
@@ -83,7 +79,7 @@ describe("AT-BEC-33 the block editor's Ctrl+V link (INV-69 (i)-(iv))", () => {
     expect(ta.value).toBe("```\nfoo\n```");
   });
 
-  it("in a table's source the URL's pipes are \\|", async () => {
+  it("should write the URL's pipes as \\| in a table's source", async () => {
     s = await setupEdit("| A |\n| --- |\n| cell |\n");
     tap(s.block((b) => b.type === "table").el.querySelector(":scope > .grsmd-table-tab") as HTMLElement);
     const ta = s.editor();
@@ -95,7 +91,7 @@ describe("AT-BEC-33 the block editor's Ctrl+V link (INV-69 (i)-(iv))", () => {
 });
 
 describe("AT-BEC-34 editGeneration and linkTarget (INV-69, the button's wait)", () => {
-  it("the generation moves when the editor opens, its text changes and it closes; the target holds the block, selection and generation", async () => {
+  it("should move the generation when the editor opens, its text changes and it closes, and hold the block, selection and generation in the target", async () => {
     s = await setupEdit("One two.\n\nThree.\n");
     expect(s.bec.linkTarget()).toBeNull();
     const g0 = s.bec.editGeneration;
@@ -119,7 +115,7 @@ describe("AT-BEC-34 editGeneration and linkTarget (INV-69, the button's wait)", 
 });
 
 describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the block editor (5.15.5)", () => {
-  it("a selection becomes the link; a caret gets a new link whose text is selected (the clipboard's link text, else the URL)", async () => {
+  it("should turn a selection into the link and give a caret a new link with selected text (the clipboard's link text, else the URL)", async () => {
     s = await setupEdit("One two.\n");
     const ta = openAndSelect("One", "two");
     expect(s.bec.canPasteLink()).toBe(true);
@@ -134,7 +130,7 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(ta.value.endsWith("[https://y.example/](https://y.example/)")).toBe(true);
   });
 
-  it("a link text that cannot go in as written (it would make a reference link inside): the URL is the text", async () => {
+  it("should use the URL as the text when the link text cannot go in as written (it would make a reference link inside)", async () => {
     s = await setupEdit("One two.\n\n[docs]: https://d.example/\n");
     const ta = openAndSelect("One", "");
     ta.setSelectionRange(0, 0);
@@ -142,7 +138,7 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(ta.value).toBe("[https://example.com/](https://example.com/)One two.");
   });
 
-  it("Remove link at the caret or on a selection; off where there is no link; Paste link off across a blank line", async () => {
+  it("should remove a link at the caret or on a selection, keep Remove link off where there is no link and Paste link off across a blank line", async () => {
     s = await setupEdit("a [b](u) c\n");
     const ta = openAndSelect("a", "b");
     ta.setSelectionRange(4, 4);
@@ -158,7 +154,7 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(s.bec.canPasteLink()).toBe(true);
   });
 
-  it("owner ruling F-R1: a caret where a link would break the source cannot take a new link", async () => {
+  it("should refuse a new link at a caret where a link would break the source (owner ruling F-R1)", async () => {
     s = await setupEdit("# Head\n\n- item\n\nA `code` and [t](u) and Hello!\n\n```\ncode\n```\n");
     let ta = openAndSelect("# Head", "");
     for (const at of [0, 1]) {
@@ -183,14 +179,14 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     }
     ta.setSelectionRange(ta.value.length, ta.value.length);
     expect(s.bec.pasteLink(URL_A, "L")).toBe(true);
-    expect(ta.value.endsWith("Hello\\![L](https://example.com/)")).toBe(true); // not an image
+    expect(ta.value.endsWith("Hello\\![L](https://example.com/)")).toBe(true); // Why: The backslash keeps it from being an image.
     pointer(document.body, "pointerdown");
     ta = openAndSelect("```", "");
     ta.setSelectionRange(5, 5);
     expect(s.bec.canPasteLink(), "code block").toBe(false);
   });
 
-  it("INV-51: the state check on an empty line lexes the blocks of the editor and of the rewrite once each, not every time", async () => {
+  it("should lex the blocks of the editor and of the rewrite once each, not every time, for the state check on an empty line (INV-51)", async () => {
     s = await setupEdit("one\n\ntwo\n");
     const original = s.orchestrator.textLexers.bind(s.orchestrator);
     let blockLexes = 0;
@@ -207,14 +203,14 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     tap(s.block((b) => b.raw.startsWith("one")).el.firstElementChild as HTMLElement);
     const ta = s.editor();
     ta.value = "one\n\ntwo";
-    ta.setSelectionRange(4, 4); // the empty line
+    ta.setSelectionRange(4, 4); // Why: Position 4 is the empty line.
     expect(s.bec.canPasteLink()).toBe(true);
-    const first = blockLexes; // the editor's text and the rewrite
+    const first = blockLexes; // Why: The count holds the editor's text and the rewrite.
     for (let i = 0; i < 3; i++) expect(s.bec.canPasteLink()).toBe(true);
     expect(blockLexes).toBe(first);
   });
 
-  it("not editing: nothing can be pasted or removed", async () => {
+  it("should paste or remove nothing when not editing", async () => {
     s = await setupEdit("a [b](u) c\n");
     expect(s.bec.canPasteLink()).toBe(false);
     expect(s.bec.canRemoveLink()).toBe(false);
@@ -223,7 +219,6 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
   });
 });
 
-// ---- table cells ----
 
 const tableBlock = () => s.block((b) => b.type === "table");
 const cellEl = (r: number, c: number) => (tableBlock().el.querySelector(":scope > table") as HTMLTableElement).rows[r].cells[c];
@@ -234,7 +229,7 @@ function openCell(r: number, c: number) {
   return cellEl(r, c);
 }
 
-/** Select [a, b) of a text node. */
+/** Summary: The function shall select [a, b) of a text node. */
 function select(node: ChildNode, a: number, b: number) {
   const range = document.createRange();
   range.setStart(node, a);
@@ -244,7 +239,7 @@ function select(node: ChildNode, a: number, b: number) {
 }
 
 describe("AT-TCE-22 a cell's Ctrl+V link comes before INV-63's paste", () => {
-  it("WYSIWYG: selected text and a URL make a link (drawn in the cell), committed as [text](URL); pipes are \\|", async () => {
+  it("should make a link (drawn in the cell) of the selected text and a URL in WYSIWYG, committed as [text](URL) with pipes as \\|", async () => {
     s = await setupEdit("| A | B |\n| --- | --- |\n| Yamada | x |\n");
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 0, 6);
@@ -257,14 +252,14 @@ describe("AT-TCE-22 a cell's Ctrl+V link comes before INV-63's paste", () => {
     expect(cellEl(1, 1).textContent).toBe("x");
   });
 
-  it("a URL selected, no URL, no selection, or inside a code span: text as INV-63", async () => {
+  it("should paste as text as INV-63 for a URL selected, no URL, no selection or inside a code span", async () => {
     s = await setupEdit("| A | B |\n| --- | --- |\n| https://old.example/ | `code` |\n");
     let td = openCell(1, 0);
     select((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, 0, 20);
-    expect(paste(td, "https://new.example/").defaultPrevented).toBe(true); // INV-63: text/plain as text
+    expect(paste(td, "https://new.example/").defaultPrevented).toBe(true); // Why: INV-63 pastes text/plain as text.
     expect(td.textContent).toBe("https://new.example/");
     keydown(td, "Tab");
-    // ruling Q6: replaced as text, not written [https://new.example/](https://new.example/)
+    // Why: Ruling Q6: the URL is replaced as text, not written [https://new.example/](https://new.example/).
     expect(tableRaw()).toContain("| https://new.example/ |");
     expect(tableRaw()).not.toContain("](");
     td = cellEl(1, 1);
@@ -274,7 +269,7 @@ describe("AT-TCE-22 a cell's Ctrl+V link comes before INV-63's paste", () => {
     expect(td.textContent).toBe(`c${URL_A}e`);
   });
 
-  it("a raw cell (math): the link goes into the cell's text", async () => {
+  it("should put the link into the cell's text in a raw cell (math)", async () => {
     s = await setupEdit("| A |\n| --- |\n| x $y$ z |\n");
     const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(true);
@@ -286,7 +281,7 @@ describe("AT-TCE-22 a cell's Ctrl+V link comes before INV-63's paste", () => {
 });
 
 describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's target", () => {
-  it("a caret: a new link with its text selected; Remove link takes it off again", async () => {
+  it("should make a new link with its text selected at a caret, and take it off again with Remove link", async () => {
     s = await setupEdit("| A |\n| --- |\n| ab |\n");
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 1, 1);
@@ -302,7 +297,7 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(tableRaw()).toContain("| aExb |");
   });
 
-  it("a caret at the start of the cell's second line: the link goes after the line break; not in a link or a code span (F-R1)", async () => {
+  it("should put the link after the line break at the start of the cell's second line, and refuse it in a link or a code span (F-R1)", async () => {
     s = await setupEdit("| A |\n| --- |\n| ab<br>cd [x](u) `code` |\n");
     const td = openCell(1, 0);
     const second = [...td.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n as Text).data.startsWith("cd")) as ChildNode;
@@ -312,7 +307,7 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("ab<br>[L](https://example.com/)cd");
     const again = openCell(1, 0);
-    select((again.querySelector("a[href='u']") as Element).firstChild as ChildNode, 0, 0); // the edge of a link: allowed
+    select((again.querySelector("a[href='u']") as Element).firstChild as ChildNode, 0, 0); // Why: A caret at the edge of a link is allowed.
     expect(s.bec.canPasteLink()).toBe(true);
     const code = (again.querySelector("code") as HTMLElement).firstChild as ChildNode;
     select(code, 2, 2);
@@ -320,7 +315,7 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(s.bec.pasteLink(URL_A, "L")).toBe(false);
   });
 
-  it("right after a \"!\" in a cell: Paste link on, and it is written \\! (no image), as in the block editor", async () => {
+  it("should keep Paste link on right after a \"!\" in a cell and write it \\! (no image), as in the block editor", async () => {
     s = await setupEdit("| A |\n| --- |\n| Hello! |\n");
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 6, 6);
@@ -332,21 +327,21 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(tableRaw()).toContain("| Hello\\![L](https://example.com/) |");
   });
 
-  it("right after a URL in a cell (marked would take the link into the bare URL): Paste link off", async () => {
+  it("should keep Paste link off right after a URL in a cell (marked would take the link into the bare URL)", async () => {
     s = await setupEdit("| A |\n| --- |\n| see https://a.example/ and www.b.example |\n");
     const td = openCell(1, 0);
     for (const a of td.querySelectorAll("a")) {
       const text = a.firstChild as Text;
-      select(text, text.data.length, text.data.length); // right after the bare URL
+      select(text, text.data.length, text.data.length); // Why: The caret stands right after the bare URL.
       expect(s.bec.canPasteLink(), text.data).toBe(false);
       expect(s.bec.pasteLink(URL_A, "L")).toBe(false);
     }
     const and = [...td.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n as Text).data.includes("and")) as ChildNode;
-    select(and, 1, 1); // after a space: fine
+    select(and, 1, 1); // Why: A caret after a space is fine.
     expect(s.bec.canPasteLink()).toBe(true);
   });
 
-  it("a link whose text makes an autolink with the text after it, taken off in a cell: stays text after the commit too", async () => {
+  it("should keep as text after the commit the text of a removed link that makes an autolink with the text after it", async () => {
     s = await setupEdit("| A |\n| --- |\n| x [www](u).example y |\n");
     const td = openCell(1, 0);
     select((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, 1, 1);
@@ -358,7 +353,7 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(cellEl(1, 0).querySelector("a")).toBeNull();
   });
 
-  it("a bare URL taken off stays text after the cell is written again from its DOM (\\:)", async () => {
+  it("should keep a removed bare URL as text after the cell is written again from its DOM (\\:)", async () => {
     s = await setupEdit("| A |\n| --- |\n| see https://x.example/ now |\n");
     const td = openCell(1, 0);
     select((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, 3, 3);
@@ -369,7 +364,7 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(cellEl(1, 0).querySelector("a")).toBeNull();
   });
 
-  it("the target is the table, the cell and the selection, with the cell's generation", async () => {
+  it("should give the table, the cell and the selection with the cell's generation as the target", async () => {
     s = await setupEdit("| A | B |\n| --- | --- |\n| one | two |\n");
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 0, 3);

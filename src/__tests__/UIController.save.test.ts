@@ -56,7 +56,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** App with a fake file access; a .md document dropped from doc.md (handle). */
+/** Summary: The function shall make an app with a fake file access and drop a .md document from doc.md (handle). */
 async function withDocument(accessOpts = {}, md = DOC) {
   access = fakeFileAccess(accessOpts);
   app = await setupApp({ fileAccess: access });
@@ -69,7 +69,7 @@ async function withDocument(accessOpts = {}, md = DOC) {
 
 const paletteButton = (id: string) => app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
 
-/** Press and release a palette button (jsdom layout: every rect is at 0,0). */
+/** Summary: The function shall press and release a palette button (jsdom layout: every rect is at 0,0). */
 function press(el: Element) {
   pointer(el, "pointerdown", { x: 0, y: 0 });
   pointer(el, "pointerup", { x: 0, y: 0 });
@@ -101,7 +101,7 @@ function beforeUnloadPrevented() {
   return e.defaultPrevented;
 }
 
-/** Record the synchronous steps of a save press. */
+/** Summary: The function shall record the synchronous steps of a save press. */
 function recordSteps() {
   const steps = access.calls;
   vi.spyOn(app.orchestrator, "commitBlock").mockImplementation(function (...args) {
@@ -120,7 +120,7 @@ function recordSteps() {
 }
 
 describe("AT-UI-26 INV-33: the steps before the first await of the press handler", () => {
-  it("Save with a target: startPermissionRequest -> commit -> execute, all synchronous", async () => {
+  it("should run startPermissionRequest -> commit -> execute, all synchronous, on Save with a target", async () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     openChanged();
@@ -133,7 +133,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     expect(access.writes).toHaveLength(1);
   });
 
-  it("Save without a target (pasted document): startSavePicker first", async () => {
+  it("should start with startSavePicker on Save without a target (pasted document)", async () => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     await app.ui._startPastedDocument("# Pasted\n", "light");
@@ -143,7 +143,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     expect(access.calls.slice(0, 2)).toEqual([`startSavePicker:${CONFIG.edit.defaultFileName}`, "execute"]);
   });
 
-  it("Save as: startSavePicker with the current name first", async () => {
+  it("should start with startSavePicker with the current name on Save as", async () => {
     await withDocument();
     openChanged();
     const steps = recordSteps();
@@ -152,12 +152,12 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     expect(steps).toEqual(["startSavePicker:doc.md", "commit", "executeAs"]);
   });
 
-  it("download (no write API): startDownload inside the handler, after the commit", async () => {
+  it("should run startDownload inside the handler, after the commit, on download (no write API)", async () => {
     await withDocument({ canWrite: false });
     openChanged();
     const steps = recordSteps();
     press(paletteButton("paletteSave"));
-    // SaveDocument hands over to its own SaveDocumentAs, which starts the download.
+    // Why: SaveDocument hands over to its own SaveDocumentAs, which starts the download.
     expect(steps).toEqual(["commit", "execute", "startDownload:doc.md"]);
   });
 });
@@ -167,7 +167,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     ["Save", {}, "paletteSave", (a: FakeFileAccess) => a.writes[0].text],
     ["Save as", {}, "paletteSaveAs", (a: FakeFileAccess) => a.writes[0].text],
     ["download", { canWrite: false }, "paletteSave", (a: FakeFileAccess) => a.downloads[0].text],
-  ])("%s: XYZ is in the model before the first await and in the written text; clean afterwards (except download)", async (name, opts, button, written) => {
+  ])("should have XYZ in the model before the first await and in the written text, and be clean afterwards (except download), for %s", async (name, opts, button, written) => {
     const permission = deferred<string>();
     await withDocument({ ...opts, permission: permission.promise });
     const session = app.ui.documents.session as DocumentSession;
@@ -188,7 +188,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     }
   });
 
-  it("AT-UI-43 (b) #editor focus commits A, then XYZ; Save writes both", async () => {
+  it("AT-UI-43 (b) should commit A on #editor focus and then XYZ, so that Save writes both", async () => {
     await withDocument();
     openChanged();
     app.elements.editor.focus();
@@ -198,7 +198,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     expect(access.writes[0].text).toContain("XYZ");
   });
 
-  it("AT-UI-46b markdown view: the saved file keeps the leading markdown fence (no split, T33)", async () => {
+  it("AT-UI-46b should keep the leading markdown fence in the saved file in the markdown view (no split, T33)", async () => {
     await withDocument({}, loadFixtureLf("example-then-code.md"));
     typeInEditor(app.elements.editor.value.replace(/^Text\n\n/, ""));
     await app.ui.requestSave();
@@ -207,7 +207,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
 });
 
 describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
-  it("AT-UI-27 saved: the '* ' goes, toast 'Saved: <name>'; after Save as the target is the new file", async () => {
+  it("AT-UI-27 should remove the '* ' and show the toast 'Saved: <name>' when saved, with the new file as the target after Save as", async () => {
     await withDocument();
     openChanged();
     pointer(document.body, "pointerdown");
@@ -222,20 +222,20 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(access.calls).toContain("writeFile:picked.md");
   });
 
-  it("AT-UI-28 an outcome for another document id changes neither session nor target", async () => {
+  it("AT-UI-28 should change neither session nor target on an outcome for another document id", async () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
     const result = app.ui.documents.finishSave({ status: "saved", documentId: 999, session: { documentId: 999 } as DocumentSession, location: { fileName: "x.md" } as DocumentLocation, message: "m" });
-    expect(result).toEqual({ applied: false, message: "m" }); // the toast is still shown (11-e)
+    expect(result).toEqual({ applied: false, message: "m" }); // Why: The toast is still shown (11-e).
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
     permission.resolve("granted");
     await saving;
   });
 
-  it("AT-UI-29 (INV-111) without the save conflict modal, confirmOverwrite asks a plain confirm with the modal's title and body, and resolves with the answer", async () => {
+  it("AT-UI-29 (INV-111) should ask a plain confirm with the modal's title and body from confirmOverwrite without the save conflict modal, and resolve with the answer", async () => {
     await withDocument();
     const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
@@ -244,7 +244,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     await expect(app.ui.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
   });
 
-  it("INV-111 a file that can't be read asks with its own title and body (not 'changed')", async () => {
+  it("INV-111 should ask with its own title and body (not 'changed') for a file that can't be read", async () => {
     await withDocument();
     const C = M.saveConflict;
     confirmSpy.mockReturnValueOnce(false);
@@ -254,7 +254,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(`${C.unreadableTitle}${C.unreadableBody}${C.changedTitle}${C.changedBody}`).toMatch(/^[\x20-\x7e]+$/);
   });
 
-  it("INV-39, INV-111 a file whose content changed on disk: Cancel keeps it unsaved, nothing written; only the time changed: saved without asking", async () => {
+  it("INV-39, INV-111 should keep unsaved and write nothing on Cancel for a file whose content changed on disk, and save without asking when only the time changed", async () => {
     const handle = await withDocument();
     handle.state.content = ["Edited in another app.\n"];
     handle.state.lastModified = 5555;
@@ -278,7 +278,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(access.writes).toHaveLength(1);
   });
 
-  it("AT-UI-06 a download keeps the '* ' and beforeunload still asks", async () => {
+  it("AT-UI-06 should keep the '* ' and still ask on beforeunload after a download", async () => {
     await withDocument({ canWrite: false });
     openChanged();
     pointer(document.body, "pointerdown");
@@ -289,7 +289,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(showToast).toHaveBeenCalledWith(M.downloadStarted("doc.md"), TOAST_MS);
   });
 
-  /** A rejected promise that is already handled (no unhandled rejection report). */
+  /** Summary: The function shall make a rejected promise that is already handled (no unhandled rejection report). */
   const rejected = (error: DOMException) => {
     const p = Promise.reject(error);
     p.catch(() => {});
@@ -303,7 +303,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     ["permission denied", () => ({ permission: Promise.resolve("denied") }), () => M.saveDenied, true],
     ["file not found", () => ({ getFileError: domError("NotFoundError") }), () => M.saveNotFound, true],
     ["activation lost", () => ({ permission: rejected(domError("SecurityError")) }), () => M.saveActivationLost, true],
-  ])("AT-UI-39 %s: toast text; still unsaved: %s", async (_name, makeOpts, message, stillDirty) => {
+  ])("AT-UI-39 should show the toast text for %s, with still unsaved: %s", async (_name, makeOpts, message, stillDirty) => {
     await withDocument(makeOpts());
     openChanged();
     pointer(document.body, "pointerdown");
@@ -314,7 +314,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     if (stillDirty) expect(app.ui.documents.session).toBe(baseline);
   });
 
-  it("AT-UI-65 a save dialog that ends with AbortError shows the toast with [Download] (INV-108) and stays unsaved", async () => {
+  it("AT-UI-65 should show the toast with [Download] and stay unsaved for a save dialog that ends with AbortError (INV-108)", async () => {
     const picker = Promise.reject(domError("AbortError"));
     picker.catch(() => {});
     await withDocument({ picker });
@@ -328,7 +328,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(isDirtyTitle()).toBe(true);
   });
 
-  it("AT-UI-107 (INV-108) [Download] downloads the document as the save would have written it, says so, and leaves it unsaved", async () => {
+  it("AT-UI-107 (INV-108) should download on [Download] the document as the save would have written it, say so and leave it unsaved", async () => {
     const picker = Promise.reject(domError("AbortError"));
     picker.catch(() => {});
     await withDocument({ picker });
@@ -345,7 +345,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-UI-110 (INV-108 (4)) a mouse press on [Download] keeps the open block editor, its focus and its selection; a press elsewhere commits", async () => {
+  it("AT-UI-110 (INV-108 (4)) should keep the open block editor, its focus and its selection on a mouse press on [Download], and commit on a press elsewhere", async () => {
     await withDocument();
     const ta = openChanged();
     ta.focus();
@@ -361,7 +361,7 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     button.dispatchEvent(press);
     pointer(button, "pointerup");
-    expect(press.defaultPrevented).toBe(true); // the browser moves neither the focus nor the selection
+    expect(press.defaultPrevented).toBe(true); // Why: The browser moves neither the focus nor the selection.
     button.click();
     expect(action).toHaveBeenCalledTimes(1);
     expect(app.blockEditor()).toBe(ta);
@@ -374,10 +374,10 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
-  it("AT-UI-108 (INV-108) the overwrite question answered No: no toast at all", async () => {
+  it("AT-UI-108 (INV-108) should show no toast at all when the overwrite question is answered No", async () => {
     confirmSpy.mockReturnValue(false);
     const handle = await withDocument();
-    handle.state.content = ["Changed in another app.\n"]; // Spec: INV-111 (1): only a content change asks
+    handle.state.content = ["Changed in another app.\n"]; // Why: Only a content change asks (INV-111 (1)).
     openChanged();
     pointer(document.body, "pointerdown");
     await app.ui.requestSave();
@@ -392,7 +392,7 @@ describe("AT-UI-41 the save rows of 5.14.11", () => {
     ["Save (success)", {}, "requestSave", "withSaved", "same"],
     ["Save as (success)", {}, "requestSaveAs", "withSaved", "new"],
     ["download", { canWrite: false }, "requestSave", "same", "same"],
-  ])("%s", async (_name, opts, method, sessionRow, locationRow) => {
+  ])("should keep the session and location rows of 5.14.11 for %s", async (_name, opts, method, sessionRow, locationRow) => {
     await withDocument(opts);
     openChanged();
     pointer(document.body, "pointerdown");
@@ -414,7 +414,7 @@ describe("AT-UI-41 the save rows of 5.14.11", () => {
 });
 
 describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
-  it("AT-SSM-01 / 02 idle -> preparing -> writingFile in the press; while writing, Save and Save as are ignored (no second execute)", async () => {
+  it("AT-SSM-01 / 02 should go idle -> preparing -> writingFile in the press, and ignore Save and Save as while writing (no second execute)", async () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     showPalette();
@@ -438,7 +438,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     ["AT-SSM-03 fileWritten", {}, "saved"],
     ["AT-SSM-04 downloadStarted", { canWrite: false }, "download"],
     ["AT-SSM-05 writeFailed", { writeError: domError("NotAllowedError") }, "failed"],
-  ])("%s: writingFile -> idle", async (_name, opts) => {
+  ])("should go writingFile -> idle for %s", async (_name, opts) => {
     await withDocument(opts);
     const saving = app.ui.requestSave();
     expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
@@ -446,7 +446,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-SSM-06 saveCanceled: writingFile -> idle, no toast", async () => {
+  it("AT-SSM-06 should go writingFile -> idle with no toast on saveCanceled", async () => {
     const picker = Promise.reject(domError("AbortError"));
     picker.catch(() => {});
     await withDocument({ picker });
@@ -455,7 +455,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a documents.finishSave(%s) in idle returns null and changes nothing", async (event) => {
+  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a should return null from documents.finishSave(%s) in idle and change nothing", async (event) => {
     await withDocument();
     const session = app.ui.documents.session as DocumentSession;
     const result = app.ui.documents.finishSave({ status: ({ fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" } as const)[event], documentId: session.documentId, session: { documentId: session.documentId } as DocumentSession, location: null as unknown as DocumentLocation, message: "x" });
@@ -464,16 +464,16 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-SSM-03..06b through the UI: a save outcome that comes in idle shows no toast and changes nothing", async () => {
+  it("AT-SSM-03..06b should show no toast and change nothing for a save outcome that comes in idle, through the UI", async () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
-    // the save state goes back to idle before the use case settles (white box: another outcome)
+    // Why: The save state goes back to idle before the use case settles (white box: another outcome).
     app.ui.documents.finishSave({ status: "failed", documentId: (app.ui.documents.session as DocumentSession).documentId, session: app.ui.documents.session as DocumentSession, location: app.ui.documents.location as DocumentLocation, message: null });
     const session = app.ui.documents.session;
     permission.resolve("granted");
     await saving;
-    expect(access.writes).toHaveLength(1); // the file was written, but its outcome came in idle
+    expect(access.writes).toHaveLength(1); // Why: The file was written, but its outcome came in idle.
     expect(showToast).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
@@ -489,7 +489,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     ["Clear", async () => keydown(document.body, "c")],
   ];
 
-  it.each(REPLACES)("AT-SSM-07a writingFile: %s is refused with savingInProgress (INV-54)", async (_name, act) => {
+  it.each(REPLACES)("AT-SSM-07a should refuse %s with savingInProgress while writingFile (INV-54)", async (_name, act) => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     typeInEditor(app.elements.editor.value + "x\n");
@@ -510,7 +510,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
   it.each([
     ["l (theme / render from #editor)", () => keydown(document.body, "l")],
     ["d (theme / render from #editor)", () => keydown(document.body, "d")],
-  ])("AT-SSM-07b writingFile: %s is not refused", async (_name, act) => {
+  ])("AT-SSM-07b should not refuse %s while writingFile", async (_name, act) => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
@@ -522,7 +522,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     await saving;
   });
 
-  it("AT-SSM-07c writingFile: a Save as that finishes right after Reload read the file still refuses the Reload (INV-54; the read and the checks are one synchronous step)", async () => {
+  it("AT-SSM-07c should still refuse the Reload for a Save as that finishes right after Reload read the file while writingFile (INV-54; the read and the checks are one synchronous step)", async () => {
     const picker = deferred<FileSystemFileHandle>();
     await withDocument({ picker: picker.promise });
     const saving = app.ui.requestSaveAs();
@@ -532,7 +532,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const reloading = app.ui.handleReload();
     const body = app.orchestrator.getBody();
     const session = app.ui.documents.session as DocumentSession;
-    // the Save as outcome comes in the same turn, in the microtask right after the read settles
+    // Why: The Save as outcome comes in the same turn, in the microtask right after the read settles.
     read.resolve({ bytesHead: new Uint8Array([35, 32, 79]), text: "# Old file\n", lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
     void Promise.resolve().then(() => {
       const picked = fakeFileHandle({ name: "picked.md" });
@@ -548,19 +548,19 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
     expect(app.orchestrator.getBody()).toBe(body);
     expect(app.elements.editor.value).not.toContain("Old file");
-    expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md"); // the save itself was applied
+    expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md"); // Why: The save itself was applied.
     picker.resolve(fakeFileHandle({ name: "picked.md" }));
     await saving;
   });
 
-  it("AT-SSM-07d idle: a replace is not refused (the save machine is not involved)", async () => {
+  it("AT-SSM-07d should not refuse a replace in idle (the save machine is not involved)", async () => {
     await withDocument();
     keydown(document.body, "c");
     expect(app.orchestrator.isPreRenderState()).toBe(true);
     expect(showToast).not.toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
   });
 
-  it("AT-SSM-08 the saveOperationStateMachine definition matches the 24 cells", () => {
+  it("AT-SSM-08 should match the 24 cells with the saveOperationStateMachine definition", () => {
     const I = "idle";
     const P = "preparing";
     const W = "writingFile";
@@ -592,9 +592,8 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
   });
 });
 
-describe("the steps of a save follow the order of the 11-e note (prepareSave, then startWriting)", () => {
-  // commitOpenBlock runs only with an open block editor; applyEditorText only
-  // with unrendered #editor text (a commit's onModelChanged already took #editor in).
+describe("the steps of a save follow the order of the 11-e note (prepareSave, then startWriting) (INV-33)", () => {
+  // Why: commitOpenBlock runs only with an open block editor and applyEditorText only with unrendered #editor text (a commit's onModelChanged already took #editor in).
   const CONDITIONAL = new Set(["commitOpenBlock", "applyEditorText"]);
   // Spec: 11-e, INV-33.
   const STEPS: Record<string, string[]> = {
@@ -607,7 +606,7 @@ describe("the steps of a save follow the order of the 11-e note (prepareSave, th
     ["saveRequested", "paletteSave", "unrendered #editor"],
     ["saveAsRequested", "paletteSaveAs", "open block editor"],
     ["saveAsRequested", "paletteSaveAs", "unrendered #editor"],
-  ])("%s (%s, with an %s): the observed steps are those of the note, in order", async (event, button, condition) => {
+  ])("should observe the steps of the note, in order, for %s (%s, with an %s)", async (event, button, condition) => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     if (condition === "open block editor") openChanged();
@@ -637,7 +636,7 @@ describe("the steps of a save follow the order of the 11-e note (prepareSave, th
 });
 
 describe("AT-BSM-09 / 10 Save and Save as while editing commit the open block", () => {
-  it.each(["paletteSave", "paletteSaveAs"])("%s: editingBlock -> editModeIdle, committed text is saved", async (button) => {
+  it.each(["paletteSave", "paletteSaveAs"])("should go editingBlock -> editModeIdle and save the committed text on %s", async (button) => {
     await withDocument();
     openChanged();
     press(paletteButton(button));

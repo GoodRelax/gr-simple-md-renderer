@@ -66,7 +66,7 @@ async function finish(workers: ReturnType<typeof setup>["workers"]) {
 }
 
 describe("SourceFileRenderer: long code in the background (INV-127)", () => {
-  it("AT-SFR-15 (1) a long text goes to the worker and not to highlight.js in the page; a short one, or one without a language, is drawn as before", async () => {
+  it("AT-SFR-15 (1) should send a long text to the worker and not to highlight.js in the page, and draw a short one, or one without a language, as before", async () => {
     const highlight = vi.spyOn(hljs, "highlight");
     const { renderer, workers } = setup();
     expect((await open(renderer, SHORT))?.language).toBe("javascript");
@@ -87,7 +87,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.querySelectorAll(".code-line")).toHaveLength(LONG.split("\n").length);
   });
 
-  it("AT-SFR-16 (1) the colors late: the text shows plain after colorWaitMs, and gets the same colors as highlight.js gives when they come", async () => {
+  it("AT-SFR-16 (1) should show the text plain after colorWaitMs when the colors are late, and give it the same colors as highlight.js gives when they come", async () => {
     const { renderer, workers } = setup();
     const meta = await open(renderer, HUGE);
     expect([meta?.language, isColored(), preview.textContent]).toEqual(["plaintext", false, HUGE.replaceAll("\n", "")]);
@@ -101,7 +101,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(toasts()).toEqual([]);
   });
 
-  it("AT-SFR-26 (1) highlight.js late: the two waits together end at highlightWaitMs, and a short text never waits for a worker", async () => {
+  it("AT-SFR-26 (1) should end the two waits together at highlightWaitMs when highlight.js is late, and never make a short text wait for a worker", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     /** Summary: The function shall open a text with highlight.js coming after ms, and return when the view showed it. */
     const shownAfter = async (text: string, ms: number) => {
@@ -122,7 +122,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(await shownAfter(SHORT, 100)).toEqual([100, 0]);
   });
 
-  it("AT-SFR-17 (2) over the time limit: the worker ends, the code stays plain, one toast says so, and the same document is not tried again", async () => {
+  it("AT-SFR-17 (2) should end the worker over the time limit, keep the code plain, say so with one toast and not try the same document again", async () => {
     const { renderer, workers } = setup();
     await open(renderer, LONG);
     workers[0].send({ kind: "started" });
@@ -144,7 +144,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(workers).toHaveLength(2);
   });
 
-  it("AT-SFR-18 (2) the browser refuses the worker: plain with a toast, highlight.js never runs on the long text in the page, short code keeps its colors", async () => {
+  it("AT-SFR-18 (2) should show plain with a toast when the browser refuses the worker, never run highlight.js on the long text in the page and keep the colors of short code", async () => {
     const highlight = vi.spyOn(hljs, "highlight");
     const { renderer } = setup("waits", { task: refusedBackground(), workers: [] });
     const meta = await open(renderer, LONG);
@@ -154,7 +154,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(isColored()).toBe(true);
   });
 
-  it("AT-SFR-27 (2) highlight.js fails at work (Firefox ends a slow expression with an error): plain, and the toast says that it takes too long", async () => {
+  it("AT-SFR-27 (2) should show plain and say in the toast that it takes too long when highlight.js fails at work (Firefox ends a slow expression with an error)", async () => {
     const { renderer, workers } = setup();
     await open(renderer, LONG);
     workers[0].send({ kind: "started" });
@@ -163,7 +163,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect([isColored(), toasts(), workers[0].isEnded]).toEqual([false, [C.colorTooSlowMsg], true]);
   });
 
-  it("AT-SFR-29 (3) edit mode started while highlight.js is awaited, for a short text too: opening and Reload draw nothing over the editor", async () => {
+  it("AT-SFR-29 (3) should draw nothing over the editor on opening and Reload when edit mode started while highlight.js is awaited, for a short text too", async () => {
     let arrive!: (library: HLJSApi) => void;
     const load = () => new Promise<HLJSApi>((resolve) => (arrive = resolve));
     const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
@@ -185,7 +185,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.innerHTML).toBe(editor);
   });
 
-  it("AT-SFR-19 (3) another file, Clear or a Markdown document (stopColoring) ends the worker, and its late colors and toasts do not show", async () => {
+  it("AT-SFR-19 (3) should end the worker on another file, Clear or a Markdown document (stopColoring), and not show its late colors and toasts", async () => {
     const { renderer, workers } = setup();
     await open(renderer, LONG);
     await open(renderer, SHORT);
@@ -203,7 +203,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect([workers[2].isEnded, preview.innerHTML]).toEqual([true, ""]);
   });
 
-  it("AT-SFR-20 (3) a document that is not current any more after the wait shows nothing", async () => {
+  it("AT-SFR-20 (3) should show nothing for a document that is not current any more after the wait", async () => {
     const { renderer } = setup();
     let current = true;
     const rendering = renderer.render(fileOf(), null, () => current, LONG);
@@ -215,7 +215,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.innerHTML).toBe("");
   });
 
-  it("AT-SFR-21 (3) a theme pressed while the colors are awaited stays", async () => {
+  it("AT-SFR-21 (3) should keep a theme pressed while the colors are awaited", async () => {
     const { renderer } = setup();
     const rendering = renderer.render(fileOf(), null, () => true, LONG);
     await vi.advanceTimersByTimeAsync(1);
@@ -225,7 +225,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(document.body.classList.contains("dark")).toBe(false);
   });
 
-  it("AT-SFR-22 (3) Reload while the first coloring runs: its worker ends and the new text is colored; started to edit during the wait: the reload stops and the editor stays", async () => {
+  it("AT-SFR-22 (3) should end the worker on Reload while the first coloring runs and color the new text, and stop the reload and keep the editor when editing started during the wait", async () => {
     const { renderer, workers } = setup();
     const next = code(C.backgroundColorChars + 1, "later");
     const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
@@ -247,7 +247,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.innerHTML).toBe('<div id="codeEditBody"></div>');
   });
 
-  it("AT-SFR-23 (4) the editor: the view's colors at once; a key later colored here and now; a large paste in the background first", async () => {
+  it("AT-SFR-23 (4) should give the editor the view's colors at once, color a key later here and now, and color a large paste in the background first", async () => {
     const highlight = vi.spyOn(hljs, "highlight");
     const { renderer, workers } = setup("answers");
     await open(renderer, LONG);
@@ -265,7 +265,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(renderer.highlightText(pasted, "javascript")).toContain("hljs-keyword");
   });
 
-  it("AT-SFR-24 (4) a text whose coloring takes longer than a typing pause allows: colored in the view, plain in the editor; the one who remembers is told when editing starts (INV-130 (5)), and no toast is shown here", async () => {
+  it("AT-SFR-24 (4) should color a text whose coloring takes longer than a typing pause allows in the view, plain in the editor, tell the one who remembers when editing starts (INV-130 (5)) and show no toast here", async () => {
     const { renderer, workers } = setup();
     await open(renderer, LONG);
     workers[0].send({ kind: "started" });
@@ -278,7 +278,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(renderer.isColoringOff(LONG, "json")).toBe(false); // Why: Save as to another type is another coloring.
   });
 
-  it("AT-SFR-25 (3) edit mode starts while the view's colors are awaited: the worker ends unless the editor asked for the same text; back in the view the text is colored", async () => {
+  it("AT-SFR-25 (3) should end the worker when edit mode starts while the view's colors are awaited unless the editor asked for the same text, and color the text back in the view", async () => {
     const { renderer, workers } = setup();
     await open(renderer, HUGE);
     renderer.editingStarted();
@@ -297,7 +297,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect([isColored(), workers.length]).toEqual([true, 3]);
   });
 
-  it("AT-SFR-28 (INV-130 (5)) the coloring that the editor asked for is given up: the one who remembers is told, with no toast here; given up for the view, the toast is shown here", async () => {
+  it("AT-SFR-28 (INV-130 (5)) should tell the one who remembers with no toast here when the coloring the editor asked for is given up, and show the toast here when given up for the view", async () => {
     const { renderer, workers } = setup();
     await open(renderer, SHORT);
     expect(renderer.highlightText(LONG, "javascript")).toBeNull();
