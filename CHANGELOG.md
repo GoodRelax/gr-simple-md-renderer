@@ -301,6 +301,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     - In a label, HTML other than `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`,
       `<sup>`, `<br>` and `<a>` shows as it is written.
     - A formula in a label (`$$x^2$$`) shows its LaTeX source.
+    - Text like `**bold**` in a plain label shows its `**`; it is bold in a
+      label written as "`...`", in mind maps and in state diagrams.
+    - An icon (`fa:fa-user`, `::icon(...)`) shows as it is written.
+    - The menu of an actor (`link`, `links` in a sequence diagram) is gone.
+    - `themeCSS` has no effect; `themeVariables` has.
     - An image in a node without a size of its own is drawn 80 x 80 px at
       most, in its own proportions.
     - A diagram with a mistake says in which line it is, and why.
@@ -309,8 +314,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     - `npm audit` for the released file has no finding left.
   - A short diagram can no longer stop the page for many seconds: a venn
     diagram has at most 40 sets, unions and texts, a swimlane diagram at
-    most 50 edges, and a JSON diagram no line of more than 250 characters
-    outside a valid JSON value. A diagram over a limit says so.
+    most 50 edges, and a JSON diagram at most 250 characters on a line
+    outside its value. A diagram over a limit says so. A YAML diagram with
+    more than 10 aliases shows them without lines, and very large shapes of
+    the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,

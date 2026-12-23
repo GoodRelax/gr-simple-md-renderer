@@ -122,11 +122,10 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     const slow = new Promise<void>((resolve) => (slowEnds = resolve));
     const redraws: (() => void)[] = [];
     const mermaid: DiagramDrawer = {
-      draw: async (source) => {
+      draw: (source) => {
         drawn.push(source);
         const drawing = drawingOf("<svg><style>s</style><g></g></svg>");
-        if (source === "stuck") await new Promise(() => {});
-        if (source === "slow") await slow;
+        if (source === "slow") return slow.then(() => drawing);
         if (source === "bad") return { ...drawing, error: new Error("syntax") };
         if (source !== "held") return drawing;
         const placeholder = document.createElement("span");
@@ -296,11 +295,14 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     const t = setup(["held", "b", "c"]);
     await t.renderer.render("light", t.preview);
     expect(t.box(0).nextElementSibling?.className).toBe("held");
+    t.preview.scrollTop = 10_000;
     t.redraws[0]();
     expect(t.box(0).nextElementSibling).toBeNull();
     expect(t.box(0).textContent).toBe(CONFIG.messages.diagram.loading);
     expect(t.box(0).style.minHeight).toBe("60px");
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    t.preview.scrollTop = 0;
+    report(t.box(0), true);
+    expect(await t.renderer.drawNearest("light")).toBe(true);
     expect(t.drawn).toEqual(["held", "b", "held"]);
     expect(t.box(0).querySelector("svg")).not.toBeNull();
   });
@@ -335,30 +337,15 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(closed.classList.contains("mermaid-loading")).toBe(true);
   });
 
-  it("(f) should draw every waiting diagram in the same task in drawAll, and keep the source for the paper in no box", async () => {
+  // Why: Firefox lays out the paper without running the promise jobs of the events before a print.
+  it("(f) should draw every waiting diagram before drawAll returns, and keep the source for the paper in no box", async () => {
     const t = setup(["a", "b", "c", "d", "e"]);
     await t.renderer.render("light", t.preview);
-    const atNextTask = new Promise((resolve) => {
-      const channel = new MessageChannel();
-      channel.port1.onmessage = () => {
-        channel.port1.close();
-        resolve([0, 1, 2, 3, 4].map((i) => t.box(i).dataset.waitingSource ?? t.box(i).querySelectorAll("svg").length));
-      };
-      channel.port2.postMessage(0);
-    });
     void t.renderer.drawAll("light");
-    expect(await atNextTask).toEqual([1, 1, 1, 1, 1]);
+    expect([0, 1, 2, 3, 4].map((i) => t.box(i).dataset.waitingSource ?? t.box(i).querySelectorAll("svg").length)).toEqual([1, 1, 1, 1, 1]);
     expect(t.drawn).toEqual(["a", "b", "c", "d", "e"]);
     expect(t.box(3).dataset.waitingSource).toBeUndefined();
     expect(t.box(3).style.minHeight).toBe("");
-  });
-
-  it("should show the drawings that are ready while another one does not end (f2)", async () => {
-    const t = setup(["a", "b", "c", "stuck", "e"]);
-    await t.renderer.render("light", t.preview);
-    void t.renderer.drawAll("light");
-    await vi.waitFor(() => expect(t.box(2).querySelector("svg")).not.toBeNull());
-    expect([3, 4].map((i) => t.box(i).textContent)).toEqual(Array(2).fill(CONFIG.messages.diagram.loading));
   });
 
   it("should not draw a box that left the preview but still has a place on screen, and end the drawing (f4)", async () => {
@@ -370,17 +357,18 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
   });
 
   it("should not draw a box that left the page before its turn, and let it wait again for when it comes back (f3)", async () => {
-    const t = setup(["a", "b", "c", "d"]);
+    const t = setup(["a", "b", "slow", "d"]);
     await t.renderer.render("light", t.preview);
     const [box, block] = [t.box(3), t.preview.children[3]];
     const all = t.renderer.drawAll("light");
     block.remove();
+    t.slowEnds();
     await all;
-    expect(t.drawn).toEqual(["a", "b", "c"]);
+    expect(t.drawn).toEqual(["a", "b", "slow"]);
     t.preview.append(block);
     expect(watched.has(box)).toBe(true);
     await t.renderer.drawIn("light", block);
-    expect(t.drawn).toEqual(["a", "b", "c", "d"]);
+    expect(t.drawn).toEqual(["a", "b", "slow", "d"]);
   });
 
   it("(g) should draw a diagram with an error once and not stop the others", async () => {

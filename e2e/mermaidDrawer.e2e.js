@@ -15,6 +15,9 @@ const svgUrl = (inner) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="
 const DIAGRAMS = [
   `flowchart LR\n  A@{ img: "${u("shape")}", label: "x" }\n  A --> B`,
   `flowchart LR\n  A@{ img: "rel/shape.png", label: "x" }`,
+  `flowchart LR\n  A@{ img: "//${HOST}/short.png", label: "x" }`,
+  `flowchart LR\n  mermaid X {\n    flowchart LR\n    A@{ img: "${u("inner")}", label: "x" }\n  }`,
+  `stateDiagram-v2\n  mermaid X {\n    flowchart LR\n    A@{ img: "${u("inner-state")}", label: "x" }\n  }`,
   `sequenceDiagram\n  participant A\n  A->>B: hi\n  properties A: {"icon": "${u("actor")}"}`,
   `C4Context\n  Person(a, "A", "d", "${u("sprite")}")\n  System(b, "B", "d")\n  Rel(a, b, "u")`,
   label(`<svg width='9' height='9'><image href='${u("image")}' width='9' height='9'/><filter id='f'><feImage href='${u("fe")}'/></filter></svg>`),
@@ -288,6 +291,7 @@ test.describe("5.28 (6)(7): errors", () => {
       `swimlane-beta LR\n  ${many(22, (i) => `a${i}`, " & ")} --> ${many(22, (i) => `b${i}`, " & ")}`,
       `json\n{}\n${'"'.repeat(5000)}`,
       `flowchart LR\n  mermaid X {\n    venn-beta\n${many(90, (i) => `    set S${i}`, "\n")}\n  }`,
+      `json\n{}\n${many(190, () => '"'.repeat(249), "\n")}`,
     ];
     await renderMarkdown(page, doc([...attacks, "flowchart LR\n  A --> B"]));
     const start = Date.now();
@@ -296,6 +300,27 @@ test.describe("5.28 (6)(7): errors", () => {
     expect(Date.now() - start).toBeLessThan(2000);
     for (let i = 0; i < attacks.length; i++) await expect(page.locator("#preview .mermaid").nth(i)).toContainText("LIMIT");
     await expect(page.locator("#preview .mermaid").last().locator(".node")).toHaveCount(2);
+  });
+
+  test("5.28 (2) should draw at once, in a simpler way, what would stop the page: many aliases and huge hand-drawn shapes", async ({ context, page }) => {
+    await openPage(context, page);
+    const compose = `yaml\nx-base: &base\n  restart: always\nservices:\n${Array.from({ length: 60 }, (_, i) => `  s${i}:\n    <<: *base\n    image: app${i}:1`).join("\n")}`;
+    const sketched = (config, body) => init({ look: "handDrawn", ...config }, body);
+    const heavy = [
+      compose,
+      sketched({ c4: { width: 1_000_000 } }, 'C4Context\n  Person(a, "A")'),
+      sketched({ c4: { c4ShapePadding: 1_000_000 } }, 'C4Context\n  Person(a, "A")'),
+      sketched({ c4: { personFontSize: 100_000 } }, 'C4Context\n  Person(a, "A")'),
+      sketched({ themeVariables: { fontSize: "100000px" } }),
+    ];
+    await renderMarkdown(page, doc(heavy));
+    const start = Date.now();
+    await drawAllDiagrams(page);
+    await expect(page.locator("#preview .mermaid > svg")).toHaveCount(heavy.length);
+    // Why: The time counts from before the drawing, so one read tells it.
+    expect(Date.now() - start).toBeLessThan(4000);
+    await expect(page.locator("#preview .mermaid").first()).toContainText("app59:1");
+    await expect(page.locator("#preview")).not.toContainText("LIMIT");
   });
 
   test("5.28 (7) should refuse a diagram over the limit at once, and draw the next one", async ({ context, page }) => {
@@ -332,13 +357,12 @@ test.describe("5.28 (10), INV-132 (6): a file: page", () => {
   const MANY = Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? `sequenceDiagram\n  A->>B: m${i}` : i % 3 === 1 ? `flowchart LR\n  A[a${i}] --> B` : `flowchart LR\n  A@{ img: "${u("held")}", label: "h${i}" }`));
 
   /**
-   * Summary: The function shall return how many diagrams still wait when 20,000 promise jobs of the page have run after the start of a print.
-   * Why: No task can lie between those jobs, and the browser lays out the paper in this task.
+   * Summary: The function shall return how many diagrams still wait right after the event before a print.
+   * Why: Firefox lays out the paper then, before the promise jobs of the page run.
    */
   const leftInTask = (page) =>
-    page.evaluate(async () => {
+    page.evaluate(() => {
       window.dispatchEvent(new Event("beforeprint"));
-      for (let i = 0; i < 20_000; i++) await null;
       return document.querySelectorAll("#preview .mermaid-loading").length;
     });
 

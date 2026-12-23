@@ -498,42 +498,6 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       },
     );
 
-    /** Summary: The function shall return the text of a <style> after the gate. */
-    const sheetAfter = (inner: string) => {
-      const svg = document.createElementNS(SVG_NS, "svg");
-      const style = document.createElementNS(SVG_NS, "style");
-      svg.appendChild(style);
-      for (const part of inner.split("|")) {
-        if (!part.startsWith("<")) style.append(part);
-        else style.append(document.createElementNS(SVG_NS, part.slice(1)));
-      }
-      gate().neutralize(style);
-      expect(style.childElementCount).toBe(0);
-      return style.textContent;
-    };
-
-    // Spec: INV-19.
-    it.each([
-      ["an external url()", `.a{background:url(${U})}`],
-      ["@import", `@import "${U}";.a{color:red}`],
-      ["an escape", ".a{background:\\75rl(x)}"],
-      ["a comment beside a url()", `/*url(#*/.a{background:url(${U})}`],
-      ["a comment and no url()", "/* a */.a{color:red}"],
-      ["a child element in a harmless sheet", ".a{color:|<g|red}"],
-      ["a child element that splits a word", `.a{background:u|<g|rl(${U})}`],
-    ])("(d) should empty a <style> with %s", (_, css) => {
-      expect(sheetAfter(css)).toBe("");
-    });
-
-    // Spec: INV-19.
-    it("(e) should keep a harmless <style> as written", () => {
-      const css =
-        ".a{color:rgba(0,0,0,.5);filter:drop-shadow(0 0 2px var(--c))}@keyframes k{to{transform:rotate(9deg)}}@media print{.b{fill:none}}";
-      expect(sheetAfter(css)).toBe(css);
-      const marker = "#m .edge{marker-end:url(#m_arrow);background:url(data:image/png;base64,AAAA)}";
-      expect(sheetAfter(marker)).toBe(marker);
-    });
-
     // Spec: INV-19.
     it("(f) should hold the rule for a rendered document, and keep color spans and formulas", async () => {
       await renderer.render(

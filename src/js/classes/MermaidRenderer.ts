@@ -5,9 +5,6 @@ import NearView from "./NearView.ts";
 import type { DiagramDrawer, Drawing } from "./MermaidDrawer.ts";
 import type { MermaidDrawingPort } from "../renderingPorts.ts";
 
-// Summary: The constant shall be how often the drawings that are ready are shown while another one does not end.
-const SHOW_EVERY_MS = 100;
-
 type Drawn = { box: HTMLElement; source: string; drawing: Drawing };
 
 export default class MermaidRenderer implements MermaidDrawingPort {
@@ -138,8 +135,8 @@ export default class MermaidRenderer implements MermaidDrawingPort {
 
   /**
    * Spec: INV-132 (6).
-   * Summary: The method shall draw every waiting diagram in this task, except the ones that wait for an image.
-   * Why: The browser lays out the paper before the next task, and a box that still waits then shows its source there (data-waiting-source, style.css).
+   * Summary: The method shall draw every waiting diagram before it returns.
+   * Why: Firefox lays out the paper as soon as the events before a print have run, without the promise jobs, and a box that still waits then shows its source there (data-waiting-source, style.css).
    * @purity non-pure
    */
   async drawAll(theme: string) {
@@ -166,7 +163,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
    * Spec: INV-132 (3)(4), 5.28 (5)(6).
    * Summary: The method shall draw waiting boxes and put them into the page together.
    * Why: Each change of the page makes the browser work out its layout again, and the changes of one task do so once.
-   * Why: A drawing that ends takes no task, so the timer fires only while one does not end, and then shows the ones drawn before it.
+   * Why: A drawing is waited for only when mermaid is not ready yet, so that drawAll() ends before it returns.
    * @purity non-pure
    */
   async _draw(theme: string, boxes: HTMLElement[]) {
@@ -178,16 +175,14 @@ export default class MermaidRenderer implements MermaidDrawingPort {
       return { box, source, width: box.getBoundingClientRect().width };
     });
     const drawn: Drawn[] = [];
-    const timer = setInterval(() => this._show(theme, drawn.splice(0)), SHOW_EVERY_MS);
     for (const { box, source, width } of taken) {
       if (!this.preview.contains(box)) {
         this._wait(box, source); // Why: An open editor keeps a block aside, and it can come back.
         continue;
       }
-      const drawing = await (this.mermaid as DiagramDrawer).draw(source, box, width, theme);
-      drawn.push({ box, source, drawing });
+      const drawing = (this.mermaid as DiagramDrawer).draw(source, box, width, theme);
+      drawn.push({ box, source, drawing: drawing instanceof Promise ? await drawing : drawing });
     }
-    clearInterval(timer);
     this._show(theme, drawn);
   }
 

@@ -14,7 +14,8 @@ export type Drawing = {
 
 /** Summary: The port shall be what MermaidRenderer draws with. */
 export interface DiagramDrawer {
-  draw: (source: string, box: HTMLElement, width: number, theme: string) => Promise<Drawing>;
+  /** Why: What is drawn at once needs no wait, so a print can take it (INV-132 (6)). */
+  draw: (source: string, box: HTMLElement, width: number, theme: string) => Drawing | Promise<Drawing>;
 }
 
 const HREFS = ["href", "xlink:href"];
@@ -40,6 +41,7 @@ export default class MermaidDrawer implements DiagramDrawer {
   declare _sanitizer: DiagramSanitizerPort;
   declare _mermaid: MermaidLibrary;
   declare _nextId: number;
+  declare _isReady: boolean;
 
   /** @purity non-pure */
   constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: ExternalImageGate) {
@@ -47,20 +49,35 @@ export default class MermaidDrawer implements DiagramDrawer {
     this._sanitizer = sanitizer;
     this._mermaid = mermaid;
     this._nextId = Date.now(); // Why: Diagrams of one page need ids of their own that no heading has.
+    this._isReady = false;
+    /** @purity non-pure */
+    const noteReady = () => void (this._isReady = true);
+    /** @purity pure */
+    const ignore = () => {};
+    mermaid.ready.then(noteReady, ignore); // Why: draw() shows the failure itself.
   }
 
   /**
    * Spec: 5.28 (6)(7)(10).
-   * Summary: The method shall draw one diagram and never reject.
+   * Summary: The method shall draw one diagram, at once when mermaid is ready and else when it gets ready, and never throw or reject.
    * Why: The box is not needed, because mermaid measures its texts without a document, and only a Gantt chart takes the width, which its text can still set.
    * @purity non-pure
    */
-  async draw(source: string, _box: HTMLElement, width: number, theme: string): Promise<Drawing> {
+  draw(source: string, _box: HTMLElement, width: number, theme: string): Drawing | Promise<Drawing> {
+    if (this._isReady) return this._drawNow(source, width, theme);
+    /** @purity non-pure */
+    const drawLater = () => this._drawNow(source, width, theme);
+    /** @purity pure */
+    const showFailure = (error: unknown): Drawing => ({ content: null, error });
+    return this._mermaid.ready.then(drawLater, showFailure);
+  }
+
+  /** @purity non-pure */
+  _drawNow(source: string, width: number, theme: string): Drawing {
     const id = `mermaid-${this._nextId++}`;
     let markup = "";
     let error: unknown;
     try {
-      await this._mermaid.ready;
       try {
         markup = this._mermaid.renderSync(preparedSource(source), { id, config: { theme: theme === "dark" ? "dark" : "default", ...(width > 0 && { gantt: { useWidth: width } }) } }).svg;
       } catch (failure) {

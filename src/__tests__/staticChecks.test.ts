@@ -937,17 +937,17 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  "@mermaid-js/core": ["lazy/openMermaid.ts"],
-  "@mermaid-js/diagram-flowchart": ["lazy/openMermaid.ts"],
-  "@mermaid-js/diagram-json": ["lazy/openMermaid.ts"],
-  "@mermaid-js/diagram-venn": ["lazy/openMermaid.ts"],
-  "@mermaid-js/plugin-hand-drawn": ["lazy/openMermaid.ts"],
+  "@mermaid-js/core": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/plugin-hand-drawn": ["lazy/mermaidLimits.ts"],
   dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts"],
   "highlight.js": ["classes/HljsColorizer.ts"],
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
   marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
-  mermaid: ["classes/MermaidDrawer.ts", "lazy/openMermaid.ts", "libraryNames.ts"],
+  mermaid: ["classes/MermaidDrawer.ts", "lazy/mermaidLimits.ts", "lazy/openMermaid.ts", "libraryNames.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 
@@ -1006,7 +1006,7 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
   });
 
-  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know the type of the frame, which takes one name from there; only a type leads back.
+  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know its type, which takes one name from there; only a type leads back.
   const KNOWN_CIRCLE = ["classes/MermaidDrawer.ts", "libraryNames.ts"];
 
   it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
