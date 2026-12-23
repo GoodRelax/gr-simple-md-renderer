@@ -85,7 +85,7 @@
 
 ### 純粋関数への切り出し（その場編集の実装中に見つけた、編集機能の範囲外の指摘）
 - [ ] F-B1 `DiagramZoomController.zoom`：次の倍率の上限・下限を決める規則が、レイアウトを読みスタイルを書く状態付きのメソッドの中で計算されている。規則を純粋関数に切り出す（R7 計算ロジックの純粋性）
-- [ ] F-B2 `DiagramCopyController.inlineSvgStyles` / `convertForeignObjects`：複製を組み立てるループの中で `getComputedStyle` を読んでいる（R7 収集と処理の分離）。`convertForeignObjects` は文字の配置の計算（R7 計算ロジックの純粋性）と DOM の生成も混ざっている。読み取りと計算と生成を分ける
+- [x] F-B2 `DiagramCopyController.inlineSvgStyles` / `convertForeignObjects`：複製を組み立てるループの中で `getComputedStyle` を読んでいる（R7 収集と処理の分離）。`convertForeignObjects` は文字の配置の計算（R7 計算ロジックの純粋性）と DOM の生成も混ざっている。読み取りと計算と生成を分ける。→ 2026-12-22 に解決（読み取り・計算 `labelLayout`・生成 `svgTextOf` に分けた。AT-DCC-05）
 - [ ] F-B3 `SmoothScrollEngine._loop`：速度と摩擦の物理計算が `scrollBy` と `requestAnimationFrame` と混ざっている。計算を純粋関数に切り出す（R7 計算ロジックの純粋性）
 
 ### 表示の既存の不具合（その場編集の手動テストで見つかった、main と同じもの）
