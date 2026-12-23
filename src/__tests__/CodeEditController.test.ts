@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
-import hljs from "highlight.js/lib/common";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import ColorStandOff from "../js/classes/ColorStandOff.ts";
@@ -15,7 +15,6 @@ import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
 import MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
-import type { HLJSApi } from "highlight.js";
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
@@ -716,7 +715,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const preview = document.createElement("div");
     document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
     vi.stubGlobal("scrollTo", vi.fn());
-    const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, showToast, null, refusedBackground());
+    const renderer = new SourceFileRenderer(CONFIG, preview, new HljsColorizer(), true, showToast, null, refusedBackground());
     const text = `const a = "${"x".repeat(100)}";\n`.repeat(600); // Why: jsdom takes its time for each line, so the text is over 48 KB with few lines.
     withEditor((shown, language) => renderer.highlightText(shown, language));
     ctrl._isColoringOff = (shown, language) => renderer.isColoringOff(shown, language);
@@ -748,7 +747,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   });
 
   it("AT-CEC-67 (INV-130 (7)) should keep a .txt with a long line that stands off plain with no toast, and tell on a Save as to a language with colors, with the real SourceFileRenderer (highlight.js gives plaintext back as it is, not null) (review H4)", async () => {
-    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), hljs as HLJSApi, false, vi.fn());
+    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), new HljsColorizer(), false, vi.fn());
     const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
     vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);

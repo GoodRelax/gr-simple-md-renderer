@@ -1,6 +1,8 @@
 // Spec: INV-127, INV-128, 11-j, AT-BGT-01, AT-BGT-02, AT-BGT-03, AT-BGT-04, AT-BGT-05, AT-BGT-06, AT-BGT-07, AT-BGT-08, AT-BGT-09, AT-BGT-10, AT-BGT-11, AT-BGT-12, AT-BGT-13, AT-BGT-14, AT-BGT-16, AT-BGT-17, AT-SRCH-04.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
+import type { HighlightResult } from "highlight.js";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import { BACKGROUND_TASK_STATES, backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
 import { runTask } from "../js/backgroundTasks.ts";
 import { startScriptWorker } from "../js/scriptWorker.ts";
@@ -201,7 +203,7 @@ describe("BackgroundTask (11-j)", () => {
 
   it("AT-BGT-08 should give the same colors as highlight.js in the page, and the same matches and replacements as textSearch", () => {
     const code = "const a = /x/; // note\n";
-    expect(runTask({ kind: "color", text: code, language: "javascript" }, hljs)).toMatchObject({ html: hljs.highlight(code, { language: "javascript" }).value });
+    expect(runTask({ kind: "color", text: code, language: "javascript" }, new HljsColorizer())).toMatchObject({ html: hljs.highlight(code, { language: "javascript" }).value });
     expect(runTask({ kind: "find", text: "a\nb\nc", source: "^", flags: "gm", limit: 2 }, null)).toEqual([{ index: 0, 0: "" }, { index: 2, 0: "" }]);
     const replace = { kind: "replace", text: "cat cot", source: "c(.)t", flags: "gim", template: "[$1]" } as const;
     expect(runTask({ ...replace, starts: null }, null)).toEqual({ text: "[a] [o]", count: 2, moved: 0 });
@@ -330,8 +332,8 @@ describe("BackgroundTask (11-j)", () => {
   });
 
   it("AT-BGT-11 (INV-127 (2)) should throw when highlight.js caught an error of the engine and returned plain text, so that the user is told", () => {
-    const stopped = { highlight: () => ({ value: "x", errorRaised: new Error("too much recursion") }) } as unknown as typeof hljs;
-    expect(() => runTask({ kind: "color", text: "x", language: "csharp" }, stopped)).toThrow("gave up");
+    vi.spyOn(hljs, "highlight").mockReturnValue({ value: "x", errorRaised: new Error("too much recursion") } as HighlightResult);
+    expect(() => runTask({ kind: "color", text: "x", language: "csharp" }, new HljsColorizer())).toThrow("gave up");
   });
 
   it("AT-BGT-09 should make the worker from one blob of the checked scripts in their order, and release the URL when the browser refuses it", async () => {

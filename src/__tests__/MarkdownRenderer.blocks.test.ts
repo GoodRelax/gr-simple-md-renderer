@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
@@ -33,7 +34,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     document.body.appendChild(preview);
     marked = createMarked();
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+    renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   });
 
   afterEach(() => {
@@ -75,7 +76,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     renderer.renderBlocks(model(body));
     const other = document.createElement("div");
     document.body.appendChild(other);
-    await new MarkdownRenderer(other, createMarked(), hljs, DOMPurify).render(body);
+    await new MarkdownRenderer(other, createMarked(), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
     expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
     other.remove();
   }, HEAVY_TEST_TIMEOUT_MS);
@@ -87,7 +88,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       renderer.renderBlocks(model(body));
       const other = document.createElement("div");
       document.body.appendChild(other);
-      await new MarkdownRenderer(other, createMarked(), hljs, DOMPurify).render(body);
+      await new MarkdownRenderer(other, createMarked(), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
       expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
       other.remove();
     },
@@ -140,7 +141,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     const m1 = model(loadSampleLf("sample-data-2.md"));
     renderer.renderBlocks(m1);
     const para = m1.getBlocks().find((b) => b.type === "paragraph" && b.raw.length > 20) as Readonly<MarkdownBlock>;
-    const spy = vi.spyOn(renderer.purify, "sanitize");
+    const spy = vi.spyOn(renderer.sanitizer, "sanitize");
     const m2 = m1.replaceBlock(para.id, para.raw + " edited", lexer, MAX).model;
     renderer.replaceBlocks(m1, m2);
     expect(spy).toHaveBeenCalledTimes(1);
@@ -359,7 +360,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
   });
 
   it("AT-MR-14b should keep the wrapper markup as code, not part of the sanitized string", () => {
-    const spy = vi.spyOn(renderer.purify, "sanitize");
+    const spy = vi.spyOn(renderer.sanitizer, "sanitize");
     renderer.renderBlocks(model("Para\n"));
     expect(spy.mock.results[0].value).not.toMatch(/md-block|data-block-id/);
   });
@@ -384,7 +385,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       defaults: marked.defaults,
       parser: () => "",
     };
-    const r = new MarkdownRenderer(preview, broken as unknown as ConstructorParameters<typeof MarkdownRenderer>[1], hljs, DOMPurify);
+    const r = new MarkdownRenderer(preview, broken as unknown as ConstructorParameters<typeof MarkdownRenderer>[1], new HljsColorizer(), new DompurifyDocumentSanitizer());
     r.renderBlocks(m);
     expect(preview.querySelector("img")).toBeNull();
     expect(preview.querySelectorAll(".md-block pre")).toHaveLength(2);

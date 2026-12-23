@@ -1,9 +1,8 @@
 // Section: Vendored libraries
 // Spec: INV-81.
 // Summary: The core shall hold marked, DOMPurify and the math tokenizer, while mermaid, highlight.js, KaTeX and the PlantUML encoder sit in the file after the core and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
-import { Marked, marked } from "marked";
+import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
 
 // Spec: 5.8.1.
 // Why: The CSS is inlined into the single file with the katex fonts as data URIs;
@@ -20,11 +19,14 @@ import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import { nestingLimit } from "./nestingLimit.ts";
 import { useLongTextRules } from "./longTextRules.ts";
+import { sharedPackages } from "./sharedPackages.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
 import BackgroundTask from "./classes/BackgroundTask.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
+import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
+import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MermaidFrame from "./classes/MermaidFrame.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
@@ -61,9 +63,8 @@ import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
-import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 
@@ -98,8 +99,7 @@ const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
   runners: {
     // Spec: 5.28.
-    // Why: Mermaid cleans and splits its labels with the core's packages, so the file keeps one copy of each, and its marked is one that the extensions of the core do not touch.
-    mermaid: (code) => new MermaidFrame(code, { dompurify: DOMPurify, marked: new Marked() }, markdownRenderer.imageGate),
+    mermaid: (code) => new MermaidFrame(code, sharedPackages(), new DompurifyDiagramSanitizer(), markdownRenderer.imageGate),
   },
 });
 
@@ -114,7 +114,7 @@ const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   marked,
   null,
-  DOMPurify,
+  new DompurifyDocumentSanitizer(),
   undefined,
   math,
 );
@@ -123,7 +123,7 @@ const mermaidRenderer = new MermaidRenderer(elements.preview, null, nearView);
 // Spec: 11-g.
 // Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
 // server provides it before the core, so it is read here too.
-const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoder | null);
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null);
 
 // Spec: INV-127, INV-128.
 // Why: The search needs no highlight.js, so it works before that library has arrived and starts faster.
@@ -141,7 +141,7 @@ const sourceFileRenderer = new SourceFileRenderer(
   null,
   FILE_SYSTEM_HANDLE_SUPPORTED,
   showToast,
-  () => libraries.get("hljs") as Promise<HLJSApi | null>,
+  () => libraries.get("hljs") as Promise<CodeColorizerPort | null>,
   coloring,
 );
 
