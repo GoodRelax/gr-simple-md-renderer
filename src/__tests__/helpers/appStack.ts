@@ -13,6 +13,7 @@ import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
 import EditPalette from "../../js/classes/EditPalette.ts";
+import EventTurn from "../../js/classes/EventTurn.ts";
 import MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import UIController from "../../js/classes/UIController.ts";
 import DocumentIndex from "../../js/classes/DocumentIndex.ts";
@@ -235,6 +236,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const { result: ui, dispose } = trackGlobalListeners(
     () =>
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
+        turn: new EventTurn(),
         documents,
         isApple,
         grsmdUrl,

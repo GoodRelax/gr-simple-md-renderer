@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import { CONFIG } from "../js/config.ts";
 import { pointer, keydown, trackListeners } from "./helpers/editDom.ts";
@@ -47,7 +48,7 @@ const ALL_ON = {
 };
 
 let palette: EditPalette;
-let host: { runCommand: Mock };
+let host: { turn: EventTurn; runCommand: Mock };
 let layout: ReturnType<typeof fakePaletteLayout>;
 let root: HTMLElement;
 let popover: HTMLElement;
@@ -62,7 +63,7 @@ function setViewport(width: number, height: number) {
 beforeEach(() => {
   setViewport(W, H);
   layout = fakePaletteLayout();
-  host = { runCommand: vi.fn() };
+  host = { turn: new EventTurn(), runCommand: vi.fn() };
   palette = new EditPalette(host);
   ({ root, popover, formatMenu, tableMenu } = paletteElements());
 });

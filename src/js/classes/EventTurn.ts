@@ -50,18 +50,17 @@ export default class EventTurn {
    * Summary: While a turn runs already, the method shall run the handler only, and the outer turn empties the queue.
    * Why: The queue is empty before the browser gets the control back, so what needs the user's press starts within it (INV-33, INV-69), and preventDefault() still works.
    * @purity non-pure
+   * @returns what the handler returns (an async handler: its promise, and what comes after an await is an entry of its own)
    */
-  run(handler: () => void) {
-    if (this._added) {
-      handler();
-      return;
-    }
+  run<Result>(handler: () => Result): Result {
+    if (this._added) return handler();
+    let result: Result | undefined;
     this._failureAllowance = { left: MAX_WORKS_AFTER_FAILURE };
     this._errors = [];
     /** @purity non-pure */
     const withWaiting = () => {
       this._added?.push(...this._waiting.splice(0)); // Why: It was added first.
-      handler();
+      result = handler();
     };
     this._perform({ work: withWaiting }, { left: MAX_WORKS_PER_TURN });
     if (this._endListener) this._perform({ work: this._endListener }, { left: MAX_WORKS_AT_END });
@@ -69,6 +68,15 @@ export default class EventTurn {
     this._errors = []; // Why: An error can hold objects of the page, which the field would keep in memory.
     for (const error of errors.slice(1)) console.error("Another error in the same turn:", errorNameForLog(error)); // Spec: CON-03.
     if (errors.length > 0) throw errors[0];
+    return result as Result;
+  }
+
+  /**
+   * Summary: The method shall return the handler as an entry: a function that runs it in run().
+   * @purity non-pure
+   */
+  entry<Args extends unknown[], Result>(handler: (...args: Args) => Result): (...args: Args) => Result {
+    return (...args) => this.run(() => handler(...args));
   }
 
   /**

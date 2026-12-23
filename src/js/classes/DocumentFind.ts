@@ -5,6 +5,7 @@
 import { placeSidePanels } from "../sidePanels.ts";
 import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
+import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import { CONFIG } from "../config.ts";
@@ -40,7 +41,7 @@ type FindDocuments = {
   /** Spec: INV-132 (5). */
   drawDiagramsIn?: (element: Element) => Promise<boolean>;
 };
-type FindHost = { beforeReplace: () => boolean; toast: (message: string) => void };
+type FindHost = { turn: EventTurn; beforeReplace: () => boolean; toast: (message: string) => void };
 type FindCodeEditor = {
   text: () => string;
   select: (start: number, end: number) => void;
@@ -160,7 +161,7 @@ export default class DocumentFind {
    * @param scrollMemento - where the view is and how it scrolls
    * @param documents - getModel() (MarkdownBlockModel|null), getBody(),
    *   blockElement(blockId), replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
-   * @param host - beforeReplace(): boolean (commits the open
+   * @param host - turn (the page's queue of events), beforeReplace(): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
    * @param messages - CONFIG.messages.find
    * @param regexTask - runs the regular expressions (INV-128)
@@ -195,48 +196,48 @@ export default class DocumentFind {
     this._stepsWhileSearching = 0; // Summary: The field shall hold the count of the steps asked for while the matches were searched.
     this._isReplacing = false; // Summary: The field shall be true from a press that replaces by a regular expression until its work ended or was canceled.
     this._stepFrame = 0; // Summary: The field shall hold the frame that moves (a nextFrame id), or 0 when none is asked for.
-    this._onResize = () => placeSidePanels(this.el.column, this.scrollMemento);
+    this._onResize = this.host.turn.entry(() => placeSidePanels(this.el.column, this.scrollMemento));
     this._wire();
   }
 
   /** @purity non-pure */
   _wire() {
     const el = this.el;
-    el.button.addEventListener("click", () => (this.isShown() ? this.hide() : this.open()));
-    el.close.addEventListener("click", () => this.hide());
-    el.prev.addEventListener("click", () => this._queueStep(-1));
-    el.next.addEventListener("click", () => this._queueStep(1));
-    el.replaceOne.addEventListener("click", () => this._replace(false));
-    el.replaceAll.addEventListener("click", () => this._replace(true));
+    el.button.addEventListener("click", this.host.turn.entry(() => (this.isShown() ? this.hide() : this.open())));
+    el.close.addEventListener("click", this.host.turn.entry(() => this.hide()));
+    el.prev.addEventListener("click", this.host.turn.entry(() => this._queueStep(-1)));
+    el.next.addEventListener("click", this.host.turn.entry(() => this._queueStep(1)));
+    el.replaceOne.addEventListener("click", this.host.turn.entry(() => this._replace(false)));
+    el.replaceAll.addEventListener("click", this.host.turn.entry(() => this._replace(true)));
     for (const toggle of [el.matchCase, el.regex]) {
       /** @purity non-pure */
-      toggle.addEventListener("click", () => {
+      toggle.addEventListener("click", this.host.turn.entry(() => {
         toggle.setAttribute("aria-pressed", String(!this._isOn(toggle)));
         this._cancelPending();
         this._search();
-      });
+      }));
     }
     // Why: A key costs only the search (G10); the view moves when typing stops.
     // Why: A regular expression is searched only then (owner ruling S13): a slow
     // one does not block each key typed.
     /** @purity non-pure */
-    el.input.addEventListener("input", () => {
+    el.input.addEventListener("input", this.host.turn.entry(() => {
       this._cancelPending();
       this._stale = false;
       if (this._isOn(el.regex)) {
         this._showCount();
-        this._typingTimer = setTimeout(() => this._search(), REGEX_TYPING_PAUSE_MS);
+        this._typingTimer = setTimeout(this.host.turn.entry(() => this._search()), REGEX_TYPING_PAUSE_MS);
         return;
       }
       this._run();
       this._showCount();
-      this._typingTimer = setTimeout(() => this._step(1), TYPING_PAUSE_MS);
-    });
+      this._typingTimer = setTimeout(this.host.turn.entry(() => this._step(1)), TYPING_PAUSE_MS);
+    }));
     // Why: Down / Up: next / previous (owner ruling S7). Enter does nothing in
     // either field (S7, S12: it is pressed by mistake); Esc closes the panel
     // at once (S11).
     /** @purity non-pure */
-    el.panel.addEventListener("keydown", (e: KeyboardEvent) => {
+    el.panel.addEventListener("keydown", this.host.turn.entry((e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
       if (e.key === "Escape") {
         e.preventDefault();
@@ -245,7 +246,7 @@ export default class DocumentFind {
         e.preventDefault();
         this._queueStep(e.key === "ArrowDown" ? 1 : -1);
       }
-    });
+    }));
   }
 
   /** @purity semi-pure-mutable */
@@ -426,7 +427,7 @@ export default class DocumentFind {
   _inBackground<T extends WorkerTask>(task: T, ended: (outcome: Outcome<ResultOf<T>>) => void | Promise<void>): Promise<void> {
     return this._regexTask
       .run(task, CONFIG.find.regexLimitMs)
-      .then((outcome) => (outcome.kind === "canceled" ? undefined : ended(outcome)));
+      .then(this.host.turn.entry((outcome) => (outcome.kind === "canceled" ? undefined : ended(outcome))));
   }
 
   /**
@@ -506,12 +507,12 @@ export default class DocumentFind {
     this._pendingSteps += direction;
     if (this._stepFrame) return;
     /** @purity non-pure */
-    this._stepFrame = nextFrame(() => {
+    this._stepFrame = nextFrame(this.host.turn.entry(() => {
       this._stepFrame = 0;
       const steps = this._pendingSteps;
       this._pendingSteps = 0;
       if (steps !== 0) this._step(steps);
-    });
+    }));
   }
 
   /**
@@ -763,7 +764,7 @@ export default class DocumentFind {
     // Why: The next match starts after the replacement, because the replacement may match again.
     const after = match.index + text.length - this._text.length + match[0].length;
     /** @purity non-pure */
-    return this._replaceText(text, match.index).then(() => {
+    return this._replaceText(text, match.index).then(this.host.turn.entry(() => {
       // Why: Closed, or another query since the press: nothing more (review L8).
       if (!this.isShown() || !DocumentFind._same(pressed, this._conditions())) return;
       // Why: refresh() (the model changed) has searched a plain query again by now, so _run() is skipped when the query is searched and the text equals this._text.
@@ -775,7 +776,7 @@ export default class DocumentFind {
       };
       if (this._isSearched() && this._documentText() === this._text) return goOn();
       return this._run(goOn);
-    });
+    }));
   }
 
   /**

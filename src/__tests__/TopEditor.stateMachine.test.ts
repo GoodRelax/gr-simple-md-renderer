@@ -8,6 +8,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
+import EventTurn from "../js/classes/EventTurn.ts";
 import TopEditor, { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
@@ -53,7 +54,7 @@ function setupTopEditor() {
   const sent: string[] = [];
   const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
-  const host = { dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
+  const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host);
   top.listen();
   const input = (text: string, inputType: string) => {

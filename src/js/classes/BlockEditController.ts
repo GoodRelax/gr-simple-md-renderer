@@ -14,12 +14,13 @@ import { isPastActivation, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
+import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { CapturedAnchor } from "./RendererOrchestrator.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
-import type { GapTarget } from "./BlockGapInsert.ts";
+import type { BlockGapHost, GapTarget } from "./BlockGapInsert.ts";
 import type { BlockRange, BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
 import type { TableOperation } from "./TableCellEditor.ts";
@@ -114,6 +115,7 @@ type BlockEditSpelling = {
 };
 
 type BlockEditHost = {
+  turn: EventTurn;
   showPalette: () => void;
   hidePalette: () => void;
   isPaletteShown: () => boolean;
@@ -583,7 +585,7 @@ export default class BlockEditController {
     scrollMemento: ScrollMemento,
     host: BlockEditHost,
     createOverlay: (textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay = (textarea, options) => new InvisibleCharOverlay(textarea, options),
-    createGaps: (gapHost: { onGapChosen: (target: GapTarget) => void; isSuppressed: () => boolean }) => BlockGapInsert = (gapHost) => new BlockGapInsert(preview, blockLocator, gapHost),
+    createGaps: (gapHost: BlockGapHost) => BlockGapInsert = (gapHost) => new BlockGapInsert(preview, blockLocator, gapHost),
     createRanges: (rangeHost: BlockRangeHost) => BlockRangeSelection = (rangeHost) => new BlockRangeSelection(preview, blockLocator, rangeHost, { isApple: Boolean(host.isApple) }),
   ) {
     this.preview = preview;
@@ -608,34 +610,36 @@ export default class BlockEditController {
     this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
     this.editGeneration = 0; // Spec: INV-69.
     /** @purity non-pure */
-    this._onPointerDown = (e: PointerEvent) => this._handlePointerDown(e);
+    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     /** @purity non-pure */
-    this._onPointerUp = (e: PointerEvent) => this._handlePointerUp(e);
-    this._onPointerCancel = () => this._forgetPress();
-    this._onMouseDown = (e: MouseEvent) => this._handleMouseDown(e);
+    this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
+    this._onPointerCancel = this.host.turn.entry(() => this._forgetPress());
+    this._onMouseDown = this.host.turn.entry((e: MouseEvent) => this._handleMouseDown(e));
     this._hasTapOpened = false; // Spec: INV-131.
     this._pressedControl = null; // Summary: The field shall hold what the last press was on, when it works by a click (CLICK_CONTROL_SELECTOR), or null.
     this._commitsAtClick = false; // Summary: The field shall be true while a press on such a control waits for its click to commit the open editor or cell (INV-30).
-    this._onClick = (e: MouseEvent) => this._handleClick(e);
+    this._onClick = this.host.turn.entry((e: MouseEvent) => this._handleClick(e));
     /** @purity non-pure */
-    this._onKeyDown = (e: KeyboardEvent) => this._handleKeyDown(e);
-    this._onInput = () => this._handleInput();
+    this._onKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleKeyDown(e));
+    this._onInput = this.host.turn.entry(() => this._handleInput());
     /** @purity non-pure */
-    this._onPaste = (e: ClipboardEvent) => this._handlePaste(e);
-    this._onCompositionStart = () => this._setComposing(true);
-    this._onCompositionEnd = () => this._handleCompositionEnd();
+    this._onPaste = this.host.turn.entry((e: ClipboardEvent) => this._handlePaste(e));
+    this._onCompositionStart = this.host.turn.entry(() => this._setComposing(true));
+    this._onCompositionEnd = this.host.turn.entry(() => this._handleCompositionEnd());
     this._cells = new TableCellEditor(
       orchestrator,
       blockLocator,
-      { dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
+      { turn: host.turn, dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
       { isApple: Boolean(host.isApple) },
     );
     this._gaps = createGaps({
+      turn: host.turn,
       /** @purity non-pure */
       onGapChosen: (target: GapTarget) => this.dispatch("gapInsertRequested", target),
       isSuppressed: () => this._ranges.hasRange(), // Spec: INV-74.
     });
     this._ranges = createRanges({
+      turn: host.turn,
       canSelect: () => IDLE_STATES.has(this._currentBlockEditState) && !this.isEditing(),
       /** @purity non-pure */
       isPaletteNode: (node: Node) => this.host.isPaletteNode(node),
@@ -1244,7 +1248,7 @@ export default class BlockEditController {
     this._dispatchRenderWait(started, wait);
     const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
     rendering
-      .then(() => this._dispatchRenderWait("renderFinished", wait))
+      .then(this.host.turn.entry(() => this._dispatchRenderWait("renderFinished", wait)))
       .catch((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error))); // Spec: CON-03.
   }
 
@@ -1320,10 +1324,10 @@ export default class BlockEditController {
       return;
     }
     /** @purity non-pure */
-    void this.host.writeClipboardLater(text).then((isWritten) => {
+    void this.host.writeClipboardLater(text).then(this.host.turn.entry((isWritten) => {
       if (isWritten) this._ranges.showCopied();
       else this.host.showToast(RANGE_MESSAGES.copyFailed);
-    });
+    }));
   }
 
   /**
@@ -1889,7 +1893,7 @@ export default class BlockEditController {
     if (this._commitsAtClick) {
       // Why: The click comes before a timer. A press dragged off the control makes none, and a mouse press outside commits all the same; a finger that moved was a scroll, which commits nothing.
       /** @purity non-pure */
-      if (press.pointerType === "mouse") setTimeout(() => this._commitAtClick(), 0);
+      if (press.pointerType === "mouse") setTimeout(this.host.turn.entry(() => this._commitAtClick()), 0);
       else if (isPastActivation(press, { x: e.clientX, y: e.clientY })) this._commitsAtClick = false;
       return;
     }
@@ -1979,7 +1983,7 @@ export default class BlockEditController {
    */
   _forgetPress() {
     /** @purity non-pure */
-    if (this._press?.pointerType === "mouse") setTimeout(() => this._commitAtClick(), 0);
+    if (this._press?.pointerType === "mouse") setTimeout(this.host.turn.entry(() => this._commitAtClick()), 0);
     this._press = null;
   }
 
@@ -2127,10 +2131,10 @@ export default class BlockEditController {
     if (!spelling || !this._editor || !SPELL_BLOCK_TYPES.has(this._editor.blockType)) return;
     clearTimeout(this._spellTimer);
     /** @purity non-pure */
-    const checkNow = () => {
+    const checkNow = this.host.turn.entry(() => {
       this._spellTimer = 0;
       this.refreshSpelling();
-    };
+    });
     this._spellTimer = setTimeout(checkNow, pauseMs);
   }
 
@@ -2147,9 +2151,9 @@ export default class BlockEditController {
     const dictionary = spelling.peek();
     if (!dictionary) {
       /** @purity non-pure */
-      const again = () => {
+      const again = this.host.turn.entry(() => {
         if (this._editor === editor) this.refreshSpelling();
-      };
+      });
       // Spec: INV-115 (2).
       // Why: A dictionary that cannot run draws no wavy lines, and there is nothing to tell here.
       /** @purity pure */

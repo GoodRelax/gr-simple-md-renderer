@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette, { paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { CONFIG } from "../js/config.ts";
 import { pointer, keydown } from "./helpers/editDom.ts";
@@ -59,7 +60,7 @@ const OPENER: Record<string, string> = { [MERMAID]: "paletteMermaid", [FORMAT]: 
 const STATE_KEY: Record<string, string> = { [MERMAID]: "insertMermaid", [FORMAT]: "format", [TABLE_OPEN]: "tableOptions" };
 
 let palette: EditPalette;
-let host: { runCommand: Mock };
+let host: { turn: EventTurn; runCommand: Mock };
 let layout: ReturnType<typeof fakePaletteLayout>;
 let els: ReturnType<typeof paletteElements>;
 
@@ -68,7 +69,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
   layout = fakePaletteLayout();
-  host = { runCommand: vi.fn() };
+  host = { turn: new EventTurn(), runCommand: vi.fn() };
   palette = new EditPalette(host);
   els = paletteElements();
 });

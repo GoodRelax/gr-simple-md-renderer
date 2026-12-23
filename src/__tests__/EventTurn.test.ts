@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { AstNode } from "./helpers/runtimeAst.ts";
 import type { MockInstance } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import EventDispatcher from "../js/classes/EventDispatcher.ts";
 
@@ -123,6 +128,75 @@ describe("AT-EVQ the queue of events: order", () => {
       turn.run(() => addTree(t));
       expect(log).toEqual(orderOf(t));
     }
+  });
+});
+
+describe("AT-EVQ the queue of events: entries", () => {
+  it("AT-EVQ-21 should give what the handler returns from run() and entry(), also in the middle of a turn, and hand the arguments of entry() on", () => {
+    turn.setEndListener(note("end"));
+    const sum = turn.entry((a: number, b: number) => {
+      turn.add(note(`work of ${a} + ${b}`));
+      return a + b;
+    });
+    expect(turn.run(() => sum(1, 2) + sum(3, 4))).toBe(10);
+    expect(log).toEqual(["work of 1 + 2", "work of 3 + 4", "end"]);
+    expect(sum(5, 6)).toBe(11);
+  });
+
+  // Summary: The files shall be those whose parts post events to the queue of the page.
+  // Why: The parts of the code document, the spelling window and the help button come with their own steps.
+  const PARTS = ["UIController", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind"];
+  // Summary: The map shall give the argument that is the handler, by the name of the function that takes it.
+  const TAKES_HANDLER: Record<string, number> = { addEventListener: 1, setTimeout: 0, nextFrame: 0, requestFrame: 0, then: 0 };
+
+  /** Summary: The function shall list the handlers of a source that the browser, a timer or a promise calls, and that are no entries, by their line. */
+  function handlersOutsideTheQueue(source: string): string[] {
+    const program = parseRuntimeAst(source);
+    const nodes: AstNode[] = [];
+    const visit = (value: unknown) => {
+      if (Array.isArray(value)) value.forEach(visit);
+      if (!isAstNode(value)) return;
+      nodes.push(value);
+      Object.values(value).forEach(visit);
+    };
+    visit(program);
+    const text = (node: AstNode) => source.slice(node.start, node.end);
+    // Why: A function that gives a constant only turns an answer into another one, so it can post nothing.
+    const isConstant = (node: AstNode) => node.type === "ArrowFunctionExpression" && node.body.type === "Literal";
+    const isEntry = (node: AstNode) => node.type === "CallExpression" && /\bturn\.entry$/.test(text(node.callee));
+    const given = new Map<string, AstNode>();
+    for (const node of nodes) {
+      if (node.type === "AssignmentExpression") given.set(text(node.left), node.right);
+      if (node.type === "VariableDeclarator" && node.init) given.set(text(node.id), node.init);
+    }
+    const nameOf = (callee: AstNode) => (callee.type === "MemberExpression" ? text(callee.property) : text(callee));
+    return nodes.flatMap((node) => {
+      if (node.type !== "CallExpression" || !(nameOf(node.callee) in TAKES_HANDLER)) return [];
+      const handler = node.arguments[TAKES_HANDLER[nameOf(node.callee)]] as AstNode | undefined;
+      if (!handler || isConstant(handler) || isEntry(handler) || isEntry(given.get(text(handler).replace(/ as \w+$/, "")) ?? handler)) return [];
+      return [`${source.slice(0, node.start).split("\n").length}: ${text(node).split("\n")[0]}`];
+    });
+  }
+
+  it("AT-EVQ-22a should find a handler that is no entry, as a function, a field and a constant", () => {
+    const source = [
+      'el.addEventListener("click", () => this.hide());',
+      'this._onKey = (e) => e;',
+      'el.addEventListener("keydown", this._onKey);',
+      "const later = () => go();",
+      "setTimeout(later, 0);",
+      "promise.then(() => go());",
+      'this._onClick = this.host.turn.entry(() => go());',
+      'el.addEventListener("click", this._onClick, true);',
+      "promise.then(() => true);",
+      "nextFrame(this.turn.entry(() => go()));",
+    ].join("\n");
+    expect(handlersOutsideTheQueue(source).map((line) => Number(line.split(":")[0]))).toEqual([1, 3, 5, 6]);
+  });
+
+  it.each(PARTS)("AT-EVQ-22b should make every handler that the browser, a timer or a promise calls an entry of the queue in %s", (name) => {
+    const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `../js/classes/${name}.ts`), "utf8");
+    expect(handlersOutsideTheQueue(source)).toEqual([]);
   });
 });
 

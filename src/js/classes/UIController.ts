@@ -13,11 +13,13 @@ import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
 import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
+import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
+import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
@@ -71,6 +73,7 @@ interface SpellingService {
 
 /** Summary: main.ts shall compose these in-place editing parts for UIController. */
 interface UIServices {
+  turn: EventTurn;
   documents: DocumentLifecycle;
   saveConflict?: SaveConflictDialog;
   documentIndex?: DocumentIndex;
@@ -119,6 +122,7 @@ const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"])
  * Summary: The class shall translate UI events into use-case calls (render and utility buttons, file drop, paste, keyboard shortcuts, modals) and manage the view mode chrome via setViewMode() and showKeyHint().
  */
 export default class UIController {
+  declare turn: EventTurn;
   declare orchestrator: RendererOrchestrator;
   declare state: ApplicationState;
   declare elements: UIElements;
@@ -153,6 +157,7 @@ export default class UIController {
 
   /**
    * @param services - in-place editing parts (composed in main.ts):
+   *   turn (the page's one queue of events),
    *   documents (DocumentLifecycle), createPalette(host) -> EditPalette,
    *   createBlockEdit(host) -> BlockEditController, isApple (Cmd is the
    *   primary shortcut modifier, INV-14), clipboard (what the Paste link
@@ -171,6 +176,7 @@ export default class UIController {
     scrollEngine: SmoothScrollEngine,
     services: UIServices,
   ) {
+    this.turn = services.turn;
     this.orchestrator = orchestrator;
     this.state = state;
     this.elements = elements;
@@ -346,11 +352,11 @@ export default class UIController {
     // Why: The hint can be shown inside the handler of a click or key (a render starts synchronously), and that same event still bubbles to document, so it must not dismiss the hint.
     const showingEvent = window.event;
     /** @purity non-pure */
-    const dismiss = (e?: Event) => {
+    const dismiss = this.turn.entry((e?: Event) => {
       if (e && e === showingEvent) return;
       hint.style.opacity = "0";
       this._clearKeyHintDismiss();
-    };
+    });
 
     this._keyHintTimer = setTimeout(dismiss, CONFIG.codeView.keyHintDurationMs);
 
@@ -436,56 +442,56 @@ export default class UIController {
     const editor = this.elements.editor;
 
     /** @purity non-pure */
-    preview.addEventListener("click", (e) => {
+    preview.addEventListener("click", this.turn.entry((e) => {
       if (!this.orchestrator.isPreRenderState()) return;
       if (editor.value.trim() !== "") return;
       editor.focus();
-    });
+    }));
   }
 
   /** @purity non-pure */
   setupRenderButtons() {
     /** @purity non-pure */
-    this.elements.renderLightBtn.addEventListener("click", async () => {
+    this.elements.renderLightBtn.addEventListener("click", this.turn.entry(async () => {
       await this._chooseTheme("light");
-    });
+    }));
     /** @purity non-pure */
-    this.elements.renderDarkBtn.addEventListener("click", async () => {
+    this.elements.renderDarkBtn.addEventListener("click", this.turn.entry(async () => {
       await this._chooseTheme("dark");
-    });
+    }));
   }
 
   /** @purity non-pure */
   setupUtilityButtons() {
     /** @purity non-pure */
-    this.elements.reloadBtn.addEventListener("click", async () => {
+    this.elements.reloadBtn.addEventListener("click", this.turn.entry(async () => {
       await this.handleReload();
-    });
+    }));
     /** @purity non-pure */
-    this.elements.newTabBtn.addEventListener("click", () => {
+    this.elements.newTabBtn.addEventListener("click", this.turn.entry(() => {
       this._openNewTab();
-    });
+    }));
     /** @purity non-pure */
-    this.elements.clearBtn.addEventListener("click", () => {
+    this.elements.clearBtn.addEventListener("click", this.turn.entry(() => {
       this.doClear();
-    });
+    }));
     /** @purity non-pure */
-    this.elements.editBtn.addEventListener("click", () => {
+    this.elements.editBtn.addEventListener("click", this.turn.entry(() => {
       this.toggleEditPalette();
-    });
+    }));
     const saveBtn = this.elements.saveBtn;
     if (saveBtn) {
       // Spec: INV-105.
       // Summary: The tooltip shall say Ctrl+V only when there is a path to paste.
       /** @purity non-pure */
-      const retitle = () => {
+      const retitle = this.turn.entry(() => {
         saveBtn.title = this._saveButtonTitle();
-      };
+      });
       /** @purity non-pure */
-      saveBtn.addEventListener("click", () => {
+      saveBtn.addEventListener("click", this.turn.entry(() => {
         // Why: A save gives the document its file, and the pointer may still be over the button, so the title is refreshed after the save.
         void this.saveFromButton().finally(retitle);
-      });
+      }));
       saveBtn.addEventListener("pointerenter", retitle);
       saveBtn.addEventListener("focus", retitle);
       retitle();
@@ -512,7 +518,7 @@ export default class UIController {
    */
   setupDocumentLinks() {
     /** @purity non-pure */
-    const onPress = (e: MouseEvent) => {
+    const onPress = this.turn.entry((e: MouseEvent) => {
       if (e.defaultPrevented || e.button > 1) return;
       const link = (e.target as Element).closest<HTMLElement | SVGElement>("a, area");
       if (!link || (link as HTMLElement).isContentEditable) return;
@@ -526,7 +532,7 @@ export default class UIController {
       if (!isRelativeLink(href, link.baseURI)) return;
       e.preventDefault();
       alert(CONFIG.messages.link.notOpened(linkedFileName(href)));
-    };
+    });
     this.elements.preview.addEventListener("click", onPress);
     this.elements.preview.addEventListener("auxclick", onPress);
   }
@@ -637,14 +643,17 @@ export default class UIController {
       return;
     }
     // Why: One synchronous step from here on, so nothing can change the document between the stale check, the questions and the replace.
-    if (this.documents.isStale(target)) {
-      this._toast(CONFIG.messages.edit.reloadCanceled);
-      return;
-    }
-    if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this.blockEdit.dispatch("documentReplaced");
-    this.documents.reload(loaded);
-    await this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
+    /** @purity non-pure */
+    await this.turn.run(() => {
+      if (this.documents.isStale(target)) {
+        this._toast(CONFIG.messages.edit.reloadCanceled);
+        return;
+      }
+      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+      this.blockEdit.dispatch("documentReplaced");
+      this.documents.reload(loaded);
+      return this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
+    });
   }
 
   /**
@@ -661,13 +670,16 @@ export default class UIController {
     const readText = async (file: File) => {
       checkFileToOpen(file);
       const read = checkTextToOpen(await decode(file));
-      // Why: Another document came while the file was read, so this reload stops.
-      if (!this.orchestrator.isCodeViewActive() || (reader && !reader.isCurrent())) return null;
-      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return null;
-      // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
-      wasEditing = this.codeEdit?.stopEditing() ?? false;
-      text = read;
-      return text;
+      /** @purity non-pure */
+      return this.turn.run(() => {
+        // Why: Another document came while the file was read, so this reload stops.
+        if (!this.orchestrator.isCodeViewActive() || (reader && !reader.isCurrent())) return null;
+        if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return null;
+        // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
+        wasEditing = this.codeEdit?.stopEditing() ?? false;
+        text = read;
+        return text;
+      });
     };
     let metadata;
     try {
@@ -679,10 +691,14 @@ export default class UIController {
       return;
     }
     if (!metadata) return;
-    reader?.commit();
-    this.setViewMode("code", metadata);
-    this._refreshDirtyMark();
-    this._announceHiddenChars(text as string);
+    const shown = metadata;
+    /** @purity non-pure */
+    this.turn.run(() => {
+      reader?.commit();
+      this.setViewMode("code", shown);
+      this._refreshDirtyMark();
+      this._announceHiddenChars(text as string);
+    });
   }
 
   /**
@@ -729,13 +745,13 @@ export default class UIController {
    */
   setupFileDrop() {
     /** @purity non-pure */
-    document.addEventListener("dragover", (e) => {
+    document.addEventListener("dragover", this.turn.entry((e) => {
       e.preventDefault();
       (e.dataTransfer as DataTransfer).dropEffect = "copy";
-    });
+    }));
 
     /** @purity non-pure */
-    document.addEventListener("drop", async (e) => {
+    document.addEventListener("drop", this.turn.entry(async (e) => {
       e.preventDefault();
 
       // Spec: CON-01.
@@ -745,7 +761,7 @@ export default class UIController {
       const file = (e.dataTransfer as DataTransfer).files[0];
       if (!file) return;
       await this._handleDroppedFile(file, handlePromise);
-    });
+    }));
   }
 
   /**
@@ -765,7 +781,7 @@ export default class UIController {
   ) {
     const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
     let kind;
-    let text;
+    let text: string | null = null;
     let hasBom = false;
     let fileBytes = null;
     let codeDocument = null;
@@ -792,43 +808,53 @@ export default class UIController {
     }
     const fileHandle = (handlePromise ? await handlePromise : null) as FileSystemFileHandle | null;
 
-    if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this.codeEdit?.close();
-    const chosen = this._chosenTheme === before ? null : this._chosenTheme;
-    if (kind === "markdown") {
+    /** @purity non-pure */
+    await this.turn.run(() => {
+      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+      this.codeEdit?.close();
+      const chosen = this._chosenTheme === before ? null : this._chosenTheme;
+      if (kind !== "markdown") return this._showDroppedCode(file, fileHandle, fullPath, codeDocument ?? (text as string), chosen?.theme ?? null);
       this.blockEdit.dispatch("documentReplaced");
       this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
       this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
-      await this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
-      return;
-    }
+      return this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
+    });
+  }
+
+  /**
+   * Spec: INV-89, INV-81 (3).
+   * @param opened - the code document, or the text when there is no code document
+   * @param theme - pressed while the file was read, or null
+   * @purity non-pure
+   */
+  async _showDroppedCode(file: File, fileHandle: FileSystemFileHandle | null, fullPath: string | null, opened: CodeDocument | string, theme: "light" | "dark" | null) {
     this.blockEdit.dispatch("viewSwitchedToCode");
     this.documents.close();
     this.topEditor.setText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
-    let rendering;
-    if (codeDocument) {
-      (this.codeEdit as CodeEditController).opened(codeDocument, fileHandle, fullPath);
-      rendering = this.orchestrator.renderCodeView(file, fileHandle, codeDocument.text);
-    } else {
-      rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
-    }
-    if (chosen) this.orchestrator.requestTheme(chosen.theme);
+    if (typeof opened !== "string") (this.codeEdit as CodeEditController).opened(opened, fileHandle, fullPath);
+    const text = typeof opened === "string" ? opened : opened.text;
+    const rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
+    if (theme) this.orchestrator.requestTheme(theme);
     this._refreshDirtyMark();
-    let metadata;
+    let metadata: CodeViewMeta | null;
     try {
       metadata = await rendering;
     } catch {
       // Why: The file could not be read after all (release test N4), so nothing is shown.
       alert(CONFIG.fileDrop.messages.readError);
-      this._resetToInitial();
+      this.turn.run(() => this._resetToInitial());
       return;
     }
     // Spec: INV-81 (3).
     // Why: Another document was opened while it read or waited for highlight.js, so that one is shown.
     if (!metadata) return;
-    this.setViewMode("code", metadata);
-    this.showKeyHint("code");
-    this._announceHiddenChars(codeDocument ? codeDocument.text : (text as string)); // Summary: When the view shows, the toast shall come (INV-101 (3)).
+    const shown = metadata;
+    /** @purity non-pure */
+    this.turn.run(() => {
+      this.setViewMode("code", shown);
+      this.showKeyHint("code");
+      this._announceHiddenChars(text); // Summary: When the view shows, the toast shall come (INV-101 (3)).
+    });
   }
 
   /**
@@ -865,14 +891,14 @@ export default class UIController {
    */
   setupAutoRenderOnPaste() {
     /** @purity non-pure */
-    document.addEventListener("paste", async (e) => {
+    document.addEventListener("paste", this.turn.entry(async (e) => {
       if (isOtherField(e.target, this.elements.editor)) return;
       if (!this.orchestrator.isPreRenderState()) return;
       const raw = (e.clipboardData as DataTransfer).getData("text/plain");
       if (!pasteStartsDocument(this.elements.editor.value, raw)) return;
       e.preventDefault();
       await this._startPastedDocument(raw, systemTheme(), true);
-    });
+    }));
   }
 
   /**
@@ -881,7 +907,7 @@ export default class UIController {
    */
   setupKeyboard() {
     /** @purity non-pure */
-    document.addEventListener("keydown", (e) => {
+    document.addEventListener("keydown", this.turn.entry((e) => {
       // Spec: INV-14 (1).
       if (e.defaultPrevented) return;
       // Spec: INV-14 (2).
@@ -955,13 +981,13 @@ export default class UIController {
           else if (this.documentIndex?.isShown()) this.documentIndex.hide();
           break;
       }
-    });
+    }));
 
     /** @purity non-pure */
-    document.addEventListener("keyup", (e) => {
+    document.addEventListener("keyup", this.turn.entry((e) => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown")
         this.scrollEngine.stopScroll();
-    });
+    }));
   }
 
   /**
@@ -1115,7 +1141,7 @@ export default class UIController {
     /** @purity non-pure */
     document.addEventListener(
       "copy",
-      (e) => {
+      this.turn.entry((e) => {
         if (!e.clipboardData) return;
         if (this._clipboardTextWaiting !== null) {
           e.clipboardData.setData("text/plain", this._clipboardTextWaiting);
@@ -1132,7 +1158,7 @@ export default class UIController {
         } finally {
           this._copyEvent = null;
         }
-      },
+      }),
       true,
     );
   }
@@ -1191,7 +1217,10 @@ export default class UIController {
         return;
       }
       await this.handleRender(systemTheme());
-      if (!this.orchestrator.isPreRenderState() && !this.palette.isShown()) this._showPalette();
+      /** @purity non-pure */
+      this.turn.run(() => {
+        if (!this.orchestrator.isPreRenderState() && !this.palette.isShown()) this._showPalette();
+      });
       return;
     }
     if (this.palette.isShown()) this._hidePalette();
@@ -1204,10 +1233,13 @@ export default class UIController {
    * @purity non-pure
    */
   onModelChanged(change: { model: MarkdownBlockModel }) {
-    this.topEditor.followModel(this.orchestrator.getBody());
-    this._refreshDirtyMark();
-    this.documentFind?.refresh();
-    this.spellPanel?.refresh();
+    /** @purity non-pure */
+    this.turn.run(() => {
+      this.topEditor.followModel(this.orchestrator.getBody());
+      this._refreshDirtyMark();
+      this.documentFind?.refresh();
+      this.spellPanel?.refresh();
+    });
   }
 
   /**
@@ -1237,9 +1269,9 @@ export default class UIController {
     /** @purity non-pure */
     document.addEventListener(
       "selectionchange",
-      () => {
+      this.turn.entry(() => {
         if (this.palette.isShown()) this._schedulePaletteStates();
-      },
+      }),
       true,
     );
   }
@@ -1256,16 +1288,16 @@ export default class UIController {
     /** @purity non-pure */
     preview.addEventListener(
       "pointerdown",
-      (e) => {
+      this.turn.entry((e) => {
         this._lastPressPointerType = e.pointerType;
-      },
+      }),
       true,
     );
     /** @purity non-pure */
-    preview.addEventListener("dblclick", (e) => {
+    preview.addEventListener("dblclick", this.turn.entry((e) => {
       if (!this._isMouseDoubleClick()) return;
       this._handlePreviewDoubleClick(e);
-    });
+    }));
   }
 
   /**
@@ -1301,11 +1333,11 @@ export default class UIController {
    */
   setupUnloadGuard() {
     /** @purity non-pure */
-    window.addEventListener("beforeunload", (e) => {
+    window.addEventListener("beforeunload", this.turn.entry((e) => {
       if (!this._isDocumentDirty()) return;
       e.preventDefault();
       e.returnValue = "";
-    });
+    }));
   }
 
   /** @purity semi-pure-mutable */
@@ -1486,10 +1518,10 @@ export default class UIController {
     if (this._paletteStatesPending) return;
     this._paletteStatesPending = true;
     /** @purity non-pure */
-    nextFrame(() => {
+    nextFrame(this.turn.entry(() => {
       this._paletteStatesPending = false;
       if (this.palette.isShown()) this._updatePaletteStates();
-    });
+    }));
   }
 
   /**
@@ -1565,10 +1597,10 @@ export default class UIController {
   _offerDownload(offer: { fileName: string; start: () => void }) {
     const messages = CONFIG.messages.edit;
     /** @purity non-pure */
-    const download = () => {
+    const download = this.turn.entry(() => {
       offer.start();
       this._toast(messages.downloadStarted(offer.fileName));
-    };
+    });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
   }
 
@@ -1579,13 +1611,14 @@ export default class UIController {
    */
   _findHost() {
     return {
+      turn: this.turn,
       /** @purity non-pure */
-      beforeReplace: () => {
+      beforeReplace: this.turn.entry(() => {
         if (!this.topEditor.confirmTypedText()) return false;
         this.blockEdit.dispatch("searchReplaceRequested");
         this.topEditor.takeTypedText(this.state.currentThemeState);
         return true;
-      },
+      }),
       toast: (message: string) => this._toast(message),
     };
   }
@@ -1598,7 +1631,7 @@ export default class UIController {
     return {
       beforeReplace: () => this._findHost().beforeReplace(),
       spelling: this._spelling as SpellingService,
-      onIgnoredChanged: () => this.blockEdit.refreshSpelling?.(),
+      onIgnoredChanged: this.turn.entry(() => this.blockEdit.refreshSpelling?.()),
     };
   }
 
@@ -1607,6 +1640,7 @@ export default class UIController {
    */
   _topEditorHost() {
     return {
+      turn: this.turn,
       dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
       refreshDirtyMark: () => this._refreshDirtyMark(),
       /** @purity non-pure */
@@ -1623,6 +1657,7 @@ export default class UIController {
    */
   _blockEditHost() {
     return {
+      turn: this.turn,
       /** @purity non-pure */
       showPalette: () => {
         this.orchestrator.keepReadingPosition(() => this.palette.show()); // Why: A double-click or an empty document shows the palette here, so the reading position is kept.
@@ -1657,6 +1692,7 @@ export default class UIController {
    */
   _paletteHost() {
     return {
+      turn: this.turn,
       runCommand: (command: string, arg?: string) => this._runPaletteCommand(command, arg),
       // Spec: INV-51.
       // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
@@ -1799,22 +1835,21 @@ export default class UIController {
       found = await ClipboardLink.readUrlAndText(this._clipboard(), ClipboardLink.urlOptions());
     } finally {
       // Why: Only the latest read ends the wait, because an older one, given up when edit mode ended, may settle while a newer one waits.
-      if (read === this._clipboardRead) {
+      /** @purity non-pure */
+      this.turn.run(() => {
+        if (read !== this._clipboardRead) return;
         this._isReadingClipboard = false;
         if (this.palette.isShown()) this._updatePaletteStates();
-      }
+      });
     }
-    if (read !== this._clipboardRead) return; // Summary: A read that was given up shall end silently.
-    if (!found) {
-      this._toast(CONFIG.messages.edit.noUrlInClipboard);
-      return;
-    }
-    if (!UIController.isSameLinkTarget(target, this.blockEdit.linkTarget())) {
-      this._toast(CONFIG.messages.edit.linkTargetChanged);
-      return;
-    }
-    if (this.blockEdit.pasteLink(found.url, found.text)) this._refreshDirtyMark();
-    else this._toast(CONFIG.messages.edit.linkNotPastable); // Why: Owner ruling F-R2.
+    /** @purity non-pure */
+    this.turn.run(() => {
+      if (read !== this._clipboardRead) return; // Summary: A read that was given up shall end silently.
+      if (!found) this._toast(CONFIG.messages.edit.noUrlInClipboard);
+      else if (!UIController.isSameLinkTarget(target, this.blockEdit.linkTarget())) this._toast(CONFIG.messages.edit.linkTargetChanged);
+      else if (this.blockEdit.pasteLink(found.url, found.text)) this._refreshDirtyMark();
+      else this._toast(CONFIG.messages.edit.linkNotPastable); // Why: Owner ruling F-R2.
+    });
   }
 
   /**
@@ -1884,7 +1919,7 @@ export default class UIController {
       offerDownload: (offer: { fileName: string; start: () => void }) => this._offerDownload(offer), // Spec: INV-108.
       confirmOverwrite: (facts: Parameters<UIController["confirmOverwrite"]>[0]) => this.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
-      codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => {
+      codeFileSaved: this.turn.entry((file: File, fileHandle: FileSystemFileHandle, languageChanged: boolean) => {
         let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
         // Summary: The host shall color the view in the new name's language (the editor follows it itself).
         if (metadata && languageChanged && !(this.codeEdit as CodeEditController).isEditing()) {
@@ -1894,21 +1929,21 @@ export default class UIController {
         this._updateCodeTools("code");
         this._refreshDirtyMark();
         if (languageChanged) this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
-      },
+      }),
       // Summary: The host shall open a file saved as .md in the Markdown view, as a drop (NE-19).
       reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null, lastModified: number | null) =>
         this._handleDroppedFile(file, Promise.resolve(fileHandle), null, lastModified),
-      codeEditModeChanged: (isEditing: boolean) => this._codeEditModeChanged(isEditing),
+      codeEditModeChanged: this.turn.entry((isEditing: boolean) => this._codeEditModeChanged(isEditing)),
       /** @purity non-pure */
-      showCodeText: (text: string, isEdited: boolean) => {
+      showCodeText: this.turn.entry((text: string, isEdited: boolean) => {
         const metadata = this.orchestrator.showCodeText(text);
         if (metadata && isEdited) this._showCodeFileInfo(metadata);
         this._codeTextSettled();
-      },
+      }),
       // Spec: INV-51.
       // Summary: While typing, the host shall update the button states once per frame and compare nothing on a key (G10).
-      codeTextChanged: () => this._refreshDirtyMark({ deferButtonStates: true, isCodeTyping: true }),
-      codeTextSettled: () => this._codeTextSettled(),
+      codeTextChanged: this.turn.entry(() => this._refreshDirtyMark({ deferButtonStates: true, isCodeTyping: true })),
+      codeTextSettled: this.turn.entry(() => this._codeTextSettled()),
     };
   }
 
@@ -1978,11 +2013,11 @@ export default class UIController {
   notifyDiskChanged(target: DiskTarget) {
     const m = CONFIG.messages.edit;
     /** @purity non-pure */
-    const reload = () => {
+    const reload = this.turn.entry(() => {
       const now = this.diskTarget();
       if (!now || now.fileHandle !== target.fileHandle || now.baselineBytes !== target.baselineBytes) return;
       this.handleReload();
-    };
+    });
     showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
   }
 
@@ -2012,11 +2047,11 @@ export default class UIController {
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */
-      onFinished: (result: SaveResult) => {
+      onFinished: this.turn.entry((result: SaveResult) => {
         if (result.applied) this._refreshDirtyMark();
         if (result.message) this._toast(result.message);
         if (result.downloadOffer) this._offerDownload(result.downloadOffer); // Spec: INV-108.
-      },
+      }),
     };
   }
 

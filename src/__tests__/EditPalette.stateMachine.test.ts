@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette, { paletteGestureStateMachine, isQuickSecondGripTap } from "../js/classes/EditPalette.ts";
 import { CONFIG } from "../js/config.ts";
 import { pointer } from "./helpers/editDom.ts";
@@ -67,7 +68,7 @@ const ACTIONS_THAT_CAN_THROW: Record<string, string> = {
 };
 
 let palette: EditPalette;
-let host: { runCommand: Mock };
+let host: { turn: EventTurn; runCommand: Mock };
 let layout: ReturnType<typeof fakePaletteLayout>;
 let root: HTMLElement;
 let formatMenu: HTMLElement;
@@ -77,7 +78,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
   layout = fakePaletteLayout();
-  host = { runCommand: vi.fn() };
+  host = { turn: new EventTurn(), runCommand: vi.fn() };
   palette = new EditPalette(host);
   ({ root, formatMenu } = paletteElements());
 });

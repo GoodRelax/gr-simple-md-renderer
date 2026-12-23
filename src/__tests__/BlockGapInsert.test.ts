@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import EventTurn from "../js/classes/EventTurn.ts";
 import BlockGapInsert from "../js/classes/BlockGapInsert.ts";
 import { CONFIG } from "../js/config.ts";
 import type { GapShown } from "../js/classes/BlockGapInsert.ts";
@@ -33,7 +34,7 @@ function setup(spans: number[][]) {
     findBlockIdAt: (el: Element) => ids.get(el) ?? null,
     isTableTab: (el: Element) => tabs.has(el),
   };
-  const host = { onGapChosen: vi.fn(), isSuppressed: () => false };
+  const host = { turn: new EventTurn(), onGapChosen: vi.fn(), isSuppressed: () => false };
   const frames: (() => void)[] = [];
   const gaps = new BlockGapInsert(preview, locator as unknown as MarkdownRenderer, host, { requestFrame: (fn) => frames.push(fn) });
   gaps.enable();

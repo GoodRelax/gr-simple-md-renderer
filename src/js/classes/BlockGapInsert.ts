@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { nextFrame } from "../utils.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
+import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 
 // Summary: The constant shall be the room left between the end of the line and a table's tab.
@@ -25,6 +26,9 @@ const CONTROL_SELECTOR = [
 /** Summary: A null afterBlockId shall mean the start of the document, and a null beforeBlockId its end. */
 export type GapTarget = { kind: "gap"; afterBlockId: number | null; beforeBlockId: number | null };
 
+/** Spec: 3.2. */
+export type BlockGapHost = { turn: EventTurn; onGapChosen: (target: GapTarget) => void; isSuppressed: () => boolean };
+
 type GapZone = GapTarget & { top: number; bottom: number; line: number };
 
 export type GapShown = GapZone & { left: number; width: number };
@@ -38,7 +42,7 @@ export type GapShown = GapZone & { left: number; width: number };
 export default class BlockGapInsert {
   declare preview: HTMLElement;
   declare blockLocator: MarkdownRenderer;
-  declare host: { onGapChosen: (target: GapTarget) => void; isSuppressed: () => boolean };
+  declare host: BlockGapHost;
   declare requestFrame: (fn: () => void) => void;
   declare _move: { x: number; y: number; over: boolean } | null;
   declare _moveScheduled: boolean;
@@ -60,7 +64,7 @@ export default class BlockGapInsert {
   constructor(
     preview: HTMLElement,
     blockLocator: MarkdownRenderer,
-    host: { onGapChosen: (target: GapTarget) => void; isSuppressed: () => boolean },
+    host: BlockGapHost,
     options: { requestFrame?: (fn: () => void) => void } = {},
   ) {
     this.preview = preview;
@@ -74,18 +78,18 @@ export default class BlockGapInsert {
     this._pressed = false; // Summary: The field shall be true when a press began on the line, so its click inserts.
     this._enabled = false;
     /** @purity non-pure */
-    this._onPointerMove = (e: PointerEvent) => this._handlePointerMove(e);
-    this._onScroll = () => this.hide();
+    this._onPointerMove = this.host.turn.entry((e: PointerEvent) => this._handlePointerMove(e));
+    this._onScroll = this.host.turn.entry(() => this.hide());
     /** @purity non-pure */
-    this._onLineClick = (e: MouseEvent) => this._handleLineClick(e);
+    this._onLineClick = this.host.turn.entry((e: MouseEvent) => this._handleLineClick(e));
     /** @purity non-pure */
-    this._onLineWheel = (e: WheelEvent) => this._handleLineWheel(e);
+    this._onLineWheel = this.host.turn.entry((e: WheelEvent) => this._handleLineWheel(e));
     /** @purity non-pure */
-    this._onLinePress = (e: PointerEvent) => {
+    this._onLinePress = this.host.turn.entry((e: PointerEvent) => {
       if (e.button !== 0) return; // Why: Only the main button ends in a click.
       this._pressed = true;
       this._move = null; // Why: The press keeps the line, so a move before it is stale.
-    };
+    });
   }
 
   /**
@@ -286,7 +290,7 @@ export default class BlockGapInsert {
     this._move = { x: e.clientX, y: e.clientY, over };
     if (this._moveScheduled) return;
     this._moveScheduled = true;
-    this.requestFrame(() => this._followMove());
+    this.requestFrame(this.host.turn.entry(() => this._followMove()));
   }
 
   /**
