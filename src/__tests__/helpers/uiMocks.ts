@@ -112,7 +112,13 @@ export function fakeEditServices() {
 
 /** Summary: The function shall add the methods that UIController calls for editing to an orchestrator mock, and return the same object, so that the test's spies stay valid. */
 export function withEditMethods<T extends object>(orchestrator: T): T {
+  let documentId: number | null = null;
   const defaults = {
+    prepareDocument: vi.fn((body: string, id: number | null) => ({ documentId: id, body, model: null, nextBlockId: 1 })),
+    takeDocument: vi.fn((next: { documentId: number | null } | null) => {
+      documentId = next?.documentId ?? null;
+    }),
+    getDocumentId: vi.fn(() => documentId),
     setModelChangedListener: vi.fn(),
     getBody: vi.fn(() => ""),
     getModel: vi.fn(() => null),

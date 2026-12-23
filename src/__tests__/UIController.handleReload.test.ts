@@ -133,7 +133,7 @@ describe("AT-RLD-01 UIController.handleReload (FS-04, FS-20)", () => {
 
   /** Why: A markdown document was dropped from doc.md, which gives its session and save target. */
   function withSaveTarget(ctrl: UIController, handle: { name: string }) {
-    ctrl.documents.openFile("", false, 0, "doc.md", handle as unknown as FileSystemFileHandle);
+    ctrl.documents.takeDocument(ctrl.documents.documentOfFile("", false, 0, "doc.md", handle as unknown as FileSystemFileHandle));
   }
 
   it("should read through MarkdownFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {

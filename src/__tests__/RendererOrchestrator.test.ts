@@ -227,7 +227,7 @@ describe("RendererOrchestrator", () => {
 
   it("AT-ORC-42 should reject the promise of renderCodeView on an error before its first await, so that the drop shows its alert", async () => {
     const { orchestrator, sourceFileRenderer } = createOrchestrator();
-    sourceFileRenderer.stopColoring = vi.fn(() => {
+    sourceFileRenderer.render = vi.fn(() => {
       throw new Error("worker lost");
     });
     let rendering: Promise<unknown> | undefined;
@@ -265,6 +265,17 @@ describe("RendererOrchestrator", () => {
       const readText = async () => "t";
       await orchestrator.reloadCodeView(readText);
       expect(sourceFileRenderer.reload).toHaveBeenCalledWith(expect.any(Function), readText);
+    });
+
+    it("AT-ORC-29b (INV-21 (14-d)) should stop the reload of the code view when the text read may not take the place any more", async () => {
+      const { orchestrator, sourceFileRenderer } = createOrchestrator();
+      await orchestrator.renderCodeView(new File(["x"], "a.txt"), null, "decoded");
+      let canReplace = true;
+      await orchestrator.reloadCodeView(async () => "t", () => canReplace);
+      const isCurrent = sourceFileRenderer.reload.mock.calls[0][0] as () => boolean;
+      const before = isCurrent();
+      canReplace = false;
+      expect([before, isCurrent()]).toEqual([true, false]);
     });
 
     it("AT-ORC-30 should give the renderer's metadata from showCodeText and retargetCodeView", () => {

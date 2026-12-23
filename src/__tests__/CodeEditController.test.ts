@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
+import { openCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import hljs from "highlight.js/lib/common";
@@ -72,7 +73,7 @@ function file(bytes: Uint8Array<ArrayBuffer>, name = "a.py", lastModified = 1000
  */
 async function open(bytes: Uint8Array<ArrayBuffer>, { name = "a.py", handle = fakeFileHandle({ name, calls: access.calls, content: [bytes] }) }: { name?: string; handle?: FakeFileHandle | null } = {}) {
   const doc = await ctrl.read(file(bytes, name)) as CodeDocument;
-  ctrl.opened(doc, handle);
+  openCode(ctrl, doc, handle);
   return { doc: doc as CodeDocument, handle: handle as FakeFileHandle };
 }
 
@@ -153,7 +154,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const text = await reader.readText(file(sjis(`${KAN}\n`) as Uint8Array<ArrayBuffer>, "a.py", 9000));
     expect(text).toBe(`${KAN}\n`);
     expect(ctrl.currentText()).toBe("typed\n"); // Why: The commit has not come yet.
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
     expect([ctrl.currentText(), ctrl.isDirty(), (ctrl.document as CodeDocument).lastModified, (ctrl.document as CodeDocument).encoding, (ctrl.document as CodeDocument).lineEndingMode]).toEqual([`${KAN}\n`, false, 9000, "shift_jis", "\r\n"]);
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
   });
@@ -163,7 +164,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const reader = ctrl.reloadReader();
     await reader.readText(file(utf8("reloaded\n")));
     await open(utf8("second\n"), { name: "b.py" });
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
     expect([ctrl.currentText(), ctrl.fileName()]).toEqual(["second\n", "b.py"]);
   });
 });
@@ -625,7 +626,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(big, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(slow()).toBe(2);
     ctrl.toggleEdit();
@@ -662,7 +663,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(over, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
     ctrl.toggleEdit();
@@ -705,7 +706,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(text, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     ctrl.tellColorsOff(slow);
     expect(host.toast.mock.calls).toEqual([[slow], [longLine]]);
@@ -742,7 +743,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       const reload = ctrl.reloadReader();
       await reload.readText(source);
       await show();
-      turn.run(() => reload.commit()); // Why: The commit forgets what was told, and the view gave up before it.
+      takeReloaded(ctrl, reload); // Why: The commit forgets what was told, and the view gave up before it.
       ctrl.toggleEdit();
       expect([viewToasts().length, host.toast.mock.calls]).toEqual([2, []]);
     } finally {
@@ -847,7 +848,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.reloadReader();
     await reload.readText(file(text, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
     standsOff.mockReturnValue(false);
@@ -874,7 +875,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reader = ctrl.reloadReader();
     await reader.readText(file(utf8("r\n")));
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
     ctrl.toggleEdit();
     expect([textarea().value, ctrl.canUndo()]).toEqual(["r\n", false]);
     ctrl.close();

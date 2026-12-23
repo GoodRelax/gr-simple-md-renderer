@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController, { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
+import { openCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
@@ -30,8 +31,8 @@ const TABLE: Record<string, Record<string, [to: string, actions: string[], guard
     [EDITING]: [VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"]],
   },
   codeDocumentReplaced: {
-    [VIEWING]: [VIEWING, ["replaceDocument"]],
-    [EDITING]: [VIEWING, ["stopEditor", "hideCodePalette", "replaceDocument"]],
+    [VIEWING]: null,
+    [EDITING]: [VIEWING, ["stopEditor", "hideCodePalette"]],
   },
 };
 
@@ -65,16 +66,16 @@ function makeController({ withFactory = true } = {}) {
   ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
   ran = [];
   const original = ctrl._runAction.bind(ctrl);
-  vi.spyOn(ctrl, "_runAction").mockImplementation((action, input, run) => {
+  vi.spyOn(ctrl, "_runAction").mockImplementation((action, run) => {
     ran.push(action);
-    return original(action, input, run);
+    return original(action, run);
   });
   ctrl = inTurn(ctrl, turn);
 }
 
 async function openJson(text = JSON_TEXT, name = "x.json") {
   const doc = await ctrl.read(new File([text], name, { lastModified: 1 })) as CodeDocument;
-  ctrl.opened(doc, null);
+  openCode(ctrl, doc, null);
 }
 
 const textarea = () => preview.querySelector("#codeEditBody textarea.code-edit-input") as HTMLInputElement;
@@ -103,7 +104,7 @@ async function fire(event: string) {
   else {
     const reader = ctrl.reloadReader();
     await reader.readText(new File(["[1]\n"], "x.json", { lastModified: 2 }));
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
   }
 }
 
@@ -142,6 +143,9 @@ describe("AT-CEM 11-h code edit mode (INV-85): 3 events x 2 states", () => {
     expect(observedState()).toBe(state);
     const editedText = state === EDITING ? JSON_TEXT + "typed" : null;
     await fire(event);
+    if (event === "codeDocumentReplaced") {
+      expect([ctrl.currentText(), ctrl.isDirty(), ctrl.canUndo(), ctrl.shownText()]).toEqual(["[1]\n", false, false, "[1]\n"]);
+    }
     if (cell === null) {
       expect(ran).toEqual([]);
       expect(observedState()).toBe(state);
@@ -157,9 +161,7 @@ describe("AT-CEM 11-h code edit mode (INV-85): 3 events x 2 states", () => {
     ]);
     expect(host.showCodeText.mock.calls).toEqual(actions.includes("drawView") ? [[editedText, true]] : []);
     if (actions.includes("startEditor")) expect(textarea().value).toBe(JSON_TEXT); // Why: Starting the editor drops the fold of the view.
-    if (actions.includes("replaceDocument")) {
-      expect([ctrl.currentText(), ctrl.isDirty(), ctrl.canUndo(), ctrl.shownText()]).toEqual(["[1]\n", false, false, "[1]\n"]);
-    } else if (actions.includes("keepEditedText")) {
+    if (actions.includes("keepEditedText")) {
       expect([ctrl.currentText(), ctrl.isDirty()]).toEqual([editedText, true]);
     }
   });
@@ -176,15 +178,24 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     expect([ctrl.isEditing(), ran, host.codeEditModeChanged.mock.calls]).toEqual([false, [], []]);
   });
 
-  it("should run the same codeDocumentReplaced cells for opened and close too", async () => {
+  it("should run the codeDocumentReplaced cells for another file and for close too", async () => {
     await inState(EDITING);
     await openJson("[2]\n", "y.json");
     expect(ran).toEqual(TABLE.codeDocumentReplaced[EDITING]?.[1]);
     expect([observedState(), ctrl.currentText(), ctrl.canUndo()]).toEqual([VIEWING, "[2]\n", false]);
     ran = [];
     ctrl.close();
-    expect(ran).toEqual(TABLE.codeDocumentReplaced[VIEWING]?.[1]);
+    expect(ran).toEqual([]);
     expect([ctrl.hasDocument(), ctrl.isDirty()]).toEqual([false, false]);
+  });
+
+  it("AT-CEM (5.14.11) should let go of an editor that cannot stop, hide its palette and pass the error on", async () => {
+    await inState(EDITING);
+    vi.spyOn(ctrl.editor as CodeEditor, "stop").mockImplementation(() => {
+      throw new RangeError("mistake in the program");
+    });
+    expect(() => ctrl.close()).toThrow(RangeError);
+    expect([ctrl.isEditing(), ctrl.hasDocument(), ran]).toEqual([false, false, ["stopEditor", "hideCodePalette"]]);
   });
 
   it("AT-CEM (3.3) should start the editor only after the transition that asks for it, and in the same turn", async () => {
@@ -204,7 +215,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
     expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runAction("doNothing", null, { text: "" })).toThrow();
+    expect(() => ctrl._runAction("doNothing", { text: "" })).toThrow();
   });
 });
 

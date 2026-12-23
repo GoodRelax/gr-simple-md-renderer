@@ -53,7 +53,7 @@ function setupTopEditor() {
   const editor = document.createElement("textarea");
   document.body.append(editor);
   const sent: string[] = [];
-  const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
+  const orchestrator = { getBody: vi.fn(() => BODY), getDocumentId: () => null, prepareDocument: (body: string) => ({ body }), takeDocument: vi.fn(), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
   const host = { turn: new EventTurn(), dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), isEditOpen: vi.fn(() => false), returnToEdit: vi.fn(), refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = inTurn(new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host), host.turn);

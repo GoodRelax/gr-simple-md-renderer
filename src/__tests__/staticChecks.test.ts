@@ -930,3 +930,193 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
     expect(found.filter(({ file }) => file !== "ranges.ts")).toEqual([]);
   });
 });
+
+// Section: the step that changes the document (AT-STA-27)
+
+/** Why: A name outside this set can run code (a call, a getter's class, a template, a spread, a destructured array) or throw. */
+const SAFE_NODES = new Set([
+  "FunctionExpression", "BlockStatement", "ExpressionStatement", "AssignmentExpression", "UpdateExpression", "MemberExpression", "ThisExpression", "Identifier", "Literal",
+  "LogicalExpression", "ConditionalExpression", "ChainExpression", "ObjectExpression", "Property", "BinaryExpression",
+]);
+
+const bodyOf = (source: string, method: string): AstNode | null => {
+  let found: AstNode | null = null;
+  walk(parseRuntimeAst(source), (node: AstNode) => {
+    if (node.type === "MethodDefinition" && node.key.type === "Identifier" && node.key.name === method) found = node.value as AstNode;
+  });
+  return found;
+};
+
+/** Summary: The function shall give what in a method can run other code or throw: [] for a method that only assigns to plain fields of this. */
+function riskyParts(source: string, method: string, setters: ReadonlySet<string>): string[] {
+  const body = bodyOf(source, method);
+  if (!body) return ["no such method"];
+  const risky: string[] = [];
+  walk(body, (node: AstNode) => {
+    // Why: An empty list is the only array that an assignment needs, and [a, b] = ... reads an iterator.
+    if (!SAFE_NODES.has(node.type) && !(node.type === "ArrayExpression" && node.elements.length === 0)) risky.push(node.type);
+    if (node.type !== "AssignmentExpression") return;
+    const { left } = node;
+    const isOwnField = left.type === "MemberExpression" && left.object.type === "ThisExpression" && !left.computed;
+    if (!isOwnField) risky.push(`assignment to ${left.type}`);
+    else if (setters.has(propertyName(left) as string)) risky.push(`setter ${propertyName(left)}`);
+  });
+  return risky;
+}
+
+const settersOf = (source: string) => {
+  const names = new Set<string>();
+  walk(parseRuntimeAst(source), (node: AstNode) => {
+    if (node.type === "MethodDefinition" && node.kind === "set" && node.key.type === "Identifier") names.add(node.key.name);
+  });
+  return names;
+};
+
+/** Summary: The function shall give the names of the calls in a tree, in the order of the source. */
+const callsIn = (tree: AstNode | null) => {
+  const names: string[] = [];
+  if (tree) walk(tree, (node: AstNode) => {
+    if (node.type === "CallExpression") names.push((node.callee.type === "MemberExpression" ? propertyName(node.callee) : node.callee.type === "Identifier" ? node.callee.name : undefined) ?? node.callee.type);
+  });
+  return names;
+};
+
+describe("AT-STA-27 the step that changes the document runs nothing that can throw (5.14.11, INV-55)", () => {
+  const UI = read(resolve(jsDir, "classes/UIController.ts"));
+
+  it("AT-STA-27a should find a call, a setter, a destructured array, a getter's computed name and a field of another object in the check, and pass plain assignments", () => {
+    const source = "class A { set text(v) {} bad() { this.text = 1; [this.a] = b; other.x = 1; this[k] = 1; this.y = f(); } good(next) { this._n++; this.a = next?.a ?? null; this.b = []; this.c = next && { next, d: this.d }; } }";
+    expect(riskyParts(source, "bad", settersOf(source))).toEqual(["setter text", "assignment to ArrayPattern", "ArrayPattern", "assignment to MemberExpression", "assignment to MemberExpression", "CallExpression"]);
+    expect(riskyParts(source, "good", settersOf(source))).toEqual([]);
+  });
+
+  it.each(["RendererOrchestrator", "DocumentLifecycle", "CodeEditController"])("AT-STA-27b should only assign to plain fields in takeDocument() of %s", (name) => {
+    const source = read(resolve(jsDir, `classes/${name}.ts`));
+    expect(riskyParts(source, "takeDocument", settersOf(source))).toEqual([]);
+  });
+
+  it("AT-STA-27c should call takeDocument() of those three and nothing else in the step of UIController", () => {
+    expect(callsIn(bodyOf(UI, "_takeDocument"))).toEqual(["takeDocument", "takeDocument", "takeDocument"]);
+  });
+
+  it("AT-STA-27d should take the document right after it was prepared, with no call between the two", () => {
+    const body = bodyOf(UI, "_changeDocument") as unknown as { body: ESTree.BlockStatement };
+    const statements = body.body.body as AstNode[];
+    const prepared = statements.findIndex((statement) => callsIn(statement)[0] === "prepare");
+    const next = statements.slice(prepared + 1).map(callsIn).find((calls) => calls.length > 0);
+    expect([prepared >= 0, next]).toEqual([true, ["_takeDocument"]]);
+  });
+});
+
+// Section: promises that nobody reads (AT-STA-28)
+
+/**
+ * Summary: The function shall give "file method" of each call whose promise is dropped, by the names of the async functions and of those with a written result of Promise: a statement of its own, with void, or a constant that only void reads.
+ * Why: A failure in such a promise reaches nobody, so the caller goes on as if the work were done (a Save wrote the old text, ledger RVF-100).
+ * Why: The compiler of this project has no interface for a script, so the check goes by names; it does not see a promise of a function whose result type is not written.
+ */
+function droppedPromises(files: Record<string, string>): string[] {
+  const givesPromise = (value: { async?: boolean | null; returnType?: unknown }) => value.async === true || /^\{"type":"TSTypeAnnotation"[^]*?"typeName":\{[^}]*"name":"Promise"/.test(JSON.stringify(value.returnType ?? null));
+  const trees = Object.entries(files).map(([name, source]) => ({ name, ast: parseRuntimeAst(source), typed: parseAst(source, { lang: "ts" }) as AstNode, own: new Set<string>() }));
+  const plain = new Set<string>(); // Why: A name that a class also has without a promise (dispatch, run) tells nothing about a call on another object.
+  for (const { typed, own } of trees) {
+    walk(typed, (node: AstNode) => {
+      if (node.type === "MethodDefinition" && node.key.type === "Identifier") (givesPromise(node.value as { async?: boolean }) ? own : plain).add(node.key.name);
+      if (node.type === "FunctionDeclaration" && node.id && givesPromise(node as { async?: boolean })) own.add(node.id.name);
+    });
+  }
+  const all = new Set(trees.flatMap(({ own }) => [...own]).filter((name) => !plain.has(name)));
+  const found: string[] = [];
+  for (const { name, ast, own } of trees) {
+    const calledName = (node: AstNode): string | null => {
+      const call = node.type === "ChainExpression" ? node.expression : node;
+      if (call.type !== "CallExpression") return null;
+      const { callee } = call;
+      const method = callee.type === "MemberExpression" ? propertyName(callee) : callee.type === "Identifier" ? callee.name : undefined;
+      // Why: Another class can have a method of the same name without a promise, so a call on this looks in its own class only.
+      const known = callee.type === "MemberExpression" && callee.object.type === "ThisExpression" ? own : all;
+      return method && known.has(method) ? method : null;
+    };
+    const constants = new Map<string, string>();
+    walk(ast, (node: AstNode) => {
+      if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init) {
+        const called = calledName(node.init as AstNode);
+        if (called) constants.set(node.id.name, called);
+      }
+    });
+    walk(ast, (node: AstNode) => {
+      const isVoid = node.type === "UnaryExpression" && node.operator === "void";
+      if (!isVoid && node.type !== "ExpressionStatement") return;
+      const read = (isVoid ? node.argument : (node as ESTree.ExpressionStatement).expression) as AstNode;
+      const called = calledName(read) ?? (isVoid && read.type === "Identifier" ? (constants.get(read.name) ?? null) : null);
+      if (called) found.push(`${name} ${called}`);
+    });
+  }
+  return found.sort();
+}
+
+// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint or a color.
+const EXPECTED_DROPPED: string[] = [
+  "BlockEditController.ts commitBlock",
+  "BlockEditController.ts deleteBlocks",
+  "BlockEditController.ts redoLastCommit",
+  "BlockEditController.ts undoLastCommit",
+  "BlockEditController.ts undoLastCommit",
+  "DiagramCopyController.ts copyAsPng",
+  "DiagramCopyController.ts copyAsSvg",
+  "DiskChangeNotice.ts checkNow",
+  "DocumentFind.ts _goIntoDiagram",
+  "DocumentFind.ts _run",
+  "DocumentFind.ts _run",
+  "DocumentFind.ts _run",
+  "DocumentFind.ts _run",
+  "LibraryLoader.ts _callHost",
+  "LibraryLoader.ts _callHost",
+  "LibraryLoader.ts _callHost",
+  "LibraryLoader.ts _callHost",
+  "LibraryLoader.ts _callHost",
+  "LibraryLoader.ts dispatch",
+  "LibraryLoader.ts dispatch",
+  "LibraryLoader.ts dispatch",
+  "LibraryLoader.ts dispatch",
+  "LibraryLoader.ts receiveEarlyInput",
+  "MermaidRenderer.ts _drawShown",
+  "RendererOrchestrator.ts _enqueue",
+  "RendererOrchestrator.ts _enqueue",
+  "RendererOrchestrator.ts _enqueue",
+  "RendererOrchestrator.ts dispatchPage",
+  "RendererOrchestrator.ts dispatchPage",
+  "SourceFileRenderer.ts _startColoring",
+  "SourceFileRenderer.ts _startColoring",
+  "SourceFileRenderer.ts _startColoring",
+  "TableCellEditor.ts replaceTableBlock",
+  "TableCellEditor.ts replaceTableBlock",
+  "TopEditor.ts renderIntoDocument",
+  "TopEditor.ts takeIntoModel",
+  "UIController.ts _changeDocument",
+  "UIController.ts _changeDocument",
+  "UIController.ts _chooseTheme",
+  "UIController.ts _chooseTheme",
+  "UIController.ts _pasteLinkFromClipboard",
+  "UIController.ts _writeClipboardLater",
+  "UIController.ts handleReload",
+  "UIController.ts handleReload",
+  "UIController.ts requestSave",
+  "UIController.ts requestSaveAs",
+  "UIController.ts toggleEditPalette",
+  "UIController.ts toggleEditPalette",
+  "main.ts dispatchPage",
+  "main.ts drawAllDiagrams",
+];
+
+describe("AT-STA-28 no new call drops the promise of a function that is async or has a written result of Promise (INV-45 (7), 5.14.11)", () => {
+  it("AT-STA-28a should find a dropped call with and without void, in an arrow and through a constant, and pass an awaited, a returned and a caught one and a call of another class's name", () => {
+    const source = "class A { async load() {} save(): Promise<void> { return x; } run() { this.load(); void this.load(); b.load(); this.draw(); const unread = this.save(); void unread; on(() => void this.save()); return this.load(); } async all() { await this.load(); this.load().catch(log); } }";
+    expect(droppedPromises({ "A.ts": source, "B.ts": "class B { async draw() {} }" })).toEqual(["A.ts load", "A.ts load", "A.ts load", "A.ts save", "A.ts save"]);
+  });
+
+  it("AT-STA-28b should find only the calls that were read one by one", () => {
+    const files = Object.fromEntries(FILES.map((f) => [rel(f).split("/").at(-1) as string, read(f)]));
+    expect(droppedPromises(files)).toEqual(EXPECTED_DROPPED);
+  });
+});
