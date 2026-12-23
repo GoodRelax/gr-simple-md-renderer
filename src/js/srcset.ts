@@ -7,6 +7,22 @@ function isBetweenCandidates(c: string): boolean {
 }
 
 /**
+ * Summary: The function shall return where the descriptors that start at an offset end: at the next comma outside parentheses, or at the end of the text.
+ * @purity pure
+ */
+function descriptorsEnd(srcset: string, start: number): number {
+  let inParentheses = false;
+  let i = start;
+  const isCandidateEnd = () => srcset[i] === "," && !inParentheses;
+  while (i < srcset.length && !isCandidateEnd()) {
+    if (srcset[i] === "(") inParentheses = true;
+    else if (srcset[i] === ")") inParentheses = false;
+    i++;
+  }
+  return i;
+}
+
+/**
  * Spec: INV-19, INV-110 (4).
  * @purity pure
  * @returns descriptors is "" when the candidate has none
@@ -25,17 +41,8 @@ export function srcsetCandidates(srcset: string): { url: string; descriptors: st
     if (url.endsWith(",")) {
       while (url.endsWith(",")) url = url.slice(0, -1);
     } else {
-      let inParentheses = false;
       const start = i;
-      const isCandidateEnd = () => srcset[i] === "," && !inParentheses;
-      while (i < srcset.length && !isCandidateEnd()) {
-        if (inParentheses) {
-          if (srcset[i] === ")") inParentheses = false;
-        } else if (srcset[i] === "(") {
-          inParentheses = true;
-        }
-        i++;
-      }
+      i = descriptorsEnd(srcset, start);
       descriptors = srcset.slice(start, i).trim();
     }
     candidates.push({ url, descriptors });

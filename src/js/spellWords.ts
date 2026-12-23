@@ -79,6 +79,20 @@ export function isCheckedWord(word: string): boolean {
 }
 
 /**
+ * Summary: The function shall return the checked words of a chunk, with their places in it.
+ * @purity pure
+ */
+function checkedWordsOf(chunk: string): { word: string; index: number }[] {
+  const words: { word: string; index: number }[] = [];
+  for (const run of chunk.matchAll(LETTER_RUN)) {
+    for (const { word, index } of wordsOfRun(run[0])) {
+      if (isCheckedWord(word)) words.push({ word, index: run.index + index });
+    }
+  }
+  return words;
+}
+
+/**
  * Summary: The function shall add the checked words of a piece of prose text to out, at their places in the whole text.
  * @purity pure
  * @param offset - where text starts
@@ -97,11 +111,8 @@ function wordsOfProse(text: string, offset: number, out: Array<{ word: string; s
     const end = chunk.index + chunk[0].length;
     if (joins.has(chunk.index) || joins.has(end)) continue;
     if (isLatinBeyondAscii(blanked[chunk.index - 1]) || isLatinBeyondAscii(blanked[end])) continue;
-    for (const run of chunk[0].matchAll(LETTER_RUN)) {
-      for (const { word, index } of wordsOfRun(run[0])) {
-        if (!isCheckedWord(word)) continue;
-        out.push({ word, start: offset + chunk.index + run.index + index, length: word.length });
-      }
+    for (const { word, index } of checkedWordsOf(chunk[0])) {
+      out.push({ word, start: offset + chunk.index + index, length: word.length });
     }
   }
 }
@@ -134,8 +145,8 @@ function piecesOf(token: DocumentToken, out: Array<{ prose: boolean; raw: string
     return;
   }
   if (token.type === "table") {
-    for (const cell of token.header ?? []) for (const child of cell.tokens ?? []) piecesOf(child, out);
-    for (const row of token.rows ?? []) for (const cell of row) for (const child of cell.tokens ?? []) piecesOf(child, out);
+    const cells = [...(token.header ?? []), ...(token.rows ?? []).flat()];
+    for (const cell of cells) for (const child of cell.tokens ?? []) piecesOf(child, out);
     return;
   }
   if (Array.isArray(token.tokens) && token.tokens.length > 0) {

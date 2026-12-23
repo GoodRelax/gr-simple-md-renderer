@@ -312,6 +312,13 @@ function jsonStringEnd(text: string, i: number): number {
 }
 
 /** @purity pure */
+function countLineBreaks(text: string, from: number, to: number): number {
+  let count = 0;
+  for (let i = from; i < to; i++) if (text[i] === "\n") count++;
+  return count;
+}
+
+/** @purity pure */
 function isJsonBlank(c: string): boolean {
   return c === " " || c === "\t" || c === "\r";
 }
@@ -339,7 +346,7 @@ function jsonOutline(text: string): { line: number; level: 1 | 2; label: string 
     if (startsComment) {
       const end = text[i + 1] === "/" ? text.indexOf("\n", i) - 1 : text.indexOf("*/", i + 2) + 1;
       if (end < i) break;
-      for (let k = i; k < end; k++) if (text[k] === "\n") line++;
+      line += countLineBreaks(text, i, end);
       i = end;
       continue;
     }
@@ -560,12 +567,9 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
       goImports = code !== ")";
     } else if (hidden === 0) {
       weight = importWeight(code, language);
-      const opensGoImports = language === "go" && weight === 1 && wordAt(code, 0).word === "import" && code.endsWith("(");
-      if (opensGoImports) {
-        goImports = true;
-        weight = 0;
-        if (runLine < 0) runLine = n;
-      }
+      goImports = language === "go" && weight === 1 && wordAt(code, 0).word === "import" && code.endsWith("(");
+      if (goImports && runLine < 0) runLine = n;
+      if (goImports) weight = 0;
     }
     if (weight >= 0) {
       if (weight === 1 && runLine < 0) runLine = n;
@@ -594,7 +598,7 @@ function cFamilyOutline(lines: string[], language: string): { line: number; leve
       if (scan.braces[b] === "{") {
         const isContainer = b === 0 && (container || pendingContainer) && hidden === 0;
         scopes.push(isContainer);
-        if (!isContainer) hidden++;
+        hidden += isContainer ? 0 : 1;
         pendingContainer = false;
       } else if (scopes.length > 0 && !scopes.pop()) {
         hidden--;
