@@ -292,7 +292,7 @@ describe("UIController.setupFileDrop", () => {
     expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
   });
 
-  it("AT-UI-74h (INV-18) should accept Dockerfile (a file without an extension, matched by its name)", async () => {
+  it("AT-UI-74h (INV-18) should accept Dockerfile (a file without an extension, matched by its name) with no alert", async () => {
     createController();
 
     const { event } = createDropEvent("Dockerfile");
@@ -306,10 +306,7 @@ describe("UIController.setupFileDrop", () => {
       expect(mockOrchestrator.renderCodeView).toHaveBeenCalled();
     });
 
-    const unsupportedCalls = alertSpy.mock.calls.filter(
-      (call) => typeof call[0] === "string" && call[0].includes("Unsupported"),
-    );
-    expect(unsupportedCalls).toHaveLength(0);
+    expect(alertSpy.mock.calls).toEqual([]); // Why: Each refusal has an alert of its own (CONFIG.fileDrop.messages), so an accepted file shows none of them.
   });
 
   describe("AT-UI-63 a file that cannot be read is told, not left as an unhandled rejection (release test N4)", () => {

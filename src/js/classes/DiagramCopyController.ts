@@ -81,10 +81,12 @@ function svgTextOf({ box, text, fontSize, fontFamily, fill }: Label): Element {
 export default class DiagramCopyController {
   declare preview: HTMLElement;
   declare observer: MutationObserver;
+  declare _bars: WeakMap<Element, HTMLElement>;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement) {
     this.preview = preview;
+    this._bars = new WeakMap(); // Summary: The field shall hold the bar of each diagram container.
     // Why: Only the added nodes are searched, because a scan of the whole preview on every change of a large document (a commit, highlighting) costs ~10 ms.
     this.observer = new MutationObserver((records) => this.attachBarsIn(records));
     this.observer.observe(this.preview, { childList: true, subtree: true });
@@ -98,22 +100,42 @@ export default class DiagramCopyController {
     this.observer.disconnect();
   }
 
-  /** @purity non-pure */
+  /**
+   * Summary: The method shall leave each diagram that the records touch with its own bar right before it, and take away the bar of a diagram that left the preview without it.
+   * Why: A bar put in place gives a record of its own, which finds the bar in place and changes nothing, so the observer does not loop.
+   * @purity non-pure
+   */
   attachBarsIn(records: MutationRecord[]) {
-    for (const record of records) {
-      for (const node of record.addedNodes) {
-        if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
-        if ((node as Element).matches(DIAGRAM_SELECTOR)) this._attachOnce(node as Element);
-        (node as Element).querySelectorAll(DIAGRAM_SELECTOR).forEach((container) => this._attachOnce(container));
+    for (const { addedNodes, removedNodes, nextSibling } of records) {
+      for (const node of removedNodes) this._removeLeftBar(node);
+      for (const node of addedNodes) {
+        if (!(node instanceof Element) || !this.preview.contains(node)) continue;
+        if (node.matches(DIAGRAM_SELECTOR)) this._attachOnce(node);
+        node.querySelectorAll(DIAGRAM_SELECTOR).forEach((container) => this._attachOnce(container));
       }
+      const isDiagramNext = nextSibling instanceof Element && nextSibling.matches(DIAGRAM_SELECTOR) && this.preview.contains(nextSibling);
+      if (isDiagramNext) this._attachOnce(nextSibling); // Why: What was added can stand between the next diagram and its bar.
     }
   }
 
-  /** @purity non-pure */
+  /**
+   * Why: A bar and its diagram that left together (an open editor keeps them aside) stay together, so only a bar still in the preview goes.
+   * @purity non-pure
+   */
+  _removeLeftBar(node: Node) {
+    const bar = this._bars.get(node as Element);
+    const isBarLeftAlone = bar && this.preview.contains(bar) && !this.preview.contains(node);
+    if (isBarLeftAlone) bar.remove();
+  }
+
+  /**
+   * Why: The bar is looked up by its diagram, because a bar that stands before the diagram can be another diagram's, whose buttons copy that one.
+   * @purity non-pure
+   */
   _attachOnce(container: Element) {
-    const prev = container.previousElementSibling;
-    if (prev && prev.classList.contains("diagram-copy-bar")) return;
-    this.attachBar(container);
+    const bar = this._bars.get(container);
+    if (!bar) this.attachBar(container);
+    else if (container.previousElementSibling !== bar) container.before(bar);
   }
 
   /** @purity non-pure */
@@ -147,6 +169,7 @@ export default class DiagramCopyController {
     bar.appendChild(svgBtn);
     bar.appendChild(pngBtn);
     (container.parentElement as HTMLElement).insertBefore(bar, container);
+    this._bars.set(container, bar);
   }
 
   /**

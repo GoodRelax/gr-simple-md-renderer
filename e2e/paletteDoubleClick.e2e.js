@@ -107,11 +107,20 @@ test("INV-68 should not toggle after a drag or a long press followed by a click 
   await expectMinimized(page, true);
 });
 
-test("INV-68 should not minimize at a double click on a palette button", async ({ page }) => {
+test("INV-68 should not minimize at a double click on a palette button or a popover", async ({ page }) => {
   await openEditMode(page);
   const button = await page.locator("#paletteMermaid").boundingBox();
   await page.mouse.dblclick(button.x + button.width / 2, button.y + button.height / 2);
   await expectMinimized(page, false);
+
+  const popover = page.locator("#paletteMermaidMenu");
+  await expect(popover).toBeHidden();
+  await page.locator("#paletteMermaid").click();
+  await expect(popover).toBeVisible();
+  const menu = await popover.boundingBox();
+  await page.mouse.dblclick(menu.x + 3, menu.y + menu.height / 2); // Why: The padding of the popover is 6 px wide, so no item takes the presses.
+  await expectMinimized(page, false);
+  await expect(popover).toBeVisible();
 });
 
 test.describe("touch", () => {
