@@ -5,6 +5,7 @@ vi.mock("../js/utils.ts", async () => {
   return { ...actual, applyTheme: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import { CONFIG } from "../js/config.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import { isHiddenMark, markHiddenChars } from "../js/hiddenCharMarks.ts";
@@ -16,7 +17,6 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
-import type { HLJSApi } from "highlight.js";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
 
@@ -102,8 +102,8 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
 
   it("AT-HID-07b (INV-101 (4)) should keep the marks of code drawn before highlight.js had run when it is colored, with no element in what highlight.js reads", async () => {
     s = await setupEdit(null, { editMode: false });
-    const hljs = s.markdownRenderer.hljs as HLJSApi;
-    s.markdownRenderer.hljs = null;
+    const { colorizer } = s.markdownRenderer;
+    s.markdownRenderer.colorizer = null;
     await s.orchestrator.loadMarkdown(`\`\`\`js\nconst a${ZWSP} = 1;\n\`\`\`\n`, "light");
     const code = s.preview.querySelector("pre code") as Element;
     expect(marksIn(code)).toEqual([["ZWSP", ZWSP]]);
@@ -113,7 +113,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
       elementsRead.push(el.querySelectorAll("*").length); // Why: The marks are out before the colors (5.21.4).
       return highlightElement(el as HTMLElement);
     });
-    s.markdownRenderer.useLibrary("hljs", hljs);
+    s.markdownRenderer.useLibrary("hljs", colorizer);
     s.markdownRenderer.highlightPending();
     expect(read).toHaveBeenCalledTimes(1);
     expect(elementsRead).toEqual([0]);
@@ -142,7 +142,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     document.body.appendChild(preview);
     try {
       const marked = new Marked();
-      const renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+      const renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
       const fence = (lang: string) => `\`\`\`${lang}\nA${ZWSP}B\n\`\`\``;
       const md = ["mermaid", "plantuml", "puml", "js"].map(fence).join("\n\n");
       renderer.renderBlocks(MarkdownBlockModel.fromBody(md, (src) => marked.lexer(src), 1));
@@ -214,14 +214,14 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
 
   it("should mark the opened text, the edited text and the colors that came late, and not a U+FEFF at the text's start", async () => {
     const previewEl = document.createElement("div");
-    const hljs = { getLanguage: () => ({}), highlight: (text: string) => ({ value: `<span class="hljs-string">${text}</span>` }) };
+    const colorizer = { knows: () => true, color: (text: string) => ({ html: `<span class="hljs-string">${text}</span>`, hasFailed: false }) };
     const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
     const text = `\ufeffa${ZWSP}b\nc${tags("hi")}d`;
     await renderer.render(new File(["x"], "a.py"), null, () => true, text);
     const lines = () => [...previewEl.querySelectorAll("#codeViewBody .code-line")];
     expect(lines().map((l) => l.textContent)).toEqual([`\ufeffa${ZWSP}b`, `c${tags("hi")}d`]);
     expect(marksIn(previewEl)).toEqual([["ZWSP", ZWSP], ["hidden: hi", tags("h").slice(0, 1)]]);
-    renderer.useLibrary("hljs", hljs as unknown as Library);
+    renderer.useLibrary("hljs", colorizer as unknown as Library);
     renderer.recolor();
     expect(previewEl.querySelector(".hljs-string")).not.toBe(null);
     expect(marksIn(previewEl)).toEqual([["ZWSP", ZWSP], ["hidden: hi", tags("h").slice(0, 1)]]);

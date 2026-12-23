@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 import { srcsetCandidates } from "../js/srcset.ts";
@@ -23,7 +23,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
   beforeEach(() => {
     preview = document.createElement("div");
     document.body.appendChild(preview);
-    renderer = new MarkdownRenderer(preview, createMarked(), hljs, DOMPurify);
+    renderer = new MarkdownRenderer(preview, createMarked(), new HljsColorizer(), DOMPurify);
   });
 
   afterEach(() => {

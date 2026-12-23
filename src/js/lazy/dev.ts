@@ -1,6 +1,6 @@
 // Why: Only the dev server (vite.config.js, devLibraries) runs this file, before main.ts, to provide the receiver and the on-demand libraries at once.
 import { installBoot } from "../boot.ts";
-import hljs from "highlight.js/lib/common";
+import HljsColorizer from "../classes/HljsColorizer.ts";
 import katex from "katex";
 import plantumlEncoder from "plantuml-encoder";
 import packed from "grsmd-spell-dictionary";
@@ -10,7 +10,7 @@ import { WORKER_LIBRARY_NAME } from "../libraryNames.ts";
 
 installBoot(window);
 const boot = globalThis.__grsmdBoot;
-boot.provide("hljs", hljs);
+boot.provide("hljs", new HljsColorizer());
 boot.provide("katex", katex);
 boot.provide("plantuml", plantumlEncoder);
 boot.provide("spell", { packed });

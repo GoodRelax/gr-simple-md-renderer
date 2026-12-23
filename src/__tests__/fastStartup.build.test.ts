@@ -26,9 +26,9 @@ import {
   splitFontFaces,
   layoutForFastStartup,
 } from "../../tools/fastStartup.mjs";
-import type { HLJSApi } from "highlight.js";
 import type { Mermaid } from "mermaid";
 import type { KatexLike } from "../js/lazyMath.ts";
+import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
@@ -272,7 +272,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     const lines: unknown[][] = [];
     const pageConsole = window.console as unknown as Record<string, (...args: unknown[]) => void>;
     for (const method of Object.keys(pageConsole)) pageConsole[method] = (...args) => void lines.push([method, ...args]);
-    const given = {} as { katex: KatexLike; hljs: HLJSApi; mermaid: Mermaid; plantuml: { encode(source: string): string } };
+    const given = {} as { katex: KatexLike; hljs: CodeColorizerPort; mermaid: Mermaid; plantuml: { encode(source: string): string } };
     const boot = { shared: { dompurify: createDOMPurify(window), marked: new Marked() }, provide: (name: string, library: unknown) => void Object.assign(given, { [name]: library }) };
     Object.assign(window, { __grsmdBoot: boot });
     // Why: jsdom has no layout, and mermaid measures what it draws.
@@ -281,10 +281,8 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(Object.keys(given).sort()).toEqual(LAZY_LIBRARIES.map(({ name }) => name).sort());
 
     expect(given.katex.renderToString("\u79d8\u5bc6 \\message{secret}")).toContain("\u79d8");
-    const code = window.document.createElement("code");
-    code.className = "language-secretlang";
-    code.textContent = "my secret = 1";
-    given.hljs.highlightElement(code);
+    // Why: highlight.js logs a language that it does not know before it throws, and colorBlock asks first.
+    expect(() => given.hljs.color("my secret = 1", "secretlang")).toThrow();
     // Why: forceLegacyMathML takes mermaid's KaTeX path in jsdom, which has no MathML.
     given.mermaid.initialize({ startOnLoad: false, forceLegacyMathML: true });
     const { svg } = await given.mermaid.render("d1", 'flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B');

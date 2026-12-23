@@ -2,7 +2,7 @@
 // Why: The worker script (workerScript.ts) and the tests share the work itself, so it sits here apart from the worker's messages.
 
 import { findMatches } from "./textSearch.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort } from "./libraryPorts.ts";
 import type { TextMatch } from "./textSearch.ts";
 
 export type ColorTask = { kind: "color"; text: string; language: string };
@@ -61,12 +61,12 @@ function checkedExec(text: string): (re: RegExp) => RegExpExecArray | null {
 }
 
 /** @purity semi-pure-mutable */
-function color({ text, language }: ColorTask, hljs: HLJSApi | null): ColorResult {
-  if (!hljs) throw new Error("highlight.js is not there");
+function color({ text, language }: ColorTask, colorizer: CodeColorizerPort | null): ColorResult {
+  if (!colorizer) throw new Error("highlight.js is not there");
   const startedAt = performance.now();
-  const { value, errorRaised } = hljs.highlight(text, { language });
-  if (errorRaised) throw new Error("highlight.js gave up"); // Why: It catches the engine's error (Firefox ends a slow expression with one) and returns the text without colors, as if all were well.
-  return { html: value, ms: performance.now() - startedAt };
+  const { html, hasFailed } = colorizer.color(text, language);
+  if (hasFailed) throw new Error("highlight.js gave up");
+  return { html, ms: performance.now() - startedAt };
 }
 
 /**
@@ -148,12 +148,12 @@ function replace({ text, source, flags, template, starts, before = [] }: Replace
 
 /**
  * @purity semi-pure-mutable
- * @param hljs - null: the task needs none
+ * @param colorizer - null: the task needs none
  */
-export function runTask(task: WorkerTask, hljs: HLJSApi | null): ColorResult | TextMatch[] | ReplaceResult {
+export function runTask(task: WorkerTask, colorizer: CodeColorizerPort | null): ColorResult | TextMatch[] | ReplaceResult {
   switch (task.kind) {
     case "color":
-      return color(task, hljs);
+      return color(task, colorizer);
     case "find":
       // Why: A match array of RegExp also holds the whole text as its input, which would be copied back with every match.
       return findMatches(task.text, new RegExp(task.source, task.flags), task.limit, checkedExec(task.text)).map((m) => ({ index: m.index, 0: m[0] }));

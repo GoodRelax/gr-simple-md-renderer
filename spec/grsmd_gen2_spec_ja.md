@@ -268,6 +268,8 @@
 
 **改訂:** 2026-12-23 — **ブロック編集・上の入力欄・コード編集の出来事も列に入れる (3.3 の「イベントの列」・11-c・11-h・11-i・11-k・11-l の改め)。** 利用者から見た動きは変えない (出来事の順番の記録 AT-ORD は同じ)。確定した本文を読む続き (保存・置換・全体描画) は `then` に移し、未保存の印とボタンの状態は、操作の終わりに 1 回だけ出す。11-h の出来事 `documentReplaced` を `codeDocumentReplaced` に改めた (11-c の同じ名前と分ける)。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **highlight.js を呼ぶ所を、ポートの後ろの 1 つのクラスに集める (5.16.7・3.1・3.2・5.5・5.17.2・5.23.2 の改め。オーナーの裁定 JGQA 問 CP1 の 2 回目の答え = b)。** 動き・画面・配色は変えない。新しい `libraryPorts.ts` のポート `CodeColorizerPort` を、新しい `HljsColorizer` が実装する。描き手・`SourceFileRenderer`・Worker は、ポートだけを知る。`HljsColorizer` は、highlight.js のデータの塊の中に入るので、配布ファイルに 1 つだけある。試験 AT-STA-29 が、ライブラリを import するファイルを一覧と照らす。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -535,6 +537,7 @@ gr-simple-md-renderer/
 │   │   ├── nestingLimit.ts       # very deep nesting stays text (INV-122, INV-123)
 │   │   ├── longTextRules.ts      # very long text is read without using up the stack (INV-136)
 │   │   ├── libraryNames.ts       # on-demand library names and id prefixes (INV-81)
+│   │   ├── libraryPorts.ts       # the ports of the outside libraries (types only, 5.16.7)
 │   │   ├── lazy/                 # one entry per on-demand library (INV-81, 5.17)
 │   │   │   ├── mermaid.ts
 │   │   │   ├── hljs.ts
@@ -563,6 +566,7 @@ gr-simple-md-renderer/
 │   │       ├── NearView.ts           # which waiting diagrams are near what is shown (INV-132)
 │   │       ├── PlantUMLRenderer.ts
 │   │       ├── SourceFileRenderer.ts
+│   │       ├── HljsColorizer.ts      # the only caller of highlight.js, in its data block (5.16.7)
 │   │       ├── SmoothScrollEngine.ts
 │   │       ├── RendererOrchestrator.ts
 │   │       ├── LibraryLoader.ts
@@ -1325,10 +1329,11 @@ graph TB
             PROMPTCOPY["PromptCopy<br/>(Prompt to the clipboard)"]:::framework
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
-            MD["MarkdownRenderer<br/>(marked.js + DOMPurify + hljs)"]:::adapter
+            MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
             MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
             PUML["PlantUMLRenderer<br/>(plantuml-encoder)"]:::adapter
-            SRC["SourceFileRenderer<br/>(hljs Code View)"]:::adapter
+            SRC["SourceFileRenderer<br/>(Code View)"]:::adapter
+            COLORIZER["HljsColorizer<br/>(The only caller of highlight.js, 5.16.7)"]:::adapter
             SCROLL["SmoothScrollEngine<br/>(RAF Physics)"]:::adapter
             SMGR["ScrollMemento<br/>(Position Save and Restore)"]:::adapter
             MFRAME["MermaidFrame<br/>(Mermaid in a hidden frame that loads nothing, 5.28)"]:::adapter
@@ -1424,12 +1429,13 @@ graph TB
     MD -->|"uses"| MARKED
     MD -->|"sanitizes with"| PURIFY
     MD -->|"owns (sanitize hook)"| GATE
-    MD -->|"colors code with, once run"| HLJS
+    MD -->|"colors code through CodeColorizerPort, once run"| COLORIZER
+    COLORIZER -->|"calls"| HLJS
     MD -->|"draws math with, once run"| KATEX
     MERM -->|"uses, once run"| MERMAIDJS
     MERM -->|"asks which diagrams are near"| NEARVIEW
     NEARVIEW -->|"reads what is shown"| SMGR
-    SRC -->|"uses, once run (waits up to 3 s)"| HLJS
+    SRC -->|"colors code through CodeColorizerPort, once run (waits up to 3 s)"| COLORIZER
     PUML -->|"encodes with, once run"| PUMLENC
     BOOT -->|"implements LibrarySourcePort (arrivals and libraries)"| LOADER
     LOADER -->|"runs the data block"| Lazy_Libs
@@ -1473,6 +1479,7 @@ graph TB
     MFRAME -->|"judges and holds"| GATE
     CODEUI -->|"colors long lines"| LONGLINES
     SRC -->|"colors long code"| WORKERTASK
+    WORKERTASK -->|"colors in the Worker with"| COLORIZER
     FIND -->|"runs expressions"| WORKERTASK
     SAVEDOC -->|"asks if the file changed"| CHANGECHECK
     CHANGECHECK -->|"reads the file through"| PORTS
@@ -1529,7 +1536,7 @@ classDiagram
     class MarkdownRenderer {
         -preview : HTMLElement
         -marked : object
-        -hljs : object
+        -colorizer : CodeColorizerPort
         -purify : object
         +renderBlocks(model) void
         +replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]
@@ -1659,6 +1666,7 @@ classDiagram
         -_cfg : object
         -_fileHandleSupported : boolean
         -_previewEl : HTMLElement
+        -_colorizer : CodeColorizerPort
         -_fileHandle : FileSystemFileHandle
         -_fileName : string
         -_lastScrollTop : number
@@ -1674,6 +1682,23 @@ classDiagram
         +destroy() : void
         -_buildCodeBody(text, file) : object
         -_splitHighlightedLines(html) : string_array
+    }
+
+    class CodeColorizerPort {
+        <<port>>
+        +knows(language) boolean
+        +detect(text) string
+        +color(text, language) object
+        +namesLanguage(block) boolean
+        +colorBlock(block) void
+    }
+
+    class HljsColorizer {
+        +knows(language) boolean
+        +detect(text) string
+        +color(text, language) object
+        +namesLanguage(block) boolean
+        +colorBlock(block) void
     }
 
     class MarkdownDrawingPort {
@@ -2448,6 +2473,9 @@ classDiagram
     PlantUMLRenderer ..|> PlantUmlDrawingPort : implements
     ScrollMemento ..|> ScrollPort : implements
     SourceFileRenderer ..|> CodeDrawingPort : implements
+    HljsColorizer ..|> CodeColorizerPort : implements
+    MarkdownRenderer --> CodeColorizerPort : colors code blocks through
+    SourceFileRenderer --> CodeColorizerPort : colors files through
     LibraryLoader ..|> LibraryPort : implements
     LibraryLoader --> LibraryHost : tells the drawing side (11-g)
     LibraryLoader --> LibrarySourcePort : reads arrivals (boot.ts implements it)
@@ -2548,6 +2576,8 @@ classDiagram
     style ViewPort fill:#FFD700,stroke:#333,color:#000
     style FileAccessPort fill:#FFD700,stroke:#333,color:#000
     style LibrarySourcePort fill:#90EE90,stroke:#333,color:#000
+    style CodeColorizerPort fill:#90EE90,stroke:#333,color:#000
+    style HljsColorizer fill:#90EE90,stroke:#333,color:#000
     style MarkdownRenderer fill:#90EE90,stroke:#333,color:#000
     style MermaidRenderer fill:#90EE90,stroke:#333,color:#000
     style MermaidFrame fill:#90EE90,stroke:#333,color:#000
@@ -2653,7 +2683,7 @@ classDiagram
 | `spellWords.ts` | `spellWordsOf(text, lex)` (調べる語の `{word, start, length}` の配列。`lex` は中核の marked と数式の字句解析で、`main.ts` が渡す)、`isCheckedWord(word)` (3 字以下・全部が大文字・途中の大文字を外す)。すべて `@purity pure`。INV-113 (2) |
 | `spellCheck.ts` | `class SpellDictionary` (`constructor(entries)`: 語と順位の組。`isKnown(word, ignored)`: 小文字・`’`・所有格・短縮形を直して比べる。無視する語は辞書の語と同じに扱う (その所有格・短縮形も正しい)。`suggest(word, limit)`: 5.22.3 の並びの候補。どちらも `@purity semi-pure-immutable` (作った後に変えない Map と配列を読む))、`damerauDistance(a, b, max)`・`lookupForm(word)` (小文字にし、`’` を `'` にする)・`matchCase(word, suggestion)` (語の先頭が大文字なら候補の先頭も大文字に) (どれも `@purity pure`)。INV-113 (3)(6) |
 | `spellPack.ts` | `forms(stem)` (語幹の形の表。5.22.2)、`unpackDictionary(packed)` (`{stems, flags, ranks}` → 語と順位の組の配列)。すべて `@purity pure`。`tools/spellDictionary.mjs` の `packDictionary(levels)` (`levels` は語 → SCOWL のレベルの `Map`。`collectWords(lists)` が作る) と対。INV-115 (1) |
-| `backgroundTasks.ts` | `runTask(task, hljs)` (`@purity semi-pure-mutable`。時間を測るため): `{kind: "color", text, language}` → `{html, ms}`、`{kind: "find", text, source, flags, limit}` → `{index, 0: 一致した文字}` の配列、`{kind: "replace", text, source, flags, template, starts, before}` (`starts` は置き換える一致の位置。null ならすべて。[All] では、`before` が基準の所 (INV-46 (20)) より前の一致の位置で、`starts` は残りの位置) → `{text, count, moved}` (`moved` は、`before` の置き換えで基準の所が動いた字数)。探すのは `textSearch.ts` の関数を使い、正規表現の置換はここだけが行う。INV-127、INV-128 |
+| `backgroundTasks.ts` | `runTask(task, colorizer)` (`@purity semi-pure-mutable`。時間を測るため。`colorizer` は `CodeColorizerPort`、要らない仕事では null): `{kind: "color", text, language}` → `{html, ms}`、`{kind: "find", text, source, flags, limit}` → `{index, 0: 一致した文字}` の配列、`{kind: "replace", text, source, flags, template, starts, before}` (`starts` は置き換える一致の位置。null ならすべて。[All] では、`before` が基準の所 (INV-46 (20)) より前の一致の位置で、`starts` は残りの位置) → `{text, count, moved}` (`moved` は、`before` の置き換えで基準の所が動いた字数)。探すのは `textSearch.ts` の関数を使い、正規表現の置換はここだけが行う。INV-127、INV-128 |
 | `scriptWorker.ts` | `startScriptWorker(scripts)` → `{worker, release}` (スクリプトの文字をつないだ 1 つの blob の URL から Worker を作る。ブラウザが断れば、URL を解放して例外を投げる)。INV-129 |
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表を持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
@@ -2667,7 +2697,7 @@ classDiagram
 | `MarkdownRenderer` | `+lex(src)` (RendererOrchestrator がモデルを作るときの lexer。ブロックの字句解析だけを行い、インラインの解析はしない。ブロックの境界と参照リンクの定義は全体の解析と同じ。各ブロックの HTML は `blockHtml` がそのブロックを全体で解析して作る) / `+lexInline(src, links)` / `+lexFull(src)` / `+walkTokens(tokens, fn)` (同じ marked の設定。INV-67 / INV-71) / `+documentHtml(markdownText)` / `+blockHtml(raw, links)` (どちらも `{html, error}` を返し、DOM に書かない) / `+findBlockIdAt(node) number\|null` / `+getBlockElement(blockId) HTMLElement\|null` / `+getEmptyBlockElement() HTMLElement\|null` (ブロックの特定は、レンダラーが作った外枠の参照だけで行う。INV-29) / `+isStale(blockId) boolean` (編集中で差し替えなかった外枠が古い描画のままか。INV-47) / `+inlineHtml(cellRaw, links) string` (表のセル用。逃がした縦棒を `\|` に戻す前処理の後、同じ marked の設定 (KaTeX を含む) のインラインの字句解析と `Parser.parseInline`、同じ私的な DOMPurify とフック。DOM に書かない。INV-62) / `+getTableElement(blockId) HTMLTableElement\|null` (種類が `table` のブロックの外枠の直下の、描画が作った `table`) / `+isTableTab(node) boolean` (描画が作った表のつまみか。参照で判定。INV-29 (b)) / `+getBlockElements() ReadonlyArray<HTMLElement>` (画面のブロックの外枠を順に。空のブロックとすき間の編集欄は含まない。凍結した配列を、描画で順が変わるまで (または別のビューがプレビューを書き換えるまで) 同じものとして返す。INV-73、レビューの M3) / `+placeGapEditor(element, afterBlockId, nextBlockId)` / `+removeGapEditor()` (すき間の編集欄の外枠を置く・外す。置いている間、部分描画は `afterBlockId` のブロックの後ろ (`null` なら先頭) に置き続ける。INV-73) / `+applyImageGate(root)` (書き換えた範囲への ExternalImageGate。INV-47 の例外) / `+markWrittenInPlace(block, links)` (保持中の外枠をその原文で書いたことを記録する。その原文と参照リンクの定義が変わらない間、部分描画はその外枠を今の描画とみなし、そのブロックの HTML を作らない。原文が変われば、変わったブロックとして描く) / `+cachedBlockHtml(block, links) string` (キャッシュを通した `blockHtml`)。種類が `table` のブロックの外枠には、右上に表のつまみ (`span.grsmd-table-tab`、文字 `Markdown`、`title` は `messages.edit.tableSourceTab`) を作り、参照を保持する。外枠の印: 不可視のブロックは `.md-block-hidden` と `data-hidden-kind` (`link` / `html`) と `title` (`messages.edit.hiddenLinkDefinition` / `hiddenHtml`)。空の文書は ID を持たない `.md-block.md-block-empty`。編集中は `.md-block-editing` |
 | `PlantUMLRenderer` | `+askConsent()` / `+createPendingElement(code, theme)` (`.plantuml-pending`: `messages.edit.plantumlPending` の文と `plantumlRenderButton` のボタン)。[Render] の確認で Cancel を選んだ場合は、プレースホルダを残す (もう一度押せる) |
 | `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle, runners})` (`runners` は、ライブラリの名 → スクリプトの文字を受けてライブラリを返す関数。main.ts は mermaid に `MermaidFrame` を作る関数を渡す。5.28) (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` / `pageStartupStateMachine` を持ち、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host)` (`LibraryHost`。RendererOrchestrator。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+hasFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに表と状態の名前を出す: `libraryStateMachine` / `pageStartupStateMachine` (11-g の表のデータ)、`LIBRARY_STATES` / `PAGE_STARTUP_STATES` (表の列の順の状態の名前)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
-| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (RendererOrchestrator が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` は `+takeMissingLibraries()` (前の呼び出しから、描画に要ったのに無かったライブラリの名前) を持つ。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, preview, hljs, fileHandleSupported, loadHljs)` は highlight.js を上限つきで待ち、`render(file, handle, isCurrent)` / `reload(isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` (色なしで出したコードに色を付け直し、CodeViewMeta を返す) と `+takeMissingLibraries()` を持つ。ModelChangedPort に任意の `onCodeViewRecolored(metadata)` がある (UIController が上の欄 (`#fileInfo`) を書き直す)。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`RendererOrchestrator` のコンストラクタの 8 番目は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
+| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (RendererOrchestrator が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` は `+takeMissingLibraries()` (前の呼び出しから、描画に要ったのに無かったライブラリの名前) を持つ。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, handle, isCurrent)` / `reload(isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` (色なしで出したコードに色を付け直し、CodeViewMeta を返す) と `+takeMissingLibraries()` を持つ。ModelChangedPort に任意の `onCodeViewRecolored(metadata)` がある (UIController が上の欄 (`#fileInfo`) を書き直す)。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`RendererOrchestrator` のコンストラクタの 8 番目は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
 | `MermaidRenderer` / `PlantUMLRenderer` | `render(theme, root)` の `root` は `Element` または `Element[]` (省略時は preview 全体)。要素の収集は `utils.queryAllIn(roots, selector)`。Mermaid は変換したコンテナだけを `MermaidFrame.draw` に渡す |
 | `RendererOrchestrator` | `+textLexers()` (`{lexBlocks, lexInline, lexFull, walkTokens}`: ブロックだけ (モデルと同じ)、文書の参照リンクの定義を入れたインライン、ブロックとインライン、`marked.walkTokens`。INV-67 / INV-71) / `+formatTableText(text) string` (表のブロックの編集欄の文字列の中の表を整える。モデルと同じ lexer で、その文字列だけを字句解析する。INV-61) / `+getModel() MarkdownBlockModel\|null` / `+replaceBody(body, offset, newOffset) Promise` (INV-80 (5) の置換。本文全体を 1 つの変更の単位として置き換える。原文の変わらないブロックは ID を保ち、部分描画にする (INV-42)。`offset` の位置のブロックを画面の同じ高さに保つ (INV-46)。`newOffset` は、新しい本文の同じ所 (省くと `offset`)。保ったブロックの組を Undo の記録ごとに持ち、置換の Undo と Redo の基準にする (INV-46 (21))) / `+offsetsToHold(offset) number[]` ([All] の基準にできる所を、良い順に本文の位置で返す: `offset` のブロックが見えている範囲で始まれば `offset`、でなければ見えている範囲で始まる各ブロックの始まり。INV-46 (20)) / `+resetExternalImageConsent() void` (`.md` のドロップで UIController が呼ぶ。INV-43) / `+holdBlock(blockId)` / `+releaseBlock()` (編集中のブロック・表の編集の表のブロックの外枠の保持。INV-47。`releaseBlock` は 11-g の `blockReleased` を送る) / `+planTableReplace(blockId, newRaw, base) object\|null` (`MarkdownBlockModel.planTableReplace` を base (既定は今のモデル。INV-65 の操作はセルの確定の後のモデル) で求め、`base` を添えて返す) / `+replaceTableBlock(blockId, change) Promise` (`commitBlock` の表版。計画の `base` が今のモデルのときだけ、同期でモデルを更新し (1 つの変更の単位)、部分描画をキューに入れる。スクロールの基準は取らない (保持中の表は内側だけが変わり、上端は動かない。大きな表の配置を読むと、その場で表の配置の計算が走る。INV-46 / 51)。前の確定が残した基準はそのまま残す。INV-47 / 48) / `+writeHeldInterior(blockId, write) boolean` (INV-47 の例外の入口。保持中のブロックのときだけ `write()` を呼び、`markWrittenInPlace` を記録する) / `+holdReadingPosition() Function` (編集モードの切り替えの前に、読んでいる位置を覚え、切り替えの後にその位置へ戻す関数を返す。Markdown 表示中だけ。編集モードから出るときに確定したブロックのように、まだ描画していない部分描画の基準 (INV-46) は、切り替えの前の配置で測ってある。その基準の位置に掛かるブロックが切り替えで動いた分だけ、基準を動かす (動かさないと、その描画が読んでいる位置を戻してしまう)。5.1)。`clear()` は `clearDocument()` を呼ぶ。`renderCodeView()` も最初に `clearDocument()` を呼ぶ (`state.markdownText` は `""` になる) |
 | `BlockEditController` | コンストラクタ `(preview, orchestrator, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed(), turn}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。UIController のキーと `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`isEditingCell()` / `cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`isBlockAboutToOpen()` は、挿入したブロックか、空の文書の最初のブロックを開くのを待っている間か (編集モードの間だけ、UIController が 1 文字のショートカットを止める。11-k、INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
@@ -2731,6 +2761,7 @@ classDiagram
 | `SaveDocumentAs` | Use Case | 文書を、利用者が選んだファイルへ書く | INV-33 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
 | `ExternalImageGate` | Adapter | 外部画像を同意まで止める | INV-19 |
+| `HljsColorizer` | Adapter | highlight.js を呼び、コードに色を付ける | INV-127, INV-129, 5.8.1 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | INV-81, INV-115 |
 | `MarkdownFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | SC-24 |
 | `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | SC-01 |
@@ -2808,6 +2839,7 @@ classDiagram
 | `imageReloadMark.ts` | Adapter | 画像の URL に Reload の印を付ける |
 | `lazyMath.ts` | Adapter | KaTeX が届くまで、数式を TeX のまま出す |
 | `libraryNames.ts` | Adapter | 遅れて届くライブラリの名前と型を持つ |
+| `libraryPorts.ts` | Adapter | 外のライブラリのポートの型を持つ (型だけ) |
 | `nestingLimit.ts` | Adapter | marked に、入れ子の上限を加える |
 | `longTextRules.ts` | Adapter | marked に、とても長い文字を読む式を加える |
 | `scriptWorker.ts` | Adapter | 確かめた文字から Worker を作る |
@@ -3778,7 +3810,7 @@ sequenceDiagram
     alt another document opened meanwhile (isCurrent() is false)
         SourceFileRenderer-->>RendererOrchestrator : null (nothing shown)
     else
-        SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file) (hljs.highlight, or plain without highlight.js)
+        SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file) (CodeColorizerPort.color, or plain without highlight.js)
         SourceFileRenderer->>SourceFileRenderer : Inject into preview
         SourceFileRenderer-->>RendererOrchestrator : CodeViewMeta
     end
@@ -3867,7 +3899,7 @@ sequenceDiagram
     RendererOrchestrator->>MermaidRenderer : diagramHeights()
     RendererOrchestrator->>MarkdownRenderer : renderBlocks(model)
     MarkdownRenderer->>DOM : div.md-block per block, innerHTML = sanitize(html) (private DOMPurify, ExternalImageGate)
-    MarkdownRenderer->>DOM : hljs.highlightElement() for code blocks (when highlight.js has run)
+    MarkdownRenderer->>DOM : CodeColorizerPort.colorBlock() for code blocks (when highlight.js has run)
     RendererOrchestrator->>ScrollMemento : holdPlace(place): from here on the view is put back in each frame where a block changes its height
     RendererOrchestrator->>LibraryLoader : dispatch(name, "libraryRequested") for missing libraries (11-g, INV-81)
     RendererOrchestrator->>MermaidRenderer : render(theme, undefined, heights)
@@ -7160,17 +7192,17 @@ document.addEventListener("drop", async (e) => {
 
 ```javascript
 class SourceFileRenderer {
-  // hljs: highlight.js when it has run, else null (it comes later, INV-81 (3))
+  // colorizer: CodeColorizerPort (5.16.7) when highlight.js has run, else null (it comes later, INV-81 (3))
   // fileHandleSupported: a drop gives a file handle (CON-01; tests inject it)
   // tellUser: shows a toast (main.ts gives showToast)
-  // loadHljs: () => Promise of highlight.js (LibraryLoader); null in tests
-  constructor(config, previewEl, hljs, fileHandleSupported, tellUser, loadHljs = null) {
+  // loadColorizer: () => Promise of the colorizer (LibraryLoader); null in tests
+  constructor(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer = null) {
     this._cfg = config;
     this._fileHandleSupported = fileHandleSupported;
     this._previewEl = previewEl;
     this._tellUser = tellUser;
-    this._hljs = hljs;
-    this._loadHljs = loadHljs;
+    this._colorizer = colorizer;
+    this._loadColorizer = loadColorizer;
     this._shown = null; // { text, file } shown plain while highlight.js is awaited
     this._missing = false; // shown plain since the last takeMissingLibraries
     this._hljsWaits = 0; // how many renders and reloads wait for highlight.js now (they can overlap)
@@ -7219,7 +7251,7 @@ class SourceFileRenderer {
 
   /** The code shown plain colored now, where the view is (INV-81 (3)). */
   recolor() {
-    if (!this._shown || !this._hljs) return null;
+    if (!this._shown || !this._colorizer) return null;
     const { text, file } = this._shown;
     const scrollTop = window.scrollY;
     const metadata = this._show(text, file);
@@ -7236,7 +7268,7 @@ class SourceFileRenderer {
 
   /** Waits for highlight.js, or shows code plain for want of it (11-g isShownWithout). */
   isWaitingForHljs() {
-    return !this._hljs && (this._hljsWaits > 0 || this._shown !== null);
+    return !this._colorizer && (this._hljsWaits > 0 || this._shown !== null);
   }
 
   destroy() {
@@ -7249,13 +7281,13 @@ class SourceFileRenderer {
 
   /** LibraryLoader gives highlight.js when it has run (3.2). */
   useLibrary(name, library) {
-    if (name === "hljs") this._hljs = library;
+    if (name === "hljs") this._colorizer = library;
   }
 
   _show(text, file) {
     const { html, lineCount, language } = this._buildCodeBody(text, file);
     this._previewEl.innerHTML = html;
-    const plain = !this._hljs && this._loadHljs !== null;
+    const plain = !this._colorizer && this._loadColorizer !== null;
     this._shown = plain ? { text, file } : null;
     if (plain) this._missing = true;
     return {
@@ -7275,7 +7307,7 @@ public は `render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaiting
 
 1. 拡張子を抽出: `fileName.slice(fileName.lastIndexOf('.')).toLowerCase()`
 2. 言語を解決: `EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null`
-3. ハイライト: 言語が解決され、かつ `hljs.getLanguage(lang)` が存在する場合のみ `hljs.highlight(text, { language: lang })` を使用。表の言語が無いファイル (INV-18 (3)) と、commonビルドに含まれない言語は `escapeHtml(text)` によるplaintext表示とし、`language` は `"plaintext"` を返す (INV-18 (3))。`hljs.highlightAuto()` は使用しない
+3. ハイライト: 言語が解決され、かつ `CodeColorizerPort` の `knows(lang)` が真の場合のみ `color(text, lang)` を使用。表の言語が無いファイル (INV-18 (3)) と、commonビルドに含まれない言語は `escapeHtml(text)` によるplaintext表示とし、`language` は `"plaintext"` を返す (INV-18 (3))。`hljs.highlightAuto()` は使用しない
 4. ハイライト済みHTMLを行に分割し、各行を `<span class="code-line">` で囲む。行境界をまたぐspanタグは閉じて再度開く処理を行う。
 5. `#codeViewBody` のみを含むHTML文字列を返す (ヘッダー、ステータスバー、キーヒントは生成しない)
 6. `{ html, lineCount, language }` オブジェクトを返す
@@ -8420,7 +8452,7 @@ AI 用プロンプトは、利用者が AI のチャットに貼る文 (`CONFIG.
 **コードブロックの色付けの上限 (全体描画と部分再描画の両方。`MarkdownRenderer._highlight`。オーナーの裁定 2026-10-25):** Markdown の表示のコードブロック (Mermaid と PlantUML を除く) は、次のとおり highlight.js で色付けする。大きさはコードの文字列の長さ (`textContent.length`。UTF-16 の単位。marked が付ける最後の改行を含む) で数える。
 
 1. 長さが 20,480 文字 (約 20 KB。`CONFIG.rendering.highlightMaxChars`) を超えるブロックは、言語の有無にかかわらず色付けせず、文字のまま (エスケープしたまま) にする (`hljs` の class だけを付け、地の色をほかのコードブロックとそろえる)。highlight.js の言語の型には、長いブロックで 2 乗の時間になるものがある (JavaScript の `'use strict'` の型は空行 25 KB で 270 ms、C# の関数の宣言の型は 10 KB で 340 ms)。上限の内では、1 ブロックの最悪は約 1.25 s。
-2. 言語の指定 (`language-*` / `lang-*`、または言語の名の class。highlight.js の `languageDetectRe` と同じ読み方で、情報文字列が `-` だけのフェンスの `language--` は言語の指定にならない) が無いブロックは、先頭の 3,072 文字 (約 3 KB。`CONFIG.rendering.highlightDetectChars`) だけで言語を判定し (`hljs.highlightAuto`)、判定した言語でブロック全体を色付けする。判定できなければ plaintext とする。言語の判定は、すべての言語の型をその文字列に当てるため、ブロック全体に当てると長いブロックで止まる (空行 10 万行で数十秒)。判定の時間は約 40 ms まで。
+2. 言語の指定 (`language-*` / `lang-*`、または言語の名の class。highlight.js の `languageDetectRe` と同じ読み方で、情報文字列が `-` だけのフェンスの `language--` は言語の指定にならない) が無いブロックは、先頭の 3,072 文字 (約 3 KB。`CONFIG.rendering.highlightDetectChars`) だけで言語を判定し (`CodeColorizerPort` の `detect`。中は `hljs.highlightAuto`)、判定した言語でブロック全体を色付けする。判定できなければ plaintext とする。言語の判定は、すべての言語の型をその文字列に当てるため、ブロック全体に当てると長いブロックで止まる (空行 10 万行で数十秒)。判定の時間は約 40 ms まで。
 3. 言語の指定があるブロックは、上限の内なら従来どおりその言語で色付けする。
 
 コードビュー (5.5) はこの上限の対象外 (5.5 の既知の制限。オーナーの裁定 2026-10-25)。
@@ -8859,9 +8891,24 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `FileAccessPort` | `SaveDocumentAs.ts` | `MarkdownFileAccess` |
 | `OverwriteConfirmPort` | `SaveDocumentAs.ts` | `UIController` |
 | `LibrarySourcePort` | `LibraryLoader.ts` | `boot.ts` |
+| `CodeColorizerPort` | `libraryPorts.ts` | `HljsColorizer` |
 
-- `renderingPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
+- `renderingPorts.ts` と `libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
 - 画面の要素は、ポートの型では `DrawnBlock` (中を見ない `object`) である。描く範囲を省くと、描き手はプレビューの全体を描く。
+
+**ライブラリを import するファイル:** ライブラリは、ポートを実装する 1 つのクラスだけが import する。描き手は、ポートだけを知る。試験 AT-STA-29 (`src/__tests__/staticChecks.test.ts`) が、`src/js` の全部の import (型も数える) を次の表と照らし、足りないファイルと余るファイルの両方で落ちる。
+
+| ライブラリ | ポートを実装するクラス | ほかに import するファイル |
+| --- | --- | --- |
+| highlight.js | `HljsColorizer` | 無い |
+| DOMPurify | まだ無い | `MarkdownRenderer`・`MermaidFrame`・`main.ts` |
+| plantuml-encoder | まだ無い | `lazy/plantuml.ts`・`lazy/dev.ts` |
+| marked | まだ無い | `MarkdownRenderer`・`MermaidFrame`・`lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts`・`main.ts` |
+| mermaid | まだ無い | `MermaidFrame`・`libraryNames.ts`・`lazy/mermaid.ts` |
+| KaTeX と marked-katex-extension | 無い (ポートは `lazyMath.ts` の `KatexLike`) | `lazyMath.ts`・`main.ts`・`lazy/katex.ts`・`lazy/dev.ts` |
+
+- `HljsColorizer` は、遅れて届く highlight.js のデータの塊に入る。画面と Worker は、同じ塊の `HljsColorizer` で色を付ける。
+- ポートを実装するクラスは、ライブラリの中の決まりの写し (例: highlight.js がコードブロックの class から言語を読む式) も持つ。
 
 **トークンの形:** 内側の層は、字句解析のトークンのうち、読む項目の形だけを `documentTokens.ts` で名指す (`DocumentToken`・`CellToken`・`LinkToken`・`LinkDefinitions`・`DocumentTokens`)。描き手が、marked のトークンをその形で渡す。試験 AT-DTK (`src/__tests__/documentTokens.test.ts`) が、本物の marked の出力と形を照らす: 内側の層が名指す種類が全部出ること、項目の型、原文のつながり。marked を上げて種類か項目の名前が変わると、この試験が落ちる。
 
@@ -8983,7 +9030,7 @@ should の形を選ぶ理由:
 
 - グローバルは `window.__grsmdBoot` の 1 つだけ。受け口が作る。
   - `arrive(name, data)`: データの後ろの 1 行のスクリプトが呼ぶ (`performance.mark("grsmd-arrived-<名前>")`)。`data` は直前の要素 (`document.currentScript.previousElementSibling`) で、`type="text/plain"` で名に合う id の `<script>` のときだけ `data` (名 → 要素) に持つ。
-  - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。
+  - `provide(name, library)`: ライブラリの IIFE が、動いたときに呼ぶ。highlight.js の IIFE は、`HljsColorizer` を渡す (5.16.7)。
   - `shared.dompurify`: 中核の DOMPurify。mermaid のビルドでは `dompurify` をこれに向ける (同梱は 1 つ。今までの重複の除き方と同じ)。
 - **GRSMD のコンソールの行 (CON-03。2026-12-22。台帳の RVF-51):** `src/js` の `console.error` の行は、次のとおりに作る。図とコードブロックの場所は、`utils.ts` の `placeIn` が、ブロックの中で何番目か (1 から数える) と、ブロックの ID (`data-block-id`) で書く。プレビューに無い物は、どちらも 0 とする。編集欄はブロックの中身をページから外すので、ページ全体では数えない。試験: AT-ELN-11〜16。
   - (1) 処理が失敗したとき、クラスは、失敗した段の名を行に書くこと。
@@ -8995,7 +9042,7 @@ should の形を選ぶ理由:
   - (7) 保存が失敗したとき、`DocumentLifecycle` は文書の ID (`documentId`) を、`CodeEditController` はコードの文書の番号 (`_generation`。行では code document) を行に書くこと。
   - (8) コードビューが highlight.js を待つ間に失敗したとき、`SourceFileRenderer` は、ライブラリの名を行に書くこと。
 - **ライブラリのコンソールの行 (CON-03。2026-12-20):** ライブラリは、文書の文字を自分でコンソールに書くことがある。次の 2 つで止める。
-  - 呼び方: `MarkdownRenderer` は、`highlightElement` が何もしない 3 つのコードブロックに、`highlightElement` を呼ばない: highlight.js の知らない言語、`data-highlighted` を持つ物 (HTML で書ける。前の物と合わせて、要素を丸ごとコンソールに書く)、`nohighlight` か `no-highlight` のクラスを持つ物。3 つとも、中の要素 (太字やリンク) を残す。色付けするコードブロックが要素を含むとき (HTML で書ける) は、文字だけにしてから渡す (`highlightElement` も文字だけを色付けする)。KaTeX には `lazyMath.ts` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は前と同じである (コードブロックは AT-ELN-10、数式は AT-ELN-07)。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
+  - 呼び方: `HljsColorizer` は、`highlightElement` が何もしない 3 つのコードブロックに、`highlightElement` を呼ばない: highlight.js の知らない言語、`data-highlighted` を持つ物 (HTML で書ける。前の物と合わせて、要素を丸ごとコンソールに書く)、`nohighlight` か `no-highlight` のクラスを持つ物。3 つとも、中の要素 (太字やリンク) を残す。色付けするコードブロックが要素を含むとき (HTML で書ける) は、文字だけにしてから渡す (`highlightElement` も文字だけを色付けする)。KaTeX には `lazyMath.ts` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は前と同じである (コードブロックは AT-ELN-10、数式は AT-ELN-07)。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
   - ビルド: `vite.config.js` は、遅れて読む 4 つのライブラリのスクリプトを、何も書かない `console` の中で動かす (`tools/fastStartup.mjs` の `withSilentConsole`)。mermaid が自分の中に持つ KaTeX・構文解析器・配置のライブラリは、行を止める設定を GRSMD に渡さないため。ライブラリの例外は今までどおり GRSMD に届き、GRSMD は名前だけを書く。開発サーバー (`npm run dev`) はビルドを通らないので、mermaid の中の行だけが残る。
   - Web Worker (INV-129。2026-12-20): Worker の中の highlight.js は、同じデータの塊なので、同じ何も書かない `console` の中で動く。Worker の入口は、仕事の例外を受け止めて `failed` だけを返し、`BackgroundTask` は Worker の `error` の既定の動き (ブラウザがコンソールに書く) を止める。
   - `takeEarlyInput()`: 中核が、受け口の預かった入力を受け取る (受け口のリスナーはここで外れる)。

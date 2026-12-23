@@ -63,7 +63,7 @@ import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
 import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 
@@ -141,7 +141,7 @@ const sourceFileRenderer = new SourceFileRenderer(
   null,
   FILE_SYSTEM_HANDLE_SUPPORTED,
   showToast,
-  () => libraries.get("hljs") as Promise<HLJSApi | null>,
+  () => libraries.get("hljs") as Promise<CodeColorizerPort | null>,
   coloring,
 );
 

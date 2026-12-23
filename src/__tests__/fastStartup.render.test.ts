@@ -13,9 +13,9 @@ vi.mock("../js/utils.ts", async () => {
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
-import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
 import { lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -35,7 +35,7 @@ import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { PlantUmlEncoder } from "../js/classes/PlantUMLRenderer.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const settle = async () => {
@@ -97,7 +97,7 @@ function stack(libs = {}) {
   preview.id = "preview";
   document.body.replaceChildren(preview);
   const mermaidLib = fakeMermaid();
-  const all = { katex, hljs, mermaid: mermaidLib, plantuml: { encode: (c: string) => `enc(${c.length})` }, ...libs };
+  const all = { katex, hljs: new HljsColorizer(), mermaid: mermaidLib, plantuml: { encode: (c: string) => `enc(${c.length})` }, ...libs };
   const libraries = realLibraries(all);
   const marked = new Marked();
   const math = lazyMath(markedKatex, { throwOnError: false });
@@ -105,7 +105,7 @@ function stack(libs = {}) {
   const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
   const mermaidRenderer = new MermaidRenderer(preview, null);
   const plantumlRenderer = new PlantUMLRenderer(preview, null);
-  const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>);
+  const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
   const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
@@ -486,13 +486,13 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
 
   it("AT-FAST-27 should wait for highlight.js in the code view and draw it once, colored, with its language (owner ruling 2026-10-25)", async () => {
     const preview = document.createElement("div");
-    const load = deferred<HLJSApi | null>();
+    const load = deferred<CodeColorizerPort | null>();
     const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
     const rendering = r.render(file, null);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(preview.innerHTML).toBe("");
-    load.resolve(hljs);
+    load.resolve(new HljsColorizer());
     const meta = await rendering as CodeViewMeta;
     expect(meta.language).not.toBe("plaintext");
     expect(preview.querySelector(".hljs-keyword")).not.toBeNull();
@@ -560,7 +560,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     vi.useFakeTimers();
     try {
       const preview = document.createElement("div");
-      const load = deferred<HLJSApi | null>();
+      const load = deferred<CodeColorizerPort | null>();
       const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       expect(r.isWaitingForHljs()).toBe(false);
@@ -574,7 +574,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       await vi.advanceTimersByTimeAsync(1000);
       await expect(second).resolves.toMatchObject({ language: "plaintext" });
       expect(r.isWaitingForHljs()).toBe(true); // Why: The code is shown plain.
-      r.useLibrary("hljs", hljs);
+      r.useLibrary("hljs", new HljsColorizer());
       expect(r.isWaitingForHljs()).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -820,7 +820,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const preview = document.createElement("div");
     preview.id = "preview";
     document.body.replaceChildren(preview);
-    const provided = { katex, hljs, mermaid: fakeMermaid(), plantuml: { encode: (c: string) => `enc(${c.length})` } };
+    const provided = { katex, hljs: new HljsColorizer(), mermaid: fakeMermaid(), plantuml: { encode: (c: string) => `enc(${c.length})` } };
     const libraries = new LibraryLoader(fakeBoot({ provided }), document.implementation.createHTMLDocument(""), { idle: (t) => setTimeout(t, 0) });
     const marked = new Marked();
     const math = lazyMath(markedKatex, { throwOnError: false });
@@ -828,7 +828,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
     const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoder);
     const sent = sentCodes(plantumlRenderer);
-    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>), new EventTurn(), libraries);
+    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
     libraries.connect(orchestrator);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);

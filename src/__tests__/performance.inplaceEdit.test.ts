@@ -9,6 +9,7 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -39,7 +40,7 @@ function realStack() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
   const orchestrator = new RendererOrchestrator(
     new ApplicationState(),
     markdownRenderer,

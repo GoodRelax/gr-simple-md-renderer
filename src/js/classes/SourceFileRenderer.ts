@@ -3,9 +3,9 @@ import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { indexRange } from "../ranges.ts";
 import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.ts";
 import { textChange } from "./CodeEditHistory.ts";
-import type { HLJSApi } from "highlight.js";
 import type { CONFIG } from "../config.ts";
 import type { Library } from "../libraryNames.ts";
+import type { CodeColorizerPort } from "../libraryPorts.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
 import type { ColorResult, ColorTask } from "../backgroundTasks.ts";
@@ -119,8 +119,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   declare _fileHandleSupported: boolean;
   declare _previewEl: HTMLElement;
   declare _tellUser: (message: string, durationMs: number) => void;
-  declare _hljs: HLJSApi | null;
-  declare _loadHljs: (() => Promise<HLJSApi | null>) | null;
+  declare _colorizer: CodeColorizerPort | null;
+  declare _loadColorizer: (() => Promise<CodeColorizerPort | null>) | null;
   declare _shown: { text: string; file: File } | null;
   declare _missing: boolean;
   declare _hljsWaits: number;
@@ -140,10 +140,10 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   /**
    * @param config - global CONFIG object
    * @param previewEl - #preview element
-   * @param hljs - highlight.js (shared with MarkdownRenderer); null: loadHljs gives it
+   * @param colorizer - colors with highlight.js (shared with MarkdownRenderer); null: loadColorizer gives it
    * @param fileHandleSupported - a drop gives a file handle (CON-01)
    * @param tellUser - shows a toast
-   * @param loadHljs - () => Promise of highlight.js; the code view waits for it
+   * @param loadColorizer - () => Promise of what colors with highlight.js; the code view waits for it
    *   (owner ruling 2026-10-25), at most config.codeView.highlightWaitMs (INV-81 (3))
    * @param background - colors a long text (INV-127); null: every text is colored here and now
    * @purity non-pure
@@ -151,18 +151,18 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   constructor(
     config: typeof CONFIG,
     previewEl: HTMLElement,
-    hljs: HLJSApi | null,
+    colorizer: CodeColorizerPort | null,
     fileHandleSupported: boolean,
     tellUser: (message: string, durationMs: number) => void,
-    loadHljs: (() => Promise<HLJSApi | null>) | null = null,
+    loadColorizer: (() => Promise<CodeColorizerPort | null>) | null = null,
     background: BackgroundTask | null = null,
   ) {
     this._cfg = config;
     this._fileHandleSupported = fileHandleSupported;
     this._previewEl = previewEl;
     this._tellUser = tellUser;
-    this._hljs = hljs;
-    this._loadHljs = loadHljs;
+    this._colorizer = colorizer;
+    this._loadColorizer = loadColorizer;
     this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js or the colors of a long text are awaited.
     this._missing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
     this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
@@ -303,7 +303,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   recolor(): CodeViewMeta | null {
     // Spec: SC-27.
     // Why: While the editor takes the view's place nothing is colored here, because the view is drawn again, colored, when edit mode ends.
-    if (!this._shown || !this._hljs || !this._previewEl.querySelector("#codeViewBody")) return null;
+    if (!this._shown || !this._colorizer || !this._previewEl.querySelector("#codeViewBody")) return null;
     const { text, file } = this._shown;
     const language = this._backgroundLanguage(text, file.name);
     if (language !== null && this._backgroundColors(text, language) === null) {
@@ -334,7 +334,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   highlightText(text: string, language: string | null): string | null {
-    if (!language || !this._hljs?.getLanguage(language)) return null;
+    if (!language || !this._colorizer?.knows(language)) return null;
     if (!this._isForBackground(text, language)) return this._highlightNow(text, language);
     if (this.isColoringOff(text, language)) return null;
     const ready = this._backgroundColors(text, language);
@@ -395,7 +395,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity semi-pure-mutable
    */
   isWaitingForHljs(): boolean {
-    return !this._hljs && (this._hljsWaits > 0 || this._shown !== null);
+    return !this._colorizer && (this._hljsWaits > 0 || this._shown !== null);
   }
 
   /**
@@ -415,7 +415,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
 
   /** @purity non-pure */
   useLibrary(name: string, library: Library | null) {
-    if (name === "hljs") this._hljs = library as HLJSApi;
+    if (name === "hljs") this._colorizer = library as CodeColorizerPort;
   }
 
   // Section: private helpers
@@ -430,7 +430,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       releaseCodeView(this._previewEl);
       this._previewEl.innerHTML = html;
       this._markHiddenChars(text);
-      const plain = !this._hljs && this._loadHljs !== null;
+      const plain = !this._colorizer && this._loadColorizer !== null;
       this._shown = plain || this._awaitColors(text, file.name) ? { text, file } : null;
       if (plain) this._missing = true;
     }
@@ -464,14 +464,14 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   async _hljsReady() {
-    if (this._hljs || !this._loadHljs) return;
+    if (this._colorizer || !this._loadColorizer) return;
     let timer = 0;
     /** @purity non-pure */
     const limit = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), this._cfg.codeView.highlightWaitMs)));
     this._hljsWaits++;
     try {
-      const hljs = await Promise.race([this._loadHljs(), limit]);
-      if (hljs) this._hljs = hljs;
+      const colorizer = await Promise.race([this._loadColorizer(), limit]);
+      if (colorizer) this._colorizer = colorizer;
     } catch (error) {
       console.error("Loading highlight.js for the code view failed:", errorNameForLog(error));
     } finally {
@@ -486,7 +486,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
 
     // Why: Unknown extensions and languages missing from the bundle are shown as
     // plaintext, because highlightAuto is slow on large files and guesses unreliably.
-    let lang = mapped && this._hljs?.getLanguage(mapped) ? mapped : null;
+    let lang = mapped && this._colorizer?.knows(mapped) ? mapped : null;
     const highlighted = lang && (this._isForBackground(text, lang) ? this._backgroundColors(text, lang) : this._highlightNow(text, lang));
     if (highlighted === null) lang = null;
 
@@ -511,7 +511,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   _highlightNow(text: string, language: string): string | null {
     try {
-      return (this._hljs as HLJSApi).highlight(text, { language }).value;
+      return (this._colorizer as CodeColorizerPort).color(text, language).html;
     } catch (_) {
       return null;
     }
@@ -533,7 +533,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   _backgroundLanguage(text: string, fileName: string): string | null {
     const language = languageOfFileName(fileName);
-    return language && this._isForBackground(text, language) && this._hljs?.getLanguage(language) ? language : null;
+    return language && this._isForBackground(text, language) && this._colorizer?.knows(language) ? language : null;
   }
 
   /** @purity semi-pure-mutable */

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
@@ -61,7 +61,7 @@ beforeEach(() => {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   lexer = (src) => marked.lexer(src);
-  renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
   setup();
 });
 

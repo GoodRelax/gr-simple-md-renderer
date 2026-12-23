@@ -5,6 +5,7 @@ import katex from "katex";
 import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
 import plantumlEncoder from "plantuml-encoder";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -57,7 +58,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     math = lazyMath(markedKatex, KATEX_OPTIONS, library ? katex : null);
     marked.use(math.extension);
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, marked, library ? hljs : null, DOMPurify, undefined, math);
+    renderer = new MarkdownRenderer(preview, marked, library ? new HljsColorizer() : null, DOMPurify, undefined, math);
   };
   const show = (markdown: string) => renderer.renderBlocks(MarkdownBlockModel.fromBody(markdown, lexer, 1));
 
@@ -99,7 +100,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
   it.each(CODE)("AT-ELN-06 (CON-03) should leave no console line for %s, colored when highlight.js arrives after the page was drawn", (_label, markdown) => {
     setUp(false);
     show(markdown);
-    renderer.useLibrary("hljs", hljs);
+    renderer.useLibrary("hljs", new HljsColorizer());
     renderer.highlightPending();
     const late = codeOf(preview).outerHTML;
     setUp(true);
@@ -130,7 +131,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
       if (isBefore) renderer._highlight = highlightAsBefore;
       show(`<div>${forms.join("")}</div>`); // Why: One HTML block is sanitized once, so the test stays fast.
       if (isLate) {
-        renderer.useLibrary("hljs", hljs);
+        renderer.useLibrary("hljs", new HljsColorizer());
         renderer.highlightPending();
       }
       return [...preview.querySelectorAll("pre")].map((pre) => pre.outerHTML);
@@ -182,7 +183,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
   });
 
   it("AT-ELN-09 (CON-03) should leave no console line from the code view, its colors for the editor and the PlantUML encoder", async () => {
-    const view = new SourceFileRenderer(CONFIG, preview, hljs, false, vi.fn());
+    const view = new SourceFileRenderer(CONFIG, preview, new HljsColorizer(), false, vi.fn());
     for (const name of ["a.js", "a.secret", "a.txt"]) {
       const file = new File(["let secret = 1; \u79d8"], name);
       await view.render(file, null, undefined, "let secret = 1; \u79d8");

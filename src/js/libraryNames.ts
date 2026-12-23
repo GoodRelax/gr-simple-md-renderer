@@ -1,6 +1,6 @@
 import type { Mermaid } from "mermaid";
 import type { DiagramDrawer } from "./classes/MermaidFrame.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort } from "./libraryPorts.ts";
 import type { KatexLike } from "./lazyMath.ts";
 import type { PackedDictionary } from "./spellPack.ts";
 
@@ -34,7 +34,7 @@ export const DICTIONARY_NAMES = Object.freeze(["spell"]);
  */
 type LibraryByName = {
   mermaid: Mermaid | DiagramDrawer; // Why: The script hands mermaid over in the frame, and the frame stands in for it in the page (5.28).
-  hljs: HLJSApi;
+  hljs: CodeColorizerPort;
   katex: KatexLike;
   plantuml: { encode(text: string): string };
   spell: { packed: PackedDictionary };

@@ -99,7 +99,7 @@ test("INV-127 (1), FS-35 should give ordinary code of 200,000 characters its col
   await expect.poll(() => countOf(page, "#codeViewBody .code-line")).toBe(ORDINARY_JS.split("\n").length);
   const [shown, direct] = await page.evaluate((line) => {
     const row = document.querySelectorAll("#codeViewBody .code-line")[1];
-    return [row.innerHTML, window.__grsmdBoot.provided.get("hljs").highlight(line, { language: "javascript" }).value];
+    return [row.innerHTML, window.__grsmdBoot.provided.get("hljs").color(line, "javascript").html];
   }, "  return a + b; // the sum");
   expect(shown).toBe(direct);
   // Why: A toast goes away by itself, so a later read would hide it.

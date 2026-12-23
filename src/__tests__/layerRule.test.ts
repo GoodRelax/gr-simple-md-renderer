@@ -2,10 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
-import { parseAst } from "vite";
 import { listFiles } from "./helpers/listFiles.ts";
-import { isAstNode } from "./helpers/runtimeAst.ts";
-import type { AstNode } from "./helpers/runtimeAst.ts";
+import { COMPUTED, read } from "./helpers/moduleReads.ts";
 
 // Spec: 5.16.7, AT-LAY.
 // Summary: The tests shall hold the dependency rule: a file of src/js imports only files of its own layer or of a layer further in, and the two inner layers know no element of the page.
@@ -39,31 +37,6 @@ const pathOf = (file: string) => relative(jsDir, file).replaceAll("\\", "/");
 const FILES = listFiles(jsDir, /\.ts$/).map(pathOf).filter((path) => path !== COMPOSER);
 const layers = readLayers();
 const layerOf = (path: string): number | undefined => layers.get(path) ?? layers.get(`${path.split("/")[0]}/`);
-
-// Why: Nobody can tell where such an import leads, so it counts as an import of the outermost.
-const COMPUTED = "import(...) of something else than a plain string";
-
-type Read = { imports: string[]; names: Set<string> };
-
-/** Summary: The function shall return what a source imports, types included, and the names it uses as variables and types. */
-function read(source: string): Read {
-  const found: Read = { imports: [], names: new Set() };
-  const visit = (node: AstNode, parentKey: string, parent: AstNode | null) => {
-    const { source: from, argument } = node as { source?: unknown; argument?: unknown };
-    const target = from ?? argument;
-    if (/^(?:Import|Export|TSImport)/.test(node.type) && isAstNode(target)) {
-      const value = (target as { value?: unknown; literal?: { value?: unknown } }).value ?? (target as { literal?: { value?: unknown } }).literal?.value;
-      found.imports.push(typeof value === "string" ? value : COMPUTED);
-    }
-    const isPart = (parentKey === "property" || parentKey === "key") && !(parent as { computed?: boolean } | null)?.computed;
-    if (node.type === "Identifier" && !isPart) found.names.add((node as { name: string }).name);
-    for (const [key, value] of Object.entries(node)) {
-      for (const child of Array.isArray(value) ? value : [value]) if (isAstNode(child)) visit(child, key, node);
-    }
-  };
-  visit(parseAst(source, { lang: "ts" }) as unknown as AstNode, "", null);
-  return found;
-}
 
 /** Summary: The function shall return the path under src/js that an import of a file leads to, or null for a package. */
 function importedPath(file: string, specifier: string): string | null {

@@ -4,13 +4,13 @@ import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog, escapeHtml, normalizeLineEndings } from "../textTransforms.ts";
-import type { HLJSApi as HljsApi } from "highlight.js";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
 import type { Marked, Token, TokensList } from "marked";
 import type { Config, DOMPurify } from "dompurify";
 import type { KatexLike, LazyMath } from "../lazyMath.ts";
 import type { Library } from "../libraryNames.ts";
+import type { CodeColorizerPort } from "../libraryPorts.ts";
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 
 // Why: Without the MathML wrappers KaTeX emits (<semantics><mrow>...</mrow><annotation encoding="application/x-tex">TeX</annotation></semantics>), DOMPurify unwraps <annotation> and leaves the raw TeX as stray text inside <math>, which screen readers then read aloud.
@@ -21,10 +21,6 @@ export const PURIFY_CONFIG = Object.freeze({
   ADD_ATTR: Object.freeze(["encoding"]),
   FORBID_TAGS: Object.freeze(["style"]),
 });
-
-// Why: This is highlight.js's own languageDetectRe, so "language--" of a fence whose info string is "-" is no language.
-const LANGUAGE_CLASS_RE = /\blang(?:uage)?-([\w-]+)\b/i;
-const NO_HIGHLIGHT_RE = /^no-?highlight$/i;
 
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
@@ -62,7 +58,7 @@ function assignLinksId(links?: BlockLinks): string {
 export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare preview: HTMLElement;
   declare marked: MarkedApi;
-  declare hljs: HljsApi | null;
+  declare colorizer: CodeColorizerPort | null;
   declare math: LazyMath | null;
   declare _missing: Set<string>;
   declare _mathPendingHtml: Set<string>;
@@ -85,7 +81,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _bodyStartsWithBom: boolean;
 
   /**
-   * @param hljs - null until highlight.js has run (useLibrary, INV-81)
+   * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
    * @param purify - DOMPurify (marked has no built-in sanitizer)
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
@@ -93,14 +89,14 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   constructor(
     preview: HTMLElement,
     marked: MarkedApi,
-    hljs: HljsApi | null,
+    colorizer: CodeColorizerPort | null,
     purify: DOMPurify,
     imageGate: ExternalImageGate = new ExternalImageGate(preview),
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
     this.marked = marked;
-    this.hljs = hljs;
+    this.colorizer = colorizer;
     this.math = math;
     this._missing = new Set(); // Spec: INV-81.
     // Spec: INV-81 (3).
@@ -575,7 +571,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    */
   useLibrary(name: string, library: Library | null) {
-    if (name === "hljs") this.hljs = library as HljsApi;
+    if (name === "hljs") this.colorizer = library as CodeColorizerPort;
     if (name !== "katex" || !this.math) return;
     this.math.useKatex(library as KatexLike);
     // Spec: 5.17.3.
@@ -617,7 +613,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity semi-pure-mutable
    */
   hasPendingHighlight(): boolean {
-    if (this.hljs) return false;
+    if (this.colorizer) return false;
     return ([...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)] as HTMLElement[]).some((block) => !block.classList.contains("hljs"));
   }
 
@@ -625,7 +621,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    */
   highlightPending() {
-    if (!this.hljs) return;
+    if (!this.colorizer) return;
     this._highlightAll([...this.preview.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR)].filter((block) => !block.classList.contains("hljs")));
   }
 
@@ -778,7 +774,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   _afterInsert(root: HTMLElement) {
     this.imageGate.apply(root);
     const blocks = root.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR);
-    if (this.hljs) this._highlightAll(blocks);
+    if (this.colorizer) this._highlightAll(blocks);
     else if (blocks.length > 0) this._missing.add("hljs"); // Spec: INV-81.
     this.markHiddenChars(root); // Why: The colors write the code again, so the INV-101 (4) marks run after them.
   }
@@ -811,58 +807,13 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       block.classList.add("hljs"); // Why: The hljs class gives the code color of a highlighted block, so an over-long block gets that color with no tokens.
       return;
     }
-    if (!this._hasLanguage(block)) {
-      const detected = (this.hljs as HljsApi).highlightAuto(text.slice(0, highlightDetectChars)).language;
-      block.classList.add(`language-${detected || "plaintext"}`);
+    const colorizer = this.colorizer as CodeColorizerPort;
+    if (!colorizer.namesLanguage(block)) {
+      block.classList.add(`language-${colorizer.detect(text.slice(0, highlightDetectChars)) ?? "plaintext"}`);
     }
     // Why: The code is written again from its text, so the marks of code drawn before highlight.js had run go first (no element in it), and come back afterwards.
     unmarkHiddenChars(block);
-    if (this._canHighlight(block)) {
-      // Spec: CON-03.
-      // Why: highlightElement logs a block that holds elements (raw HTML) and then colors its text alone, so the elements go first.
-      if (block.children.length > 0) block.textContent = text;
-      (this.hljs as HljsApi).highlightElement(block);
-    }
+    colorizer.colorBlock(block);
     this.markHiddenChars(block);
-  }
-
-  /**
-   * Spec: CON-03.
-   * Why: highlightElement changes nothing in a block of a language it does not know or with data-highlighted (raw HTML can carry it), but it logs the block with its text.
-   * Why: It also leaves a no-highlight block as it is, so the elements in that block must stay.
-   * @purity semi-pure-mutable
-   */
-  _canHighlight(block: HTMLElement): boolean {
-    if (block.dataset.highlighted) return false;
-    const classes = this._classesOf(block);
-    const named = LANGUAGE_CLASS_RE.exec(classes);
-    if (named !== null) return Boolean((this.hljs as HljsApi).getLanguage(named[1]));
-    return !NO_HIGHLIGHT_RE.test(this._plainLanguageOf(classes));
-  }
-
-  /**
-   * Summary: The method shall return the first class that is a language name or no-highlight, as highlightElement reads the classes when none is language-* or lang-*, or "" when there is none.
-   * @purity semi-pure-mutable
-   * @param classes - _classesOf
-   */
-  _plainLanguageOf(classes: string): string {
-    return classes.split(/\s+/).find((name) => NO_HIGHLIGHT_RE.test(name) || (name !== "" && Boolean((this.hljs as HljsApi).getLanguage(name)))) ?? "";
-  }
-
-  /**
-   * Summary: The method shall return the classes of the block and of its pre, where highlightElement reads the language.
-   * @purity semi-pure-mutable
-   */
-  _classesOf(block: HTMLElement): string {
-    return `${block.className} ${(block.parentNode as Element | null)?.className ?? ""}`;
-  }
-
-  /**
-   * Summary: The method shall tell whether the block names a language, known to highlight.js or not, or no-highlight.
-   * @purity semi-pure-mutable
-   */
-  _hasLanguage(block: HTMLElement): boolean {
-    const classes = this._classesOf(block);
-    return LANGUAGE_CLASS_RE.test(classes) || this._plainLanguageOf(classes) !== "";
   }
 }

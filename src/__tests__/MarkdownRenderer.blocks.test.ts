@@ -3,6 +3,7 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
@@ -33,7 +34,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     document.body.appendChild(preview);
     marked = createMarked();
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+    renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), DOMPurify);
   });
 
   afterEach(() => {
@@ -75,7 +76,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     renderer.renderBlocks(model(body));
     const other = document.createElement("div");
     document.body.appendChild(other);
-    await new MarkdownRenderer(other, createMarked(), hljs, DOMPurify).render(body);
+    await new MarkdownRenderer(other, createMarked(), new HljsColorizer(), DOMPurify).render(body);
     expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
     other.remove();
   }, HEAVY_TEST_TIMEOUT_MS);
@@ -87,7 +88,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       renderer.renderBlocks(model(body));
       const other = document.createElement("div");
       document.body.appendChild(other);
-      await new MarkdownRenderer(other, createMarked(), hljs, DOMPurify).render(body);
+      await new MarkdownRenderer(other, createMarked(), new HljsColorizer(), DOMPurify).render(body);
       expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
       other.remove();
     },
@@ -384,7 +385,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       defaults: marked.defaults,
       parser: () => "",
     };
-    const r = new MarkdownRenderer(preview, broken as unknown as ConstructorParameters<typeof MarkdownRenderer>[1], hljs, DOMPurify);
+    const r = new MarkdownRenderer(preview, broken as unknown as ConstructorParameters<typeof MarkdownRenderer>[1], new HljsColorizer(), DOMPurify);
     r.renderBlocks(m);
     expect(preview.querySelector("img")).toBeNull();
     expect(preview.querySelectorAll(".md-block pre")).toHaveLength(2);

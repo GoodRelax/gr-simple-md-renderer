@@ -8,6 +8,7 @@ import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/te
 import { CONFIG } from "../js/config.ts";
 import { handCountedLoops } from "./helpers/indexLoops.ts";
 import { listFiles } from "./helpers/listFiles.ts";
+import { read as readModule } from "./helpers/moduleReads.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import type { ESTree } from "vite";
@@ -928,5 +929,45 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
     const found = FILES.flatMap((f) => handCountedLoops(read(f)).map(({ line, names }) => ({ file: rel(f), line, names })));
     expect(found.filter(({ file }) => file === "ranges.ts").length).toBeGreaterThan(0);
     expect(found.filter(({ file }) => file !== "ranges.ts")).toEqual([]);
+  });
+});
+
+/** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
+const LIBRARY_FILES: Record<string, string[]> = {
+  dompurify: ["classes/MarkdownRenderer.ts", "classes/MermaidFrame.ts", "main.ts"],
+  "highlight.js": ["classes/HljsColorizer.ts"],
+  katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
+  marked: ["classes/MarkdownRenderer.ts", "classes/MermaidFrame.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts"],
+  "marked-katex-extension": ["lazyMath.ts", "main.ts"],
+  mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
+  "plantuml-encoder": ["lazy/dev.ts", "lazy/plantuml.ts"],
+};
+
+/** Summary: The function shall return the npm packages that a source imports, by their name or by a path into node_modules, without the paths inside them and without the modules that the build makes. */
+function librariesOf(source: string): string[] {
+  const isLibrary = (specifier: string) => !/^(?:\.|grsmd-)/.test(specifier);
+  const specifiers = readModule(source).imports.map((specifier) => specifier.replace(/^.*\/node_modules\//, ""));
+  return [...new Set(specifiers.filter(isLibrary).map((specifier) => (/^(?:@[^/]+\/)?[^/]+/.exec(specifier) as RegExpExecArray)[0]))].sort();
+}
+
+describe("AT-STA-29 only the files that the spec names import a library (5.16.7)", () => {
+  it("AT-STA-29a should find in the check the library of a value, a type, a run-time and a passed-on import and of a path into node_modules, and skip the app's own files and the modules of the build", () => {
+    const source = [
+      'import hljs from "highlight.js/lib/common";',
+      'import type { Marked } from "marked";',
+      'const load = () => import("mermaid");',
+      'export { sanitize } from "@scope/dompurify/dist/a.js";',
+      'type Katex = typeof import("katex");',
+      'import d from "../../node_modules/plantuml-encoder/dist/plantuml-encoder.js";',
+      'import a from "./a.ts"; import b from "../b.ts"; import c from "grsmd-worker-source";',
+    ].join("\n");
+    expect(librariesOf(source)).toEqual(["@scope/dompurify", "highlight.js", "katex", "marked", "mermaid", "plantuml-encoder"]);
+  });
+
+  it("AT-STA-29b should find each library in exactly the files of the table", () => {
+    const found: Record<string, string[]> = {};
+    for (const file of FILES) for (const library of librariesOf(read(file))) (found[library] ??= []).push(rel(file));
+    for (const files of Object.values(found)) files.sort();
+    expect(found).toEqual(LIBRARY_FILES);
   });
 });

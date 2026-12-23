@@ -14,12 +14,12 @@ import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
+import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
-import type { HLJSApi } from "highlight.js";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -137,8 +137,8 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   it("AT-ELN-14 CON-03 should name the block, the document or the code block in the line for a failed parse of a block, of a table cell and of the document, and a failed coloring of a code block", async () => {
     const marked = new Marked();
     const preview = document.createElement("div");
-    const hljs = { getLanguage: () => ({}), highlightElement: fail } as unknown as HLJSApi;
-    const renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+    const colorizer: CodeColorizerPort = { knows: () => true, detect: () => null, color: fail, namesLanguage: () => true, colorBlock: fail };
+    const renderer = new MarkdownRenderer(preview, marked, colorizer, DOMPurify);
     const model = MarkdownBlockModel.fromBody("secret one\n\n```js\nsecret two\n```\n", (src) => marked.lexer(src), 7);
     expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([["Coloring of code block 1 in block 8 failed:", "RangeError"]]);
     vi.spyOn(marked, "Lexer").mockImplementation(fail);
