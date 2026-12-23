@@ -190,7 +190,7 @@ test("5.28 (8): the tooltip of a node is a title with its text, and the page get
 });
 
 for (const width of [1280, 800]) {
-  test(`5.28 (11): a Gantt chart is as wide as its box and its dates do not overlap, in a window of ${width} px`, async ({ context, page }) => {
+  test(`5.28 (11) should draw a Gantt chart as wide as its box, with no dates that overlap, in a window of ${width} px`, async ({ context, page }) => {
     await page.setViewportSize({ width, height: 720 });
     await openPage(context, page);
     await renderMarkdown(page, doc(["gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Work\n  A task :a1, 2026-01-01, 30d\n  Another task :after a1, 20d"]));

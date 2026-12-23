@@ -86,18 +86,18 @@ const WAYS: [trigger: string, way: string, act: () => Event | void][] = [
 ];
 
 describe("AT-HPM 11-n the press of [?]", () => {
-  it("AT-HPM-01a the spec diagram shows exactly the transitions of the table", () => {
+  it("AT-HPM-01a should show exactly the transitions of the table in the spec diagram", () => {
     expect(diagramTransitions("11-n")).toEqual(tableTransitions(helpPressStateMachine));
   });
 
-  it("AT-HPM-01b the original covers 5 events x 3 states, and each event has a way below", () => {
+  it("AT-HPM-01b should cover 5 events x 3 states in the original, with a way below for each event", () => {
     expect(new Set(CELLS.map((c) => `${c.trigger} x ${c.source}`)).size).toBe(15);
     expect(original.unhandled ?? []).toEqual([]);
     expect(new Set(WAYS.map(([trigger]) => trigger))).toEqual(new Set(CELLS.map((c) => c.trigger)));
   });
 
   it.each(WAYS.flatMap(([trigger, way, act]) => CELLS.filter((c) => c.trigger === trigger).map((c): [string, string, () => Event | void, MachineTransition] => [way, c.source, act, c])))(
-    "AT-HPM-01c %s in %s",
+    "AT-HPM-01c should follow the original for %s in %s",
     (_way, source, act, { trigger, target, effect = [] }) => {
       (trigger === "longPressElapsed" ? REACH_WITH_TIMER : REACH)[source]();
       expect(helpPress._currentHelpPressState).toBe(source);
@@ -118,13 +118,13 @@ describe("AT-HPM 11-n the press of [?]", () => {
     },
   );
 
-  it("AT-HPM-02 a press of another mouse button starts nothing", () => {
+  it("AT-HPM-02 should start nothing for a press of another mouse button", () => {
     send("mousedown", { button: 2 });
     waitLongPress();
     expect(opened).toEqual([]);
   });
 
-  it("AT-HPM-03 a long mouse press opens the prompt at the long press time, and its click opens no help; the next click does", () => {
+  it("AT-HPM-03 should open the prompt at the long press time of a mouse press, and open the help at the next click, not at the click of that press", () => {
     send("mousedown");
     vi.advanceTimersByTime(CONFIG.ui.longPressDuration - 1);
     expect(opened).toEqual([]);

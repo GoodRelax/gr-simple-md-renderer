@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-/** Dispatch one PointerEvent on el (jsdom reports offsetX/offsetY = clientX/clientY). */
+/** Why: jsdom reports offsetX and offsetY as clientX and clientY. */
 export function pointer(
   el: EventTarget,
   type: string,
@@ -20,25 +20,20 @@ export function pointer(
   return e;
 }
 
-/**
- * pointerdown on downEl, then pointerup on upEl moved by (dx, dy).
- */
+/** Summary: The function shall send a pointerdown on downEl, and then a pointerup on upEl moved by (dx, dy). */
 export function tap(downEl: EventTarget, { upEl = downEl, dx = 0, dy = 0, pointerType = "mouse", button = 0 } = {}) {
   pointer(downEl, "pointerdown", { x: 10, y: 10, pointerType, button });
   pointer(upEl, "pointerup", { x: 10 + dx, y: 10 + dy, pointerType, button });
 }
 
-/** Dispatch a keydown on el and return the event (defaultPrevented tells if it was taken). */
+/** Summary: The function shall send a keydown and return the event, whose defaultPrevented tells whether a handler took it. */
 export function keydown(el: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
   el.dispatchEvent(e);
   return e;
 }
 
-/**
- * Count addEventListener / removeEventListener pairs per target.
- * Call restore() in afterEach (vi.restoreAllMocks also does it).
- */
+/** Summary: The function shall count the listeners that each target gets and gives up, until restore() or vi.restoreAllMocks() ends the count. */
 export function trackListeners() {
   const add = vi.spyOn(EventTarget.prototype, "addEventListener");
   const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
@@ -47,7 +42,7 @@ export function trackListeners() {
     const capture = typeof opt === "boolean" ? opt : Boolean((opt as AddEventListenerOptions | undefined)?.capture);
     return `${args[0]}|${capture}`;
   };
-  /** Listeners added on target and not removed yet (same type, function and capture). */
+  /** Why: A listener is the same one when its type, function and capture are the same. */
   function active(match: (target: EventTarget) => boolean): number {
     const live: { target: EventTarget; fn: unknown; key: string }[] = [];
     const events: { order: number; kind: "add" | "remove"; target: EventTarget; args: unknown[] }[] = [];

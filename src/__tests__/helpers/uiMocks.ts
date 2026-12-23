@@ -11,15 +11,11 @@ import type { UIElements } from "../../js/classes/UIController.ts";
 /** Summary: The type shall hold the elements UIController wires, with the bar the tests put the buttons in (attach). */
 export type TestUiElements = UIElements & { _bar: HTMLElement };
 
-// Shared parts for UIController tests (test design section 8): the element
-// set, inert in-place editing services, the methods the orchestrator mock
-// needs for editing, and removal of document / window listeners.
-// This file does not import UIController, so tests may still use
-// vi.resetModules + vi.doMock before importing it. DocumentLifecycle reads
-// no config (its messages are injected), so a mocked config does not reach it.
+// Why: This file does not import UIController, so a test may use vi.resetModules and vi.doMock before it imports it.
+// Why: DocumentLifecycle reads no config (its messages are injected), so a mocked config does not reach it.
 
 /**
- * A DocumentLifecycle composed as main.ts composes it.
+ * Summary: The function shall compose a DocumentLifecycle as main.ts does.
  * @param fileAccess - MarkdownFileAccess or a fake
  */
 export function createDocuments(fileAccess: Partial<MarkdownFileAccess>) {
@@ -40,7 +36,7 @@ function modal() {
 }
 
 /**
- * Every element UIController wires (spec 5.1), including editBtn.
+ * Summary: The function shall make every element that UIController wires (5.1), with editBtn.
  * @param opts - attach: put them in the document (focus tests)
  */
 export function createUiElements({ attach = false }: { attach?: boolean } = {}): TestUiElements {
@@ -73,10 +69,7 @@ export function createUiElements({ attach = false }: { attach?: boolean } = {}):
   return elements;
 }
 
-/**
- * Inert in-place editing services for tests that do not exercise editing.
- * The palette and the block editor are plain spies.
- */
+/** Summary: The function shall make in-place editing services that do nothing, with plain spies for the palette and the block editor. */
 export function fakeEditServices() {
   const palette = {
     show: vi.fn(),
@@ -113,10 +106,7 @@ export function fakeEditServices() {
   };
 }
 
-/**
- * Add the methods UIController calls for editing to an orchestrator mock
- * (same object, so the test's spies stay valid).
- */
+/** Summary: The function shall add the methods that UIController calls for editing to an orchestrator mock, and return the same object, so that the test's spies stay valid. */
 export function withEditMethods<T extends object>(orchestrator: T): T {
   const defaults = {
     setModelChangedListener: vi.fn(),
@@ -131,8 +121,8 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
 }
 
 /**
- * Run fn() and remember every listener added to document or window meanwhile,
- * so dispose() can remove them (jsdom keeps them between tests).
+ * Summary: The function shall run fn() and remember every listener that document and window get meanwhile, so that dispose() can remove them.
+ * Why: jsdom keeps the listeners between tests.
  */
 export function trackGlobalListeners<T>(fn: () => T): { result: T; dispose: () => void } {
   const added: [target: EventTarget, ...args: Parameters<EventTarget["addEventListener"]>][] = [];
@@ -141,7 +131,7 @@ export function trackGlobalListeners<T>(fn: () => T): { result: T; dispose: () =
     if (this === document) added.push([this, ...args]);
     return original.apply(this, args);
   });
-  // jsdom gives window its own addEventListener, so the prototype spy misses it.
+  // Why: jsdom gives window its own addEventListener, so the spy on the prototype misses it.
   const windowOriginal = window.addEventListener;
   const windowSpy = vi.spyOn(window, "addEventListener").mockImplementation(function (...args: Parameters<EventTarget["addEventListener"]>) {
     added.push([window, ...args]);

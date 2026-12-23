@@ -12,9 +12,6 @@
     "kind": 33,
     "summary-form": 1
   },
-  "e2e/codeEditorTyping.e2e.js": {
-    "spec-text": 4
-  },
   "e2e/crossUnit.e2e.js": {
     "kind": 13
   },
@@ -24,9 +21,6 @@
   "e2e/editScrollFont.e2e.js": {
     "kind": 14
   },
-  "e2e/externalConsent.e2e.js": {
-    "kind": 7
-  },
   "e2e/fastStartup.e2e.js": {
     "kind": 20,
     "spec-text": 1
@@ -34,14 +28,8 @@
   "e2e/fileDrop.e2e.js": {
     "kind": 6
   },
-  "e2e/fixtures.js": {
-    "kind": 6
-  },
   "e2e/guards.e2e.js": {
     "kind": 2
-  },
-  "e2e/help.e2e.js": {
-    "kind": 19
   },
   "e2e/hiddenChars.e2e.js": {
     "kind": 7
@@ -51,9 +39,6 @@
   },
   "e2e/index.e2e.js": {
     "kind": 18
-  },
-  "e2e/insertBlock.e2e.js": {
-    "kind": 10
   },
   "e2e/launcher.e2e.js": {
     "kind": 6
@@ -72,9 +57,6 @@
   },
   "e2e/paletteDoubleClick.e2e.js": {
     "kind": 12
-  },
-  "e2e/pausedServer.js": {
-    "kind": 2
   },
   "e2e/save.e2e.js": {
     "kind": 6,
@@ -176,21 +158,18 @@
   "src/__tests__/DiagramCopyController.observer.test.ts": {
     "kind": 2
   },
-  "src/__tests__/DiagramPanController.test.ts": {
-    "kind": 4
-  },
   "src/__tests__/DiskChangeNotice.test.ts": {
     "spec-text": 1,
     "summary-form": 2
+  },
+  "src/__tests__/DocumentFind.test.ts": {
+    "kind": 23
   },
   "src/__tests__/DocumentIndex.test.ts": {
     "kind": 12
   },
   "src/__tests__/DocumentLifecycle.test.ts": {
     "kind": 5
-  },
-  "src/__tests__/DocumentFind.test.ts": {
-    "kind": 23
   },
   "src/__tests__/EditPalette.displayStateMachine.test.ts": {
     "kind": 3
@@ -277,9 +256,6 @@
   "src/__tests__/MarkdownTextOps.math.test.ts": {
     "kind": 10
   },
-  "src/__tests__/MarkdownTextOps.planBlockInsert.test.ts": {
-    "kind": 22
-  },
   "src/__tests__/MarkdownTextOps.test.ts": {
     "kind": 1
   },
@@ -313,9 +289,6 @@
   },
   "src/__tests__/SmoothScrollEngine.test.ts": {
     "kind": 19
-  },
-  "src/__tests__/SourceFileRenderer.test.ts": {
-    "kind": 11
   },
   "src/__tests__/SpellPanel.test.ts": {
     "summary-form": 10
@@ -438,48 +411,8 @@
   "src/__tests__/floatingPlacement.test.ts": {
     "kind": 1
   },
-  "src/__tests__/helpers/appStack.ts": {
-    "kind": 7
-  },
-  "src/__tests__/helpers/contrast.ts": {
-    "kind": 2
-  },
-  "src/__tests__/helpers/editDom.ts": {
-    "kind": 5
-  },
-  "src/__tests__/helpers/editStack.ts": {
-    "kind": 10
-  },
-  "src/__tests__/helpers/fakeBoot.ts": {
-    "kind": 2
-  },
-  "src/__tests__/helpers/fakeFs.ts": {
-    "kind": 7,
-    "summary-form": 2
-  },
-  "src/__tests__/helpers/paletteLayout.ts": {
-    "kind": 6
-  },
-  "src/__tests__/helpers/purityCheck.ts": {
-    "kind": 1
-  },
-  "src/__tests__/helpers/samples.ts": {
-    "kind": 8
-  },
-  "src/__tests__/helpers/specDiagram.ts": {
-    "kind": 3
-  },
-  "src/__tests__/helpers/uiMocks.ts": {
-    "kind": 7
-  },
-  "src/__tests__/helpers/wholeText.ts": {
-    "kind": 3
-  },
   "src/__tests__/hiddenChars.render.test.ts": {
     "kind": 5
-  },
-  "src/__tests__/hiddenChars.test.ts": {
-    "kind": 4
   },
   "src/__tests__/hljsThemePlugin.test.ts": {
     "kind": 2
@@ -501,12 +434,6 @@
   },
   "src/__tests__/performance.index.test.ts": {
     "kind": 6
-  },
-  "src/__tests__/performance.inplaceEdit.test.ts": {
-    "kind": 19
-  },
-  "src/__tests__/preprocessInput.test.ts": {
-    "kind": 4
   },
   "src/__tests__/purityTags.test.ts": {
     "kind": 5
@@ -552,9 +479,6 @@
   },
   "src/__tests__/trailingRun.test.ts": {
     "kind": 1
-  },
-  "src/__tests__/utils.test.ts": {
-    "kind": 16
   },
   "src/__tests__/versions.test.ts": {
     "kind": 8

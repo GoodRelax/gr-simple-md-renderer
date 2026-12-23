@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.97
+**バージョン:** 2.98
 **日付:** 2026-12-21 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -206,6 +206,8 @@
 > v2.96 の追加 (2026-12-23、[?] の押し方の状態。仕様の 11-n (新)、台帳の RVF-66): AT の目録に AT-HPM (新) と AT-PRC (新) を足した。手で行うケースは変えていない。
 
 > v2.97 の変更 (2026-12-23、ガントチャートの幅。仕様の 5.28.2 (11) (新)): AT の目録に AT-MMF-20 (新) を足し、mermaidFrame.e2e.js にガントチャートの幅を足した。手で行うケースは変えていない。
+
+> v2.98 の追加 (2026-12-23、試験のコードの決まり。仕様の 5.16.8 (新)、台帳の RVF-6・RVF-60・RVF-61・RVF-77・RVF-78): AT の目録に AT-TCD (新。01〜08) を足した。試験の名前を should の形に改める (ID は変えない)。手で行うケースは変えていない。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -5067,9 +5069,9 @@ SC-27・INV-85〜INV-92、INV-80 (1)(5)(6)、FS-23、仕様 5.19。オーナー�
 
 | 手順 | 確かめ | 試験 |
 | --- | --- | --- |
-| 1〜3: `.js` をダークで、1 字ずつ 0.5 秒あけて打つ。Enter と Backspace。ブロックコメントの中で打つ | 自動 | `codeEditorTyping.e2e.js`「INV-86, PRT-AJ19 steps 1 to 3 (dark)」、AT-CED-38〜54 |
-| 4: 編集を出て [Light]、また [Edit] で打つ | 自動 | `codeEditorTyping.e2e.js`「PRT-AJ19 steps 1 to 3 (light)」「PRT-AJ19 step 4」 |
-| 5: `.json` の文字列の中で日本語を変換して確定する | 自動 (本物の IME は手) | `codeEditorTyping.e2e.js`「PRT-AJ19 step 5 (DevTools protocol)」「(synthetic events)」「INV-86 (c)(e): a composition in a long line」 |
+| 1〜3: `.js` をダークで、1 字ずつ 0.5 秒あけて打つ。Enter と Backspace。ブロックコメントの中で打つ | 自動 | `codeEditorTyping.e2e.js`「INV-86, PRT-AJ19 steps 1 to 3」(dark)、AT-CED-38〜54 |
+| 4: 編集を出て [Light]、また [Edit] で打つ | 自動 | `codeEditorTyping.e2e.js`「PRT-AJ19 step 4」「PRT-AJ19 steps 1 to 3」(light) |
+| 5: `.json` の文字列の中で日本語を変換して確定する | 自動 (本物の IME は手) | `codeEditorTyping.e2e.js`「PRT-AJ19 step 5」「a composition in a long line」(DevTools protocol と synthetic events) |
 | 6: `.html` (`.vue`、`.svelte`) の `<script>` と `<style>` の中で打つ | 自動 | `codeEditor.e2e.js` の INV-86 (BI-26) の `.html`・`.vue`・`.svelte` の試験 |
 | 7〜8: 30 KB の 1 行の `.json` の真ん中で打つ。Enter と Backspace。打つたびの時間 | 自動 | `codeEditorTyping.e2e.js`「PRT-AJ19 steps 7 and 8」、`npm run test:e2e:perf` の「PRT-AJ19 step 8」(P コアに固定。仕様 5.19.12)、AT-CED-55・56、AT-LLC |
 | 9: 色の層と字の位置 (30 KB・48 KB・かな・3,000 字の前後・止まる前の打鍵・CSS の `zoom`・iPad の模擬) | 自動 (本物の Safari・iPad と本物の拡大は手) | `codeEditorTyping.e2e.js`「PRT-AJ19 step 9」の試験 |
@@ -5545,7 +5547,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 
 | 項目 | 決めごと |
 | --- | --- |
-| 単体・結合の試験 | vitest + jsdom (`npm test`)。置き場は `src/__tests__/`。ブラウザの配置・印刷・クリップボードの許可など jsdom で試せないものは PRT で確かめる |
+| 単体・結合の試験 | vitest + jsdom (`npm test`)。置き場は `src/__tests__/`。名前の形は仕様の 5.16.8。ブラウザの配置・印刷・クリップボードの許可など jsdom で試せないものは PRT で確かめる |
 | ID | `describe` / `it` の名前の先頭に `AT-<族>-<番号>` と書く。1 つの ID は 1 つの要求を確かめる試験のまとまりを指し、複数の `it` (別のファイルを含む) にまたがってよい。1 つの ID を複数の `it` / `test` に分けるときは、番号の後ろに枝の英小文字を付ける (`AT-BEC-06a`・`AT-BEC-06b`・`AT-BEC-06c`。範囲の名は範囲の後ろに付ける: `AT-SSM-03..06a`)。枝はその番号の試験の細目で、AT の目録 (AT.2・AT.3) は番号で引く。`it` / `test` の名前の先頭の ID (枝の字と範囲を含む) は、`src/__tests__` と `e2e` の中で 1 つの `it` / `test` だけが持つ (`it.each` は 1 つと数える。`describe` は数えない)。AT-STA-24 が `tools/testIds.mjs` でこれを確かめる (重なる ID は 0 件)。違う要求の試験に同じ ID を使わない。ファイルをまたぐもの: AT-BSM-01 / 02 / 03 / 08 / 09〜14 / 16 (`BlockEditController.stateMachine.test.ts` の表の交点の試験と、`UIController.editMode.test.ts` / `UIController.save.test.ts` の結合の試験)、AT-UI-41 / 43 / 46 (`UIController.document.test.ts` / `UIController.editMode.test.ts` / `UIController.save.test.ts` / `UIController.handleRender.test.ts`。AT-UI-41 の中身は 5.14.11 の表の行ごと)、AT-BEC-35 (`BlockEditController.link.test.ts` と `UIController.link.test.ts` の「Remove link」の試験)。族の中で番号を足すときは、その族の最後の番号の次から振る。付け直した番号: 同じ番号が 2 つの試験に付いていたものを、AT-UI-39 (セルを開いた表の試験) → AT-UI-61、AT-UI-39 (保存ダイアログの取消) → AT-UI-65、AT-DBL-07 (タッチのダブルタップ) → AT-DBL-13 に付け直した (全体のレビューの T-4)。2026-12-17 に、2 つ以上の `it` / `test` が同じ名前の ID を持っていた 87 個の ID (228 の試験。`(a)` `(b)` の付いたものと付かないもの) に枝の字を付けた。どれも同じ要求の細目なので、番号はそのままにした。名前の `(a)` `(b)` がその ID の中で 1 つだけのときは、その字を枝にした (例: AT-BSM-14 (a) → AT-BSM-14a、AT-STA-03 (b) → AT-STA-03b、AT-PERF-09 (b) → AT-PERF-09b)。同じ `(a)` が 2 つあった AT-UI-12 は、要求の項目を書く `(a)` `(c)(d)` を名前に残し、枝を順に振った (AT-UI-12a〜12c)。残る注: AT-MR-09 と AT-TCE-29 は名前ではなくコメントにだけある (AT-TCE-29 は AT-TCE-10 の describe の中)。AT-BEC-28 は中身の違う 2 つの describe (`BlockEditController.test.ts` と `BlockEditController.keys.test.ts` の (5)) に付いている (上の決めごとの例外)。枝番: AT-UI-36a〜36j・37a、AT-ORC-06b・09b〜09d は、その番号の試験の細目 (別の要求ではない)。AT-KEY-04 (G49) のように、番号の後ろに括弧で監査の項目を足した名前もある |
 | 番号の無い族 | AT-MT・AT-TW は `describe` の名前を族の名前だけで書く (関数ごとのまとまり)。AT-PSM・AT-PDS・AT-HB は、番号の付いた試験のほかに、族の名前だけの `describe` (表の交点、ガード、関数ごとのまとまり) も持つ。AT-APS・AT-EIG・AT-SSE は、族の名前だけの外側の `describe` の中に、番号の付いた `describe` を置く。AT-CEM・AT-VSM・AT-TSM も番号を持たない (AT-PSM・AT-PDS と同じくステートマシンの交点の試験) |
 | 要求の ID | .md 以外のファイルの編集 (SC-27) の試験は、`describe` か `it` (e2e は `test`) の名前に要求の ID (INV-85〜92 など) を書く (レビュー基準 R6 Gherkin。レビュー 1 回目の L8)。試験のファイルは英語・ASCII (レビュー基準 G5。AT-STA-20) |
@@ -5677,6 +5679,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-DZC | `DiagramZoomController` の拡大の計算 (01: 次の倍率と、倍率ごとの style は純粋関数) | FS-09 | DiagramZoomController.test.ts | 01 |
 | AT-RNM | 名前の一括置き換えの道具 `tools/rename.mjs` (01: 識別子の全体で置き換える。頭が同じ名前、巡回、合成の識別子。02: Markdown は囲まれた名前、表の升、コードの塊だけ。03: 既定は dry-run、危ない組は書く前に断る。04: 2 回目の実行は何も変えない。05: 識別子でない名前は 1 回で、語の境目で置き換える。06: 済んだ改名は書かない。ファイルを絞れる。生成物は読まない。07: 長い語の中の名前は人に示し、文を壊す組は断る) | 上流のレビュー基準の付録 A.2、台帳 RVF-19 | rename.test.ts | 01〜07 |
 | AT-LAY | 依存の向きの見張り (01: import と名前の読み取りが、値・型・実行時の import と、名前の一部を見分ける。02: 仕様 3.2 の 2 つの一覧が、`src/js` の全部のファイルに層を 1 つずつ与え、無いファイルの行を持たない。03: 外側の層と、層の無いファイルへの import が 0 本 (型も数える)。行き先の分からない import も数える。04: Entity と Use Case が、パッケージを import しない (型も数える)。05: Entity と Use Case が、ページ・要素・ノード・範囲・事象の名前を書かない。06・07: 植えた違反を 1 つずつ見つける) | 5.16.7、レビュー基準の R2 CA | layerRule.test.ts | 01〜07 |
+| AT-TCD | 試験のコードの決まり (01: 名前が should の形を持つ。`describe` と `test.skip(条件)` を数えない、02: 親の ID を名前・`describe`・`Spec` のどれかに持つ、03: いつも通る検査と `await` の無い照合を見つける、04: e2e の `expect(await …)` に理由がある、05: `waitForTimeout` に理由がある、06: すぐ下のコードを言い換えるコメントを見つける、07: `src/__tests__` と `e2e` の違反の数が ratchet の数の JSON (`src/__tests__/fixtures/testCodeBaseline.json`) と同じ、08: この試験仕様が写す試験の名前と、`tools/e2ePerf.mjs` の絞り込みが、本物の試験の名前に当たる) | 5.16.8、レビュー基準の R6 テストの名前・R6 網羅・R6 独立性、R3 コメント | testCode.test.ts | 01〜08 |
 | AT-DTK | 内側の層が読むトークンの形 `documentTokens.ts` と、本物の marked (数式の字句解析つき) の出力の照らし合わせ (01: 内側の層が名指す種類が全部出る、02: 項目の型、03: 原文のつながり、04: リンクと参照リンクの定義、05: インラインの字句解析と `walkTokens`) | 5.16.7、レビュー基準の R2 CA | documentTokens.test.ts | 01〜05 |
 | AT-ORD | 本物の部品を組んだ画面 (`helpers/appStack.ts`) で操作し、利用者が気付ける事を順に書いた記録 (`helpers/orderLog.ts`)。記録するもの: パレットとメニューの表示、編集欄とセルの開閉、モデルの更新、`#editor` への書き込み、フォーカス、トースト、確認、保存の窓と権限とファイルの読み書き、クリップボード、描画、表示の種類、未保存の印。どの行も、起きたイベントの見出しの下に置き、イベントの処理が戻った後に起きた事は `[after ...]` の下に置く。ボタンの状態と開いたメニューは、操作の終わりの値だけを比べる。01〜09: 編集モードの出し入れ ([Edit] の押下と Enter、Esc、[Clear]、コードファイル)。10〜22: ブロックとセルを開く (ダブルクリック、別のブロックの押下とタップ、Tab と Enter、大きな文書の `#editor` へのフォーカス)。23〜34: Undo と保存 (パレット、Ctrl+Z、Ctrl+S、未描画の `#editor`、空にした `#editor` の確認の OK と Cancel、途中で例外を出す確定)。35〜42: パレットのほかの操作 (リンクを貼る、挿入、列の配置、行の挿入、グリップの長押し・ダブルクリック・ダブルタップ)。43〜48: 検索とスペルの置き換え、切り取り、コピー。49〜53: 描画を待つ間の操作。54〜63: 未描画の `#editor` がある時の、続けざまの操作 (押下 2 回、ダブルクリックと押下、数式、Undo 2 回、確認の Cancel の後の押下、編集モードの出し入れ、挿入、テーマの切り替え、ドロップ、大きな文書の保存)。64・65: ブロックの編集中に、`#editor` への入力がフォーカスより先に来た時 | INV-21、INV-28、INV-30、INV-31、INV-32、INV-33、INV-45、INV-47、INV-48、INV-52、INV-56、INV-57、INV-58、INV-59、INV-62、INV-64、INV-65、INV-68、INV-69、INV-74、INV-80 (5)、INV-85、INV-113 (7)、11-c、11-d、11-f | eventOrder.test.ts | 01〜65 |
 

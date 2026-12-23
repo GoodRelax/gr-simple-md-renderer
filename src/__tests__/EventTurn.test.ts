@@ -30,7 +30,7 @@ const fail = (line: string) => () => {
 };
 
 describe("AT-EVQ the queue of events: order", () => {
-  it("AT-EVQ-01 add() returns before the work runs, and run() returns after all of it ran", () => {
+  it("AT-EVQ-01 should return from add() before the work runs, and from run() after all of it ran", () => {
     turn.run(() => {
       turn.add(note("work"));
       log.push("handler ends");
@@ -39,7 +39,7 @@ describe("AT-EVQ the queue of events: order", () => {
     expect(log).toEqual(["handler ends", "work", "run returned"]);
   });
 
-  it("AT-EVQ-02 what a piece adds comes right behind it, in the order of adding, before what waited already", () => {
+  it("AT-EVQ-02 should run what a piece adds right behind it, in the order of adding, before what waited already", () => {
     turn.run(() => {
       turn.add(() => {
         log.push("a");
@@ -54,7 +54,7 @@ describe("AT-EVQ the queue of events: order", () => {
     expect(log).toEqual(["a", "a1", "a1x", "a2", "b"]);
   });
 
-  it("AT-EVQ-03 then runs when the work and all that came from it are done, and what then adds comes before the next work", () => {
+  it("AT-EVQ-03 should run then when the work and all that came from it are done, and what then adds before the next work", () => {
     turn.run(() => {
       turn.add(
         () => {
@@ -71,7 +71,7 @@ describe("AT-EVQ the queue of events: order", () => {
     expect(log).toEqual(["a", "from a", "then of a", "from then", "b"]);
   });
 
-  it("AT-EVQ-04 an entry in the middle of a piece: its handler runs at once, and its work comes with that of the piece (focus() that fires focusin)", () => {
+  it("AT-EVQ-04 should run the handler of an entry in the middle of a piece at once, and its work with that of the piece (focus() that fires focusin)", () => {
     turn.run(() => {
       turn.add(() => {
         turn.add(note("before"));
@@ -87,7 +87,7 @@ describe("AT-EVQ the queue of events: order", () => {
     expect(log).toEqual(["inner handler", "piece ends", "before", "inner work", "after", "last"]);
   });
 
-  it("AT-EVQ-05 the end listener runs once per outermost turn, after everything, and the work it adds runs too", () => {
+  it("AT-EVQ-05 should run the end listener once per outermost turn, after everything, and run the work it adds too", () => {
     turn.setEndListener(() => {
       log.push("end");
       turn.add(note("from the end listener"));
@@ -99,7 +99,7 @@ describe("AT-EVQ the queue of events: order", () => {
     expect(log).toEqual(["inner", "work", "end", "from the end listener"]);
   });
 
-  it("AT-EVQ-06 in any tree of works the order is depth first, each then right after its own tree (200 random trees)", () => {
+  it("AT-EVQ-06 should run any tree of works depth first, with each then right after its own tree (200 random trees)", () => {
     let seed = 1;
     const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
     type Tree = { name: string; children: Tree[]; follower: Tree | null };
@@ -127,7 +127,7 @@ describe("AT-EVQ the queue of events: order", () => {
 });
 
 describe("AT-EVQ the queue of events: errors", () => {
-  it("AT-EVQ-07 an error in the work or in what came from it: then is dropped, failed runs, the others go on, and run() throws the first error at the end", () => {
+  it("AT-EVQ-07 should drop then, run failed, go on with the others and throw the first error from run() at the end, after an error in the work or in what came from it", () => {
     const run = () =>
       turn.run(() => {
         turn.add(() => turn.add(fail("first")), note("never"), note("failed"));
@@ -138,23 +138,23 @@ describe("AT-EVQ the queue of events: errors", () => {
     expect(log).toEqual(["first", "failed", "second", "other"]);
   });
 
-  it("AT-EVQ-08a an error in then: failed of the same work runs once, and the then of what it came from is dropped", () => {
+  it("AT-EVQ-08a should run failed of the same work once, and drop the then of what it came from, after an error in then", () => {
     const run = () => turn.run(() => turn.add(() => turn.add(note("inner"), fail("then of inner"), note("failed of inner")), note("never"), note("failed")));
     expect(run).toThrow("then of inner");
     expect(log).toEqual(["inner", "then of inner", "failed of inner", "failed"]);
   });
 
-  it("AT-EVQ-08b an error in what then added: failed of the same work runs once too", () => {
+  it("AT-EVQ-08b should run failed of the same work once too, after an error in what then added", () => {
     expect(() => turn.run(() => turn.add(note("work"), () => turn.add(fail("from then")), note("failed")))).toThrow("from then");
     expect(log).toEqual(["work", "from then", "failed"]);
   });
 
-  it("AT-EVQ-08c an error in failed itself: it does not run again", () => {
+  it("AT-EVQ-08c should not run failed again after an error in failed itself", () => {
     expect(() => turn.run(() => turn.add(fail("work"), undefined, fail("failed")))).toThrow("work");
     expect(log).toEqual(["work", "failed"]);
   });
 
-  it("AT-EVQ-09 an error in the handler: the work added before it still runs, and so does the end listener; the next turn is clean", () => {
+  it("AT-EVQ-09 should still run the work added before and the end listener after an error in the handler, and start the next turn clean", () => {
     turn.setEndListener(note("end"));
     const run = () =>
       turn.run(() => {
@@ -166,14 +166,14 @@ describe("AT-EVQ the queue of events: errors", () => {
     expect(() => turn.run(() => turn.add(note("next")))).not.toThrow();
   });
 
-  it("AT-EVQ-10 work added outside a turn throws, so a missing run() shows at once", () => {
+  it("AT-EVQ-10 should throw when work is added outside a turn, so that a missing run() shows at once", () => {
     expect(() => turn.add(note("work"))).toThrow("outside a turn");
     turn.run(() => {});
     expect(() => turn.add(note("work"))).toThrow("outside a turn");
     expect(log).toEqual([]);
   });
 
-  it("AT-EVQ-11 a loop of works ends at the limit with one error, and the next turn is clean", () => {
+  it("AT-EVQ-11 should end a loop of works at the limit with one error, and start the next turn clean", () => {
     let count = 0;
     const loop = () => {
       count++;
@@ -191,7 +191,7 @@ describe("AT-EVQ the queue of events: errors", () => {
 describe("AT-EVQ the queue of events: after the limit, and more than one error", () => {
   const loop = () => turn.add(loop);
 
-  it("AT-EVQ-18a the limit is passed: failed of the dropped work runs, and what it adds, what the failed of its parent adds and what the end listener adds still run", () => {
+  it("AT-EVQ-18a should still run failed of the dropped work, what it adds, what the failed of its parent adds and what the end listener adds when the limit is passed", () => {
     turn.setEndListener(() => turn.add(note("from the end listener")));
     const run = () =>
       turn.run(() => {
@@ -202,7 +202,7 @@ describe("AT-EVQ the queue of events: after the limit, and more than one error",
     expect(log).toEqual(["from failed of the loop", "from failed of the dropped", "from the end listener"]);
   });
 
-  it("AT-EVQ-18b a loop in failed, and one in the end listener, end too", () => {
+  it("AT-EVQ-18b should end a loop in failed, and one in the end listener, too", () => {
     let count = 0;
     const retry = () => {
       count++;
@@ -214,7 +214,7 @@ describe("AT-EVQ the queue of events: after the limit, and more than one error",
     expect(() => turn.run(() => {})).toThrow("Too many pieces of work");
   });
 
-  it("AT-EVQ-19 of more than one error the first is thrown, and the others are in the console by their names only (CON-03)", () => {
+  it("AT-EVQ-19 (CON-03) should throw the first of more than one error, and write the others to the console by their names only", () => {
     const run = () =>
       turn.run(() => {
         turn.add(fail("text of the document"));
@@ -228,7 +228,7 @@ describe("AT-EVQ the queue of events: after the limit, and more than one error",
 });
 
 describe("AT-EVQ the queue of events: a turn that starts itself", () => {
-  it("AT-EVQ-12 work added outside a turn runs in a microtask, all in one turn, in the order of adding", async () => {
+  it("AT-EVQ-12 should run work added outside a turn in a microtask, all in one turn, in the order of adding", async () => {
     const own = new EventTurn({ startsItself: true });
     own.setEndListener(note("end"));
     own.add(() => {
@@ -244,7 +244,7 @@ describe("AT-EVQ the queue of events: a turn that starts itself", () => {
     expect(log.slice(-2)).toEqual(["c", "end"]);
   });
 
-  it("AT-EVQ-13 it is a queue of its own: a transition of the page that adds to it does not wait for it", async () => {
+  it("AT-EVQ-13 should be a queue of its own, so that a transition of the page that adds to it does not wait for it", async () => {
     const own = new EventTurn({ startsItself: true });
     turn.run(() =>
       turn.add(() =>
@@ -261,7 +261,7 @@ describe("AT-EVQ the queue of events: a turn that starts itself", () => {
 });
 
 describe("AT-EVQ a turn that starts itself, and run()", () => {
-  it("AT-EVQ-20 work added before a run() runs before the work of that run(), and the microtask then has nothing to do", async () => {
+  it("AT-EVQ-20 should run work added before a run() before the work of that run(), and leave the microtask nothing to do", async () => {
     const own = new EventTurn({ startsItself: true });
     own.setEndListener(note("end"));
     own.add(note("a"));
@@ -273,14 +273,14 @@ describe("AT-EVQ a turn that starts itself, and run()", () => {
 });
 
 describe("AT-EVQ the guards of a transition, and EventDispatcher", () => {
-  it("AT-EVQ-14 a transition started in the middle of another one throws, and the guard is free again after an error", () => {
+  it("AT-EVQ-14 should throw when a transition starts in the middle of another one, and free the guard again after an error", () => {
     expect(() => turn.transit(() => turn.transit(note("inner")))).toThrow("In the middle of a transition: a transition");
     expect(log).toEqual([]);
     turn.transit(note("next"));
     expect(log).toEqual(["next"]);
   });
 
-  it("AT-EVQ-15 a value to show asked for in the middle of a transition throws, also from an entry that the transition fired; between transitions it does not", () => {
+  it("AT-EVQ-15 should throw when a value to show is asked for in the middle of a transition, also from an entry that the transition fired, and not between transitions", () => {
     const ask = () => turn.checkBetweenTransitions("the button states");
     expect(() => turn.transit(ask)).toThrow("In the middle of a transition: the button states");
     expect(() => turn.transit(() => turn.run(ask))).toThrow("the button states");
@@ -288,7 +288,7 @@ describe("AT-EVQ the guards of a transition, and EventDispatcher", () => {
     expect(() => turn.run(() => turn.add(ask))).not.toThrow();
   });
 
-  it("AT-EVQ-16 post() queues the event with its input as one transition; an event posted by a transition is handled after it (run to completion)", () => {
+  it("AT-EVQ-16 should queue the event of post() with its input as one transition, and handle an event posted by a transition after it (run to completion)", () => {
     let state = "closed";
     const door = new EventDispatcher<"knocked" | "opened", string>(turn, (event, input) => {
       log.push(`${event} ${input ?? "-"} in ${state}`);
@@ -303,7 +303,7 @@ describe("AT-EVQ the guards of a transition, and EventDispatcher", () => {
     expect(log).toEqual(["posted", "knocked twice in closed", "opened - in opening", "then"]);
   });
 
-  it("AT-EVQ-17 a transition that throws: failed runs in place of then, and the later events are handled", () => {
+  it("AT-EVQ-17 should run failed in place of then when a transition throws, and handle the later events", () => {
     const step = vi.fn((event: "good" | "bad") => {
       if (event === "bad") throw new Error("bad");
     });

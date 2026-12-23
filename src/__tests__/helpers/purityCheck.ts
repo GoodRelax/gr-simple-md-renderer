@@ -59,7 +59,7 @@ export interface PurityResult {
   violations: { line: number; name: string; reason: string }[];
 }
 
-/** Check one source text. Returns { total, tagged, violations: [{ line, name, reason }] }. */
+/** Summary: The function shall count the functions of a source and those with one valid tag, and return each violation with its line, name and reason. */
 export function checkPuritySource(src: string): PurityResult {
   const ast = parseAst(src, { lang: "ts" });
   const result: PurityResult = { total: 0, tagged: 0, violations: [] };

@@ -27,8 +27,7 @@ import type { TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
-// Heavy setup (whole-document renders in jsdom) gets an explicit timeout so CPU
-// load cannot fail it; the global 5 s default stays.
+// Why: A whole-document render in jsdom can pass the global 5 s under CPU load.
 const HEAVY_TEST_TIMEOUT_MS = 30000;
 const PERF = process.env.GRSMD_PERF === "1";
 
@@ -65,7 +64,7 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     vi.unstubAllGlobals();
   });
 
-  it("(a) one changed paragraph of sample-data-2: one sanitize, no highlight, no mermaid run, no PlantUML dialog", async () => {
+  it("(a) should run one sanitize, and no highlight, mermaid run or PlantUML dialog, when one paragraph of sample-data-2 changes", async () => {
     stack = realStack();
     await stack.orchestrator.loadMarkdown(loadSampleLf("sample-data-2.md"), "light");
     const para = (stack.orchestrator
@@ -83,7 +82,7 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     expect(window.confirm).not.toHaveBeenCalled();
   }, HEAVY_TEST_TIMEOUT_MS);
 
-  it("(c) the full render of a new document and a delete of every block read neither children nor childNodes of the preview where no ResizeObserver is (jsdom slows down each removal after such a read; AT-PERF-12)", async () => {
+  it("(c) should read neither children nor childNodes of the preview in the full render of a new document and in a delete of every block, where no ResizeObserver is (jsdom slows down each removal after such a read; AT-PERF-12)", async () => {
     stack = realStack();
     const reads: string[] = [];
     for (const name of ["children", "childNodes"]) {
@@ -97,7 +96,7 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     stack.preview.remove();
   });
 
-  it("(a) editing a PlantUML block never asks or sends: the block shows the pending box (INV-23)", async () => {
+  it("(a) should show the pending box and never ask or send when a PlantUML block is edited (INV-23)", async () => {
     stack = realStack();
     await stack.orchestrator.loadMarkdown("Intro\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n", "light");
     vi.mocked(window.confirm).mockClear();
@@ -108,16 +107,22 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     expect(stack.preview.innerHTML).not.toContain(CONFIG.plantuml.serverUrl);
   }, HEAVY_TEST_TIMEOUT_MS);
 
-  it("PRT-U25 marker: a commit leaves one 'grsmd-commit' measure (commit start to replaceBlocks) and no marks; an unchanged commit adds none", async () => {
+  it("PRT-U25 should leave one 'grsmd-commit' measure (commit start to replaceBlocks) and no marks after a commit, and add none after an unchanged commit", async () => {
     stack = realStack();
     await stack.orchestrator.loadMarkdown("Para one.\n\nPara two.\n", "light");
     performance.clearMarks();
     performance.clearMeasures();
     const order: string[] = [];
+    const starts: number[] = [];
+    const replacedAt: number[] = [];
     const replace = stack.markdownRenderer.replaceBlocks.bind(stack.markdownRenderer);
     vi.spyOn(stack.markdownRenderer, "replaceBlocks").mockImplementation((...args) => {
-      order.push(`replace(marks=${performance.getEntriesByName("grsmd-commit-start", "mark").length})`);
-      return replace(...args);
+      const marks = performance.getEntriesByName("grsmd-commit-start", "mark");
+      order.push(`replace(marks=${marks.length})`);
+      starts.push(marks[0].startTime);
+      const replaced = replace(...args);
+      replacedAt.push(performance.now());
+      return replaced;
     });
     const [a, b] = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
     await stack.orchestrator.commitBlock(a.id, "Para one changed.");
@@ -125,12 +130,13 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     const measures = performance.getEntriesByName("grsmd-commit", "measure");
     expect(order).toEqual(["replace(marks=1)", "replace(marks=1)"]);
     expect(measures).toHaveLength(1);
-    expect(measures[0].duration).toBeGreaterThanOrEqual(0);
+    expect(measures[0].startTime).toBe(starts[1]);
+    expect(measures[0].startTime + measures[0].duration).toBeGreaterThanOrEqual(replacedAt[1]);
     expect(performance.getEntriesByName("grsmd-commit-start", "mark")).toHaveLength(0);
 
     const last = measures[0];
     const current = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0];
-    await stack.orchestrator.commitBlock(current.id, current.raw); // unchanged
+    await stack.orchestrator.commitBlock(current.id, current.raw);
     expect(performance.getEntriesByName("grsmd-commit", "measure")).toEqual([last]);
     expect(performance.getEntriesByName("grsmd-commit-start", "mark")).toHaveLength(0);
   });
@@ -143,12 +149,12 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
       lexer = makeLexer();
     }, HEAVY_TEST_TIMEOUT_MS);
 
-    it("the document is just over 1 MiB", () => {
+    it("should build a document of just over 1 MiB", () => {
       expect(doc.length).toBeGreaterThanOrEqual(1024 * 1024);
       expect(doc.length).toBeLessThan(1024 * 1024 + 20000);
     });
 
-    it("a one-word change leaves a 1 x 1 middle range: n - 1 blocks match", () => {
+    it("should leave a 1 x 1 middle range, so that n - 1 blocks match, after a one-word change", () => {
       const m1 = MarkdownBlockModel.fromBody(doc, lexer, 1);
       const blocks = m1.getBlocks();
       const target = blocks.slice(Math.floor(blocks.length / 2)).find((b) => b.type === "paragraph") as Readonly<MarkdownBlock>;
@@ -167,7 +173,7 @@ describe("AT-PERF-08 a table session never makes the whole table's HTML inside a
     vi.unstubAllGlobals();
   });
 
-  it("opening a cell and committing it make none; a row operation makes only a small table's", async () => {
+  it("should make no table HTML when a cell opens and commits, and only a small table's for a row operation", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const rows = Array.from({ length: 50 }, (_, i) => `| r${i} | a${i} |`).join("\n");
     const s = await setupEdit(`| A | B |\n| --- | --- |\n${rows}\n\nAfter.\n`);
@@ -178,15 +184,15 @@ describe("AT-PERF-08 a table session never makes the whole table's HTML inside a
     (td.firstChild as Text).data = "changed";
     td.dispatchEvent(new Event("input", { bubbles: true }));
     td.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    expect(blockHtml).not.toHaveBeenCalled(); // the commit writes the cell only; the render makes the table's HTML later
+    expect(blockHtml).not.toHaveBeenCalled(); // Why: The commit writes the cell only; the render makes the table's HTML later.
     s.bec.dispatch("tableOperationRequested", { op: { kind: "insertRow" } });
     expect(blockHtml).toHaveBeenCalledTimes(1);
-    expect(blockHtml.mock.calls[0][0].split("\n")).toHaveLength(3); // header, delimiter, one empty row
+    expect(blockHtml.mock.calls[0][0].split("\n")).toHaveLength(3); // Why: The small table has 3 lines: the header, the delimiter and one empty row.
     s.teardown();
   });
 });
 
-// Timing checks: only with GRSMD_PERF=1 (they depend on the machine; R6 Independence, Q8).
+// Why: These times depend on the machine, so they count only in a run of their own (R6 Independence).
 describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () => {
   const PERF_TIMEOUT_MS = 60000;
 
@@ -195,7 +201,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     vi.unstubAllGlobals();
   });
 
-  it("AT-PERF-02 1 MB: commit to DOM swap, median of 5 <= commitBudgetMs (diagrams excluded)", async () => {
+  it("AT-PERF-02 should take at most commitBudgetMs (median of 5) from a commit to the DOM swap in 1 MB (diagrams excluded)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
     await stack.orchestrator.loadMarkdown(makeOneMegabyteDoc(), "light");
@@ -216,7 +222,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     stack.preview.remove();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-03 a 9,000 x 9,000 full replacement diff stays under 100 ms", () => {
+  it("AT-PERF-03 should stay under 100 ms for the diff of a 9,000 x 9,000 full replacement", () => {
     const a = Array.from({ length: 9000 }, (_, i) => ({ raw: `old ${i}` }));
     const b = Array.from({ length: 9000 }, (_, i) => ({ raw: `new ${i}` }));
     const t0 = performance.now();
@@ -226,7 +232,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     expect(ms).toBeLessThan(100);
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-05 1 MB with 55 duplicate definitions spread over it: commit to DOM swap, median of 5 <= commitBudgetMs", async () => {
+  it("AT-PERF-05 should take at most commitBudgetMs (median of 5) from a commit to the DOM swap in 1 MB with 55 duplicate definitions spread over it", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
     const body = makeDocWithDuplicateDefs(58, 55);
@@ -250,7 +256,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     stack.preview.remove();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-06 1 MB text document (PRT-U25): full render, then commit to DOM swap median of 5 <= commitBudgetMs", async () => {
+  it("AT-PERF-06 (PRT-U25) should take at most commitBudgetMs (median of 5) from a commit to the DOM swap after the full render of a 1 MB text document", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
     const body = makeOneMegabyteTextDoc();
@@ -274,10 +280,10 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     stack.preview.remove();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-04 editing a reference definition (record only, outside INV-51)", async () => {
+  it("AT-PERF-04 should log the time of an edit of a reference definition (record only, outside INV-51)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
-    // At the start: the 1 MiB cut may end inside a code fence, which would swallow it.
+    // Why: The 1 MiB cut may end inside a code fence, which would swallow a definition at the end.
     const body = `[d]: https://example.com/x\n\n${makeOneMegabyteDoc()}`;
     await stack.orchestrator.loadMarkdown(body, "light");
     const def = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "def") as Readonly<MarkdownBlock>;
@@ -287,11 +293,11 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     stack.preview.remove();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-07 1 MB with a 1,000 x 5 table (INV-51): first cell open, cell commit to next cell, table operation, format <= commitBudgetMs each", async () => {
+  it("AT-PERF-07 (INV-51) should take at most commitBudgetMs each to open the first cell, to commit it to the next cell and to format, and log a table operation, in 1 MB with a 1,000 x 5 table", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const rows = Array.from({ length: 1000 }, (_, i) => `| r${i} | a${i} | b${i} | c${i} | d${i} |`).join("\n");
     const table = `| A | B | C | D | E |\n| --- | --- | --- | --- | --- |\n${rows}\n`;
-    // the table first: the 1 MiB cut may end inside a code fence
+    // Why: The 1 MiB cut may end inside a code fence, so the table comes first.
     const s = await setupEdit(`${table}\n${makeOneMegabyteDoc()}`);
     const tableEl = () => s.block((b) => b.type === "table").el.querySelector(":scope > table") as HTMLTableElement;
     const time = (fn: (() => void) | (() => Promise<void>) | (() => boolean)) => {
@@ -318,15 +324,12 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     (window.getSelection() as Selection).addRange(r2);
     const format = time(() => s.bec.formatSelection({ kind: "strong" }));
     console.log(`AT-PERF-07 (ms): open ${open.toFixed(1)}, commit ${commit.toFixed(1)}, operation ${operation.toFixed(1)}, format ${format.toFixed(1)}`);
-    // The table operation draws the whole table through DOMPurify, which jsdom
-    // runs many times slower than Chrome: it is timed in Chromium instead
-    // (e2e/tableCell.e2e.js, PRT-X23); here its count of HTML runs is fixed
-    // (AT-PERF-01).
+    // Why: The table operation draws the whole table through DOMPurify, which jsdom runs many times slower than Chrome, so e2e/tableCell.e2e.js times it in Chromium (PRT-X23) and AT-PERF-01 fixes its count of HTML runs here.
     for (const ms of [open, commit, format]) expect(ms).toBeLessThanOrEqual(CONFIG.edit.commitBudgetMs);
     s.teardown();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-10 1 MB (INV-51, INV-52): Insert table in an open paragraph, from the press to the open Col1, median of 5 <= commitBudgetMs", async () => {
+  it("AT-PERF-10 (INV-51, INV-52) should take at most commitBudgetMs (median of 5) from the press on Insert table in an open paragraph to the open Col1, in 1 MB", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const s = await setupEdit(makeOneMegabyteDoc());
     const times = [];
@@ -350,7 +353,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     s.teardown();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-09a 1 MB with one 250 KB paragraph of 5,000 links (INV-51, INV-69): one frame's button states (Format open: canFormat, Paste link, Remove link, inline math) <= commitBudgetMs", async () => {
+  it("AT-PERF-09a (INV-51, INV-69) should take at most commitBudgetMs for one frame's button states (Format open: canFormat, Paste link, Remove link, inline math) in a 250 KB paragraph of 5,000 links in 1 MB", async () => {
     const lines = [];
     for (let i = 0; i < 5000; i++) lines.push(`l${i} see [a link ${i}](https://example.com/${i}) t`);
     const s = await setupEdit(`${lines.join("\n")}\n\n${makeOneMegabyteDoc()}`);
@@ -361,20 +364,20 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
       s.bec.canFormatSelection();
       s.bec.canPasteLink();
       s.bec.canRemoveLink();
-      expect(s.bec.canInsertInlineMath()).toBe(false); // a huge block: off, not lexed (5.15.5)
+      expect(s.bec.canInsertInlineMath()).toBe(false); // Why: A huge block is not lexed, so the button is off (5.15.5).
       return performance.now() - t0;
     };
     const times = [];
     for (const at of [ta.value.length - 1, Math.floor(ta.value.length / 2), ta.value.indexOf("a link 9")]) {
       ta.setSelectionRange(at, at);
-      times.push(frame()); // a new caret: nothing kept from before for these checks
+      times.push(frame()); // Why: At a new caret these checks have nothing kept from before.
     }
     console.log(`AT-PERF-09a one frame of button states (ms): ${times.map((t) => t.toFixed(1)).join(", ")}`);
     for (const ms of times) expect(ms).toBeLessThanOrEqual(CONFIG.edit.commitBudgetMs);
     s.teardown();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-09b the largest paragraph that is lexed (just under invisibleMarkMaxChars, 1,000 links): the same frame, inline math lexed too", async () => {
+  it("AT-PERF-09b should take at most commitBudgetMs for the same frame, inline math lexed too, in the largest paragraph that is lexed (just under invisibleMarkMaxChars, 1,000 links)", async () => {
     const lines = [];
     let length = 0;
     for (let i = 0; length < CONFIG.edit.invisibleMarkMaxChars - 100; i++) {
@@ -384,7 +387,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     const s = await setupEdit(`${lines.join("\n")}\n\n${makeOneMegabyteDoc()}`);
     tap(s.block((b) => b.raw.startsWith("l0 ")).el.firstElementChild as HTMLElement);
     const ta = s.editor();
-    expect(ta.value.length).toBeLessThanOrEqual(CONFIG.edit.invisibleMarkMaxChars); // not a huge block: lexed
+    expect(ta.value.length).toBeLessThanOrEqual(CONFIG.edit.invisibleMarkMaxChars); // Why: A longer paragraph would be a huge block, which is not lexed.
     const frame = () => {
       const t0 = performance.now();
       s.bec.canFormatSelection();
@@ -397,19 +400,17 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     const results = [];
     for (const at of [ta.value.length, middle, ta.value.indexOf("a link 9") + 2]) {
       ta.setSelectionRange(at, at);
-      results.push(frame()); // a new caret: nothing kept from before for these checks
+      results.push(frame()); // Why: At a new caret these checks have nothing kept from before.
     }
     console.log(`AT-PERF-09b one frame of button states (ms): ${results.map((r) => r.ms.toFixed(1)).join(", ")}`);
-    expect(results.map((r) => r.canMath)).toEqual([true, true, false]); // the last caret is in a link's text
+    expect(results.map((r) => r.canMath)).toEqual([true, true, false]); // Why: The last caret is in a link's text.
     for (const r of results) expect(r.ms).toBeLessThanOrEqual(CONFIG.edit.commitBudgetMs);
     s.teardown();
   }, PERF_TIMEOUT_MS);
 });
 
 describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 only)", () => {
-  // The heap the records keep after 30 commits, as RendererOrchestrator
-  // records them (the models themselves). A record must not keep a whole body:
-  // not through a block's raw, the leading blank lines or a link's text.
+  // Why: The heap is what the models of RendererOrchestrator's record keep after 30 commits, and a record must not keep a whole body: not through a block's raw, the leading blank lines or a link's text.
   const RECORD_BUDGET_MIB = 4;
   const MEMORY_TIMEOUT_MS = 120000;
   const variants = () => {
@@ -434,7 +435,7 @@ describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 o
     return process.memoryUsage().heapUsed;
   };
 
-  it.each(variants())("%s: 30 records keep less than RECORD_BUDGET_MIB", (name, doc) => {
+  it.each(variants())("should keep less than RECORD_BUDGET_MIB in 30 records of %s", (name, doc) => {
     const lexer = makeLexer();
     let model = MarkdownBlockModel.fromBody(doc, lexer, 1);
     const paragraphs = model.getBlocks().filter((b) => b.type === "paragraph").map((b) => b.raw);
@@ -442,7 +443,7 @@ describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 o
     for (let i = 0; i < CONFIG.edit.undoMaxSteps; i++) {
       const raw = paragraphs[(i * 97) % paragraphs.length];
       const target = (model.getBlocks().find((b) => b.raw === raw) ?? model.getBlocks().find((b) => b.type === "paragraph")) as Readonly<MarkdownBlock>;
-      model.toBody(); // the current model's body is joined, as in the app
+      model.toBody(); // Why: The app has joined the body of the current model by then.
       const change = model.replaceBlock(target.id, `${target.raw.trimEnd()} edit${i}`, lexer, CONFIG.edit.diffMaxCells);
       record.push(model);
       model = change.model;
@@ -455,7 +456,6 @@ describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 o
   }, MEMORY_TIMEOUT_MS);
 });
 
-// INV-74: a block range on 1 MB. Timing and memory: GRSMD_PERF=1 only.
 describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV-48; GRSMD_PERF=1 only)", () => {
   const PERF_TIMEOUT_MS = 120000;
   const RECORD_BUDGET_MIB = 4;
@@ -465,7 +465,7 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
     vi.unstubAllGlobals();
   });
 
-  it("AT-PERF-12 1 MB: deleting 100 blocks, and deleting every block, each from the call to the DOM swap <= commitBudgetMs (median of 5)", async () => {
+  it("AT-PERF-12 should take at most commitBudgetMs (median of 5) from the call to the DOM swap for a delete of 100 blocks, and of every block, in 1 MB", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
     const doc = makeOneMegabyteDoc();
@@ -492,7 +492,7 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
     stack.preview.remove();
   }, PERF_TIMEOUT_MS);
 
-  it("AT-PERF-13 1 MB: the undo record of 30 range deletes, and of one delete of every block, keeps less than RECORD_BUDGET_MIB", async () => {
+  it("AT-PERF-13 should keep less than RECORD_BUDGET_MIB in the undo record of 30 range deletes, and of one delete of every block, in 1 MB", async () => {
     const v8 = await import("node:v8");
     const vm = await import("node:vm");
     v8.setFlagsFromString("--expose-gc");
@@ -503,7 +503,7 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
       return process.memoryUsage().heapUsed;
     };
     const lexer = makeLexer();
-    // 30 deletes of 20 blocks each, recorded as RendererOrchestrator records them
+    // Why: RendererOrchestrator records 30 steps, and each of these deletes takes 20 blocks.
     let model: MarkdownBlockModel | null = MarkdownBlockModel.fromBody(makeOneMegabyteDoc(), lexer, 1);
     const record = [];
     for (let i = 0; i < CONFIG.edit.undoMaxSteps; i++) {
@@ -517,10 +517,9 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
     let withRecord = heap();
     record.length = 0;
     const thirty = (withRecord - heap()) / (1024 * 1024);
-    // every block: the record is the only holder of the whole document (its
-    // blocks, and the body text their raws may be cut from)
+    // Why: This record is the only holder of the whole document: its blocks, and the body text that their raws may be cut from.
     model = MarkdownBlockModel.fromBody(makeOneMegabyteDoc(), lexer, 1);
-    const ends = [model.getBlocks()[0].id, (model.getBlocks().at(-1) as Readonly<MarkdownBlock>).id]; // no reference to the blocks is kept
+    const ends = [model.getBlocks()[0].id, (model.getBlocks().at(-1) as Readonly<MarkdownBlock>).id]; // Why: A kept block would hold the document too, so only the IDs are kept.
     model.toBody();
     const empty = model.removeRange(ends[0], ends[1], lexer, CONFIG.edit.diffMaxCells).model;
     const one = [model];

@@ -101,7 +101,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     document.body.className = "";
   });
 
-  it("AT-MMF-20 the box in the frame is a block of the given width, whatever the page's styles say, so that a Gantt chart gets the whole width", async () => {
+  it("AT-MMF-20 should make the box in the frame a block of the given width, whatever the page's styles say, so that a Gantt chart gets the whole width", async () => {
     document.head.innerHTML = "<style>.mermaid { display: flex }</style>";
     const frame = open('const { display, width } = getComputedStyle(host); window.seen = [display, width]; return { svg: "<svg></svg>" };');
     await frame.draw("a", box, 640, "light");

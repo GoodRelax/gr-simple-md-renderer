@@ -1,10 +1,7 @@
 import { vi } from "vitest";
 
-// Count-based checks of "no work on the whole text" (review standard G10 by
-// counting, not by the clock; G12): the string work done on long strings
-// while watching, and the writes of a whole textarea value. jsdom's own
-// work inside the textarea (its value and setRangeText are JavaScript here,
-// native code in a browser) is not counted.
+// Why: A count of the string work on long strings, and of the writes of a whole textarea value, shows "no work on the whole text" on any machine, where a clock does not (G10, G12).
+// Why: jsdom runs the textarea's value and setRangeText in JavaScript, which is native code in a browser, so its own work does not count.
 
 const SCANS = ["indexOf", "lastIndexOf"] as const;
 const PER_CHAR = ["charCodeAt", "codePointAt", "charAt", "at"] as const;
@@ -14,19 +11,14 @@ const WHOLE = ["split", "replace", "replaceAll", "match", "matchAll", "search", 
 /** Summary: The type shall hold each string method under its name, whatever its own arguments are. */
 type StringMethod = (this: string, ...args: unknown[]) => unknown;
 
-/**
- * Watch the string work on strings longer than minLength. A copy (slice)
- * longer than minLength, an indexOf / lastIndexOf that scans more than
- * minLength chars, more than minLength char reads in all, any whole-string
- * method, and any assignment of a textarea's value are listed in calls.
- */
+/** Summary: The function shall list in calls, for the strings longer than minLength, a copy (slice) longer than minLength, an indexOf or lastIndexOf that scans more than minLength chars, more than minLength char reads in all, any whole-string method, and any assignment of a textarea's value. */
 export function watchWholeTextWork(
   minLength = 1000,
 ): { start: () => void; stop: () => void; calls: string[]; valueWrites: number } {
   const calls: string[] = [];
   const charReads = new Map<string, number>();
   let watching = false;
-  let inside = 0; // inside jsdom's textarea code
+  let inside = 0; // Why: A count above 0 says that the code of jsdom's textarea runs.
   const counts = () => watching && inside === 0;
   for (const name of SCANS) {
     const original = String.prototype[name];

@@ -25,7 +25,7 @@ const FACTORIES = new Set(["each", "skipIf", "runIf"]);
  * @param {any} callee
  * @returns {boolean}
  */
-function isTestCallee(callee) {
+export function isTestCallee(callee) {
   if (!callee) return false;
   if (callee.type === "Identifier") return TEST_FUNCTIONS.has(callee.name);
   if (callee.type === "MemberExpression") {
@@ -44,7 +44,7 @@ function isTestCallee(callee) {
  * @param {any} node
  * @returns {string | null}
  */
-function nameText(node) {
+export function nameText(node) {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
   if (node?.type === "TemplateLiteral") return node.quasis[0].value.cooked ?? "";
   return null;
