@@ -4,6 +4,7 @@ import markedKatex from "marked-katex-extension";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import { CONFIG } from "../js/config.ts";
 
 // Spec: INV-66.
@@ -14,7 +15,7 @@ function renderer() {
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  return new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+  return new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
 }
 
 afterEach(() => document.body.replaceChildren());

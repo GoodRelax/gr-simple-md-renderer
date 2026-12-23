@@ -6,6 +6,7 @@ import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.t
 import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { Config } from "dompurify";
 
@@ -17,7 +18,7 @@ function setup() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   const sanitizer = new DompurifyDocumentSanitizer();
-  const renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), sanitizer);
+  const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), sanitizer);
   return { preview, marked, renderer, sanitizer };
 }
 
@@ -78,7 +79,7 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     expect(renderer.sanitizer.sanitize('<a href="https://example.com/" target="x" rel="opener">a</a>')).not.toContain("target");
   });
 
-  it("should keep the own defaults of the shared DOMPurify (mermaid's)", () => {
+  it("should keep the own defaults of the DOMPurify that both sanitizers make their instance from", () => {
     setup();
     expect(DOMPurify.sanitize("<p>a</p><style>x</style>")).toContain("<style>");
   });
@@ -95,8 +96,8 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
   });
 
   // Spec: CON-14, 5.28.
-  // Why: A hook on the instance that mermaid shares stands for anything that mermaid does to its own, which must not reach the two instances of the app.
-  it("should give the same document and the same drawing whatever hook the shared DOMPurify has", () => {
+  // Why: A hook on the imported instance stands for anything that other code of the page does to it, which must not reach the two instances of the app.
+  it("should give the same document and the same drawing whatever hook the imported DOMPurify has", () => {
     const html = "<p>a <b>b</b></p>";
     const drawing = "<svg><g><text>a</text></g></svg>";
     const cleaned = () => {
@@ -115,14 +116,14 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
   });
 
   // Spec: 5.28, CON-12.
-  it("should clean a drawing as a fragment that keeps the labels and the targets of the links, and drops scripts and images", () => {
-    const drawing = '<svg><foreignObject><p>a<img src="x"></p></foreignObject><a target="_blank" href="https://example.com/"><text dominant-baseline="middle">b</text></a><script>alert(1)</script></svg>';
+  it("should clean a drawing as a fragment of SVG that keeps the labels and the targets of the links, and drops HTML, style sheets, scripts and images", () => {
+    const drawing = '<svg><style>a{color:red}</style><foreignObject><p>a<img src="x"></p></foreignObject><a target="_blank" href="https://example.com/"><text dominant-baseline="middle">b</text></a><script>alert(1)</script></svg>';
     const cleaned = new DompurifyDiagramSanitizer().sanitize(drawing);
     expect(cleaned).toBeInstanceOf(DocumentFragment);
-    expect(cleaned.querySelector("foreignObject p")?.textContent).toBe("a");
+    expect(cleaned.textContent).toBe("b");
     expect(cleaned.querySelector("a")?.getAttribute("target")).toBe("_blank");
     expect(cleaned.querySelector("text")?.getAttribute("dominant-baseline")).toBe("middle");
-    expect(cleaned.querySelector("img, script")).toBeNull();
+    expect(cleaned.querySelector("img, script, style, foreignObject, p")).toBeNull();
   });
 });
 

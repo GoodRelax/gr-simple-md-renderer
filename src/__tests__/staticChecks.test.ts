@@ -937,12 +937,17 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts", "sharedPackages.ts"],
+  "@mermaid-js/core": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/plugin-hand-drawn": ["lazy/mermaidLimits.ts"],
+  dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts"],
   "highlight.js": ["classes/HljsColorizer.ts"],
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
-  marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts", "sharedPackages.ts"],
+  marked: ["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
-  mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
+  mermaid: ["lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 
@@ -973,6 +978,22 @@ describe("AT-STA-29 only the files that the spec names import a library (5.16.7)
     for (const files of Object.values(found)) files.sort();
     expect(found).toEqual(LIBRARY_FILES);
   });
+
+  /** Summary: The function shall return what in a source changes how marked reads: the import of a module with its rules, and a call of a method named use. */
+  function markedSetupIn(source: string): string[] {
+    const found = readModule(source).imports.filter((specifier) => /\/(?:longTextRules|nestingLimit)\.ts$/.test(specifier)).map((specifier) => specifier.replace(/^.*\//, ""));
+    walk(parseRuntimeAst(source), (node: AstNode) => {
+      if (node.type === "CallExpression" && node.callee.type === "MemberExpression" && propertyName(node.callee) === "use") found.push("use()");
+    });
+    return [...new Set(found)].sort();
+  }
+
+  it("AT-STA-29c should set marked up in MarkedParser.ts only: no other file imports its rules or calls use()", () => {
+    const planted = 'import { createNestingLimiter as limit } from "../nestingLimit.ts"; import { useLongTextRules } from "../longTextRules.ts"; library.use(limit(a)); useLongTextRules();';
+    expect(markedSetupIn(planted)).toEqual(["longTextRules.ts", "nestingLimit.ts", "use()"]);
+    const setups = FILES.map((file) => [rel(file), markedSetupIn(read(file))] as const).filter(([, found]) => found.length > 0);
+    expect(setups).toEqual([["classes/MarkedParser.ts", ["longTextRules.ts", "nestingLimit.ts", "use()"]]]);
+  });
 });
 
 // Section: imports that lead back (AT-STA-30)
@@ -1001,10 +1022,7 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
   });
 
-  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know the type of the frame, which takes one name from there; only a type leads back.
-  const KNOWN_CIRCLE = ["classes/MermaidFrame.ts", "libraryNames.ts"];
-
-  it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
+  it("AT-STA-30b should find no file of src/js in a circle", () => {
     const importsOf = (file: string) => {
       const found: string[] = [];
       for (const node of parseAst(read(file), { lang: "ts" }).body) {
@@ -1015,6 +1033,6 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     };
     const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
     expect(imports.get("main.ts")).toContain("classes/UIController.ts");
-    expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
+    expect(filesInCircles(imports)).toEqual([]);
   });
 });

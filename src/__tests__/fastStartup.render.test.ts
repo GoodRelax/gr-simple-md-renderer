@@ -17,6 +17,7 @@ import { KATEX_OPTIONS, lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -31,10 +32,9 @@ import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot, arriveData } from "./helpers/fakeBoot.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
-import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import type { CodeColorizerPort, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
+import type { CodeColorizerPort, DiagramDrawer, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const settle = async () => {
@@ -101,7 +101,7 @@ function stack(libs = {}) {
   const marked = new Marked();
   const math = lazyMath(markedKatex, { throwOnError: false });
   marked.use(math.extension);
-  const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
+  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
   const mermaidRenderer = new MermaidRenderer(preview, null);
   const plantumlRenderer = new PlantUMLRenderer(preview, null);
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
@@ -892,7 +892,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const marked = new Marked();
     const math = lazyMath(markedKatex, { throwOnError: false });
     marked.use(math.extension);
-    const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
+    const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
     const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
     const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);

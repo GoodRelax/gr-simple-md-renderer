@@ -4,6 +4,7 @@ import markedKatex from "marked-katex-extension";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { TokensList } from "marked";
 
@@ -28,7 +29,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
     document.body.appendChild(preview);
     const marked = createMarked();
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+    renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   });
 
   afterEach(() => {
@@ -159,7 +160,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
           throw new Error("<img src=x onerror=alert(1)>");
         },
       };
-      renderer = new MarkdownRenderer(preview, throwingMarked as unknown as ConstructorParameters<typeof MarkdownRenderer>[1], new HljsColorizer(), new DompurifyDocumentSanitizer());
+      renderer = new MarkdownRenderer(preview, new MarkedParser(throwingMarked as unknown as ConstructorParameters<typeof MarkedParser>[0]), new HljsColorizer(), new DompurifyDocumentSanitizer());
       await renderer.render("anything");
 
       expect(preview.querySelector("img")).toBeNull();

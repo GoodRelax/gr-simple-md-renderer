@@ -104,6 +104,16 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect(outwardImports("classes/SaveDocument.ts", source)).toEqual([`classes/SaveDocument.ts -> ${to}`]);
   });
 
+  // Why: The rules that go into marked name its types, so they stand beside the class behind the port, and the inner layers must not reach marked through them.
+  it("AT-LAY-08 should keep every file that imports marked in the Adapter layer, and find no import of one from the inner layers", () => {
+    const readers = FILES.filter((file) => packagesOf(file, sourceOf(file)).includes(`${file} -> marked`));
+    expect(readers.sort()).toEqual(["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts"]);
+    expect(readers.filter((file) => LAYERS[layerOf(file) as number] !== "Adapter")).toEqual([]);
+    const isReader = (file: string, specifier: string) => readers.includes(importedPath(file, specifier) as string);
+    expect(FILES.filter(isInner).filter((file) => read(sourceOf(file)).imports.some((specifier) => isReader(file, specifier)))).toEqual([]);
+    expect(outwardImports("textSearch.ts", 'import { createNestingLimiter } from "./nestingLimit.ts";')).toEqual(["textSearch.ts -> nestingLimit.ts"]);
+  });
+
   it.each([
     ["globalThis.document.title", "globalThis"],
     ["getComputedStyle(a)", "getComputedStyle"],

@@ -75,9 +75,10 @@
 - [ ] 1 つの段落が約 100 万を超える行か区切りの字（`[`・`(`・バッククォート）を持つと、同じエラーになる（前から。仕様 5.13.2 の既知の制限）。実際の文書には見つけていない
 
 ### 依存ライブラリ
-- [ ] mermaid 12：2026-10-10 に評価して見送り。ELK レイアウトエンジンの同梱で約 +0.5MB（gzip）、flowchart・state・class・requirement 図の配置が変わる。必要になったら再評価（`layout: "dagre"`、`look: "classic"` で旧配置に戻せる）
+- [x] mermaid 12：2026-10-10 に評価して見送り（ELK の同梱で約 +0.5MB（gzip））→ 2026-12-24 に 13.0.0 へ上げた（オーナーの裁定 MM13 = b）。13 は ELK も KaTeX も持たず、ファイルは前より小さい
+- [ ] mermaid 13 の図の中の数式：今は LaTeX の原文を字で出す。オーナーの裁定 MM13-3 を待つ
 - [ ] jsdom 30 と 31：Node 24.15 以上が必要（開発環境は 24.12.0）。Node を上げたら更新する（2026-12-23 に 29.1.1 へ上げた）
-- [ ] `npm audit --omit=dev` の low 2 件：mermaid が内部に持つ katex 0.16.47（GHSA-238p-pmpm-9mq7）。修正版の 0.16.x か、範囲を広げた mermaid が出たら解消する
+- [x] `npm audit --omit=dev` の low 2 件：mermaid が内部に持つ katex 0.16.47（GHSA-238p-pmpm-9mq7）→ 2026-12-24 済み（mermaid 13 は KaTeX を持たない）
 - [x] `npm audit` の high 3 件（開発時のみ）：braces <- micromatch <- vite-plugin-singlefile。修正版が出たら更新する → 2026-12-23 済み（vite-plugin-singlefile は picomatch を使うようになり、braces が消えた。vite の critical、jsdom の下の undici と parse5 の high も、新しい版で消えた）
 - [ ] Playwright 1.66：新しいブラウザーのダウンロードが要るので、1.62.1 のまま。ダウンロードの許可を得てから上げる
 - [ ] TypeScript 7.1.2、vite 8.4.5、DOMPurify 3.5.2：2026-12-23 に、出てから 1 週間たっていなかったので見送った。次の更新で上げる

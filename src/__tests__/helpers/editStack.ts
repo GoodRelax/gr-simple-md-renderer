@@ -7,6 +7,7 @@ import markedKatex from "marked-katex-extension";
 import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
@@ -109,7 +110,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   useLongTextRules();
   marked.use(createNestingLimiter(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
+  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);
   const host = fakeHost();
   const orchestrator = new RendererOrchestrator(
