@@ -152,6 +152,14 @@ describe("a script's text in the HTML (INV-81 (1))", () => {
     expect(new Function(`let a;${text};return a`)()).toBe(value);
   });
 
+  it.each([
+    ["\"</script\"", "a=String.raw`</script>`"],
+    ["a NUL character", "a=String.raw`${1}\0`"],
+  ])("AT-FAST-69 (INV-20) should fail the build when a tagged template holds %s", (_name, code) => {
+    expect(() => escapeScriptData(code, "lib")).toThrow(/lib: a tagged template/);
+    expect(escapeScriptData(code.replace("String.raw", ""), "lib")).toContain("\\");
+  });
+
   it("AT-FAST-35 scriptElementsOf skips comments and takes a script's text whole, \"<!--\" in it included", () => {
     const html = '<!-- <script>no()</script> --><script>x="<!--"</script><script type="text/plain" id="a">y</script>';
     expect(scriptElementsOf(html)).toEqual([
