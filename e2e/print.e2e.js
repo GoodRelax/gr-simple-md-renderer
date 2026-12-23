@@ -1,6 +1,6 @@
-import { test, expect, renderMarkdown, settled, afterFullRender } from "./fixtures.js";
+import { test, expect, renderMarkdown, dropFile, settled, afterFullRender } from "./fixtures.js";
 
-// Spec: FS-14.
+// Spec: FS-14, INV-116.
 // Why: What fits a paper needs a real layout. The window stands for the paper here: in the print layout the page is as wide as the window, and 100vw and 100vh are the paper's in a real print.
 
 const PAPER = { portrait: { width: 718, height: 1046 }, landscape: { width: 1046, height: 718 } };
@@ -95,4 +95,25 @@ test("FS-14, 5.8.1 should print a diagram drawn in dark in light colors, and lea
   await expect(svg).toHaveCSS("filter", "invert(1) hue-rotate(180deg)");
   await afterFullRender(page, () => page.keyboard.press("l"));
   await expect(svg).toHaveCSS("filter", "none");
+});
+
+test("INV-116 should name the PDF after the open file, and give the page its title back after the print", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium can print in a test");
+  await page.goto("/");
+  const own = await page.title();
+  const printedTitle = async () => {
+    const pdf = (await page.pdf()).toString("latin1");
+    return /\/Title\s*\(([^)]*)\)/.exec(pdf)?.[1];
+  };
+  await dropFile(page, { name: "notes.v2.md", text: "# Notes\n" });
+  await expect(page.locator("#preview h1")).toHaveText("Notes");
+  // Why: Each read prints once, and a PDF does not change.
+  expect(await printedTitle()).toBe("notes.v2");
+  await expect(page).toHaveTitle(own);
+
+  await dropFile(page, { name: "tool.py", text: "x = 1\n" });
+  await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  // Why: As above, this read prints once.
+  expect(await printedTitle()).toBe("tool");
+  await expect(page).toHaveTitle(own);
 });

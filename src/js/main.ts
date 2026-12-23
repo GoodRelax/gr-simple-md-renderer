@@ -29,6 +29,7 @@ import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MermaidFrame from "./classes/MermaidFrame.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
 import PaperLayout from "./classes/PaperLayout.ts";
+import PrintTitle from "./classes/PrintTitle.ts";
 import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
 import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
@@ -335,6 +336,9 @@ sourceFileRenderer.setColoringListener({
 
 // Spec: INV-130 (5).
 sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+
+// Spec: INV-116.
+new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit?.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
