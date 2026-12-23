@@ -553,6 +553,17 @@ describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
     expect(tableRaw()).toContain("**Yam**ada");
   });
 
+  it("should show a word after a backslash bold in a WYSIWYG cell, and commit the backslash doubled", async () => {
+    s = await setupEdit("| A |\n| --- |\n| C:\\temp |\n");
+    const td = openCell(1, 0);
+    select(td.firstChild as ChildNode, 3, 7);
+    expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
+    expect((td.querySelector("strong") as HTMLElement).textContent).toBe("temp");
+    expect(td.textContent).toBe("C:\\temp");
+    pointer(document.body, "pointerdown");
+    expect(tableRaw()).toContain("C:\\\\**temp**");
+  });
+
   it("should make a color on a WYSIWYG cell a palette span, read back as the color", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
