@@ -622,8 +622,8 @@
       "transitions": [
         {"source": "initial", "target": "viewing", "trigger": "appStarted"},
         {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが偽なら変化しない"}},
-        {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]},
-        {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["stopEditor", "keepEditedText", "hideCodePalette"]},
+        {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
+        {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["keepEditedText", "stopEditor", "hideCodePalette"]},
         {"source": "viewing", "target": "viewing", "trigger": "documentReplaced", "effect": ["replaceDocument"]},
         {"source": "editing", "target": "viewing", "trigger": "documentReplaced", "effect": ["stopEditor", "hideCodePalette", "replaceDocument"]}
       ],

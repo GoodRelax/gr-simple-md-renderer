@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { shortcutLetter } from "../utils.ts";
 import { escapeHtml } from "../textTransforms.ts";
+import { runEditStep } from "../editSteps.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
 import { textChange } from "./CodeEditHistory.ts";
 import { FIND_HIGHLIGHTS } from "./DocumentFind.ts";
@@ -11,6 +12,7 @@ import { countBefore, firstInOrder, indexRange, lineStartIn } from "../ranges.ts
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
+import type { TextEdit } from "./MarkdownTextOps.ts";
 
 // Spec: INV-88.
 // Why: These keys move the caret without typing, so the next typing starts a new undo step (NE-18).
@@ -269,7 +271,7 @@ export default class CodeEditor {
     const scrollY = window.scrollY;
     releaseCodeView(this._previewEl);
     this._previewEl.replaceChildren(this._root as HTMLDivElement);
-    this._writeLayer(text);
+    this._drawLayer(text);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
     const caret = lineStartIn(text, this._firstShownLine());
     input.setSelectionRange(caret, caret);
@@ -293,13 +295,12 @@ export default class CodeEditor {
     clearTimeout(this._viewTimer);
     this._viewTimer = 0;
     this._composing = null;
-    this._markComposition();
-    this._colors?.stop();
+    runEditStep("composition", () => this._markComposition());
+    runEditStep("layer", () => this._colors?.stop());
     this._colors = null;
     this._standOff = null;
-    (this._history as CodeEditHistory).noteCaretMove(); // Summary: The typing step shall end with the selection now.
+    if (!runEditStep("history", () => this._closeHistory())) this._restartHistory(text);
     (this._history as CodeEditHistory).readSelectionWith(null);
-    (this._history as CodeEditHistory).settle();
     window.removeEventListener("beforeprint", this._onBeforePrint);
     window.removeEventListener("afterprint", this._onAfterPrint);
     window.removeEventListener("resize", this._onViewChanged);
@@ -319,6 +320,26 @@ export default class CodeEditor {
     this._before = null;
     this._match = null;
     return text;
+  }
+
+  /**
+   * Summary: The method shall end the open typing step with the selection now.
+   * @purity non-pure
+   */
+  _closeHistory() {
+    (this._history as CodeEditHistory).noteCaretMove();
+    (this._history as CodeEditHistory).settle();
+  }
+
+  /**
+   * Spec: INV-137 (7).
+   * Summary: The method shall make the history begin again from this text, with nothing to undo or redo.
+   * Why: After a record that failed, the parts kept in the older steps have other places in the text now, so an Undo of them would write a text that never was.
+   * @purity non-pure
+   */
+  _restartHistory(text: string) {
+    const input = this._input as HTMLTextAreaElement;
+    (this._history as CodeEditHistory).reset(text, input.selectionStart, input.selectionEnd);
   }
 
   /**
@@ -479,7 +500,8 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: When the user types (or the browser edits), the method shall send the text and the selection to the undo history (no comparison), let the layer follow (colored: the lines touched, found by comparing the text with the layer's; plain: the lines typed make room), and wait for the pause.
+   * Spec: INV-137 (1)(2).
+   * Summary: When the user types (or the browser edits), the method shall first tell the host the new text, and then send the text and the selection to the undo history (no comparison), let the layer follow (colored: the lines touched, found by comparing the text with the layer's; plain: the lines typed make room), and wait for the pause.
    * @purity non-pure
    */
   _onInput(e: { data?: string | null; inputType?: string } | undefined) {
@@ -487,14 +509,20 @@ export default class CodeEditor {
     const text = input.value;
     const before = this._before;
     this._before = null;
-    (this._history as CodeEditHistory).recordTyping(text, null, null, before); // Why: The selection after is read only when needed, because reading it costs WebKit time that grows with the text.
+    this._host.onTextChanged(text);
+    // Why: The selection after is read only when needed, because reading it costs WebKit time that grows with the text.
+    if (!runEditStep("history", () => (this._history as CodeEditHistory).recordTyping(text, null, null, before))) this._restartHistory(text);
     if (this._composing && e?.inputType === "insertCompositionText" && typeof e.data === "string") {
       this._composing.end = this._composing.start + e.data.length;
     }
+    if (!runEditStep("layer", () => this._followTyping(e, text, before))) this._hideLayer();
+    runEditStep("pause", () => this._scheduleSettle());
+  }
+
+  /** @purity non-pure */
+  _followTyping(e: { data?: string | null; inputType?: string } | undefined, text: string, before: number[] | null) {
     if (this._canFollow(text)) this._followEdit(text, textChange(this._shown, text));
     else this._leaveLayer(lineFeedsIn(this._insertedText(e, text, before)));
-    this._scheduleSettle();
-    this._host.onTextChanged(text);
   }
 
   /**
@@ -763,11 +791,31 @@ export default class CodeEditor {
    */
   _leaveLayer(lines: number) {
     this._addLines(lines);
+    if (this._hidden) this._typing = true;
+    else {
+      this._hideLayer();
+      this._markComposition();
+    }
+  }
+
+  /**
+   * Spec: INV-137 (8).
+   * Summary: The method shall show the textarea's text in place of the layer until the layer is written again.
+   * Why: A layer that failed halfway shows another text than the one that is saved.
+   * @purity non-pure
+   */
+  _hideLayer() {
     this._typing = true;
-    if (this._hidden) return;
     this._hidden = true;
     (this._root as HTMLDivElement).classList.add(TYPING_CLASS);
-    this._markComposition();
+  }
+
+  /**
+   * Spec: INV-137 (8).
+   * @purity non-pure
+   */
+  _drawLayer(text: string) {
+    if (!runEditStep("layer", () => this._writeLayer(text))) this._hideLayer();
   }
 
   /**
@@ -920,10 +968,12 @@ export default class CodeEditor {
   _operate(change: { at: number; removed: string; inserted: string }, selStart: number, selEnd: number) {
     const input = this._input as HTMLTextAreaElement;
     const before = [input.selectionStart, input.selectionEnd];
-    (this._history as CodeEditHistory).noteCaretMove(); // Summary: An open typing step shall end with the selection before the edit.
+    const history = this._history as CodeEditHistory;
+    const isStepClosed = runEditStep("history", () => history.noteCaretMove()); // Summary: An open typing step shall end with the selection before the edit.
     const text = this._writePart(change.at, change.removed, change.inserted);
-    this._putSelection(selStart, selEnd);
-    (this._history as CodeEditHistory).recordOperation(text, selStart, selEnd, before, change);
+    runEditStep("selection", () => this._putSelection(selStart, selEnd));
+    const isRecorded = isStepClosed && runEditStep("history", () => history.recordOperation(text, selStart, selEnd, before, change));
+    if (!isRecorded) this._restartHistory(text);
     this._edited(change, text);
   }
 
@@ -940,22 +990,32 @@ export default class CodeEditor {
       change = { at, removed, inserted };
       return this._writePart(at, removed, inserted);
     };
-    const step = redo ? (this._history as CodeEditHistory).redo(edit) : (this._history as CodeEditHistory).undo(edit);
-    if (!step) return false;
-    this._putSelection(step.selStart, step.selEnd);
-    this._edited(change as { at: number; removed: string; inserted: string }, step.text);
+    const history = this._history as CodeEditHistory;
+    let step = null as TextEdit | null;
+    /** @purity non-pure */
+    const replay = () => {
+      step = redo ? history.redo(edit) : history.undo(edit);
+    };
+    if (!runEditStep("history", replay)) this._restartHistory(this.text());
+    const placed = step as TextEdit | null; // Why: The compiler does not see that replay sets it.
+    if (placed) runEditStep("selection", () => this._putSelection(placed.selStart, placed.selEnd));
+    if (!change) return false;
+    this._edited(change, placed?.text ?? this.text());
     return true;
   }
 
   /**
-   * Spec: INV-88.
+   * Spec: INV-88, INV-137 (1).
+   * Summary: The method shall write the changed part into the textarea, and tell the host the new text before anything else can fail.
    * @purity non-pure
    * @returns the text after it
    */
   _writePart(at: number, removed: string, inserted: string): string {
     const input = this._input as HTMLTextAreaElement;
     input.setRangeText(inserted, at, at + removed.length);
-    return input.value;
+    const text = input.value;
+    this._host.onTextChanged(text);
+    return text;
   }
 
   /**
@@ -983,13 +1043,15 @@ export default class CodeEditor {
    * @param text - the text now
    */
   _edited(change: { at: number; removed: string; inserted: string }, text: string) {
-    if (this._canFollow(text) && this._shown.length - change.removed.length + change.inserted.length === text.length) {
-      this._followEdit(text, change);
-    } else {
-      this._leaveLayer(lineFeedsIn(change.inserted) - lineFeedsIn(change.removed));
-    }
-    this._scheduleSettle();
-    this._host.onTextChanged(text);
+    if (!runEditStep("layer", () => this._followOwnEdit(change, text))) this._hideLayer();
+    runEditStep("pause", () => this._scheduleSettle());
+  }
+
+  /** @purity non-pure */
+  _followOwnEdit(change: { at: number; removed: string; inserted: string }, text: string) {
+    const isLayerInStep = this._shown.length - change.removed.length + change.inserted.length === text.length;
+    if (isLayerInStep && this._canFollow(text)) this._followEdit(text, change);
+    else this._leaveLayer(lineFeedsIn(change.inserted) - lineFeedsIn(change.removed));
   }
 
   /**
@@ -1030,8 +1092,9 @@ export default class CodeEditor {
    */
   _settleNow() {
     if (!this._root) return;
-    (this._history as CodeEditHistory).settle();
-    this._writeLayer((this._input as HTMLTextAreaElement).value);
+    const text = this.text();
+    if (!runEditStep("history", () => (this._history as CodeEditHistory).settle())) this._restartHistory(text);
+    this._drawLayer(text);
   }
 
   /**

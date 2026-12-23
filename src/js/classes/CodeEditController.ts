@@ -8,6 +8,7 @@ import CodeEditHistory from "./CodeEditHistory.ts";
 import FileChangeCheck from "./FileChangeCheck.ts";
 import { languageOfFileName } from "./SourceFileRenderer.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
+import { runEditStep } from "../editSteps.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type Editor from "./CodeEditor.ts";
 import type { CodeEditorHost } from "./CodeEditor.ts";
@@ -69,11 +70,11 @@ interface CodeEditing {
 export const codeEditModeStateMachine = Object.freeze({
   editToggled: mode(
     choice(cell(EDITING, ["dropViewFolds", "startEditor", "showCodePalette"], "canEdit")),
-    cell(VIEWING, ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]),
+    cell(VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]),
   ),
   // Spec: INV-21.
   // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
-  reloadStarted: mode(null, cell(VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"])),
+  reloadStarted: mode(null, cell(VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"])),
   // Summary: The event shall come when a document is opened or closed, or a Reload commits: there is a new document, or none.
   documentReplaced: mode(
     cell(VIEWING, ["replaceDocument"]),
@@ -206,17 +207,39 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-21.
+   * Spec: INV-137 (4).
    * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
+   * Why: Asked otherwise, the text on the screen decides, because the document can be behind it after a failure.
    * @purity semi-pure-mutable
    * @param isTyping - asked for the mark while typing
    */
   isDirty(isTyping = false): boolean {
     if (this._document === null) return false;
+    const edited = isTyping ? null : this._editedText();
+    if (edited !== null && edited !== this._document.text) return edited !== this._document.savedText;
     if (this._dirty === null) {
       if (isTyping) return true;
       this._dirty = this._document.isDirty();
     }
     return this._dirty;
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the text of the open editor, or null when not editing
+   */
+  _editedText(): string | null {
+    return this.isEditing() ? (this._editor as Editor).text() : null;
+  }
+
+  /**
+   * Spec: INV-137 (3)(5).
+   * Summary: The method shall take the text on the screen into the document when they differ.
+   * @purity non-pure
+   */
+  _takeEditedText() {
+    const edited = this._editedText();
+    if (edited !== null && edited !== this.currentText()) this.updateText(edited);
   }
 
   /**
@@ -286,10 +309,11 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-85.
+   * Why: The key and the button take no error, so it is logged here without its message, which can hold text of the document (CON-03).
    * @purity non-pure
    */
   toggleEdit() {
-    this._dispatch("editToggled");
+    runEditStep("edit mode", () => this._dispatch("editToggled"));
   }
 
   /**
@@ -322,8 +346,11 @@ export default class CodeEditController {
     const currentCodeEditModeState = this.isEditing() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
     if (!next) return false;
-    const run = { text: "" };
-    for (const action of next.actions) this._runAction(action, input, run);
+    const run = { text: "", isCut: false };
+    for (const action of next.actions) {
+      this._runAction(action, input, run);
+      if (run.isCut) break;
+    }
     return true;
   }
 
@@ -336,25 +363,15 @@ export default class CodeEditController {
   /**
    * Spec: 11-h.
    * @purity non-pure
-   * @param run - the text the editor stopped with, for the later actions
+   * @param run - the text the editor stopped with, for the later actions; isCut: no action follows any more
    */
-  _runAction(action: string, input: { document?: CodeDocument | null }, run: { text: string }) {
+  _runAction(action: string, input: { document?: CodeDocument | null }, run: { text: string; isCut: boolean }) {
     switch (action) {
       case "dropViewFolds": // Spec: INV-92.
         this._displayText = null;
         break;
       case "startEditor":
-        this._editor ??= (this._createEditor as CreateEditor)(this._editorHost());
-        this._editor.start((this._document as CodeDocument).text, this._history);
-        // Why: NE-32: a file of slowEditBytes or more (its size now, as the file info shows) gets one toast a document.
-        if (!this._toldSlow && (this._document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
-          this._toldSlow = true;
-          this._host.toast(CONFIG.messages.codeEdit.slowEdit);
-        }
-        // Spec: INV-130 (5).
-        // Why: Asked here and not told when the view gives up, because the commit of a Reload that comes later would forget it.
-        if (this._isColoringGivenUp()) this.tellColorsOff(null);
-        this._tellPlain();
+        this._startEditor();
         break;
       case "showCodePalette":
         this._host.codeEditModeChanged(true);
@@ -362,11 +379,14 @@ export default class CodeEditController {
       case "stopEditor":
         run.text = (this._editor as Editor).stop();
         break;
-      case "keepEditedText": // Summary: The document shall keep the edited text, and unsaved stays as it is.
-        this.updateText(run.text);
+      case "keepEditedText": // Why: Taken before the editor goes, so when the document cannot take the text, the editor stays with it (INV-137 (5)).
+        this._takeEditedText();
         break;
       case "drawView":
-        this._host.showCodeText(run.text, true);
+        if (runEditStep("view", () => this._host.showCodeText(run.text, true))) break;
+        // Spec: INV-137 (6).
+        this._startEditor();
+        run.isCut = true;
         break;
       case "hideCodePalette":
         this._host.codeEditModeChanged(false);
@@ -383,6 +403,21 @@ export default class CodeEditController {
       default:
         throw new Error("Unknown action: " + action);
     }
+  }
+
+  /** @purity non-pure */
+  _startEditor() {
+    this._editor ??= (this._createEditor as CreateEditor)(this._editorHost());
+    this._editor.start((this._document as CodeDocument).text, this._history);
+    // Why: NE-32: a file of slowEditBytes or more (its size now, as the file info shows) gets one toast a document.
+    if (!this._toldSlow && (this._document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
+      this._toldSlow = true;
+      this._host.toast(CONFIG.messages.codeEdit.slowEdit);
+    }
+    // Spec: INV-130 (5).
+    // Why: Asked here and not told when the view gives up, because the commit of a Reload that comes later would forget it.
+    if (this._isColoringGivenUp()) this.tellColorsOff(null);
+    this._tellPlain();
   }
 
   /** @purity semi-pure-mutable */
@@ -464,13 +499,14 @@ export default class CodeEditController {
       onFold: (direction) => this.fold(direction),
       /** @purity non-pure */
       onTextChanged: (text) => {
-        this.updateText(text);
-        this._host.codeTextChanged();
+        this._dirty = null; // Why: Until the document has the text, the text counts as unsaved.
+        runEditStep("document", () => this.updateText(text));
+        runEditStep("mark", () => this._host.codeTextChanged());
       },
       /** @purity non-pure */
       onTextSettled: () => {
-        this._tellPlain();
-        this._host.codeTextSettled();
+        runEditStep("colors off toast", () => this._tellPlain());
+        runEditStep("settled text", () => this._host.codeTextSettled());
       },
     };
   }
@@ -668,6 +704,7 @@ export default class CodeEditController {
   async _write(
     { isSaveAs, encoding: asked, generation, remember: answer }: { isSaveAs: boolean; encoding: string; generation: number; remember: "original" | "utf-8" | null },
   ): Promise<CodeSaveEnd> {
+    this._takeEditedText(); // Spec: INV-137 (3).
     const doc = this._document as CodeDocument;
     const text = this.currentText();
     const access = this._fileAccess;

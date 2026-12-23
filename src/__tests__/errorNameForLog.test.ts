@@ -188,6 +188,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
   "classes/SaveDocumentAs.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
+  "editSteps.ts": ["step"],
   "utils.ts": ["timeout"],
 };
 

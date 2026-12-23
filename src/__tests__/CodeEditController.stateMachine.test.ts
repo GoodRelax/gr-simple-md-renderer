@@ -21,11 +21,11 @@ const JSON_TEXT = '{\n  "a": {\n    "b": 1\n  }\n}\n';
 const TABLE: Record<string, Record<string, [to: string, actions: string[], guard?: string] | null>> = {
   editToggled: {
     [VIEWING]: [EDITING, ["dropViewFolds", "startEditor", "showCodePalette"], "canEdit"],
-    [EDITING]: [VIEWING, ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]],
+    [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]],
   },
   reloadStarted: {
     [VIEWING]: null,
-    [EDITING]: [VIEWING, ["stopEditor", "keepEditedText", "hideCodePalette"]],
+    [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"]],
   },
   documentReplaced: {
     [VIEWING]: [VIEWING, ["replaceDocument"]],
@@ -185,7 +185,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
     expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runAction("doNothing", {}, { text: "" })).toThrow();
+    expect(() => ctrl._runAction("doNothing", {}, { text: "", isCut: false })).toThrow();
   });
 });
 
