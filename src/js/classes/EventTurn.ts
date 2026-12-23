@@ -66,7 +66,12 @@ export default class EventTurn {
     if (this._endListener) this._perform({ work: this._endListener }, { left: MAX_WORKS_AT_END });
     const errors = this._errors;
     this._errors = []; // Why: An error can hold objects of the page, which the field would keep in memory.
-    for (const error of errors.slice(1)) console.error("Another error in the same turn:", errorNameForLog(error)); // Spec: CON-03.
+    // Spec: CON-03.
+    const count = errors.length;
+    for (const [index, error] of errors.slice(1).entries()) {
+      const number = index + 2; // Why: The first error is the one that is thrown.
+      console.error(`Error ${number} of ${count} in one turn of the event queue:`, errorNameForLog(error));
+    }
     if (errors.length > 0) throw errors[0];
     return result as Result;
   }

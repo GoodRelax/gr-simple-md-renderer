@@ -195,7 +195,7 @@ describe("AT-UTL-11 isImeKey (INV-27, INV-28, INV-64)", () => {
     ["take", "a press with the key code of the IME, when the browser tells no composition", { isComposing: false, keyCode: 229 }, true],
     ["leave", "Esc without a composition", { isComposing: false, keyCode: 27 }, false],
     ["leave", "a press that tells neither", {}, false],
-  ])("AT-UTL-11 should %s %s", (_answer, _press, event, isTaken) => {
+  ])("AT-UTL-11 should say to %s %s", (_answer, _press, event, isTaken) => {
     expect(isImeKey(event)).toBe(isTaken);
   });
 });

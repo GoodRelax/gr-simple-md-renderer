@@ -591,7 +591,10 @@ export default class DocumentFind {
   async _goIntoDiagram(match: TextMatch) {
     const hit = this._hit;
     if (!hit || this._mode !== "markdown" || !(await this.documents.drawDiagramsIn?.(hit))) return;
-    if (this._hit === hit && this._matches[this._current] === match) this._go(match);
+    /** @purity non-pure */
+    this.host.turn.run(() => {
+      if (this._hit === hit && this._matches[this._current] === match) this._go(match);
+    });
   }
 
   /**
@@ -694,9 +697,9 @@ export default class DocumentFind {
     const isFound = this._isSearched() && this._documentText() === this._text;
     const work = isFound ? this._replaceFound(all, pressed) : this._run(searchThenReplace);
     /** @purity non-pure */
-    void work.finally(() => {
+    void work.finally(this.host.turn.entry(() => {
       this._isReplacing = false;
-    });
+    }));
   }
 
   /**

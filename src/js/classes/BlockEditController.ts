@@ -116,9 +116,8 @@ type BlockEditSpelling = {
 
 type BlockEditHost = {
   turn: EventTurn;
-  showPalette: () => void;
-  hidePalette: () => void;
-  isPaletteShown: () => boolean;
+  showPalette: (failed: () => void) => void;
+  hidePalette: (failed: () => void) => void;
   isPaletteNode: (node: EventTarget | null) => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
@@ -157,7 +156,10 @@ const MOVE_EVENTS: Record<string, string> = { nextCellRequested: "next", previou
 // Spec: INV-46.
 // Summary: PLACED_KINDS shall list the taps whose block keeps its place on screen when an editor above it closes first, and OPENING_ACTIONS the actions that open that block or its table.
 const PLACED_KINDS: Set<string | undefined> = new Set(["block", "cell", "tableSource"]);
-const OPENING_ACTIONS = new Set(["openBlockEditor", "startTableSession", "openTableSourceWithToast"]);
+const OPENING_ACTIONS = new Set(["openBlockEditor", "startTableSession", "openTableSourceWithToast", "sendTargetTapped"]);
+// Spec: INV-57.
+// Summary: The map shall give the event that opens what was double-clicked, by the kind of the target; a kind that is not here opens nothing.
+const TAP_EVENTS: Readonly<Record<string, string | undefined>> = { cell: "cellTapped", block: "blockTapped", empty: "blockTapped" };
 const CELL_ACTIONS = new Set(["openCell", "commitCell", "discardCell", "endTableSession"]);
 // Spec: INV-74.
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
@@ -244,6 +246,7 @@ function moveCells(guard: string): ReadonlyArray<Transition> {
  * Spec: 11-c, INV-45.
  * Why: With text in #editor that is not rendered yet, a press that would open or change a block renders that text first; the two states ...WithUnrenderedEditor hold that, so no guard asks TopEditor.
  * Why: The caller (TopEditor) does "enqueueFullRender" after dispatch returns and "showToast" is part of host.renderFromEditor(), so _run() does nothing for these two actions.
+ * Why: "showPalette", "hidePalette", "renderFromEditor" and "sendTargetTapped" move a state machine (11-f, 11-c), so they are queued and run in their order after the transition (3.3).
  */
 export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
   paletteShown: transitions(cell(IDLE, []), null, null, null, cell(IDLE_UNRENDERED, []), null),
@@ -255,6 +258,10 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     cell(BROWSING_UNRENDERED, []),
   ),
+  // Spec: 11-f.
+  // Why: The palette is moved after the transition, so a failure there comes back as an event, and the edit mode fits what is on screen again.
+  paletteShowFailed: transitions(null, cell(BROWSING, []), null, null, null, cell(BROWSING_UNRENDERED, [])),
+  paletteHideFailed: transitions(cell(IDLE, []), null, null, null, cell(IDLE_UNRENDERED, []), null),
   emptyDocumentStarted: transitions(
     cell(IDLE, ["startEmptyDocument", "showPalette"]),
     cell(IDLE, ["startEmptyDocument"]),
@@ -398,15 +405,8 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   ),
   editorFocused: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
   previewDoubleClicked: transitions(
-    choice(
-      cell(CELL, ["clearSelection", "showPalette", "startTableSession", "openCell"], "isCellTarget&&isCellEditableTable"),
-      // Spec: INV-62 (1).
-      // Why: A double click on a table not editable by cell opens what a click there opens (owner ruling Q-c).
-      cell(EDITING, ["clearSelection", "showPalette", "openTableSourceWithToast"], "isCellTarget&&isSourceOnlyTable"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isEmptyDocument"),
-      cell(EDITING, ["clearSelection", "showPalette", "openBlockEditor"], "isBlockTarget"),
-      cell(IDLE, ["clearSelection", "showPalette"]),
-    ),
+    // Why: With the palette shown, the double click opens what a tap there opens, also a table not editable by cell (owner ruling Q-c).
+    cell(IDLE, ["clearSelection", "showPalette", "sendTargetTapped"]),
     null,
     null,
     null,
@@ -725,15 +725,16 @@ export default class BlockEditController {
 
   /**
    * Spec: 11-c.
-   * Summary: The method shall return the state that fits what is on screen: the open editor or cell, else the palette, with the text of #editor as it was.
+   * Summary: The method shall return the state that fits what is on screen after a failed transition: the open editor or cell, else in or out of the edit mode, and with the text of #editor, as before the transition.
+   * Why: The palette moves after the transition only, so it is as it was.
    * @purity semi-pure-mutable
    */
   _shownState(): string {
     if (this._editor) return EDITING;
     if (this._cells.isOpen()) return CELL;
     const isUnrendered = [BROWSING_UNRENDERED, IDLE_UNRENDERED].includes(this._currentBlockEditState);
-    if (this.host.isPaletteShown()) return isUnrendered ? IDLE_UNRENDERED : IDLE;
-    return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
+    if (BROWSING_STATES.has(this._currentBlockEditState)) return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
+    return isUnrendered ? IDLE_UNRENDERED : IDLE;
   }
 
   /**
@@ -1072,10 +1073,6 @@ export default class BlockEditController {
         return !this._composing && !this._cells.isComposing();
       case "hasUncommittedChange":
         return this.hasUncommittedChange();
-      case "isEmptyDocument":
-        return target?.kind === "empty";
-      case "isBlockTarget":
-        return target?.kind === "block";
       case "isCellTarget":
         return target?.kind === "cell";
       case "isShowOnlyTarget":
@@ -1113,6 +1110,7 @@ export default class BlockEditController {
     const modelBefore = this.orchestrator.getModel();
     // Spec: INV-46, PRT-U07.
     const tapped = this._tappedPlace(next, target);
+    const following: (() => void)[] = []; // Why: They are queued at the end, so a transition that fails moves no other state machine.
     for (const action of next.actions) {
       switch (action) {
         case "commitBlock":
@@ -1122,10 +1120,10 @@ export default class BlockEditController {
           this._closeEditor();
           break;
         case "showPalette":
-          this.host.showPalette();
+          following.push(() => this.host.showPalette(() => this.dispatch("paletteShowFailed")));
           break;
         case "hidePalette":
-          this.host.hidePalette();
+          following.push(() => this.host.hidePalette(() => this.dispatch("paletteHideFailed")));
           break;
         case "startEmptyDocument":
           this._startEmptyDocument();
@@ -1140,7 +1138,10 @@ export default class BlockEditController {
           this._openBlockEditor(resolved, tapped);
           break;
         case "renderFromEditor":
-          this.host.renderFromEditor();
+          following.push(() => this.host.renderFromEditor());
+          break;
+        case "sendTargetTapped":
+          following.push(() => this._sendTargetTapped(target, tapped));
           break;
         case "clearSelection":
           // Spec: INV-57.
@@ -1226,6 +1227,18 @@ export default class BlockEditController {
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
     this._settle(next.to);
+    for (const work of following) this.host.turn.add(work);
+  }
+
+  /**
+   * Spec: INV-57, INV-46.
+   * Summary: The method shall send the event that opens the target, with its place on screen from before the palette showed.
+   * @purity non-pure
+   */
+  _sendTargetTapped(target: BlockEditTarget | null, tapped: TappedPlace | null) {
+    const event = TAP_EVENTS[target?.kind ?? ""];
+    if (!event) return;
+    this.dispatch(event, tapped ? ({ ...target, place: tapped } as BlockEditTarget) : target);
   }
 
   // Section: state machine (11-k)
@@ -1249,7 +1262,7 @@ export default class BlockEditController {
     const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
     rendering
       .then(this.host.turn.entry(() => this._dispatchRenderWait("renderFinished", wait)))
-      .catch((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error))); // Spec: CON-03.
+      .catch(this.host.turn.entry((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error)))); // Spec: CON-03.
   }
 
   /**

@@ -863,7 +863,7 @@ describe("AT-STA-25 the public side never writes undefined for \"nothing\" (5.16
 describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"Boundaries and Indexes\")", () => {
   const loopsOf = (source: string) => handCountedLoops(source).map(({ line, names }) => `${line} ${names.join(" ")}`);
 
-  it("AT-STA-26a the check finds each form of a loop that counts, steps, halves or searches on by hand", () => {
+  it("AT-STA-26a should find each form of a loop that counts, steps, halves or searches on by hand", () => {
     const counted = [
       "for (let i = 0; i < a.length; i++) use(a[i]);",
       "for (let i = a.length - 1; i >= 0; i--) use(a[i]);",
@@ -881,7 +881,7 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
     expect(loopsOf("for (let i = 0; i < n; i++) {\n  for (let j = 0; j < m; j++) use(i, j);\n}")).toEqual(["1 i", "2 j"]);
   });
 
-  it("AT-STA-26b the check passes iterators, array methods, walks over nodes, queues, and a count kept beside a walk", () => {
+  it("AT-STA-26b should pass iterators, array methods, walks over nodes, queues, and a count kept beside a walk", () => {
     const passed = [
       "for (const [i, item] of a.entries()) use(i, item);",
       "for (const i of indexRange(0, n)) use(a[i]);",
@@ -897,7 +897,7 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
     for (const source of passed) expect(loopsOf(source), source).toEqual([]);
   });
 
-  it("AT-STA-26c no file of src/js but ranges.ts has such a loop", () => {
+  it("AT-STA-26c should find such a loop in no file of src/js but ranges.ts", () => {
     const found = FILES.flatMap((f) => handCountedLoops(read(f)).map(({ line, names }) => ({ file: rel(f), line, names })));
     expect(found.filter(({ file }) => file === "ranges.ts").length).toBeGreaterThan(0);
     expect(found.filter(({ file }) => file !== "ranges.ts")).toEqual([]);

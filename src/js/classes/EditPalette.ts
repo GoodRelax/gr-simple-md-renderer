@@ -3,6 +3,7 @@ import { nextFrame, cancelFrame, isImeKey, isPastActivation } from "../utils.ts"
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
+import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
 
 /** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled). */
@@ -45,6 +46,9 @@ type PaletteGestureInput = {
   pointerType?: string;
   time?: number;
 };
+
+/** Summary: The type shall hold the input of one 11-f event (the command of a popover item). */
+type PaletteDisplayInput = { command?: string; arg?: string };
 
 /** Summary: The type shall hold the input of a press, as the actions that follow it read it. */
 type PaletteGestureFull = {
@@ -272,7 +276,7 @@ export const paletteGestureStateMachine: PaletteStateMachine = Object.freeze({
     cell(IDLE, []),
   ),
   pointerCanceled: gesture(null, cell(IDLE, []), cell(IDLE, ["cancelLongPressTimer", "forgetGripTap"]), cell(IDLE, []), cell(IDLE, [])),
-  paletteHidden: gesture(
+  displayHidden: gesture(
     cell(END, ["forgetGripTap", "releaseListeners"]),
     cell(END, ["forgetGripTap", "releasePointer", "releaseListeners"]),
     cell(END, ["cancelLongPressTimer", "forgetGripTap", "releasePointer", "releaseListeners"]),
@@ -294,14 +298,14 @@ const resized = (state: string) => cell(state, ["clampIntoViewport", "placePopov
 
 /** Spec: 11-f. */
 export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
-  paletteShown: display(cell(EXPANDED, ["placeAtBottomRight"])),
+  paletteShown: display(cell(EXPANDED, ["startEditLook", "placeAtBottomRight"])),
   paletteHidden: display(
     null,
-    cell(HIDDEN, []),
-    cell(HIDDEN, ["closePopover"]),
-    cell(HIDDEN, ["closePopover"]),
-    cell(HIDDEN, ["closePopover"]),
-    cell(HIDDEN, ["restoreExpandedLayout"]),
+    cell(HIDDEN, ["endEditLook", "sendDisplayHidden"]),
+    cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]),
+    cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]),
+    cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]),
+    cell(HIDDEN, ["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]),
   ),
   minimizeToggled: display(
     null,
@@ -368,6 +372,8 @@ function createButton(id: string | null | undefined, label: string, iconHtml: st
  */
 export default class EditPalette {
   declare host: EditPaletteHost;
+  declare _gestureEvents: EventDispatcher<string, PaletteGestureInput>;
+  declare _displayEvents: EventDispatcher<string, PaletteDisplayInput>;
   declare _currentPaletteGestureState: string;
   declare _currentPaletteDisplayState: string;
   declare _gesture: PaletteGesture | null;
@@ -399,6 +405,8 @@ export default class EditPalette {
    */
   constructor(host: EditPaletteHost, { isApple = false }: { isApple?: boolean } = {}) {
     this.host = host;
+    this._gestureEvents = new EventDispatcher(host.turn, (event: string, input: PaletteGestureInput | null) => this._stepGesture(event, input ?? {}));
+    this._displayEvents = new EventDispatcher(host.turn, (event: string, input: PaletteDisplayInput | null) => this._stepDisplay(event, input ?? {}));
     this._currentPaletteGestureState = IDLE;
     this._currentPaletteDisplayState = HIDDEN;
     this._gesture = null;
@@ -466,31 +474,23 @@ export default class EditPalette {
   // Section: public API (spec 3.2)
 
   /**
-   * Spec: INV-32.
+   * Spec: INV-32, 3.3.
+   * Summary: The method shall ask for the palette and return at once; the palette shows as the next piece of the turn.
+   * @param failed - runs when the palette could not be shown, and is then hidden still
    * @purity non-pure
    */
-  show() {
-    if (this.isShown()) return;
-    document.body.classList.add("edit-mode"); // Spec: INV-41, INV-49.
-    document.addEventListener("pointermove", this._onPointerMove);
-    document.addEventListener("pointerup", this._onPointerUp);
-    document.addEventListener("pointercancel", this._onPointerCancel);
-    document.addEventListener("pointerdown", this._onDocumentPointerDown, true);
-    document.addEventListener("keydown", this._onDocumentKeyDown, true);
-    window.addEventListener("resize", this._onResize);
-    this.dispatchDisplay("paletteShown");
+  show(failed?: () => void) {
+    this._displayEvents.post("paletteShown", {}, undefined, failed);
   }
 
   /**
+   * Spec: 3.3.
+   * Summary: The method shall ask the palette to go and return at once; the palette goes as the next piece of the turn.
+   * @param failed - runs when the palette could not be hidden, and is then shown still
    * @purity non-pure
    */
-  hide() {
-    if (!this.isShown()) return;
-    cancelFrame(this._cornerFrame);
-    this._cornerFrame = 0;
-    this.dispatch("paletteHidden");
-    this.dispatchDisplay("paletteHidden");
-    document.body.classList.remove("edit-mode");
+  hide(failed?: () => void) {
+    this._displayEvents.post("paletteHidden", {}, undefined, failed);
   }
 
   /** @purity semi-pure-mutable */
@@ -616,18 +616,37 @@ export default class EditPalette {
   }
 
   /**
-   * Spec: 11-d.
-   * Summary: A "-" cell shall change nothing.
-   * Why: An action that throws ends the gesture, because the next touch has another pointerId, so its events would be dropped until the palette is hidden.
+   * Spec: 11-d, 3.3.
+   * Summary: The method shall queue the event and return at once.
    * @purity non-pure
    * @param input -
    *   A press (the *Pressed events) always carries pointerType and time
    *   (performance.now()); _handlePointerDown fills them in.
    */
   dispatch(event: string, input: PaletteGestureInput = {}) {
-    const cells = paletteGestureStateMachine[event];
-    if (!cells) throw new Error(`Unknown palette gesture event: ${event}`);
-    const next = selectCell(cells[this._currentPaletteGestureState], (guard) => this._isGestureGuardTrue(guard, input as PaletteGestureFull));
+    if (!paletteGestureStateMachine[event]) throw new Error(`Unknown palette gesture event: ${event}`);
+    this._gestureEvents.post(event, input);
+  }
+
+  /**
+   * Spec: 11-f, 3.3.
+   * Summary: The method shall queue the event and return at once.
+   * @purity non-pure
+   * @param input - the popover item (popoverItemRun)
+   */
+  dispatchDisplay(event: string, input: PaletteDisplayInput = {}) {
+    if (!paletteDisplayStateMachine[event]) throw new Error(`Unknown palette display event: ${event}`);
+    this._displayEvents.post(event, input);
+  }
+
+  /**
+   * Spec: 11-d.
+   * Summary: A "-" cell shall change nothing.
+   * Why: An action that throws ends the gesture, because the next touch has another pointerId, so its events would be dropped until the palette is hidden.
+   * @purity non-pure
+   */
+  _stepGesture(event: string, input: PaletteGestureInput) {
+    const next = selectCell(paletteGestureStateMachine[event][this._currentPaletteGestureState], (guard) => this._isGestureGuardTrue(guard, input as PaletteGestureFull));
     if (!next) return;
     let to = IDLE;
     try {
@@ -642,22 +661,38 @@ export default class EditPalette {
   /**
    * Spec: 11-f.
    * Summary: A "-" cell shall change nothing.
+   * Why: When the palette cannot be shown or hidden, it stays as it was, so that the edit mode (11-c paletteShowFailed, paletteHideFailed) fits what is on screen.
    * @purity non-pure
-   * @param input - the popover item (popoverItemRun)
    */
-  dispatchDisplay(event: string, input: { command?: string; arg?: string } = {}) {
-    const cells = paletteDisplayStateMachine[event];
-    if (!cells) throw new Error(`Unknown palette display event: ${event}`);
+  _stepDisplay(event: string, input: PaletteDisplayInput) {
     const from = this._currentPaletteDisplayState;
-    const next = cells[from] as Transition | null;
+    const next = paletteDisplayStateMachine[event][from] as Transition | null;
     if (!next) return;
     this._currentPaletteDisplayState = next.to;
-    this._root.hidden = next.to === HIDDEN;
-    for (const action of next.actions) this._runDisplayAction(action, { from, to: next.to, input });
+    try {
+      for (const action of next.actions) this._runDisplayAction(action, { from, to: next.to, input });
+    } catch (error) {
+      if (event === "paletteShown" || event === "paletteHidden") this._undoMove(from);
+      throw error;
+    }
     // Spec: 5.15.5.
     // Why: The host is told after the move, because it may set the button states of the open popover.
     const opened = this._popoverKeyOf(next.to);
-    if (opened && opened !== this._popoverKeyOf(from)) this.host.onPopoverOpened?.(opened);
+    if (opened && opened !== this._popoverKeyOf(from)) this.host.turn.add(() => this.host.onPopoverOpened?.(opened));
+  }
+
+  /**
+   * @param from - the state before the palette was to show or hide
+   * @purity non-pure
+   */
+  _undoMove(from: string) {
+    this._currentPaletteDisplayState = from;
+    if (from === HIDDEN) {
+      this._endEditLook();
+      this._releaseListeners();
+    } else {
+      this._startEditLook();
+    }
   }
 
   // Section: 11-d actions and guards
@@ -741,12 +776,7 @@ export default class EditPalette {
         }
         break;
       case "releaseListeners":
-        document.removeEventListener("pointermove", this._onPointerMove);
-        document.removeEventListener("pointerup", this._onPointerUp);
-        document.removeEventListener("pointercancel", this._onPointerCancel);
-        document.removeEventListener("pointerdown", this._onDocumentPointerDown, true);
-        document.removeEventListener("keydown", this._onDocumentKeyDown, true);
-        window.removeEventListener("resize", this._onResize);
+        this._releaseListeners();
         break;
       default:
         throw new Error(`Unknown palette gesture action: ${action}`);
@@ -755,6 +785,7 @@ export default class EditPalette {
 
   /**
    * Spec: INV-34.
+   * Why: The command moves other state machines, so it runs after this transition, still within the pointerup (INV-69).
    * @purity non-pure
    */
   _runButton(button: HTMLElement) {
@@ -765,7 +796,7 @@ export default class EditPalette {
     } else if (info.popover) {
       this.dispatchDisplay("popoverItemRun", { command: info.command, arg: info.arg });
     } else {
-      this.host.runCommand(info.command);
+      this.host.turn.add(() => this.host.runCommand(info.command));
     }
   }
 
@@ -774,9 +805,18 @@ export default class EditPalette {
   /** @purity non-pure */
   _runDisplayAction(
     action: string,
-    { from, to, input }: { from: string; to: string; input: { command?: string; arg?: string } },
+    { from, to, input }: { from: string; to: string; input: PaletteDisplayInput },
   ) {
     switch (action) {
+      case "startEditLook":
+        this._startEditLook();
+        break;
+      case "endEditLook":
+        this._endEditLook();
+        break;
+      case "sendDisplayHidden":
+        this.dispatch("displayHidden");
+        break;
       case "placeAtBottomRight": {
         const rect = this._root.getBoundingClientRect();
         const margin = CONFIG.edit.paletteMarginPx;
@@ -811,11 +851,45 @@ export default class EditPalette {
         break;
       }
       case "runItemCommand":
-        this.host.runCommand(input.command as string, input.arg);
+        this.host.turn.add(() => this.host.runCommand(input.command as string, input.arg));
         break;
       default:
         throw new Error(`Unknown palette display action: ${action}`);
     }
+  }
+
+  /**
+   * Spec: INV-41, INV-49.
+   * Summary: The method shall give the page the look of the edit mode, put the palette on it, and listen to the presses, keys and sizes of the page.
+   * @purity non-pure
+   */
+  _startEditLook() {
+    document.body.classList.add("edit-mode");
+    this._root.hidden = false;
+    document.addEventListener("pointermove", this._onPointerMove);
+    document.addEventListener("pointerup", this._onPointerUp);
+    document.addEventListener("pointercancel", this._onPointerCancel);
+    document.addEventListener("pointerdown", this._onDocumentPointerDown, true);
+    document.addEventListener("keydown", this._onDocumentKeyDown, true);
+    window.addEventListener("resize", this._onResize);
+  }
+
+  /** @purity non-pure */
+  _endEditLook() {
+    cancelFrame(this._cornerFrame);
+    this._cornerFrame = 0;
+    this._root.hidden = true;
+    document.body.classList.remove("edit-mode");
+  }
+
+  /** @purity non-pure */
+  _releaseListeners() {
+    document.removeEventListener("pointermove", this._onPointerMove);
+    document.removeEventListener("pointerup", this._onPointerUp);
+    document.removeEventListener("pointercancel", this._onPointerCancel);
+    document.removeEventListener("pointerdown", this._onDocumentPointerDown, true);
+    document.removeEventListener("keydown", this._onDocumentKeyDown, true);
+    window.removeEventListener("resize", this._onResize);
   }
 
   /**

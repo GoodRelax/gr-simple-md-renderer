@@ -28,6 +28,7 @@ import { CONFIG } from "../../js/config.ts";
 import { nestingLimit } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { fakeBackground } from "./fakeWorker.ts";
+import { inTurn } from "./inTurn.ts";
 import { createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
 import type { TestUiElements } from "./uiMocks.ts";
@@ -235,10 +236,11 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     column.append(spellEl.panel);
     elements._bar.prepend(spellEl.button);
   }
-  const { result: ui, dispose } = trackGlobalListeners(
+  const turn = new EventTurn();
+  const { result, dispose } = trackGlobalListeners(
     () =>
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
-        turn: new EventTurn(),
+        turn,
         documents,
         isApple,
         grsmdUrl,
@@ -302,6 +304,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host),
       }),
   );
+  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel"]);
   const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });

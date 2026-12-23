@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette, { paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { CONFIG } from "../js/config.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import { pointer, keydown } from "./helpers/editDom.ts";
 import {
   fakePaletteLayout,
@@ -67,7 +68,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
   layout = fakePaletteLayout();
   host = { turn: new EventTurn(), runCommand: vi.fn() };
-  palette = new EditPalette(host);
+  palette = inTurn(new EditPalette(host), host.turn);
   els = paletteElements();
 });
 
@@ -258,10 +259,10 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
 
   it("should list the actions of the spec table", () => {
     const act = (event: string, state: string) => (paletteDisplayStateMachine[event][state] as Transition).actions;
-    expect(act("paletteShown", HIDDEN)).toEqual(["placeAtBottomRight"]);
-    expect(act("paletteHidden", EXPANDED)).toEqual([]);
+    expect(act("paletteShown", HIDDEN)).toEqual(["startEditLook", "placeAtBottomRight"]);
+    expect(act("paletteHidden", EXPANDED)).toEqual(["endEditLook", "sendDisplayHidden"]);
     for (const m of MENUS) {
-      expect(act("paletteHidden", m)).toEqual(["closePopover"]);
+      expect(act("paletteHidden", m)).toEqual(["endEditLook", "closePopover", "sendDisplayHidden"]);
       expect(act("minimizeToggled", m)).toEqual(["closePopover", "keepGripPosition"]);
       expect(act("popoverItemRun", m)).toEqual(["closePopover", "runItemCommand"]);
       expect(act("popoverEscapePressed", m)).toEqual(["closePopover"]);
@@ -269,7 +270,7 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
       expect(act("openerDisabled", m)).toEqual(["closePopover"]);
       expect(act("viewportResized", m)).toEqual(["clampIntoViewport", "placePopover"]);
     }
-    expect(act("paletteHidden", MIN)).toEqual(["restoreExpandedLayout"]);
+    expect(act("paletteHidden", MIN)).toEqual(["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]);
     expect(act("minimizeToggled", EXPANDED)).toEqual(["keepGripPosition"]);
     expect(act("minimizeToggled", MIN)).toEqual(["keepGripPosition", "clampIntoViewport"]);
     const runs = { mermaidButtonRun: MERMAID, formatButtonRun: FORMAT, tableOptionsButtonRun: TABLE_OPEN };
@@ -283,5 +284,45 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
 
   it("11-b: should show in the spec diagram exactly the transitions of the table", () => {
     expect(diagramTransitions("11-f")).toEqual(tableTransitions(paletteDisplayStateMachine));
+  });
+});
+
+describe("AT-PDS-12 a palette that cannot show or hide stays as it was (11-f)", () => {
+  it("AT-PDS-12a (11-f) should stay hidden, without the edit look and deaf to the page, and tell the caller when it cannot show", () => {
+    const failed = vi.fn();
+    vi.spyOn(els.root, "getBoundingClientRect").mockImplementationOnce(() => {
+      throw new Error("no layout");
+    });
+    expect(() => palette.show(failed)).toThrow("no layout");
+    expect(observedState()).toBe(HIDDEN);
+    expect(document.body.classList.contains("edit-mode")).toBe(false);
+    const dispatch = vi.spyOn(palette, "dispatchDisplay");
+    window.dispatchEvent(new Event("resize"));
+    expect([failed.mock.calls.length, dispatch.mock.calls]).toEqual([1, []]);
+  });
+
+  it("AT-PDS-12b (11-f) should stay shown and tell the caller when it cannot hide", () => {
+    inState(EXPANDED);
+    const failed = vi.fn();
+    vi.spyOn(palette, "_endEditLook").mockImplementationOnce(() => {
+      throw new Error("no page");
+    });
+    expect(() => palette.hide(failed)).toThrow("no page");
+    expect(observedState()).toBe(EXPANDED);
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AT-PDS-13 a press outside the palette is one event of two state machines (11-d, 11-f)", () => {
+  it.each([
+    ["the gesture first", ["dispatch", "dispatchDisplay"]],
+    ["the display first", ["dispatchDisplay", "dispatch"]],
+  ] as const)("AT-PDS-13a (11-d, 11-f) should close the menu and forget the grip tap with %s", (_name, order) => {
+    inState(FORMAT);
+    palette._gripTap = { pointerType: "mouse", time: 0, count: 1 };
+    host.turn.run(() => {
+      for (const method of order) palette[method]("pointerPressedOutsidePalette");
+    });
+    expect([observedState(), palette._gripTap, palette._currentPaletteGestureState]).toEqual([EXPANDED, null, "idle"]);
   });
 });

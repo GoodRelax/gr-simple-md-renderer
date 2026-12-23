@@ -180,6 +180,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/CodeEditController.ts": ["generation"],
   "classes/DiagramCopyController.ts": ["place"],
   "classes/DocumentLifecycle.ts": ["documentId"],
+  "classes/EventTurn.ts": ["number", "count"],
   "classes/LibraryLoader.ts": ["name", "action"],
   "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
   "classes/MermaidRenderer.ts": ["place"],

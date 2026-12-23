@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette, { paletteGestureStateMachine, isQuickSecondGripTap } from "../js/classes/EditPalette.ts";
 import { CONFIG } from "../js/config.ts";
+import { inTurn } from "./helpers/inTurn.ts";
 import { pointer } from "./helpers/editDom.ts";
 import { fakePaletteLayout, paletteElements, removePaletteElements, centerOf, positionOf } from "./helpers/paletteLayout.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -39,7 +40,7 @@ const TABLE: Record<string, Record<string, ExpectedCell>> = {
   pointerReleasedInsideButton: { [PRESS]: [IDLE, ["runCommand"]] },
   pointerReleased: { [PRESS]: [IDLE, []], [GRIP]: [IDLE, []], [DRAG]: [IDLE, []], [LONG]: [IDLE, []] },
   pointerCanceled: { [PRESS]: [IDLE, []], [GRIP]: [IDLE, []], [DRAG]: [IDLE, []], [LONG]: [IDLE, []] },
-  paletteHidden: {
+  displayHidden: {
     [IDLE]: [END, []],
     [PRESS]: [END, ["release"]],
     [GRIP]: [END, ["release"]],
@@ -72,7 +73,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
   layout = fakePaletteLayout();
   host = { turn: new EventTurn(), runCommand: vi.fn() };
-  palette = new EditPalette(host);
+  palette = inTurn(new EditPalette(host), host.turn);
   ({ root, formatMenu } = paletteElements());
 });
 
@@ -181,7 +182,7 @@ function stimulus(event: string, state: string, { b, c, g }: ReturnType<typeof i
       return () => pointer(document.body, "pointerup", { x: c.x - 40, y: c.y });
     case "pointerCanceled":
       return () => pointer(document.body, "pointercancel", { x: c.x, y: c.y });
-    case "paletteHidden":
+    case "displayHidden":
       return () => palette.hide();
     default:
       return null;
@@ -272,7 +273,7 @@ describe("AT-PSM guards and the popover variant", () => {
     expect(formatMenu.hidden).toBe(true);
   });
 
-  it("should cancel the long press timer on pressingGrip x paletteHidden", () => {
+  it("should cancel the long press timer on pressingGrip x displayHidden", () => {
     inState(GRIP);
     palette.hide();
     expect(vi.getTimerCount()).toBe(0);
@@ -566,11 +567,11 @@ describe("AT-PSM-10 the paletteGestureStateMachine definition matches the spec",
     expect(released[1]).toMatchObject({ to: IDLE, actions: ["cancelLongPressTimer", "rememberGripTap"] });
     expect(released[1].guard).toBeUndefined();
     expect(act("pointerCanceled", GRIP).actions).toEqual(["cancelLongPressTimer", "forgetGripTap"]);
-    expect(act("paletteHidden", IDLE).actions).toEqual(["forgetGripTap", "releaseListeners"]);
-    expect(act("paletteHidden", PRESS).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
-    expect(act("paletteHidden", GRIP).actions).toEqual(["cancelLongPressTimer", "forgetGripTap", "releasePointer", "releaseListeners"]);
-    expect(act("paletteHidden", DRAG).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
-    expect(act("paletteHidden", LONG).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
+    expect(act("displayHidden", IDLE).actions).toEqual(["forgetGripTap", "releaseListeners"]);
+    expect(act("displayHidden", PRESS).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
+    expect(act("displayHidden", GRIP).actions).toEqual(["cancelLongPressTimer", "forgetGripTap", "releasePointer", "releaseListeners"]);
+    expect(act("displayHidden", DRAG).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
+    expect(act("displayHidden", LONG).actions).toEqual(["forgetGripTap", "releasePointer", "releaseListeners"]);
   });
 
   it("11-b: should show in the spec diagram exactly the transitions of the table", () => {

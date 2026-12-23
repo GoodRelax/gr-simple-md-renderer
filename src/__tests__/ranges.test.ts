@@ -34,7 +34,6 @@ const HIGH_SURROGATE = "\ud83d";
 const HIRAGANA_A = "\u3042";
 const NO_BREAK_SPACE = "\u00a0";
 
-/** Summary: The function shall return the indexes that a walk visits. */
 function visited(walk: (visit: (index: number) => void) => void): number[] {
   const indexes: number[] = [];
   walk((index) => indexes.push(index));
@@ -42,7 +41,7 @@ function visited(walk: (visit: (index: number) => void) => void): number[] {
 }
 
 describe("AT-IRG index ranges are half open, and one tested place moves the index", () => {
-  it("AT-IRG-01 indexRange and forEachIndex give [start, end) in order, and nothing for an empty or a turned range", () => {
+  it("AT-IRG-01 should give [start, end) in order from indexRange and forEachIndex, and nothing for an empty or a turned range", () => {
     const walks: Array<(start: number, end: number) => number[]> = [indexRange, (start, end) => visited((visit) => forEachIndex(start, end, visit))];
     for (const indexes of walks) {
       expect(indexes(2, 5)).toEqual([2, 3, 4]);
@@ -52,7 +51,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     }
   });
 
-  it("AT-IRG-02 firstIndexIn stops at the first that holds, and gives the end when none does (start for an empty or a turned range)", () => {
+  it("AT-IRG-02 should stop firstIndexIn at the first that holds, and give the end when none does (start for an empty or a turned range)", () => {
     const asked: number[] = [];
     const first = firstIndexIn(1, 6, (index) => asked.push(index) === 3);
     expect([first, asked]).toEqual([3, [1, 2, 3]]);
@@ -63,7 +62,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(firstIndexIn(5, 2, () => true)).toBe(5);
   });
 
-  it("AT-IRG-03 lastIndexIn goes back from the last index, and gives start - 1 when none holds", () => {
+  it("AT-IRG-03 should go back from the last index in lastIndexIn, and give start - 1 when none holds", () => {
     const asked: number[] = [];
     const last = lastIndexIn(1, 6, (index) => asked.push(index) === 3);
     expect([last, asked]).toEqual([3, [5, 4, 3]]);
@@ -73,7 +72,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(lastIndexIn(0, 0, () => true)).toBe(-1);
   });
 
-  it("AT-IRG-04 firstInOrder finds every possible place, the end included, and asks no index outside the range", () => {
+  it("AT-IRG-04 should find every possible place in firstInOrder, the end included, and ask no index outside the range", () => {
     for (const length of indexRange(0, 18)) {
       for (const place of indexRange(3, 3 + length + 1)) {
         const asked: number[] = [];
@@ -85,7 +84,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     }
   });
 
-  it("AT-IRG-05 halveTo goes on after all that one probe passed, and reads no item twice", () => {
+  it("AT-IRG-05 should go on in halveTo after all that one probe passed, and read no item twice", () => {
     // Why: The null items stand for hidden children, which a probe skips.
     const items = [1, null, 2, null, null, null, 3, 9, null, 10];
     const read: number[] = [];
@@ -98,7 +97,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(halveTo(2, 2, () => 9)).toBe(2);
   });
 
-  it("AT-IRG-06 walkWhile takes steps of any length, stops where the step stays, and never passes the end", () => {
+  it("AT-IRG-06 should take steps of any length in walkWhile, stop where the step stays, and never pass the end", () => {
     const places: number[] = [];
     const end = walkWhile(0, 7, (at) => {
       places.push(at);
@@ -111,18 +110,18 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(walkWhile(8, 7, (at) => at + 1)).toBe(8);
   });
 
-  it("AT-IRG-07 endOfRun and startOfRun give the ends of a run, up to the ends of the items", () => {
+  it("AT-IRG-07 should give the ends of a run from endOfRun and startOfRun, up to the ends of the items", () => {
     const isA = (character: string) => character === "a";
     expect([endOfRun("aaba", 0, isA), endOfRun("aaba", 2, isA), endOfRun("aaba", 3, isA), endOfRun("aaba", 4, isA)]).toEqual([2, 2, 4, 4]);
     expect([startOfRun("abaa", 4, isA), startOfRun("abaa", 2, isA), startOfRun("abaa", 1, isA), startOfRun("abaa", 0, isA)]).toEqual([2, 2, 0, 0]);
   });
 
-  it("AT-IRG-08 sizeBefore adds the items before the end only", () => {
+  it("AT-IRG-08 should add only the items before the end in sizeBefore", () => {
     const sizeOf = (word: string) => word.length;
     expect([0, 1, 3].map((end) => sizeBefore(["a", "bb", "ccc"], end, sizeOf))).toEqual([0, 1, 6]);
   });
 
-  it("AT-IRG-09 sameStartLength, sameEndLength and areSameBytes compare up to the shorter list and the limit", () => {
+  it("AT-IRG-09 should compare up to the shorter list and the limit in sameStartLength, sameEndLength and areSameBytes", () => {
     expect(sameStartLength([1, 2, 3], [1, 2, 4])).toBe(2);
     expect(sameStartLength([1, 2], [1, 2, 3])).toBe(2);
     expect(sameStartLength([], [1])).toBe(0);
@@ -136,7 +135,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(areSameBytes(bytes(1, 2), bytes(1, 2, 0))).toBe(false);
   });
 
-  it("AT-IRG-10 sameTextStart and sameTextEnd find every place of a change, around the block of 256 characters too", () => {
+  it("AT-IRG-10 should find every place of a change in sameTextStart and sameTextEnd, around the block of 256 characters too", () => {
     for (const length of [0, 1, 255, 256, 257, 511, 512, 513, 1300]) {
       const text = "ab".repeat(length).slice(0, length);
       expect(sameTextStart(text, text)).toBe(length);
@@ -150,7 +149,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(sameTextEnd("xxxx", "xxxxx", 2)).toBe(2);
   });
 
-  it("AT-IRG-11 charCodesOf gives every code unit, swappedBytesOf changes the two bytes over, and forEachCodePoint takes a surrogate pair as one and a lone surrogate as it is", () => {
+  it("AT-IRG-11 should give every code unit from charCodesOf, change the two bytes over in swappedBytesOf, and take a surrogate pair as one and a lone surrogate as it is in forEachCodePoint", () => {
     const text = `a${GRINNING_FACE}${HIGH_SURROGATE}${HIRAGANA_A}`;
     expect([...charCodesOf(text)]).toEqual([0x61, 0xd83d, 0xde00, 0xd83d, 0x3042]);
     expect([...charCodesOf("")]).toEqual([]);
@@ -160,7 +159,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(points).toEqual([[0x61, 0], [0x1f600, 1], [0xd83d, 3], [0x3042, 4]]);
   });
 
-  it("AT-IRG-12 placesOf, occurrences and countBefore agree, do not overlap, and take a start inside the text", () => {
+  it("AT-IRG-12 should agree between placesOf, occurrences and countBefore, find no places that overlap, and take a start inside the text", () => {
     expect(placesOf("aaaaa", "aa")).toEqual([0, 2]);
     expect([...occurrences("aaaaa", "aa", 1)]).toEqual([1, 3]);
     expect(placesOf("a\nb\nc\n", "\n", 1, 5)).toEqual([1, 3]);
@@ -170,7 +169,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect(countBefore("abc", "")).toBe(0);
   });
 
-  it("AT-IRG-13 nextMarkIn and endOfMarksIn pass what is no mark, and what is one, and take a character outside ASCII as no mark", () => {
+  it("AT-IRG-13 should pass what is no mark in nextMarkIn, and what is one in endOfMarksIn, and take a character outside ASCII as no mark", () => {
     const marks = marksOf(" \t");
     expect(nextMarkIn("ab c", 0, marks)).toBe(2);
     expect(nextMarkIn("ab c", 2, marks)).toBe(2);
@@ -182,7 +181,7 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     expect([nextMarkIn("a", 5, marks), endOfMarksIn(" ", 5, marks)]).toEqual([5, 5]);
   });
 
-  it("AT-IRG-14 lineStartIn gives the start of a line, and the text's length for a line the text does not have", () => {
+  it("AT-IRG-14 should give the start of a line from lineStartIn, and the text's length for a line the text does not have", () => {
     const text = "a\n\nbc";
     expect([0, 1, 2, 3, 9].map((line) => lineStartIn(text, line))).toEqual([0, 2, 3, 5, 5]);
     expect([lineStartIn("", 0), lineStartIn("a\n", 1), lineStartIn("a\n", 2)]).toEqual([0, 2, 2]);

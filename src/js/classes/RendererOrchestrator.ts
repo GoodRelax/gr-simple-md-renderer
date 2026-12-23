@@ -996,26 +996,27 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: 5.1, PRT-X08, INV-46.
-   * Summary: The method shall run a change (edit mode on or off) and keep what the reader is looking at where it was, only in the markdown view.
+   * Summary: The method shall note what the reader is looking at before a change (edit mode on or off), only in the markdown view, and return the function that puts it back where it was after the change.
    * Why: Edit mode shows the hidden bands and the empty block (the tables' tabs take no room), and a browser without scroll anchoring would let the text move.
    * Why: The anchor of a render still to come (a block committed as edit mode is left) was measured in the layout before the change, so it follows its place, or that render would move the text back.
    * @purity non-pure
    */
-  keepReadingPosition(change: () => void) {
-    if (this._currentViewState !== MARKDOWN) {
-      change();
-      return;
-    }
+  holdReadingPosition(): () => void {
+    /** @purity pure */
+    const stay = () => {};
+    if (this._currentViewState !== MARKDOWN) return stay;
     const memento = this.scrollManager;
     const saved = memento.captureReadingAnchor();
     const anchors = [...new Set([this._pendingAnchor, this._renderingAnchor])].filter((a) => a && a.scroll) as Array<PendingAnchor & { scroll: CapturedAnchor }>;
     const places = anchors.map((a) => memento.capturePlaceAt(a.scroll.offsetTop));
-    change();
-    memento.restoreReadingAnchor(saved);
-    for (const [i, anchor] of anchors.entries()) {
-      const moved = memento.movedBy(places[i]);
-      if (moved !== 0) anchor.scroll = { ...anchor.scroll, offsetTop: anchor.scroll.offsetTop + moved };
-    }
+    /** @purity non-pure */
+    return () => {
+      memento.restoreReadingAnchor(saved);
+      for (const [i, anchor] of anchors.entries()) {
+        const moved = memento.movedBy(places[i]);
+        if (moved !== 0) anchor.scroll = { ...anchor.scroll, offsetTop: anchor.scroll.offsetTop + moved };
+      }
+    };
   }
 
   // Section: Diagrams that wait until they are near (INV-132)
