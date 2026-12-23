@@ -1240,7 +1240,17 @@ export default class BlockEditController {
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
     this._settle(next.to);
-    for (const work of following) this.host.turn.add(work);
+    this._queueInOrder(following);
+  }
+
+  /**
+   * Spec: 11-c, 3.3.
+   * Summary: The method shall queue the works one after another, and drop the rest after one that threw.
+   * Why: Nothing opens and nothing is rendered when the palette before it could not show.
+   * @purity non-pure
+   */
+  _queueInOrder([work, ...rest]: ReadonlyArray<() => void>) {
+    if (work) this.host.turn.add(work, () => this._queueInOrder(rest));
   }
 
   /**
