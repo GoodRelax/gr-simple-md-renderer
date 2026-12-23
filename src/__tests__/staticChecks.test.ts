@@ -1036,3 +1036,55 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     expect(ownImportsOf(source, resolve(jsDir, "classes/X.ts"))).toEqual(["classes/a.ts", "b.ts", "classes/c.ts", "classes/classes/D.ts", "classes/e.ts"]);
   });
 });
+
+// Section: nested blocks (AT-STA-31)
+
+const BLOCK_TYPES = new Set(["IfStatement", "ForStatement", "ForInStatement", "ForOfStatement", "WhileStatement", "DoWhileStatement", "TryStatement", "SwitchStatement"]);
+const MAX_BLOCK_DEPTH = 3;
+
+/** Summary: The function shall return the line of each block that is the first one deeper than the limit in its function; a function in a function counts from its own start, and an "else if" is no level of its own. */
+function tooDeepBlocks(source: string): number[] {
+  const lines: number[] = [];
+  const visit = (node: AstNode, depthAround: number, isElseIf: boolean) => {
+    const isLevel = BLOCK_TYPES.has(node.type) && !isElseIf;
+    const isFunction = /Function/.test(node.type);
+    const depth = isFunction ? 0 : depthAround + Number(isLevel);
+    if (isLevel && depth === MAX_BLOCK_DEPTH + 1) lines.push(source.slice(0, node.start).split("\n").length);
+    for (const [key, value] of Object.entries(node)) {
+      for (const child of [value].flat()) if (isAstNode(child)) visit(child, depth, key === "alternate" && child.type === "IfStatement");
+    }
+  };
+  visit(parseRuntimeAst(source), 0, false);
+  return lines;
+}
+
+describe("AT-STA-31 no block stands in more than two others of its function (review standard R2 KISS, 5.16.11)", () => {
+  it.each([
+    ["if", "if (d) x();"],
+    ["for", "for (;;) x();"],
+    ["for...in", "for (const k in d) x();"],
+    ["for...of", "for (const v of d) x();"],
+    ["while", "while (d) x();"],
+    ["do", "do x(); while (d);"],
+    ["try", "try { x(); } catch {}"],
+    ["switch", "switch (d) { default: x(); }"],
+  ])("AT-STA-31a should find a block of %s as the fourth level, and pass it as the third", (_name, block) => {
+    expect(tooDeepBlocks(`function f() {\n  if (a) for (const b of c) {\n    ${block}\n  }\n}`)).toEqual([]);
+    expect(tooDeepBlocks(`function f() {\n  if (a) for (const b of c) while (b) {\n    ${block}\n  }\n}`)).toEqual([3]);
+  });
+
+  it("AT-STA-31b should count each kind of block as a level, an else as the level of its if, and a function in a function from its own start", () => {
+    const inside = (head: string) => `class A { m() { ${head} { if (b) { if (c) { if (d) x(); } } } } }`;
+    for (const head of ["if (a)", "if (z) y(); else", "if (z) y(); else if (a)", "for (;;)", "for (const k in a)", "for (const v of a)", "while (a)", "try", "switch (a)"]) {
+      const source = head === "try" ? inside(head).replace("} } } } }", "} } } catch {} } }") : inside(head).replace(/^(.*switch \(a\) \{)/, "$1 default:");
+      expect(tooDeepBlocks(source), head).toEqual([1]);
+    }
+    expect(tooDeepBlocks("function f() { if (a) { if (b) { if (c) { g(() => { if (d) x(); }); } } } }")).toEqual([]);
+    expect(tooDeepBlocks("function f() { if (a) { if (b) { if (c) x(); else if (d) y(); else if (e) z(); } } }")).toEqual([]);
+  });
+
+  it("AT-STA-31c should find no such block in src/js", () => {
+    const found = FILES.flatMap((file) => tooDeepBlocks(read(file)).map((line) => `${rel(file)}:${line}`));
+    expect(found).toEqual([]);
+  });
+});
