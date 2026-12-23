@@ -206,7 +206,7 @@ export default class UIController {
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
     this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
-    this.helpPress = new HelpPress(elements.helpBtn, elements.helpModal, elements.promptModal);
+    this.helpPress = new HelpPress(elements.helpBtn, elements.helpModal, elements.promptModal, this.turn);
     this.promptCopy = new PromptCopy(elements.copyPromptBtn, elements.promptText, elements.promptModal);
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());

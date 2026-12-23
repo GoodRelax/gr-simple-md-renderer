@@ -34,6 +34,7 @@ import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
+import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";
 import { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { helpPressStateMachine } from "../js/classes/HelpPress.ts";
 import { spellCheckStateMachine } from "../js/classes/SpellPanel.ts";
@@ -63,6 +64,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   themeStateMachine,
   helpPressStateMachine,
   spellCheckStateMachine,
+  eventTimerStateMachine,
 };
 
 // Why: The code and the diagrams write the end of the gesture handling as "[*]", the originals as "final".

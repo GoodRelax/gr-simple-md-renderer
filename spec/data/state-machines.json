@@ -622,8 +622,8 @@
       "transitions": [
         {"source": "initial", "target": "viewing", "trigger": "appStarted"},
         {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが偽なら変化しない"}},
-        {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["stopEditor", "keepEditedText", "drawView", "hideCodePalette"]},
-        {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["stopEditor", "keepEditedText", "hideCodePalette"]},
+        {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
+        {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["keepEditedText", "stopEditor", "hideCodePalette"]},
         {"source": "viewing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["replaceDocument"]},
         {"source": "editing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["stopEditor", "hideCodePalette", "replaceDocument"]}
       ],
@@ -814,25 +814,35 @@
         {"trigger": "longPressElapsed", "note": {"ja": "押した時から `CONFIG.ui.longPressDuration` が過ぎた"}},
         {"trigger": "pointerReleased", "note": {"ja": "`mouseup`、`mouseleave`"}},
         {"trigger": "touchReleased", "note": {"ja": "`touchend`"}},
-        {"trigger": "clicked", "note": {"ja": "`click`。キーボードの Enter と Space を含む"}}
+        {"trigger": "touchCanceled", "note": {"ja": "`touchcancel`。ブラウザが指の押下を取り上げた"}},
+        {"trigger": "pointerClicked", "note": {"ja": "マウス・指・ペンの `click`"}},
+        {"trigger": "keyClicked", "note": {"ja": "Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)"}}
       ],
       "transitions": [
         {"source": "initial", "target": "released", "trigger": "appStarted"},
         {"source": "released", "target": "pressing", "trigger": "pressStarted", "effect": ["startLongPressTimer"]},
         {"source": "pressing", "target": "pressing", "trigger": "pressStarted", "effect": ["startLongPressTimer"]},
         {"source": "promptOpened", "target": "pressing", "trigger": "pressStarted", "effect": ["startLongPressTimer"]},
-        {"source": "released", "target": "promptOpened", "trigger": "longPressElapsed", "effect": ["openPrompt"]},
         {"source": "pressing", "target": "promptOpened", "trigger": "longPressElapsed", "effect": ["openPrompt"]},
-        {"source": "promptOpened", "target": "promptOpened", "trigger": "longPressElapsed", "effect": ["openPrompt"]},
-        {"source": "released", "target": "released", "trigger": "pointerReleased", "effect": ["stopLongPressTimer"]},
         {"source": "pressing", "target": "released", "trigger": "pointerReleased", "effect": ["stopLongPressTimer"]},
-        {"source": "promptOpened", "target": "promptOpened", "trigger": "pointerReleased", "effect": ["stopLongPressTimer"]},
-        {"source": "released", "target": "released", "trigger": "touchReleased", "effect": ["stopLongPressTimer", "openHelp"]},
         {"source": "pressing", "target": "released", "trigger": "touchReleased", "effect": ["stopLongPressTimer", "openHelp"]},
-        {"source": "promptOpened", "target": "released", "trigger": "touchReleased", "effect": ["stopLongPressTimer"]},
-        {"source": "released", "target": "released", "trigger": "clicked", "effect": ["openHelp"]},
-        {"source": "pressing", "target": "pressing", "trigger": "clicked", "effect": ["openHelp"]},
-        {"source": "promptOpened", "target": "released", "trigger": "clicked", "effect": ["stopClick"]}
+        {"source": "promptOpened", "target": "released", "trigger": "touchReleased"},
+        {"source": "pressing", "target": "released", "trigger": "touchCanceled", "effect": ["stopLongPressTimer"]},
+        {"source": "promptOpened", "target": "released", "trigger": "touchCanceled"},
+        {"source": "released", "target": "released", "trigger": "pointerClicked", "effect": ["openHelp"]},
+        {"source": "pressing", "target": "released", "trigger": "pointerClicked", "effect": ["stopLongPressTimer", "openHelp"]},
+        {"source": "promptOpened", "target": "released", "trigger": "pointerClicked", "effect": ["stopClick"]},
+        {"source": "released", "target": "released", "trigger": "keyClicked", "effect": ["openHelp"]},
+        {"source": "pressing", "target": "released", "trigger": "keyClicked", "effect": ["stopLongPressTimer", "openHelp"]},
+        {"source": "promptOpened", "target": "released", "trigger": "keyClicked", "effect": ["openHelp"]}
+      ],
+      "unhandled": [
+        {"source": "released", "trigger": "longPressElapsed", "handling": "ignore"},
+        {"source": "promptOpened", "trigger": "longPressElapsed", "handling": "ignore"},
+        {"source": "released", "trigger": "pointerReleased", "handling": "ignore"},
+        {"source": "promptOpened", "trigger": "pointerReleased", "handling": "ignore"},
+        {"source": "released", "trigger": "touchReleased", "handling": "ignore"},
+        {"source": "released", "trigger": "touchCanceled", "handling": "ignore"}
       ]
     },
     {
@@ -874,6 +884,27 @@
         {"source": "pressedWithCheckDeferred", "trigger": "idleTurnArrived", "handling": "ignore"},
         {"source": "idle", "trigger": "pressEnded", "handling": "ignore"},
         {"source": "checkQueued", "trigger": "pressEnded", "handling": "ignore"}
+      ]
+    },
+    {
+      "name": "eventTimerStateMachine",
+      "xSection": "11-p",
+      "states": ["stopped", "running"],
+      "xTriggers": [
+        {"trigger": "timerStarted", "note": {"ja": "`start(limitMs)`"}},
+        {"trigger": "timerStopped", "note": {"ja": "`stop()`"}},
+        {"trigger": "timerElapsed", "note": {"ja": "始めた時から `limitMs` が過ぎた"}}
+      ],
+      "transitions": [
+        {"source": "initial", "target": "stopped", "trigger": "appStarted"},
+        {"source": "stopped", "target": "running", "trigger": "timerStarted", "effect": ["startCounting"]},
+        {"source": "running", "target": "running", "trigger": "timerStarted", "effect": ["stopCounting", "startCounting"]},
+        {"source": "running", "target": "stopped", "trigger": "timerStopped", "effect": ["stopCounting"]},
+        {"source": "running", "target": "stopped", "trigger": "timerElapsed", "effect": ["tellOwner"]}
+      ],
+      "unhandled": [
+        {"source": "stopped", "trigger": "timerStopped", "handling": "ignore"},
+        {"source": "stopped", "trigger": "timerElapsed", "handling": "ignore"}
       ]
     }
   ]

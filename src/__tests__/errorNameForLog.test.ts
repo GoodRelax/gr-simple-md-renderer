@@ -179,6 +179,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
  */
 const LISTED_VALUES: Record<string, string[]> = {
   "attemptEach.ts": ["number", "count", "where"],
+  "classes/BackgroundTask.ts": ["kind"],
   "classes/BlockEditController.ts": ["opened", "blockId"],
   "classes/CodeEditController.ts": ["generation"],
   "classes/DiagramCopyController.ts": ["place"],
@@ -190,6 +191,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
   "classes/SaveDocumentAs.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
+  "editSteps.ts": ["step"],
   "utils.ts": ["timeout"],
 };
 
