@@ -365,7 +365,7 @@ export const DIST_RECORDS = {
   "fastdom@1.0.12": [],
   "highlight.js@11.13.0": [],
   "katex@0.16.47": [],
-  "katex@0.18.11": [],
+  "katex@0.19.1": [],
   "khroma@2.1.0": [],
   "layout-base@1.0.2": ["Babel helpers", "webpack runtime"],
   "layout-base@2.0.1": ["Babel helpers", "webpack runtime", "JamaJS singular value decomposition (adapted)"],

@@ -238,6 +238,8 @@
 
 **改訂:** 2026-12-23 — **外のライブラリと開発の道具を新しい版へ上げる (オーナーの指示「新しい版が出ていれば使う」、2026-12-23。台帳の RVF-89)。** 製品: highlight.js 11.12.0→11.13.0 (例えば、Python の呼び出しとシェルのオプションの色が細かくなる。言語の数は 36 のまま)、mermaid が使う es-toolkit 1.49.0→1.54.0 (`npm audit` の high の修正)。開発の道具: vite 8.3.4→8.4.4 (critical の修正。開発サーバーを外へ開いた時だけの問題で、GRSMD の開発サーバーは localhost だけで動く)、vitest 5.0.3→5.1.2、vite-plugin-singlefile 2.3.3→2.3.4、jsdom 28.1.0→29.1.1 (high の修正。30 からは Node 24.15 以上が要る)。出てから 1 週間たっていない版は、前の版と動きが同じなら使わない (DOMPurify 3.5.2、vite 8.4.5、typescript 7.1.2)。vite-plugin-singlefile 2.3.4 は、スクリプトとスタイルを、ビルドの最後の段でページに入れる。そのため、できたページを読む 5 つのプラグイン (並べ替え・外からの import の検査・OSS の表記・起動の印・CSP) も、同じ段でその後に動かす (`vite.config.js` の `afterInlining`)。新しい Rolldown は文字列の `\0` を NUL の字で書くので、スクリプトの中の NUL を逃がす (5.17.1)。1.4、CON-02、ライブラリの図、付録 A.1 の版を合わせる。
 
+**改訂:** 2026-12-23 — **KaTeX を 0.18.11 から 0.19.1 へ上げる (オーナーの指示「新しい版が出ていれば使う」)。** KaTeX の作者は、0.18.11 を「壊す変更を誤って出した版」とし、0.19 を使うよう npm に書いている。違いは `\href`・`\url` の中の `%` と `~` の読み方の直しだけで、フォントは同じである。手元の .md にある違う数式 1,043 個の HTML は、2 つの版で 1 字も違わない。marked-katex-extension 5.1.13 は KaTeX の範囲を `<0.19` と書くので、`package.json` の `overrides` で KaTeX を 1 つにそろえる。製品の拡張は、数式を見つけるだけで、KaTeX を呼ばない (`lazyMath.ts`)。1.4、CON-02、ライブラリの図、付録 A.1 の版を合わせる。
+
 ---
 
 ## 目次
@@ -450,7 +452,7 @@
 | ダイアグラム描画       | Mermaid.js v11.17.2 (バンドル)                       | クライアントサイドのみ                           |
 | PlantUMLエンコード     | plantuml-encoder v1.4.0 (バンドル)                   | エンコードのみ。描画は同意付き外部サーバー       |
 | シンタックスハイライト | highlight.js v11.13.0 (バンドル)                     | Markdownコードブロックとコードビューの両方で使用 |
-| 数式描画               | KaTeX v0.18.11 + marked-katex-extension v5.1.13 (バンドル) | LaTeX数式サポート                            |
+| 数式描画               | KaTeX v0.19.1 + marked-katex-extension v5.1.13 (バンドル) | LaTeX数式サポート                            |
 | HTMLサニタイズ         | DOMPurify v3.5.1 (バンドル)                          | Markdown出力をDOM挿入前に必ずサニタイズ (OS-14)。MarkdownRenderer の私用のインスタンスには、設定 (`PURIFY_CONFIG`) を `setConfig` で 1 度だけ与える (呼び出しごとに設定を渡すと、DOMPurify が毎回それを複製して解析し、1 MB の文書の約 15,000 ブロックでは、それがサニタイズそのものより重かった。規則は同じ) |
 
 **ビルド戦略:**
@@ -696,7 +698,7 @@ gr-simple-md-renderer/
 | ID     | 制約                                                                                                                                                                                      |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CON-01 | `DataTransferItem.getAsFileSystemHandle()` はdropイベントハンドラ内で、最初の `await` よりも前に同期的に呼び出す必要がある。返されたPromiseは保存し、後でawaitする。                      |
-| CON-02 | highlight.js 11.13.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.18.11、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
+| CON-02 | highlight.js 11.13.0、marked.js 18.1.0、mermaid 11.17.2、plantuml-encoder 1.4.0、KaTeX 0.19.1、marked-katex-extension 5.1.13、DOMPurify 3.5.1、wordlist-english 1.2.1 (語の一覧からビルドの時に作る辞書だけ。INV-115) はnpm依存としてバンドルする。バージョンの変更の検証は CON-10 に従う。2026-07-16よりCDN/SRI運用は廃止した。 |
 | CON-03 | システムは、ユーザーデータ（ファイル内容、ファイル名、メタデータ）を localStorage、sessionStorage、Cookie、IndexedDB、Origin Private File System、Cache Storage に保存しないこと (CON-13 の編集内容も同じ 6 つ)。システムは、DevTools のコンソールの行を、ファイルの内容とファイル名を除いて作る。システムは、例外の値を、その名前 (英数字と `_` だけ。`textTransforms.ts` の `errorNameForLog`) だけで出す (Mermaid の構文の誤りの message は文書の行を写すため。保存のログは INV-109 (4) のとおり。試験 AT-ELN。2026-12-17、RVF-52)。システムは、同じ決まりをライブラリ (marked・DOMPurify・highlight.js・KaTeX・mermaid・plantuml-encoder) の書く行にも当てる (5.17.2 の「ライブラリのコンソールの行」。試験 AT-ELN・AT-FAST-63。2026-12-20)。システムは、同じ決まりを Web Worker の中にも当てる (INV-129。試験 AT-FAST-64)。処理が失敗したとき、システムは、失敗した段の名と、対象の番号・ID・名前のどれかを、コンソールの行に書く (5.17.2 の「GRSMD のコンソールの行」。試験 AT-ELN-11〜16。2026-12-22、RVF-51)。範囲の外: ブラウザ自身が書く行 (例: 利用者が同意した外部画像の読み込みの失敗の行は、画像の URL を持つ) は GRSMD が止められないので、決まりの外に置く。                                                                        |
 | CON-04 | システムは、PlantUML の図を送る前に、既存の同意ダイアログ (`window.confirm`) を出すこと (削除とバイパスをしない)。注: 4 つのライブラリが全部 ready か failed になるまで確認を遅らせること (INV-81 (3)、11-g の `librariesSettled`) は、バイパスではない (その間は送らない)。確認で許して描いた図の [Copy SVG] / [Copy PNG] が確認なしに図を取り直すことは、INV-02 の例外として許す (オーナーの裁定 AQ7)。 |
 | CON-05 | 本番リリースは単一HTMLファイルとすること。マルチファイル構成は開発時（Viteソース）だけで使い、リリースの前に 1 つに統合すること。                                                        |
@@ -1343,7 +1345,7 @@ graph TB
         subgraph Lazy_Libs["On-demand Libraries (data blocks, src/js/lazy)"]
             MERMAIDJS["mermaid.js v11.17.2"]
             HLJS["highlight.js v11.13.0"]
-            KATEX["KaTeX v0.18.11"]
+            KATEX["KaTeX v0.19.1"]
             PUMLENC["plantuml-encoder v1.4.0"]
         end
         subgraph Lazy_Data["On-demand data (not a library, INV-115)"]
@@ -9361,7 +9363,7 @@ Playwright、Windows、画面 1280 x 720、2026-12-22、各 1 回。文書は 5.
 | marked.js              | 18.1.0     | バンドル (npm、mermaid と同一コピーを共有。5.28.2 (7)) |
 | Mermaid.js             | 11.17.2    | バンドル (npm)                    |
 | highlight.js           | 11.13.0    | バンドル (npm, JS のみ。`highlight.js/lib/common`。テーマの CSS は読まない。5.8.1) |
-| KaTeX                  | 0.18.11    | バンドル (npm, CSS + woff2フォント) |
+| KaTeX                  | 0.19.1     | バンドル (npm, CSS + woff2フォント) |
 | marked-katex-extension | 5.1.13     | バンドル (npm)                    |
 | plantuml-encoder       | 1.4.0      | バンドル (npm)                    |
 | DOMPurify              | 3.5.1      | バンドル (npm、mermaidと同一コピーを共有) |

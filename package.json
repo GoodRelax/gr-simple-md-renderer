@@ -30,11 +30,16 @@
   "dependencies": {
     "dompurify": "^3.5.1",
     "highlight.js": "^11.13.0",
-    "katex": "^0.18.11",
+    "katex": "^0.19.1",
     "marked": "^18.1.0",
     "marked-katex-extension": "^5.1.13",
     "mermaid": "^11.17.2",
     "plantuml-encoder": "^1.4.0",
     "wordlist-english": "1.2.1"
+  },
+  "overrides": {
+    "marked-katex-extension": {
+      "katex": "$katex"
+    }
   }
 }

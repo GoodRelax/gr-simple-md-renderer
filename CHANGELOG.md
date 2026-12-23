@@ -256,6 +256,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   | Package | Version |
   |---------|---------|
   | highlight.js | 11.12.0 -> 11.13.0 |
+  | katex | 0.18.11 -> 0.19.1 (an override in package.json, because marked-katex-extension still says `<0.19`) |
   | es-toolkit (used by mermaid) | 1.49.0 -> 1.54.0 |
   | vite | 8.3.4 -> 8.4.4 |
   | vite-plugin-singlefile | 2.3.3 -> 2.3.4 |
